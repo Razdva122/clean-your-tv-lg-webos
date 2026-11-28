@@ -81,6 +81,39 @@
       "pr": 882,
       "issues": [],
       "summary": "Fix TV Installer recovery after verified desktop removal"
+    },
+    {
+      "pr": 884,
+      "issues": [
+        799
+      ],
+      "summary": "Recover retained Root 0.23.0 product setup in place (#799)"
+    },
+    {
+      "pr": 885,
+      "issues": [
+        152
+      ],
+      "summary": "Complete first post-restart cleanup without another retry (#152)"
+    },
+    {
+      "pr": 886,
+      "issues": [
+        875
+      ],
+      "summary": "Identify failed Root cleanup readback checks in installer reports"
+    },
+    {
+      "pr": 887,
+      "issues": [
+        702
+      ],
+      "summary": "Keep stale Root observer recovery scoped to its own route"
+    },
+    {
+      "pr": 889,
+      "issues": [],
+      "summary": "Share Home 1.23.1 and Helper 0.11.8 across desktop and Homebrew"
     }
   ],
   "excluded": [],
