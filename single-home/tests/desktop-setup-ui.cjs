@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
-test('an installed Helper behind a denied bus call gets an actionable message before LG pairing', async () => {
+test('setup only opens the foreground Helper and never requests pairing across packages', async () => {
   const elements = {},
     calls = [];
   const document = {
@@ -16,8 +16,8 @@ test('an installed Helper behind a denied bus call gets an actionable message be
     }
   };
   class Bridge {
-    call(uri) {
-      calls.push(uri);
+    call(uri, args) {
+      calls.push([uri, JSON.parse(args)]);
       this.onservicecallback(
         JSON.stringify(
           uri.endsWith('/getAppLoadStatus')
@@ -34,7 +34,7 @@ test('an installed Helper behind a denied bus call gets an actionable message be
   }
   const window = {
     desktopComponents: [
-      { id: 'com.local.nativehome', version: '0.11.3', title: 'Helper' }
+      { id: 'com.local.nativehome', version: '0.11.4', title: 'Helper' }
     ]
   };
   vm.runInNewContext(
@@ -51,9 +51,17 @@ test('an installed Helper behind a denied bus call gets an actionable message be
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(elements.pair.hidden, false);
   await elements.pair.onclick();
-  assert.match(elements.message.textContent, /не разрешает этой плитке/);
+  assert.deepEqual(calls.at(-1), [
+    'luna://com.webos.applicationManager/launch',
+    {
+      id: 'com.local.nativehome',
+      params: { nativeHomePairingScreen: true, nativeHomeLanguage: 'ru' }
+    }
+  ]);
   assert.equal(
-    calls.some((uri) => uri.endsWith('/pairWithTV')),
+    calls.some(
+      ([uri]) => uri.includes('/pairWithTV') || uri.includes('/pairingProbe')
+    ),
     false
   );
 });

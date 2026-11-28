@@ -2,27 +2,14 @@
   'use strict';
   const en = /^en/i.test(navigator.language);
   const words = {
-    pair: ['Сопрячь Helper с телевизором', 'Pair Helper with this TV'],
+    pair: ['Открыть настройку Helper', 'Open Helper setup'],
     consent: [
       'При первом согласии Helper запросит автозапуск. После «Остановить» повторное согласие сохранит ваш выбор.',
       'First approval requests automatic startup. Pairing again preserves Stop.'
     ],
-    waiting: ['Ожидаем ответ телевизора…', 'Waiting for the TV…'],
-    pairDenied: [
-      'Телевизор не разрешает этой плитке настроить Helper. В этой сборке для сопряжения используйте установщик для ПК.',
-      'This TV denied access to Helper from this tile. Use the desktop installer to pair this build.'
-    ],
     pairFailed: [
       'Сопряжение не завершено. Проверьте, установлен ли совместимый Home Helper, и повторите попытку.',
       'Pairing did not complete. Check that a compatible Home Helper is installed and try again.'
-    ],
-    pairDeclined: [
-      'Вы отклонили сопряжение. Можно попробовать снова.',
-      'You declined pairing. You can try again.'
-    ],
-    paired: [
-      'Helper сопряжён. Открываем Home…',
-      'Helper is paired. Opening Home…'
     ],
     heading: ['Установка компонентов', 'Install components'],
     ready: [
@@ -89,8 +76,6 @@
           /denied|not permitted|permission/i.test(
             String(reply.errorText || reply.errorCode || '')
           );
-        if (!installing && reply && reply.errorCode === 'pairing-declined')
-          return reject(Error('pairing-declined'));
         if (!installing && denied) return reject(Error('denied'));
         reject(
           Error(
@@ -172,7 +157,7 @@
   );
   function supportsPairing(version) {
     const [major, minor, patch] = version.split('.').map(Number);
-    return major > 0 || minor > 11 || (minor === 11 && patch >= 3);
+    return major > 0 || minor > 11 || (minor === 11 && patch >= 4);
   }
   const supportsPair = helper && supportsPairing(helper.version);
   async function offerPair() {
@@ -189,36 +174,23 @@
       /* A fresh setup can still open the component catalog. */
     }
   }
-  function helperCall(method, args, delay) {
-    return request(
-      'luna://com.local.nativehome.service/' + method,
-      args,
-      false,
-      delay
-    );
-  }
   pair.onclick = async function () {
     if (pair.disabled) return;
     pair.disabled = true;
-    message.textContent = t('waiting');
     try {
-      await helperCall('pairingProbe', {}, 18000);
-      const result = await helperCall('pairWithTV', { confirm: true }, 80000);
-      if (result.paired !== true) throw Error('pairFailed');
-      message.textContent = t('paired');
       await request(
         'luna://com.webos.applicationManager/launch',
-        { id: 'com.gathin.tvhome' },
+        {
+          id: helper.id,
+          params: {
+            nativeHomePairingScreen: true,
+            nativeHomeLanguage: en ? 'en' : 'ru'
+          }
+        },
         false
       );
-    } catch (e) {
-      message.textContent = t(
-        e.message === 'denied'
-          ? 'pairDenied'
-          : e.message === 'pairing-declined'
-            ? 'pairDeclined'
-            : 'pairFailed'
-      );
+    } catch (_) {
+      message.textContent = t('pairFailed');
     } finally {
       pair.disabled = false;
     }

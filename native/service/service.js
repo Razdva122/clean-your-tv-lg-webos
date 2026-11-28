@@ -3,7 +3,6 @@ var fs = require('fs'),
   Service = require('webos-service'),
   claim = require('./boot-state').claim;
 var service = new Service('com.local.nativehome.service');
-require('./pair-handoff')(service);
 var secureState = require('./state-permissions');
 secureState(__dirname + '/state', function (x) {
   console.error(JSON.stringify(x));

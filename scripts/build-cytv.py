@@ -37,9 +37,7 @@ def tracked_files(prefix):
                              'launcher/fonts/NotoSansKR.ttf', 'launcher/fonts/NotoSansKR-OFL.txt',
                              'launcher/fonts/NotoSansSC.ttf', 'launcher/fonts/NotoSansSC-OFL.txt',
                              'launcher/fonts/NotoSansTC.ttf', 'launcher/fonts/NotoSansTC-OFL.txt'],
-                'native/service': ['native/service/app-inventory.js', 'native/service/pair-handoff.js']}
-    if prefix == 'native/app':
-        required[prefix] += ['native/app/' + name for name in ('owner-pairing.js', 'tv-enrollment.js')]
+                'native/service': ['native/service/app-inventory.js']}
     if prefix == 'launcher':
         required[prefix] += ['launcher/' + name for name in THEME_FILES]
         required[prefix] += ['launcher/screensaver-' + name for name in ('idle.js', 'personal.js', 'settings.js', 'settings.css')]
@@ -64,6 +62,8 @@ def helper_sources():
 
 def compile_helper_sources(app, service):
     if 'owner-pairing.js' in app:
+        from scripts.helper_pair_art import assets as pair_art
+        app = {**app, **pair_art(ROOT)}
         modules = ROOT / 'single-home/service'
         app = {**app, 'pair-store.js': (modules / 'storage.js').read_bytes(),
                'pair-local.js': (modules / 'pairing.js').read_bytes()}
@@ -114,7 +114,7 @@ def pack_app(appfiles, servicefiles, architecture='all', helper=False):
         files['usr/palm/services/' + service + '/state/home-control/.keep'] = b''
     executables = set()
     if helper:
-        executables = {'usr/palm/applications/' + app + '/' + n for n in ('detach', 'relay', 'resume')}
+        executables = {'usr/palm/applications/' + app + '/' + n for n in ('detach', 'relay', 'resume', 'pair-screen') if n in appfiles}
         files['usr/palm/applications/' + app + '/state/.keep'] = b''
         files['usr/palm/services/' + service + '/state/.keep'] = b''
     return package.ipk(app, version, files, executables, helper_state=helper,
@@ -278,6 +278,11 @@ def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratc
             subprocess.run([str(zig), 'cc', '-target', 'arm-linux-musleabi', '-Os', '-static', '-s',
                             *sources, '-o', str(output)], cwd=ROOT, env=environment, check=True)
             app[name] = output.read_bytes()
+        if 'open-pair-screen.js' in app:
+            gui = scratch / 'pair-screen'
+            subprocess.run([str(zig), 'cc', '-target', 'arm-linux-gnueabi.2.17', '-Os', '-s',
+                            'native/app/pair-screen.c', '-ldl', '-o', str(gui)], cwd=ROOT, env=environment, check=True)
+            app['pair-screen'] = gui.read_bytes()
         helper = pack_app(app, service, architecture='arm', helper=True)
     (payload / 'helper.ipk').write_bytes(helper)
     from scripts.screensaver_package import build as screensaver_package

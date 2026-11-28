@@ -34,66 +34,26 @@ module.exports = function (bus, root) {
     },
     read: vault.read,
     write: vault.write,
-    pair: function () {
-      return require('./pair-local')(
-        null,
-        function () {
-          return true;
-        },
-        {
-          manifest: {
-            manifestVersion: 1,
-            appVersion: '1.1',
-            permissions: [
-              'READ_APP_STATUS',
-              'READ_RUNNING_APPS',
-              'READ_POWER_STATE',
-              'CONTROL_POWER',
-              'READ_INSTALLED_APPS',
-              'READ_INPUT_DEVICE_LIST'
-            ]
-          }
+    pair: function (current) {
+      return require('./pair-local')(null, current, {
+        manifest: {
+          manifestVersion: 1,
+          appVersion: '1.1',
+          permissions: [
+            'READ_APP_STATUS',
+            'READ_RUNNING_APPS',
+            'READ_POWER_STATE',
+            'CONTROL_POWER',
+            'READ_INSTALLED_APPS',
+            'READ_INPUT_DEVICE_LIST'
+          ]
         }
-      );
+      });
     }
   };
-  function call(method, args) {
-    return new Promise(function (resolve, reject) {
-      var timer = setTimeout(function () {
-        reject(Error('service-unavailable'));
-      }, 8000);
-      bus.call(
-        'luna://com.local.nativehome.service/' + method,
-        args,
-        function (reply) {
-          clearTimeout(timer);
-          if (reply && reply.payload && reply.payload.returnValue === true)
-            resolve(reply.payload);
-          else reject(Error('service-unavailable'));
-        }
-      );
-    });
-  }
   return {
-    run: async function (token) {
-      var grant = await call('claimEnrollment', { token: token }),
-        result;
-      try {
-        result = await require('./owner-pairing')(grant.method, io);
-      } catch (e) {
-        var reason = e && e.message;
-        result = {
-          error:
-            [
-              'pairing-declined',
-              'pairing-timeout',
-              'network-unavailable'
-            ].indexOf(reason) >= 0
-              ? reason
-              : 'setup-unavailable'
-        };
-      }
-      await call('finishEnrollment', Object.assign({ token: token }, result));
+    perform: function (method, current) {
+      return require('./owner-pairing')(method, io, current);
     },
     savedKey: savedKey,
     inventory: async function (options) {

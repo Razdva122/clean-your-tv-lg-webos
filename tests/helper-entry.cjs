@@ -4,10 +4,12 @@ const assert = require('node:assert/strict'),
   vm = require('vm');
 function run(params) {
   const calls = [],
-    spawns = [];
+    spawns = [],
+    screens = [];
   let exit;
   const context = {
     require(name) {
+      if (name === './open-pair-screen') return (...args) => screens.push(args);
       if (name === 'child_process')
         return {
           execFile: (file, args, options, cb) => {
@@ -40,7 +42,7 @@ function run(params) {
     fs.readFileSync('native/app/helper-entry.js', 'utf8'),
     context
   );
-  return { calls, spawns, exit };
+  return { calls, spawns, screens, exit };
 }
 let r = run({});
 assert.equal(r.spawns.length, 0);
@@ -78,3 +80,17 @@ assert.equal(
 console.log(
   'PASS Helper manual explanation, silent background launch and explicit restart'
 );
+
+r = run({ nativeHomePairingScreen: true, nativeHomeLanguage: 'ru' });
+assert.equal(r.screens.length, 1);
+assert.equal(r.spawns.length, 0);
+assert.equal(r.screens[0][1], 'ru');
+for (const mode of [
+  { nativeHomeAuto: true, nativeHomeBoot: true },
+  { nativeHomeStart: true },
+  { nativeHomeSetup: 'I' + 'a'.repeat(32) }
+]) {
+  r = run({ ...mode, nativeHomePairingScreen: true });
+  assert.equal(r.screens.length, 0);
+  assert.equal(r.spawns.length, 1);
+}

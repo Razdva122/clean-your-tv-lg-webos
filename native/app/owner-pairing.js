@@ -1,6 +1,11 @@
 'use strict';
-// Called only after the packaged service authenticates the UI and the native process claims its one-use request.
-module.exports = async function perform(method, io) {
+// Only the native setup window can call enrollment after a focused owner action.
+module.exports = async function perform(method, io, current) {
+  current =
+    current ||
+    function () {
+      return true;
+    };
   if (method === 'pairingProbe') return { proof: await io.probe() };
   if (method !== 'pairWithTV') throw Error('invalid-request');
 
@@ -9,9 +14,10 @@ module.exports = async function perform(method, io) {
   var state = await io.read();
   var generation = io.generation();
   var first = !state.key && /^I[a-f0-9]{32}$/.test(generation);
-  var profile = await io.pair();
+  var profile = await io.pair(current);
+  if (!current()) throw Error('cancelled');
   if (io.legacy()) return { generation: null };
   await io.write(Object.assign({}, state, { key: profile.key }));
-  var start = first && io.generation() === generation;
+  var start = current() && first && io.generation() === generation;
   return { generation: start ? generation : null };
 };

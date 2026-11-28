@@ -9,22 +9,12 @@ try {
   params = {};
 }
 if (
-  typeof params.nativeHomeEnrollment === 'string' &&
-  /^[a-f0-9]{32}$/.test(params.nativeHomeEnrollment)
+  params.nativeHomePairingScreen === true &&
+  !params.nativeHomeAuto &&
+  !params.nativeHomeStart &&
+  !params.nativeHomeSetup
 ) {
-  var bus = new (require('/usr/lib/node_modules/webos-service'))(
-    'com.local.nativehome'
-  );
-  require('./tv-enrollment')(bus, root)
-    .run(params.nativeHomeEnrollment)
-    .then(
-      function () {
-        process.exit(0);
-      },
-      function () {
-        process.exit(1);
-      }
-    );
+  require('./open-pair-screen')(root, params.nativeHomeLanguage);
 } else if (
   params.nativeHomeAuto === true ||
   params.nativeHomeStart === true ||

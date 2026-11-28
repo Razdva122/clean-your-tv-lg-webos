@@ -18,3 +18,14 @@ Maintainer QA on LG OLED55C3RLA, firmware 43.21.71, webOS SDK 11.2.0. The projec
 The released baseline had five selected cases, two passed, two failed and one was blocked. The updated shared Helper had five selected cases, two passed, one failed and two were blocked. There were no deferred or independent untested cases in either run. Separate unrooted hardware acceptance, on-TV personalization and desktop rollback compatibility remain open. The single-package pilot's earlier pairing, layout and startup results belong to its own application ID.
 
 The next on-TV design needs a user-confirmed screen and pairing operation owned by the same installed package. Opening the native Helper by ID alone cannot authenticate a request to enable startup. Keep private credentials with their owner and retain the desktop bootstrap and Stop checks.
+
+## Manual screen in the native Helper
+
+The maintainer selected a visible screen for explicit setup while preserving silent controller and boot launches. The setup card now navigates to the native Helper. The foreground native app draws a window and accepts its own focused remote or pointer input. It verifies its private store before offering Pair. The setup card has no access to the key or a cross-package pairing method.
+
+| Case | Current evidence |
+| --- | --- |
+| H8-01 Shared package | The desktop payload verifier passed. The private catalog copies the exact ARM Helper 0.11.5, SHA-256 `3751e5c44d84b32e7d62059becff5db8b71d576a620ae9b2060d62e47184cfe6`. Both Home resolutions, Screensaver and fallback art match the original v1.30.0. HBC installed Setup 0.1.6 and the shared Helper. All 10 Setup and 90 Helper immutable files matched. |
+| H8-02 Manual screen and private storage | On 0.11.4 the SDL screen received focus and the native app verified its DB8/Keymanager test value. Two independent processes returned the same value. The window then closed after about six idle seconds. In 0.11.5 one temporary activity keeps the foreground process alive while the window is open. The screen remained foreground beyond the former deadline. The same test value survived HBC Update and a verified software restart. AC persistence remains open at this checkpoint. |
+| H8-03 Owner flow | Physical LG rejection/approval, the configured product Home, first-pair controller startup and re-pair after Stop remain outstanding on this artifact. |
+| H8-04 Power from HDMI | Following the verified software restart from HDMI before enrollment, the manual UI had zero processes before opening the tile. The first network observation saw LG Home. No visual first-frame or configured cold-start result yet. |
