@@ -9,6 +9,13 @@ try {
   params = {};
 }
 if (
+  params.nativeHomePairingScreen === true &&
+  !params.nativeHomeAuto &&
+  !params.nativeHomeStart &&
+  !params.nativeHomeSetup
+) {
+  require('./open-pair-screen')(root, params.nativeHomeLanguage);
+} else if (
   params.nativeHomeAuto === true ||
   params.nativeHomeStart === true ||
   (typeof params.nativeHomeSetup === 'string' &&
