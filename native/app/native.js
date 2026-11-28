@@ -124,6 +124,7 @@ process.on('uncaughtException', function (e) {
 });
 var Service = require('/usr/lib/node_modules/webos-service');
 var service = new Service('com.local.nativehome');
+var enrollment = require('./tv-enrollment')(service, root);
 service.activityManager.create('native-home-controller', function () {});
 if (!automatic) {
   if (!generationCurrent()) process.exit(0);
@@ -678,7 +679,7 @@ var inputStatusPending = null,
 function readCatalog() {
   if (!catalogPending) {
     catalogPending = Promise.resolve().then(function () {
-      return require('./app-inventory')({ timeout: 3000, details: true });
+      return enrollment.inventory({ timeout: 3000, details: true });
     });
     catalogPending = catalogPending.then(
       function (apps) {
@@ -696,7 +697,7 @@ function readCatalog() {
 function readInputs() {
   if (!inputStatusPending) {
     inputStatusPending = Promise.resolve().then(function () {
-      return require('./app-inventory')({ inputs: true, timeout: 3000 });
+      return enrollment.inventory({ inputs: true, timeout: 3000 });
     });
     inputStatusPending = inputStatusPending.then(
       function (devices) {
@@ -1879,6 +1880,7 @@ var screenWatch = require('./screen-watch')(
       resumeRetries = 0;
       lgHomeSince = lastForeground === 'com.webos.app.home' ? now : null;
     }
-  }
+  },
+  enrollment.savedKey
 );
 if (diagnosticUntil) syncDiagnosticWindows();

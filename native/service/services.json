@@ -1,1 +1,28 @@
-{"id":"com.local.nativehome.service","description":"Native Home bounded startup prototype","services":[{"name":"com.local.nativehome.service"}],"requiredACG":["activity.operation","application.launcher"]}
+{
+  "id": "com.local.nativehome.service",
+  "description": "Native Home bounded startup prototype",
+  "services": [
+    {
+      "name": "com.local.nativehome.service",
+      "commands": [
+        {
+          "name": "pairingProbe",
+          "public": true
+        },
+        {
+          "name": "pairWithTV",
+          "public": true
+        },
+        {
+          "name": "claimEnrollment",
+          "public": false
+        },
+        {
+          "name": "finishEnrollment",
+          "public": false
+        }
+      ]
+    }
+  ],
+  "requiredACG": ["activity.operation", "application.launcher"]
+}

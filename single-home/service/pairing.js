@@ -186,7 +186,7 @@ module.exports = function inventory(saved, current, options) {
         opened = true;
         var payload = {
           forcePairing: false,
-          manifest: {
+          manifest: options.manifest || {
             manifestVersion: 1,
             appVersion: '1.0',
             permissions: ['READ_INSTALLED_APPS']

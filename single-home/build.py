@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import runpy
+import subprocess
 import sys
 import tempfile
 from urllib.parse import urlsplit
@@ -81,6 +82,15 @@ def product_app(sources):
     app.update({'setup/' + name: data for name, data in setup.items()})
     app['apps.js'] = b'window.TV_APPS = {apps: [], inputs: []};\n'
     adapter = ROOT / 'single-home/launcher'
+    # Keep the desktop Home archive identical to its released version. Only the
+    # separately identified pilot needs its library migration and UI hooks.
+    modified = ('app-library.js', 'app.js', 'theme-panel.js', 'wallpaper-panel.js', 'weather.js')
+    with tempfile.TemporaryDirectory() as temp:
+        stage = Path(temp)
+        for name in modified:
+            (stage / name).write_bytes(app[name])
+        subprocess.run(['git', 'apply', str(adapter / 'pilot.patch')], cwd=stage, check=True)
+        app.update({name: (stage / name).read_bytes() for name in modified})
     app['profile-bootstrap.js'] = (adapter / 'profile-bootstrap.js').read_bytes()
     app['renewal-panel.js'] = (adapter / 'settings.js').read_bytes()
     # Keep the product markup and load order verbatim for the included modules.
@@ -111,7 +121,7 @@ def build(output, version):
     print(f'{output.name}  {len(raw)} bytes  SHA-256 {hashlib.sha256(raw).hexdigest()}')
 
 
-def add_catalog_card(stage, base, raw, info, icon, total, architecture, description):
+def add_catalog_card(stage, base, raw, info, icon, total, architecture, description, *, root_required=False):
     app = info['id']
     digest = hashlib.sha256(raw).hexdigest()
     filename = f"{app}_{info['version']}_{architecture}.ipk"
@@ -120,7 +130,7 @@ def add_catalog_card(stage, base, raw, info, icon, total, architecture, descript
     card = {'id': app, 'title': title, 'shortDescription': description,
             'iconUri': asset + '/icon.png', 'manifestUrl': asset + '/manifest.json'}
     manifest = {'id': app, 'title': title, 'version': info['version'], 'type': info['type'],
-                'appDescription': description, 'rootRequired': False, 'sourceUrl': SOURCE,
+                'appDescription': description, 'rootRequired': root_required, 'sourceUrl': SOURCE,
                 'iconUri': card['iconUri'], 'ipkUrl': asset + '/' + filename,
                 'ipkHash': {'sha256': digest}, 'ipkSize': len(raw), 'installedSize': total}
     folder = stage / digest
@@ -131,7 +141,7 @@ def add_catalog_card(stage, base, raw, info, icon, total, architecture, descript
     return card
 
 
-def write_catalog(output, base, entries):
+def write_catalog(output, base, entries, *, setup_version=None, resolution=None):
     base = base.rstrip('/')
     uri = urlsplit(base)
     if (uri.scheme not in ('http', 'https') or not uri.hostname or uri.username is not None
@@ -143,6 +153,14 @@ def write_catalog(output, base, entries):
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         stage = Path(temp) / 'feed'
         cards = [add_catalog_card(stage, base, *entry) for entry in entries]
+        if setup_version is not None:
+            # Stock Homebrew can still show each original card when its service
+            # is unavailable to other applications on the TV.
+            fallback = stage / 'components'
+            fallback.mkdir()
+            (fallback / 'apps.json').write_bytes(encode({'packages': cards}))
+            entry = desktop_setup_entry(stage, base, cards, setup_version, resolution)
+            cards = [add_catalog_card(stage, base, *entry, root_required='optional')]
         (stage / 'apps.json').write_bytes(encode({'packages': cards}))
         stage.rename(output)
 
@@ -174,6 +192,35 @@ def desktop_entries(desktop, resolution):
         yield raw, info, icon, sum(map(len, files.values())), architecture, 'Desktop No-root component for installation parity checks.'
 
 
+def desktop_setup_entry(stage, base, cards, version, resolution):
+    app = 'io.github.razdva122.cytvdesktopsetup'
+    info = {'id': app, 'version': version_number(version), 'type': 'web', 'main': 'index.html',
+            'title': 'Clean Your TV Setup', 'vendor': 'Clean Your TV', 'icon': 'icon.png',
+            'resolution': resolution, 'requiredACG': ['application.query', 'application.launcher']}
+    components = []
+    for card in cards:
+        path = card['manifestUrl'][len(base) + 1:]
+        manifest = json.loads((stage / path).read_bytes())
+        components.append({'id': manifest['id'], 'title': manifest['title'], 'version': manifest['version'],
+                           'hash': manifest['ipkHash']['sha256'], 'url': manifest['ipkUrl']})
+    source = ROOT / 'single-home'
+    assets = {name: (source / 'desktop-setup' / name).read_bytes()
+              for name in ('index.html', 'install.js', 'ui.js')}
+    for name in ('style.css', 'icon.png'):
+        assets[name] = (source / 'app' / name).read_bytes()
+    assets['components.js'] = (b'window.desktopComponents = ' + encode(components) + b';\n'
+                               + b'window.desktopFeed = ' + encode(base + '/components/apps.json') + b';\n')
+    from scripts.tv_web_build import compile_web
+    assets = compile_web(assets)
+    assets['appinfo.json'] = encode(info)
+    files = {'usr/palm/applications/' + app + '/' + name: data for name, data in assets.items()}
+    files['usr/palm/packages/' + app + '/packageinfo.json'] = encode({'id': app, 'version': version, 'app': app})
+    raw = package.ipk(app, version, files)
+    if package.data_files(raw) != files:
+        raise ValueError('Desktop setup package readback differs')
+    return raw, info, assets['icon.png'], sum(map(len, files.values())), 'all', 'Install the desktop No-root components.'
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -185,6 +232,7 @@ if __name__ == '__main__':
     feed.add_argument('--output', type=Path, required=True)
     feed.add_argument('--base-url', required=True)
     desktop = commands.add_parser('desktop-catalog', help='Create a private feed from unchanged desktop No-root IPKs')
+    desktop.add_argument('--setup-version', help='Offer one setup tile with this private version')
     desktop.add_argument('--desktop-payload', type=Path, required=True)
     desktop.add_argument('--resolution', choices=sorted(NO_ROOT_GRAPHICS), required=True)
     desktop.add_argument('--output', type=Path, required=True)
@@ -194,7 +242,8 @@ if __name__ == '__main__':
         if args.command == 'build':
             build(args.output, args.version)
         elif args.command == 'desktop-catalog':
-            write_catalog(args.output, args.base_url, desktop_entries(args.desktop_payload, args.resolution))
+            write_catalog(args.output, args.base_url, desktop_entries(args.desktop_payload, args.resolution),
+                          setup_version=args.setup_version, resolution=args.resolution)
         else:
             catalog(args.ipk, args.output, args.base_url)
     except (OSError, ValueError, KeyError) as exc:

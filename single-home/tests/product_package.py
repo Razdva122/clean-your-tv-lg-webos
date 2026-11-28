@@ -19,9 +19,11 @@ class ProductHome(unittest.TestCase):
         self.assertEqual(manifest['id'], build['APP'])
         self.assertIn(b'id="homeSurface"', app[manifest['main']])
         self.assertIn(b'id="pairArea"', app['setup/index.html'])
-        for name in ('app.js', 'style.css', 'theme-panel.js', 'theme-manager.js', 'layout-panel.js',
+        for name in ('style.css', 'theme-manager.js', 'layout-panel.js',
                      'builtin-themes.json', *json.loads((ROOT / 'launcher/builtin-theme-files.json').read_bytes())):
             self.assertEqual(app[name], (ROOT / 'launcher' / name).read_bytes(), name)
+        self.assertIn(b'PilotHome', app['app.js'])
+        self.assertNotIn(b'PilotHome', (ROOT / 'launcher/app.js').read_bytes())
         for ref in re.findall(rb'(?:href|src)="([^"]+\.(?:css|js))"', app[manifest['main']]):
             self.assertIn(ref.decode(), app)
         for name in ('native-bootstrap.js', 'helper-control.js', 'theme-receiver.js', 'system-updates.js'):

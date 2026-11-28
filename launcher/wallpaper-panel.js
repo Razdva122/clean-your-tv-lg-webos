@@ -504,8 +504,7 @@
         }
       );
     });
-    if (root.PilotHome) personalControls.hidden = true;
-    else disclosure(destination, personalControls, 'Add a file');
+    disclosure(destination, personalControls, 'Add a file');
   }
   function refreshPersonal() {
     if (!personalControls) return;

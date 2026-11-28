@@ -3,7 +3,28 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const library = require('../../launcher/app-library.js');
+function pilotLibrary() {
+  const directory = fs.mkdtempSync(
+    path.join(require('node:os').tmpdir(), 'cytv-pilot-library-')
+  );
+  try {
+    const target = path.join(directory, 'app-library.js');
+    fs.copyFileSync(require.resolve('../../launcher/app-library.js'), target);
+    require('node:child_process').execFileSync(
+      'git',
+      [
+        'apply',
+        '--include=app-library.js',
+        path.resolve(__dirname, '../launcher/pilot.patch')
+      ],
+      { cwd: directory }
+    );
+    return require(target);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+const library = pilotLibrary();
 const entry = path.resolve(__dirname, '../launcher/profile-bootstrap.js');
 const service = 'luna://io.github.razdva122.cytvhomepilot.service/';
 const apps = [

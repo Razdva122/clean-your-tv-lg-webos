@@ -1,11 +1,8 @@
 'use strict';
 
 const crypto = require('crypto');
-const OWNER = 'io.github.razdva122.cytvhomepilot.service';
-const KIND = OWNER + '.store:1';
 const DB = 'luna://com.palm.db/';
 const KM = 'luna://com.webos.service.keymanager3/';
-const KEY_NAME = 'CytvHomePilotGcm1';
 
 function error(code) {
   const result = new Error(code);
@@ -97,7 +94,14 @@ function validKey(key) {
   );
 }
 
-module.exports = function createStorage(service) {
+module.exports = function createStorage(service, nativeHelper) {
+  const OWNER =
+    nativeHelper === true
+      ? 'com.local.nativehome'
+      : 'io.github.razdva122.cytvhomepilot.service';
+  const KIND = OWNER + '.store:1';
+  const KEY_NAME =
+    nativeHelper === true ? 'CytvNativeHomePair1' : 'CytvHomePilotGcm1';
   let registered = false;
   let queue = Promise.resolve();
   function serialized(task) {

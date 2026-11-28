@@ -37,7 +37,9 @@ def tracked_files(prefix):
                              'launcher/fonts/NotoSansKR.ttf', 'launcher/fonts/NotoSansKR-OFL.txt',
                              'launcher/fonts/NotoSansSC.ttf', 'launcher/fonts/NotoSansSC-OFL.txt',
                              'launcher/fonts/NotoSansTC.ttf', 'launcher/fonts/NotoSansTC-OFL.txt'],
-                'native/service': ['native/service/app-inventory.js']}
+                'native/service': ['native/service/app-inventory.js', 'native/service/pair-handoff.js']}
+    if prefix == 'native/app':
+        required[prefix] += ['native/app/' + name for name in ('owner-pairing.js', 'tv-enrollment.js')]
     if prefix == 'launcher':
         required[prefix] += ['launcher/' + name for name in THEME_FILES]
         required[prefix] += ['launcher/screensaver-' + name for name in ('idle.js', 'personal.js', 'settings.js', 'settings.css')]
@@ -61,6 +63,10 @@ def helper_sources():
 
 
 def compile_helper_sources(app, service):
+    if 'owner-pairing.js' in app:
+        modules = ROOT / 'single-home/service'
+        app = {**app, 'pair-store.js': (modules / 'storage.js').read_bytes(),
+               'pair-local.js': (modules / 'pairing.js').read_bytes()}
     if 'screensaver-controller.js' in app:
         from scripts.screensaver_package import runtime_files
         app = {**app, **runtime_files()}

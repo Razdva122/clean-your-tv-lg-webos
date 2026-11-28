@@ -9,6 +9,23 @@ try {
   params = {};
 }
 if (
+  typeof params.nativeHomeEnrollment === 'string' &&
+  /^[a-f0-9]{32}$/.test(params.nativeHomeEnrollment)
+) {
+  var bus = new (require('/usr/lib/node_modules/webos-service'))(
+    'com.local.nativehome'
+  );
+  require('./tv-enrollment')(bus, root)
+    .run(params.nativeHomeEnrollment)
+    .then(
+      function () {
+        process.exit(0);
+      },
+      function () {
+        process.exit(1);
+      }
+    );
+} else if (
   params.nativeHomeAuto === true ||
   params.nativeHomeStart === true ||
   (typeof params.nativeHomeSetup === 'string' &&
