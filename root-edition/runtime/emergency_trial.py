@@ -104,7 +104,8 @@ def supervise(transaction):
             else:raise RuntimeError('Guardian not ready within guarded startup deadline')
         observer = subprocess.Popen([d.current_executable(), str(Path(__file__).with_name('emergency_reader.py')),
                                      str(w), '--recover-profile-input' if bound else '--report-device-gone'],
-                                    pass_fds=(w,), stdin=subprocess.DEVNULL, close_fds=True)
+                                    pass_fds=(w,), stdin=subprocess.DEVNULL, close_fds=True,
+                                    env=dict(os.environ, CYTV_INPUT_TRANSACTION=transaction))
         os.close(w); w = None
         sequence = [0]
         health_ready = [False]
@@ -289,7 +290,8 @@ def wait_boot_input(transaction):
     r,w=os.pipe();reader=None
     try:
         reader=subprocess.Popen([d.current_executable(),str(Path(__file__).with_name('emergency_reader.py')),
-                                 str(w),'--recover-profile-input'],pass_fds=(w,),stdin=subprocess.DEVNULL,close_fds=True)
+                                 str(w),'--recover-profile-input'],pass_fds=(w,),stdin=subprocess.DEVNULL,close_fds=True,
+                                env=dict(os.environ, CYTV_INPUT_TRANSACTION=transaction))
         os.close(w);w=None
         watch(r,fault,finished=finished,on_ping=ping,on_wait=waiting)
     except Exception:
