@@ -31,3 +31,14 @@ The maintainer selected a visible screen for explicit setup while preserving sil
 | H8-04 Power from HDMI | Following the verified software restart from HDMI before enrollment, the manual UI had zero processes before opening the tile. The first network observation saw LG Home. On the subsequent cold start before pairing, the owner saw HDMI first and opened nothing. Readback confirmed HDMI 1 and zero manual setup processes. The configured first visible screen is blocked by H8-03. |
 
 The manual-screen run on Helper 0.11.5 selected four cases. Two passed, one failed and one was blocked. There were no independent untested cases or deferrals.
+
+## Aimed pointer and first consent on the diagnostic Helper
+
+The stock Homebrew Update card installed the private 0.11.6 input diagnostic. It added foreground input markers to the 0.11.5 control logic. The temporary catalog was removed.
+
+| Case | Result on the project C3 |
+| --- | --- |
+| H8-03, deny and retry | Passed with the physical Magic Remote pointer. The owner clicked the Pair button, saw the LG dialog and selected No. Helper recorded the click, pairing request and refusal. On retry the owner selected Yes, Helper recorded successful pairing, and the production Home opened automatically. Directional-only OK is still unverified. |
+| H8-03, first Home and controller | Failed. Home rendered zero app tiles. There was no saved layout. The controller PID, bootstrap log, Stop generation, Stop latch and startup preference were absent at first readback. The Helper state directory had mode 0777, for which the first-pair code declines to create an activation generation. An existing boot activity name alone did not establish activation. From Home, the direct catalog method was denied and the fallback reported that the controller had not responded (ENOENT). |
+| H8-03, manual recovery | The owner-facing Start confirmation in the normal Helper tile started a non-root controller, verified by its PID and its live relay child. The startup preference was now enabled. The fallback service returned 39 catalog entries. After a normal reopen, Home cached 36 eligible entries but saved zero tile positions; its grid still had zero apps. Existing Home initializes positions from the desktop-provided inventory. A later catalog refresh preserves positions. |
+| H8-04, configured first screen | Prepared on HDMI 1 after manual Start. The visual cold-power result and post-Stop re-pair are pending. |
