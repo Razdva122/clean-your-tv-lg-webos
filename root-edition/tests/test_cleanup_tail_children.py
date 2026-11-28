@@ -23,6 +23,15 @@ process.stdout.write(JSON.stringify({ok:true}));
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(json.loads(result.stdout),{'ok':True})
 
+    @unittest.skipUnless(Path('/bin/echo').is_file(), 'POSIX echo is required')
+    def test_sequential_readbacks_on_stock_node(self):
+        self.run_reader("""
+for(var i=0;i<5;i++){
+ var value=await childRead('/bin/echo',[String(i)],2000);
+ if(value.trim()!==String(i))throw Error('reply lost');
+}
+""")
+
     def test_stdin_stays_open_and_output_drains_through_successful_exit(self):
         self.run_reader("""
 var value=await childRead(process.execPath,['-e',

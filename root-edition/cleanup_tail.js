@@ -183,10 +183,11 @@ function packageReceipts() {
   )
     throw Error('restart-required');
 }
-// Yield between children on legacy TV libuv; keep Luna stdin open until exit.
+// Spawn from the timer phase. Stock webOS 6 Node 8/libuv aborts when
+// setImmediate runs the spawn. Keep Luna stdin open until the child exits.
 function childRead(command, args, timeout) {
   return new Promise(function (resolve, reject) {
-    setImmediate(function () {
+    setTimeout(function () {
       var child,
         timer,
         chunks = [],
@@ -229,7 +230,7 @@ function childRead(command, args, timeout) {
           reject(failure || Error('cleanup-readback-unavailable'));
         else resolve(Buffer.concat(chunks).toString());
       });
-    });
+    }, 0);
   });
 }
 async function rpc(method, payload) {
