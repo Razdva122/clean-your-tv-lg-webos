@@ -33,6 +33,9 @@ touch build/native-app/state/.keep build/native-service/state/.keep
 "$ZIG" cc -target arm-linux-musleabi -Os -static -s native/app/detach.c -o build/native-app/detach
 "$ZIG" cc -target arm-linux-musleabi -Os -static -s native/prototype/relay.c native/prototype/filter.c -o build/native-app/relay
 "$ZIG" cc -target arm-linux-musleabi -Os -static -s native/app/resume.c -o build/native-app/resume
+if [[ -f build/native-app/open-pair-screen.js ]]; then
+  "$ZIG" cc -target arm-linux-gnueabi.2.17 -Os -s native/app/pair-screen.c -ldl -o build/native-app/pair-screen
+fi
 "$ARES_PACKAGE" build/native-app build/native-service -o dist
 # Repair the package just built, even when older releases remain in dist/.
 helper=$(python3 -c 'import json; a=json.load(open("build/native-app/appinfo.json")); print("dist/"+a["id"]+"_"+a["version"]+"_arm.ipk")')
