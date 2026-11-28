@@ -146,10 +146,6 @@ def remove_candidate(identity, payload=PAYLOAD):
 
 
 def restore_once(expected_transaction=None):
-    try:
-        from cli import inhibit
-        inhibit(STATE)
-    except Exception: pass  # Emergency Home recovery has priority over optional audio policy.
     trusted_dir(STATE)
     try: (STATE/'profile-trial.json').lstat()
     except FileNotFoundError: return 'absent'
@@ -159,6 +155,10 @@ def restore_once(expected_transaction=None):
         j = safe_json(STATE/'profile-trial.json'); validate(j)
         if expected_transaction is not None and j.get('transaction') != expected_transaction:
             return 'superseded'
+        try:
+            from cli import inhibit
+            inhibit(STATE)
+        except Exception: pass  # Emergency Home recovery has priority over optional audio policy.
         identity = j.get('candidate_identity', {})
         if any(type(identity.get(k)) is not int or identity[k] < 0 for k in ('device','inode')):
             raise ValueError('Missing candidate file identity')

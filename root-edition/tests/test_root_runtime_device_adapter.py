@@ -130,6 +130,40 @@ class DeviceAdapterTests(unittest.TestCase):
             sam.assert_not_called()
             self.assertEqual(d.safe_json(Path(tmp)/'profile-trial.json')['state'],'pending')
 
+    def test_delayed_device_gone_does_not_inhibit_replacement(self):
+        import subprocess
+        import emergency_trial
+        from emergency_watchdog import watch
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(d, 'STATE', Path(tmp)), \
+                patch('cli.inhibit') as inhibit, patch.object(d, 'sam_transport') as sam:
+            script = (
+                "import sys,time; print('READY',flush=True); sys.stdin.readline(); "
+                "print('DEVICE_GONE %.9f' % time.monotonic(),flush=True)"
+            )
+            with subprocess.Popen([sys.executable, '-c', script],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE) as old:
+                self.assertEqual(old.stdout.readline(), b'READY\n')
+                journal = prepare(response(), STOCK)
+                journal.update(transaction='new', candidate_identity={'device': 0, 'inode': 0})
+                d.save(journal)
+                read, write = os.pipe()
+                try:
+                    os.write(write, b'READY\n')
+                    old.stdin.write(b'go\n')
+                    old.stdin.flush()
+                    event = old.stdout.readline()
+                    self.assertTrue(event.startswith(b'DEVICE_GONE '))
+                    os.write(write, event)
+                    self.assertEqual(watch(read, lambda reason: emergency_trial.recover('old', reason)),
+                                     'device_removed')
+                finally:
+                    os.close(read)
+                    os.close(write)
+            inhibit.assert_not_called()
+            sam.assert_not_called()
+            self.assertEqual(d.safe_json(Path(tmp)/'profile-trial.json'), journal)
+
     def test_duplicate_boot_callback_preserves_guarded_trial(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(d,'STATE',Path(tmp)), \
                 patch.object(d,'active_guardian',return_value=True),patch.object(d.subprocess,'Popen') as spawn:

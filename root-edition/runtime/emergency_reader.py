@@ -87,10 +87,18 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
     def send(message):
         data = message + b'\n'
         if os.write(health, data) != len(data): raise RuntimeError('Short health write')
+    transaction = os.environ.get('CYTV_INPUT_TRANSACTION', '')
+
     def report(phase, reason, error=None):
         # Fixed codes only: no key history, device paths or private input data.
         record = {'event':'input-observer-fault', 'phase':phase, 'reason':reason}
         if error is not None: record['errno'] = error.errno
+        if 0 < len(transaction) <= 128 and all(32 < ord(c) < 127 for c in transaction):
+            mode = ('profile-rescan' if recover_profile_input or boot_wait else
+                    'device-gone' if report_device_gone else
+                    'rescan' if recheck_input else 'reconnect' if reconnect_on_disconnect else 'basic')
+            record.update(transaction=transaction, mode=mode, pid=os.getpid(),
+                          uptime=time.monotonic())
         try:
             print(json.dumps(record), file=sys.stderr, flush=True)
         except OSError:
