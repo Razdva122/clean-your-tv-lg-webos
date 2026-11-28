@@ -1,5 +1,7 @@
 # Release history and device evidence
 
+- [Issue 410 Helper shutdown order, 2026-11-28](2026-11-28-issue410-helper-stop-order.md): stop No-root before prepared Root process admission while retaining live-worker guards and restart recovery.
+
 - [Issue 152 first post-restart cleanup, 2026-11-28](2026-11-28-issue152-first-cleanup.md): refresh terminal eligibility after same-attempt package removal; exact SDK ownership red/green replay.
 
 - [v1.30.0 Helper compatibility preflight](2026-11-27-release-1.30.0-helper-preflight.md) records the verified published Home and candidate Helper pairing on C3.
