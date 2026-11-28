@@ -111,6 +111,13 @@
       "summary": "Keep stale Root observer recovery scoped to its own route"
     },
     {
+      "pr": 888,
+      "issues": [
+        830
+      ],
+      "summary": "Fix cleanup child process abort on stock webOS Node (#830)"
+    },
+    {
       "pr": 889,
       "issues": [],
       "summary": "Share Home 1.23.1 and Helper 0.11.8 across desktop and Homebrew"
