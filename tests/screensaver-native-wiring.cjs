@@ -17,6 +17,7 @@ const fakefs = {
   unlinkSync() {},
   readFileSync(p) {
     if (p.endsWith('apps.json')) return '[]';
+    if (p.endsWith('ssap-key.json')) return JSON.stringify({ key: 'fixture' });
     if (files.has(p)) return files.get(p);
     const error = new Error('missing');
     error.code = 'ENOENT';
@@ -33,6 +34,12 @@ const context = {
       return require('./storage-fixture.cjs').create(fakefs);
     if (name === './home-control')
       return require('./storage-fixture.cjs').homeControl(fakefs);
+    if (name === './tv-enrollment') {
+      const mod = { exports: {} };
+      const code = fs.readFileSync('native/app/tv-enrollment.js', 'utf8');
+      vm.runInNewContext(code, { module: mod, require: context.require });
+      return mod.exports;
+    }
     if (name === './app-inventory')
       return () => {
         inventoryCalls++;

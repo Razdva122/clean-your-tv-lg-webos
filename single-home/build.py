@@ -106,6 +106,8 @@ def build(output, version):
     sources = build_tools['tracked_files']
     app = product_app(sources)
     service = sources('single-home/service')
+    service['storage.js'] = (ROOT / 'native/app/pair-store.js').read_bytes()
+    service['pairing.js'] = (ROOT / 'native/app/pair-local.js').read_bytes()
     service.update({'vendor/' + name: data for name, data in sources('native/app/vendor').items()})
     service['app-inventory.js'] = (ROOT / 'native/service/app-inventory.js').read_bytes()
     service['websocket.js'] = (ROOT / 'native/app/websocket.js').read_bytes()

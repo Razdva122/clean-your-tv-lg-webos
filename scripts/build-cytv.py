@@ -64,9 +64,6 @@ def compile_helper_sources(app, service):
     if 'owner-pairing.js' in app:
         from scripts.helper_pair_art import assets as pair_art
         app = {**app, **pair_art(ROOT)}
-        modules = ROOT / 'single-home/service'
-        app = {**app, 'pair-store.js': (modules / 'storage.js').read_bytes(),
-               'pair-local.js': (modules / 'pairing.js').read_bytes()}
     if 'screensaver-controller.js' in app:
         from scripts.screensaver_package import runtime_files
         app = {**app, **runtime_files()}

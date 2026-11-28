@@ -38,6 +38,7 @@ function controller({
     launches = [],
     methods = {};
   files.set(dir + 'apps.json', appsConfig);
+  files.set(dir + 'ssap-key.json', JSON.stringify({ key: 'fixture' }));
   if (blocked) files.set(dir + 'blocked', 'stopped');
   if (watchdog) files.set(dir + 'watchdog', 'stopped');
   if (retainedGeneration)
@@ -132,6 +133,15 @@ function controller({
           if (init) files.set(dir + 'control.json', '{}');
           return true;
         });
+      if (n === './tv-enrollment') {
+        const mod = { exports: {} };
+        const code = fs.readFileSync(
+          path.join(source, 'tv-enrollment.js'),
+          'utf8'
+        );
+        vm.runInNewContext(code, { module: mod, require: context.require });
+        return mod.exports;
+      }
       if (n === './app-inventory')
         return (
           inputQuery ||
