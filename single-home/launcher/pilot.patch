@@ -1,0 +1,351 @@
+diff --git a/app-library.js b/app-library.js
+index 286eedc1..0d8bca3c 100644
+--- a/app-library.js
++++ b/app-library.js
+@@ -109,30 +109,9 @@
+     if (storage.getItem(usageKey) !== value)
+       throw Error('Usage preference not saved');
+   }
+-  function initialPositions(first, apps) {
+-    var sorted = apps.slice().sort(function (a, b) {
+-      return a.title.localeCompare(b.title);
+-    });
+-    return unique(
+-      first.concat(
+-        sorted.map(function (app) {
+-          return app.id;
+-        })
+-      )
+-    );
+-  }
+-  function create(storage, inventory, config, readInputs, packaged) {
+-    var catalog = clean(inventory),
+-      hidden = unique(config.hiddenApps || []),
+-      ids,
+-      saved,
+-      showAddApp = true,
+-      catalogConfirmed = false;
+-    var usage = readUsage(storage),
+-      usageSorted = usage.enabled,
+-      counts = Object.create(null);
++  function readLayout(storage) {
+     try {
+-      saved = JSON.parse(storage.getItem(KEY));
++      var saved = JSON.parse(storage.getItem(KEY));
+       if (
+         !saved ||
+         saved.version !== 1 ||
+@@ -140,10 +119,22 @@
+         !Array.isArray(saved.hidden) ||
+         !Array.isArray(saved.catalog)
+       )
+-        saved = null;
++        return null;
++      return saved;
+     } catch (_) {
+-      saved = null;
++      return null;
+     }
++  }
++  function create(storage, inventory, config, readInputs, packaged, options) {
++    var catalog = clean(inventory),
++      hidden = unique(config.hiddenApps || []),
++      ids,
++      saved = readLayout(storage),
++      showAddApp = true,
++      catalogConfirmed = false;
++    var usage = readUsage(storage),
++      usageSorted = usage.enabled,
++      counts = Object.create(null);
+     if (saved) {
+       showAddApp = saved.showAddApp !== false;
+       catalogConfirmed = saved.catalogConfirmed === true;
+@@ -152,6 +143,12 @@
+       );
+       hidden = unique(saved.hidden);
+       ids = unique(saved.ids);
++    } else if (options && Array.isArray(options.initialIds)) {
++      ids = unique(options.initialIds);
++      catalog.forEach(function (app) {
++        if (ids.indexOf(app.id) < 0 && hidden.indexOf(app.id) < 0)
++          hidden.push(app.id);
++      });
+     } else {
+       var legacy;
+       try {
+@@ -163,9 +160,19 @@
+         Array.isArray(legacy.ids)
+           ? legacy.ids
+           : (config.dockApps || []).slice(0, config.columns || 4);
+-      ids = initialPositions(first, catalog);
++      ids = unique(
++        first.concat(
++          catalog
++            .slice()
++            .sort(function (a, b) {
++              return a.title.localeCompare(b.title);
++            })
++            .map(function (a) {
++              return a.id;
++            })
++        )
++      );
+     }
+-    var awaitingFirstCatalog = !saved && !legacy && !catalog.length;
+     if (packaged && packaged.fallbackIcon)
+       replaceFallbackIcons(
+         catalog,
+@@ -262,7 +269,6 @@
+       };
+       if (catalogConfirmed) state.catalogConfirmed = true;
+       storage.setItem(KEY, JSON.stringify(state)); // Commit memory only after durable storage succeeds.
+-      awaitingFirstCatalog = false;
+       ids = state.ids;
+       hidden = state.hidden;
+       showAddApp = state.showAddApp;
+@@ -331,7 +337,7 @@
+           })
+         );
+       },
+-      refresh: function (apps, installedIds, initializeFromTV) {
++      refresh: function (apps, installedIds) {
+         // TV queries can return only part of the installed inventory. Absence
+         // from a response must not erase saved tiles or apps hidden from Home.
+         // Preserve packaged/embedded icons, but refresh expiring remote URLs.
+@@ -353,17 +359,6 @@
+           return a;
+         });
+         var authoritative = confirmed(installedIds, apps);
+-        var initialize = initializeFromTV && awaitingFirstCatalog;
+-        if (initialize) {
+-          // An empty observation must not become a saved, intentionally empty layout.
+-          if (
+-            !authoritative ||
+-            !updates.length ||
+-            storage.getItem(KEY) !== null
+-          )
+-            return;
+-        }
+-        var positions = initialize ? initialPositions(ids, updates) : ids;
+         catalog = clean(
+           updates.concat(previous).filter(function (a) {
+             return !authoritative || installedIds.indexOf(a.id) >= 0;
+@@ -372,14 +367,15 @@
+         if (authoritative) {
+           catalogConfirmed = true;
+           try {
+-            save(
+-              positions.filter(function (id) {
++            // Launch points describe what can be opened now. A missing launch
++            // point can reappear later in the owner's existing position.
++            if (options && options.retainMissingIds) save(ids, hidden);
++            else {
++              var stillInstalled = function (id) {
+                 return inputId(id) || installedIds.indexOf(id) >= 0;
+-              }),
+-              hidden.filter(function (id) {
+-                return inputId(id) || installedIds.indexOf(id) >= 0;
+-              })
+-            );
++              };
++              save(ids.filter(stillInstalled), hidden.filter(stillInstalled));
++            }
+           } catch (error) {
+             catalog = previous;
+             catalogConfirmed = previousConfirmed;
+@@ -473,6 +469,7 @@
+     create: create,
+     installed: installed,
+     key: KEY,
++    readLayout: readLayout,
+     replaceFallbackIcons: replaceFallbackIcons,
+     setUsageSort: function (storage, enabled) {
+       writeUsage(storage, enabled, readUsage(storage).counts);
+diff --git a/app.js b/app.js
+index f0e55943..b36fc9f6
+--- a/app.js
++++ b/app.js
+@@ -937,6 +937,10 @@
+     pickerButtons.push(pickerClose);
+     focusPicker(next);
+   }
++  function installedApps(callback, priorityIds) {
++    if (window.PilotHome) window.PilotHome.installed(callback);
++    else AppLibrary.installed(callback, priorityIds);
++  }
+   function openPicker() {
+     if (moveState || pickerOpen) {
+       return;
+@@ -953,17 +957,13 @@
+     focusPicker(0);
+     setFocusZone('picker');
+     refreshInputStatus();
+-    AppLibrary.installed(function (apps, installedIds) {
++    installedApps(function (apps, installedIds) {
+       if (!pickerOpen || generation !== pickerGeneration) {
+         return;
+       }
+       if (apps !== null) {
+         try {
+-          library.refresh(
+-            apps,
+-            installedIds,
+-            !document.querySelector('script[src="root-settings.js"]')
+-          );
++          library.refresh(apps, installedIds);
+         } catch (_) {
+           pickerStatus.textContent = tr(
+             "Couldn't save changes. Please try again."
+@@ -998,14 +998,10 @@
+       : ids;
+   }
+   function refreshInstalledApps(first) {
+-    AppLibrary.installed(function (apps, installedIds) {
++    installedApps(function (apps, installedIds) {
+       if (apps !== null) {
+         try {
+-          library.refresh(
+-            apps,
+-            installedIds,
+-            !document.querySelector('script[src="root-settings.js"]')
+-          );
++          library.refresh(apps, installedIds);
+         } catch (_) {
+           return;
+         }
+@@ -1027,13 +1023,15 @@
+     }, visibleAppIds(first));
+   }
+   function initializeApps() {
+-    library = AppLibrary.create(
+-      localStorage,
+-      (window.TV_APPS && TV_APPS.apps) || [],
+-      CONFIG,
+-      inputSources && inputSources.list,
+-      window.HomePackagedInventory
+-    );
++    library = window.PilotHome
++      ? window.PilotHome.library
++      : AppLibrary.create(
++          localStorage,
++          (window.TV_APPS && TV_APPS.apps) || [],
++          CONFIG,
++          inputSources && inputSources.list,
++          window.HomePackagedInventory
++        );
+     var firstInput = library.firstInput();
+     if (firstInput && !library.input(firstInput))
+       initialInputFocus = firstInput;
+@@ -1197,7 +1195,7 @@
+       true
+     );
+     rebuild();
+-    refreshInstalledApps();
++    if (!window.PilotHome) refreshInstalledApps();
+   }
+   // Tile rendering, icon colors and grid geometry.
+   function createTile(app) {
+@@ -2131,7 +2129,8 @@
+       if (tile.input.appId === focusedId) next = index;
+     });
+     shelf.hidden = !shelfTiles.length;
+-    topButtons[0].hidden = !shelf.hidden;
++    topButtons[0].hidden =
++      !shelf.hidden || (!!window.PilotHome && !inputSources);
+     if (topButtons[0].hidden && focusZone === 'inputs') closeInputs();
+     if (topButtons[0].hidden && focusZone === 'top' && focusedTopButton === 0)
+       focusTopButton(1);
+diff --git a/theme-panel.js b/theme-panel.js
+index 8d8d1dbc..6c363ccd
+--- a/theme-panel.js
++++ b/theme-panel.js
+@@ -378,29 +378,31 @@
+           }
+           row.appendChild(installedActions(item));
+         });
+-        var actions = node('div');
+-        actions.className = 'theme-picker-actions';
+-        card.insertBefore(actions, installed);
+-        function entryAction(label, description, fn, id) {
+-          var b = button(label, fn, id);
+-          b.className = 'theme-entry-action';
+-          var detail = node('small', description);
+-          b.appendChild(detail);
+-          actions.appendChild(b);
++        if (!root.PilotHome) {
++          var actions = node('div');
++          actions.className = 'theme-picker-actions';
++          card.insertBefore(actions, installed);
++          function entryAction(label, description, fn, id) {
++            var b = button(label, fn, id);
++            b.className = 'theme-entry-action';
++            var detail = node('small', description);
++            b.appendChild(detail);
++            actions.appendChild(b);
++          }
++          entryAction(
++            'Theme showcase',
++            'Community themes',
++            catalog,
++            'themeCatalog'
++          );
++          entryAction(
++            'Receive from computer',
++            'Send a theme from your computer',
++            receivePush,
++            'themeReceive'
++          );
++          entryAction('Add by ID', 'Theme ID', urlForm, 'themeAddUrl');
+         }
+-        entryAction(
+-          'Theme showcase',
+-          'Community themes',
+-          catalog,
+-          'themeCatalog'
+-        );
+-        entryAction(
+-          'Receive from computer',
+-          'Send a theme from your computer',
+-          receivePush,
+-          'themeReceive'
+-        );
+-        entryAction('Add by ID', 'Theme ID', urlForm, 'themeAddUrl');
+         if (!inlineHost) button('Back', close);
+         var selected = Array.prototype.slice
+           .call(installed.querySelectorAll('button[data-theme-id]'))
+diff --git a/wallpaper-panel.js b/wallpaper-panel.js
+index ba6d463a..73e3375d
+--- a/wallpaper-panel.js
++++ b/wallpaper-panel.js
+@@ -504,7 +504,8 @@
+         }
+       );
+     });
+-    disclosure(destination, personalControls, 'Add a file');
++    if (root.PilotHome) personalControls.hidden = true;
++    else disclosure(destination, personalControls, 'Add a file');
+   }
+   function refreshPersonal() {
+     if (!personalControls) return;
+diff --git a/weather.js b/weather.js
+index 2d688596..2b0d04da
+--- a/weather.js
++++ b/weather.js
+@@ -4,7 +4,7 @@
+   const formats = root.WeatherData.formats,
+     store = root.WeatherData.create({
+       language: root.HomeI18n.language(),
+-      metRequest: root.HomeWeatherTransport.met
++      metRequest: root.HomeWeatherTransport && root.HomeWeatherTransport.met
+     }),
+     doc = root.document;
+   let options = store.state(),
+@@ -602,6 +602,8 @@
+         )
+         .join('') +
+       '</div><p class="weather-settings-note"></p></div></div><div class="weather-right"><div class="weather-provider" role="group" aria-labelledby="weather-provider-label"><div id="weather-provider-label" class="weather-provider-label"></div><div class="weather-provider-choices"><button type="button" data-weather-provider="auto"></button><button type="button" data-weather-provider="met-no"></button><button type="button" data-weather-provider="open-meteo"></button></div><div class="weather-actual-source" role="status"></div></div><div class="weather-live-preview"><div class="weather-live-title"></div><div class="weather-preview-window" aria-hidden="true"><div id="weatherPreviewSurface" class="weather-preview-surface ctv-home"><div id="weatherPreview" class="weather-preview home-weather ctv-weather"></div></div></div></div></div>';
++    if (!root.HomeWeatherTransport)
++      settingsHost.querySelector('[data-weather-provider="met-no"]').remove();
+     settingsHost
+       .querySelectorAll('[data-weather-provider]')
+       .forEach((button) => {
