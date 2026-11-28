@@ -156,6 +156,33 @@ class FaultDiagnosticsTests(unittest.TestCase):
    os.close(hr)
    if hw is not None:os.close(hw)
 
+ def test_profile_fault_log_identifies_the_observer_attempt(self):
+  import contextlib, errno, io, json
+  import emergency_reader as reader
+  from unittest.mock import patch
+
+  keys = bytearray(128)
+  for code in (773, 412):
+   keys[code // 8] |= 1 << (code % 8)
+  log = io.StringIO()
+  read, write = os.pipe()
+  try:
+   with patch.dict(os.environ, {'CYTV_INPUT_TRANSACTION': 'route-702'}), \
+        patch.object(reader.os, 'set_blocking'), \
+        patch.object(reader, 'query', return_value=keys), \
+        patch.object(reader.os, 'read', side_effect=OSError(errno.EIO, 'private text')), \
+        contextlib.redirect_stderr(log):
+    with self.assertRaises(OSError):
+     reader.observe(42, write, lambda: True, recover_profile_input=True)
+   event = json.loads(log.getvalue())
+   self.assertEqual(event['transaction'], 'route-702')
+   self.assertEqual(event['mode'], 'profile-rescan')
+   self.assertEqual(event['pid'], os.getpid())
+   self.assertNotIn('private text', log.getvalue())
+  finally:
+   os.close(read)
+   os.close(write)
+
  def test_io_errors_keep_their_existing_exit_path_and_report_only_errno(self):
   import contextlib,errno,io,json
   import emergency_reader as reader
