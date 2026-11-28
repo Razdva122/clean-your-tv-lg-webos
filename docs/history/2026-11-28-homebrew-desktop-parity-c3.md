@@ -42,3 +42,15 @@ The stock Homebrew Update card installed the private 0.11.6 input diagnostic. It
 | H8-03, first Home and controller | Failed. Home rendered zero app tiles. There was no saved layout. The controller PID, bootstrap log, Stop generation, Stop latch and startup preference were absent at first readback. The Helper state directory had mode 0777, for which the first-pair code declines to create an activation generation. An existing boot activity name alone did not establish activation. From Home, the direct catalog method was denied and the fallback reported that the controller had not responded (ENOENT). |
 | H8-03, manual recovery | The owner-facing Start confirmation in the normal Helper tile started a non-root controller, verified by its PID and its live relay child. The startup preference was now enabled. The fallback service returned 39 catalog entries. After a normal reopen, Home cached 36 eligible entries but saved zero tile positions; its grid still had zero apps. Existing Home initializes positions from the desktop-provided inventory. A later catalog refresh preserves positions. |
 | H8-04, configured first screen | Prepared on HDMI 1 after manual Start. The visual cold-power result and post-Stop re-pair are pending. |
+
+## Common Home 1.23.1 and Helper 0.11.7
+
+No power cycle in this run. The maintainer approved updating both common packages. The stock Homebrew catalog used the same FHD Home and ARM Helper IPKs as the desktop payload. Home SHA-256 `e9517dfa5e50d817ae2e934f08eae38f98fac8885e3ec7e5185135c9cb4498d6`; Helper SHA-256 `9b9b6fc854156453cf2689122ee00d7c3ea232a502721e45e5ca708866e65ad5`. On C3, 187/187 Home and 90/90 Helper immutable files matched.
+
+| Check | Evidence |
+| --- | --- |
+| Existing layout on Home update | The 1.23.1 update retained the saved empty layout, including positions, hidden selection and Add setting. |
+| First catalog initialization | In the installed Home renderer, a separate in-memory layout using the actual local service catalog produced 36 visible apps in desktop order; 35 images decoded. The real saved layout remained unchanged. This case exercised the installed model, not a second clean production Home profile. |
+| Stop and repeat consent | The physical triple Home opened LG Home and stopped the controller. The Helper update retained the Stop latch. After another physical Yes, the production Home opened, the latch remained and the controller PID was absent. |
+| Clean Helper and first Yes | Only Helper was uninstalled: the package and its old file state disappeared. Stock Homebrew installed 0.11.7, its fresh state directory had mode 0770, and the native screen established a new private-store canary. After the physical Yes, Home opened with a short delay. The PID record matched the live non-root controller that owned its relay, and startup was enabled. No manual Start was used. The existing Home's saved empty grid was preserved. |
+| Previously widened directory | The earlier 0777 first-pair failure is still a limitation. A protected initial Stop generation is mandatory for automatic activation. A cold start from HDMI with this candidate is unverified. |

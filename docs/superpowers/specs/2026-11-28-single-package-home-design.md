@@ -4,7 +4,7 @@ This proposal uses one TV tile containing the existing Home web interface and a 
 
 ## Product acceptance baseline
 
-Use the matching desktop edition as the reference. For the v1.30.0 No-root release compare Home (selected graphics resolution), native Helper and Screensaver byte for byte before device personalization. A single Homebrew installer entry is preferred. Repackaging Home under the pilot ID or replacing Helper with the pilot JS service fails product parity. After installation, compare the personalized product files for the same TV inputs and verify the same pairing, Home routing, power and Stop behavior. The tests below characterize the pilot; they do not supersede the product baseline.
+Use the matching desktop edition as the reference. The maintainer approved one updated Home and Helper for both channels. Initialize the first layout from the TV catalog when desktop personalization is absent and preserve a saved layout, including an empty one. For the original v1.30.0 No-root baseline compare Home (selected graphics resolution), native Helper and Screensaver byte for byte before device personalization. A single Homebrew installer entry is preferred. Repackaging Home under the pilot ID or replacing Helper with the pilot JS service fails product parity. After installation, compare the personalized product files for the same TV inputs and verify the same pairing, Home routing, power and Stop behavior. The tests below characterize the pilot; they do not supersede the product baseline.
 
 ## Owner experience
 

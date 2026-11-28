@@ -1,5 +1,5 @@
 {
   "name": "com.local.nativehome.service",
-  "version": "0.11.5",
+  "version": "0.11.7",
   "main": "service.js"
 }

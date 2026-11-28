@@ -49,6 +49,42 @@ test('confirmed installed IDs prune removed apps and persist without adding disc
   );
   assert(!restarted.available().some((a) => a.id === 'gone'));
 });
+test('first live inventory initializes fresh Home in desktop order only once', () => {
+  const { storage } = model();
+  const config = { dockApps: ['video'], hiddenApps: ['hidden'] };
+  const items = [
+    { id: 'music', title: 'Music' },
+    { id: 'hidden', title: 'Hidden' },
+    { id: 'video', title: 'Video' }
+  ];
+  const fresh = create(storage, [], config);
+  const desktop = create(storage, items, config);
+  fresh.refresh([], [], true);
+  fresh.refresh(
+    items,
+    items.map((item) => item.id),
+    true
+  );
+  assert.deepEqual(fresh.visible(), desktop.visible());
+  const reopened = create(storage, [], config);
+  assert.deepEqual(reopened.visible(), desktop.visible());
+
+  const layout = JSON.parse(storage.getItem('tvhome.layout'));
+  for (const ids of [[], ['music'], ['music', 'video']]) {
+    storage.setItem('tvhome.layout', JSON.stringify({ ...layout, ids }));
+    const saved = create(storage, [], config);
+    saved.refresh(
+      items,
+      items.map((item) => item.id),
+      true
+    );
+    assert.deepEqual(
+      saved.visible().map((item) => item.id),
+      ids
+    );
+  }
+});
+
 test('legacy, partial, malformed and contradictory authority never erase saved apps', () => {
   for (const ids of [
     undefined,

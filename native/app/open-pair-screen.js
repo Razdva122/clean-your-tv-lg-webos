@@ -98,22 +98,21 @@ module.exports = function (root, language) {
     pair: function () {
       return enrollment.perform('pairWithTV', view.active);
     },
-    finish: async function (generation) {
-      if (!alive) return;
-      // This is the existing PC setup entry. The controller also verifies the Stop generation.
-      await launch('com.gathin.tvhome', {});
-      if (!alive) return;
-      if (generation) {
-        var detached = cp.spawn(
-          root + '/detach',
-          [JSON.stringify({ nativeHomeSetup: generation }), '--after-manual'],
-          { detached: true, stdio: ['pipe', 'ignore', 'ignore'] }
-        );
-        detached.on('error', function () {
-          log('start-unavailable');
-        });
-        detached.unref();
-      }
+    startController: function (generation) {
+      var detached = cp.spawn(
+        root + '/detach',
+        [JSON.stringify({ nativeHomeSetup: generation }), '--after-manual'],
+        { detached: true, stdio: ['pipe', 'ignore', 'ignore'] }
+      );
+      detached.on('error', function () {
+        log('start-unavailable');
+      });
+      detached.unref();
+    },
+    openHome: function () {
+      return launch('com.gathin.tvhome', {});
+    },
+    finish: function () {
       log('paired');
       if (alive) child.stdin.write('x');
     }

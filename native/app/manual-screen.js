@@ -13,7 +13,11 @@ module.exports = async function manualScreen(view, io) {
     try {
       var result = await io.pair();
       if (!view.active()) return;
-      await io.finish(result.generation);
+      // An eligible controller opens Home through its ordinary startup path.
+      // A re-pair after Stop must only present the UI.
+      if (result.generation) await io.startController(result.generation);
+      else await io.openHome();
+      if (view.active()) io.finish();
     } catch (_) {
       if (view.active()) {
         view.show('declined');
