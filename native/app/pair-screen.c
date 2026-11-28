@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,15 +16,21 @@ typedef struct Surface Surface;
 typedef struct Texture Texture;
 typedef struct Reader Reader;
 typedef struct { int x, y, w, h; } Rect;
-/* Stable SDL2 event prefix (SDL_events.h, SDL_keyboard.h). Only these two
- * event types are consumed. The union has room for all SDL2 event variants. */
+/* The stock webOS SDL2 ABI adds inputSource after windowID for keyboard
+ * events (webosbrew/meta-lg-webos-ndk, webos-input-structs.patch). */
 typedef union {
     uint32_t type;
-    struct { uint32_t type, time, window; uint8_t state, repeat, pad[2]; int scancode, key; } keyboard;
+    struct {
+        uint32_t type, time, window, inputSource;
+        uint8_t state, repeat, pad[2];
+        int32_t scancode, key;
+    } keyboard;
     struct { uint32_t type, time, window, mouse; uint8_t button, state, clicks, pad; int x, y; } pointer;
     uint64_t alignment;
     uint8_t storage[64];
 } Event;
+_Static_assert(offsetof(Event, keyboard.repeat) == 17, "webOS SDL keyboard repeat offset");
+_Static_assert(offsetof(Event, keyboard.key) == 24, "webOS SDL keyboard keycode offset");
 static struct {
     int (*Init)(uint32_t);
     void (*Quit)(void);
