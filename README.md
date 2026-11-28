@@ -138,14 +138,17 @@ For contributors: [build and technical references](docs/development/README.md),
 <a id="current-components-and-hardware-evidence"></a>
 
 <details>
-<summary>Versions in the stable download</summary>
+<summary>Component versions</summary>
+
+The published v1.30.0 download contains Home 1.23.0 and Home Helper 0.11.1.
+The table tracks the versions selected for builds from this branch.
 
 <!-- release:components -->
 | Component | Stable version |
 | --- | --- |
 | cytv installer | 0.25.0 |
-| Home | 1.23.0 |
-| Home Helper | 0.11.1 |
+| Home | 1.23.1 |
+| Home Helper | 0.11.8 |
 | Root edition | 0.26.0 |
 | Both edition Updaters | 0.6.9 |
 | Android installer / versionCode | 0.23.4 / 57 |
