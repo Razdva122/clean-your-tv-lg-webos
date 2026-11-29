@@ -105,6 +105,25 @@ with patch.object(deploy,'require_device',side_effect=PermissionError(13,'PRIVAT
                 self.assertNotIn('PRIVATE', str(vars(error)))
                 self.assertFalse(hasattr(self.failure(raw), 'cleanup_readback'))
 
+    def test_inspect_failure_requires_the_matching_operation_and_known_reason(self):
+        from cytv.diagnostic_context import failure_summary
+
+        operation, removal = 'a' * 32, 'd' * 32
+        reply = dict(operation=operation, removal=removal, state='recovery_required',
+                     reason='private-cleanup-incomplete', cleanup_error='unsafe-cleanup-member')
+        self.assertEqual(self.failure(json.dumps(reply).encode(), cleanup_inspect=(operation, removal))
+                         .cleanup_inspect_failure, 'unsafe-cleanup-member')
+        for changes in ({'operation': 'f' * 32}, {'removal': 'f' * 32},
+                        {'cleanup_error': ['/PRIVATE']}, {'cleanup_error': '/PRIVATE'},
+                        {'state': 'tail-ready'}, {'reason': 'unrelated'}):
+            with self.subTest(changes=changes):
+                error = self.failure(json.dumps(dict(reply, **changes)).encode(),
+                                     cleanup_inspect=(operation, removal))
+                self.assertFalse(hasattr(error, 'cleanup_inspect_failure'))
+        self.assertFalse(hasattr(self.failure(json.dumps(reply).encode(), cleanup_tail=(operation, removal)),
+                                 'cleanup_inspect_failure'))
+        self.assertNotIn('cleanup_inspect_failure', failure_summary({'cleanup_inspect_failure': '/PRIVATE'}))
+
     def test_unknown_malformed_and_oversized_failures_stay_generic(self):
         for raw in (b'PRIVATE',b'\xff',b'x'*4097,json.dumps({'returnValue':True,'root_install_failure':DETAIL}).encode(),
                     json.dumps({'returnValue':False,'root_install_failure':dict(DETAIL,attempt='PRIVATE')}).encode()):
