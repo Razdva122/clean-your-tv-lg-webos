@@ -186,8 +186,15 @@
           root.setTimeout(request, 200);
           return;
         }
+        var popupDenied =
+          method === 'screensaverActivity' &&
+          !rootEdition() &&
+          reply &&
+          reply.returnValue === false &&
+          reply.available === false &&
+          reply.reason === 'popup-unavailable';
         callback(
-          reply && reply.returnValue === true ? reply : null,
+          reply && (reply.returnValue === true || popupDenied) ? reply : null,
           channelBusy
         );
       }
@@ -756,33 +763,40 @@
     activityAcknowledged = null;
     root.clearTimeout(pendingOffer);
     pendingOffer = null;
-    if (popupUnavailable) {
-      activityAcknowledged = now();
-      return;
-    }
+    if (popupUnavailable) return;
     if (activityTimer !== null || activityBusy) return;
     activityTimer = root.setTimeout(function () {
       activityTimer = null;
       if (!idle || !running() || !localContext(false) || handoff) return;
       var current = idle,
-        epoch = current.status().epoch;
+        epoch = current.status().epoch,
+        statusEpoch = requestEpoch;
       activityBusy = true;
       rpc('screensaverActivity', {}, function (reply) {
         activityBusy = false;
         if (idle !== current || !running() || !localContext(false) || handoff)
           return;
         if (current.status().epoch !== epoch) return activity();
-        if (reply) activityAcknowledged = now();
+        if (!reply) return;
+        if (reply.returnValue === true) {
+          activityAcknowledged = now();
+          return;
+        }
+        if (statusEpoch !== requestEpoch || !accepted(reply)) return;
+        statusUnconfirmed = false;
+        render();
+        tick();
       });
     }, 100);
   }
   function becameIdle(event) {
-    if (!idle || activityAcknowledged === null) return;
+    if (!idle || (!popupUnavailable && activityAcknowledged === null)) return;
     var current = idle;
     // The service measures idle from receipt. Start only after a complete
     // interval since its last acknowledgement, including transport latency.
-    var wait =
-      Math.max(0, activityAcknowledged + state.idleTimeoutMs - now()) + 20;
+    var wait = popupUnavailable
+      ? 0
+      : Math.max(0, activityAcknowledged + state.idleTimeoutMs - now()) + 20;
     pendingOffer = root.setTimeout(function () {
       pendingOffer = null;
       if (idle === current && current.status().epoch === event.epoch)
