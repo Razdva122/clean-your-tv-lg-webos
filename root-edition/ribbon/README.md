@@ -13,10 +13,13 @@ Cold Home startup and explicit settings or recovery launches use the fullscreen
 CARD. Ribbon preloads its companion after the renderer is ready. Other themes
 and unconfirmed theme previews use the fullscreen CARD. The popup loads the
 renderer from its packaged inventory after localization is ready. On each
-invocation it receives the current visible tiles from Home. Hold OK on a tile
-and release it to open the canonical editor with that tile ready to move.
-The canonical CARD owns all durable
-layout edits and Root Updater profile restoration.
+invocation it receives the current visible tiles from Home. Hold OK on a tile until its move arrows appear over the app. Release OK,
+then use Left or Right to move it. A separate OK saves; Back cancels the move.
+Outside the editor, Back hides the popup. The canonical CARD writes the order
+and returns its current layout to the popup. Each displayed layout has a
+one-use token. Home checks the submitted permutation against the visible
+inventory and the layout that was displayed before saving it. Hiding and
+adding tiles remain available in full Home.
 
 ## Build
 
@@ -56,7 +59,7 @@ node root-edition/service/test-presentation.cjs
 | --- | --- |
 | RIB-C3-01 | Launch Root Home with Ribbon selected. The fullscreen CARD shows cards over the bundled Black Hole wallpaper. |
 | RIB-C3-02 | From a selected item in the YouTube catalog, press Home. The catalog and Ribbon appear together. Press Back once. The popup disappears and the same catalog item has focus. |
-| RIB-C3-03 | Hold OK on a selected popup card. Full Home opens the editor on that card. Move the card, confirm, then return to an app and open Ribbon again. Both windows show the new order. |
+| RIB-C3-03 | Hold OK on a selected popup card. Move it and cancel with Back. Repeat and save with a separate OK. The underlying app stays visible during both edits. Reopen Ribbon and full Home to verify the same saved order. |
 
 For the overlay case, verify that cards are visible over the catalog. A
 registered foreground popup can still be transparent while its renderer is

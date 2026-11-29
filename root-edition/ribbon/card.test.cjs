@@ -103,3 +103,60 @@ listeners.webOSRelaunch({
 });
 timers.splice(0).forEach((fn) => fn());
 assert.deepEqual(edits, ['youtube', 'lampa']);
+
+// Saving uses the most recently displayed authoritative order and acknowledgement.
+let nonce = 0;
+window.crypto = {
+  getRandomValues(bytes) {
+    bytes.fill(++nonce);
+  }
+};
+let ids = ['one', 'two'];
+let writes = 0;
+let visibleLayout;
+let result;
+window.installRibbonHomeEntry(
+  (uri, payload, reply) => {
+    if (uri === status)
+      return reply({ returnValue: true, result: { content: true } });
+    assert.equal(uri, launch);
+    visibleLayout = payload.params.ribbonLayout;
+    result = payload.params.accepted;
+    reply({ returnValue: true });
+  },
+  null,
+  () => ({ cards: ids.map((id) => [id, id]), showAddApp: false }),
+  () => assert.fail('unexpected full editor'),
+  () => assert.fail('unexpected full focus'),
+  (newIds) => {
+    ids = newIds.slice();
+    writes++;
+    return true;
+  }
+);
+listeners.webOSRelaunch({ detail: {} });
+function submit(token, order) {
+  listeners.webOSRelaunch({
+    detail: { ribbonSave: { token, ids: order } },
+    stopImmediatePropagation() {}
+  });
+}
+const session = visibleLayout.token;
+const initialActivations = activations;
+submit('invalid', ['two', 'one']);
+assert.equal(writes, 0);
+submit(session, ['two', 'two']);
+assert.equal(result, false);
+assert.equal(writes, 0);
+const valid = visibleLayout.token;
+submit(valid, ['two', 'one']);
+assert.equal(result, true);
+assert.equal(writes, 1);
+assert.deepEqual(ids, ['two', 'one']);
+submit(valid, ['one', 'two']);
+assert.equal(writes, 1, 'a previous request cannot overwrite the next order');
+ids = ['two', 'three', 'one'];
+submit(visibleLayout.token, ['one', 'two']);
+assert.equal(result, false, 'inventory changed while popup was open');
+assert.equal(writes, 1);
+assert.equal(activations, initialActivations);

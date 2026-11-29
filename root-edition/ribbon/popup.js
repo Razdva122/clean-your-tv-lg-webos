@@ -35,30 +35,16 @@
       return null;
     return value;
   }
-  var heldEdit = null;
-  function cancelEdit() {
-    heldEdit = null;
+  var pendingSave = null;
+  function completeSave(accepted) {
+    if (!pendingSave) return;
+    var request = pendingSave;
+    pendingSave = null;
+    clearTimeout(request.timer);
+    request.done(accepted);
   }
-  function releaseEdit(event) {
-    var edit = heldEdit;
-    if (!edit || event.type !== edit.release) return;
-    if (event.type === 'keyup' ? event.keyCode !== 13 : event.button !== 0)
-      return;
-    // Finish this gesture (including the pointer click) in its original window.
-    setTimeout(function () {
-      if (heldEdit !== edit) return;
-      cancelEdit();
-      popup.openHome(edit.call, { ribbonEdit: edit.id, ribbonSlot: edit.slot });
-    }, 0);
-  }
-  document.addEventListener('keyup', releaseEdit, true);
-  document.addEventListener('mouseup', releaseEdit, true);
-  window.addEventListener('blur', cancelEdit);
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) cancelEdit();
-  });
   function hide() {
-    cancelEdit();
+    completeSave(false);
     wanted = false;
     html.setAttribute('data-ribbon-hidden', '');
     if (native && native.hide) native.hide();
@@ -80,9 +66,31 @@
       });
     },
     hide: hide,
-    editOnRelease: function (call, id, release, slot) {
-      if (!heldEdit)
-        heldEdit = { call: call, id: id, release: release, slot: slot };
+    saveOrder: function (call, ids, done) {
+      var token = popup.layout && popup.layout.token;
+      if (
+        pendingSave ||
+        typeof token !== 'string' ||
+        !/^[a-f0-9]{32}$/.test(token)
+      )
+        return done(false);
+      var request = { token: token, done: done };
+      pendingSave = request;
+      request.timer = setTimeout(function () {
+        completeSave(false);
+      }, 5000);
+      call(
+        'luna://com.webos.applicationManager/launch',
+        {
+          id: 'com.cleanyourtv.root.preview',
+          params: { ribbonSave: { token: token, ids: ids } }
+        },
+        function (reply) {
+          if (pendingSave === request && reply.returnValue !== true)
+            completeSave(false);
+        },
+        2500
+      );
     },
     openHome: function (call, action) {
       call(
@@ -116,25 +124,44 @@
     ready = true;
     present();
   });
-  document.addEventListener('webOSRelaunch', function (event) {
-    cancelEdit();
-    var detail = params(event.detail);
-    var next = layout(detail.ribbonLayout);
-    if (next && JSON.stringify(next) !== JSON.stringify(popup.layout)) {
-      popup.layout = next;
-      if (ready) popup.refresh();
-    }
-    if (detail.preload || detail.ribbonPreload) return;
-    wanted = true;
-    present();
-  });
+  document.addEventListener(
+    'webOSRelaunch',
+    function (event) {
+      var detail = params(event.detail);
+      var next = layout(detail.ribbonLayout);
+      if (Object.prototype.hasOwnProperty.call(detail, 'ribbonSaved')) {
+        event.stopImmediatePropagation();
+        if (next && popup.layout && popup.layout.token === detail.ribbonSaved) {
+          popup.layout = next;
+          if (pendingSave) completeSave(detail.accepted === true);
+          else if (ready) popup.refresh();
+        }
+        return;
+      }
+      completeSave(false);
+      if (next && JSON.stringify(next) !== JSON.stringify(popup.layout)) {
+        popup.layout = next;
+        if (ready) popup.refresh();
+      }
+      if (detail.preload || detail.ribbonPreload) return;
+      wanted = true;
+      present();
+    },
+    true
+  );
   document.addEventListener(
     'keydown',
     function (event) {
       if (!wanted || (event.keyCode !== 461 && event.keyCode !== 27)) return;
+      if (
+        document.body.classList.contains('ribbon-editing') &&
+        !pendingSave &&
+        !event.repeat
+      )
+        return;
       event.stopImmediatePropagation();
       event.preventDefault();
-      hide();
+      if (!event.repeat && !pendingSave) hide();
     },
     true
   );

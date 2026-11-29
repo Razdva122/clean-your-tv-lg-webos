@@ -4,7 +4,8 @@ window.installRibbonHomeEntry = function (
   labEvent,
   snapshot,
   edit,
-  focusTile
+  focusTile,
+  saveOrder
 ) {
   'use strict';
   var native = window.webOSSystem || window.PalmSystem;
@@ -35,6 +36,62 @@ window.installRibbonHomeEntry = function (
         ? detail
         : null;
   }
+  // Only the latest displayed popup may replace its exact visible order.
+  var session = null;
+  function layoutForPopup() {
+    var layout = snapshot();
+    session = null;
+    if (window.crypto && window.crypto.getRandomValues) {
+      var bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      var token = Array.prototype.map
+        .call(bytes, function (b) {
+          return ('0' + b.toString(16)).slice(-2);
+        })
+        .join('');
+      session = { token: token, ids: cardIds(layout) };
+      layout.token = token;
+    }
+    return layout;
+  }
+  function cardIds(layout) {
+    return layout.cards.map(function (card) {
+      return card[0];
+    });
+  }
+  function receiveOrder(request) {
+    if (!session || !request || request.token !== session.token) return;
+    var previous = session;
+    session = null;
+    var ids = request.ids;
+    var accepted = false;
+    if (
+      ribbon() &&
+      Array.isArray(ids) &&
+      ids.length === previous.ids.length &&
+      ids.every(function (id) {
+        return typeof id === 'string';
+      }) &&
+      JSON.stringify(ids.slice().sort()) ===
+        JSON.stringify(previous.ids.slice().sort()) &&
+      JSON.stringify(previous.ids) === JSON.stringify(cardIds(snapshot()))
+    ) {
+      accepted = saveOrder(ids);
+    }
+    callLuna(
+      launcher,
+      {
+        id: popup,
+        params: {
+          ribbonSaved: previous.token,
+          accepted: accepted,
+          ribbonLayout: layoutForPopup()
+        }
+      },
+      function () {},
+      2500
+    );
+  }
   var relaunch = window.createRibbonHomeEntry({
     eligible: function () {
       return ribbon();
@@ -57,7 +114,7 @@ window.installRibbonHomeEntry = function (
     launch: function (callback) {
       callLuna(
         launcher,
-        { id: popup, params: { ribbonLayout: snapshot() } },
+        { id: popup, params: { ribbonLayout: layoutForPopup() } },
         function (reply) {
           callback(reply.returnValue === true);
         },
@@ -105,12 +162,25 @@ window.installRibbonHomeEntry = function (
       else edit(action.ribbonEdit, action.ribbonSlot);
     }, 0);
   }
-  document.addEventListener('webOSRelaunch', function (event) {
-    var detail = params(event.detail);
-    pending = requestedAction(detail);
-    relaunch(labEvent ? labEvent.read(detail) : detail);
-    openAction();
-  });
+  document.addEventListener(
+    'webOSRelaunch',
+    function (event) {
+      var detail = params(event.detail);
+      if (
+        detail &&
+        Object.prototype.hasOwnProperty.call(detail, 'ribbonSave')
+      ) {
+        event.stopImmediatePropagation();
+        receiveOrder(detail.ribbonSave);
+        return;
+      }
+      session = null;
+      pending = requestedAction(detail);
+      relaunch(labEvent ? labEvent.read(detail) : detail);
+      openAction();
+    },
+    true
+  );
   function preload() {
     if (preloaded || document.hidden || !ribbon()) return;
     preloaded = true;

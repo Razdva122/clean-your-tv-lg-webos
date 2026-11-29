@@ -532,6 +532,16 @@
       showAddApp: library.showAddApp()
     };
   }
+  function saveRibbonOrder(ids) {
+    if (moveState || pickerOpen || undoState) return false;
+    try {
+      library.save(ids, library.hidden());
+    } catch (_) {
+      return false;
+    }
+    rebuild(tiles[focusedTile] && tiles[focusedTile].app.id);
+    return true;
+  }
   function focusRibbonTile(id, slot) {
     for (var i = 0; i < tiles.length; i++) {
       if (!tiles[i].add && tiles[i].app.id === id) {
@@ -729,23 +739,16 @@
     hideButton.style.top = TILE_BASE - ribbon.focusLift - 96 + 'px';
     editHint.style.top = TILE_BASE - ribbon.focusLift - 178 + 'px';
   }
-  function beginMoving(item, releaseEvent) {
+  function beginMoving(item) {
     clearPressed();
     if (!item || item.add || moveState || pickerOpen || undoState) {
       return;
     }
-    if (window.RibbonPopup) {
-      if (releaseEvent)
-        window.RibbonPopup.editOnRelease(
-          callLuna,
-          item.app.id,
-          releaseEvent,
-          ribbonSlot(tiles.indexOf(item))
-        );
-      else window.RibbonPopup.openHome(callLuna, { ribbonEdit: item.app.id });
-      return;
-    }
-    if (library.usageSorted() && orderTiles(library.visible())) {
+    if (
+      !window.RibbonPopup &&
+      library.usageSorted() &&
+      orderTiles(library.visible())
+    ) {
       layoutTiles();
     }
     moveState = {
@@ -759,14 +762,14 @@
       editHint.textContent = tr(
         '← ↑ ↓ → Move   ·   OK Place   ·   Back Cancel   ·   ↓ Below last row to hide'
       );
-    hideButton.hidden = false;
+    hideButton.hidden = !!window.RibbonPopup;
     editHint.hidden = !!layoutGeometry.ribbon;
     hideButton.classList.remove('focused');
     hideSelected = false;
     focusTile(tiles.indexOf(item));
   }
   function pointerMove(item) {
-    if (!moveState || item.add) {
+    if (!moveState || moveState.saving || item.add) {
       return;
     }
     hideSelected = false;
@@ -791,7 +794,7 @@
       pointerTimer = setTimeout(function () {
         pointerTimer = null;
         suppressClick = true;
-        beginMoving(item, 'mouseup');
+        beginMoving(item);
       }, 600);
     });
     item.el.addEventListener('mouseleave', function () {
@@ -830,7 +833,7 @@
     }
   }
   function selectHide() {
-    if (!moveState) {
+    if (!moveState || window.RibbonPopup) {
       return;
     }
     hideSelected = true;
@@ -2542,7 +2545,8 @@
     focusTopButton(0);
   }
   function moveTile(index) {
-    index < 0 ||
+    moveState.saving ||
+      index < 0 ||
       index >= screenIds().length ||
       index === focusedTile ||
       (tiles.splice(index, 0, tiles.splice(focusedTile, 1)[0]),
@@ -2551,10 +2555,33 @@
       focusTile(index));
   }
   function finishMoving(commit) {
-    var item = moveState.item;
-    if (commit && !saveScreen()) {
+    if (commit && window.RibbonPopup) {
+      if (moveState.saving) return;
+      var state = moveState;
+      state.saving = true;
+      window.RibbonPopup.saveOrder(callLuna, screenIds(), function (accepted) {
+        if (moveState !== state) return;
+        state.saving = false;
+        if (!accepted)
+          showToast(tr("Couldn't save changes. Please try again."));
+        endMoving(accepted);
+        if (
+          JSON.stringify(screenIds()) !==
+          JSON.stringify(
+            orderedApps().map(function (app) {
+              return app.id;
+            })
+          )
+        )
+          window.RibbonPopup.refresh(state.item.app.id);
+      });
       return;
     }
+    if (commit && !saveScreen()) return;
+    endMoving(commit);
+  }
+  function endMoving(commit) {
+    var item = moveState.item;
     if (!commit) {
       tiles = moveState.snapshot;
     }
@@ -2766,7 +2793,7 @@
           setPressed(tiles[focusedTile] && tiles[focusedTile].el, true);
           okHoldTimer = setTimeout(function () {
             okHoldTimer = null;
-            beginMoving(tiles[focusedTile], 'keyup');
+            beginMoving(tiles[focusedTile]);
           }, 600);
         } else if (key !== KEY_BACK) {
           return;
@@ -2840,8 +2867,8 @@
       inputPreview.focus(shelfTiles[focusedShelf].input);
   });
   if (window.RibbonPopup) {
-    window.RibbonPopup.refresh = function () {
-      rebuild(tiles[focusedTile] && tiles[focusedTile].app.id);
+    window.RibbonPopup.refresh = function (id) {
+      rebuild(id || (tiles[focusedTile] && tiles[focusedTile].app.id));
     };
   }
   initializeApps();
