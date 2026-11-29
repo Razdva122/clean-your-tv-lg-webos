@@ -1,5 +1,6 @@
 """TLS and pairing against a loopback TV; no device credentials or discovery."""
 import datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import logging
 from pathlib import Path
@@ -7,6 +8,7 @@ import ssl
 import tempfile
 import threading
 import unittest
+import urllib.error
 from unittest.mock import patch
 
 from cryptography import x509
@@ -19,7 +21,7 @@ from websockets.http11 import Response
 from websockets.sync.client import connect
 from websockets.sync.server import serve
 
-from cytv.tv import SSAP, tv_context
+from cytv.tv import Inventory, SSAP, fetch_icon, tv_context
 from cytv.errors import UserError
 
 
@@ -119,6 +121,74 @@ class TVTLSTests(unittest.TestCase):
     def test_pairing_rejection_is_not_retried(self):
         attempts, _ = self.pair_loopback(reject=True)
         self.assertEqual(len(attempts), 1)
+
+    def test_icon_inventory_on_rsa_only_tls12_endpoint(self):
+        # EF950V report: SDK 2.2.0 / firmware 04.26.35, 23 fallbacks.
+        # URIs/app IDs are synthetic: the report contains only aggregate counts.
+        png = b'\x89PNG\r\n\x1a\nloopback-artwork'
+        for cipher in (None, 'AES128-GCM-SHA256', 'AES256-GCM-SHA384'):
+            with self.subTest(cipher=cipher):
+                received = []
+
+                class Handler(BaseHTTPRequestHandler):
+                    def do_GET(self):
+                        received.append((self.path, self.connection.version(), self.connection.cipher()[0]))
+                        self.send_response(200)
+                        self.send_header('Content-Length', str(len(png)))
+                        self.end_headers()
+                        self.wfile.write(png)
+
+                    def log_message(self, *args):
+                        pass
+
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.load_cert_chain(self.cert_path, self.key_path)
+                if cipher:
+                    context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_2
+                    context.set_ciphers(cipher)
+                server = HTTPServer(('127.0.0.1', 0), Handler)
+                server.socket = context.wrap_socket(server.socket, server_side=True)
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    def fetch(url):
+                        if not url.startswith('https://127.0.0.1:3001/'):
+                            raise ConnectionRefusedError('Modeled unavailable plaintext resource endpoint')
+                        return fetch_icon(url.replace(':3001/', f':{server.server_port}/'), 1024)
+
+                    inventory = Inventory('127.0.0.1', b'fallback', fetch=fetch)
+                    for index in range(23):
+                        self.assertEqual(inventory.icon_data({
+                            'icon': f'/resources/0123456789abcdef/icon{index}.png'}), (png, 'png'))
+                    self.assertEqual(inventory.icon_diagnostics['embedded'], 23)
+                    self.assertEqual(inventory.icon_diagnostics['fallback'], 0)
+                    self.assertEqual(inventory.icon_diagnostics['fetch_failed'], 0)
+                    self.assertEqual(len(received), 23)
+                    if cipher:
+                        self.assertTrue(all(item[1:] == ('TLSv1.2', cipher) for item in received))
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=5)
+
+    def test_icon_non_tls_errors_are_not_retried(self):
+        for error in (urllib.error.URLError(TimeoutError('timeout')),
+                      urllib.error.URLError(ConnectionRefusedError('refused')),
+                      urllib.error.HTTPError('https://127.0.0.1/icon', 404, 'missing', {}, None)):
+            with self.subTest(error=error), patch('urllib.request.OpenerDirector.open', side_effect=error) as dial:
+                with self.assertRaises(type(error)) as caught:
+                    fetch_icon('https://127.0.0.1/icon', 1024)
+                self.assertIs(caught.exception, error)
+                self.assertEqual(dial.call_count, 1)
+
+    def test_icon_second_tls_failure_propagates(self):
+        errors = [urllib.error.URLError(ssl.SSLError('first handshake')),
+                  urllib.error.URLError(ssl.SSLError('second handshake'))]
+        with patch('urllib.request.OpenerDirector.open', side_effect=errors) as dial:
+            with self.assertRaises(urllib.error.URLError) as caught:
+                fetch_icon('https://127.0.0.1/icon', 1024)
+            self.assertIs(caught.exception, errors[1])
+            self.assertEqual(dial.call_count, 2)
 
     def test_compatible_context_adds_only_rsa_aes_gcm_without_lowering_policy(self):
         normal, compatible = tv_context(), tv_context(compatible=True)
