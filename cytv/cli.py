@@ -1022,6 +1022,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             checks.update('inventory','pass')
                     else:
                         from .tv import SSAP
+                        live_tv = {'live_tv_remote': remote} if profile.get('connection') == 'root-ssh' else {}
                         while True:
                             try:
                                 phase = 'pair-tv'
@@ -1035,6 +1036,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                         inventory = tv.inventory(
                                             (payload / 'fallback.png').read_bytes(),
                                             allow_missing_inputs=installer.may_omit_no_root_inputs,
+                                            **live_tv,
                                         )
                                     finally:
                                         icon_counts = getattr(tv, 'icon_diagnostics', None)
