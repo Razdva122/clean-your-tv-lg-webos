@@ -49,6 +49,7 @@ const createHandlers = require('./handlers');
     [[overlay, card('youtube.leanback.v4')], true],
     [[card('com.webos.app.hdmi1')], true],
     [[card('com.webos.app.livetv')], true],
+    [[card('youtube.leanback.v4'), card('com.cleanyourtv.root.preview')], null],
     [[], false],
     [[overlay], false],
     [[card('com.webos.app.home')], false],

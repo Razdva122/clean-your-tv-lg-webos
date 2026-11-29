@@ -95,7 +95,7 @@ def tgz(files, executables=()):
     return package_tgz(files, executable=executables)
 
 
-def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False):
+def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False, ribbon_inventory=None):
     output = Path(output).absolute()
     if '..' in output.parts or any(path.is_symlink() for path in (output, *output.parents)):
         raise ValueError('Output must not traverse symlinks or parent segments')
@@ -121,7 +121,13 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         candidate = Path(c1_mount_recovery).absolute()
         recovery_gate = checked_file(candidate.parent, candidate.name)
         validate_native_gate(recovery_gate)
-    files = compile_web(preview.prepare(version=version, resolution=resolution))
+    files = preview.prepare(version=version, resolution=resolution)
+    if ribbon_inventory is not None:
+        from cytv.package import inventory_script
+        from ribbon.package_home import configure_card
+        files['apps.js'] = inventory_script(ribbon_inventory)
+        configure_card(files)
+    files = compile_web(files)
     info = json.loads(files['appinfo.json'])
     app_id = info['id']
     if single_tile:

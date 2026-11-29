@@ -1,29 +1,55 @@
-# Root Ribbon experiment
+# Root Ribbon development build
 
-This branch builds two 1920×1080 developer packages from the Root Home renderer.
-Both packages use the same device inventory and default to the bundled Ribbon
-theme. The Home CARD includes the Black Hole wallpaper. The companion POPUP
-omits the Ribbon video variants, uses a transparent background and hides its
-window on Back. The application's private storage is separate for each package.
+Root Home keeps its normal CARD identity, renderer, profile and wallpaper. In
+the opt-in build the resident CARD handles webOS relaunch events. On a bare
+relaunch with the confirmed Ribbon theme, it asks its existing Root status
+service for the current compositor context before calling native activation.
+With one external content CARD it opens the companion POPUP. The companion
+hides its own window on Back. When the companion is missing, the query fails,
+or the current screen is ambiguous, Home activates its normal CARD.
 
-From the repository root with the regular build dependencies installed:
+Cold Home startup and explicit settings or recovery launches use the fullscreen
+CARD. Ribbon preloads its companion after the renderer is ready. Other themes
+and unconfirmed theme previews use the fullscreen CARD. The companion has its
+own profile storage and takes the same initial inventory as the CARD.
+
+## Build
+
+From the repository root, install the normal build dependencies and provide a
+private inventory in the format returned by the installer's TV inventory reader.
 
 ```sh
-node root-edition/ribbon/route.test.cjs
-.venv-cytv/bin/python root-edition/ribbon/build.py --inventory /path/to/private-inventory.json --output dist/root-ribbon-c3
+.venv-cytv/bin/python root-edition/ribbon/build.py --integrated \
+  --inventory /path/to/private-inventory.json --output dist/root-ribbon-candidate
 ```
 
-The inventory uses the format returned by the installer's TV inventory reader.
-The resulting packages contain that device's application catalog and artwork.
-Keep personalized IPKs local.
+Use a fresh output directory. The `root/` subdirectory contains the normal Root
+development bundle with the relaunch handler. The companion IPK sits next to
+that directory. The integrated CARD reads the user's selected theme; select the
+built-in Ribbon theme to exercise popup routing. Both renderer packages target
+1920×1080. Personalized IPKs contain the device's app inventory and artwork.
 
-The test controller selects the destination before changing focus. It uses the
-Home CARD on startup and the companion for a physical Home press when the Root
-foreground query identifies a content CARD. On C3 the temporary controller
-preloads the companion before the physical input check. Permanent Root startup
-and Home routing are separate integration work.
+Omit `--integrated` to build two isolated developer apps. On a TV running
+No-root, the QA controller can query the existing Root presentation reader
+over its authorized test connection and immediately launch the **test CARD**
+with `{ "ribbonTestContent": true }` or `false` according to the observed
+result. The test CARD then makes the launch decision. The integrated build
+accepts the context solely from its own Root service.
 
-| Case | Setup and expected observation |
+## Verification
+
+```sh
+node root-edition/ribbon/home-entry.test.cjs
+node root-edition/ribbon/card.test.cjs
+node root-edition/ribbon/route.test.cjs
+node root-edition/service/test-presentation.cjs
+```
+
+| Case | Expected observation |
 | --- | --- |
-| RIB-C3-01 | Launch Root Ribbon Home. Verify that the fullscreen CARD shows Ribbon cards over the bundled Black Hole wallpaper. |
-| RIB-C3-02 | Open the YouTube catalog, remember its focused item and short-press physical Home. Verify that both the catalog and Ribbon are visible. Press Back once. Verify that the popup disappears and the same catalog item has focus. |
+| RIB-C3-01 | Launch Root Home with Ribbon selected. The fullscreen CARD shows cards over the bundled Black Hole wallpaper. |
+| RIB-C3-02 | From a selected item in the YouTube catalog, press Home. The catalog and Ribbon appear together. Press Back once. The popup disappears and the same catalog item has focus. |
+
+Keep the source of Home input and the provider of foreground context in the
+device record. A developer application relaunch covers the application entry;
+physical Home on an installed Root system also exercises native routing.

@@ -49,13 +49,14 @@ function content(response) {
     })
   )
     return null;
-  return surfaces.some(function (surface) {
+  var cards = surfaces.filter(function (surface) {
     return (
       (surface.displayId === undefined || surface.displayId === 0) &&
-      surface.windowType === '_WEBOS_WINDOW_TYPE_CARD' &&
-      excluded.indexOf(surface.appId) < 0
+      surface.windowType === '_WEBOS_WINDOW_TYPE_CARD'
     );
   });
+  if (cards.length > 1) return null;
+  return cards.length === 1 && excluded.indexOf(cards[0].appId) < 0;
 }
 // The service's LS2 role deliberately does not grant compositor access.
 // Use the existing Root broker pattern with a fixed command and bounded reply.
