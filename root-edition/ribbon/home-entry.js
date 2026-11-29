@@ -20,7 +20,7 @@
       host.activate();
       return;
     }
-    host.context(function (content) {
+    host.context(function (content, session) {
       if (current !== generation) return;
       if (content !== true || !host.eligible()) {
         host.activate();
@@ -28,7 +28,7 @@
       }
       host.launch(function (accepted) {
         if (current === generation && !accepted) host.activate();
-      });
+      }, session);
     }, params);
   };
 });

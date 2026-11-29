@@ -56,6 +56,7 @@ function generationCurrent() {
 if (!generationCurrent()) process.exit(0);
 function block(close) {
   stopScreensaver();
+  retireRibbon();
   try {
     if (generationCurrent()) storage.publishStopGeneration(data);
   } catch (ignore) {}
@@ -189,6 +190,67 @@ var presentation = require('./presentation-context')({
     );
   }
 });
+var ribbonSession = null,
+  ribbonClosing = false;
+function liveRibbonSession(issue) {
+  if (
+    ribbonClosing ||
+    stopping ||
+    stopRequested ||
+    !ready ||
+    !child ||
+    child.exited ||
+    child.watchdogKill ||
+    child.reason !== undefined ||
+    !homeControl.enabled() ||
+    fs.existsSync(data + '/blocked') ||
+    fs.existsSync(data + '/watchdog') ||
+    (startGeneration && storage.stopGeneration(data) !== startGeneration)
+  )
+    return null;
+  if (issue && !ribbonSession)
+    ribbonSession = require('crypto').randomBytes(16).toString('hex');
+  return ribbonSession;
+}
+function retireRibbon() {
+  if (!ribbonSession) return;
+  ribbonSession = null;
+  ribbonClosing = true;
+  var timer = setTimeout(finish, 3000);
+  function finish() {
+    if (timer === null) return;
+    clearTimeout(timer);
+    timer = null;
+    ribbonClosing = false;
+  }
+  function close(method) {
+    try {
+      service.call(
+        'luna://com.webos.applicationManager/' + method,
+        { id: 'com.gathin.tvhome.ribbon' },
+        function (m) {
+          if (timer === null) return;
+          var reply = m && m.payload;
+          if (
+            method === 'closeByAppId' &&
+            !(
+              reply &&
+              (reply.returnValue === true ||
+                (reply.errorCode === 40 &&
+                  reply.errorText ===
+                    'com.gathin.tvhome.ribbon is not running'))
+            )
+          )
+            close('dev/closeByAppId');
+          else finish();
+        }
+      );
+    } catch (_) {
+      finish();
+    }
+  }
+  close('closeByAppId');
+}
 function closeOwnedHome() {
   if (homeCloseState !== 'idle' || !service) return;
   homeCloseState = 'pending';
@@ -644,6 +706,7 @@ var homeControl = require('./home-control')(
     if (child) child.stdin.write(enabled ? 'E' : 'D');
     if (!enabled) {
       stopScreensaver();
+      retireRibbon();
       invalidatePresentation(true);
     }
   },
@@ -897,13 +960,18 @@ function readHomeRequest(channel) {
 function handleHomeRequest(channel, request, respond) {
   var directory = channel.directory;
   if (
-    (channel.ribbonOnly && request.method !== 'presentationContext') ||
+    (channel.ribbonOnly &&
+      request.method !== 'presentationContext' &&
+      request.method !== 'ribbonSession') ||
     (channel.inputOnly && request.method !== 'inputStatus') ||
     (channel.catalogOnly && request.method !== 'listApps')
   )
     return respond({ returnValue: false });
   try {
-    if (
+    if (channel.ribbonOnly && request.method === 'ribbonSession') {
+      var session = liveRibbonSession();
+      respond({ returnValue: !!session, session: session });
+    } else if (
       !channel.inputOnly &&
       !channel.catalogOnly &&
       directory !== data &&
@@ -944,7 +1012,9 @@ function handleHomeRequest(channel, request, respond) {
           request.expires <= Date.now()
         )
           return;
-        respond(presentation.context());
+        var context = presentation.context();
+        if (channel.ribbonOnly) context.session = liveRibbonSession(true);
+        respond(context);
       });
     } else if (
       !channel.inputOnly &&
@@ -1053,6 +1123,7 @@ function watchdogLatch() {
   // This controller owns the bounded recovery attempt. A terminal decision
   // advances the Stop generation through block(), not this temporary fence.
   fs.writeFileSync(data + '/watchdog', 'stopped', { mode: 420 });
+  retireRibbon();
 }
 function readStop() {
   if (!generationCurrent()) {
@@ -1136,6 +1207,7 @@ function finish(decision) {
   var code = decision.code,
     signal = decision.signal;
   stopping = true;
+  retireRibbon();
   stopScreensaver();
   terminalUI = decision.terminalUI;
   invalidatePresentation(!terminalUI);
@@ -1168,12 +1240,19 @@ function finish(decision) {
   // A signal can replace the OS exit code after the relay reported emergency.
   // Keep the real code/signal above for cleanup policy and diagnostics.
   function end() {
-    if (screensaverOwner && screensaverOwner.closePending()) {
+    if (
+      ribbonClosing ||
+      (screensaverOwner && screensaverOwner.closePending())
+    ) {
       if (monotonic() < finishDeadline) {
         setTimeout(end, 50);
         return;
       }
-      log({ event: 'screensaver-popup-close-pending-on-exit' });
+      log({
+        event: ribbonClosing
+          ? 'ribbon-popup-close-pending-on-exit'
+          : 'screensaver-popup-close-pending-on-exit'
+      });
     }
     try {
       fs.unlinkSync(pidPath);
@@ -1192,7 +1271,10 @@ function finish(decision) {
       end();
       return;
     }
-    if ((launching || homeLaunchPending) && monotonic() < finishDeadline) {
+    if (
+      (launching || homeLaunchPending || ribbonClosing) &&
+      monotonic() < finishDeadline
+    ) {
       setTimeout(cleaned, 50);
       return;
     }

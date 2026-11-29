@@ -100,8 +100,10 @@ def ipk(app, version, files, executable=(), helper_state=False, architecture='al
 
 def companion_protocol(files, app):
     prefix = 'usr/palm/applications/' + app + '/'
-    if app == ROOT_APP and prefix + 'ribbon-companion/manifest.json' in files:
+    if app in (ROOT_APP, 'com.gathin.tvhome') and prefix + 'ribbon-companion/manifest.json' in files:
         return 3
+    if app == 'com.gathin.tvhome' and (prefix + 'no-root-entry.js' in files or prefix + 'ribbon-card.js' in files):
+        raise ValueError('Routed Home has no signed Ribbon companion recipe')
     return 2 if prefix + 'screensaver-companion/manifest.json' in files else 1
 
 
@@ -170,6 +172,10 @@ def personalize(data, app, inventory, *, no_root_connection=None):
     with tarfile.open(fileobj=io.BytesIO(parts['data.tar.gz']), mode='r:gz') as archive:
         executable = {member.name for member in archive if member.isfile() and member.mode & 0o111}
     script = inventory_script(inventory)
+    if app == 'com.gathin.tvhome':
+        popup_inventory = 'usr/palm/applications/' + app + '/ribbon-companion/files/apps.js'
+        if popup_inventory in files:
+            files[popup_inventory] = script
     if no_root_connection is not None:
         script += ('window.CYTVNoRootConnection = ' + json.dumps(no_root_connection) + ';\n').encode()
     files['usr/palm/applications/' + app + '/apps.js'] = script
@@ -237,6 +243,11 @@ def ribbon_payload(root, manifest, resolution):
     raw = _payload_file(Path(root), name).read_bytes()
     if hashlib.sha256(raw).hexdigest() != manifest['files'].get(name):
         raise ValueError('Embedded Ribbon integrity mismatch')
+    verify_ribbon_archive(raw, version, resolution)
+    return raw, version
+
+
+def verify_ribbon_archive(raw, version, resolution):
     parts = read_ar(raw)
     if set(parts) != {'debian-binary', 'control.tar.gz', 'data.tar.gz'} or parts['debian-binary'] != b'2.0\n':
         raise ValueError('Invalid embedded Ribbon archive')
@@ -284,7 +295,6 @@ def ribbon_payload(root, manifest, resolution):
             or info.get('requiredACG') != ['application.launcher', 'network.query']
             or metadata != {'id': RIBBON_APP, 'app': RIBBON_APP, 'version': version, 'services': []}):
         raise ValueError('Embedded Ribbon identity, version or permissions mismatch')
-    return raw, version
 
 
 def tile_payload(root, manifest, edition):

@@ -2948,6 +2948,8 @@
       inputPreview.focus(shelfTiles[focusedShelf].input);
   });
   if (window.RibbonPopup) {
+    if (window.RibbonPopup.bindSession)
+      window.RibbonPopup.bindSession(callLuna);
     window.RibbonPopup.refresh = function (id) {
       rebuild(id || (tiles[focusedTile] && tiles[focusedTile].app.id));
     };

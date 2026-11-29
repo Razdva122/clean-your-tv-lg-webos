@@ -123,6 +123,7 @@ function controller({
     console,
     Date: { now: () => now },
     require(n) {
+      if (n === 'crypto') return require(n);
       if (n === 'fs') return fakefs;
       if (n === 'child_process') return cp;
       if (n === '/usr/lib/node_modules/webos-service') return Service;
@@ -237,6 +238,18 @@ function controller({
     close,
     cleanup,
     command,
+    ribbonContext() {
+      let result;
+      context.handleHomeRequest(
+        { ribbonOnly: true, directory: 'service' },
+        {
+          method: 'presentationContext',
+          expires: Date.now() + 5000
+        },
+        (reply) => (result = reply)
+      );
+      return result;
+    },
     foreground: (id) => watch.fg(id),
     reset: () => watch.reset(),
     power: (p) => watch.power(p),
@@ -903,6 +916,56 @@ test('watchdog SIGKILL is retried only after the actual child closes', () => {
   c.advance(1500);
   assert.equal(c.workers.length, 2);
 });
+test('Stop waits for a pending Ribbon close before the final LG launch', () => {
+  let finishClose;
+  const c = controller({
+    luna(uri, args, callback) {
+      if (
+        uri.endsWith('/closeByAppId') &&
+        args.id === 'com.gathin.tvhome.ribbon'
+      ) {
+        finishClose = callback;
+        return true;
+      }
+    }
+  });
+  assert.match(c.ribbonContext().session, /^[a-f0-9]{32}$/);
+  c.command('stop');
+  c.close(27);
+  c.cleanup();
+  assert.equal(typeof finishClose, 'function');
+  c.advance(200);
+  assert.equal(c.exit, undefined);
+  assert.ok(!c.launches.includes('com.webos.app.home'));
+  finishClose({ payload: { returnValue: true } });
+  c.advance(400);
+  assert.ok(c.launches.includes('com.webos.app.home'));
+  assert.equal(c.exit, 27);
+});
+for (const reason of ['stop', 'watchdog']) {
+  test(
+    reason + ' retires the issued Ribbon session and closes only the popup',
+    () => {
+      const closes = [];
+      const c = controller({
+        luna(uri, args) {
+          if (uri.endsWith('/closeByAppId')) closes.push(args.id);
+        }
+      });
+      assert.match(c.ribbonContext().session, /^[a-f0-9]{32}$/);
+      if (reason === 'stop') {
+        c.command('stop');
+        c.close(27);
+        c.cleanup();
+      } else {
+        c.workers[0].ack = false;
+        c.advance(2800);
+      }
+      assert.deepEqual(closes, ['com.gathin.tvhome.ribbon']);
+      assert.ok(!c.ribbonContext()?.session);
+    }
+  );
+}
 for (const [code, signal] of [
   [0, null],
   [23, null],

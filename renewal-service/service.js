@@ -208,6 +208,7 @@ var catalogControl = require('./home-control')(fs, dir + '/home-control', {
   'listApps',
   'presentationContext',
   'ribbonPresentationContext',
+  'ribbonSession',
   'presentationDismissed',
   'screensaverStatus',
   'screensaverConfigure',
@@ -219,7 +220,11 @@ var catalogControl = require('./home-control')(fs, dir + '/home-control', {
   service.register(method, function (m) {
     var raw = m.ls2Message,
       id = raw && raw.applicationID && raw.applicationID();
-    if (typeof id !== 'string' || id.split(' ')[0] !== 'com.gathin.tvhome') {
+    var caller =
+      method === 'ribbonSession'
+        ? 'com.gathin.tvhome.ribbon'
+        : 'com.gathin.tvhome';
+    if (typeof id !== 'string' || id.split(' ')[0] !== caller) {
       m.respond({
         returnValue: false,
         errorText: 'caller-not-authorized',
@@ -229,9 +234,19 @@ var catalogControl = require('./home-control')(fs, dir + '/home-control', {
       });
       return;
     }
-    if (method === 'ribbonPresentationContext') {
-      ribbonControl('presentationContext', m.payload).then(function (reply) {
-        m.respond(reply);
+    if (method === 'ribbonPresentationContext' || method === 'ribbonSession') {
+      ribbonControl(
+        method === 'ribbonSession' ? method : 'presentationContext',
+        m.payload
+      ).then(function (reply) {
+        if (method !== 'ribbonSession') return m.respond(reply);
+        if (reply.errorText === 'Home control busy')
+          return m.respond({ returnValue: false, busy: true });
+        var live =
+          reply.returnValue === true &&
+          typeof reply.session === 'string' &&
+          /^[a-f0-9]{32}$/.test(reply.session);
+        m.respond({ returnValue: live, session: live ? reply.session : null });
       });
       return;
     }

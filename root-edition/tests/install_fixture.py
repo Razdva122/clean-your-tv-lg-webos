@@ -53,8 +53,9 @@ class CurrentInstallation:
         self.up_store.write('bootstrap',{'phase':'complete'})
         raw=(self.payload/'root'/root_manifest['package']).read_bytes();digest=hashlib.sha256(raw).hexdigest();(self.updater/'cache'/(digest+'.ipk')).write_bytes(raw)
         self.up_store.write('current',{'version':json.loads((self.payload/'root/release.json').read_text())['version'],'size':len(raw),'sha256':digest,'local':True})
-        companion=updater_package.root_companion(raw,self.up_store.read('current'))
-        if companion:
+        for companion in updater_package.root_companions(raw,self.up_store.read('current')).values():
+            if companion is None:
+                continue
             for name, data in companion[1].items():
                 target=self.installed/name
                 target.parent.mkdir(parents=True,exist_ok=True)

@@ -122,13 +122,15 @@ The updater package is `com.cleanyourtv.updater_0.1.2_all.ipk`. Its service crea
 
 The feed is `https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/update.json`. Requests are user-triggered. The HTTPS reader restricts redirects to this project's release assets and GitHub's asset CDN. RSA-SHA256 metadata is verified against the packaged `updater-service/release-public.pem`; it fixes the package URL, Home version, exact helper requirement and SHA-256. Homebrew checks the downloaded hash.
 
+A Home that routes to the separate Ribbon popup uses a signed schema 2 descriptor with `requires: "system-updater"`. The System Updater installs and verifies both packages and handles rollback. On the TV, open **Software updates → Update all**, or use the computer installer for No-root without System Updater. The standalone Home Updater disables installation when either the target or the rollback package requires the pair. Older standalone updaters report an unavailable signed release when they encounter this descriptor.
+
 Example manifest input:
 
 ```json
 {"schema":1,"release":"v0.8.0","home":"1.2.0","helper":"0.6.13","url":"https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/v0.8.0/com.gathin.tvhome_1.2.0_all.ipk","sha256":"<actual 64-character lowercase SHA-256>","notes":"Release notes"}
 ```
 
-Sign reviewed metadata using an explicitly supplied private key kept outside the repository:
+Place the exact Home IPK next to each descriptor or envelope, using the filename from its signed URL. Sign reviewed metadata using an explicitly supplied private key kept outside the repository:
 
 ```sh
 node scripts/sign-update.cjs manifest.json /secure/path/private.pem update.json previous-update.json

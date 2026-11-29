@@ -129,19 +129,19 @@ This support is included in 1.7.0. Browser checks do not establish physical-TV c
 
 <a id="ribbon-over-applications-unreleased"></a>
 
-## Ribbon on Root Home
+## Ribbon over applications
 
-Select **Settings → Themes → Ribbon** and confirm the theme. Starting Root Home
+Select **Settings → Themes → Ribbon** and confirm the theme. Starting Home
 shows the cards over your Home wallpaper. Press Home inside an ordinary
 full-screen application or on HDMI to show Ribbon over the current picture.
 Back hides the strip and returns control to the same application. Hold OK on a
-card to open the editor on that card in full Home. Changes appear in the strip
-the next time you open it.
+card to edit it directly over the application. Move it with Left or Right,
+then press OK to save the order in both Home windows. Back cancels the move.
 
-This behavior applies to the standard Root build on this development branch.
-No-root, legacy Root backends, unconfirmed theme previews and other themes use
-full-screen Home. Root also opens full Home when webOS reports a system screen,
-multiple active surfaces, or an unavailable foreground context.
+The standard Root and No-root builds on this development branch support the
+popup. Legacy Root backends, unconfirmed theme previews and other themes use
+full-screen Home. Full Home also opens when the foreground check cannot
+identify an eligible application.
 
 A single black block groups the three shortcuts. Native solid app colors fill
 the skewed cards, with a focused lift and bottom-local shade against the Home

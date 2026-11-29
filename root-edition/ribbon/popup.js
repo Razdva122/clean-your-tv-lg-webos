@@ -107,10 +107,60 @@
       );
     }
   });
-  var wanted = !(initial.preload || initial.ribbonPreload);
+  var wanted = !(
+    initial.preload ||
+    initial.ribbonPreload ||
+    initial.ribbonSaved
+  );
   var ready = false;
+  var expectedSession = initial.ribbonSession,
+    sessionVerified = !window.NoRootRibbon;
+  var sessionCall,
+    sessionRequest = 0,
+    sessionTimer;
+  function verifySession(retry) {
+    if (!window.NoRootRibbon || !sessionCall) return;
+    clearTimeout(sessionTimer);
+    var request = ++sessionRequest;
+    sessionCall(
+      'luna://com.gathin.tvhome.renewal/ribbonSession',
+      {},
+      function (reply) {
+        if (request !== sessionRequest) return;
+        if (reply && reply.busy === true && retry !== true) {
+          sessionTimer = setTimeout(function () {
+            verifySession(true);
+          }, 350);
+          return;
+        }
+        if (
+          !reply ||
+          reply.returnValue !== true ||
+          typeof expectedSession !== 'string' ||
+          !/^[a-f0-9]{32}$/.test(expectedSession) ||
+          reply.session !== expectedSession
+        ) {
+          sessionVerified = false;
+          hide();
+          window.close();
+          return;
+        }
+        if (!sessionVerified) {
+          sessionVerified = true;
+          present();
+        }
+        if (wanted) sessionTimer = setTimeout(verifySession, 5000);
+      },
+      2500
+    );
+  }
+  if (window.NoRootRibbon)
+    popup.bindSession = function (call) {
+      sessionCall = call;
+      verifySession();
+    };
   function present() {
-    if (!ready || !wanted) return;
+    if (!ready || !wanted || !sessionVerified) return;
     html.removeAttribute('data-ribbon-hidden');
     if (native && native.activate) native.activate();
   }
@@ -143,12 +193,21 @@
         return;
       }
       completeSave(false);
+      if (window.NoRootRibbon) {
+        sessionVerified = false;
+        expectedSession = detail.ribbonSession;
+        html.setAttribute('data-ribbon-hidden', '');
+      }
       if (next && JSON.stringify(next) !== JSON.stringify(popup.layout)) {
         popup.layout = next;
         if (ready) popup.refresh();
       }
-      if (detail.preload || detail.ribbonPreload) return;
+      if (detail.preload || detail.ribbonPreload) {
+        verifySession();
+        return;
+      }
       wanted = true;
+      verifySession();
       present();
     },
     true

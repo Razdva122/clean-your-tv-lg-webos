@@ -234,4 +234,4 @@ Developer Mode 的 No-root 提供自动续期；请继续检查官方计时器�
 
 ## 已 root 电视上的更新
 
-如果已配置可自行更新的 System Updater，已 root 电视上的 Root 或 No-root 可使用 **软件更新 → 全部更新**。完成前请保持电视开机。要仅修复更新工具，请打开 Home，选择 **软件更新 → 恢复 → 重新安装 System Updater**；Home 和设置将保留。没有 root 权限的 No-root 仍需通过电脑安装。
+如果已配置可自行更新的 System Updater，已 root 电视上的 Root 或 No-root 可使用 **软件更新 → 全部更新**。完成前请保持电视开机。要仅修复更新工具，请打开 Home，选择 **软件更新 → 恢复 → 重新安装 System Updater**；Home 和设置将保留。没有 root 权限的 No-root 仍需通过电脑安装。更新带有 Ribbon 的 No-root 时，请使用上述完整更新或电脑安装程序。旧版独立 Home Updater 可能会提示签名更新不可用。

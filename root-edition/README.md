@@ -4,8 +4,8 @@
 
 **Ribbon in Home.** On the standard Root build in this branch, choose Ribbon to
 start Home with your wallpaper. Home over a full-screen app or HDMI shows the
-cards over the current picture. Back returns to that app. Holding OK opens the
-full Home editor on the selected card. [Behavior and routing conditions](../docs/THEMES.md#ribbon-over-applications-unreleased).
+cards over the current picture. Back returns to that app. Hold OK to move or
+hide the selected card directly in the strip. [Behavior and routing conditions](../docs/THEMES.md#ribbon-over-applications-unreleased).
 
 > Published v1.13.0 includes Root/infrastructure 0.13.2 and Root Updater 0.5.4; see its [scope and acceptance limits](../docs/RELEASE-1.13.0.md) and [published downloads](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest). Historical 1.7.0 used Root/infrastructure 0.8.4 and Root Updater 0.4.2; its [package acceptance record](../docs/history/2026-11-03-release-1.7.0-final-packages.md) retains its original scope.
 

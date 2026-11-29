@@ -164,6 +164,12 @@ for (const minimum of [undefined, '1.1.0']) {
   else bad.system.root.minimumSupervisorVersion = minimum;
   assert.throws(() => signFeeds(bad, privateKey, publicKey), /supervisor/);
 }
+const ribbonRoot = JSON.parse(JSON.stringify(manifests));
+ribbonRoot.system.root.supervisor = 3;
+ribbonRoot.system.root.minimumSupervisorVersion = '1.2.10';
+assert.throws(() => signFeeds(ribbonRoot, privateKey, publicKey));
+ribbonRoot.system.root.minimumSupervisorVersion = '1.2.12';
+assert(signFeeds(ribbonRoot, privateKey, publicKey)['system-update-root.json']);
 const unsafe = JSON.parse(JSON.stringify(system.root));
 unsafe.release = 'v1.4.1';
 unsafe.components.forEach((c) => {

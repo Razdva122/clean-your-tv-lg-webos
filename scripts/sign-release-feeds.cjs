@@ -156,9 +156,21 @@ function signFeeds(
       if (
         edition === 'root' &&
         manifests.system[key].minimumSupervisorVersion !==
-          (manifests.system[key].supervisor >= 2 ? '1.2.10' : '1.1.1')
+          { 1: '1.1.1', 2: '1.2.10', 3: '1.2.12' }[
+            manifests.system[key].supervisor
+          ]
       )
         throw Error('root-minimum-supervisor-required');
+      if (edition === 'no-root' && manifests.system[key].supervisor === 3) {
+        if (manifests.system[key].minimumSupervisorVersion !== '1.2.12')
+          throw Error('no-root-minimum-supervisor-required');
+        const legacy = manifests[key.endsWith('-720p') ? 'home-720p' : 'home'];
+        if (
+          legacy &&
+          (legacy.schema !== 2 || legacy.requires !== 'system-updater')
+        )
+          throw Error('ribbon-home-on-legacy-channel');
+      }
       const launcher = manifests.system[key].components.find(
         (c) => c.name === (edition === 'root' ? 'root' : 'home')
       );
@@ -186,7 +198,17 @@ function signFeeds(
     );
   return result;
 }
-module.exports = { signFeeds, signBootstrap };
+function verifyLegacyPackages(folder, descriptors) {
+  require('node:child_process').execFileSync(
+    process.env.PYTHON || 'python3',
+    [path.join(__dirname, 'legacy_home_feed.py'), folder],
+    {
+      input: JSON.stringify(descriptors),
+      stdio: ['pipe', 'inherit', 'inherit']
+    }
+  );
+}
+module.exports = { signFeeds, signBootstrap, verifyLegacyPackages };
 if (require.main === module) {
   try {
     const [input, output] = process.argv.slice(2);
@@ -207,6 +229,13 @@ if (require.main === module) {
       process.env.BOOTSTRAP_SIGNING_KEY_CHAIN || '[]'
     );
     delete process.env.BOOTSTRAP_SIGNING_KEY_CHAIN;
+    if (manifests.productSchema !== 2)
+      verifyLegacyPackages(
+        output,
+        ['home', 'previous', 'home-720p', 'previous-720p']
+          .filter((name) => manifests[name])
+          .map((name) => manifests[name])
+      );
     const feeds = signFeeds(manifests, key, undefined, {
       privateKey: bootstrapKey,
       keyChain,

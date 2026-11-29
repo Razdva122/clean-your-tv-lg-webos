@@ -94,7 +94,7 @@ module.exports = function (fs, dir, options) {
       method === 'presentationDismissed' && object ? payload.generation : null;
     if (
       (ribbon
-        ? ['presentationContext']
+        ? ['presentationContext', 'ribbonSession']
         : catalog
           ? ['listApps']
           : inputs
@@ -110,7 +110,7 @@ module.exports = function (fs, dir, options) {
       ).indexOf(method) < 0 ||
       (screensaverMethods.indexOf(method) !== -1 &&
         !validScreensaver(method, payload, object)) ||
-      (method === 'presentationContext' &&
+      ((method === 'presentationContext' || method === 'ribbonSession') &&
         (!object || Object.keys(payload).length !== 0)) ||
       (method === 'presentationDismissed' &&
         (!object ||

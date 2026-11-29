@@ -126,10 +126,12 @@ window.installRibbonHomeEntry = function (
         1800
       );
     },
-    launch: function (callback) {
+    launch: function (callback, session) {
+      var detail = { ribbonLayout: layoutForPopup() };
+      if (noRoot) detail.ribbonSession = session;
       callLuna(
         launcher,
-        { id: popup, params: { ribbonLayout: layoutForPopup() } },
+        { id: popup, params: detail },
         function (reply) {
           callback(reply.returnValue === true);
         },
@@ -199,18 +201,43 @@ window.installRibbonHomeEntry = function (
   function preload() {
     if (preloaded || document.hidden || !ribbon()) return;
     preloaded = true;
-    callLuna(
-      launcher,
-      {
-        id: popup,
-        preload: 'full',
-        params: { ribbonPreload: true, ribbonLayout: snapshot() }
-      },
-      function (reply) {
-        if (reply.returnValue !== true) preloaded = false;
-      },
-      2500
-    );
+    function send(session) {
+      var detail = { ribbonPreload: true, ribbonLayout: snapshot() };
+      if (noRoot) detail.ribbonSession = session;
+      callLuna(
+        launcher,
+        {
+          id: popup,
+          preload: 'full',
+          params: detail
+        },
+        function (reply) {
+          if (reply.returnValue !== true) preloaded = false;
+        },
+        2500
+      );
+    }
+    if (noRoot) {
+      callLuna(
+        'luna://com.gathin.tvhome.renewal/ribbonPresentationContext',
+        {},
+        function (reply) {
+          if (
+            !reply ||
+            reply.returnValue !== true ||
+            typeof reply.session !== 'string' ||
+            !/^[a-f0-9]{32}$/.test(reply.session) ||
+            document.hidden ||
+            !ribbon()
+          ) {
+            preloaded = false;
+            return;
+          }
+          send(reply.session);
+        },
+        2500
+      );
+    } else send();
   }
   document.addEventListener('home-theme-change', preload);
   function resume() {

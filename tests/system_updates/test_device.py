@@ -47,6 +47,82 @@ class DeviceBase(unittest.TestCase):
         self.store.write('baseline',value)
 
 class Tests(DeviceBase):
+    def test_no_root_ribbon_update_and_rollback_use_the_authenticated_home_recipes(self):
+        from unittest.mock import patch
+        from cytv import package
+        home = 'com.gathin.tvhome'
+        popup = home + '.ribbon'
+        prefix = 'usr/palm/applications/' + home + '/'
+        def release(version, ribbon):
+            files = package.data_files(ipk(version=version))
+            if ribbon:
+                files[prefix+'appinfo.json'] = json.dumps(dict(
+                    json.loads(files[prefix+'appinfo.json']), resolution='1280x720')).encode()
+                resources = {name:prefix+name for name in (
+                    'index.html','apps.js','config.js','ribbon-popup.js','no-root-entry.js')}
+                resources['appinfo.json'] = prefix+'ribbon-companion/files/appinfo.json'
+                files.update({path: (name+' '+version).encode() for name,path in resources.items()})
+                files[resources['appinfo.json']] = json.dumps(dict(id=popup, version=version,
+                    resolution='1280x720', type='web', main='index.html', defaultWindowType='popup',
+                    visible=False, transparent=True, handlesRelaunch=True, keepAlive=True,
+                    requiredACG=['application.launcher','network.query'])).encode()
+                files[prefix+'ribbon-companion/manifest.json'] = json.dumps(
+                    {'schema':1,'version':version,'files':resources}).encode()
+            raw = package.ipk(home, version, files)
+            c = {'name':'home','application':home,'version':version,'sha256':digest(raw),
+                 'size':len(raw),'kind':'ipk'}
+            self.device.cached(c).write_bytes(raw)
+            return {'edition':'no-root','supervisor':3 if ribbon else 1,'components':[c]}
+
+        prior = release('1.0.0', False)
+        candidate = release('2.0.0', True)
+        tx = {'id':'a'*32,'edition':'no-root','prior':prior,'candidate':candidate}
+        requests = []
+        def install(app_id, path, *, timeout, on_ready):
+            self.assertEqual(app_id, popup)
+            on_ready()
+            for name, raw in package.data_files(Path(path).read_bytes()).items():
+                target = self.device.installed_root/name
+                target.parent.mkdir(parents=True,exist_ok=True)
+                target.write_bytes(raw)
+            requests.append(('install',app_id))
+            return {'completed':True, 'event':{'id':app_id, 'statusValue':30, 'details':{
+                'packageId':app_id, 'client':'com.webos.lunasend-7',
+                'ipkFile':'/var/lib/clean-your-tv-installer/cytv-root-install-test/package.ipk'}}}
+        def remove(app_id, *, timeout):
+            import shutil
+            for scope in ('applications', 'packages'):
+                shutil.rmtree(self.device.installed_root/'usr/palm'/scope/app_id)
+            requests.append(('remove',app_id))
+            return {'completed':True, 'event':{'id':app_id,'details':{'state':'removed'}}}
+        with patch.object(self.device, '_verify_release', side_effect=lambda value, _: value), \
+             patch('observed_install.install', side_effect=install), patch('observed_install.remove',side_effect=remove):
+            with self.assertRaisesRegex(ValueError, 'Signed No-root Ribbon protocol'):
+                self.device.companion_targets(dict(tx, candidate=dict(candidate, supervisor=2)), False)
+            self.assertFalse(self.device.verify_screensaver(tx,False))
+            self.device.sync_screensaver(tx,False)
+            name = 'noroot-ribbon-update-' + tx['id']
+            receipt = self.store.read(name)
+            self.store.write(name, dict(receipt, terminal=None))
+            self.assertTrue(self.device.screensaver_pending(tx))
+            with self.assertRaisesRegex(ValueError, 'outcome unconfirmed'):
+                self.device.sync_screensaver(tx,False)
+            self.store.write(name, receipt)
+            self.device.sync_screensaver(tx,False)
+            self.assertTrue(self.device.verify_screensaver(tx,False))
+            self.assertFalse(self.device.verify_screensaver(tx,True))
+            self.device.sync_screensaver(tx,True)
+            self.assertTrue(self.device.verify_screensaver(tx,True))
+            first = release('1.0.1', True)
+            self.device.sync_screensaver(dict(tx, id='b'*32, candidate=first), False)
+            upgrade = dict(tx, id='c'*32, prior=first)
+            self.device.sync_screensaver(upgrade, False)
+            self.device.sync_screensaver(upgrade, True)
+            self.assertTrue(self.device.verify_screensaver(upgrade, True))
+            original_catalog = self.device.installed_root/'usr/palm/applications'/popup/'apps.js'
+            self.assertEqual(original_catalog.read_bytes(), b'apps.js 1.0.1')
+        self.assertEqual(requests, [('install',popup),('remove',popup)] + [('install',popup)] * 3)
+
     def test_root_registration_follows_screensaver_across_interrupted_update_and_rollback(self):
         from types import SimpleNamespace
         snapshot_path = self.device.root_state / 'ls2-provision-snapshot.json'

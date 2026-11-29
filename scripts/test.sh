@@ -138,6 +138,7 @@ node root-edition/service/test-handlers.js
 node root-edition/service/test-startup.cjs
 node root-edition/service/test-persistent.js
 node root-edition/service/test-presentation.cjs
+for test in root-edition/ribbon/*.test.cjs; do node "$test"; done
 node root-edition/service/test-python-binding.js
 for test in root-edition/tests/test_update_*.cjs; do node "$test"; done
 for file in root-edition/updater/*.js; do node --check "$file"; done

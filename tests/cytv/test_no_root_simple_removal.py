@@ -427,6 +427,37 @@ class SimpleRemoval(unittest.TestCase):
         self.assertTrue(unrelated.exists())
         self.assertEqual(self.vendor_removals(), [app])
 
+    def test_root_ssh_closes_only_the_running_no_root_ribbon_before_vendor_removal(self):
+        from cytv.root_runtime import FRESH_PROBE
+        app = package.RIBBON_APP
+        self.profile.update(connection='root-ssh', port=22)
+        run = self.remote.run
+        self.remote.run = lambda command, **kw: 'CYTV_FRESH_ROOT' if command == FRESH_PROBE else run(command, **kw)
+        self.remote.apps = {app}
+        web = self.root / 'proc/987650'
+        web.mkdir(parents=True)
+        (web / 'cmdline').write_bytes(b'/usr/bin/WebProcess\0' + app.encode() + b'\0')
+        original = self.remote.luna
+        closes = []
+        def lifecycle(uri, payload, **options):
+            if uri.endswith('/running'):
+                rows = [{'id': 'org.example.other'}]
+                if web.exists():
+                    rows.append({'id': app})
+                return {'returnValue': True, 'running': rows}
+            if uri.endswith('/closeByAppId'):
+                closes.append(payload)
+                self.assertEqual(payload, {'id': app})
+                shutil.rmtree(web)
+                return {'returnValue': True}
+            if uri.endswith('/dev/remove'):
+                self.assertFalse(web.exists())
+            return original(uri, payload, **options)
+        self.remote.luna = lifecycle
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(closes, [{'id': app}])
+        self.assertEqual(self.vendor_removals(), [app])
+
     def test_broken_optional_startup_does_not_block_registered_package_removal(self):
         (self.root / 'proc').mkdir()
         self.remote.apps = {'com.local.nativehome'}

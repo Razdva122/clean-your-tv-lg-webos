@@ -64,6 +64,7 @@ const fakefs = {
 const context = {
   Buffer,
   require(n) {
+    if (n === 'crypto') return require(n);
     if (n === './home-control')
       return require('./storage-fixture.cjs').homeControl(fakefs);
     if (n === './state-permissions')

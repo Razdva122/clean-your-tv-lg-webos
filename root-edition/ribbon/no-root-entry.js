@@ -39,7 +39,17 @@ window.NoRootRibbon = {
             params.cytvHome.generation,
             Date.now() - start
           );
-          done(!!(state && state.eligible && state.content));
+          var session = reply && reply.session;
+          done(
+            !!(
+              state &&
+              state.eligible &&
+              state.content &&
+              typeof session === 'string' &&
+              /^[a-f0-9]{32}$/.test(session)
+            ),
+            session
+          );
         },
         remaining
       );

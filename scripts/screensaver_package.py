@@ -91,11 +91,14 @@ def add_companion_resources(payload, prefix, directory, info, popup):
     sources = {}
     for name, data in sorted(popup.items()):
         source = prefix + name if payload.get(prefix + name) == data else index.get(hashlib.sha256(data).digest())
-        inline_entry = prefix == "usr/palm/applications/com.gathin.tvhome/" and name in (
+        no_root = prefix == "usr/palm/applications/com.gathin.tvhome/"
+        inline_entry = no_root and directory == "screensaver-companion" and name in (
             "index.html", "style.css", "renderer.js", "settings.js", "compat-polyfills.js"
         )
         # Embedded HTML loads its sibling scripts and stylesheet directly.
-        if inline_entry or source is None or payload[source] != data:
+        # Only the canonical Home inventory carries the connection-mode marker.
+        popup_inventory = no_root and directory == "ribbon-companion" and name == "apps.js"
+        if inline_entry or popup_inventory or source is None or payload[source] != data:
             source = prefix + directory + "/files/" + name
             payload[source] = data
         sources[name] = source

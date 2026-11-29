@@ -429,6 +429,7 @@ if(input.action==='idle'){
   if(controller)reply.helper_controller_running=true;
   if(relay)reply.helper_relay_running=true;
   if(homeApp)reply.home_app_running=true;
+  if(ribbonApp)reply.ribbon_app_running=true;
   if(host&&argv[2]===services[0])reply.helper_service_host_running=true;
   if(host&&argv[2]===services[1])reply.home_service_host_running=true;
   if(!installer&&!helperApp&&!homeApp&&!ribbonApp&&!host)reply.project_path_reference_running=true;
@@ -446,7 +447,7 @@ if(input.action==='idle'){
   reply.proc_enumerated=false;
   reply.project_running=false;reply.active_project_running=false;reply.package_runtime_running=false;
   reply.helper_controller_running=false;reply.helper_relay_running=false;
-  reply.helper_service_host_running=false;reply.home_service_host_running=false;reply.home_app_running=false;reply.project_path_reference_running=false;
+  reply.helper_service_host_running=false;reply.home_service_host_running=false;reply.home_app_running=false;reply.ribbon_app_running=false;reply.project_path_reference_running=false;
   reply.process_matches=[];
   onlyDraining=true;
   reply.installer_running=false;
@@ -1586,6 +1587,11 @@ def continue_removal(installer, expected_pending):
         return require_restart(restart_triggers, rearm=restarted)
 
     process_phase = 'before-packages'
+    if not guard and RIBBON_APP in apps and device('idle', after_stop=True).get('ribbon_app_running') is True:
+        closed = installer.remote.luna('com.webos.applicationManager/closeByAppId', {'id': RIBBON_APP}, timeout=5)
+        if not isinstance(closed, dict) or closed.get('returnValue') is not True:
+            raise UserError('The Ribbon popup could not be closed. Recovery data was kept.',
+                            reason_code='cleanup-check-failed')
     if not wait_for_stopped_processes(invalid_stop_record or
                                      not restarted and (uncertain_install or inaccessible_packages or unavailable),
                                      drain_services=disabled_services, allow_home_app=guard and APPS[1] in apps and not invalid_stop_record,

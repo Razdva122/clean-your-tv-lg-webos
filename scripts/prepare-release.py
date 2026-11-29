@@ -19,7 +19,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from cytv.package import companion_protocol, ar, data_files, read_ar, safe_name
+from cytv.package import RIBBON_APP, companion_protocol, ar, data_files, read_ar, safe_name, verify_ribbon_archive
+from scripts.legacy_home_feed import legacy_home_fields, projected_ribbon
 
 REPO = 'Razdva122/clean-your-tv-lg-webos'
 URL = 'https://github.com/' + REPO + '/releases/download/'
@@ -187,10 +188,10 @@ def prepare_manifests(tag, build, packages, prior_build, prior_packages, rollbac
     if version(previous_version) >= version(current['home']):
         raise ValueError('Rollback must be older than Home candidate')
     files = {}
-    def home_manifest(v, raw, notes):
-        name = APPS['home'] + '_' + v + '_all.ipk'
+    def home_manifest(v, raw, notes, *, hd=False):
+        name = APPS['home'] + '_' + v + ('_720p' if hd else '') + '_all.ipk'
         files[name] = raw
-        return {'schema': 1, 'release': tag, 'home': v, 'helper': current['helper'], 'url': URL + tag + '/' + name, 'sha256': digest(raw), 'notes': notes}
+        return {**legacy_home_fields(data_files(raw)), 'release': tag, 'home': v, 'helper': current['helper'], 'url': URL + tag + '/' + name, 'sha256': digest(raw), 'notes': notes}
     notes = (notes or ('See the ' + tag + ' release notes for changes.')).strip()[:3800]
     home = home_manifest(current['home'], packages['home'], notes)
     previous = home_manifest(previous_version, previous_bytes, 'Previous published Home ' + previous_version + ' for rollback.')
@@ -233,8 +234,8 @@ def prepare_manifests(tag, build, packages, prior_build, prior_packages, rollbac
             if info.get('resolution')!='1280x720':raise ValueError('HD rollback resolution mismatch')
             if not version('1.2.0')<=version(old_version)<version(current['home']):raise ValueError('HD rollback version incompatible')
             name=APPS['home']+'_'+old_version+'_720p_all.ipk';files[name]=old
-            manifests['home-720p']={**home,'url':URL+tag+'/'+APPS['home']+'_'+current['home']+'_720p_all.ipk','sha256':digest(hd['home'])}
-            manifests['previous-720p']={**previous,'home':old_version,'url':URL+tag+'/'+name,'sha256':digest(old)}
+            manifests['home-720p']=home_manifest(current['home'],hd['home'],notes,hd=True)
+            manifests['previous-720p']=home_manifest(old_version,old,'Previous published Home '+old_version+' for rollback.',hd=True)
     return manifests, files
 
 
@@ -248,9 +249,9 @@ def verify_system_assets(manifests,build,files,*,single_tile=False):
     for key,manifest in manifests.items():
         edition=key.removesuffix('-720p');names=expected[edition]
         graphics='1280x720' if key.endswith('-720p') else '1920x1080'
-        expected_supervisor = '1.2.10' if manifest.get('supervisor') in (2, 3) else '1.1.1'
+        expected_supervisor = {1: '1.1.1', 2: '1.2.10', 3: '1.2.12'}.get(manifest.get('supervisor'))
         if edition=='root' and manifest.get('minimumSupervisorVersion')!=expected_supervisor:raise ValueError('Root minimum supervisor mismatch')
-        if edition=='no-root' and manifest.get('minimumSupervisorVersion')!=('1.2.11' if manifest.get('supervisor')==2 else None):raise ValueError('No-root minimum supervisor mismatch')
+        if edition=='no-root' and manifest.get('minimumSupervisorVersion')!={2:'1.2.11',3:'1.2.12'}.get(manifest.get('supervisor')):raise ValueError('No-root minimum supervisor mismatch')
         if manifest.get('edition')!=edition or manifest.get('release')!=build['tag'] or manifest.get('schema')!=schema or manifest.get('supervisor') not in (1, 2, 3) or {c['name'] for c in manifest['components']}!=names or len(manifest['components'])!=len(names):raise ValueError('Invalid system release set')
         for item in manifest['components']:
             filename=item['url'].rsplit('/',1)[1]
@@ -261,6 +262,8 @@ def verify_system_assets(manifests,build,files,*,single_tile=False):
                 protocol = companion_protocol(data_files(raw), apps[item['name']])
                 if manifest['supervisor'] != protocol:
                     raise ValueError('System release screensaver protocol mismatch')
+                if item['name'] == 'home' and protocol == 3:
+                    legacy_home_fields(data_files(raw))
             key={'root-infrastructure':'root','root-updater':'updater'}.get(item['name'],item['name'])
             if not isinstance(build['versions'].get(key),str) or item['version']!=build['versions'][key]:raise ValueError('System component version mismatch')
             if item['name']!='root-infrastructure':
@@ -341,6 +344,21 @@ def bundles(meta, folder):
         home = archive.read(APPS['home'] + '_' + versions['home'] + '_all.ipk')
         hd_name=APPS['home']+'_'+versions['home']+'_720p_all.ipk'
         home_hd=archive.read(hd_name) if hd_name in archive.namelist() else None
+        for name, raw, resolution in (('_all.ipk', home, '1920x1080'), ('_720p_all.ipk', home_hd, '1280x720')):
+            if raw is None:
+                continue
+            selected = projected_ribbon(data_files(raw))
+            filename = RIBBON_APP + '_' + versions['home'] + name
+            matches = [m for m in archive.infolist() if m.filename == filename]
+            if len(matches) != int(selected is not None):
+                raise ValueError('Release ZIP Ribbon inventory mismatch')
+            if selected:
+                if matches[0].file_size > 32 * 1024 * 1024:
+                    raise ValueError('Oversized release Ribbon package')
+                popup = archive.read(matches[0])
+                verify_ribbon_archive(popup, selected[0], resolution)
+                if data_files(popup) != selected[1]:
+                    raise ValueError('Release Ribbon files differ from signed Home recipe')
         helper = archive.read(APPS['helper'] + '_' + versions['helper'] + '_arm.ipk')
         no_root_engine = None
         if expected_engine:

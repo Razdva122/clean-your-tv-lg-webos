@@ -36,6 +36,15 @@ function rig(extra = {}) {
 }
 (async () => {
   let r = rig();
+  for (const name of ['candidate', 'prior']) {
+    r = rig();
+    await r.manager.install(candidate, prior, {});
+    r.state()[name].schema = 2;
+    await assert.rejects(r.restart().rollback(), /system-update-required/);
+    assert.deepEqual(r.calls, ['1.2.0']);
+    assert.equal(r.state().status, 'awaiting-launch');
+  }
+  r = rig();
   await r.manager.install(candidate, prior, { schema: 1 });
   assert.deepEqual(r.calls, ['1.2.0']);
   assert.equal(r.state().status, 'awaiting-launch');

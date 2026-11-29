@@ -1495,6 +1495,7 @@ def luna(uri, payload):
         class Model(install_device.LocalDevice):
             def rpc(self,method,data):
                 calls.append(method)
+                if method.endswith('/running'):return {'returnValue':True,'running':[]}
                 if method.endswith('/status'):return {'returnValue':True,'status':{'apps':[]}}
                 if method=='com.palm.activitymanager/list':return {'returnValue':True,'activities':[]}
                 if method.endswith('/getAllInputStatus'):return {'returnValue':True,'devices':[]}

@@ -44,6 +44,7 @@ const entry = create({
 });
 const physical = { cytvHome: { reason: 'home', generation: 17 } };
 const fact = {
+  session: 'a'.repeat(32),
   returnValue: true,
   content: true,
   eligible: true,

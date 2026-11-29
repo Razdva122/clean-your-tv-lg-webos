@@ -829,6 +829,33 @@ class LocalDevice:
         result=self.shared_cleanup('root-package',record,app=app)
         if result['present']:raise ValueError('package_remains')
 
+    def close_running_ribbons(self, present):
+        targets = {'com.gathin.tvhome.ribbon', 'com.cleanyourtv.root.ribbon.popup'} & present
+        if not targets:
+            return
+        sam = 'com.webos.applicationManager/'
+        def running():
+            reply = self.rpc(sam + 'running', {})
+            rows = reply.get('running') if isinstance(reply, dict) and reply.get('returnValue') is True else None
+            if not isinstance(rows, list) or any(not isinstance(row, dict) or not isinstance(row.get('id'), str)
+                                                 or not row['id'] for row in rows):
+                raise ValueError('ribbon_lifecycle_unverified')
+            return targets.intersection(row['id'] for row in rows)
+
+        active = running()
+        if not active:
+            return
+        for app in sorted(active):
+            reply = self.rpc(sam + 'closeByAppId', {'id': app})
+            if not isinstance(reply, dict) or reply.get('returnValue') is not True:
+                raise ValueError('ribbon_close_unconfirmed')
+        deadline = monotonic() + 5
+        while running():
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise ValueError('ribbon_still_running')
+            sleep(min(.25, remaining))
+
     def clean_remove(self, record, save):
         """Full removal using current support, old snapshots and original locks."""
         from clean_removal import locks, routes, remove_packages, restore_registrations, validate_restored_root_api, boot_format, verified_restart, cleanup_step
@@ -884,6 +911,7 @@ class LocalDevice:
                         store.write('deploy',{'version':1,'app':APP,'stage':'cancellation-admitted'})
                     else:store.write('bootstrap',{'phase':'cancellation-admitted'})
                 record['done'].append('original-writers-fenced');save('original-writers-fenced')
+            self.close_running_ribbons(self.apps())
             startup_failed=bool(record.get('cleanup_startup_unavailable')) and not restarted
             checked_routes = None
             if 'controls-restored' not in record['done']:
@@ -1684,6 +1712,7 @@ class LocalDevice:
             if not isinstance(status,dict) or 'transaction' not in status:raise ValueError('legacy_updater_unknown')
             tx=status['transaction']
             if tx is not None and (not isinstance(tx,dict) or tx.get('status') not in ('complete','rolled-back')):raise ValueError('legacy_update_pending')
+        self.close_running_ribbons(current)
         def system_disable():
             if not os.path.lexists(SUPERVISOR) and self.archive_proof(record['system_updater_archive']):return
             self.cleanup('system_updater','status',record['system_updater_archive'])

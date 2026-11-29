@@ -204,6 +204,7 @@ class LocalRemovalTests(unittest.TestCase):
             def apps(self): return set(present)
             def rpc(self,method,payload):
                 self.boundary(method)
+                if method.endswith('/running'):return {'returnValue':True,'running':[]}
                 if method.endswith('/status'):
                     return {'returnValue':True,'status':{'apps':[]},'result':{'transaction':None}}
                 if method.endswith('/getAllInputStatus'): return {'devices':[]}

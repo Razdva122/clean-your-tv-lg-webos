@@ -157,6 +157,8 @@ module.exports = function (io) {
       var s = io.load();
       if (!s || ['awaiting-launch', 'complete'].indexOf(s.status) < 0)
         throw Error('unsafe-retry');
+      if (s.candidate.schema === 2 || s.prior.schema === 2)
+        throw Error('system-update-required');
       if (!(await io.root())) throw Error('root-required');
       var v = await io.versions();
       if (v.home !== s.candidate.home || v.helper !== s.prior.helper)

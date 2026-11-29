@@ -20,10 +20,18 @@ Full Home handles startup, wallpaper and the saved card layout. On a physical
 Home press, the No-root Helper supplies a fresh foreground observation for that
 activation. The canonical Home passes its layout to the popup. A short Back
 from ordinary popup navigation returns focus to the underlying application.
-The popup edits the canonical layout through Home. No-root OTA and rollback of
-the paired components require separate delivery and acceptance.
+The popup edits the canonical layout through Home. The signed No-root Home
+package includes the recipe its compatible System Updater uses to install or
+roll back the matching popup. Hardware acceptance for that path is tracked
+separately from the desktop install.
 
-On 2026-11-29 the macOS arm64 CLI installed No-root Home and Ribbon 1.23.4
+The No-root popup checks that its launch belongs to the running Helper session
+before showing cards. Stop and watchdog recovery invalidate that session.
+The candidate C3 check must exercise the popup caller on webOS, a physical
+Home and Back in the YouTube catalog, and Stop while a popup launch is pending.
+
+In the development run on 2026-11-29, before the popup session check was
+added, the macOS arm64 CLI installed No-root Home and Ribbon 1.23.4
 with Helper 0.11.2 in one operation on a clean LG OLED55C3RLA (firmware
 43.21.71, SDK 11.2.0) using the saved Root SSH connection. The installed
 1080p popup metadata and renderer matched the bundled files. After settings

@@ -2,8 +2,11 @@
 import json
 import runpy
 import unittest
+import hashlib
+import tempfile
 from pathlib import Path
 from cytv import package
+from scripts.legacy_home_feed import legacy_home_fields, projected_ribbon, verify_package
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -46,3 +49,27 @@ class NoRootCardPackageTests(unittest.TestCase):
                 self.assertIn(b'ribbon-popup.js', popup_files[prefix + 'index.html'])
                 self.assertNotIn(prefix + 'profile-bootstrap.js', popup_files)
                 self.assertFalse(any(path.startswith('usr/palm/services/') for path in popup_files))
+                home_prefix = 'usr/palm/applications/com.gathin.tvhome/'
+                self.assertEqual(package.companion_protocol(files, 'com.gathin.tvhome'), 3)
+                recipe = json.loads(files[home_prefix + 'ribbon-companion/manifest.json'])
+                self.assertEqual(recipe['version'], installed['version'])
+                inventory = {'apps': [{'id': 'example.player', 'title': 'Player'}]}
+                _, selected = package.personalize(home, 'com.gathin.tvhome', inventory,
+                                                  no_root_connection='root-ssh')
+                _, personalized = package.personalize(popup, 'com.gathin.tvhome.ribbon', inventory)
+                for data, companion in ((files, popup_files), (selected, personalized)):
+                    self.assertEqual(projected_ribbon(data), (installed['version'], companion))
+                self.assertEqual(legacy_home_fields(files), {'schema': 2, 'requires': 'system-updater'})
+                with self.assertRaisesRegex(ValueError, 'recipe'):
+                    legacy_home_fields({path: data for path, data in files.items()
+                                        if path != home_prefix + 'ribbon-companion/manifest.json'})
+                if not single_tile:
+                    name = 'com.gathin.tvhome_' + installed['version'] + '_720p_all.ipk'
+                    descriptor = dict(home=installed['version'], sha256=hashlib.sha256(home).hexdigest(),
+                                      url='https://example.invalid/' + name)
+                    with tempfile.TemporaryDirectory() as directory:
+                        folder = Path(directory)
+                        (folder / name).write_bytes(home)
+                        verify_package(folder, dict(descriptor, schema=2, requires='system-updater'))
+                        with self.assertRaisesRegex(ValueError, 'does not match'):
+                            verify_package(folder, dict(descriptor, schema=1))

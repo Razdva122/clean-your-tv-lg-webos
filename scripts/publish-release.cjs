@@ -144,13 +144,14 @@ function verifySystemRelease(
     manifest.edition === 'root' &&
     systemPolicy.compare(manifest.release.slice(1), '1.4.1') >= 0 &&
     manifest.minimumSupervisorVersion !==
-      (manifest.supervisor >= 2 ? '1.2.10' : '1.1.1')
+      { 1: '1.1.1', 2: '1.2.10', 3: '1.2.12' }[manifest.supervisor]
   )
     throw Error('root-minimum-supervisor-required');
   if (
     manifest.edition === 'no-root' &&
-    manifest.supervisor === 2 &&
-    manifest.minimumSupervisorVersion !== '1.2.11'
+    [2, 3].includes(manifest.supervisor) &&
+    manifest.minimumSupervisorVersion !==
+      (manifest.supervisor === 3 ? '1.2.12' : '1.2.11')
   )
     throw Error('no-root-minimum-supervisor-required');
   if (manifest.release !== build.tag)
@@ -432,6 +433,10 @@ function main(args) {
         throw Error('home-package-mismatch');
       if (item === home) verifyHomeRelease(homeFeed, build, raw, key);
     }
+    require('./sign-release-feeds.cjs').verifyLegacyPackages(folder, [
+      home,
+      prior
+    ]);
     const variants = dualGraphics
       ? ['root', 'no-root', 'root-720p', 'no-root-720p']
       : ['root', 'no-root'];
@@ -528,6 +533,10 @@ function main(args) {
           if (m === candidate)
             verifyHomeRelease(feed, build, raw, key, '1280x720');
         }
+        require('./sign-release-feeds.cjs').verifyLegacyPackages(folder, [
+          candidate,
+          prior
+        ]);
       }
     }
     const verifiedSystem = {};

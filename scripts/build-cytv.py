@@ -13,7 +13,6 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'root-edition')]
-from ribbon.package_home import configure_card, encoded, popup_files
 from cytv import package
 from cytv.tv_sources import stage_sources
 from scripts.tv_web_build import build_lock, compile_web
@@ -84,7 +83,7 @@ def stage_helper(app_dir, service_dir):
             target.write_bytes(raw)
 
 
-def pack_app(appfiles, servicefiles, architecture='all', helper=False):
+def pack_app(appfiles, servicefiles, architecture='all', helper=False, *, ribbon=None):
     if helper:
         appfiles, servicefiles = compile_helper_sources(appfiles, servicefiles)
     info = json.loads(appfiles['appinfo.json'])
@@ -103,8 +102,11 @@ def pack_app(appfiles, servicefiles, architecture='all', helper=False):
         servicefiles = compile_helper(servicefiles)
     files = {'usr/palm/applications/' + app + '/' + n: b for n, b in appfiles.items()}
     if app == 'com.gathin.tvhome':
-        from scripts.screensaver_package import add_root_resources
-        add_root_resources(files, 'usr/palm/applications/' + app + '/')
+        from scripts.screensaver_package import add_companion_resources, add_root_resources
+        prefix = 'usr/palm/applications/' + app + '/'
+        add_root_resources(files, prefix)
+        if ribbon is not None:
+            add_companion_resources(files, prefix, 'ribbon-companion', json.loads(ribbon['appinfo.json']), ribbon)
     files.update({'usr/palm/services/' + service + '/' + n: b for n, b in servicefiles.items()})
     files['usr/palm/packages/' + app + '/packageinfo.json'] = json.dumps({
         'id': app, 'version': version, 'app': app, 'services': [service]}).encode()
@@ -266,6 +268,7 @@ def no_root_home_sources():
 
 
 def build_no_root_home(launcher, renewal, resolution, *, single_tile=False, version=None):
+    from ribbon.package_home import configure_card, encoded, popup_files
     from scripts.screensaver_package import settings_script
 
     app = dict(launcher)
@@ -289,7 +292,7 @@ def build_no_root_home(launcher, renewal, resolution, *, single_tile=False, vers
     files['usr/palm/packages/' + popup_id + '/packageinfo.json'] = encoded(
         dict(id=popup_id, version=info['version'], app=popup_id, services=[]))
     configure_card(app, no_root=True)
-    return pack_app(app, renewal), package.ipk(popup_id, info['version'], files, shared_directories=True)
+    return pack_app(app, renewal, ribbon=popup), package.ipk(popup_id, info['version'], files, shared_directories=True)
 
 
 def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratch):
