@@ -5,7 +5,8 @@ window.installRibbonHomeEntry = function (
   snapshot,
   edit,
   focusTile,
-  saveOrder
+  saveOrder,
+  hideTile
 ) {
   'use strict';
   var native = window.webOSSystem || window.PalmSystem;
@@ -38,7 +39,7 @@ window.installRibbonHomeEntry = function (
   }
   // Only the latest displayed popup may replace its exact visible order.
   var session = null;
-  function layoutForPopup() {
+  function layoutForPopup(undo) {
     var layout = snapshot();
     session = null;
     if (window.crypto && window.crypto.getRandomValues) {
@@ -49,7 +50,7 @@ window.installRibbonHomeEntry = function (
           return ('0' + b.toString(16)).slice(-2);
         })
         .join('');
-      session = { token: token, ids: cardIds(layout) };
+      session = { token: token, ids: cardIds(layout), undo: undo };
       layout.token = token;
     }
     return layout;
@@ -65,18 +66,29 @@ window.installRibbonHomeEntry = function (
     session = null;
     var ids = request.ids;
     var accepted = false;
+    var undo;
     if (
       ribbon() &&
-      Array.isArray(ids) &&
-      ids.length === previous.ids.length &&
-      ids.every(function (id) {
-        return typeof id === 'string';
-      }) &&
-      JSON.stringify(ids.slice().sort()) ===
-        JSON.stringify(previous.ids.slice().sort()) &&
+      Object.keys(request).length === 2 &&
       JSON.stringify(previous.ids) === JSON.stringify(cardIds(snapshot()))
     ) {
-      accepted = saveOrder(ids);
+      if (previous.ids.indexOf(request.hide) >= 0) {
+        undo = hideTile(request.hide);
+        accepted = typeof undo === 'function';
+      } else if (request.undo === true && previous.undo) {
+        accepted = previous.undo();
+        if (!accepted) undo = previous.undo;
+      } else if (
+        Array.isArray(ids) &&
+        ids.length === previous.ids.length &&
+        ids.every(function (id) {
+          return typeof id === 'string';
+        }) &&
+        JSON.stringify(ids.slice().sort()) ===
+          JSON.stringify(previous.ids.slice().sort())
+      ) {
+        accepted = saveOrder(ids);
+      }
     }
     callLuna(
       launcher,
@@ -85,7 +97,7 @@ window.installRibbonHomeEntry = function (
         params: {
           ribbonSaved: previous.token,
           accepted: accepted,
-          ribbonLayout: layoutForPopup()
+          ribbonLayout: layoutForPopup(undo)
         }
       },
       function () {},

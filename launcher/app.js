@@ -532,15 +532,44 @@
       showAddApp: library.showAddApp()
     };
   }
-  function saveRibbonOrder(ids) {
+  function saveRibbonOrder(ids, hidden) {
     if (moveState || pickerOpen || undoState) return false;
     try {
-      library.save(ids, library.hidden());
+      library.save(ids, hidden || library.hidden());
     } catch (_) {
       return false;
     }
     rebuild(tiles[focusedTile] && tiles[focusedTile].app.id);
     return true;
+  }
+  function hideRibbonTile(id) {
+    var order = library.visible().map(function (app) {
+      return app.id;
+    });
+    var index = order.indexOf(id);
+    if (index < 0) return null;
+    order.splice(index, 1);
+    if (!saveRibbonOrder(order, library.hidden().concat(id))) return null;
+    // Undo belongs only to the next popup session. Preserve all other hidden
+    // cards and reject a restore if another editor changed the manual order.
+    return function () {
+      var hidden = library.hidden();
+      var current = library.visible().map(function (app) {
+        return app.id;
+      });
+      if (
+        hidden.indexOf(id) < 0 ||
+        JSON.stringify(current) !== JSON.stringify(order)
+      )
+        return false;
+      current.splice(index, 0, id);
+      return saveRibbonOrder(
+        current,
+        hidden.filter(function (appId) {
+          return appId !== id;
+        })
+      );
+    };
   }
   function focusRibbonTile(id, slot) {
     for (var i = 0; i < tiles.length; i++) {
@@ -762,7 +791,7 @@
       editHint.textContent = tr(
         '← ↑ ↓ → Move   ·   OK Place   ·   Back Cancel   ·   ↓ Below last row to hide'
       );
-    hideButton.hidden = !!window.RibbonPopup;
+    hideButton.hidden = false;
     editHint.hidden = !!layoutGeometry.ribbon;
     hideButton.classList.remove('focused');
     hideSelected = false;
@@ -833,7 +862,7 @@
     }
   }
   function selectHide() {
-    if (!moveState || window.RibbonPopup) {
+    if (!moveState || moveState.saving) {
       return;
     }
     hideSelected = true;
@@ -841,13 +870,36 @@
     hideButton.focus();
   }
   function hideApp() {
-    if (!moveState) {
+    if (!moveState || moveState.saving) {
       return;
     }
     var item = moveState.item,
       snapshot = moveState.snapshot.slice(),
-      oldHidden = library.hidden(),
       resumeEdit = tileEditMode;
+    if (window.RibbonPopup) {
+      var state = moveState;
+      var neighbors = snapshot.filter(function (tile) {
+        return !tile.add;
+      });
+      var index = neighbors.indexOf(item);
+      var neighbor = neighbors[index + 1] || neighbors[index - 1];
+      state.saving = true;
+      window.RibbonPopup.saveLayout(
+        callLuna,
+        { hide: item.app.id },
+        function (accepted) {
+          if (moveState !== state) return;
+          endMoving(false);
+          window.RibbonPopup.refresh(
+            accepted && neighbor ? neighbor.app.id : item.app.id
+          );
+          if (accepted) offerUndo({ id: item.app.id });
+          else showToast(tr("Couldn't save changes. Please try again."));
+        }
+      );
+      return;
+    }
+    var oldHidden = library.hidden();
     var previous = tiles.slice();
     tiles = tiles.filter(function (tile) {
       return tile !== item;
@@ -869,7 +921,7 @@
     layoutTiles();
     focusZone = 'none';
     focusTile(tiles.indexOf(next));
-    undoState = {
+    offerUndo({
       ids: snapshot
         .filter(function (tile) {
           return !tile.add;
@@ -880,7 +932,10 @@
       hidden: oldHidden,
       id: item.app.id,
       resumeEdit: resumeEdit
-    };
+    });
+  }
+  function offerUndo(state) {
+    undoState = state;
     undoBar.hidden = false;
     undoButton.focus();
   }
@@ -888,18 +943,31 @@
     if (!undoState) {
       return;
     }
-    var resumeEdit = undoState.resumeEdit;
+    var resumeEdit = !!undoState.resumeEdit;
     undoState = null;
     undoBar.hidden = true;
     setTileEditMode(resumeEdit);
     focusTile(focusedTile);
   }
   function undoHide() {
-    if (!undoState) {
+    if (!undoState || undoState.saving) return;
+    var undo = undoState;
+    if (window.RibbonPopup) {
+      undo.saving = true;
+      window.RibbonPopup.saveLayout(
+        callLuna,
+        { undo: true },
+        function (accepted) {
+          if (undoState !== undo) return;
+          dismissUndo();
+          window.RibbonPopup.refresh(undo.id);
+          if (!accepted)
+            showToast(tr("Couldn't restore app. Please try again."));
+        }
+      );
       return;
     }
     try {
-      var undo = undoState;
       library.save(undo.ids, undo.hidden);
       dismissUndo();
       rebuild(undo.id);
@@ -1208,6 +1276,7 @@
         } else if (undoState) {
           event.preventDefault();
           event.stopImmediatePropagation();
+          if (undoState.saving) return;
           if (key === 13 && !event.repeat) {
             undoHide();
           } else if (key === 27 || key === 461 || (key >= 37 && key <= 40)) {
@@ -2559,22 +2628,26 @@
       if (moveState.saving) return;
       var state = moveState;
       state.saving = true;
-      window.RibbonPopup.saveOrder(callLuna, screenIds(), function (accepted) {
-        if (moveState !== state) return;
-        state.saving = false;
-        if (!accepted)
-          showToast(tr("Couldn't save changes. Please try again."));
-        endMoving(accepted);
-        if (
-          JSON.stringify(screenIds()) !==
-          JSON.stringify(
-            orderedApps().map(function (app) {
-              return app.id;
-            })
+      window.RibbonPopup.saveLayout(
+        callLuna,
+        { ids: screenIds() },
+        function (accepted) {
+          if (moveState !== state) return;
+          state.saving = false;
+          if (!accepted)
+            showToast(tr("Couldn't save changes. Please try again."));
+          endMoving(accepted);
+          if (
+            JSON.stringify(screenIds()) !==
+            JSON.stringify(
+              orderedApps().map(function (app) {
+                return app.id;
+              })
+            )
           )
-        )
-          window.RibbonPopup.refresh(state.item.app.id);
-      });
+            window.RibbonPopup.refresh(state.item.app.id);
+        }
+      );
       return;
     }
     if (commit && !saveScreen()) return;

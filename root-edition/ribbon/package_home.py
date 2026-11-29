@@ -37,7 +37,7 @@ def configure_card(files, *, isolated=False):
     if files['app.js'].count(entry) != 1:
         raise ValueError('Root Home entry marker changed')
     files['app.js'] = files['app.js'].replace(
-        entry, entry + b'\n  window.installRibbonHomeEntry(callLuna,' + reader + b', ribbonSnapshot, editRibbonTile, focusRibbonTile, saveRibbonOrder);')
+        entry, entry + b'\n  window.installRibbonHomeEntry(callLuna,' + reader + b', ribbonSnapshot, editRibbonTile, focusRibbonTile, saveRibbonOrder, hideRibbonTile);')
     add_ready_event(files)
 
 

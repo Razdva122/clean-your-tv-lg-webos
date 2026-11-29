@@ -66,7 +66,7 @@
       });
     },
     hide: hide,
-    saveOrder: function (call, ids, done) {
+    saveLayout: function (call, change, done) {
       var token = popup.layout && popup.layout.token;
       if (
         pendingSave ||
@@ -74,6 +74,7 @@
         !/^[a-f0-9]{32}$/.test(token)
       )
         return done(false);
+      change.token = token;
       var request = { token: token, done: done };
       pendingSave = request;
       request.timer = setTimeout(function () {
@@ -83,7 +84,7 @@
         'luna://com.webos.applicationManager/launch',
         {
           id: 'com.cleanyourtv.root.preview',
-          params: { ribbonSave: { token: token, ids: ids } }
+          params: { ribbonSave: change }
         },
         function (reply) {
           if (pendingSave === request && reply.returnValue !== true)
@@ -154,7 +155,8 @@
     function (event) {
       if (!wanted || (event.keyCode !== 461 && event.keyCode !== 27)) return;
       if (
-        document.body.classList.contains('ribbon-editing') &&
+        (document.body.classList.contains('ribbon-editing') ||
+          (ready && !document.getElementById('appUndo').hidden)) &&
         !pendingSave &&
         !event.repeat
       )

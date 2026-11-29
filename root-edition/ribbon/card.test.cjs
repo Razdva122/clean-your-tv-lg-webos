@@ -132,6 +132,15 @@ window.installRibbonHomeEntry(
     ids = newIds.slice();
     writes++;
     return true;
+  },
+  (id) => {
+    const index = ids.indexOf(id);
+    assert.ok(index >= 0);
+    ids.splice(index, 1);
+    return () => {
+      ids.splice(index, 0, id);
+      return true;
+    };
   }
 );
 listeners.webOSRelaunch({ detail: {} });
@@ -159,4 +168,34 @@ ids = ['two', 'three', 'one'];
 submit(visibleLayout.token, ['one', 'two']);
 assert.equal(result, false, 'inventory changed while popup was open');
 assert.equal(writes, 1);
+assert.equal(activations, initialActivations);
+
+function change(fields, token = visibleLayout.token) {
+  listeners.webOSRelaunch({
+    detail: { ribbonSave: { token, ...fields } },
+    stopImmediatePropagation() {}
+  });
+}
+const original = ids.slice();
+change({ hide: 'missing' });
+assert.equal(result, false);
+change({ hide: 'three', undo: true });
+assert.equal(result, false);
+assert.deepEqual(ids, original);
+const beforeHide = visibleLayout.token;
+change({ hide: 'three' });
+assert.equal(result, true);
+assert.deepEqual(ids, ['two', 'one']);
+change({ undo: true }, beforeHide);
+assert.deepEqual(ids, ['two', 'one']);
+change({ undo: true });
+assert.equal(result, true);
+assert.deepEqual(ids, original);
+change({ undo: true });
+assert.equal(result, false);
+change({ hide: 'three' });
+listeners.webOSRelaunch({ detail: {} });
+change({ undo: true });
+assert.equal(result, false);
+assert.deepEqual(ids, ['two', 'one']);
 assert.equal(activations, initialActivations);

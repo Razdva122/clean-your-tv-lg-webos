@@ -18,8 +18,12 @@ then use Left or Right to move it. A separate OK saves; Back cancels the move.
 Outside the editor, Back hides the popup. The canonical CARD writes the order
 and returns its current layout to the popup. Each displayed layout has a
 one-use token. Home checks the submitted permutation against the visible
-inventory and the layout that was displayed before saving it. Hiding and
-adding tiles remain available in full Home.
+inventory and the layout that was displayed before saving it.
+
+While the move arrows are visible, press Up and OK, or click the × above the
+selected tile, to hide that app in both windows. Select Undo to restore it to
+its previous position. Back dismisses Undo and keeps Ribbon open. To restore
+the app later, use Add app in full Home.
 
 ## Build
 
@@ -60,6 +64,7 @@ node root-edition/service/test-presentation.cjs
 | RIB-C3-01 | Launch Root Home with Ribbon selected. The fullscreen CARD shows cards over the bundled Black Hole wallpaper. |
 | RIB-C3-02 | From a selected item in the YouTube catalog, press Home. The catalog and Ribbon appear together. Press Back once. The popup disappears and the same catalog item has focus. |
 | RIB-C3-03 | Hold OK on a selected popup card. Move it and cancel with Back. Repeat and save with a separate OK. The underlying app stays visible during both edits. Reopen Ribbon and full Home to verify the same saved order. |
+| RIB-C3-04 | Hold OK on a popup tile. Hide it with Up and OK, then undo. Verify its original position. Repeat with the pointer, dismiss Undo with Back, and reopen both windows to verify the tile stays hidden. |
 
 For the overlay case, verify that cards are visible over the catalog. A
 registered foreground popup can still be transparent while its renderer is

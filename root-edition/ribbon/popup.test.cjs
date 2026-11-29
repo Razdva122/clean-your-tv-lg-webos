@@ -23,12 +23,12 @@ vm.runInNewContext(fs.readFileSync(require.resolve('./popup'), 'utf8'), {
 });
 const popup = window.RibbonPopup;
 const result = [];
-popup.saveOrder(
+popup.saveLayout(
   (uri, payload, reply) => {
     assert.equal(payload.params.ribbonSave.token, token);
     reply({ returnValue: true });
   },
-  ['b', 'a'],
+  { ids: ['b', 'a'] },
   (ok) => result.push(ok)
 );
 assert.deepEqual(result, []);
