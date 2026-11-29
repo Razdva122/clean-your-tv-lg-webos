@@ -35,7 +35,30 @@
       return null;
     return value;
   }
+  var heldEdit = null;
+  function cancelEdit() {
+    heldEdit = null;
+  }
+  function releaseEdit(event) {
+    var edit = heldEdit;
+    if (!edit || event.type !== edit.release) return;
+    if (event.type === 'keyup' ? event.keyCode !== 13 : event.button !== 0)
+      return;
+    // Finish this gesture (including the pointer click) in its original window.
+    setTimeout(function () {
+      if (heldEdit !== edit) return;
+      cancelEdit();
+      popup.openHome(edit.call, { ribbonEdit: edit.id });
+    }, 0);
+  }
+  document.addEventListener('keyup', releaseEdit, true);
+  document.addEventListener('mouseup', releaseEdit, true);
+  window.addEventListener('blur', cancelEdit);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) cancelEdit();
+  });
   function hide() {
+    cancelEdit();
     wanted = false;
     html.setAttribute('data-ribbon-hidden', '');
     if (native && native.hide) native.hide();
@@ -57,6 +80,9 @@
       });
     },
     hide: hide,
+    editOnRelease: function (call, id, release) {
+      if (!heldEdit) heldEdit = { call: call, id: id, release: release };
+    },
     openHome: function (call, action) {
       call(
         'luna://com.webos.applicationManager/launch',
@@ -90,6 +116,7 @@
     present();
   });
   document.addEventListener('webOSRelaunch', function (event) {
+    cancelEdit();
     var detail = params(event.detail);
     var next = layout(detail.ribbonLayout);
     if (next && JSON.stringify(next) !== JSON.stringify(popup.layout)) {

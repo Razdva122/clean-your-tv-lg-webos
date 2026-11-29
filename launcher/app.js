@@ -723,13 +723,15 @@
     hideButton.style.top = TILE_BASE - ribbon.focusLift - 96 + 'px';
     editHint.style.top = TILE_BASE - ribbon.focusLift - 178 + 'px';
   }
-  function beginMoving(item) {
+  function beginMoving(item, releaseEvent) {
     clearPressed();
     if (!item || item.add || moveState || pickerOpen || undoState) {
       return;
     }
     if (window.RibbonPopup) {
-      window.RibbonPopup.openHome(callLuna, { ribbonEdit: item.app.id });
+      if (releaseEvent)
+        window.RibbonPopup.editOnRelease(callLuna, item.app.id, releaseEvent);
+      else window.RibbonPopup.openHome(callLuna, { ribbonEdit: item.app.id });
       return;
     }
     if (library.usageSorted() && orderTiles(library.visible())) {
@@ -778,7 +780,7 @@
       pointerTimer = setTimeout(function () {
         pointerTimer = null;
         suppressClick = true;
-        beginMoving(item);
+        beginMoving(item, 'mouseup');
       }, 600);
     });
     item.el.addEventListener('mouseleave', function () {
@@ -2752,7 +2754,7 @@
           setPressed(tiles[focusedTile] && tiles[focusedTile].el, true);
           okHoldTimer = setTimeout(function () {
             okHoldTimer = null;
-            beginMoving(tiles[focusedTile]);
+            beginMoving(tiles[focusedTile], 'keyup');
           }, 600);
         } else if (key !== KEY_BACK) {
           return;

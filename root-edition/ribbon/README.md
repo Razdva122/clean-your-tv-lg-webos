@@ -13,8 +13,9 @@ Cold Home startup and explicit settings or recovery launches use the fullscreen
 CARD. Ribbon preloads its companion after the renderer is ready. Other themes
 and unconfirmed theme previews use the fullscreen CARD. The popup loads the
 renderer from its packaged inventory after localization is ready. On each
-invocation it receives the current visible tiles from Home. Long OK opens
-the canonical editor at the selected tile. The canonical CARD owns all durable
+invocation it receives the current visible tiles from Home. Hold OK on a tile
+and release it to open the canonical editor with that tile ready to move.
+The canonical CARD owns all durable
 layout edits and Root Updater profile restoration.
 
 ## Build
@@ -46,6 +47,7 @@ accepts the context solely from its own Root service.
 ```sh
 node root-edition/ribbon/home-entry.test.cjs
 node root-edition/ribbon/card.test.cjs
+node root-edition/ribbon/popup.test.cjs
 node root-edition/ribbon/route.test.cjs
 node root-edition/service/test-presentation.cjs
 ```
