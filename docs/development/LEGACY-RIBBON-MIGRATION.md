@@ -145,3 +145,93 @@ python3 scripts/check-gen2-migration.py --from-engine 2.0.0 \
   --bridge "$BRIDGE_DIR" "$BRIDGE_TAG" "$BRIDGE_CATALOG_SHA256" "$BRIDGE_BUNDLE" \
   --target "$TARGET_DIR" "$TARGET_TAG" "$TARGET_CATALOG_SHA256" "$TARGET_BUNDLE"
 ```
+
+## Prepared second stage for gen2
+
+The offline build uses the archived gen2 installer as the source for A and a
+single-tile Ribbon installer payload for B. The same engine 2.0.1 is in both
+sets. These are development inputs. The two example tag numbers are reserved
+for the local rehearsal and no Git tags or releases were created.
+
+| Stage | Root Home | No-root Home | Helper | Home companion protocol |
+| --- | --- | --- | --- | --- |
+| A, v9000.0.1 | 0.25.0 | 1.22.0 | 0.11.0 | 2 |
+| B, v9000.0.2 | 0.27.0 | 1.23.1 | 0.11.8 | 3, supervisor 1.2.12 or later |
+
+Build both graphics variants with [the preparation script](../../scripts/prepare-gen2-migration.py).
+It checks the predecessor archive digest, its component inventory, the supplied engine
+bundle and the actual companion recipes. The generated `PROVENANCE.json`
+records the source and file digests. For these inputs its SHA-256 is
+`c5a9578f53bba053c4299ffdff4d49dd134a3348196560882ad1c283ccf3e5e2`.
+
+```sh
+python3 scripts/prepare-gen2-migration.py --predecessor-zip "$GEN2_PREDECESSOR_ZIP" \
+  --target-payload "$SINGLE_TILE_RIBBON_PAYLOAD" --output "$NEW_OUTPUT_DIR" \
+  --bridge-tag v9000.0.1 --target-tag v9000.0.2
+```
+
+The latest release needs the original **signed A envelope** at
+`system-bootstrap-v2.json` for TVs that skip releases. Its four
+`system-update-v2-*.json` files are the independently signed **B product
+feeds**. All URLs inside the envelopes retain the corresponding immutable
+release tag. The preparation script writes unsigned inputs with explicit
+suffixes. The host fixture used disposable keys for both signing roles.
+Release admission would require pinned build inputs, the project's bootstrap
+and product signatures, and verification of the complete release sets and
+their five-file latest layout. The current private System QA workflow signs
+the bootstrap catalog; it does not publish the latest layout or provide the
+four independent B product signatures.
+
+The local Stage B archive contains nine original inputs and a digest manifest.
+Its size is 132654835 bytes, SHA-256
+`576de71e2713d6c1eb67631c9f5fa5e68b4ec406bd2f6b533d3cbac89b2943b8`.
+Its URLs are bound to the rehearsal tag. A real release needs inputs rebuilt
+for the selected tag before signing.
+
+The [product rehearsal](../../scripts/rehearse-gen2-product.py) uses
+the signed fixture feeds and actual bytes from both stages. For each of the
+four variants, compare installed package and companion data after update
+and after product rollback. The disk-backed product manager validates the
+saved profile. For No-root the test also exercises the Helper screensaver
+preference and Stop state through package replacement. The host simulates
+firmware installer events, foreground routing and Home health. In this
+run all four product rollbacks restored the original product data and the
+confirmed engine remained at 2.0.1. The independent browser regression
+covers restoring actual browser storage. C3 still needs visual confirmation
+of the selected wallpaper, layout and screensaver settings.
+
+### Full rollback boundary
+
+The [interruption regression](../../tests/system_updates/test_gen2_rollback_boundary.py)
+exercises the original gen2 startup guard. During the original unfinished
+engine update, the guard admits a supervisor package/registration mismatch
+under the matching engine lease. After A has completed and B has restored
+the old products, that engine lease is terminal. Restoring the original
+supervisor IPK and publishing its generation are separate durable writes.
+A power cut between them leaves the installed package and published receipt
+in disagreement. Reversing their order produces the same admission failure.
+The prior package, slot and terminal product receipt alone cannot restart the
+original engine operation. A release candidate must demonstrate recovery
+from both cut points before exposing this migration for installation.
+
+The signed, confirmed A service currently sends its next normal check back to
+the provisioned bootstrap. A host rehearsal of B's signed product feed is a
+separate result from discovering it through that TV UI. A change that only
+redirects the check would still leave the full rollback boundary above.
+
+### Coordinated C3 acceptance
+
+The release coordinator owns the device. The selected starting installation
+is pre-popup **No-root gen2 FHD**, with the exact original Home/Helper cache,
+original installation receipts, idle operation owner, and recorded settings.
+M1 through M4 form the ordinary on-TV sequence. M5 uses a reproducible
+baseline to interrupt on both sides of the ownership handoff. M4 explicitly
+requires restoration of the original supervisor **and** engine as well as
+the old products, expected popup absence, profile, working Home and terminal
+readback. A product rollback gets its own result.
+
+Five device cases are selected. No device case passed or failed in this
+development pass. M1 awaits the agreed signed delivery path before replacing
+the existing C3 installation. M2 also needs the authenticated on-TV second
+check. M3 depends on M2; M4 and M5 additionally require a recoverable return
+to the original supervisor generation. No device case was waived.

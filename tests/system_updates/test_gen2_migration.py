@@ -1,6 +1,7 @@
 """Offline admission of independently signed, two-stage generation-2 release sets."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -59,6 +60,8 @@ class Gen2MigrationTests(unittest.TestCase):
                 if name != 'helper':
                     info['resolution'] = resolution
                 files = {prefix + 'appinfo.json': json.dumps(info).encode(), prefix + 'index.html': b'Home'}
+                files['usr/palm/packages/' + app + '/packageinfo.json'] = json.dumps(
+                    dict(id=app, app=app, version=version, services=[])).encode()
                 if with_ribbon and name != 'helper':
                     popup = 'com.cleanyourtv.root.ribbon.popup' if name == 'root' else 'com.gathin.tvhome.ribbon'
                     resources = {key: prefix + key for key in ('index.html', 'ribbon-popup.js', 'apps.js', 'config.js', 'no-root-entry.js')}
@@ -108,6 +111,46 @@ class Gen2MigrationTests(unittest.TestCase):
 
     def test_four_matching_products_and_installer_engines(self):
         self.assertEqual(self.check_pair(), ('v9.0.0', 'v9.1.0'))
+
+    @unittest.skipUnless(os.name == 'posix', 'Real disk-backed device journal requires POSIX')
+    def test_authenticated_product_rehearsal_keeps_bridge_after_product_rollback(self):
+        rehearsal = ROOT / 'scripts/rehearse-gen2-product.py'
+        self.assertTrue(rehearsal.is_file(), 'Missing executable offline product rehearsal')
+        run = runpy.run_path(str(rehearsal))['rehearse']
+        result = run(self.bridge, self.target, '2.0.0', bootstrap_key=self.public, product_key=self.public)
+        self.assertEqual({case['variant'] for case in result}, set(self.first['releases']))
+        for case in result:
+            self.assertEqual(case['productPhase'], 'rolled-back')
+            self.assertTrue(case['originalFilesRestored'])
+            self.assertTrue(case['profileRestored'])
+            self.assertIs(case['helperSettingsRestored'], True if case['variant'].startswith('no-root') else None)
+            self.assertTrue(case['offlineRollback'])
+            self.assertEqual(case['activeEngine'], self.version)
+            self.assertFalse(case['fullMigrationRollback'])
+
+    def test_latest_keeps_exact_bridge_catalog_and_only_target_products(self):
+        latest = self.bridge[0].parent / 'latest'
+        self.check(self.bridge, self.target, '2.0.0', bootstrap_key=self.public,
+                   product_key=self.public, latest=latest)
+        bootstrap = 'system-bootstrap-v2.json'
+        direct = ['system-update-v2-' + variant + '.json' for variant in self.last['releases']]
+        self.assertEqual({p.name for p in latest.iterdir()}, {bootstrap, *direct})
+        self.assertEqual((latest / bootstrap).read_bytes(), (self.bridge[0] / bootstrap).read_bytes())
+        for name in direct:
+            self.assertEqual((latest / name).read_bytes(), (self.target[0] / name).read_bytes())
+        with self.assertRaises(FileExistsError):
+            self.check(self.bridge, self.target, '2.0.0', bootstrap_key=self.public,
+                       product_key=self.public, latest=latest)
+
+    def test_unsigned_static_layout_uses_distinct_stage_inputs(self):
+        prepare = runpy.run_path(str(ROOT / 'scripts/prepare-gen2-migration.py'))
+        files = prepare['latest_inputs'](self.first, self.last)
+        self.assertEqual(len(files), 5)
+        self.assertEqual(files['system-bootstrap-v2.json.unsigned'], self.first)
+        for variant, manifest in self.last['releases'].items():
+            self.assertEqual(files['system-update-v2-' + variant + '.json.unsigned'], manifest)
+        with self.assertRaisesRegex(ValueError, 'predecessor archive'):
+            prepare['read_predecessor'](self.bridge[0] / 'system-bootstrap-v2.json', self.bridge[0] / 'extract')
 
     def test_stale_engine_and_catalog_pin(self):
         with self.assertRaisesRegex(ValueError, 'newer.*engine'):
