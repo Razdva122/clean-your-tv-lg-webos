@@ -1079,7 +1079,11 @@
       }
       if (apps !== null) {
         try {
-          library.refresh(apps, installedIds);
+          library.refresh(
+            apps,
+            installedIds,
+            !document.querySelector('script[src="root-settings.js"]')
+          );
         } catch (_) {
           pickerStatus.textContent = tr(
             "Couldn't save changes. Please try again."
@@ -1117,7 +1121,11 @@
     AppLibrary.installed(function (apps, installedIds) {
       if (apps !== null) {
         try {
-          library.refresh(apps, installedIds);
+          library.refresh(
+            apps,
+            installedIds,
+            !document.querySelector('script[src="root-settings.js"]')
+          );
         } catch (_) {
           return;
         }

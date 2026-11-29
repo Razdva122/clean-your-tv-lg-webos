@@ -42,7 +42,9 @@ def resume(installer, pending):
     if not isinstance(removal,str) or not re.fullmatch('[a-f0-9]{32}',removal):raise ValueError('Invalid cleanup removal intent')
     node=['/usr/bin/node','-e',CLEAN_TAIL_STDIN,'cytv-cleanup-tail']
     env=['env','-u','NODE_OPTIONS','-u','NODE_PATH']
-    observation=json.loads(installer.remote.run(shlex.join([*env,*node,'inspect',operation,'-','0','-1','-1','-',removal]),data=source,timeout=30))
+    inspect = [*env, *node, 'inspect', operation, '-', '0', '-1', '-1', '-', removal]
+    observation = json.loads(installer.remote.run(
+        shlex.join(inspect), data=source, timeout=30, cleanup_inspect=(operation, removal)))
     if observation.get('operation')!=operation or observation.get('removal')!=removal:raise UserError('Removal evidence changed. Recovery data was kept.')
     if observation.get('state')=='not-ready':return None
     if observation.get('state')=='coordinator-ready':return {'recheck_boot':True}
@@ -61,7 +63,8 @@ def resume(installer, pending):
              'finish',operation,','.join(stages),'3','4','5',digest,removal]
     # Native gate opens only the existing Root ownership inode; a fresh UUID
     # identifies this disposable support directory, never an operation lease.
-    try:reply=json.loads(installer.remote.run(shlex.join(command),data=source,timeout=180))
+    try:reply=json.loads(installer.remote.run(shlex.join(command),data=source,timeout=180,
+                                                  cleanup_tail=(operation, removal)))
     except TVCommandError:
         if pending.get('stage')=='verified-clean':return None
         raise

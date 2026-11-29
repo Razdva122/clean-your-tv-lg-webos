@@ -110,6 +110,18 @@
     if (storage.getItem(usageKey) !== value)
       throw Error('Usage preference not saved');
   }
+  function initialPositions(first, apps) {
+    var sorted = apps.slice().sort(function (a, b) {
+      return a.title.localeCompare(b.title);
+    });
+    return unique(
+      first.concat(
+        sorted.map(function (app) {
+          return app.id;
+        })
+      )
+    );
+  }
   function create(storage, inventory, config, readInputs, packaged) {
     var catalog = clean(inventory),
       hidden = unique(config.hiddenApps || []),
@@ -152,19 +164,9 @@
         Array.isArray(legacy.ids)
           ? legacy.ids
           : (config.dockApps || []).slice(0, config.columns || 4);
-      ids = unique(
-        first.concat(
-          catalog
-            .slice()
-            .sort(function (a, b) {
-              return a.title.localeCompare(b.title);
-            })
-            .map(function (a) {
-              return a.id;
-            })
-        )
-      );
+      ids = initialPositions(first, catalog);
     }
+    var awaitingFirstCatalog = !saved && !legacy && !catalog.length;
     if (packaged && packaged.fallbackIcon)
       replaceFallbackIcons(
         catalog,
@@ -261,6 +263,7 @@
       };
       if (catalogConfirmed) state.catalogConfirmed = true;
       storage.setItem(KEY, JSON.stringify(state)); // Commit memory only after durable storage succeeds.
+      awaitingFirstCatalog = false;
       ids = state.ids;
       hidden = state.hidden;
       showAddApp = state.showAddApp;
@@ -329,7 +332,7 @@
           })
         );
       },
-      refresh: function (apps, installedIds) {
+      refresh: function (apps, installedIds, initializeFromTV) {
         // TV queries can return only part of the installed inventory. Absence
         // from a response must not erase saved tiles or apps hidden from Home.
         // Preserve packaged/embedded icons, but refresh expiring remote URLs.
@@ -351,6 +354,17 @@
           return a;
         });
         var authoritative = confirmed(installedIds, apps);
+        var initialize = initializeFromTV && awaitingFirstCatalog;
+        if (initialize) {
+          // An empty observation must not become a saved, intentionally empty layout.
+          if (
+            !authoritative ||
+            !updates.length ||
+            storage.getItem(KEY) !== null
+          )
+            return;
+        }
+        var positions = initialize ? initialPositions(ids, updates) : ids;
         catalog = clean(
           updates.concat(previous).filter(function (a) {
             return !authoritative || installedIds.indexOf(a.id) >= 0;
@@ -360,7 +374,7 @@
           catalogConfirmed = true;
           try {
             save(
-              ids.filter(function (id) {
+              positions.filter(function (id) {
                 return inputId(id) || installedIds.indexOf(id) >= 0;
               }),
               hidden.filter(function (id) {

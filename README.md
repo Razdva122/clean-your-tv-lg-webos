@@ -55,7 +55,7 @@ and creating your own theme.
 ## Download and install
 
 <!-- release:downloads -->
-Current stable release: **[v1.30.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.30.0)** — [release notes](docs/RELEASE-1.30.0.md).
+Current stable release: **[v1.31.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.31.0)** — [release notes](docs/RELEASE-1.31.0.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
@@ -138,17 +138,17 @@ For contributors: [build and technical references](docs/development/README.md),
 <a id="current-components-and-hardware-evidence"></a>
 
 <details>
-<summary>Versions in the stable download</summary>
+<summary>Component versions</summary>
 
 <!-- release:components -->
 | Component | Stable version |
 | --- | --- |
-| cytv installer | 0.25.0 |
-| Home | 1.23.0 |
-| Home Helper | 0.11.1 |
-| Root edition | 0.26.0 |
-| Both edition Updaters | 0.6.9 |
-| Android installer / versionCode | 0.23.4 / 57 |
+| cytv installer | 0.26.0 |
+| Home | 1.23.1 |
+| Home Helper | 0.11.8 |
+| Root edition | 0.27.0 |
+| Both edition Updaters | 0.6.10 |
+| Android installer / versionCode | 0.24.0 / 58 |
 <!-- /release:components -->
 
 v1.15.0 fresh System Updater: 1.2.8 / protocol 1. v1.14.0 used 1.2.7. Existing supervisors stay pinned; installed 1.1.2 has no general replacement path. See the [delivery limits](docs/RELEASE-1.13.0.md).
@@ -221,6 +221,7 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | ✅ | 50NANO756PA · No-root | 6; SDK 6.5.3 |
 | ✅ | OLED55B19LA · No-root | 6; SDK 6.5.3 |
 | ✅ | OLED65C1PSA · Root | SDK 6.5.3 |
+| ✅ | OLED65C11LB · Root | SDK 6.5.3 |
 | ✅ | OLED65G19LA · No-root | SDK 6.5.3 |
 | ✅ | OLED77C12LA · No-root | SDK 6.5.3 |
 | ❔ | 43UP751C0ZF · No-root | SDK 6.5.3 |
@@ -231,10 +232,11 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 </details>
 
 <details>
-<summary>❔ webOS 22</summary>
+<summary>✅ webOS 22</summary>
 
 | Home | TV · Edition | Reported webOS |
 | :---: | --- | --- |
+| ✅ | OLED65C2AUA · Root | 22; SDK 7.4.0 |
 | ❔ | 43NANO766QA · No-root | 22 |
 | ❔ | 43UQ75003LF · No-root | 7.6.0 |
 | ❔ | 55UQ7400PSF · No-root | 22 |
@@ -247,6 +249,7 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | Home | TV · Edition | Reported webOS |
 | :---: | --- | --- |
 | ✅ | OLED55G36LA · No-root | SDK 9.2.2 |
+| ✅ | OLED65C27LA · Root | 9.2.1-2617 |
 | ❔ | OLED55C37LA · Root | 24; SDK 9.2.1 |
 
 </details>
@@ -304,7 +307,6 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | ❔ | OLED65C2PUA · No-root | Not reported |
 | ❔ | OLED65C3LA · No-root | Not reported |
 | ❔ | OLED65C3PUA · No-root | Not reported |
-| ❔ | OLED65C11LB · Root | Not reported |
 | ❔ | UN70006LA · No-root | Not reported |
 
 </details>
