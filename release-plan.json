@@ -1,7 +1,29 @@
 {
   "schema": 1,
   "version": null,
-  "changes": [],
+  "changes": [
+    {
+      "pr": 900,
+      "issues": [
+        829
+      ],
+      "summary": "Use stock LG artwork for Live TV over Root SSH (#829)"
+    },
+    {
+      "pr": 901,
+      "issues": [
+        898
+      ],
+      "summary": "Start inline screensaver after popup activity denial"
+    },
+    {
+      "pr": 903,
+      "issues": [
+        896
+      ],
+      "summary": "Report Root removal journal inspection failures"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }
