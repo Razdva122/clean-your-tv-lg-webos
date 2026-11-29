@@ -281,6 +281,16 @@ def root_restore_failure_details(value):
 HOME_CONFLICT_PATHS = ('/media/developer/cleanyourtv', '/var/lib/luma-home', '/var/lib/webosbrew/homechooser')
 
 
+def cleanup_inspect_failure_details(value):
+    """Export fixed journal inspection refusals without the remote output."""
+    if value in ('invalid-cleanup-selector', 'unsafe-cleanup-directory', 'unsafe-cleanup-member',
+                 'oversized-cleanup-record', 'cleanup-member-changed', 'different-removal-intent',
+                 'malformed-cleanup-record', 'cleanup-read-permission-denied', 'unsafe-cleanup-path',
+                 'cleanup-guard-failed'):
+        return {'cleanup_inspect_failure': value}
+    return {}
+
+
 def cleanup_readback_details(value):
     """Allow only fixed cleanup checks, causes and their bounded numeric codes."""
     if not isinstance(value, dict):

@@ -106,6 +106,21 @@ include `exit_status`; a rejected service reply can include the numeric
 `error_code`. The first failure and a later recovery observation can describe
 different calls. Older reports may contain only the generic cleanup error.
 
+## Root removal journal inspection (#896)
+
+The optional `cleanup_inspect_failure` field identifies why the initial
+read-only `inspect` command refused to read Root removal state. It can report
+a different removal intent, malformed JSON, unsafe path or permissions,
+an oversized record or a record that changed during the read. The report
+keeps the original SSH failure code. The first failure and a later
+observation can hold different reasons.
+
+The installer accepts only a fixed reason from a bounded reply matching
+the current operation and removal intent. It exports the reason code alone.
+If the command exits before returning a diagnostic, only the SSH failure is
+available. Missing journals still use the ordinary removal continuation.
+Previously saved reports cannot recover reasons that were discarded.
+
 ## Root driver install failures (source preparation, #397)
 
 A new optional `root_driver` object retains the bounded exception category,

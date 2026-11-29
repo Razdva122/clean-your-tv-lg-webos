@@ -1685,6 +1685,14 @@ function canRecheckBoot() {
         known.indexOf(error.message) !== -1
           ? error.message
           : 'cleanup-guard-failed';
+      if (mode === 'inspect' && diagnostic === 'cleanup-guard-failed') {
+        if (error instanceof SyntaxError)
+          diagnostic = 'malformed-cleanup-record';
+        else if (error.code === 'EACCES' || error.code === 'EPERM')
+          diagnostic = 'cleanup-read-permission-denied';
+        else if (error.code === 'ELOOP' || error.code === 'ENOTDIR')
+          diagnostic = 'unsafe-cleanup-path';
+      }
       process.stderr.write('CYTV_CLEAN_TAIL: ' + diagnostic + '\n');
       var failure = {
         operation: id,
