@@ -338,8 +338,9 @@ class Device:
         main=appinfo.get('main')
         if not isinstance(main,str) or prefix+main not in files:raise ValueError('Missing package entry point')
         if c['name'] == 'root':
-            from .support.package import companion_files
-            companion_files(files)
+            from .support.package import COMPANIONS, companion_files
+            for app_id in COMPANIONS:
+                companion_files(files, app_id=app_id)
         return {name:digest(value) for name,value in files.items()}
 
     def prepare(self,candidate,prior):
@@ -470,7 +471,7 @@ class Device:
         screensaver = None
         if c['kind']=='infrastructure':
             self.validate_infrastructure_transition()
-            if tx['candidate'].get('supervisor') == 2:
+            if tx['candidate'].get('supervisor') in (2, 3):
                 target, _ = self.screensaver_components(tx, rollback)
                 if not rollback and target is None:
                     raise ValueError('Root screensaver release is missing its companion')
@@ -598,8 +599,20 @@ class Device:
             prior=self.legacy_no_root_companion(tx,capture=capture_legacy)
         return (prior, candidate) if rollback else (candidate, prior)
 
+    def root_companion_targets(self, tx, rollback):
+        from .support.package import root_companions
+        def read(release):
+            self._verify_release(release, 'root')
+            component = next(item for item in release['components'] if item['name'] == 'root')
+            return root_companions(self.cache_bytes(component), component)
+        target, prior = read(tx['candidate']), read(tx['prior'])
+        return (prior, target) if rollback else (target, prior)
+
     def sync_screensaver(self, tx, rollback):
-        from .support.package import companion_journal_name, sync_companion
+        from .support.package import companion_journal_name, sync_companion, sync_root_companions
+        if tx['edition'] == 'root':
+            target, prior = self.root_companion_targets(tx, rollback)
+            return sync_root_companions(self.installed_root, target, prior, self.store, self.state, tx, rollback)
         target, prior = self.screensaver_components(tx, rollback)
         name = companion_journal_name(tx, rollback)
 
@@ -612,6 +625,11 @@ class Device:
 
     def verify_screensaver(self, tx, rollback):
         from .support.package import installed_companion
+        if tx['edition'] == 'root':
+            targets, priors = self.root_companion_targets(tx, rollback)
+            return all((target is None and priors[app_id] is None)
+                       or installed_companion(self.installed_root, target, self.uid, app_id)
+                       for app_id, target in targets.items())
         target, prior = self.screensaver_components(tx, rollback)
         return (target is None and prior is None) or installed_companion(self.installed_root, target, self.uid)
 

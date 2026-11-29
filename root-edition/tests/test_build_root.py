@@ -76,6 +76,16 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['id'], 'com.cleanyourtv.root.preview')
             self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['themeEngineVersion'], json.loads((ROOT.parent/'launcher/appinfo.json').read_text())['version'])
             self.assertEqual(json.loads(files['usr/palm/packages/com.cleanyourtv.root.preview/packageinfo.json'])['services'], ['com.cleanyourtv.root.preview.service'])
+            from updater.package import RIBBON, companion_files
+            from cytv.package import companion_protocol
+            version, popup = companion_files(files, app_id=RIBBON)
+            popup_prefix = 'usr/palm/applications/' + RIBBON + '/'
+            self.assertEqual(companion_protocol(files, 'com.cleanyourtv.root.preview'), 3)
+            self.assertEqual(version, json.loads(files[prefix + 'appinfo.json'])['version'])
+            self.assertTrue(json.loads(files[prefix + 'appinfo.json'])['handlesRelaunch'])
+            self.assertEqual(json.loads(popup[popup_prefix + 'appinfo.json'])['defaultWindowType'], 'popup')
+            self.assertNotIn(popup_prefix + 'root-profile.js', popup)
+            self.assertNotIn(b'ribbonTestContent', files[prefix + 'ribbon-card.js'])
             service_prefix = 'usr/palm/services/com.cleanyourtv.root.preview.service/'
             self.assertEqual({n[len(service_prefix):] for n in files if n.startswith(service_prefix)}, {'service.js', 'startup-diagnostics.js', 'app-inventory.js', 'presentation-context.js', 'handlers.js', 'services.json', 'package.json', 'boot-recover.sh', 'activity.json'})
             self.assertEqual(json.loads(files[service_prefix+'package.json'])['wallpaperMediaProtocol'],1)

@@ -5,6 +5,8 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from deploy import APP, verify_bundle, checked_file
 
 
@@ -14,10 +16,11 @@ def manifest(bundle,release,notes):
     bundle=Path(bundle).resolve();verified=verify_bundle(bundle)
     info=json.loads(checked_file(bundle,'release.json'));raw=checked_file(bundle,verified['package'])
     if not 0<len(raw)<=32*1024*1024:raise ValueError('Root package exceeds updater bound')
-    from updater.package import SCREENSAVER_RECIPE, archive, members
-    has_companion = SCREENSAVER_RECIPE in archive(members(raw)['data.tar.gz'])
+    from updater.package import archive, members
+    from cytv.package import companion_protocol
+    protocol = companion_protocol(archive(members(raw)['data.tar.gz']), APP)
     return {'schema':1,'edition':'root','application':APP,'release':release,'version':info['version'],
-            'runtime':1,'updater':2 if has_companion else 1,'profile':1,
+            'runtime':1,'updater':protocol,'profile':1,
             'url':'https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/'+release+'/'+verified['package'],
             'sha256':hashlib.sha256(raw).hexdigest(),'size':len(raw),'notes':notes}
 

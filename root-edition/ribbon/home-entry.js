@@ -7,9 +7,13 @@
   return function relaunch(params) {
     if (params && (params.preload || params.ribbonPreload)) return;
     var current = ++generation;
-    // A bare Home relaunch is the only operation that can transfer focus.
-    // Settings, recovery and startup launches must reach the normal CARD.
-    if (!params || Object.keys(params).length || !host.eligible()) {
+    var keys = params && Object.keys(params);
+    var systemHome =
+      keys &&
+      keys.length === 2 &&
+      params.launchType === 'homeKey' &&
+      params.activateType === 'home';
+    if (!keys || (keys.length && !systemHome) || !host.eligible()) {
       host.activate();
       return;
     }

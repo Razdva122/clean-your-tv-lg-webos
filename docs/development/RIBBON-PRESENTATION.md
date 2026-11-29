@@ -1,4 +1,14 @@
-# Ribbon presentation in the single Home application
+# Root Ribbon presentation
+
+The standard Root build embeds a service-free Ribbon popup recipe alongside
+the screensaver recipe. The installer and compatible updaters reconstruct both
+from verified Home resources. Ribbon uses Root's graphics variant and shares
+the visible card order from the canonical Home at each launch. The canonical
+window owns profile restoration, settings, editing and the startup wallpaper.
+A popup Back hides the window and returns focus to the existing application.
+See the [routing conditions and C3 cases](../../root-edition/ribbon/README.md).
+
+## Published single-Home contract
 
 This is the published single-Home contract from v1.8.2. Historical prototype and device
 observations retain their original scope in dated acceptance records.

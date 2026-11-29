@@ -301,6 +301,8 @@
         params: params || {}
       },
       function (n) {
+        if (window.RibbonPopup && n.returnValue === true)
+          window.RibbonPopup.hide();
         if (fromTile && n.returnValue === true) recordTileLaunch(appId);
         false === n.returnValue &&
           showToast(
@@ -520,6 +522,26 @@
     editHint.hidden = !tileEditMode;
     if (tileEditMode) editHint.textContent = tr('OK Pick up   ·   Back Exit');
   }
+  // The canonical Home owns the layout. The service-free popup gets only the
+  // visible tiles for this presentation, never the updater profile.
+  function ribbonSnapshot() {
+    return {
+      cards: orderedApps().map(function (app) {
+        return [app.id, app.title];
+      }),
+      showAddApp: library.showAddApp()
+    };
+  }
+  function editRibbonTile(id) {
+    if (id === null) return openPicker();
+    for (var i = 0; i < tiles.length; i++) {
+      if (!tiles[i].add && tiles[i].app.id === id) {
+        focusTile(i);
+        beginMoving(tiles[i]);
+        return;
+      }
+    }
+  }
   function screenIds() {
     return tiles
       .filter(function (item) {
@@ -539,6 +561,8 @@
     }
   }
   function orderedApps() {
+    if (window.RibbonPopup && window.RibbonPopup.layout)
+      return window.RibbonPopup.cards(library);
     return tileEditMode
       ? library.visible()
       : library.ordered(layoutGeometry.dock ? columnCount : 0);
@@ -569,7 +593,11 @@
     tilesContainer.innerHTML = '';
     tiles = orderedApps().map(createTile);
     if (tileEditMode && !tiles.length) setTileEditMode(false);
-    if (library.showAddApp()) {
+    if (
+      window.RibbonPopup && window.RibbonPopup.layout
+        ? window.RibbonPopup.layout.showAddApp
+        : library.showAddApp()
+    ) {
       var el = document.createElement('div');
       el.className = 'item add-app ctv-tile';
       el.setAttribute('role', 'button');
@@ -611,7 +639,7 @@
     focusZone = 'none';
     var nextFocus = 0;
     for (var i = 0; i < tiles.length; i++) {
-      if (tiles[i].app.id === focusId) {
+      if (focusId && tiles[i].app.id === focusId) {
         nextFocus = i;
         break;
       }
@@ -698,6 +726,10 @@
   function beginMoving(item) {
     clearPressed();
     if (!item || item.add || moveState || pickerOpen || undoState) {
+      return;
+    }
+    if (window.RibbonPopup) {
+      window.RibbonPopup.openHome(callLuna, { ribbonEdit: item.app.id });
       return;
     }
     if (library.usageSorted() && orderTiles(library.visible())) {
@@ -938,6 +970,10 @@
     focusPicker(next);
   }
   function openPicker() {
+    if (window.RibbonPopup) {
+      window.RibbonPopup.openHome(callLuna, { ribbonEdit: null });
+      return;
+    }
     if (moveState || pickerOpen) {
       return;
     }
@@ -2396,6 +2432,10 @@
     return inputRows.length;
   }
   function activateTopButton(index, okHeld) {
+    if (window.RibbonPopup && index === 2) {
+      window.RibbonPopup.openHome(callLuna, { ribbonSettings: true });
+      return;
+    }
     if (tileEditMode) setTileEditMode(false);
     0 === index
       ? (function () {
@@ -2785,6 +2825,11 @@
     if ('shelf' === focusZone && shelfTiles[focusedShelf] && inputPreview)
       inputPreview.focus(shelfTiles[focusedShelf].input);
   });
+  if (window.RibbonPopup) {
+    window.RibbonPopup.refresh = function () {
+      rebuild(tiles[focusedTile] && tiles[focusedTile].app.id);
+    };
+  }
   initializeApps();
   layoutTiles();
   renderShelf();

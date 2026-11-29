@@ -1,8 +1,9 @@
 # Root Ribbon development build
 
 Root Home keeps its normal CARD identity, renderer, profile and wallpaper. In
-the opt-in build the resident CARD handles webOS relaunch events. On a bare
-relaunch with the confirmed Ribbon theme, it asks its existing Root status
+the standard Root build the resident CARD handles webOS relaunch events. A bare relaunch
+or the C3 system Home request (`launchType=homeKey`, `activateType=home`)
+with the confirmed Ribbon theme asks the existing Root status
 service for the current compositor context before calling native activation.
 With one external content CARD it opens the companion POPUP. The companion
 hides its own window on Back. When the companion is missing, the query fails,
@@ -10,8 +11,11 @@ or the current screen is ambiguous, Home activates its normal CARD.
 
 Cold Home startup and explicit settings or recovery launches use the fullscreen
 CARD. Ribbon preloads its companion after the renderer is ready. Other themes
-and unconfirmed theme previews use the fullscreen CARD. The companion has its
-own profile storage and takes the same initial inventory as the CARD.
+and unconfirmed theme previews use the fullscreen CARD. The popup loads the
+renderer from its packaged inventory after localization is ready. On each
+invocation it receives the current visible tiles from Home. Long OK opens
+the canonical editor at the selected tile. The canonical CARD owns all durable
+layout edits and Root Updater profile restoration.
 
 ## Build
 
@@ -24,8 +28,9 @@ private inventory in the format returned by the installer's TV inventory reader.
 ```
 
 Use a fresh output directory. The `root/` subdirectory contains the normal Root
-development bundle with the relaunch handler. The companion IPK sits next to
-that directory. The integrated CARD reads the user's selected theme; select the
+development bundle with the relaunch handler. The normal installer reconstructs
+the service-free popup from the embedded
+recipe. No separate IPK is needed. The integrated CARD reads the user's selected theme; select the
 built-in Ribbon theme to exercise popup routing. Both renderer packages target
 1920×1080. Personalized IPKs contain the device's app inventory and artwork.
 
@@ -49,7 +54,11 @@ node root-edition/service/test-presentation.cjs
 | --- | --- |
 | RIB-C3-01 | Launch Root Home with Ribbon selected. The fullscreen CARD shows cards over the bundled Black Hole wallpaper. |
 | RIB-C3-02 | From a selected item in the YouTube catalog, press Home. The catalog and Ribbon appear together. Press Back once. The popup disappears and the same catalog item has focus. |
+| RIB-C3-03 | Hold OK on a selected popup card. Full Home opens the editor on that card. Move the card, confirm, then return to an app and open Ribbon again. Both windows show the new order. |
 
+For the overlay case, verify that cards are visible over the catalog. A
+registered foreground popup can still be transparent while its renderer is
+waiting. Compare the selected YouTube screen before Home and after Back.
 Keep the source of Home input and the provider of foreground context in the
 device record. A developer application relaunch covers the application entry;
 physical Home on an installed Root system also exercises native routing.

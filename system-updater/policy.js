@@ -115,7 +115,9 @@ function validate(m, schema = generation()) {
     !fields(m, required) ||
     (schema !== 1 && schema !== 2) ||
     m.schema !== schema ||
-    (m.supervisor !== 1 && m.supervisor !== 2) ||
+    (m.supervisor !== 1 &&
+      m.supervisor !== 2 &&
+      !(m.edition === 'root' && m.supervisor === 3)) ||
     !SETS[m.edition] ||
     typeof m.release !== 'string' ||
     m.release[0] !== 'v' ||

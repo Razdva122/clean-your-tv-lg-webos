@@ -255,23 +255,24 @@ def write_binding(path, data, mode=0o600):
 
 
 def install_screensaver(bundle, release, observe=observed_install):
-    from updater.package import root_companion, sync_companion
+    from updater.package import COMPANIONS, root_companions, sync_companion
     root = Path(bundle).resolve()
     manifest = json.loads(checked_file(root, 'bundle.json'))
     raw = checked_file(root, manifest['package'])
     if hashlib.sha256(raw).hexdigest() != manifest['files'][manifest['package']]:
         raise ValueError('Root bundle changed before companion installation')
-    selected = root_companion(raw, {'version': release['version'],
+    selected = root_companions(raw, {'version': release['version'],
                                     'sha256': manifest['files'][manifest['package']], 'size': len(raw)})
-    if selected is None:
-        return
     from updater.store import Store
     store = Store(STATE, uid=os.geteuid())
-    def journal(value=None):
-        if value is None:
-            return store.read('screensaver-install')
-        store.write('screensaver-install', value)
-    sync_companion(INSTALLED, selected, None, journal, STATE, uid=store.uid, install=observe)
+    for app_id, companion in selected.items():
+        name = COMPANIONS[app_id] + '-install'
+        def journal(value=None):
+            if value is None:
+                return store.read(name)
+            store.write(name, value)
+        sync_companion(INSTALLED, companion, None, journal, STATE, uid=store.uid,
+                       install=observe, app_id=app_id)
 
 
 def install(bundle, run=command, observe=observed_install, migrate=False, experimental_c1_gate=False, _experimental_admission=None, homebrew_settings=None):
@@ -291,14 +292,14 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
         from provision import require_home_interfaces
         require_home_interfaces()
         manifest = verify_bundle(bundle)
-    from updater.package import root_companion
+    from updater.package import root_companions
     root = Path(bundle).resolve()
     release = json.loads(checked_file(root, 'release.json'))
     raw = checked_file(root, manifest['package'])
     single_tile = release.get('product_generation') == 2
     if single_tile and migrate:
         raise ValueError('Personalize the single-tile Root package before installation')
-    root_companion(raw, {'version': release['version'], 'size': len(raw),
+    root_companions(raw, {'version': release['version'], 'size': len(raw),
                          'sha256': manifest['files'][manifest['package']]})
     # Validate and retain the exact migration bytes before any install mutation.
     if homebrew_settings is not None:

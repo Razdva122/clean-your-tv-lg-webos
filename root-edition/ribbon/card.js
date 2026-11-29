@@ -1,5 +1,5 @@
-// Installed only in a developer build whose normal Home CARD handles relaunches.
-window.installRibbonHomeEntry = function (callLuna, labEvent) {
+// Keep the canonical Home behind an external CARD when Ribbon handles Home.
+window.installRibbonHomeEntry = function (callLuna, labEvent, snapshot, edit) {
   'use strict';
   var native = window.webOSSystem || window.PalmSystem;
   if (!native || typeof native.activate !== 'function') return;
@@ -51,7 +51,7 @@ window.installRibbonHomeEntry = function (callLuna, labEvent) {
     launch: function (callback) {
       callLuna(
         launcher,
-        { id: popup },
+        { id: popup, params: { ribbonLayout: snapshot() } },
         function (reply) {
           callback(reply.returnValue === true);
         },
@@ -62,16 +62,45 @@ window.installRibbonHomeEntry = function (callLuna, labEvent) {
       native.activate();
     }
   });
+  function requestedAction(detail) {
+    if (!detail || Object.keys(detail).length !== 1) return null;
+    if (
+      detail.ribbonSettings === true ||
+      detail.ribbonEdit === null ||
+      (typeof detail.ribbonEdit === 'string' && detail.ribbonEdit.length <= 256)
+    )
+      return detail;
+    return null;
+  }
+  var pending = requestedAction(params(native.launchParams));
+  function openAction() {
+    if (!pending || document.hidden || !window.RootLauncherRendered) return;
+    var action = pending;
+    // Let visibility/relaunch handlers finish restoring normal focus first.
+    setTimeout(function () {
+      if (pending !== action || document.hidden) return;
+      pending = null;
+      if (!ribbon()) return;
+      if (action.ribbonSettings) window.RenewalPanel.open(false);
+      else edit(action.ribbonEdit);
+    }, 0);
+  }
   document.addEventListener('webOSRelaunch', function (event) {
     var detail = params(event.detail);
+    pending = requestedAction(detail);
     relaunch(labEvent ? labEvent.read(detail) : detail);
+    openAction();
   });
   function preload() {
     if (preloaded || document.hidden || !ribbon()) return;
     preloaded = true;
     callLuna(
       launcher,
-      { id: popup, preload: 'full', params: { ribbonPreload: true } },
+      {
+        id: popup,
+        preload: 'full',
+        params: { ribbonPreload: true, ribbonLayout: snapshot() }
+      },
       function (reply) {
         if (reply.returnValue !== true) preloaded = false;
       },
@@ -79,6 +108,10 @@ window.installRibbonHomeEntry = function (callLuna, labEvent) {
     );
   }
   document.addEventListener('home-theme-change', preload);
-  document.addEventListener('visibilitychange', preload);
-  document.addEventListener('ribbon-rendered', preload);
+  function resume() {
+    openAction();
+    preload();
+  }
+  document.addEventListener('visibilitychange', resume);
+  document.addEventListener('ribbon-rendered', resume);
 };

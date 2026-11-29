@@ -1,5 +1,7 @@
-"""Opt-in Root Home entry. The release builder uses this only for a Ribbon trial."""
+"""Build the persistent Root Home and its service-free Ribbon window."""
+import hashlib
 import json
+import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -35,5 +37,57 @@ def configure_card(files, *, isolated=False):
     if files['app.js'].count(entry) != 1:
         raise ValueError('Root Home entry marker changed')
     files['app.js'] = files['app.js'].replace(
-        entry, entry + b'\n  window.installRibbonHomeEntry(callLuna,' + reader + b');')
+        entry, entry + b'\n  window.installRibbonHomeEntry(callLuna,' + reader + b', ribbonSnapshot, editRibbonTile);')
     add_ready_event(files)
+
+
+def encoded(value):
+    return (json.dumps(value, indent=2) + '\n').encode()
+
+
+def without_ribbon_video(files):
+    catalog = json.loads(files['builtin-themes.json'])
+    entry = next(t for t in catalog['themes'] if t['id'] == 'builtin:ribbon')
+    path = entry['url']
+    theme = json.loads(files[path])
+    inventory = json.loads(files['builtin-theme-files.json'])
+    for variant in theme.pop('wallpaperVideo')['variants']:
+        video = str(Path(path).parent / variant['path'])
+        if hashlib.sha256(files.pop(video)).hexdigest() != variant['sha256']:
+            raise ValueError('Ribbon video digest mismatch')
+        inventory.remove(video)
+    theme['requires']['capabilities'].remove('video-wallpaper-v1')
+    files[path] = encoded(theme)
+    entry['digest'] = hashlib.sha256(files[path]).hexdigest()
+    files['builtin-themes.json'] = encoded(catalog)
+    files['builtin-theme-files.json'] = encoded(inventory)
+
+
+def popup_files(shared, version):
+    files = shared.copy()
+    info = json.loads(files['appinfo.json'])
+    info.update(id='com.cleanyourtv.root.ribbon.popup', version=version, title='Root Ribbon',
+                visible=False, defaultWindowType='popup', transparent=True,
+                handlesRelaunch=True, keepAlive=True)
+    info.pop('appCategory', None)
+    files['appinfo.json'] = encoded(info)
+    add_ready_event(files)
+    files['ribbon-popup.js'] = (HERE / 'popup.js').read_bytes()
+    without_ribbon_video(files)
+    # Set both attributes in the document so hidden preload starts transparent.
+    page = files['index.html'].decode()
+    profile = '<script src="root-profile.js"></script>'
+    if page.count(profile) != 1:
+        raise ValueError('Unexpected Root profile entry')
+    page = page.replace(profile, '')
+    del files['root-profile.js']
+    page, changed = re.subn(r'<html\b', '<html data-home-presentation="overlay"', page, count=1)
+    if changed != 1 or '<body>' not in page or '</head>' not in page:
+        raise ValueError('Home markup changed')
+    page = page.replace('<body>', '<body data-home-presentation="overlay">', 1)
+    page = page.replace('</head>', """<style>
+html[data-ribbon-hidden] body { visibility:hidden !important }
+body[data-home-presentation="overlay"] #ctvWallpaper { display:none !important }
+</style><script src="ribbon-popup.js"></script></head>""", 1)
+    files['index.html'] = page.encode()
+    return files

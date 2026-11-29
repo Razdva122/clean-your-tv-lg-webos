@@ -78,6 +78,8 @@ For Root setup, the installer automatically uses verified internal temporary sto
 
 Choose **Install and activate** and confirm once. The Installer sets up Root Home, Root Updater and System Updater together. Root Home will open with the Home button unless emergency-off is active. If the Installer directs you to a computer for Root, continue there. If it offers No-root, use the computer or Android installer.
 
+With Ribbon selected in standard Root Home, Home starts with your wallpaper and cards. While using a full-screen app or HDMI, press Home to show the cards over the picture. Back hides them and returns to the same screen. Hold OK on a card to edit it in full-screen Home.
+
 After installation, **Set up your TV** opens in Root Home. Choose a built-in theme under **Themes**, or open **Adjust LG settings** to select the ad and recommendation settings you want to change. Check each result after choosing **Apply selected settings**. To undo changes with a saved original value, select the settings and choose **Restore selected settings**. To continue to the launcher, choose **Open Home**. To return later, open **Settings → Advanced → Set up your TV**.
 
 If the installer reports a problem, follow the step shown on the screen. Choose **Save diagnostic report** to keep a copy on this TV. Use **Open saved report** in the installer or tile recovery to read it again or scan its QR code with a phone. The checklist shows completed checks, the active stage and any failure. After scanning the QR code, download the JSON report or open the prefilled GitHub issue. Add a short description before submitting.

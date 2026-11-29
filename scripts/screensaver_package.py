@@ -78,6 +78,10 @@ def popup_files():
 
 def add_root_resources(payload, prefix):
     info, popup = popup_files()
+    add_companion_resources(payload, prefix, "screensaver-companion", info, popup)
+
+
+def add_companion_resources(payload, prefix, directory, info, popup):
     # The Root package already contains several bit-identical theme assets.
     # The manifest and any missing resources belong to Root's verified DATA.
     index = {}
@@ -86,16 +90,16 @@ def add_root_resources(payload, prefix):
             index.setdefault(hashlib.sha256(data).digest(), path)
     sources = {}
     for name, data in sorted(popup.items()):
-        source = index.get(hashlib.sha256(data).digest())
+        source = prefix + name if payload.get(prefix + name) == data else index.get(hashlib.sha256(data).digest())
         inline_entry = prefix == "usr/palm/applications/com.gathin.tvhome/" and name in (
             "index.html", "style.css", "renderer.js", "settings.js", "compat-polyfills.js"
         )
         # Embedded HTML loads its sibling scripts and stylesheet directly.
         if inline_entry or source is None or payload[source] != data:
-            source = prefix + "screensaver-companion/files/" + name
+            source = prefix + directory + "/files/" + name
             payload[source] = data
         sources[name] = source
-    payload[prefix + "screensaver-companion/manifest.json"] = json.dumps({
+    payload[prefix + directory + "/manifest.json"] = json.dumps({
         "schema": 1, "version": info["version"], "files": sources,
     }, sort_keys=True).encode()
 

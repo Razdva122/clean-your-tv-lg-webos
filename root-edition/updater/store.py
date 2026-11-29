@@ -195,7 +195,7 @@ def _cache_snapshot(stores, product_complete=False):
     Callers hold installation.device_operation's product lock. The second read
     below also detects changed references before unlinking; no journal is edited.
     """
-    from .package import COMPANION_JOURNAL_PREFIXES, validate_companion_journal
+    from .package import COMPANIONS, COMPANION_JOURNAL_PREFIXES, validate_companion_journal
 
     records = []
     fixed = {'baseline', 'current', 'current-root', 'current-no-root', 'transaction',
@@ -213,7 +213,8 @@ def _cache_snapshot(stores, product_complete=False):
                 is_transaction = re.fullmatch('[a-f0-9]{32}', transaction) is not None
                 root_health = is_transaction and prefix in _ROOT_HEALTH_PREFIXES.values()
                 companion = is_transaction and prefix in COMPANION_JOURNAL_PREFIXES
-                if (not root_health and not companion and name not in fixed
+                companion_install = name in {slug + '-install' for slug in COMPANIONS.values()}
+                if (not companion_install and not root_health and not companion and name not in fixed
                         and not re.fullmatch(r'(?:profile|healthy|healthy-rollback|helper-resume|renewal-pause|mutable)-[a-f0-9]{32}(?:-rollback)?', name)):
                     raise ValueError('unknown retention record')
                 value = store._read(filename) if name == 'startup-hook.previous' else store.read(name)
@@ -222,7 +223,9 @@ def _cache_snapshot(stores, product_complete=False):
                         or not isinstance(value['sha256'], str) or not re.fullmatch('[a-f0-9]{64}', value['sha256'])):
                     raise ValueError('invalid recovery inventory pin')
                 if root_health: validate_health_receipt(value, transaction)
-                if companion: validate_companion_journal(value)
+                if companion or companion_install:
+                    app = next(app for app, slug in COMPANIONS.items() if name.startswith(slug + '-'))
+                    validate_companion_journal(value, app)
                 if name in {'baseline', 'current', 'current-root', 'current-no-root'}: _cache_descriptor(value)
                 if name == 'bootstrap' and value.get('phase') != 'complete':
                     raise ValueError('unfinished bootstrap')

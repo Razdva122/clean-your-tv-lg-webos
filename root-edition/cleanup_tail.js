@@ -21,7 +21,8 @@ var apps = [
   'com.cleanyourtv.updater',
   'com.local.nativehome',
   'com.gathin.tvhome',
-  'com.cleanyourtv.screensaver'
+  'com.cleanyourtv.screensaver',
+  'com.cleanyourtv.root.ribbon.popup'
 ];
 var opened = [],
   directory,
@@ -140,7 +141,7 @@ function object(value) {
 function packageReceipts() {
   if (!object(record.packages)) throw Error('incomplete-removal-receipts');
   var keys = Object.keys(record.packages).sort();
-  var compatible = [apps, apps.slice(0, -1)];
+  var compatible = [apps, apps.slice(0, -1), apps.slice(0, -2)];
   if (
     !compatible.some(function (ids) {
       return ids.slice().sort().join(',') === keys.join(',');

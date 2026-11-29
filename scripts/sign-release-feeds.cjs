@@ -156,7 +156,7 @@ function signFeeds(
       if (
         edition === 'root' &&
         manifests.system[key].minimumSupervisorVersion !==
-          (manifests.system[key].supervisor === 2 ? '1.2.10' : '1.1.1')
+          (manifests.system[key].supervisor >= 2 ? '1.2.10' : '1.1.1')
       )
         throw Error('root-minimum-supervisor-required');
       const launcher = manifests.system[key].components.find(

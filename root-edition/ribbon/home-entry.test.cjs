@@ -17,9 +17,10 @@ function setup() {
   });
   return { entry, calls, context, launches, state };
 }
-{
+for (const params of [{}, { launchType: 'homeKey', activateType: 'home' }]) {
   const t = setup();
-  t.entry({});
+  t.entry(params);
+  assert.equal(t.context.length, 1);
   t.context.shift()(true);
   t.launches.shift()(true);
   assert.deepEqual(t.calls, ['popup']);
@@ -27,7 +28,10 @@ function setup() {
 for (const detail of [
   { showSettings: true },
   { reason: 'startup' },
-  { arbitrary: true }
+  { arbitrary: true },
+  { launchType: 'homeKey' },
+  { launchType: 'homeKey', activateType: 'startup' },
+  { launchType: 'homeKey', activateType: 'home', showSettings: true }
 ]) {
   const t = setup();
   t.entry(detail);

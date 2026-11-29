@@ -56,7 +56,11 @@ assert.equal(
   policy.validate({ ...manifest('root'), supervisor: 2 }).supervisor,
   2
 );
-assert.throws(() => policy.validate({ ...manifest('root'), supervisor: 3 }));
+assert.equal(
+  policy.validate({ ...manifest('root'), supervisor: 3 }).supervisor,
+  3
+);
+assert.throws(() => policy.validate({ ...manifest('root'), supervisor: 4 }));
 for (const change of [
   (m) => (m.components[0].application = 'org.foreign'),
   (m) => (m.components[0].url = base + '../evil.ipk'),

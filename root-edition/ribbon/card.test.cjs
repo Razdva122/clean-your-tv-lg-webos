@@ -7,6 +7,8 @@ let theme = { id: 'builtin:ribbon', trial: false };
 let content = true;
 let activations = 0;
 let calls = [];
+const edits = [];
+const timers = [];
 const document = {
   // C3 reports visible at relaunch even while YouTube is the only compositor CARD.
   hidden: false,
@@ -23,25 +25,44 @@ const window = {
 vm.runInNewContext(fs.readFileSync(require.resolve('./card'), 'utf8'), {
   document,
   window,
+  setTimeout: (fn) => timers.push(fn),
   ThemeManager: window.ThemeManager
 });
-window.installRibbonHomeEntry((uri, payload, reply) => {
-  calls.push([uri, JSON.parse(JSON.stringify(payload))]);
-  reply({ returnValue: true, result: { content } });
-}, null);
+window.installRibbonHomeEntry(
+  (uri, payload, reply) => {
+    calls.push([uri, JSON.parse(JSON.stringify(payload))]);
+    reply({ returnValue: true, result: { content } });
+  },
+  null,
+  () => ({ cards: [], showAddApp: false }),
+  (id) => edits.push(id)
+);
 const launch = 'luna://com.webos.applicationManager/launch';
 const status = 'luna://com.cleanyourtv.root.preview.service/status';
 const popup = 'com.cleanyourtv.root.ribbon.popup';
 listeners['ribbon-rendered']();
 listeners['home-theme-change']();
 assert.deepEqual(calls, [
-  [launch, { id: popup, preload: 'full', params: { ribbonPreload: true } }]
+  [
+    launch,
+    {
+      id: popup,
+      preload: 'full',
+      params: {
+        ribbonPreload: true,
+        ribbonLayout: { cards: [], showAddApp: false }
+      }
+    }
+  ]
 ]);
 calls = [];
 listeners.webOSRelaunch({ detail: {} });
 assert.deepEqual(calls, [
   [status, { presentation: 'context' }],
-  [launch, { id: popup }]
+  [
+    launch,
+    { id: popup, params: { ribbonLayout: { cards: [], showAddApp: false } } }
+  ]
 ]);
 assert.equal(activations, 0);
 calls = [];
@@ -57,3 +78,18 @@ calls = [];
 listeners.webOSRelaunch({ detail: {} });
 assert.equal(activations, 3);
 assert.deepEqual(calls, []);
+
+theme = { id: 'builtin:ribbon', trial: false };
+document.hidden = true;
+listeners.webOSRelaunch({ detail: { ribbonEdit: 'youtube' } });
+assert.deepEqual(edits, []);
+document.hidden = false;
+listeners.visibilitychange();
+timers.splice(0).forEach((fn) => fn());
+assert.deepEqual(edits, ['youtube']);
+listeners.webOSRelaunch({ detail: { ribbonEdit: 'stale' } });
+listeners.webOSRelaunch({
+  detail: { launchType: 'homeKey', activateType: 'home' }
+});
+timers.splice(0).forEach((fn) => fn());
+assert.deepEqual(edits, ['youtube']);

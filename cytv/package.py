@@ -95,6 +95,13 @@ def ipk(app, version, files, executable=(), helper_state=False, architecture='al
                'data.tar.gz': tgz(files, executable, helper_state, shared_directories=shared_directories)})
 
 
+def companion_protocol(files, app):
+    prefix = 'usr/palm/applications/' + app + '/'
+    if app == ROOT_APP and prefix + 'ribbon-companion/manifest.json' in files:
+        return 3
+    return 2 if prefix + 'screensaver-companion/manifest.json' in files else 1
+
+
 def data_files(data):
     with tarfile.open(fileobj=io.BytesIO(read_ar(data)['data.tar.gz']), mode='r:gz') as archive:
         result = {}

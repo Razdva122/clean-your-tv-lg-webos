@@ -124,8 +124,11 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     files = preview.prepare(version=version, resolution=resolution)
     if ribbon_inventory is not None:
         from cytv.package import inventory_script
-        from ribbon.package_home import configure_card
         files['apps.js'] = inventory_script(ribbon_inventory)
+    ribbon_enabled = native_gate is None and not legacy_node_prototype and not legacy_node_beta
+    if ribbon_enabled:
+        from ribbon.package_home import configure_card, popup_files
+        popup = compile_web(popup_files(files, version))
         configure_card(files)
     files = compile_web(files)
     info = json.loads(files['appinfo.json'])
@@ -167,6 +170,10 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     if screensaver_enabled:
         from scripts.screensaver_package import add_root_resources
         add_root_resources(payload, 'usr/palm/applications/' + app_id + '/')
+    if ribbon_enabled:
+        from scripts.screensaver_package import add_companion_resources
+        add_companion_resources(payload, 'usr/palm/applications/' + app_id + '/',
+                                'ribbon-companion', json.loads(popup['appinfo.json']), popup)
     if legacy_node_beta:
         private_service['service.js'] = b"require('./startup-diagnostics');\n" + private_service['service.js']
     if legacy_node_prototype or legacy_node_beta:
