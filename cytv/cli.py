@@ -55,7 +55,7 @@ def parser(desktop=False):
     result._positionals.title = i18n.translate('positional arguments')
     result._optionals.title = i18n.translate('options')
     result.add_argument('-h', '--help', action='help', help=i18n.translate('Show this help message and exit'))
-    commands = ('install', 'status', 'doctor', 'home-diagnostics', 'migrate-root-beta', 'recover', 'trust-root-ssh', 'restore', 'uninstall', 'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'repair-root-recovery', 'replace-system-updater', 'clean-wam-cache', 'debloat')
+    commands = ('install', 'status', 'doctor', 'home-diagnostics', 'migrate-root-beta', 'recover', 'trust-root-ssh', 'restore', 'uninstall', 'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'clean-wam-cache', 'debloat')
     if desktop:
         commands += ('ssh-command',)
         result.add_argument('--resume-root-reinstall', action='store_true', help=argparse.SUPPRESS)
@@ -508,8 +508,12 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
         if args.command == 'replace-system-updater':
             if profile['edition'] != 'root': raise UserError('System Updater replacement requires an existing Root connection.')
             if store.pending(profile): raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
-        if args.command in ('recover-system-rollback', 'recover-root-rollback'):
-            if profile['edition'] != 'root': raise UserError('Rollback readiness recovery requires an existing Root connection.')
+        if args.command in ('recover-system-rollback', 'recover-root-rollback', 'recover-root-update'):
+            if profile['edition'] != 'root':
+                message = ('Root update recovery requires an existing Root connection.'
+                           if args.command == 'recover-root-update'
+                           else 'Rollback readiness recovery requires an existing Root connection.')
+                raise UserError(message)
             if store.pending(profile): raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
         if args.command in ('enable-firmware-access','disable-firmware-access'):
             if profile['edition']!='root':raise UserError('Homebrew API access requires an existing Root installation.')
@@ -554,13 +558,14 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             write('Check controls on the TV after installation.')
         retry_removal = args.command == 'uninstall' and not pinned_root_removal and (removal_operation is not None or
             (store.pending(profile) or {}).get('recovery_protocol') == 'clean-removal-v1')
-        if args.command in ('install', 'uninstall', 'restore', 'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'replace-system-updater') and not (args.yes or retry_removal or args.reconnect_after_reset or reinstall_step):
+        if args.command in ('install', 'uninstall', 'restore', 'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'replace-system-updater') and not (args.yes or retry_removal or args.reconnect_after_reset or reinstall_step):
             if args.command == 'uninstall':
                 write('LG Home will be restored. Clean Your TV, its updaters, Home Helper and saved preferences will be removed.')
             if args.command == 'uninstall' and profile['edition'] == 'root':
                 write('This removes Root, Root Updater, their services and startup hooks, plus any installed No-root Home, Helper and Updater.')
                 write('Recovery records are retained for diagnostics. Other TV apps stay installed.')
-            verb = {'install': 'Connect to check installed versions', 'uninstall': 'Restore LG Home and remove this edition', 'restore': 'Restore LG Home', 'enable-system-updates': 'Prepare updates for all system components on this rooted TV','enable-firmware-access':'Change Root Home access to Homebrew configuration','disable-firmware-access':'Change Root Home access to Homebrew configuration','recover-system-rollback':'Recover verified Root rollback readiness','recover-root-rollback':'Recover verified Root rollback readiness','replace-system-updater':'Replace only the System Updater and preserve Root settings'}[args.command]
+            verb = {'install': 'Connect to check installed versions', 'uninstall': 'Restore LG Home and remove this edition', 'restore': 'Restore LG Home', 'enable-system-updates': 'Prepare updates for all system components on this rooted TV','enable-firmware-access':'Change Root Home access to Homebrew configuration','disable-firmware-access':'Change Root Home access to Homebrew configuration','recover-system-rollback':'Recover verified Root rollback readiness','recover-root-rollback':'Recover verified Root rollback readiness',
+                    'recover-root-update':'Recover interrupted Root update','replace-system-updater':'Replace only the System Updater and preserve Root settings'}[args.command]
             if args.command == 'uninstall' and profile['edition'] == 'root':
                 pending = store.pending(profile)
                 if pending and pending.get('action') == 'uninstall' and pending.get('full_project') is True:
@@ -709,7 +714,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     raise UserError('Release payload is missing. Download a built cytv executable or run python scripts/build-cytv.py --payload-only from source.') from None
             if args.command == 'replace-system-updater':
                 if store.pending(profile): raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
-            if args.command in ('enable-firmware-access','disable-firmware-access','recover-system-rollback','recover-root-rollback') and store.pending(profile):raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
+            if args.command in ('enable-firmware-access','disable-firmware-access','recover-system-rollback','recover-root-rollback','recover-root-update') and store.pending(profile):raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
             if args.command == 'clean-wam-cache' and store.pending(profile):
                 raise UserError('Resolve the pending installation or removal before clearing WAM data. Keep recovery records.')
             phase = 'ssh-connect'
@@ -1155,6 +1160,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 phase = args.command
                 installer.replace_system_updater()
                 write('System updates are ready. Open Home Settings → Software updates on the TV.')
+            elif args.command == 'recover-root-update':
+                phase = args.command
+                result = installer.recover_root_update()
+                if result['phase'] == 'complete':
+                    write('Root update and saved profile verified.')
+                else:
+                    write('Previous Root version and saved profile restored.')
             elif args.command == 'recover-root-rollback':
                 phase = args.command
                 installer.recover_root_rollback()

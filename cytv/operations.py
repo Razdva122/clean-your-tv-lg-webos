@@ -242,6 +242,24 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         self._selected_python = '/usr/bin/python3'
         return self._selected_python
 
+    def recover_root_update(self):
+        if self.profile['edition'] != 'root' or not self.remote.root:
+            raise UserError('Root update recovery requires an existing Root connection.')
+        if self.store.pending(self.profile):
+            raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.',
+                            reason_code='pending-operation')
+        from .root_update_recovery import program
+        try:
+            reply = json.loads(self.remote.run(
+                self._python_command([self._python(UPDATER_STATE), '-I', '-B', '-']),
+                data=program().encode(), timeout=570))
+            if (not isinstance(reply, dict) or reply.get('returnValue') is not True
+                    or reply.get('phase') not in ('complete', 'rolled-back')):
+                raise ValueError('Root update recovery requires inspection')
+            return reply
+        except Exception:
+            raise UserError('Root update recovery could not continue. Keep recovery data and save a diagnostic report.') from None
+
     def recover_root_rollback(self):
         if self.profile['edition'] != 'root' or not self.remote.root:
             raise UserError('Rollback readiness recovery requires an existing Root connection.')
