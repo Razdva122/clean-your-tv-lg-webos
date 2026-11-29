@@ -7,6 +7,8 @@
 - Root can resume a supported retained Root 0.23.0 setup through the repair command. Recovery from an older input observer is limited to the route it owned. The reported G3 inactivity failure still needs investigation (#884, #887).
 - The compatibility guide includes reported checks on specific LG C1 and C2 models. The separate Homebrew Installer and single-package pilot remain unpublished (#862, #867, #882).
 
+On the project LG C3, first on-TV pairing and Home from Live TV passed with the available remote. The IR-specific transition still needs device confirmation. Root domain blocking refused an existing externally managed hosts mount as expected. Enabling and disabling it on a TV with a clean hosts setup remains unverified.
+
 | Component | v1.30.0 | v1.31.0 |
 | --- | --- | --- |
 | cytv installer | 0.25.0 | 0.26.0 |
@@ -17,4 +19,4 @@
 | Android installer / versionCode | 0.23.4 / 57 | 0.24.0 / 58 |
 | System Updater Engine | 1.2.18 | 1.2.19 |
 
-See the [release record](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/877) for the candidate's hardware results and open cases.
+See the [release record](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/877) for hardware results and open cases.

@@ -124,10 +124,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "Project LG OLED55C3RLA, firmware 43.21.71/webOS SDK 11.2.0, pinned macOS ARM64 installer. Verified No-root upgrade, first owner pairing, ordinary physical and network Home, clean removal with restart continuation, Root setup/recovery, software restart, standby/wake, physical Home and emergency exit, audio and AC cold start. Protected System catalog and updater readiness verified. Maintainer approved release with live Root domain toggle (existing foreign hosts mount) and physical IR Home (no IR remote) deferred. Unrooted Developer Mode and live OTA/rollback were not exercised. Artifact hashes and scoped evidence: docs/history/2026-11-29-release-1.31.0-rc1-c3.md.",
   "build": {
     "run_id": 46166069232,
     "attempt": 1,
     "source": "4674feabfdf2c39b9825601f0ac54a6f64539c16"
-  }
+  },
+  "acceptance_build": "46166069232:1"
 }
