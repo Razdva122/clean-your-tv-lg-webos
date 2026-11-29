@@ -11,7 +11,8 @@ window.installRibbonHomeEntry = function (
   'use strict';
   var native = window.webOSSystem || window.PalmSystem;
   if (!native || typeof native.activate !== 'function') return;
-  var popup = 'com.cleanyourtv.root.ribbon.popup';
+  var noRoot = window.NoRootRibbon;
+  var popup = noRoot ? noRoot.popupId : 'com.cleanyourtv.root.ribbon.popup';
   var launcher = 'luna://com.webos.applicationManager/launch';
   var preloaded = false;
   function ribbon() {
@@ -108,7 +109,9 @@ window.installRibbonHomeEntry = function (
     eligible: function () {
       return ribbon();
     },
-    context: function (callback) {
+    homeRequest: noRoot && noRoot.homeRequest,
+    context: function (callback, detail) {
+      if (noRoot) return noRoot.context(callLuna, callback, detail);
       if (labEvent) return callback(labEvent.content);
       callLuna(
         'luna://com.cleanyourtv.root.preview.service/status',

@@ -49,10 +49,29 @@ with `{ "ribbonTestContent": true }` or `false` according to the observed
 result. The test CARD then makes the launch decision. The integrated build
 accepts the context solely from its own Root service.
 
+## No-root development packages
+
+Build the matching CARD and POPUP from the No-root renderer and renewal service:
+
+```sh
+.venv-cytv/bin/python scripts/build-no-root-ribbon.py --version 1.23.2 \
+  --resolution 1920x1080 --output build/no-root-ribbon
+```
+
+Use a new output directory. The build emits `launcher.ipk`, `ribbon.ipk` and
+`SHA256SUMS`. The existing No-root Helper sends the physical Home activation
+to the canonical Home. Home checks the generation and freshness of the
+Helper's foreground observation through its renewal service before opening
+the companion. Startup, explicit launches, and unknown or stale observations
+use the CARD. Both windows use the shared tile editor. The canonical window
+owns the visible order and hidden cards. The development popup is installed
+separately from the No-root installer payload.
+
 ## Verification
 
 ```sh
 node root-edition/ribbon/home-entry.test.cjs
+node root-edition/ribbon/no-root-entry.test.cjs
 node root-edition/ribbon/card.test.cjs
 node root-edition/ribbon/popup.test.cjs
 node root-edition/ribbon/route.test.cjs

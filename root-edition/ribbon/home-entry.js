@@ -13,7 +13,10 @@
       keys.length === 2 &&
       params.launchType === 'homeKey' &&
       params.activateType === 'home';
-    if (!keys || (keys.length && !systemHome) || !host.eligible()) {
+    var usePopup = host.homeRequest
+      ? host.homeRequest(params)
+      : keys && (!keys.length || systemHome);
+    if (!usePopup || !host.eligible()) {
       host.activate();
       return;
     }
@@ -26,6 +29,6 @@
       host.launch(function (accepted) {
         if (current === generation && !accepted) host.activate();
       });
-    });
+    }, params);
   };
 });

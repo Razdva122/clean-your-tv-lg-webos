@@ -3,6 +3,9 @@
   'use strict';
   var native = window.webOSSystem || window.PalmSystem;
   var html = document.documentElement;
+  var home = window.NoRootRibbon
+    ? 'com.gathin.tvhome'
+    : 'com.cleanyourtv.root.preview';
   function params(value) {
     try {
       return typeof value === 'string' ? JSON.parse(value) : value || {};
@@ -83,7 +86,7 @@
       call(
         'luna://com.webos.applicationManager/launch',
         {
-          id: 'com.cleanyourtv.root.preview',
+          id: home,
           params: { ribbonSave: change }
         },
         function (reply) {
@@ -96,7 +99,7 @@
     openHome: function (call, action) {
       call(
         'luna://com.webos.applicationManager/launch',
-        { id: 'com.cleanyourtv.root.preview', params: action },
+        { id: home, params: action },
         function (reply) {
           if (reply.returnValue === true) hide();
         },

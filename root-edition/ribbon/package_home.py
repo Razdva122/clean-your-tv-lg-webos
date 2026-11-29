@@ -15,13 +15,18 @@ def add_ready_event(files):
         READY, READY + b"\n    document.dispatchEvent(new Event('ribbon-rendered'));")
 
 
-def configure_card(files, *, isolated=False):
+def configure_card(files, *, isolated=False, no_root=False):
     manifest = json.loads(files['appinfo.json'])
     manifest.update(handlesRelaunch=True, keepAlive=True)
     files['appinfo.json'] = json.dumps(manifest, indent=2).encode()
     files['ribbon-home-entry.js'] = (HERE / 'home-entry.js').read_bytes()
     files['ribbon-card.js'] = (HERE / 'card.js').read_bytes()
     scripts = ['ribbon-home-entry.js', 'ribbon-card.js']
+    if no_root:
+        if manifest['id'] != 'com.gathin.tvhome' or isolated:
+            raise ValueError('No-root Ribbon requires the standard Home identity')
+        files['no-root-entry.js'] = (HERE / 'no-root-entry.js').read_bytes()
+        scripts.extend(['home-presentation.js', 'no-root-entry.js'])
     reader = b'null'
     if isolated:
         # Only the isolated QA identity accepts a one-shot context sample from
@@ -63,10 +68,11 @@ def without_ribbon_video(files):
     files['builtin-theme-files.json'] = encoded(inventory)
 
 
-def popup_files(shared, version):
+def popup_files(shared, version, *, no_root=False):
     files = shared.copy()
     info = json.loads(files['appinfo.json'])
-    info.update(id='com.cleanyourtv.root.ribbon.popup', version=version, title='Root Ribbon',
+    app_id = 'com.gathin.tvhome.ribbon' if no_root else 'com.cleanyourtv.root.ribbon.popup'
+    info.update(id=app_id, version=version, title='Ribbon' if no_root else 'Root Ribbon',
                 visible=False, defaultWindowType='popup', transparent=True,
                 handlesRelaunch=True, keepAlive=True)
     info.pop('appCategory', None)
@@ -76,11 +82,15 @@ def popup_files(shared, version):
     without_ribbon_video(files)
     # Set both attributes in the document so hidden preload starts transparent.
     page = files['index.html'].decode()
-    profile = '<script src="root-profile.js"></script>'
+    profile_name = 'profile-bootstrap.js' if no_root else 'root-profile.js'
+    profile = '<script src="' + profile_name + '"></script>'
     if page.count(profile) != 1:
-        raise ValueError('Unexpected Root profile entry')
+        raise ValueError('Unexpected Home profile entry')
     page = page.replace(profile, '')
-    del files['root-profile.js']
+    del files[profile_name]
+    if no_root:
+        files['no-root-entry.js'] = (HERE / 'no-root-entry.js').read_bytes()
+        page = page.replace('</head>', '<script src="no-root-entry.js"></script></head>', 1)
     page, changed = re.subn(r'<html\b', '<html data-home-presentation="overlay"', page, count=1)
     if changed != 1 or '<body>' not in page or '</head>' not in page:
         raise ValueError('Home markup changed')
