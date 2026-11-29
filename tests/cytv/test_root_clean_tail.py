@@ -120,6 +120,63 @@ process.stdout.write(JSON.stringify({
         self.installer.remote.run.side_effect=run
         self.assertIsNone(resume(self.installer,self.pending))
 
+    def test_cleanup_guard_paths_reach_export_and_first_failure(self):
+        from unittest.mock import patch
+        from cytv import diagnostics, state
+        from cytv.errors import HOME_CONFLICT_PATHS
+        from cytv.operations import Installer
+        paths = list(HOME_CONFLICT_PATHS)
+        for reason, fields in [
+                ('route-changed', {'home_conflict_paths': paths}),
+                ('cleanup-check-failed', {'last_failure': {'home_conflict_paths': paths}}),
+                ('cleanup-check-failed', {'last_failure': {'cleanup_probe': {
+                    'exception_type': 'ValueError', 'home_conflict_paths': paths}}})]:
+            with self.subTest(fields=fields), tempfile.TemporaryDirectory() as directory:
+                store = state.Store(directory)
+                profile = state.target('test-tv', 'root')
+                store.begin(profile, 'install', stage='setup')
+                self.installer.profile, self.installer.store = profile, store
+                self.installer.progress = Mock()
+                reply = dict(stage='private-cleanup', state='recovery_required', cleanup_error=reason, **fields)
+                with patch('cytv.root_clean_tail.resume', return_value=reply), self.assertRaises(UserError) as caught:
+                    Installer._continue_root_clean_removal(self.installer, self.pending)
+                report = diagnostics.create_report(store, 'install', profile, 'remove-existing-root', caught.exception,
+                                                   tv_info={'frontend': 'android'})
+                saved = json.loads(report.read_text())
+                self.assertEqual(saved['home_conflict_paths'], paths)
+                self.assertEqual(saved['first_failure']['home_conflict_paths'], paths)
+
+    def test_unavailable_readback_survives_report_and_first_failure(self):
+        from unittest.mock import patch
+        from cytv import diagnostics, state
+        from cytv.operations import Installer
+        detail = {'check':'activities-info', 'reason':'client-exit', 'exit_status':1}
+        old = {'check':'apps', 'reason':'timeout'}
+        for reason, fields, expected in [
+                ('cleanup-readback-unavailable', {'cleanup_readback':dict(detail, stderr='PRIVATE')}, detail),
+                ('cleanup-check-failed', {'last_failure':{'cleanup_readback':detail}}, detail),
+                ('cleanup-readback-unavailable', {'last_failure':{'cleanup_readback':old}}, None),
+                ('cleanup-readback-unavailable', {'cleanup_readback':dict(detail, check='PRIVATE')}, None)]:
+            with self.subTest(fields=fields), tempfile.TemporaryDirectory() as directory:
+                store = state.Store(directory)
+                profile = state.target('test-tv', 'root')
+                store.begin(profile, 'recover', stage='private-cleanup')
+                self.installer.profile, self.installer.store = profile, store
+                self.installer.progress = Mock()
+                reply = dict(stage='private-cleanup', state='recovery_required', cleanup_error=reason, **fields)
+                with patch('cytv.root_clean_tail.resume', return_value=reply), self.assertRaises(UserError) as caught:
+                    Installer._continue_root_clean_removal(self.installer, self.pending)
+                saved = json.loads(diagnostics.create_report(store, 'recover', profile, 'recover', caught.exception,
+                                   tv_info={'frontend':'android'}, status={'device':{'product':reply}}).read_text())
+                for item in (saved, saved['first_failure'], saved['observation_failure']):
+                    self.assertEqual(item.get('cleanup_readback'), expected)
+                product = saved['status']['product']
+                if reason == 'cleanup-readback-unavailable':
+                    self.assertEqual(product.get('cleanup_readback'), expected)
+                else:
+                    self.assertEqual(product['last_failure']['cleanup_readback'], expected)
+                self.assertNotIn('PRIVATE', json.dumps(saved))
+
     def test_current_cleanup_failure_takes_precedence_over_old_restart(self):
         from unittest.mock import patch
         from cytv.operations import Installer

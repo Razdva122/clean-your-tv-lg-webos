@@ -1,5 +1,9 @@
 # Release history and device evidence
 
+- [v1.31.0 RC1 verification on C3](2026-11-29-release-1.31.0-rc1-c3.md): final No-root and Root packages, ordinary recovery, routing, signed System evidence and remaining physical checks.
+
+- [Issue 152 first post-restart cleanup, 2026-11-28](2026-11-28-issue152-first-cleanup.md): refresh terminal eligibility after same-attempt package removal; exact SDK ownership red/green replay.
+
 - [v1.30.0 Helper compatibility preflight](2026-11-27-release-1.30.0-helper-preflight.md) records the verified published Home and candidate Helper pairing on C3.
 - [Issue 152 Home startup and package-runtime removal, 2026-11-26](2026-11-26-issue152-home-process.md): current-relay readiness, vendor-owned process shutdown and exact SDK ownership replay; physical root cause remains unconfirmed.
 - [Issue 830 edition transition, 2026-11-26](2026-11-26-issue830-edition-transition.md): old removal resume, factory LG Home evidence and fresh Root handoff.

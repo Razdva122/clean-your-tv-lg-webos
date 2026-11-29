@@ -6,7 +6,14 @@ var fs = require('fs'),
   diagnosticPrefix = 'cytv-foreground-windows-';
 // Local self-connection: the TV rejects loopback, but accepts its own LAN address.
 // Never accepts a remote endpoint or launches anything itself.
-module.exports = function (data, log, onForeground, onReset, onPower) {
+module.exports = function (
+  data,
+  log,
+  onForeground,
+  onReset,
+  onPower,
+  readMissingKey
+) {
   var closed = false,
     socket = null,
     retry = null,
@@ -106,17 +113,28 @@ module.exports = function (data, log, onForeground, onReset, onPower) {
       later();
       return;
     }
-    var key,
-      addresses = [];
+    var key;
     try {
       key = JSON.parse(
         require('./state-permissions').readConfiguration(data, 'key')
       ).key;
       if (typeof key !== 'string' || !key) throw Error('missing-key');
     } catch (e) {
-      log({ event: 'screen-watch-unavailable', reason: 'missing-pairing-key' });
+      if (readMissingKey && e.code === 'ENOENT') {
+        readMissingKey().then(function (saved) {
+          if (!closed && saved) connectKey(saved);
+        }, later);
+      } else
+        log({
+          event: 'screen-watch-unavailable',
+          reason: 'missing-pairing-key'
+        });
       return;
     }
+    connectKey(key);
+  }
+  function connectKey(key) {
+    var addresses = [];
     var interfaces = os.networkInterfaces();
     Object.keys(interfaces).forEach(function (name) {
       interfaces[name].forEach(function (a) {

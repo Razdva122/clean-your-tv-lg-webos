@@ -278,6 +278,40 @@ def root_restore_failure_details(value):
     return result
 
 
+HOME_CONFLICT_PATHS = ('/media/developer/cleanyourtv', '/var/lib/luma-home', '/var/lib/webosbrew/homechooser')
+
+
+def cleanup_readback_details(value):
+    """Allow only fixed cleanup checks, causes and their bounded numeric codes."""
+    if not isinstance(value, dict):
+        return {}
+    check, reason = value.get('check'), value.get('reason')
+    if check not in ('apps-dev', 'apps', 'home-settings', 'home-profiles', 'key-filters',
+                     'activities-list', 'activities-info', 'inputs-list', 'installer-remove'):
+        return {}
+    rejected = ('negative-reply', 'permission-denied', 'service-missing', 'method-missing')
+    if reason not in (*rejected, 'timeout', 'client-start-failed', 'client-stdin-error', 'client-exit', 'client-signal'):
+        return {}
+    detail = {'check': check, 'reason': reason}
+    status = value.get('exit_status')
+    if reason == 'client-exit' and type(status) is int and 1 <= status <= 255:
+        detail['exit_status'] = status
+    code = value.get('error_code')
+    if reason in rejected and type(code) is int and -(2**31) <= code < 2**31:
+        detail['error_code'] = code
+    return {'cleanup_readback': detail}
+
+
+def home_conflict_details(paths):
+    """Export only the three fixed marker names, never their contents or link targets."""
+    known = HOME_CONFLICT_PATHS
+    if not isinstance(paths, list) or not 0 < len(paths) <= len(known):
+        return {}
+    if any(path not in known for path in paths):
+        return {}
+    return {'home_conflict_paths': [path for path in known if path in paths]}
+
+
 def root_driver_details(value, *, keep_attempt=False):
     """Fixed driver callsites only; no remote prose, paths or attempt in reports."""
     if not isinstance(value,dict) or type(value.get('schema',1)) is not int or value.get('schema',1)!=1:return {}
@@ -295,6 +329,7 @@ def root_driver_details(value, *, keep_attempt=False):
     for key,low,high in (('errno',0,4095),('exit_status',-255,255)):
         number=value.get(key)
         if type(number) is int and low<=number<=high:result[key]=number
+    result.update(home_conflict_details(value.get('home_conflict_paths')))
     if keep_attempt:
         attempt=value.get('attempt')
         if not isinstance(attempt,str) or not re.fullmatch('[a-f0-9]{32}',attempt):return {}

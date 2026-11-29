@@ -163,6 +163,7 @@ class StartupHealthTests(unittest.TestCase):
         pipe=[]
         def observer(args,**kw):
             self.assertIn('--recover-profile-input',args)
+            self.assertEqual(kw['env']['CYTV_INPUT_TRANSACTION'], 'route-a')
             child=Observer(kw['pass_fds'][0],b'READY\nPING\n')
             pipe.append(child.fd)
             return child

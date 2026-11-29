@@ -91,6 +91,21 @@ or authorize package preparation. Only the validated version and fixed status
 are exported; raw command output, stderr and exception text are excluded.
 No new TV installation, configuration, permission or endpoint is introduced.
 
+## Root cleanup readback failures
+
+For `cleanup-readback-unavailable`, the installer's saved report includes a
+`cleanup_readback` object when the TV supplies it. Its `check` identifies the
+call that stopped cleanup. For example, `apps` identifies the standard
+application catalog and `activities-info` identifies the fallback activity
+query. A successful fallback clears the earlier refusal from this observation.
+
+The `reason` distinguishes a timeout, client startup or stdin error, signal,
+nonzero exit, or rejected Luna reply. Recognized rejection reasons include
+missing service, missing method and permission denied. A nonzero exit can
+include `exit_status`; a rejected service reply can include the numeric
+`error_code`. The first failure and a later recovery observation can describe
+different calls. Older reports may contain only the generic cleanup error.
+
 ## Root driver install failures (source preparation, #397)
 
 A new optional `root_driver` object retains the bounded exception category,
@@ -103,10 +118,18 @@ host-provided attempt nonce. Failed SSH commands still raise their original
 `TVCommandError`; only a complete failure JSON response of at most 4096 bytes is
 considered. The host filters it, requires the current install attempt and drops
 the nonce before report/first-failure/history export. Report projection filters
-all fields again. Raw exception messages, stdout/stderr, commands, full paths,
+all fields again. Raw exception messages, stdout/stderr, commands, arbitrary paths,
 identities and unknown fields are excluded. Unknown, oversized, malformed or
 mismatched responses retain the existing generic failure. No command is replayed,
 no receipt is cleared and no extra TV request or state file is introduced.
+
+When the Home integration check refuses Root installation or cleanup, the saved
+report includes `home_conflict_paths` with every marker observed at that check.
+Its only possible entries are `/media/developer/cleanyourtv`, `/var/lib/luma-home`
+and `/var/lib/webosbrew/homechooser`. An empty directory or dangling symlink also
+counts as present. The check reads neither directory contents nor link targets.
+Support can use **Save diagnostic report** from the failed attempt to identify
+the paths. Reports produced before this field was added cannot identify them.
 
 This covers exceptions caught by the driver entrypoint, including device, Node,
 bundle and native-admission checks. Module imports before the entrypoint,
