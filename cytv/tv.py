@@ -9,6 +9,7 @@ from pathlib import Path
 import shlex
 import ssl
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -48,10 +49,17 @@ def tv_context(compatible=False):
 
 
 def fetch_icon(url, limit):
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(),
-                                       urllib.request.HTTPSHandler(context=tv_context()))
-    with opener.open(url, timeout=5) as response:
-        return response.read(limit + 1)
+    # Icon resources use the same legacy TLS endpoint as SSAP pairing.
+    for compatible in (False, True):
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(),
+                                           urllib.request.HTTPSHandler(context=tv_context(compatible)))
+        try:
+            with opener.open(url, timeout=5) as response:
+                return response.read(limit + 1)
+        except urllib.error.URLError as error:
+            if (compatible or urllib.parse.urlsplit(url).scheme != 'https'
+                    or not isinstance(error.reason, ssl.SSLError)):
+                raise
 
 
 def check_icon_dimensions(width, height):
