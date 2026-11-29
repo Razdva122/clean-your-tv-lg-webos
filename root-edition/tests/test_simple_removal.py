@@ -384,7 +384,7 @@ class SimpleRemoval(unittest.TestCase):
         developer = base/'developer'
         sdk = developer/'apps/usr/palm'
         apps = ('com.cleanyourtv.root.preview', 'com.gathin.tvhome',
-                'com.local.nativehome', 'com.cleanyourtv.screensaver')
+                'com.local.nativehome', 'com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup')
         for app in apps:
             package = sdk/'packages'/app
             package.mkdir(parents=True)

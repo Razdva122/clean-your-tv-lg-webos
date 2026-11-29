@@ -217,9 +217,10 @@ if(input.action.indexOf('boot-')===0){
  process.stdout.write(JSON.stringify(reply));return;
 }
 if(input.action==='root-package'){
- if(uid!==0||apps.concat(['com.cleanyourtv.root.preview','com.cleanyourtv.root.updater','com.cleanyourtv.system.updater']).indexOf(input.app)<0)throw Error('invalid-root-package');
+ var ribbonPopup='com.cleanyourtv.root.ribbon.popup';
+ if(uid!==0||apps.concat(['com.cleanyourtv.root.preview','com.cleanyourtv.root.updater','com.cleanyourtv.system.updater',ribbonPopup]).indexOf(input.app)<0)throw Error('invalid-root-package');
  var service=input.app==='com.gathin.tvhome'?'com.gathin.tvhome.renewal':input.app+'.service';
- visit(base+'/applications/'+input.app,input.app+' app');if(input.app!==apps[3])visit(base+'/services/'+service,input.app+' service');visit(base+'/packages/'+input.app,input.app+' package');
+ visit(base+'/applications/'+input.app,input.app+' app');if(input.app!==apps[3]&&input.app!==ribbonPopup)visit(base+'/services/'+service,input.app+' service');visit(base+'/packages/'+input.app,input.app+' package');
  process.stdout.write(JSON.stringify(reply));return;
 }
 // Root preflight can provision the shared Python cache before installing anything.
