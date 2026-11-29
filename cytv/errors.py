@@ -137,6 +137,14 @@ class TVRejected(UserError):
     def __init__(self, message, reply=None, uri=None):
         super().__init__(message)
         reply = reply if isinstance(reply, dict) else {}
+        closing_ribbon = (uri in ('com.webos.applicationManager/closeByAppId',
+                                  'com.webos.applicationManager/dev/closeByAppId')
+                          and reply.get('returnValue') is False and type(reply.get('errorCode')) is int)
+        self.ribbon_not_running = (closing_ribbon and reply['errorCode'] == 40
+                                   and reply.get('errorText') == 'com.gathin.tvhome.ribbon is not running')
+        self.close_method_missing = (closing_ribbon and reply['errorCode'] == -1
+                                     and reply.get('errorText') in ('Unknown method closeByAppId',
+                                                                   'Unknown method "closeByAppId" for category "/"'))
         self.systemprofile_missing = (
             uri == 'com.webos.service.systemprofile/getProfiles'
             and reply.get('returnValue') is False

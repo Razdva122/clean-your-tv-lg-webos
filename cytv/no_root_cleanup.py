@@ -1588,10 +1588,21 @@ def continue_removal(installer, expected_pending):
 
     process_phase = 'before-packages'
     if not guard and RIBBON_APP in apps and device('idle', after_stop=True).get('ribbon_app_running') is True:
-        closed = installer.remote.luna('com.webos.applicationManager/closeByAppId', {'id': RIBBON_APP}, timeout=5)
-        if not isinstance(closed, dict) or closed.get('returnValue') is not True:
-            raise UserError('The Ribbon popup could not be closed. Recovery data was kept.',
-                            reason_code='cleanup-check-failed')
+        for uri in ('com.webos.applicationManager/closeByAppId', 'com.webos.applicationManager/dev/closeByAppId'):
+            try:
+                closed = installer.remote.luna(uri, {'id': RIBBON_APP}, timeout=5)
+                if not isinstance(closed, dict) or closed.get('returnValue') is not True:
+                    raise TVRejected('The Ribbon popup could not be closed.', closed, uri)
+            except TVRejected as error:
+                if error.close_method_missing and '/dev/' not in uri:
+                    continue
+                if not error.ribbon_not_running:
+                    raise
+                idle = device('idle', after_stop=True)
+                if idle.get('proc_enumerated') is not True or idle.get('ribbon_app_running') is not False:
+                    raise UserError('The Ribbon popup is not confirmed stopped. Recovery data was kept.',
+                                    reason_code='cleanup-check-failed') from error
+            break
     if not wait_for_stopped_processes(invalid_stop_record or
                                      not restarted and (uncertain_install or inaccessible_packages or unavailable),
                                      drain_services=disabled_services, allow_home_app=guard and APPS[1] in apps and not invalid_stop_record,

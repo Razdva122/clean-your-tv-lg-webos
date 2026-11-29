@@ -60,12 +60,16 @@ def _data_assignment(raw, name):
 def prepare(source, *, data_only=False):
     source=Path(source)
     if source.is_symlink() or not source.is_dir():raise ValueError('Invalid source directory')
-    apps=_read(source/'apps.js',4*1024*1024);config=_read(source/'config.js',1024*1024)
+    apps=_read(source/'apps.js',16*1024*1024+128 if data_only else 4*1024*1024);config=_read(source/'config.js',1024*1024)
     if data_only:
         info = json.loads(_read(source/'appinfo.json', 64*1024))
         if not isinstance(info, dict) or info.get('id') != 'com.gathin.tvhome':
             raise ValueError('Unexpected Home package')
-        inventory = _data_assignment(apps, b'TV_APPS')
+        # The desktop installer appends only these two optional assignments.
+        # Transport selection belongs to the old Home; retain its display data.
+        apps = re.sub(rb'\nwindow\.CYTVNoRootConnection = "(?:developer-mode|root-ssh)";\n\Z', b'\n', apps, count=1)
+        fallback = re.search(rb'\nwindow\.CYTVPackagedIconFallback = "(data:image/png;base64,[A-Za-z0-9+/]+={0,2})";\n\Z', apps)
+        inventory = _data_assignment(apps[:fallback.start()] if fallback else apps, b'TV_APPS')
         settings = _data_assignment(config, b'CONFIG')
         if (not isinstance(inventory.get('apps'), list) or not isinstance(inventory.get('inputs'), list)
                 or type(settings.get('columns')) is not int or not 1 <= settings['columns'] <= 8):
@@ -82,6 +86,8 @@ def prepare(source, *, data_only=False):
                 raise ValueError('Invalid app selection')
         settings['hiddenApps'] = list(dict.fromkeys(settings.get('hiddenApps', []) + [APP]))
         apps = ('window.TV_APPS=' + json.dumps(inventory) + ';\n').encode()
+        if fallback:
+            apps += b'window.CYTVPackagedIconFallback = "' + fallback[1] + b'";\n'
         files = {'apps.js': apps, 'config.js': ('window.CONFIG=' + json.dumps(settings) + ';\n').encode()}
     else:
         if b'window.TV_APPS' not in apps or b'window.CONFIG' not in config:

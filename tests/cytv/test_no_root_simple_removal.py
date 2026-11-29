@@ -428,6 +428,19 @@ class SimpleRemoval(unittest.TestCase):
         self.assertEqual(self.vendor_removals(), [app])
 
     def test_root_ssh_closes_only_the_running_no_root_ribbon_before_vendor_removal(self):
+        self.check_ribbon_close('accepted')
+
+    def test_root_ssh_accepts_racing_helper_close_after_confirmed_idle(self):
+        self.check_ribbon_close('already-stopped')
+
+    def test_root_ssh_rejects_not_running_when_the_popup_process_remains(self):
+        self.check_ribbon_close('still-running')
+
+    def test_root_ssh_uses_dev_close_when_standard_close_is_unavailable(self):
+        self.check_ribbon_close('dev')
+
+    def check_ribbon_close(self, mode):
+        from cytv.errors import TVRejected, UserError
         from cytv.root_runtime import FRESH_PROBE
         app = package.RIBBON_APP
         self.profile.update(connection='root-ssh', port=22)
@@ -446,16 +459,31 @@ class SimpleRemoval(unittest.TestCase):
                     rows.append({'id': app})
                 return {'returnValue': True, 'running': rows}
             if uri.endswith('/closeByAppId'):
-                closes.append(payload)
+                closes.append(uri)
                 self.assertEqual(payload, {'id': app})
-                shutil.rmtree(web)
+                if mode == 'dev' and '/dev/' not in uri:
+                    raise TVRejected('Method unavailable', {'returnValue': False, 'errorCode': -1,
+                                     'errorText': 'Unknown method "closeByAppId" for category "/"'}, uri)
+                if mode != 'still-running':
+                    shutil.rmtree(web)
+                if mode in ('already-stopped', 'still-running'):
+                    raise TVRejected('Closed concurrently', {'returnValue': False, 'errorCode': 40,
+                                     'errorText': app + ' is not running'}, uri)
                 return {'returnValue': True}
             if uri.endswith('/dev/remove'):
                 self.assertFalse(web.exists())
             return original(uri, payload, **options)
         self.remote.luna = lifecycle
+        if mode == 'still-running':
+            with self.assertRaises(UserError):
+                self.remove()
+            self.assertEqual(self.vendor_removals(), [])
+            return
         self.assertTrue(self.remove()['verified_clean'])
-        self.assertEqual(closes, [{'id': app}])
+        expected = ['com.webos.applicationManager/closeByAppId']
+        if mode == 'dev':
+            expected.append('com.webos.applicationManager/dev/closeByAppId')
+        self.assertEqual(closes, expected)
         self.assertEqual(self.vendor_removals(), [app])
 
     def test_broken_optional_startup_does_not_block_registered_package_removal(self):

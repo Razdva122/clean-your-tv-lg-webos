@@ -179,6 +179,7 @@ class DeployTests(unittest.TestCase):
 
     def test_install_projects_reviewed_migration_into_ribbon_and_home(self):
         from contextlib import ExitStack
+        from cytv import package as desktop
         from updater import package
         from updater import store
         deploy = load('deploy')
@@ -190,7 +191,11 @@ class DeployTests(unittest.TestCase):
             source = installed / 'usr/palm/applications/com.gathin.tvhome'
             (source / 'icons').mkdir(parents=True)
             (source / 'appinfo.json').write_text('{"id":"com.gathin.tvhome"}')
-            (source / 'apps.js').write_text('window.TV_APPS={"apps":[{"id":"example","title":"Example","icon":"icons/example.png"}],"inputs":[]};')
+            source_id = 'com.gathin.tvhome'
+            inventory = {'apps': [{'id': 'example', 'title': 'Example', 'icon': 'icons/example.png'}], 'inputs': []}
+            _, packaged = desktop.personalize(desktop.ipk(source_id, '1.2.3', {}), source_id, inventory,
+                                              no_root_connection='root-ssh')
+            (source / 'apps.js').write_bytes(packaged['usr/palm/applications/' + source_id + '/apps.js'])
             (source / 'config.js').write_text('window.CONFIG={"columns":7};')
             (source / 'icons/example.png').write_bytes(b'example')
             projections = {}
@@ -216,6 +221,7 @@ class DeployTests(unittest.TestCase):
                 home_data = (installed / package.PREFIX / name).read_bytes()
                 self.assertEqual(popup['usr/palm/applications/' + package.RIBBON + '/' + name], home_data)
             self.assertIn(b'icons/example.png', (installed / package.PREFIX / 'apps.js').read_bytes())
+            self.assertNotIn(b'CYTVNoRootConnection', popup['usr/palm/applications/' + package.RIBBON + '/apps.js'])
 
     def test_missing_migration_source_fails_before_state_or_package_install(self):
         deploy = load('deploy')
