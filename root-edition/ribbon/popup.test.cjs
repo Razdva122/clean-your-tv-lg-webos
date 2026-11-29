@@ -49,6 +49,83 @@ ack(token, {
 assert.deepEqual(result, [true]);
 assert.equal(popup.layout.cards[0][0], 'b');
 
+require('node:test')(
+  'a generic popup launches the HDMI input pinned on Home',
+  () => {
+    const InputSources = require('../../launcher/input-sources');
+    const AppLibrary = require('../../launcher/app-library');
+    const app = fs.readFileSync(require.resolve('../../launcher/app'), 'utf8');
+    const snapshot = app.match(/  function ribbonSnapshot\([\s\S]*?\n  }/)[0];
+    const activate = app.match(/  function activateTile\([\s\S]*?\n  }/)[0];
+    const devices = [
+      { appId: 'com.webos.app.hdmi1', id: 'HDMI_1', label: 'PS5' },
+      { appId: 'vendor.hdmi', id: 'HDMI_2', label: 'Computer' }
+    ];
+    const inputs = InputSources.create({
+      call(uri, args, done) {
+        done({ returnValue: true, devices });
+      }
+    });
+    inputs.start();
+    const storage = { getItem() {}, setItem() {} };
+    const canonical = AppLibrary.create(storage, [], {}, inputs.list);
+    devices.forEach((device) => canonical.add('input:' + device.appId));
+    const ribbonLayout = vm.runInNewContext(snapshot + '\nribbonSnapshot()', {
+      orderedApps: canonical.visible,
+      library: canonical
+    });
+    const generic = AppLibrary.create(storage, [], {}, () => []);
+    function open(ribbonLayout) {
+      const doc = new EventTarget();
+      doc.documentElement = { setAttribute() {} };
+      const win = {
+        InputSources,
+        webOSSystem: { launchParams: JSON.stringify({ ribbonLayout }) }
+      };
+      vm.runInNewContext(fs.readFileSync(require.resolve('./popup'), 'utf8'), {
+        window: win,
+        document: doc,
+        localStorage: storage
+      });
+      return win;
+    }
+    const win = open(ribbonLayout);
+    const launches = [];
+    const select = vm.runInNewContext(activate + '\nactivateTile', {
+      library: generic,
+      window: win,
+      launchApp: (id, label) => launches.push([id, label])
+    });
+    const cards = win.RibbonPopup.cards(generic);
+    cards.forEach((app) => select({ app }));
+    assert.deepEqual(
+      launches,
+      devices.map((device) => [device.appId, device.label])
+    );
+    assert.deepEqual(
+      Array.from(cards, (card) => card.input.source),
+      ['ext://hdmi:1', 'ext://hdmi:2']
+    );
+    const legacy = open({
+      ...ribbonLayout,
+      cards: [['input:com.webos.app.hdmi1', 'PS5']]
+    });
+    assert.equal(
+      legacy.RibbonPopup.cards(generic)[0].input.source,
+      'ext://hdmi:1'
+    );
+    for (const card of [
+      ['ordinary.app', 'App', 'ext://hdmi:1'],
+      ['input:vendor.hdmi', 'Computer', 'ext://hdmi:22']
+    ]) {
+      assert.equal(
+        open({ ...ribbonLayout, cards: [card] }).RibbonPopup.layout,
+        null
+      );
+    }
+  }
+);
+
 // A SAM launch accepted before Stop can start or relaunch the popup afterward.
 // Reveal only after a live reply for the same Helper session.
 require('node:test')(
@@ -62,10 +139,15 @@ require('node:test')(
       closed = 0,
       activations = 0;
     doc.documentElement = { setAttribute() {}, removeAttribute() {} };
+    doc.hidden = false;
     win.NoRootRibbon = {};
+    const detail = {
+      ribbonSession: token,
+      ribbonDisplay: { token: token, expires: Date.now() + 4400 }
+    };
     win.close = () => closed++;
     win.webOSSystem = {
-      launchParams: JSON.stringify({ ribbonSession: token }),
+      launchParams: JSON.stringify(detail),
       hide() {},
       activate() {
         activations++;
@@ -84,6 +166,13 @@ require('node:test')(
       }
     });
     win.RibbonPopup.bindSession((uri, args, reply) => {
+      if (
+        uri.endsWith('/ribbonDisplayPermit') ||
+        uri.endsWith('/ribbonDisplayResult')
+      ) {
+        reply({ returnValue: true });
+        return;
+      }
       assert.equal(uri, 'luna://com.gathin.tvhome.renewal/ribbonSession');
       queries.push(reply);
     });
@@ -92,7 +181,7 @@ require('node:test')(
     const stale = queries.shift();
     doc.dispatchEvent(
       Object.assign(new Event('webOSRelaunch'), {
-        detail: { ribbonSession: token }
+        detail
       })
     );
     stale({ returnValue: true, session: token });
@@ -104,7 +193,7 @@ require('node:test')(
     assert.equal(activations, 1, 'a liveness check must never take focus');
     doc.dispatchEvent(
       Object.assign(new Event('webOSRelaunch'), {
-        detail: { ribbonSession: token }
+        detail
       })
     );
     queries.shift()({ returnValue: true, session: 'b'.repeat(32) });

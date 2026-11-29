@@ -527,7 +527,9 @@
   function ribbonSnapshot() {
     return {
       cards: orderedApps().map(function (app) {
-        return [app.id, app.title];
+        return app.input
+          ? [app.id, app.title, app.input.source]
+          : [app.id, app.title];
       }),
       showAddApp: library.showAddApp()
     };
@@ -695,7 +697,8 @@
     if (item.add) {
       openPicker();
     } else if (item.app.input) {
-      var input = library.input(item.app.id);
+      var input =
+        library.input(item.app.id) || (window.RibbonPopup && item.app.input);
       if (input) launchApp(input.appId, input.label);
     } else if (item.app.id === 'airplay') {
       callLuna(

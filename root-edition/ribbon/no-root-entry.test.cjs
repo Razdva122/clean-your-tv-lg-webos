@@ -77,7 +77,7 @@ for (const reply of [
 ]) {
   entry(physical);
   pending.shift()(reply);
-  assert.deepEqual(events.splice(0), ['card']);
+  assert.deepEqual(events.splice(0), reply.eligible === false ? ['card'] : []);
 }
 entry(physical);
 entry({ reason: 'startup' });
@@ -89,7 +89,7 @@ time += 2100;
 pending.shift()(fact);
 assert.deepEqual(
   events.splice(0),
-  ['card'],
+  [],
   'an old foreground sample cannot become current in transit'
 );
 
@@ -116,14 +116,14 @@ while (timers.length) {
   tick();
   if (pending.length) pending.shift()(busy);
 }
-assert.deepEqual(events.splice(0), ['card']);
+assert.deepEqual(events.splice(0), []);
 
 entry(physical);
 pending.shift()(busy);
 time += 2000;
 tick();
 assert.equal(pending.length, 0, 'do not dispatch an expired retry');
-assert.deepEqual(events.splice(0), ['card']);
+assert.deepEqual(events.splice(0), []);
 
 entry(physical);
 pending.shift()(busy);

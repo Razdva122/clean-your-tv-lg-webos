@@ -942,6 +942,39 @@ test('Stop waits for a pending Ribbon close before the final LG launch', () => {
   assert.ok(c.launches.includes('com.webos.app.home'));
   assert.equal(c.exit, 27);
 });
+for (const outcome of ['refusal', 'timeout']) {
+  test(
+    'Ribbon close ' + outcome + ' retains Stop and records unverified close',
+    () => {
+      const closes = [];
+      const c = controller({
+        luna(uri, args, callback) {
+          if (
+            uri.endsWith('/closeByAppId') &&
+            args.id === 'com.gathin.tvhome.ribbon'
+          ) {
+            closes.push(uri);
+            if (outcome === 'refusal')
+              callback({ payload: { returnValue: false } });
+            return true;
+          }
+        }
+      });
+      assert.match(c.ribbonContext().session, /^[a-f0-9]{32}$/);
+      c.command('stop');
+      c.close(27);
+      c.cleanup();
+      c.advance(5000);
+      assert.ok(blocked(c));
+      assert.ok(!c.ribbonContext()?.session);
+      assert.equal(closes.length, outcome === 'refusal' ? 2 : 1);
+      assert.ok(
+        c.logs.some((entry) => entry.event === 'ribbon-popup-close-unverified')
+      );
+      assert.equal(c.exit, 27);
+    }
+  );
+}
 for (const reason of ['stop', 'watchdog']) {
   test(
     reason + ' retires the issued Ribbon session and closes only the popup',

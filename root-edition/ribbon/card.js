@@ -110,8 +110,8 @@ window.installRibbonHomeEntry = function (
       return ribbon();
     },
     homeRequest: noRoot && noRoot.homeRequest,
-    context: function (callback, detail) {
-      if (noRoot) return noRoot.context(callLuna, callback, detail);
+    context: function (callback, detail, fallback) {
+      if (noRoot) return noRoot.context(callLuna, callback, detail, fallback);
       if (labEvent) return callback(labEvent.content);
       callLuna(
         'luna://com.cleanyourtv.root.preview.service/status',
@@ -126,14 +126,37 @@ window.installRibbonHomeEntry = function (
         1800
       );
     },
-    launch: function (callback, session) {
+    launch: function (callback, session, source, params) {
       var detail = { ribbonLayout: layoutForPopup() };
-      if (noRoot) detail.ribbonSession = session;
+      if (noRoot) {
+        var token = detail.ribbonLayout.token;
+        if (!token || !Number.isSafeInteger(source)) return callback(false);
+        var expires = Date.now() + 4500;
+        detail.ribbonSession = session;
+        detail.ribbonDisplay = { token: token, expires: expires };
+        var settled = false;
+        callLuna(
+          'luna://com.gathin.tvhome.renewal/waitRibbonDisplay',
+          {
+            token: token,
+            expires: expires,
+            session: session,
+            source: source,
+            generation: params.cytvHome.generation
+          },
+          function (result) {
+            settled = true;
+            callback(result.returnValue === true && result.shown === true);
+          },
+          5000
+        );
+        if (settled) return;
+      }
       callLuna(
         launcher,
         { id: popup, params: detail },
         function (reply) {
-          callback(reply.returnValue === true);
+          if (!noRoot) callback(reply.returnValue === true);
         },
         2500
       );

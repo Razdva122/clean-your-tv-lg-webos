@@ -20,15 +20,36 @@
       host.activate();
       return;
     }
-    host.context(function (content, session) {
+    host.context(function (content, session, source, liveCard) {
       if (current !== generation) return;
       if (content !== true || !host.eligible()) {
-        host.activate();
+        if (!host.homeRequest || liveCard !== false) host.activate();
         return;
       }
-      host.launch(function (accepted) {
-        if (current === generation && !accepted) host.activate();
-      }, session);
+      host.launch(
+        function (shown) {
+          if (current !== generation || shown) return;
+          if (!host.homeRequest) return host.activate();
+          host.context(
+            function (live, owner, revision) {
+              if (
+                current === generation &&
+                live &&
+                session === owner &&
+                Number.isSafeInteger(source) &&
+                source >= 0 &&
+                source === revision
+              )
+                host.activate();
+            },
+            params,
+            true
+          );
+        },
+        session,
+        source,
+        params
+      );
     }, params);
   };
 });

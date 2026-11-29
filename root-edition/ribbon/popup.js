@@ -18,6 +18,7 @@
     JSON.stringify({ id: 'builtin:ribbon', title: 'Ribbon' })
   );
   var initial = params(native && native.launchParams);
+  var inputTile = /^input:([A-Za-z0-9_.-]{1,250})$/;
   function layout(value) {
     if (
       !value ||
@@ -27,9 +28,13 @@
       !value.cards.every(function (card) {
         return (
           Array.isArray(card) &&
-          card.length === 2 &&
           typeof card[0] === 'string' &&
           /^[A-Za-z0-9_.:-]{1,256}$/.test(card[0]) &&
+          (card.length === 2 ||
+            (card.length === 3 &&
+              inputTile.test(card[0]) &&
+              typeof card[2] === 'string' &&
+              /^ext:\/\/hdmi:[1-9]$/.test(card[2]))) &&
           typeof card[1] === 'string' &&
           card[1].length <= 256
         );
@@ -49,6 +54,7 @@
   function hide() {
     completeSave(false);
     wanted = false;
+    settleDisplay(false);
     html.setAttribute('data-ribbon-hidden', '');
     if (native && native.hide) native.hide();
     else window.close();
@@ -64,8 +70,20 @@
           known[app.id] = app;
         });
       return popup.layout.cards.map(function (card) {
-        var app = known[card[0]];
-        return app || { id: card[0], title: card[1], icon: '' };
+        if (known[card[0]]) return known[card[0]];
+        var app = { id: card[0], title: card[1], icon: '' };
+        var input = inputTile.exec(app.id);
+        if (input) {
+          app.input = {
+            appId: input[1],
+            label: app.title,
+            source: card[2] || window.InputSources.source(input[1]),
+            kind: window.InputSources.classify(app.title),
+            deviceName: null,
+            connected: null
+          };
+        }
+        return app;
       });
     },
     hide: hide,
@@ -113,6 +131,70 @@
     initial.ribbonSaved
   );
   var ready = false;
+  var display = null,
+    displayTimer;
+  function settleDisplay(shown) {
+    var active = display;
+    if (!active) return;
+    clearTimeout(displayTimer);
+    display = null;
+    if (sessionCall)
+      sessionCall(
+        'luna://com.gathin.tvhome.renewal/ribbonDisplayResult',
+        { token: active.token, shown: shown },
+        function () {},
+        750
+      );
+  }
+  function setDisplay(detail) {
+    var attempt = detail.ribbonDisplay,
+      now = Date.now();
+    settleDisplay(false);
+    if (
+      !attempt ||
+      typeof attempt.token !== 'string' ||
+      !/^[a-f0-9]{32}$/.test(attempt.token) ||
+      !Number.isSafeInteger(attempt.expires) ||
+      now >= attempt.expires ||
+      attempt.expires - now > 4500
+    )
+      return;
+    var active = (display = {
+      token: attempt.token,
+      expires: attempt.expires,
+      start: now
+    });
+    displayTimer = setTimeout(function () {
+      if (display === active) hide();
+    }, attempt.expires - now);
+  }
+  function displayed() {
+    if (
+      display &&
+      (Date.now() < display.start || Date.now() >= display.expires)
+    )
+      return hide();
+    if (
+      display &&
+      display.activated &&
+      document.hidden === false &&
+      (typeof document.hasFocus !== 'function' || document.hasFocus())
+    )
+      settleDisplay(true);
+  }
+  if (window.NoRootRibbon) {
+    setDisplay(initial);
+    document.addEventListener('visibilitychange', displayed);
+    if (window.addEventListener) {
+      window.addEventListener('focus', displayed);
+      window.addEventListener('pagehide', function () {
+        wanted = false;
+        ++sessionRequest;
+        clearTimeout(sessionTimer);
+        settleDisplay(false);
+      });
+    }
+  }
   var expectedSession = initial.ribbonSession,
     sessionVerified = !window.NoRootRibbon;
   var sessionCall,
@@ -157,12 +239,47 @@
   if (window.NoRootRibbon)
     popup.bindSession = function (call) {
       sessionCall = call;
+      if (wanted && !display) {
+        hide();
+        window.close();
+        return;
+      }
       verifySession();
     };
   function present() {
     if (!ready || !wanted || !sessionVerified) return;
-    html.removeAttribute('data-ribbon-hidden');
-    if (native && native.activate) native.activate();
+    if (!window.NoRootRibbon) {
+      html.removeAttribute('data-ribbon-hidden');
+      if (native && native.activate) native.activate();
+      return;
+    }
+    var active = display;
+    if (!active || active.checking || !sessionCall) return;
+    active.checking = true;
+    sessionCall(
+      'luna://com.gathin.tvhome.renewal/ribbonDisplayPermit',
+      { token: active.token },
+      function (reply) {
+        if (display !== active || !wanted || !sessionVerified) return;
+        var now = Date.now();
+        if (
+          !reply ||
+          reply.returnValue !== true ||
+          now < active.start ||
+          now >= active.expires ||
+          !native ||
+          typeof native.activate !== 'function'
+        ) {
+          hide();
+          return;
+        }
+        html.removeAttribute('data-ribbon-hidden');
+        native.activate();
+        active.activated = true;
+        displayed();
+      },
+      Math.min(2500, Math.max(1, active.expires - Date.now()))
+    );
   }
   html.setAttribute('data-ribbon-hidden', '');
   // Only the canonical Home can restore a Root updater profile. The popup
@@ -194,6 +311,12 @@
       }
       completeSave(false);
       if (window.NoRootRibbon) {
+        if ((detail.preload || detail.ribbonPreload) && wanted) return;
+        setDisplay(detail);
+        if (!detail.preload && !detail.ribbonPreload && !display) {
+          hide();
+          return;
+        }
         sessionVerified = false;
         expectedSession = detail.ribbonSession;
         html.setAttribute('data-ribbon-hidden', '');

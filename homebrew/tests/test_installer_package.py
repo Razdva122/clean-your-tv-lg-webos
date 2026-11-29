@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import runpy
 import subprocess
 import sys
 import tarfile
@@ -10,6 +11,7 @@ from unittest.mock import patch
 import unittest
 from cytv import package
 from homebrew import build
+from homebrew.component_catalog import desktop_entries, write_catalog
 
 class InstallerPackageTests(unittest.TestCase):
     def raw(self,files):return build.installer_ipk('0.0.0',files)
@@ -139,10 +141,10 @@ class InstallerPackageTests(unittest.TestCase):
              {'defaultWindowType': 'popup'}),
         ):
             prefix = 'usr/palm/applications/' + app + '/'
-            info = dict(attributes, id=app, version=version, type=kind, main=main,
+            info = dict(attributes, id=app, version=version, type=kind, main=main, title=app, icon='icon.png',
                         visible=(name == 'helper.ipk' and change == 'visible'))
             metadata = {'id': app, 'version': version, 'app': app, 'services': [service] if service else []}
-            members = {prefix + 'appinfo.json': json.dumps(info).encode(), prefix + main: b'entry',
+            members = {prefix + 'appinfo.json': json.dumps(info).encode(), prefix + main: b'entry', prefix + 'icon.png': b'icon',
                        'usr/palm/packages/' + app + '/packageinfo.json': json.dumps(metadata).encode()}
             if service:
                 members['usr/palm/services/' + service + '/services.json'] = json.dumps({'id': service}).encode()
@@ -196,6 +198,52 @@ class InstallerPackageTests(unittest.TestCase):
             (folder / name).write_bytes(data)
         (folder / 'payload.json').write_text(json.dumps(manifest))
         return manifest
+
+    def test_component_catalog_keeps_original_feed_and_selects_matching_ribbon(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            desktop = root / 'desktop'
+            desktop.mkdir()
+            manifest = self.no_root_payload(desktop)
+            base = 'https://example.invalid/parity'
+            original = ['com.gathin.tvhome', 'com.local.nativehome', 'com.cleanyourtv.screensaver']
+            def cards(resolution, name):
+                output = root / name
+                write_catalog(output, base, desktop_entries(desktop, resolution))
+                return output, json.loads((output/'apps.json').read_bytes())['packages']
+            _, legacy = cards('1920x1080', 'original')
+            self.assertEqual([card['id'] for card in legacy], original)
+
+            builder = runpy.run_path(str(Path(__file__).resolve().parents[2]/'scripts/build-cytv.py'))
+            sources = builder['no_root_home_sources']()
+            variants = {'1920x1080': ('launcher.ipk', 'ribbon.ipk'),
+                        '1280x720': ('launcher-720p.ipk', 'ribbon-720p.ipk')}
+            manifest['ribbon'] = {resolution: names[1] for resolution, names in variants.items()}
+            for resolution, names in variants.items():
+                pair = builder['build_no_root_home'](*sources, resolution, single_tile=True, version='1.2.3')
+                for name, raw in zip(names, pair):
+                    (desktop/name).write_bytes(raw)
+                    manifest['files'][name] = hashlib.sha256(raw).hexdigest()
+            (desktop/'payload.json').write_text(json.dumps(manifest))
+            for resolution, (_, popup) in variants.items():
+                output, entries = cards(resolution, resolution)
+                self.assertEqual([card['id'] for card in entries], original + ['com.gathin.tvhome.ribbon'])
+                card = entries[-1]
+                record = json.loads((output / card['manifestUrl'].removeprefix(base + '/')).read_bytes())
+                self.assertEqual(record['ipkHash']['sha256'], manifest['files'][popup])
+                self.assertEqual((output / record['ipkUrl'].removeprefix(base + '/')).read_bytes(),
+                                 (desktop / popup).read_bytes())
+            # Internally valid popup with a new manifest hash still has to match its selected Home recipe.
+            raw = (desktop/'ribbon.ipk').read_bytes()
+            files = package.data_files(raw)
+            files['usr/palm/applications/com.gathin.tvhome.ribbon/ribbon-popup.js'] += b'\n'
+            changed = package.ipk('com.gathin.tvhome.ribbon', '1.2.3', files, shared_directories=True)
+            (desktop/'ribbon.ipk').write_bytes(changed)
+            manifest['files']['ribbon.ipk'] = hashlib.sha256(changed).hexdigest()
+            (desktop/'payload.json').write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, 'Ribbon'):
+                cards('1920x1080', 'mismatch')
+            self.assertFalse((root/'mismatch').exists())
 
     def test_routed_home_requires_matching_service_free_companions(self):
         for change in (None, 'popup-permissions', 'popup-resolution', 'popup-version', 'popup-service',

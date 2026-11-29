@@ -587,14 +587,23 @@ class LocalDevice:
     def readback(self):
         if single_tile_installed():
             from package_identity import identity
+            from updater.package import root_companions, installed_companion
             baseline = self.verify_supervisor()
-            if baseline.get('schema') != 2 or os.path.lexists(UPDATER) or TV_INSTALLER not in self.apps():
+            if baseline.get('schema') != 2 or os.path.lexists(UPDATER):
+                raise ValueError('Incomplete single-tile installation')
+            registered = self.apps()
+            if TV_INSTALLER not in registered:
                 raise ValueError('Incomplete single-tile installation')
             home = next(item for item in baseline['components'] if item['name'] == 'root')
             actual = identity(APP, installed=INSTALLED, full=True)
             if (actual.get('version') != home['version'] or actual.get('visible') is not False
                     or actual.get('cytvProductGeneration') != 2):
                 raise ValueError('Installed single-tile Home does not match the committed release')
+            raw = safe_bytes(SUPERVISOR/'cache'/home['sha256'], limit=64*1024*1024, uid=0)
+            for app_id, companion in root_companions(raw, home).items():
+                if companion is not None and (app_id not in registered or
+                        not installed_companion(INSTALLED, companion, app_id=app_id)):
+                    raise ValueError('Installed companion does not match its package: ' + app_id)
             return dict(verified=True, installed=APP, home_changed=False, baseline_sha=home['sha256'],
                         root_version=home['version'], tile_protocol=1)
         if os.path.lexists(SUPERVISOR): self.verify_supervisor()

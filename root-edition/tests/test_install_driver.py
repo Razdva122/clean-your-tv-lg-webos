@@ -276,6 +276,81 @@ class LocalRemovalTests(unittest.TestCase):
                 self.assertLessEqual(elapsed[0],60)
 
 class CurrentByteReadbackTests(unittest.TestCase):
+    def test_single_tile_readback_requires_the_committed_popup_registration_and_payload(self):
+        import json
+        import install_device
+        import package_data
+        from contextlib import ExitStack
+        from cytv import package
+        from updater.package import RIBBON, safe_bytes
+        root, _, installed, _, files = self.fixture()
+        cache = root/'cache'
+        cache.mkdir()
+        app = install_device.APP
+        prefix = 'usr/palm/applications/' + app + '/'
+        popup = 'usr/palm/applications/' + RIBBON + '/'
+        info = json.loads(files[prefix+'appinfo.json'])
+        info.update(visible=False, cytvProductGeneration=2)
+        files[prefix+'appinfo.json'] = json.dumps(info).encode()
+        baseline = {'schema': 2, 'components': []}
+        def commit():
+            raw = package.ipk(app, '1.0.0', files)
+            digest = install_device.sha(raw)
+            (cache/digest).write_bytes(raw)
+            baseline['components'] = [dict(name='root', version='1.0.0', local=True,
+                                           sha256=digest, size=len(raw))]
+        commit()
+        device = install_device.LocalDevice()
+        registered = {install_device.TV_INSTALLER, app}
+        uid = os.geteuid()
+        local_read = package_data.read_verified
+        with ExitStack() as checks:
+            checks.enter_context(patch.multiple(install_device, SUPERVISOR=root, INSTALLED=installed,
+                                                 UPDATER=root/'absent'))
+            checks.enter_context(patch.object(install_device, 'single_tile_installed', return_value=True))
+            checks.enter_context(patch.object(device, 'verify_supervisor', return_value=baseline))
+            checks.enter_context(patch.object(device, 'apps', return_value=registered))
+            checks.enter_context(patch('package_identity.identity', return_value=info))
+            checks.enter_context(patch.object(install_device, 'safe_bytes', side_effect=lambda path, **kw:
+                                              safe_bytes(path, **dict(kw, uid=uid))))
+            checks.enter_context(patch.object(package_data, 'read_verified', side_effect=lambda path, **kw:
+                                              local_read(path, **dict(kw, uid=uid))))
+            self.assertTrue(device.readback()['verified'])  # Historical package, no companion.
+            metadata = dict(id=RIBBON, version='1.0.0', type='web', main='index.html',
+                            defaultWindowType='popup', visible=False, requiredACG=['application.launcher','network.query'])
+            resources = {'appinfo.json': json.dumps(metadata).encode(), 'index.html': b'popup',
+                         'apps.js': b'personalized inventory', 'config.js': b'personalized preferences',
+                         'ribbon-popup.js': b'popup renderer'}
+            sources = {name: prefix+'ribbon-companion/'+name for name in resources}
+            files.update({sources[name]: raw for name, raw in resources.items()})
+            files[prefix+'ribbon-companion/manifest.json'] = json.dumps(
+                dict(schema=1, version='1.0.0', files=sources)).encode()
+            commit()
+            registered.add(RIBBON)
+            with self.assertRaises(ValueError):
+                device.readback()  # Listed app with no installed popup files.
+            pkg = 'usr/palm/packages/'+RIBBON+'/packageinfo.json'
+            payload = {popup+name: raw for name, raw in resources.items()}
+            payload[pkg] = json.dumps(dict(id=RIBBON, version='1.0.0', app=RIBBON, services=[])).encode()
+            for name, raw in payload.items():
+                path = installed/name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(raw)
+            self.assertTrue(device.readback()['verified'])
+            for name in (popup+'appinfo.json', pkg, popup+'apps.js', popup+'ribbon-popup.js'):
+                with self.subTest(name=name):
+                    (installed/name).write_bytes(b'changed')
+                    with self.assertRaises(ValueError):
+                        device.readback()
+                    (installed/name).write_bytes(payload[name])
+            registered.remove(RIBBON)
+            with self.assertRaises(ValueError):
+                device.readback()
+            registered.add(RIBBON)
+            (cache/baseline['components'][0]['sha256']).write_bytes(b'foreign package')
+            with self.assertRaises(ValueError):
+                device.readback()
+
     def fixture(self):
         import hashlib,json
         from cytv import package

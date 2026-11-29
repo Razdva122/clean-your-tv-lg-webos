@@ -216,12 +216,15 @@ function retireRibbon() {
   if (!ribbonSession) return;
   ribbonSession = null;
   ribbonClosing = true;
-  var timer = setTimeout(finish, 3000);
-  function finish() {
+  var timer = setTimeout(function () {
+    finish(false);
+  }, 3000);
+  function finish(closed) {
     if (timer === null) return;
     clearTimeout(timer);
     timer = null;
     ribbonClosing = false;
+    if (!closed) log({ event: 'ribbon-popup-close-unverified' });
   }
   function close(method) {
     try {
@@ -231,22 +234,18 @@ function retireRibbon() {
         function (m) {
           if (timer === null) return;
           var reply = m && m.payload;
-          if (
-            method === 'closeByAppId' &&
-            !(
-              reply &&
-              (reply.returnValue === true ||
-                (reply.errorCode === 40 &&
-                  reply.errorText ===
-                    'com.gathin.tvhome.ribbon is not running'))
-            )
-          )
-            close('dev/closeByAppId');
-          else finish();
+          var closed =
+            reply &&
+            (reply.returnValue === true ||
+              (reply.returnValue === false &&
+                reply.errorCode === 40 &&
+                reply.errorText === 'com.gathin.tvhome.ribbon is not running'));
+          if (method === 'closeByAppId' && !closed) close('dev/closeByAppId');
+          else finish(closed);
         }
       );
     } catch (_) {
-      finish();
+      finish(false);
     }
   }
   close('closeByAppId');
@@ -298,13 +297,15 @@ function invalidatePresentation(close) {
   if (close) closeOwnedHome();
 }
 function refreshPresentation(generation, done) {
+  var sequence = foregroundSequence;
   function finish(id) {
     if (presentation.generation() !== generation) {
       done(false);
       return;
     }
+    if (sequence !== foregroundSequence) id = lastForeground;
     presentation.observe(generation, id);
-    done(true);
+    done(true, id);
   }
   if (!screenWatch || typeof screenWatch.foreground !== 'function') {
     finish(null);
@@ -1003,7 +1004,7 @@ function handleHomeRequest(channel, request, respond) {
       request.method === 'presentationContext'
     ) {
       var generation = presentation.generation();
-      refreshPresentation(generation, function (current) {
+      refreshPresentation(generation, function (current, foreground) {
         if (
           !current ||
           stopping ||
@@ -1013,7 +1014,12 @@ function handleHomeRequest(channel, request, respond) {
         )
           return;
         var context = presentation.context();
-        if (channel.ribbonOnly) context.session = liveRibbonSession(true);
+        if (channel.ribbonOnly) {
+          context.session = liveRibbonSession(true);
+          context.sourceRevision = presentation.sourceRevision();
+          context.ribbonForeground =
+            foreground === 'com.gathin.tvhome' || context.eligible;
+        }
         respond(context);
       });
     } else if (

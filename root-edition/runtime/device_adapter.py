@@ -37,6 +37,34 @@ def require_home(*,purpose='current'):
     if not home_present(purpose=purpose):raise ValueError('Root Home package is unavailable')
 
 
+def close_root_ribbon():
+    """Close only the popup identified by the current Root package's recipe."""
+    from package_data import read_verified
+    from package_identity import digest, inventory
+    from updater.package import RIBBON
+    if not os.path.lexists(APPLICATIONS/RIBBON/'appinfo.json'):
+        return
+    installed = APPLICATIONS.parents[2]
+    files = inventory(CANDIDATE, uid=EXPECTED_UID)
+    prefix = 'usr/palm/applications/' + CANDIDATE + '/'
+    recipe = prefix + 'ribbon-companion/manifest.json'
+    if recipe not in files:
+        return
+    def verified(name, expected):
+        return read_verified(installed/name, sha256=expected, uid=EXPECTED_UID, installed=installed)
+    spec = json.loads(verified(recipe, files[recipe]))
+    source = spec['files']['appinfo.json']
+    if spec['schema'] != 1 or not source.startswith(prefix):
+        raise ValueError('Unexpected Root Ribbon recipe')
+    app = json.loads(verified('usr/palm/applications/' + RIBBON + '/appinfo.json', files[source]))
+    if (app.get('id') != RIBBON or app.get('type') != 'web' or app.get('defaultWindowType') != 'popup'
+            or app.get('visible') is not False or app.get('version') != spec['version']):
+        raise ValueError('Unexpected Root Ribbon identity')
+    metadata = {'id': RIBBON, 'version': spec['version'], 'app': RIBBON, 'services': []}
+    verified('usr/palm/packages/' + RIBBON + '/packageinfo.json', digest(json.dumps(metadata).encode()))
+    sam_transport().call('luna://com.webos.applicationManager/closeByAppId', {'id': RIBBON}, timeout=.5)
+
+
 def process_start(pid):
     fields=(PROC/str(pid)/'stat').read_text().rsplit(')',1)[1].split()
     if fields[0]=='Z': raise ValueError('Exited guardian')
