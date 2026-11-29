@@ -942,10 +942,9 @@ printf '%s' "$cytv_state"
         """Resolve only new installs; retained recovery keeps its original bytes."""
         if hasattr(self, '_graphics_paths'):
             return
-        try:
-            selected = graphics.resolution(self.remote.luna(graphics.URI, {'keys': ['UHD']}))
-        except (OSError, RuntimeError, ValueError, TypeError):
-            raise UserError('TV graphics capability could not be verified. Installation has not started.', reason_code='graphics-unverified') from None
+        selected = graphics.probe(self.remote, self.tv_info)
+        if selected is None:
+            raise UserError('TV graphics capability could not be verified. Installation has not started.', reason_code='graphics-unverified')
         variants = {'1920x1080': {'launcher': 'launcher.ipk', 'root': 'root'},
                     '1280x720': {'launcher': 'launcher-720p.ipk', 'root': 'root-720p'}}
         try:

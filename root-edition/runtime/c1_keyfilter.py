@@ -1140,7 +1140,17 @@ def start_controller(root,uid,token,control_fd,log):
         record=dict(pid=child.pid,start=process_start(child.pid),token=token)
         if selection(root,uid)['schema'] in (3,4): record['boot']=boot_identity()
         atomic(private_directory(root,uid)/'controller.json',record,uid)
-        read_handshake(ready_read,('WATCH '+token+'\n').encode(),[child])
+        try:
+            read_handshake(ready_read,('WATCH '+token+'\n').encode(),[child])
+        except (OSError, ValueError):
+            # The guardian has not started. Keep one attempt-bound observation
+            # in the same private log while preserving the original failure.
+            record = {'event':'controller-watch-unacknowledged', 'token':token}
+            try:
+                os.write(log, (json.dumps(record) + '\n').encode('ascii'))
+            except OSError:
+                pass
+            raise
         return child
     except BaseException:
         if child is not None and child.poll() is None:

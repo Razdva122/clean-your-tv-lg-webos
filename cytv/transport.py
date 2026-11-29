@@ -26,6 +26,10 @@ class AgentLoginFailed(UserError):
 class LunaReplyUnconfirmed(UserError):
     """The command exited normally without an accepted Luna reply."""
 
+    def __init__(self, message, *, received_output=False):
+        super().__init__(message)
+        self.received_output = received_output
+
 
 class CredentialPrompt(str):
     """A string-compatible secret prompt with a language-independent type."""
@@ -50,8 +54,10 @@ class JsonReplies:
     def __init__(self):
         self.text = ''
         self.utf8 = codecs.getincrementaldecoder('utf-8')()
+        self.received_output = False
 
     def feed(self, data):
+        self.received_output = self.received_output or bool(data.strip())
         self.text += self.utf8.decode(data)
         if len(self.text) > 1024 * 1024:
             raise ValueError('Oversized TV response')
@@ -559,6 +565,7 @@ class SSH:
                 for reply in parser.feed(chunk):
                     if terminal_reply(reply, terminal, uri, allow_missing_return=allow_missing_return):
                         return reply
-            raise LunaReplyUnconfirmed('TV command ended without a confirmed result. Run cytv status.')
+            raise LunaReplyUnconfirmed('TV command ended without a confirmed result. Run cytv status.',
+                                       received_output=parser.received_output)
         finally:
             channel.close()

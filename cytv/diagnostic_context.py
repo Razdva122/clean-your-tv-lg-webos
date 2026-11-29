@@ -143,20 +143,28 @@ def root_diagnostics_summary(value):
     if type(log.get('supervisor_error')) is bool:result['health_log']['supervisor_error']=log['supervisor_error']
     compositor=mapping(value.get('compositor'))
     if compositor:
-        from .root_activation_diagnostics import COMPOSITOR_STOPS, INPUT_TIMEOUT_PHASES
+        from .root_activation_diagnostics import ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, INPUT_TIMEOUT_PHASES
         observed={'status':choice(compositor.get('status'),
             ('read','missing','unsafe','unavailable','stale','inconsistent'))}
         if observed['status']=='read':
-            stop=choice(compositor.get('original_stop'), COMPOSITOR_STOPS, None)
+            original_stop=compositor.get('original_stop')
+            stop=choice(original_stop, COMPOSITOR_STOPS, None)
+            if original_stop in (None, 'explicit_off') and compositor.get('controller_startup')=='watch-unacknowledged':
+                observed['controller_startup']='watch-unacknowledged'
+            if stop is not None or 'controller_startup' in observed:
+                observed['scope']=choice(compositor.get('scope'), ('retained','since-enable'))
             if stop is not None:
                 observed['original_stop']=stop
-                observed['scope']=choice(compositor.get('scope'), ('retained','since-enable'))
                 if compositor.get('guardian_release')=='ui_release_failed':
                     observed['guardian_release']='ui_release_failed'
                 phase=compositor.get('input_timeout_phase')
-                if stop=='input_expired' and phase in INPUT_TIMEOUT_PHASES:
-                    observed['input_timeout_phase']=phase
-            else:
+                activation_phase=compositor.get('activation_timeout_phase')
+                if stop=='input_expired':
+                    if activation_phase in ACTIVATION_TIMEOUT_PHASES and phase is None:
+                        observed['activation_timeout_phase']=activation_phase
+                    elif phase in INPUT_TIMEOUT_PHASES and activation_phase is None:
+                        observed['input_timeout_phase']=phase
+            elif 'controller_startup' not in observed:
                 observed['status']='unknown'
         result['compositor']=observed
     return result
@@ -208,6 +216,9 @@ def root_home_button_readback(value):
 def tv_summary(value):
     value = mapping(value)
     result = metadata(value)
+    if 'graphics_probe' in value:
+        from .graphics import PROBE_OUTCOMES
+        result['graphics_probe'] = choice(value['graphics_probe'], PROBE_OUTCOMES)
     if 'root_mrcu_probe' in value:
         from .doctor_mrcu import summary
         result['root_mrcu_probe'] = summary(value['root_mrcu_probe'])

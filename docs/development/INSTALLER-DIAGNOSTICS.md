@@ -6,6 +6,29 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
+## TV graphics capability (#897)
+
+The report field `tv.graphics_probe` records the result of the read-only
+`getSystemInfo` request for `UHD`. A fresh install records the request it
+already makes to select the Home package. To collect a new observation without
+installing, use **Installation status** on Android or run `cytv doctor --report`,
+then use **Save diagnostic report** where available.
+
+| Outcome | Meaning |
+| --- | --- |
+| `verified` | The service returned a supported Boolean or string value. |
+| `missing-field` | A successful reply omitted `UHD`. |
+| `invalid-format` | The reply or its `UHD` value had an unsupported format. |
+| `service-rejected` | Luna reported a rejection. |
+| `no-response` | The request returned no reply or timed out. |
+| `request-failed` | Another failure prevented the request from completing. |
+
+The field contains only a fixed outcome. Raw replies and remote error text are
+excluded. The diagnostic observation is independent of the result of the status
+or Doctor command. An earlier install attempt remains in failure history when
+available. Reports saved before this field was introduced cannot recover the
+outcome of their original request.
+
 <a id="no-root-icon-inventory-next-candidate-311"></a>
 
 ## No-root icon inventory (v1.13.0, #311)

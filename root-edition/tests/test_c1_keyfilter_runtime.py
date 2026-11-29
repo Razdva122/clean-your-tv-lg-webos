@@ -2033,6 +2033,22 @@ class RuntimeTests(unittest.TestCase):
         restore.assert_called_once()
 
 
+    def test_controller_watch_failure_records_attempt_without_changing_error(self):
+        self.prepare()
+        (self.root/'runtime').mkdir()
+        (self.root/'runtime/c1_keyfilter.py').write_text('raise SystemExit(0)\n')
+        control_read, control_write = os.pipe()
+        self.addCleanup(os.close, control_read)
+        self.addCleanup(os.close, control_write)
+        token = '1'*32
+        with (self.root/'c1-keyfilter/native.log').open('a+b') as log, \
+                patch('python_binding.command', return_value=sys.executable), \
+                patch.object(self.k, 'process_start', return_value=1):
+            with self.assertRaisesRegex(ValueError, 'Independent compositor protection startup unverified'):
+                self.k.start_controller(self.root, self.uid, token, control_write, log.fileno())
+            log.seek(0)
+            self.assertEqual(json.loads(log.read()), {'event':'controller-watch-unacknowledged', 'token':token})
+
     def test_enable_controller_failure_restores_without_native_guard_launch(self):
         self.prepare()
         (self.root/'runtime').mkdir()
