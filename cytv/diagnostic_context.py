@@ -215,6 +215,9 @@ def root_home_button_readback(value):
 def tv_summary(value):
     value = mapping(value)
     result = metadata(value)
+    if 'graphics_probe' in value:
+        from .graphics import PROBE_OUTCOMES
+        result['graphics_probe'] = choice(value['graphics_probe'], PROBE_OUTCOMES)
     if 'root_mrcu_probe' in value:
         from .doctor_mrcu import summary
         result['root_mrcu_probe'] = summary(value['root_mrcu_probe'])

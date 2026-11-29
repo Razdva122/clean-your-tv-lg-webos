@@ -160,6 +160,8 @@ class TVRejected(UserError):
             and reply.get('details', {}) == {})
         details = reply.get('details', {})
         well_formed_details = isinstance(details, dict)
+        self.malformed_reply = (not well_formed_details and reply.get('returnValue') is not False
+                                and 'errorCode' not in reply)
         details = details if well_formed_details else {}
         def number(value):
             if isinstance(value, str) and re.fullmatch(r'-?[0-9]{1,10}', value):
