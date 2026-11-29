@@ -1022,6 +1022,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             checks.update('inventory','pass')
                     else:
                         from .tv import SSAP
+                        inventory_options = {'allow_missing_inputs': installer.may_omit_no_root_inputs}
+                        if profile.get('connection') == 'root-ssh':
+                            from .root_catalog import read_tuner_icon
+                            inventory_options['tuner_icon'] = lambda: read_tuner_icon(installer.remote)
                         while True:
                             try:
                                 phase = 'pair-tv'
@@ -1034,7 +1038,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                     try:
                                         inventory = tv.inventory(
                                             (payload / 'fallback.png').read_bytes(),
-                                            allow_missing_inputs=installer.may_omit_no_root_inputs,
+                                            **inventory_options,
                                         )
                                     finally:
                                         icon_counts = getattr(tv, 'icon_diagnostics', None)

@@ -1,4 +1,6 @@
 """Fixed Root catalog reads over SSH, without TV Node child processes."""
+import base64
+import re
 import shlex
 
 from .errors import UserError, TVCommandError, connection_interrupted
@@ -9,6 +11,48 @@ READS = {
     'applications': ('luna://com.webos.applicationManager/listApps', 1024 * 1024),
     'inputs': ('luna://com.webos.service.eim/getAllInputStatus', 256 * 1024),
 }
+
+TUNER_ID = 'com.webos.app.livetv'
+TUNER_FOLDER = f'/usr/palm/applications/{TUNER_ID}'
+TUNER_ICON_LIMIT = 32 * 1024
+
+
+def read_tuner_icon(remote):
+    """Read optional stock tuner artwork over the existing Root SSH session."""
+    from paramiko import SSHException
+    from .tv import resize_icon
+
+    read_errors = (UserError, OSError, EOFError, ValueError, SSHException)
+    try:
+        reply = remote.luna('com.webos.applicationManager/getAppInfo', {'id': TUNER_ID}, timeout=5)
+    except read_errors:
+        return None
+    if not isinstance(reply, dict) or reply.get('returnValue') is not True or reply.get('appId', TUNER_ID) != TUNER_ID:
+        return None
+    info = reply.get('appInfo', reply)
+    if (not isinstance(info, dict) or info.get('id', TUNER_ID) != TUNER_ID
+            or info.get('folderPath', TUNER_FOLDER) not in (TUNER_FOLDER, TUNER_FOLDER + '/')):
+        return None
+
+    for key in ('largeIcon', 'icon'):
+        relative = info.get(key)
+        if (not isinstance(relative, str) or len(relative) > 256
+                or not re.fullmatch(r'(?:[a-z0-9][a-z0-9_.-]*/)*[a-z0-9][a-z0-9_.-]*\.png', relative, re.I | re.A)):
+            continue
+        path = shlex.quote(f'{TUNER_FOLDER}/{relative}')
+        command = (f'path={path}; [ "$(readlink -f "$path")" = "$path" ] && [ -f "$path" ] || exit 1; '
+                   f'head -c {TUNER_ICON_LIMIT + 1} "$path" | base64')
+        try:
+            encoded = remote.run(command, timeout=5)
+            png = base64.b64decode(''.join(encoded.split()), validate=True)
+            if (len(png) > TUNER_ICON_LIMIT or not png.startswith(b'\x89PNG\r\n\x1a\n')
+                    or not png.endswith(b'\0\0\0\0IEND\xae\x42\x60\x82')):
+                continue
+            resize_icon(png)  # Reuse the bounded image decoder and retain the LG bytes.
+        except (*read_errors, SyntaxError):
+            continue
+        return png
+    return None
 
 
 def read(remote, kind):

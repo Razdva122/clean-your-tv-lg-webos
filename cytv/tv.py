@@ -204,7 +204,7 @@ class Inventory:
                 counts['missing_uri'] += 1
         return data, kind
 
-    def build(self, launchpoints, inputs, installed=None):
+    def build(self, launchpoints, inputs, installed=None, *, tuner_icon=None):
         self.download_remaining = ICON_DOWNLOAD_BUDGET
         self.resize_remaining = RESIZED_ICON_BUDGET
         self.icon_diagnostics.update({key: 0 for key in self.icon_diagnostics if key not in ('schema', 'status')},
@@ -224,6 +224,7 @@ class Inventory:
                         alternatives.setdefault(appid, []).append(source)
             launchpoints = include_tuner(launchpoints, installed)
         apps, seen = [], set()
+        stock_tuner_icon = None
         for app in launchpoints:
             if not isinstance(app, dict):
                 self.icon_diagnostics['skipped_apps'] += 1
@@ -246,7 +247,14 @@ class Inventory:
                 continue
             seen.add(appid)
             self.icon_diagnostics['apps'] += 1
-            apps.append({'id': appid, 'title': title, 'icon': self.icon(app, alternatives.get(appid, ())),
+            stock = tuner_icon() if tuner_icon and appid == 'com.webos.app.livetv' else None
+            if stock:
+                stock_tuner_icon = 'data:image/png;base64,' + base64.b64encode(stock).decode()
+                icon = stock_tuner_icon
+                self.icon_diagnostics['embedded'] += 1
+            else:
+                icon = self.icon(app, alternatives.get(appid, ()))
+            apps.append({'id': appid, 'title': title, 'icon': icon,
                          'iconColor': str(app.get('iconColor') or app.get('bgColor') or '')[:64]})
         if not apps:
             raise ValueError('No usable apps were read from the TV. Installation stopped.')
@@ -258,7 +266,7 @@ class Inventory:
             devices.append({'appId': device['appId'][:256], 'label': str(label)[:256]})
         self.icon_diagnostics['status'] = 'complete'
         result = {'apps': apps, 'inputs': devices}
-        if self.resize_remaining < RESIZED_ICON_BUDGET:
+        if stock_tuner_icon or self.resize_remaining < RESIZED_ICON_BUDGET:
             result['fallbackIcon'] = 'data:image/png;base64,' + base64.b64encode(self.fallback).decode()
         return result
 
@@ -399,7 +407,7 @@ class SSAP:
         except TimeoutError as exc:
             raise UserError('Reading TV applications timed out. Keep the TV on and check the connection.') from exc
 
-    def inventory(self, fallback, *, allow_missing_inputs=None):
+    def inventory(self, fallback, *, allow_missing_inputs=None, tuner_icon=None):
         self.icon_diagnostics = {'schema': 1, 'status': 'unavailable'}
         self.inputs_available = None
         launch_points = 'ssap://com.webos.applicationManager/listLaunchPoints'
@@ -438,6 +446,6 @@ class SSAP:
             points = self.call(launch_points).get('launchPoints')
         inventory = Inventory(self.host, fallback)
         self.icon_diagnostics = inventory.icon_diagnostics
-        result = inventory.build(points, inputs, apps)
+        result = inventory.build(points, inputs, apps, tuner_icon=tuner_icon)
         self.inputs_available = inputs_available
         return result
