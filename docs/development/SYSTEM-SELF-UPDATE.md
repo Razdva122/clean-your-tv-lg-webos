@@ -53,6 +53,9 @@ either edition. For devices provisioned with that candidate bootstrap, use
 the desktop installer to review
 recovery and removal before a fresh setup. Removal can reset Home preferences.
 
+The [legacy Ribbon migration investigation](LEGACY-RIBBON-MIGRATION.md)
+tracks on-TV discovery, profile preservation and rollback on both predecessors.
+
 Older Root installations with System Updater 1.2.10 can first use the complete
 v1.31.0 installer to provision generation 1, then choose **Update all** on the
 TV. Interrupted replacement requires its original installer and archived

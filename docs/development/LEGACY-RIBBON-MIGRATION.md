@@ -1,0 +1,147 @@
+# On-TV migration to Home with Ribbon
+
+This development investigation tracks the separate migration required before
+Ribbon can enter the release candidate. Its starting point is the original
+installed updater. A host may prepare the starting TV or observe a test. The
+TV must discover the offer, verify it, install it, preserve the owner's
+settings and perform rollback through its normal UI.
+
+## Starting installations
+
+| Starting installation | What its installed code can do | Missing for the transition |
+| --- | --- | --- |
+| v1.31.0 standalone Root Updater 0.6.10 with Root Home 0.27.0, without System Updater | Authenticate and update Root Home through its FHD or HD feed. It has a bounded previous-Home rollback. Its companion installer recognizes Screensaver. | The owner requires the whole operation inside the original standalone updater. Its supported operations install neither a replacement supervisor nor the Ribbon popup. |
+| Single-tile System Updater gen2, engine 2.0.0, Root or No-root | Authenticate a newer engine through a bootstrap catalog with four old-reader-compatible product manifests. A confirmed engine slot can supply an updated service under the original dispatcher. | A signed bridge discoverable by the unchanged client and a supported second product update. The existing service routes subsequent checks through the same provisioned bootstrap. Installing a newer engine alone does not change that behavior. |
+
+The exact published Root source is `5efec54c8407a22391e535d2950bea9b57e9aa41`.
+The gen2 developer archive from `24599b87e63c2bdb32bad3ba53e90a6a31d75e53`
+contains both graphics variants. Its macOS arm64 zip SHA-256 is
+`3ff569b278212115327278cff49777173b4291e89dc32ca5769ca33f38ebf7e3`.
+The separate single-resolution test tile previously used on C3 has SHA-256
+`24ad97ea5d027ea23b945b324d56b6757e3815e1ad63525911b77ce56af3871e`.
+Both archives contain engine 2.0.0. The signed public v1.31.0 **gen1**
+catalog delivers engine 1.2.19 and has a different product and trust path.
+The two gen2 archives contain different Root Home bytes at version 0.25.0.
+Each needs its own original package for rollback.
+
+## Delivery constraints
+
+The old Root client reads `root-update.json` or `root-update-720p.json` at
+the repository's latest release. The original gen2 client reads
+`system-bootstrap-v2.json` there. Its verifier checks every edition and
+graphics variant before fetching the engine. All four must belong to the
+same release as the engine URL. A bridge therefore needs its own release
+with genuine legacy products for those four entries. The final Home packages
+require wire protocol 3 and must retain their actual requirements.
+
+For gen2 the first operation should update only the engine when the installed
+products already match. Acceptance of a second operation requires signed
+product selection from the newly activated service, the ordinary product
+installer and recovery while the original dispatcher still verifies the
+active slot. Repeating Update all with the current service selects the old
+bootstrap reader again. A private signed candidate, a local file and a
+manually injected offer cannot demonstrate discovery by that reader.
+
+Devices may skip a release. At the time the second product ships, an
+untouched gen2 client must still find the bridge at its original latest URL.
+A publication that replaces that entry with wire 3 strands those clients.
+The second stage needs separate signed product feeds. Its active engine
+must have a confirmed, authenticated way to select them on subsequent
+checks and retries. It must keep the original catalog, cache and operation
+ownership available to recovery.
+
+The owner explicitly excluded launching or installing a migration client
+from Homebrew Channel. This applies even on TVs on which that channel is
+already installed. A migration starting in the old Root Updater therefore
+needs an update capability in that installed client. Its authenticated
+package destination is Root Home. Updating Home does not replace the code
+of the separate updater or change its companion inventory.
+
+## Profile and rollback acceptance
+
+Capture an original reference on each predecessor. Use a distinctive order
+that includes a moved card, a hidden card, the Ribbon theme, the selected
+wallpaper and its display options, language and screensaver settings. Record
+the old recovery owner, current version, package and companion receipts, Home
+enable/Stop intent and prior rollback availability. Keep inventories,
+credentials, media and raw settings private. Compare settings after update
+and again after rollback. Hash actual profile data locally when comparing
+captured values. A valid settings export alone does not prove the restored UI.
+
+The standalone Root capture contains app inventory, configured dock and hidden
+apps, legacy order and language. It cannot reconstruct the current browser
+layout, selected theme or wallpaper by itself. The gen2 capture includes
+selected browser settings and IndexedDB data. Screensaver service settings
+need their own comparison. An install that retains browser storage and one
+that restores it from a snapshot test different guarantees.
+
+In Chrome the first restore by the published Root code cleared the selected
+theme, column override and wallpaper quality/dimming even with the original
+browser storage intact. Black Hole and the layout survived in that intact
+storage. With empty storage the standalone snapshot could restore neither.
+The gen2 round trip restored the tested browser settings and selected
+IndexedDB records into an empty origin. Removing the fixture's separate
+Root screensaver settings file restored service defaults under both profiles.
+
+## C3 case selection
+
+Run each row separately from the standalone Root baseline and from the gen2
+baseline. Retain the edition in the gen2 result. The four-variant package
+check covers HD on the host; C3 device evidence applies to FHD. The project
+C3 previously reported firmware 43.21.71 and webOS SDK 11.2.0.
+
+| Case | Observable result | Entry dependency |
+| --- | --- | --- |
+| M1 Original client and recovery | Exact starting updater and Home, original package cache/receipts, restorable settings and a known idle owner. Record whether any additional installer was already present. | Select the matching predecessor and a reachable, signed migration before replacing the current test installation. |
+| M2 On-TV discovery and update | From the original UI, discover the offer and finish each installation. Record the actual package versions, both Home and popup readbacks and terminal results. | Standalone adoption or a signed gen2 bridge and second-stage product route. |
+| M3 Profile and Home | Compare the selected settings with M1. Startup shows the original wallpaper and Ribbon. Physical Home overlays the YouTube catalog and Back returns to the same selected item. | Successful M2. |
+| M4 Rollback | Use the TV recovery UI. Verify previous package hashes, expected companion presence or absence, previous effective Home controls, saved settings and terminal recovery status. Record the actual updater and engine versions after product rollback. If a full migration rollback is required, verify the original updater generation as well. | M2 and a verified original rollback baseline retained through M3. |
+| M5 Interrupted migration | Resume the original operation or roll it back. Verify ownership, original target, profile and absence of duplicate install submissions at the interrupted boundary. | Recoverable signed test inputs and a selected interruption point. |
+
+Existing C3 observations of Home over YouTube cover rendering and input for
+the earlier development packages. They do not exercise M1–M5. Until the
+original clients can discover their signed migration, the live cases remain
+blocked. No device or release acceptance is recorded here.
+
+## Development observations, 2026-11-29
+
+* A read-only C3 check found No-root Home and popup 1.23.4, Helper 0.11.2,
+  System Updater 1.2.11, Homebrew Channel 0.8.0 and no standalone Root
+  Updater. The completed No-root provisioning record identifies generation 2,
+  engine 2.0.0 and a local v0.0.0 baseline. There is an original terminal
+  receipt, no activated engine slot and no System product or engine
+  transaction. This TV has the old engine and **already has the new popup**.
+  The coordinator independently verified the two cached Home/Helper hashes
+  and ran the installed feed reader, which returned `feed-unavailable`. The
+  cached Home contains Ribbon routing code but no embedded popup recipe.
+  Its separately installed popup has no established binding to this rollback
+  set. The C3 product reader also differs from the archived gen2 reader for
+  Root protocol 3. The archive and this live baseline are distinct.
+* The public GitHub latest release was v1.31.0. Its asset list included the
+  standalone Root feed and omitted `system-bootstrap-v2.json`.
+* On the host, all four edition/resolution combinations from the archived gen2
+  desktop bundle retained their exact product bytes, wire 2 requirements and
+  component versions. For a local unsigned rehearsal catalog, the original
+  validators admitted these products. The predecessor selected an engine-only
+  update from 2.0.0 to the Ribbon branch's 2.0.1 for each matching installed
+  baseline. Each individual wire 3 substitution was rejected. The tested
+  engine archive SHA-256 was
+  `61b863e669229ebfd5a21289a07dfdf5b477e5e4bb5c7b488350889446500722`.
+* With disposable RSA signatures, the original gen2 slot implementation
+  staged that same engine, cancelled the trial back to the exact 2.0.0 slot
+  and then confirmed a separate trial of 2.0.1. The original six product
+  hashes remained identical. A mismatched signature, changed archive and
+  wrong operation ID were rejected. After completed product handoff, the old
+  client provides no general engine downgrade. Product rollback alone cannot
+  substantiate full migration rollback.
+* Use [the host preflight](../../scripts/check-gen2-migration.py) for two
+  candidate release directories. Supply each signed directory, its intended
+  release tag, an independently recorded bootstrap-envelope SHA-256 and the
+  matching installer bundle. The preflight reads the actual signed
+  manifests and package bytes. It has no TV or publication operations.
+
+```sh
+python3 scripts/check-gen2-migration.py --from-engine 2.0.0 \
+  --bridge "$BRIDGE_DIR" "$BRIDGE_TAG" "$BRIDGE_CATALOG_SHA256" "$BRIDGE_BUNDLE" \
+  --target "$TARGET_DIR" "$TARGET_TAG" "$TARGET_CATALOG_SHA256" "$TARGET_BUNDLE"
+```
