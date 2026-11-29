@@ -94,3 +94,6 @@ module.exports = function (execFile, uid) {
     });
   };
 };
+
+// Shared by the experimental Ribbon dispatcher before it launches a window.
+module.exports.content = content;
