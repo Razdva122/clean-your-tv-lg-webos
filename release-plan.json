@@ -22,6 +22,13 @@
         896
       ],
       "summary": "Report Root removal journal inspection failures"
+    },
+    {
+      "pr": 904,
+      "issues": [
+        902
+      ],
+      "summary": "Fix legacy TLS retry for HTTPS app icons (#902)"
     }
   ],
   "excluded": [],
