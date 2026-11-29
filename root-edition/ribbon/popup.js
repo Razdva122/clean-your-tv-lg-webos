@@ -48,7 +48,7 @@
     setTimeout(function () {
       if (heldEdit !== edit) return;
       cancelEdit();
-      popup.openHome(edit.call, { ribbonEdit: edit.id });
+      popup.openHome(edit.call, { ribbonEdit: edit.id, ribbonSlot: edit.slot });
     }, 0);
   }
   document.addEventListener('keyup', releaseEdit, true);
@@ -80,8 +80,9 @@
       });
     },
     hide: hide,
-    editOnRelease: function (call, id, release) {
-      if (!heldEdit) heldEdit = { call: call, id: id, release: release };
+    editOnRelease: function (call, id, release, slot) {
+      if (!heldEdit)
+        heldEdit = { call: call, id: id, release: release, slot: slot };
     },
     openHome: function (call, action) {
       call(

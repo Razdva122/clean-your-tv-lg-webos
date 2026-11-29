@@ -1,5 +1,11 @@
 // Keep the canonical Home behind an external CARD when Ribbon handles Home.
-window.installRibbonHomeEntry = function (callLuna, labEvent, snapshot, edit) {
+window.installRibbonHomeEntry = function (
+  callLuna,
+  labEvent,
+  snapshot,
+  edit,
+  focusTile
+) {
   'use strict';
   var native = window.webOSSystem || window.PalmSystem;
   if (!native || typeof native.activate !== 'function') return;
@@ -59,11 +65,25 @@ window.installRibbonHomeEntry = function (callLuna, labEvent, snapshot, edit) {
       );
     },
     activate: function () {
+      if (pending && typeof pending.ribbonEdit === 'string' && ribbon())
+        focusTile(pending.ribbonEdit, pending.ribbonSlot);
       native.activate();
     }
   });
   function requestedAction(detail) {
-    if (!detail || Object.keys(detail).length !== 1) return null;
+    if (!detail) return null;
+    var count = Object.keys(detail).length;
+    if (
+      count === 2 &&
+      typeof detail.ribbonEdit === 'string' &&
+      detail.ribbonEdit.length <= 256 &&
+      typeof detail.ribbonSlot === 'number' &&
+      Math.floor(detail.ribbonSlot) === detail.ribbonSlot &&
+      detail.ribbonSlot >= 0 &&
+      detail.ribbonSlot < 400
+    )
+      return detail;
+    if (count !== 1) return null;
     if (
       detail.ribbonSettings === true ||
       detail.ribbonEdit === null ||
@@ -82,7 +102,7 @@ window.installRibbonHomeEntry = function (callLuna, labEvent, snapshot, edit) {
       pending = null;
       if (!ribbon()) return;
       if (action.ribbonSettings) window.RenewalPanel.open(false);
-      else edit(action.ribbonEdit);
+      else edit(action.ribbonEdit, action.ribbonSlot);
     }, 0);
   }
   document.addEventListener('webOSRelaunch', function (event) {

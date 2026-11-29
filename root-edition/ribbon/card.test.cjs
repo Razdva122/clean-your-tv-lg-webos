@@ -8,6 +8,7 @@ let content = true;
 let activations = 0;
 let calls = [];
 const edits = [];
+const focus = [];
 const timers = [];
 const document = {
   // C3 reports visible at relaunch even while YouTube is the only compositor CARD.
@@ -35,7 +36,8 @@ window.installRibbonHomeEntry(
   },
   null,
   () => ({ cards: [], showAddApp: false }),
-  (id) => edits.push(id)
+  (id) => edits.push(id),
+  (id, slot) => focus.push([id, slot, activations])
 );
 const launch = 'luna://com.webos.applicationManager/launch';
 const status = 'luna://com.cleanyourtv.root.preview.service/status';
@@ -87,9 +89,17 @@ document.hidden = false;
 listeners.visibilitychange();
 timers.splice(0).forEach((fn) => fn());
 assert.deepEqual(edits, ['youtube']);
+const previousActivations = activations;
+listeners.webOSRelaunch({ detail: { ribbonEdit: 'lampa', ribbonSlot: 3 } });
+assert.deepEqual(focus.at(-1), ['lampa', 3, previousActivations]);
+timers.splice(0).forEach((fn) => fn());
+assert.deepEqual(edits, ['youtube', 'lampa']);
+const previousFocus = focus.length;
+listeners.webOSRelaunch({ detail: { ribbonEdit: 'invalid', ribbonSlot: -1 } });
+assert.equal(focus.length, previousFocus);
 listeners.webOSRelaunch({ detail: { ribbonEdit: 'stale' } });
 listeners.webOSRelaunch({
   detail: { launchType: 'homeKey', activateType: 'home' }
 });
 timers.splice(0).forEach((fn) => fn());
-assert.deepEqual(edits, ['youtube']);
+assert.deepEqual(edits, ['youtube', 'lampa']);

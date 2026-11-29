@@ -14,17 +14,19 @@ vm.runInNewContext(fs.readFileSync(require.resolve('./popup'), 'utf8'), {
 });
 const popup = window.RibbonPopup;
 const launches = [];
+const slots = [];
 function call(uri, payload) {
   assert.equal(uri, 'luna://com.webos.applicationManager/launch');
   assert.equal(payload.id, 'com.cleanyourtv.root.preview');
   launches.push(payload.params.ribbonEdit);
+  slots.push(payload.params.ribbonSlot);
 }
 function input(type, fields) {
   document.dispatchEvent(Object.assign(new Event(type), fields));
   timers.splice(0).forEach((callback) => callback());
 }
 
-popup.editOnRelease(call, 'selected', 'keyup');
+popup.editOnRelease(call, 'selected', 'keyup', 3);
 input('keydown', { keyCode: 13, repeat: true });
 input('mouseup', { button: 0 });
 input('keyup', { keyCode: 39 });
@@ -32,6 +34,7 @@ assert.deepEqual(launches, []);
 input('keyup', { keyCode: 13 });
 input('keyup', { keyCode: 13 });
 assert.deepEqual(launches, ['selected']);
+assert.deepEqual(slots, [3]);
 
 popup.editOnRelease(call, 'cancelled', 'mouseup');
 input('keydown', { keyCode: 461 });

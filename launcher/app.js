@@ -532,15 +532,21 @@
       showAddApp: library.showAddApp()
     };
   }
-  function editRibbonTile(id) {
-    if (id === null) return openPicker();
+  function focusRibbonTile(id, slot) {
     for (var i = 0; i < tiles.length; i++) {
       if (!tiles[i].add && tiles[i].app.id === id) {
-        focusTile(i);
-        beginMoving(tiles[i]);
-        return;
+        pointerNavigation = false;
+        if (slot >= 0 && slot < Math.min(tiles.length, columnCount))
+          ribbonStart = (i - slot + tiles.length) % tiles.length;
+        focusTile(i, true);
+        return tiles[i];
       }
     }
+  }
+  function editRibbonTile(id, slot) {
+    if (id === null) return openPicker();
+    var tile = focusRibbonTile(id, slot);
+    if (tile) beginMoving(tile);
   }
   function screenIds() {
     return tiles
@@ -730,7 +736,12 @@
     }
     if (window.RibbonPopup) {
       if (releaseEvent)
-        window.RibbonPopup.editOnRelease(callLuna, item.app.id, releaseEvent);
+        window.RibbonPopup.editOnRelease(
+          callLuna,
+          item.app.id,
+          releaseEvent,
+          ribbonSlot(tiles.indexOf(item))
+        );
       else window.RibbonPopup.openHome(callLuna, { ribbonEdit: item.app.id });
       return;
     }
@@ -1435,7 +1446,7 @@
       (row > 0 ? layoutGeometry.rowExtra : 0)
     );
   }
-  function layoutTiles() {
+  function layoutTiles(instant) {
     tiles.forEach(function (e, t) {
       if (layoutPreset !== 'scenic-grid') tilesContainer.appendChild(e.el);
       else if (tilesContainer.children[t] !== e.el)
@@ -1450,7 +1461,8 @@
       e.el.style.webkitTransition = e.el.style.transition =
         slot === null
           ? ''
-          : e.el.hasAttribute('data-ribbon-slot') &&
+          : !instant &&
+              e.el.hasAttribute('data-ribbon-slot') &&
               Math.abs(previousSlot - slot) === 1 &&
               previousSlot <= columnCount &&
               slot <= columnCount
@@ -1564,7 +1576,7 @@
     var card = element.querySelector('.ctv-card');
     if (card) card.classList.toggle('is-' + state, enabled);
   }
-  function focusTile(index) {
+  function focusTile(index, instant) {
     if (inputTilesDirty && canRefreshInputGrid()) {
       rebuild(tiles[index] && tiles[index].app.id);
       return;
@@ -1594,7 +1606,7 @@
         ribbonStart = ribbonStart % tiles.length;
         if (ribbonSlot(index) >= Math.min(columnCount, tiles.length))
           ribbonStart = (index - columnCount + 1 + tiles.length) % tiles.length;
-        layoutTiles();
+        layoutTiles(instant);
       }
       setPartState(tiles[index].el, 'focused', true);
       var top = tileTop(index),
