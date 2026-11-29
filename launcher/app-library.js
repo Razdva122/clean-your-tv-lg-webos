@@ -7,6 +7,7 @@
   var KEY = 'tvhome.layout';
   var internal = [
     'com.gathin.tvhome',
+    'com.gathin.tvhome.ribbon',
     'com.local.nativehome',
     'com.cleanyourtv.root.preview',
     'com.cleanyourtv.updater',

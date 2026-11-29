@@ -59,7 +59,7 @@ def restart_triggers(value):
     return [item for item in RESTART_TRIGGERS if item in known]
 
 
-REMOVAL_PROCESS_MATCHES = ('helper', 'home', 'updater', 'screensaver', 'helper-service',
+REMOVAL_PROCESS_MATCHES = ('helper', 'home', 'updater', 'screensaver', 'ribbon', 'helper-service',
                            'renewal-service', 'updater-service', 'project-path', 'shell-command',
                            'installer', 'homebrew')
 

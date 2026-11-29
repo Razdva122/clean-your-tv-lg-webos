@@ -406,6 +406,27 @@ class SimpleRemoval(unittest.TestCase):
         self.assertFalse(popup.exists())
         self.assertIsNone(self.store.pending(self.profile))
 
+    def test_ribbon_runtime_must_exit_after_the_vendor_removal(self):
+        app = package.RIBBON_APP
+        self.remote.apps = {app}
+        popup = self.own_file('apps/usr/palm/applications/' + app + '/appinfo.json', json.dumps({'id': app}))
+        unrelated = self.own_file('apps/usr/palm/services/' + app + '.service/keep')
+        web = self.root / 'proc/987650'
+        web.mkdir(parents=True)
+        (web / 'cmdline').write_bytes(b'/usr/bin/WebProcess\0' + app.encode() + b'\0')
+        with self.assertRaises(UserError):
+            self.remove()
+        self.assertEqual(self.vendor_removals(), [app])
+        self.assertTrue(popup.exists())
+        evidence = self.store.pending(self.profile)['cleanup_restart_evidence']
+        self.assertEqual(evidence['phase'], 'after-packages')
+        self.assertEqual(evidence['process_matches'], ['ribbon'])
+        shutil.rmtree(web)
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertFalse(popup.exists())
+        self.assertTrue(unrelated.exists())
+        self.assertEqual(self.vendor_removals(), [app])
+
     def test_broken_optional_startup_does_not_block_registered_package_removal(self):
         (self.root / 'proc').mkdir()
         self.remote.apps = {'com.local.nativehome'}
@@ -2234,9 +2255,12 @@ fs.readFileSync=function(file){
         foreign=self.root/'developer/temp'/('cytv-'+'b'*32);foreign.mkdir()
         (own/'helper.ipk').write_bytes(package.ipk('com.local.nativehome','0.7.4',{},architecture='arm'))
         (foreign/'helper.ipk').write_bytes(package.ipk('org.foreign.app','1.0.0',{},architecture='arm'))
+        (own/'ribbon.ipk').write_bytes(package.ipk(package.RIBBON_APP, '1.0.0', {}))
+        (foreign/'ribbon.ipk').write_bytes(package.ipk('com.cleanyourtv.root.ribbon.popup', '1.0.0', {}))
         (foreign/'notes.txt').write_text('owner file')
         self.remove();self.assertFalse(own.exists());self.assertTrue((foreign/'helper.ipk').exists())
         self.reboot();self.assertTrue(self.remove()['verified_clean']);self.assertEqual((foreign/'notes.txt').read_text(),'owner file')
+        self.assertTrue((foreign/'ribbon.ipk').exists())
 
     @unittest.skipIf(getattr(os, 'getuid', lambda: -1)() == 0, 'unprivileged SDK model')
     def test_removal_finishes_when_only_temporary_ipks_cannot_be_deleted(self):

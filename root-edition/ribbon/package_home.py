@@ -2,7 +2,7 @@
 import hashlib
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).resolve().parent
 READY = b'window.RootLauncherRendered = true;'
@@ -57,7 +57,7 @@ def without_ribbon_video(files):
     theme = json.loads(files[path])
     inventory = json.loads(files['builtin-theme-files.json'])
     for variant in theme.pop('wallpaperVideo')['variants']:
-        video = str(Path(path).parent / variant['path'])
+        video = str(PurePosixPath(path).parent / variant['path'])
         if hashlib.sha256(files.pop(video)).hexdigest() != variant['sha256']:
             raise ValueError('Ribbon video digest mismatch')
         inventory.remove(video)

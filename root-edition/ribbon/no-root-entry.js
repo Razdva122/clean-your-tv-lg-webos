@@ -13,18 +13,37 @@ window.NoRootRibbon = {
   },
   context: function (call, done, params) {
     var start = Date.now();
-    call(
-      'luna://com.gathin.tvhome.renewal/presentationContext',
-      {},
-      function (reply) {
-        var state = window.HomePresentation.nativeContext(
-          reply,
-          params.cytvHome.generation,
-          Date.now() - start
-        );
-        done(!!(state && state.eligible && state.content));
-      },
-      1900
-    );
+    var deadline = start + 1900;
+    function request() {
+      var remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        done(false);
+        return;
+      }
+      call(
+        'luna://com.gathin.tvhome.renewal/ribbonPresentationContext',
+        {},
+        function (reply) {
+          // The bridge returns busy before admitting a foreground lookup.
+          if (
+            reply &&
+            reply.returnValue === false &&
+            reply.errorText === 'Home control busy' &&
+            Date.now() + 120 < deadline
+          ) {
+            setTimeout(request, 120);
+            return;
+          }
+          var state = window.HomePresentation.nativeContext(
+            reply,
+            params.cytvHome.generation,
+            Date.now() - start
+          );
+          done(!!(state && state.eligible && state.content));
+        },
+        remaining
+      );
+    }
+    request();
   }
 };

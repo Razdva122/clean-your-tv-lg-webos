@@ -33,6 +33,7 @@ class SimpleRemoval(unittest.TestCase):
 
     def test_quiescent_removal_completes_without_restart(self):
         driver,identifier,root,updater,payload,calls,present=self.prepare()
+        present.add('com.gathin.tvhome.ribbon')
         original=driver.store.read('request-'+identifier)
         original['state']='complete'
         driver.store.write('request-'+identifier,original)
@@ -40,6 +41,7 @@ class SimpleRemoval(unittest.TestCase):
         self.assertEqual(result['stage'],'verified-clean',result)
         self.assertTrue(result['result']['verified_clean'])
         self.assertFalse(present)
+        self.assertEqual(calls.count('remove-com.gathin.tvhome.ribbon'), 1)
         self.assertFalse((root/'state/ssap.json').exists())
         self.assertTrue(driver.device.verify_clean(result))
 
@@ -384,7 +386,8 @@ class SimpleRemoval(unittest.TestCase):
         developer = base/'developer'
         sdk = developer/'apps/usr/palm'
         apps = ('com.cleanyourtv.root.preview', 'com.gathin.tvhome',
-                'com.local.nativehome', 'com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup')
+                'com.local.nativehome', 'com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup',
+                'com.gathin.tvhome.ribbon')
         for app in apps:
             package = sdk/'packages'/app
             package.mkdir(parents=True)

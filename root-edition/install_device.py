@@ -757,7 +757,7 @@ class LocalDevice:
     def package_paths(app):
         service=app+'.renewal' if app=='com.gathin.tvhome' else app+'.service'
         paths = [('applications', app), ('packages', app)]
-        if app not in ('com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup'):
+        if app not in ('com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup', 'com.gathin.tvhome.ribbon'):
             paths.append(('services', service))
         return [INSTALLED/'usr/palm'/folder/name for folder,name in paths]
 
@@ -1697,7 +1697,8 @@ class LocalDevice:
                 if not isinstance(devices,list) or any(d.get('id')==home or d.get('appId')==home for d in devices):raise ValueError('legacy_input_registration_remains')
             self.rpc('com.webos.applicationManager/launch',{'id':'com.webos.app.home'})
         step('restore-home',restore_home);step('legacy-permissions',lambda:self.cleanup('legacy_permissions'))
-        for app in ('com.cleanyourtv.root.updater',legacy,helper,home,supervisor,'com.cleanyourtv.screensaver','com.cleanyourtv.root.ribbon.popup'):
+        for app in ('com.cleanyourtv.root.updater',legacy,helper,home,supervisor,'com.cleanyourtv.screensaver',
+                    'com.cleanyourtv.root.ribbon.popup','com.gathin.tvhome.ribbon'):
             previous=record['removals'].get(app)
             if previous is not None:
                 if previous.get('state')=='submitted':raise ValueError('package_removal_terminal_unknown')
@@ -1733,7 +1734,7 @@ class LocalDevice:
         return {'removed':True,'applications_services_startup_removed':True,'recovery_retained':str(ROOT),'updater_archive':record.get('updater_archive'),'system_updater_archive':record['system_updater_archive'] if record['system_needed'] else None}
 
     def verify_removed(self):
-        apps=(APP,'com.cleanyourtv.root.updater','com.cleanyourtv.updater','com.gathin.tvhome','com.local.nativehome','com.cleanyourtv.system.updater','com.cleanyourtv.screensaver','com.cleanyourtv.root.ribbon.popup')
+        from clean_removal import APPS as apps
         if self.apps().intersection(apps): raise ValueError('project_apps_remain')
         for app in apps: self.absent(app)
         paths=['/var/lib/webosbrew/init.d/'+n for n in ('50-clean-your-tv-root','51-clean-your-tv-root-updater','52-clean-your-tv-system-updater')]

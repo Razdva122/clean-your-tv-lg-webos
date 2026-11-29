@@ -190,6 +190,9 @@ function fromUpdater(m) {
 );
 
 var homeControl = require('./home-control')(fs, dir + '/home-control');
+var ribbonControl = require('./home-control')(fs, dir + '/home-control', {
+  ribbon: true
+});
 var inputControl = require('./home-control')(fs, dir + '/home-control', {
   inputs: true
 });
@@ -204,6 +207,7 @@ var catalogControl = require('./home-control')(fs, dir + '/home-control', {
   'inputStatus',
   'listApps',
   'presentationContext',
+  'ribbonPresentationContext',
   'presentationDismissed',
   'screensaverStatus',
   'screensaverConfigure',
@@ -222,6 +226,12 @@ var catalogControl = require('./home-control')(fs, dir + '/home-control', {
         diagnostic: diagnostics.describe('home', 'authorize', {
           code: 'CALLER_DENIED'
         })
+      });
+      return;
+    }
+    if (method === 'ribbonPresentationContext') {
+      ribbonControl('presentationContext', m.payload).then(function (reply) {
+        m.respond(reply);
       });
       return;
     }

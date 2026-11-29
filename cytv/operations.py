@@ -1004,6 +1004,9 @@ printf '%s' "$cytv_state"
         companion = package.screensaver_payload(self.payload, self.manifest)
         if companion:
             bundles[package.SCREENSAVER_IPK] = companion[0]
+        ribbon = package.ribbon_payload(self.payload, self.manifest, self.tv_info['graphics_resolution'])
+        if ribbon:
+            bundles[package.RIBBON_IPK] = ribbon[0]
         ramfs = storage.install(self.remote, bundles, self.progress, no_root_root_ssh=True)
         from .no_root_observer import inspect_root_ssh_storage
         inspect_root_ssh_storage(self, bundles, ramfs)
@@ -1052,13 +1055,18 @@ printf '%s' "$cytv_state"
             archive, version = companion
             bundles[package.SCREENSAVER_IPK] = archive
             versions[package.SCREENSAVER_APP] = version
+        ribbon = package.ribbon_payload(self.payload, self.manifest, self.tv_info['graphics_resolution'])
+        if ribbon:
+            archive, version = ribbon
+            bundles[package.RIBBON_IPK], _ = package.personalize(archive, package.RIBBON_APP, inventory)
+            versions[package.RIBBON_APP] = version
         expected = {}
         for data in bundles.values():
             for name, content in package.data_files(data).items():
                 if '/state/' not in name:
                     expected[BASE.removesuffix('/usr/palm') + '/' + name] = hashlib.sha256(content).hexdigest()
         key_data = json.dumps({'key': ssap_key}).encode()
-        ids = [app['id'] for app in inventory['apps'] if app['id'] not in (HOME, HELPER, 'com.webos.app.home', package.ROOT_APP, package.SCREENSAVER_APP, package.TILE_APP)]
+        ids = [app['id'] for app in inventory['apps'] if app['id'] not in (HOME, HELPER, 'com.webos.app.home', package.ROOT_APP, package.SCREENSAVER_APP, package.RIBBON_APP, package.TILE_APP)]
         apps_data = json.dumps(ids).encode()
         expected[HELPER_STATE + '/ssap-key.json'] = hashlib.sha256(key_data).hexdigest()
         expected[HELPER_STATE + '/apps.json'] = hashlib.sha256(apps_data).hexdigest()
@@ -1107,6 +1115,8 @@ printf '%s' "$cytv_state"
             existing = admission(self, apps)
             if existing:
                 return existing
+        if package.RIBBON_APP in apps and HOME not in apps:
+            raise UserError('Check the existing Clean Your TV installation before continuing.', reason_code='existing-installation')
         if any(app in apps for app in other_owners) or (legacy and not {HOME, HELPER} <= legacy.keys()):
             raise UserError('Check the existing Clean Your TV installation before continuing.',
                             reason_code='existing-installation')

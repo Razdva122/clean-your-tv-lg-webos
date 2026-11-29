@@ -229,12 +229,14 @@ class CleanupTail(unittest.TestCase):
         self.assertFalse(reply['restart_required'])
 
     def test_finalizer_accepts_fallback_catalog_and_still_checks_package_paths(self):
-        owned=self.base/'media/developer/apps/usr/palm/applications/com.cleanyourtv.screensaver'
-        owned.mkdir(parents=True)
-        result,reply=self.run_tail(DEV_CATALOG_DENIED='1')
-        self.assertEqual(reply['cleanup_error'],'package-remains')
-        self.assert_completion_pending_after_retirement()
-        owned.rmdir()
+        for app in ('com.cleanyourtv.screensaver', 'com.gathin.tvhome.ribbon'):
+            with self.subTest(app=app):
+                owned=self.base/'media/developer/apps/usr/palm/applications'/app
+                owned.mkdir(parents=True)
+                result,reply=self.run_tail(DEV_CATALOG_DENIED='1')
+                self.assertEqual(reply['cleanup_error'],'package-remains')
+                self.assert_completion_pending_after_retirement()
+                owned.rmdir()
         result,reply=self.run_tail(DEV_CATALOG_DENIED='1')
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(reply['stage'],'verified-clean')

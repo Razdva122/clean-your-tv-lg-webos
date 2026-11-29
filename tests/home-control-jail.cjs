@@ -29,7 +29,7 @@ const jailed = {
   chmodSync: (p, m) => fs.chmodSync(local(p), m),
   renameSync(a, b) {
     fs.renameSync(local(a), local(b));
-    if (/\/(home|input|catalog)-request[.]json$/.test(b)) {
+    if (/\/(home|input|catalog|ribbon)-request[.]json$/.test(b)) {
       const request = JSON.parse(fs.readFileSync(local(b), 'utf8'));
       const response =
         request.method === 'listApps'
@@ -124,7 +124,11 @@ function call(app, method = 'homeStatus', payload = {}) {
       false
     );
     assert.equal(writes.length, 0);
-    for (const method of ['presentationContext', 'presentationDismissed']) {
+    for (const method of [
+      'presentationContext',
+      'ribbonPresentationContext',
+      'presentationDismissed'
+    ]) {
       assert.equal(
         typeof methods[method],
         'function',
@@ -212,6 +216,25 @@ function call(app, method = 'homeStatus', payload = {}) {
     );
     const inputs = await call('com.gathin.tvhome', 'inputStatus');
     assert.equal(inputs.devices[0].connected, true);
+    const concurrent = await Promise.all([
+      call('com.gathin.tvhome', 'homeStatus'),
+      call('com.gathin.tvhome', 'ribbonPresentationContext')
+    ]);
+    assert.equal(concurrent[0].returnValue, true);
+    assert.equal(concurrent[1].generation, 7);
+    const ribbonRequest = root + '/state/home-control/ribbon-request.json';
+    assert.equal(
+      JSON.parse(fs.readFileSync(ribbonRequest)).method,
+      'presentationContext'
+    );
+    assert.equal(
+      (
+        await call('com.gathin.tvhome', 'ribbonPresentationContext', {
+          extra: true
+        })
+      ).returnValue,
+      false
+    );
     const context = await call('com.gathin.tvhome', 'presentationContext', {});
     assert.equal(context.returnValue, true);
     assert.equal(context.content, false);

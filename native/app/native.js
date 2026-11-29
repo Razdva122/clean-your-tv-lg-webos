@@ -671,6 +671,12 @@ var homeChannels = [
       '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control',
     last: '',
     catalogOnly: true
+  },
+  {
+    directory:
+      '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control',
+    last: '',
+    ribbonOnly: true
   }
 ];
 var inputStatusPending = null,
@@ -829,11 +835,13 @@ function screensaverRequest(request, current, respond) {
 }
 function readHomeRequest(channel) {
   var directory = channel.directory,
-    prefix = channel.catalogOnly
-      ? 'catalog'
-      : channel.inputOnly
-        ? 'input'
-        : 'home';
+    prefix = channel.ribbonOnly
+      ? 'ribbon'
+      : channel.catalogOnly
+        ? 'catalog'
+        : channel.inputOnly
+          ? 'input'
+          : 'home';
   var request;
   try {
     request = JSON.parse(
@@ -886,6 +894,7 @@ function readHomeRequest(channel) {
 function handleHomeRequest(channel, request, respond) {
   var directory = channel.directory;
   if (
+    (channel.ribbonOnly && request.method !== 'presentationContext') ||
     (channel.inputOnly && request.method !== 'inputStatus') ||
     (channel.catalogOnly && request.method !== 'listApps')
   )

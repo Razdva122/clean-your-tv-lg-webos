@@ -74,7 +74,14 @@ module.exports = function (fs, dir, options) {
     later = options.later || setTimeout;
   var inputs = options.inputs === true,
     catalog = options.catalog === true,
-    prefix = catalog ? 'catalog' : inputs ? 'input' : 'home';
+    ribbon = options.ribbon === true,
+    prefix = ribbon
+      ? 'ribbon'
+      : catalog
+        ? 'catalog'
+        : inputs
+          ? 'input'
+          : 'home';
   var nonce =
     options.nonce ||
     function () {
@@ -86,18 +93,20 @@ module.exports = function (fs, dir, options) {
     var generation =
       method === 'presentationDismissed' && object ? payload.generation : null;
     if (
-      (catalog
-        ? ['listApps']
-        : inputs
-          ? ['inputStatus']
-          : [
-              'homeStatus',
-              'setHomeControl',
-              'setKeepSource',
-              'openLGHome',
-              'presentationContext',
-              'presentationDismissed'
-            ].concat(screensaverMethods)
+      (ribbon
+        ? ['presentationContext']
+        : catalog
+          ? ['listApps']
+          : inputs
+            ? ['inputStatus']
+            : [
+                'homeStatus',
+                'setHomeControl',
+                'setKeepSource',
+                'openLGHome',
+                'presentationContext',
+                'presentationDismissed'
+              ].concat(screensaverMethods)
       ).indexOf(method) < 0 ||
       (screensaverMethods.indexOf(method) !== -1 &&
         !validScreensaver(method, payload, object)) ||

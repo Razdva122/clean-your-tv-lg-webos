@@ -78,7 +78,7 @@ Podczas instalacji Root instalator w razie potrzeby automatycznie korzysta ze sp
 
 Wybierz **Zainstaluj i aktywuj** i potwierdź raz. Instalator zainstaluje razem Root Home, Root Updater i System Updater. Przycisk Home będzie otwierał Root Home, chyba że działa blokada awaryjna. Jeśli instalator wskaże komputer do konfiguracji Root, kontynuuj na komputerze. Jeśli zaproponuje No-root, użyj instalatora na komputerze lub urządzeniu z Androidem.
 
-Po wybraniu motywu Ribbon w standardowej wersji Root Home przy uruchomieniu zobaczysz swoją tapetę i karty. W aplikacji pełnoekranowej lub na wejściu HDMI naciśnij Home, aby wyświetlić karty na obrazie. Wstecz ukrywa pasek i przywraca ten sam ekran. Przytrzymaj OK na karcie, aby edytować ją w pełnoekranowym Home.
+Po wybraniu motywu Ribbon w No-root lub w standardowej wersji Root Home przy uruchomieniu zobaczysz swoją tapetę i karty. W aplikacji pełnoekranowej lub na wejściu HDMI naciśnij Home, aby wyświetlić karty na obrazie. Wstecz ukrywa pasek i przywraca ten sam ekran. Aby przesunąć kartę bezpośrednio na pasku, przytrzymaj na niej OK, aż pojawią się strzałki. Puść OK i przesuń kartę strzałką w lewo lub w prawo. Naciśnij OK, aby zapisać zmianę, lub Wstecz, aby ją anulować.
 
 Po instalacji Root Home otwiera ekran **Skonfiguruj telewizor**. Wybierz wbudowany motyw w sekcji **Motywy**. Otwórz **Zmień ustawienia LG**, zaznacz opcje reklam i rekomendacji i wybierz **Zastosuj wybrane ustawienia**. Sprawdź wynik każdej zmiany. Aby przywrócić zapisane wartości pierwotne, zaznacz opcje i wybierz **Przywróć wybrane ustawienia**. Wybierz **Otwórz Home**, aby przejść do ekranu głównego. Panel możesz otworzyć ponownie w **Ustawienia → Zaawansowane → Skonfiguruj telewizor**.
 

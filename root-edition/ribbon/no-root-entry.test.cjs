@@ -6,9 +6,17 @@ const vm = require('node:vm');
 const window = { HomePresentation: policy };
 const filename = require('node:path').join(__dirname, 'no-root-entry.js');
 let time = 100;
+const timers = [];
+function tick() {
+  const { callback, delay } = timers.shift();
+  assert.ok(delay > 0);
+  time += delay;
+  callback();
+}
 vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
   window,
-  Date: { now: () => time }
+  Date: { now: () => time },
+  setTimeout: (callback, delay) => timers.push({ callback, delay })
 });
 const pending = [],
   events = [];
@@ -20,7 +28,7 @@ const entry = create({
       (uri, payload, cb) => {
         assert.equal(
           uri,
-          'luna://com.gathin.tvhome.renewal/presentationContext'
+          'luna://com.gathin.tvhome.renewal/ribbonPresentationContext'
         );
         pending.push(cb);
       },
@@ -82,4 +90,47 @@ assert.deepEqual(
   events.splice(0),
   ['card'],
   'an old foreground sample cannot become current in transit'
+);
+
+const busy = { returnValue: false, errorText: 'Home control busy' };
+entry(physical);
+pending.shift()(busy);
+assert.deepEqual(
+  events,
+  [],
+  'an occupied Helper has not evaluated the foreground'
+);
+tick();
+pending.shift()(fact);
+assert.deepEqual(events.splice(0), ['popup']);
+
+const started = time;
+entry(physical);
+pending.shift()(busy);
+while (timers.length) {
+  assert.ok(
+    time - started < 2000,
+    'busy retries must stop within the freshness budget'
+  );
+  tick();
+  if (pending.length) pending.shift()(busy);
+}
+assert.deepEqual(events.splice(0), ['card']);
+
+entry(physical);
+pending.shift()(busy);
+time += 2000;
+tick();
+assert.equal(pending.length, 0, 'do not dispatch an expired retry');
+assert.deepEqual(events.splice(0), ['card']);
+
+entry(physical);
+pending.shift()(busy);
+entry({ reason: 'startup' });
+tick();
+pending.shift()(fact);
+assert.deepEqual(
+  events.splice(0),
+  ['card'],
+  'startup supersedes a pending Home'
 );
