@@ -98,6 +98,7 @@ class BrowserOriginTests(unittest.TestCase):
             self.assertEqual(ready.call_args.kwargs, {'previous_navigation':123456})
 
     def test_existing_ssh_channels_carry_only_the_fixed_inspector_operation(self):
+        from http.client import parse_headers
         import socket
         from concurrent.futures import ThreadPoolExecutor
         from unittest.mock import Mock
@@ -108,11 +109,16 @@ class BrowserOriginTests(unittest.TestCase):
         origin = 'file:///media/developer/apps/usr/palm/applications/' + app + '/index.html'
 
         def catalog(sock):
-            with sock:
-                self.assertIn(b'GET /json/list HTTP/1.0', sock.recv(512))
+            with sock, sock.makefile('rb') as request:
+                # The C3 inspector closes an HTTP/1.0 request without a response.
+                if request.readline(256) != b'GET /json/list HTTP/1.1\r\n':
+                    return
+                headers = parse_headers(request)
+                self.assertEqual(headers['Host'], 'localhost:9998')
+                self.assertEqual(headers['Connection'], 'close')
                 data = json.dumps([{'type':'page','url':origin,
                                     'webSocketDebuggerUrl':'ws://untrusted.invalid:9998/devtools/page/01'}]).encode()
-                sock.sendall(b'HTTP/1.0 200 OK\r\nContent-Length: '+str(len(data)).encode()+b'\r\n\r\n'+data)
+                sock.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: '+str(len(data)).encode()+b'\r\n\r\n'+data)
 
         def page(sock):
             with sock:

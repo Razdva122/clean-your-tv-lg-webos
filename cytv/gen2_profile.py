@@ -196,7 +196,7 @@ def _home_operation(installer, operation, version, resolution, theme_version, sa
 
     with channel() as catalog:
         catalog.settimeout(5)
-        catalog.sendall(b'GET /json/list HTTP/1.0\r\nHost: localhost:9998\r\nConnection: close\r\n\r\n')
+        catalog.sendall(b'GET /json/list HTTP/1.1\r\nHost: localhost:9998\r\nConnection: close\r\n\r\n')
         with http.client.HTTPResponse(catalog) as reply:
             reply.begin()
             _require(reply.status == 200)

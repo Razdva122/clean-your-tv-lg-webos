@@ -281,6 +281,13 @@ simulated. The source Home package and target profile codecs were taken from
 the archived products. See the [device and interruption tests](../../tests/cytv/test_gen2_pc_device.py)
 and the [profile rehearsal](../../tests/cytv/test_gen2_profile.py).
 
+During C3 source preparation on Home 1.23.4, desktop build `4df23dd4`
+could reach the running inspector. Its HTTP/1.0 catalog request closed
+without a response. HTTP/1.1 returned 200 both locally on the TV and over
+the saved SSH connection. The transport regression reproduces this close
+and checks discovery and the subsequent WebSocket operation using HTTP/1.1.
+This observation preceded removal and migration of the selected source.
+
 | Case | Current decision |
 | --- | --- |
 | M1 | Verify the original gen2 installation, exact cached Home and Helper, presence and provenance of any popup, idle operation ownership and captured profile. The last C3 observation found a separately installed popup. Record the actual source used for M2. |
