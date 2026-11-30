@@ -78,6 +78,13 @@
         908
       ],
       "summary": "Keep the Root screensaver off HDMI inputs"
+    },
+    {
+      "pr": 916,
+      "issues": [
+        859
+      ],
+      "summary": "Keep Root configd reads within the Home watchdog budget"
     }
   ],
   "excluded": [],
