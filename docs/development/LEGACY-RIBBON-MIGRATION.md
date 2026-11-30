@@ -465,12 +465,31 @@ The UHD panel fixture from the same Home has SHA-256
 Its only application-file difference from the second probe is the reported
 display capability. Both run the FHD renderer.
 
+The local macOS arm64 desktop from `b9441529` has SHA-256
+`c41c8156c05dcfe574ef67f492be9346cf368f8964fa15bde88fd2ddbc91f3ec`.
+The companion CLI has SHA-256
+`2f73ca75beb70ef6fcdcc73caa8f68dbeb961ff3bf1c4e95213f3161156042a5`.
+Both passed the runtime and payload checks. Extraction verified all 642
+manifest entries, the HD and FHD Home IPKs, their close-only companions and
+the unchanged Helper 0.11.8. The desktop has a local ad hoc signature.
+
 | Case | Observations on the single-window build |
 | --- | --- |
-| SW-01 | Both themes rendered their dock grid in the first C3 session and network Back closed each window. In the subsequent YouTube cold-start comparison both builds reported full in about 1.15 seconds but lacked focus. Surface Manager showed the system screensaver above the QA popup and YouTube. Once the screensaver left, the same QA window gained focus. Those captures cannot establish ordinary foreground startup. |
+| SW-01 | Both themes rendered their dock grid and received focus in the first C3 session. Network Back closed each window. In two later cold-start controls, Surface Manager found the system screensaver above the QA popup and YouTube. Once the screensaver left, the same QA window gained focus. With a verified clear YouTube surface, a cold Classic launch covered the frame and took focus after 1.168 seconds. The FHD compositor showed an opaque 1920×1080 Home above YouTube. The C3 run for Liquid Glass established focus, layout and Back. Its full-viewport opacity was checked separately in Chromium. |
 | SW-02 | On the C3, settings opened and Back returned to the overlay. A fresh document retained the QA theme, order and wallpaper. |
-| SW-03 | Chrome decoded the selected Black Hole wallpaper in FHD and, with the UHD fixture, in 3840×2160 at 18 frames after 0.42 seconds. On the first C3 run, selecting Black Hole resulted in an image with no video element. A separate device measurement is needed for decoder progress and release. |
-| SW-04 | The isolated C3 run displayed the Ribbon, kept the editor in the window, cancelled a move with Back and then hid the window over YouTube. The initial QA capture used SAM foreground as the baseline, which can still report YouTube while a popup is visible. It cannot establish exact post-Back selection. |
+| SW-03 | On the C3 with the UHD fixture, the selected Black Hole wallpaper played at 3840×2160 in the 1920×1080 Home viewport. Playback advanced from 0.233 to 0.533 seconds and the reported frame count rose from 111 to 147. The video element disappeared after hiding Home and was absent in the overlay. The first fixture advertised an HD panel and showed the poster. |
+| SW-04 | The focused Ribbon appeared above YouTube after about 0.577 seconds from the QA launch with synthetic Home context. The upper capture region matched the pre-launch YouTube frame at 100%. The editor kept the user in the window and Back cancelled a move. One network Back from the strip left only YouTube. The entire post-Back comparison matched the original frame, including its selected card. |
 | SW-05 | Seven host lifecycle tests cover request validation, stale replies, an early hide, a pending lookup during blur and an expired busy retry. Packaged HD and FHD Chromium runs also exercised the changed dismissal paths. |
 | SW-06 | The archived b512 product manager accepted the paired Home and close-only companion, reported current on a repeat check and rolled back from cache in both graphics layouts on the host. This used a disposable signer and simulated platform install events. C3 still has b512 and no signed delivery for this candidate. |
 | M3 physical | Open for the canonical single-window build. The separate QA app has a synthetic Home context and its own browser origin. |
+
+The coordinator removed the QA app, verified the b512 production hashes and
+restored the initial foreground. Of the seven selected cases, SW-02, SW-03 and
+SW-04 passed on the isolated C3, SW-01 combines C3 and browser evidence, and
+SW-05 and SW-06 passed on the host. Physical M3 is blocked on delivery of
+the canonical candidate and physical input. The public channel has no signed
+offer for this change and this stand has no controllable Magic Remote.
+There is no outstanding independent case in the agreed isolated test.
+The host rollback restores the previous product through the existing b512
+manager. The migration back to the original gen2 engine remains outside the
+accepted rollback scope.
