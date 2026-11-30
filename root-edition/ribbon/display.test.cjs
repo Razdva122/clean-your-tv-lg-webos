@@ -140,7 +140,7 @@ function scenario() {
       })
     );
   }
-  function startPopup() {
+  function startPopup(launchEvent) {
     assert.ok(detail);
     popupDoc.documentElement = { setAttribute() {}, removeAttribute() {} };
     const win = {
@@ -149,7 +149,7 @@ function scenario() {
         events.push('close');
       },
       webOSSystem: {
-        launchParams: JSON.stringify(detail),
+        launchParams: JSON.stringify(launchEvent ? {} : detail),
         hide() {},
         activate() {
           events.push('POPUP');
@@ -161,8 +161,16 @@ function scenario() {
       document: popupDoc,
       localStorage: { setItem() {} }
     });
+    const deliver = (type = 'webOSLaunch', params = detail) =>
+      popupDoc.dispatchEvent(
+        Object.assign(new Event(type), { detail: params })
+      );
+    if (launchEvent === 'before renderer') deliver();
     win.RibbonPopup.bindSession(call(popup));
+    win.RibbonPopup.refresh = () => {};
     popupDoc.dispatchEvent(new Event('ribbon-rendered'));
+    if (launchEvent === 'after renderer') deliver();
+    return deliver;
   }
   return {
     events,
@@ -192,6 +200,38 @@ function scenario() {
     }
   };
 }
+for (const timing of ['before renderer', 'after renderer']) {
+  test('cold popup accepts its request in webOSLaunch ' + timing, () => {
+    const s = scenario();
+    s.requestHome();
+    s.startPopup(timing);
+    assert.deepEqual(s.events, ['SAM accepted']);
+    s.reply({ returnValue: true, session: lease });
+    s.advance(4700);
+    assert.deepEqual(s.events, ['SAM accepted', 'POPUP']);
+  });
+}
+test('cold preload stays hidden and its later Home request activates once', () => {
+  const s = scenario();
+  s.requestHome();
+  const deliver = s.startPopup('deferred');
+  deliver('webOSLaunch', { ribbonPreload: true, ribbonSession: lease });
+  s.reply({ returnValue: true, session: lease });
+  assert.deepEqual(s.events, ['SAM accepted']);
+  deliver('webOSRelaunch');
+  s.reply({ returnValue: true, session: lease });
+  deliver('webOSLaunch');
+  s.advance(4700);
+  assert.deepEqual(s.events, ['SAM accepted', 'POPUP']);
+});
+test('a missing initial event times out hidden and a late launch cannot reopen it', () => {
+  const s = scenario();
+  s.requestHome();
+  const deliver = s.startPopup('deferred');
+  s.advance(4700);
+  deliver();
+  assert.deepEqual(s.events, ['SAM accepted', 'CARD', 'close']);
+});
 test('SAM accepted but the popup session lookup failed: fresh Helper evidence returns to full Home', () => {
   const s = scenario();
   s.requestHome();

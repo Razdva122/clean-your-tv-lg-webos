@@ -18,6 +18,9 @@
     JSON.stringify({ id: 'builtin:ribbon', title: 'Ribbon' })
   );
   var initial = params(native && native.launchParams);
+  // On a cold launch webOS can deliver parameters after DOMContentLoaded.
+  var awaitingLaunch = !!window.NoRootRibbon && !initial.ribbonSession;
+  var launchTimer;
   var inputTile = /^input:([A-Za-z0-9_.-]{1,250})$/;
   function layout(value) {
     if (
@@ -125,11 +128,9 @@
       );
     }
   });
-  var wanted = !(
-    initial.preload ||
-    initial.ribbonPreload ||
-    initial.ribbonSaved
-  );
+  var wanted =
+    !awaitingLaunch &&
+    !(initial.preload || initial.ribbonPreload || initial.ribbonSaved);
   var ready = false;
   var display = null,
     displayTimer;
@@ -239,6 +240,14 @@
   if (window.NoRootRibbon)
     popup.bindSession = function (call) {
       sessionCall = call;
+      if (awaitingLaunch) {
+        launchTimer = setTimeout(function () {
+          awaitingLaunch = false;
+          hide();
+          window.close();
+        }, 4500);
+        return;
+      }
       if (wanted && !display) {
         hide();
         window.close();
@@ -295,46 +304,52 @@
     ready = true;
     present();
   });
-  document.addEventListener(
-    'webOSRelaunch',
-    function (event) {
-      var detail = params(event.detail);
-      var next = layout(detail.ribbonLayout);
-      if (Object.prototype.hasOwnProperty.call(detail, 'ribbonSaved')) {
-        event.stopImmediatePropagation();
-        if (next && popup.layout && popup.layout.token === detail.ribbonSaved) {
-          popup.layout = next;
-          if (pendingSave) completeSave(detail.accepted === true);
-          else if (ready) popup.refresh();
-        }
-        return;
-      }
-      completeSave(false);
-      if (window.NoRootRibbon) {
-        if ((detail.preload || detail.ribbonPreload) && wanted) return;
-        setDisplay(detail);
-        if (!detail.preload && !detail.ribbonPreload && !display) {
-          hide();
-          return;
-        }
-        sessionVerified = false;
-        expectedSession = detail.ribbonSession;
-        html.setAttribute('data-ribbon-hidden', '');
-      }
-      if (next && JSON.stringify(next) !== JSON.stringify(popup.layout)) {
+  function receiveLaunch(event) {
+    if (event.type === 'webOSLaunch' && !awaitingLaunch) return;
+    var detail = params(
+      event.detail ||
+        (event.type === 'webOSLaunch' && native && native.launchParams)
+    );
+    awaitingLaunch = false;
+    clearTimeout(launchTimer);
+    var next = layout(detail.ribbonLayout);
+    if (Object.prototype.hasOwnProperty.call(detail, 'ribbonSaved')) {
+      event.stopImmediatePropagation();
+      if (next && popup.layout && popup.layout.token === detail.ribbonSaved) {
         popup.layout = next;
-        if (ready) popup.refresh();
+        if (pendingSave) completeSave(detail.accepted === true);
+        else if (ready) popup.refresh();
       }
-      if (detail.preload || detail.ribbonPreload) {
-        verifySession();
+      return;
+    }
+    completeSave(false);
+    if (window.NoRootRibbon) {
+      if ((detail.preload || detail.ribbonPreload) && wanted) return;
+      setDisplay(detail);
+      if (!detail.preload && !detail.ribbonPreload && !display) {
+        hide();
+        if (event.type === 'webOSLaunch') window.close();
         return;
       }
-      wanted = true;
+      sessionVerified = false;
+      expectedSession = detail.ribbonSession;
+      html.setAttribute('data-ribbon-hidden', '');
+    }
+    if (next && JSON.stringify(next) !== JSON.stringify(popup.layout)) {
+      popup.layout = next;
+      if (ready) popup.refresh();
+    }
+    if (detail.preload || detail.ribbonPreload) {
       verifySession();
-      present();
-    },
-    true
-  );
+      return;
+    }
+    wanted = true;
+    verifySession();
+    present();
+  }
+  if (window.NoRootRibbon)
+    document.addEventListener('webOSLaunch', receiveLaunch, true);
+  document.addEventListener('webOSRelaunch', receiveLaunch, true);
   document.addEventListener(
     'keydown',
     function (event) {
