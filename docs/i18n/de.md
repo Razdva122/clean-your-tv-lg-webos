@@ -155,6 +155,7 @@ Wenn der Assistent bei der Bereinigung einen vollständigen Neustart verlangt, t
 
 Öffnen Sie im Desktop-Installer **Wartungsaktion → LG-Einstellungen anpassen (Debloat)** mit der gespeicherten TV-Verbindung. Wählen Sie die gewünschten Einstellungen aus, klicken Sie auf **Ausgewählte Einstellungen anwenden** und prüfen Sie die Ergebnisse. Ist ein früherer Vorgang offen, wählen Sie zuerst **Wiederherstellungsoptionen prüfen** mit dessen ursprünglicher gespeicherter Verbindung.
 
+- [Unterbrochenes Root-Update](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

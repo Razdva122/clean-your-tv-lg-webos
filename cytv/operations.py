@@ -242,6 +242,24 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         self._selected_python = '/usr/bin/python3'
         return self._selected_python
 
+    def recover_root_update(self):
+        if self.profile['edition'] != 'root' or not self.remote.root:
+            raise UserError('Root update recovery requires an existing Root connection.')
+        if self.store.pending(self.profile):
+            raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.',
+                            reason_code='pending-operation')
+        from .root_update_recovery import program
+        try:
+            reply = json.loads(self.remote.run(
+                self._python_command([self._python(UPDATER_STATE), '-I', '-B', '-']),
+                data=program().encode(), timeout=570))
+            if (not isinstance(reply, dict) or reply.get('returnValue') is not True
+                    or reply.get('phase') not in ('complete', 'rolled-back')):
+                raise ValueError('Root update recovery requires inspection')
+            return reply
+        except Exception:
+            raise UserError('Root update recovery could not continue. Keep recovery data and save a diagnostic report.') from None
+
     def recover_root_rollback(self):
         if self.profile['edition'] != 'root' or not self.remote.root:
             raise UserError('Rollback readiness recovery requires an existing Root connection.')
@@ -2518,13 +2536,21 @@ print('CYTV_PROJECT_REMOVED')
         tv_info.pop('removal_evidence', None)
         if gen2_original_lease is not None and any(k in pending for k in ('root_cleanup_lease', 'root_cleanup_node')):
             raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
-        if (self.profile['edition']=='no-root' and pending.get('root_cleanup_node')=='0.12.2'
-                and self.manifest.get('runtime_variant')!='node012-beta'):
-            from .root_runtime import select_payload
-            original=self.payload,self.manifest
-            self.payload,self.manifest=select_payload(*original)
-            try:return self._continue_root_clean_removal(pending)
-            finally:self.payload,self.manifest=original
+        if self.manifest.get('runtime_variant') != 'node012-beta':
+            if self.profile['edition'] == 'root':
+                # The current runtime selects cleanup support even for an ordinary Root profile.
+                diagnostics.context.collect_node_version(self.remote, tv_info)
+                cleanup_node = tv_info.get('node_version')
+            else:
+                cleanup_node = pending.get('root_cleanup_node')
+            if cleanup_node == '0.12.2':
+                from .root_runtime import select_payload
+                original = self.payload, self.manifest
+                self.payload, self.manifest = select_payload(*original)
+                try:
+                    return self._continue_root_clean_removal(pending, gen2_original_lease=gen2_original_lease)
+                finally:
+                    self.payload, self.manifest = original
         operation=pending['product_operation']
         self.progress('Removing Clean Your TV; earlier installation results will be kept.')
         from .root_clean_tail import resume as resume_tail

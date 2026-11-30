@@ -1,0 +1,239 @@
+"""Recover the retained #892 update with the unchanged standalone manager."""
+import os
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT.parent), str(ROOT / 'runtime')]
+
+from installation import Ownership
+import test_update_core
+from test_update_core import profile
+from updater.core import Manager
+from updater.store import Store
+
+
+class RootUpdateRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        fixture = test_update_core.UpdateTests()
+        fixture.setUp()
+        self.addCleanup(fixture.tearDown)
+        self.store, self.device, self.manager = fixture.store, fixture.io, fixture.m
+        self.root = Path(self.store.root)
+        self.audit = Store(self.root / 'install-recovery', uid=os.getuid())
+        self.device.root_state = self.root / 'clean-your-tv-root'
+        self.owner = Ownership(Store(self.root / 'clean-your-tv-installation', uid=os.getuid()))
+        self.device.app = 'com.cleanyourtv.root.preview'
+        self.device.prior.update(version='0.24.2', size=10, local=True)
+        self.device.candidate.update(version='0.26.0', size=20, proof={})
+        self.device.version = '0.24.2'
+        self.device.cached = lambda item: self.root / 'cache' / (item['sha256'] + '.ipk')
+        self.device.integrity = lambda: None
+        self.device.require_components = lambda: None
+        self.store.write('current', self.device.prior)
+
+        self.manager.install('0.26.0', profile())
+        self.device.install = self.interrupted_install
+        with self.assertRaises(KeyboardInterrupt):
+            fixture.advance('awaiting-launch')
+        self.manager = Manager(self.store, self.device)
+        self.original = self.manager.reconcile()
+        self.assertEqual('recovery-required', self.original['phase'])
+        self.assertIsNone(self.original['installEvidence']['terminal'])
+        self.assertEqual('0.24.2', self.manager.restore_profile()['version'])
+        with self.owner.operation('root-update', 'transaction.json') as record:
+            self.owner.stage(record, 'recovery-required')
+        self.eligible = True
+        self.lose_receipt = False
+        self.busy_before_submission = False
+        self.submissions = 0
+
+    def interrupted_install(self, candidate, submitted, _terminal):
+        submitted({'package': str(self.device.cached(candidate)), 'version': candidate['version']})
+        self.device.version = candidate['version']
+        raise KeyboardInterrupt('power lost after replacement')
+
+    def prepare(self, device, tx, audit):
+        self.assertEqual(self.original, tx)
+        self.assertIs(self.device, device)
+        self.assertEqual(self.audit.root, audit.root)
+        if not self.eligible:
+            raise ValueError('Verified installer and stock Home required')
+
+    def observe(self, app, path, *, timeout, on_ready, on_accepted):
+        self.assertEqual(self.device.app, app)
+        self.assertEqual(str(self.device.cached(self.original['candidate'])), path)
+        if self.busy_before_submission:
+            raise ValueError('installer became busy before submission')
+        on_ready()
+        self.assertEqual('installing', self.manager.status()['phase'])
+        self.assertIsNotNone(self.manager.status()['installRecovery'])
+        self.submissions += 1
+        if self.lose_receipt:
+            raise ConnectionError('new terminal evidence lost')
+        return {'completed': True, 'event': {
+            'id': app, 'statusValue': 30, 'details': {'packageId': app,
+                'client': 'com.webos.lunasend-42',
+                'ipkFile': '/var/lib/clean-your-tv-installer/cytv-root-install-repair/package.ipk'}}}
+
+    def load_program(self):
+        from cytv.root_update_recovery import SCRIPT
+        namespace = {}
+        exec(compile(SCRIPT, 'root-update-recovery', 'exec'), namespace)
+        return namespace
+
+    def recover(self):
+        namespace = self.load_program()
+        namespace['prepare_recovery'] = self.prepare
+        return namespace['recover_update'](
+            self.manager, self.device, self.store, self.owner, lambda: None,
+            self.device.app, self.observe, lambda: None)
+
+    def test_recovers_lost_terminal_event_without_losing_the_profile(self):
+        original = self.original
+        resumed = self.recover()
+        self.assertEqual('awaiting-launch', resumed['phase'])
+        self.assertEqual(original['id'], resumed['id'])
+        self.assertEqual(original['profileDigest'], resumed['profileDigest'])
+        self.assertEqual(original, self.audit.read(resumed['installRecovery']))
+        self.assertTrue(resumed['installEvidence']['terminal']['success'])
+        self.assertEqual('awaiting-launch', self.owner.status()['stage'])
+        self.assertEqual(resumed, self.recover())
+        self.assertEqual(1, self.submissions)
+
+        self.assertEqual('verifying', self.manager.run()['phase'])
+        self.assertEqual('0.26.0', self.manager.restore_profile()['version'])
+        self.assertEqual(profile(), self.manager.restore_profile()['profile'])
+        self.manager.ready(original['id'], '0.26.0')
+        self.manager.confirm(original['id'], '0.26.0')
+        result = self.manager.run()
+        self.assertEqual('complete', result['phase'])
+        self.assertEqual('0.26.0', self.store.read('current')['version'])
+        wait = self.load_program()['wait_for_recovery']
+        lease = self.owner.status()['id']
+        with self.assertRaisesRegex(ValueError, 'requires inspection'):
+            wait(self.manager, resumed, self.owner, lease, timeout=0)
+        self.device.finish(result)
+        with self.assertRaisesRegex(ValueError, 'requires inspection'):
+            wait(self.manager, resumed, self.owner, lease, timeout=0)
+        # Interrupted after the Home receipt but before the ownership commit.
+        self.recover()
+        self.assertEqual('complete', wait(self.manager, resumed, self.owner, lease, timeout=0))
+        self.assertEqual(1, self.submissions)
+
+    def test_retry_is_available_until_the_observer_submits(self):
+        self.busy_before_submission = True
+        with self.assertRaisesRegex(ValueError, 'busy before submission'):
+            self.recover()
+        self.assertEqual(self.original, self.manager.status())
+        self.assertEqual(0, self.submissions)
+        self.busy_before_submission = False
+        self.assertEqual('awaiting-launch', self.recover()['phase'])
+        self.assertEqual(1, self.submissions)
+
+    def test_second_lost_receipt_keeps_original_and_never_resubmits(self):
+        self.lose_receipt = True
+        with self.assertRaisesRegex(ConnectionError, 'new terminal'):
+            self.recover()
+        pending = self.manager.reconcile()
+        self.assertEqual('recovery-required', pending['phase'])
+        self.assertEqual(self.original, self.audit.read(pending['installRecovery']))
+        self.assertIsNone(pending['installEvidence']['terminal'])
+        with self.assertRaisesRegex(ValueError, 'outcome unknown'):
+            self.recover()
+        self.assertEqual(1, self.submissions)
+        self.assertFalse(self.owner.status()['terminal'])
+
+    def test_refused_preflight_does_not_touch_original_transaction(self):
+        self.eligible = False
+        with self.assertRaisesRegex(ValueError, 'stock Home'):
+            self.recover()
+        self.assertEqual(self.original, self.manager.status())
+        self.assertEqual(0, self.submissions)
+
+    def test_restart_requires_matching_reservation_and_different_kernel(self):
+        ids = ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222')
+        transaction = self.original['id']
+        namespace = self.load_program()
+        reports = {
+            'update-block.json': namespace['encode']({'transaction': transaction}),
+            'update-home-resume.json': namespace['encode']({
+                'transaction': transaction, 'boot': ids[0] + ':session-' + 'a' * 32,
+                'suspended': None, 'suspend_result': 'absent', 'attempted': False}),
+        }
+        namespace['read'] = lambda path: reports[path.name]
+        check = namespace['stopped_before_recovery']
+        with self.assertRaisesRegex(ValueError, 'Verified restart'):
+            check(self.device, transaction, ids[0])
+        check(self.device, transaction, ids[1])
+        reports['update-block.json'] = b'{}'
+        with self.assertRaisesRegex(ValueError, 'Home reservation'):
+            check(self.device, transaction, ids[1])
+
+    def test_missing_home_materializes_only_verified_stock_route(self):
+        namespace = self.load_program()
+        repair = namespace['restore_stock_setting']
+        transaction = self.original['id']
+        stock = namespace['STOCK']
+        defaults = {'MembershipApp': 'com.webos.app.overlaymembership'}
+        profiles = {'defaultApps': {'categories': {'home': stock}},
+                    'idleApp': {'appId': stock, 'support': True}}
+        writes = []
+        from persistent_lifecycle import initial, transition
+        boot = '22222222-2222-2222-2222-222222222222'
+        suspended = initial()
+        recovering, effect = transition(suspended, {
+            'kind': 'boot', 'generation': suspended['generation'], 'boot': boot,
+            'token': 'new-boot-token', 'failsafe': True})
+        self.assertEqual('recover', effect)
+        namespace['read'] = lambda path: namespace['encode'](recovering)
+
+        def rpc(uri, payload):
+            if uri.endswith('/getSystemSettings'):
+                return {'returnValue': True, 'settings': {'defaultApps': dict(defaults)}}
+            if uri.endswith('/getProfiles'):
+                self.assertEqual({'names': ['defaultApps', 'idleApp'], 'subscribe': False}, payload)
+                return {'returnValue': True, 'profiles': profiles}
+            self.assertEqual('luna://com.webos.service.applicationmanager/setDefaultApp', uri)
+            self.assertEqual({'category': 'home', 'appId': stock}, payload)
+            writes.append(payload)
+            self.assertIsNotNone(self.audit.read('install-recovery-home-' + transaction))
+            defaults['home'] = stock
+            raise ConnectionError('missing settings acknowledgement')
+
+        profiles['idleApp']['appId'] = self.device.app
+        with self.assertRaisesRegex(ValueError, 'Verified LG Home profiles'):
+            repair(self.device, self.audit, transaction, suspended, boot, rpc)
+        self.assertFalse(writes)
+        profiles['idleApp']['appId'] = stock
+
+        self.assertTrue(repair(self.device, self.audit, transaction, suspended, boot, rpc))
+        self.assertTrue(repair(self.device, self.audit, transaction, suspended, boot, rpc))
+        self.assertEqual([{'category': 'home', 'appId': stock}], writes)
+        self.assertEqual('com.webos.app.overlaymembership', defaults['MembershipApp'])
+        defaults.pop('home')
+        with self.assertRaisesRegex(ValueError, 'initialization unconfirmed'):
+            repair(self.device, self.audit, transaction, suspended, boot, rpc)
+        self.assertEqual(1, len(writes))
+
+    def test_active_installer_refuses_recovery_before_routing_write(self):
+        namespace = self.load_program()
+        device = self.device
+        device.store = self.store
+        device.installed_root = self.root / 'installed'
+        device.state = self.root
+        device.descriptor = lambda item, downloaded=False: item
+        device.graphics_resolution = lambda: '1920x1080'
+        device.require_graphics = lambda candidate, resolution: None
+        namespace['stopped_before_recovery'] = lambda *args: (None, '')
+        namespace['restore_stock_setting'] = lambda *args: self.fail('Home setting changed before installer idle')
+        with (patch('updater.package.safe_bytes', return_value=b'package'),
+              patch('updater.package.inspect_package', return_value={}),
+              patch('updater.package.verify_payload'),
+              patch('updater.luna.call', return_value={
+                  'returnValue': True, 'subscribed': True, 'status': {'apps': [self.device.app]}})):
+            with self.assertRaisesRegex(ValueError, 'Idle webOS package installer'):
+                namespace['prepare_recovery'](device, self.original, self.audit)
+        self.assertEqual(self.original, self.manager.status())

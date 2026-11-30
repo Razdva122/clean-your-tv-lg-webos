@@ -94,6 +94,8 @@ may briefly appear.
 On No-root TVs where webOS denies closing the CYTV screensaver window, preview
 and idle playback stay inside Clean Your TV. Other apps use LG's screensaver.
 
+In Root, HDMI inputs are excluded from automatic Clean Your TV screensaver launches.
+
 Startup can initially show a black screen or LG Home. Standby/wake success does
 not prove cold-boot reliability or a fixed startup time. See [device limits](COMPATIBILITY.md).
 

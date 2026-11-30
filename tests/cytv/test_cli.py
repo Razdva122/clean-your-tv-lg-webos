@@ -408,6 +408,32 @@ class CLITests(unittest.TestCase):
                         self.assertFalse(calls)
                         getattr(installer.return_value, method).assert_not_called()
 
+    def test_interrupted_root_update_uses_explicit_recovery(self):
+        from unittest.mock import MagicMock
+
+        command = ['recover-root-update', '--host', '192.0.2.10', '--edition', 'root']
+        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.Installer') as installer:
+            args = command + ['--data-dir', tmp]
+            code, _, calls = self.run_cli(args, [''])
+            self.assertEqual(code, 0)
+            self.assertFalse(calls)
+            installer.assert_not_called()
+
+            installer.return_value.recover_root_update.return_value = {'phase': 'complete'}
+            code, output, _ = self.run_cli(args + ['--yes'], remote=MagicMock())
+            self.assertEqual(code, 0, output)
+            self.assertIn('Root update and saved profile verified.', output)
+            installer.return_value.recover_root_update.assert_called_once_with()
+            installer.return_value.install.assert_not_called()
+            installer.return_value.uninstall.assert_not_called()
+
+            state.Store(tmp).begin(state.target('192.0.2.10', 'root'), 'install')
+            installer.reset_mock()
+            code, _, calls = self.run_cli(args + ['--yes'])
+            self.assertEqual(code, 2)
+            self.assertFalse(calls)
+            installer.assert_not_called()
+
     def test_debloat_uses_saved_profile_and_only_selected_settings(self):
         from unittest.mock import Mock
         from cytv.errors import UserError

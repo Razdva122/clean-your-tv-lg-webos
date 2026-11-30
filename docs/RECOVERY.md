@@ -405,6 +405,30 @@ Status, restore and removal do not download Python; referenced recovery runtimes
 are retained. For Root routing recovery, use the
 [Root restore commands](../root-edition/ROLLOUT.md#controls-and-recovery).
 
+## Interrupted standalone Root update
+
+Use **Maintenance → Recover interrupted Root update** in the computer
+installer with the same trusted Root connection when an on-TV Root update
+was interrupted by a restart and Recovery reports an unknown installer outcome.
+Keep the TV on LG Home and retain the saved update profile and journal.
+
+The command requires a verified restart since Home control was suspended, an
+idle webOS installer, the saved update and rollback packages, enough free space
+and a verified LG Home route. If the stock Home
+setting is absent, it can restore the explicit LG Home value after verifying
+both stock profiles and a retained Root intent to keep Home control off.
+
+The installer keeps the original journal and makes one observed installation of
+the same cached update. Home Root opens, restores the saved profile and
+automatically confirms readiness. Wait for the installer to report the result.
+If the new version fails its checks, the Updater can restore the previous
+version with the same profile. After recovery, use **Change Home** when you
+are ready to select Root again.
+
+If recovery stops, choose **Save diagnostic report**. Keep the retained records
+and packages. If the recovery installation itself loses its result, another
+invocation keeps it blocked for investigation.
+
 ## Standalone Root Updater rollback readiness
 
 Use the same trusted Root SSH connection if Root Updater reports

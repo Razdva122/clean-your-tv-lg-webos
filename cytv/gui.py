@@ -34,6 +34,7 @@ MAINTENANCE_ACTIONS = (
     ('Migrate test gen2 to Home with Ribbon', 'migrate-gen2'),
     ('Clear WAM caches (root required)', 'clean-wam-cache'),
     ('Adjust LG settings (Debloat)', 'debloat'),
+    ('Recover interrupted Root update', 'recover-root-update'),
     ('Recover Root Updater rollback', 'recover-root-rollback'),
     ('Recover Root System Updater rollback', 'recover-system-rollback'),
 )
