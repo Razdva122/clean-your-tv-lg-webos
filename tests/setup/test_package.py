@@ -37,6 +37,16 @@ class PackageTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT/name, target)
 
+    def stage_home_renderer(self, root):
+        for name in ('appinfo.json', 'index.html', 'app.js', 'home-presentation.js',
+                     'no-root-window.js', 'brand-v2-largeIcon.png', 'config.js'):
+            shutil.copy(ROOT/'launcher'/name, root/'launcher'/name)
+        info = json.loads((root/'launcher/appinfo.json').read_bytes())
+        (root/'launcher/appinfo.json').write_text(json.dumps({**info, 'version': '9.8.7'}))
+        ribbon = root/'root-edition/ribbon'
+        ribbon.mkdir(parents=True)
+        shutil.copy(ROOT/'root-edition/ribbon/package_home.py', ribbon/'package_home.py')
+
     def test_source_build_reuses_published_helper_without_compiling_it(self):
         with tempfile.TemporaryDirectory(prefix='pinned helper ') as tmp:
             root = Path(tmp)
@@ -56,6 +66,7 @@ class PackageTests(unittest.TestCase):
             (root/'renewal-service/services.json').write_text('{}')
             (root/'launcher/index.html').write_text('<html><head></head><body></body></html>')
             self.stage_screensaver(root)
+            self.stage_home_renderer(root)
             subprocess.run(['git', 'add', 'launcher'], cwd=root, check=True)
             (root/'launcher/local draft.json').write_text('untracked workspace draft')
             # A pre-fix workspace can have only one current app and several old icons.
@@ -73,6 +84,8 @@ class PackageTests(unittest.TestCase):
             packager.write_text('#!' + sys.executable + "\n" + '''
 from pathlib import Path
 from cytv.package import ipk
+import sys
+assert '--no-minify' in sys.argv
 assert Path('build/home-service/state/home-control/.keep').is_file()
 assert Path('build/home-service/theme-receiver/core.js').is_file()
 assert Path('build/home-service/theme-receiver/register.js').is_file()
@@ -97,6 +110,12 @@ Path('dist/com.gathin.tvhome_9.8.7_all.ipk').write_bytes(ipk('com.gathin.tvhome'
             self.assertEqual(files[prefix + 'brand-v2-icon.png'],
                              (root/'launcher/brand-v2-icon.png').read_bytes())
             self.assertNotIn(prefix + 'local draft.json', files)
+            self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['defaultWindowType'], 'popup')
+            self.assertIn(b'no-root-window.js', files[prefix + 'index.html'])
+            self.assertIn(b'window.installNoRootWindow(callLuna)', files[prefix + 'app.js'])
+            self.assertIn(b'icons/beta.png', files[prefix + 'apps.js'])
+            from scripts.legacy_home_feed import projected_ribbon
+            self.assertEqual(projected_ribbon(files)[1], data_files((root/'dist/ribbon.ipk').read_bytes()))
 
     def test_build_repairs_current_metadata_package_and_preserves_stale_package(self):
         with tempfile.TemporaryDirectory(prefix='helper build ') as tmp:
@@ -123,6 +142,7 @@ Path('dist/com.gathin.tvhome_9.8.7_all.ipk').write_bytes(ipk('com.gathin.tvhome'
             shutil.copy(ROOT/'native/service/app-inventory.js', root/'native/service/app-inventory.js')
             subprocess.run(['git', 'add', 'native/app', 'native/service'], cwd=root, check=True)
             self.stage_screensaver(root)
+            self.stage_home_renderer(root)
             subprocess.run(['git', 'add', 'launcher'], cwd=root, check=True)
             (root/'bin').mkdir()
             zig = root/'bin/zig'

@@ -52,6 +52,7 @@ ROOT_HOME_FILES = (
     'screensaver-settings.css',
 )
 LAUNCHER_FILES = ROOT_HOME_FILES + (
+    'no-root-window.js',
     'config.js', 'fonts/outfit.ttf', 'helper-control.js', 'icon.png', 'largeIcon.png',
     'native-bootstrap.js', 'profile-bootstrap.js', 'renewal-panel.css', 'renewal-panel.js',
     'update-panel.js', 'user-data.js',

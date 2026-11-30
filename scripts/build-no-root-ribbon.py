@@ -1,4 +1,4 @@
-"""Prepare a No-root Home and its matching Ribbon window for focused C3 testing."""
+"""Build the canonical No-root Home and wire-compatible companion for focused testing."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -12,9 +12,9 @@ def build(output, version, resolution):
     if not re.fullmatch(r'(?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2}', version):
         raise ValueError('Expected a numeric webOS version')
     builder = runpy.run_path(str(PROJECT / 'scripts/build-cytv.py'))
-    card, popup = builder['build_no_root_home'](*builder['no_root_home_sources'](), resolution,
+    home, popup = builder['build_no_root_home'](*builder['no_root_home_sources'](), resolution,
                                                 single_tile=True, version=version)
-    archives = {'launcher.ipk': card, 'ribbon.ipk': popup}
+    archives = {'launcher.ipk': home, 'ribbon.ipk': popup}
     output.mkdir(parents=True, exist_ok=False)
     for name, raw in archives.items():
         (output / name).write_bytes(raw)

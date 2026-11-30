@@ -1,4 +1,4 @@
-"""The normal No-root packages pair persistent Home with a service-free popup."""
+"""The normal No-root packages use one canonical popup and retain the signed companion contract."""
 import json
 import runpy
 import unittest
@@ -11,8 +11,8 @@ from scripts.legacy_home_feed import legacy_home_fields, projected_ribbon, verif
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class NoRootCardPackageTests(unittest.TestCase):
-    def test_real_home_packages_keep_identity_and_persistent_card_runtime(self):
+class NoRootWindowPackageTests(unittest.TestCase):
+    def test_real_home_packages_use_one_persistent_home_origin(self):
         builder = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
         for resolution in ('1920x1080', '1280x720'):
             with self.subTest(resolution=resolution):
@@ -23,18 +23,29 @@ class NoRootCardPackageTests(unittest.TestCase):
                 installed = json.loads(files[prefix + 'appinfo.json'])
                 self.assertEqual(installed['id'], 'com.gathin.tvhome')
                 self.assertEqual(installed['resolution'], resolution)
-                self.assertEqual(installed['defaultWindowType'], 'card')
+                self.assertEqual(installed['defaultWindowType'], 'popup')
                 self.assertIs(installed.get('keepAlive'), True)
-                self.assertIs(installed['transparent'], False)
+                self.assertIs(installed['transparent'], True)
                 self.assertIs(installed['handlesRelaunch'], True)
                 self.assertEqual(installed.get('visible', True), not single_tile)
                 self.assertIs(installed['noSplashOnLaunch'], True)
                 self.assertIs(installed['spinnerOnLaunch'], False)
                 self.assertEqual(installed['requiredACG'], ['application.launcher', 'network.query'])
                 self.assertEqual(installed['systemUpdateProtocol'], 1)
-                self.assertIn(b'home-presentation.js', files[prefix + 'index.html'])
-                self.assertIn(b'no-root-entry.js', files[prefix + 'index.html'])
-                self.assertIn(b'ribbon-card.js', files[prefix + 'index.html'])
+                entry = files[prefix + 'index.html']
+                head = entry.split(b'</head>')[0]
+                self.assertIn(b'data-home-presentation="closed"', head.split(b'<head>')[0])
+                self.assertIn(b'<body data-home-presentation="closed"', entry)
+                self.assertLess(head.index(b'background:transparent'), head.index(b'style.css'))
+                self.assertLess(head.index(b'home-presentation.js'), head.index(b'no-root-window.js'))
+                self.assertIn(prefix + 'no-root-window.js', files)
+                for legacy in (b'no-root-entry.js', b'ribbon-card.js', b'ribbon-home-entry.js', b'ribbon-popup.js'):
+                    self.assertNotIn(legacy, entry)
+                app = files[prefix + 'app.js']
+                self.assertIn(b'window.NoRootHomeWindow = window.installNoRootWindow(callLuna)', app)
+                self.assertIn(b'ribbon-rendered', app)
+                self.assertNotIn(b'window.installRibbonHomeEntry(', app)
+                self.assertNotIn('splashBackground', installed)
                 envelope = json.loads(files['usr/palm/packages/com.gathin.tvhome/packageinfo.json'])
                 self.assertEqual(envelope['app'], 'com.gathin.tvhome')
                 self.assertEqual(envelope['services'], ['com.gathin.tvhome.renewal'])
@@ -48,6 +59,10 @@ class NoRootCardPackageTests(unittest.TestCase):
                 self.assertEqual(popup_info['defaultWindowType'], 'popup')
                 self.assertIn(b'ribbon-popup.js', popup_files[prefix + 'index.html'])
                 self.assertNotIn(prefix + 'profile-bootstrap.js', popup_files)
+                self.assertNotIn(prefix + 'no-root-window.js', popup_files)
+                self.assertNotIn(prefix + 'app.js', popup_files)
+                self.assertIn(b'window.close()', popup_files[prefix + 'ribbon-popup.js'])
+                self.assertNotIn(b'PalmServiceBridge', popup_files[prefix + 'ribbon-popup.js'])
                 self.assertFalse(any(path.startswith('usr/palm/services/') for path in popup_files))
                 home_prefix = 'usr/palm/applications/com.gathin.tvhome/'
                 self.assertEqual(package.companion_protocol(files, 'com.gathin.tvhome'), 3)

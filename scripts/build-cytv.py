@@ -39,6 +39,7 @@ def tracked_files(prefix):
                              'launcher/fonts/NotoSansTC.ttf', 'launcher/fonts/NotoSansTC-OFL.txt'],
                 'native/service': ['native/service/app-inventory.js']}
     if prefix == 'launcher':
+        required[prefix] += ['launcher/home-presentation.js', 'launcher/no-root-window.js']
         required[prefix] += ['launcher/' + name for name in THEME_FILES]
         required[prefix] += ['launcher/screensaver-' + name for name in ('idle.js', 'personal.js', 'settings.js', 'settings.css')]
     if prefix == 'native/app':
@@ -102,11 +103,7 @@ def pack_app(appfiles, servicefiles, architecture='all', helper=False, *, ribbon
         servicefiles = compile_helper(servicefiles)
     files = {'usr/palm/applications/' + app + '/' + n: b for n, b in appfiles.items()}
     if app == 'com.gathin.tvhome':
-        from scripts.screensaver_package import add_companion_resources, add_root_resources
-        prefix = 'usr/palm/applications/' + app + '/'
-        add_root_resources(files, prefix)
-        if ribbon is not None:
-            add_companion_resources(files, prefix, 'ribbon-companion', json.loads(ribbon['appinfo.json']), ribbon)
+        add_no_root_companions(files, ribbon)
     files.update({'usr/palm/services/' + service + '/' + n: b for n, b in servicefiles.items()})
     files['usr/palm/packages/' + app + '/packageinfo.json'] = json.dumps({
         'id': app, 'version': version, 'app': app, 'services': [service]}).encode()
@@ -267,17 +264,66 @@ def no_root_home_sources():
     return launcher, renewal
 
 
-def build_no_root_home(launcher, renewal, resolution, *, single_tile=False, version=None):
-    from ribbon.package_home import configure_card, encoded, popup_files
+def configure_no_root_window(app):
+    """Activate the controller only in the canonical, data-owning Home origin."""
+    from ribbon.package_home import add_ready_event
+
+    page = app['index.html']
+    marker = b'window.HomePresentationController = null;'
+    if (page.count(b'<html ') != 1 or page.count(b'<head>') != 1 or page.count(b'</head>') != 1
+            or page.count(b'<body>') != 1 or app['app.js'].count(marker) != 1):
+        raise ValueError('Unexpected canonical Home document or renderer')
+    # The first document paint must stay transparent while Home selects a mode.
+    closed = b' data-home-presentation="closed"'
+    critical = (b'<style>html[data-home-presentation="closed"],body[data-home-presentation="closed"]'
+                b'{background:transparent!important}html[data-home-presentation="closed"] body'
+                b'{visibility:hidden!important}</style>')
+    scripts = b'<script src="home-presentation.js"></script><script src="no-root-window.js"></script>'
+    app['index.html'] = (page.replace(b'<html ', b'<html' + closed + b' style="background:transparent" ')
+                         .replace(b'<body>', b'<body' + closed + b'>')
+                         .replace(b'<head>', b'<head>' + critical)
+                         .replace(b'</head>', scripts + b'</head>'))
+    app['app.js'] = app['app.js'].replace(
+        marker, marker + b'\n  window.NoRootHomeWindow = window.installNoRootWindow(callLuna);')
+    add_ready_event(app)
+    # Previously shipped wire-3 readers identify the Home/companion pair using
+    # these two nonempty leaves. Neither script is loaded by the current Home.
+    app['no-root-entry.js'] = app['ribbon-card.js'] = b'void 0;\n'
+
+
+def retired_no_root_companion(app, info):
+    """Keep installed wire-3 readers and rollback compatible with this package."""
+    from ribbon.package_home import encoded
+
+    manifest = {key: info[key] for key in ('version', 'resolution', 'vendor', 'icon', 'largeIcon', 'requiredACG')}
+    manifest.update(id=package.RIBBON_APP, title='Ribbon', type='web', main='index.html', visible=False,
+                    defaultWindowType='popup', transparent=True, handlesRelaunch=True, keepAlive=True,
+                    noSplashOnLaunch=True, spinnerOnLaunch=False)
+    return compile_web({
+        'appinfo.json': encoded(manifest),
+        'index.html': b'<!doctype html><html style="background:transparent"><head><meta charset="utf-8"></head>'
+                      b'<body><script src="ribbon-popup.js"></script></body></html>',
+        'ribbon-popup.js': b'window.close();\n',
+        'no-root-entry.js': b'void 0;\n',
+        'apps.js': app['apps.js'],
+        'config.js': app['config.js'],
+        manifest['icon']: app[manifest['icon']],
+        manifest['largeIcon']: app[manifest['largeIcon']],
+    })
+
+
+def no_root_web_apps(launcher, resolution, *, single_tile=False, version=None):
+    from ribbon.package_home import encoded
     from scripts.screensaver_package import settings_script
 
     app = dict(launcher)
     info = json.loads(app['appinfo.json'])
-    info['resolution'] = resolution
-    if version is not None:
+    if info.get('id') != 'com.gathin.tvhome' or info.get('type') != 'web' or info.get('main') != 'index.html':
+        raise ValueError('Unexpected canonical No-root Home identity')
+    info.update(resolution=resolution, defaultWindowType='popup', transparent=True, handlesRelaunch=True, keepAlive=True)
+    info.pop('splashBackground', None)
+    if version is not None and version != info['version']:
         info.update(version=version, themeEngineVersion=info.get('themeEngineVersion', info['version']))
-        service = json.loads(renewal['package.json'])
-        renewal = {**renewal, 'package.json': encoded(dict(service, version=version))}
     if single_tile:
         head = b'<head>'
         if app['index.html'].count(head) != 1:
@@ -286,13 +332,54 @@ def build_no_root_home(launcher, renewal, resolution, *, single_tile=False, vers
         info.update(visible=False, cytvProductGeneration=2)
     app['appinfo.json'] = encoded(info)
     app['screensaver-config.js'] = settings_script()
-    popup = compile_web(popup_files(app, info['version'], no_root=True))
-    popup_id = package.RIBBON_APP
-    files = {'usr/palm/applications/' + popup_id + '/' + name: raw for name, raw in popup.items()}
-    files['usr/palm/packages/' + popup_id + '/packageinfo.json'] = encoded(
-        dict(id=popup_id, version=info['version'], app=popup_id, services=[]))
-    configure_card(app, no_root=True)
-    return pack_app(app, renewal, ribbon=popup), package.ipk(popup_id, info['version'], files, shared_directories=True)
+    popup = retired_no_root_companion(app, info)
+    configure_no_root_window(app)
+    return app, popup
+
+
+def no_root_companion_ipk(popup):
+    from ribbon.package_home import encoded
+    app = package.RIBBON_APP
+    version = json.loads(popup['appinfo.json'])['version']
+    files = {'usr/palm/applications/' + app + '/' + name: raw for name, raw in popup.items()}
+    files['usr/palm/packages/' + app + '/packageinfo.json'] = encoded(
+        dict(id=app, version=version, app=app, services=[]))
+    return package.ipk(app, version, files, shared_directories=True)
+
+
+def add_no_root_companions(files, ribbon):
+    from scripts.screensaver_package import add_companion_resources, add_root_resources
+    prefix = 'usr/palm/applications/com.gathin.tvhome/'
+    add_root_resources(files, prefix)
+    if ribbon is not None:
+        add_companion_resources(files, prefix, 'ribbon-companion', json.loads(ribbon['appinfo.json']), ribbon)
+
+
+def build_no_root_home(launcher, renewal, resolution, *, single_tile=False, version=None):
+    from ribbon.package_home import encoded
+    app, popup = no_root_web_apps(launcher, resolution, single_tile=single_tile, version=version)
+    if version is not None and version != json.loads(launcher['appinfo.json'])['version']:
+        service = json.loads(renewal['package.json'])
+        renewal = {**renewal, 'package.json': encoded(dict(service, version=version))}
+    return pack_app(app, renewal, ribbon=popup), no_root_companion_ipk(popup)
+
+
+def stage_sdk_home(output, resolution):
+    """Use the SDK's locked personal inventory and atomic Home directory swap."""
+    from scripts.tv_web_build import stage
+    companion = None
+
+    def compile_home(launcher):
+        nonlocal companion
+        app, popup = no_root_web_apps(launcher, resolution)
+        prefix = 'usr/palm/applications/com.gathin.tvhome/'
+        files = {prefix + name: raw for name, raw in compile_web(app).items()}
+        add_no_root_companions(files, popup)
+        companion = no_root_companion_ipk(popup)
+        return {name.removeprefix(prefix): raw for name, raw in files.items()}
+
+    stage(ROOT / 'launcher', output, compiler=compile_home, resolution=resolution)
+    return companion
 
 
 def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratch):
@@ -325,8 +412,8 @@ def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratc
     (payload / 'screensaver.ipk').write_bytes(screensaver_package())
     launcher, renewal = no_root_home_sources()
     for resolution, paths in GRAPHICS.items():
-        card, popup = build_no_root_home(launcher, renewal, resolution, single_tile=single_tile)
-        (payload / paths['launcher']).write_bytes(card)
+        home, popup = build_no_root_home(launcher, renewal, resolution, single_tile=single_tile)
+        (payload / paths['launcher']).write_bytes(home)
         (payload / package.RIBBON_FILES[resolution]).write_bytes(popup)
     (payload / 'fallback.png').write_bytes(launcher['brand-v2-icon.png'])
     return launcher

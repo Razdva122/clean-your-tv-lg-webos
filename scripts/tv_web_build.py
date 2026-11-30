@@ -140,7 +140,7 @@ def _read_launcher(source):
                 names = {Path(name) for name in LAUNCHER_FILES}
             else:
                 names = {path.relative_to('launcher') for path in indexed}
-            names.add(Path('apps.js'))
+            names.update((Path('apps.js'), Path('no-root-window.js')))
             files = {name.as_posix(): path.read_bytes() for name in sorted(names)
                      if name.parts[0] != 'icons' and (path := regular_source(source, name)) is not None}
             artwork = source / 'icons'
