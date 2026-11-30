@@ -215,6 +215,8 @@ def issue_draft(report):
         'Reason: ' + reason,
         'Last verified outcome: ' + summary['outcome'],
     ]
+    if summary['detail']:
+        lines.append('Failure detail: ' + summary['detail'])
     if summary['home_check_failed']:
         subject += ' (home button check failed)'
         lines.append('Home button check: failed')
@@ -223,6 +225,8 @@ def issue_draft(report):
             observation = item['action'] + ' at ' + item['phase']
             if item['reason'] != 'unknown':
                 observation += ' (' + item['reason'] + ')'
+            if item['detail']:
+                observation += '. ' + item['detail']
             lines.append(label + ': ' + observation)
     return {'title': '[cytv] ' + subject, 'body': '\n'.join(lines)}
 
