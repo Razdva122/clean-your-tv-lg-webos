@@ -829,6 +829,18 @@ class LocalDevice:
         result=self.shared_cleanup('root-package',record,app=app)
         if result['present']:raise ValueError('package_remains')
 
+    def disable_no_root_startup(self, service):
+        try:
+            disabled=self.rpc(service+'/disable',{})
+        except (RuntimeError,TimeoutError) as error:
+            if str(error) not in ('Bus operation rejected','Bus response timed out'):raise
+            return False
+        if service=='com.local.nativehome.service':
+            cancel=disabled.get('cancel',{})
+            return disabled.get('returnValue') is True and (cancel.get('returnValue') is True or cancel.get('errorCode')==2)
+        state=disabled.get('state',{})
+        return disabled.get('returnValue') is True and state.get('enabled') is False and not state.get('error')
+
     def clean_remove(self, record, save):
         """Full removal using current support, old snapshots and original locks."""
         from clean_removal import locks, routes, remove_packages, restore_registrations, validate_restored_root_api, boot_format, verified_restart, cleanup_step
@@ -927,7 +939,27 @@ class LocalDevice:
                                 os.close(checked_store(directory,uid)._directory())
                                 if any(path.name.startswith(APP+'.') for path in directory.iterdir()):
                                     raise ValueError('unprepared_native_registration_present')
-                            self.clean_quiescent(record,all_processes=True)
+                            # A working No-root controller can coexist with this
+                            # rejected Root payload. Stop it through the current
+                            # trusted contract before requiring process absence.
+                            if ('com.local.nativehome' in self.apps() and not (restarted
+                                    and 'com.local.nativehome.service' in record.get('cleanup_startup_unavailable',[]))):
+                                # Unavailable legacy startup services retain the
+                                # existing verified-restart fallback below. Stop
+                                # and actual process absence are still mandatory.
+                                self.disable_no_root_startup('com.local.nativehome.service')
+                            stopped=self.shared_cleanup('stop',record)
+                            if stopped.get('controller_running'):
+                                raise ValueError('live_original_worker')
+                            # LS2 may retain the disabled service briefly. Wait
+                            # for actual absence; never whitelist its process.
+                            deadline=monotonic()+5
+                            while True:
+                                try:self.clean_quiescent(record,all_processes=True)
+                                except ValueError as error:
+                                    if error.args!=('live_original_worker',) or monotonic()>=deadline:raise
+                                    sleep(.25)
+                                else:break
                             restored={'returnValue':True,'result':'absent'}
                         else:
                             restored=self.cleanup_child(program)
@@ -981,17 +1013,7 @@ class LocalDevice:
                 for app,service in (('com.local.nativehome','com.local.nativehome.service'),
                                     ('com.gathin.tvhome','com.gathin.tvhome.renewal')):
                     if app not in self.apps() or restarted and service in unavailable:continue
-                    try:
-                        disabled=self.rpc(service+'/disable',{})
-                    except (RuntimeError,TimeoutError) as error:
-                        if str(error) not in ('Bus operation rejected','Bus response timed out'):raise
-                        disabled={}
-                    if service=='com.local.nativehome.service':
-                        cancel=disabled.get('cancel',{})
-                        confirmed=disabled.get('returnValue') is True and (cancel.get('returnValue') is True or cancel.get('errorCode')==2)
-                    else:
-                        state=disabled.get('state',{})
-                        confirmed=disabled.get('returnValue') is True and state.get('enabled') is False and not state.get('error')
+                    confirmed=self.disable_no_root_startup(service)
                     if not confirmed:
                         # Broken optional old services cannot gate known-owned
                         # cleanup forever. Cancel fixed jobs below, then boot first.
