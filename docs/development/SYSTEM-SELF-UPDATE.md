@@ -54,7 +54,8 @@ the desktop installer to review
 recovery and removal before a fresh setup. Removal can reset Home preferences.
 
 The [legacy Ribbon migration investigation](LEGACY-RIBBON-MIGRATION.md)
-tracks on-TV discovery, profile preservation and rollback on both predecessors.
+tracks on-TV discovery, profile preservation and interrupted-update recovery.
+The completed gen2 migration is one-way.
 
 Older Root installations with System Updater 1.2.10 can first use the complete
 v1.31.0 installer to provision generation 1, then choose **Update all** on the

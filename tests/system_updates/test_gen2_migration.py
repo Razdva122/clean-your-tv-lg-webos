@@ -1,5 +1,6 @@
 """Offline admission of independently signed, two-stage generation-2 release sets."""
 import hashlib
+import gzip
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,7 @@ import runpy
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from test_build import ROOT, load
 from cytv import package
@@ -111,6 +113,40 @@ class Gen2MigrationTests(unittest.TestCase):
 
     def test_four_matching_products_and_installer_engines(self):
         self.assertEqual(self.check_pair(), ('v9.0.0', 'v9.1.0'))
+
+    def replace_stage_engine(self, stage, catalog, bundle):
+        folder, tag, _, _ = stage
+        raw = self.build.engine_archive(bundle)
+        catalog = self.build.engine_catalog(raw, catalog['releases'], tag, single_tile=True)
+        (folder / catalog['engine']['url'].rsplit('/', 1)[1]).write_bytes(raw)
+        pin = self.sign(catalog, folder / 'system-bootstrap-v2.json')
+        return folder, tag, pin, bundle
+
+    def test_target_cannot_use_a_separately_valid_newer_engine(self):
+        bundle = self.target[0].parent / 'target-only-engine'
+        major, minor, point = self.version.split('.')
+        with patch.object(self.build, 'SINGLE_TILE_ENGINE_VERSION', f'{major}.{minor}.{int(point) + 1}'):
+            self.build.build(bundle, single_tile=True)
+            target = self.replace_stage_engine(self.target, self.last, bundle)
+        latest = self.target[0].parent / 'latest'
+        with self.assertRaisesRegex(ValueError, 'confirmed bridge engine'):
+            self.check(self.bridge, target, '2.0.0', bootstrap_key=self.public,
+                       product_key=self.public, latest=latest)
+        self.assertFalse(latest.exists())
+
+    def test_matching_engine_archives_can_still_have_an_incompatible_product_reader(self):
+        bundle = self.target[0].parent / 'bridge-with-original-policy'
+        fixture = ROOT / 'scripts/gen2-predecessor-readers.json.gz'
+        original_policy = json.loads(gzip.decompress(fixture.read_bytes()))['policy.js'].encode()
+        source = self.build.source
+        def with_original_reader(path):
+            return original_policy if path == ROOT / 'system-updater/policy.js' else source(path)
+        with patch.object(self.build, 'source', side_effect=with_original_reader):
+            self.build.build(bundle, single_tile=True)
+        bridge = self.replace_stage_engine(self.bridge, self.first, bundle)
+        target = self.replace_stage_engine(self.target, self.last, bundle)
+        with self.assertRaisesRegex(ValueError, 'bridge product reader'):
+            self.check_pair(bridge=bridge, target=target)
 
     @unittest.skipUnless(os.name == 'posix', 'Real disk-backed device journal requires POSIX')
     def test_authenticated_product_rehearsal_keeps_bridge_after_product_rollback(self):

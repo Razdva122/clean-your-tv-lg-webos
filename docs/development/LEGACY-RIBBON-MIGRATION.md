@@ -3,8 +3,15 @@
 This development investigation tracks the separate migration required before
 Ribbon can enter the release candidate. Its starting point is the original
 installed updater. A host may prepare the starting TV or observe a test. The
-TV must discover the offer, verify it, install it, preserve the owner's
-settings and perform rollback through its normal UI.
+TV must discover the offer, verify it, install it and preserve the owner's
+settings. On 2026-11-30 the owner approved a one-way migration for test
+System Updater gen2. Successful migration ends when the updated Home and
+Ribbon are healthy. Returning the completed installation to its old
+supervisor and engine is outside support. An interrupted installation must
+still be recoverable. The standalone Root Updater has its own acceptance
+requirements. If ordinary product Recovery offers a saved update, its
+rollback restores that update's Home components and profile. The migrated
+System Updater remains installed.
 
 ## Starting installations
 
@@ -65,7 +72,8 @@ wallpaper and its display options, language and screensaver settings. Record
 the old recovery owner, current version, package and companion receipts, Home
 enable/Stop intent and prior rollback availability. Keep inventories,
 credentials, media and raw settings private. Compare settings after update
-and again after rollback. Hash actual profile data locally when comparing
+and after recovery of an interrupted operation. For an edition with a
+selected rollback case, compare them again after rollback. Hash actual profile data locally when comparing
 captured values. A valid settings export alone does not prove the restored UI.
 
 The standalone Root capture contains app inventory, configured dock and hidden
@@ -83,7 +91,7 @@ The gen2 round trip restored the tested browser settings and selected
 IndexedDB records into an empty origin. Removing the fixture's separate
 Root screensaver settings file restored service defaults under both profiles.
 
-## C3 case selection
+## Original C3 case selection (2026-11-29)
 
 Run each row separately from the standalone Root baseline and from the gen2
 baseline. Retain the edition in the gen2 result. The four-variant package
@@ -200,7 +208,7 @@ confirmed engine remained at 2.0.1. The independent browser regression
 covers restoring actual browser storage. C3 still needs visual confirmation
 of the selected wallpaper, layout and screensaver settings.
 
-### Full rollback boundary
+### Historical evidence for withdrawing gen2 M4
 
 The [interruption regression](../../tests/system_updates/test_gen2_rollback_boundary.py)
 exercises the original gen2 startup guard. During the original unfinished
@@ -211,27 +219,37 @@ supervisor IPK and publishing its generation are separate durable writes.
 A power cut between them leaves the installed package and published receipt
 in disagreement. Reversing their order produces the same admission failure.
 The prior package, slot and terminal product receipt alone cannot restart the
-original engine operation. A release candidate must demonstrate recovery
-from both cut points before exposing this migration for installation.
+original engine operation. These observations explain the one-way support
+decision. They describe a downgrade after successful migration.
 
 The signed, confirmed A service currently sends its next normal check back to
 the provisioned bootstrap. A host rehearsal of B's signed product feed is a
-separate result from discovering it through that TV UI. A change that only
-redirects the check would still leave the full rollback boundary above.
+separate result from discovering it through that TV UI.
 
-### Coordinated C3 acceptance
+On 2026-11-30 the original gen2 dispatcher was exercised offline with a
+confirmed 2.0.1 slot, completed A operation and independently signed fixture
+feeds. In all four variants its ordinary check returned A as current. The
+direct product reader verified B, but the original install request for B
+returned `Signed update offer changed` before reserving a transaction. The
+original slot and lease remained intact. Signing the same five files with
+release keys would still leave this offer-selection problem.
+
+### Current gen2 C3 acceptance (2026-11-30)
 
 The release coordinator owns the device. The selected starting installation
 is pre-popup **No-root gen2 FHD**, with the exact original Home/Helper cache,
 original installation receipts, idle operation owner, and recorded settings.
-M1 through M4 form the ordinary on-TV sequence. M5 uses a reproducible
-baseline to interrupt on both sides of the ownership handoff. M4 explicitly
-requires restoration of the original supervisor **and** engine as well as
-the old products, expected popup absence, profile, working Home and terminal
-readback. A product rollback gets its own result.
+The owner and release coordinator retained the original case identifiers.
 
-Five device cases are selected. No device case passed or failed in this
-development pass. M1 awaits the agreed signed delivery path before replacing
-the existing C3 installation. M2 also needs the authenticated on-TV second
-check. M3 depends on M2; M4 and M5 additionally require a recoverable return
-to the original supervisor generation. No device case was waived.
+| Case | Current decision |
+| --- | --- |
+| M1 | Select and verify the original installation when the signed route is available. The current C3 already has a separately installed popup. |
+| M2 | Use the ordinary on-TV UI to discover signed A and B. Verify terminal receipts and installed bytes for Home and Ribbon. The original dispatcher still needs a supported forward route to B. |
+| M3 | After M2, compare order, hidden cards, language, wallpaper and screensaver preferences. Check startup Home and physical Home/Back over the same YouTube card. |
+| M4 | Withdrawn by the owner for completed gen2 migrations. Retain the historical downgrade results above. |
+| M5 | Interrupt the forward update before and after the ownership handoff. Resume the recorded operation using its original lease and signed target; verify the resulting profile, working Home and terminal state. An unknown submission outcome must not trigger another submission. |
+
+Of the five original device cases, one was withdrawn and four remain
+blocked on the signed on-TV delivery path or its successful installation.
+There are zero device passes and zero device failures for this migration.
+The old engine downgrade is no longer a release gate for gen2.

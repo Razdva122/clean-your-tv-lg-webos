@@ -90,6 +90,13 @@ def verify_assets(folder, tag, bundle, catalog, bridge):
     if (inventory.get('product_schema') != 2 or inventory.get('engine_version') != engine['version']
             or build['engine_archive'](bundle) != engine_raw):
         raise ValueError('Signed archive differs from generation-2 installer engine')
+    if bridge:
+        # Stage B uses the direct product verifier already in the confirmed slot.
+        # Run reviewed host code only after matching its bytes and trust root.
+        files = recipes['archive'](engine_raw)
+        if (files.get('system_updater/policy.js') != read(ROOT / 'system-updater/policy.js')
+                or files.get('system_updater/release-public.pem') != read(ROOT / 'updater-service/release-public.pem')):
+            raise ValueError('Authenticated bridge product reader or trust root differs from the reviewed verifier')
 
     versions = {}
     infrastructure_paths = setup['infrastructure_paths'](bundle)
@@ -164,7 +171,10 @@ def verify_forward(bridge_tag, first, target_tag, last):
         if (version(new['version']) < version(old['version'])
                 or (old['version'] == new['version'] and old['sha256'] != new['sha256'])):
             raise ValueError('Version regression or changed bytes at an unchanged version')
-    forward(first['engine'], last['engine'])
+    # The split channel serves only stage A's engine catalog. The two release
+    # URLs have distinct tags, but both must identify the same engine.
+    if any(first['engine'][key] != last['engine'][key] for key in first['engine'] if key != 'url'):
+        raise ValueError('Stage B requires the exact confirmed bridge engine')
     for variant in VARIANTS:
         target_items = {item['name']: item for item in last['releases'][variant]['components']}
         for old in first['releases'][variant]['components']:
