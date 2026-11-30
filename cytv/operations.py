@@ -314,7 +314,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         except Exception:
             raise UserError('Homebrew API access repair was not confirmed. Keep recovery state and retry the same command.') from None
 
-    def enable_system_updates(self):
+    def enable_system_updates(self, *, original_migration_upload=None):
         if self.profile.get('root_variant') == 'node012-beta':
             raise UserError('Root Beta automatic updates are unavailable; use the computer installer.')
         """Provision the independent supervisor without replacing the active edition."""
@@ -323,7 +323,12 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         pending = self.store.pending(self.profile)
         resume = bool(rooted_tile and pending and pending.get('action')=='enable-system-updates'
                       and pending.get('stage')=='setup' and pending.get('bootstrap_digest'))
-        resume_upload = bool(rooted_tile and getattr(self, 'homebrew_entry', False) and pending
+        migration_upload = (original_migration_upload is not None and original_migration_upload == pending
+                            and isinstance(pending, dict) and isinstance(pending.get('gen2_pc_parent'), str)
+                            and re.fullmatch('[0-9a-f]{32}', pending['gen2_pc_parent']) is not None)
+        if original_migration_upload is not None and not migration_upload:
+            raise UserError('The original migration setup receipt could not be verified.', reason_code='pending-operation')
+        resume_upload = bool(rooted_tile and (getattr(self, 'homebrew_entry', False) or migration_upload) and pending
                             and pending.get('action') == 'enable-system-updates' and pending.get('stage') == 'upload'
                             and pending.get('bootstrap_digest'))
         if pending and not (resume or resume_upload):

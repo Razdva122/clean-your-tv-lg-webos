@@ -491,11 +491,17 @@ class Store:
         path.unlink(missing_ok=True)
         sync_directory(path.parent)
 
-    def request_clean_removal(self, profile, *, root_reinstall_payload=None):
+    def request_clean_removal(self, profile, *, root_reinstall_payload=None, removal_operation=None):
         """Record desired absence under the host lock, without TV authority."""
         directory = self.device_path(profile)
         operation_path = directory / 'operation.json'
         original_bytes, previous = self._read_operation(operation_path, require_access=True)
+        if removal_operation is not None:
+            if not isinstance(removal_operation, str) or not re.fullmatch('[a-f0-9]{32}', removal_operation):
+                raise ValueError('Invalid removal operation')
+            if previous and (previous.get('recovery_protocol') != 'clean-removal-v1'
+                             or previous.get('removal_operation') != removal_operation):
+                raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
         if previous and previous.get('recovery_protocol') == 'clean-removal-v1':
             return previous
         completed = directory / 'clean-removal.json'
@@ -503,10 +509,12 @@ class Store:
             value = json.loads(completed.read_text())
             if value.get('recovery_protocol') != 'clean-removal-v1' or value.get('stage') != 'verified-clean':
                 raise UserError('Removal evidence changed. Recovery data was kept.')
+            if removal_operation is not None and value.get('removal_operation') == removal_operation:
+                raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
             # A new explicit Remove is a new goal. Try again retains the active
             # pending above; a completed goal never regains destructive power.
             private_write(directory / ('clean-removal-history-'+uuid.uuid4().hex+'.json'), completed.read_bytes())
-        identifier = uuid.uuid4().hex
+        identifier = removal_operation or uuid.uuid4().hex
         value = {'action':'uninstall', 'full_project':True,
                  'recovery_protocol':'clean-removal-v1', 'removal_operation':identifier,
                  'product_operation':identifier, 'diagnostic_id':uuid.uuid4().hex,

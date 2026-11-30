@@ -31,6 +31,7 @@ MAINTENANCE_ACTIONS = (
     ('Uninstall Clean Your TV', 'uninstall'),
     ('Home button diagnostics', 'home-diagnostics'),
     ('Enable updates for all TV components (root required)', 'enable-system-updates'),
+    ('Migrate test gen2 to Home with Ribbon', 'migrate-gen2'),
     ('Clear WAM caches (root required)', 'clean-wam-cache'),
     ('Adjust LG settings (Debloat)', 'debloat'),
     ('Recover Root Updater rollback', 'recover-root-rollback'),

@@ -1,11 +1,11 @@
-# On-TV migration to Home with Ribbon
+# Migrating existing installations to Home with Ribbon
 
 This development investigation tracks the separate migration required before
 Ribbon can enter the release candidate. Its starting point is the original
-installed updater. A host may prepare the starting TV or observe a test. The
-TV must discover the offer, verify it, install it and preserve the owner's
-settings. On 2026-11-30 the owner approved a one-way migration for test
-System Updater gen2. Successful migration ends when the updated Home and
+installed updater. The standalone Root Updater must complete its transition
+on the TV. For the test gen2 No-root installation the owner selected a single
+desktop operation on 2026-11-30. The computer supplies the new System Updater
+and Home with Ribbon together. Successful migration ends when the updated Home and
 Ribbon are healthy. Returning the completed installation to its old
 supervisor and engine is outside support. An interrupted installation must
 still be recoverable. The standalone Root Updater has its own acceptance
@@ -31,7 +31,7 @@ catalog delivers engine 1.2.19 and has a different product and trust path.
 The two gen2 archives contain different Root Home bytes at version 0.25.0.
 Each needs its own original package for rollback.
 
-## Delivery constraints
+## Historical constraints on delivery through the original TV updaters
 
 The old Root client reads `root-update.json` or `root-update-720p.json` at
 the repository's latest release. The original gen2 client reads
@@ -250,15 +250,47 @@ is pre-popup **No-root gen2 FHD**, with the exact original Home/Helper cache,
 original installation receipts, idle operation owner, and recorded settings.
 The owner and release coordinator retained the original case identifiers.
 
+The candidate desktop entry is **Maintenance action → Migrate test gen2 to
+Home with Ribbon**. The equivalent console command is
+`cytv migrate-gen2 --edition no-root --connection root-ssh`. Choose the
+original saved TV connection and keep the same desktop build and data
+directory if the computer disconnects. Confirm after the installer has read
+back the settings backup. A successful operation replaces Home, Helper and
+the updater, installs Ribbon and restores the profile. A second invocation
+after completion checks the installation and keeps subsequent owner edits.
+
+Source admission covers the pre-Ribbon No-root single-tile archive at
+`24599b87` in FHD and HD, Home 1.22.0, Helper 0.11.0, tile 1.29.1,
+Screensaver 0.0.7 and System Updater 1.2.11 with engine 2.0.0. It requires
+the saved root SSH identity, existing TV pairing, original verified installation
+and an existing application inspector for the canonical Home. Checking
+identity, package contents and settings precedes removal. A separately
+installed popup on Home 1.23.4 is outside this verified source set.
+
+Offline verification on 2026-11-30 exercised two interruptions using the
+ordinary desktop installation code. When the simulated vendor connection
+closed during Ribbon installation, the package observer resumed the original
+request and recorded one submission. After a partial System Updater upload,
+the original setup ID and staging directory were reused. A different owner
+or target, a changed private backup or an unknown submission without a
+matching receipt prevented continuation. The Chromium rehearsal reopened
+Home in a fresh document for each graphics variant and compared layout,
+hidden cards, language, downloaded theme, personal image bytes, wallpaper
+options and screensaver configuration. TV services in that rehearsal were
+simulated. The source Home package and target profile codecs were taken from
+the archived products. See the [device and interruption tests](../../tests/cytv/test_gen2_pc_device.py)
+and the [profile rehearsal](../../tests/cytv/test_gen2_profile.py).
+
 | Case | Current decision |
 | --- | --- |
-| M1 | Select and verify the original installation when the signed route is available. The current C3 already has a separately installed popup. |
-| M2 | Use the ordinary on-TV UI to discover signed A and B. Verify terminal receipts and installed bytes for Home and Ribbon. The original dispatcher still needs a supported forward route to B. |
-| M3 | After M2, compare order, hidden cards, language, wallpaper and screensaver preferences. Check startup Home and physical Home/Back over the same YouTube card. |
+| M1 | Verify the original gen2 installation, exact cached Home and Helper, presence and provenance of any popup, idle operation ownership and captured profile. The last C3 observation found a separately installed popup. Record the actual source used for M2. |
+| M2 | Use the macOS arm64 desktop installer once. Verify the identities and installed contents of the bootstrap, supervisor, engine, Home, Helper and Ribbon against the selected bundle. Verify terminal receipts. |
+| M3 | After M2, compare browser origin, order, hidden cards, language, wallpaper including its options, and screensaver preferences. Check startup Home and physical Home/Back over the same YouTube card. |
 | M4 | Withdrawn by the owner for completed gen2 migrations. Retain the historical downgrade results above. |
-| M5 | Interrupt the forward update before and after the ownership handoff. Resume the recorded operation using its original lease and signed target; verify the resulting profile, working Home and terminal state. An unknown submission outcome must not trigger another submission. |
+| M5 | On a reproducible source, interrupt after backup and during vendor installation. Resume the original target and operation with its original ownership. Verify terminal readback and restored settings. Count submissions across the interruption. |
 
-Of the five original device cases, one was withdrawn and four remain
-blocked on the signed on-TV delivery path or its successful installation.
-There are zero device passes and zero device failures for this migration.
-The old engine downgrade is no longer a release gate for gen2.
+The coordinator schedules M1–M3 and M5 against an identified desktop build
+after offline interruption checks. M4 is the single withdrawn case. Earlier
+C3 Ribbon overlay tests exercised a different installation path. No device
+case has passed or failed for this desktop migration yet. Checking **Update
+all** from the migrated Home requires the next compatible signed offer.
