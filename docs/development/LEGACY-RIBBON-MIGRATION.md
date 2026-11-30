@@ -318,16 +318,23 @@ adapter uses the checked `cleanup_tail.js` from `3286ef3a` and the original
 lifecycle gate. The host checks both hashes. This prepares the M1 fixture and
 does not qualify the generic archived client for this cleanup history.
 
+The macOS arm64 desktop build from `cecd18dd` completed the confirmed
+migration on the project LG C3. The ZIP SHA-256 was
+`39d074728a4acc3283b3a336181f7e331b19e45ef68504ac4c9b38fd16e580a9`.
+The coordinator verified installed files, both child terminals and System
+ownership. The installed Home and Ribbon were 1.23.1, Helper 0.11.8 and
+System Updater 1.2.12 with engine 2.0.1. Comparison of the complete Home,
+browser and screensaver profile after reopening Home matched the M1 capture.
+
 | Case | Current decision |
 | --- | --- |
-| M1 | Verify the original gen2 installation, exact cached Home and Helper, presence and provenance of any popup, idle operation ownership and captured profile. The development installation had a separate popup. The prepared archived source has none. Record the captured control profile before M2. |
-| M2 | Use the macOS arm64 desktop installer once. Verify the identities and installed contents of the bootstrap, supervisor, engine, Home, Helper and Ribbon against the selected bundle. Verify terminal receipts. |
-| M3 | After M2, compare browser origin, order, hidden cards, language, wallpaper including its options, and screensaver preferences. Check startup Home and physical Home/Back over the same YouTube card. |
+| M1 | Verify the original gen2 installation, exact cached Home and Helper, presence and provenance of any popup, idle operation ownership and captured profile. Passed on the project C3. The prepared archive had no popup. After Home reload, the desktop captured and verified the control profile with a changed order, a hidden card, Russian, Liquid Glass, image quality, dimming at 0.37, a screensaver timeout and clock overlay. The private snapshot stayed with the coordinator. |
+| M2 | Passed on C3 with the identified desktop bundle. The CLI exited successfully and the original migration journal reached complete. |
+| M3 | Post-migration profile comparison passed, including the saved order, hidden card, language, wallpaper options and screensaver. Network Home routed from Media Player through LG Home to CYTV Home. Physical Home/Back over the original YouTube card is awaiting owner observation. |
 | M4 | Withdrawn by the owner for completed gen2 migrations. Retain the historical downgrade results above. |
-| M5 | On a reproducible source, interrupt after backup and during vendor installation. Resume the original target and operation with its original ownership. Verify terminal readback and restored settings. Count submissions across the interruption. |
+| M5 | The C3 run interrupted after backup at prepared, resumed the same operation and target, and verified the final profiles and receipts. The separate interruption during vendor installation still requires a C3 run and a submission count. |
 
 The coordinator schedules M1–M3 and M5 against an identified desktop build
 after offline interruption checks. M4 is the single withdrawn case. Earlier
-C3 Ribbon overlay tests exercised a different installation path. No device
-case has passed or failed for this desktop migration yet. Checking **Update
+C3 Ribbon overlay tests exercised a different installation path. M1 and M2 passed on the archived FHD installation. Physical routing and the second interruption are outstanding. Checking **Update
 all** from the migrated Home requires the next compatible signed offer.
