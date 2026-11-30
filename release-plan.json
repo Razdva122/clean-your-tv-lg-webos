@@ -99,6 +99,13 @@
         859
       ],
       "summary": "Keep Root configd reads within the Home watchdog budget"
+    },
+    {
+      "pr": 919,
+      "issues": [
+        918
+      ],
+      "summary": "Report Developer Mode activity scheduling failures"
     }
   ],
   "excluded": [],
