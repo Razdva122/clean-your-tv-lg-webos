@@ -3,11 +3,25 @@
   "version": null,
   "changes": [
     {
+      "pr": 891,
+      "issues": [
+        410
+      ],
+      "summary": "Stop No-root Helper before prepared Root cleanup process checks"
+    },
+    {
       "pr": 894,
       "issues": [
         892
       ],
       "summary": "Recover interrupted standalone Root updates"
+    },
+    {
+      "pr": 899,
+      "issues": [
+        829
+      ],
+      "summary": "Read stock Live TV artwork for No-root over Root SSH"
     },
     {
       "pr": 900,
