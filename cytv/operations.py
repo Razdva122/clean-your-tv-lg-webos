@@ -2499,13 +2499,21 @@ print('CYTV_PROJECT_REMOVED')
     def _continue_root_clean_removal(self, pending):
         tv_info = getattr(self, 'tv_info', {})
         tv_info.pop('removal_evidence', None)
-        if (self.profile['edition']=='no-root' and pending.get('root_cleanup_node')=='0.12.2'
-                and self.manifest.get('runtime_variant')!='node012-beta'):
-            from .root_runtime import select_payload
-            original=self.payload,self.manifest
-            self.payload,self.manifest=select_payload(*original)
-            try:return self._continue_root_clean_removal(pending)
-            finally:self.payload,self.manifest=original
+        if self.manifest.get('runtime_variant') != 'node012-beta':
+            if self.profile['edition'] == 'root':
+                # The current runtime selects cleanup support even for an ordinary Root profile.
+                diagnostics.context.collect_node_version(self.remote, tv_info)
+                cleanup_node = tv_info.get('node_version')
+            else:
+                cleanup_node = pending.get('root_cleanup_node')
+            if cleanup_node == '0.12.2':
+                from .root_runtime import select_payload
+                original = self.payload, self.manifest
+                self.payload, self.manifest = select_payload(*original)
+                try:
+                    return self._continue_root_clean_removal(pending)
+                finally:
+                    self.payload, self.manifest = original
         operation=pending['product_operation']
         self.progress('Removing Clean Your TV; earlier installation results will be kept.')
         from .root_clean_tail import resume as resume_tail
