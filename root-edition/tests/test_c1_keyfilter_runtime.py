@@ -1,5 +1,7 @@
 """Host-only compositor routing and ownership tests; no TV acceptance."""
+import contextlib
 import hashlib
+import io
 import importlib
 import json
 import os
@@ -1948,6 +1950,38 @@ class RuntimeTests(unittest.TestCase):
                 changes=iter([False]*stage+[True])
                 self.assertFalse(self.k.return_ready(self.root,self.uid,'1'*32,lambda:next(changes)))
 
+    def test_controller_configd_timeout_retries_once_before_renewal(self):
+        self.prepare()
+        token = '1' * 32
+        key = self.k.KEY
+        reply = {'returnValue': True, 'configs': {key: [self.k.filter_entry(self.root)]}}
+        with patch.object(self.k, 'embedded_adapter', return_value=None), \
+                patch.object(self.k, 'luna', side_effect=[TimeoutError(), reply]) as luna:
+            self.assertTrue(self.k.controller_filter_present(self.root, self.uid, token))
+        self.assertEqual([call.kwargs['timeout'] for call in luna.call_args_list], [.15, .35])
+
+        output = io.StringIO()
+        with patch.object(self.k, 'embedded_adapter', return_value=None), \
+                patch.object(self.k, 'luna', side_effect=TimeoutError('private')) as luna, \
+                contextlib.redirect_stdout(output):
+            with self.assertRaises(TimeoutError):
+                self.k.controller_filter_present(self.root, self.uid, token)
+        self.assertEqual(luna.call_count, 2)
+        self.assertEqual(json.loads(output.getvalue()),
+                         {'event': 'controller-configd-timeout', 'token': token})
+
+    def test_optional_configd_check_skips_when_shared_budget_is_exhausted(self):
+        self.prepare()
+        token = '1' * 32
+        self.k.write_intent(self.root, True, token, 'active', self.uid)
+        with patch.object(self.k, 'selection', return_value={'schema': 3}), \
+                patch.object(self.k.time, 'monotonic', side_effect=[0, 0, .1, .2, .3, .4]), \
+                patch.object(self.k, 'luna', return_value={}), \
+                patch.object(self.k, 'native', return_value=self.proof()), \
+                patch.object(self.k, 'filter_present') as filter_present:
+            self.assertFalse(self.k.return_ready(self.root, self.uid, token, lambda: False))
+        filter_present.assert_not_called()
+
     def test_optional_return_timeout_preserves_controller_heartbeat(self):
         self.prepare()
         token = '1' * 32
@@ -1961,7 +1995,7 @@ class RuntimeTests(unittest.TestCase):
         ]
         subscription = b'{"returnValue":true,"subscribed":true}\n'
 
-        for stage in ('power', 'surfaces', 'foreground', 'native'):
+        for stage in ('power', 'surfaces', 'foreground', 'native', 'configd'):
             with self.subTest(stage=stage):
                 child = Mock()
                 child.poll.side_effect = [None, None, 0, 0]
@@ -1971,13 +2005,15 @@ class RuntimeTests(unittest.TestCase):
                 native_replies = [proof, proof]
                 if stage == 'native':
                     native_replies = [proof, self.k.subprocess.TimeoutExpired('guard', .3), proof]
+                elif stage == 'configd':
+                    native_replies = [proof, proof, proof]
                 else:
                     index = ('power', 'surfaces', 'foreground').index(stage)
                     luna_replies = replies[:index] + [TimeoutError(stage)]
 
                 with patch.object(self.k.subprocess, 'Popen', return_value=child), \
                      patch.object(self.k, 'ReturnPolicy', return_value=policy), \
-                     patch.object(self.k.select, 'select', side_effect=[([child.stdout], [], [])] + [([], [], [])] * 4), \
+                     patch.object(self.k.select, 'select', side_effect=[([child.stdout], [], [])] + [([], [], [])] * 5), \
                      patch.object(self.k.os, 'read', return_value=subscription), \
                      patch.object(self.k.os, 'set_blocking'), \
                      patch.object(self.k.os, 'close'), \
@@ -1985,7 +2021,17 @@ class RuntimeTests(unittest.TestCase):
                      patch.object(self.k, 'luna', side_effect=luna_replies) as luna, \
                      patch.object(self.k, 'native', side_effect=native_replies) as native, \
                      patch.object(self.k, 'launch_return') as launch:
-                    self.k.watch(token, 10, 11, self.root, self.uid)
+                    if stage == 'configd':
+                        with patch.object(self.k, 'selection', return_value={'schema': 3}), \
+                                patch.object(self.k, 'filter_present',
+                                             side_effect=[True, TimeoutError(), True]) as filter_present:
+                            self.k.watch(token, 10, 11, self.root, self.uid)
+                        first, optional, last = (call.kwargs['timeout'] for call in filter_present.call_args_list)
+                        self.assertEqual((first, last), (.15, .15))
+                        self.assertGreater(optional, 0)
+                        self.assertLessEqual(optional, .2)
+                    else:
+                        self.k.watch(token, 10, 11, self.root, self.uid)
 
                 self.assertEqual([data for fd, data in (call.args for call in write.call_args_list)
                                   if fd == 10], [b'READY\n', b'PING\n', b'PING\n', b'LOST\n'])

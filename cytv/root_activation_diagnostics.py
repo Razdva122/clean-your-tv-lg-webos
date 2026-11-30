@@ -116,6 +116,9 @@ def guardian_diagnostics(directory, uid, token, stop):
     lines = raw.split(b'\n')[bool(offset):-1]
     keys = {'returnValue', 'backend', 'routing', 'state', 'mounted', 'healthy',
             'stock_verified', 'stopped', 'token', 'guardian_pid', 'reason', 'profiles'}
+    stop_diagnostics = {}
+    controller_timeout = {}
+    controller_stopped = stop in ('controller_lost', 'controller_expired')
     for line in reversed(lines):
         if len(line) > 1024 or not line.startswith(b'{'):
             continue
@@ -127,7 +130,12 @@ def guardian_diagnostics(directory, uid, token, stop):
             continue
         if stop in (None, 'explicit_off') and value == {'event':'controller-watch-unacknowledged', 'token':token}:
             return {'controller_startup':'watch-unacknowledged'}
-        if stop is None:
+        if controller_stopped and value == {'event':'controller-configd-timeout', 'token':token}:
+            controller_timeout = {'controller_timeout_phase':'configd-read'}
+            if stop_diagnostics:
+                break
+            continue
+        if stop is None or stop_diagnostics:
             continue
         phase = value.pop('input_timeout_phase', None)
         activation_phase = value.pop('activation_timeout_phase', None)
@@ -148,8 +156,12 @@ def guardian_diagnostics(directory, uid, token, stop):
                 elif phase in INPUT_TIMEOUT_PHASES and activation_phase is None:
                     result['input_timeout_phase'] = phase
             if result:
-                return result
-    return {}
+                if not controller_stopped:
+                    return result
+                stop_diagnostics = result
+                if controller_timeout:
+                    break
+    return {**stop_diagnostics, **controller_timeout}
 
 
 def stop_records(directory, uid):

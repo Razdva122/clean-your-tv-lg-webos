@@ -154,6 +154,9 @@ def root_diagnostics_summary(value):
                 observed['scope']=choice(compositor.get('scope'), ('retained','since-enable'))
             if stop is not None:
                 observed['original_stop']=stop
+                if (stop in ('controller_lost', 'controller_expired')
+                        and compositor.get('controller_timeout_phase') == 'configd-read'):
+                    observed['controller_timeout_phase']='configd-read'
                 if compositor.get('guardian_release')=='ui_release_failed':
                     observed['guardian_release']='ui_release_failed'
                 phase=compositor.get('input_timeout_phase')
