@@ -431,3 +431,46 @@ probe packages were removed, their absence was verified and the original
 foreground and production package hashes were checked. These tests used
 ordinary app launch and network Back. M3 for physical Home in the migrated
 product remains failed.
+
+### No-root single-window acceptance, 2026-12-01
+
+The owner selected one canonical window for every No-root theme. The release
+coordinator retains the project C3 and the existing b512 profile. The FHD
+candidate uses the original Home browser origin. The old companion ID contains
+a close-only page for wire-3 install and rollback compatibility. Root remains
+a separate acceptance case.
+
+| Case | Selected check |
+| --- | --- |
+| SW-01 | Launch Classic and Liquid Glass from their saved settings. Confirm each occupies the full screen and its cards respond to navigation. |
+| SW-02 | Open Settings, navigate, save a preference, dismiss Settings with Back and retain it across a fresh document. |
+| SW-03 | Start Ribbon with its wallpaper, play the selected video wallpaper and establish actual decoded frames. Release the video when showing the strip over an application. |
+| SW-04 | In the YouTube catalog display Ribbon in the same Home document. Exercise editing and Back, compare the pre-launch and post-Back selection and image. Record the input source and any fixture used to identify the underlay. |
+| SW-05 | Exercise a stale or invalid physical request, dismissal during an outstanding context lookup, and a late response from an earlier launch. Verify none reopens the dismissed window. |
+| SW-06 | From the installed b512 pair check update, repeat check and rollback with the predecessor's manager and actual HD/FHD package bytes. Record signer, transport, device or host and profile evidence separately. |
+| M3 physical | From YouTube on the installed canonical candidate, press Magic Remote Home and Back. Confirm the strip, its stable underlay and the same selected card after Back. |
+
+The approved isolated C3 run uses a separate QA origin and its own private
+fixture. Its display, wallpaper decoder and input observations apply to those
+paths. Only the canonical installation can complete the physical M3 case. The
+paired network remote is available. The coordinator found no controllable
+hardware remote on this stand.
+
+The FHD Home IPK used for the second probe has SHA-256
+`df822c28dc7f4e182125bd3c6e2df3b1cdb0e6fc18c0074e25d9aca4d131ef29`.
+The isolated app built from it has SHA-256
+`99bffaa3a6b75f7d117b4fff31cb652103b2c0fea48266478b53a95a26773b32`.
+The UHD panel fixture from the same Home has SHA-256
+`f4f48fe313f16899f610691a2e1e6d155fd2f1ed51453754ed7ddc55fbdc29ed`.
+Its only application-file difference from the second probe is the reported
+display capability. Both run the FHD renderer.
+
+| Case | Observations on the single-window build |
+| --- | --- |
+| SW-01 | Both themes rendered their dock grid in the first C3 session and network Back closed each window. In the subsequent YouTube cold-start comparison both builds reported full in about 1.15 seconds but lacked focus. Surface Manager showed the system screensaver above the QA popup and YouTube. Once the screensaver left, the same QA window gained focus. Those captures cannot establish ordinary foreground startup. |
+| SW-02 | On the C3, settings opened and Back returned to the overlay. A fresh document retained the QA theme, order and wallpaper. |
+| SW-03 | Chrome decoded the selected Black Hole wallpaper in FHD and, with the UHD fixture, in 3840×2160 at 18 frames after 0.42 seconds. On the first C3 run, selecting Black Hole resulted in an image with no video element. A separate device measurement is needed for decoder progress and release. |
+| SW-04 | The isolated C3 run displayed the Ribbon, kept the editor in the window, cancelled a move with Back and then hid the window over YouTube. The initial QA capture used SAM foreground as the baseline, which can still report YouTube while a popup is visible. It cannot establish exact post-Back selection. |
+| SW-05 | Seven host lifecycle tests cover request validation, stale replies, an early hide, a pending lookup during blur and an expired busy retry. Packaged HD and FHD Chromium runs also exercised the changed dismissal paths. |
+| SW-06 | The archived b512 product manager accepted the paired Home and close-only companion, reported current on a repeat check and rolled back from cache in both graphics layouts on the host. This used a disposable signer and simulated platform install events. C3 still has b512 and no signed delivery for this candidate. |
+| M3 physical | Open for the canonical single-window build. The separate QA app has a synthetic Home context and its own browser origin. |

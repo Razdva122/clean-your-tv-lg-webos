@@ -58,7 +58,10 @@ renderer bus calls pass through the three-method allowlist in
 `isolated-bridge.js`. The app requests no system permission groups. URL
 loading is restricted by its entry-page content security policy. The production
 media-cache service is absent. The packaged Home uses its existing verified
-local video fallback. The generated `isolation.json` records the input and
+local video fallback. The default fixture advertises an HD panel. Pass
+`--uhd` for the C3's UHD panel with a 1920×1080 app viewport. This selects
+the packaged 4K stream while keeping the same window and service permissions.
+The generated `isolation.json` records the input and
 output hashes, per-file changes, exclusions and private service inventory.
 
 To run the browser rehearsal on a desktop with Playwright and Chrome, extract

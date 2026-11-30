@@ -36,7 +36,7 @@ def encoded(value):
     return (json.dumps(value, sort_keys=True, indent=2)+'\n').encode()
 
 
-def isolate(raw, expected):
+def isolate(raw, expected, *, uhd=False):
     if sha(raw) != expected:
         raise ValueError('Input launcher SHA-256 differs')
     prefix = 'usr/palm/applications/'+HOME+'/'
@@ -74,7 +74,12 @@ def isolate(raw, expected):
     gate = ('<head><meta http-equiv="Content-Security-Policy" content="'+CSP+'">'
             '<script src="isolated-bridge.js"></script>').encode()
     appfiles['index.html'] = entry.replace(b'<head>', gate, 1)
-    appfiles['isolated-bridge.js'] = (HERE/'isolated-bridge.js').read_bytes()
+    display = (HERE/'isolated-bridge.js').read_bytes()
+    if uhd:
+        if display.count(b'UHD: false') != 1:
+            raise ValueError('Unrecognized display capability fixture')
+        display = display.replace(b'UHD: false', b'UHD: true')
+    appfiles['isolated-bridge.js'] = display
     version = info['version']
     appprefix = 'usr/palm/applications/'+APP+'/'
     files = {appprefix+n: data for n,data in appfiles.items()}
@@ -87,7 +92,7 @@ def isolate(raw, expected):
     if package.data_files(archive) != files:
         raise ValueError('Rebuilt package readback failed')
     report = dict(source_sha256=expected, package_sha256=sha(archive), app=APP, service=SERVICE,
-                  resolution=info['resolution'], version=version, requiredACG=info['requiredACG'],
+                  resolution=info['resolution'], uhd_panel=uhd, version=version, requiredACG=info['requiredACG'],
                   unchanged=sorted(n for n,v in original.items() if appfiles.get(n)==v),
                   changed={n:[sha(v),sha(appfiles[n])] for n,v in original.items() if n in appfiles and v!=appfiles[n]},
                   removed=sorted(set(original)-set(appfiles)), added=sorted(set(appfiles)-set(original)),
@@ -97,11 +102,13 @@ def isolate(raw, expected):
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--uhd', action='store_true',
+                     help='Model a UHD-capable panel with a 1080p UI to exercise the bundled 4K MSE stream')
     cli.add_argument('--launcher', type=Path, required=True)
     cli.add_argument('--sha256', required=True)
     cli.add_argument('--output', type=Path, required=True)
     args = cli.parse_args()
-    raw, report = isolate(args.launcher.read_bytes(), args.sha256)
+    raw, report = isolate(args.launcher.read_bytes(), args.sha256, uhd=args.uhd)
     args.output.mkdir(parents=True, exist_ok=True)
     dest = args.output/(APP+'_'+report['version']+'_all.ipk')
     dest.write_bytes(raw)
