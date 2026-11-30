@@ -6,26 +6,47 @@ var service = new Service('com.gathin.tvhome.renewal');
 var dir = __dirname + '/state',
   activityName = 'com.gathin.tvhome.renewal.hourly';
 var manager, worker;
-function call(uri, payload) {
+function activityCall(method, payload) {
   return new Promise(function (resolve) {
     var ended = false,
       request,
       timer = setTimeout(function () {
-        finish({ returnValue: false });
+        finish({ returnValue: false }, 'TIMEOUT');
       }, 10000);
-    function finish(r) {
+    function finish(r, code) {
       if (ended) return;
       ended = true;
       clearTimeout(timer);
-      if (request && request.cancel) request.cancel();
+      if (request && request.cancel) {
+        try {
+          request.cancel();
+        } catch (_) {
+          // Request cleanup must not replace the outcome of the call.
+        }
+      }
+      if (method === 'create' && (!r || r.returnValue !== true)) {
+        r = {
+          returnValue: false,
+          diagnostic: {
+            component: 'renewal',
+            operation: 'schedule',
+            code: code || 'REJECTED',
+            errorCode: r && r.errorCode
+          }
+        };
+      }
       resolve(r);
     }
     try {
-      request = service.call(uri, payload, function (m) {
-        finish(m.payload);
-      });
+      request = service.call(
+        'luna://com.palm.activitymanager/' + method,
+        payload,
+        function (m) {
+          finish(m && m.payload);
+        }
+      );
     } catch (_) {
-      finish({ returnValue: false });
+      finish({ returnValue: false }, 'CALL_EXCEPTION');
     }
   });
 }
@@ -85,7 +106,7 @@ manager = require('./manager')({
     return worker.run();
   },
   schedule: function () {
-    return call('luna://com.palm.activitymanager/create', {
+    return activityCall('create', {
       activity: {
         name: activityName,
         description: 'Opt-in Developer Mode renewal',
@@ -102,7 +123,7 @@ manager = require('./manager')({
     });
   },
   cancel: function () {
-    return call('luna://com.palm.activitymanager/cancel', {
+    return activityCall('cancel', {
       activityName: activityName
     });
   }

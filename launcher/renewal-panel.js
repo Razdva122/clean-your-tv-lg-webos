@@ -237,15 +237,9 @@
           } catch (_) {}
         if (generation !== homeGeneration) return;
         var reply = { returnValue: !!(r && r.returnValue === true) },
-          diagnostic = safeDiagnostic(r && r.diagnostic);
-        if (
-          r &&
-          typeof r.errorCode === 'number' &&
-          r.errorCode % 1 === 0 &&
-          r.errorCode >= -2147483648 &&
-          r.errorCode <= 2147483647
-        )
-          reply.errorCode = r.errorCode;
+          diagnostic = safeDiagnostic(r && r.diagnostic),
+          errorCode = safeErrorCode(r && r.errorCode);
+        if (errorCode !== undefined) reply.errorCode = errorCode;
         if (r && typeof r.enabled === 'boolean') reply.enabled = r.enabled;
         if (r && typeof r.keepSource === 'boolean')
           reply.keepSource = r.keepSource;
@@ -654,7 +648,33 @@
     check.onclick = function () {
       action('check');
     };
+    function safeErrorCode(code) {
+      if (
+        typeof code === 'number' &&
+        code % 1 === 0 &&
+        code >= -2147483648 &&
+        code <= 2147483647
+      )
+        return code;
+    }
     function safeDiagnostic(value) {
+      if (
+        value &&
+        value.component === 'renewal' &&
+        value.operation === 'schedule'
+      ) {
+        if (['REJECTED', 'TIMEOUT', 'CALL_EXCEPTION'].indexOf(value.code) < 0)
+          return null;
+        var schedule = {
+          component: 'renewal',
+          operation: 'schedule',
+          code: value.code
+        };
+        var errorCode = safeErrorCode(value.errorCode);
+        if (value.code === 'REJECTED' && errorCode !== undefined)
+          schedule.errorCode = errorCode;
+        return schedule;
+      }
       if (
         !value ||
         ['settings', 'renewal', 'home'].indexOf(value.component) < 0 ||
