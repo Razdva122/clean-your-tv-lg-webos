@@ -81,6 +81,19 @@ class ScreensaverRuntimeTests(unittest.TestCase):
                 result = s.screensaver_status()
                 self.assertEqual(result['foregroundForeign'], expected)
                 self.assertEqual(result['popupOwn'], surfaces == [youtube, popup])
+    def test_hdmi_cards_do_not_qualify_for_a_global_screensaver(self):
+        popup = {'appId': 'com.cleanyourtv.screensaver', 'windowType': '_WEBOS_WINDOW_TYPE_POPUP'}
+        for port in range(1, 5):
+            hdmi = {'appId': f'com.webos.app.hdmi{port}', 'windowType': '_WEBOS_WINDOW_TYPE_CARD'}
+            with self.subTest(port=port):
+                self.surfaces = [hdmi]
+                result = s.screensaver_status()
+                self.assertFalse(result['foregroundOwn'])
+                self.assertFalse(result['foregroundForeign'])
+                self.assertFalse(result['popupOwn'])
+                self.surfaces = [hdmi, popup]
+                self.assertTrue(s.screensaver_status()['popupOwn'])
+
     def test_standby_unknown_power_and_owner_change_during_read_fail_closed(self):
         for state in ('Suspend','Screen Off','Screen Saver','Unknown'):
             self.power=state;self.assertIsNone(s.screensaver_status()['owner'])
