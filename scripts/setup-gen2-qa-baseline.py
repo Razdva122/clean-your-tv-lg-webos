@@ -41,14 +41,16 @@ def main():
     pinned(payload/'payload.json', MANIFEST)
     tail = pinned(args.handoff_tail.absolute(), TAIL).decode('utf8')
     gate = pinned(payload/'installer-support/lifecycle-gate', GATE)
-    paths = ['cytv', 'native/app/state-permissions.js', 'native/app/contract-events.js', 'native/contracts/boot-proof.js']
+    paths = ['cytv', 'lgtv.py', 'native/app/state-permissions.js', 'native/app/contract-events.js', 'native/contracts/boot-proof.js']
     raw = subprocess.check_output(['git', 'archive', SOURCE, *paths], cwd=ROOT)
     with tempfile.TemporaryDirectory(prefix='cytv-gen2-qa-') as directory:
         with tarfile.open(fileobj=io.BytesIO(raw)) as source:
             source.extractall(directory, filter='data')
         sys.path.insert(0, directory)
         from cytv import cli, package, root_no_root_handoff, state
-        if not Path(cli.__file__).resolve().is_relative_to(Path(directory).resolve()):
+        import lgtv
+        if (not lgtv.PERMISSIONS or any(not Path(module.__file__).resolve().is_relative_to(Path(directory).resolve())
+                                        for module in (cli, lgtv))):
             raise ValueError('The archived CLI is required')
         manifest = package.verify_payload(payload)
         if len(manifest['files']) != 638:
