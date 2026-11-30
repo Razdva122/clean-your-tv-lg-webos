@@ -47,6 +47,29 @@ the common `/usr/lib/qt5` alias is accepted without writing through it. The live
 filter verifies its Qt key/policy, timer, Luna and application-manager APIs before
 subscribing. Missing APIs leave Home with LG and prevent guardian activation.
 
+### Emergency input channels
+
+The ARM32 observer opens the exact `LGE M-RCU - Builtin [0]` and `LGE RCU`
+channels read-only when present. At least one is required. Each observed name
+must be unique and its opened character-device descriptor must advertise Home
+(773) and Back (412). ABI, nonblocking/no-follow opens and capability checks
+apply to both channels. An inaccessible, ambiguous or incompatible channel
+refuses admission.
+
+Each channel has its own triple-Home state. Events from different channels and
+different device instances cannot combine into a gesture. Held keys on either
+channel prevent readiness. Loss of either previously validated channel enters
+the existing input-loss protocol. A rescan must recover every previously
+observed name, validate capabilities and key release, and process fresh events
+before renewing health. A remaining M-RCU device cannot substitute for a missing
+IR device. Existing guardian acknowledgement, Stop and explicit Enable rules
+still apply.
+
+The [UP750 report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/315#issuecomment-7262206559)
+observed Home press/release only on IR. Offline pipe and ioctl fixtures exercise
+this topology, loss, reconnection and gestures. Physical UP750 emergency recovery
+and Home routing still require device acceptance.
+
 ### Root Doctor input observation
 
 During a fresh Root Doctor preflight, the installer uses the existing TV Python
@@ -107,8 +130,8 @@ its exact absent-service reply. Permission denials, unknown replies, C++
 compositor generations, Home-covering mounts, known other Home integration state
 and nonvendor filters refuse this path. An existing Home binding in Input Hook
 also refuses admission; that configuration is only read and is never exported or
-modified. No foreign integration is removed or repaired. A Magic Remote product
-name alone is insufficient: the input channel must advertise Home and Back.
+modified. No foreign integration is removed or repaired. A remote product
+name alone is insufficient: each observed emergency channel must advertise Home and Back.
 
 Schema3 configd writes use `volatile:true`; exact readback is mandatory. The
 durable inverse precedes writes, and failure retains the transaction. Restore

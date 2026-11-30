@@ -249,6 +249,15 @@ class RuntimeTests(unittest.TestCase):
             return real_secure(path,self.uid,*args,**kw)
         with patch.object(self.k,'STOCK_APPINFO',appinfo),patch.object(self.k,'MOUNTINFO',mountinfo),patch.object(self.k,'OTHER_HOME_STATE',(other,)),patch.object(self.k,'INPUT_BINDINGS',bindings),patch.object(self.k,'secure',side_effect=secure),patch.object(self.k,'vendor_script',side_effect=lambda path:secure(Path(path))),patch.object(self.k,'luna',return_value=missing),patch.object(self.k,'read_chain',return_value=[vendor]),patch.object(emergency_reader,'open_remote',side_effect=reader),patch.object(emergency_reader,'query',return_value=keys):
             self.k.require_generic_environment()
+            for names in ((b'LGE RCU',), (b'LGE M-RCU - Builtin [0]', b'LGE RCU')):
+                with self.subTest(input_channels=names):
+                    def channels():
+                        return emergency_reader.InputChannels({name: reader() for name in names})
+                    with patch.object(emergency_reader, 'open_remote', side_effect=channels):
+                        self.k.require_generic_environment()
+                        with patch.object(emergency_reader, 'query', return_value=bytearray(128)):
+                            with self.assertRaisesRegex(ValueError, 'Emergency Home/Back'):
+                                self.k.require_generic_environment()
             glasshouse = {'file': '/var/lib/tvweb/remotekeys-filter.js', 'handler': 'handleGlasshouseKeys'}
             other_launcher = {'file': '/media/developer/other/systemUi.js', 'handler': 'handleSystemKeys'}
             mixed = [glasshouse, vendor, other_launcher]

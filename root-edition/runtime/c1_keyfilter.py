@@ -437,15 +437,13 @@ def require_generic_environment(chain=None, *, removed_apps=None, embedded_targe
             if entry['file'].endswith('/systemUi.js') and (
                     b'Qt.Key_Super_L' not in script or not re.search(rb'function\s+handleSystemKeys\s*\(',script)):
                 raise ValueError('Unknown Qt Home filter contract')
-    try: from .emergency_reader import open_remote, query
-    except ImportError: from emergency_reader import open_remote, query
+    try: from .emergency_reader import open_remote, require_emergency_keys, close_remote
+    except ImportError: from emergency_reader import open_remote, require_emergency_keys, close_remote
     fd=open_remote()
     try:
-        keys=query(fd,0x21,128)  # EVIOCGBIT(EV_KEY): advertised Home and Back.
-        if any(not keys[code//8] & (1<<(code%8)) for code in (773,412)):
-            raise ValueError('Emergency Home/Back input capabilities not verified')
+        require_emergency_keys(fd)
     finally:
-        os.close(fd)
+        close_remote(fd)
 
 
 def filter_entry(root=STATE):
