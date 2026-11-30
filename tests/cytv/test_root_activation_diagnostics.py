@@ -189,6 +189,21 @@ class ActivationSnapshotTests(unittest.TestCase):
                 write('native.log', invalid)
                 self.assertEqual(self.snapshot()['compositor']['original_stop'], 'broker_expired')
                 self.assertNotIn('guardian_release', self.snapshot()['compositor'])
+        write('outcome', f'{token} controller_lost\n')
+        timeout = {'event':'controller-configd-timeout', 'token':token}
+        for rows in ((timeout, json.loads(reply)), (json.loads(reply), timeout)):
+            with self.subTest(rows=rows):
+                write('native.log', ''.join(json.dumps(row) + '\n' for row in rows))
+                observed = self.snapshot()['compositor']
+                expected = {'status':'read', 'scope':'retained', 'original_stop':'controller_lost',
+                            'guardian_release':'ui_release_failed', 'controller_timeout_phase':'configd-read'}
+                self.assertEqual(observed, expected)
+                self.assertEqual(root_diagnostics_summary({'compositor':observed})['compositor'], expected)
+        write('native.log', json.dumps(dict(timeout, token='b'*32)) + '\n')
+        self.assertNotIn('controller_timeout_phase', self.snapshot()['compositor'])
+        write('outcome', f'{token} broker_expired\n')
+        write('native.log', json.dumps(timeout) + '\n')
+        self.assertNotIn('controller_timeout_phase', self.snapshot()['compositor'])
         watch = {'event':'controller-watch-unacknowledged', 'token':token}
         write('native.log', json.dumps(watch) + '\n')
         self.assertNotIn('controller_startup', self.snapshot()['compositor'])
