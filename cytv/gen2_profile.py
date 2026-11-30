@@ -121,6 +121,15 @@ _FUNCTION = r"""async function(operation, table, saved) {
   var navigation = window.performance && window.performance.timing && window.performance.timing.navigationStart;
   requireValue(typeof navigation === 'number' && navigation > 0);
   if (operation === 'ready') return navigation;
+  function samePreferences(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) || Array.isArray(b))
+      return false;
+    var keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(function(key) {
+      return Object.prototype.hasOwnProperty.call(b, key) && samePreferences(a[key], b[key]);
+    });
+  }
   function saver(write) {
     var address = 'luna://com.gathin.tvhome.renewal/';
     return new Promise(function(resolve, reject) {
@@ -131,7 +140,11 @@ _FUNCTION = r"""async function(operation, table, saved) {
         try {
           requireValue(typeof raw === 'string' && raw.length <= 16384);
           var reply = JSON.parse(raw);
-          requireValue(reply.returnValue === true && reply.available === true && reply.state);
+          // available describes playback on this TV. The service reports the
+          // saved preferences and the result of the write independently.
+          requireValue(reply.returnValue === true && typeof reply.available === 'boolean' &&
+            reply.state && typeof reply.state === 'object' && !Array.isArray(reply.state));
+          if (write) requireValue(samePreferences(write, reply.state));
           resolve(reply.state);
         } catch (error) {reject(error);}
         finally {bridge.cancel();}

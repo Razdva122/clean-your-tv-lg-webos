@@ -302,6 +302,15 @@ its claim can make one submission under the same lock. The offline fixture exerc
 original and target IPKs, changed files, extra files, indirect paths, a lost
 stream and a different lease.
 
+On the prepared C3 the device adapter verified FHD Home 1.22.0, Helper
+0.11.0, System 1.2.11, engine 2.0.0, tile 1.29.1, Screensaver 0.0.7 and
+absence of Ribbon. It also verified the original cache, installed trees and
+terminal bootstrap owner. The archived Home could read saved screensaver
+preferences while its popup was unavailable. The host now accepts that
+response and requires the configuration reply to match every saved setting,
+followed by a fresh Home capture after reload. The archived Chromium rehearsal
+covers both resolutions, a denied write and a changed acknowledged value.
+
 The archived installer cannot read a final cleanup receipt that includes the two
 Ribbon package IDs. For project QA, `scripts/setup-gen2-qa-baseline.py` loads
 the original installer and its verified 638-file payload. Its temporary cleanup
@@ -311,7 +320,7 @@ does not qualify the generic archived client for this cleanup history.
 
 | Case | Current decision |
 | --- | --- |
-| M1 | Verify the original gen2 installation, exact cached Home and Helper, presence and provenance of any popup, idle operation ownership and captured profile. The last C3 observation found a separately installed popup. Record the actual source used for M2. |
+| M1 | Verify the original gen2 installation, exact cached Home and Helper, presence and provenance of any popup, idle operation ownership and captured profile. The development installation had a separate popup. The prepared archived source has none. Record the captured control profile before M2. |
 | M2 | Use the macOS arm64 desktop installer once. Verify the identities and installed contents of the bootstrap, supervisor, engine, Home, Helper and Ribbon against the selected bundle. Verify terminal receipts. |
 | M3 | After M2, compare browser origin, order, hidden cards, language, wallpaper including its options, and screensaver preferences. Check startup Home and physical Home/Back over the same YouTube card. |
 | M4 | Withdrawn by the owner for completed gen2 migrations. Retain the historical downgrade results above. |

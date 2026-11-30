@@ -130,15 +130,21 @@ async function home(browser, directory, version, source) {
         mode: 'ambient',
         assetId: ''
       };
+  let configureResult = 'ok';
   await context.exposeBinding('testService', (_, method, args) => {
     if (method === 'status')
       return {
         returnValue: true,
         state: { enabled: false, error: 'synthetic-excluded-history' }
       };
-    if (method === 'screensaverConfigure') saved = args;
-    else assert.equal(method, 'screensaverStatus');
-    return { returnValue: true, available: true, state: saved };
+    if (method === 'screensaverConfigure') {
+      if (configureResult === 'denied')
+        return { returnValue: false, available: false, state: args };
+      if (configureResult === 'different')
+        return { returnValue: true, available: false, state: { ...args, enabled: !args.enabled } };
+      saved = args;
+    } else assert.equal(method, 'screensaverStatus');
+    return { returnValue: true, available: false, reason: 'popup-unavailable', state: saved };
   });
   await context.route('**/*', (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
@@ -220,7 +226,7 @@ async function home(browser, directory, version, source) {
     assert.equal(response.exceptionDetails, undefined);
     return response.result.value;
   }
-  return { context, page, operation };
+  return { context, page, operation, configureReply(value) { configureResult = value; } };
 }
 (async () => {
   const browser = await chromium.launch({
@@ -242,6 +248,11 @@ async function home(browser, directory, version, source) {
     await before.context.close();
     const after = await home(browser, input.after, input.targetVersion, false);
     assert.notDeepEqual(await after.operation('capture'), backup);
+    for (const reply of ['denied', 'different']) {
+      after.configureReply(reply);
+      await assert.rejects(after.operation('restore', backup), assert.AssertionError);
+    }
+    after.configureReply('ok');
     const reloaded = after.page.waitForNavigation();
     const previous = await after.operation('restore', backup);
     assert.ok(Number.isSafeInteger(previous) && previous > 0);
