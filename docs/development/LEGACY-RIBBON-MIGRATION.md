@@ -338,3 +338,39 @@ The coordinator schedules M1–M3 and M5 against an identified desktop build
 after offline interruption checks. M4 is the single withdrawn case. Earlier
 C3 Ribbon overlay tests exercised a different installation path. Of the five selected cases, M1, M2 and M5 passed on the archived FHD installation, M3 failed its routing check, and the owner withdrew M4. No independent case remains untested on this build. Checking **Update
 all** from the migrated Home requires the next compatible signed offer.
+
+### Focused C3 routing retest
+
+The macOS arm64 desktop build at `b512861296ad` contains the change from
+`ef2b00dd`. When Chromium delivered the request through the initial
+`webOSLaunch` event, the previous popup closed before asking Helper for a
+session. The updated packaged renderer kept the popup hidden until it verified
+the session and display permit. Both HD and FHD passed this browser rehearsal
+with simulated platform replies. LG documents delivery of the launch event
+after DOM loading. [webOS events](https://webostv.developer.lge.com/develop/references/webos-event)
+
+The desktop ZIP SHA-256 is
+`da6865b36365235de7632ca635a0f5215b70422180d56a37c5c55b96aaf3d92d`.
+The console executable SHA-256 is
+`0f361ec0c12cb8277848d8ef1c4d31d0f339e9d9df0e24f315dd34282eab4d80`.
+Both passed the embedded payload and runtime checks. All 642 payload entries
+in the ZIP matched their manifest. Compared with `cecd18dd`, the only changed
+file inside each No-root Home and popup IPK is `ribbon-popup.js`. The Helper
+also contains the candidate's relay readiness change. System Updater, tile
+and screensaver packages matched the previous build byte for byte.
+
+The ordinary desktop migration from the verified Home 1.22.0 source completed
+on C3. The installed files and restored order, hidden cards, language, theme,
+wallpaper and screensaver matched. After changing a fresh visible Home from
+Liquid Glass to Ribbon, the observer saw no popup launch within ten seconds.
+The network remote Home from YouTube reached LG Home after 291 ms. Helper was
+ready and enabled and recorded the foreground change without a physical Home
+event. The coordinator left Back untouched because no popup was visible.
+In an isolated preload from the visible Home, Helper returned a live session
+and marked the foreground ineligible for display. SAM accepted the background
+launch. WAM showed a new hidden popup without focus. About 1.6 seconds after
+the launch request SAM received a close for that app. The observer did not
+identify the close caller or a reply to the popup's session query. This
+preload had no display token and did not exercise Home over YouTube.
+The physical Home and return to the original YouTube card on this build remain
+unverified. The earlier physical failure belongs to `cecd18dd`.
