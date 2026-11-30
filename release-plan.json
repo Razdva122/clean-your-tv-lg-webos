@@ -3,6 +3,13 @@
   "version": null,
   "changes": [
     {
+      "pr": 894,
+      "issues": [
+        892
+      ],
+      "summary": "Recover interrupted standalone Root updates"
+    },
+    {
       "pr": 900,
       "issues": [
         829
@@ -29,6 +36,41 @@
         902
       ],
       "summary": "Fix legacy TLS retry for HTTPS app icons (#902)"
+    },
+    {
+      "pr": 905,
+      "issues": [
+        895
+      ],
+      "summary": "Distinguish Root Home activation timeout evidence"
+    },
+    {
+      "pr": 906,
+      "issues": [
+        897
+      ],
+      "summary": "Report UHD probe outcomes without reinstalling"
+    },
+    {
+      "pr": 911,
+      "issues": [
+        818
+      ],
+      "summary": "Give No-root relay a bounded readiness deadline"
+    },
+    {
+      "pr": 913,
+      "issues": [
+        896
+      ],
+      "summary": "Use compatible Root cleanup support on Node 0.12.2 (#896)"
+    },
+    {
+      "pr": 915,
+      "issues": [
+        908
+      ],
+      "summary": "Keep the Root screensaver off HDMI inputs"
     }
   ],
   "excluded": [],
