@@ -830,6 +830,48 @@ test('watchdog timeout cleans input, waits, restarts and routes Home without cle
   w.stdout.emit('data', Buffer.from('HOME\n'));
   assert.equal(c.launches.at(-1), 'com.gathin.tvhome');
 });
+test('a recovered relay can reach READY after the reported 2.5–2.6 s startup', () => {
+  for (const startupMs of [2500, 2600]) {
+    const c = controller();
+    c.advance(100); // Put a watchdog tick at the 2.6 s boundary.
+    c.advance(3600);
+    c.close(20);
+    c.advance(1400);
+    c.advance(400); // Cleanup completion is separate from its log entry.
+    c.cleanup();
+    c.advance(1500);
+    const w = c.workers[1];
+    w.ack = false;
+    c.advance(startupMs);
+    assert.deepEqual(w.kills, []);
+    w.stdout.emit('data', Buffer.from('READY\n'));
+    assert(!c.files.has(dir + 'watchdog'), 'live READY clears the old latch');
+    const launches = c.launches.length;
+    w.stdout.emit('data', Buffer.from('HOME\n'));
+    assert.equal(c.launches.length, launches + 1);
+    c.advance(2400);
+    assert.deepEqual(w.kills, []);
+    c.advance(500);
+    assert.deepEqual(
+      w.kills,
+      ['SIGKILL'],
+      'the 2.5 s heartbeat watchdog resumes'
+    );
+  }
+});
+
+test('startup without READY is bounded even when the relay answers heartbeats', () => {
+  const c = controller({ automatic: false, deferStart: true });
+  c.advance(1000);
+  const w = c.workers[0];
+  c.advance(7999);
+  assert.deepEqual(w.kills, []);
+  c.advance(400);
+  assert.deepEqual(w.kills, ['SIGKILL']);
+  assert(c.logs.some((event) => event.event === 'worker-startup-timeout'));
+  assert(c.files.has(dir + 'watchdog'));
+});
+
 test('Stop during cleanup cancels recovery and latches stop', () => {
   const c = controller();
   c.close();
@@ -1111,8 +1153,10 @@ for (const phase of ['kill', 'exit'])
       c.advance(1500);
       const w = c.workers.at(-1);
       w.ack = false;
-      if (phase === 'kill') c.advance(3200);
-      else w.emit('exit', 20, null);
+      if (phase === 'kill') {
+        c.advance(8400);
+        assert.deepEqual(w.kills, ['SIGKILL']);
+      } else w.emit('exit', 20, null);
       const n = c.launches.length;
       w.stdout.emit('data', Buffer.from('READY\nHOME\n'));
       assert(c.files.has(dir + 'watchdog'));
@@ -1130,7 +1174,8 @@ test('Stop after killing a relay before READY still releases its potentially hel
   c.advance(1500);
   const w = c.workers.at(-1);
   w.ack = false;
-  c.advance(3200);
+  c.advance(8400);
+  assert.deepEqual(w.kills, ['SIGKILL']);
   c.command('stop');
   c.close(null, 'SIGKILL', w, null);
   assert.equal(
@@ -1157,7 +1202,7 @@ test('exhausted retries still clean a killed replacement before READY', () => {
   }
   const w = c.workers.at(-1);
   w.ack = false;
-  c.advance(3200);
+  c.advance(8400);
   assert.deepEqual(w.kills, ['SIGKILL']);
   c.close(null, 'SIGKILL', w, null);
   assert.equal(c.cleanups.length, 6);
