@@ -7,7 +7,7 @@ const home = 'com.gathin.tvhome',
   popup = home + '.ribbon';
 const lease = 'a'.repeat(32);
 
-function scenario() {
+function scenario({ samePackageOnly = false } = {}) {
   const methods = {},
     events = [],
     timers = new Map();
@@ -99,6 +99,13 @@ function scenario() {
         events.push('SAM accepted');
         detail = payload.params;
         respond({ returnValue: true });
+      } else if (samePackageOnly && caller !== home) {
+        events.push('LS2 denied ' + name);
+        respond({
+          returnValue: false,
+          errorCode: -1,
+          errorText: 'Denied method call "' + name + '" for category "/"'
+        });
       } else
         methods[name]({
           payload,
@@ -200,6 +207,16 @@ function scenario() {
     }
   };
 }
+test('C3 same-package service boundary reproduces the full Home fallback', () => {
+  const s = scenario({ samePackageOnly: true });
+  s.requestHome();
+  s.startPopup();
+  s.advance(6000);
+  assert.ok(s.events.includes('LS2 denied ribbonSession'));
+  assert.ok(!s.events.includes('POPUP'));
+  assert.equal(s.events.filter((event) => event === 'CARD').length, 1);
+});
+
 for (const timing of ['before renderer', 'after renderer']) {
   test('cold popup accepts its request in webOSLaunch ' + timing, () => {
     const s = scenario();

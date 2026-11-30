@@ -372,5 +372,41 @@ launch. WAM showed a new hidden popup without focus. About 1.6 seconds after
 the launch request SAM received a close for that app. The observer did not
 identify the close caller or a reply to the popup's session query. This
 preload had no display token and did not exercise Home over YouTube.
-The physical Home and return to the original YouTube card on this build remain
-unverified. The earlier physical failure belongs to `cecd18dd`.
+Physical Home and Back both failed the routing case on this build. Starting
+in the YouTube catalog, the Magic Remote Home event reached Helper and Helper
+requested Home 24 ms later. The full CYTV Home CARD became foreground after
+6.215 s. The owner saw Ribbon cover the screen. A short physical Back left
+that CARD visible and focused; YouTube did not return.
+
+The Home document was already resident and accepted the physical Home hint.
+WAM observed one popup document start in preload mode with a session argument.
+At document age 2481 ms its session lookup returned failure (code -1). The
+popup entered its close path. A display relaunch with session, display and
+layout arguments arrived 93 ms after the failure, immediately before the
+inspector disconnected. This trace establishes the order of events. The
+error text was captured in a separate hidden preload with the same installed
+packages. LS2 returned `Denied method call "ribbonSession" for category "/"`
+before the popup received a session. The Home's own context request and the
+SAM preload both succeeded. The failing Home IPK declared no exported JS
+service commands. LG lists a public command flag in its manifest reference;
+LG support also identifies a same-package restriction on webOS TV. A
+manifest-only host test cannot establish access from the separate popup
+package on C3. [Manifest reference](https://webostv.developer.lge.com/develop/references/services-json)
+and [LG support response](https://forum.webostv.developer.lge.com/t/service-method-call-denied-denied-method-call-for-category/27944).
+
+On C3 firmware 43.21.71, two disposable web apps tested that package boundary
+through real WAM callers. The app that owned the service could call both its
+private and public ping. The other app received LS2 error -1 for both calls.
+The coordinator removed both probe packages, verified their absence and checked
+the original Home service manifest and popup script against their pre-test
+hashes. Declaring the three Ribbon methods public therefore cannot fix this
+build. The packaged Home and popup used in the physical test remain unchanged.
+
+The ordinary LG packager rejects a second application manifest in one package.
+LG also describes multi-window web apps as unsupported on TV. The isolated
+single-window experiment instead draws either an opaque wallpaper or a
+transparent lower strip within one popup and calls only its own packaged
+service. A successful display in that experiment still requires separate
+product tests of Home input, Stop and watchdog, wallpaper playback and other
+themes. [LG packager](https://github.com/webos-tools/cli/blob/main/lib/package.js#L1622-L1627)
+and [LG multi-window response](https://forum.webostv.developer.lge.com/t/how-can-i-get-http-url-from-the-clipboard/5243/3).
