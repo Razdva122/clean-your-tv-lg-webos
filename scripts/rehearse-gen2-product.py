@@ -292,7 +292,7 @@ class HostProduct:
         return {'hostSimulation': True}
 
 
-def exercise(directory, latest, key, variant, first, last, old, new, slots):
+def exercise(directory, latest, key, variant, first, last, old, new, slots, *, check_again=False):
     store = Store(directory / 'journal', uid=os.geteuid())
     host = HostProduct(directory, latest, key, variant, first, last, old, new, store, slots)
     profile = dict(schema=1, inventory=dict(apps=[], inputs=[]),
@@ -329,6 +329,15 @@ def exercise(directory, latest, key, variant, first, last, old, new, slots):
         advance('rolled-back' if rollback else 'complete')
         if not host.verify_baseline(manifest):
             raise ValueError('Restored product bytes differ')
+        if check_again and not rollback:
+            host.connected = True
+            try:
+                current = host.check(host.edition)
+                if (current.get('canInstall') is not False or current.get('reason') != 'current'
+                        or current.get('installedRelease') != manifest['release']):
+                    raise ValueError('The installed release was offered again')
+            finally:
+                host.connected = False
     if host.connected:
         raise ValueError('Product ran without the offline rollback check')
     if first_companions != inventory(directory / 'companions'):

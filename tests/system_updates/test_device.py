@@ -53,11 +53,13 @@ class Tests(DeviceBase):
         home = 'com.gathin.tvhome'
         popup = home + '.ribbon'
         prefix = 'usr/palm/applications/' + home + '/'
-        def release(version, ribbon):
+        def release(version, ribbon, *, canonical_popup=False):
             files = package.data_files(ipk(version=version))
             if ribbon:
-                files[prefix+'appinfo.json'] = json.dumps(dict(
-                    json.loads(files[prefix+'appinfo.json']), resolution='1280x720')).encode()
+                parent = dict(json.loads(files[prefix+'appinfo.json']), resolution='1280x720')
+                if canonical_popup:
+                    parent.update(defaultWindowType='popup', transparent=True, handlesRelaunch=True)
+                files[prefix+'appinfo.json'] = json.dumps(parent).encode()
                 resources = {name:prefix+name for name in (
                     'index.html','apps.js','config.js','ribbon-popup.js','no-root-entry.js')}
                 resources['appinfo.json'] = prefix+'ribbon-companion/files/appinfo.json'
@@ -75,7 +77,7 @@ class Tests(DeviceBase):
             return {'edition':'no-root','supervisor':3 if ribbon else 1,'components':[c]}
 
         prior = release('1.0.0', False)
-        candidate = release('2.0.0', True)
+        candidate = release('2.0.0', True, canonical_popup=True)
         tx = {'id':'a'*32,'edition':'no-root','prior':prior,'candidate':candidate}
         requests = []
         def install(app_id, path, *, timeout, on_ready):

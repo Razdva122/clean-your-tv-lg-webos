@@ -260,6 +260,21 @@ class MigrationTests(unittest.TestCase):
         self.device.install.assert_called_once()
         self.settings.restore.assert_called_once()
 
+    def test_completed_profile_rejects_a_different_desktop_payload_before_removal(self):
+        self.assertEqual(self.migrate()['phase'], 'complete')
+        directory = self.store.device_dir(self.profile)
+        plan = directory / 'gen2-pc-migration.json'
+        original = plan.read_bytes()
+        self.device.target.return_value = dict(self.device.target.return_value, sha256='e'*64)
+        self.device.reset_mock()
+        self.settings.reset_mock()
+        with self.assertRaises(UserError):
+            self.migrate()
+        self.assertEqual(plan.read_bytes(), original)
+        self.device.remove.assert_not_called()
+        self.device.install.assert_not_called()
+        self.settings.restore.assert_not_called()
+
     def test_completed_migration_respects_later_settings_edits(self):
         self.assertEqual(self.migrate()['phase'], 'complete')
         self.settings.matches.return_value = False
