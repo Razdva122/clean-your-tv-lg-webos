@@ -51,21 +51,26 @@ accepts the context solely from its own Root service.
 
 ## No-root development packages
 
-Build the matching CARD and POPUP from the No-root renderer and renewal service:
+Build the canonical No-root Home and the compatibility package for existing installers:
 
 ```sh
-.venv-cytv/bin/python scripts/build-no-root-ribbon.py --version 1.23.2 \
+.venv-cytv/bin/python scripts/build-no-root-ribbon.py --version 1.23.5 \
   --resolution 1920x1080 --output build/no-root-ribbon
 ```
 
 Use a new output directory. The build emits `launcher.ipk`, `ribbon.ipk` and
-`SHA256SUMS`. The existing No-root Helper sends the physical Home activation
-to the canonical Home. Home checks the generation and freshness of the
-Helper's foreground observation through its renewal service before opening
-the companion. Startup, explicit launches, and unknown or stale observations
-use the CARD. Both windows use the shared tile editor. The canonical window
-owns the visible order and hidden cards. The development popup is installed
-separately from the No-root installer payload.
+`SHA256SUMS`. The usual Home ID owns the renderer, stored profile and private
+renewal service. A normal launch opens the selected theme with its wallpaper.
+For a physical Home request the same window checks the request generation
+against Helper. With a fresh eligible underlay and Ribbon selected, it shows
+the strip and releases the wallpaper decoder. Classic, Liquid Glass and theme
+previews use the full layout. Back first handles the current editor or dialog;
+from the main grid it hides the window. An expired or invalid physical request
+cannot activate it.
+
+Older wire-3 installers verify and restore a matching companion. The
+compatibility IPK retains that identity and closes if launched. The renderer,
+tile order and settings live in the canonical Home.
 
 ## Verification
 

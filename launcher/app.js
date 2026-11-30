@@ -294,6 +294,8 @@
     }
   }
   function launchApp(appId, title, params, fromTile) {
+    var homeWindow = window.NoRootHomeWindow;
+    var launchToken = homeWindow && homeWindow.token();
     callLuna(
       'luna://com.webos.applicationManager/launch',
       {
@@ -303,6 +305,8 @@
       function (n) {
         if (window.RibbonPopup && n.returnValue === true)
           window.RibbonPopup.hide();
+        if (homeWindow && n.returnValue === true)
+          homeWindow.dismiss(launchToken);
         if (fromTile && n.returnValue === true) recordTileLaunch(appId);
         false === n.returnValue &&
           showToast(
@@ -2107,6 +2111,8 @@
   var previewDialogVisible = previewDialogOpen();
   new MutationObserver(function () {
     var open = previewDialogOpen();
+    if (window.NoRootHomeWindow && window.RenewalPanel)
+      window.NoRootHomeWindow.settings(window.RenewalPanel.isOpen());
     if (open === previewDialogVisible) return;
     previewDialogVisible = open;
     if (open) stopPreview();
@@ -2731,6 +2737,20 @@
     var key = event.keyCode;
     if (key !== KEY_OK && okHoldTimer) {
       cancelHold();
+    }
+    if (
+      window.NoRootHomeWindow &&
+      (key === KEY_BACK || key === 27) &&
+      (focusZone === 'grid' || focusZone === 'top') &&
+      !tileEditMode &&
+      !moveState &&
+      !pickerOpen &&
+      !undoState &&
+      !previewDialogOpen()
+    ) {
+      if (!event.repeat) window.NoRootHomeWindow.dismiss();
+      event.preventDefault();
+      return;
     }
     if (tileEditMode && (key === KEY_BACK || key === 27)) {
       if (!event.repeat) {

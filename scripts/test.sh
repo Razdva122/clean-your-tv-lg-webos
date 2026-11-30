@@ -58,6 +58,7 @@ if primary && { has ui || has tv; }; then
   node tests/home-viewport.cjs
   node tests/home-presentation.cjs
   node tests/noroot-presentation-context.cjs
+  node --test tests/no-root-single-window.cjs
   node tests/themes/presentation.cjs
   npm run test:compat
   npm run lint:compat

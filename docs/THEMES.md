@@ -136,12 +136,12 @@ shows the cards over your Home wallpaper. Press Home inside an ordinary
 full-screen application or on HDMI to show Ribbon over the current picture.
 Back hides the strip and returns control to the same application. Hold OK on a
 card to edit it directly over the application. Move it with Left or Right,
-then press OK to save the order in both Home windows. Back cancels the move.
+then press OK to save the order for the next time you open Home. Back cancels the move.
 
-The standard Root and No-root builds on this development branch support the
-popup. Legacy Root backends, unconfirmed theme previews and other themes use
-full-screen Home. Full Home also opens when the foreground check cannot
-identify an eligible application.
+No-root draws the strip and the full theme in the same window. Classic,
+Liquid Glass and unconfirmed theme previews open full-screen. Standard Root
+uses a companion window for the strip. Legacy Root backends use full-screen
+Home.
 
 A single black block groups the three shortcuts. Native solid app colors fill
 the skewed cards, with a focused lift and bottom-local shade against the Home
