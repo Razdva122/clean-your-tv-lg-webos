@@ -245,6 +245,7 @@ def confirm(transaction=None):
 startup_DEFAULTS = {'tv':True, 'youtube':False}
 startup_ROOT_INPUT = {'type':'MVPD_IP', 'appId':d.CANDIDATE}
 startup_CHANNEL = 'mgg4.5.channelplus'
+_HDMI_APP_ID = re.compile(r'com\.webos\.app\.hdmi[1-4]')
 startup_YOUTUBE = 'youtube.leanback.v4'
 
 
@@ -308,7 +309,7 @@ def startup_source(app,deadline):
     if app in (d.CANDIDATE,'com.webos.app.home'):return 'home'
     if app=='com.webos.app.livetv':return 'tv'
     if app==startup_YOUTUBE:return 'youtube'
-    if re.fullmatch(r'com\.webos\.app\.hdmi[1-4]',app):return 'hdmi'
+    if _HDMI_APP_ID.fullmatch(app):return 'hdmi'
     if app=='com.webos.app.cpcover':return None
     info=startup_call('com.webos.applicationManager/getAppInfo',{'id':app},deadline).get('appInfo')
     if not isinstance(info,dict) or info.get('id')!=app:return None
@@ -338,7 +339,7 @@ def startup_presentation(deadline,event):
 def startup_matching_input(app,pair):
     if app==startup_CHANNEL:return pair=={'type':'MVPD_IP','appId':startup_CHANNEL}
     if app=='com.webos.app.livetv':return pair=={'type':'DTV','appId':app}
-    if re.fullmatch(r'com\.webos\.app\.hdmi[1-4]',app):
+    if _HDMI_APP_ID.fullmatch(app):
         return pair=={'type':'HDMI_'+app[-1],'appId':app}
     return pair.get('appId')==app
 
@@ -596,6 +597,8 @@ def screensaver_foreground_own(response, popup=False, foreign=False):
             found_popup = True
         elif (foreign and not found and isinstance(pair[0], str) and pair[0]
               and pair[0] not in (_SCREENSAVER_POPUP, 'com.webos.app.screensaver', 'com.webos.app.cpcover')
+              # Keep recognizing an existing popup over HDMI so its owner can dismiss it.
+              and (popup or not _HDMI_APP_ID.fullmatch(pair[0]))
               and pair[1] == '_WEBOS_WINDOW_TYPE_CARD'):
             found = True
         else:
