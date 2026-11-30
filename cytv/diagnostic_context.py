@@ -727,6 +727,23 @@ def _issue_report_version(value):
     return version(value.get('cytv_version'))
 
 
+def _issue_pending_detail(value):
+    from .errors import local_recovery_details, no_root_observer_details
+
+    observer = no_root_observer_details(value.get('no_root_observer'))
+    if observer and 'unknown' not in (observer['command'], observer['failure']):
+        detail = observer['failure']
+        category = observer.get('observer_reason', 'unknown')
+        if category != 'unknown':
+            detail += ', ' + category
+        return f"No-root observer {observer['command']} ({detail})"
+
+    local_reason = local_recovery_details(value.get('local_recovery'))['reason']
+    if local_reason != 'unknown':
+        return f'Local recovery ({local_reason})'
+    return None
+
+
 def _issue_observation(value):
     from .failure_help import report_summary
 
@@ -747,7 +764,8 @@ def _issue_observation(value):
         reason = 'ssh-exit-status-missing'
     return {'action': choice(value.get('action'), PENDING_ACTIONS),
             'phase': choice(value.get('phase'), phases),
-            'reason': reason}
+            'reason': reason,
+            'detail': _issue_pending_detail(value) if reason == 'pending-operation' else None}
 
 
 def _issue_verified_outcome(value):
@@ -821,6 +839,7 @@ def issue_summary(value):
         'version': _issue_report_version(primary or value),
         'phase': observed['phase'],
         'reason': observed['reason'],
+        'detail': observed['detail'],
         'outcome': _issue_verified_outcome(value) or _issue_verified_outcome(primary) or 'unknown',
         'home_check_failed': (
             current['action'] == 'install' and current['phase'] == 'install-complete'
