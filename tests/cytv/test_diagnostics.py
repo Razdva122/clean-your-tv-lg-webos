@@ -123,6 +123,38 @@ class DiagnosticTests(unittest.TestCase):
             self.assertNotIn(value, draft['title'])
             self.assertNotIn(value, draft['body'])
 
+    def test_issue_draft_keeps_pending_details_with_their_own_observation(self):
+        report = {
+            'edition': 'no-root', 'action': 'recover', 'phase': 'recover',
+            'reason_code': 'pending-operation', 'pending': {'action': 'install'},
+            'checks': {'ssh': 'pass'},
+            'first_failure': {
+                'action': 'install', 'phase': 'install-packages', 'cytv_version': '0.26.0',
+                'reason_code': 'pending-operation',
+                'no_root_observer': {
+                    'command': 'start', 'failure': 'observer-error',
+                    'observer_reason': 'unexpected-reservation', 'exception_code': 'PRIVATE-CODE',
+                },
+            },
+            'local_recovery': {'reason': 'capsule-missing', 'location': 'PRIVATE-PATH'},
+        }
+
+        draft = diagnostics.issue_draft(report)
+        self.assertEqual(draft['title'], '[cytv] No-root install: install packages (pending operation)')
+        self.assertIn('Failure detail: No-root observer start (observer-error, unexpected-reservation)',
+                      draft['body'])
+        self.assertIn('Last verified outcome: SSH connection and sign-in verified', draft['body'])
+        self.assertIn('Later observation: recover at recover (pending-operation). Local recovery (capsule-missing)',
+                      draft['body'])
+        self.assertNotIn('PRIVATE-', draft['body'])
+
+        unknown = dict(report['first_failure'], no_root_observer={
+            'command': 'PRIVATE-COMMAND', 'failure': 'transport-error',
+        })
+        draft = diagnostics.issue_draft(dict(report, first_failure=unknown))
+        self.assertNotIn('Failure detail:', draft['body'])
+        self.assertNotIn('PRIVATE-', draft['body'])
+
     def test_issue_draft_uses_allowlisted_package_rejection_reason(self):
         report = {'action': 'install', 'edition': 'no-root', 'phase': 'install-packages',
                   'reason_code': 'user-error', 'luna': {'reason': 'FAILED_IPKG_INSTALL'}}
