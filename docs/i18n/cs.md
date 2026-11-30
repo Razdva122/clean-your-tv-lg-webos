@@ -138,6 +138,7 @@ Pokud průvodce během čištění požádá o úplný restart, odpojte televizo
 
 V desktopovém instalátoru otevřete **Údržba → Upravit nastavení LG (Debloat)** a použijte uložené připojení k TV. Vyberte nastavení, která chcete změnit, klikněte na **Použít vybraná nastavení** a zkontrolujte výsledky. Pokud je předchozí operace nedokončená, zvolte nejprve **Prověřit možnosti obnovy** s původním uloženým připojením.
 
+- [Přerušená aktualizace Root](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

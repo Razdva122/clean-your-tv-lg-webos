@@ -153,6 +153,7 @@ Home को पिछले संस्करण पर लौटाने क�
 
 डेस्कटॉप इंस्टॉलर में टीवी के सहेजे गए कनेक्शन का इस्तेमाल करके **रखरखाव कार्य → LG सेटिंग बदलें (Debloat)** खोलें। जिन सेटिंग को बदलना है उन्हें चुनें, **चुनी गई सेटिंग लागू करें** दबाएँ और नतीजे देखें। अगर कोई पिछली कार्रवाई लंबित है, तो पहले उसके मूल सहेजे गए कनेक्शन से **पुनर्प्राप्ति विकल्प जाँचें** चुनें।
 
+- [बीच में रुका Root अपडेट](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 

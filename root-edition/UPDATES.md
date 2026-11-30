@@ -109,6 +109,11 @@ Run `cytv status` after an interruption. Unknown package outcomes remain blocked
 installed-version readback or an idle installer does not reconstruct a missing
 terminal receipt. Automatic recovery is bounded; an uncertain activation is not
 replayed. Preserve journals, baselines and interpreter slots for investigation.
+The explicit [interrupted standalone update recovery](../docs/RECOVERY.md#interrupted-standalone-root-update)
+retains the original unconfirmed journal. After checking for a restart, a quiet
+installer, stock routing and complete package identity, it observes one new
+installation of the same verified IPK. The original worker applies its ordinary
+readiness and confirmation checks to the unchanged saved profile.
 Use `cytv doctor --report` for issue-ready diagnostics and `cytv restore` to
 request routing recovery. These commands do not provision a missing runtime.
 For removal, use cytv's verified uninstall flow; an ambiguous removal is not
