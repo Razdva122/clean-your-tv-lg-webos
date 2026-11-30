@@ -6,7 +6,7 @@ var service = new Service('com.gathin.tvhome.renewal');
 var dir = __dirname + '/state',
   activityName = 'com.gathin.tvhome.renewal.hourly';
 var manager, worker;
-function activityCall(method, payload) {
+function activityCall(uri, payload, diagnosticOperation) {
   return new Promise(function (resolve) {
     var ended = false,
       request,
@@ -24,12 +24,12 @@ function activityCall(method, payload) {
           // Request cleanup must not replace the outcome of the call.
         }
       }
-      if (method === 'create' && (!r || r.returnValue !== true)) {
+      if (diagnosticOperation && (!r || r.returnValue !== true)) {
         r = {
           returnValue: false,
           diagnostic: {
             component: 'renewal',
-            operation: 'schedule',
+            operation: diagnosticOperation,
             code: code || 'REJECTED',
             errorCode: r && r.errorCode
           }
@@ -38,13 +38,9 @@ function activityCall(method, payload) {
       resolve(r);
     }
     try {
-      request = service.call(
-        'luna://com.palm.activitymanager/' + method,
-        payload,
-        function (m) {
-          finish(m && m.payload);
-        }
-      );
+      request = service.call(uri, payload, function (m) {
+        finish(m && m.payload);
+      });
     } catch (_) {
       finish({ returnValue: false }, 'CALL_EXCEPTION');
     }
@@ -106,24 +102,28 @@ manager = require('./manager')({
     return worker.run();
   },
   schedule: function () {
-    return activityCall('create', {
-      activity: {
-        name: activityName,
-        description: 'Opt-in Developer Mode renewal',
-        type: { foreground: true, persist: true },
-        schedule: { interval: '1h' },
-        callback: {
-          method: 'luna://com.gathin.tvhome.renewal/tick',
-          params: {}
-        }
+    return activityCall(
+      'luna://com.palm.activitymanager/create',
+      {
+        activity: {
+          name: activityName,
+          description: 'Opt-in Developer Mode renewal',
+          type: { foreground: true, persist: true },
+          schedule: { interval: '1h' },
+          callback: {
+            method: 'luna://com.gathin.tvhome.renewal/tick',
+            params: {}
+          }
+        },
+        start: true,
+        replace: true,
+        subscribe: false
       },
-      start: true,
-      replace: true,
-      subscribe: false
-    });
+      'schedule'
+    );
   },
   cancel: function () {
-    return activityCall('cancel', {
+    return activityCall('luna://com.palm.activitymanager/cancel', {
       activityName: activityName
     });
   }
