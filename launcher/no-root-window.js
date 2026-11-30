@@ -5,6 +5,8 @@
   var revision = 0,
     pending,
     route,
+    clearView,
+    checking = false,
     coldReceived = false;
   function params(raw) {
     try {
@@ -18,6 +20,20 @@
     ++revision;
     if (route) route();
   }
+  // WAM can hide a document before profile restoration loads the renderer.
+  function hide() {
+    ++revision;
+    pending = null;
+    checking = false;
+    if (clearView) clearView();
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) hide();
+  });
+  window.addEventListener('pagehide', hide);
+  window.addEventListener('blur', function () {
+    if (pending || checking) hide();
+  });
   var initial = params(native && native.launchParams);
   if (!native || (initial && Object.keys(initial).length)) receive(initial);
   document.addEventListener(
@@ -43,8 +59,7 @@
     var mode = 'closed',
       generation = null,
       underlay = false,
-      retry,
-      checking = false;
+      retry;
     var ready = !!window.RootLauncherRendered,
       settingsFromOverlay = false;
     function wallpaper(owner, hold) {
@@ -59,16 +74,13 @@
       wallpaper('decoder-context', underlay);
       wallpaper('no-root-window', next !== 'full');
     }
-    function hide() {
-      ++revision;
-      checking = false;
+    clearView = function () {
       clearTimeout(retry);
-      pending = null;
       underlay = false;
       generation = null;
       settingsFromOverlay = false;
       paint('closed');
-    }
+    };
     function dismiss(expected) {
       if (
         (expected !== undefined && expected !== revision) ||
@@ -138,7 +150,7 @@
       function query() {
         if (revision !== current) return;
         var remaining = limit - (Date.now() - started);
-        if (remaining <= 0 || remaining > limit) return;
+        if (remaining <= 0 || remaining > limit) return dismiss(current);
         call(
           service + 'ribbonPresentationContext',
           {},
@@ -154,7 +166,6 @@
               retry = setTimeout(query, 120);
               return;
             }
-            checking = false;
             var fact = window.HomePresentation.nativeContext(
               reply,
               hint.generation,
@@ -166,9 +177,10 @@
               typeof reply.session !== 'string' ||
               !/^[a-f0-9]{32}$/.test(reply.session)
             ) {
-              if (native && typeof native.hide === 'function') native.hide();
+              dismiss(current);
               return;
             }
+            checking = false;
             generation = hint.generation;
             underlay = fact.content !== false;
             show(fact.eligible && ribbon() ? 'overlay' : 'full');
@@ -183,10 +195,6 @@
       ready = true;
       route();
     });
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) hide();
-    });
-    window.addEventListener('pagehide', hide);
     document.addEventListener('home-theme-change', function () {
       if (mode === 'overlay' && !ribbon()) paint('full');
     });

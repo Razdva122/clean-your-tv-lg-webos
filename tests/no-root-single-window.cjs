@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const HomePresentation = require('../launcher/home-presentation');
 
-function host(initial, theme = 'builtin:ribbon') {
+function host(initial, theme = 'builtin:ribbon', beforeInstall, clock = {}) {
   const doc = new EventTarget();
   const win = new EventTarget();
   const root = {},
@@ -24,11 +24,12 @@ function host(initial, theme = 'builtin:ribbon') {
   win.HomeWallpaper = { suspend() {}, resume() {} };
   vm.runInNewContext(
     fs.readFileSync(require.resolve('../launcher/no-root-window'), 'utf8'),
-    { window: win, document: doc, Date, setTimeout, clearTimeout }
+    { window: win, document: doc, Date, setTimeout, clearTimeout, ...clock }
   );
   const send = (type, detail) =>
     doc.dispatchEvent(Object.assign(new Event(type), { detail }));
   const physical = (n) => ({ cytvHome: { reason: 'home', generation: n } });
+  if (beforeInstall) beforeInstall(doc, win, send);
   const controller = win.installNoRootWindow((uri, args, reply) =>
     calls.push({ uri, args, reply })
   );
@@ -109,4 +110,45 @@ test('Back cancels an outstanding private lookup without acknowledging an unveri
   h.calls[0].reply(h.context(4));
   assert.deepEqual(h.events, ['hide']);
   assert.equal(h.calls.length, 1);
+});
+
+test('hiding before the renderer loads cancels only the older cold activation', () => {
+  const h = host('{}', 'builtin:ribbon', (doc, win, send) => {
+    send('webOSLaunch', {});
+    doc.hidden = true;
+    send('visibilitychange');
+  });
+  h.render();
+  assert.deepEqual(h.events, []);
+  h.send('webOSRelaunch', h.physical(11));
+  h.calls[0].reply(h.context(11));
+  assert.deepEqual(h.events, ['show']);
+});
+test('blur cancels a stale lookup even if WAM keeps the document visible', () => {
+  const h = host('{"reason":"startup"}');
+  h.render();
+  h.send('webOSRelaunch', h.physical(13));
+  h.win.dispatchEvent(new Event('blur'));
+  h.calls[0].reply(h.context(13));
+  assert.equal(h.mode(), 'closed');
+  assert.equal(h.events.filter((x) => x === 'show').length, 1);
+});
+test('a busy lookup that wakes after its deadline releases the focused window', () => {
+  let now = 1000,
+    wake;
+  const h = host('{"reason":"startup"}', 'builtin:ribbon', undefined, {
+    Date: { now: () => now },
+    setTimeout: (fn) => {
+      wake = fn;
+      return 1;
+    },
+    clearTimeout() {}
+  });
+  h.render();
+  h.send('webOSRelaunch', h.physical(21));
+  h.calls[0].reply({ returnValue: false, errorText: 'Home control busy' });
+  now += 2001;
+  wake();
+  assert.deepEqual(h.events, ['show', 'hide']);
+  assert.equal(h.controller.dismiss(), false);
 });
