@@ -410,3 +410,24 @@ service. A successful display in that experiment still requires separate
 product tests of Home input, Stop and watchdog, wallpaper playback and other
 themes. [LG packager](https://github.com/webos-tools/cli/blob/main/lib/package.js#L1622-L1627)
 and [LG multi-window response](https://forum.webostv.developer.lge.com/t/how-can-i-get-http-url-from-the-clipboard/5243/3).
+
+**Isolated compositor results, 2026-11-30.** The coordinator verified the
+two probe packages from `aada4996` and ran them separately on the same C3.
+With the 1920×1080 build, the cold Ribbon window had focus over YouTube. The
+upper control area of the captured frame matched YouTube pixel for pixel.
+Network Back hid the window and left YouTube visible. The repeat launch reused
+the document. An explicit full launch and a cold launch with empty parameters
+both showed the packaged wallpaper. Switching from full to Ribbon kept the
+same document. The final frame after Back in those two cases matched the
+original frame.
+
+In the 1280×720 build, the window changed modes and returned focus to YouTube
+after Back in all four cases. Its opaque wallpaper occupied the top-left
+1280×720 area of the 1920×1080 compositor at device pixel ratio 1. The
+comparison against the corresponding region of the wallpaper matched 100%.
+The expected bottom strip of the 1080p frame remained unchanged. The installer
+selects FHD for this C3. Acceptance on a native 720p TV remains open. Both
+probe packages were removed, their absence was verified and the original
+foreground and production package hashes were checked. These tests used
+ordinary app launch and network Back. M3 for physical Home in the migrated
+product remains failed.
