@@ -66,6 +66,13 @@
       "summary": "Use compatible Root cleanup support on Node 0.12.2 (#896)"
     },
     {
+      "pr": 914,
+      "issues": [
+        909
+      ],
+      "summary": "Keep No-root pending-operation details in issue drafts"
+    },
+    {
       "pr": 915,
       "issues": [
         908
