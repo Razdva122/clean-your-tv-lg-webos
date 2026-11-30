@@ -425,6 +425,53 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(value['status']['components'], {'helper': '0.6.21'})
         self.assertEqual(value['status']['helper_state'], 'running')
 
+    def test_graphics_failure_and_later_readback_use_separate_report_evidence(self):
+        from cytv.graphics import URI
+        from cytv.operations import Installer
+        from cytv.terminal import Console
+
+        remote = MagicMock(root=False)
+        response = {'returnValue': True}
+
+        def luna(uri, payload, **kwargs):
+            self.assertEqual(uri, URI)
+            return response if payload == {'keys': ['UHD']} else {'returnValue': True}
+
+        remote.luna.side_effect = luna
+        output = []
+        write = Console(output.append, interactive=False)
+        write.frontend = 'android'
+        args = ['--host', '192.0.2.55', '--edition', 'no-root', '--data-dir', self.tmp.name]
+        with patch('cytv.cli.package.verify_payload', return_value={}), \
+                patch.object(Installer, 'preflight'), \
+                patch.object(Installer, 'version_summary', return_value=[]), \
+                patch.object(Installer, 'status', return_value={'device': {}}), \
+                patch.object(Installer, 'install') as install, patch('cytv.tv.SSAP') as pair:
+            code = cli.main(['install', '--yes', *args], write=write, connect=lambda *a: remote)
+            self.assertEqual(code, 2, '\n'.join(output))
+            report_path, = Path(self.tmp.name).glob('reports/*.json')
+            failure = json.loads(report_path.read_text())
+            self.assertEqual(failure['reason_code'], 'graphics-unverified')
+            self.assertEqual(failure['tv']['graphics_probe'], 'missing-field')
+            response['UHD'] = 'PRIVATE-UNEXPECTED-UHD'
+            for command in (['status'], ['doctor', '--report']):
+                with self.subTest(command=command):
+                    known_reports = set(Path(self.tmp.name).glob('reports/*.json'))
+                    code = cli.main([*command, *args], write=write, connect=lambda *a: remote)
+                    self.assertEqual(code, 0)
+                    report_path, = set(Path(self.tmp.name).glob('reports/*.json')) - known_reports
+                    report = json.loads(report_path.read_text())
+                    self.assertEqual(report['tv']['graphics_probe'], 'invalid-format')
+                    self.assertEqual(report['previous_attempt_failure']['tv']['graphics_probe'], 'missing-field')
+                    self.assertNotIn('PRIVATE-UNEXPECTED-UHD', json.dumps(report))
+            install.assert_not_called()
+            pair.assert_not_called()
+            remote.upload.assert_not_called()
+
+    def test_graphics_probe_revalidates_untrusted_history(self):
+        history = diagnostics.context.failure_summary({'tv': {'graphics_probe': 'PRIVATE-UHD'}})
+        self.assertEqual(history['tv']['graphics_probe'], 'unknown')
+
     def test_new_receipt_has_private_correlation_and_cannot_override_it(self):
         self.store.begin(self.profile, 'install', diagnostic_id='PRIVATE')
         saved = self.store.pending(self.profile)

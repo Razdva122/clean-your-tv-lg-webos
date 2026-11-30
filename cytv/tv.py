@@ -6,8 +6,10 @@ import json
 import logging
 import re
 from pathlib import Path
+import shlex
 import ssl
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -22,6 +24,8 @@ ICON_DOWNLOAD_BUDGET = 24 * 1024 * 1024
 RESIZED_ICON_BUDGET = 512 * 1024
 MAX_ICON_DIMENSION = 2048
 RESIZED_ICON_DIMENSION = 192
+LIVE_TV = 'com.webos.app.livetv'
+STOCK_LIVE_TV_DIR = '/usr/palm/applications/' + LIVE_TV
 
 
 def connection_closed(error):
@@ -45,10 +49,17 @@ def tv_context(compatible=False):
 
 
 def fetch_icon(url, limit):
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(),
-                                       urllib.request.HTTPSHandler(context=tv_context()))
-    with opener.open(url, timeout=5) as response:
-        return response.read(limit + 1)
+    # Icon resources use the same legacy TLS endpoint as SSAP pairing.
+    for compatible in (False, True):
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(),
+                                           urllib.request.HTTPSHandler(context=tv_context(compatible)))
+        try:
+            with opener.open(url, timeout=5) as response:
+                return response.read(limit + 1)
+        except urllib.error.URLError as error:
+            if (compatible or urllib.parse.urlsplit(url).scheme != 'https'
+                    or not isinstance(error.reason, ssl.SSLError)):
+                raise
 
 
 def check_icon_dimensions(width, height):
@@ -102,12 +113,45 @@ def resize_icon(data):
         raise ValueError('Invalid icon dimensions') from exc
 
 
+def read_live_tv_icon(remote, limit):
+    """Read only a bounded PNG inside the stock tuner's application directory."""
+    try:
+        reply = remote.luna('com.webos.applicationManager/getAppInfo', {'id': LIVE_TV}, timeout=5)
+    except (OSError, ValueError, UserError):
+        return None
+    info = reply.get('appInfo') if isinstance(reply, dict) and reply.get('returnValue') is True else None
+    if not isinstance(info, dict) or info.get('id') != LIVE_TV or reply.get('appId', LIVE_TV) != LIVE_TV:
+        return None
+    for field in ('largeIcon', 'icon'):
+        asset = info.get(field)
+        if not isinstance(asset, str) or len(asset) > 256 or not re.fullmatch(
+                r'(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.png', asset, re.IGNORECASE):
+            continue
+        path = shlex.quote(STOCK_LIVE_TV_DIR + '/' + asset)
+        base = shlex.quote(STOCK_LIVE_TV_DIR)
+        try:
+            raw = remote.run(
+                f'file=$(readlink -f {path}) || exit 1; '
+                f'case "$file" in {base}/*) ;; *) exit 1 ;; esac; '
+                f'[ -f "$file" ] || exit 1; head -c {limit + 1} "$file" | base64',
+                timeout=5)
+            data = base64.b64decode(''.join(raw.split()), validate=True)
+            if (not 45 <= len(data) <= limit or not data.startswith(b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR')
+                    or not data.endswith(b'\0\0\0\0IEND\xaeB\x60\x82')):
+                continue
+            check_icon_dimensions(int.from_bytes(data[16:20], 'big'), int.from_bytes(data[20:24], 'big'))
+        except (OSError, ValueError, UserError):
+            continue
+        return data
+    return None
+
+
 def include_tuner(launchpoints, installed):
     """Supplement launch points only with the tuner the TV reports installed."""
     if not isinstance(launchpoints, list) or len(launchpoints) > 300 or not isinstance(installed, list) or len(installed) > 300:
         return launchpoints
     for app in installed:
-        if (isinstance(app, dict) and app.get('id') == 'com.webos.app.livetv'
+        if (isinstance(app, dict) and app.get('id') == LIVE_TV
                 and isinstance(app.get('title'), str) and 0 < len(app['title']) <= 256):
             return [dict(app, hidden=False)] + [a for a in launchpoints
                                                if not isinstance(a, dict) or a.get('id') != app['id']][:299]
@@ -123,11 +167,18 @@ class Inventory:
             ('apps', 'embedded', 'fallback', 'missing_uri', 'rejected_uri', 'fetch_failed', 'invalid_image',
              'skipped_apps'), 0)}
 
-    def icon(self, app, alternatives=()):
-        data, kind = self.icon_data(app, alternatives)
+    def icon(self, app, alternatives=(), *, live_tv_remote=None):
+        data, kind = self.icon_data(app, alternatives, live_tv_remote=live_tv_remote)
         return 'data:image/' + kind + ';base64,' + base64.b64encode(data).decode()
 
-    def icon_data(self, app, alternatives=()):
+    def icon_data(self, app, alternatives=(), *, live_tv_remote=None):
+        limit = min(self.download_remaining, MAX_EMBEDDED_ICON)
+        if live_tv_remote is not None and app.get('id') == LIVE_TV and limit > 0:
+            stock = read_live_tv_icon(live_tv_remote, limit)
+            if stock is not None:
+                self.download_remaining -= len(stock)
+                self.icon_diagnostics['embedded'] += 1
+                return stock, 'png'
         fields = ('extraLargeIcon', 'largeIcon', 'mediumLargeIcon', 'icon', 'miniicon', 'favicon')
         candidates = []
         for source in (app, *alternatives):
@@ -204,7 +255,7 @@ class Inventory:
                 counts['missing_uri'] += 1
         return data, kind
 
-    def build(self, launchpoints, inputs, installed=None):
+    def build(self, launchpoints, inputs, installed=None, *, live_tv_remote=None):
         self.download_remaining = ICON_DOWNLOAD_BUDGET
         self.resize_remaining = RESIZED_ICON_BUDGET
         self.icon_diagnostics.update({key: 0 for key in self.icon_diagnostics if key not in ('schema', 'status')},
@@ -246,7 +297,8 @@ class Inventory:
                 continue
             seen.add(appid)
             self.icon_diagnostics['apps'] += 1
-            apps.append({'id': appid, 'title': title, 'icon': self.icon(app, alternatives.get(appid, ())),
+            icon = self.icon(app, alternatives.get(appid, ()), live_tv_remote=live_tv_remote)
+            apps.append({'id': appid, 'title': title, 'icon': icon,
                          'iconColor': str(app.get('iconColor') or app.get('bgColor') or '')[:64]})
         if not apps:
             raise ValueError('No usable apps were read from the TV. Installation stopped.')
@@ -399,7 +451,7 @@ class SSAP:
         except TimeoutError as exc:
             raise UserError('Reading TV applications timed out. Keep the TV on and check the connection.') from exc
 
-    def inventory(self, fallback, *, allow_missing_inputs=None):
+    def inventory(self, fallback, *, allow_missing_inputs=None, live_tv_remote=None):
         self.icon_diagnostics = {'schema': 1, 'status': 'unavailable'}
         self.inputs_available = None
         launch_points = 'ssap://com.webos.applicationManager/listLaunchPoints'
@@ -438,6 +490,6 @@ class SSAP:
             points = self.call(launch_points).get('launchPoints')
         inventory = Inventory(self.host, fallback)
         self.icon_diagnostics = inventory.icon_diagnostics
-        result = inventory.build(points, inputs, apps)
+        result = inventory.build(points, inputs, apps, live_tv_remote=live_tv_remote)
         self.inputs_available = inputs_available
         return result

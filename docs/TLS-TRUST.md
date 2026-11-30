@@ -70,11 +70,21 @@ handshake retries. A second SSL failure propagates normally. Pairing keys are
 sent only after a successful TLS and WebSocket connection; this mode does not
 store a transport preference or change the registration manifest.
 
-This change covers installer SSAP pairing, not the separate legacy `lgtv.py`
-manual scripts or the on-TV Helper's TLS implementation. It requires a rebuilt
-computer installer to ship. Local loopback tests exercise both RSA/AES-GCM
+The installer also applies this bounded retry when an HTTPS icon request fails
+with an SSL connection error wrapped by `urllib`. This fixes a gap where pairing
+could succeed on the legacy endpoint while every icon download still failed.
+The retry uses the same URL, timeout, size limit, disabled proxy and redirect
+refusal. HTTP errors, timeouts, refused connections and errors while reading an
+established response do not cause this retry. No new filesystem access is added.
+
+This policy covers installer SSAP pairing and HTTPS icon acquisition, not the
+separate legacy `lgtv.py` manual scripts or the on-TV Helper's TLS implementation.
+The icon correction is unreleased and requires a rebuilt computer installer to
+ship. Local loopback tests exercise both RSA/AES-GCM
 suites with real TLS 1.2 WebSocket connections, first pairing and saved-key
-reconnection. They do not establish compatibility on a physical TV, or verify
+reconnection, plus HTTPS icon acquisition for a modeled 23-app inventory.
+They do not establish compatibility on a physical TV, or verify
 Home routing, sound, standby, cold boot, OTA or rollback.
 
-Related issue: [#152](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/152).
+Related issues: [#152](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/152),
+[#902](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/902).

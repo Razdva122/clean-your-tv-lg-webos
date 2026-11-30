@@ -208,10 +208,46 @@ int main(void) {
         os.write(iw, b'ESCAPE\n'); s = self.finish(p)
         self.assertTrue(s['stopped']); self.assertTrue(s['stock_verified']); self.assertEqual(s['reason'], 'escape')
         s, _ = self.run_guard('--lease'); self.assertFalse(s['healthy']); self.assertTrue(s['stopped'])
+    def startup_timeout(self, *, controller_ready, broker, waiting=False):
+        p, iw, cw, rr = self.spawn(ready=(True, controller_ready and not waiting),
+                                   broker=False, wait_input=True)
+        self.addCleanup(os.close, rr)
+        if waiting:
+            self.report_missing_input(iw)
+            os.write(cw, b'READY\n')
+        deadline = time.monotonic() + 3
+        while not select.select([rr], [], [], .1)[0]:
+            self.assertLess(time.monotonic(), deadline, 'Guardian did not stop')
+            try:
+                if waiting:
+                    self.report_missing_input(iw)
+                else:
+                    os.write(iw, b'PING\n')
+                if controller_ready:
+                    os.write(cw, b'PING\n')
+            except BrokenPipeError:
+                break
+            if broker:
+                self.run_guard('--lease')
+        self.assertEqual(os.read(rr, 128), b'')
+        result = self.finish(p)
+        self.assertTrue(result['stock_verified'])
+        self.assertFalse(result['healthy'])
+        self.assertTrue(result['stopped'])
+        self.assertEqual((self.root/'state/outcome').read_text(), f'{TOKEN} input_expired\n')
+        self.assertNotIn('input_timeout_phase', result)
+        return result['activation_timeout_phase']
+
     def test_missing_broker_never_arms(self):
-        p, iw, cw, rr = self.spawn(broker=False)
-        s = self.finish(p); self.assertFalse(s['healthy']); self.assertTrue(s['stopped'])
-        self.assertEqual(os.read(rr,128), b''); os.close(rr)
+        self.assertEqual(self.startup_timeout(controller_ready=True, broker=False), 'waiting-for-broker')
+
+    def test_activation_waiting_for_controller(self):
+        self.assertEqual(self.startup_timeout(controller_ready=False, broker=True), 'waiting-for-controller')
+
+    def test_activation_deadline_while_input_observer_reports_wait(self):
+        self.assertEqual(self.startup_timeout(controller_ready=True, broker=True, waiting=True),
+                         'activation-deadline')
+
     def test_stale_independent_channels_and_broker(self):
         p, iw, cw = self.armed()
         started = time.monotonic()
@@ -465,6 +501,7 @@ int main(void) {
             time.sleep(.12)
         result = self.finish(proc)
         self.assertEqual(result['reason'], 'input_expired')
+        self.assertEqual(result['input_timeout_phase'], 'waiting-for-input-rescan')
         self.assertTrue(result['stopped'])
 
     def test_manual_off_while_input_reconnect_is_pending(self):
@@ -539,7 +576,8 @@ int main(void) {
         result = self.finish(p)
         self.assertEqual(os.read(rr, 128), b'')
         self.assertEqual(result['reason'], 'ui_release_failed')
-        self.assertEqual(result['input_timeout_phase'], 'waiting-for-ready')
+        self.assertEqual(result['activation_timeout_phase'], 'waiting-for-ready')
+        self.assertNotIn('input_timeout_phase', result)
         self.assertEqual((self.root/'state/outcome').read_text(), f'{TOKEN} input_expired\n')
     def test_stale_input_does_not_get_controller_lease(self):
         p, iw, cw = self.armed()
@@ -554,6 +592,7 @@ int main(void) {
         self.assertFalse(expired['healthy'])
         self.assertEqual(s['reason'], 'input_expired')
         self.assertEqual(s['input_timeout_phase'], 'waiting-for-ping')
+        self.assertNotIn('activation_timeout_phase', s)
         self.assertEqual((self.root/'state/outcome').read_text(), f'{TOKEN} input_expired\n')
     def test_reused_pid_is_not_signalled(self):
         child = subprocess.Popen(['sleep','10'])

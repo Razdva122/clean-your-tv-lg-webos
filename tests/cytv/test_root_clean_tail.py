@@ -120,6 +120,46 @@ process.stdout.write(JSON.stringify({
         self.installer.remote.run.side_effect=run
         self.assertIsNone(resume(self.installer,self.pending))
 
+    def test_inspect_failure_reaches_the_standard_report_and_failure_history(self):
+        from cytv import diagnostics, state
+        from cytv.errors import TVCommandError
+        from cytv.transport import SSH
+
+        remote = SSH.__new__(SSH)
+        remote.channel = Mock()
+        self.installer.remote = remote
+        profile = state.target('fixture-tv', 'root')
+        store = state.Store(self.installer.payload / 'state')
+        store.begin(profile, 'uninstall', stage='requested')
+        operation = self.pending['product_operation']
+        removal = self.pending['removal_operation']
+
+        def failed_inspect(channel, timeout):
+            yield json.dumps({
+                'operation': operation, 'removal': removal, 'state': 'recovery_required',
+                'reason': 'private-cleanup-incomplete', 'cleanup_error': reason,
+                'detail': '/PRIVATE/receipt',
+            }).encode()
+            raise TVCommandError(1)
+
+        remote.chunks = failed_inspect
+        for action, reason in [('uninstall', 'different-removal-intent'),
+                               ('recover', 'malformed-cleanup-record')]:
+            with self.assertRaises(TVCommandError) as caught:
+                resume(self.installer, self.pending)
+            report = json.loads(diagnostics.create_report(
+                store, action, profile, action, caught.exception).read_text())
+            self.assertEqual(report['ssh_command'], {'exit_status': 1})
+            self.assertEqual(report['reason_code'], 'ssh-command-failed')
+            self.assertEqual(report.get('cleanup_inspect_failure'), reason)
+            if action == 'recover':
+                self.assertEqual(report['observation_failure'].get('cleanup_inspect_failure'), reason)
+            self.assertEqual(report['first_failure'].get('cleanup_inspect_failure'), 'different-removal-intent')
+            for private in ('/PRIVATE/receipt', operation, removal):
+                self.assertNotIn(private, json.dumps(report))
+        self.assertEqual(remote.channel.call_count, 2)
+        self.installer.store.checkpoint.assert_not_called()
+
     def test_cleanup_guard_paths_reach_export_and_first_failure(self):
         from unittest.mock import patch
         from cytv import diagnostics, state

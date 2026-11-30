@@ -16,7 +16,7 @@ from . import __version__, package, state, i18n
 from .errors import ExistingRoot, LocalRecoveryError, TVConnectionError, TVNotReady, UserError, is_storage_full
 from .operations import Installer, require_root_reinstall_cleanup
 from .terminal import Console, ResultConsole, supports_ansi
-from . import diagnostics, discovery, inspect_tv, prompts, install_settings, debloat
+from . import diagnostics, discovery, graphics, inspect_tv, prompts, install_settings, debloat
 
 
 def payload_dir():
@@ -774,6 +774,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
 
             if not recovering and args.command in ('install', 'status', 'doctor', 'recover', 'debloat'):
                 diagnostics.context.collect_metadata(remote, tv_info)
+            if (args.command == 'status' and not read_only) or (args.command == 'doctor' and args.report):
+                try:
+                    graphics.probe(remote, tv_info)
+                except Exception:
+                    pass  # An optional diagnostic must not gate status or Doctor.
             if not recovering and not read_only:
                 store.save(profile)
                 pending=store.pending(profile)
@@ -1022,6 +1027,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             checks.update('inventory','pass')
                     else:
                         from .tv import SSAP
+                        live_tv = {'live_tv_remote': remote} if profile.get('connection') == 'root-ssh' else {}
                         while True:
                             try:
                                 phase = 'pair-tv'
@@ -1035,6 +1041,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                         inventory = tv.inventory(
                                             (payload / 'fallback.png').read_bytes(),
                                             allow_missing_inputs=installer.may_omit_no_root_inputs,
+                                            **live_tv,
                                         )
                                     finally:
                                         icon_counts = getattr(tv, 'icon_diagnostics', None)

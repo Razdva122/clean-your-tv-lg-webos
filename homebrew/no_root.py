@@ -107,7 +107,8 @@ class LocalDevice:
                         raise UserError('TV operation timed out.', reason_code='operation-timeout')
                     chunk = os.read(client.stdout.fileno(), 4096)
                     if not chunk:
-                        raise LunaReplyUnconfirmed('TV command ended without a confirmed result. Run cytv status.')
+                        raise LunaReplyUnconfirmed('TV command ended without a confirmed result. Run cytv status.',
+                                                   received_output=parser.received_output)
                     for reply in parser.feed(chunk):
                         if terminal_reply(reply, terminal, uri, allow_missing_return=allow_missing_return):
                             return reply

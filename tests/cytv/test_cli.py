@@ -1388,6 +1388,28 @@ class CLITests(unittest.TestCase):
             self.assertEqual(report['tv'].get('icon_inventory'), session.icon_diagnostics)
             self.assertNotRegex(output.lower(), r'trial|countdown|keep using|preview release')
 
+    def test_no_root_root_ssh_inventory_uses_existing_connection_for_live_tv(self):
+        from unittest.mock import MagicMock
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch('cytv.cli.package.verify_payload', return_value={}), \
+                patch('cytv.cli.payload_dir', return_value=Path(tmp)), \
+                patch('cytv.tv.SSAP') as ssap, patch('cytv.cli.Installer') as installer:
+            (Path(tmp) / 'fallback.png').write_bytes(b'fallback')
+            session = ssap.return_value.__enter__.return_value
+            session.inventory.return_value = {'apps': [], 'inputs': []}
+            remote = MagicMock()
+            code, output, _ = self.run_cli([
+                'install', '--host', '192.0.2.10', '--edition', 'no-root', '--connection', 'root-ssh',
+                '--data-dir', tmp, '--yes', '--non-interactive',
+            ], remote=remote)
+            self.assertEqual(code, 0, output)
+            session.inventory.assert_called_once_with(
+                b'fallback', allow_missing_inputs=installer.return_value.may_omit_no_root_inputs,
+                live_tv_remote=remote)
+            installer.return_value.install.assert_called_once_with(
+                session.inventory.return_value, session.key, False)
+
     def test_pairing_refusal_only_retries_with_confirmation_on_the_same_tv(self):
         from unittest.mock import Mock
         from cytv.errors import TVConnectionError

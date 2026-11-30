@@ -123,7 +123,8 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
                 report['helper_diagnostics']['state_directory'] = context.choice(
                     getattr(error, 'home_diagnostic_directory', None),
                     ('unavailable', 'access-denied', 'access-available'))
-    from .errors import cleanup_readback_details, home_conflict_details
+    from .errors import cleanup_inspect_failure_details, cleanup_readback_details, home_conflict_details
+    report.update(cleanup_inspect_failure_details(getattr(error, 'cleanup_inspect_failure', None)))
     report.update(cleanup_readback_details(getattr(error, 'cleanup_readback', None)))
     report.update(home_conflict_details(getattr(error, 'home_conflict_paths', None)))
     if hasattr(error, 'no_root_cleanup'):
