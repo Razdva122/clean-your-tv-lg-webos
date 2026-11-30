@@ -119,7 +119,7 @@ def read_live_tv_icon(remote, limit):
         reply = remote.luna('com.webos.applicationManager/getAppInfo', {'id': LIVE_TV}, timeout=5)
     except (OSError, ValueError, UserError):
         return None
-    info = reply.get('appInfo') if isinstance(reply, dict) and reply.get('returnValue') is True else None
+    info = reply.get('appInfo', reply) if isinstance(reply, dict) and reply.get('returnValue') is True else None
     if not isinstance(info, dict) or info.get('id') != LIVE_TV or reply.get('appId', LIVE_TV) != LIVE_TV:
         return None
     for field in ('largeIcon', 'icon'):
@@ -139,8 +139,8 @@ def read_live_tv_icon(remote, limit):
             if (not 45 <= len(data) <= limit or not data.startswith(b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR')
                     or not data.endswith(b'\0\0\0\0IEND\xaeB\x60\x82')):
                 continue
-            check_icon_dimensions(int.from_bytes(data[16:20], 'big'), int.from_bytes(data[20:24], 'big'))
-        except (OSError, ValueError, UserError):
+            resize_icon(data)  # Decode within existing image bounds, then keep the original PNG.
+        except (OSError, ValueError, SyntaxError, UserError):
             continue
         return data
     return None
@@ -163,6 +163,7 @@ class Inventory:
         self.host, self.fallback, self.fetch = host, fallback, fetch
         self.download_remaining = ICON_DOWNLOAD_BUDGET
         self.resize_remaining = RESIZED_ICON_BUDGET
+        self._embedded_stock_tuner = False
         self.icon_diagnostics = {'schema': 1, 'status': 'reading', **dict.fromkeys(
             ('apps', 'embedded', 'fallback', 'missing_uri', 'rejected_uri', 'fetch_failed', 'invalid_image',
              'skipped_apps'), 0)}
@@ -178,6 +179,7 @@ class Inventory:
             if stock is not None:
                 self.download_remaining -= len(stock)
                 self.icon_diagnostics['embedded'] += 1
+                self._embedded_stock_tuner = True
                 return stock, 'png'
         fields = ('extraLargeIcon', 'largeIcon', 'mediumLargeIcon', 'icon', 'miniicon', 'favicon')
         candidates = []
@@ -258,6 +260,7 @@ class Inventory:
     def build(self, launchpoints, inputs, installed=None, *, live_tv_remote=None):
         self.download_remaining = ICON_DOWNLOAD_BUDGET
         self.resize_remaining = RESIZED_ICON_BUDGET
+        self._embedded_stock_tuner = False
         self.icon_diagnostics.update({key: 0 for key in self.icon_diagnostics if key not in ('schema', 'status')},
                                      status='reading')
         if not isinstance(launchpoints, list) or not isinstance(inputs, list) or len(launchpoints) > 300 or len(inputs) > 100:
@@ -310,7 +313,7 @@ class Inventory:
             devices.append({'appId': device['appId'][:256], 'label': str(label)[:256]})
         self.icon_diagnostics['status'] = 'complete'
         result = {'apps': apps, 'inputs': devices}
-        if self.resize_remaining < RESIZED_ICON_BUDGET:
+        if self._embedded_stock_tuner or self.resize_remaining < RESIZED_ICON_BUDGET:
             result['fallbackIcon'] = 'data:image/png;base64,' + base64.b64encode(self.fallback).decode()
         return result
 

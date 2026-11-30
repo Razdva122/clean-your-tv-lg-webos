@@ -1555,6 +1555,96 @@ class CLITests(unittest.TestCase):
                 else:
                     install.assert_not_called()
 
+    def test_no_root_update_prefers_stock_tuner_png_over_root_ssh(self):
+        from base64 import b64encode
+        from unittest.mock import Mock
+        from cytv import package
+        from cytv.errors import TVCommandError
+        from cytv.operations import HELPER, HOME, Installer
+        from PIL import Image
+
+        tuner = 'com.webos.app.livetv'
+        image = io.BytesIO()
+        Image.new('RGB', (130, 130), 'blue').save(image, 'PNG')
+        png = b64encode(image.getvalue()).decode()
+        truncated = b64encode(image.getvalue()[:-12]).decode()
+        missing_pixels = b64encode(image.getvalue()[:33] + image.getvalue()[-12:]).decode()
+        fallback = 'data:image/png;base64,' + b64encode(b'test-fallback').decode()
+        metadata = {'id': tuner, 'visible': False, 'title': 'Live TV',
+                    'largeIcon': 'assets/icon_livetv_130.png', 'icon': 'assets/icon_livetv_80.png'}
+        cases = (
+            ('root-ssh', [metadata], {'appInfo': metadata}, [png], ('130',), png),
+            ('root-ssh', [metadata], metadata, [truncated, png], ('130', '80'), png),
+            ('root-ssh', [metadata], {'appInfo': metadata}, [missing_pixels, png], ('130', '80'), png),
+            ('root-ssh', [metadata], {'appInfo': metadata}, ['dHJ1bmNhdGVk', TVCommandError(1)], ('130', '80'), None),
+            ('root-ssh', [metadata], {'appInfo': {**metadata, 'largeIcon': '../outside.png',
+                                                 'icon': '/etc/icon.png'}}, [], (), None),
+            ('root-ssh', [metadata], {'appInfo': {**metadata, 'id': 'other'}}, [], (), None),
+            ('root-ssh', [metadata], {'returnValue': False}, [], (), None),
+            ('root-ssh', [], {}, [], (), None),
+            (None, [metadata], {}, [], (), None),
+        )
+        for connection, installed, reply, reads, sizes, expected in cases:
+            with (self.subTest(connection=connection, reply=reply, sizes=sizes),
+                  tempfile.TemporaryDirectory() as tmp,
+                  patch('cytv.cli.package.verify_payload', return_value={}),
+                  patch('cytv.cli.payload_dir', return_value=Path(tmp)),
+                  patch.object(Installer, 'version_summary', return_value=[]),
+                  patch.object(Installer, 'preflight'),
+                  patch.object(Installer, 'select_graphics'),
+                  patch.object(Installer, 'installed_apps', return_value=[{'id': HOME}, {'id': HELPER}]),
+                  patch.object(Installer, 'install', return_value={}) as install,
+                  patch('websockets.sync.client.connect') as connect):
+                (Path(tmp) / 'fallback.png').write_bytes(b'test-fallback')
+                profile = state.target('192.0.2.10', 'no-root', connection=connection)
+                (state.Store(tmp).device_dir(profile) / 'ssap.json').write_text(json.dumps({'key': 'test-key'}))
+                connect.return_value.recv.side_effect = list(map(json.dumps, [
+                    {'id': 'register_0', 'type': 'registered', 'payload': {'client-key': 'test-key'}},
+                    {'id': 'cytv_1', 'payload': {'launchPoints': [{'id': 'video', 'title': 'Video'}]}},
+                    {'id': 'cytv_2', 'payload': {'devices': []}},
+                    {'id': 'cytv_3', 'payload': {'apps': installed}},
+                ]))
+                root = Mock()
+                root.luna.side_effect = lambda uri, *_args, **_kwargs: (
+                    {'returnValue': True, **reply} if uri.endswith('/getAppInfo') else {'returnValue': True}
+                )
+                root.run.side_effect = reads
+                args = ['install', '--host', profile['host'], '--edition', 'no-root',
+                        '--data-dir', tmp, '--non-interactive', '--yes', '--language', 'en']
+                if connection:
+                    args += ['--connection', connection]
+                code, output, _ = self.run_cli(args, remote=root)
+                self.assertEqual(code, 0, output)
+                install.assert_called_once()
+                inventory, key, migrate = install.call_args.args
+                self.assertEqual((key, migrate), ('test-key', False))
+                apps = {app['id']: app['icon'] for app in inventory['apps']}
+                self.assertEqual(apps, ({tuner: 'data:image/png;base64,' + expected if expected else fallback}
+                                        if installed else {}) | {'video': fallback})
+                self.assertEqual(inventory.get('fallbackIcon'), fallback if expected else None)
+                path = f'usr/palm/applications/{HOME}/apps.js'
+                original = package.ipk(HOME, '1.0.0', {path: b'window.TV_APPS = {apps:[],inputs:[]};'})
+                personalized, _ = package.personalize(original, HOME, inventory)
+                installed_script = package.data_files(personalized)[path]
+                marker = b'window.CYTVPackagedIconFallback = '
+                if expected:
+                    self.assertIn(marker + json.dumps(fallback).encode() + b';', installed_script)
+                    self.assertIn(('data:image/png;base64,' + expected).encode(), installed_script)
+                else:
+                    self.assertNotIn(marker, installed_script)
+                icon_calls = [call for call in root.luna.call_args_list if call.args[0].endswith('/getAppInfo')]
+                if connection and installed:
+                    self.assertEqual(len(icon_calls), 1)
+                    self.assertEqual(icon_calls[0].args, ('com.webos.applicationManager/getAppInfo', {'id': tuner}))
+                    self.assertEqual(icon_calls[0].kwargs, {'timeout': 5})
+                else:
+                    self.assertEqual(icon_calls, [])
+                self.assertTrue(all(call.args[0].endswith(('/getAppInfo', '/getSystemInfo'))
+                                    for call in root.luna.call_args_list))
+                self.assertEqual(root.run.call_count, len(sizes))
+                for size, call in zip(sizes, root.run.call_args_list):
+                    self.assertIn(f'/usr/palm/applications/{tuner}/assets/icon_livetv_{size}.png', call.args[0])
+
     def test_installation_failure_is_never_caught_as_inventory_retry(self):
         from cytv.errors import TVNotReady
         class Remote:
