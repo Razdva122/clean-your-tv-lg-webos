@@ -234,6 +234,15 @@ returned `Signed update offer changed` before reserving a transaction. The
 original slot and lease remained intact. Signing the same five files with
 release keys would still leave this offer-selection problem.
 
+A [positive control](../../tests/system_updates/test_gen2_public_reservation.py)
+ran the ordinary check and install request on a separately provisioned
+protocol-3-capable bootstrap with B at its catalog endpoint. It reserved B
+with the selected signed proof, captured profile digest and matching operation
+lease. A changed offer or a competing owner prevented reservation. Transport,
+the installed baseline observation and the worker launch were simulated.
+This identifies the point that a supported on-TV bootstrap upgrade must
+reach. The existing Installer only provisions a fresh installation.
+
 ### Current gen2 C3 acceptance (2026-11-30)
 
 The release coordinator owns the device. The selected starting installation
