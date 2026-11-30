@@ -88,6 +88,55 @@ class AdmissionTests(unittest.TestCase):
                 with self.assertRaises(UserError):
                     device.prepare_install_inputs(pin)
 
+    def test_removal_binds_shared_cleaner_to_original_source_across_reconnect(self):
+        value = receipt()
+        source = migration.original_receipt(value, '1920x1080')
+        with tempfile.TemporaryDirectory() as root:
+            store = state.Store(Path(root)/'private')
+            profile = state.target('test-tv', 'no-root', connection='root-ssh')
+            store.save(profile)
+            pending = store.request_clean_removal(profile)
+            installer = Mock(store=store, profile=profile)
+            dev = migration.Device(installer)
+            with patch.object(dev, '_apps', return_value=migration.ORIGINAL_VERSIONS), \
+                    patch.object(dev, '_bootstrap_receipt', return_value=value) as read:
+                with self.assertRaises(UserError):
+                    dev.remove(pending, dict(source, sha256='0'*64))
+                installer._continue_root_clean_removal.assert_not_called()
+                dev.remove(pending, source)
+                saved = store.pending(profile)
+                installer._continue_root_clean_removal.assert_called_once_with(saved, gen2_original_lease='a'*32)
+                read.reset_mock()
+                dev.remove(saved, source)
+                read.assert_not_called()
+                store.checkpoint(profile, gen2_original_lease='b'*32)
+                with self.assertRaises(UserError):
+                    dev.remove(store.pending(profile), source)
+                self.assertEqual(installer._continue_root_clean_removal.call_count, 2)
+            with self.assertRaises(UserError):
+                operations.Installer._continue_clean_removal(installer, store.pending(profile))
+            installer.continue_clean_removal.assert_not_called()
+
+    def test_missing_tile_terminal_does_not_repeat_vendor_request(self):
+        from cytv import root_no_root_handoff as handoff
+        from cytv.gen2_pc_tile import finish_original_tile
+        with tempfile.TemporaryDirectory() as root:
+            store = state.Store(Path(root)/'private')
+            profile = state.target('test-tv', 'no-root', connection='root-ssh')
+            store.save(profile)
+            op, lease = '3'*32, 'a'*32
+            store.request_clean_removal(profile, removal_operation=op)
+            store.checkpoint(profile, gen2_original_lease=lease)
+            installer = Mock(store=store, profile=profile)
+            stamp = json.dumps(dict(operation=op, removal=op, lease='b'*32))
+            with patch.object(handoff, 'support'), patch.object(handoff, 'call', side_effect=[stamp, ConnectionError(), UserError('unconfirmed')]) as send:
+                with self.assertRaises(ConnectionError):
+                    finish_original_tile(installer, op, lease)
+                self.assertEqual(store.pending(profile)['tile_removal'], 'submitted')
+                with self.assertRaises(UserError):
+                    finish_original_tile(installer, op, lease)
+                self.assertEqual([c.kwargs['request']['action'] for c in send.call_args_list], ['check', 'remove', 'remove'])
+
     def test_changed_pending_receipt_is_rejected_before_reconciliation(self):
         installer = Mock()
         device = migration.Device(installer)
@@ -101,17 +150,19 @@ class AdmissionTests(unittest.TestCase):
         installer = Mock()
         installer.store.pending.return_value = None
         dev = migration.Device(installer)
-        with patch.object(dev, '_products', return_value=False) as products:
-            installer.system_updater_cleanup.return_value = {'present': True}
+        operation = 'a'*32
+        with patch.object(dev, '_products', return_value=False) as products, patch('cytv.root_no_root_handoff.probe') as probe:
             with self.assertRaises(UserError):
-                dev.resume_provision()
-            products.assert_not_called()
-            installer.system_updater_cleanup.return_value = {'present': False}
-            with self.assertRaises(UserError):
-                dev.resume_provision()
-            installer.enable_system_updates.assert_not_called()
+                dev.resume_provision(operation)
+            probe.assert_not_called()
             products.return_value = True
-            dev.resume_provision()
+            probe.return_value = dict(operation='b'*32, removal=operation)
+            with self.assertRaises(UserError):
+                dev.resume_provision(operation)
+            installer.enable_system_updates.assert_not_called()
+            probe.return_value = dict(operation=operation, removal=operation)
+            dev.resume_provision(operation)
+            installer.verify_absent.assert_called_with(operations.SYSTEM_UPDATER_APP)
             installer.enable_system_updates.assert_called_once_with()
 
     def test_completed_setup_is_bound_to_the_original_child_and_running_engine(self):

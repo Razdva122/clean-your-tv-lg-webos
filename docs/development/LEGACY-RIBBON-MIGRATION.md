@@ -288,6 +288,27 @@ the saved SSH connection. The transport regression reproduces this close
 and checks discovery and the subsequent WebSocket operation using HTTP/1.1.
 This observation preceded removal and migration of the selected source.
 
+The ordinary No-root removal on the development C3 first refused the different
+installer tile. With matching tile bytes it then required the shared cleaner
+for the installed System Updater. The shared cleaner reached verified-clean
+and preserved the light entry. These observations concern preparation of the
+test TV. For M2 the desktop binds the shared cleaner to the original terminal
+System bootstrap lease. It checks the entire archived 1.29.1 tile tree under
+the device locks before submitting its removal. The TV records the original
+package-manager terminal, and the desktop checks catalog and file absence.
+An interrupted desktop reads that record before advancing. An unknown vendor
+result leaves the migration pending. A lost desktop intent before the TV creates
+its claim can make one submission under the same lock. The offline fixture exercises the
+original and target IPKs, changed files, extra files, indirect paths, a lost
+stream and a different lease.
+
+The archived installer cannot read a final cleanup receipt that includes the two
+Ribbon package IDs. For project QA, `scripts/setup-gen2-qa-baseline.py` loads
+the original installer and its verified 638-file payload. Its temporary cleanup
+adapter uses the checked `cleanup_tail.js` from `3286ef3a` and the original
+lifecycle gate. The host checks both hashes. This prepares the M1 fixture and
+does not qualify the generic archived client for this cleanup history.
+
 | Case | Current decision |
 | --- | --- |
 | M1 | Verify the original gen2 installation, exact cached Home and Helper, presence and provenance of any popup, idle operation ownership and captured profile. The last C3 observation found a separately installed popup. Record the actual source used for M2. |

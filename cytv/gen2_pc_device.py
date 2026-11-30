@@ -335,17 +335,44 @@ class Device:
         from .gen2_pc_reboot import restart
         return restart(self.i, self.reconnect, proof)
 
-    def remove(self, pending):
-        if pending != self.i.store.pending(self.i.profile) or pending.get('action') != 'uninstall' or not pending.get('full_project'):
+    def remove(self, pending, source):
+        operation = pending.get('removal_operation')
+        if (pending != self.i.store.pending(self.i.profile) or self.i.profile.get('edition') != 'no-root'
+                or self.i.profile.get('connection') != 'root-ssh' or not self.i.remote.root
+                or pending.get('recovery_protocol') != 'clean-removal-v1' or pending.get('action') != 'uninstall'
+                or pending.get('full_project') is not True or pending.get('previous') is not None
+                or not re.fullmatch('[a-f0-9]{32}', operation or '') or pending.get('product_operation') != operation):
             refuse()
-        return self.i.continue_clean_removal(pending)
+        lease = pending.get('gen2_original_lease')
+        if lease is None:
+            if pending.get('stage') != 'requested' or 'root_cleanup_lease' in pending or self._apps() != ORIGINAL_VERSIONS:
+                refuse()
+            value = self._bootstrap_receipt('source')
+            if original_receipt(value, source['resolution']) != source:
+                refuse()
+            lease = value['lease']['id']
+            self.i.store.checkpoint(self.i.profile, gen2_original_lease=lease, gen2_source_receipt=value)
+            pending = self.i.store.pending(self.i.profile)
+        saved = pending.get('gen2_source_receipt')
+        if (not isinstance(saved, dict) or original_receipt(saved, source['resolution']) != source
+                or saved['lease']['id'] != lease):
+            refuse()
+        return self.i._continue_root_clean_removal(pending, gen2_original_lease=lease)
 
-    def clean_readback(self):
-        if self._apps() or self.i.system_updater_cleanup('status').get('present') is not False:
+    def clean_readback(self, operation):
+        from .gen2_pc_migration import local_json
+        from .gen2_pc_tile import tile_action
+        if self._apps():
             return False
         for app in ALL_APPS:
             self.i.verify_absent(app)
-        self.i.verify_project_startup_removed()
+        # Verify the completed removal with its native gate. Managed Python may
+        # already be retired and a valid supervisor cancellation journal retained.
+        path = self.i.store.device_path(self.i.profile)/'clean-removal.json'
+        record = local_json(path, 4*1024*1024)
+        if not record or record.get('removal_operation') != operation or record.get('tile_removal') != 'terminal':
+            return False
+        tile_action(self.i, operation, record['gen2_original_lease'], 'terminal')
         return True
 
     def install(self):
@@ -407,10 +434,16 @@ class Device:
         no_root_observer.files_match(self.i, {HELPER_STATE+'/ssap-key.json': digest(json.dumps({'key': key}).encode())})
         return True
 
-    def resume_provision(self):
-        if (self.i.store.pending(self.i.profile) or self.i.system_updater_cleanup('status').get('present') is not False
-                or not self._products(False)):
+    def resume_provision(self, operation):
+        from .root_no_root_handoff import probe
+        if self.i.store.pending(self.i.profile) or not self._products(False):
             refuse()
+        self.i.verify_absent(SYSTEM_UPDATER_APP)
+        stamp = probe(self.i)
+        if stamp['operation'] != operation or stamp['removal'] != operation:
+            refuse()
+        # The normal bootstrap verifies the completed No-root successor and
+        # archives only its own cancellation journals under the component locks.
         return self.i.enable_system_updates()
 
     def installed_readback(self, setup_id):

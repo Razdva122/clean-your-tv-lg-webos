@@ -41,7 +41,7 @@ class MigrationTests(unittest.TestCase):
         self.settings.restore.side_effect = lambda *a: setattr(self.settings.matches, 'return_value', True)
         self.confirm = Mock(return_value=True)
 
-        def remove(pending):
+        def remove(pending, source):
             self.assertEqual(self.store.pending(self.profile), pending)
             self.source_present = False
             self.store.checkpoint(self.profile, stage='verified-clean', result={'removed':True, 'verified_clean':True})
@@ -191,7 +191,8 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(expected, receipt)
             self.installer.store.finish(self.profile)
         self.device.resume_install.side_effect = resume
-        def provision():
+        def provision(operation):
+            self.assertEqual(len(operation), 32)
             self.installer.store.begin(self.profile, 'enable-system-updates')
             self.installer.store.finish(self.profile)
             self.device.installed_readback.return_value = True

@@ -2495,6 +2495,8 @@ print('CYTV_PROJECT_REMOVED')
         pending=self.store.pending(self.profile)
         if pending!=expected_pending or not pending or pending.get('recovery_protocol')!='clean-removal-v1':
             raise UserError('Removal evidence changed. Recovery data was kept.',reason_code='pending-operation')
+        if 'gen2_original_lease' in pending:
+            raise UserError('Continue the original gen2 migration from this computer.', reason_code='pending-operation')
         if self.profile['edition']=='no-root':
             from .root_no_root_handoff import cleanup_target, cleanup_stamp
             if 'root_cleanup_lease' not in pending:
@@ -2511,9 +2513,11 @@ print('CYTV_PROJECT_REMOVED')
                                node=pending.get('root_cleanup_node')))
         return self._continue_root_clean_removal(pending)
 
-    def _continue_root_clean_removal(self, pending):
+    def _continue_root_clean_removal(self, pending, *, gen2_original_lease=None):
         tv_info = getattr(self, 'tv_info', {})
         tv_info.pop('removal_evidence', None)
+        if gen2_original_lease is not None and any(k in pending for k in ('root_cleanup_lease', 'root_cleanup_node')):
+            raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
         if (self.profile['edition']=='no-root' and pending.get('root_cleanup_node')=='0.12.2'
                 and self.manifest.get('runtime_variant')!='node012-beta'):
             from .root_runtime import select_payload
@@ -2552,6 +2556,8 @@ print('CYTV_PROJECT_REMOVED')
             target=self.product_action('clean-target',operation,stage)
             selected=target.get('target_operation');lease=target.get('target_lease')
             goal=target.get('target_removal') or pending['removal_operation']
+            if gen2_original_lease is not None and (lease != gen2_original_lease or selected != operation or goal != operation):
+                raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
             if recheck_boot and (selected!=pending.get('removal_target_operation',pending['product_operation'])
                     or goal!=pending.get('removal_target_intent',pending['removal_operation'])):
                 raise UserError('Removal evidence changed. Recovery data was kept.',reason_code='pending-operation')
@@ -2625,6 +2631,9 @@ print('CYTV_PROJECT_REMOVED')
                 or result.get('removed') is not True or result.get('private_cleanup_verified') is not True
                 or reply.get('current') is not True):
             raise incomplete('cleanup-check-failed')
+        if gen2_original_lease is not None:
+            from .gen2_pc_tile import finish_original_tile
+            finish_original_tile(self, operation, gen2_original_lease)
         result=dict(result,verified_clean=True)
         self.store.checkpoint(self.profile,stage='verified-clean',removal_reason='removal-verified',result=result)
         self.store.finish_clean_removal(self.profile)

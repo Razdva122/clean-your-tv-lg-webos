@@ -271,13 +271,12 @@ def _run(installer, device, settings, confirm):
     if plan['phase'] == 'removing':
         pending = removal_child(installer, plan)
         if pending:
-            # The original cleaner records cleanup_restart_evidence on its first
-            # inspection. A bare host intent has yet to establish removal progress.
+            # Until the original lease is bound, the saved intent has no TV authority.
             if (resumed_removal and pending.get('stage') == 'requested'
-                    and 'cleanup_restart_evidence' not in pending and 'root_cleanup_lease' not in pending
+                    and 'removal_target_lease' not in pending
                     and (device.source() != plan['source'] or settings.matches(installer, backup) is not True)):
                 refuse()
-            result = device.remove(pending)
+            result = device.remove(pending, plan['source'])
             if not isinstance(result, dict):
                 refuse()
             if result.get('restart_required') is not True and not removed(
@@ -301,13 +300,13 @@ def _run(installer, device, settings, confirm):
             refuse()
         pending = removal_child(installer, plan)
         if pending:
-            device.remove(pending)
+            device.remove(pending, plan['source'])
         if (store.pending(profile) or not removed(local_json(directory/'clean-removal.json', 4*1024*1024), plan)
-                or device.clean_readback() is not True):
+                or device.clean_readback(plan['id']) is not True):
             refuse()
         save(path, plan, 'clean')
     if plan['phase'] == 'clean':
-        if (store.pending(profile) or device.clean_readback() is not True or not restarted(device, plan)
+        if (store.pending(profile) or device.clean_readback(plan['id']) is not True or not restarted(device, plan)
                 or device.target() != target or device.identity() != identity):
             refuse()
         save(path, plan, 'installing')
@@ -330,7 +329,7 @@ def _run(installer, device, settings, confirm):
             if store.pending(profile) or plan['active'] is not None or 'install' not in plan['finished']:
                 refuse()
             if 'enable-system-updates' not in plan['finished']:
-                device.resume_provision()
+                device.resume_provision(plan['id'])
     if (plan['phase'] not in ('installing', 'restoring') or store.pending(profile)
             or set(plan['finished']) != {'install', 'enable-system-updates'}):
         refuse()
