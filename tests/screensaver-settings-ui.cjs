@@ -52,6 +52,8 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         window.popupUnavailable = false;
         window.denyScreensaverActivity = false;
         window.refuseRootActivityOnce = false;
+        window.holdNextActivity = false;
+        window.pendingActivity = null;
         window.personal = { photo: false, video: false };
         window.mediaCalls = [];
         window.ScreensaverPersonal = {
@@ -159,7 +161,10 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
               pendingStatus.push(send);
             else if (delayPreview && method === 'screensaverPreview')
               pendingPreview = send;
-            else send();
+            else if (holdNextActivity && method === 'screensaverActivity') {
+              holdNextActivity = false;
+              pendingActivity = send;
+            } else send();
           };
         };
       }, edition === 'root');
@@ -709,6 +714,48 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         refusedAttempts,
         'refused activation requires new input instead of retrying old idle'
       );
+      if (edition === 'root') {
+        for (const inFlight of [true, false]) {
+          await page.evaluate((holdReply) => {
+            calls = [];
+            holdNextActivity = holdReply;
+            refuseRootActivityOnce = !holdReply;
+          }, inFlight);
+          await page.keyboard.press('ArrowRight');
+          await page.clock.runFor(250);
+          assert.equal(
+            await page.evaluate(() => pendingActivity !== null),
+            inFlight
+          );
+          assert.ok(
+            await page.evaluate(() =>
+              calls.some((r) => r.method === 'screensaverActivity')
+            )
+          );
+          await page.evaluate(() => {
+            backend.idleTimeoutMs = 60000;
+            HomeScreensaver.activate(true);
+            HomeScreensaver.activate(false);
+            if (pendingActivity) pendingActivity();
+            pendingActivity = null;
+          });
+          await page.clock.runFor(65000);
+          assert.ok(
+            (await page.evaluate(() => calls)).some(
+              (r) => r.method === 'screensaverEligible'
+            ),
+            inFlight
+              ? 'replacing the idle timer during an activity RPC arms the new timer'
+              : 'replacing the idle timer before an activity retry arms the new timer'
+          );
+          await page.evaluate(() => {
+            backend.idleTimeoutMs = 30000;
+            HomeScreensaver.activate(true);
+            HomeScreensaver.activate(false);
+          });
+          await page.clock.runFor(1000);
+        }
+      }
       await page.evaluate(() => {
         calls = [];
         document.body.classList.add('editing');

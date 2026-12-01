@@ -773,15 +773,16 @@
         statusEpoch = requestEpoch;
       function send(retried) {
         activityTimer = null;
-        if (idle !== current || !running() || !localContext(false) || handoff)
-          return;
-        if (current.status().epoch !== epoch) return activity();
+        if (!idle || !running() || !localContext(false) || handoff) return;
+        if (idle !== current || current.status().epoch !== epoch)
+          return activity();
         activityBusy = true;
         rpc('screensaverActivity', {}, function (reply) {
           activityBusy = false;
-          if (idle !== current || !running() || !localContext(false) || handoff)
-            return;
-          if (current.status().epoch !== epoch) return activity();
+          if (!idle || !running() || !localContext(false) || handoff) return;
+          // A settings refresh can replace the watcher while its RPC is busy.
+          if (idle !== current || current.status().epoch !== epoch)
+            return activity();
           if (!reply) {
             // Re-arming only postpones idle. Leave time for the previous
             // popup's two-second close deadline within this input epoch.
