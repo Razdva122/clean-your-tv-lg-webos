@@ -22,16 +22,18 @@ _LOCAL = {'tvhome.' + name for name in (
     'clockFormat', 'columns.v1', 'inputs.preview.v1', 'installer.settings.v1', 'language', 'layout',
     'name', 'no-root-connection.v1', 'order', 'theme.choice.v1', 'usage.v1',
     'wallpaper.preferences.v1', 'weather.v1')}
-# The profile code and data validators are identical in the source and target
-# packages. Fail closed on a different profile format until it is reviewed.
+# Pin the reviewed profile readers and writers across the migration.
 _COMMON = {'browser-profile.js': '7c7545102c50451c70c317f7aab383d0c96bad7a33060685e386a97fb78da78b',
            'theme-data.js': '532c53e090b4a901997cc65bc026fa7d27d71c19041491f76f322b86b2d1aaba',
            'screensaver-config.js': 'b43c38c5014e8ed78a84801f964783ed5d0fe20e3dddb5ae980de8110bdc9ad9',
            'user-data.js': 'c591af019c7f9e93045827daf240eebf27cdfbc3ba5d5d6ac1d285b7f2436d39',
            'profile-bootstrap.js': '110fde1ae4fc57b3f2b5741a2ea9585bc3944ea547d983c1efbc119ca494977a',
-           'theme-store.js': '8eac2cf2d38eb2beae515aa4309d93cde10559e0148edd1be02dd2fd1dc5e2a2',
            'wallpaper-library.js': '674f64079b574aec02a15560029f65d0ac98c120357f6937d7c1260019db3226',
            'personal-wallpaper.js': '0a9ccd8589da952be6fd3d92ef815aec06cc7c1c27362443c650e00212cb56c2'}
+# The later build changes quota error reporting for installing a theme.
+# Both use the same IndexedDB schema, readProfileRecords and replaceProfileRecords.
+_THEME_STORES = {'8eac2cf2d38eb2beae515aa4309d93cde10559e0148edd1be02dd2fd1dc5e2a2',
+                 'f47bdc3c981e978cec0257bf39268e573faec4e394215b5c25186d4f4b2e7300'}
 
 _CAPTURE_ERROR = ('The installer could not verify a complete Home and screensaver backup for this migration.')
 _DATA_ERROR = 'The saved Home and screensaver profile could not be verified. Keep the original installation and recovery data.'
@@ -57,6 +59,7 @@ def _target(installer, resolution):
              and info['cytvProductGeneration'] == 2 and info['resolution'] == resolution)
     for name, digest in _COMMON.items():
         _require(hashlib.sha256(files[prefix + name]).hexdigest() == digest)
+    _require(hashlib.sha256(files[prefix + 'theme-store.js']).hexdigest() in _THEME_STORES)
     engine = info.get('themeEngineVersion', info['version'])
     _require(_VERSION.fullmatch(info['version']) and _VERSION.fullmatch(engine))
     return info['version'], engine

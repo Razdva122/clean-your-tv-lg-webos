@@ -5,7 +5,8 @@ import unittest
 import hashlib
 import tempfile
 from pathlib import Path
-from cytv import package
+from types import SimpleNamespace
+from cytv import gen2_profile, package
 from scripts.legacy_home_feed import legacy_home_fields, projected_ribbon, verify_package
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,6 +41,12 @@ class NoRootWindowPackageTests(unittest.TestCase):
                     self.assertEqual(entry.count(tag), 1)
                     self.assertEqual(tag in head, single_tile)
                 if single_tile:
+                    with tempfile.TemporaryDirectory() as name:
+                        folder = Path(name)
+                        (folder / 'launcher.ipk').write_bytes(home)
+                        installer = SimpleNamespace(payload=folder, profile={'edition': 'no-root'},
+                            manifest={'files': {'launcher.ipk': hashlib.sha256(home).hexdigest()}})
+                        self.assertEqual(gen2_profile._target(installer, resolution)[0], installed['version'])
                     self.assertLess(head.index(b'src="apps.js"'), head.index(b'src="system-updates.js"'))
                     self.assertLess(head.index(b'src="system-updates.js"'), head.index(b'src="no-root-profile-request.js"'))
                     self.assertLess(head.index(b'src="no-root-profile-request.js"'), head.index(b'href="style.css"'))

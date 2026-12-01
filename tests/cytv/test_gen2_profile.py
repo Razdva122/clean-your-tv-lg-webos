@@ -192,6 +192,7 @@ def archived_browser():
                 assert (info['id'], info['version'], info['resolution']) == ('com.gathin.tvhome', version, resolution)
                 for filename, digest in profile._COMMON.items():
                     assert hashlib.sha256(files[owner+filename]).hexdigest() == digest
+                assert hashlib.sha256(files[owner+'theme-store.js']).hexdigest() in profile._THEME_STORES
                 directory = Path(tmp) / (name+suffix)
                 directory.mkdir()
                 for script in scripts:
