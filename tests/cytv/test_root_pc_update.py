@@ -112,3 +112,8 @@ class RootComputerUpdateTests(unittest.TestCase):
         result, calls, _ = self.run_update([repairing, repairing, repair_done, current])
         self.assertEqual(result['phase'], 'current')
         self.assertEqual([x.args[1] for x in calls.call_args_list], ['status', 'wake', 'status', 'check'])
+
+    def test_a_public_offer_refusal_before_submission_leaves_no_recovery_claim(self):
+        with self.assertRaisesRegex(UserError, 'No verified Root update is available'):
+            self.run_update([None, UserError('The old published engine was refused')])
+        self.installer.store.begin.assert_not_called()

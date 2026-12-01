@@ -204,7 +204,10 @@ def update(installer, approve):
                 return state
             # A pre-existing engine-only repair completed, not a Root product update.
     source = _installed_root(installer)
-    offer = _status_call(installer, 'check', {'edition': 'root'})
+    try:
+        offer = _status_call(installer, 'check', {'edition': 'root'})
+    except UserError:
+        raise UserError('No verified Root update is available.') from None
     if not offer or offer.get('edition') != 'root' or offer.get('canInstall') is not True:
         if offer and offer.get('edition') == 'root' and offer.get('reason') == 'current':
             return {'phase': 'current'}
