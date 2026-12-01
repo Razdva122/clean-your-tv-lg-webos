@@ -2,8 +2,10 @@
 
 This development investigation tracks the separate migration required before
 Ribbon can enter the release candidate. Its starting point is the original
-installed updater. The standalone Root Updater must complete its transition
-on the TV. For the test gen2 No-root installation the owner selected a single
+installed updater. On 2026-12-01 the owner selected the desktop installer
+for migration from standalone Root Updater. Acceptance requires preserving
+the existing Root profile and verifying recovery after interruption.
+For the test gen2 No-root installation the owner selected a single
 desktop operation on 2026-11-30. The computer supplies the new System Updater
 and Home with Ribbon together. Successful migration ends when the updated Home and
 Ribbon are healthy. Returning the completed installation to its old
@@ -17,7 +19,7 @@ System Updater remains installed.
 
 | Starting installation | What its installed code can do | Missing for the transition |
 | --- | --- | --- |
-| v1.31.0 standalone Root Updater 0.6.10 with Root Home 0.27.0, without System Updater | Authenticate and update Root Home through its FHD or HD feed. It has a bounded previous-Home rollback. Its companion installer recognizes Screensaver. | The owner requires the whole operation inside the original standalone updater. Its supported operations install neither a replacement supervisor nor the Ribbon popup. |
+| v1.31.0 standalone Root Updater 0.6.10 with Root Home 0.27.0, without System Updater | Authenticate and update Root Home through its FHD or HD feed. Its companion installer recognizes Screensaver. The desktop installer's existing `enable-system-updates` operation can provision the gen1 System Updater while keeping the installed Root Home. | Verify the complete desktop transition on that source, including delivery of Home with Ribbon, profile preservation and recovery. |
 | Single-tile System Updater gen2, engine 2.0.0, Root or No-root | Authenticate a newer engine through a bootstrap catalog with four old-reader-compatible product manifests. A confirmed engine slot can supply an updated service under the original dispatcher. | A signed bridge discoverable by the unchanged client and a supported second product update. The existing service routes subsequent checks through the same provisioned bootstrap. Installing a newer engine alone does not change that behavior. |
 
 The exact published Root source is `5efec54c8407a22391e535d2950bea9b57e9aa41`.
@@ -601,3 +603,17 @@ surface and moved focus. The theme selected in Settings persisted across
 Back and a new document. Black Hole played at 3840×2160, advanced 49 frames
 and released the video decoder on returning to YouTube. The final Home,
 browser and screensaver readbacks matched the private backup.
+
+A final resident check observed the surface at 82–174 ms and verified
+cards at 1.109–1.714 s. Back restored the original RGB frame. On December 1
+the owner retained 800 ms as an optimization target and accepted proceeding
+with integration at the measured latency.
+
+After integrating release/next at `7e30accc`, the canonical window code,
+Helper, System Updater and Ribbon companions matched the C3 build. The Home
+packages changed, including renewal diagnostics, theme quota messages and
+fonts. The two compiled theme stores retain the same profile record format.
+Both integrated graphics packages passed the Chromium UI checks and a
+desktop profile round trip from the archived 1.22.0 Home in separate browser
+origins. An altered theme store was rejected. Device timings above apply
+to the measured build.
