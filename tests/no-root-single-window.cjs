@@ -17,6 +17,7 @@ function host(initial, theme = 'builtin:ribbon', beforeInstall, clock = {}) {
   doc.hidden = false;
   win.HomePresentation = HomePresentation;
   win.close = () => events.push('close');
+  win.localStorage = { getItem: () => null };
   win.PalmServiceBridge = class {
     call(uri) {
       assert.equal(
@@ -170,11 +171,15 @@ test('hidden preparation stays passive, including a late prepare over an active 
   const warm = { cytvPrepareHome: true, cytvPrepareGeneration: 19 };
   const h = host(JSON.stringify(warm));
   h.permits[0].onservicecallback(JSON.stringify(h.context(19)));
-  await h.controller.presentationReady(() => Promise.resolve())();
+  await h.controller.startTheme({ start: (present) => present() }, () =>
+    Promise.resolve()
+  );
   h.send('webOSLaunch', {});
   assert.equal(h.mode(), 'closed');
   assert.deepEqual(h.events, []);
   h.send('webOSRelaunch', h.physical(20));
+  assert.equal(h.controller.acceptsInput(461), true);
+  assert.equal(h.controller.acceptsInput(39), false);
   h.send('webOSRelaunch', warm);
   h.calls[0].reply(h.context(20));
   assert.equal(h.mode(), 'overlay');
@@ -186,6 +191,30 @@ test('hidden preparation stays passive, including a late prepare over an active 
   h.send('webOSRelaunch', warm);
   assert.equal(h.mode(), 'closed');
   assert.deepEqual(h.events, ['show', 'hide']);
+});
+
+test('passive preload leaves preview recovery to an authenticated or ordinary Home', async () => {
+  const h = host('{"cytvPrepareHome":true,"cytvPrepareGeneration":7}');
+  h.permits[0].onservicecallback(JSON.stringify(h.context(7)));
+  h.win.localStorage = { getItem: () => 'saved-preview' };
+  let recoveries = 0;
+  const appearance = h.controller.startTheme(
+    {
+      start(present) {
+        ++recoveries;
+        return present();
+      }
+    },
+    () => {}
+  );
+  assert.equal(recoveries, 0);
+  h.send('webOSRelaunch', h.physical(8));
+  h.calls[0].reply(h.context(7));
+  assert.equal(recoveries, 0);
+  h.send('webOSRelaunch', {});
+  await appearance;
+  assert.equal(recoveries, 1);
+  assert.equal(h.mode(), 'full');
 });
 
 test('a hidden document can be evicted without recording a failed visible theme boot', async () => {
@@ -201,7 +230,9 @@ test('a hidden document can be evicted without recording a failed visible theme 
   const key = 'tvhome.theme.trial.v1';
   const marker = JSON.stringify({ kind: 'boot', id: 'builtin:ribbon' });
   h.controller.armBootMarker(() => entries.set(key, marker), marker);
-  await h.controller.presentationReady(() => Promise.resolve())();
+  await h.controller.startTheme({ start: (present) => present() }, () =>
+    Promise.resolve()
+  );
   assert.equal(entries.size, 0);
   h.send('webOSRelaunch', h.physical(31));
   assert.equal(entries.size, 0);

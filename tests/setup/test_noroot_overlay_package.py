@@ -27,6 +27,7 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 self.assertIs(installed.get('keepAlive'), True)
                 self.assertIs(installed['transparent'], True)
                 self.assertIs(installed['handlesRelaunch'], True)
+                self.assertIs(installed.get('cytvPreparesHome'), True if single_tile else None)
                 self.assertEqual(installed.get('visible', True), not single_tile)
                 self.assertIs(installed['noSplashOnLaunch'], True)
                 self.assertIs(installed['spinnerOnLaunch'], False)
@@ -34,6 +35,16 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 self.assertEqual(installed['systemUpdateProtocol'], 1)
                 entry = files[prefix + 'index.html']
                 head = entry.split(b'</head>')[0]
+                for script in (b'apps.js', b'system-updates.js'):
+                    tag = b'src="' + script + b'"'
+                    self.assertEqual(entry.count(tag), 1)
+                    self.assertEqual(tag in head, single_tile)
+                if single_tile:
+                    self.assertLess(head.index(b'src="apps.js"'), head.index(b'src="system-updates.js"'))
+                    self.assertLess(head.index(b'src="system-updates.js"'), head.index(b'src="no-root-profile-request.js"'))
+                    self.assertLess(head.index(b'src="no-root-profile-request.js"'), head.index(b'href="style.css"'))
+                else:
+                    self.assertNotIn(prefix + 'no-root-profile-request.js', files)
                 self.assertIn(b'data-home-presentation="closed"', head.split(b'<head>')[0])
                 self.assertIn(b'<body data-home-presentation="closed"', entry)
                 self.assertLess(head.index(b'background:transparent'), head.index(b'style.css'))
@@ -44,6 +55,9 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 app = files[prefix + 'app.js']
                 self.assertIn(b'window.NoRootHomeWindow = window.installNoRootWindow(callLuna)', app)
                 self.assertIn(b'ribbon-rendered', app)
+                self.assertEqual(app.count(b'NoRootHomeWindow.startTheme(ThemeManager, presentHome)'), 1)
+                self.assertEqual(app.count(b'NoRootHomeWindow.acceptsInput(event.keyCode)'), 2)
+                self.assertEqual(files[prefix + 'theme-manager.js'].count(b'NoRootHomeWindow.armBootMarker('), 1)
                 self.assertNotIn(b'window.installRibbonHomeEntry(', app)
                 self.assertNotIn('splashBackground', installed)
                 envelope = json.loads(files['usr/palm/packages/com.gathin.tvhome/packageinfo.json'])
@@ -53,6 +67,7 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 popup_files = package.data_files(popup)
                 prefix = 'usr/palm/applications/com.gathin.tvhome.ribbon/'
                 popup_info = json.loads(popup_files[prefix + 'appinfo.json'])
+                self.assertNotIn('cytvPreparesHome', popup_info)
                 self.assertEqual(popup_info['version'], installed['version'])
                 self.assertEqual(popup_info['resolution'], resolution)
                 self.assertIs(popup_info['visible'], False)

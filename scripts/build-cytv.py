@@ -39,7 +39,7 @@ def tracked_files(prefix):
                              'launcher/fonts/NotoSansTC.ttf', 'launcher/fonts/NotoSansTC-OFL.txt'],
                 'native/service': ['native/service/app-inventory.js']}
     if prefix == 'launcher':
-        required[prefix] += ['launcher/home-presentation.js', 'launcher/no-root-window.js']
+        required[prefix] += ['launcher/home-presentation.js', 'launcher/no-root-window.js', 'launcher/no-root-profile-request.js']
         required[prefix] += ['launcher/' + name for name in THEME_FILES]
         required[prefix] += ['launcher/screensaver-' + name for name in ('idle.js', 'personal.js', 'settings.js', 'settings.css')]
     if prefix == 'native/app':
@@ -264,6 +264,23 @@ def no_root_home_sources():
     return launcher, renewal
 
 
+def replace_home_source(source, original, replacement, *, count=1):
+    if source.count(original) != count:
+        raise ValueError('Unexpected canonical Home source: ' + original.splitlines()[0].decode())
+    return source.replace(original, replacement)
+
+
+def configure_profile_prefetch(app):
+    page = app['index.html']
+    scripts = b'<script>window.CYTVProductGeneration=2;</script>'
+    for name in (b'apps.js', b'system-updates.js'):
+        tag = b'<script src="' + name + b'"></script>'
+        page = replace_home_source(page, tag, b'')
+        scripts += tag
+    scripts += b'<script src="no-root-profile-request.js"></script>'
+    app['index.html'] = replace_home_source(page, b'<head>', b'<head>' + scripts)
+
+
 def configure_no_root_window(app):
     """Activate the controller only in the canonical, data-owning Home origin."""
     from ribbon.package_home import add_ready_event
@@ -285,6 +302,17 @@ def configure_no_root_window(app):
                          .replace(b'</head>', scripts + b'</head>'))
     app['app.js'] = app['app.js'].replace(
         marker, marker + b'\n  window.NoRootHomeWindow = window.installNoRootWindow(callLuna);')
+    app['app.js'] = replace_home_source(app['app.js'], b'ThemeManager.start(presentHome)',
+        b'window.NoRootHomeWindow.startTheme(ThemeManager, presentHome)')
+    app['app.js'] = replace_home_source(app['app.js'], b'if (window.RootLauncherRendered !== true) return;',
+        b'if (window.RootLauncherRendered !== true && !window.NoRootHomeWindow.acceptsInput(event.keyCode)) return;', count=2)
+    boot_marker = b"marker = JSON.stringify({ kind: 'boot', id: saved.id });\n"
+    write_marker = (b'          localStorage.setItem(trialKey, marker);\n'
+                    b'          if (localStorage.getItem(trialKey) !== marker)\n'
+                    b"            throw Error('Could not save theme recovery marker');")
+    app['theme-manager.js'] = replace_home_source(app['theme-manager.js'], boot_marker + write_marker,
+        boot_marker + b'          window.NoRootHomeWindow.armBootMarker(function () {\n' +
+        b'\n'.join(b'  ' + line for line in write_marker.splitlines()) + b'\n          }, marker);')
     add_ready_event(app)
     # Previously shipped wire-3 readers identify the Home/companion pair using
     # these two nonempty leaves. Neither script is loaded by the current Home.
@@ -325,15 +353,15 @@ def no_root_web_apps(launcher, resolution, *, single_tile=False, version=None):
     if version is not None and version != info['version']:
         info.update(version=version, themeEngineVersion=info.get('themeEngineVersion', info['version']))
     if single_tile:
-        head = b'<head>'
-        if app['index.html'].count(head) != 1:
-            raise ValueError('Missing Home document head')
-        app['index.html'] = app['index.html'].replace(head, head + b'<script>window.CYTVProductGeneration=2;</script>', 1)
-        info.update(visible=False, cytvProductGeneration=2)
+        info.update(visible=False, cytvProductGeneration=2, cytvPreparesHome=True)
     app['appinfo.json'] = encoded(info)
     app['screensaver-config.js'] = settings_script()
     popup = retired_no_root_companion(app, info)
     configure_no_root_window(app)
+    if single_tile:
+        configure_profile_prefetch(app)
+    else:
+        app.pop('no-root-profile-request.js', None)
     return app, popup
 
 

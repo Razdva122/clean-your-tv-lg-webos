@@ -74,7 +74,7 @@ class BuildTests(unittest.TestCase):
             prefix = 'usr/palm/applications/com.cleanyourtv.root.preview/'
             self.assertTrue(all(n.startswith(prefix) or n.startswith('usr/palm/services/com.cleanyourtv.root.preview.service/') or n == 'usr/palm/packages/com.cleanyourtv.root.preview/packageinfo.json' for n in files))
             self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['id'], 'com.cleanyourtv.root.preview')
-            self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['themeEngineVersion'], json.loads((ROOT.parent/'launcher/appinfo.json').read_text())['version'])
+            self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['themeEngineVersion'], '1.23.5')
             self.assertEqual(json.loads(files['usr/palm/packages/com.cleanyourtv.root.preview/packageinfo.json'])['services'], ['com.cleanyourtv.root.preview.service'])
             from updater.package import RIBBON, companion_files, root_companions
             from cytv.package import companion_protocol

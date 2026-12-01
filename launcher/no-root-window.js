@@ -144,6 +144,7 @@
       retry;
     var ready = !!window.RootLauncherRendered,
       settingsFromOverlay = false,
+      deferredTheme,
       deferredBoot,
       visibleBoot;
     function finishBoot(boot) {
@@ -224,8 +225,16 @@
           });
         });
     }
+    function resumeTheme(request) {
+      if (!deferredTheme) return false;
+      var begin = deferredTheme;
+      deferredTheme = null;
+      pending = request;
+      begin();
+      return true;
+    }
     route = function () {
-      if (!ready || !pending) return;
+      if ((!ready && !deferredTheme) || !pending) return;
       var request = pending,
         current = revision;
       pending = null;
@@ -243,6 +252,7 @@
         return;
       }
       if (!Object.prototype.hasOwnProperty.call(request, 'cytvHome')) {
+        if (resumeTheme(request)) return;
         underlay = false;
         show('full');
         return;
@@ -296,6 +306,9 @@
               dismiss(current);
               return;
             }
+            // Read Helper again after recovery. Validation can take longer
+            // than the lifetime of this physical request's presentation facts.
+            if (resumeTheme(request)) return;
             checking = false;
             generation = hint.generation;
             underlay = fact.content !== false;
@@ -315,10 +328,21 @@
       if (mode === 'overlay' && !ribbon()) paint('full');
     });
     route();
+    function presentationReady(present) {
+      return function () {
+        return Promise.resolve(present()).then(function () {
+          ready = true;
+          route();
+        });
+      };
+    }
     return {
       dismiss: dismiss,
-      acceptsInput: function () {
-        return ready && mode !== 'closed';
+      acceptsInput: function (code) {
+        return (
+          (ready && mode !== 'closed') ||
+          (checking && (code === 461 || code === 27))
+        );
       },
       armBootMarker: function (write, marker) {
         if (startedHidden)
@@ -329,15 +353,23 @@
           };
         else write();
       },
-      presentationReady: function (present) {
-        return function () {
-          return Promise.resolve(present()).then(function () {
-            // The real tiles and restored appearance exist. WAM may withhold
-            // animation frames until our own window has been activated.
-            ready = true;
-            route();
-          });
-        };
+      startTheme: function (manager, present) {
+        function start() {
+          return manager.start(presentationReady(present));
+        }
+        if (
+          !startedHidden ||
+          window.localStorage.getItem('tvhome.theme.trial.v1') === null
+        )
+          return start();
+        // An interrupted trial may reset the user's selection. A background
+        // preload must wait for an actual launch before invoking recovery.
+        return new Promise(function (resolve) {
+          deferredTheme = function () {
+            resolve(Promise.resolve().then(start));
+          };
+          route();
+        });
       },
       token: function () {
         return revision;
