@@ -56,6 +56,7 @@ function generationCurrent() {
 if (!generationCurrent()) process.exit(0);
 function block(close) {
   stopScreensaver();
+  retirePreparedHome();
   retireRibbon();
   try {
     if (generationCurrent()) storage.publishStopGeneration(data);
@@ -192,10 +193,12 @@ var presentation = require('./presentation-context')({
     );
   }
 });
-var ribbonSession = null,
+var startupPrepare = null,
+  preparedHome = null,
+  ribbonSession = null,
   ribbonClosing = false;
-function liveRibbonSession(issue) {
-  if (
+function ribbonOwnerLive() {
+  return !(
     ribbonClosing ||
     stopping ||
     stopRequested ||
@@ -208,11 +211,133 @@ function liveRibbonSession(issue) {
     fs.existsSync(data + '/blocked') ||
     fs.existsSync(data + '/watchdog') ||
     (startGeneration && storage.stopGeneration(data) !== startGeneration)
-  )
-    return null;
+  );
+}
+function liveRibbonSession(issue) {
+  if (!ribbonOwnerLive()) return null;
   if (issue && !ribbonSession)
     ribbonSession = require('crypto').randomBytes(16).toString('hex');
   return ribbonSession;
+}
+function prepareOwnerCurrent() {
+  try {
+    return storage.readRecord(data, 'pid') === String(process.pid);
+  } catch (ignore) {
+    return false;
+  }
+}
+function retirePreparedHome() {
+  startupPrepare = null;
+  if (!preparedHome || !preparedHome.session) return;
+  if (presentation.generation() === preparedHome.generation)
+    presentation.invalidate();
+  // Late passive queries cannot acquire the legacy companion session.
+  preparedHome.session = null;
+  log({ event: 'home-prepare-retired' });
+}
+// Only the canonical opt-in popup treats this marker as inert on an existing
+// document. On a cold document its private Home context must prove ownership.
+function preparePreservedHome(worker) {
+  var intent = startupPrepare;
+  startupPrepare = null;
+  if (!intent) return;
+  function current() {
+    try {
+      return (
+        startGeneration &&
+        prepareOwnerCurrent() &&
+        !readStop() &&
+        ribbonOwnerLive() &&
+        worker === child &&
+        !visitingLG &&
+        !launching &&
+        !irHomeGuard &&
+        homeCloseState === 'idle' &&
+        intent.generation === presentation.generation() &&
+        (intent.sequence === foregroundSequence ||
+          lastForeground === intent.source)
+      );
+    } catch (ignore) {
+      return false;
+    }
+  }
+  function skip(reason) {
+    log({ event: 'home-prepare-skipped', reason: reason });
+  }
+  if (!current()) return skip('lifecycle');
+  try {
+    var info = JSON.parse(
+      fs.readFileSync(
+        '/media/developer/apps/usr/palm/applications/com.gathin.tvhome/appinfo.json',
+        'utf8'
+      )
+    );
+    if (
+      info.id !== 'com.gathin.tvhome' ||
+      info.type !== 'web' ||
+      info.defaultWindowType !== 'popup' ||
+      info.transparent !== true ||
+      info.handlesRelaunch !== true ||
+      info.cytvPreparesHome !== true
+    )
+      return skip('capability');
+  } catch (ignore) {
+    return skip('capability');
+  }
+  // Input discovery may take seconds. The ordinary foreground query is bounded
+  // by screen-watch and never delays relay readiness or a real Home press.
+  var expires = monotonic() + 2000,
+    checked = false;
+  screenWatch.foreground(function (source) {
+    if (checked) return;
+    checked = true;
+    if (source !== intent.source || monotonic() > expires || !current())
+      return skip('lifecycle');
+    preparedHome = {
+      generation: intent.generation,
+      session: require('crypto').randomBytes(16).toString('hex')
+    };
+    var receipt = preparedHome;
+    log({ event: 'home-prepare-requested' });
+    var timer = setTimeout(function () {
+      timer = null;
+      if (preparedHome === receipt) retirePreparedHome();
+      log({ event: 'home-prepare-result', result: 'unknown' });
+    }, 3000);
+    function result(message) {
+      // Neither transport acceptance nor a late reply can grant or renew the lease.
+      if (timer === null) return;
+      clearTimeout(timer);
+      timer = null;
+      var accepted = message && message.payload && message.payload.returnValue;
+      if (accepted !== true && preparedHome === receipt) retirePreparedHome();
+      log({
+        event: 'home-prepare-result',
+        result:
+          accepted === true
+            ? 'accepted'
+            : accepted === false
+              ? 'rejected'
+              : 'unknown'
+      });
+    }
+    try {
+      service.call(
+        'luna://com.webos.applicationManager/launch',
+        {
+          id: 'com.gathin.tvhome',
+          preload: 'full',
+          params: {
+            cytvPrepareHome: true,
+            cytvPrepareGeneration: intent.generation
+          }
+        },
+        result
+      );
+    } catch (ignore) {
+      result(null);
+    }
+  }, true);
 }
 function retireRibbon() {
   if (!ribbonSession) return;
@@ -316,6 +441,10 @@ function refreshPresentation(generation, done) {
   screenWatch.foreground(finish);
 }
 function launchHome(reason, done) {
+  if (reason !== 'startup') {
+    retirePreparedHome();
+    preparedHome = null;
+  }
   // A deferred close reply cannot transfer an old activation to a new relay.
   var worker = child;
   var retained =
@@ -448,6 +577,18 @@ function launchHome(reason, done) {
             return;
           } else {
             log({ event: 'startup-preserved-foreground', id: id });
+            if (
+              typeof id === 'string' &&
+              /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}$/.test(id) &&
+              !/^(?:com\.gathin\.tvhome(?:\.|$)|com\.local\.nativehome(?:\.|$)|com\.cleanyourtv\.|io\.github\.razdva122\.cytv)/.test(
+                id
+              )
+            )
+              startupPrepare = {
+                generation: generation,
+                sequence: foregroundSequence,
+                source: id
+              };
           }
           if (done) done(true);
         }
@@ -458,8 +599,7 @@ function launchHome(reason, done) {
       checkForeground();
     });
   }
-  // The canonical Home is a CARD. Its activation must not wait for an overlay
-  // underlay observation; retained legacy context RPCs remain independently fenced.
+  // Ordinary Home activation never waits for a background preparation probe.
   open(true);
 }
 var resumeGuardUntil = 0,
@@ -677,6 +817,7 @@ function visitLG(done) {
     return;
   }
   visitingLG = true;
+  retirePreparedHome();
   invalidatePresentation(true);
   cancelResume();
   suppressReturnUntil = monotonic() + 7000;
@@ -708,6 +849,7 @@ var homeControl = require('./home-control')(
     if (screenPolicy) screenPolicy.reset();
     if (child) child.stdin.write(enabled ? 'E' : 'D');
     if (!enabled) {
+      retirePreparedHome();
       stopScreensaver();
       retireRibbon();
       invalidatePresentation(true);
@@ -1017,7 +1159,14 @@ function handleHomeRequest(channel, request, respond) {
           return;
         var context = presentation.context();
         if (channel.ribbonOnly) {
-          context.session = liveRibbonSession(true);
+          // A passive canonical window never acquires the old companion's
+          // session. Retiring this lease needs no cross-app close or new launch.
+          if (preparedHome)
+            context.session =
+              prepareOwnerCurrent() && !readStop() && ribbonOwnerLive()
+                ? preparedHome.session
+                : null;
+          else context.session = liveRibbonSession(true);
           context.sourceRevision = presentation.sourceRevision();
           context.ribbonForeground =
             foreground === 'com.gathin.tvhome' || context.eligible;
@@ -1131,11 +1280,13 @@ function watchdogLatch() {
   // This controller owns the bounded recovery attempt. A terminal decision
   // advances the Stop generation through block(), not this temporary fence.
   fs.writeFileSync(data + '/watchdog', 'stopped', { mode: 420 });
+  retirePreparedHome();
   retireRibbon();
 }
 function readStop() {
   if (!generationCurrent()) {
     stopRequested = true;
+    retirePreparedHome();
     return true;
   }
   try {
@@ -1215,6 +1366,7 @@ function finish(decision) {
   var code = decision.code,
     signal = decision.signal;
   stopping = true;
+  retirePreparedHome();
   retireRibbon();
   stopScreensaver();
   terminalUI = decision.terminalUI;
@@ -1323,6 +1475,7 @@ function finish(decision) {
 }
 function workerClosed(worker, code, signal) {
   if (child !== worker || stopping) return;
+  startupPrepare = null;
   cancelIrHome();
   readStop();
   var now = monotonic();
@@ -1489,6 +1642,7 @@ function start(recovering) {
         }
         worker.stdin.write(homeControl.enabled() ? 'E' : 'D');
         log({ event: 'worker-ready', homeEnabled: homeControl.enabled() });
+        preparePreservedHome(worker);
       }
       if (line === 'HOME') {
         cancelIrHome();

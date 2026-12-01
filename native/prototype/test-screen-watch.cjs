@@ -303,6 +303,38 @@ function fireTimer(t, ms) {
   a.equal([...t.timers.values()].filter((v) => v.ms === 800).length, 0);
   t.watcher.close();
 }
+{
+  const { t, s } = registered(),
+    passive = [],
+    active = [];
+  t.watcher.foreground((value) => passive.push(value), true);
+  const old = s.sent.at(-1);
+  const next = foregroundRequest(t, s, active);
+  a.deepEqual(
+    passive,
+    [null],
+    'physical Home immediately takes the one-shot read slot'
+  );
+  s.emit(
+    'message',
+    JSON.stringify({ type: 'error', id: old.id, error: '403 denied' })
+  );
+  a.equal(
+    s.ended,
+    undefined,
+    'retired preparation reply cannot disconnect the real Home request'
+  );
+  s.emit(
+    'message',
+    JSON.stringify({
+      type: 'response',
+      id: next.id,
+      payload: { appId: 'youtube.leanback.v4' }
+    })
+  );
+  a.deepEqual(active, ['youtube.leanback.v4']);
+  t.watcher.close();
+}
 for (const bad of [
   { type: 'error', error: '403 denied' },
   { type: 'response', payload: { returnValue: false, appId: 'bad' } },
