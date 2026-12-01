@@ -493,3 +493,23 @@ There is no outstanding independent case in the agreed isolated test.
 The host rollback restores the previous product through the existing b512
 manager. The migration back to the original gen2 engine remains outside the
 accepted rollback scope.
+
+**Canonical installation and Magic Remote, 2026-12-01.** On the project C3
+(firmware 43.21.71), the pinned macOS arm64 installer performed a clean FHD
+installation of No-root Home 1.23.5. The previous installation's Home profile,
+browser settings and screensaver matched the private backup before removal.
+The first restore did not pass readback: a hidden card was visible and the
+screensaver timer was 60 seconds. After restoring preferences through Home
+and reloading the document, all three sections matched, including card
+order, hiding, selected Ribbon, wallpaper and the 180-second timer. The
+installed packages and System Updater completion were independently verified.
+
+For M3, the coordinator closed the full Home window left open during setup
+and confirmed the YouTube catalog was the only visible window. Physical Home
+on the Magic Remote opened the canonical Ribbon popup above the catalog on
+a cold launch. The top of the frame matched YouTube. One physical Back hid
+the same Home document, leaving only YouTube. The entire RGB frame matched
+the starting frame byte for byte, and the owner confirmed the same selected
+card. M3 passed on this installation. The setup exercised a clean desktop
+install with profile restoration; in-place delivery from the previous b512
+installation remains a separate case.
