@@ -15,6 +15,155 @@ window.installRibbonHomeEntry = function (
   var popup = noRoot ? noRoot.popupId : 'com.cleanyourtv.root.ribbon.popup';
   var launcher = 'luna://com.webos.applicationManager/launch';
   var preloaded = false;
+  var delegated = false,
+    revision = Date.now(),
+    handoff = null;
+  var activeShow = 0,
+    activeSource = null,
+    permitUntil = 0;
+  // A new CARD can outlive or be recreated independently of a resident popup.
+  // Persist only the command counter, including across a backwards clock change.
+  var counterKey = 'tvhome.root.ribbon.sequence.v1';
+  var previous = 0;
+  var canOrder = true;
+  try {
+    if (!noRoot && window.localStorage) {
+      previous = Number(window.localStorage.getItem(counterKey));
+      if (Number.isSafeInteger(previous) && previous > 0) {
+        revision = Math.max(revision, previous + 1);
+        var nav = window.performance && window.performance.timing;
+        permitUntil =
+          Math.min(Date.now(), (nav && nav.navigationStart) || Date.now()) +
+          2000;
+      }
+    }
+  } catch (_) {
+    canOrder = false;
+  }
+  function nextCommand() {
+    var value = ++revision;
+    try {
+      if (window.localStorage)
+        window.localStorage.setItem(counterKey, String(value));
+    } catch (_) {
+      canOrder = false;
+    }
+    return value;
+  }
+  function delegate(value) {
+    delegated = value;
+    var surface = document.getElementById('homeSurface');
+    if (surface) {
+      if (value) surface.setAttribute('data-root-ribbon-delegated', '');
+      else surface.removeAttribute('data-root-ribbon-delegated');
+    }
+  }
+  function context(done) {
+    if (labEvent)
+      return done({ content: labEvent.content, ribbonVisible: false });
+    callLuna(
+      'luna://com.cleanyourtv.root.preview.service/status',
+      { presentation: 'context' },
+      function (reply) {
+        done((reply && reply.returnValue === true && reply.result) || {});
+      },
+      1800
+    );
+  }
+  function showFull() {
+    if (pending && typeof pending.ribbonEdit === 'string' && ribbon())
+      focusTile(pending.ribbonEdit, pending.ribbonSlot);
+    native.activate();
+    openAction();
+  }
+  function verifyRetired(transfer) {
+    if (handoff !== transfer || transfer.checking) return;
+    clearTimeout(transfer.timer);
+    transfer.checking = true;
+    context(function (state) {
+      if (handoff !== transfer) return;
+      transfer.checking = false;
+      var remaining = permitUntil - Date.now();
+      if (
+        state.ribbonVisible === false &&
+        (transfer.ack || remaining <= 0 || remaining > 2000)
+      ) {
+        handoff = null;
+        delegate(false);
+        if (
+          transfer.activate &&
+          (!transfer.source || state.source === transfer.source)
+        )
+          showFull();
+        return;
+      }
+      // A transport loss must not leave the full strip permanently hidden.
+      // Retry the same idempotent retirement; a SAM reply alone cannot release it.
+      transfer.timer = setTimeout(function () {
+        sendRetirement(transfer);
+      }, transfer.delay);
+      transfer.delay = Math.min(3000, transfer.delay * 2);
+    });
+  }
+  function sendRetirement(transfer) {
+    if (handoff !== transfer) return;
+    callLuna(
+      launcher,
+      { id: popup, params: { ribbonDismiss: transfer.ticket } },
+      function () {
+        verifyRetired(transfer);
+      },
+      2500
+    );
+  }
+  function retire(activate, source) {
+    activeShow = 0;
+    if (handoff) {
+      if (activate && (!handoff.activate || !source)) handoff.source = source;
+      handoff.activate = handoff.activate || activate;
+      return;
+    }
+    handoff = {
+      ticket: nextCommand(),
+      activate: activate,
+      source: source,
+      delay: 250
+    };
+    sendRetirement(handoff);
+  }
+  function failedShow(ticket) {
+    if (!activeShow || activeShow !== ticket || handoff) return;
+    context(function (state) {
+      if (activeShow !== ticket || handoff) return;
+      var same =
+        activeSource && state.source === activeSource && state.content === true;
+      retire(!!same && state.ribbonVisible === false, activeSource);
+    });
+  }
+  function readyToShow(ticket) {
+    if (!activeShow || activeShow !== ticket || handoff) return;
+    var current = revision;
+    context(function (state) {
+      if (current !== revision || activeShow !== ticket || handoff) return;
+      if (
+        !ribbon() ||
+        state.content !== true ||
+        (activeSource && state.source !== activeSource)
+      ) {
+        failedShow(ticket);
+        return;
+      }
+      // The renderer is ready. This short permit bounds only the final SAM
+      // delivery, never localization, theme loading or cold renderer startup.
+      permitUntil = Date.now() + 2000;
+      callLuna(
+        launcher,
+        { id: popup, params: { ribbonPresent: ticket, expires: permitUntil } },
+        function () {},
+        2000
+      );
+    });
+  }
   function ribbon() {
     var theme = window.ThemeManager && ThemeManager.current();
     return (
@@ -113,21 +262,31 @@ window.installRibbonHomeEntry = function (
     context: function (callback, detail, fallback) {
       if (noRoot) return noRoot.context(callLuna, callback, detail, fallback);
       if (labEvent) return callback(labEvent.content);
-      callLuna(
-        'luna://com.cleanyourtv.root.preview.service/status',
-        { presentation: 'context' },
-        function (reply) {
-          callback(
-            reply.returnValue === true &&
-              reply.result &&
-              reply.result.content === true
-          );
-        },
-        1800
-      );
+      var current = revision;
+      context(function (state) {
+        if (revision !== current) return;
+        if (state.ribbonVisible) delegate(true);
+        callback(
+          state.content === true,
+          null,
+          state.source,
+          null,
+          state.ribbonVisible
+        );
+      });
     },
     launch: function (callback, session, source, params) {
+      if (!noRoot) {
+        activeSource = source;
+        activeShow = nextCommand();
+        if (!canOrder) {
+          activeShow = 0;
+          return callback(false);
+        }
+        delegate(true);
+      }
       var detail = { ribbonLayout: layoutForPopup() };
+      if (!noRoot) detail.ribbonSequence = activeShow;
       if (noRoot) {
         var token = detail.ribbonLayout.token;
         if (!token || !Number.isSafeInteger(source)) return callback(false);
@@ -156,15 +315,22 @@ window.installRibbonHomeEntry = function (
         launcher,
         { id: popup, params: detail },
         function (reply) {
-          if (!noRoot) callback(reply.returnValue === true);
+          if (!noRoot) {
+            if (reply.returnValue !== true && source)
+              failedShow(detail.ribbonSequence);
+            else callback(reply.returnValue === true);
+          }
         },
         2500
       );
     },
     activate: function () {
-      if (pending && typeof pending.ribbonEdit === 'string' && ribbon())
-        focusTile(pending.ribbonEdit, pending.ribbonSlot);
-      native.activate();
+      session = null;
+      if (!noRoot && delegated) {
+        var fullRibbon = ribbon();
+        retire(fullRibbon);
+        if (!fullRibbon) showFull();
+      } else showFull();
     }
   });
   function requestedAction(detail) {
@@ -191,11 +357,12 @@ window.installRibbonHomeEntry = function (
   }
   var pending = requestedAction(params(native.launchParams));
   function openAction() {
-    if (!pending || document.hidden || !window.RootLauncherRendered) return;
+    if (handoff || !pending || document.hidden || !window.RootLauncherRendered)
+      return;
     var action = pending;
     // Let visibility/relaunch handlers finish restoring normal focus first.
     setTimeout(function () {
-      if (pending !== action || document.hidden) return;
+      if (handoff || pending !== action || document.hidden) return;
       pending = null;
       if (!ribbon()) return;
       if (action.ribbonSettings) window.RenewalPanel.open(false);
@@ -214,7 +381,41 @@ window.installRibbonHomeEntry = function (
         receiveOrder(detail.ribbonSave);
         return;
       }
-      session = null;
+      if (
+        !noRoot &&
+        detail &&
+        Object.prototype.hasOwnProperty.call(detail, 'ribbonDismissed')
+      ) {
+        event.stopImmediatePropagation();
+        if (handoff && handoff.ticket === detail.ribbonDismissed) {
+          handoff.ack = true;
+          verifyRetired(handoff);
+        }
+        return;
+      }
+      if (
+        !noRoot &&
+        detail &&
+        Object.prototype.hasOwnProperty.call(detail, 'ribbonFailed')
+      ) {
+        event.stopImmediatePropagation();
+        failedShow(detail.ribbonFailed);
+        return;
+      }
+      if (
+        !noRoot &&
+        detail &&
+        Object.prototype.hasOwnProperty.call(detail, 'ribbonReady')
+      ) {
+        event.stopImmediatePropagation();
+        readyToShow(detail.ribbonReady);
+        return;
+      }
+      if (!noRoot && detail && (detail.ribbonPreload || detail.preload)) return;
+      if (handoff) clearTimeout(handoff.timer);
+      handoff = null;
+      ++revision;
+      if (noRoot) session = null;
       pending = requestedAction(detail);
       relaunch(labEvent ? labEvent.read(detail) : detail);
       openAction();
@@ -266,6 +467,41 @@ window.installRibbonHomeEntry = function (
   function resume() {
     openAction();
     preload();
+  }
+  function checkUnderlay() {
+    if (noRoot || !delegated || document.hidden) return;
+    if (handoff) {
+      verifyRetired(handoff);
+      return;
+    }
+    var current = revision;
+    context(function (state) {
+      if (revision === current && delegated && state.homeCard) retire(false);
+    });
+  }
+  if (!noRoot) {
+    document.addEventListener('visibilitychange', checkUnderlay);
+    if (window.addEventListener)
+      window.addEventListener('focus', checkUnderlay);
+  }
+  if (!noRoot && !labEvent) {
+    // Mask synchronously, before the first full Ribbon render. A surviving
+    // popup must relinquish the strip even if this CARD has just been recreated.
+    delegate(true);
+    var initialRevision = revision;
+    context(function (state) {
+      if (initialRevision !== revision) return;
+      if (
+        state.ribbonVisible ||
+        (previous > 0 && state.ribbonVisible !== false)
+      )
+        retire(false);
+      else if (previous > 0) {
+        if (permitUntil > Date.now() && permitUntil <= Date.now() + 2000)
+          retire(false);
+        else delegate(false);
+      } else delegate(false);
+    });
   }
   document.addEventListener('visibilitychange', resume);
   document.addEventListener('ribbon-rendered', resume);

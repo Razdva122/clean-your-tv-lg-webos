@@ -20,12 +20,14 @@
       host.activate();
       return;
     }
-    host.context(function (content, session, source, liveCard) {
+    host.context(function (content, session, source, liveCard, ribbonVisible) {
       if (current !== generation) return;
       if (content !== true || !host.eligible()) {
         if (!host.homeRequest || liveCard !== false) host.activate();
         return;
       }
+      // A repeated Home keeps the displayed popup, including its editor and token.
+      if (ribbonVisible === true) return;
       host.launch(
         function (shown) {
           if (current !== generation || shown) return;

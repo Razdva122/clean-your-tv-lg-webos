@@ -35,6 +35,9 @@ def configure_card(files, *, isolated=False, no_root=False):
         scripts.append('ribbon-qa-context.js')
         reader = b'window.ribbonTestEvent'
     tags = ''.join('<script src="' + name + '"></script>' for name in scripts).encode()
+    if not no_root:
+        tags += (b'<style>#homeSurface[data-ribbon="true"][data-root-ribbon-delegated] '
+                 b'#viewport { opacity:0 !important }</style>')
     if files['index.html'].count(b'</head>') != 1:
         raise ValueError('Unexpected Home document')
     files['index.html'] = files['index.html'].replace(b'</head>', tags + b'</head>')

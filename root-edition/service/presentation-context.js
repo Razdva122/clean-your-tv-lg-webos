@@ -15,26 +15,42 @@ var excluded = [
   'com.webos.app.inputpicker',
   'com.webos.app.boot'
 ];
-function content(response) {
+function ribbonPopup(surface) {
+  return (
+    surface &&
+    (surface.displayId === undefined || surface.displayId === 0) &&
+    surface.appId === 'com.cleanyourtv.root.ribbon.popup' &&
+    surface.windowType === '_WEBOS_WINDOW_TYPE_POPUP'
+  );
+}
+function frameInfo(response) {
   if (
     !response ||
     response.returnValue !== true ||
     !Array.isArray(response.foregroundAppInfo) ||
-    response.foregroundAppInfo.length > 128
-  )
-    return null;
-  var surfaces = response.foregroundAppInfo;
-  if (
-    surfaces.some(function (surface) {
+    response.foregroundAppInfo.length > 128 ||
+    response.foregroundAppInfo.some(function (s) {
       return (
-        !surface ||
-        typeof surface.appId !== 'string' ||
-        !surface.appId ||
-        typeof surface.windowType !== 'string'
+        !s ||
+        typeof s.appId !== 'string' ||
+        !s.appId ||
+        typeof s.windowType !== 'string'
       );
     })
   )
-    return null;
+    return { content: null };
+  var surfaces = response.foregroundAppInfo;
+  var result = { content: null, ribbonVisible: surfaces.some(ribbonPopup) };
+  if (
+    surfaces.some(function (s) {
+      return (
+        (s.displayId === undefined || s.displayId === 0) &&
+        s.appId === 'com.cleanyourtv.root.preview' &&
+        s.windowType === '_WEBOS_WINDOW_TYPE_CARD'
+      );
+    })
+  )
+    result.homeCard = true;
   if (
     surfaces.some(function (surface) {
       if (surface.displayId !== undefined && surface.displayId !== 0)
@@ -44,23 +60,27 @@ function content(response) {
         surface.multiview === true ||
         (surface.viewType !== undefined && surface.viewType !== 'normal') ||
         (surface.windowType !== '_WEBOS_WINDOW_TYPE_CARD' &&
-          surface.appId !== 'com.cleanyourtv.root.preview')
+          surface.appId !== 'com.cleanyourtv.root.preview' &&
+          !ribbonPopup(surface))
       );
     })
   )
-    return null;
+    return result;
   var cards = surfaces.filter(function (surface) {
     return (
       (surface.displayId === undefined || surface.displayId === 0) &&
       surface.windowType === '_WEBOS_WINDOW_TYPE_CARD'
     );
   });
-  if (cards.length > 1) return null;
-  return cards.length === 1 && excluded.indexOf(cards[0].appId) < 0;
+  if (cards.length > 1) return result;
+  result.content = cards.length === 1 && excluded.indexOf(cards[0].appId) < 0;
+  return result;
 }
 // The service's LS2 role deliberately does not grant compositor access.
 // Use the existing Root broker pattern with a fixed command and bounded reply.
 module.exports = function (execFile, uid) {
+  var lastContent = null,
+    source = null;
   return function () {
     return new Promise(function (resolve) {
       if (uid() !== 0) {
@@ -83,7 +103,22 @@ module.exports = function (execFile, uid) {
               return;
             }
             try {
-              resolve({ content: content(JSON.parse(stdout)) });
+              var frame = JSON.parse(stdout);
+              var result = frameInfo(frame);
+              if (result.content === true) {
+                var app = frame.foregroundAppInfo.filter(function (s) {
+                  return (
+                    (s.displayId === undefined || s.displayId === 0) &&
+                    s.windowType === '_WEBOS_WINDOW_TYPE_CARD'
+                  );
+                })[0].appId;
+                // An opaque, process-local comparison for delayed fallbacks.
+                if (app !== lastContent)
+                  source = require('crypto').randomBytes(16).toString('hex');
+                lastContent = app;
+                result.source = source;
+              } else lastContent = null;
+              resolve(result);
             } catch (_) {
               resolve({ content: null });
             }
@@ -97,4 +132,6 @@ module.exports = function (execFile, uid) {
 };
 
 // Shared by the experimental Ribbon dispatcher before it launches a window.
-module.exports.content = content;
+module.exports.content = function (response) {
+  return frameInfo(response).content;
+};

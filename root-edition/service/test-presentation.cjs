@@ -73,7 +73,30 @@ const createHandlers = require('./handlers');
     [[{ ...card('org.player'), displayId: 1 }], false]
   ]) {
     response = { returnValue: true, foregroundAppInfo: surfaces };
-    assert.deepStrictEqual(await query(), { content: want });
+    assert.strictEqual((await query()).content, want);
+  }
+  const popup = {
+    appId: 'com.cleanyourtv.root.ribbon.popup',
+    windowType: '_WEBOS_WINDOW_TYPE_POPUP'
+  };
+  for (const [underlay, expected] of [
+    ['youtube.leanback.v4', true],
+    ['com.cleanyourtv.root.preview', false]
+  ]) {
+    response = {
+      returnValue: true,
+      foregroundAppInfo: [popup, card(underlay)]
+    };
+    const state = await query();
+    if (expected) {
+      assert.match(state.source, /^[a-f0-9]{32}$/);
+      delete state.source;
+    }
+    assert.deepStrictEqual(state, {
+      content: expected,
+      ribbonVisible: true,
+      ...(expected ? {} : { homeCard: true })
+    });
   }
   response = { returnValue: false, errorText: 'private' };
   assert.deepStrictEqual(await query(), { content: null });

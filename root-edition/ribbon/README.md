@@ -9,6 +9,16 @@ With one external content CARD it opens the companion POPUP. The companion
 hides its own window on Back. When the companion is missing, the query fails,
 or the current screen is ambiguous, Home activates its normal CARD.
 
+A repeated Home over the same visible popup keeps the current cards and editor.
+The full CARD masks its Ribbon strip before delegating. Once the popup renderer
+is ready, the CARD rechecks the external foreground and grants a short permit
+to show the cards. Back cancels a pending show. On return to full Home the CARD
+waits for the compositor to report the companion absent before exposing its strip.
+The Root Home origin stores one numeric command counter
+(`tvhome.root.ribbon.sequence.v1`) so a reopened document can retire an older
+popup. The foreground comparison stays in the Root service process. These
+messages use the existing application launcher and presentation status methods.
+
 Cold Home startup and explicit settings or recovery launches use the fullscreen
 CARD. Ribbon preloads its companion after the renderer is ready. Other themes
 and unconfirmed theme previews use the fullscreen CARD. The popup loads the

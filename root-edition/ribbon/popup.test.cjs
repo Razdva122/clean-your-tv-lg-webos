@@ -201,3 +201,69 @@ require('node:test')(
     assert.equal(activations, 1);
   }
 );
+
+require('node:test')(
+  'Root preload and repeated render events cannot take the foreground',
+  () => {
+    const doc = new EventTarget(),
+      win = new EventTarget();
+    let active = false,
+      activations = 0;
+    doc.documentElement = { setAttribute() {}, removeAttribute() {} };
+    win.webOSSystem = {
+      launchParams: '{}',
+      activate() {
+        active = true;
+        activations++;
+      },
+      hide() {
+        active = false;
+      }
+    };
+    vm.runInNewContext(fs.readFileSync(require.resolve('./popup'), 'utf8'), {
+      window: win,
+      document: doc,
+      localStorage: { setItem() {} },
+      clearTimeout,
+      setTimeout
+    });
+    win.RibbonPopup.refresh = () => {};
+    const render = () => doc.dispatchEvent(new Event('ribbon-rendered'));
+    const launch = (type, detail) =>
+      doc.dispatchEvent(Object.assign(new Event(type), { detail }));
+    render();
+    assert.equal(
+      active,
+      false,
+      'empty cold params while Home shows its wallpaper'
+    );
+    launch('webOSLaunch', { ribbonPreload: true, ribbonLayout: layout });
+    render();
+    assert.equal(active, false);
+    let seq = 5;
+    win.RibbonPopup.bindSession((uri, payload) =>
+      launch('webOSRelaunch', {
+        ribbonPresent: payload.params.ribbonReady,
+        expires: Date.now() + 1500
+      })
+    );
+    launch('webOSRelaunch', { ribbonLayout: layout, ribbonSequence: seq });
+    launch('webOSRelaunch', {
+      ribbonPreload: true,
+      ribbonLayout: { ...layout, token: undefined }
+    });
+    assert.equal(win.RibbonPopup.layout.token, token);
+    render();
+    assert.equal(activations, 1, 'one display request takes focus only once');
+    win.dispatchEvent(new Event('blur'));
+    assert.equal(active, false, 'a new foreground retires the shown popup');
+    render();
+    launch('webOSRelaunch', {});
+    assert.equal(active, false);
+    launch('webOSRelaunch', { ribbonLayout: layout, ribbonSequence: ++seq });
+    assert.equal(active, true);
+    win.RibbonPopup.hide();
+    render();
+    assert.equal(active, false);
+  }
+);

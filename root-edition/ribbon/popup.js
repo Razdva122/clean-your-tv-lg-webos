@@ -19,7 +19,9 @@
   );
   var initial = params(native && native.launchParams);
   // On a cold launch webOS can deliver parameters after DOMContentLoaded.
-  var awaitingLaunch = !!window.NoRootRibbon && !initial.ribbonSession;
+  var awaitingLaunch = window.NoRootRibbon
+    ? !initial.ribbonSession
+    : !Object.keys(initial).length;
   var launchTimer;
   var inputTile = /^input:([A-Za-z0-9_.-]{1,250})$/;
   function layout(value) {
@@ -54,7 +56,13 @@
     clearTimeout(request.timer);
     request.done(accepted);
   }
+  var rootPresented = false,
+    readyTicket = 0,
+    permitTimer;
   function hide() {
+    rootPresented = false;
+    readyTicket = 0;
+    if (permitTimer) clearTimeout(permitTimer);
     completeSave(false);
     wanted = false;
     settleDisplay(false);
@@ -130,7 +138,8 @@
   });
   var wanted =
     !awaitingLaunch &&
-    !(initial.preload || initial.ribbonPreload || initial.ribbonSaved);
+    !(initial.preload || initial.ribbonPreload || initial.ribbonSaved) &&
+    (!!window.NoRootRibbon || !!popup.layout);
   var ready = false;
   var display = null,
     displayTimer;
@@ -196,6 +205,43 @@
       });
     }
   }
+  var rootSequence = 0,
+    dismissTicket,
+    rootCall;
+  function acceptRootSequence(value) {
+    // Older matched packages supplied layouts without a sequence. Once this
+    // document sees an ordered request, a delayed older launch cannot revive it.
+    if (value === undefined) return rootSequence === 0;
+    if (!Number.isSafeInteger(value) || value <= rootSequence) return false;
+    rootSequence = value;
+    return true;
+  }
+  function acknowledgeDismissal() {
+    if (!rootCall || !dismissTicket) return;
+    var ticket = dismissTicket;
+    dismissTicket = null;
+    rootCall(
+      'luna://com.webos.applicationManager/launch',
+      { id: home, params: { ribbonDismissed: ticket } },
+      function () {},
+      2500
+    );
+  }
+  function dismiss(ticket) {
+    if (!Number.isSafeInteger(ticket) || ticket < 1 || ticket < rootSequence)
+      return;
+    rootSequence = ticket;
+    hide();
+    dismissTicket = ticket;
+    acknowledgeDismissal();
+  }
+  if (!window.NoRootRibbon) {
+    popup.bindSession = function (call) {
+      rootCall = call;
+      acknowledgeDismissal();
+      present();
+    };
+  }
   var expectedSession = initial.ribbonSession,
     sessionVerified = !window.NoRootRibbon;
   var sessionCall,
@@ -255,11 +301,39 @@
       }
       verifySession();
     };
+  function permitFailed(ticket) {
+    if (!wanted || rootPresented || !ticket || ticket !== readyTicket) return;
+    hide();
+    rootCall(
+      'luna://com.webos.applicationManager/launch',
+      { id: home, params: { ribbonFailed: ticket } },
+      function () {},
+      2500
+    );
+  }
   function present() {
     if (!ready || !wanted || !sessionVerified) return;
     if (!window.NoRootRibbon) {
-      html.removeAttribute('data-ribbon-hidden');
-      if (native && native.activate) native.activate();
+      if (
+        !rootCall ||
+        !rootSequence ||
+        rootPresented ||
+        readyTicket === rootSequence
+      )
+        return;
+      var ticket = (readyTicket = rootSequence);
+      clearTimeout(permitTimer);
+      permitTimer = setTimeout(function () {
+        permitFailed(ticket);
+      }, 5000);
+      rootCall(
+        'luna://com.webos.applicationManager/launch',
+        { id: home, params: { ribbonReady: ticket } },
+        function (reply) {
+          if (reply && reply.returnValue === false) permitFailed(ticket);
+        },
+        2500
+      );
       return;
     }
     var active = display;
@@ -291,6 +365,11 @@
     );
   }
   html.setAttribute('data-ribbon-hidden', '');
+  if (!window.NoRootRibbon) {
+    if (initial.ribbonDismiss) dismiss(initial.ribbonDismiss);
+    else if (wanted && !acceptRootSequence(initial.ribbonSequence))
+      wanted = false;
+  }
   // Only the canonical Home can restore a Root updater profile. The popup
   // renders its packaged inventory and the preferences stored in its own origin.
   document.addEventListener('DOMContentLoaded', function () {
@@ -312,6 +391,35 @@
     );
     awaitingLaunch = false;
     clearTimeout(launchTimer);
+    if (!window.NoRootRibbon && detail.ribbonDismiss) {
+      event.stopImmediatePropagation();
+      dismiss(detail.ribbonDismiss);
+      return;
+    }
+    if (
+      !window.NoRootRibbon &&
+      Object.prototype.hasOwnProperty.call(detail, 'ribbonPresent')
+    ) {
+      event.stopImmediatePropagation();
+      var remaining = detail.expires - Date.now();
+      if (
+        wanted &&
+        ready &&
+        readyTicket &&
+        detail.ribbonPresent === readyTicket &&
+        readyTicket === rootSequence &&
+        !rootPresented &&
+        remaining > 0 &&
+        remaining <= 2000
+      ) {
+        clearTimeout(permitTimer);
+        rootPresented = true;
+        html.removeAttribute('data-ribbon-hidden');
+        if (native && native.activate) native.activate();
+      }
+      return;
+    }
+    if ((detail.preload || detail.ribbonPreload) && wanted) return;
     var next = layout(detail.ribbonLayout);
     if (Object.prototype.hasOwnProperty.call(detail, 'ribbonSaved')) {
       event.stopImmediatePropagation();
@@ -322,9 +430,15 @@
       }
       return;
     }
+    if (
+      !window.NoRootRibbon &&
+      !detail.preload &&
+      !detail.ribbonPreload &&
+      (!next || !acceptRootSequence(detail.ribbonSequence))
+    )
+      return;
     completeSave(false);
     if (window.NoRootRibbon) {
-      if ((detail.preload || detail.ribbonPreload) && wanted) return;
       setDisplay(detail);
       if (!detail.preload && !detail.ribbonPreload && !display) {
         hide();
@@ -347,8 +461,15 @@
     verifySession();
     present();
   }
-  if (window.NoRootRibbon)
-    document.addEventListener('webOSLaunch', receiveLaunch, true);
+  document.addEventListener('webOSLaunch', receiveLaunch, true);
+  if (!window.NoRootRibbon && window.addEventListener) {
+    window.addEventListener('blur', function () {
+      if (rootPresented) hide();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && rootPresented) hide();
+    });
+  }
   document.addEventListener('webOSRelaunch', receiveLaunch, true);
   document.addEventListener(
     'keydown',
