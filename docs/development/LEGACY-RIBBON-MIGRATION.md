@@ -573,3 +573,9 @@ paint took 3.969 s on 1.23.5 and 3.601 s on 1.23.6 in the coordinator's
 comparison. These are single runs. The physical observation window on 1.23.6
 expired without a key press, so neither the 800 ms target nor physical Back
 on the new build has a result from that window.
+
+Separately, network Home from YouTube opened LG Home and then full CYTV
+above LG Home. During an ordinary boot the earliest paired network attempt
+to launch YouTube disconnected during the handshake. The Helper therefore
+observed LG Home again. The coordinator restored YouTube from its CYTV tile
+and confirmed the hidden Home was ready for the next physical measurement.
