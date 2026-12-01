@@ -106,12 +106,21 @@ def infrastructure_paths():
 
 def validate_tv_bundle(files,metadata):
     """Validate data only with trusted parsers, before any signing credential exists."""
-    manifest=json.loads(files['manifest.json']);provenance=json.loads(files['PROVENANCE.json'])
+    checker=runpy.run_path(str(ROOT/'scripts/root_qa_companion.py'))
+    manifest=checker['object_from'](files['manifest.json'])
+    provenance=checker['object_from'](files['PROVENANCE.json'])
     expected={k:metadata[k] for k in ('source','run_id','attempt','versions','public_key_sha256')}
     expected.update(schema=1,workflow=DIRECT_WORKFLOW,repository=REPO)
-    if provenance!=expected:raise ValueError('Direct artifact provenance mismatch')
-    if (manifest.get('schema')!=1 or manifest.get('edition')!='root' or manifest.get('release')!=metadata['release']
-            or manifest.get('supervisor') not in (1, 2) or manifest.get('minimumSupervisorVersion')!=('1.2.10' if manifest.get('supervisor')==2 else '1.1.1')
+    # Python equates True, 1 and 1.0; preserve JSON types, including inside versions.
+    if json.dumps(provenance,sort_keys=True)!=json.dumps(expected,sort_keys=True):
+        raise ValueError('Direct artifact provenance mismatch')
+    wire = manifest.get('supervisor')
+    if wire == 3 and (metadata.get('preliminary') is not True or metadata.get('direct_tv') is not True
+                      or metadata.get('workflow') != DIRECT_WORKFLOW or type(metadata.get('schema')) is not int
+                      or metadata['schema'] != 1):
+        raise ValueError('Ribbon requires explicit preliminary direct TV QA')
+    if (type(manifest.get('schema')) is not int or manifest['schema']!=1 or manifest.get('edition')!='root' or manifest.get('release')!=metadata['release']
+            or type(wire) is not int or wire not in (1,2,3) or manifest.get('minimumSupervisorVersion')!={1:'1.1.1',2:'1.2.10',3:'1.2.12'}[wire]
             or set(manifest)!={'schema','edition','release','supervisor','minimumSupervisorVersion','notes','components'}):raise ValueError('Invalid direct Root manifest')
     components=manifest['components']
     if not isinstance(components,list) or len(components)!=3 or {c.get('name') for c in components}!={'root','root-updater','root-infrastructure'}:raise ValueError('Incomplete direct TV component set')
@@ -132,11 +141,13 @@ def validate_tv_bundle(files,metadata):
             parser.inspect_package(raw,c)
             members=parser.members(raw);data=parser.archive(members['data.tar.gz'])
             if set(parser.archive(members['control.tar.gz']))!={'control'}:raise ValueError('Unexpected package scripts')
+            for path in data:
+                if any(part.endswith('-companion') for part in path.split('/')):
+                    if name != 'root' or not path.startswith((parser.PREFIX+'ribbon-companion/',parser.PREFIX+'screensaver-companion/')):
+                        raise ValueError('Companion outside the direct Root application')
             if name=='root':
                 root_files=data
-                companion=parser.companion_files(root_files)
-                if manifest['supervisor'] != (2 if companion else 1):
-                    raise ValueError('Root screensaver manifest requires a compatible System Updater')
+                checker['validate'](data,wire,parser.SCREENSAVER_FILES)
         else:
             infra=parser.archive(raw)
             if set(infra)!=infrastructure_paths():raise ValueError('Incomplete or foreign infrastructure inventory')
