@@ -106,6 +106,13 @@
         918
       ],
       "summary": "Report Developer Mode activity scheduling failures"
+    },
+    {
+      "pr": 920,
+      "issues": [
+        917
+      ],
+      "summary": "Explain when TV app storage cannot save a theme (#917)"
     }
   ],
   "excluded": [],
