@@ -113,6 +113,11 @@
         917
       ],
       "summary": "Explain when TV app storage cannot save a theme (#917)"
+    },
+    {
+      "pr": 921,
+      "issues": [],
+      "summary": "Validate wire 3 for preliminary direct Root QA"
     }
   ],
   "excluded": [],
