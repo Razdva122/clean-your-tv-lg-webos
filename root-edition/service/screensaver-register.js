@@ -392,13 +392,14 @@ module.exports = function (service, options) {
             !adapter.enable(value.generation)
           ) {
             if (activation && !globalMode()) stop();
-            message.respond(response(true, false));
+            message.respond(response(activation, false));
             return;
           }
           startMonitor();
           if (!activation) {
-            adapter.activity(value.generation);
-            message.respond(response(true, false));
+            message.respond(
+              response(adapter.activity(value.generation) === true, false)
+            );
             return;
           }
           return adapter.whenReady(value.generation).then(function (ready) {

@@ -218,13 +218,29 @@ assert.equal(adapter.getSession(), null);
 owner.legacyHelperActive = false;
 assert.equal(adapter.preview(8), false, 'recovery never auto-reenables');
 assert.equal(adapter.enable(8), true);
-adapter.activity(8);
-time += 101;
+assert.equal(adapter.activity(8), true);
+time += 50;
+owner.stale = true;
+adapter.reconcile();
+assert.equal(adapter.eligible(8), false, 'stale status cannot start a saver');
+time += 51;
+owner.stale = false;
+assert.equal(adapter.enable(8), true);
 assert.equal(
   adapter.eligible(8),
   true,
-  'verified in-app eligibility uses shared idle policy'
+  'a short status gap must not discard acknowledged activity'
 );
+ready();
+assert.equal(
+  adapter.activity(8),
+  false,
+  'activity that closes a popup does not start the next idle interval'
+);
+time += 2100;
+assert.equal(adapter.activity(8), true, 'the retry arms after closure');
+time += 101;
+assert.equal(adapter.eligible(8), true);
 ready();
 owner.healthy = false;
 assert.equal(
