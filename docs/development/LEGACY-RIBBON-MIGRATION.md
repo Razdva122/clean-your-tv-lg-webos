@@ -560,3 +560,16 @@ Back being lost while a previous theme recovered. On the final packages Back
 cancelled that pending presentation in both layouts. The host checks exercise
 simulated platform input. The first Home after automatic preparation on C3
 and a separate physical Home from an unloaded document require device timing.
+
+On C3 the macOS arm64 installer delivered the verified FHD packages. After
+reapplying screensaver preferences, all three profile sections matched the
+backup. A normal reboot reached LG Home and automatically opened full CYTV.
+Opening YouTube from its tile left that Home document ready in the background.
+This sequence exercised ordinary startup, which chose full Home. The separate
+automatic preload for a preserved external foreground was still unverified.
+
+With the Home document unloaded before each ordinary SAM launch, WAM first
+paint took 3.969 s on 1.23.5 and 3.601 s on 1.23.6 in the coordinator's
+comparison. These are single runs. The physical observation window on 1.23.6
+expired without a key press, so neither the 800 ms target nor physical Back
+on the new build has a result from that window.
