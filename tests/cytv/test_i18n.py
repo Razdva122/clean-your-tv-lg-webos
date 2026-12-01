@@ -45,14 +45,17 @@ class LanguageTests(unittest.TestCase):
 
     def test_home_observation_prompt_and_desktop_title_translate_in_all_locales(self):
         from cytv.desktop import Prompt
+        from cytv.outcomes import HOME_RESULT_PROMPT
         lang = self.language()
-        prompt = 'Home button result [3]: '
+        prompt = HOME_RESULT_PROMPT
         title = Prompt(prompt).title
+        waiting = 'Waiting for your Home button result'
         for code in set(lang.LANGUAGES) - {'en','auto'}:
             with self.subTest(language=code):
                 lang.set_language(code)
                 self.assertNotEqual(lang.translate(prompt).strip(), prompt.strip())
                 self.assertNotEqual(lang.translate(title), title)
+                self.assertNotEqual(lang.translate(waiting), waiting)
 
     def test_desktop_typed_credentials_survive_all_localized_labels(self):
         from cytv.desktop import Channel

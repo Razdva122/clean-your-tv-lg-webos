@@ -1559,6 +1559,7 @@ def continue_operation(installer, expected_pending):
             # Configuration's committed launch result proves the historical ACK,
             # including on a closed retry; it never submits another launch.
             installer.outcome.launch_accepted()
+        installer.outcome.startup_checking()
         observed='unverified'
         try:
             current=installer.helper_state(timeout=5)
