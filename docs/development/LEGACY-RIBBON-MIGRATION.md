@@ -543,3 +543,20 @@ The target for the follow-up is at most 800 ms from physical Home-down to
 visible Ribbon cards on a cold document, followed by physical Back to the
 same YouTube selection. A resident repeat and the first Home after a normal
 background preload are separate measurements.
+
+**Candidate for the latency check.** Revision `9422384e` builds No-root Home
+1.23.6 and Helper 0.11.9 for the existing System Updater 1.2.12. On a
+single-tile Root SSH installation, the Home starts its ordinary profile
+restore request while loading the page. The renderer still waits for the
+authoritative result. If automatic Helper startup preserves an external app,
+the ready Helper rechecks the foreground and asks SAM to preload the opt-in
+canonical Home once. A physical Home still obtains a fresh presentation
+context. Stop, watchdog and a visit to LG Home retire the preparation.
+
+The FHD and HD packages passed the Chromium checks for Classic, Liquid Glass,
+settings, Ribbon editing and Back, wallpaper video playback and release,
+profile restoration and interrupted theme recovery. A regression reproduced
+Back being lost while a previous theme recovered. On the final packages Back
+cancelled that pending presentation in both layouts. The host checks exercise
+simulated platform input. The first Home after automatic preparation on C3
+and a separate physical Home from an unloaded document require device timing.
