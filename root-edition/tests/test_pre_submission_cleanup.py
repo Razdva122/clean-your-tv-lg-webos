@@ -18,6 +18,65 @@ import test_clean_removal as removal_fixture
 
 
 class PreSubmissionCleanup(unittest.TestCase):
+    def test_helper_stops_before_prepared_runtime_process_check(self):
+        for blocker in ('none', 'root-worker', 'helper-stays', 'disable-refused', 'false-stop', 'service-exits', 'service-stays'):
+            with self.subTest(blocker=blocker):
+                driver, identifier, root, _, _, calls, present = self.fixture()
+                present.add('com.local.nativehome')
+                process = install_device.PROC/'12345'
+                process.mkdir()
+                helper = install_device.INSTALLED/'usr/palm/applications/com.local.nativehome/native.js'
+                (process/'cmdline').write_bytes(b'/usr/bin/node\0'+os.fsencode(helper)+b'\0')
+                if blocker in ('service-exits', 'service-stays'):
+                    service = install_device.PROC/'12347'
+                    service.mkdir()
+                    (service/'cmdline').write_bytes(b'/usr/bin/node\0/usr/bin/run-js-service\0com.local.nativehome.service\0')
+                if blocker == 'root-worker':
+                    worker = install_device.PROC/'12346'
+                    worker.mkdir()
+                    (worker/'cmdline').write_bytes(b'/usr/bin/python3\0'+os.fsencode(root/'runtime/controller.py')+b'\0')
+                rpc, shared = driver.device.rpc, driver.device.shared_cleanup
+                def call(method, data):
+                    if method == 'com.local.nativehome.service/disable':
+                        calls.append('helper-disable')
+                        return {'returnValue':blocker != 'disable-refused', 'cancel':{'returnValue':True}}
+                    return rpc(method, data)
+                def cleanup(action, record, **kwargs):
+                    if action == 'stop':
+                        calls.append('helper-stop')
+                        self.assertIn('helper-disable', calls)
+                        if blocker not in ('helper-stays', 'false-stop'):
+                            (process/'cmdline').unlink(missing_ok=True)
+                            if process.exists():process.rmdir()
+                        return dict(shared(action, record, **kwargs), controller_running=blocker == 'helper-stays')
+                    return shared(action, record, **kwargs)
+                driver.device.rpc, driver.device.shared_cleanup = call, cleanup
+                clock = [0]
+                def wait(_):
+                    clock[0] += 5
+                    if blocker == 'service-exits' and service.exists():
+                        (service/'cmdline').unlink()
+                        service.rmdir()
+                with patch.object(install_device, 'monotonic', side_effect=lambda:clock[0]), \
+                        patch.object(install_device, 'sleep', side_effect=wait):
+                    result = driver.clean_remove(identifier)
+                if blocker in ('none', 'service-exits'):
+                    self.assertIn('package-removal', result['done'], result)
+                    self.assertLess(calls.index('helper-stop'), calls.index('remove-com.local.nativehome'))
+                elif blocker == 'disable-refused':
+                    self.assertEqual(result['stage'], 'restart-required', result)
+                    self.assertIn('startup-disable-unverified', result['result']['restart_triggers'])
+                    self.assertTrue((root/'runtime/embedded-home.js').exists())
+                    self.assertFalse(any(item.startswith('remove-') for item in calls))
+                    driver.device.current_boot = '22222222-2222-2222-2222-222222222222'
+                    final = driver.clean_remove(identifier)
+                    self.assertIn('package-removal', final['done'], final)
+                else:
+                    self.assertEqual(result['stage'], 'original-writers-fenced', result)
+                    self.assertEqual(result['cleanup_error'], 'root-worker-busy')
+                    self.assertTrue((root/'runtime/embedded-home.js').exists())
+                    self.assertFalse(any(item.startswith('remove-') for item in calls))
+
     def fixture(self):
         fixture = removal_fixture.PartialDeviceRemoval.fixture(self)
         driver, identifier, root, updater, payload, calls, present = fixture

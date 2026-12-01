@@ -1,6 +1,7 @@
 # Release history and device evidence
 
 - [v1.31.0 RC1 verification on C3](2026-11-29-release-1.31.0-rc1-c3.md): final No-root and Root packages, ordinary recovery, routing, signed System evidence and remaining physical checks.
+- [Issue 410 Helper shutdown order, 2026-11-28](2026-11-28-issue410-helper-stop-order.md): stop No-root before prepared Root process admission while retaining live-worker guards and restart recovery.
 
 - [Issue 152 first post-restart cleanup, 2026-11-28](2026-11-28-issue152-first-cleanup.md): refresh terminal eligibility after same-attempt package removal; exact SDK ownership red/green replay.
 

@@ -3,11 +3,25 @@
   "version": null,
   "changes": [
     {
+      "pr": 891,
+      "issues": [
+        410
+      ],
+      "summary": "Stop No-root Helper before prepared Root cleanup process checks"
+    },
+    {
       "pr": 894,
       "issues": [
         892
       ],
       "summary": "Recover interrupted standalone Root updates"
+    },
+    {
+      "pr": 899,
+      "issues": [
+        829
+      ],
+      "summary": "Read stock Live TV artwork for No-root over Root SSH"
     },
     {
       "pr": 900,
@@ -78,6 +92,27 @@
         908
       ],
       "summary": "Keep the Root screensaver off HDMI inputs"
+    },
+    {
+      "pr": 916,
+      "issues": [
+        859
+      ],
+      "summary": "Keep Root configd reads within the Home watchdog budget"
+    },
+    {
+      "pr": 919,
+      "issues": [
+        918
+      ],
+      "summary": "Report Developer Mode activity scheduling failures"
+    },
+    {
+      "pr": 920,
+      "issues": [
+        917
+      ],
+      "summary": "Explain when TV app storage cannot save a theme (#917)"
     }
   ],
   "excluded": [],

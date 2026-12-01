@@ -37,6 +37,28 @@ var codes = [
 ];
 function sanitize(value) {
   if (
+    value &&
+    value.component === 'renewal' &&
+    value.operation === 'schedule'
+  ) {
+    if (['REJECTED', 'TIMEOUT', 'CALL_EXCEPTION'].indexOf(value.code) < 0)
+      return null;
+    var schedule = {
+      component: 'renewal',
+      operation: 'schedule',
+      code: value.code
+    };
+    if (
+      value.code === 'REJECTED' &&
+      typeof value.errorCode === 'number' &&
+      value.errorCode % 1 === 0 &&
+      value.errorCode >= -2147483648 &&
+      value.errorCode <= 2147483647
+    )
+      schedule.errorCode = value.errorCode;
+    return schedule;
+  }
+  if (
     !value ||
     components.indexOf(value.component) < 0 ||
     operations.indexOf(value.operation) < 0 ||

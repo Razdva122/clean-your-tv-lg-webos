@@ -19,13 +19,12 @@
       shortfall: available === null ? null : Math.max(0, required - available)
     };
   }
+  function mib(n, up) {
+    return (
+      (up ? Math.ceil((n * 10) / 1048576) : Math.floor((n * 10) / 1048576)) / 10
+    ).toFixed(1);
+  }
   function format(b) {
-    function mib(n, up) {
-      return (
-        (up ? Math.ceil((n * 10) / 1048576) : Math.floor((n * 10) / 1048576)) /
-        10
-      ).toFixed(1);
-    }
     return translate(
       b.available === null
         ? 'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.'
@@ -38,11 +37,23 @@
       }
     );
   }
-  function full(b) {
-    var error = Error(format(b));
+  function full(b, message) {
+    var error = Error(message || format(b));
     error.code = 'storage-full';
     error.budget = b;
     return error;
+  }
+  function themeStorageError(b) {
+    var message = translate('Could not save the theme.', {});
+    if (b.shortfall > 0) message += ' ' + format(b);
+    else if (b.available === null)
+      message +=
+        ' ' +
+        translate(
+          'Estimated space needed: {required} MiB. The available app storage quota could not be determined.',
+          { required: mib(b.required, true) }
+        );
+    return full(b, message);
   }
   function estimate(required) {
     return new Promise(function (resolve) {
@@ -236,7 +247,8 @@
     });
   }
   function put(pack, size, signal, report) {
-    return check(size * 2 + 1048576).then(function (b) {
+    var required = size * 2 + 1048576;
+    var saving = check(required).then(function (b) {
       if (report) report(b);
       return operation(
         'readwrite',
@@ -287,9 +299,16 @@
           };
         },
         signal
-      ).catch(function (error) {
-        return quotaFailure(error, size * 2 + 1048576);
-      });
+      );
+    });
+    return saving.catch(function (error) {
+      if (error && error.name === 'QuotaExceededError')
+        return estimate(required).then(function (b) {
+          throw themeStorageError(b);
+        });
+      if (error && error.code === 'storage-full')
+        throw themeStorageError(error.budget);
+      throw error;
     });
   }
   root.ThemeStore = {

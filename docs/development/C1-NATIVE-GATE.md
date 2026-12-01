@@ -205,6 +205,11 @@ elapsed with fresh signals, for example while the observer was waiting for the
 input device. Input watchdog expiry after activation uses `input_timeout_phase`.
 If the launcher cannot verify the controller's initial `WATCH` reply before
 the guardian starts, the report records `controller_startup: watch-unacknowledged`.
+On the generic compositor backend, the controller retries one short
+`configd` filter read before retiring its lease. If both reads time out, the
+report adds `controller_timeout_phase: configd-read` to a matching controller
+stop. An optional return-to-Home check skips the return when its filter read
+times out.
 The durable `input_expired` stop still drives the existing recovery contract.
 Older reports can also use `waiting-for-ping` for a startup deadline.
 
