@@ -783,12 +783,12 @@
             return;
           if (current.status().epoch !== epoch) return activity();
           if (!reply) {
-            // Re-arming can only postpone the idle deadline. Keep the retry
-            // within this visible Home input epoch.
+            // Re-arming only postpones idle. Leave time for the previous
+            // popup's two-second close deadline within this input epoch.
             if (rootEdition() && !retried)
               activityTimer = root.setTimeout(function () {
                 send(true);
-              }, 200);
+              }, 2200);
             return;
           }
           if (reply.returnValue === true) {

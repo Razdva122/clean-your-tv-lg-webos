@@ -686,7 +686,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         });
       }
       await page.keyboard.press('ArrowRight');
-      await page.clock.runFor(edition === 'root' ? 32000 : 31000);
+      await page.clock.runFor(edition === 'root' ? 33000 : 31000);
       assert.ok(
         (await page.evaluate(() => calls)).some(
           (r) => r.method === 'screensaverActivity'
