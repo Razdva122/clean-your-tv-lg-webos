@@ -20,9 +20,9 @@ The Ribbon build pairs Root Home with a popup and specifies update protocol 3.
 An older standalone Root Updater that supports only protocols 1 and 2 rejects
 this offer before installing anything. On a TV with a compatible self-updating
 System Updater, use **Software updates → Update all** for the complete Root
-edition. For other installations, check the current state and the
-[computer preparation and recovery instructions](../docs/UPDATES.md#one-time-computer-preparation)
-before changing the installation.
+edition. For an older standalone Root Updater, use
+[Update Root from this computer](../docs/UPDATES.md#update-an-older-root-installation-from-a-computer)
+in the installer.
 
 Historical [1.4.0 acceptance](../docs/RELEASE-1.4.0-ACCEPTANCE.md) includes manual physical
 whole-product rollback on the C3; it does not validate automatic signed rollback.

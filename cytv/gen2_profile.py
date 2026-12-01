@@ -1,7 +1,6 @@
 """Copy a generation-2 Home profile through its existing LG web-app inspector.
 
-All communications use the installer's authenticated SSH transport. The only
-renderer operation is the fixed function below. Arguments are CDP data values.
+All communications use the installer's authenticated SSH transport. Renderer operations use fixed installer functions. Arguments are CDP data values.
 """
 import hashlib
 import http.client
@@ -90,7 +89,7 @@ class _PageChanging(ValueError):
 
 
 def _page(entries, app):
-    _require(app == HOME and isinstance(entries, list))
+    _require(app in (HOME, package.ROOT_APP) and isinstance(entries, list))
     path = '/media/developer/apps/usr/palm/applications/' + app + '/index.html'
     origins = {'file://' + path, 'file://' + app + '-webos' + path, 'file://' + app + '-webos/index.html'}
     pages = [e for e in entries if isinstance(e, dict) and e.get('type') == 'page' and e.get('url') in origins]
@@ -197,13 +196,17 @@ _FUNCTION = r"""async function(operation, table, saved) {
 
 
 def _home_operation(installer, operation, version, resolution, theme_version, saved=None):
+    _require(installer.profile['edition'] == 'no-root')
+    _require(operation in ('ready', 'capture', 'restore') and (saved is None) == (operation != 'restore'))
+    table = {'app': HOME, 'version': version, 'resolution': resolution, 'theme': theme_version}
+    return _call_home_function(installer, HOME, _FUNCTION, [operation, table, saved], context_index=1)
+
+
+def _call_home_function(installer, app, function, arguments, *, context_index=0):
     from websockets.client import ClientProtocol
     from websockets.sync.client import ClientConnection
     from websockets.uri import parse_uri
 
-    app = HOME
-    _require(installer.profile['edition'] == 'no-root')
-    _require(operation in ('ready', 'capture', 'restore') and (saved is None) == (operation != 'restore'))
     transport = installer.remote.client.get_transport()
     _require(transport and transport.is_active() and transport.is_authenticated())
 
@@ -255,10 +258,11 @@ def _home_operation(installer, operation, version, resolution, theme_version, sa
             # Bind a specific main-world window so navigation invalidates the call.
             window = answer({'id': 1, 'method': 'Runtime.evaluate', 'params': {'expression': 'window'}})
             _require(window.get('className') == 'Window' and isinstance(window.get('objectId'), str))
-            table = {'app': app, 'version': version, 'resolution': resolution, 'origin': origin, 'theme': theme_version}
+            arguments = list(arguments)
+            arguments[context_index] = {**arguments[context_index], 'origin': origin}
             result = answer({'id': 2, 'method': 'Runtime.callFunctionOn', 'params': {
-                'objectId': window['objectId'], 'functionDeclaration': _FUNCTION, 'returnByValue': True,
-                'awaitPromise': True, 'arguments': [{'value': v} for v in (operation, table, saved)]}})
+                'objectId': window['objectId'], 'functionDeclaration': function, 'returnByValue': True,
+                'awaitPromise': True, 'arguments': [{'value': value} for value in arguments]}})
             return result['value']
 
 
