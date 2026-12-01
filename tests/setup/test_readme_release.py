@@ -13,7 +13,7 @@ README = '''<!-- release:downloads -->
 Current stable release: **[v2.0.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v2.0.0)** — [release notes](docs/RELEASE-2.0.0.md).
 <!-- /release:downloads -->
 <!-- release:components -->
-| Component | Stable version |
+| Component | Version |
 | --- | --- |
 | cytv installer | 1.0.0 |
 | Home | 1.1.0 |
