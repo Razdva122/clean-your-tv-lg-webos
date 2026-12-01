@@ -579,3 +579,19 @@ above LG Home. During an ordinary boot the earliest paired network attempt
 to launch YouTube disconnected during the handshake. The Helper therefore
 observed LG Home again. The coordinator restored YouTube from its CYTV tile
 and confirmed the hidden Home was ready for the next physical measurement.
+
+**Simulated short Home and Back on the installed C3.** The coordinator
+exercised the installed Helper's input path on the same FHD build. Helper
+recorded Home and the document received Back. Both the resident and unloaded
+cases showed Ribbon above YouTube, and after Back the entire RGB frame
+matched the initial catalog frame, including the selected card.
+
+| Initial Home state | Window or WAM measurement | Compositor card-frame interval after simulated Home |
+| --- | --- | --- |
+| Resident after opening YouTube via its tile | Popup surface observed at 107–195 ms on the repeat | 0.907–1.519 s initially, 1.016–1.588 s on the repeat |
+| Document unloaded | WAM first paint at 4.316 s | 4.091–4.804 s |
+
+Neither run demonstrated visible cards within 800 ms. The surface appearing
+early did not establish when the cards appeared. The intervals reflect frame
+sampling on the TV. The simulation left the radio path of the Magic Remote
+and automatic preload over preserved external content outside this measurement.
