@@ -556,7 +556,21 @@ async function video(browser) {
   });
   try {
     const failures = [];
-    for (const scenario of [lifecycle, video]) {
+    const scenarios = [lifecycle, video];
+    if (info.cytvPreparesHome) {
+      scenarios.push(() =>
+        require('./no-root-profile-prefetch.cjs')(
+          browser,
+          origin,
+          directory,
+          info.version
+        )
+      );
+      scenarios.push(() =>
+        require('./no-root-preparation.cjs')(browser, origin, { width, height })
+      );
+    }
+    for (const scenario of scenarios) {
       try {
         await scenario(browser);
       } catch (error) {

@@ -33,6 +33,10 @@ def run(ipk):
                 file = directory / package.safe_name(path[len(prefix):])
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(data)
+        if info.get('cytvPreparesHome'):
+            _, developer = package.personalize(raw, app, inventory, no_root_connection='developer-mode')
+            (directory / 'fixture-developer.js').write_bytes(developer[prefix + 'apps.js'])
+            (directory / 'fixture-generic.js').write_bytes(package.data_files(raw)[prefix + 'apps.js'])
         print(f"Testing {info['id']} {info['version']} {info['resolution']} sha256={hashlib.sha256(raw).hexdigest()}", flush=True)
         subprocess.run(['node', 'tests/no-root-window-ui.cjs', str(directory)], cwd=PROJECT, check=True)
 
