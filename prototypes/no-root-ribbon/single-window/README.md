@@ -86,3 +86,34 @@ events, network transport, graphics and Home health run in a host simulation.
 python prototypes/no-root-ribbon/single-window/rehearse-existing.py \
   --predecessor "$B512_MACOS_ZIP" --payload "$CANDIDATE_PAYLOAD"
 ```
+
+### Trace cold startup in the FHD 1.23.5 Home package
+
+Generate the trace map from the original FHD `-04` IPK. The generator verifies
+its SHA-256 before reading the compiled scripts. In the JSON output, `line`
+starts at one and `column` starts at zero. The CDP `lineNumber` is `line - 1`.
+
+```sh
+python prototypes/no-root-ribbon/single-window/cold-trace-map.py \
+  --ipk "$HOME_IPK" > points.json
+python prototypes/no-root-ribbon/single-window/cold-trace-map.py \
+  --ipk "$HOME_IPK" --smoke
+```
+
+The local Chromium smoke checks both an empty profile reply and an unavailable
+System Updater. It delays the simulated locale and profile replies, checks the
+loaded script bytes, and verifies all 25 locations, including their resolved
+columns. The package digest is
+`df822c28dc7f4e182125bd3c6e2df3b1cdb0e6fc18c0074e25d9aca4d131ef29`.
+The generated map digest is
+`8dbb303a5869bbdc858fdf264ec90469105785857106adb526dd43f65c8c5529`.
+
+`cold-trace-smoke.cjs` exports `condition(point)` for the coordinator's CDP
+runner. Set each breakpoint by its exact script URL before document loading.
+The condition returns false after emitting a fixed label and a monotonic time
+in milliseconds. The two Updater bridge points filter on `restoreProfile`.
+`card-geometry` also records the first card's rounded left, top, width, height
+and CSS visibility. `window-present` runs immediately before the native
+activation call. `presented-frame` samples geometry two animation callbacks
+later. Native window composition requires separate device evidence. Geometry
+sampling can force layout and should be considered when interpreting timings.
