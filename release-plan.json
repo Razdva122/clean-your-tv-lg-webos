@@ -118,13 +118,13 @@
       "pr": 921,
       "issues": [],
       "summary": "Validate wire 3 for preliminary direct Root QA"
+    },
+    {
+      "pr": 924,
+      "issues": [],
+      "summary": "Keep Root Home on transient lease and saver read failures"
     }
   ],
   "excluded": [],
-  "acceptance": "",
-  "build": {
-    "run_id": 46685719951,
-    "attempt": 3,
-    "source": "6c66c4fa051d724c103fda0e828af35c15338a05"
-  }
+  "acceptance": ""
 }
