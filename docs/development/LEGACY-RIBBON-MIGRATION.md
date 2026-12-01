@@ -513,3 +513,33 @@ the starting frame byte for byte, and the owner confirmed the same selected
 card. M3 passed on this installation. The setup exercised a clean desktop
 install with profile restoration; in-place delivery from the previous b512
 installation remains a separate case.
+
+**Cold Ribbon latency, 2026-12-01.** For the physical Home above, the TV
+registered navigation at Home-down +36 ms, SAM acceptance at +41 ms and
+DOMContentLoaded at +1,118 ms. The Home requested its presentation context
+at +4,422 ms and received a reply at +4,458 ms. WAM recorded first paint at
++4,632 ms. The compositor separately established that the visible popup
+contained cards. First paint alone cannot timestamp the first card frame.
+
+The coordinator then traced the same installed bytes on C3 with an ordinary
+cold SAM launch above YouTube, with no pending product restoration. These
+times are relative to navigation in that new document. The tracepoints
+continued execution without pausing. The two launches have different inputs.
+
+| Phase | Begin (ms) | End (ms) |
+| --- | ---: | ---: |
+| System language lookup | 619 | 662 |
+| Profile bootstrap waits for i18n | 941 | 942 |
+| System restoreProfile | 943 | 2,495 |
+| Load app.js | 2,524 | 2,547 |
+| Construct tiles | 2,560 | 2,620 |
+| Personal wallpaper startup through stored record read | 2,666 | 3,213 |
+| Theme startup | 2,668 | 3,695 |
+| Appearance ready / renderer ready | 3,706 | 3,723 |
+| Native activation / WAM first paint | 3,739 | 4,013 |
+
+DOMContentLoaded occurred at +958 ms. Wallpaper and theme work overlapped.
+The target for the follow-up is at most 800 ms from physical Home-down to
+visible Ribbon cards on a cold document, followed by physical Back to the
+same YouTube selection. A resident repeat and the first Home after a normal
+background preload are separate measurements.

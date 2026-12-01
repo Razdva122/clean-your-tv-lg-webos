@@ -10,11 +10,23 @@ function host(initial, theme = 'builtin:ribbon', beforeInstall, clock = {}) {
   const root = {},
     body = {},
     events = [],
+    permits = [],
     calls = [];
   doc.documentElement = { setAttribute: (k, v) => (root[k] = v) };
   doc.body = { setAttribute: (k, v) => (body[k] = v) };
   doc.hidden = false;
   win.HomePresentation = HomePresentation;
+  win.close = () => events.push('close');
+  win.PalmServiceBridge = class {
+    call(uri) {
+      assert.equal(
+        uri,
+        'luna://com.gathin.tvhome.renewal/ribbonPresentationContext'
+      );
+      permits.push(this);
+    }
+    cancel() {}
+  };
   win.webOSSystem = {
     launchParams: initial,
     activate: () => events.push('show'),
@@ -57,6 +69,7 @@ function host(initial, theme = 'builtin:ribbon', beforeInstall, clock = {}) {
     render,
     context,
     calls,
+    permits,
     events,
     mode: () => body['data-home-presentation']
   };
@@ -151,4 +164,82 @@ test('a busy lookup that wakes after its deadline releases the focused window', 
   wake();
   assert.deepEqual(h.events, ['show', 'hide']);
   assert.equal(h.controller.dismiss(), false);
+});
+
+test('hidden preparation stays passive, including a late prepare over an active or pending Home', async () => {
+  const warm = { cytvPrepareHome: true, cytvPrepareGeneration: 19 };
+  const h = host(JSON.stringify(warm));
+  h.permits[0].onservicecallback(JSON.stringify(h.context(19)));
+  await h.controller.presentationReady(() => Promise.resolve())();
+  h.send('webOSLaunch', {});
+  assert.equal(h.mode(), 'closed');
+  assert.deepEqual(h.events, []);
+  h.send('webOSRelaunch', h.physical(20));
+  h.send('webOSRelaunch', warm);
+  h.calls[0].reply(h.context(20));
+  assert.equal(h.mode(), 'overlay');
+  assert.equal(h.controller.acceptsInput(), true);
+  h.send('webOSRelaunch', warm);
+  assert.deepEqual(h.events, ['show']);
+  assert.equal(h.mode(), 'overlay');
+  h.controller.dismiss();
+  h.send('webOSRelaunch', warm);
+  assert.equal(h.mode(), 'closed');
+  assert.deepEqual(h.events, ['show', 'hide']);
+});
+
+test('a hidden document can be evicted without recording a failed visible theme boot', async () => {
+  const h = host('{"cytvPrepareHome":true,"cytvPrepareGeneration":30}');
+  h.permits[0].onservicecallback(JSON.stringify(h.context(30)));
+  const frames = [];
+  h.win.requestAnimationFrame = (f) => frames.push(f);
+  const entries = new Map();
+  h.win.localStorage = {
+    getItem: (k) => entries.get(k) || null,
+    removeItem: (k) => entries.delete(k)
+  };
+  const key = 'tvhome.theme.trial.v1';
+  const marker = JSON.stringify({ kind: 'boot', id: 'builtin:ribbon' });
+  h.controller.armBootMarker(() => entries.set(key, marker), marker);
+  await h.controller.presentationReady(() => Promise.resolve())();
+  assert.equal(entries.size, 0);
+  h.send('webOSRelaunch', h.physical(31));
+  assert.equal(entries.size, 0);
+  h.calls[0].reply(h.context(31));
+  assert.equal(entries.get(key), marker);
+  assert.equal(h.mode(), 'overlay');
+  // A deliberately hidden window may not receive another frame before eviction.
+  h.controller.dismiss();
+  assert.equal(entries.size, 0);
+  entries.set(key, 'later-theme-preview');
+  frames.shift()();
+  frames.shift()();
+  assert.equal(entries.get(key), 'later-theme-preview');
+});
+
+test('a stopped or replaced preparation owner closes only the still passive instance', () => {
+  const params = '{"cytvPrepareHome":true,"cytvPrepareGeneration":7}';
+  const stopped = host(params);
+  stopped.permits[0].onservicecallback('{"returnValue":false}');
+  assert.deepEqual(stopped.events, ['close']);
+  const newer = host(params);
+  newer.send('webOSRelaunch', newer.physical(8));
+  newer.permits[0].onservicecallback('{"returnValue":false}');
+  newer.render();
+  newer.calls[0].reply(newer.context(8));
+  assert.deepEqual(newer.events, ['show']);
+  let wake;
+  const changed = host(params, 'builtin:ribbon', null, {
+    setTimeout(fn) {
+      wake = fn;
+      return 1;
+    },
+    clearTimeout() {}
+  });
+  changed.permits[0].onservicecallback(JSON.stringify(changed.context(7)));
+  wake();
+  changed.permits[1].onservicecallback(
+    JSON.stringify({ ...changed.context(9), session: 'b'.repeat(32) })
+  );
+  assert.deepEqual(changed.events, ['close']);
 });

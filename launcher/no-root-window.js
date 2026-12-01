@@ -2,11 +2,16 @@
 (function () {
   'use strict';
   var native = window.webOSSystem || window.PalmSystem;
+  var service = 'luna://com.gathin.tvhome.renewal/';
   var revision = 0,
     pending,
     route,
     clearView,
     checking = false,
+    startedHidden = false,
+    passive = false,
+    prepareTimer,
+    prepareBridge,
     coldReceived = false;
   function params(raw) {
     try {
@@ -15,8 +20,86 @@
       return null;
     }
   }
+  function cancelPrepareCheck() {
+    clearTimeout(prepareTimer);
+    if (prepareBridge) {
+      var bridge = prepareBridge;
+      prepareBridge = null;
+      try {
+        bridge.cancel();
+      } catch (_) {}
+    }
+  }
+  function verifyPreparation(generation, session) {
+    if (!passive) return;
+    var started = Date.now(),
+      bridge = null;
+    prepareBridge = null;
+    function finish(reply) {
+      if (!passive || bridge !== prepareBridge) return;
+      cancelPrepareCheck();
+      var expected = session && reply ? reply.generation : generation;
+      if (
+        !reply ||
+        !window.HomePresentation.nativeContext(
+          reply,
+          expected,
+          Date.now() - started
+        ) ||
+        typeof reply.session !== 'string' ||
+        !/^[a-f0-9]{32}$/.test(reply.session) ||
+        (session && reply.session !== session)
+      ) {
+        // A stopped controller can receive a late SAM completion. Only retire
+        // this passive process, never a document now owned by a newer launch.
+        passive = false;
+        window.close();
+        return;
+      }
+      var owner = reply.session;
+      prepareTimer = setTimeout(function () {
+        verifyPreparation(generation, owner);
+      }, 5000);
+    }
+    try {
+      prepareBridge = bridge = new window.PalmServiceBridge();
+      prepareTimer = setTimeout(function () {
+        finish(null);
+      }, 1800);
+      bridge.onservicecallback = function (raw) {
+        try {
+          finish(JSON.parse(raw));
+        } catch (_) {
+          finish(null);
+        }
+      };
+      bridge.call(service + 'ribbonPresentationContext', '{}');
+    } catch (_) {
+      finish(null);
+    }
+  }
   function receive(raw) {
-    pending = params(raw) || {};
+    var request = params(raw) || {};
+    if (request.cytvPrepareHome === true) {
+      // A late background launch must leave a newer physical request alone.
+      if (!revision) {
+        startedHidden = passive = true;
+        ++revision;
+        if (
+          Number.isSafeInteger(request.cytvPrepareGeneration) &&
+          request.cytvPrepareGeneration >= 0
+        )
+          verifyPreparation(request.cytvPrepareGeneration, null);
+        else {
+          passive = false;
+          window.close();
+        }
+      }
+      return;
+    }
+    passive = false;
+    cancelPrepareCheck();
+    pending = request;
     ++revision;
     if (route) route();
   }
@@ -55,13 +138,24 @@
   );
 
   window.installNoRootWindow = function (call) {
-    var service = 'luna://com.gathin.tvhome.renewal/';
     var mode = 'closed',
       generation = null,
       underlay = false,
       retry;
     var ready = !!window.RootLauncherRendered,
-      settingsFromOverlay = false;
+      settingsFromOverlay = false,
+      deferredBoot,
+      visibleBoot;
+    function finishBoot(boot) {
+      if (!boot || visibleBoot !== boot) return;
+      visibleBoot = null;
+      try {
+        if (
+          window.localStorage.getItem('tvhome.theme.trial.v1') === boot.marker
+        )
+          window.localStorage.removeItem('tvhome.theme.trial.v1');
+      } catch (_) {}
+    }
     function wallpaper(owner, hold) {
       if (window.HomeWallpaper)
         window.HomeWallpaper[hold ? 'suspend' : 'resume'](owner);
@@ -76,6 +170,7 @@
     }
     clearView = function () {
       clearTimeout(retry);
+      finishBoot(visibleBoot);
       underlay = false;
       generation = null;
       settingsFromOverlay = false;
@@ -105,8 +200,29 @@
       return theme && theme.id === 'builtin:ribbon' && !theme.trial;
     }
     function show(next) {
+      var boot = deferredBoot;
+      deferredBoot = null;
+      if (boot && boot.theme === window.ThemeManager.current().id) {
+        try {
+          if (window.localStorage.getItem('tvhome.theme.trial.v1') === null) {
+            boot.write();
+            visibleBoot = boot;
+          } else boot = null;
+        } catch (_) {
+          hide();
+          if (native && native.hide) native.hide();
+          return;
+        }
+      } else boot = null;
+      startedHidden = false;
       paint(next);
       if (native && typeof native.activate === 'function') native.activate();
+      if (boot)
+        window.requestAnimationFrame(function () {
+          window.requestAnimationFrame(function () {
+            finishBoot(boot);
+          });
+        });
     }
     route = function () {
       if (!ready || !pending) return;
@@ -201,6 +317,28 @@
     route();
     return {
       dismiss: dismiss,
+      acceptsInput: function () {
+        return ready && mode !== 'closed';
+      },
+      armBootMarker: function (write, marker) {
+        if (startedHidden)
+          deferredBoot = {
+            write: write,
+            marker: marker,
+            theme: JSON.parse(marker).id
+          };
+        else write();
+      },
+      presentationReady: function (present) {
+        return function () {
+          return Promise.resolve(present()).then(function () {
+            // The real tiles and restored appearance exist. WAM may withhold
+            // animation frames until our own window has been activated.
+            ready = true;
+            route();
+          });
+        };
+      },
       token: function () {
         return revision;
       },
