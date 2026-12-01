@@ -51,6 +51,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         window.started = false;
         window.popupUnavailable = false;
         window.denyScreensaverActivity = false;
+        window.refuseRootActivityOnce = false;
         window.personal = { photo: false, video: false };
         window.mediaCalls = [];
         window.ScreensaverPersonal = {
@@ -134,7 +135,10 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
             else if (method === 'screensaverConfigure') backend = payload;
             const channelBusy = statusBusy || savingBusy;
             const activityDenied =
-              method === 'screensaverActivity' && denyScreensaverActivity;
+              method === 'screensaverActivity' &&
+              (denyScreensaverActivity || refuseRootActivityOnce);
+            if (method === 'screensaverActivity')
+              refuseRootActivityOnce = false;
             const denied = popupUnavailable || activityDenied;
             const response = JSON.stringify(
               channelBusy
@@ -675,8 +679,14 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
       );
       // Let the regular observer notice the newly eligible Home surface.
       await page.clock.runFor(1000);
+      if (edition === 'root') {
+        await page.evaluate(() => {
+          calls = [];
+          refuseRootActivityOnce = true;
+        });
+      }
       await page.keyboard.press('ArrowRight');
-      await page.clock.runFor(31000);
+      await page.clock.runFor(edition === 'root' ? 32000 : 31000);
       assert.ok(
         (await page.evaluate(() => calls)).some(
           (r) => r.method === 'screensaverActivity'
@@ -686,7 +696,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         (await page.evaluate(() => calls)).some(
           (r) => r.method === 'screensaverEligible'
         ),
-        'fresh real input followed by local idle offers eligibility'
+        'local idle offers eligibility even after one temporary Root activity refusal'
       );
       const refusedAttempts = (await page.evaluate(() => calls)).filter(
         (r) => r.method === 'screensaverEligible'

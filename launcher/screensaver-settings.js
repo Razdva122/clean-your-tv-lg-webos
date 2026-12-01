@@ -771,22 +771,37 @@
       var current = idle,
         epoch = current.status().epoch,
         statusEpoch = requestEpoch;
-      activityBusy = true;
-      rpc('screensaverActivity', {}, function (reply) {
-        activityBusy = false;
+      function send(retried) {
+        activityTimer = null;
         if (idle !== current || !running() || !localContext(false) || handoff)
           return;
         if (current.status().epoch !== epoch) return activity();
-        if (!reply) return;
-        if (reply.returnValue === true) {
-          activityAcknowledged = now();
-          return;
-        }
-        if (statusEpoch !== requestEpoch || !accepted(reply)) return;
-        statusUnconfirmed = false;
-        render();
-        tick();
-      });
+        activityBusy = true;
+        rpc('screensaverActivity', {}, function (reply) {
+          activityBusy = false;
+          if (idle !== current || !running() || !localContext(false) || handoff)
+            return;
+          if (current.status().epoch !== epoch) return activity();
+          if (!reply) {
+            // Re-arming can only postpone the idle deadline. Keep the retry
+            // within this visible Home input epoch.
+            if (rootEdition() && !retried)
+              activityTimer = root.setTimeout(function () {
+                send(true);
+              }, 200);
+            return;
+          }
+          if (reply.returnValue === true) {
+            activityAcknowledged = now();
+            return;
+          }
+          if (statusEpoch !== requestEpoch || !accepted(reply)) return;
+          statusUnconfirmed = false;
+          render();
+          tick();
+        });
+      }
+      send(false);
     }, 100);
   }
   function becameIdle(event) {
