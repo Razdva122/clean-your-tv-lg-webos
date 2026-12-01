@@ -595,3 +595,9 @@ Neither run demonstrated visible cards within 800 ms. The surface appearing
 early did not establish when the cards appeared. The intervals reflect frame
 sampling on the TV. The simulation left the radio path of the Magic Remote
 and automatic preload over preserved external content outside this measurement.
+
+On the installed 1.23.6, both Classic and Liquid Glass filled the 1920×1080
+surface and moved focus. The theme selected in Settings persisted across
+Back and a new document. Black Hole played at 3840×2160, advanced 49 frames
+and released the video decoder on returning to YouTube. The final Home,
+browser and screensaver readbacks matched the private backup.
