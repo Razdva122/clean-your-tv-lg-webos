@@ -73,6 +73,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Некоммерческое использование',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Оценка места ({location}): требуется {required} МиБ; свободно {available} МиБ; не хватает {shortfall} МиБ.',
+    'Could not save the theme.': 'Не удалось сохранить тему.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Требуется около {required} МиБ. Доступную квоту приложения определить не удалось.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Оценка места ({location}): требуется {required} МиБ; свободное место и нехватку определить не удалось.',
     'Not enough space on the TV': 'Недостаточно места на телевизоре',
@@ -151,6 +154,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Nekomerční použití',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Odhad místa ({location}): potřeba {required} MiB; volné {available} MiB; chybí {shortfall} MiB.',
+    'Could not save the theme.': 'Motiv se nepodařilo uložit.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Odhad potřebného místa je {required} MiB. Dostupnou kvótu úložiště aplikace se nepodařilo zjistit.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Odhad místa ({location}): potřeba {required} MiB; volné a chybějící místo nelze určit.',
     'Not enough space on the TV': 'Nedostatek místa v TV',
@@ -230,6 +236,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Nichtkommerzielle Nutzung',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Speicherbedarf ({location}): benötigt {required} MiB; frei {available} MiB; fehlen {shortfall} MiB.',
+    'Could not save the theme.': 'Das Design konnte nicht gespeichert werden.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Benötigt werden etwa {required} MiB. Das verfügbare Speicherkontingent der App konnte nicht ermittelt werden.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Speicherbedarf ({location}): benötigt {required} MiB; freier und fehlender Platz nicht ermittelbar.',
     'Not enough space on the TV': 'Nicht genug Speicher auf dem TV',
@@ -311,6 +320,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Uso no comercial',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Espacio estimado ({location}): necesario {required} MiB; libre {available} MiB; faltan {shortfall} MiB.',
+    'Could not save the theme.': 'No se pudo guardar el tema.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Se necesitan unos {required} MiB. No se pudo determinar la cuota de almacenamiento disponible para la aplicación.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Espacio estimado ({location}): necesario {required} MiB; no se pudo determinar el espacio libre ni el faltante.',
     'Not enough space on the TV': 'Espacio insuficiente en el TV',
@@ -392,6 +404,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Uso não comercial',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Espaço estimado ({location}): necessário {required} MiB; livre {available} MiB; faltam {shortfall} MiB.',
+    'Could not save the theme.': 'Não foi possível salvar o tema.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'São necessários cerca de {required} MiB. Não foi possível determinar a cota de armazenamento disponível para o aplicativo.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Espaço estimado ({location}): necessário {required} MiB; espaço livre e faltante indisponíveis.',
     'Not enough space on the TV': 'Espaço insuficiente na TV',
@@ -471,6 +486,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Utilisation non commerciale',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Espace estimé ({location}) : requis {required} Mio ; libre {available} Mio ; manque {shortfall} Mio.',
+    'Could not save the theme.': 'Impossible d’enregistrer le thème.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Environ {required} Mio sont nécessaires. Le quota de stockage disponible pour l’application n’a pas pu être déterminé.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Espace estimé ({location}) : requis {required} Mio ; espace libre et manquant indéterminés.',
     'Not enough space on the TV': 'Espace insuffisant sur le TV',
@@ -551,6 +569,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Uso non commerciale',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Spazio stimato ({location}): richiesti {required} MiB; liberi {available} MiB; mancanti {shortfall} MiB.',
+    'Could not save the theme.': 'Impossibile salvare il tema.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Servono circa {required} MiB. Non è stato possibile determinare la quota di spazio disponibile per l’app.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Spazio stimato ({location}): richiesti {required} MiB; spazio libero e mancante non determinabile.',
     'Not enough space on the TV': 'Spazio insufficiente sulla TV',
@@ -630,6 +651,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': '비상업적 이용',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       '공간 예상 ({location}): 필요 {required} MiB; 여유 {available} MiB; 부족 {shortfall} MiB.',
+    'Could not save the theme.': '테마를 저장할 수 없습니다.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      '약 {required} MiB가 필요합니다. 앱에서 사용할 수 있는 저장 공간 할당량을 확인할 수 없습니다.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       '공간 예상 ({location}): 필요 {required} MiB; 여유 및 부족 공간을 확인할 수 없습니다.',
     'Not enough space on the TV': 'TV 저장 공간 부족',
@@ -708,6 +732,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'गैर-व्यावसायिक उपयोग',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'स्थान का अनुमान ({location}): आवश्यक {required} MiB; खाली {available} MiB; कमी {shortfall} MiB।',
+    'Could not save the theme.': 'थीम सहेजी नहीं जा सकी।',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'लगभग {required} MiB जगह चाहिए। ऐप के लिए उपलब्ध स्टोरेज कोटा पता नहीं चल सका।',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'स्थान का अनुमान ({location}): आवश्यक {required} MiB; खाली स्थान और कमी पता नहीं चली।',
     'Not enough space on the TV': 'टीवी पर स्थान कम है',
@@ -786,6 +813,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Użytek niekomercyjny',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Szacowane miejsce ({location}): wymagane {required} MiB; wolne {available} MiB; brakuje {shortfall} MiB.',
+    'Could not save the theme.': 'Nie udało się zapisać motywu.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Potrzeba około {required} MiB. Nie udało się ustalić dostępnego limitu miejsca dla aplikacji.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Szacowane miejsce ({location}): wymagane {required} MiB; wolne i brakujące miejsce nieustalone.',
     'Not enough space on the TV': 'Za mało miejsca na telewizorze',
@@ -857,6 +887,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': '仅限非商业使用',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       '空间估算（{location}）：需要 {required} MiB；可用 {available} MiB；还缺 {shortfall} MiB。',
+    'Could not save the theme.': '无法保存主题。',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      '预计需要 {required} MiB。无法确定应用可用的存储配额。',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       '空间估算（{location}）：需要 {required} MiB；无法确定可用及缺少的空间。',
     'Not enough space on the TV': '电视空间不足',
@@ -927,6 +960,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': '僅限非商業使用',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       '空間估算（{location}）：需要 {required} MiB；可用 {available} MiB；還缺 {shortfall} MiB。',
+    'Could not save the theme.': '無法儲存主題。',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      '預計需要 {required} MiB。無法確定應用程式可用的儲存配額。',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       '空間估算（{location}）：需要 {required} MiB；無法確定可用及不足的空間。',
     'Not enough space on the TV': '電視空間不足',
@@ -1022,6 +1058,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Utilizare necomercială',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Estimare spațiu ({location}): necesar {required} MiB; disponibil {available} MiB; lipsă {shortfall} MiB.',
+    'Could not save the theme.': 'Tema nu a putut fi salvată.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Sunt necesari aproximativ {required} MiB. Nu s-a putut determina cota de stocare disponibilă pentru aplicație.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Estimare spațiu ({location}): necesar {required} MiB; spațiul disponibil și cel lipsă nu au putut fi determinate.',
     'Not enough space on the TV': 'Spațiu insuficient pe televizor',
