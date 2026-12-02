@@ -537,12 +537,17 @@ def main():
     build['automatic_update_feeds'] = 'Legacy and both edition system feeds generated and signed by GitHub Actions from exact release bundles; versions, signatures, packages and rollback verified before publication.'
     root, home, prior = manifests['root'], manifests['home'], manifests['previous']
     build['system_ota'] = {edition: {'release': args.tag, 'components': manifest['components'], 'feed_sha256': digest((output / ('system-update-'+edition+'.json')).read_bytes())} for edition, manifest in manifests['system'].items()}
-    build['root_ota'] = {'version': root['version'], 'release': args.tag, 'ipk': Path(root['url']).name, 'sha256': root['sha256'], 'feed_sha256': digest((output / 'root-update.json').read_bytes())}
-    build['no_root_ota'] = {'version': home['home'], 'helper': home['helper'], 'sha256': home['sha256'], 'previous_version': prior['home'], 'previous_sha256': prior['sha256']}
-    build['no_root_ota_720p']=None
-    if 'home-720p' in manifests:
-        home_hd,prior_hd=manifests['home-720p'],manifests['previous-720p']
-        build['no_root_ota_720p']={'version':home_hd['home'],'helper':home_hd['helper'],'sha256':home_hd['sha256'],'previous_version':prior_hd['home'],'previous_sha256':prior_hd['sha256'],'feed_sha256':digest((output/'update-720p.json').read_bytes())}
+    if any(manifest['supervisor'] == 3 for manifest in manifests['system'].values()):
+        build['legacy_update_notice'] = True
+        build['automatic_update_feeds'] = 'Signed system feeds carry the complete release. Standalone feeds show computer-update instructions using verified v1.31.1 packages.'
+        build['root_ota'] = build['no_root_ota'] = build['no_root_ota_720p'] = None
+    else:
+        build['root_ota'] = {'version': root['version'], 'release': args.tag, 'ipk': Path(root['url']).name, 'sha256': root['sha256'], 'feed_sha256': digest((output / 'root-update.json').read_bytes())}
+        build['no_root_ota'] = {'version': home['home'], 'helper': home['helper'], 'sha256': home['sha256'], 'previous_version': prior['home'], 'previous_sha256': prior['sha256']}
+        build['no_root_ota_720p']=None
+        if 'home-720p' in manifests:
+            home_hd,prior_hd=manifests['home-720p'],manifests['previous-720p']
+            build['no_root_ota_720p']={'version':home_hd['home'],'helper':home_hd['helper'],'sha256':home_hd['sha256'],'previous_version':prior_hd['home'],'previous_sha256':prior_hd['sha256'],'feed_sha256':digest((output/'update-720p.json').read_bytes())}
     (output / 'BUILD-INFO.json').write_text(json.dumps(build, indent=2) + '\n')
     hashes = {}
     for asset in meta['assets']:

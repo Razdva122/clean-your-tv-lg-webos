@@ -122,7 +122,12 @@ The updater package is `com.cleanyourtv.updater_0.1.2_all.ipk`. Its service crea
 
 The feed is `https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/update.json`. Requests are user-triggered. The HTTPS reader restricts redirects to this project's release assets and GitHub's asset CDN. RSA-SHA256 metadata is verified against the packaged `updater-service/release-public.pem`; it fixes the package URL, Home version, exact helper requirement and SHA-256. Homebrew checks the downloaded hash.
 
-A Home that routes to the separate Ribbon popup uses a signed schema 2 descriptor with `requires: "system-updater"`. The System Updater installs and verifies both packages and handles rollback. On the TV, open **Software updates → Update all**, or use the computer installer for No-root without System Updater. The standalone Home Updater disables installation when either the target or the rollback package requires the pair. Older standalone updaters report an unavailable signed release when they encounter this descriptor.
+Ribbon Home packages that require companion protocol 3 update as a complete
+set through System Updater. The standalone channels display a signed notice
+under **Release notes** using the last compatible published Home packages.
+These notices do not include the rollback pair required to start a standalone
+No-root update. On a TV with compatible System Updater, use **Software updates
+→ Update all**. For No-root without System Updater, use the computer installer.
 
 Example manifest input:
 

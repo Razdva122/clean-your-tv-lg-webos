@@ -169,7 +169,181 @@ ribbonRoot.system.root.supervisor = 3;
 ribbonRoot.system.root.minimumSupervisorVersion = '1.2.10';
 assert.throws(() => signFeeds(ribbonRoot, privateKey, publicKey));
 ribbonRoot.system.root.minimumSupervisorVersion = '1.2.12';
-assert(signFeeds(ribbonRoot, privateKey, publicKey)['system-update-root.json']);
+const noticeAssets = new Map();
+const noticeOrigin = 'v1.31.1';
+function signFixture(value) {
+  const raw = Buffer.from(JSON.stringify(value));
+  return {
+    payload: raw.toString('base64'),
+    signature: crypto.sign('RSA-SHA256', raw, privateKey).toString('base64')
+  };
+}
+for (const suffix of ['', '-720p']) {
+  for (const [edition, source] of Object.entries(system)) {
+    const launcher = edition === 'root' ? 'root' : 'home';
+    const components = source.components.map((item) => {
+      const publishedVersions = {
+        root: '0.27.1',
+        home: '1.23.2',
+        helper: '0.11.9'
+      };
+      const version = publishedVersions[item.name] || item.version;
+      let url = item.url
+        .replace('/v1.0.3/', '/' + noticeOrigin + '/')
+        .replace('_' + item.version + '_', '_' + version + '_');
+      if (suffix && item.name === launcher)
+        url = url.replace('_all.ipk', '_720p_all.ipk');
+      const name = url.split('/').pop(),
+        raw = Buffer.from(name);
+      noticeAssets.set(name, raw);
+      return {
+        ...item,
+        version,
+        url,
+        size: raw.length,
+        sha256: crypto.createHash('sha256').update(raw).digest('hex')
+      };
+    });
+    noticeAssets.set(
+      'system-update-' + edition + suffix + '.json',
+      Buffer.from(
+        JSON.stringify(
+          signFixture({
+            ...source,
+            release: noticeOrigin,
+            supervisor: 2,
+            minimumSupervisorVersion: edition === 'root' ? '1.2.10' : '1.2.11',
+            components
+          })
+        )
+      )
+    );
+  }
+}
+function readNoticeAsset(tag, name) {
+  assert.equal(tag, noticeOrigin);
+  assert(noticeAssets.has(name), name);
+  return noticeAssets.get(name);
+}
+ribbonRoot.home.schema = 2;
+ribbonRoot.home.requires = 'system-updater';
+for (const edition of ['root', 'no-root']) {
+  const full = ribbonRoot.system[edition];
+  full.supervisor = 3;
+  full.minimumSupervisorVersion = '1.2.12';
+  ribbonRoot.system[edition + '-720p'] = {
+    ...full,
+    components: full.components.map((item) =>
+      item.name === (edition === 'root' ? 'root' : 'home')
+        ? { ...item, url: item.url.replace('_all.ipk', '_720p_all.ipk') }
+        : item
+    )
+  };
+}
+ribbonRoot.bootstrap = {
+  schema: 1,
+  releases: ribbonRoot.system,
+  engine: {
+    version: '1.2.20',
+    bootstrap: 1,
+    minimumPython: '3.9.0',
+    minimumNode: 8,
+    sha256: 'a'.repeat(64),
+    size: 12,
+    url: base + 'system-engine_1.2.20.tar.gz'
+  }
+};
+const ribbonFeeds = signFeeds(
+  ribbonRoot,
+  privateKey,
+  publicKey,
+  {},
+  readNoticeAsset
+);
+for (const [variant, manifest] of Object.entries(ribbonRoot.system))
+  assert.deepEqual(
+    policy.verify(ribbonFeeds['system-update-' + variant + '.json'], publicKey),
+    manifest
+  );
+assert.deepEqual(
+  require('../../system-updater/engine-policy').verify(
+    ribbonFeeds['system-bootstrap-v1.json'],
+    publicKey
+  ),
+  ribbonRoot.bootstrap
+);
+const legacyHomePolicy = require('../../updater-service/policy');
+const legacyRootPolicy = require('../../root-edition/updater/fetch');
+const {
+  verifyLegacyNoticeFeeds
+} = require('../../scripts/publish-release.cjs');
+for (const suffix of ['', '-720p']) {
+  const homeNotice = ribbonFeeds['update' + suffix + '.json'];
+  const rootNotice = ribbonFeeds['root-update' + suffix + '.json'];
+  assert.equal(
+    homeNotice.previous,
+    undefined,
+    'No-root notice must never be installable'
+  );
+  const home = legacyHomePolicy.verify(homeNotice, publicKey);
+  const root = legacyRootPolicy.verify(rootNotice, publicKey);
+  assert.equal(home.schema, 1);
+  assert.equal(root.updater, 2);
+  assert.equal(home.release, noticeOrigin);
+  assert.equal(root.release, noticeOrigin);
+  assert.equal(legacyHomePolicy.offer(home, '1.23.2', '0.11.9'), 'current');
+  assert.equal(legacyRootPolicy.compare(root.version, '0.27.1'), 0);
+  assert.equal(legacyRootPolicy.compare(root.version, '0.27.0'), 1);
+  assert.match(home.notes, /Ribbon Home.*cytv/);
+  assert.match(root.notes, /Ribbon Home.*cytv/);
+  assert.match(root.notes, /older compatible Root Home/);
+  assert.match(root.notes, /Обновить Root с этого компьютера/);
+}
+assert.doesNotThrow(() =>
+  verifyLegacyNoticeFeeds(ribbonFeeds, readNoticeAsset, publicKey)
+);
+assert.throws(
+  () =>
+    verifyLegacyNoticeFeeds(
+      {
+        ...ribbonFeeds,
+        'update.json': {
+          ...ribbonFeeds['update.json'],
+          previous: exact['previous-update.json']
+        }
+      },
+      readNoticeAsset,
+      publicKey
+    ),
+  /legacy-update-notice/
+);
+assert.throws(
+  () =>
+    verifyLegacyNoticeFeeds(
+      {
+        ...ribbonFeeds,
+        'root-update-720p.json': ribbonFeeds['root-update.json']
+      },
+      readNoticeAsset,
+      publicKey
+    ),
+  /legacy-update-notice/
+);
+assert.throws(
+  () =>
+    verifyLegacyNoticeFeeds(
+      ribbonFeeds,
+      (tag, name) =>
+        name.endsWith('.ipk')
+          ? Buffer.from('tampered')
+          : readNoticeAsset(tag, name),
+      publicKey
+    ),
+  /legacy-update-notice/
+);
+console.log(
+  'PASS Ribbon retains signed System updates and publishes verified HD/FHD PC notices for old Updaters'
+);
 const unsafe = JSON.parse(JSON.stringify(system.root));
 unsafe.release = 'v1.4.1';
 unsafe.components.forEach((c) => {

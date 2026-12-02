@@ -17,8 +17,9 @@ edition sets: Root Home, Root Updater and compatible recovery infrastructure.
 Third-party apps, TV firmware and No-root packages are outside that set.
 
 The Ribbon build pairs Root Home with a popup and specifies update protocol 3.
-An older standalone Root Updater that supports only protocols 1 and 2 rejects
-this offer before installing anything. On a TV with a compatible self-updating
+With the standalone updater, find the computer-update instructions in
+**Root Home → Settings → Software updates → Release notes**. On a TV with a
+compatible self-updating
 System Updater, use **Software updates → Update all** for the complete Root
 edition. For an older standalone Root Updater, use
 [Update Root from this computer](../docs/UPDATES.md#update-an-older-root-installation-from-a-computer)

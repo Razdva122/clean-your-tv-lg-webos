@@ -622,6 +622,15 @@ publication-neutral before freeze: put transient candidate progress and
 authorization boundaries in the release PR or dated ledger instead. Review these
 copied surfaces before merge; do not rewrite published assets to correct prose.
 
+When a release requires Ribbon update protocol 3, its standalone Root and
+No-root channels display a computer-update notice in the existing **Release
+notes** panel. This covers HD and FHD. The signer builds these notices from
+signed v1.31.1 system manifests and verifies the referenced packages at their
+original release URLs. The No-root notice carries no installable rollback pair.
+The publication check authenticates all four notices and verifies their package
+bytes independently of the current System Updater feeds. The System Updater
+feeds and bootstrap continue to carry the complete current release.
+
 Merge the release PR using a merge commit. The existing publication pipeline
 reuses the successful candidate installers after verifying that the exact second
 parent and Git tree match the resulting `main` commit. It revalidates the complete candidate test/build record,
