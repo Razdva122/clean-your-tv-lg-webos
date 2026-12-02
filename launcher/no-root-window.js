@@ -8,7 +8,7 @@
     route,
     clearView,
     checking = false,
-    startedHidden = false,
+    backgrounded = false,
     passive = false,
     prepareTimer,
     prepareBridge,
@@ -83,7 +83,7 @@
     if (request.cytvPrepareHome === true) {
       // A late background launch must leave a newer physical request alone.
       if (!revision) {
-        startedHidden = passive = true;
+        backgrounded = passive = true;
         ++revision;
         if (
           Number.isSafeInteger(request.cytvPrepareGeneration) &&
@@ -105,6 +105,7 @@
   }
   // WAM can hide a document before profile restoration loads the renderer.
   function hide() {
+    backgrounded = true;
     ++revision;
     pending = null;
     checking = false;
@@ -208,14 +209,15 @@
           if (window.localStorage.getItem('tvhome.theme.trial.v1') === null) {
             boot.write();
             visibleBoot = boot;
-          } else boot = null;
+          }
         } catch (_) {
           hide();
           if (native && native.hide) native.hide();
           return;
         }
-      } else boot = null;
-      startedHidden = false;
+      }
+      boot = visibleBoot;
+      backgrounded = false;
       paint(next);
       if (native && typeof native.activate === 'function') native.activate();
       if (boot)
@@ -345,20 +347,23 @@
         );
       },
       armBootMarker: function (write, marker) {
-        if (startedHidden)
-          deferredBoot = {
-            write: write,
-            marker: marker,
-            theme: JSON.parse(marker).id
-          };
-        else write();
+        var boot = {
+          write: write,
+          marker: marker,
+          theme: JSON.parse(marker).id
+        };
+        if (backgrounded) deferredBoot = boot;
+        else {
+          write();
+          visibleBoot = boot;
+        }
       },
       startTheme: function (manager, present) {
         function start() {
           return manager.start(presentationReady(present));
         }
         if (
-          !startedHidden ||
+          !backgrounded ||
           window.localStorage.getItem('tvhome.theme.trial.v1') === null
         )
           return start();

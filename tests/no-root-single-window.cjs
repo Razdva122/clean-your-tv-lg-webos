@@ -248,6 +248,39 @@ test('a hidden document can be evicted without recording a failed visible theme 
   assert.equal(entries.get(key), 'later-theme-preview');
 });
 
+test('ordinary startup keeps crash recovery but an orderly hide clears only its boot marker', () => {
+  const marker = JSON.stringify({ kind: 'boot', id: 'builtin:liquid-glass' });
+  for (const timing of ['before', 'after', 'new-preview']) {
+    const h = host('{"reason":"startup"}', 'builtin:liquid-glass');
+    const storage = new Map();
+    const key = 'tvhome.theme.trial.v1';
+    h.win.localStorage = {
+      getItem: (k) => storage.get(k) || null,
+      removeItem: (k) => storage.delete(k)
+    };
+    function leave() {
+      h.doc.hidden = true;
+      h.send('visibilitychange');
+    }
+    if (timing === 'before') leave();
+    h.controller.armBootMarker(() => storage.set(key, marker), marker);
+    if (timing !== 'before') {
+      assert.equal(
+        storage.get(key),
+        marker,
+        'an abrupt crash retains its marker'
+      );
+      if (timing === 'new-preview') storage.set(key, 'new-preview');
+      leave();
+    }
+    assert.equal(
+      storage.get(key),
+      timing === 'new-preview' ? timing : undefined,
+      timing
+    );
+  }
+});
+
 test('a stopped or replaced preparation owner closes only the still passive instance', () => {
   const params = '{"cytvPrepareHome":true,"cytvPrepareGeneration":7}';
   const stopped = host(params);

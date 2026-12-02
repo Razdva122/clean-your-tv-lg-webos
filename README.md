@@ -144,7 +144,7 @@ For contributors: [build and technical references](docs/development/README.md),
 | Component | Version |
 | --- | --- |
 | cytv installer | 0.26.1 |
-| Home | 1.23.6 |
+| Home | 1.23.7 |
 | Home Helper | 0.11.10 |
 | Root edition | 0.27.1 |
 | Both edition Updaters | 0.6.11 |
