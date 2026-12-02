@@ -19,6 +19,7 @@ from cytv import __version__, cli, debloat, diagnostics, i18n, package
 from cytv.i18n import translate as tr
 from cytv.desktop import EXPLICIT_TV_CHOICE, Channel, SSH_COMMAND_PROMPT, RETRY_STORAGE_CHECK, RETRY_STORAGE_PROMPT
 from cytv.errors import LocalRecoveryError
+from cytv.outcomes import HOME_RESULT_PROMPT
 from cytv.root_runtime import BETA_TITLE
 from cytv.state import Store
 from cytv.gui_style import STYLE, TVPreview, Select, EditionOption, BrandSignature, WrappedLabel, ThemeCard, ToggleSwitch
@@ -193,6 +194,9 @@ class Wizard(QMainWindow):
         self.check_panel.setOpenLinks(False)
         self.check_panel.hide()
         reading_layout.addWidget(self.check_panel)
+        self.progress_message = WrappedLabel('')
+        self.progress_message.hide()
+        layout.addWidget(self.progress_message)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setTextVisible(False)
@@ -341,6 +345,7 @@ class Wizard(QMainWindow):
         dialog.exec()
 
     def reset_checks(self):
+        self.progress_message.hide()
         self.check_results.clear()
         self.check_panel.clear()
         self.check_panel.hide()
@@ -729,6 +734,11 @@ class Wizard(QMainWindow):
             self.check_panel.setAccessibleName(tr('TV checks'))
             self.check_results[value['id']] = dict(value)
             from .checks import STATUS
+            if value['id'] == 'startup':
+                checking = value['status'] == 'running'
+                if checking:
+                    self.progress_message.setText(f"{tr(value['label'])} · {tr(STATUS['running'])}")
+                self.progress_message.setVisible(checking)
             colors = {'pass': '#90cfad', 'fail': '#ff8580', 'unknown': '#e8c17d',
                       'running': '#eddbc2', 'pending': '#c0b5a5'}
             rows = []
@@ -822,6 +832,7 @@ class Wizard(QMainWindow):
                                       'next_step':'Read the result below before continuing.'}
             self.language.setEnabled(True)
             self.pending = None
+            self.progress_message.hide()
             self.progress.hide()
             self.cancel.setText(tr('Close'))
             self.cancel.setEnabled(True)
@@ -1485,10 +1496,14 @@ class Wizard(QMainWindow):
         self.check_panel.hide()
         self.reading.verticalScrollBar().setValue(0)
         self.pending = prompt
+        self.progress_message.hide()
         self.progress.hide()
         self.cancel.setEnabled(True)
         self.clear_form()
         self.details_toggle.setChecked(False)
+        if prompt.label == HOME_RESULT_PROMPT:
+            self.subtitle.setText(tr('Waiting for your Home button result'))
+            self.subtitle.show()
         from .install_settings import PROMPT as SETTINGS_PROMPT
         if (self.preparation and self.preparation[0][0] == '1. Developer Mode'
                 and (prompt.label in (debloat.SELECT, SETTINGS_PROMPT) or prompt.label.startswith('Connect to check installed versions?'))):
@@ -1733,6 +1748,8 @@ class Wizard(QMainWindow):
             self.title.setText(tr('Connecting to your TV'))
         elif self.pending.title == RETRY_STORAGE_PROMPT:
             self.title.setText(tr('Review and install'))
+        elif self.pending.label == HOME_RESULT_PROMPT:
+            self.subtitle.hide()
         self.pending = None
         if self.check_results and not ssh_command:
             self.check_panel.show()

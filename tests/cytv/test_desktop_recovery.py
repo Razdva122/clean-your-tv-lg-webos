@@ -1312,6 +1312,7 @@ class DesktopRecoveryTests(unittest.TestCase):
     def test_install_collects_explicit_home_result_without_reinstalling(self):
         self.store.finish(self.profile)
         launched = False
+        startup_started, release_startup = threading.Event(), threading.Event()
         original_luna, original_run = self.remote.luna, self.remote.run
         def luna(uri, payload, **kwargs):
             nonlocal launched
@@ -1322,6 +1323,9 @@ class DesktopRecoveryTests(unittest.TestCase):
             if launched and 'CYTV_HELPER_IDLE' in command:
                 return 'CYTV_HELPER_ACTIVE'
             if launched and command.startswith('/usr/bin/node -e ') and 'worker-ready' in command:
+                startup_started.set()
+                if not release_startup.wait(5):
+                    raise TimeoutError('Timed out waiting to release simulated startup check')
                 return json.dumps({'state': 'ready', 'controller_running': True, 'home_enabled': True})
             return original_run(command, **kwargs)
         self.remote.luna, self.remote.run = luna, run
@@ -1330,6 +1334,21 @@ class DesktopRecoveryTests(unittest.TestCase):
         for _ in range(2):
             self.pump(lambda: w.pending is not None)
             w.submit('y')
+        try:
+            self.pump(startup_started.is_set)
+            self.app.processEvents()
+            self.assertTrue(w.running)
+            self.assertIsNone(w.pending)
+            self.assertFalse(w.progress.isHidden())
+            self.assertEqual(w.check_results['packages']['status'], 'pass')
+            self.assertEqual(w.check_results['startup']['status'], 'running')
+            self.assertEqual(w.check_results['home-button']['status'], 'pending')
+            self.assertNotIn('Could not verify', w.check_panel.toPlainText())
+            self.assertFalse(w.progress_message.isHidden())
+            self.assertIn('Startup readback', w.progress_message.text())
+            self.assertIn('Checking…', w.progress_message.text())
+        finally:
+            release_startup.set()
         self.pump(lambda: w.pending is not None)
         self.assertEqual(w.pending.label, debloat.SELECT)
         self.remote.root = False
@@ -1346,7 +1365,11 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.assertEqual(w.pending.default, '4')
         self.assertEqual([key for key, _, _ in w.pending.options], ['1','2','3','4'])
         self.assertEqual(w.check_results['packages']['status'], 'pass')
-        self.assertEqual(w.check_results['home-button']['status'], 'unknown')
+        self.assertEqual(w.check_results['home-button']['status'], 'pending')
+        self.assertTrue(w.progress.isHidden())
+        self.assertTrue(w.progress_message.isHidden())
+        self.assertFalse(w.subtitle.isHidden())
+        self.assertEqual(w.subtitle.text(), 'Waiting for your Home button result')
         w.submit('2')
         self.pump(lambda: not w.running)
         self.assertIsNone(self.store.pending(self.profile))

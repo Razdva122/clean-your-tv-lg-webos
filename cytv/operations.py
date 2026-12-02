@@ -1453,6 +1453,7 @@ else:
             self.remote.luna('com.webos.applicationManager/launch', {'id': package.ROOT_APP})
             self.outcome.launch_accepted()
             self.store.checkpoint(self.profile, launch_requested=True)
+            self.outcome.startup_checking()
             if not self.root_active(self.root_action('status').get('result', {})):
                 raise UserError('Root activation or recovery readback was not confirmed. Run cytv status or cytv restore. Recovery data was kept.')
             self.outcome.startup_observed('root-state-verified')
