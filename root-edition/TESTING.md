@@ -122,8 +122,13 @@ carry earlier evidence only under the identical-hash/precondition rule above.
 
 `setup.py emergency-trial --ssh my-tv` is an explicit bounded test, not permanent
 activation. Stop the No-root helper first. The command requires the ARM32 input
-ABI and the previously observed `LGE M-RCU - Builtin [0]` channel. Input is opened
-read-only: no grab, injection or system-library patch.
+ABI and at least one uniquely named `LGE M-RCU - Builtin [0]` or `LGE RCU`
+channel. Both are observed when present, and each must advertise Home and Back.
+Input is opened read-only: no grab, injection or system-library patch.
+Offline `test_emergency_ir.py` covers IR-only and dual-channel input, independent
+gesture state, loss of either channel, complete-set reconnection and faults.
+A physical test must establish which channel receives the owner's remote and
+verify actual emergency recovery on the selected package.
 
 Three completed Home presses within two seconds request recovery. Each press must
 last 40–500 ms; repeats, long holds, another key and invalid sequences reset it.

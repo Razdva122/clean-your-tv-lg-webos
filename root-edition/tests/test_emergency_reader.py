@@ -107,8 +107,13 @@ class DiscoveryTests(unittest.TestCase):
    self.assertEqual(flags & os.O_ACCMODE,os.O_RDONLY)
    if path==paths[0]:raise OSError(errno.ENXIO,'inactive')
    return 42
-  with patch.object(r.struct,'calcsize',side_effect=lambda fmt:16 if fmt=='@llHHi' else 4),patch.object(r.Path,'iterdir',return_value=paths),patch.object(r.os,'open',side_effect=opened),patch.object(r.os,'fstat',return_value=Mock(st_mode=0o020600)),patch.object(r,'query',return_value=r.NAME+b'\0'),patch.object(r.os,'close'):
-   self.assertEqual(r.open_remote(),42)
+  def query(fd,nr,size):
+   if nr==6:return r.NAME+b'\0'
+   bits=bytearray(size)
+   for code in (773,412):bits[code//8]|=1<<(code%8)
+   return bits
+  with patch.object(r.struct,'calcsize',side_effect=lambda fmt:16 if fmt=='@llHHi' else 4),patch.object(r.Path,'iterdir',return_value=paths),patch.object(r.os,'open',side_effect=opened),patch.object(r.os,'fstat',return_value=Mock(st_mode=0o020600)),patch.object(r,'query',side_effect=query),patch.object(r.os,'close'):
+   self.assertEqual(r.open_remote().devices,{r.NAME:42})
 
 class FaultDiagnosticsTests(unittest.TestCase):
  def test_each_input_loss_has_a_safe_phase_and_cause_without_changing_protocol(self):
