@@ -123,7 +123,8 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
                 report['helper_diagnostics']['state_directory'] = context.choice(
                     getattr(error, 'home_diagnostic_directory', None),
                     ('unavailable', 'access-denied', 'access-available'))
-    from .errors import cleanup_readback_details, home_conflict_details
+    from .errors import cleanup_inspect_failure_details, cleanup_readback_details, home_conflict_details
+    report.update(cleanup_inspect_failure_details(getattr(error, 'cleanup_inspect_failure', None)))
     report.update(cleanup_readback_details(getattr(error, 'cleanup_readback', None)))
     report.update(home_conflict_details(getattr(error, 'home_conflict_paths', None)))
     if hasattr(error, 'no_root_cleanup'):
@@ -214,6 +215,8 @@ def issue_draft(report):
         'Reason: ' + reason,
         'Last verified outcome: ' + summary['outcome'],
     ]
+    if summary['detail']:
+        lines.append('Failure detail: ' + summary['detail'])
     if summary['home_check_failed']:
         subject += ' (home button check failed)'
         lines.append('Home button check: failed')
@@ -222,6 +225,8 @@ def issue_draft(report):
             observation = item['action'] + ' at ' + item['phase']
             if item['reason'] != 'unknown':
                 observation += ' (' + item['reason'] + ')'
+            if item['detail']:
+                observation += '. ' + item['detail']
             lines.append(label + ': ' + observation)
     return {'title': '[cytv] ' + subject, 'body': '\n'.join(lines)}
 

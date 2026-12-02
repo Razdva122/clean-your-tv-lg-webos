@@ -6,26 +6,43 @@ var service = new Service('com.gathin.tvhome.renewal');
 var dir = __dirname + '/state',
   activityName = 'com.gathin.tvhome.renewal.hourly';
 var manager, worker;
-function call(uri, payload) {
+function activityCall(uri, payload, diagnosticOperation) {
   return new Promise(function (resolve) {
     var ended = false,
       request,
       timer = setTimeout(function () {
-        finish({ returnValue: false });
+        finish({ returnValue: false }, 'TIMEOUT');
       }, 10000);
-    function finish(r) {
+    function finish(r, code) {
       if (ended) return;
       ended = true;
       clearTimeout(timer);
-      if (request && request.cancel) request.cancel();
+      if (request && request.cancel) {
+        try {
+          request.cancel();
+        } catch (_) {
+          // Request cleanup must not replace the outcome of the call.
+        }
+      }
+      if (diagnosticOperation && (!r || r.returnValue !== true)) {
+        r = {
+          returnValue: false,
+          diagnostic: {
+            component: 'renewal',
+            operation: diagnosticOperation,
+            code: code || 'REJECTED',
+            errorCode: r && r.errorCode
+          }
+        };
+      }
       resolve(r);
     }
     try {
       request = service.call(uri, payload, function (m) {
-        finish(m.payload);
+        finish(m && m.payload);
       });
     } catch (_) {
-      finish({ returnValue: false });
+      finish({ returnValue: false }, 'CALL_EXCEPTION');
     }
   });
 }
@@ -85,24 +102,28 @@ manager = require('./manager')({
     return worker.run();
   },
   schedule: function () {
-    return call('luna://com.palm.activitymanager/create', {
-      activity: {
-        name: activityName,
-        description: 'Opt-in Developer Mode renewal',
-        type: { foreground: true, persist: true },
-        schedule: { interval: '1h' },
-        callback: {
-          method: 'luna://com.gathin.tvhome.renewal/tick',
-          params: {}
-        }
+    return activityCall(
+      'luna://com.palm.activitymanager/create',
+      {
+        activity: {
+          name: activityName,
+          description: 'Opt-in Developer Mode renewal',
+          type: { foreground: true, persist: true },
+          schedule: { interval: '1h' },
+          callback: {
+            method: 'luna://com.gathin.tvhome.renewal/tick',
+            params: {}
+          }
+        },
+        start: true,
+        replace: true,
+        subscribe: false
       },
-      start: true,
-      replace: true,
-      subscribe: false
-    });
+      'schedule'
+    );
   },
   cancel: function () {
-    return call('luna://com.palm.activitymanager/cancel', {
+    return activityCall('luna://com.palm.activitymanager/cancel', {
       activityName: activityName
     });
   }

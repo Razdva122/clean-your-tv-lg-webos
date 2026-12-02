@@ -63,12 +63,7 @@ module.exports = function (options) {
   }
 
   function maintains(active, current) {
-    return (
-      current &&
-      current.generation === active.generation &&
-      (current.stale !== true ||
-        (active.controller && active.controller.ownsPopup()))
-    );
+    return current && current.generation === active.generation;
   }
 
   function reconcile() {
@@ -96,7 +91,13 @@ module.exports = function (options) {
 
   function context(active) {
     var current = ownership();
-    if (disposed || run !== active || !maintains(active, current))
+    if (
+      disposed ||
+      run !== active ||
+      !maintains(active, current) ||
+      (current.stale === true &&
+        !(active.controller && active.controller.ownsPopup()))
+    )
       return { ownerHealthy: false, popupSupported: false };
     var supplied;
     try {
@@ -146,6 +147,7 @@ module.exports = function (options) {
       generation: generation,
       controller: null,
       lg: null,
+      closing: false,
       nextLGStart: 0,
       monitor: null
     };
@@ -160,6 +162,9 @@ module.exports = function (options) {
         listen: options.listen,
         setInterval: schedule,
         clearInterval: unschedule,
+        closePopup: function (effect) {
+          active.closing = effect.type === 'CLOSE';
+        },
         acquireMedia: function () {
           if (
             !matches(generation) ||
@@ -231,7 +236,7 @@ module.exports = function (options) {
       return call(generation, 'eligible');
     },
     activity: function (generation) {
-      return call(generation, 'activity');
+      return !!(call(generation, 'activity') && run && !run.closing);
     },
     powerInactive: stop,
     stop: stop,

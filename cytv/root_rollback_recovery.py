@@ -2,9 +2,10 @@
 from .rollback_recovery_sources import SCRIPT as SOURCE_CHECKS
 
 
-SCRIPT = SOURCE_CHECKS + r'''
+STANDALONE_SOURCES = SOURCE_CHECKS + r'''
+from contextlib import contextmanager
+
 STATE = Path('/var/lib/clean-your-tv-root-updater')
-ERROR = 'restored profile readiness unconfirmed'
 
 
 def original_code(state):
@@ -29,6 +30,24 @@ def original_code(state):
                 or digest(read(state / 'code' / name)) != sha):
             raise ValueError('Original Root Updater inventory mismatch')
     return files
+
+
+@contextmanager
+def worker_lock():
+    fd = os.open(STATE / 'daemon.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_nlink != 1 or info.st_mode & 0o022:
+            raise ValueError('Unsafe Root Updater worker lock')
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+'''
+
+
+SCRIPT = STANDALONE_SOURCES + r'''
+ERROR = 'restored profile readiness unconfirmed'
 
 
 def verify_rollback(manager, device, tx, app):
@@ -188,18 +207,11 @@ def entry():
                 raise
         device.launch()
 
-    fd = os.open(STATE / 'daemon.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-    try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_nlink != 1 or info.st_mode & 0o022:
-            raise ValueError('Unsafe Root Updater worker lock')
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with worker_lock():
         result = recover(Manager(store, device), device, store, Ownership(),
                          lambda: pending_journals('root-update'), APP, launch,
                          health_seconds=HEALTH_SECONDS)
         print(json.dumps({'returnValue': True, 'result': result}), flush=True)
-    finally:
-        os.close(fd)
 '''
 
 

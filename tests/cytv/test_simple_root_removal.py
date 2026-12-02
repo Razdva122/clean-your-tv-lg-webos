@@ -1,6 +1,8 @@
 """Real host adapter and Store, simulated SSH replies only."""
+import hashlib
 import json
 import shlex
+import shutil
 import unittest
 from unittest.mock import patch
 
@@ -36,6 +38,103 @@ class SimpleRootWire(unittest.TestCase):
             return original(command,**kwargs)
         self.remote.run=run
         return Installer(self.remote,self.store,self.profile,self.payload,self.manifest,lambda _:None)
+
+    def prepare_legacy_cleanup(self):
+        installer = self.prepare()
+        self.payload = self.payload.resolve()
+        installer.payload = self.payload
+        nested = self.payload / 'legacy-root-beta'
+        nested.mkdir()
+        for component in ('root', 'root-updater', 'installer-support'):
+            shutil.copytree(self.payload / component, nested / component)
+        for payload, source in ((self.payload, b'ordinary probe'), (nested, b'compatible probe')):
+            bundle = payload / 'root-updater'
+            (bundle / 'cleanup_tail.js').write_bytes(source)
+            manifest = json.loads((bundle / 'bundle.json').read_text())
+            manifest['files']['cleanup_tail.js'] = hashlib.sha256(source).hexdigest()
+            (bundle / 'bundle.json').write_text(json.dumps(manifest))
+
+        files = {p.relative_to(nested).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                 for p in nested.rglob('*') if p.is_file()}
+        (nested / 'payload.json').write_text(json.dumps({'runtime_variant': 'node012-beta', 'files': files}))
+        self.manifest['legacy_root_beta'] = nested.name
+        self.manifest['files'].update({f'{nested.name}/{name}': digest for name, digest in files.items()})
+        (self.payload / 'payload.json').write_text(json.dumps(self.manifest))
+        return installer, nested
+
+    def test_ordinary_root_uses_compatible_cleanup_for_uninstall_and_recover(self):
+        from cytv.desktop import DesktopConsole
+        from cytv.recovery import recover
+
+        installer, nested = self.prepare_legacy_cleanup()
+        run = self.remote.run
+        inspections, uploaded, nodes = [], [], []
+
+        def tv_command(command, **kwargs):
+            if 'CYTV_NODE_VERSION' in command:
+                nodes.append('0.12.2')
+                return 'CYTV_NODE_VERSION v0.12.2'
+            args = shlex.split(command)
+            if 'cytv-cleanup-tail' in args:
+                self.assertEqual(kwargs['data'], b'compatible probe')
+                operation, removal = args[-7], args[-1]
+                inspections.append((operation, removal))
+                return json.dumps({'operation': operation, 'removal': removal, 'state': 'not-ready'})
+            return run(command, **kwargs)
+
+        def upload(root_bundle, **kwargs):
+            self.assertIs(installer.profile, self.profile)
+            self.assertEqual(installer.payload, nested)
+            self.assertEqual(root_bundle, nested / 'root')
+            uploaded.append(self.store.pending(self.profile)['removal_operation'])
+            return upload_product(root_bundle, **kwargs)
+
+        self.remote.run = tv_command
+        upload_product = installer.upload_product
+        installer.upload_product = upload
+        # Stop once the first attempt has entered the compatible coordinator.
+        self.error = UserError('fixture refusal')
+        with self.assertRaisesRegex(UserError, 'fixture refusal'):
+            installer.uninstall(full_project=True)
+        pending = self.store.pending(self.profile)
+        self.assertEqual(pending['stage'], 'requested')
+        self.assertEqual(inspections, [(pending['product_operation'], pending['removal_operation'])])
+        self.assertIs(installer.manifest, self.manifest)
+        self.assertEqual(installer.payload, self.payload)
+
+        # As in CLI recover, the ordinary manifest may not have been loaded.
+        unloaded = {}
+        installer.manifest = unloaded
+        self.error = None
+        self.restarted = True
+        recover(installer, lambda _: 'y', DesktopConsole(lambda *_: None))
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertEqual(nodes, ['0.12.2', '0.12.2'])
+        self.assertEqual(uploaded, [pending['removal_operation']] * 2)
+        self.assertEqual(inspections[-1], (pending['removal_target_operation'], pending['removal_operation']))
+        self.assertEqual(installer.tv_info['node_version'], '0.12.2')
+        self.assertEqual(installer.payload, self.payload)
+        self.assertIs(installer.manifest, unloaded)
+        self.assertNotIn('root_variant', self.profile)
+
+    def test_legacy_root_rejects_tampered_compatible_code_before_cleanup(self):
+        installer, nested = self.prepare_legacy_cleanup()
+        (nested / 'root-updater' / 'cleanup_tail.js').write_bytes(b'tampered')
+        run = self.remote.run
+
+        def tv_command(command, **kwargs):
+            if 'CYTV_NODE_VERSION' in command:
+                return 'CYTV_NODE_VERSION v0.12.2'
+            return run(command, **kwargs)
+
+        self.remote.run = tv_command
+        with patch('cytv.root_clean_tail.resume') as tail, \
+             self.assertRaisesRegex(ValueError, 'Embedded payload integrity mismatch'):
+            installer.uninstall(full_project=True)
+        tail.assert_not_called()
+        self.assertEqual(self.store.pending(self.profile)['stage'], 'requested')
+        self.assertEqual(installer.payload, self.payload)
+        self.assertIs(installer.manifest, self.manifest)
 
     def test_restart_pending_then_retry_finishes_without_helper_protocol(self):
         installer=self.prepare()

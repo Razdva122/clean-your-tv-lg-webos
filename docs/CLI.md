@@ -504,6 +504,18 @@ uses the guarded fallback. Rejection alone does not establish that an older
 registration is absent: an EIM input-list readback establishes absence when
 available. An unknown EIM result still requires confirmed cleanup before uninstall.
 
+## Interrupted standalone Root update
+
+```sh
+cytv recover-root-update --edition root
+```
+
+Use the saved Root SSH connection. The command checks the original evidence and
+runs a separately observed installation of the retained update. Wait for the
+launcher readiness result in the CLI. Follow the
+[interrupted Root update instructions](RECOVERY.md#interrupted-standalone-root-update)
+for prerequisites and what to do if recovery stops.
+
 ## Standalone Root Updater rollback readiness
 
 ```sh

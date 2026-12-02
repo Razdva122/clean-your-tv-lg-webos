@@ -12,7 +12,9 @@ COMPOSITOR_STOPS = ('broker_expired', 'controller_expired', 'controller_lost', '
                     'lg_home', 'malformed_input', 'normal_shutdown', 'ready_failed',
                     'shutdown_input_unverified', 'signal',
                     'state_busy', 'trial_expired')
-INPUT_TIMEOUT_PHASES = ('waiting-for-ready', 'waiting-for-ping')
+INPUT_TIMEOUT_PHASES = ('waiting-for-ready', 'waiting-for-ping', 'waiting-for-input-rescan')
+ACTIVATION_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASES + (
+    'waiting-for-controller', 'waiting-for-broker', 'activation-deadline')
 
 PROGRAM = r'''
 import hashlib
@@ -30,6 +32,7 @@ TOKEN = rb'[a-f0-9]{32}'
 BOOT_ID = rb'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
 COMPOSITOR_STOPS = COMPOSITOR_STOP_VALUES
 INPUT_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASE_VALUES
+ACTIVATION_TIMEOUT_PHASES = ACTIVATION_TIMEOUT_PHASE_VALUES
 COMPONENTS = {'root':'com.cleanyourtv.root.preview',
               'root_updater':'com.cleanyourtv.root.updater',
               'system_updater':'com.cleanyourtv.system.updater'}
@@ -113,6 +116,9 @@ def guardian_diagnostics(directory, uid, token, stop):
     lines = raw.split(b'\n')[bool(offset):-1]
     keys = {'returnValue', 'backend', 'routing', 'state', 'mounted', 'healthy',
             'stock_verified', 'stopped', 'token', 'guardian_pid', 'reason', 'profiles'}
+    stop_diagnostics = {}
+    controller_timeout = {}
+    controller_stopped = stop in ('controller_lost', 'controller_expired')
     for line in reversed(lines):
         if len(line) > 1024 or not line.startswith(b'{'):
             continue
@@ -122,7 +128,17 @@ def guardian_diagnostics(directory, uid, token, stop):
             continue
         if type(value) is not dict:
             continue
+        if stop in (None, 'explicit_off') and value == {'event':'controller-watch-unacknowledged', 'token':token}:
+            return {'controller_startup':'watch-unacknowledged'}
+        if controller_stopped and value == {'event':'controller-configd-timeout', 'token':token}:
+            controller_timeout = {'controller_timeout_phase':'configd-read'}
+            if stop_diagnostics:
+                break
+            continue
+        if stop is None or stop_diagnostics:
+            continue
         phase = value.pop('input_timeout_phase', None)
+        activation_phase = value.pop('activation_timeout_phase', None)
         if (set(value) == keys and type(value['returnValue']) is bool
                 and value['backend'] == 'c1-native-gate' and value['routing'] == 'compositor-keyfilter-v1'
                 and value['state'] == 'stopped' and value['mounted'] is False and value['healthy'] is False
@@ -134,11 +150,18 @@ def guardian_diagnostics(directory, uid, token, stop):
             release_failed = reason == 'ui_release_failed' and value['returnValue'] is False
             if release_failed:
                 result['guardian_release'] = reason
-            if stop == 'input_expired' and (reason == stop or release_failed) and phase in INPUT_TIMEOUT_PHASES:
-                result['input_timeout_phase'] = phase
+            if stop == 'input_expired' and (reason == stop or release_failed):
+                if activation_phase in ACTIVATION_TIMEOUT_PHASES and phase is None:
+                    result['activation_timeout_phase'] = activation_phase
+                elif phase in INPUT_TIMEOUT_PHASES and activation_phase is None:
+                    result['input_timeout_phase'] = phase
             if result:
-                return result
-    return {}
+                if not controller_stopped:
+                    return result
+                stop_diagnostics = result
+                if controller_timeout:
+                    break
+    return {**stop_diagnostics, **controller_timeout}
 
 
 def stop_records(directory, uid):
@@ -183,7 +206,7 @@ def compositor(directory, uid, cursor):
                     raise ValueError('unknown stop reason')
                 reasons.add(reason)
         stop = next(iter(reasons)) if len(reasons) == 1 else None
-        guardian = guardian_diagnostics(directory, uid, token, stop) if stop else {}
+        guardian = guardian_diagnostics(directory, uid, token, stop)
         try:
             after_stops = stop_records(directory, uid)
             after = compositor_identity(directory, uid)[2]
@@ -191,13 +214,14 @@ def compositor(directory, uid, cursor):
             return {'status':'inconsistent'}, None
         if before != after or stops != after_stops or len(reasons) > 1:
             return {'status':'inconsistent'}, None
-        if not reasons:
+        if not stop and not guardian:
             return {'status':'stale' if stale else 'missing'}, list(identity)
         previous = cursor.get('compositor') if type(cursor) is dict else None
         started = (type(previous) is list and len(previous) == 2
                    and previous[0] != token and previous[1] == identity[1])
-        result = {'status':'read', 'scope':'since-enable' if started else 'retained',
-                  'original_stop':stop, **guardian}
+        result = {'status':'read', 'scope':'since-enable' if started else 'retained', **guardian}
+        if stop:
+            result['original_stop'] = stop
         return result, list(identity)
     except FileNotFoundError:
         return {'status':'missing'}, None
@@ -266,7 +290,8 @@ if __name__=='__main__':
         raise ValueError('Unsupported observation interpreter')
     print(json.dumps(snapshot(cursor=json.loads(sys.argv[1]))))
 '''.replace('COMPOSITOR_STOP_VALUES', repr(COMPOSITOR_STOPS)).replace(
-    'INPUT_TIMEOUT_PHASE_VALUES', repr(INPUT_TIMEOUT_PHASES))
+    'INPUT_TIMEOUT_PHASE_VALUES', repr(INPUT_TIMEOUT_PHASES)).replace(
+    'ACTIVATION_TIMEOUT_PHASE_VALUES', repr(ACTIVATION_TIMEOUT_PHASES))
 
 
 def collect(remote, python, cursor=None):

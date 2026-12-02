@@ -266,6 +266,15 @@ function fixture(whenReady = () => Promise.resolve(true)) {
   );
   assert.ok(f.calls.some((x) => x[0] === 'preview' && x[1] === 7));
   assert.equal(f.options().context().globalTriggerVerified, true);
+  const localSnapshot = f.getSnapshot();
+  f.setSnapshot({ ...localSnapshot, foregroundOwn: false });
+  result = await f.request('screensaverActivity');
+  assert.equal(
+    result.returnValue,
+    false,
+    'foreign foreground does not acknowledge local activity'
+  );
+  f.setSnapshot(localSnapshot);
   result = await f.request('screensaverActivity');
   assert.equal(result.returnValue, true);
   result = await f.request('screensaverEligible');

@@ -172,6 +172,8 @@ var restarts = [],
 var IR_HOME_DELAY = 700;
 // Live TV can report LG Home after the usual fallback has fired (#818).
 var IR_LIVE_TV_HOME_DELAY = 3000;
+// Input discovery can take 2.6 s (#818), before the relay's key-release wait.
+var RELAY_STARTUP_TIMEOUT = 8000;
 var homeCloseState = 'idle',
   homeCloseWaiters = [],
   terminalUI = false,
@@ -1299,6 +1301,7 @@ function start(recovering) {
     stdio: ['pipe', 'pipe', 'pipe']
   });
   worker.recovering = recovering;
+  worker.startupDeadline = lastAck + RELAY_STARTUP_TIMEOUT;
   child = worker;
   log({ event: 'worker-start', pid: worker.pid });
   worker.stderr.on('data', function (b) {
@@ -1336,6 +1339,8 @@ function start(recovering) {
       if (worker.reason !== undefined || worker.watchdogKill || worker.exited)
         continue;
       if (line === 'INPUT_WAIT') {
+        if (worker.startupDeadline) lastAck = monotonic();
+        worker.startupDeadline = 0;
         powerPolicy.inputLost();
         ready = false;
         waitingForInput = true;
@@ -1365,6 +1370,7 @@ function start(recovering) {
           continue;
         }
         waitingForInput = false;
+        worker.startupDeadline = 0;
         ready = true;
         try {
           screensaverRequest(
@@ -1606,8 +1612,16 @@ var timer = setInterval(function () {
     !child.watchdogKill &&
     !child.exited
   ) {
-    if (policy.expired(lastAck, monotonic())) {
-      log({ event: 'worker-watchdog' });
+    var startupDeadline = child.startupDeadline,
+      watchdogNow = monotonic();
+    if (
+      startupDeadline
+        ? watchdogNow >= startupDeadline
+        : policy.expired(lastAck, watchdogNow)
+    ) {
+      log({
+        event: startupDeadline ? 'worker-startup-timeout' : 'worker-watchdog'
+      });
       watchdogLatch();
       child.watchdogKill = true;
       cancelIrHome();

@@ -160,6 +160,8 @@ class TVRejected(UserError):
             and reply.get('details', {}) == {})
         details = reply.get('details', {})
         well_formed_details = isinstance(details, dict)
+        self.malformed_reply = (not well_formed_details and reply.get('returnValue') is not False
+                                and 'errorCode' not in reply)
         details = details if well_formed_details else {}
         def number(value):
             if isinstance(value, str) and re.fullmatch(r'-?[0-9]{1,10}', value):
@@ -279,6 +281,16 @@ def root_restore_failure_details(value):
 
 
 HOME_CONFLICT_PATHS = ('/media/developer/cleanyourtv', '/var/lib/luma-home', '/var/lib/webosbrew/homechooser')
+
+
+def cleanup_inspect_failure_details(value):
+    """Export fixed journal inspection refusals without the remote output."""
+    if value in ('invalid-cleanup-selector', 'unsafe-cleanup-directory', 'unsafe-cleanup-member',
+                 'oversized-cleanup-record', 'cleanup-member-changed', 'different-removal-intent',
+                 'malformed-cleanup-record', 'cleanup-read-permission-denied', 'unsafe-cleanup-path',
+                 'cleanup-guard-failed'):
+        return {'cleanup_inspect_failure': value}
+    return {}
 
 
 def cleanup_readback_details(value):

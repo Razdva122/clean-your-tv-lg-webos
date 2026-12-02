@@ -180,6 +180,7 @@ module.exports = function (io) {
           if (!r || r.returnValue !== true) {
             state.error = 'schedule-unavailable';
             save();
+            diagnostic = diagnostics.sanitize(r && r.diagnostic);
             return status();
           }
           if (ticket !== generation) {
@@ -261,6 +262,7 @@ module.exports = function (io) {
         if (!r || r.returnValue !== true) {
           state.error = 'schedule-unavailable';
           save();
+          diagnostic = diagnostics.sanitize(r && r.diagnostic);
           return status();
         }
         if (ticket !== generation) {

@@ -867,6 +867,37 @@ class CleanupTail(unittest.TestCase):
         self.assertEqual(reply['state'],'tail-ready')
         self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
 
+    def test_inspect_reports_malformed_receipt_without_exposing_contents(self):
+        receipt = self.state / ('clean-removal-' + ID + '.json')
+        receipt.write_text('not JSON: PRIVATE')
+        result, reply = self.run_tail(MODE='inspect')
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(reply['cleanup_error'], 'malformed-cleanup-record')
+        self.assertNotIn('PRIVATE', result.stdout + result.stderr)
+        self.assertEqual(json.loads((self.base / 'mutations.json').read_text()), [])
+        self.assertEqual(receipt.read_text(), 'not JSON: PRIVATE')
+
+    def test_inspect_reports_unreadable_receipt(self):
+        if os.geteuid() == 0:
+            self.skipTest('Root can open a mode 000 file')
+        receipt = self.state / ('clean-removal-' + ID + '.json')
+        receipt.chmod(0)
+        result, reply = self.run_tail(MODE='inspect')
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(reply['cleanup_error'], 'cleanup-read-permission-denied')
+        self.assertEqual(json.loads((self.base / 'mutations.json').read_text()), [])
+
+    def test_inspect_reports_a_symlink_at_the_receipt_path(self):
+        receipt = self.state / ('clean-removal-' + ID + '.json')
+        receipt.unlink()
+        receipt.symlink_to('PRIVATE')
+        result, reply = self.run_tail(MODE='inspect')
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(reply['cleanup_error'], 'unsafe-cleanup-path')
+        self.assertNotIn('PRIVATE', result.stdout + result.stderr)
+        self.assertEqual(json.loads((self.base / 'mutations.json').read_text()), [])
+        self.assertTrue(receipt.is_symlink())
+
     def test_corrupt_schema_or_lease_never_retires_runtime(self):
         lease=json.loads((self.state/'operation.json').read_text())
         for change in ({'schema':None},{'id':'different'},{'owner':'product'},{'terminal':True},{'stage':'complete'},{'unknown':'value'}):

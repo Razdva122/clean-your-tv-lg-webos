@@ -1,134 +1,141 @@
 {
   "schema": 1,
-  "version": "1.31.0",
+  "version": "1.31.1",
   "changes": [
     {
-      "pr": 861,
+      "pr": 891,
       "issues": [
         410
       ],
-      "summary": "Show the CLI uninstall command before pending-install recovery"
+      "summary": "Stop No-root Helper before prepared Root cleanup process checks"
     },
     {
-      "pr": 862,
+      "pr": 894,
       "issues": [
-        101
+        892
       ],
-      "summary": "Record verified Root setup on LG OLED65C2AUA"
+      "summary": "Recover interrupted standalone Root updates"
     },
     {
-      "pr": 865,
-      "issues": [],
-      "summary": "Defer the LG screensaver while the inline CYTV saver is visible"
-    },
-    {
-      "pr": 867,
+      "pr": 899,
       "issues": [
-        741
+        829
       ],
-      "summary": "Record LG C1 and C2 standby Home verification"
+      "summary": "Read stock Live TV artwork for No-root over Root SSH"
     },
     {
-      "pr": 869,
-      "issues": [],
-      "summary": "Plan the project TV window at candidate dispatch"
+      "pr": 900,
+      "issues": [
+        829
+      ],
+      "summary": "Use stock LG artwork for Live TV over Root SSH (#829)"
     },
     {
-      "pr": 870,
-      "issues": [],
-      "summary": "Verify the signed Engine transition before candidate builds"
+      "pr": 901,
+      "issues": [
+        898
+      ],
+      "summary": "Start inline screensaver after popup activity denial"
     },
     {
-      "pr": 871,
-      "issues": [],
-      "summary": "Replay affected Guardian shutdown cases before candidate builds"
+      "pr": 903,
+      "issues": [
+        896
+      ],
+      "summary": "Report Root removal journal inspection failures"
     },
     {
-      "pr": 872,
-      "issues": [],
-      "summary": "Run Intel macOS installer tests in two isolated workers"
+      "pr": 904,
+      "issues": [
+        902
+      ],
+      "summary": "Fix legacy TLS retry for HTTPS app icons (#902)"
     },
     {
-      "pr": 873,
-      "issues": [],
-      "summary": "Add opt-in controls for LG debug and fault log uploads"
+      "pr": 905,
+      "issues": [
+        895
+      ],
+      "summary": "Distinguish Root Home activation timeout evidence"
     },
     {
-      "pr": 874,
-      "issues": [],
-      "summary": "Add optional Root blocking for LG ad and tracking domains"
+      "pr": 906,
+      "issues": [
+        897
+      ],
+      "summary": "Report UHD probe outcomes without reinstalling"
     },
     {
-      "pr": 879,
-      "issues": [],
-      "summary": "Guide LG owners through privacy settings and link refused Debloat changes"
-    },
-    {
-      "pr": 880,
+      "pr": 911,
       "issues": [
         818
       ],
-      "summary": "Wait for LG Home on IR presses from Live TV"
+      "summary": "Give No-root relay a bounded readiness deadline"
     },
     {
-      "pr": 881,
+      "pr": 913,
       "issues": [
-        875
+        896
       ],
-      "summary": "Report detected Home conflict paths on Root install and cleanup failures"
+      "summary": "Use compatible Root cleanup support on Node 0.12.2 (#896)"
     },
     {
-      "pr": 882,
+      "pr": 914,
+      "issues": [
+        909
+      ],
+      "summary": "Keep No-root pending-operation details in issue drafts"
+    },
+    {
+      "pr": 915,
+      "issues": [
+        908
+      ],
+      "summary": "Keep the Root screensaver off HDMI inputs"
+    },
+    {
+      "pr": 916,
+      "issues": [
+        859
+      ],
+      "summary": "Keep Root configd reads within the Home watchdog budget"
+    },
+    {
+      "pr": 919,
+      "issues": [
+        918
+      ],
+      "summary": "Report Developer Mode activity scheduling failures"
+    },
+    {
+      "pr": 920,
+      "issues": [
+        917
+      ],
+      "summary": "Explain when TV app storage cannot save a theme (#917)"
+    },
+    {
+      "pr": 921,
       "issues": [],
-      "summary": "Fix TV Installer recovery after verified desktop removal"
+      "summary": "Validate wire 3 for preliminary direct Root QA"
     },
     {
-      "pr": 884,
-      "issues": [
-        799
-      ],
-      "summary": "Recover retained Root 0.23.0 product setup in place (#799)"
-    },
-    {
-      "pr": 885,
-      "issues": [
-        152
-      ],
-      "summary": "Complete first post-restart cleanup without another retry (#152)"
-    },
-    {
-      "pr": 886,
-      "issues": [
-        875
-      ],
-      "summary": "Identify failed Root cleanup readback checks in installer reports"
-    },
-    {
-      "pr": 887,
-      "issues": [
-        702
-      ],
-      "summary": "Keep stale Root observer recovery scoped to its own route"
-    },
-    {
-      "pr": 888,
-      "issues": [
-        830
-      ],
-      "summary": "Fix cleanup child process abort on stock webOS Node (#830)"
-    },
-    {
-      "pr": 889,
+      "pr": 924,
       "issues": [],
-      "summary": "Share Home 1.23.1 and Helper 0.11.8 across desktop and Homebrew"
+      "summary": "Keep Root Home on transient lease and saver read failures"
+    },
+    {
+      "pr": 927,
+      "issues": [],
+      "summary": "Rearm screensaver activity when Settings replaces the idle watcher"
     }
   ],
   "excluded": [],
-  "acceptance": "Project LG OLED55C3RLA, firmware 43.21.71/webOS SDK 11.2.0, pinned macOS ARM64 installer. Verified No-root upgrade, first owner pairing, ordinary physical and network Home, clean removal with restart continuation, Root setup/recovery, software restart, standby/wake, physical Home and emergency exit, audio and AC cold start. Protected System catalog and updater readiness verified. Maintainer approved release with live Root domain toggle (existing foreign hosts mount) and physical IR Home (no IR remote) deferred. Unrooted Developer Mode and live OTA/rollback were not exercised. Artifact hashes and scoped evidence: docs/history/2026-11-29-release-1.31.0-rc1-c3.md.",
+  "acceptance": "Project LG OLED55C3RLA, firmware 43.21.71 / SDK 11.2.0, macOS arm64. P00 reused. A01–A04 passed on signed RC3: No-root and Root network Home, stock LG Home after cleanup, persistent Root routing after reboot, automatic screensaver and Back, active PlayStation on HDMI 3 excluded for 63.4 s at a 30 s idle threshold, and artifact/catalog verification. Physical Magic Remote, IR, real 720p and AC cold boot were outside this pass. Evidence: docs/history/2026-12-02-release-1.31.1-rc3-c3.md.",
   "build": {
-    "run_id": 46166069232,
-    "attempt": 1,
-    "source": "4674feabfdf2c39b9825601f0ac54a6f64539c16"
+    "run_id": 46760790581,
+    "attempt": 3,
+    "source": "87b6f97204968ec5485506d54482d599266200b0"
   },
-  "acceptance_build": "46166069232:1"
+  "acceptance_build": "46760790581:3"
 }

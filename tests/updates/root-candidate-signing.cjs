@@ -6,6 +6,7 @@ const assert = require('assert'),
   path = require('path');
 const {
   signRootCandidate,
+  verifyCandidateEnvelope,
   notesFor
 } = require('../../scripts/sign-root-candidate.cjs');
 const policy = require('../../system-updater/policy');
@@ -237,5 +238,120 @@ for (const [field, value] of [
     assert.throws(
       () => signRootCandidate(f.dir, key.privateKey, key.publicKey),
       /direct|preliminary/i
+    );
+  });
+
+function directRibbon(f) {
+  directMeta(f);
+  f.manifest.supervisor = 3;
+  f.manifest.minimumSupervisorVersion = '1.2.12';
+  for (const c of f.manifest.components) {
+    const old = path.basename(c.url);
+    const name = c.application
+      ? c.application + '_' + c.version + '_all.ipk'
+      : c.name + '_' + c.version + '.tar.gz';
+    fs.renameSync(path.join(f.dir, old), path.join(f.dir, name));
+    f.meta.files[name] = f.meta.files[old];
+    delete f.meta.files[old];
+    c.url = c.url.slice(0, -old.length) + name;
+  }
+}
+run((f) => {
+  directRibbon(f);
+  f.write();
+  const signed = signRootCandidate(f.dir, key.privateKey, key.publicKey);
+  assert.deepEqual(
+    verifyCandidateEnvelope(signed, key.publicKey, f.meta),
+    f.manifest
+  );
+  assert.throws(() => policy.verify(signed, key.publicKey));
+  assert.throws(() => verifyCandidateEnvelope(signed, wrong.publicKey, f.meta));
+  assert.throws(() =>
+    verifyCandidateEnvelope(
+      { ...signed, signature: 'AA==' },
+      key.publicKey,
+      f.meta
+    )
+  );
+  assert.throws(() =>
+    verifyCandidateEnvelope(
+      { ...signed, payload: signed.payload + ' ' },
+      key.publicKey,
+      f.meta
+    )
+  );
+  assert.throws(() =>
+    verifyCandidateEnvelope(signed, key.publicKey, {
+      ...f.meta,
+      direct_tv: false
+    })
+  );
+});
+for (const mutate of [
+  (f) => {
+    delete f.meta.direct_tv;
+  },
+  (f) => {
+    delete f.meta.preliminary;
+  },
+  (f) => {
+    f.meta.workflow = '.github/workflows/cytv.yml';
+  },
+  (f) => {
+    f.meta.attempt += 1;
+  },
+  (f) => {
+    f.meta.public_key_sha256 = '0'.repeat(64);
+  },
+  (f) => {
+    f.manifest.minimumSupervisorVersion = '1.2.11';
+  },
+  (f) => {
+    delete f.manifest.minimumSupervisorVersion;
+  },
+  (f) => {
+    f.manifest.schema = 2;
+  },
+  (f) => {
+    f.manifest.edition = 'no-root';
+  },
+  (f) => {
+    f.manifest.components[0].application = 'com.gathin.tvhome';
+  },
+  (f) => {
+    f.manifest.components[0].kind = 'other';
+  },
+  (f) => {
+    f.manifest.components[0].url = f.manifest.components[0].url.replace(
+      'github.com',
+      'example.test'
+    );
+  },
+  (f) => {
+    f.manifest.components[1] = f.manifest.components[0];
+  },
+  (f) => {
+    f.manifest.components[0].extra = true;
+  },
+  (f) => {
+    f.manifest.components[0].size++;
+  },
+  (f) => {
+    fs.appendFileSync(
+      path.join(f.dir, path.basename(f.manifest.components[0].url)),
+      'changed'
+    );
+  }
+])
+  run((f) => {
+    directRibbon(f);
+    mutate(f);
+    f.write();
+    assert.throws(() =>
+      signRootCandidate(f.dir, key.privateKey, key.publicKey)
+    );
+    assert.equal(
+      fs.existsSync(path.join(f.dir, 'system-update-root.json')),
+      false
     );
   });

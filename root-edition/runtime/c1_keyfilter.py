@@ -210,8 +210,8 @@ def validate_chain(value):
     return value
 
 
-def read_chain(*, allow_missing=False):
-    reply=luna('luna://com.webos.service.config/getConfigs', {'configNames':[KEY]})
+def read_chain(*, allow_missing=False, timeout=5):
+    reply=luna('luna://com.webos.service.config/getConfigs', {'configNames':[KEY]}, timeout=timeout)
     if not isinstance(reply,dict) or reply.get('returnValue') is not True or not isinstance(reply.get('configs'),dict):
         raise ValueError('Cannot read configd filter chain')
     chain = reply['configs'].get(KEY)
@@ -462,12 +462,28 @@ def reconcile(chain, root, enabled):
     return [own]+rest if enabled else rest
 
 
-def filter_present(root, uid=0):
+def filter_present(root, uid=0, *, timeout=5):
     adapter = embedded_adapter(root, uid)
     if adapter:
         return adapter.attached(root)
-    chain=read_chain()
+    chain=read_chain(timeout=timeout)
     return reconcile(chain,root,False)!=chain
+
+
+def controller_filter_present(root, uid, token):
+    # Each read and its child cleanup have separate deadlines in the Luna
+    # transport. Two attempts leave time for the other lease checks.
+    try:
+        return filter_present(root, uid, timeout=.15)
+    except TimeoutError:
+        try:
+            return filter_present(root, uid, timeout=.35)
+        except TimeoutError:
+            try:
+                print(json.dumps({'event':'controller-configd-timeout', 'token':token}), flush=True)
+            except OSError:
+                pass
+            raise
 
 
 def change_chain(root, enabled, uid=0):
@@ -1140,7 +1156,17 @@ def start_controller(root,uid,token,control_fd,log):
         record=dict(pid=child.pid,start=process_start(child.pid),token=token)
         if selection(root,uid)['schema'] in (3,4): record['boot']=boot_identity()
         atomic(private_directory(root,uid)/'controller.json',record,uid)
-        read_handshake(ready_read,('WATCH '+token+'\n').encode(),[child])
+        try:
+            read_handshake(ready_read,('WATCH '+token+'\n').encode(),[child])
+        except (OSError, ValueError):
+            # The guardian has not started. Keep one attempt-bound observation
+            # in the same private log while preserving the original failure.
+            record = {'event':'controller-watch-unacknowledged', 'token':token}
+            try:
+                os.write(log, (json.dumps(record) + '\n').encode('ascii'))
+            except OSError:
+                pass
+            raise
         return child
     except BaseException:
         if child is not None and child.poll() is None:
@@ -1508,24 +1534,36 @@ def startup_after_boot(result, root=STATE, uid=0):
 
 
 def return_ready(root,uid,token,changed):
-    if selection(root,uid)['schema']==4: return False
+    schema = selection(root,uid)['schema']
+    if schema==4: return False
+    deadline = time.monotonic() + .4 if schema == 3 else None
+
+    def timeout(limit, *, cleanup=False):
+        if deadline is None:
+            return limit
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('Optional Home readback budget exhausted')
+        # Luna may spend the same timeout again terminating its child.
+        return min(limit, remaining / 2 if cleanup else remaining)
     # Every RPC can deliver a lifecycle change concurrently. Discard the entire
     # delayed hint after any such message, including unknown/partial messages.
     intent=read_intent(root,uid)
     if intent['token']!=token or intent['phase'] not in ('active','trial'): return False
     try:
-        power=luna('luna://com.webos.service.tvpower/power/getPowerState',{},timeout=.3)
+        power=luna('luna://com.webos.service.tvpower/power/getPowerState',{},timeout=timeout(.3, cleanup=True))
         if changed(): return False
-        surfaces=luna('luna://com.webos.surfacemanager/getForegroundAppInfo',{},timeout=.3)
+        surfaces=luna('luna://com.webos.surfacemanager/getForegroundAppInfo',{},timeout=timeout(.3, cleanup=True))
         if changed(): return False
-        foreground=luna('luna://com.webos.applicationManager/getForegroundAppInfo',{},timeout=.3)
+        foreground=luna('luna://com.webos.applicationManager/getForegroundAppInfo',{},timeout=timeout(.3, cleanup=True))
         if changed(): return False
-        proof=validate_native(native(['--status'],root,uid,timeout=.3))
+        proof=validate_native(native(['--status'],root,uid,timeout=timeout(.3)))
         if changed(): return False
+        if schema==3 and (not filter_present(root,uid,timeout=timeout(.25, cleanup=True)) or changed()):
+            return False
     except (TimeoutError, subprocess.TimeoutExpired):
         # This hint may be skipped while the lifecycle controller stays armed.
         return False
-    if selection(root,uid)['schema']==3 and (not filter_present(root,uid) or changed()): return False
     intent=read_intent(root,uid)
     return (intent['token']==token and intent['phase'] in ('active','trial')
             and can_return(surfaces,power,proof,token,foreground))
@@ -1590,7 +1628,9 @@ def watch(token,control,ready,root=STATE,uid=0):
             # At most a brief startup grace while the parent starts the guard.
             proof=validate_native(native(['--status'],root,uid,timeout=.3))
             live=proof['token']==token and proof['healthy'] and not proof['stopped']
-            if selection(root,uid)['schema'] in (3,4) and not filter_present(root,uid):
+            schema = selection(root,uid)['schema']
+            if (schema == 3 and not controller_filter_present(root,uid,token)
+                    or schema == 4 and not filter_present(root,uid)):
                 raise ValueError('Volatile compositor filter lost; explicit Enable required')
             if live: armed=True
             recovering = proof['token']==token and proof['state']=='reconnecting'

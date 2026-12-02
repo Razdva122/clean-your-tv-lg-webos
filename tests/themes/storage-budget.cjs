@@ -2,9 +2,11 @@
 const assert = require('assert/strict'),
   fs = require('fs'),
   vm = require('vm');
-function api(navigator) {
+function load(navigator, indexedDB, language) {
   const context = {
     navigator,
+    indexedDB,
+    HomeI18n: { language: () => language },
     Promise,
     setTimeout,
     clearTimeout,
@@ -13,11 +15,43 @@ function api(navigator) {
     document: { dispatchEvent() {} },
     CustomEvent: function () {}
   };
+  context.window = context;
+  vm.runInNewContext(
+    fs.readFileSync('launcher/wallpaper-locales.js', 'utf8'),
+    context
+  );
   vm.runInNewContext(
     fs.readFileSync('launcher/theme-store.js', 'utf8'),
     context
   );
-  return context.StorageBudget;
+  return context;
+}
+function api(navigator) {
+  return load(navigator).StorageBudget;
+}
+function rejectingDatabase() {
+  const store = {
+    openCursor() {
+      const cursor = { result: null };
+      queueMicrotask(() => cursor.onsuccess());
+      return cursor;
+    },
+    put() {
+      queueMicrotask(() => {
+        tx.error = { name: 'QuotaExceededError' };
+        tx.onabort();
+      });
+    }
+  };
+  const tx = { objectStore: () => store };
+  const db = { transaction: () => tx };
+  return {
+    open() {
+      const request = { result: db };
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    }
+  };
 }
 (async () => {
   let storage = api({
@@ -58,6 +92,48 @@ function api(navigator) {
     storage.quotaFailure({ name: 'QuotaExceededError' }, 100),
     (error) => error.code === 'storage-full' && error.budget.required === 100
   );
+  const mib = 1048576;
+  const pack = { digest: 'theme' };
+  const unknown = load({}, rejectingDatabase(), 'ru');
+  await assert.rejects(unknown.ThemeStore.put(pack, mib), {
+    code: 'storage-full',
+    message:
+      'Не удалось сохранить тему. Требуется около 3.0 МиБ. Доступную квоту приложения определить не удалось.'
+  });
+
+  const estimates = [5 * mib, 2 * mib];
+  const short = load(
+    {
+      storage: {
+        estimate: () => Promise.resolve({ usage: 0, quota: estimates.shift() })
+      }
+    },
+    rejectingDatabase()
+  );
+  await assert.rejects(short.ThemeStore.put(pack, mib), {
+    code: 'storage-full',
+    message:
+      'Could not save the theme. Storage estimate (TV app storage): required 3.0 MiB; available 2.0 MiB; shortfall 1.0 MiB.'
+  });
+  const adequate = load(
+    {
+      storage: { estimate: () => Promise.resolve({ usage: 0, quota: 5 * mib }) }
+    },
+    rejectingDatabase()
+  );
+  await assert.rejects(adequate.ThemeStore.put(pack, mib), {
+    code: 'storage-full',
+    message: 'Could not save the theme.'
+  });
+  const preflight = load({
+    storage: { estimate: () => Promise.resolve({ usage: 0, quota: 2 * mib }) }
+  });
+  await assert.rejects(preflight.ThemeStore.put(pack, mib), {
+    code: 'storage-full',
+    message:
+      'Could not save the theme. Storage estimate (TV app storage): required 3.0 MiB; available 2.0 MiB; shortfall 1.0 MiB.'
+  });
+
   console.log(
     'PASS storage budgets, shortfall, legacy quota and honest unknown capacity'
   );

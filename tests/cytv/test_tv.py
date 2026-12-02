@@ -151,6 +151,57 @@ class InventoryTests(unittest.TestCase):
                 if tv['id'] in expected: self.assertEqual(apps[0]['title'], tv['title'])
                 self.assertIn('ssap://com.webos.applicationManager/listApps', calls)
 
+    def test_root_ssh_embeds_stock_live_tv_icon_from_app_info(self):
+        tuner = 'com.webos.app.livetv'
+        large = 'assets/icon_livetv_130.png'
+        small = 'assets/icon_livetv_80.png'
+        png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aMioAAAAASUVORK5CYII='
+        fallback = 'data:image/png;base64,ZmFsbGJhY2s='
+        session = SSAP('192.0.2.10', '.')
+        replies = {
+            'listLaunchPoints': {'launchPoints': [{'id': 'video', 'title': 'Video'}]},
+            'getExternalInputList': {'devices': []},
+            'listApps': {'apps': [{'id': tuner, 'title': 'Live TV', 'visible': False, 'icon': small}]},
+        }
+        session.call = lambda uri: replies[uri.rsplit('/', 1)[-1]]
+        self.assertEqual(session.inventory(b'fallback')['apps'][0]['icon'], fallback)
+        info = {'id': tuner, 'visible': False, 'largeIcon': large, 'icon': small}
+        remote = Mock()
+        remote.luna.return_value = {'returnValue': True, 'appInfo': info}
+        remote.run.return_value = png + '\n'
+
+        def inventory():
+            return session.inventory(b'fallback', live_tv_remote=remote)['apps']
+
+        self.assertEqual([(app['id'], app['icon']) for app in inventory()],
+                         [(tuner, 'data:image/png;base64,' + png), ('video', fallback)])
+        remote.luna.assert_called_once_with('com.webos.applicationManager/getAppInfo', {'id': tuner}, timeout=5)
+        remote.run.assert_called_once()
+        self.assertIn('/usr/palm/applications/' + tuner + '/' + large, remote.run.call_args.args[0])
+        self.assertEqual(session.icon_diagnostics['embedded'], 1)
+
+        for first, response in ((large, OSError()), (large, 'invalid PNG'), ('../outside.png', None)):
+            with self.subTest(first=first, response=response):
+                remote.run.reset_mock()
+                info['largeIcon'] = first
+                remote.run.side_effect = [response, png] if response is not None else [png]
+                self.assertEqual(inventory()[0]['icon'], 'data:image/png;base64,' + png)
+                self.assertIn(small, remote.run.call_args.args[0])
+                self.assertTrue(all('../outside.png' not in call.args[0] for call in remote.run.call_args_list))
+
+        info.update(largeIcon='/etc/passwd', icon='../outside.png')
+        remote.run.reset_mock()
+        self.assertEqual(inventory()[0]['icon'], fallback)
+        remote.run.assert_not_called()
+        info.update(id='org.example.other', largeIcon=large)
+        self.assertEqual(inventory()[0]['icon'], fallback)
+        remote.run.assert_not_called()
+
+        replies['listApps']['apps'] = []
+        remote.luna.reset_mock()
+        self.assertEqual([app['id'] for app in inventory()], ['video'])
+        remote.luna.assert_not_called()
+
     def test_launch_points_and_installed_metadata_both_supply_icon_candidates(self):
         png = b'\x89PNG\r\n\x1a\nfixture'
         session = object.__new__(SSAP)

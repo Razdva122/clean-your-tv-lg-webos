@@ -56,7 +56,7 @@ REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-r
             'pairing-rejected', 'pairing-connection-refused')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
            'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access',
-           'recover-system-rollback', 'recover-root-rollback', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'clean-wam-cache', 'debloat')
+           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'clean-wam-cache', 'debloat')
 PENDING_ACTIONS = (*ACTIONS, 'activate-root', 'setup-root-updater', 'archive-root-state')
 PHASES = ('launch-helper', 'verify-home-button', 'select-tv', 'inspect-tv', 'select-edition', 'prepare-payload', 'ssh-connect',
           'inspect-installation', 'pair-tv', 'read-inventory', 'install-packages',
@@ -142,20 +142,31 @@ def root_diagnostics_summary(value):
     if type(log.get('supervisor_error')) is bool:result['health_log']['supervisor_error']=log['supervisor_error']
     compositor=mapping(value.get('compositor'))
     if compositor:
-        from .root_activation_diagnostics import COMPOSITOR_STOPS, INPUT_TIMEOUT_PHASES
+        from .root_activation_diagnostics import ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, INPUT_TIMEOUT_PHASES
         observed={'status':choice(compositor.get('status'),
             ('read','missing','unsafe','unavailable','stale','inconsistent'))}
         if observed['status']=='read':
-            stop=choice(compositor.get('original_stop'), COMPOSITOR_STOPS, None)
+            original_stop=compositor.get('original_stop')
+            stop=choice(original_stop, COMPOSITOR_STOPS, None)
+            if original_stop in (None, 'explicit_off') and compositor.get('controller_startup')=='watch-unacknowledged':
+                observed['controller_startup']='watch-unacknowledged'
+            if stop is not None or 'controller_startup' in observed:
+                observed['scope']=choice(compositor.get('scope'), ('retained','since-enable'))
             if stop is not None:
                 observed['original_stop']=stop
-                observed['scope']=choice(compositor.get('scope'), ('retained','since-enable'))
+                if (stop in ('controller_lost', 'controller_expired')
+                        and compositor.get('controller_timeout_phase') == 'configd-read'):
+                    observed['controller_timeout_phase']='configd-read'
                 if compositor.get('guardian_release')=='ui_release_failed':
                     observed['guardian_release']='ui_release_failed'
                 phase=compositor.get('input_timeout_phase')
-                if stop=='input_expired' and phase in INPUT_TIMEOUT_PHASES:
-                    observed['input_timeout_phase']=phase
-            else:
+                activation_phase=compositor.get('activation_timeout_phase')
+                if stop=='input_expired':
+                    if activation_phase in ACTIVATION_TIMEOUT_PHASES and phase is None:
+                        observed['activation_timeout_phase']=activation_phase
+                    elif phase in INPUT_TIMEOUT_PHASES and activation_phase is None:
+                        observed['input_timeout_phase']=phase
+            elif 'controller_startup' not in observed:
                 observed['status']='unknown'
         result['compositor']=observed
     return result
@@ -207,6 +218,9 @@ def root_home_button_readback(value):
 def tv_summary(value):
     value = mapping(value)
     result = metadata(value)
+    if 'graphics_probe' in value:
+        from .graphics import PROBE_OUTCOMES
+        result['graphics_probe'] = choice(value['graphics_probe'], PROBE_OUTCOMES)
     if 'root_mrcu_probe' in value:
         from .doctor_mrcu import summary
         result['root_mrcu_probe'] = summary(value['root_mrcu_probe'])
@@ -605,7 +619,8 @@ def failure_summary(value):
     if 'guidance' in value:
         from .failure_help import report_summary
         result['guidance'] = report_summary(value['guidance'])
-    from .errors import cleanup_readback_details, home_conflict_details
+    from .errors import cleanup_inspect_failure_details, cleanup_readback_details, home_conflict_details
+    result.update(cleanup_inspect_failure_details(value.get('cleanup_inspect_failure')))
     result.update(cleanup_readback_details(value.get('cleanup_readback')))
     result.update(home_conflict_details(value.get('home_conflict_paths')))
     command = mapping(value.get('ssh_command'))
@@ -714,6 +729,23 @@ def _issue_report_version(value):
     return version(value.get('cytv_version'))
 
 
+def _issue_pending_detail(value):
+    from .errors import local_recovery_details, no_root_observer_details
+
+    observer = no_root_observer_details(value.get('no_root_observer'))
+    if observer and 'unknown' not in (observer['command'], observer['failure']):
+        detail = observer['failure']
+        category = observer.get('observer_reason', 'unknown')
+        if category != 'unknown':
+            detail += ', ' + category
+        return f"No-root observer {observer['command']} ({detail})"
+
+    local_reason = local_recovery_details(value.get('local_recovery'))['reason']
+    if local_reason != 'unknown':
+        return f'Local recovery ({local_reason})'
+    return None
+
+
 def _issue_observation(value):
     from .failure_help import report_summary
 
@@ -734,7 +766,8 @@ def _issue_observation(value):
         reason = 'ssh-exit-status-missing'
     return {'action': choice(value.get('action'), PENDING_ACTIONS),
             'phase': choice(value.get('phase'), phases),
-            'reason': reason}
+            'reason': reason,
+            'detail': _issue_pending_detail(value) if reason == 'pending-operation' else None}
 
 
 def _issue_verified_outcome(value):
@@ -808,6 +841,7 @@ def issue_summary(value):
         'version': _issue_report_version(primary or value),
         'phase': observed['phase'],
         'reason': observed['reason'],
+        'detail': observed['detail'],
         'outcome': _issue_verified_outcome(value) or _issue_verified_outcome(primary) or 'unknown',
         'home_check_failed': (
             current['action'] == 'install' and current['phase'] == 'install-complete'

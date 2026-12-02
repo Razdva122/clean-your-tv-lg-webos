@@ -37,7 +37,7 @@ def build(output,source,run_id,attempt):
     (output/'PROVENANCE.json').write_text(json.dumps(provenance,indent=2)+'\n')
     # Data-only inspection uses the same bounded trusted parser as signing.
     feeds=runpy.run_path(str(ROOT/'scripts/root-candidate-feeds.py'))
-    metadata=dict(provenance,release=tag,artifact={'sha256':'0'*64},preliminary=True,package_job={'id':0})
+    metadata=dict(provenance,release=tag,artifact={'sha256':'0'*64},preliminary=True,direct_tv=True,package_job={'id':0})
     feeds['validate_tv_bundle']({p.name:p.read_bytes() for p in output.iterdir()},metadata)
     return output
 

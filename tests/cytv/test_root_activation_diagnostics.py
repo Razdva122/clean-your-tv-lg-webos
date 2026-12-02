@@ -161,6 +161,26 @@ class ActivationSnapshotTests(unittest.TestCase):
                     self.assertNotIn('input_timeout_phase', self.snapshot()['compositor'])
                 unsafe = dict(snapshot, compositor=dict(snapshot['compositor'], input_timeout_phase='PRIVATE'))
                 self.assertNotIn('input_timeout_phase', root_diagnostics_summary(unsafe)['compositor'])
+        write('outcome', f'{token} input_expired\n')
+        for phase in ('activation-deadline', 'waiting-for-ready', 'waiting-for-ping',
+                      'waiting-for-controller', 'waiting-for-broker'):
+            with self.subTest(activation_timeout_phase=phase):
+                record = dict(json.loads(reply), activation_timeout_phase=phase)
+                write('native.log', json.dumps(record) + '\n')
+                snapshot = self.snapshot()
+                expected = {'status':'read', 'scope':'retained', 'original_stop':'input_expired',
+                            'guardian_release':'ui_release_failed', 'activation_timeout_phase':phase}
+                self.assertEqual(snapshot['compositor'], expected)
+                self.assertEqual(root_diagnostics_summary(snapshot)['compositor'], expected)
+                self.assertNotIn(token, json.dumps(root_diagnostics_summary(snapshot)))
+                for altered in (dict(record, token='b'*32), dict(record, activation_timeout_phase='PRIVATE')):
+                    write('native.log', json.dumps(altered) + '\n')
+                    self.assertNotIn('activation_timeout_phase', self.snapshot()['compositor'])
+                unsafe = dict(snapshot, compositor=dict(snapshot['compositor'], activation_timeout_phase='PRIVATE'))
+                self.assertNotIn('activation_timeout_phase', root_diagnostics_summary(unsafe)['compositor'])
+        write('native.log', json.dumps(dict(json.loads(reply), activation_timeout_phase='waiting-for-broker')) + '\n')
+        write('outcome', f'{token} broker_expired\n')
+        self.assertNotIn('activation_timeout_phase', self.snapshot()['compositor'])
         write('outcome', f'{token} broker_expired\n')
         for invalid in (reply, reply[:-1] + ', "token":"' + token + '"}\n',
                         reply.replace('"guardian_pid": 0', '"guardian_pid": false') + '\n',
@@ -169,6 +189,40 @@ class ActivationSnapshotTests(unittest.TestCase):
                 write('native.log', invalid)
                 self.assertEqual(self.snapshot()['compositor']['original_stop'], 'broker_expired')
                 self.assertNotIn('guardian_release', self.snapshot()['compositor'])
+        write('outcome', f'{token} controller_lost\n')
+        timeout = {'event':'controller-configd-timeout', 'token':token}
+        for rows in ((timeout, json.loads(reply)), (json.loads(reply), timeout)):
+            with self.subTest(rows=rows):
+                write('native.log', ''.join(json.dumps(row) + '\n' for row in rows))
+                observed = self.snapshot()['compositor']
+                expected = {'status':'read', 'scope':'retained', 'original_stop':'controller_lost',
+                            'guardian_release':'ui_release_failed', 'controller_timeout_phase':'configd-read'}
+                self.assertEqual(observed, expected)
+                self.assertEqual(root_diagnostics_summary({'compositor':observed})['compositor'], expected)
+        write('native.log', json.dumps(dict(timeout, token='b'*32)) + '\n')
+        self.assertNotIn('controller_timeout_phase', self.snapshot()['compositor'])
+        write('outcome', f'{token} broker_expired\n')
+        write('native.log', json.dumps(timeout) + '\n')
+        self.assertNotIn('controller_timeout_phase', self.snapshot()['compositor'])
+        watch = {'event':'controller-watch-unacknowledged', 'token':token}
+        write('native.log', json.dumps(watch) + '\n')
+        self.assertNotIn('controller_startup', self.snapshot()['compositor'])
+        (directory/'outcome').unlink()
+        for stop in (None, 'explicit_off'):
+            with self.subTest(stop=stop):
+                if stop:
+                    write('outcome', f'{token} {stop}\n')
+                observed = self.snapshot()['compositor']
+                expected = {'status':'read', 'scope':'retained', 'controller_startup':'watch-unacknowledged'}
+                if stop:
+                    expected['original_stop'] = stop
+                self.assertEqual(observed, expected)
+                self.assertEqual(root_diagnostics_summary({'compositor':observed})['compositor'], expected)
+                self.assertNotIn(token, json.dumps(observed))
+        for altered in (dict(watch, token='b'*32), dict(watch, extra='PRIVATE')):
+            write('native.log', json.dumps(altered) + '\n')
+            self.assertNotIn('controller_startup', self.snapshot()['compositor'])
+        write('outcome', f'{token} broker_expired\n')
         previous = self.snapshot()['cursor']
         write('outcome', ('b'*32)+' broker_expired\n')
         self.assertEqual(self.snapshot()['compositor'], {'status':'stale'})
