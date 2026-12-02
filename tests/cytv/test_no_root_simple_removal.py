@@ -1212,6 +1212,56 @@ fs.readFileSync=function(file){
         self.assertTrue(self.cleanup._device(self.installer, 'boot-retire', proof=proof)['boot_restarted'])
         self.assertFalse(list((self.root / 'volatile').iterdir()))
 
+    def test_root_ssh_recovers_legacy_marker_after_factory_tmp_mode_changes(self):
+        from cytv.root_runtime import FRESH_PROBE
+
+        self.installer.profile = self.profile = target('tv.local', 'no-root', connection='root-ssh')
+        (self.root / 'proc').mkdir()
+        app = 'com.local.nativehome'
+        state = self.own_file('apps/usr/palm/applications/' + app + '/state/apps.json', '[]').parent
+        self.store.request_clean_removal(self.profile)
+        marker = self.boot_marker()
+        owners = {directory: (0, 0) for directory in (self.root, *self.root.parents)}
+        owners[marker] = (0, 0)
+        owners[state.parents[2]] = (4242, 4242)
+        self.model_owners(owners)
+        self.remote.apps.add(app)
+        self.remote.os_cleanup = True
+        run = self.remote.run
+        self.remote.run = lambda command, **kw: 'CYTV_FRESH_ROOT' if command == FRESH_PROBE else run(command, **kw)
+
+        self.assertTrue(self.remove()['restart_required'])
+        proof = self.store.pending(self.profile)['cleanup_boot_proof']
+        self.assertEqual(proof['schema'], 1)
+        self.assertTrue(marker.exists())
+        self.remote.volatile_mode = 0o777
+        marker.unlink()
+        self.assertFalse(self.cleanup._device(self.installer, 'boot-release', proof=proof)['boot_restarted'])
+        with self.assertRaises(UserError):
+            self.cleanup._device(self.installer, 'boot-retire', proof=proof)
+        with self.assertRaises(UserError) as same_boot:
+            self.remove()
+        self.assertEqual(same_boot.exception.reason_code, 'restart-unverified')
+        self.assertEqual(self.store.pending(self.profile)['cleanup_boot_proof'], proof)
+        self.assertFalse(self.vendor_removals())
+
+        self.reboot()
+        foreign = self.root / 'foreign'
+        foreign.write_text('keep')
+        marker.symlink_to(foreign)
+        for action in ('boot-probe', 'boot-retire', 'boot-release'):
+            with self.subTest(action=action), self.assertRaises(UserError):
+                self.cleanup._device(self.installer, action, proof=proof)
+        self.assertTrue(marker.is_symlink())
+        self.assertEqual(foreign.read_text(), 'keep')
+        self.assertFalse(self.vendor_removals())
+        marker.unlink()
+
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertEqual(self.vendor_removals(), [app])
+        self.assertEqual(marker.parent.stat().st_mode & 0o7777, 0o777)
+
     def test_captured_marker_proof_cannot_switch_to_kernel_only_when_tmp_changes(self):
         self.store.request_clean_removal(self.profile)
         proof=self.cleanup._device(self.installer,'boot-create')['boot_proof']
