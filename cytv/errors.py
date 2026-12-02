@@ -301,6 +301,13 @@ def cleanup_inspect_failure_details(value):
     return {}
 
 
+def process_guard_details(value):
+    if value in ('cmdline-unavailable', 'app-identity', 'interpreter-script-unverified',
+                 'shell-reference', 'owned-path'):
+        return {'process_guard': value}
+    return {}
+
+
 def cleanup_readback_details(value):
     """Allow only fixed cleanup checks, causes and their bounded numeric codes."""
     if not isinstance(value, dict):

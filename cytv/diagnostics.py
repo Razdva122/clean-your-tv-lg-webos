@@ -124,6 +124,8 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
                     getattr(error, 'home_diagnostic_directory', None),
                     ('unavailable', 'access-denied', 'access-available'))
     from .errors import cleanup_inspect_failure_details, cleanup_readback_details, home_conflict_details
+    from .errors import process_guard_details
+    report.update(process_guard_details(getattr(error, 'process_guard', None)))
     report.update(cleanup_inspect_failure_details(getattr(error, 'cleanup_inspect_failure', None)))
     report.update(cleanup_readback_details(getattr(error, 'cleanup_readback', None)))
     report.update(home_conflict_details(getattr(error, 'home_conflict_paths', None)))

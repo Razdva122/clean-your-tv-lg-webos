@@ -456,7 +456,12 @@ class SSH:
                         if (cleanup_tail is not None and error.exit_status == 1 and isinstance(reply, dict)
                                 and (reply.get('operation'), reply.get('removal')) == cleanup_tail):
                             from .errors import cleanup_readback_details, home_conflict_details
-                            if reply.get('cleanup_error') == 'cleanup-readback-unavailable':
+                            if reply.get('cleanup_error') == 'owned-process-still-used':
+                                from .errors import process_guard_details
+                                detail = process_guard_details(reply.get('process_guard'))
+                                if detail:
+                                    error.process_guard = detail['process_guard']
+                            elif reply.get('cleanup_error') == 'cleanup-readback-unavailable':
                                 detail = cleanup_readback_details(reply.get('cleanup_readback'))
                                 if detail:
                                     error.cleanup_readback = detail['cleanup_readback']

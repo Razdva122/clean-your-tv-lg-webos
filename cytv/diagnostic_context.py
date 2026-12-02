@@ -456,6 +456,9 @@ def product_summary(value):
         if key in value:result[key] = worker_summary(value[key])
     if 'cleanup_error' in value:
         result['cleanup_error'] = choice(value['cleanup_error'], CLEANUP_ERRORS)
+        if result['cleanup_error'] == 'owned-process-still-used':
+            from .errors import process_guard_details
+            result.update(process_guard_details(value.get('process_guard')))
         if result['cleanup_error'] == 'cleanup-readback-unavailable':
             from .errors import cleanup_readback_details
             result.update(cleanup_readback_details(value.get('cleanup_readback')))
@@ -621,6 +624,8 @@ def failure_summary(value):
         from .failure_help import report_summary
         result['guidance'] = report_summary(value['guidance'])
     from .errors import cleanup_inspect_failure_details, cleanup_readback_details, home_conflict_details
+    from .errors import process_guard_details
+    result.update(process_guard_details(value.get('process_guard')))
     result.update(cleanup_inspect_failure_details(value.get('cleanup_inspect_failure')))
     result.update(cleanup_readback_details(value.get('cleanup_readback')))
     result.update(home_conflict_details(value.get('home_conflict_paths')))
