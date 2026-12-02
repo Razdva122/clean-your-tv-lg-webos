@@ -1,6 +1,6 @@
 {
   "name": "com.cleanyourtv.root.preview.service",
-  "version": "0.27.1",
+  "version": "0.28.0",
   "main": "service.js",
   "private": true,
   "wallpaperMediaProtocol": 1,
