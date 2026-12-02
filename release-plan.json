@@ -53,6 +53,11 @@
       "pr": 933,
       "issues": [],
       "summary": "Allow the direct Root QA suite 60 minutes to finish"
+    },
+    {
+      "pr": 934,
+      "issues": [],
+      "summary": "Fix RC boot-proof merge and browser and Windows test fixtures"
     }
   ],
   "excluded": [],

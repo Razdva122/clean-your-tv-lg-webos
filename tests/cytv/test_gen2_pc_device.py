@@ -1,6 +1,7 @@
 """Archived source admission and the normal No-root installer recovery adapters."""
 import copy
 import json
+import os
 from pathlib import Path
 import shlex
 import tempfile
@@ -79,7 +80,8 @@ class AdmissionTests(unittest.TestCase):
                 tv.inventory.return_value = {'apps': [{'title': 'Test', 'id': 'fixture'}], 'inputs': []}
                 pin = device.prepare_install_inputs()
                 private = directory/('gen2-inputs-'+pin+'.json')
-                self.assertEqual(private.stat().st_mode & 0o777, 0o600)
+                if os.name != 'nt':
+                    self.assertEqual(private.stat().st_mode & 0o777, 0o600)
                 self.assertNotIn(tv.key, private.read_text())
                 self.assertEqual(device.prepare_install_inputs(pin), pin)
                 self.assertEqual(tv.inventory.call_count, 1)
@@ -199,7 +201,8 @@ class AdmissionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty:
             checked.update(file=lambda path, *args: json.dumps(records[path.stem]).encode(),
                            sys=SimpleNamespace(argv=['-', 'installed']))
-            script = ("state = Path("+body).replace('/var/lib/clean-your-tv-system-updater', empty)
+            script = ("state = Path("+body).replace(
+                repr('/var/lib/clean-your-tv-system-updater'), repr(empty), 1)
             with contextlib.redirect_stdout(io.StringIO()) as output:
                 exec(script, checked)
             self.assertEqual(json.loads(output.getvalue())['lease'], data['lease'])
@@ -266,6 +269,7 @@ class AdmissionTests(unittest.TestCase):
         self.assertEqual(len(submitted), 1)
         self.assertIsNone(fixture.store.pending(profile))
 
+    @unittest.skipIf(os.name == 'nt', 'The TV observer requires a POSIX process fixture')
     def test_root_ssh_interrupted_popup_continues_only_original_observer(self):
         from test_no_root_integration import OriginalOperationIntegration
         fixture = OriginalOperationIntegration()
