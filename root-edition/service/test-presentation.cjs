@@ -107,6 +107,36 @@ const createHandlers = require('./handlers');
   assert.equal((await query()).source, firstProcess);
   response.foregroundAppInfo[0].processId = '43';
   assert.notEqual((await query()).source, firstProcess);
+  const replies = [];
+  const orderedReader = context(
+    (file, args, options, done) => {
+      replies.push((app) =>
+        done(
+          null,
+          JSON.stringify({
+            returnValue: true,
+            foregroundAppInfo: [card(app)]
+          })
+        )
+      );
+    },
+    () => 0
+  );
+  const older = assert.rejects(orderedReader(1), /presentation-owner-lost/);
+  const newer = orderedReader(2);
+  replies[1]('player.b');
+  const currentSource = (await newer).source;
+  replies[0]('player.a');
+  await older;
+  const next = orderedReader(2);
+  replies[2]('player.b');
+  assert.equal((await next).source, currentSource);
+  const unknown = orderedReader(2);
+  replies[3](undefined);
+  assert.equal((await unknown).content, null);
+  const recovered = orderedReader(2);
+  replies[4]('player.b');
+  assert.equal((await recovered).source, currentSource);
   response = { returnValue: false, errorText: 'private' };
   assert.deepStrictEqual(await query(), { content: null });
   let before = calls;
