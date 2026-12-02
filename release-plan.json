@@ -1,7 +1,20 @@
 {
   "schema": 1,
   "version": null,
-  "changes": [],
+  "changes": [
+    {
+      "pr": 931,
+      "issues": [
+        917
+      ],
+      "summary": "Resume No-root removal after a factory tmp mode change"
+    },
+    {
+      "pr": 933,
+      "issues": [],
+      "summary": "Allow the direct Root QA suite 60 minutes to finish"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }

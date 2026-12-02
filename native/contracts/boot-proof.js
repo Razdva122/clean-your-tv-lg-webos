@@ -136,10 +136,30 @@ function run(input, context) {
       fail('kernel-boot-unchanged');
     return reply;
   }
+  var marker = 'cytv-removal-' + input.removal + '.boot';
+  if (
+    input.connection === 'root-ssh' &&
+    markerUnavailable &&
+    proof &&
+    input.action !== 'boot-create'
+  ) {
+    // Older firmware can recreate /tmp without the sticky bit on boot.
+    // Keep both pieces of evidence when the original marker is now absent.
+    // Never open or remove a marker in this directory.
+    context('boot-proof', parent);
+    validProof(proof, input.removal, false);
+    at(bootRoot, parent, function () {
+      context('boot-read', parent);
+      if (exists(marker)) fail();
+    });
+    reply.boot_restarted = proof.kernel !== kernel;
+    if (input.action === 'boot-retire' && !reply.boot_restarted)
+      fail('kernel-boot-unchanged');
+    return reply;
+  }
   ancestry(bootRoot, uid);
   if ((parent.mode & 4095) !== 1023) fail();
-  var marker = 'cytv-removal-' + input.removal + '.boot',
-    prefix = 'cytv-removal-v1:' + input.removal + ':';
+  var prefix = 'cytv-removal-v1:' + input.removal + ':';
   function markerStat(s) {
     if (
       !s.isFile() ||
