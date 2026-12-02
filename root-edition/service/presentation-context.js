@@ -135,6 +135,9 @@ module.exports = function (execFile, uid, pythonCommand, runtime) {
       owner = { source: null, card: null };
     }
     var session = owner;
+    // Keep a Home pressed during an accepted close bound to the app it came from.
+    var beforeClose =
+      requested === epoch && awaitingHidden && pending ? read(400) : null;
     if (pending) await pending.catch(function () {});
     if (
       requested !== undefined &&
@@ -145,6 +148,11 @@ module.exports = function (execFile, uid, pythonCommand, runtime) {
     var revision = retirementRevision,
       needsHidden = awaitingHidden;
     var observation = await read();
+    if (beforeClose) {
+      var first = await beforeClose;
+      if (!first.card || first.card !== observation.card)
+        throw Error('presentation-retiring');
+    }
     if (pending || revision !== retirementRevision)
       throw Error('presentation-retiring');
     if (needsHidden) {
@@ -229,15 +237,15 @@ module.exports = function (execFile, uid, pythonCommand, runtime) {
   // SAM can acknowledge close before the old popup leaves the compositor.
   // A later Home must never claim that retiring surface as its own.
   async function waitHidden() {
-    for (var attempt = 0; attempt < 3; attempt++) {
-      if (attempt)
-        await new Promise(function (resolve) {
-          setTimeout(resolve, 125);
-        });
+    var started = process.hrtime();
+    while (process.hrtime(started)[0] < 2) {
       if ((await read(400)).frame.ribbonVisible === false) {
         awaitingHidden = false;
         return;
       }
+      await new Promise(function (resolve) {
+        setTimeout(resolve, 125);
+      });
     }
     throw Error('presentation-retiring');
   }

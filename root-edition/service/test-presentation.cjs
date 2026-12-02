@@ -310,11 +310,13 @@ async function checkRetirement(card, popup) {
     }
     // SAM already accepted close, but the original popup is still onscreen.
     let reported = false;
+    stack = [popup, card('qa.media')];
     const newHome = status(epoch + 1).then((result) => {
       reported = true;
       return result;
     });
-    await tick();
+    // Firmware can keep composing the old surface for several hundred ms.
+    await new Promise((resolve) => setTimeout(resolve, 420));
     assert.equal(reported, false);
     stack = [card('qa.media')];
     assert.deepEqual(await work, ok(true));

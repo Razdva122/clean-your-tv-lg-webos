@@ -20,6 +20,10 @@ popup. While the strip is visible, the CARD checks which application is undernea
 When that application changes, the Root service verifies the installed companion
 and rechecks the visible window and current Home request before closing Ribbon.
 The application identifiers used for comparison stay inside the service.
+If Home is pressed while the previous popup is closing, the service waits up
+to two seconds for the compositor to remove it and checks the underlying CARD
+again. If the surface remains visible or the app changed again, a fresh Home
+press is needed after the transition.
 If the service restarts while the popup stays on screen, it loses its ownership
 record. Home stops monitoring that presentation. Back still hides Ribbon, and
 the next Home press establishes a fresh session over the current application.
