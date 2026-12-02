@@ -7,9 +7,111 @@ import shutil
 
 STOCK = 'com.webos.app.home'
 KERNEL_ID = r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
+SESSION_TOKEN = r'[a-f0-9]{32}'
+BOOT_STATE = Path('/tmp/clean-your-tv-root-boot')
+RESTART_ROOT = Path('/run')
+PROC_MOUNTS = Path('/proc/mounts')
 
 
-def stopped_before_recovery(device, transaction, current=None):
+class RestartUnverified(ValueError):
+    pass
+
+
+class RestartRequired(ValueError):
+    pass
+
+
+def require_volatile_directory(path, mountpoint):
+    info = path.lstat()
+    mounts = re.findall(r'^\S+ ' + re.escape(mountpoint) + r' (\S+) ',
+                        PROC_MOUNTS.read_text(), re.MULTILINE)
+    if (mounts not in (['tmpfs'], ['ramfs']) or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or (info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX)):
+        raise ValueError('Unsafe volatile storage')
+
+
+def startup_session(kernel):
+    # The pinned runtime publishes both records. Never create a session as
+    # part of observing it, and reject directories under an unsafe /tmp.
+    require_volatile_directory(BOOT_STATE.parent, '/tmp')
+    info = BOOT_STATE.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+        raise ValueError('Unsafe Root startup state')
+    session = json.loads(read(BOOT_STATE / 'session.json', limit=4096))
+    if (not isinstance(session, dict) or set(session) != {'version', 'kernel', 'token'}
+            or type(session['version']) is not int or session['version'] != 1
+            or session['kernel'] != kernel or not isinstance(session['token'], str)
+            or not re.fullmatch(SESSION_TOKEN, session['token'])):
+        raise ValueError('Invalid Root startup session')
+    boot = kernel + ':session-' + session['token']
+    normal = json.loads(read(BOOT_STATE / 'normal.json', limit=4096))
+    if normal != {'version': 1, 'boot': boot} or type(normal['version']) is not int:
+        raise ValueError('Matching Root startup marker required')
+    return boot
+
+
+def boot_uptime():
+    # A time namespace can change /proc/uptime without a new TV boot.
+    try:
+        offsets = Path('/proc/self/timens_offsets').read_text()
+    except FileNotFoundError:
+        pass  # Older kernels have no time namespaces.
+    else:
+        if not re.search(r'^boottime[ \t]+0[ \t]+0[ \t]*$', offsets, re.MULTILINE):
+            raise ValueError('Untrusted TV uptime')
+    value = Path('/proc/uptime').read_text().strip()
+    match = re.fullmatch(r'([0-9]{1,12})\.([0-9]{2})[ \t]+[0-9]+\.[0-9]{2}', value)
+    if not match:
+        raise ValueError('Invalid TV uptime')
+    return int(match[1] + match[2])
+
+
+def observe_restart(audit, transaction, kernel):
+    # The original Root startup hook may be disabled while the package result
+    # is unknown. Establish an independent witness for this recovery instead.
+    if not re.fullmatch(SESSION_TOKEN, transaction):
+        raise ValueError('Invalid Root recovery transaction')
+    require_volatile_directory(RESTART_ROOT, '/run')
+    name = 'restart-' + transaction
+    witnesses = type(audit)(RESTART_ROOT / 'clean-your-tv-root-update', uid=audit.uid)
+    marker = witnesses.read(name)
+    if marker is not None and (not isinstance(marker, dict) or set(marker) != {'token'}
+                               or not isinstance(marker['token'], str)
+                               or not re.fullmatch(SESSION_TOKEN, marker['token'])):
+        raise ValueError('Invalid Root restart marker')
+    proof = audit.read(name)
+    if proof is not None:
+        if (not isinstance(proof, dict) or set(proof) != {'kernel', 'token', 'uptime', 'verified', 'armed'}
+                or proof['kernel'] != kernel
+                or not isinstance(proof['token'], str) or not re.fullmatch(SESSION_TOKEN, proof['token'])
+                or type(proof['uptime']) is not int or proof['uptime'] < 0
+                or type(proof['verified']) is not bool or type(proof['armed']) is not bool
+                or (proof['verified'] and not proof['armed'])):
+            raise ValueError('Invalid Root restart witness')
+        if marker is not None and (marker['token'] != proof['token'] or proof['verified']):
+            raise ValueError('Root restart witness conflicts')
+        if proof['verified']:
+            return
+        if proof['armed'] and marker is not None:
+            raise RestartRequired()
+
+    now = boot_uptime()
+    if proof is not None and proof['armed'] and now < proof['uptime']:
+        audit.write(name, dict(proof, verified=True))
+        return
+    # An absent marker without a lower uptime is ambiguous. Record a fresh
+    # baseline and leave the original installation attempt untouched.
+    if marker is None:
+        marker = {'token': uuid.uuid4().hex}
+    proof = {'kernel': kernel, 'token': marker['token'], 'uptime': now, 'verified': False, 'armed': False}
+    audit.write(name, proof)
+    witnesses.write(name, marker)
+    audit.write(name, dict(proof, armed=True))
+    raise RestartRequired()
+
+
+def stopped_before_recovery(device, transaction, current=None, *, audit=None):
     root = device.root_state
     if json.loads(read(root / 'update-block.json')) != {'transaction': transaction}:
         raise ValueError('Matching Home reservation required')
@@ -17,20 +119,43 @@ def stopped_before_recovery(device, transaction, current=None):
     if not isinstance(ticket, dict):
         raise ValueError('Invalid update Home suspension ticket')
     if current is None:
-        current = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
-    previous = ticket.get('boot')
-    previous = previous.split(':', 1)[0] if isinstance(previous, str) else ''
+        try:
+            current = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+        except OSError:
+            raise RestartUnverified('Verified restart after Root Home suspension required') from None
+    boot = ticket.get('boot')
+    previous = re.fullmatch(f'({KERNEL_ID})(?::session-({SESSION_TOKEN}))?', boot) if isinstance(boot, str) else None
     if (ticket.get('transaction') != transaction or ticket.get('attempted') is not False
             or 'suspended' not in ticket or 'outcome' in ticket or ticket.get('suspend_result') not in ('restored', 'absent')
-            or not re.fullmatch(KERNEL_ID, previous) or not re.fullmatch(KERNEL_ID, current)
-            or current == previous):
-        raise ValueError('Verified restart after Root Home suspension required')
+            or previous is None):
+        raise ValueError('Invalid Root Home suspension evidence')
+    if not re.fullmatch(KERNEL_ID, current):
+        raise RestartUnverified('Verified restart after Root Home suspension required')
     suspended = ticket['suspended']
     if suspended is not None and (not isinstance(suspended, dict)
                                   or suspended.get('phase') != 'disabled'
                                   or suspended.get('enabled') is not False):
         raise ValueError('Disabled Home suspension required')
-    return suspended, current
+    if current != previous[1]:
+        return suspended, current
+    if previous[2] is not None:
+        try:
+            session = startup_session(current)
+        except (OSError, ValueError):
+            pass
+        else:
+            if session != boot:
+                return suspended, session
+    if audit is not None:
+        try:
+            observe_restart(audit, transaction, current)
+        except RestartRequired:
+            raise
+        except (OSError, ValueError):
+            pass
+        else:
+            return suspended, current
+    raise RestartUnverified('Verified restart after Root Home suspension required')
 
 
 def restore_stock_setting(device, store, transaction, suspended, boot, call):
@@ -70,11 +195,14 @@ def restore_stock_setting(device, store, transaction, suspended, boot, call):
     if recovering:
         # Boot may have started restoring a previously disabled route before
         # Settings could supply the stock value. Only finish that off transition.
+        intent_boot = intent.get('boot')
+        if isinstance(intent_boot, str) and ':' not in boot:
+            intent_boot = intent_boot.partition(':')[0]
         if (not isinstance(suspended, dict) or suspended.get('phase') != 'disabled'
                 or suspended.get('enabled') is not False
                 or type(suspended.get('generation')) is not int or type(intent.get('generation')) is not int
                 or intent['generation'] <= suspended['generation']
-                or not isinstance(intent.get('boot'), str) or intent['boot'].split(':', 1)[0] != boot):
+                or intent_boot != boot):
             raise ValueError('Matching post-restart Home recovery required')
     elif intent is not None and intent.get('phase') != 'disabled':
         raise ValueError('Disabled Root Home required')
@@ -104,7 +232,6 @@ def prepare_recovery(device, tx, audit):
     from updater.luna import call
     from updater.package import inspect_package, safe_bytes, verify_payload
 
-    suspended, boot = stopped_before_recovery(device, tx['id'])
     device.integrity()
     try:
         device.require_components()
@@ -128,6 +255,7 @@ def prepare_recovery(device, tx, audit):
     if (idle.get('returnValue') is not True or idle.get('subscribed') is not True
             or idle.get('status', {}).get('apps') != []):
         raise ValueError('Idle webOS package installer required')
+    suspended, boot = stopped_before_recovery(device, tx['id'], audit=audit)
     if restore_stock_setting(device, audit, tx['id'], suspended, boot, call):
         device.restore_route()
     route = device.routing_status()
@@ -264,4 +392,11 @@ def entry():
 
 
 def program():
-    return SCRIPT + '\nentry()\n'
+    return SCRIPT + r'''
+try:
+    entry()
+except RestartRequired:
+    print(json.dumps({'returnValue': False, 'reason': 'restart-required'}), flush=True)
+except RestartUnverified:
+    print(json.dumps({'returnValue': False, 'reason': 'restart-unverified'}), flush=True)
+'''

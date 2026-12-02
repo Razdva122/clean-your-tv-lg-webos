@@ -428,6 +428,27 @@ class CLITests(unittest.TestCase):
                         self.assertFalse(calls)
                         getattr(installer.return_value, method).assert_not_called()
 
+    def test_root_update_reports_unverified_restart_without_raw_tv_error(self):
+        from unittest.mock import Mock
+        from cytv.operations import Installer
+        from cytv.errors import UserError
+
+        installer = Mock(profile={'edition': 'root'})
+        installer.store.pending.return_value = None
+        installer.remote.run.return_value = '{"returnValue":false,"reason":"restart-unverified"}'
+        with self.assertRaisesRegex(UserError, 'TV restart could not be verified') as error:
+            Installer.recover_root_update(installer)
+        self.assertEqual('restart-unverified', error.exception.reason_code)
+
+        installer.remote.run.return_value = '{"returnValue":false,"reason":"restart-required"}'
+        with self.assertRaisesRegex(UserError, 'Restart the TV completely') as error:
+            Installer.recover_root_update(installer)
+        self.assertEqual('restart-required', error.exception.reason_code)
+
+        installer.remote.run.return_value = '{"returnValue":false,"reason":"private TV details"}'
+        with self.assertRaisesRegex(UserError, 'Root update recovery could not continue'):
+            Installer.recover_root_update(installer)
+
     def test_interrupted_root_update_uses_explicit_recovery(self):
         from unittest.mock import MagicMock
 
