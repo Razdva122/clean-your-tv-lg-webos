@@ -133,13 +133,17 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     files = compile_web(files)
     info = json.loads(files['appinfo.json'])
     app_id = info['id']
+    quick_start = keyfilter and not legacy_node_beta
+    if quick_start:
+        info['supportQuickStart'] = True
     if single_tile:
         info.update(visible=False, cytvProductGeneration=2)
-        files['appinfo.json'] = (json.dumps(info, indent=2) + '\n').encode()
         if files['index.html'].count(b'<head>') != 1:
             raise ValueError('Single-tile Home requires a known document entry')
         files['index.html'] = files['index.html'].replace(
             b'<head>', b'<head><script>window.CYTVProductGeneration=2;</script>', 1)
+    if quick_start or single_tile:
+        files['appinfo.json'] = (json.dumps(info, indent=2) + '\n').encode()
     version = info['version']
     if app_id != 'com.cleanyourtv.root.preview':
         raise ValueError('Unexpected isolated candidate identity')
