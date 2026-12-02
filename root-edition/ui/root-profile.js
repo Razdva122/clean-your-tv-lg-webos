@@ -254,9 +254,12 @@
       }).then(systemProfile);
     }
     function systemProfile() {
-      return window.SystemUpdates.rpc('restoreProfile', {
-        edition: 'root'
-      })
+      var initial = window.RootInitialSystemProfile;
+      delete window.RootInitialSystemProfile;
+      return (
+        initial ||
+        window.SystemUpdates.rpc('restoreProfile', { edition: 'root' })
+      )
         .then(function (value) {
           if (value) {
             if (pendingTransaction && value.transaction !== pendingTransaction)

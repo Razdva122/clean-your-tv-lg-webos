@@ -61,6 +61,7 @@ function harness({
   iconPath = 'icons/one.png',
   i18n = false,
   systemRpc,
+  initialSystemProfile,
   schedule = setTimeout
 } = {}) {
   const calls = [],
@@ -112,6 +113,8 @@ function harness({
         return systemRpc(method, payload);
       }
     };
+  if (initialSystemProfile)
+    window.RootInitialSystemProfile = initialSystemProfile;
   const document = {
     addEventListener: (name, handler) => events.set(name, handler),
     removeEventListener: (name) => events.delete(name),
@@ -158,6 +161,33 @@ function harness({
   return { window, calls, scripts, errors, memory, events };
 }
 (async () => {
+  let finishInitialProfile;
+  const initialSystemProfile = new Promise((resolve) => {
+    finishInitialProfile = resolve;
+  });
+  const prefetched = harness({
+    initialSystemProfile,
+    systemRpc: async () => null
+  });
+  await tick();
+  assert.deepStrictEqual(
+    prefetched.calls,
+    [],
+    'startup must reuse the pending early request'
+  );
+  assert.strictEqual(
+    prefetched.scripts.length,
+    0,
+    'Root must wait for the real profile'
+  );
+  finishInitialProfile(null);
+  await tick();
+  assert.deepStrictEqual(
+    prefetched.calls.map(([method]) => method),
+    ['system:status', 'restoreProfile']
+  );
+  assert.strictEqual(prefetched.window.RootInitialSystemProfile, undefined);
+  assert.strictEqual(prefetched.scripts.length, 1);
   let systemRestore;
   const reopened = harness({
     saved: profile,

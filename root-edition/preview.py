@@ -63,6 +63,18 @@ def prepare(version='0.0.1', resolution=None):
         if len(re.findall(pattern, html)) != 1:
             raise ValueError('Unexpected launcher HTML: ' + tag)
         html = re.sub(pattern, '', html)
+    # Start the ordinary read-only profile request while the remaining Home scripts load.
+    charset = '<meta charset="utf-8" />'
+    system_script = '<script src="system-updates.js"></script>'
+    if html.count(charset) != 1 or html.count(system_script) != 1:
+        raise ValueError('Unexpected Root profile startup markup')
+    html = html.replace(system_script, '').replace(charset, charset + '\n    ' + system_script + '''
+    <script>
+      if (typeof PalmServiceBridge === 'function') {
+        window.RootInitialSystemProfile = window.SystemUpdates.rpc('restoreProfile', {edition: 'root'});
+        window.RootInitialSystemProfile.catch(function () {});
+      }
+    </script>''')
     # Root's independent profile bootstrap never loads ordinary updater/renewal code.
     entry = '<script src="profile-bootstrap.js"></script>'
     if html.count(entry) != 1:
