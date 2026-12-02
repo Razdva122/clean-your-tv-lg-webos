@@ -255,6 +255,11 @@ any installed No-root Home, Helper and Home Updater packages. It also removes
 owned updater bus permissions and the System Updater supervisor when present.
 Other TV applications stay installed.
 
+If Root setup shows recovery for an earlier No-root removal and Developer Mode
+SSH is unavailable, choose **Uninstall Clean Your TV** with the saved **Root**
+connection when offered and confirm full removal. After removal is verified,
+start Root setup separately.
+
 This also works if an older cytv already removed Root but left Root Updater behind.
 The wizard checks that the updater is idle before stopping it and verifies that
 project apps, service registrations and startup hooks are gone. If a removal was

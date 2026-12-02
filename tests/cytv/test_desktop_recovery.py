@@ -50,6 +50,76 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.assertEqual(self.store.pending(original), pending)
         self.assertEqual(self.remote.uploads, {})
 
+    def test_root_setup_offers_explicit_uninstall_for_a_blocked_developer_mode_removal(self):
+        from paramiko import RSAKey
+
+        self.store.finish(self.profile)
+        root = state.target(self.profile['host'], 'root')
+        original = state.target(root['host'], 'no-root')
+        self.profile = root
+        self.store.save(root)
+        self.store.save(original)
+        key = RSAKey.generate(1024)
+        (self.store.device_dir(root) / 'known_hosts').write_text(
+            f"{root['host']} {key.get_name()} {key.get_base64()}\n")
+        (self.store.device_dir(original) / 'known_hosts').write_bytes(b'original pin')
+        self.store.request_clean_removal(original)
+        self.store.checkpoint(original, stage='restart-required', removal_reason='restart-unverified')
+        pending = self.store.pending(original)
+
+        window = self.window()
+        window.start('install', root)
+        self.pump(lambda: window.pending is not None or not window.running)
+        self.assertEqual(window.pending.kind, 'choice')
+        self.assertEqual(window.pending.default, '0')
+        self.assertIn(('2', 'Uninstall Clean Your TV', 'Root (SSH)'), window.pending.options)
+        self.assertEqual(self.connections, [])
+        window.submit('2')
+        self.pump(lambda: window.pending is not None or not window.running)
+        self.assertEqual(window.pending.title, 'Restore LG Home and remove this edition?')
+        self.assertEqual(self.connections, [])
+        window.submit('n')
+        self.pump(lambda: not window.running)
+        self.assertEqual(self.store.pending(original), pending)
+        self.assertIsNone(self.store.pending(root))
+        self.assertEqual(self.remote.uploads, {})
+        self.assertEqual(window.title.text(), 'Cancelled')
+
+        root_attempts = []
+        def finish_root_removal(installer, receipt):
+            self.assertEqual(installer.profile, root)
+            root_attempts.append(receipt['removal_operation'])
+            if len(root_attempts) == 1:
+                installer.store.checkpoint(root, stage='restart-required', removal_reason='restart-required')
+                return {'restart_required': True}
+            result = {'removed': True, 'verified_clean': True}
+            installer.store.checkpoint(root, stage='verified-clean', result=result)
+            installer.store.finish_clean_removal(root)
+            return result
+
+        window.start('install', root)
+        self.pump(lambda: window.pending is not None)
+        window.submit('2')
+        self.pump(lambda: window.pending is not None)
+        self.assertEqual(window.pending.title, 'Restore LG Home and remove this edition?')
+        with (patch('cytv.operations.Installer._continue_root_clean_removal',
+                    autospec=True, side_effect=finish_root_removal),
+              patch.object(window, 'watch_removal_tv') as watch):
+            window.submit('y')
+            self.pump(lambda: not window.running)
+            watch.assert_called_once()
+            self.assertEqual(watch.call_args.args[0], root)
+            self.assertEqual(self.store.pending(original), pending)
+            self.button(window, 'Try again').click()
+            self.pump(lambda: not window.running)
+        self.assertEqual(self.connections, [root, root])
+        self.assertEqual(len(root_attempts), 2)
+        self.assertEqual(root_attempts[0], root_attempts[1])
+        self.assertIsNone(self.store.pending(original))
+        archive, = self.store.device_path(original).glob('operation-superseded-*.json')
+        self.assertEqual(json.loads(archive.read_text()), pending)
+        self.assertEqual(window.title.text(), 'Clean Your TV removal is verified.')
+
     def test_storage_preflight_retries_only_failed_check_before_install_confirmation(self):
         read = ('storage-check', True)
         writable = ('storage-check', False)
@@ -317,7 +387,7 @@ class DesktopRecoveryTests(unittest.TestCase):
         old_boot = '00000000-0000-0000-0000-000000000001'
         new_boot = '00000000-0000-0000-0000-000000000002'
         for outcome in ('ready', 'already-online', 'legacy-reconnect', 'timeout', 'same-boot',
-                        'cancel', 'changed-tv', 'changed-pin', 'stale-operation', 'root'):
+                        'uptime-reconnect', 'cancel', 'changed-tv', 'changed-pin', 'stale-operation', 'root'):
             with self.subTest(outcome=outcome):
                 self.store.finish(self.profile)
                 if outcome == 'root':
@@ -335,7 +405,8 @@ class DesktopRecoveryTests(unittest.TestCase):
                     if len(cleanup_calls) == 1:
                         installer.store.checkpoint(installer.profile, stage='restart-required',
                             removal_reason='restart-required',
-                            cleanup_boot_proof=None if outcome in ('root', 'legacy-reconnect') else {'kernel':old_boot},
+                            cleanup_boot_proof=(None if outcome in ('root', 'legacy-reconnect')
+                                                else {'kernel':old_boot, 'schema':3 if outcome == 'uptime-reconnect' else 1}),
                             cleanup_boot_id=old_boot if outcome == 'root' else None)
                         return {'restart_required':True}
                     result = {'removed':True, 'verified_clean':True}
@@ -348,7 +419,7 @@ class DesktopRecoveryTests(unittest.TestCase):
                     def run(probe, command, *, timeout):
                         reads.append(command)
                         self.assertEqual(command, 'cat /proc/sys/kernel/random/boot_id')
-                        return old_boot if outcome == 'same-boot' or (
+                        return old_boot if outcome in ('same-boot', 'uptime-reconnect') or (
                             len(reads) == 1 and outcome != 'already-online') else new_boot
 
                     def close(probe):
@@ -366,7 +437,7 @@ class DesktopRecoveryTests(unittest.TestCase):
                     if outcome == 'cancel':
                         release.wait(2)
                         return Probe()
-                    if outcome == 'timeout' or outcome in ('ready', 'legacy-reconnect') and len(connections) == 1:
+                    if outcome == 'timeout' or outcome in ('ready', 'legacy-reconnect', 'uptime-reconnect') and len(connections) == 1:
                         raise TimeoutError('SSH did not answer')
                     return Probe()
 
@@ -401,10 +472,11 @@ class DesktopRecoveryTests(unittest.TestCase):
                     self.assertEqual(self.remote.calls, [])
                     self.assertEqual(self.connections, [self.profile])
 
-                    if outcome in ('ready', 'already-online', 'legacy-reconnect', 'changed-pin', 'stale-operation', 'root'):
+                    if outcome in ('ready', 'already-online', 'legacy-reconnect', 'uptime-reconnect',
+                                   'changed-pin', 'stale-operation', 'root'):
                         action = self.button(w, 'Continue removal')
                         self.assertIsNotNone(action, w.subtitle.text())
-                        self.assertEqual(len(reads), {'already-online':1, 'legacy-reconnect':0}.get(outcome, 2))
+                        self.assertEqual(len(reads), {'already-online':1, 'legacy-reconnect':0, 'uptime-reconnect':0}.get(outcome, 2))
                         if outcome == 'changed-pin':
                             pin.write_bytes(b'replacement pin')
                         if outcome == 'stale-operation':

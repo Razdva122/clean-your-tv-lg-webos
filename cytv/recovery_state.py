@@ -68,7 +68,7 @@ def restart_evidence(value):
     """Bounded diagnostic observations, never authority to continue removal."""
     value = value if type(value) is dict else {}
     result = {key: value[key] for key in (
-        'proof_present', 'boot_probe_returned', 'restart_observed', 'kernel_changed', 'reused_proof',
+        'proof_present', 'boot_probe_returned', 'restart_observed', 'kernel_changed', 'reused_proof', 'uptime_reset',
         'idle', 'proc_enumerated', 'project_running', 'installer_running', 'homebrew_observed',
         'active_project_running', 'package_runtime_running', 'helper_controller_running',
         'helper_relay_running', 'helper_service_host_running', 'home_service_host_running', 'home_app_running', 'project_path_reference_running',
@@ -78,7 +78,7 @@ def restart_evidence(value):
         'older_pending', 'allow_opaque', 'empty_helper_dirs_retained', 'empty_service_dirs_retained')
         if type(value.get(key)) is bool}
     for key, allowed in (
-            ('proof_kind', ('none', 'volatile-marker', 'kernel-only', 'unknown')),
+            ('proof_kind', ('none', 'volatile-marker', 'kernel-only', 'kernel-uptime', 'unknown')),
             ('phase', ('boot-probe', 'writers', 'before-stop', 'before-packages', 'after-packages', 'final-readback', 'finish-readback')),
             ('decision', ('observing', 'restart-requested', 'awaiting-restart', 'observation-blocked',
                           'process-blocked', 'continuing', 'completed'))):

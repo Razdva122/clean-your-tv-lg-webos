@@ -884,7 +884,7 @@ class Wizard(QMainWindow):
                 self.badge.setText(self.title.text())
             retry_removal = cleanup and not completed and self.recovery_profile is not None
             removal_reconnect = ((self.recovery_plan or {}).get('removal_reconnect')
-                                 if value != 130 and retry_removal and self.command in ('uninstall', 'recover') else None)
+                                 if value != 130 and retry_removal and self.command != 'restore' else None)
             retry_button = None
             missing_root_connection = False
             continue_removal = (self.removal_operation if self.command == 'restore' and completed
@@ -892,7 +892,7 @@ class Wizard(QMainWindow):
                                 and self.recovery_plan.get('continue_removal') == self.removal_operation else None)
             restore_for_removal = (self.recovery_plan.get('restore_for_removal')
                                    if retry_removal and value not in (0, 130)
-                                   and self.command in ('uninstall', 'recover') else None)
+                                   and self.command != 'restore' else None)
             doctor_ready = (value == 0 and self.command == 'doctor' and self.doctor_result is not None
                             and self.selected_profile is not None and not self.recovery_plan and not recover)
             home_failed = self.check_results.get('home-button', {}).get('status') == 'fail'

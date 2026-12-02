@@ -83,6 +83,8 @@ sys.stdin.read()
             boot_id = self.root_path / 'boot'
             boot_id.write_text(self.boot)
             source = source.replace('/proc/sys/kernel/random/boot_id', str(boot_id))
+            source = source.replace('/proc/uptime', str(self.root_path / 'proc' / 'uptime'))
+            source = source.replace('/proc/self/timens_offsets', str(self.root_path / 'proc' / 'timens_offsets'))
             tmp_root = self.root_path / 'volatile'
             tmp_root.mkdir(exist_ok=True)
             tmp_root.chmod(0o111)

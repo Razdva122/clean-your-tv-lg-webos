@@ -121,11 +121,12 @@ def _removal_reconnect(store, profile, pending):
     proof = pending.get('cleanup_boot_proof')
     boot = pending.get('cleanup_boot_id') or (proof.get('kernel') if isinstance(proof, dict) else None)
     return {'operation':operation, 'pin':hashlib.sha256(key).hexdigest(),
-            'boot':boot if isinstance(boot, str) and _BOOT_ID.fullmatch(boot) else None}
+            'boot':boot if isinstance(boot, str) and _BOOT_ID.fullmatch(boot) else None,
+            'after_disconnect':isinstance(proof, dict) and proof.get('schema') == 3}
 
 
 def wait_for_removal_tv(store, profile, reconnect, stop, deadline):
-    """Observe only the pinned SSH connection and, when available, the boot ID."""
+    """Detect readiness on the pinned SSH connection for a separate cleanup check."""
     from paramiko import BadHostKeyException
     from .errors import connection_interrupted
     from .transport import SSH
@@ -143,7 +144,11 @@ def wait_for_removal_tv(store, profile, reconnect, stop, deadline):
             try:
                 if stop.is_set() or monotonic() >= deadline:
                     return 'timeout'
-                if reconnect['boot']:
+                if reconnect.get('after_disconnect') and offline:
+                    # An SSH outage only offers the separate, authoritative
+                    # cleanup check. A restart can leave the UUID unchanged.
+                    ready = True
+                elif reconnect['boot']:
                     boot = remote.run('cat /proc/sys/kernel/random/boot_id', timeout=5).strip()
                     ready = bool(_BOOT_ID.fullmatch(boot) and boot != reconnect['boot'])
                 else:

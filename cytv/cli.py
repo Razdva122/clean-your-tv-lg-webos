@@ -493,10 +493,36 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write(i18n.translate('SSH port: {port}').format(port=original['port']))
                 write('Checking recovery does not reinstall or remove packages. Root checks may run verified support code.')
                 from .recovery import SAVED_CONNECTION_PROMPT
-                if not prompts.confirm(SAVED_CONNECTION_PROMPT, ask, write):
+                from .recovery_ui import root_removal_profile
+                saved_root = None
+                original_pending = store.pending(original)
+                if (selected['edition'] == 'root' and original['edition'] == 'no-root'
+                        and original.get('connection') != 'root-ssh'
+                        and (original_pending or {}).get('recovery_protocol') == 'clean-removal-v1'
+                        and original_pending.get('stage') == 'restart-required'):
+                    saved_root = root_removal_profile(store, original)
+                    if saved_root and saved_root[0]['port'] != selected['port']:
+                        saved_root = None
+                if saved_root:
+                    write.option(1, 'Review recovery options')
+                    write.option(2, 'Uninstall Clean Your TV', 'Root (SSH)')
+                    write.option(0, 'Cancel')
+                    choice = prompts.number(ask, write, 'Recovery action [0]: ', 0, 2, default=0)
+                    if choice == 0:
+                        return 130
+                elif prompts.confirm(SAVED_CONNECTION_PROMPT, ask, write):
+                    choice = 1
+                else:
                     return 130
-                profile = original
-                args.command = 'recover'
+                if choice == 2:
+                    profile, removal_pin = saved_root
+                    pinned_root_removal = True
+                    args.command = 'uninstall'
+                    args.yes = False
+                    saved_review = None
+                else:
+                    profile = original
+                    args.command = 'recover'
                 desktop_install = False
                 reinstall_step = None
         write.selected_profile(profile)
@@ -574,7 +600,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write('Start a new audited attempt after the previous deadline')
             if not prompts.confirm(verb + '?', ask, write, default=args.command == 'install'):
                 write('Cancelled. No TV changes were made.')
-                return 130 if desktop_install else 0
+                return 130 if desktop_install or (desktop and pinned_root_removal) else 0
         # Canonicalize the selected local build root (macOS /var is an OS
         # alias); authenticated support members still reject indirect children.
         payload, manifest = (Path(payload_root) if payload_root is not None else payload_dir()).resolve(), {}
