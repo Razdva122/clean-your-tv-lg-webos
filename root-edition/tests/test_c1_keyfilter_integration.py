@@ -1,4 +1,5 @@
 """Build and LS2 boundaries of the mount-free C1 routing mode."""
+import hashlib
 import json
 import os
 import subprocess
@@ -9,6 +10,8 @@ from pathlib import Path
 import tempfile
 import unittest
 from test_c1_gate_bundle import load, static_arm
+
+APPINFO = 'usr/palm/applications/com.cleanyourtv.root.preview/appinfo.json'
 
 
 class KeyfilterIntegrationTests(unittest.TestCase):
@@ -31,7 +34,10 @@ class KeyfilterIntegrationTests(unittest.TestCase):
             helper = root / 'guardian'
             helper.write_bytes(static_arm() + b'CYTV-QML-KEYFILTER-1\0')
             bundle = root / 'bundle'
-            load('build').build(bundle, experimental_c1_keyfilter=helper, legacy_node_beta=True)
+            package = load('build').build(bundle, experimental_c1_keyfilter=helper, legacy_node_beta=True)
+            from cytv.package import data_files
+            metadata = json.loads(data_files(package.read_bytes())[APPINFO])
+            self.assertNotIn('supportQuickStart', metadata)
             subprocess.run([sys.executable, '-c',
                             "from deploy import verify_bundle; verify_bundle('.', allow_experimental=True)"],
                            cwd=bundle, check=True, capture_output=True)
@@ -106,6 +112,8 @@ with patch.object(embedded, 'COMPOSITOR', guard), patch.object(embedded, 'matche
             from cytv.package import data_files
             package = next((root/'bundle').glob('*.ipk'))
             contents=data_files(package.read_bytes())
+            self.assertIs(json.loads(contents[APPINFO]).get('supportQuickStart'), True)
+            self.assertEqual(release['files'][APPINFO], hashlib.sha256(contents[APPINFO]).hexdigest())
             self.assertFalse('usr/palm/services/com.cleanyourtv.root.preview.service/c1-lease.js' in contents,'private service inventory remains compatible with retained OTA workers')
             self.assertNotIn(b"require('./c1-lease')",contents['usr/palm/services/com.cleanyourtv.root.preview.service/service.js'])
             services = json.loads(contents['usr/palm/services/com.cleanyourtv.root.preview.service/services.json'])
