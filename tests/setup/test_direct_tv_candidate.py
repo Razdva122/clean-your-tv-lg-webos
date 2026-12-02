@@ -148,7 +148,7 @@ class DirectAdmission(unittest.TestCase):
     self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],wire)
 
  def test_direct_single_window_root_requires_a_closed_compatibility_popup(self):
-  def single_window(active):
+  def single_window(active, extra=False):
    def change(manifest,data,prefix):
     parent=json.loads(data[prefix+'appinfo.json'])
     parent.update(defaultWindowType='popup',transparent=True,keepAlive=True)
@@ -158,14 +158,18 @@ class DirectAdmission(unittest.TestCase):
     data[prefix+'root-window.js']=b'fixture'
     data[prefix+'index.html']=b'<script src="root-window.js"></script>'
     companion=prefix+'ribbon-companion/files/'
-    data[companion+'index.html']=b'<script src="ribbon-popup.js"></script>'
-    data[companion+'ribbon-popup.js']=b'window.activate();' if active else b'window.close();'
+    page=(b'<!DOCTYPE html><html><head>'
+          b'<meta charset="utf-8"><title>Ribbon</title>'
+          b'<script src="ribbon-popup.js"></script></head><body>\n</body></html>')
+    data[companion+'index.html']=page.replace(b'</body>',b'<script src="app.js"></script></body>') if extra else page
+    data[companion+'ribbon-popup.js']=b'window.activate();\n' if active else b'window.close();\n'
    return change
   files,meta=self.companion_bundle(3,single_window(False))
   self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],3)
-  files,meta=self.companion_bundle(3,single_window(True))
-  with self.assertRaisesRegex(ValueError,'inert Ribbon companion'):
-   m.validate_tv_bundle(files,meta)
+  for change in (single_window(True),single_window(False,extra=True)):
+   files,meta=self.companion_bundle(3,change)
+   with self.assertRaisesRegex(ValueError,'inert Ribbon companion'):
+    m.validate_tv_bundle(files,meta)
 
  def test_wire3_requires_both_explicit_direct_and_preliminary(self):
   files,meta=self.companion_bundle(3)

@@ -39,7 +39,9 @@ function frameInfo(response, observation) {
     })
   )
     return { content: null };
-  var surfaces = response.foregroundAppInfo;
+  var surfaces = response.foregroundAppInfo.filter(function (surface) {
+    return surface.visible !== false;
+  });
   var result = { content: null, ribbonVisible: surfaces.some(ribbonPopup) };
   if (
     surfaces.some(function (s) {
@@ -74,7 +76,16 @@ function frameInfo(response, observation) {
   });
   if (cards.length > 1) return result;
   result.content = cards.length === 1 && excluded.indexOf(cards[0].appId) < 0;
-  if (observation && cards.length === 1) observation.card = cards[0].appId;
+  if (observation && cards.length === 1) {
+    var card = cards[0];
+    // On firmware that reports it, a new process for the same app is a new underlay.
+    observation.card =
+      typeof card.processId === 'string' &&
+      card.processId.length > 0 &&
+      card.processId.length <= 64
+        ? JSON.stringify([card.appId, card.processId])
+        : card.appId;
+  }
   return result;
 }
 // The service's LS2 role deliberately does not grant compositor access.

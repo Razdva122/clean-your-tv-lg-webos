@@ -130,6 +130,11 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         from ribbon.package_home import configure_root_window, limit_root_screensaver, popup_files
         limit_root_screensaver(files)
         popup = compile_web(popup_files(files, version, compatibility=True))
+        # The close-only entry needs no polyfills and loads no other code.
+        polyfills = b'<script src="compat-polyfills.js"></script>'
+        if popup['index.html'].count(polyfills) != 1:
+            raise ValueError('Unexpected Ribbon compatibility entry')
+        popup['index.html'] = popup['index.html'].replace(polyfills, b'')
         configure_root_window(files)
     files = compile_web(files)
     info = json.loads(files['appinfo.json'])

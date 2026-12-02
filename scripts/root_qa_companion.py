@@ -18,6 +18,9 @@ ROUTING_FILES = LEGACY_ROUTING_FILES | {'root-window.js'}
 RIBBON_NAMES_SHA256 = 'c772ea5202fc7c2389fcf362c1f5f374fb2ac4d8be0dc3f0cd99fe820c4f6c58'
 RIBBON_OWN_FILES = {'app.js', 'appinfo.json', 'builtin-theme-files.json', 'builtin-themes.json',
                     'index.html', 'ribbon-popup.js', 'themes/ribbon/cytv-theme.json'}
+CLOSED_RIBBON_PAGE = (b'<!DOCTYPE html><html><head>'
+                      b'<meta charset="utf-8"><title>Ribbon</title>'
+                      b'<script src="ribbon-popup.js"></script></head><body>\n</body></html>')
 
 
 def known_names(mapping, screensaver_names):
@@ -141,6 +144,5 @@ def validate(data, wire, screensaver_names):
     if single:
         page = data[spec['files']['index.html']]
         script = data[spec['files']['ribbon-popup.js']]
-        if (page.count(b'<script src="ribbon-popup.js">') != 1
-                or not re.fullmatch(rb'(?:["\']use strict["\'];\s*)?window\.close\(\);', script.strip())):
+        if page != CLOSED_RIBBON_PAGE or script != b'window.close();\n':
             raise ValueError('Single-window Root requires an inert Ribbon companion')

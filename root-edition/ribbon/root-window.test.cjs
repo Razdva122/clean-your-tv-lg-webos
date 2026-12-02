@@ -26,7 +26,8 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   }
   const el = { setAttribute: (name, value) => attrs.set(name, value) };
   const doc = { ...target(), documentElement: el, body: el, hidden: false };
-  let hides = 0,
+  let now = 100000,
+    hides = 0,
     activations = 0,
     next = 0;
   const win = {
@@ -49,6 +50,7 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   vm.runInNewContext(source, {
     window: win,
     document: doc,
+    Date: { now: () => now },
     setTimeout: (callback) => (timers.set(++next, callback), next),
     clearTimeout: (timer) => timers.delete(timer)
   });
@@ -70,7 +72,10 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
       fn();
     },
     activations: () => activations,
-    hides: () => hides
+    hides: () => hides,
+    wait: (ms) => {
+      now += ms;
+    }
   };
 }
 {
@@ -84,11 +89,13 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   assert.equal(f.mode(), 'overlay');
   assert.equal(f.activations(), 1);
   f.doc.emit('webOSRelaunch', { detail: key });
+  assert.equal(f.home.retainFocus({ detail: key }), true);
   f.reply(youtube);
   assert.equal(f.activations(), 1);
   f.home.settings(true);
   assert.equal(f.mode(), 'full');
   f.home.settings(false);
+  f.reply(youtube);
   assert.equal(f.mode(), 'overlay');
   f.timer();
   f.reply(player);
@@ -117,6 +124,40 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   f.reply(youtube);
   f.doc.emit('ribbon-rendered');
   assert.equal(f.mode(), 'full');
+}
+{
+  const f = fixture(key);
+  f.reply({ content: null });
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'closed');
+  assert.equal(f.activations(), 0);
+}
+{
+  const f = fixture(key);
+  f.reply({ content: false });
+  f.wait(651);
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'closed');
+  f.reply(youtube);
+  assert.equal(f.mode(), 'closed');
+  assert.equal(f.activations(), 0);
+}
+{
+  const f = fixture(key);
+  f.wait(651);
+  f.reply(youtube);
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'closed');
+  f.reply(youtube);
+  assert.equal(f.mode(), 'overlay');
+}
+{
+  const f = fixture(key);
+  f.win.showRootRecovery();
+  f.reply(youtube);
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'full');
+  assert.equal(f.activations(), 1);
 }
 {
   const f = fixture(key);

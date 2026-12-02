@@ -6,7 +6,8 @@
     route,
     cancel,
     earlyBack,
-    received = false;
+    received = false,
+    recovering = false;
   function parameters(raw) {
     try {
       var value = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -17,17 +18,24 @@
       return {};
     }
   }
+  function homeRequest(params, relaunch) {
+    var length = Object.keys(params).length;
+    return (
+      (length === 2 &&
+        params.launchType === 'homeKey' &&
+        params.activateType === 'home') ||
+      (relaunch && length === 0)
+    );
+  }
   function receive(raw, relaunch) {
     var params = parameters(raw);
     if (params.preload || params.ribbonPreload || params.ribbonDismiss) return;
+    if (recovering) {
+      window.showRootRecovery();
+      return;
+    }
     received = true;
-    pending = {
-      home:
-        (Object.keys(params).length === 2 &&
-          params.launchType === 'homeKey' &&
-          params.activateType === 'home') ||
-        (relaunch && Object.keys(params).length === 0)
-    };
+    pending = { home: homeRequest(params, relaunch) };
     if (route) route();
   }
   var initial = parameters(native && native.launchParams);
@@ -52,6 +60,17 @@
     received = true;
     if (cancel) cancel();
   }
+  function appearance(mode) {
+    document.documentElement.setAttribute('data-home-presentation', mode);
+    if (document.body)
+      document.body.setAttribute('data-home-presentation', mode);
+  }
+  window.showRootRecovery = function () {
+    recovering = true;
+    background();
+    appearance('full');
+    if (native && typeof native.activate === 'function') native.activate();
+  };
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) background();
   });
@@ -63,7 +82,7 @@
   document.addEventListener(
     'keydown',
     function (event) {
-      if (event.keyCode !== 461 && event.keyCode !== 27) return;
+      if (recovering || (event.keyCode !== 461 && event.keyCode !== 27)) return;
       if (earlyBack ? !earlyBack() : !pending) return;
       if (!earlyBack) {
         background();
@@ -87,8 +106,7 @@
       outcome;
     function paint(next) {
       mode = next;
-      document.documentElement.setAttribute('data-home-presentation', next);
-      document.body.setAttribute('data-home-presentation', next);
+      appearance(next);
       if (window.HomeWallpaper)
         window.HomeWallpaper[next !== 'full' || source ? 'suspend' : 'resume'](
           'root-home-window'
@@ -115,14 +133,14 @@
       var current = window.ThemeManager && window.ThemeManager.current();
       return current && current.id === 'builtin:ribbon' && !current.trial;
     }
-    function context(done) {
+    function context(done, timeout) {
       call(
         'luna://com.cleanyourtv.root.preview.service/status',
         { presentation: 'context', epoch: epoch },
         function (reply) {
           done(reply && reply.returnValue === true && reply.result);
         },
-        1700
+        timeout
       );
     }
     function underlay(state) {
@@ -135,21 +153,24 @@
     }
     function observe(current) {
       monitor = setTimeout(function () {
-        if (current !== revision || !source) return;
+        if (current !== revision || !source || settings) return;
         context(function (state) {
-          if (current !== revision) return;
+          if (current !== revision || settings) return;
           if (underlay(state) !== source) dismiss(current);
           else observe(current);
-        });
-      }, 650);
+        }, 500);
+      }, 400);
     }
     function show() {
       if (!ready || !outcome) return;
       var next = outcome;
       outcome = null;
-      if (next.source && Date.now() - next.observedAt > 650) {
-        verify(revision, next.source);
-        return;
+      if (next.requestedAt !== undefined) {
+        var age = Date.now() - next.requestedAt;
+        if (age < 0 || age > 650) {
+          verify(revision, next.source, true);
+          return;
+        }
       }
       var prior = mode;
       source = ribbon() ? next.source : null;
@@ -160,7 +181,7 @@
         typeof native.activate === 'function'
       )
         native.activate();
-      if (source) observe(revision);
+      if (source && !settings) observe(revision);
     }
     function claim() {
       var key = 'tvhome.root.ribbon.sequence.v1';
@@ -179,19 +200,28 @@
         return false;
       }
     }
-    function verify(current, expected) {
+    function verify(current, expected, refresh) {
       checking = true;
-      context(function (state) {
-        if (current !== revision) return;
-        var foreground = underlay(state);
-        if (!state || (expected && expected !== foreground)) {
-          dismiss(current);
-          return;
-        }
-        checking = false;
-        outcome = { source: foreground, observedAt: Date.now() };
-        show();
-      });
+      var requestedAt = Date.now();
+      context(
+        function (state) {
+          if (current !== revision) return;
+          var foreground = underlay(state);
+          var valid = state && (state.content === false || foreground);
+          var age = Date.now() - requestedAt;
+          if (
+            !valid ||
+            (refresh && (expected !== foreground || age < 0 || age > 650))
+          ) {
+            dismiss(current);
+            return;
+          }
+          checking = false;
+          outcome = { source: foreground || null, requestedAt: requestedAt };
+          show();
+        },
+        refresh ? 650 : 1700
+      );
     }
     route = function () {
       if (!pending) return;
@@ -200,10 +230,15 @@
       pending = outcome = null;
       checking = false;
       clearTimeout(monitor);
-      if (!request.home || !claim()) {
+      if (!request.home) {
         settings = false;
         outcome = { source: null };
         show();
+        return;
+      }
+      if (!claim()) {
+        background();
+        hideNative();
         return;
       }
       verify(current);
@@ -228,11 +263,18 @@
       full: function () {
         return mode === 'full';
       },
+      retainFocus: function (event) {
+        return !!source && homeRequest(parameters(event.detail), true);
+      },
       settings: function (open) {
         if (!source || settings === open) return;
         settings = open;
-        if (mode !== 'closed')
-          paint(settings || !ribbon() ? 'full' : 'overlay');
+        var current = ++revision;
+        var previous = source;
+        clearTimeout(monitor);
+        checking = false;
+        if (settings) paint('full');
+        else verify(current, previous, true);
       }
     };
   };

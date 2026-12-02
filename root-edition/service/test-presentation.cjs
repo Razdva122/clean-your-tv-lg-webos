@@ -49,6 +49,7 @@ const createHandlers = require('./handlers');
     [[overlay, card('youtube.leanback.v4')], true],
     [[card('com.webos.app.hdmi1')], true],
     [[card('com.webos.app.livetv')], true],
+    [[{ ...card('youtube.leanback.v4'), visible: false }], false],
     [[card('youtube.leanback.v4'), card('com.cleanyourtv.root.preview')], null],
     [[], false],
     [[overlay], false],
@@ -98,6 +99,14 @@ const createHandlers = require('./handlers');
       ...(expected ? {} : { homeCard: true })
     });
   }
+  response = {
+    returnValue: true,
+    foregroundAppInfo: [{ ...card('youtube.leanback.v4'), processId: '42' }]
+  };
+  const firstProcess = (await query()).source;
+  assert.equal((await query()).source, firstProcess);
+  response.foregroundAppInfo[0].processId = '43';
+  assert.notEqual((await query()).source, firstProcess);
   response = { returnValue: false, errorText: 'private' };
   assert.deepStrictEqual(await query(), { content: null });
   let before = calls;

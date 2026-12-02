@@ -27,6 +27,7 @@
         error:
           t('Launcher profile could not be restored.') + ' ' + t(error.message)
       });
+      if (window.showRootRecovery) window.showRootRecovery();
     }
     function save(profile) {
       profile = data.validate(profile);
