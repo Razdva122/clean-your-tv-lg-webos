@@ -112,6 +112,7 @@ var manager = require('./manager')({
   install: function (m) {
     var checked = policy.verify(m.proof, key);
     if (
+      checked.schema !== 1 ||
       checked.home !== m.home ||
       checked.url !== m.url ||
       checked.sha256 !== m.sha256 ||
@@ -186,7 +187,9 @@ async function readOffer() {
     )
   );
   var candidate = policy.graphics(policy.verify(raw, key), resolution),
-    prior = raw.previous ? policy.verify(raw.previous, key) : null;
+    prior = raw.previous
+      ? policy.graphics(policy.verify(raw.previous, key), resolution)
+      : null;
   candidate.proof = { payload: raw.payload, signature: raw.signature };
   if (prior)
     prior.proof = {
@@ -205,11 +208,11 @@ register('check', async function () {
     home: v.home,
     helper: v.helper,
     root: r,
-    state: policy.offer(candidate, v.home, v.helper),
+    state: policy.offer(candidate, v.home, v.helper, prior),
     candidate: candidate,
     canInstall:
       r &&
-      policy.offer(candidate, v.home, v.helper) === 'available' &&
+      policy.offer(candidate, v.home, v.helper, prior) === 'available' &&
       !!prior &&
       prior.home === v.home &&
       prior.helper === v.helper &&
@@ -243,6 +246,8 @@ register('install', async function (p) {
   if (
     !selected ||
     !selected.prior ||
+    selected.candidate.schema !== 1 ||
+    selected.prior.schema !== 1 ||
     policy.compare(selected.prior.home, '1.2.0') < 0 ||
     p.version !== selected.candidate.home
   )

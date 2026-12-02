@@ -24,6 +24,7 @@ class IntegrationFixture:
   pkg=self.apps.parents[0]/'packages'/CANDIDATE/'packageinfo.json';pkg.parent.mkdir(parents=True)
   pkg.write_text(json.dumps({'id':CANDIDATE,'app':CANDIDATE,'version':'1.0.0'}))
   original={'usr/palm/applications/'+CANDIDATE+'/appinfo.json':package_identity.digest(meta.read_bytes()),'usr/palm/packages/'+CANDIDATE+'/packageinfo.json':package_identity.digest(pkg.read_bytes())}
+  self.inventory=original
   self.target=self.root/'profile';self.home=STOCK;self.baseline=snapshot(response(),STOCK)
   self.patches=[patch.object(package_identity,'inventory',return_value=original),patch.object(d,'APPLICATIONS',self.apps),patch.object(d,'STATE',self.root),patch.object(d,'TARGET',self.target),patch.object(d,'EXPECTED_UID',os.getuid()),patch.object(d,'read',side_effect=self.read),patch.object(d,'sam_transport',return_value=self)]
   for p in self.patches:p.start()
@@ -48,6 +49,81 @@ class IntegrationFixture:
   return b
  def call(self,uri,payload):return {'returnValue':True}
  def write(self,target):self.home=target
+ def install_ribbon(self):
+  from package_identity import digest
+  popup='com.cleanyourtv.root.ribbon.popup'
+  prefix='usr/palm/applications/'+CANDIDATE+'/'
+  source=prefix+'ribbon-companion/files/appinfo.json'
+  metadata=json.dumps(dict(id=popup,type='web',version='1.0.0',defaultWindowType='popup',visible=False)).encode()
+  recipe=prefix+'ribbon-companion/manifest.json'
+  installed=self.apps.parents[2]
+  for name,raw in ((source,metadata),(recipe,json.dumps(dict(schema=1,version='1.0.0',files={'appinfo.json':source})).encode())):
+   (installed/name).parent.mkdir(parents=True,exist_ok=True);(installed/name).write_bytes(raw);self.inventory[name]=digest(raw)
+  (self.apps/popup).mkdir();(self.apps/popup/'appinfo.json').write_bytes(metadata)
+  pkg=installed/'usr/palm/packages'/popup/'packageinfo.json';pkg.parent.mkdir(parents=True)
+  pkg.write_text(json.dumps(dict(id=popup,version='1.0.0',app=popup,services=[])))
+  return popup
+
+class RibbonRetirementTests(IntegrationFixture, unittest.TestCase):
+    def run_child_command(self, command, *, keep_open=False):
+        import cli
+        read_fd, write_fd = os.pipe()
+        output = StringIO()
+        with os.fdopen(read_fd, 'rb') as reader, os.fdopen(write_fd, 'wb', buffering=0) as writer:
+            writer.write(command)
+            if not keep_open:
+                writer.close()
+            with patch.object(cli.os, 'geteuid', return_value=0), patch.object(sys, 'stdin', reader), \
+                    redirect_stdout(output):
+                result = cli.main('ribbon-retire')
+        return result, output.getvalue()
+
+    def test_confirmed_close_targets_only_verified_ribbon(self):
+        popup = self.install_ribbon()
+        with patch.object(self, 'call') as sam:
+            self.assertEqual(self.run_child_command(b'close\n', keep_open=True), (True, 'ready\n'))
+        sam.assert_called_once_with('luna://com.webos.applicationManager/closeByAppId', {'id': popup}, timeout=.5)
+
+    def test_eof_cancel_malformed_and_oversized_input_skip_close(self):
+        self.install_ribbon()
+        with patch.object(self, 'call') as sam:
+            for command in (b'', b'cancel\n', b'close', b'close\r\n', b'close\nextra', b'x' * 128):
+                with self.subTest(command=command):
+                    self.assertEqual(self.run_child_command(command), (False, 'ready\n'))
+            sam.assert_not_called()
+
+    def test_partial_confirmation_on_open_pipe_times_out(self):
+        self.install_ribbon()
+        with patch.object(self, 'call') as sam:
+            self.assertEqual(self.run_child_command(b'clo', keep_open=True), (False, 'ready\n'))
+            sam.assert_not_called()
+
+    def test_absent_popup_skips_confirmation_and_sam(self):
+        with patch.object(self, 'call') as sam:
+            self.assertEqual(self.run_child_command(b'close\n'), (False, ''))
+            sam.assert_not_called()
+
+    def test_replaced_package_metadata_rejected_before_confirmation(self):
+        popup = self.install_ribbon()
+        metadata = self.apps.parent/'packages'/popup/'packageinfo.json'
+        metadata.write_text('{}')
+        with patch.object(self, 'call') as sam, patch('cli.confirm_ribbon_retirement') as confirm, \
+                self.assertRaisesRegex(ValueError, 'digest mismatch'):
+            self.run_child_command(b'close\n')
+        confirm.assert_not_called()
+        sam.assert_not_called()
+
+    def test_cli_rejects_target_arguments_and_nonroot_callers(self):
+        import cli
+        with patch.object(d, 'close_root_ribbon') as close:
+            with patch.object(cli.os, 'geteuid', return_value=0), self.assertRaises(ValueError):
+                cli.main('ribbon-retire', CANDIDATE)
+            with patch.object(cli.os, 'geteuid', return_value=42), self.assertRaises(PermissionError):
+                cli.main('ribbon-retire')
+            close.assert_not_called()
+        self.assertEqual(cli.runtime_failure('ribbon-retire', ValueError('private detail')),
+                         {'returnValue': False, 'error': 'Ribbon retirement unavailable'})
+
 
 class IntegrationTests(IntegrationFixture, unittest.TestCase):
  def test_exit_disables_intent_before_real_routing_restore(self):
@@ -58,10 +134,11 @@ class IntegrationTests(IntegrationFixture, unittest.TestCase):
   self.assertEqual(self.read(),self.baseline);self.assertFalse(self.target.exists())
   self.assertEqual(self.store.read()['phase'],'disabled')
  def test_fault_closes_only_owned_root_ui_after_stock_is_verified_under_lock(self):
-  calls=[]
-  def call(uri,payload):
+  calls=[];popup=self.install_ribbon()
+  def call(uri,payload,**options):
    if uri.endswith('/closeByAppId'):
     self.assertEqual(self.store.read()['phase'],'disabled');self.assertEqual(self.read(),self.baseline)
+    if payload['id']==popup:self.assertLessEqual(options['timeout'],.5)
     with self.assertRaises(BlockingIOError):
      with self.c.locked(self.store.read()):pass
     calls.append((uri,payload))
@@ -69,12 +146,33 @@ class IntegrationTests(IntegrationFixture, unittest.TestCase):
   output=StringIO()
   with patch.object(self,'call',side_effect=call),redirect_stdout(output):self.c.exit(self.intent,reason='fault')
   self.assertEqual(output.getvalue(),'','UI cleanup diagnostics cannot corrupt CLI JSON stdout')
-  self.assertEqual(calls,[('luna://com.webos.applicationManager/closeByAppId',{'id':CANDIDATE})])
+  self.assertEqual(calls,[('luna://com.webos.applicationManager/closeByAppId',{'id':app}) for app in (CANDIDATE,popup)])
+ def test_explicit_off_closes_verified_popup_and_keeps_manual_settings_card(self):
+  popup=self.install_ribbon();calls=[]
+  def call(uri,payload,**options):
+   if uri.endswith('/closeByAppId'):
+    self.assertEqual(self.read(),self.baseline)
+    with self.assertRaises(BlockingIOError):
+     with self.c.locked(self.store.read()):pass
+    calls.append(payload)
+   return {'returnValue':True}
+  with patch.object(self,'call',side_effect=call):self.c.exit(self.intent)
+  self.assertEqual(calls,[{'id':popup}])
+ def test_popup_with_unverified_metadata_is_not_closed(self):
+  popup=self.install_ribbon();(self.apps/popup/'appinfo.json').write_text('{}');calls=[]
+  with patch.object(self,'call',side_effect=lambda uri,payload:calls.append((uri,payload)) or {'returnValue':True}):
+   result=self.c.exit(self.intent,reason='fault')
+  self.assertEqual(result['restored_transaction'],'route-a')
+  self.assertEqual([p for uri,p in calls if uri.endswith('/closeByAppId')],[{'id':CANDIDATE}])
  def test_ui_cleanup_failure_cannot_undo_verified_routing_recovery(self):
-  def call(uri,payload):
-   if uri.endswith('/closeByAppId'):raise TimeoutError('synthetic timeout')
+  popup=self.install_ribbon();attempted=[]
+  def call(uri,payload,**options):
+   if uri.endswith('/closeByAppId'):
+    attempted.append(payload['id'])
+    raise TimeoutError('synthetic timeout')
    return {'returnValue':True}
   with patch.object(self,'call',side_effect=call):result=self.c.exit(self.intent,reason='fault')
+  self.assertEqual(attempted,[CANDIDATE,popup])
   self.assertEqual(result['restored_transaction'],'route-a');self.assertEqual(self.store.read()['phase'],'disabled');self.assertEqual(self.read(),self.baseline)
  def test_explicit_exit_leaves_manual_settings_ui_for_its_confirmed_launch_callback(self):
   calls=[]

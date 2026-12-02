@@ -15,6 +15,16 @@ general migration is provided. Fresh physical System 1.2.0 remains untested.
 Root updates use an independent **System Updater supervisor** for signed complete
 edition sets: Root Home, Root Updater and compatible recovery infrastructure.
 Third-party apps, TV firmware and No-root packages are outside that set.
+
+The Ribbon build pairs Root Home with a popup and specifies update protocol 3.
+With the standalone updater, find the computer-update instructions in
+**Root Home → Settings → Software updates → Release notes**. On a TV with a
+compatible self-updating
+System Updater, use **Software updates → Update all** for the complete Root
+edition. For an older standalone Root Updater, use
+[Update Root from this computer](../docs/UPDATES.md#update-an-older-root-installation-from-a-computer)
+in the installer.
+
 Historical [1.4.0 acceptance](../docs/RELEASE-1.4.0-ACCEPTANCE.md) includes manual physical
 whole-product rollback on the C3; it does not validate automatic signed rollback.
 

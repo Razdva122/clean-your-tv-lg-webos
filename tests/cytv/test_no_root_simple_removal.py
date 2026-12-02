@@ -406,6 +406,86 @@ class SimpleRemoval(unittest.TestCase):
         self.assertFalse(popup.exists())
         self.assertIsNone(self.store.pending(self.profile))
 
+    def test_ribbon_runtime_must_exit_after_the_vendor_removal(self):
+        app = package.RIBBON_APP
+        self.remote.apps = {app}
+        popup = self.own_file('apps/usr/palm/applications/' + app + '/appinfo.json', json.dumps({'id': app}))
+        unrelated = self.own_file('apps/usr/palm/services/' + app + '.service/keep')
+        web = self.root / 'proc/987650'
+        web.mkdir(parents=True)
+        (web / 'cmdline').write_bytes(b'/usr/bin/WebProcess\0' + app.encode() + b'\0')
+        with self.assertRaises(UserError):
+            self.remove()
+        self.assertEqual(self.vendor_removals(), [app])
+        self.assertTrue(popup.exists())
+        evidence = self.store.pending(self.profile)['cleanup_restart_evidence']
+        self.assertEqual(evidence['phase'], 'after-packages')
+        self.assertEqual(evidence['process_matches'], ['ribbon'])
+        shutil.rmtree(web)
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertFalse(popup.exists())
+        self.assertTrue(unrelated.exists())
+        self.assertEqual(self.vendor_removals(), [app])
+
+    def test_root_ssh_closes_only_the_running_no_root_ribbon_before_vendor_removal(self):
+        self.check_ribbon_close('accepted')
+
+    def test_root_ssh_accepts_racing_helper_close_after_confirmed_idle(self):
+        self.check_ribbon_close('already-stopped')
+
+    def test_root_ssh_rejects_not_running_when_the_popup_process_remains(self):
+        self.check_ribbon_close('still-running')
+
+    def test_root_ssh_uses_dev_close_when_standard_close_is_unavailable(self):
+        self.check_ribbon_close('dev')
+
+    def check_ribbon_close(self, mode):
+        from cytv.errors import TVRejected, UserError
+        from cytv.root_runtime import FRESH_PROBE
+        app = package.RIBBON_APP
+        self.profile.update(connection='root-ssh', port=22)
+        run = self.remote.run
+        self.remote.run = lambda command, **kw: 'CYTV_FRESH_ROOT' if command == FRESH_PROBE else run(command, **kw)
+        self.remote.apps = {app}
+        web = self.root / 'proc/987650'
+        web.mkdir(parents=True)
+        (web / 'cmdline').write_bytes(b'/usr/bin/WebProcess\0' + app.encode() + b'\0')
+        original = self.remote.luna
+        closes = []
+        def lifecycle(uri, payload, **options):
+            if uri.endswith('/running'):
+                rows = [{'id': 'org.example.other'}]
+                if web.exists():
+                    rows.append({'id': app})
+                return {'returnValue': True, 'running': rows}
+            if uri.endswith('/closeByAppId'):
+                closes.append(uri)
+                self.assertEqual(payload, {'id': app})
+                if mode == 'dev' and '/dev/' not in uri:
+                    raise TVRejected('Method unavailable', {'returnValue': False, 'errorCode': -1,
+                                     'errorText': 'Unknown method "closeByAppId" for category "/"'}, uri)
+                if mode != 'still-running':
+                    shutil.rmtree(web)
+                if mode in ('already-stopped', 'still-running'):
+                    raise TVRejected('Closed concurrently', {'returnValue': False, 'errorCode': 40,
+                                     'errorText': app + ' is not running'}, uri)
+                return {'returnValue': True}
+            if uri.endswith('/dev/remove'):
+                self.assertFalse(web.exists())
+            return original(uri, payload, **options)
+        self.remote.luna = lifecycle
+        if mode == 'still-running':
+            with self.assertRaises(UserError):
+                self.remove()
+            self.assertEqual(self.vendor_removals(), [])
+            return
+        self.assertTrue(self.remove()['verified_clean'])
+        expected = ['com.webos.applicationManager/closeByAppId']
+        if mode == 'dev':
+            expected.append('com.webos.applicationManager/dev/closeByAppId')
+        self.assertEqual(closes, expected)
+        self.assertEqual(self.vendor_removals(), [app])
+
     def test_broken_optional_startup_does_not_block_registered_package_removal(self):
         (self.root / 'proc').mkdir()
         self.remote.apps = {'com.local.nativehome'}
@@ -2284,9 +2364,12 @@ fs.readFileSync=function(file){
         foreign=self.root/'developer/temp'/('cytv-'+'b'*32);foreign.mkdir()
         (own/'helper.ipk').write_bytes(package.ipk('com.local.nativehome','0.7.4',{},architecture='arm'))
         (foreign/'helper.ipk').write_bytes(package.ipk('org.foreign.app','1.0.0',{},architecture='arm'))
+        (own/'ribbon.ipk').write_bytes(package.ipk(package.RIBBON_APP, '1.0.0', {}))
+        (foreign/'ribbon.ipk').write_bytes(package.ipk('com.cleanyourtv.root.ribbon.popup', '1.0.0', {}))
         (foreign/'notes.txt').write_text('owner file')
         self.remove();self.assertFalse(own.exists());self.assertTrue((foreign/'helper.ipk').exists())
         self.reboot();self.assertTrue(self.remove()['verified_clean']);self.assertEqual((foreign/'notes.txt').read_text(),'owner file')
+        self.assertTrue((foreign/'ribbon.ipk').exists())
 
     @unittest.skipIf(getattr(os, 'getuid', lambda: -1)() == 0, 'unprivileged SDK model')
     def test_removal_finishes_when_only_temporary_ipks_cannot_be_deleted(self):

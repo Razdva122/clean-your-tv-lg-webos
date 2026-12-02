@@ -33,7 +33,8 @@ def prepare(version='0.0.1', resolution=None):
         raise ValueError('Unexpected launcher manifest')
     if resolution is not None:
         info['resolution'] = resolution
-    info['themeEngineVersion'] = info['version']
+    # Root's bundled theme engine is versioned independently of No-root Home.
+    info['themeEngineVersion'] = '1.23.5'
     info.update(id=APP_ID, title='Home Root', version=version, appCategory=['home'], icon='home-root-icon.png', largeIcon='home-root-largeIcon.png')
     info.update(defaultWindowType='card', transparent=False,
                 noSplashOnLaunch=True, spinnerOnLaunch=False)

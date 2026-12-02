@@ -13,7 +13,7 @@ import time
 import uuid
 
 from .outcomes import START_HELPER
-from .package import SCREENSAVER_APP, SCREENSAVER_IPK
+from .package import RIBBON_APP, RIBBON_IPK, SCREENSAVER_APP, SCREENSAVER_IPK
 from .errors import (UserError, LocalRecoveryError, TVCommandError, TV_STORAGE_FULL, no_root_observer_details,
                      OBSERVER_EXCEPTION_NAMES, OBSERVER_EXCEPTION_CODES, OBSERVER_REASONS,
                      OBSERVER_FILESYSTEM_OPERATIONS)
@@ -549,18 +549,20 @@ PACKAGED_STATE_PROGRAM = PROGRAM.replace(
 )
 
 
-def installation_components(screensaver=False, tile=False, maintenance=None):
+def installation_components(screensaver=False, tile=False, maintenance=None, ribbon=False):
     from .package import TILE_APP, TILE_FILES
     components = list(zip(APPS, ('helper.ipk', 'launcher.ipk')))
     if tile:
         components.insert(0, (TILE_APP, TILE_FILES['no-root']))
     if screensaver:
         components.append((SCREENSAVER_APP, SCREENSAVER_IPK))
+    if ribbon:
+        components.append((RIBBON_APP, RIBBON_IPK))
     if maintenance is not None:
         # Both older hidden Home and its visible predecessor keep settings
         # inside the web app origin. Maintenance has no verified profile
         # backup, so neither Home nor Helper is an admissible package here.
-        permitted = [name for app, name in components if app in (TILE_APP, SCREENSAVER_APP)]
+        permitted = [name for app, name in components if app in (TILE_APP, SCREENSAVER_APP, RIBBON_APP)]
         if (not isinstance(maintenance, list) or not maintenance
                 or maintenance != [name for name in permitted if name in maintenance]):
             refuse()
@@ -568,10 +570,10 @@ def installation_components(screensaver=False, tile=False, maintenance=None):
     return components
 
 
-def companion_source(program, *, tile=False, screensaver=True, maintenance=None):
-    # New three-package receipts have distinct source bytes. Keep the original
+def companion_source(program, *, tile=False, screensaver=True, maintenance=None, ribbon=False):
+    # Companion receipts have distinct source bytes. Keep the original
     # two-package program and each of its connection variants byte-for-byte.
-    components = installation_components(screensaver, tile, maintenance)
+    components = installation_components(screensaver, tile, maintenance, ribbon)
     def js_strings(values):
         return '[' + ','.join("'" + value + "'" for value in values) + ']'
     apps = js_strings(app for app, name in components)
@@ -593,7 +595,7 @@ def companion_source(program, *, tile=False, screensaver=True, maintenance=None)
     return program
 
 
-def source_for(root_ssh, private=None, configuration_directory=None, screensaver=False, tile=False, maintenance=None):
+def source_for(root_ssh, private=None, configuration_directory=None, screensaver=False, tile=False, maintenance=None, ribbon=False):
     # Existing capsules continue to authenticate the original source bytes.
     if root_ssh and private == ROOT_SSH_DISK:
         program = ROOT_PROGRAM.replace("root!=='/tmp/.cytv-installer-root'",
@@ -602,7 +604,15 @@ def source_for(root_ssh, private=None, configuration_directory=None, screensaver
         program = ROOT_PROGRAM
     else:
         program = PACKAGED_STATE_PROGRAM if configuration_directory is not None else PROGRAM
-    return companion_source(program, tile=tile, screensaver=screensaver, maintenance=maintenance) if screensaver or tile or maintenance else program
+    if screensaver or tile or maintenance or ribbon:
+        return companion_source(program, tile=tile, screensaver=screensaver, maintenance=maintenance, ribbon=ribbon)
+    return program
+
+
+def _source_for_plan(plan, root_ssh):
+    return source_for(root_ssh, plan.get('private_root'), plan.get('configuration_directory'),
+                      plan.get('screensaver') is True, plan.get('tile') is True,
+                      plan.get('maintenance'), plan.get('ribbon') is True)
 
 
 def make_plan(operation, diagnostic_id, action, artifacts, versions, public_root=PUBLIC_ROOT, configuration_sha256=None, root_ssh=False, private_root=None, root_handoff=None, setup_start=None, configuration_directory=None, maintenance=None):
@@ -612,10 +622,11 @@ def make_plan(operation, diagnostic_id, action, artifacts, versions, public_root
     include_screensaver = action == 'install' and SCREENSAVER_IPK in artifacts
     from .package import TILE_FILES
     include_tile = action == 'install' and TILE_FILES['no-root'] in artifacts
+    include_ribbon = action == 'install' and RIBBON_IPK in artifacts
     if maintenance is not None and (root_ssh or action != 'install' or set(maintenance) != set(artifacts)
                                     or setup_start is not None or configuration_directory is not None):
         refuse()
-    components = installation_components(include_screensaver, include_tile, maintenance)
+    components = installation_components(include_screensaver, include_tile, maintenance, include_ribbon)
     for index, (app, name) in enumerate(components):
         request = {'id': app, 'subscribe': True}
         if action == 'install':
@@ -626,7 +637,7 @@ def make_plan(operation, diagnostic_id, action, artifacts, versions, public_root
                           artifact_sha256=hashlib.sha256(artifacts[name]).hexdigest() if action == 'install' else None,
                           version=versions[app] if action == 'install' else None))
     plan = dict(protocol=PROTOCOL, edition='no-root', operation=operation, diagnostic_id=diagnostic_id,
-                action=action, source_sha256=hashlib.sha256(source_for(root_ssh, private_root, configuration_directory, include_screensaver, include_tile, maintenance).encode()).hexdigest(), slots=slots,
+                action=action, slots=slots,
                 configuration_sha256=configuration_sha256 or hashlib.sha256(b'{}').hexdigest())
     if maintenance is not None:
         plan['maintenance'] = maintenance
@@ -634,6 +645,8 @@ def make_plan(operation, diagnostic_id, action, artifacts, versions, public_root
         plan['screensaver'] = True
     if include_tile:
         plan['tile'] = True
+    if include_ribbon:
+        plan['ribbon'] = True
     if root_ssh:
         plan['connection'] = 'root-ssh'
     if private_root is not None:
@@ -654,6 +667,7 @@ def make_plan(operation, diagnostic_id, action, artifacts, versions, public_root
         from .root_no_root_handoff import validate
         if not root_ssh or private_root not in (None, ROOT_SSH_DISK):refuse()
         plan['root_handoff']=validate(root_handoff)
+    plan['source_sha256'] = hashlib.sha256(_source_for_plan(plan, root_ssh).encode()).hexdigest()
     return plan
 
 
@@ -700,8 +714,7 @@ def invoke(remote, plan, command, slot=None, source=None, proof=None, data=None,
         if not getattr(remote, 'root', False):
             refuse()
         request.update(public_root=ROOT_SSH_PUBLIC, sender='/usr/bin/luna-send')
-    program_source = source_for(plan.get('connection') == 'root-ssh', plan.get('private_root'),
-                                plan.get('configuration_directory'), plan.get('screensaver') is True, plan.get('tile') is True, plan.get('maintenance'))
+    program_source = _source_for_plan(plan, plan.get('connection') == 'root-ssh')
     if command == 'storage-select':
         if plan.get('connection') == 'root-ssh' or 'private_root' in plan:
             refuse()
@@ -827,6 +840,8 @@ def inspect_root_ssh_storage(installer, bundles, ramfs):
         versions[TILE_APP] = installer.manifest['single_tile']['version']
     if SCREENSAVER_IPK in bundles:
         versions[SCREENSAVER_APP] = installer.manifest['screensaver_version']
+    if RIBBON_IPK in bundles:
+        versions[RIBBON_APP] = installer.manifest['home_version']
     plan = make_plan(uuid.uuid4().hex, uuid.uuid4().hex, 'install', bundles, versions,
                      root_ssh=True, private_root=selected)
     invoke(installer.remote, plan, 'storage-inspect')
@@ -902,7 +917,7 @@ def begin(installer, action, artifacts, versions, expected, configuration, setup
                      root_ssh=root_ssh,private_root=selected,root_handoff=handoff,setup_start=setup_start,
                      configuration_directory=configuration_directory, maintenance=maintenance)
     capsule = dict(schema=1, profile=installer.profile, plan=plan,
-                   source=source_for(root_ssh, selected, configuration_directory, plan.get('screensaver') is True, plan.get('tile') is True, plan.get('maintenance')), expected=expected,
+                   source=_source_for_plan(plan, root_ssh), expected=expected,
                    artifacts={name: base64.b64encode(raw).decode() for name, raw in artifacts.items()},
                    configuration={name: raw.decode('utf8') for name, raw in configuration.items()})
     digest = installer.store.save_capsule(installer.profile, operation, capsule)
@@ -910,7 +925,7 @@ def begin(installer, action, artifacts, versions, expected, configuration, setup
                                **({'setup_cancelled':True} if start_cancelled else {}),
                                **({'setup_install_stop':install_stop} if owns_stop else {}),
                                **({'maintenance':maintenance} if maintenance else {}),
-                               **({'observer_source_sha256':plan['source_sha256']} if expanded_state or plan.get('screensaver') or plan.get('tile') or maintenance else {}))
+                               **({'observer_source_sha256':plan['source_sha256']} if expanded_state or plan.get('screensaver') or plan.get('tile') or plan.get('ribbon') or maintenance else {}))
     if handoff:
         from .root_no_root_handoff import call
         call(installer.remote,installer.remote._cytv_root_handoff_support,'claim',plan=plan)
@@ -925,7 +940,8 @@ def stage_remaining(installer, value):
     if plan['action'] != 'install':
         return
     remote = installer.remote
-    names = [name for app, name in installation_components(plan.get('screensaver'), plan.get('tile'), plan.get('maintenance'))]
+    names = [name for app, name in installation_components(plan.get('screensaver'), plan.get('tile'),
+                                                          plan.get('maintenance'), plan.get('ribbon'))]
 
     def missing_artifacts():
         missing = invoke(remote, plan, 'artifacts').get('missing')
@@ -981,10 +997,9 @@ def capsule(installer, pending):
             refuse()
         if plan.get('maintenance') != pending.get('maintenance'):
             refuse()
-        if value['source'] != source_for(installer.profile.get('connection') == 'root-ssh',
-                                         plan.get('private_root'), plan.get('configuration_directory'), plan.get('screensaver') is True, plan.get('tile') is True, plan.get('maintenance')):
+        if value['source'] != _source_for_plan(plan, installer.profile.get('connection') == 'root-ssh'):
             raise LocalRecoveryError('source-incompatible')
-        if ('configuration_directory' in plan or plan.get('screensaver') or plan.get('tile') or plan.get('maintenance')) and pending.get('observer_source_sha256') != plan['source_sha256']:
+        if ('configuration_directory' in plan or plan.get('screensaver') or plan.get('tile') or plan.get('maintenance') or plan.get('ribbon')) and pending.get('observer_source_sha256') != plan['source_sha256']:
             refuse()
         artifacts = {name: base64.b64decode(raw, validate=True) for name, raw in value['artifacts'].items()}
         config_hash=hashlib.sha256(canonical({name:hashlib.sha256(raw.encode()).hexdigest() for name,raw in value['configuration'].items()}).encode()).hexdigest()

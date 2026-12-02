@@ -166,6 +166,8 @@ const origin = 'https://profile.test';
       });
       let page = await context.newPage();
       await page.goto(origin + '/index.html');
+      if (edition === 'root')
+        await require('./standalone-root-profile.cjs')(page, root, origin);
       await page.evaluate(async (state) => {
         localStorage.setItem('foreign.key', 'private');
         await HomeBrowserProfile.restore(state);

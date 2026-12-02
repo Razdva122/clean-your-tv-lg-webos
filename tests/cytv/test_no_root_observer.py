@@ -92,6 +92,51 @@ sys.stdin.read()
 
 @unittest.skipIf(os.name=='nt','The TV observer uses POSIX process and filesystem primitives')
 class ObserverProcesses(unittest.TestCase):
+    def test_popup_slot_requires_predecessors_and_submits_original_bytes_once(self):
+        with tempfile.TemporaryDirectory(dir=PROCESS_TMP) as directory:
+            h = Harness(directory)
+            popup = 'com.gathin.tvhome.ribbon'
+            artifacts = {'helper.ipk': b'helper', 'launcher.ipk': b'home', 'ribbon.ipk': b'paired popup'}
+            versions = {observer.APPS[0]: '1', observer.APPS[1]: '2', popup: '2'}
+            h.plan = observer.make_plan('a'*32, 'b'*32, 'install', artifacts, versions,
+                                        public_root=h.config['public_root'])
+            self.assertIs(h.plan.get('ribbon'), True)
+            self.assertEqual([slot['app'] for slot in h.plan['slots']], [*observer.APPS, popup])
+            h.source = observer.source_for(False, ribbon=True)
+            h.prepare()
+            self.assertEqual(h.call('artifacts')['missing'], [2])
+            stage = h.root / 'public' / ('cytv-' + h.plan['operation'])
+            (stage / 'ribbon.ipk').write_bytes(artifacts['ribbon.ipk'])
+            (stage / 'ribbon.ipk').chmod(0o644)
+            self.assertIn('predecessor-unverified', h.call('start', 2, ok=False))
+            for index in range(3):
+                h.call('start', index)
+                self.assertEqual(h.wait(index)['terminal'], 'success')
+                h.call('readback', index)
+            h.call('start', 2)
+            self.assertEqual((h.root / 'requests').read_text().splitlines(), [*observer.APPS, popup])
+            for step in ('files', 'eim', 'launch'):
+                h.complete_config(step)
+            h.call('configured')
+            h.call('release')
+            h.call('retire')
+            self.assertFalse(stage.exists())
+
+    def test_popup_maintenance_allows_only_selected_companion_files(self):
+        popup = 'com.gathin.tvhome.ribbon'
+        selected = ['ribbon.ipk']
+        with tempfile.TemporaryDirectory(dir=PROCESS_TMP) as directory:
+            h = Harness(directory)
+            h.plan = observer.make_plan('a'*32, 'b'*32, 'install', {'ribbon.ipk': b'paired'},
+                                        {popup: '2'}, public_root=h.config['public_root'], maintenance=selected)
+            self.assertEqual([slot['app'] for slot in h.plan['slots']], [popup])
+            h.source = observer.source_for(False, maintenance=selected, ribbon=True)
+            h.call('prepare')
+            self.assertEqual(h.call('artifacts')['missing'], [0])
+            self.assertIn('invalid-configuration-step', h.call('config-claim', 'files', ok=False))
+            with self.assertRaises(observer.UserError):
+                observer.installation_components(maintenance=['launcher.ipk', 'ribbon.ipk'], ribbon=True)
+
     def test_read_only_storage_check_leaves_directories_unchanged_and_refuses_a_reservation(self):
         from types import SimpleNamespace
         from cytv.errors import UserError

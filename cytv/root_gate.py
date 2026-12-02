@@ -347,7 +347,7 @@ def install(installer, inventory, migrate=False, reinstall=None):
 
 PROJECT_APPS = {package.ROOT_APP, 'com.gathin.tvhome', 'com.local.nativehome',
                 'com.cleanyourtv.updater', 'com.cleanyourtv.root.updater',
-                'com.cleanyourtv.system.updater'}
+                'com.cleanyourtv.system.updater', package.RIBBON_APP}
 ROOT_STATE = '/var/lib/clean-your-tv-root'
 
 

@@ -5,7 +5,7 @@ var crypto = require('crypto'),
   fs = require('fs'),
   URL = require('url').URL;
 // Keep aligned with build.VERSION and the packaged app/service metadata.
-var SUPERVISOR_VERSION = '1.2.11';
+var SUPERVISOR_VERSION = '1.2.12';
 var REPO = 'https://github.com/Razdva122/clean-your-tv-lg-webos/releases/';
 var IDENTITIES = {
   home: 'com.gathin.tvhome',
@@ -115,7 +115,10 @@ function validate(m, schema = generation()) {
     !fields(m, required) ||
     (schema !== 1 && schema !== 2) ||
     m.schema !== schema ||
-    (m.supervisor !== 1 && m.supervisor !== 2) ||
+    (m.supervisor !== 1 && m.supervisor !== 2 && m.supervisor !== 3) ||
+    (m.supervisor === 3 &&
+      (!m.minimumSupervisorVersion ||
+        compare(m.minimumSupervisorVersion, '1.2.12') < 0)) ||
     !SETS[m.edition] ||
     typeof m.release !== 'string' ||
     m.release[0] !== 'v' ||

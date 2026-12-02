@@ -264,7 +264,7 @@ run((f) => {
     verifyCandidateEnvelope(signed, key.publicKey, f.meta),
     f.manifest
   );
-  assert.throws(() => policy.verify(signed, key.publicKey));
+  assert.throws(() => verifyCandidateEnvelope(signed, key.publicKey));
   assert.throws(() => verifyCandidateEnvelope(signed, wrong.publicKey, f.meta));
   assert.throws(() =>
     verifyCandidateEnvelope(

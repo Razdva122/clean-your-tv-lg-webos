@@ -11,6 +11,7 @@ REPLACEMENT_SOURCES = {
     '1.2.9': ('1.1.0', '1.1.1'),
     '1.2.10': ('1.1.0', '1.1.1', '1.2.9'),
     '1.2.11': ('1.2.10',),
+    '1.2.12': ('1.2.10', '1.2.11'),
 }
 
 
@@ -225,6 +226,9 @@ def replace(bundle,setup,cleanup,manager,store,ownership,remove,terminal_removal
     version=json.loads(files['usr/palm/applications/'+APP+'/appinfo.json'])
     target_version=version.get('version')
     if version.get('id')!=APP or target_version not in REPLACEMENT_SOURCES:raise ValueError('This replacement requires a supported System Updater bundle')
+    if target_version == '1.2.12' and manifest.get('product_schema', 1) != 1:
+        raise ValueError('Unsupported product generation for Root supervisor replacement')
+    stock_home_required = target_version in ('1.2.10', '1.2.11', '1.2.12')
     job=store.read('system-replacement');lease=ownership.status();retired=None;bootstrap=None;bootstrap_admission=None
     reserved=(job is not None and lease and not lease['terminal'] and lease['owner']=='system-replace'
               and lease['journal']=='system-replacement.json' and lease['stage']=='reserved' and lease['id']!=job.get('id'))
@@ -263,13 +267,15 @@ def replace(bundle,setup,cleanup,manager,store,ownership,remove,terminal_removal
         # Inspect every proof before reserving a new operation or disabling code.
         old=old_proof(manager,system)
         if manager.io.owner_identity(APP)['version'] not in REPLACEMENT_SOURCES[target_version]:raise ValueError('Installed System Updater is not supported by this replacement bundle')
-        if target_version in ('1.2.10','1.2.11'):require_stock_home(manager)
+        if target_version == '1.2.12' and 'system_updater/product-generation.json' in old['code']:
+            raise ValueError('Unsupported installed product generation for Root supervisor replacement')
+        if stock_home_required:require_stock_home(manager)
         if bootstrap is None:cleanup.operate('status',state=system)
         resume=lease['id'] if lease and not lease['terminal'] and lease['owner']=='system-replace' and lease['journal']=='system-replacement.json' and lease['stage']=='reserved' else None
     def eligible():
         nonlocal bootstrap_admission
         pending_journals('system-bootstrap' if job is not None and job['stage']=='provision' else 'system-replace')
-        if target_version in ('1.2.10','1.2.11') and (job is None or job['stage']=='capture'):
+        if stock_home_required and (job is None or job['stage']=='capture'):
             require_stock_home(manager)
         if job is not None and job['stage']=='capture' and 'bootstrap_admission' in job:
             admission=job['bootstrap_admission']

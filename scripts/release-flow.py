@@ -153,7 +153,7 @@ def validate_readme(readme, versions):
     expected = {
         'downloads': f'Current stable release: **[v{release}](https://github.com/{REPO}/releases/tag/v{release})** — [release notes](docs/RELEASE-{release}.md).',
         'components': '\n'.join([
-            '| Component | Stable version |', '| --- | --- |',
+            '| Component | Version |', '| --- | --- |',
             *[f'| {label} | {versions[key]} |' for label, key in (
                 ('cytv installer', 'cytv'), ('Home', 'home'), ('Home Helper', 'helper'),
                 ('Root edition', 'root'), ('Both edition Updaters', 'updater'))],

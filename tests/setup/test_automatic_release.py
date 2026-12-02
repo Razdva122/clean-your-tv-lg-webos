@@ -125,6 +125,8 @@ class AutomaticRelease(unittest.TestCase):
                 try:
                     for folder, files in (
                         (payload, {'launcher.ipk': b'1080p', 'launcher-720p.ipk': b'720p',
+                                   'payload.json': b'{"ribbon":{"1920x1080":"ribbon.ipk","1280x720":"ribbon-720p.ipk"}}',
+                                   'ribbon.ipk': b'1080p popup', 'ribbon-720p.ipk': b'720p popup',
                                    'helper.ipk': content, 'updater.ipk': b'updater',
                                    'system-updater/b/manifest.json': b'manifest',
                                    'system-updater/a/updater.ipk': b'system updater'}),
@@ -157,6 +159,8 @@ class AutomaticRelease(unittest.TestCase):
             with zipfile.ZipFile(first[0]) as archive:
                 helper = archive.getinfo('com.local.nativehome_0.6.16_arm.ipk')
                 self.assertEqual(archive.read(helper), b'unchanged IPK')
+                self.assertEqual(archive.read('com.gathin.tvhome.ribbon_1.3.5_all.ipk'), b'1080p popup')
+                self.assertEqual(archive.read('com.gathin.tvhome.ribbon_1.3.5_720p_all.ipk'), b'720p popup')
                 self.assertEqual(helper.date_time, (2026, 1, 1, 0, 0, 0))
                 self.assertEqual((helper.external_attr >> 16) & 0o777, 0o644)
                 self.assertEqual((archive.getinfo(script).external_attr >> 16) & 0o777, 0o755)

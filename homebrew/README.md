@@ -148,7 +148,7 @@ See [catalog review](DEVELOPMENT.md#catalog-review).
 
 ## Private catalog for desktop No-root packages
 
-After building the desktop payload, generate a stock Homebrew Channel catalog from its Home, Helper and Screensaver IPKs. Choose the resolution used by the desktop installer for the TV. Serve the output directory at the supplied base URL and add its `apps.json` to Homebrew Channel.
+After building the desktop payload, generate a stock Homebrew Channel catalog from its Home, Helper and Screensaver IPKs. If Home includes the Ribbon popup, the catalog also lists its matching IPK. Choose the resolution used by the desktop installer for the TV. Serve the output directory at the supplied base URL and add its `apps.json` to Homebrew Channel.
 
 ```sh
 .venv-cytv/bin/python -m homebrew.component_catalog --desktop-payload build/cytv/payload --resolution 1920x1080 --base-url https://example.org/private-components --output build/private-components

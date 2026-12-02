@@ -4,7 +4,7 @@ const assert = require('assert'),
   crypto = require('crypto'),
   path = require('path');
 const keys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-function signed(home, release, hd = false) {
+function signed(home, release, hd = false, extra = {}) {
   const m = {
     schema: 1,
     home,
@@ -12,7 +12,8 @@ function signed(home, release, hd = false) {
     helper: '0.6.13',
     url: `https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/${release}/com.gathin.tvhome_${home}${hd ? '_720p' : ''}_all.ipk`,
     sha256: 'a'.repeat(64),
-    notes: 'Test'
+    notes: 'Test',
+    ...extra
   };
   const b = Buffer.from(JSON.stringify(m));
   return {
@@ -157,6 +158,31 @@ function request(name, p = {}, id = 'com.gathin.tvhome') {
   assert.equal(calls.length, 0);
   const offered = await request('check');
   assert.equal(offered.result.canInstall, true);
+  const requiresSystem = { schema: 2, requires: 'system-updater' };
+  for (const priorOnly of [false, true]) {
+    feed = signed('1.2.1', 'v0.8.1', false, priorOnly ? {} : requiresSystem);
+    feed.previous = signed(
+      '1.2.0',
+      'v0.8.0',
+      false,
+      priorOnly ? requiresSystem : {}
+    );
+    const result = (await request('check')).result;
+    assert.equal(result.canInstall, false);
+    assert.equal(result.state, 'system-update-required');
+    assert.equal(
+      (await request('install', { version: '1.2.1', profile })).returnValue,
+      false
+    );
+    assert.deepEqual(disk, {});
+    assert(
+      !calls.some(
+        (call) =>
+          call.uri.endsWith('/pauseForUpdate') || call.uri.endsWith('/install')
+      )
+    );
+  }
+  feed = envelope;
   assert(channels.at(-1).endsWith('/update.json'));
   for (const invalid of [null, 0, 1, 'TRUE', {}, []]) {
     uhd = invalid;

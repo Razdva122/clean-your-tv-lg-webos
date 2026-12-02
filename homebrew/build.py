@@ -64,18 +64,24 @@ def verify_no_root_control(raw, app, version, architecture):
 def verify_no_root_payload(root):
     root = Path(root)
     records = inventory(root)
-    if set(records) != NO_ROOT_FILES | {'payload.json'}:
-        raise ValueError('Unexpected No-root payload files')
     manifest = json.loads(read_file(root / 'payload.json'))
+    if not isinstance(manifest, dict):
+        raise ValueError('Invalid No-root payload inventory')
     fixed = {'schema': 1, 'graphics': NO_ROOT_GRAPHICS, 'launcher': 'launcher.ipk',
              'helper': 'helper.ipk', 'screensaver': package.SCREENSAVER_IPK}
+    files = NO_ROOT_FILES
+    if 'ribbon' in manifest:
+        fixed['ribbon'] = package.RIBBON_FILES
+        files = files | set(package.RIBBON_FILES.values())
+    if set(records) != files | {'payload.json'}:
+        raise ValueError('Unexpected No-root payload files')
     version_keys = ('home_version', 'helper_version', 'screensaver_version')
-    if (not isinstance(manifest, dict) or set(manifest) != {*fixed, *version_keys, 'files'}
+    if (set(manifest) != {*fixed, *version_keys, 'files'}
             or type(manifest['schema']) is not int
             or any(manifest[key] != value for key, value in fixed.items())
             or any(not isinstance(manifest[key], str) or not re.fullmatch(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}', manifest[key])
                    for key in version_keys)
-            or manifest['files'] != {name: records[name]['sha256'] for name in NO_ROOT_FILES}):
+            or manifest['files'] != {name: records[name]['sha256'] for name in files}):
         raise ValueError('Invalid No-root payload inventory')
     package.verify_payload(root)
     verify_no_root_control(read_file(root / package.SCREENSAVER_IPK), package.SCREENSAVER_APP,
@@ -109,17 +115,27 @@ def verify_no_root_payload(root):
     return manifest
 
 
+def desktop_no_root_files(manifest):
+    if 'ribbon' not in manifest:
+        return NO_ROOT_FILES
+    if manifest['ribbon'] != package.RIBBON_FILES:
+        raise ValueError('Invalid desktop Ribbon declaration')
+    return NO_ROOT_FILES | set(package.RIBBON_FILES.values())
+
+
 def desktop_components(desktop):
     """Read only the canonical No-root installation inputs from a desktop payload."""
     desktop = Path(desktop)
-    return {name: read_file(desktop / name) for name in sorted(NO_ROOT_FILES | {'payload.json'})}
+    raw = read_file(desktop / 'payload.json')
+    files = desktop_no_root_files(json.loads(raw))
+    return {'payload.json': raw, **{name: read_file(desktop / name) for name in sorted(files)}}
 
 
 def desktop_component_hashes(components):
     manifest = json.loads(components['payload.json'])
     expected = manifest['files']
     hashes = {}
-    for name in sorted(NO_ROOT_FILES):
+    for name in sorted(desktop_no_root_files(manifest)):
         if name not in components:
             raise ValueError('Desktop payload is missing ' + name)
         digest = hashlib.sha256(components[name]).hexdigest()
@@ -162,6 +178,8 @@ def stage_no_root_payload(project, output, scratch, desktop_payload=None):
                 'screensaver': package.SCREENSAVER_IPK,
                 'screensaver_version': screensaver_version,
                 'files': {name: record['sha256'] for name, record in inventory(output).items()}}
+    if desktop_payload is None or 'ribbon' in reference:
+        manifest['ribbon'] = package.RIBBON_FILES
     (output / 'payload.json').write_text(json.dumps(manifest, sort_keys=True, separators=(',', ':')) + '\n')
     verify_no_root_payload(output)
 
@@ -303,7 +321,7 @@ def installer_files(raw):
             no_root_name = name.removeprefix(APP_PREFIX+'payload/no-root/')
             if name==APP_PREFIX+'payload/runtime.tar.gz' or root_ipk or baseline_cache or no_root_name in NO_ROOT_HOMES:
                 limit = 64 * 1024 * 1024
-            elif no_root_name == package.SCREENSAVER_IPK:
+            elif no_root_name == package.SCREENSAVER_IPK or no_root_name in package.RIBBON_FILES.values():
                 limit = 32 * 1024 * 1024
             else:
                 limit = 16 * 1024 * 1024

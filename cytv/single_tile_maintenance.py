@@ -1,5 +1,6 @@
 """Repair the Developer Mode tile and screensaver while preserving Home and Helper."""
 import hashlib
+import json
 import re
 import shlex
 
@@ -32,7 +33,7 @@ def admission(installer, apps):
         # Its private state directory is inside the package, alongside the
         # stop latch and pairing key. Keep it until a verified transfer exists.
         raise UserError('Use the installer for the installed Clean Your TV version.', reason_code='existing-installation')
-    ids = (HOME, HELPER, package.TILE_APP, package.SCREENSAVER_APP)
+    ids = (HOME, HELPER, package.TILE_APP, package.SCREENSAVER_APP, package.RIBBON_APP)
     return {'maintenance': {app: apps[app] for app in ids if app in apps}}
 
 
@@ -84,6 +85,28 @@ def run(installer, source):
     saver = package.screensaver_payload(installer.payload, installer.manifest)
     if saver and (package.SCREENSAVER_APP not in installed or version(saver[1]) > version(installed[package.SCREENSAVER_APP])):
         bundles[package.SCREENSAVER_IPK], versions[package.SCREENSAVER_APP] = saver
+    if 'ribbon' in installer.manifest and target == installed[HOME]:
+        installer.select_graphics()
+        raw, ribbon_version = package.ribbon_payload(installer.payload, installer.manifest,
+                                                    installer.tv_info['graphics_resolution'])
+        current = installed.get(package.RIBBON_APP)
+        if current and version(current) > version(ribbon_version):
+            raise UserError('Use the installer for the installed Clean Your TV version.', reason_code='version-mismatch')
+        if current != ribbon_version:
+            if current is None:
+                installer.verify_absent(package.RIBBON_APP)
+            catalog = read_app_file(installer, HOME, 'apps.js', inventory=True)
+            first, *rest = catalog.splitlines()
+            prefix = 'window.TV_APPS = '
+            if not first.startswith(prefix) or not first.endswith(';'):
+                raise UserError('The TV package result could not be verified.', reason_code='version-mismatch')
+            inventory = json.loads(first[len(prefix):-1])
+            fallback = 'window.CYTVPackagedIconFallback = '
+            for line in rest:
+                if line.startswith(fallback) and line.endswith(';'):
+                    inventory['fallbackIcon'] = json.loads(line[len(fallback):-1])
+            bundles[package.RIBBON_IPK], _ = package.personalize(raw, package.RIBBON_APP, inventory)
+            versions[package.RIBBON_APP] = ribbon_version
     if not bundles:
         return {'maintained': 'no-root', 'launch_requested': False}
     expected = {path: digest for raw in bundles.values() for path, digest in digests(raw).items()}

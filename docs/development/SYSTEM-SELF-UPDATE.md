@@ -37,6 +37,31 @@ authenticated screensaver Companion recipe, using the existing fixed component
 set. Root retains its recipe in Root Home. Both HD/FHD packages carry the recipe.
 Explicit and emergency-stop intent remains authoritative.
 
+Ribbon-enabled Root and No-root Home carry the popup recipe in each signed
+graphics variant. Both product manifests require supervisor protocol 3 and
+System Updater 1.2.12 or later. The No-root engine checks the installed popup
+against the previous Home recipe before starting the product update. It keeps a separate package
+receipt for the popup and verifies its files after update and rollback. A
+missing original terminal receipt keeps recovery pending.
+
+The v1.31.0 release published a generation-1 bootstrap catalog and engine
+1.2.19. That bootstrap can authenticate a newer engine before the engine reads
+the product's protocol. The generation-2 bootstrap from the same source was
+built for offline single-tile candidates. It validates the product manifests
+before fetching an engine, so it refuses a catalog containing protocol 3 in
+either edition. For devices provisioned with that candidate bootstrap, use
+the desktop installer to review
+recovery and removal before a fresh setup. Removal can reset Home preferences.
+
+The [legacy Ribbon migration investigation](LEGACY-RIBBON-MIGRATION.md)
+tracks on-TV discovery, profile preservation and interrupted-update recovery.
+The completed gen2 migration is one-way.
+
+Older Root installations with System Updater 1.2.10 can first use the complete
+v1.31.0 installer to provision generation 1, then choose **Update all** on the
+TV. Interrupted replacement requires its original installer and archived
+proofs. [Root System Updater recovery](../RECOVERY.md#replace-the-root-system-updater-candidate)
+
 ## Build and publication
 
 The bootstrap and engine have independent versions. `engine_version` is recorded

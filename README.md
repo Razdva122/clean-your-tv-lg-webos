@@ -138,14 +138,14 @@ For contributors: [build and technical references](docs/development/README.md),
 <a id="current-components-and-hardware-evidence"></a>
 
 <details>
-<summary>Component versions</summary>
+<summary>Component versions in this source tree</summary>
 
 <!-- release:components -->
-| Component | Stable version |
+| Component | Version |
 | --- | --- |
 | cytv installer | 0.26.1 |
-| Home | 1.23.2 |
-| Home Helper | 0.11.9 |
+| Home | 1.23.7 |
+| Home Helper | 0.11.10 |
 | Root edition | 0.27.1 |
 | Both edition Updaters | 0.6.11 |
 | Android installer / versionCode | 0.24.1 / 59 |

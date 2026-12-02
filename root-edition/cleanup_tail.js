@@ -21,7 +21,9 @@ var apps = [
   'com.cleanyourtv.updater',
   'com.local.nativehome',
   'com.gathin.tvhome',
-  'com.cleanyourtv.screensaver'
+  'com.cleanyourtv.screensaver',
+  'com.cleanyourtv.root.ribbon.popup',
+  'com.gathin.tvhome.ribbon'
 ];
 var opened = [],
   directory,
@@ -140,7 +142,12 @@ function object(value) {
 function packageReceipts() {
   if (!object(record.packages)) throw Error('incomplete-removal-receipts');
   var keys = Object.keys(record.packages).sort();
-  var compatible = [apps, apps.slice(0, -1)];
+  var compatible = [
+    apps,
+    apps.slice(0, -1),
+    apps.slice(0, -2),
+    apps.slice(0, -3)
+  ];
   if (
     !compatible.some(function (ids) {
       return ids.slice().sort().join(',') === keys.join(',');
@@ -837,13 +844,14 @@ async function absent() {
   )
     throw Error('package-remains');
   apps.forEach(function (app) {
-    [
-      'applications/' + app,
-      'packages/' + app,
-      'services/' +
-        app +
-        (app === 'com.gathin.tvhome' ? '.renewal' : '.service')
-    ].forEach(function (name) {
+    var paths = ['applications/' + app, 'packages/' + app];
+    if (apps.indexOf(app) < apps.indexOf('com.cleanyourtv.screensaver'))
+      paths.push(
+        'services/' +
+          app +
+          (app === 'com.gathin.tvhome' ? '.renewal' : '.service')
+      );
+    paths.forEach(function (name) {
       if (exists('/media/developer/apps/usr/palm/' + name))
         throw Error('package-remains');
     });

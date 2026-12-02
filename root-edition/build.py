@@ -95,7 +95,7 @@ def tgz(files, executables=()):
     return package_tgz(files, executable=executables)
 
 
-def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False):
+def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False, ribbon_inventory=None):
     output = Path(output).absolute()
     if '..' in output.parts or any(path.is_symlink() for path in (output, *output.parents)):
         raise ValueError('Output must not traverse symlinks or parent segments')
@@ -121,7 +121,16 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         candidate = Path(c1_mount_recovery).absolute()
         recovery_gate = checked_file(candidate.parent, candidate.name)
         validate_native_gate(recovery_gate)
-    files = compile_web(preview.prepare(version=version, resolution=resolution))
+    files = preview.prepare(version=version, resolution=resolution)
+    if ribbon_inventory is not None:
+        from cytv.package import inventory_script
+        files['apps.js'] = inventory_script(ribbon_inventory)
+    ribbon_enabled = native_gate is None and not legacy_node_prototype and not legacy_node_beta
+    if ribbon_enabled:
+        from ribbon.package_home import configure_card, popup_files
+        popup = compile_web(popup_files(files, version))
+        configure_card(files)
+    files = compile_web(files)
     info = json.loads(files['appinfo.json'])
     app_id = info['id']
     if single_tile:
@@ -161,6 +170,10 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     if screensaver_enabled:
         from scripts.screensaver_package import add_root_resources
         add_root_resources(payload, 'usr/palm/applications/' + app_id + '/')
+    if ribbon_enabled:
+        from scripts.screensaver_package import add_companion_resources
+        add_companion_resources(payload, 'usr/palm/applications/' + app_id + '/',
+                                'ribbon-companion', json.loads(popup['appinfo.json']), popup)
     if legacy_node_beta:
         private_service['service.js'] = b"require('./startup-diagnostics');\n" + private_service['service.js']
     if legacy_node_prototype or legacy_node_beta:

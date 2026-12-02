@@ -10,13 +10,23 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from updater.package import (
-    SCREENSAVER, SCREENSAVER_PREFIX, SCREENSAVER_INFO, archive, members,
+    RIBBON, SCREENSAVER, archive, members,
     installed_companion, sync_companion, inspect_package,
     APP, PREFIX, INFO, SCREENSAVER_RECIPE,
 )
 
 
 class CompanionDelivery(unittest.TestCase):
+    app = SCREENSAVER
+
+    @property
+    def prefix(self):
+        return 'usr/palm/applications/' + self.app + '/'
+
+    @property
+    def info(self):
+        return 'usr/palm/packages/' + self.app + '/packageinfo.json'
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -27,8 +37,8 @@ class CompanionDelivery(unittest.TestCase):
 
     def selected(self, version):
         return version, {
-            SCREENSAVER_PREFIX + 'index.html': version.encode(),
-            SCREENSAVER_INFO: version.encode(),
+            self.prefix + 'index.html': version.encode(),
+            self.info: version.encode(),
         }
 
     def journal(self, value=None):
@@ -39,11 +49,11 @@ class CompanionDelivery(unittest.TestCase):
     def apply(self, selected, prior=None, install=None):
         sync_companion(
             self.installed, selected, prior, self.journal, self.root,
-            uid=os.getuid(), install=install or self.install, remove=self.remove,
+            uid=os.getuid(), app_id=self.app, install=install or self.install, remove=self.remove,
         )
 
     def install(self, app, ipk, timeout, on_ready):
-        self.assertEqual(app, SCREENSAVER)
+        self.assertEqual(app, self.app)
         on_ready()
         self.calls.append('install')
         files = archive(members(Path(ipk).read_bytes())['data.tar.gz'])
@@ -57,13 +67,13 @@ class CompanionDelivery(unittest.TestCase):
         }}}
 
     def remove(self, app, timeout):
-        self.assertEqual(app, SCREENSAVER)
+        self.assertEqual(app, self.app)
         self.calls.append('remove')
         self.assertIsNone(self.state['receipt']['terminal'])
-        for name in (SCREENSAVER_PREFIX + 'index.html', SCREENSAVER_INFO):
+        for name in (self.prefix + 'index.html', self.info):
             path = self.installed / name
             path.unlink()
-        (self.installed / SCREENSAVER_PREFIX).rmdir()
+        (self.installed / self.prefix).rmdir()
         # Vendor may leave an empty package metadata directory.
         return {'completed': True, 'event': {'id': app, 'details': {'state': 'removed'}}}
 
@@ -73,15 +83,19 @@ class CompanionDelivery(unittest.TestCase):
         self.apply(previous)   # Restart after terminal never sends a second request.
         self.state.clear()
         self.apply(new, previous)
-        self.assertTrue(installed_companion(self.installed, new, os.getuid()))
+        self.assertTrue(installed_companion(self.installed, new, os.getuid(), self.app))
         self.state.clear()
         self.apply(previous, new)
-        self.assertTrue(installed_companion(self.installed, previous, os.getuid()))
+        self.assertTrue(installed_companion(self.installed, previous, os.getuid(), self.app))
         self.state.clear()
         self.apply(None, previous)
         self.apply(None, previous)
-        self.assertTrue(installed_companion(self.installed, None, os.getuid()))
+        self.assertTrue(installed_companion(self.installed, None, os.getuid(), self.app))
         self.assertEqual(self.calls, ['install', 'install', 'install', 'remove'])
+
+    def test_ribbon_upgrade_rollback_and_removal(self):
+        self.app = RIBBON
+        self.test_upgrade_rollback_and_downgrade_to_release_without_companion()
 
     def test_unknown_submission_never_replays_or_adopts_new_bytes(self):
         target = self.selected('0.0.3')
@@ -92,7 +106,7 @@ class CompanionDelivery(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, 'lost vendor'):
             self.apply(target, install=lost_reply)
-        self.assertTrue(installed_companion(self.installed, target, os.getuid()))
+        self.assertTrue(installed_companion(self.installed, target, os.getuid(), self.app))
         with self.assertRaisesRegex(ValueError, 'outcome unconfirmed'):
             self.apply(target)
         self.assertEqual(self.calls, ['install'])

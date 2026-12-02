@@ -64,6 +64,7 @@ const fakefs = {
 const context = {
   Buffer,
   require(n) {
+    if (n === 'crypto') return require(n);
     if (n === './home-control')
       return require('./storage-fixture.cjs').homeControl(fakefs);
     if (n === './state-permissions')
@@ -127,10 +128,11 @@ let seq = 0;
 function rpc(
   n,
   p = {},
-  dir = '/media/developer/apps/usr/palm/applications/com.local.nativehome/state'
+  dir = '/media/developer/apps/usr/palm/applications/com.local.nativehome/state',
+  prefix = 'home'
 ) {
   files.set(
-    dir + '/home-request.json',
+    dir + '/' + prefix + '-request.json',
     JSON.stringify({
       id: (++seq).toString(16).padStart(32, '0'),
       method: n,
@@ -140,7 +142,7 @@ function rpc(
     })
   );
   tick();
-  return JSON.parse(files.get(dir + '/home-response.json'));
+  return JSON.parse(files.get(dir + '/' + prefix + '-response.json'));
 }
 assert.equal(rpc('homeStatus').enabled, true);
 // Installing the separate Home app closes its UI. That foreground transition
@@ -236,6 +238,13 @@ assert(
   'physical Home needs a generated activation hint'
 );
 const info = rpc('presentationContext', {}, serviceChannel);
+const ribbon = rpc('presentationContext', {}, serviceChannel, 'ribbon');
+assert.equal(ribbon.generation, hint.generation);
+assert.equal(ribbon.eligible, true);
+assert.equal(
+  rpc('homeStatus', {}, serviceChannel, 'ribbon').returnValue,
+  false
+);
 assert.equal(info.generation, hint.generation);
 assert.equal(info.eligible, true);
 watch.fg('com.gathin.tvhome');

@@ -143,6 +143,14 @@
           'helper-update-required': tr(
             'Update Home Helper using the installation guide first.'
           ),
+          'system-update-required':
+            tr('Software updates') +
+            ' → ' +
+            tr('Update all') +
+            '. ' +
+            tr(
+              'Update available. Without root, install it from a computer using the guide.'
+            ),
           available: r.canInstall
             ? tr('A signed Home update is available.')
             : r.root
@@ -293,9 +301,7 @@
               onClose: options && options.onClose
             });
           window.alert(
-            tr(
-              'Continue in Clean Your TV on your computer or Android phone.'
-            )
+            tr('Continue in Clean Your TV on your computer or Android phone.')
           );
           if (options && options.onClose) options.onClose();
         }

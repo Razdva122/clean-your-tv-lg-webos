@@ -150,13 +150,37 @@ var handlers = require('./handlers')(
       child.stdin.end(command === 'configure' ? JSON.stringify(sources) : '');
     });
   },
-  require('./presentation-context')(execFile, function () {
-    return process.getuid();
-  })
+  require('./presentation-context')(
+    execFile,
+    function () {
+      return process.getuid();
+    },
+    pythonCommand,
+    runtime
+  )
 );
 Object.keys(handlers).forEach(function (method) {
   var status = method === 'status';
   service.register(method, function (message) {
+    var payload = message.payload;
+    if (
+      payload &&
+      payload.presentation &&
+      (payload.epoch !== undefined || method === 'enable')
+    ) {
+      var caller;
+      try {
+        caller = message.ls2Message.applicationID();
+      } catch (_) {}
+      if (
+        typeof caller !== 'string' ||
+        caller.split(' ')[0] !== 'com.cleanyourtv.root.preview'
+      )
+        return message.respond({
+          returnValue: false,
+          errorCode: 'caller-not-authorized'
+        });
+    }
     if (status) recordStartup('status-requested');
     handlers[method](message.payload).then(function (result) {
       result.root = process.getuid() === 0;

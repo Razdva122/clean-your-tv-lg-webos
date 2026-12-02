@@ -22,6 +22,7 @@ module.exports = function (
     backoff = 10000,
     registered = false,
     pending = null,
+    displacedId = null,
     diagnosticId = null,
     onDiagnosticWindows = null,
     requestSequence = 0;
@@ -32,8 +33,12 @@ module.exports = function (
     clearTimeout(request.timer);
     request.done(value);
   }
-  function foreground(done) {
+  function foreground(done, background) {
     if (typeof done !== 'function') return;
+    if (pending && pending.background && !background) {
+      displacedId = pending.id;
+      settle(null);
+    }
     if (
       closed ||
       !registered ||
@@ -47,6 +52,7 @@ module.exports = function (
     var s = socket,
       request = {
         socket: s,
+        background: background === true,
         id: 'cytv-foreground-' + ++requestSequence,
         done: done,
         timer: null
@@ -230,6 +236,12 @@ module.exports = function (
         }
         return;
       }
+      if (
+        displacedId &&
+        m.id === displacedId &&
+        !(m.payload && m.payload.pairingType)
+      )
+        return;
       if (pending && pending.socket === s && m.id === pending.id) {
         var payload = m.payload,
           value =

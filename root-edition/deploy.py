@@ -175,7 +175,7 @@ def restore(run=command):
     return reply
 
 
-def migration_source(*, homebrew=False):
+def migration_source(*, homebrew=False, data_only=False):
     import personalize
     def present(path):
         if not homebrew:
@@ -198,7 +198,7 @@ def migration_source(*, homebrew=False):
             if homebrew:
                 return None
             raise ValueError('Home migration source is unavailable; omit --migrate-packaged-home or prepare ordinary Home first')
-        files=personalize.prepare(home, data_only=homebrew)
+        files=personalize.prepare(home, data_only=homebrew or data_only)
         source='packaged com.gathin.tvhome only; browser storage excluded'
     return files,source
 
@@ -254,24 +254,26 @@ def write_binding(path, data, mode=0o600):
         if os.path.lexists(temporary): temporary.unlink()
 
 
-def install_screensaver(bundle, release, observe=observed_install):
-    from updater.package import root_companion, sync_companion
+def install_screensaver(bundle, release, observe=observed_install, *, profile_files=None):
+    from updater.package import COMPANIONS, root_companions, sync_companion
     root = Path(bundle).resolve()
     manifest = json.loads(checked_file(root, 'bundle.json'))
     raw = checked_file(root, manifest['package'])
     if hashlib.sha256(raw).hexdigest() != manifest['files'][manifest['package']]:
         raise ValueError('Root bundle changed before companion installation')
-    selected = root_companion(raw, {'version': release['version'],
-                                    'sha256': manifest['files'][manifest['package']], 'size': len(raw)})
-    if selected is None:
-        return
+    selected = root_companions(raw, {'version': release['version'],
+                                    'sha256': manifest['files'][manifest['package']], 'size': len(raw)},
+                               profile_files=profile_files)
     from updater.store import Store
     store = Store(STATE, uid=os.geteuid())
-    def journal(value=None):
-        if value is None:
-            return store.read('screensaver-install')
-        store.write('screensaver-install', value)
-    sync_companion(INSTALLED, selected, None, journal, STATE, uid=store.uid, install=observe)
+    for app_id, companion in selected.items():
+        name = COMPANIONS[app_id] + '-install'
+        def journal(value=None):
+            if value is None:
+                return store.read(name)
+            store.write(name, value)
+        sync_companion(INSTALLED, companion, None, journal, STATE, uid=store.uid,
+                       install=observe, app_id=app_id)
 
 
 def install(bundle, run=command, observe=observed_install, migrate=False, experimental_c1_gate=False, _experimental_admission=None, homebrew_settings=None):
@@ -291,22 +293,22 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
         from provision import require_home_interfaces
         require_home_interfaces()
         manifest = verify_bundle(bundle)
-    from updater.package import root_companion
+    from updater.package import RIBBON, root_companions
     root = Path(bundle).resolve()
     release = json.loads(checked_file(root, 'release.json'))
     raw = checked_file(root, manifest['package'])
     single_tile = release.get('product_generation') == 2
     if single_tile and migrate:
         raise ValueError('Personalize the single-tile Root package before installation')
-    root_companion(raw, {'version': release['version'], 'size': len(raw),
-                         'sha256': manifest['files'][manifest['package']]})
+    has_ribbon = root_companions(raw, {'version': release['version'], 'size': len(raw),
+                                      'sha256': manifest['files'][manifest['package']]})[RIBBON] is not None
     # Validate and retain the exact migration bytes before any install mutation.
     if homebrew_settings is not None:
         prepared, _ = homebrew_migration(expected=homebrew_settings)
         if migrate != (prepared is not None):
             raise ValueError('Reviewed migration selection changed')
     else:
-        prepared = migration_source() if migrate else None
+        prepared = migration_source(data_only=has_ribbon) if migrate else None
     STATE.mkdir(mode=0o700, parents=False)
     write_stage('prepared', package=manifest['package'])
     if single_tile:
@@ -353,7 +355,7 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
     release = json.loads((Path(bundle) / 'release.json').read_text())
     verify_payload(release)
     write_stage('payload-verified')
-    install_screensaver(bundle, release, observe)
+    install_screensaver(bundle, release, observe, profile_files=prepared[0] if migrate else None)
     if migrate:
         migrate_packaged_home(prepared)
     for step in ('apply', 'refresh', 'finalize'):

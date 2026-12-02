@@ -162,7 +162,7 @@ class FlowFixture:
 
 class FlowTests(FlowFixture, unittest.TestCase):
     def test_other_target_versions_are_rejected_before_device_changes(self):
-        for version in ('1.2.1','1.2.2','1.2.3','1.2.4','1.2.5','1.2.6','1.2.7','1.2.8','1.2.12'):
+        for version in ('1.2.1','1.2.2','1.2.3','1.2.4','1.2.5','1.2.6','1.2.7','1.2.8','1.2.13'):
             with self.subTest(version=version):
                 self.make_bundle(self.bundle,version=version)
                 with self.assertRaisesRegex(ValueError,'supported System Updater bundle'):
@@ -268,6 +268,60 @@ class SelfUpdatingBaselineTests(FlowFixture, unittest.TestCase):
         self.runtime_status['intent']={'enabled':True,'phase':'active'}
         with self.assertRaises(ValueError):self.run_replacement()
         self.assertEqual(self.removals,0)
+
+
+class RibbonSupervisorTests(FlowFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.make_bundle(self.bundle, version='1.2.12')
+        (self.appdir/'version').write_text('1.2.10')
+
+    def test_supported_root_source_preserves_home_and_profile(self):
+        result = self.run_replacement()
+        self.assertEqual(result['version'], '1.2.12')
+        self.assertEqual(self.profile.read_bytes(), b'personal layout')
+        self.assertTrue(result['root_unchanged'] and result['home_unchanged'])
+        self.assertEqual(self.removals, 1)
+
+    def test_requires_stock_home_before_reservation(self):
+        self.runtime_status['intent'] = {'phase': 'active', 'enabled': True}
+        with self.assertRaisesRegex(ValueError, 'Return to LG Home'):
+            self.run_replacement()
+        self.assertIsNone(self.ownership.status())
+        self.assertEqual(self.removals, 0)
+
+    def test_public_1_2_11_root_supervisor_can_be_replaced(self):
+        (self.appdir/'version').write_text('1.2.11')
+        self.assertEqual(self.run_replacement()['version'], '1.2.12')
+        self.assertEqual(self.removals, 1)
+
+    def test_single_tile_source_cannot_use_the_public_root_replacement(self):
+        from unittest.mock import patch
+        original = self.ns['old_proof']
+        def with_gen2_marker(*args):
+            proof = original(*args)
+            proof['code']['system_updater/product-generation.json'] = self.ns['digest'](b'2\n')
+            return proof
+        with patch.dict(self.ns, {'old_proof': with_gen2_marker}):
+            with self.assertRaisesRegex(ValueError, 'product generation'):
+                self.run_replacement()
+        self.assertIsNone(self.ownership.status())
+        self.assertEqual(self.removals, 0)
+
+    def test_single_tile_target_cannot_replace_a_public_root_supervisor(self):
+        manifest = self.bundle / 'bundle.json'
+        manifest.write_text(json.dumps({**json.loads(manifest.read_text()), 'product_schema': 2}))
+        with self.assertRaisesRegex(ValueError, 'product generation'):
+            self.run_replacement()
+        self.assertIsNone(self.ownership.status())
+        self.assertEqual(self.removals, 0)
+
+    def test_rejects_an_unsupported_predecessor(self):
+        (self.appdir/'version').write_text('1.1.0')
+        with self.assertRaisesRegex(ValueError, 'Installed System Updater is not supported'):
+            self.run_replacement()
+        self.assertIsNone(self.ownership.status())
+        self.assertEqual(self.removals, 0)
 
 
 class StockHomeFlowTests(FlowFixture, unittest.TestCase):

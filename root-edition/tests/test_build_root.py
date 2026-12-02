@@ -74,8 +74,27 @@ class BuildTests(unittest.TestCase):
             prefix = 'usr/palm/applications/com.cleanyourtv.root.preview/'
             self.assertTrue(all(n.startswith(prefix) or n.startswith('usr/palm/services/com.cleanyourtv.root.preview.service/') or n == 'usr/palm/packages/com.cleanyourtv.root.preview/packageinfo.json' for n in files))
             self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['id'], 'com.cleanyourtv.root.preview')
-            self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['themeEngineVersion'], json.loads((ROOT.parent/'launcher/appinfo.json').read_text())['version'])
+            self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['themeEngineVersion'], '1.23.5')
             self.assertEqual(json.loads(files['usr/palm/packages/com.cleanyourtv.root.preview/packageinfo.json'])['services'], ['com.cleanyourtv.root.preview.service'])
+            from updater.package import RIBBON, companion_files, root_companions
+            from cytv.package import companion_protocol
+            version, popup = companion_files(files, app_id=RIBBON)
+            popup_prefix = 'usr/palm/applications/' + RIBBON + '/'
+            self.assertEqual(companion_protocol(files, 'com.cleanyourtv.root.preview'), 3)
+            self.assertEqual(version, json.loads(files[prefix + 'appinfo.json'])['version'])
+            profile = {'apps.js': b'window.TV_APPS={"apps":[],"inputs":[]};',
+                       'config.js': b'window.CONFIG={"columns":7};', 'icons/migrated.png': b'card icon'}
+            baseline_files = {**files, **{prefix + name: data for name, data in profile.items()}}
+            raw = ipk.read_bytes()
+            descriptor = {'version': version, 'size': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+            migrated = root_companions(raw, descriptor, profile_files=profile)[RIBBON]
+            self.assertEqual(migrated, companion_files(baseline_files, app_id=RIBBON))
+            for name, data in profile.items():
+                self.assertEqual(migrated[1][popup_prefix + name], data)
+            self.assertTrue(json.loads(files[prefix + 'appinfo.json'])['handlesRelaunch'])
+            self.assertEqual(json.loads(popup[popup_prefix + 'appinfo.json'])['defaultWindowType'], 'popup')
+            self.assertNotIn(popup_prefix + 'root-profile.js', popup)
+            self.assertNotIn(b'ribbonTestContent', files[prefix + 'ribbon-card.js'])
             service_prefix = 'usr/palm/services/com.cleanyourtv.root.preview.service/'
             self.assertEqual({n[len(service_prefix):] for n in files if n.startswith(service_prefix)}, {'service.js', 'startup-diagnostics.js', 'app-inventory.js', 'presentation-context.js', 'handlers.js', 'services.json', 'package.json', 'boot-recover.sh', 'activity.json'})
             self.assertEqual(json.loads(files[service_prefix+'package.json'])['wallpaperMediaProtocol'],1)

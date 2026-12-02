@@ -418,7 +418,7 @@ class Manager:
                         selected=tx['prior' if rollback else 'candidate']
                         if not self._verify_set(selected):raise ValueError('Health component verification failed')
                         if hasattr(self.io, 'verify_screensaver') and not self.io.verify_screensaver(tx, rollback):
-                            raise ValueError('Health screensaver package verification failed')
+                            raise ValueError('Companion package verification failed during the health check')
                         self.store.write('current-'+tx['edition'],selected);return self._save(tx,'rolled-back' if rollback else 'complete')
                     if now<tx['launched'] or now>=tx['deadline']:return self._save(tx,'recovery-required' if rollback else 'rolling-back','Launcher profile readiness timed out')
                     self._launch(tx);return self.status()
