@@ -716,6 +716,10 @@ def _missing_capsule_receipt(previous):
             'default_root': observer.ROOT, 'roots': [observer.ROOT, observer.JAIL_ROOT]}
 
 
+_PRIOR_OPERATION_RESTART = 'prior-operation-unresolved'
+_BOOT_PROOF_KINDS = {1: 'volatile-marker', 2: 'kernel-only', 3: 'kernel-uptime'}
+
+
 def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=False, guard=False,
             allow_empty_dirs=False, pending=None, drain_services=(), allow_home_app=False,
             allow_helper_app=False, allow_ribbon_app=False):
@@ -723,6 +727,9 @@ def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=Fa
         pending = installer.store.pending(installer.profile) or {}
     request = {'action':action, 'staging_ids':pending.get('cleanup_staging_ids', []),
                'removal':pending.get('removal_operation'), 'proof':proof}
+    if (action in ('boot-create', 'boot-probe') and installer.profile.get('connection') != 'root-ssh'
+            and pending.get('cleanup_restart_triggers') == [_PRIOR_OPERATION_RESTART]):
+        request['allow_uptime'] = True
     if action == 'idle' and after_stop:
         request['allow_home_app'] = allow_home_app is True
         request['allow_helper_app'] = allow_helper_app is True
@@ -1123,8 +1130,8 @@ def continue_removal(installer, expected_pending):
         store.checkpoint(profile, cleanup_restart_evidence=dict(restart_observation))
 
     proof = pending.get('cleanup_boot_proof')
-    proof_kind = ('none' if proof is None else 'kernel-only' if isinstance(proof, dict) and proof.get('schema') == 2
-                  else 'volatile-marker' if isinstance(proof, dict) and proof.get('schema') == 1 else 'unknown')
+    proof_kind = ('none' if proof is None else _BOOT_PROOF_KINDS.get(proof.get('schema'), 'unknown')
+                  if isinstance(proof, dict) and type(proof.get('schema')) is int else 'unknown')
     record_restart(proof_present=proof is not None, proof_kind=proof_kind)
     process_phase = 'writers'
 
@@ -1258,8 +1265,13 @@ def continue_removal(installer, expected_pending):
 
     if pending.get('stage') == 'verified-clean':
         record_restart(proof_present=pending.get('cleanup_boot_proof') is not None,
-                       boot_probe_returned=False, restart_observed=pending.get('cleanup_boot_verified') is True,
-                       kernel_changed=retained_cleanup_reboot, reused_proof=pending.get('cleanup_boot_verified') is True)
+                       boot_probe_returned=False,
+                       restart_observed=(pending.get('cleanup_boot_verified') is True
+                                         or pending.get('cleanup_boot_uptime_reset') is True),
+                       kernel_changed=retained_cleanup_reboot,
+                       reused_proof=(pending.get('cleanup_boot_verified') is True
+                                     or pending.get('cleanup_boot_uptime_reset') is True),
+                       uptime_reset=pending.get('cleanup_boot_uptime_reset') is True)
         process_phase = 'final-readback'
         _, stopped = verify_functional(not guard or pending.get('removal_reason') in (
             'original-writer-active', 'ownership-conflict', 'cleanup-check-failed'),
@@ -1308,6 +1320,10 @@ def continue_removal(installer, expected_pending):
     reused_restart = proof is not None and pending.get('cleanup_boot_verified') is True
     restarted = reused_restart
     new_kernel = reused_restart
+    saved_uptime_reset = (guard and isinstance(proof, dict) and proof.get('schema') == 3
+                          and pending.get('cleanup_boot_uptime_reset') is True)
+    uptime_reset = saved_uptime_reset
+    uptime_baseline = None
     observed_new_kernel = reused_restart and pending.get('cleanup_helper_kernel_changed') is True
     record_restart(phase='boot-probe', proof_present=proof is not None, boot_probe_returned=False,
                    restart_observed=restarted, kernel_changed=observed_new_kernel, reused_proof=reused_restart)
@@ -1318,11 +1334,20 @@ def continue_removal(installer, expected_pending):
         critical = set(boot_triggers) & {
             'package-removal-unverified', 'original-configuration-unverified',
             'original-package-unverified', 'homebrew-request-unverified', 'catalog-helper-stop-unverified'}
+        if guard and boot_triggers == [_PRIOR_OPERATION_RESTART]:
+            if proof.get('schema') == 3 and not uptime_reset and boot.get('uptime_reset') is True:
+                # The observation only settles the prior request. Persist it
+                # before cleanup outlasts the original uptime baseline.
+                store.checkpoint(profile, cleanup_boot_uptime_reset=True)
+                uptime_reset = True
+            elif proof.get('schema') == 2 and not new_kernel:
+                uptime_baseline = boot.get('boot_proof')
         restarted = boot['boot_restarted'] is True and (not (legacy_install or critical) or new_kernel)
 
     record_restart(phase='boot-probe', proof_present=proof is not None,
                    boot_probe_returned=proof is not None and not reused_restart and not pending.get('cleanup_boot_release_started'),
-                   restart_observed=restarted, kernel_changed=observed_new_kernel, reused_proof=reused_restart)
+                   restart_observed=restarted or uptime_reset, kernel_changed=observed_new_kernel,
+                   reused_proof=reused_restart or saved_uptime_reset, uptime_reset=uptime_reset)
 
     def require_restart(triggers, *, rearm=False, observed_writer=False):
         nonlocal proof
@@ -1342,14 +1367,22 @@ def continue_removal(installer, expected_pending):
         if rearm and proof is not None and not pending.get('cleanup_boot_release_started'):
             _device(installer, 'boot-release', proof=proof)
         reuse_proof = proof is not None and not rearm and not pending.get('cleanup_boot_release_started')
-        if not reuse_proof:
+        if reuse_proof and uptime_baseline is not None and triggers == [_PRIOR_OPERATION_RESTART]:
+            # A legacy receipt can only establish a baseline for a future boot.
+            # Keep its goal and original kernel, and surface one fresh request.
+            proof = uptime_baseline
+            store.checkpoint(profile, stage=stage, removal_reason=stage, cleanup_restart_triggers=triggers,
+                             cleanup_boot_proof=proof, cleanup_boot_uptime_reset=False)
+            record_restart(proof_kind=_BOOT_PROOF_KINDS[3])
+            reuse_proof = False
+        elif not reuse_proof:
             installer.store.checkpoint(installer.profile, stage=stage, cleanup_boot_proof=None,
                                        cleanup_boot_verified=False, cleanup_boot_release_started=False,
-                                       cleanup_helper_kernel_changed=False,
+                                       cleanup_helper_kernel_changed=False, cleanup_boot_uptime_reset=False,
                                        removal_reason=stage, cleanup_restart_triggers=triggers)
             proof = _device(installer, 'boot-create')['boot_proof']
             installer.store.checkpoint(installer.profile, cleanup_boot_proof=proof)
-            record_restart(proof_present=True, proof_kind='kernel-only' if proof.get('schema') == 2 else 'volatile-marker')
+            record_restart(proof_present=True, proof_kind=_BOOT_PROOF_KINDS[proof['schema']])
         else:
             installer.store.checkpoint(installer.profile, stage=stage, removal_reason=stage,
                                        cleanup_restart_triggers=triggers)
@@ -1463,9 +1496,9 @@ def continue_removal(installer, expected_pending):
         and (previous.get('stage') in ('submitted', 'removing') or
              isinstance(previous.get('removals'), dict) and 'submitted' in previous['removals'].values()))
     older_request = older_request or not guard and uncertain_install
-    older_pending = older_request and not (package_idle or new_kernel)
+    older_pending = older_request and not (package_idle or new_kernel or uptime_reset)
     if older_pending and (not guard or not targets.intersection(APPS)):
-        return require_restart(['prior-operation-unresolved'])
+        return require_restart([_PRIOR_OPERATION_RESTART])
     original_package_settled = package_idle or new_kernel and 'original-package-unverified' in boot_triggers
     if bound_package_pending and not original_package_settled and not targets.intersection(APPS):
         return require_restart(['original-package-unverified'], rearm=proof is not None
@@ -1665,7 +1698,7 @@ def continue_removal(installer, expected_pending):
     if rejected:
         raise rejected
     if older_pending:
-        return require_restart(['prior-operation-unresolved'])
+        return require_restart([_PRIOR_OPERATION_RESTART])
     if 'homebrew-request-unverified' in boot_triggers and not new_kernel:
         return require_restart(['homebrew-request-unverified'])
     if bound_package_pending and not original_package_settled:
@@ -1713,8 +1746,10 @@ def continue_removal(installer, expected_pending):
         if restarted:
             store.checkpoint(profile, cleanup_boot_verified=True,
                              cleanup_helper_kernel_changed=retained_cleanup_reboot)
-        else:
+        elif not uptime_reset:
             store.checkpoint(profile, cleanup_boot_release_started=True)
+        # The scoped uptime observation is already saved. It has no marker
+        # to retire and cannot set the broader cleanup_boot_verified field.
         _device(installer, 'boot-retire' if restarted else 'boot-release', proof=proof)
     result = {'removed': True, 'verified_clean': True}
     for key in ('empty_helper_dirs_retained', 'empty_service_dirs_retained'):

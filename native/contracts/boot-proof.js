@@ -25,6 +25,32 @@ function readKernel() {
   if (!UUID.test(kernel)) fail('invalid-boot-identity');
   return kernel;
 }
+function readUptime() {
+  // Time namespaces can change /proc/uptime independently of a reboot.
+  try {
+    var offsets = fs.readFileSync('/proc/self/timens_offsets', 'utf8');
+    if (!/^boottime[ \t]+0[ \t]+0[ \t]*$/m.test(offsets)) return null;
+  } catch (error) {
+    // Older kernels do not expose time namespaces.
+    if (error.code !== 'ENOENT') return null;
+  }
+  try {
+    var value = fs.readFileSync('/proc/uptime', 'utf8').trim();
+    var match = /^([0-9]{1,12})\.([0-9]{2})[ \t]+[0-9]+\.[0-9]{2}$/.exec(value);
+    return match ? Number(match[1] + match[2]) : null;
+  } catch (error) {
+    return null;
+  }
+}
+function uptimeProof(proof, uptime) {
+  return {
+    schema: 3,
+    kind: 'kernel-uptime',
+    goal: proof.goal,
+    kernel: proof.kernel,
+    uptime_cs: uptime
+  };
+}
 function ancestry(name, uid) {
   for (;;) {
     var s = fs.lstatSync(name);
@@ -60,21 +86,34 @@ function at(name, expected, fn) {
     if (!same(priorStat, fs.statSync('.'))) fail();
   }
 }
-function validProof(proof, goal, kernelOnly) {
-  var keys = kernelOnly
-    ? 'goal,kernel,kind,schema'
-    : 'dev,goal,ino,kernel,schema';
+function validProof(proof, goal, schema) {
+  var markerless = schema !== 1;
+  var withUptime = schema === 3;
+  var keys = withUptime
+    ? 'goal,kernel,kind,schema,uptime_cs'
+    : markerless
+      ? 'goal,kernel,kind,schema'
+      : 'dev,goal,ino,kernel,schema';
   if (
     !proof ||
     Object.keys(proof).sort().join(',') !== keys ||
-    proof.schema !== (kernelOnly ? 2 : 1) ||
+    proof.schema !== schema ||
     proof.goal !== goal ||
     typeof proof.kernel !== 'string' ||
     !UUID.test(proof.kernel)
   )
     fail();
-  if (kernelOnly) {
-    if (proof.kind !== 'kernel-only') fail();
+  if (markerless) {
+    if (withUptime) {
+      if (
+        proof.kind !== 'kernel-uptime' ||
+        typeof proof.uptime_cs !== 'number' ||
+        proof.uptime_cs < 0 ||
+        proof.uptime_cs > 99999999999999 ||
+        Math.floor(proof.uptime_cs) !== proof.uptime_cs
+      )
+        fail();
+    } else if (proof.kind !== 'kernel-only') fail();
   } else if (
     [proof.dev, proof.ino].some(function (n) {
       return (
@@ -107,13 +146,15 @@ function run(input, context) {
     ) < 0
   )
     fail();
-  // Preserve the kind of every captured proof. An inaccessible schema-1 marker
-  // is not permission to replace it with a weaker observation.
-  var kernelOnly = proof && proof.schema === 2;
+  // An inaccessible schema-1 marker cannot be replaced with a markerless proof.
+  var markerless = proof && (proof.schema === 2 || proof.schema === 3);
   var markerUnavailable =
     input.connection === 'root-ssh'
       ? uid === 0 && (parent.mode & 4095) === 511
       : (parent.mode & 4095) === 73;
+  var useUptime =
+    input.allow_uptime === true && !input.connection && markerUnavailable;
+  var uptime;
   if (input.action === 'boot-create' && !proof && markerUnavailable) {
     reply.boot_proof = {
       schema: 2,
@@ -121,17 +162,28 @@ function run(input, context) {
       goal: input.removal,
       kernel: kernel
     };
+    if (useUptime && (uptime = readUptime()) !== null)
+      reply.boot_proof = uptimeProof(reply.boot_proof, uptime);
     return reply;
   }
-  if (kernelOnly) {
+  if (markerless) {
     context('boot-proof', parent);
-    validProof(proof, input.removal, true);
+    validProof(proof, input.removal, proof.schema);
     if (
-      (input.connection === 'root-ssh' && uid !== 0) ||
+      (input.connection === 'root-ssh' && (uid !== 0 || proof.schema === 3)) ||
       input.action === 'boot-create'
     )
       fail();
     reply.boot_restarted = proof.kernel !== kernel;
+    if (
+      input.action === 'boot-probe' &&
+      !reply.boot_restarted &&
+      useUptime &&
+      (uptime = readUptime()) !== null
+    ) {
+      if (proof.schema === 2) reply.boot_proof = uptimeProof(proof, uptime);
+      else if (uptime < proof.uptime_cs) reply.uptime_reset = true;
+    }
     if (input.action === 'boot-retire' && !reply.boot_restarted)
       fail('kernel-boot-unchanged');
     return reply;
@@ -207,7 +259,7 @@ function run(input, context) {
       fs.fsyncSync(directory);
     }
     context('boot-proof', parent);
-    if (input.action !== 'boot-create') validProof(proof, input.removal, false);
+    if (input.action !== 'boot-create') validProof(proof, input.removal, 1);
     var item = markerRead(input.action === 'boot-create' ? null : proof);
     if (input.action === 'boot-create') {
       context('boot-create', parent);

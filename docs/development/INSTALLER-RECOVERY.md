@@ -32,6 +32,13 @@ modification times supply chronology for the legacy format: clock rollback or
 external rewriting/restoration of proof files can invalidate that ordering.
 This is a local reconciliation heuristic, not a new device transaction proof.
 
+When Root setup finds a pending Developer Mode removal at its restart stage,
+the recovery choice offers **Uninstall Clean Your TV** over the saved Root
+connection if that connection has a verified local host key and matches the
+selected endpoint. It opens the ordinary full-project removal confirmation.
+The old No-root receipt is retained until Root removal reaches verified
+completion. The owner starts a new installation separately.
+
 After a scoped terminal package removal, cleanup may leave a tree containing
 only directories in that package's fixed No-root service slot. This extends the
 existing empty Helper application-directory rule to the Helper, Home renewal and

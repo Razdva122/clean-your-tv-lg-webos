@@ -39,6 +39,8 @@ class Remote:
         code=code.replace('/var/palm/ls2-dev',str(self.root/'legacy-bus'))
         code=code.replace('/var/lib',str(self.root/'varlib')).replace('/var/webos-profile',str(self.root/'profiles'))
         code=code.replace('/proc/sys/kernel/random/boot_id',str(self.root/'boot'))
+        code=code.replace('/proc/uptime',str(self.root/'proc/uptime'))
+        code=code.replace('/proc/self/timens_offsets',str(self.root/'proc/timens_offsets'))
         code=code.replace("'/proc/'",json.dumps(str(self.root/'proc')+'/'))
         # Adapt only the fixed volatile root and its root UID for this host fixture.
         volatile=self.root/'volatile';volatile.mkdir(exist_ok=True);volatile.chmod(getattr(self,'volatile_mode',0o1777))
@@ -1264,6 +1266,108 @@ fs.readFileSync=function(file){
         plan = [value for kind, value in events if kind == 'recovery-plan'][-1]
         self.assertTrue(plan['verified_clean'])
         self.assertIsNone(self.store.pending(self.profile))
+
+    def seed_unresolved_install_with_uptime(self):
+        self.remote.volatile_mode = 0o111
+        (self.root / 'proc').mkdir()
+        uptime = self.root / 'proc/uptime'
+        uptime.write_text('257.20 0.00\n')
+        self.store.begin(self.profile, 'install', stage='submitted')
+        luna = self.remote.luna
+
+        def denied(uri, payload, **kwargs):
+            if uri == 'com.webos.appInstallService/status':
+                raise TVRejected('Denied', {'returnValue': False, 'errorCode': -1}, uri)
+            return luna(uri, payload, **kwargs)
+
+        self.remote.luna = denied
+        self.assertTrue(self.remove()['restart_required'])
+        return uptime
+
+    def test_unresolved_install_accepts_lower_uptime_with_the_same_kernel_id(self):
+        uptime = self.seed_unresolved_install_with_uptime()
+        pending = self.store.pending(self.profile)
+        boot = self.remote.boot
+        for observation in ('257.20 0.00\n', '290.12 0.00\n', 'invalid'):
+            with self.subTest(observation=observation):
+                uptime.write_text(observation)
+                with self.assertRaises(UserError) as error:
+                    self.remove()
+                self.assertEqual(error.exception.reason_code, 'restart-unverified')
+                self.assertEqual(self.store.pending(self.profile)['cleanup_boot_proof'], pending['cleanup_boot_proof'])
+        uptime.write_text('85.60 0.00\n')
+        offsets = self.root / 'proc/timens_offsets'
+        offsets.write_text('monotonic 0 0\nboottime -150 0\n')
+        with self.assertRaises(UserError) as error:
+            self.remove()
+        self.assertEqual(error.exception.reason_code, 'restart-unverified')
+        offsets.write_text('monotonic 0 0\nboottime 0 0\n')
+
+        device = self.cleanup._device
+        def interrupted_cleanup(installer, action, *args, **kwargs):
+            if action == 'stop':
+                # The TV uptime can surpass the baseline before the installer
+                # reconnects after an interruption in the remaining cleanup.
+                uptime.write_text('300.00 0.00\n')
+                raise UserError('Simulated interruption after restart verification')
+            return device(installer, action, *args, **kwargs)
+
+        with patch.object(self.cleanup, '_device', side_effect=interrupted_cleanup):
+            with self.assertRaisesRegex(UserError, 'Simulated interruption'):
+                self.remove()
+        saved = self.store.pending(self.profile)
+        self.assertTrue(saved['cleanup_boot_uptime_reset'])
+        self.assertIsNot(saved.get('cleanup_boot_verified'), True)
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(self.remote.boot, boot)
+        self.assertIsNone(self.store.pending(self.profile))
+        receipt = json.loads((self.store.device_dir(self.profile) / 'clean-removal.json').read_text())
+        self.assertEqual(receipt['removal_operation'], pending['removal_operation'])
+        evidence = receipt['cleanup_restart_evidence']
+        self.assertTrue(evidence['uptime_reset'])
+        self.assertFalse(evidence['kernel_changed'])
+
+    def test_lower_uptime_does_not_replace_pre_package_process_checks(self):
+        uptime = self.seed_unresolved_install_with_uptime()
+        uptime.write_text('85.60 0.00\n')
+        self.remote.apps = {self.cleanup.APPS[0]}
+        self.remote.os_cleanup = True
+        device = self.cleanup._device
+        stopped = False
+
+        def missing_processes(installer, action, *args, **kwargs):
+            nonlocal stopped
+            result = device(installer, action, *args, **kwargs)
+            if action == 'stop':
+                stopped = True
+            if stopped and action == 'idle':
+                return dict(result, idle=False, proc_enumerated=False, active_project_running=False)
+            return result
+
+        with patch.object(self.cleanup, '_device', side_effect=missing_processes):
+            self.assertTrue(self.remove()['restart_required'])
+        self.assertTrue(stopped)
+        self.assertFalse(self.vendor_removals())
+        self.assertEqual(self.remote.apps, {self.cleanup.APPS[0]})
+        self.assertEqual(self.store.pending(self.profile)['cleanup_restart_triggers'], ['process-idle-unverified'])
+        uptime.write_text('290.12 0.00\n')
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(len(self.vendor_removals()), 1)
+
+    def test_existing_kernel_only_receipt_captures_first_uptime_for_a_future_restart(self):
+        uptime = self.seed_unresolved_install_with_uptime()
+        pending = self.store.pending(self.profile)
+        self.store.checkpoint(self.profile, cleanup_boot_proof={
+            'schema': 2, 'kind': 'kernel-only', 'goal': pending['removal_operation'], 'kernel': self.remote.boot,
+        })
+        uptime.write_text('85.60 0.00\n')
+        self.assertTrue(self.remove()['restart_required'])
+        self.assertEqual(self.store.pending(self.profile)['removal_operation'], pending['removal_operation'])
+        with self.assertRaises(UserError) as error:
+            self.remove()
+        self.assertEqual(error.exception.reason_code, 'restart-unverified')
+        uptime.write_text('69.88 0.00\n')
+        self.assertTrue(self.remove()['verified_clean'])
 
     def test_kernel_only_proof_never_uses_marker_absence_or_retires_same_boot(self):
         self.remote.volatile_mode=0o111

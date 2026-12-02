@@ -135,6 +135,8 @@ Para conservar una copia en el ordenador, pulsa **Guardar informe de diagnóstic
 
 Elige **Desinstalar Clean Your TV** en Mantenimiento con la misma conexión guardada. Confirma una vez. Se eliminan las apps y archivos conocidos del proyecto que estén presentes y se omiten los ausentes, incluso después de una instalación parcial.
 
+Si la instalación Root ofrece recuperar una eliminación anterior de No-root y el acceso SSH de Developer Mode ya no está disponible, elige **Desinstalar Clean Your TV** con la conexión Root guardada y confirma la eliminación completa. Una vez verificada, inicia la instalación Root por separado.
+
 Cuando se indique, desconecta la alimentación del TV, vuelve a conectarla, espera a que vuelva la red. Espera o Quick Start no es un reinicio completo; CYTV no reinicia el TV automáticamente. Si la limpieza requiere acceso Root, usa tu conexión Root existente al mismo TV. Sin ese acceso, la limpieza queda incompleta. Si el TV está ocupado, espera y reintenta. Solo se muestra éxito tras verificar la limpieza final. Conserva las claves y los informes originales. Siguen vigentes los controles de emergencia y el consentimiento para compartir.
 
 Si el instalador de escritorio espera al TV, elige **Continuar la desinstalación** cuando aparezca. Elige **Cancelar** para dejar de esperar o **Intentar de nuevo** para comprobar la conexión manualmente.
