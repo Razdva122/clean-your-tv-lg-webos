@@ -17,10 +17,16 @@ System Updater remains installed.
 
 ## Starting installations
 
-| Starting installation | What its installed code can do | Missing for the transition |
+| Starting installation | Desktop migration | Verification |
 | --- | --- | --- |
-| v1.31.0 standalone Root Updater 0.6.10 with Root Home 0.27.0, without System Updater | Authenticate and update Root Home through its FHD or HD feed. Its companion installer recognizes Screensaver. The desktop installer's existing `enable-system-updates` operation can provision the gen1 System Updater while keeping the installed Root Home. | Verify the complete desktop transition on that source, including delivery of Home with Ribbon, profile preservation and recovery. |
-| Single-tile System Updater gen2, engine 2.0.0, Root or No-root | Authenticate a newer engine through a bootstrap catalog with four old-reader-compatible product manifests. A confirmed engine slot can supply an updated service under the original dispatcher. | A signed bridge discoverable by the unchanged client and a supported second product update. The existing service routes subsequent checks through the same provisioned bootstrap. Installing a newer engine alone does not change that behavior. |
+| Published standalone Root Updater 0.6.10 and Root Home 0.27.0 | Enable System Updates from the desktop installer, then install the signed Root product through the System Updater. | On the project C3, the preliminary signed update reached Root Home 0.28.0 and Root Updater 0.6.11. The original worker completed, and both the Root and browser profiles matched. [Previous candidate ledger](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/893) |
+| Archived FHD No-root Home 1.22.0 with single-tile System Updater gen2, engine 2.0.0 | Run the desktop gen2 migration. It preserves the profile and updates the supervisor, engine and Home components in one operation. | On C3 the installer resumed after an interruption following profile capture and after an interruption during vendor installation. The latter completed under the original operation with one vendor submission. Home, browser and screensaver profiles matched after reload. [Previous candidate ledger](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/893) |
+
+The gen2 Root and 720p archives below are references for the earlier
+on-TV bridge investigation. The device results in the table cover the
+listed FHD starting installations. The new candidate's changed packages
+and the Root double-strip regression are tracked in the
+[new candidate ledger](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/929).
 
 The exact published Root source is `5efec54c8407a22391e535d2950bea9b57e9aa41`.
 The gen2 developer archive from `24599b87e63c2bdb32bad3ba53e90a6a31d75e53`
