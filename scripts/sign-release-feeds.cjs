@@ -6,6 +6,11 @@ const fs = require('node:fs'),
 const rootPolicy = require('../root-edition/updater/fetch'),
   homePolicy = require('../updater-service/policy'),
   systemPolicy = require('../system-updater/policy');
+const {
+  legacyNoticeDescriptors,
+  readPublishedAsset,
+  requiresLegacyNotices
+} = require('./legacy-update-notice.cjs');
 function signBootstrap(
   catalog,
   releases,
@@ -37,7 +42,8 @@ function signFeeds(
   publicKey = fs.readFileSync(
     path.join(__dirname, '../updater-service/release-public.pem')
   ),
-  bootstrap = {}
+  bootstrap = {},
+  readAsset = readPublishedAsset
 ) {
   function sign(manifest, policy, generation = 1) {
     const bytes = Buffer.from(JSON.stringify(manifest, null, 2) + '\n');
@@ -196,6 +202,17 @@ function signFeeds(
       bootstrap.publicKey || publicKey,
       bootstrap.keyChain || []
     );
+  if (requiresLegacyNotices(manifests.system)) {
+    const notices = legacyNoticeDescriptors(readAsset, publicKey);
+    for (const [file, descriptor] of Object.entries(notices))
+      result[file] = sign(
+        descriptor,
+        file.startsWith('root-') ? rootPolicy : homePolicy
+      );
+    // The FHD rollback descriptor remains a preparation input. Standalone
+    // legacy No-root clients cannot install a notice without a nested rollback.
+    delete result['previous-update-720p.json'];
+  }
   return result;
 }
 function verifyLegacyPackages(folder, descriptors) {
