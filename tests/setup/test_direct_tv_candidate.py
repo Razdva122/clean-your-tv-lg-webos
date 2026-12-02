@@ -147,6 +147,26 @@ class DirectAdmission(unittest.TestCase):
     files,meta=self.companion_bundle(wire)
     self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],wire)
 
+ def test_direct_single_window_root_requires_a_closed_compatibility_popup(self):
+  def single_window(active):
+   def change(manifest,data,prefix):
+    parent=json.loads(data[prefix+'appinfo.json'])
+    parent.update(defaultWindowType='popup',transparent=True,keepAlive=True)
+    data[prefix+'appinfo.json']=json.dumps(parent).encode()
+    for filename in ('ribbon-card.js','ribbon-home-entry.js'):
+     del data[prefix+filename]
+    data[prefix+'root-window.js']=b'fixture'
+    data[prefix+'index.html']=b'<script src="root-window.js"></script>'
+    companion=prefix+'ribbon-companion/files/'
+    data[companion+'index.html']=b'<script src="ribbon-popup.js"></script>'
+    data[companion+'ribbon-popup.js']=b'window.activate();' if active else b'window.close();'
+   return change
+  files,meta=self.companion_bundle(3,single_window(False))
+  self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],3)
+  files,meta=self.companion_bundle(3,single_window(True))
+  with self.assertRaisesRegex(ValueError,'inert Ribbon companion'):
+   m.validate_tv_bundle(files,meta)
+
  def test_wire3_requires_both_explicit_direct_and_preliminary(self):
   files,meta=self.companion_bundle(3)
   for key,val in [('direct_tv',False),('preliminary',False),('workflow','.github/workflows/cytv.yml'),('schema',True)]:
