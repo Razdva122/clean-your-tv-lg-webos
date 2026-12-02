@@ -131,10 +131,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "Project LG OLED55C3RLA, firmware 43.21.71 / SDK 11.2.0, macOS arm64. P00 reused. A01–A04 passed on signed RC3: No-root and Root network Home, stock LG Home after cleanup, persistent Root routing after reboot, automatic screensaver and Back, active PlayStation on HDMI 3 excluded for 63.4 s at a 30 s idle threshold, and artifact/catalog verification. Physical Magic Remote, IR, real 720p and AC cold boot were outside this pass. Evidence: docs/history/2026-12-02-release-1.31.1-rc3-c3.md.",
   "build": {
     "run_id": 46760790581,
     "attempt": 3,
     "source": "87b6f97204968ec5485506d54482d599266200b0"
-  }
+  },
+  "acceptance_build": "46760790581:3"
 }
