@@ -199,7 +199,7 @@ function run(input, context) {
     // Keep both pieces of evidence when the original marker is now absent.
     // Never open or remove a marker in this directory.
     context('boot-proof', parent);
-    validProof(proof, input.removal, false);
+    validProof(proof, input.removal, 1);
     at(bootRoot, parent, function () {
       context('boot-read', parent);
       if (exists(marker)) fail();
