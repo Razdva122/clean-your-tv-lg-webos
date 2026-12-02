@@ -3,6 +3,11 @@
   "version": null,
   "changes": [
     {
+      "pr": 907,
+      "issues": [],
+      "summary": "Show Ribbon Home over running applications in Root and No-root"
+    },
+    {
       "pr": 931,
       "issues": [
         917
