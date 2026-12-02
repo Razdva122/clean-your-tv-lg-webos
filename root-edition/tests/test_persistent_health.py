@@ -21,6 +21,37 @@ class HealthTests(IntegrationFixture, unittest.TestCase):
   self.assertFalse(h.authorized('route-a'))
   h.run('route-a',lambda tx:self.c.exit(self.store.read()))
   self.assertEqual(self.store.read()['phase'],'disabled');self.assertEqual(self.read(),self.baseline)
+ def test_guardian_rereads_an_interrupted_live_lease_without_recovering(self):
+  with patch.object(h.time,'monotonic',return_value=10):h.publish('route-a',1)
+  lease=h.load('route-a')
+  results=iter([lease, BlockingIOError('concurrent heartbeat replacement'), lease,
+                {'transaction':'route-a','state':'restored'}])
+  def read(_):
+   value=next(results)
+   if isinstance(value,Exception):raise value
+   return value
+  restored=[]
+  with patch.object(h,'load',side_effect=read),patch.object(h.time,'monotonic',return_value=10.5),patch.object(h.time,'sleep'):
+   self.assertEqual(h.run('route-a',restored.append),'restored')
+  self.assertEqual(restored,[])
+  self.assertTrue(h.authorized('route-a'))
+
+ def test_guardian_recovers_if_retry_would_cross_the_original_expiry(self):
+  with patch.object(h.time,'monotonic',return_value=10):h.publish('route-a',1)
+  lease=h.load('route-a')
+  results=iter([lease, BlockingIOError('concurrent heartbeat replacement'),
+                dict(lease,sequence=2,issued=12,expires=14)])
+  def read(_):
+   value=next(results)
+   if isinstance(value,Exception):raise value
+   if value['sequence']==2:now[0]=12
+   return value
+  now=[11.74];restored=[]
+  def sleep(seconds):now[0]+=seconds+.001
+  with patch.object(h,'load',side_effect=read),patch.object(h.time,'monotonic',side_effect=lambda:now[0]),patch.object(h.time,'sleep',side_effect=sleep):
+   self.assertEqual(h.run('route-a',restored.append),'lease-expired')
+  self.assertEqual(restored,['route-a'])
+
  def test_only_current_binding_can_publish(self):
   h.publish('route-a',1)
   with self.assertRaises(ValueError):h.publish('old',2)

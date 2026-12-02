@@ -79,8 +79,8 @@ established response do not cause this retry. No new filesystem access is added.
 
 This policy covers installer SSAP pairing and HTTPS icon acquisition, not the
 separate legacy `lgtv.py` manual scripts or the on-TV Helper's TLS implementation.
-The icon correction is unreleased and requires a rebuilt computer installer to
-ship. Local loopback tests exercise both RSA/AES-GCM
+The icon correction is included in the v1.31.1 computer installer. Local
+loopback tests exercise both RSA/AES-GCM
 suites with real TLS 1.2 WebSocket connections, first pairing and saved-key
 reconnection, plus HTTPS icon acquisition for a modeled 23-app inventory.
 They do not establish compatibility on a physical TV, or verify

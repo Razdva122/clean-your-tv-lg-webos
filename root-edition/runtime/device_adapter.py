@@ -98,6 +98,10 @@ def trusted_dir(path):
         raise ValueError('Unsafe directory: '+str(path))
 
 
+class StateFileReplaced(ValueError):
+    """The atomically published state changed during every read attempt."""
+
+
 def safe_json(path):
     # An atomic publisher may unlink the opened inode before fstat. Never
     # accept that detached snapshot: reopen the current path, boundedly.
@@ -111,7 +115,7 @@ def safe_json(path):
             if st.st_nlink == 0:
                 continue
             return json.load(f)
-    raise ValueError('State file repeatedly replaced during read')
+    raise StateFileReplaced('State file repeatedly replaced during read')
 
 
 def sync(path):

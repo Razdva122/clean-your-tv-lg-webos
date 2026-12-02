@@ -91,7 +91,7 @@ def require_fresh(transaction, *, allow_wait=False):
 
 
 def run(transaction, restore):
-    from persistent_lease import watch
+    from persistent_lease import TransientLeaseRead, watch
     from intent_runtime import boot_identity
     def read():
         j=d.safe_json(d.STATE/'profile-trial.json')
@@ -99,7 +99,10 @@ def run(transaction, restore):
         if j['state'] in ('restored','conflict'):return dict(transaction=transaction,state=j['state'])
         if not authorized(transaction):raise ValueError('Persistent authority revoked')
         guardian_ping(transaction)
-        return load(transaction)
+        try:
+            return load(transaction)
+        except (BlockingIOError, InterruptedError, d.StateFileReplaced) as exc:
+            raise TransientLeaseRead('Live heartbeat read interrupted') from exc
     return watch(transaction,boot_identity(),read,lambda reason:restore(transaction),time.monotonic,time.sleep)
 
 
