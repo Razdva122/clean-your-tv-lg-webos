@@ -15,7 +15,7 @@ jobs:
   build-root-tv:
     name: build-root-tv
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Require exact dispatch source
         env:
