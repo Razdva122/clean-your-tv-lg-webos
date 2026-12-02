@@ -49,6 +49,10 @@ or `CALL_EXCEPTION` if initiating the bus call throws. A rejected reply may incl
 its signed 32-bit `errorCode`. This diagnostic appears before any renewal check
 and is distinct from a `homeStatus` timeout.
 
+Home declares `activity.operation` in its app manifest for the renewal service's
+Activity Manager calls. LG lists this group for `create` and `cancel` on
+webOS TV 26 with ACG enforcement. See the [LG ACG guide](https://webostv.developer.lge.com/develop/guides/acg-guide).
+
 Paths, credentials, arbitrary exception text, raw service replies and unrecognized
 status strings are not copied into the displayed report. Diagnostics are held
 in memory, not added to persisted renewal preferences or history. They describe
