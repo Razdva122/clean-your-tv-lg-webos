@@ -80,7 +80,7 @@ assert.deepEqual(calls, [
 calls = [];
 listeners.webOSRelaunch({ detail: {} });
 assert.deepEqual(calls, [
-  [status, { presentation: 'context' }],
+  [status, { presentation: 'context', epoch: calls[0][1].epoch }],
   [
     launch,
     {
@@ -103,7 +103,10 @@ content = null;
 calls = [];
 listeners.webOSRelaunch({ detail: {} });
 assert.equal(activations, 2);
-assert.deepEqual(calls, [[status, { presentation: 'context' }]]);
+assert.ok(Number.isSafeInteger(calls[0][1].epoch));
+assert.deepEqual(calls, [
+  [status, { presentation: 'context', epoch: calls[0][1].epoch }]
+]);
 theme = { id: 'builtin:classic', trial: false };
 calls = [];
 listeners.webOSRelaunch({ detail: {} });
@@ -245,6 +248,7 @@ require('node:test')(
       popActivations = 0,
       fullActivations = 0;
     let frames = 0;
+    let popupLaunches = 0;
     function frame() {
       frames++;
       assert.ok(
@@ -264,7 +268,9 @@ require('node:test')(
       changeOnDismiss = null,
       rejectDismiss = false,
       readFailures = 0,
-      delayHide = false;
+      delayHide = false,
+      holdNextRead = false,
+      deliverHeldRead;
     const clock = {
       Date: class extends Date {
         static now() {
@@ -294,34 +300,69 @@ require('node:test')(
         frame();
       }
     };
-    let sample;
-    const query = readContext(
-      (f, a, o, cb) =>
-        cb(
-          null,
-          JSON.stringify({ returnValue: true, foregroundAppInfo: sample })
-        ),
-      () => 0
-    );
+    const EventEmitter = require('node:events');
+    const makeQuery = () =>
+      readContext(
+        (file, args, options, terminal) => {
+          if (file === 'python') {
+            assert.deepEqual(args, ['cli.py', 'ribbon-retire']);
+            const stdout = new EventEmitter(),
+              stdin = new EventEmitter();
+            stdin.end = (decision) => {
+              const close = decision === 'close\n';
+              if (close) popWindow.RibbonPopup.hide();
+              terminal(
+                null,
+                'ready\n' + JSON.stringify({ returnValue: true, result: close })
+              );
+            };
+            queueMicrotask(() => stdout.emit('data', 'ready\n'));
+            return { stdin, stdout };
+          }
+          assert.equal(file, '/usr/bin/luna-send');
+          const surfaces = [
+            { appId: underlay, windowType: '_WEBOS_WINDOW_TYPE_CARD' }
+          ];
+          if (visible)
+            surfaces.unshift({
+              appId: popup,
+              windowType: '_WEBOS_WINDOW_TYPE_POPUP'
+            });
+          terminal(
+            null,
+            JSON.stringify({ returnValue: true, foregroundAppInfo: surfaces })
+          );
+        },
+        () => 0,
+        () => 'python',
+        'cli.py'
+      );
+    function startService() {
+      return require('../service/handlers')(null, null, null, makeQuery());
+    }
+    let service = startService();
     function bus(uri, data, reply) {
+      if (uri.endsWith('/enable')) {
+        assert.equal(data.presentation, 'retire');
+        service.enable(data).then(reply);
+        return;
+      }
       if (uri === status) {
         if (readFailures > 0) {
           readFailures--;
           reply({ returnValue: false });
           return;
         }
-        const surfaces = [
-          { appId: underlay, windowType: '_WEBOS_WINDOW_TYPE_CARD' }
-        ];
-        if (visible)
-          surfaces.unshift({
-            appId: popup,
-            windowType: '_WEBOS_WINDOW_TYPE_POPUP'
-          });
-        sample = surfaces;
-        query().then((result) => reply({ returnValue: true, result }));
+        const hold = holdNextRead;
+        holdNextRead = false;
+        service.status(data).then((result) => {
+          const deliver = () => reply(result);
+          if (hold) deliverHeldRead = deliver;
+          else deliver();
+        });
       } else {
         assert.equal(uri, launch);
+        if (data.id === popup) popupLaunches++;
         if (data.params.ribbonDismiss && changeOnDismiss) {
           underlay = changeOnDismiss;
           changeOnDismiss = null;
@@ -390,6 +431,14 @@ require('node:test')(
         await tick();
       }
     }
+    async function advanceWatch() {
+      time += 2500;
+      for (const [id, fn] of [...scheduled]) {
+        scheduled.delete(id);
+        fn();
+      }
+      await drain();
+    }
     const homeKey = () =>
       event(rootDoc, 'webOSRelaunch', {
         launchType: 'homeKey',
@@ -416,6 +465,82 @@ require('node:test')(
       homeKey();
       await drain();
       assert.equal(popActivations, 2);
+      // On C3 the app underneath a focused popup can change without a DOM event.
+      const media = 'com.webos.app.mediadiscovery';
+      rootDoc.hidden = true;
+      await advanceWatch();
+      assert.equal(visible, true, 'unchanged external CARD retains its strip');
+      underlay = media;
+      readFailures = 2;
+      await advanceWatch();
+      await advanceWatch();
+      await advanceWatch();
+      assert.equal(
+        visible,
+        false,
+        'Ribbon must release a replacement external CARD'
+      );
+      assert.equal(underlay, media);
+      assert.equal(fullActivations, 0);
+      underlay = youtube;
+      homeKey();
+      await drain();
+      holdNextRead = true;
+      underlay = media;
+      await advanceWatch();
+      assert.equal(typeof deliverHeldRead, 'function');
+      popWindow.RibbonPopup.hide();
+      underlay = youtube;
+      homeKey();
+      deliverHeldRead();
+      await drain();
+      assert.equal(
+        visible,
+        true,
+        'late source change must not retire a newer show'
+      );
+      // Only the service died. The visible popup retains its local Back handler.
+      service = startService();
+      const beforeRestart = popupLaunches;
+      underlay = media;
+      await advanceWatch();
+      assert.equal(
+        scheduled.size,
+        0,
+        'owner loss ends this presentation watch'
+      );
+      assert.equal(popupLaunches, beforeRestart);
+      assert.equal(visible, true);
+      popDoc.dispatchEvent(
+        Object.assign(new Event('keydown'), { keyCode: 461 })
+      );
+      assert.equal(visible, false);
+      underlay = youtube;
+      homeKey();
+      await drain();
+      assert.equal(visible, true, 'Home registers a fresh owner');
+      // Stop closes the popup independently while the underlying CARD changes.
+      underlay = media;
+      holdNextRead = true;
+      await advanceWatch();
+      popWindow.RibbonPopup.hide();
+      const beforeStop = popupLaunches;
+      deliverHeldRead();
+      await drain();
+      await advanceWatch();
+      assert.equal(scheduled.size, 0);
+      assert.equal(visible, false);
+      assert.equal(
+        popupLaunches,
+        beforeStop,
+        'Stop must not start a new popup'
+      );
+      assert.equal(fullActivations, 0);
+      rootDoc.hidden = false;
+      underlay = youtube;
+      homeKey();
+      await drain();
+      assert.equal(visible, true);
       // Window manager restores the full CARD underneath a still-focused popup.
       underlay = home;
       frame();

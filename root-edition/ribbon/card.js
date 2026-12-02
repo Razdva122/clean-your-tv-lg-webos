@@ -20,7 +20,9 @@ window.installRibbonHomeEntry = function (
     handoff = null;
   var activeShow = 0,
     activeSource = null,
-    permitUntil = 0;
+    ownerEpoch = 0,
+    permitUntil = 0,
+    underlayTimer;
   // A new CARD can outlive or be recreated independently of a resident popup.
   // Persist only the command counter, including across a backwards clock change.
   var counterKey = 'tvhome.root.ribbon.sequence.v1';
@@ -58,16 +60,21 @@ window.installRibbonHomeEntry = function (
       else surface.removeAttribute('data-root-ribbon-delegated');
     }
   }
-  function context(done) {
+  function context(done, epoch) {
     if (labEvent)
       return done({ content: labEvent.content, ribbonVisible: false });
     callLuna(
       'luna://com.cleanyourtv.root.preview.service/status',
-      { presentation: 'context' },
+      epoch
+        ? { presentation: 'context', epoch: epoch }
+        : { presentation: 'context' },
       function (reply) {
-        done((reply && reply.returnValue === true && reply.result) || {});
+        if (reply && reply.returnValue === true && reply.result)
+          done(reply.result);
+        else done({ unavailable: true, errorCode: reply && reply.errorCode });
       },
-      1800
+      // A new physical Home can arrive while the prior owned window is closing.
+      epoch ? 12000 : 1800
     );
   }
   function showFull() {
@@ -117,6 +124,7 @@ window.installRibbonHomeEntry = function (
     );
   }
   function retire(activate, source) {
+    clearTimeout(underlayTimer);
     activeShow = 0;
     if (handoff) {
       if (activate && (!handoff.activate || !source)) handoff.source = source;
@@ -140,6 +148,54 @@ window.installRibbonHomeEntry = function (
       retire(!!same && state.ribbonVisible === false, activeSource);
     });
   }
+  function watchUnderlay(epoch, delay) {
+    function current() {
+      return (
+        epoch && epoch === ownerEpoch && activeShow && activeSource && !handoff
+      );
+    }
+    if (!current()) return;
+    clearTimeout(underlayTimer);
+    underlayTimer = setTimeout(function () {
+      if (!current()) return;
+      context(function (state) {
+        if (!current()) return;
+        if (typeof state.ribbonVisible !== 'boolean') {
+          return watchUnderlay(epoch, Math.min(5000, (delay || 750) * 2));
+        }
+        if (state.ribbonVisible === true) {
+          if (
+            state.content === false ||
+            (state.content === true && state.source !== activeSource)
+          ) {
+            callLuna(
+              'luna://com.cleanyourtv.root.preview.service/enable',
+              { presentation: 'retire', epoch: epoch, source: activeSource },
+              function (reply) {
+                if (!current()) return;
+                if (reply && reply.errorCode === 'presentation-owner-lost') {
+                  ownerEpoch = 0;
+                  return;
+                }
+                watchUnderlay(epoch);
+              },
+              10000
+            );
+            return;
+          }
+        } else {
+          var remaining = permitUntil - Date.now();
+          if (remaining <= 0 || remaining > 2000) {
+            // A stopped popup must not be relaunched to dismiss it.
+            activeShow = 0;
+            delegate(false);
+            return;
+          }
+        }
+        watchUnderlay(epoch);
+      });
+    }, delay || 750);
+  }
   function readyToShow(ticket) {
     if (!activeShow || activeShow !== ticket || handoff) return;
     var current = revision;
@@ -156,10 +212,13 @@ window.installRibbonHomeEntry = function (
       // The renderer is ready. This short permit bounds only the final SAM
       // delivery, never localization, theme loading or cold renderer startup.
       permitUntil = Date.now() + 2000;
+      var epoch = ownerEpoch;
       callLuna(
         launcher,
         { id: popup, params: { ribbonPresent: ticket, expires: permitUntil } },
-        function () {},
+        function () {
+          watchUnderlay(epoch);
+        },
         2000
       );
     });
@@ -262,10 +321,23 @@ window.installRibbonHomeEntry = function (
     context: function (callback, detail, fallback) {
       if (noRoot) return noRoot.context(callLuna, callback, detail, fallback);
       if (labEvent) return callback(labEvent.content);
-      var current = revision;
+      var current = nextCommand();
+      ownerEpoch = current;
       context(function (state) {
         if (revision !== current) return;
-        if (state.ribbonVisible) delegate(true);
+        if (
+          state.errorCode === 'presentation-retiring' ||
+          state.errorCode === 'presentation-owner-lost' ||
+          (state.unavailable && activeShow)
+        )
+          return;
+        if (state.ribbonVisible) {
+          delegate(true);
+          if (state.content === true && activeShow) {
+            activeSource = state.source;
+            watchUnderlay(current);
+          }
+        }
         callback(
           state.content === true,
           null,
@@ -273,7 +345,7 @@ window.installRibbonHomeEntry = function (
           null,
           state.ribbonVisible
         );
-      });
+      }, current);
     },
     launch: function (callback, session, source, params) {
       if (!noRoot) {
@@ -414,6 +486,8 @@ window.installRibbonHomeEntry = function (
       if (!noRoot && detail && (detail.ribbonPreload || detail.preload)) return;
       if (handoff) clearTimeout(handoff.timer);
       handoff = null;
+      ownerEpoch = 0;
+      clearTimeout(underlayTimer);
       ++revision;
       if (noRoot) session = null;
       pending = requestedAction(detail);

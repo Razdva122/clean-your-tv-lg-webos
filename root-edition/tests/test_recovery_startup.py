@@ -303,6 +303,7 @@ const dependencies = {
   './c1-lease': () => {},
   './handlers': Object.assign(() => ({
     restore: () => Promise.resolve({}),
+    enable: () => Promise.resolve({returnValue: true}),
     status: () => new Promise(resolve => { resolveStatus = resolve; })
   }), {audio: () => {}}),
   './presentation-context': () => {},
@@ -318,6 +319,17 @@ Module._load = function (name, parent) {
 };
 require(servicePath);
 assert.strictEqual(record().startup_milestone, 'status-registered');
+const retire = {presentation: 'retire', epoch: 1, source: 'a'.repeat(32)};
+for (const caller of [undefined, 'other.app 123', 'com.cleanyourtv.root.preview.other']) {
+  for (const [method, payload] of [['enable', retire], ['status', {presentation: 'context', epoch: 2}]]) {
+    let response;
+    callbacks[method]({payload, ls2Message: {applicationID: () => caller}, respond(reply) { response = reply; }});
+    assert.deepStrictEqual(response, {returnValue: false, errorCode: 'caller-not-authorized'});
+  }
+}
+let accepted;
+callbacks.enable({payload: retire, ls2Message: {applicationID: () => 'com.cleanyourtv.root.preview 123'},
+  respond(reply) { accepted = reply; }});
 callbacks.restore({respond() {}});
 assert.strictEqual(record().startup_milestone, 'status-registered');
 callbacks.status({payload: {private: 'do not record'}, respond(result) {
@@ -327,6 +339,7 @@ callbacks.status({payload: {private: 'do not record'}, respond(result) {
 assert.strictEqual(record().startup_milestone, 'status-requested');
 resolveStatus({returnValue: true});
 setImmediate(() => {
+  assert.deepStrictEqual(accepted, {returnValue: true, root: true});
   assert.strictEqual(record().startup_milestone, 'status-response-returned');
   callbacks.status({respond() {}});
   assert.strictEqual(record().startup_milestone, 'status-response-returned');

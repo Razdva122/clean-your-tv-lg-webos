@@ -64,6 +64,67 @@ class IntegrationFixture:
   pkg.write_text(json.dumps(dict(id=popup,version='1.0.0',app=popup,services=[])))
   return popup
 
+class RibbonRetirementTests(IntegrationFixture, unittest.TestCase):
+    def run_child_command(self, command, *, keep_open=False):
+        import cli
+        read_fd, write_fd = os.pipe()
+        output = StringIO()
+        with os.fdopen(read_fd, 'rb') as reader, os.fdopen(write_fd, 'wb', buffering=0) as writer:
+            writer.write(command)
+            if not keep_open:
+                writer.close()
+            with patch.object(cli.os, 'geteuid', return_value=0), patch.object(sys, 'stdin', reader), \
+                    redirect_stdout(output):
+                result = cli.main('ribbon-retire')
+        return result, output.getvalue()
+
+    def test_confirmed_close_targets_only_verified_ribbon(self):
+        popup = self.install_ribbon()
+        with patch.object(self, 'call') as sam:
+            self.assertEqual(self.run_child_command(b'close\n', keep_open=True), (True, 'ready\n'))
+        sam.assert_called_once_with('luna://com.webos.applicationManager/closeByAppId', {'id': popup}, timeout=.5)
+
+    def test_eof_cancel_malformed_and_oversized_input_skip_close(self):
+        self.install_ribbon()
+        with patch.object(self, 'call') as sam:
+            for command in (b'', b'cancel\n', b'close', b'close\r\n', b'close\nextra', b'x' * 128):
+                with self.subTest(command=command):
+                    self.assertEqual(self.run_child_command(command), (False, 'ready\n'))
+            sam.assert_not_called()
+
+    def test_partial_confirmation_on_open_pipe_times_out(self):
+        self.install_ribbon()
+        with patch.object(self, 'call') as sam:
+            self.assertEqual(self.run_child_command(b'clo', keep_open=True), (False, 'ready\n'))
+            sam.assert_not_called()
+
+    def test_absent_popup_skips_confirmation_and_sam(self):
+        with patch.object(self, 'call') as sam:
+            self.assertEqual(self.run_child_command(b'close\n'), (False, ''))
+            sam.assert_not_called()
+
+    def test_replaced_package_metadata_rejected_before_confirmation(self):
+        popup = self.install_ribbon()
+        metadata = self.apps.parent/'packages'/popup/'packageinfo.json'
+        metadata.write_text('{}')
+        with patch.object(self, 'call') as sam, patch('cli.confirm_ribbon_retirement') as confirm, \
+                self.assertRaisesRegex(ValueError, 'digest mismatch'):
+            self.run_child_command(b'close\n')
+        confirm.assert_not_called()
+        sam.assert_not_called()
+
+    def test_cli_rejects_target_arguments_and_nonroot_callers(self):
+        import cli
+        with patch.object(d, 'close_root_ribbon') as close:
+            with patch.object(cli.os, 'geteuid', return_value=0), self.assertRaises(ValueError):
+                cli.main('ribbon-retire', CANDIDATE)
+            with patch.object(cli.os, 'geteuid', return_value=42), self.assertRaises(PermissionError):
+                cli.main('ribbon-retire')
+            close.assert_not_called()
+        self.assertEqual(cli.runtime_failure('ribbon-retire', ValueError('private detail')),
+                         {'returnValue': False, 'error': 'Ribbon retirement unavailable'})
+
+
 class IntegrationTests(IntegrationFixture, unittest.TestCase):
  def test_exit_disables_intent_before_real_routing_restore(self):
   original=d.restore_once;seen=[]

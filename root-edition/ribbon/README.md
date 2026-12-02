@@ -16,8 +16,13 @@ to show the cards. Back cancels a pending show. On return to full Home the CARD
 waits for the compositor to report the companion absent before exposing its strip.
 The Root Home origin stores one numeric command counter
 (`tvhome.root.ribbon.sequence.v1`) so a reopened document can retire an older
-popup. The foreground comparison stays in the Root service process. These
-messages use the existing application launcher and presentation status methods.
+popup. While the strip is visible, the CARD checks which application is underneath.
+When that application changes, the Root service verifies the installed companion
+and rechecks the visible window and current Home request before closing Ribbon.
+The application identifiers used for comparison stay inside the service.
+If the service restarts while the popup stays on screen, it loses its ownership
+record. Home stops monitoring that presentation. Back still hides Ribbon, and
+the next Home press establishes a fresh session over the current application.
 
 Cold Home startup and explicit settings or recovery launches use the fullscreen
 CARD. Ribbon preloads its companion after the renderer is ready. Other themes
