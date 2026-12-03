@@ -317,6 +317,9 @@ check. The coordinator must verify all of the following against actual packages:
    Homebrew Installer record. Mandatory evidence must already exist; explicitly
    deferred product limitations must be documented rather than marked passed.
 5. Confirm the intended frozen commit is clean and contains all required inputs.
+   Check the candidate README against the `validate_readme` implementation on
+   the current `main` as well as against the candidate’s own setup test. The
+   protected Release policy runs the validator from `main`.
    Keep untracked private QA data out of Git. Record the preflight results in the
    release PR, then dispatch one full candidate from that commit.
 

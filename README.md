@@ -141,7 +141,7 @@ For contributors: [build and technical references](docs/development/README.md),
 <summary>Component versions in this source tree</summary>
 
 <!-- release:components -->
-| Component | Version |
+| Component | Stable version |
 | --- | --- |
 | cytv installer | 0.26.3 |
 | Home | 1.23.8 |
