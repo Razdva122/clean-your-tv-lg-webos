@@ -267,7 +267,8 @@ class Device:
         if resolution not in ORIGINAL_HOME or manifest != self.i.manifest or not manifest.get('single_tile'):
             refuse()
         metadata = self._metadata()
-        if (metadata.get('engine_version') != '2.0.1' or metadata.get('product_schema') != 2
+        engines = {'2.0.1': '1.2.12', '2.0.2': '1.2.13'}
+        if (metadata.get('engine_version') not in engines or metadata.get('product_schema') != 2
                 or metadata.get('supervisor') != 1 or not metadata.get('files')
                 or any(manifest['files'].get('system-updater/'+package.safe_name(name)) != sha
                        for name, sha in metadata['files'].items())):
@@ -279,7 +280,7 @@ class Device:
         supervisor_prefix = 'usr/palm/applications/' + SYSTEM_UPDATER_APP + '/'
         supervisor = package.data_files((self.i.payload/'system-updater/system-updater.ipk').read_bytes())
         info = json.loads(supervisor[supervisor_prefix+'appinfo.json'])
-        if info.get('id') != SYSTEM_UPDATER_APP or info.get('version') != '1.2.12':
+        if info.get('id') != SYSTEM_UPDATER_APP or info.get('version') != engines[metadata['engine_version']]:
             refuse()
         files = package.data_files((self.i.payload/self.i._graphics_paths['launcher']).read_bytes())
         if package.companion_protocol(files, HOME) != 3:

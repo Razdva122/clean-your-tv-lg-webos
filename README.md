@@ -143,10 +143,10 @@ For contributors: [build and technical references](docs/development/README.md),
 <!-- release:components -->
 | Component | Version |
 | --- | --- |
-| cytv installer | 0.26.2 |
-| Home | 1.23.7 |
+| cytv installer | 0.26.3 |
+| Home | 1.23.8 |
 | Home Helper | 0.11.10 |
-| Root edition | 0.28.1 |
+| Root edition | 0.28.2 |
 | Both edition Updaters | 0.6.12 |
 | Android installer / versionCode | 0.24.2 / 60 |
 <!-- /release:components -->

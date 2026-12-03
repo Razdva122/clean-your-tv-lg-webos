@@ -91,6 +91,32 @@
         }
       });
     }
+    function restoreStartupProfile(edition) {
+      var payload = { edition: edition };
+      try {
+        var marker = window.localStorage.getItem(
+          edition === 'root'
+            ? 'tvhome.root.restored.v1'
+            : 'tvhome.rollback.restored.v1'
+        );
+        if (
+          /^(?:browser1:)?system:[a-f0-9]{32}:(?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2}:(?:install|rollback)$/.test(
+            marker
+          )
+        )
+          payload.applied = marker;
+      } catch (_) {}
+      return rpc('restoreProfile', payload).catch(function (error) {
+        if (
+          payload.applied &&
+          /^(?:invalid-request|Invalid bootstrap request|Invalid system updater request)$/.test(
+            error.message
+          )
+        )
+          return rpc('restoreProfile', { edition: edition });
+        throw error;
+      });
+    }
     function visible() {
       return !!panel && !panel.hidden;
     }
@@ -765,6 +791,7 @@
         });
       },
       rpc: rpc,
+      restoreStartupProfile: restoreStartupProfile,
       check: check,
       isOpen: visible
     };

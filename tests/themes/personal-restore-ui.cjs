@@ -92,6 +92,56 @@ const { chromium, fs, path } = require('./browser.cjs'),
           return image;
         };
       });
+      let releaseProfile;
+      let profileGate;
+      await page.route(
+        /\/(?:root-profile|profile-bootstrap)\.js$/,
+        async (route) => {
+          await profileGate;
+          await route.continue();
+        }
+      );
+      await page.route('**/personal-wallpaper.js', (route) => {
+        const file = path.join(site, edition, 'personal-wallpaper.js');
+        return route.fulfill({
+          contentType: 'application/javascript',
+          body:
+            fs.readFileSync(file, 'utf8') + '\nPersonalWallpaper.prefetch();'
+        });
+      });
+      for (const replace of [false, true]) {
+        profileGate = new Promise((resolve) => (releaseProfile = resolve));
+        try {
+          await page.reload({ waitUntil: 'commit' });
+          await page.waitForFunction(
+            () => typeof releaseRestore === 'function',
+            {},
+            { timeout: 3500 }
+          );
+          await page.evaluate(async (replace) => {
+            if (replace) await PersonalWallpaper.replaceProfileRecords([]);
+            releaseRestore();
+          }, replace);
+          assert.equal(
+            await page.evaluate(() => PersonalWallpaper.state().installed),
+            false
+          );
+        } finally {
+          releaseProfile();
+        }
+        await page.waitForFunction(() => !!window.HomeUIReady);
+        await page.evaluate(() => HomeUIReady);
+        assert.equal(
+          await page.evaluate(() => PersonalWallpaper.state().source),
+          replace ? 'theme' : 'personal'
+        );
+      }
+      await page.evaluate(async (envelope) => {
+        await PersonalWallpaper.receive(envelope);
+        await PersonalWallpaper.apply();
+      }, wire);
+      await page.unroute(/\/(?:root-profile|profile-bootstrap)\.js$/);
+      await page.unroute('**/personal-wallpaper.js');
       await page.reload();
       await page.waitForFunction(() => typeof releaseRestore === 'function');
       await page.evaluate(() => {

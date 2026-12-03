@@ -39,7 +39,9 @@ function frameInfo(response, observation) {
     })
   )
     return { content: null };
-  var surfaces = response.foregroundAppInfo;
+  var surfaces = response.foregroundAppInfo.filter(function (surface) {
+    return surface.visible !== false;
+  });
   var result = { content: null, ribbonVisible: surfaces.some(ribbonPopup) };
   if (
     surfaces.some(function (s) {
@@ -74,7 +76,16 @@ function frameInfo(response, observation) {
   });
   if (cards.length > 1) return result;
   result.content = cards.length === 1 && excluded.indexOf(cards[0].appId) < 0;
-  if (observation && cards.length === 1) observation.card = cards[0].appId;
+  if (observation && cards.length === 1) {
+    var card = cards[0];
+    // On firmware that reports it, a new process for the same app is a new underlay.
+    observation.card =
+      typeof card.processId === 'string' &&
+      card.processId.length > 0 &&
+      card.processId.length <= 64
+        ? JSON.stringify([card.appId, card.processId])
+        : card.appId;
+  }
   return result;
 }
 // The service's LS2 role deliberately does not grant compositor access.
@@ -86,11 +97,17 @@ module.exports = function (execFile, uid, pythonCommand, runtime) {
     owner = null,
     pending = null,
     retirementRevision = 0,
-    awaitingHidden = false;
+    awaitingHidden = false,
+    startedRead = 0,
+    acceptedRead = 0;
   function read(timeout) {
     return new Promise(function (resolve) {
       // Only frame is returned to the caller. The underlying CARD stays private.
-      var observation = { frame: { content: null }, card: null };
+      var observation = {
+        frame: { content: null },
+        card: null,
+        sequence: ++startedRead
+      };
       if (uid() !== 0) {
         resolve(observation);
         return;
@@ -111,14 +128,7 @@ module.exports = function (execFile, uid, pythonCommand, runtime) {
               return;
             }
             try {
-              var frame = frameInfo(JSON.parse(stdout), observation);
-              if (frame.content === true) {
-                if (observation.card !== lastContent)
-                  source = require('crypto').randomBytes(16).toString('hex');
-                lastContent = observation.card;
-                frame.source = source;
-              } else lastContent = null;
-              observation.frame = frame;
+              observation.frame = frameInfo(JSON.parse(stdout), observation);
             } catch (_) {}
             resolve(observation);
           }
@@ -155,13 +165,24 @@ module.exports = function (execFile, uid, pythonCommand, runtime) {
     }
     if (pending || revision !== retirementRevision)
       throw Error('presentation-retiring');
+    if (
+      (requested !== undefined && session !== owner) ||
+      observation.sequence < acceptedRead
+    )
+      throw Error('presentation-owner-lost');
     if (needsHidden) {
       if (observation.frame.ribbonVisible !== false)
         throw Error('presentation-retiring');
       awaitingHidden = false;
     }
+    acceptedRead = observation.sequence;
+    if (observation.frame.content === true) {
+      if (observation.card !== lastContent)
+        source = require('crypto').randomBytes(16).toString('hex');
+      lastContent = observation.card;
+      observation.frame.source = source;
+    } else if (observation.frame.content === false) lastContent = null;
     if (requested !== undefined) {
-      if (session !== owner) throw Error('presentation-owner-lost');
       if (!session.source && observation.frame.content === true) {
         session.source = observation.frame.source;
         session.card = observation.card;

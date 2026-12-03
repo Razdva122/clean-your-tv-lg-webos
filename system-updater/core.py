@@ -21,6 +21,32 @@ SINGLE_TILE_SETS = {'no-root': ('home', 'helper'), 'root': ('root', 'root-infras
 FINISHED = {'complete','rolled-back','aborted'}
 PHASES = FINISHED | {'preparing','downloading','backed-up','suspending','installing','verifying','rolling-back','verifying-rollback','recovery-required'}
 HEALTH_SECONDS = 120
+APPLIED_PROFILE_MARKER = re.compile(
+    r'(?:browser1:)?system:[a-f0-9]{32}:(?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2}:(?:install|rollback)')
+
+
+def applied_profile_request(payload):
+    return (set(payload) == {'edition', 'applied'} and isinstance(payload['applied'], str)
+            and APPLIED_PROFILE_MARKER.fullmatch(payload['applied']) is not None)
+
+
+def compact_applied_profile(tx, result, edition, applied):
+    if not applied or not isinstance(tx, dict) or tx.get('edition') != edition:
+        return None
+    phase = result['phase']
+    if (phase not in ('complete', 'rolled-back') or tx.get('phase') != phase
+            or tx.get('homeResumePhase') != phase or tx.get('id') != result['transaction']):
+        return None
+    candidate = tx.get('candidate')
+    if not isinstance(candidate, dict) or candidate.get('schema') not in (1, 2):
+        return None
+    prefix = 'browser1:' if candidate['schema'] == 2 else ''
+    leg = 'rollback' if phase == 'rolled-back' else 'install'
+    transaction = result['transaction']
+    version = result['version']
+    if applied == f'{prefix}system:{transaction}:{version}:{leg}':
+        return {'transaction': transaction, 'version': version, 'phase': phase, 'applied': applied}
+    return None
 
 
 def version(value):
@@ -458,11 +484,14 @@ class Manager:
                 tx['resumeCycle']='rollback'
             return self._save(tx,'rolling-back')
 
-    def restore_profile(self,edition):
+    def restore_profile(self,edition,applied=None):
         tx=self._load()
         if tx is None or tx['edition']!=edition or tx['phase'] not in ('verifying','verifying-rollback','complete','rolled-back'):return None
         rollback=tx['phase'] in ('verifying-rollback','rolled-back')
-        return {'profile':self._profile(tx),'transaction':tx['id'],'version':self._launcher_version(tx,rollback),'phase':tx['phase']}
+        version = self._launcher_version(tx, rollback)
+        profile = self._profile(tx)
+        result = {'transaction': tx['id'], 'version': version, 'phase': tx['phase']}
+        return compact_applied_profile(tx, result, edition, applied) or dict(result, profile=profile)
 
     def healthy(self,edition,transaction,version):
         tx=self._load()

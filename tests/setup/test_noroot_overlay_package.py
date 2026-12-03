@@ -39,7 +39,7 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 for script in (b'apps.js', b'system-updates.js'):
                     tag = b'src="' + script + b'"'
                     self.assertEqual(entry.count(tag), 1)
-                    self.assertEqual(tag in head, single_tile)
+                    self.assertIn(tag, head)
                 if single_tile:
                     with tempfile.TemporaryDirectory() as name:
                         folder = Path(name)
@@ -47,14 +47,19 @@ class NoRootWindowPackageTests(unittest.TestCase):
                         installer = SimpleNamespace(payload=folder, profile={'edition': 'no-root'},
                             manifest={'files': {'launcher.ipk': hashlib.sha256(home).hexdigest()}})
                         self.assertEqual(gen2_profile._target(installer, resolution)[0], installed['version'])
-                    self.assertLess(head.index(b'src="apps.js"'), head.index(b'src="system-updates.js"'))
-                    self.assertLess(head.index(b'src="system-updates.js"'), head.index(b'src="no-root-profile-request.js"'))
-                    self.assertLess(head.index(b'src="no-root-profile-request.js"'), head.index(b'href="style.css"'))
-                else:
-                    self.assertNotIn(prefix + 'no-root-profile-request.js', files)
+                self.assertLess(head.index(b'src="apps.js"'), head.index(b'src="system-updates.js"'))
+                self.assertLess(head.index(b'src="system-updates.js"'), head.index(b'src="no-root-profile-request.js"'))
+                self.assertLess(head.index(b'src="no-root-profile-request.js"'), head.index(b'href="style.css"'))
                 self.assertIn(b'data-home-presentation="closed"', head.split(b'<head>')[0])
                 self.assertIn(b'<body data-home-presentation="closed"', entry)
                 self.assertLess(head.index(b'background:transparent'), head.index(b'style.css'))
+                appearance = b'ThemeManager.preloadBundledAppearance()'
+                self.assertEqual(entry.count(appearance), 1)
+                self.assertLess(head.index(appearance), head.index(b'href="style.css"'))
+                wallpaper = b'PersonalWallpaper.prefetch()'
+                self.assertEqual(entry.count(wallpaper), 1)
+                self.assertLess(head.index(b'wallpaper-media-cache.js'), head.index(wallpaper))
+                self.assertLess(head.index(b'personal-wallpaper.js'), head.index(wallpaper))
                 self.assertLess(head.index(b'home-presentation.js'), head.index(b'no-root-window.js'))
                 self.assertIn(prefix + 'no-root-window.js', files)
                 for legacy in (b'no-root-entry.js', b'ribbon-card.js', b'ribbon-home-entry.js', b'ribbon-popup.js'):

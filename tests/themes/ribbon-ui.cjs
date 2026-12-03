@@ -45,6 +45,12 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
         );
         await page.evaluate(() => {
           window.ribbonMoves = 0;
+          window.ribbonSlotReads = 0;
+          window.originalGetAttribute = Element.prototype.getAttribute;
+          Element.prototype.getAttribute = function (name) {
+            if (name === 'data-ribbon-slot') window.ribbonSlotReads++;
+            return window.originalGetAttribute.call(this, name);
+          };
           window.ribbonObserver = new MutationObserver(
             (records) =>
               (window.ribbonMoves += records.filter(
@@ -59,10 +65,15 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
         assert.equal(
           await page.evaluate(() => {
             ribbonObserver.disconnect();
+            Element.prototype.getAttribute = window.originalGetAttribute;
             return ribbonMoves;
           }),
           0,
           'selection does not detach and reinsert every app'
+        );
+        assert.ok(
+          (await page.evaluate(() => ribbonSlotReads)) <= 1,
+          'moving focus within the visible row does not lay out every tile'
         );
         assert.doesNotMatch(
           await page.locator('#clock').textContent(),
