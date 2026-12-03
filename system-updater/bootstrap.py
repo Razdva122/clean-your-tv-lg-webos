@@ -380,7 +380,15 @@ class Bootstrap:
             return self.handle('status', {'edition': scope['edition']} if scope else {})
         if method == 'rollback' and tx: return self.recover(abort=True, scope=scope)
         if tx and method not in ('restoreProfile',): raise ValueError('System updater replacement is pending')
-        result=self.call(self.slots.active(), method, payload)
+        code = self.slots.active()
+        if method == 'restoreProfile' and tx is None and code == self.code:
+            # The bundled engine is already in the verified bootstrap inventory.
+            # Use its ordinary read handler without another interpreter and JSON hop.
+            from .cli import handle
+            from .device import Device
+            device = Device(self.product, code=code, uid=self.product.uid)
+            return handle(method, payload, self.product, device)
+        result=self.call(code, method, payload)
         if method=='status':
             if result is None and last and last.get('engineOnly'):return self.summary(last)
             if isinstance(result,dict):
