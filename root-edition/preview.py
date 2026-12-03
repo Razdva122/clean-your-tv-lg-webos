@@ -72,7 +72,7 @@ def prepare(version='0.0.1', resolution=None):
     html = html.replace(system_script, '').replace(charset, charset + '\n    ' + version_script + '\n    ' + system_script + '''
     <script>
       if (typeof PalmServiceBridge === 'function') {
-        window.RootInitialSystemProfile = window.SystemUpdates.restoreStartupProfile('root');
+        window.RootInitialSystemProfile = window.SystemUpdates.restoreStartupProfile('root', true);
         window.RootInitialSystemProfile.catch(function () {});
       }
     </script>''')

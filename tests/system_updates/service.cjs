@@ -87,11 +87,28 @@ function caller(id) {
     }),
     'ok'
   );
+  assert.equal(
+    await dispatch(caller('com.cleanyourtv.root.preview'), 'restoreProfile', {
+      edition: 'root',
+      startup: true,
+      applied
+    }),
+    'ok'
+  );
+  await assert.rejects(
+    () =>
+      dispatch(caller('com.cleanyourtv.root.preview'), 'restoreProfile', {
+        edition: 'root',
+        startup: 1
+      }),
+    /request/
+  );
   await assert.rejects(
     () =>
       dispatch(caller('com.gathin.tvhome'), 'restoreProfile', {
         edition: 'root',
-        applied
+        applied,
+        startup: true
       }),
     /authorized/
   );

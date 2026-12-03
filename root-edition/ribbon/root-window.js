@@ -170,8 +170,8 @@
       if (!ready || !outcome) return;
       var next = outcome;
       outcome = null;
-      if (next.requestedAt !== undefined) {
-        var age = Date.now() - next.requestedAt;
+      if (next.sampledAt !== undefined) {
+        var age = Date.now() - next.sampledAt;
         if (age < 0 || age > 650) {
           verify(revision, next.source, true);
           return;
@@ -208,25 +208,32 @@
     function verify(current, expected, refresh) {
       checking = true;
       var requestedAt = Date.now();
-      context(
-        function (state) {
-          if (current !== revision) return;
-          var foreground = underlay(state);
-          var valid = state && (state.content === false || foreground);
-          var age = Date.now() - requestedAt;
-          if (
-            !valid ||
-            (refresh && (expected !== foreground || age < 0 || age > 650))
-          ) {
-            dismiss(current);
-            return;
-          }
-          checking = false;
-          outcome = { source: foreground || null, requestedAt: requestedAt };
-          show();
-        },
-        refresh ? 650 : 1700
-      );
+      context(function (state) {
+        if (current !== revision) return;
+        var foreground = underlay(state);
+        var valid = state && (state.content === false || foreground);
+        var now = Date.now();
+        // A cold bridge can spend time starting the service before the actual
+        // foreground read. Older services provide only the request's start.
+        var sampledAt =
+          state &&
+          Number.isSafeInteger(state.sampledAt) &&
+          state.sampledAt >= requestedAt &&
+          state.sampledAt <= now
+            ? state.sampledAt
+            : requestedAt;
+        var age = now - sampledAt;
+        if (
+          !valid ||
+          (refresh && (expected !== foreground || age < 0 || age > 650))
+        ) {
+          dismiss(current);
+          return;
+        }
+        checking = false;
+        outcome = { source: foreground || null, sampledAt: sampledAt };
+        show();
+      }, 1700);
     }
     route = function () {
       if (!pending) return;

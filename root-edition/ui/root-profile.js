@@ -283,13 +283,13 @@
         value.applied === expected && localStorage.getItem(marker) === expected
       );
     }
-    function systemProfile() {
+    function systemProfile(startLegacy) {
       var initial = window.RootInitialSystemProfile;
       delete window.RootInitialSystemProfile;
       return (
         initial ||
         (window.SystemUpdates.restoreStartupProfile
-          ? window.SystemUpdates.restoreStartupProfile('root')
+          ? window.SystemUpdates.restoreStartupProfile('root', true)
           : window.SystemUpdates.rpc('restoreProfile', { edition: 'root' }))
       )
         .then(function (value) {
@@ -300,14 +300,27 @@
           return value;
         })
         .then(function (value) {
-          if (value) {
+          var combined =
+            value &&
+            Object.prototype.hasOwnProperty.call(value, 'startupState');
+          if (value && !combined) {
             if (pendingTransaction && value.transaction !== pendingTransaction)
               throw Error('System update transaction changed during startup');
             return value;
           }
           // CARDs can start before the worker enters verification. Do not consume
           // startup with a generic/legacy profile while this System update owns it.
-          return window.SystemUpdates.rpc('status', {}).then(function (state) {
+          var status = combined
+            ? Promise.resolve(value.startupState)
+            : window.SystemUpdates.rpc('status', {});
+          if (
+            !combined &&
+            startLegacy &&
+            !pendingTransaction &&
+            !systemPermissionRefused
+          )
+            startLegacy();
+          return status.then(function (state) {
             if (
               pendingTransaction &&
               (!state ||
@@ -357,13 +370,27 @@
     }
     function restore() {
       if (!window.SystemUpdates) return editionProfile();
-      return systemProfile().then(
+      var legacy;
+      function startLegacy() {
+        legacy = editionProfile();
+        legacy.catch(function () {});
+      }
+      function ordinary() {
+        return legacy && !pendingTransaction && !systemPermissionRefused
+          ? legacy
+          : editionProfile();
+      }
+      // An empty backup response still needs a System status check. Read the
+      // standalone backup in parallel, but let System decide whether it can be used.
+      return systemProfile(
+        window.CYTVProductGeneration === 2 ? null : startLegacy
+      ).then(
         function (value) {
           if (value) {
             systemRestore = true;
             return value;
           }
-          return editionProfile();
+          return ordinary();
         },
         function (error) {
           if (
@@ -371,7 +398,7 @@
             !systemPermissionRefused &&
             error.unavailable === true
           )
-            return editionProfile();
+            return ordinary();
           throw error;
         }
       );

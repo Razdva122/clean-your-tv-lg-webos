@@ -25,9 +25,11 @@ APPLIED_PROFILE_MARKER = re.compile(
     r'(?:browser1:)?system:[a-f0-9]{32}:(?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2}:(?:install|rollback)')
 
 
-def applied_profile_request(payload):
-    return (set(payload) == {'edition', 'applied'} and isinstance(payload['applied'], str)
-            and APPLIED_PROFILE_MARKER.fullmatch(payload['applied']) is not None)
+def profile_read_request(payload):
+    return ('edition' in payload and set(payload) <= {'edition', 'applied', 'startup'}
+            and ('startup' not in payload or payload['startup'] is True)
+            and ('applied' not in payload or (isinstance(payload['applied'], str)
+                 and APPLIED_PROFILE_MARKER.fullmatch(payload['applied']) is not None)))
 
 
 def compact_applied_profile(tx, result, edition, applied):
@@ -484,9 +486,12 @@ class Manager:
                 tx['resumeCycle']='rollback'
             return self._save(tx,'rolling-back')
 
-    def restore_profile(self,edition,applied=None):
+    def restore_profile(self,edition,applied=None,*,startup=False):
         tx=self._load()
-        if tx is None or tx['edition']!=edition or tx['phase'] not in ('verifying','verifying-rollback','complete','rolled-back'):return None
+        if tx is None or tx['edition']!=edition:
+            return {'startupState': None} if startup else None
+        if tx['phase'] not in ('verifying','verifying-rollback','complete','rolled-back'):
+            return {'startupState': {key: tx[key] for key in ('id', 'edition', 'phase')}} if startup else None
         rollback=tx['phase'] in ('verifying-rollback','rolled-back')
         version = self._launcher_version(tx, rollback)
         profile = self._profile(tx)
