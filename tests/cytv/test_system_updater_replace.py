@@ -162,7 +162,7 @@ class FlowFixture:
 
 class FlowTests(FlowFixture, unittest.TestCase):
     def test_other_target_versions_are_rejected_before_device_changes(self):
-        for version in ('1.2.1','1.2.2','1.2.3','1.2.4','1.2.5','1.2.6','1.2.7','1.2.8','1.2.13'):
+        for version in ('1.2.1','1.2.2','1.2.3','1.2.4','1.2.5','1.2.6','1.2.7','1.2.8','1.2.14'):
             with self.subTest(version=version):
                 self.make_bundle(self.bundle,version=version)
                 with self.assertRaisesRegex(ValueError,'supported System Updater bundle'):
@@ -268,6 +268,45 @@ class SelfUpdatingBaselineTests(FlowFixture, unittest.TestCase):
         self.runtime_status['intent']={'enabled':True,'phase':'active'}
         with self.assertRaises(ValueError):self.run_replacement()
         self.assertEqual(self.removals,0)
+
+
+class FastProfileSupervisorTests(FlowFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.make_bundle(self.bundle, version='1.2.13')
+        (self.appdir/'version').write_text('1.2.12')
+
+    def test_exact_root_transition_preserves_home_and_profile(self):
+        result = self.run_replacement()
+        self.assertEqual(result['version'], '1.2.13')
+        self.assertEqual(self.profile.read_bytes(), b'personal layout')
+        self.assertTrue(result['root_unchanged'] and result['home_unchanged'])
+        self.assertEqual(self.removals, 1)
+
+    def test_root_transition_requires_stock_home_and_supported_source(self):
+        self.runtime_status['intent'] = {'phase': 'active', 'enabled': True}
+        with self.assertRaisesRegex(ValueError, 'Return to LG Home'):
+            self.run_replacement()
+        (self.appdir/'version').write_text('1.2.13')
+        with self.assertRaisesRegex(ValueError, 'Installed System Updater is not supported'):
+            self.run_replacement()
+        self.assertIsNone(self.ownership.status())
+        self.assertEqual(self.removals, 0)
+
+    def test_same_version_single_tile_source_is_refused(self):
+        from unittest.mock import patch
+        original = self.ns['old_proof']
+
+        def with_gen2_marker(*args):
+            proof = original(*args)
+            proof['code']['system_updater/product-generation.json'] = self.ns['digest'](b'2\n')
+            return proof
+
+        with patch.dict(self.ns, {'old_proof': with_gen2_marker}):
+            with self.assertRaisesRegex(ValueError, 'product generation'):
+                self.run_replacement()
+        self.assertIsNone(self.ownership.status())
+        self.assertEqual(self.removals, 0)
 
 
 class RibbonSupervisorTests(FlowFixture, unittest.TestCase):

@@ -384,7 +384,7 @@
             throw Error('Backup version does not match this Root package');
           if (restored.applied) {
             if (!systemRestore || !canUseAppliedProfile(restored))
-              throw Error('Invalid system update backup');
+              throw Error('Stored profile is unreadable. Open Recovery.');
             window.TV_APPS = saved.inventory;
             window.CONFIG = saved.config;
             boot(restored);
