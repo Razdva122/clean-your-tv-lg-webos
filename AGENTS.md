@@ -219,6 +219,12 @@ network or runner failure requires retrying the failed gate, not rebuilding or
 reinstalling successful artifacts. Never weaken required provenance or final
 artifact acceptance to avoid a justified check.
 
+For a reviewed RC fix limited to tests, candidate workflow or release metadata,
+run the affected local checks and use one replacement full RC run as the CI
+gate. Run or wait for a separate PR matrix only when branch protection requires
+it or it provides independent evidence. Product changes retain their applicable
+integration checks and device acceptance.
+
 Keep the current PR summary compact and link dated observations. Reuse already
 read issue/PR evidence within the task, while reading every new comment, review,
 timeline event and changed release record before making a decision. Re-read the

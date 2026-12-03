@@ -73,6 +73,11 @@
       "pr": 941,
       "issues": [],
       "summary": "Prepare combined Home startup performance for signed device QA"
+    },
+    {
+      "pr": 942,
+      "issues": [],
+      "summary": "Stabilize the RC weather geometry check and skip unselected Homebrew"
     }
   ],
   "excluded": [],
