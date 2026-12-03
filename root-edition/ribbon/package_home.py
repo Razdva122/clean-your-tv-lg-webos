@@ -16,15 +16,18 @@ def add_ready_event(files):
 
 
 def prefetch_bundled_appearance(html):
-    # Read and prepare the saved built-in theme before styles and body scripts.
+    # Prepare the saved appearance while the profile request is in flight.
     stylesheet = b'<link rel="stylesheet" href="style.css" />'
     theme_scripts = [b'<script src="' + name + b'"></script>' for name in
-                     (b'theme-policy.js', b'theme-data.js', b'theme-manager.js')]
+                     (b'theme-policy.js', b'theme-data.js', b'theme-manager.js',
+                      b'wallpaper-media-cache.js', b'wallpaper-library.js', b'personal-wallpaper.js')]
     if html.count(stylesheet) != 1 or any(html.count(tag) != 1 for tag in theme_scripts):
         raise ValueError('Unexpected Home appearance bootstrap')
     for tag in theme_scripts:
         html = html.replace(tag, b'')
-    appearance = b'\n'.join(theme_scripts) + b'\n<script>ThemeManager.preloadBundledAppearance().catch(function () {});</script>\n'
+    appearance = (b'\n'.join(theme_scripts) +
+                  b'\n<script>ThemeManager.preloadBundledAppearance().catch(function () {});'
+                  b'PersonalWallpaper.prefetch();</script>\n')
     return html.replace(stylesheet, appearance + stylesheet)
 
 

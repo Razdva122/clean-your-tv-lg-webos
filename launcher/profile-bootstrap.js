@@ -385,6 +385,8 @@
     function abortAppearance() {
       if (window.ThemeManager && window.ThemeManager.abortBundledAppearance)
         window.ThemeManager.abortBundledAppearance();
+      if (window.PersonalWallpaper && window.PersonalWallpaper.abortPrefetch)
+        window.PersonalWallpaper.abortPrefetch();
     }
     function systemError(error) {
       profileError = true;

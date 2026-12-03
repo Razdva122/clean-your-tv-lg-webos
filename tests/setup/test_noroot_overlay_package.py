@@ -56,6 +56,10 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 appearance = b'ThemeManager.preloadBundledAppearance()'
                 self.assertEqual(entry.count(appearance), 1)
                 self.assertLess(head.index(appearance), head.index(b'href="style.css"'))
+                wallpaper = b'PersonalWallpaper.prefetch()'
+                self.assertEqual(entry.count(wallpaper), 1)
+                self.assertLess(head.index(b'wallpaper-media-cache.js'), head.index(wallpaper))
+                self.assertLess(head.index(b'personal-wallpaper.js'), head.index(wallpaper))
                 self.assertLess(head.index(b'home-presentation.js'), head.index(b'no-root-window.js'))
                 self.assertIn(prefix + 'no-root-window.js', files)
                 for legacy in (b'no-root-entry.js', b'ribbon-card.js', b'ribbon-home-entry.js', b'ribbon-popup.js'):
