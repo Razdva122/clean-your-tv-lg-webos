@@ -1705,7 +1705,8 @@
         ribbonStart = ribbonStart % tiles.length;
         if (ribbonSlot(index) >= Math.min(columnCount, tiles.length))
           ribbonStart = (index - columnCount + 1 + tiles.length) % tiles.length;
-        layoutTiles(instant);
+        if (tiles[ribbonStart].el.getAttribute('data-ribbon-slot') !== '0')
+          layoutTiles(instant);
       }
       setPartState(tiles[index].el, 'focused', true);
       var top = tileTop(index),
