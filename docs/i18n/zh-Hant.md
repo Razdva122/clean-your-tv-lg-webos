@@ -95,6 +95,8 @@ Root 安裝程式會在需要時自動使用經過驗證的內部暫存空間，
 
 ## 6. 日常使用與恢復
 
+在 Home 網格中，捲動 Magic Remote 滾輪可逐列移動。捲動停止後，將指標移到可見圖磚上，下次捲動便從該圖磚所在列開始；僅移動指標不會捲動網格。在 Ribbon 中，滾輪沿橫向卡片列移動。
+
 若要遷移現有 Root Beta 的啟動執行環境，請關閉 **Change Home**，再透過已儲存的 Root SSH 連線執行 `cytv migrate-root-beta --edition root --root-variant node012-beta`。應用程式與偏好設定會保留。如果先前的移除作業已變更安裝，遷移會停止。完成後，開啟 Change Home，並在 Home 設定中選擇啟動來源。
 
 若要固定 HDMI 輸入來源，請在 **+ / 新增應用程式** 中選取它。按 OK 可切換至該輸入來源。長按 OK 可移動或隱藏圖塊。
