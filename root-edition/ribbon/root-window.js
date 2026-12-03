@@ -157,11 +157,11 @@
           if (current !== revision || !source || settings) return;
           context(function (state) {
             if (current !== revision || settings) return;
-            if (state && state.content === null && !retry)
+            if ((!state || state.content === null) && !retry)
               observe(current, true);
             else if (underlay(state) !== source) dismiss(current);
             else observe(current);
-          }, 500);
+          }, 1700);
         },
         retry ? 100 : 400
       );

@@ -9,6 +9,7 @@
     ready,
     homeVersion,
     environmentRead,
+    prefetchedAppearance,
     notice = '',
     builtin,
     generation = 0,
@@ -78,6 +79,8 @@
       });
       return ready;
     }
+    var prefetched = prefetchedAppearance;
+    prefetchedAppearance = null;
     ready = new Promise(function (resolve, reject) {
       var token = generation,
         marker = null,
@@ -128,6 +131,10 @@
             throw Error('Could not save theme recovery marker');
           return environment()
             .then(function () {
+              if (prefetched && prefetched.id === saved.id)
+                return prefetched.pack.then(function (pack) {
+                  return pack || payload(saved, true);
+                });
               return payload(saved, true);
             })
             .then(function (pack) {
@@ -217,6 +224,28 @@
       }
     );
     return environmentRead;
+  }
+  function preloadBundledAppearance() {
+    var metadata = environment(),
+      hint;
+    try {
+      if (localStorage.getItem(trialKey) !== null) return metadata;
+      hint = selection();
+    } catch (_) {
+      return metadata;
+    }
+    if (hint.id !== 'builtin:classic' && hint.id.indexOf('builtin:') === 0)
+      prefetchedAppearance = {
+        id: hint.id,
+        pack: metadata
+          .then(function () {
+            return payload(hint, true);
+          })
+          .catch(function () {
+            return null;
+          })
+      };
+    return metadata;
   }
   function payload(s, appearanceOnly) {
     if (s.id.indexOf('builtin:') === 0) {
@@ -733,7 +762,7 @@
   }
   root.ThemeManager = {
     start: start,
-    preloadBundledMetadata: environment,
+    preloadBundledAppearance: preloadBundledAppearance,
     list: list,
     preview: preview,
     current: current,

@@ -13,7 +13,7 @@ function fixture(beforeRequest = () => Promise.resolve()) {
     ]),
     frames = [],
     timers = new Map(),
-    state = { visual: 'builtin:classic', presented: [] };
+    state = { visual: 'builtin:classic', presented: [], loads: [] };
   let serial = 0;
   const ctx = {
     Promise,
@@ -56,7 +56,14 @@ function fixture(beforeRequest = () => Promise.resolve()) {
             };
       },
       decode: JSON.stringify,
-      load: async () => ({ digest: 'b'.repeat(64) }),
+      load: async (entry) => {
+        state.loads.push(entry.id);
+        if (state.failNextLoad) {
+          state.failNextLoad = false;
+          throw Error('temporary bundled asset read failure');
+        }
+        return { digest: 'b'.repeat(64) };
+      },
       prepare: () =>
         new Promise((resolve) => {
           state.release = () =>
@@ -92,27 +99,67 @@ function fixture(beforeRequest = () => Promise.resolve()) {
     requests.push(url);
     return metadata;
   });
-  const preload = early.m.preloadBundledMetadata();
+  const preload = early.m.preloadBundledAppearance();
   await turn();
   assert.deepEqual(requests, ['appinfo.json', 'builtin-themes.json']);
   assert(!early.values.has(early.m.trialKey));
   assert.deepEqual(early.state.presented, []);
-  const afterProfile = early.m.start(early.present);
   releaseMetadata();
   await preload;
   await turn();
+  assert.deepEqual(early.state.loads, ['builtin:alpine']);
+  assert(
+    !early.state.release,
+    'only read the package while the profile is pending'
+  );
+  assert(!early.values.has(early.m.trialKey));
+  const afterProfile = early.m.start(early.present);
+  await turn();
   assert.equal(requests.length, 2, 'startup reuses the two early reads');
+  assert.deepEqual(early.state.loads, ['builtin:alpine']);
   early.state.release();
   await turn();
   await early.paint();
   await afterProfile;
   assert.deepEqual(early.state.presented, ['builtin:alpine']);
 
+  const replaced = fixture();
+  await replaced.m.preloadBundledAppearance();
+  replaced.values.delete(replaced.m.choiceKey);
+  const replacedBoot = replaced.m.start(replaced.present);
+  await turn();
+  await replaced.paint();
+  await replacedBoot;
+  assert.deepEqual(replaced.state.presented, ['builtin:classic']);
+
+  const interrupted = fixture();
+  interrupted.values.set(interrupted.m.trialKey, 'interrupted');
+  await interrupted.m.preloadBundledAppearance();
+  await turn();
+  assert.deepEqual(interrupted.state.loads, []);
+  assert.equal(interrupted.values.get(interrupted.m.trialKey), 'interrupted');
+
+  const failedEarlyLoad = fixture();
+  failedEarlyLoad.state.failNextLoad = true;
+  await failedEarlyLoad.m.preloadBundledAppearance();
+  await turn();
+  const loadRetry = failedEarlyLoad.m.start(failedEarlyLoad.present);
+  await turn();
+  assert.deepEqual(failedEarlyLoad.state.loads, [
+    'builtin:alpine',
+    'builtin:alpine'
+  ]);
+  failedEarlyLoad.state.release();
+  await turn();
+  await failedEarlyLoad.paint();
+  await loadRetry;
+  assert.deepEqual(failedEarlyLoad.state.presented, ['builtin:alpine']);
+
   let rejectMetadata = true;
   const retry = fixture(async () => {
     if (rejectMetadata) throw Error('temporary local read failure');
   });
-  await assert.rejects(retry.m.preloadBundledMetadata(), /temporary/);
+  await assert.rejects(retry.m.preloadBundledAppearance(), /temporary/);
   rejectMetadata = false;
   const retryBoot = retry.m.start(retry.present);
   await turn();

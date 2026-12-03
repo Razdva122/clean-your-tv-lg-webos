@@ -10,6 +10,7 @@ const youtube = { content: true, source: 'a'.repeat(32) };
 const player = { content: true, source: 'b'.repeat(32) };
 function fixture(initial = {}, theme = 'builtin:ribbon') {
   const callbacks = [],
+    deadlines = [],
     timers = new Map(),
     values = new Map();
   const attrs = new Map();
@@ -54,10 +55,11 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
     setTimeout: (callback) => (timers.set(++next, callback), next),
     clearTimeout: (timer) => timers.delete(timer)
   });
-  const home = win.installRootWindow((uri, payload, callback) => {
+  const home = win.installRootWindow((uri, payload, callback, timeout) => {
     assert.equal(uri, 'luna://com.cleanyourtv.root.preview.service/status');
     assert.equal(payload.presentation, 'context');
     callbacks.push(callback);
+    deadlines.push(timeout);
   });
   return {
     home,
@@ -66,6 +68,7 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
     mode: () => attrs.get('data-home-presentation'),
     reply: (result) => callbacks.shift()({ returnValue: !!result, result }),
     requested: () => callbacks.length,
+    deadline: () => deadlines[deadlines.length - 1],
     timer: () => {
       const [id, fn] = timers.entries().next().value;
       timers.delete(id);
@@ -101,6 +104,23 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   f.reply(player);
   assert.equal(f.mode(), 'closed');
   assert.equal(f.hides(), 1);
+}
+{
+  const f = fixture(key);
+  f.reply(youtube);
+  f.doc.emit('ribbon-rendered');
+  f.timer();
+  f.reply(null);
+  assert.equal(f.mode(), 'overlay', 'one missed read does not dismiss Ribbon');
+  assert.equal(f.deadline(), 1700, 'allow the compositor probe to finish');
+  f.timer();
+  f.reply(youtube);
+  assert.equal(f.mode(), 'overlay', 'the original application is still active');
+  f.timer();
+  f.reply(null);
+  f.timer();
+  f.reply(null);
+  assert.equal(f.mode(), 'closed', 'unconfirmed foreground still expires');
 }
 {
   const f = fixture();

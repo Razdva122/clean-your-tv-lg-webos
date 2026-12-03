@@ -62,7 +62,7 @@ function harness({
   i18n = false,
   systemRpc,
   initialSystemProfile,
-  preloadBundledMetadata,
+  preloadBundledAppearance,
   schedule = setTimeout
 } = {}) {
   const calls = [],
@@ -116,9 +116,9 @@ function harness({
     };
   if (initialSystemProfile)
     window.RootInitialSystemProfile = initialSystemProfile;
-  if (preloadBundledMetadata) {
+  if (preloadBundledAppearance) {
     window.installRootWindow = () => {};
-    window.ThemeManager = { preloadBundledMetadata };
+    window.ThemeManager = { preloadBundledAppearance };
   }
   const document = {
     addEventListener: (name, handler) => events.set(name, handler),
@@ -173,14 +173,14 @@ function harness({
   let metadataStarted = 0;
   const prefetched = harness({
     initialSystemProfile,
-    preloadBundledMetadata: async () => ++metadataStarted,
+    preloadBundledAppearance: async () => ++metadataStarted,
     systemRpc: async () => null
   });
   await tick();
   assert.strictEqual(
     metadataStarted,
     1,
-    'read bundled metadata during profile restoration'
+    'read bundled appearance during profile restoration'
   );
   assert.deepStrictEqual(
     prefetched.calls,
