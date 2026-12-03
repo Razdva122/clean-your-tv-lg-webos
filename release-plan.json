@@ -58,6 +58,21 @@
       "pr": 934,
       "issues": [],
       "summary": "Fix RC boot-proof merge and browser and Windows test fixtures"
+    },
+    {
+      "pr": 935,
+      "issues": [],
+      "summary": "Keep cold Root Ribbon over the foreground app"
+    },
+    {
+      "pr": 938,
+      "issues": [],
+      "summary": "Verify an inert Ribbon companion for direct Root signing"
+    },
+    {
+      "pr": 941,
+      "issues": [],
+      "summary": "Prepare combined Home startup performance for signed device QA"
     }
   ],
   "excluded": [],
