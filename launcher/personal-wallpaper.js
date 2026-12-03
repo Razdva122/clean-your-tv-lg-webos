@@ -3,6 +3,7 @@
   'use strict';
   var database,
     started,
+    prefetched,
     current = null,
     pending = null,
     builtin = null,
@@ -592,6 +593,7 @@
     );
   }
   function serialized(action) {
+    abortPrefetch();
     var result = writeQueue.then(action);
     writeQueue = result.catch(function () {});
     return result;
@@ -783,49 +785,75 @@
       });
     });
   }
+  function prepareSaved(token) {
+    function cancelled() {
+      return token !== restoreGeneration;
+    }
+    return transaction('readonly', function (store, set) {
+      readActive(store, set);
+    }).then(function (saved) {
+      if (!saved || cancelled()) return;
+      return Promise.resolve(
+        saved.envelope && prepare(saved.envelope, cancelled)
+      ).then(function (item) {
+        if (cancelled()) return dispose(item);
+        var result = { saved: saved, personal: item || null };
+        if (!root.WallpaperLibrary || !root.WallpaperLibrary.has(saved.source))
+          return result;
+        return root.WallpaperLibrary.prepare(
+          saved.source,
+          cancelled,
+          true
+        ).then(
+          function (value) {
+            result.builtin = value;
+            return result;
+          },
+          function (error) {
+            result.error = error;
+            return result;
+          }
+        );
+      });
+    });
+  }
+  function discardSaved(result) {
+    return (
+      result && Promise.all([dispose(result.personal), dispose(result.builtin)])
+    );
+  }
+  function prefetch() {
+    if (prefetched || started) return;
+    prefetched = prepareSaved(restoreGeneration);
+    prefetched.catch(function () {});
+  }
+  function abortPrefetch() {
+    if (!prefetched) return;
+    restoreGeneration++;
+    prefetched.then(discardSaved).catch(function () {});
+    prefetched = null;
+  }
   function start() {
     if (started) return started;
-    var token = restoreGeneration;
+    var token = restoreGeneration,
+      early = prefetched;
+    prefetched = null;
     started = serialized(function () {
-      return transaction('readonly', function (store, set) {
-        readActive(store, set);
-      })
-        .then(function (saved) {
-          if (!saved || token !== restoreGeneration) return;
-          var cancelled = function () {
-            return token !== restoreGeneration;
-          };
-          return (
-            saved.envelope
-              ? prepare(saved.envelope, cancelled)
-              : Promise.resolve(null)
-          )
-            .then(function (item) {
-              if (cancelled()) return dispose(item);
-              current = item;
-              if (current) current.mediaRef = saved.mediaRef;
-              source =
-                saved.source === 'personal' && current ? 'personal' : 'theme';
-              if (
-                root.WallpaperLibrary &&
-                root.WallpaperLibrary.has(saved.source)
-              )
-                return root.WallpaperLibrary.prepare(
-                  saved.source,
-                  cancelled,
-                  true
-                ).then(function (value) {
-                  if (cancelled()) return dispose(value);
-                  builtin = value;
-                  source = saved.source;
-                });
-            })
-            .then(function () {
-              if (cancelled()) return;
-              restoreError = '';
-              render();
-              emit();
-            });
+      return (early || prepareSaved(token))
+        .then(function (result) {
+          if (token !== restoreGeneration) return discardSaved(result);
+          if (!result) return;
+          current = result.personal;
+          if (current) current.mediaRef = result.saved.mediaRef;
+          builtin = result.builtin || null;
+          source =
+            builtin || (result.saved.source === 'personal' && current)
+              ? result.saved.source
+              : 'theme';
+          if (result.error) throw result.error;
+          restoreError = '';
+          render();
+          emit();
         })
         .catch(function (error) {
           if (token !== restoreGeneration) return;
@@ -838,6 +866,8 @@
   }
   root.PersonalWallpaper = {
     start: start,
+    prefetch: prefetch,
+    abortPrefetch: abortPrefetch,
     readProfileRecords: function (visit) {
       var failure;
       return transaction('readonly', function (store, set, abort) {
@@ -899,6 +929,7 @@
       });
     },
     replaceProfileRecords: function (records) {
+      abortPrefetch();
       return transaction('readwrite', function (store) {
         store.clear();
         records.forEach(function (item) {

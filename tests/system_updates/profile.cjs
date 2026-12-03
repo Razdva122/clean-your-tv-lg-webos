@@ -24,6 +24,7 @@ function harness(
     snapshotProfile = profile,
     phase = 'verifying',
     systemRpc,
+    initialSystemProfile,
     schedule = setTimeout,
     storage,
     packagedInventory = { apps: [{ id: 'packaged' }], inputs: [] },
@@ -49,6 +50,7 @@ function harness(
   const window = {
     CYTVProductGeneration: generation,
     CYTVNoRootConnection: connection,
+    NoRootInitialSystemProfile: initialSystemProfile,
     ROOT_VERSION: '1.2.3',
     CONFIG: profile.config,
     TV_APPS: packagedInventory,
@@ -217,6 +219,21 @@ async function startAppearance(h) {
         assert.deepEqual(h.errors, []);
       }
     }
+  }
+  for (const unavailable of [false, true]) {
+    const initialSystemProfile = unavailable
+      ? Promise.reject(
+          Object.assign(Error('updater starting'), { unavailable: true })
+        )
+      : Promise.resolve(null);
+    const early = harness('no-root', { initialSystemProfile });
+    await tick();
+    assert.deepEqual(
+      early.calls.map(([method]) => method),
+      ['restoreProfile']
+    );
+    assert.equal(early.window.TV_APPS.apps[0].id, 'app.one');
+    assert.deepEqual(early.errors, []);
   }
   const capture = harness('no-root');
   const liveInventory = {

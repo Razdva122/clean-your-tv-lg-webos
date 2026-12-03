@@ -144,6 +144,7 @@
     ],
     inputsPanel = getElement('inputsPanel'),
     tiles = [],
+    tileIconsReady = false,
     focusZone = 'grid',
     focusedTile = 0,
     focusedTopButton = 0,
@@ -670,8 +671,11 @@
   }
   function rebuild(focusId) {
     inputTilesDirty = false;
-    tilesContainer.innerHTML = '';
+    var fragment = document.createDocumentFragment();
     tiles = orderedApps().map(createTile);
+    tiles.forEach(function (tile) {
+      fragment.appendChild(tile.el);
+    });
     if (tileEditMode && !tiles.length) setTileEditMode(false);
     if (
       window.RibbonPopup && window.RibbonPopup.layout
@@ -691,6 +695,7 @@
           title: tr('Add app')
         },
         el: el,
+        card: el.firstElementChild,
         color: [100, 110, 125]
       };
       bindPointerFocus(el, function () {
@@ -709,9 +714,11 @@
           openPicker();
         }
       });
-      tilesContainer.appendChild(el);
+      fragment.appendChild(el);
       tiles.push(item);
     }
+    tilesContainer.innerHTML = '';
+    tilesContainer.appendChild(fragment);
     layoutTiles();
     tiles.forEach(function (tile) {
       tile.el.classList.add('shown');
@@ -1370,6 +1377,7 @@
         app: app,
         el: element,
         card: card,
+        image: image,
         color: null
       };
     image.className = 'ctv-icon';
@@ -1387,19 +1395,14 @@
           var o = i.getContext('2d');
           o.drawImage(t, 0, 0, 12, 12);
           n = o.getImageData(0, 0, 12, 12).data;
-          a = (function (e) {
-            var t = e.naturalWidth,
-              n = e.naturalHeight,
-              a = document.createElement('canvas');
-            a.width = t;
-            a.height = n;
-            var i = a.getContext('2d');
-            i.drawImage(e, 0, 0);
-            var o = i.getImageData(2, 2, 1, 1).data;
-            return o[3] > 200
-              ? o
-              : i.getImageData(2, Math.floor(n / 2), 1, 1).data;
-          })(t);
+          var sample = function (y) {
+            o.clearRect(0, 0, 1, 1);
+            if (t.naturalWidth > 2 && t.naturalHeight > y)
+              o.drawImage(t, 2, y, 1, 1, 0, 0, 1, 1);
+            return o.getImageData(0, 0, 1, 1).data;
+          };
+          a = sample(2);
+          if (a[3] <= 200) a = sample(Math.floor(t.naturalHeight / 2));
         } catch (e) {}
         var r = null;
         a && a[3] > 200
@@ -1477,9 +1480,7 @@
       card.classList.add('missing-icon');
       card.setAttribute('data-initial', app.title.charAt(0));
     };
-    image.src = app.input
-      ? inputIcon(app.input)
-      : appIcon(app) || 'missing-icon';
+    if (app.input) image.src = inputIcon(app.input);
     card.appendChild(image);
     element.appendChild(card);
     var label = document.createElement('div');
@@ -1511,7 +1512,6 @@
         tileClick(tile);
       }),
       bindHold(tile),
-      tilesContainer.appendChild(element),
       tile
     );
   }
@@ -1562,23 +1562,31 @@
       (row > 0 ? layoutGeometry.rowExtra : 0)
     );
   }
+  function loadTileIcon(tile) {
+    if (tile.image && !tile.image.hasAttribute('src'))
+      tile.image.src = appIcon(tile.app) || 'missing-icon';
+  }
   function layoutTiles(instant) {
     tiles.forEach(function (e, t) {
-      if (layoutPreset !== 'scenic-grid') tilesContainer.appendChild(e.el);
-      else if (tilesContainer.children[t] !== e.el)
+      if (tilesContainer.children[t] !== e.el)
         tilesContainer.insertBefore(e.el, tilesContainer.children[t] || null);
       e.el.style.width = CARD_WIDTH + 'px';
-      e.el.querySelector('.card').style.height = CARD_HEIGHT + 'px';
+      e.card.style.height = CARD_HEIGHT + 'px';
       if (e.card && typeof e.brandBackground === 'string')
         e.card.style.background =
           layoutPreset === 'channel-list' ? '' : e.brandBackground;
       var slot = layoutPreset === 'scenic-grid' ? ribbonSlot(t) : null;
-      var previousSlot = Number(e.el.getAttribute('data-ribbon-slot'));
+      if (
+        slot === null ? tileIconsReady || t <= columnCount : slot <= columnCount
+      )
+        loadTileIcon(e);
+      var previous = e.el.getAttribute('data-ribbon-slot');
+      var previousSlot = Number(previous);
       e.el.style.webkitTransition = e.el.style.transition =
         slot === null
           ? ''
           : !instant &&
-              e.el.hasAttribute('data-ribbon-slot') &&
+              previous !== null &&
               Math.abs(previousSlot - slot) === 1 &&
               previousSlot <= columnCount &&
               slot <= columnCount
@@ -1590,12 +1598,16 @@
         slot !== null && slot >= columnCount + (layoutGeometry.ribbon ? 1 : 0)
           ? 'hidden'
           : '';
-      if (slot === null) e.el.removeAttribute('data-ribbon-slot');
-      else e.el.setAttribute('data-ribbon-slot', slot);
+      if (slot === null && previous !== null)
+        e.el.removeAttribute('data-ribbon-slot');
+      else if (slot !== null && String(slot) !== previous)
+        e.el.setAttribute('data-ribbon-slot', slot);
       e.el.style.left = tileLeft(t) + 'px';
       e.el.style.top = tileTop(t) + 'px';
       e.el.classList.toggle('dock', layoutGeometry.dock && 0 === rowFor(t));
-      e.el.setAttribute('data-channel', t < 9 ? '0' + (t + 1) : String(t + 1));
+      var channel = t < 9 ? '0' + (t + 1) : String(t + 1);
+      if (e.el.getAttribute('data-channel') !== channel)
+        e.el.setAttribute('data-channel', channel);
     });
     var dockBand = getElement('dockBand'),
       dockCount = Math.min(columnCount, tiles.length);
@@ -1722,7 +1734,8 @@
         ribbonStart = ribbonStart % tiles.length;
         if (ribbonSlot(index) >= Math.min(columnCount, tiles.length))
           ribbonStart = (index - columnCount + 1 + tiles.length) % tiles.length;
-        layoutTiles(instant);
+        if (tiles[ribbonStart].el.getAttribute('data-ribbon-slot') !== '0')
+          layoutTiles(instant);
       }
       setPartState(tiles[index].el, 'focused', true);
       var top = tileTop(index),
@@ -3036,7 +3049,6 @@
     };
   }
   initializeApps();
-  layoutTiles();
   renderShelf();
   if (inputSources) {
     inputSources.onchange(function () {
@@ -3087,7 +3099,9 @@
   function presentHome() {
     // The platform owns CARD foreground activation; expose only restored appearance.
     return personalAppearance.then(function () {
+      tileIconsReady = true;
       tiles.forEach(function (tile) {
+        if (layoutPreset !== 'scenic-grid') loadTileIcon(tile);
         tile.el.classList.add('shown');
       });
       getElement('homeSurface').classList.remove('ctv-starting');
