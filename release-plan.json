@@ -81,5 +81,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": ""
+  "acceptance": "Scoped shipment authorized by the maintainer on 2026-12-03 after reviewing the recorded C3 result. OLED55C3RLA, firmware 43.21.71, SDK 11.2.0, Mac arm64 installer. Verified clean removal and software restart, fresh Root 0.28.2 and System Updater 1.2.13 / bundled Engine 1.2.21, identical saved profile, and paired remote Home/Back over the same YouTube card. Signed Root SHA-256 3a9dd71f80375d1c242141a5a711924227422d448adc2529652026c98159a031 and System engine SHA-256 5e3462d6d44193fc5de6e45e7c165d65da333cf99591a40ee6dddc8f3cdc30e6. First contentful paint 4.538 s, usable cards 4.829 s, Back 0.266 s. Cold performance investigation is deferred. This C3 in-place System replacement was refused before installing because its historical archive was missing. No exact RC3 retained rollback, dedicated IR hardware, selected shared-renderer fault, or final No-root hardware result is claimed. See #929 for prior scoped hardware observations, incomplete cases, and final signed inputs. Homebrew is excluded. Final RC4 Mac ARM64 embedded payload files independently matched RC3 byte for byte. The candidate change affects only release metadata validation and its test; C3 observations are reused against identical TV files.",
+  "build": {
+    "run_id": 47162614688,
+    "attempt": 1,
+    "source": "94f71a13e9c885e1b547e12d29e57ccd20bb2a14"
+  },
+  "acceptance_build": "47162614688:1"
 }
