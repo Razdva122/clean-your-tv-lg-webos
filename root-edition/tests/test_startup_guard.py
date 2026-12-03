@@ -34,6 +34,46 @@ class PrivateGuardTests(unittest.TestCase):
                 self.assertFalse(guard.start(self.owner));run.assert_not_called();spawn.assert_not_called()
                 if self.meta.is_symlink():self.meta.unlink();self.meta.with_name('other').unlink()
                 self.meta.write_bytes(original);self.meta.chmod(0o777)
+    def test_completed_standalone_beta_marks_boot_from_original_package(self):
+        import shutil
+        from updater.store import Store
+        states = self.fixture.states
+        for other in (package_identity.UPDATER, package_identity.SYSTEM):
+            shutil.rmtree(states[other])
+        private = self.fixture.stores[self.owner]
+        version = self.fixture.prior['version']
+        callback_name = 'usr/palm/services/'+self.owner+'.service/boot-recover.sh'
+        callback = b'#!/bin/sh\nexit 0\n'
+        files = dict(self.fixture.packages[self.owner][2], **{callback_name: package_identity.digest(callback)})
+        self.fixture.install(self.owner, (None, {callback_name: callback}))
+        (states[self.owner]/'service').mkdir()
+        (states[self.owner]/'service/boot-recover.sh').write_bytes(callback)
+        release = dict(application_id=self.owner, version=version, runtime_variant='node012-beta',
+                       routing='compositor-keyfilter-v1', files=files)
+        private.write('release', release)
+        private.write('bundle', {'package': self.owner+'_'+version+'_all.ipk',
+                                 'files': {'release.json': package_identity.digest((states[self.owner]/'release.json').read_bytes())}})
+        private.write('deploy', {'version': 1, 'app': self.owner, 'stage': 'installed-recovery-only'})
+        private.write('install-terminal', {'completed': True, 'event': {'id': self.owner, 'statusValue': 30,
+            'details': {'packageId': self.owner, 'client': 'com.webos.lunasend-99',
+                        'ipkFile': '/var/lib/clean-your-tv-installer/cytv-root-install-fixture/package.ipk'}}})
+        operation = Store(self.root/'operation', uid=os.getuid())
+        lease = {'schema': 1, 'id': 'a'*32, 'owner': 'beta-startup', 'journal': 'beta-startup-migration.json',
+                 'terminal': True, 'stage': 'complete'}
+        private.write('beta-startup-migration', {'schema': 1, 'lease': lease['id'], 'phase': 'complete'})
+        operation.write('operation', lease)
+        with patch.object(guard, 'OWNERS', states), patch.object(guard, 'INSTALLATION', self.root/'operation'), \
+                patch.object(guard, 'INSTALLED', self.installed), patch.object(guard.subprocess, 'run') as run:
+            self.assertTrue(guard.start(self.owner))
+            run.assert_called_once_with(['/bin/sh', str(states[self.owner]/'service/boot-recover.sh'), 'mark'], check=True)
+            run.reset_mock()
+            operation.write('operation', dict(lease, terminal=False, stage='migrating'))
+            self.assertFalse(guard.start(self.owner))
+            operation.write('operation', lease)
+            (self.meta.parent/'index.html').write_bytes(b'changed app')
+            self.assertFalse(guard.start(self.owner))
+            run.assert_not_called()
+
     def test_missing_marker_with_transient_failsafe_admits_marks_and_returns(self):
         sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'runtime'))
         import boot_gate
