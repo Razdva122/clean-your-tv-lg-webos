@@ -65,11 +65,19 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
           .locator('#stage')
           .evaluate((el) => getComputedStyle(el).transitionDuration);
         assert.equal(motion, reducedMotion === 'reduce' ? '0s' : '0.22s');
+        await page.evaluate(() => (window.wheelTestNow += 80));
         await hover(2, 820, 500);
         await focusIndex(2);
         assert.equal(await offset(), firstOffset);
         await wheel(120);
-        await focusIndex(10);
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        assert.equal(
+          await tiles.evaluateAll((items) =>
+            items.findIndex((tile) => tile.classList.contains('focused'))
+          ),
+          reducedMotion === 'reduce' ? 7 : 10,
+          'wheel follows the pointer after the stage stops moving'
+        );
         await page.waitForTimeout(280);
         await page.evaluate(() => (window.wheelTestNow += 280));
         assert.equal(
@@ -101,13 +109,14 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
               document.querySelector('#dockBand').getBoundingClientRect().top
           );
         });
-        const scrolled = await offset();
+        assert.notEqual(await offset(), 'translateY(0px)');
         await wheel(-120);
+        await page.evaluate(() => new Promise(requestAnimationFrame));
         await focusIndex(2);
         assert.equal(
           await offset(),
-          scrolled,
-          'outward detent at first row retains viewport'
+          'translateY(0px)',
+          'upward wheel at the dock restores the top of the grid'
         );
         await wheel(120);
         await focusIndex(7);

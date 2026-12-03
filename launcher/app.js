@@ -412,6 +412,9 @@
     gridWheelAt = -Infinity,
     gridWheelPointer = null,
     gridWheelMotionUntil = 0,
+    gridWheelReducedMotion =
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)'),
     gridWheelHandoffPoint = null,
     gridWheelHandoffTile = null,
     gridScrollTile = 0,
@@ -3016,8 +3019,12 @@
     if (gridWheelHandoffTile && !gridWheelHandoffTile.contains(event.target))
       gridWheelHandoffTile = null;
     var point = { x: event.clientX, y: event.clientY };
-    if (gridWheelFrame !== null || Date.now() < gridWheelMotionUntil) {
-      // Movement during a burst may highlight a tile, but can't choose its anchor.
+    if (
+      gridWheelFrame !== null ||
+      (Date.now() < gridWheelMotionUntil &&
+        !(gridWheelReducedMotion && gridWheelReducedMotion.matches))
+    ) {
+      // Movement during a scroll may highlight a tile, but can't choose its anchor.
       gridWheelHandoffPoint = point;
       return;
     }
@@ -3064,7 +3071,8 @@
       !canWheelGrid() ||
       (target === gridScrollTile &&
         focusZone === 'grid' &&
-        target === focusedTile)
+        target === focusedTile &&
+        (rowFor(target) !== 0 || !scrollOffset))
     )
       return;
     initialInputFocus = null;
@@ -3100,8 +3108,10 @@
             : gridWheelTarget,
         direction = event.deltaY > 0 ? 1 : -1,
         lastIndex = tiles.length - 1,
-        next = Math.min(index + direction * columnCount, lastIndex);
-      if (next < 0 || rowFor(next) === rowFor(index)) {
+        next = Math.min(index + direction * columnCount, lastIndex),
+        restoreTop = next < 0 && scrollOffset > 0;
+      // The pointer can select the first row while the viewport is still scrolled.
+      if (!restoreTop && (next < 0 || rowFor(next) === rowFor(index))) {
         gridWheelDelta = 0;
         return;
       }
@@ -3124,7 +3134,7 @@
         direction * Math.min(Math.abs(event.deltaY) * unit, threshold);
       if (Math.abs(gridWheelDelta) < threshold) return;
       gridWheelDelta -= direction * threshold;
-      gridWheelTarget = next;
+      gridWheelTarget = restoreTop ? index : next;
       if (gridWheelFrame === null)
         gridWheelFrame = window.requestAnimationFrame(flushGridWheel);
     },
