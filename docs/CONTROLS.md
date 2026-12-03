@@ -12,8 +12,11 @@
 | Short Back | Normal app navigation and exit confirmation. |
 | Volume, mute, power | Normal TV controls. Standby and a true cold boot are different test paths. |
 
-The Magic Remote pointer and wheel pass through. Wheel-to-tile navigation is not
-implemented. The launcher does not take over app-specific Back behavior.
+In the Home grid, roll the Magic Remote wheel to move by row. Once the grid
+settles, move the pointer onto a visible tile to start the next wheel gesture
+from that row. Pointing alone highlights the tile and leaves the grid in place.
+In Ribbon, the wheel still moves along the strip. The launcher does not take
+over app-specific Back behavior.
 
 <a id="standard-ir-remote-unpublished-no-root-candidate"></a>
 
