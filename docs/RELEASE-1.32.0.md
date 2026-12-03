@@ -8,6 +8,8 @@
 
 See the [update guide](UPDATES.md) and [release record](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/929) for device evidence and limitations. The Quick Start+ declaration does not resolve every standby or boot recovery case. Hardware confirmation of IR emergency recovery on the reported UP750 is pending.
 
+Cold Root Home remained several seconds on the tested C3. System Updater replacement can stop if a previous replacement record references a missing recovery archive. In that case, keep the current installation and its recovery state and use the installer’s **Status** action. The verified C3 result used a clean installation.
+
 | Component | v1.31.1 | v1.32.0 |
 | --- | --- | --- |
 | cytv installer | 0.26.1 | 0.26.3 |
