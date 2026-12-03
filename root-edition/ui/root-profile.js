@@ -339,9 +339,6 @@
       );
     }
     document.addEventListener('webOSRelaunch', checkSystemRelaunch);
-    // Prefetch only packaged files. The restored profile still selects the theme.
-    if (window.installRootWindow && window.ThemeManager)
-      window.ThemeManager.preloadBundledAppearance().catch(function () {});
     restore()
       .then(function (restored) {
         if (restored) {

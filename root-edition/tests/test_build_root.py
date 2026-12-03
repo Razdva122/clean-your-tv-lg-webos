@@ -94,6 +94,15 @@ class BuildTests(unittest.TestCase):
             self.assertTrue(json.loads(files[prefix + 'appinfo.json'])['handlesRelaunch'])
             self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['defaultWindowType'], 'popup')
             self.assertTrue(json.loads(files[prefix + 'appinfo.json'])['transparent'])
+            page = files[prefix + 'index.html']
+            head = page.split(b'</head>', 1)[0]
+            bootstrap = [b'RootInitialSystemProfile', b'<script src="theme-policy.js">',
+                         b'<script src="theme-data.js">', b'<script src="theme-manager.js">',
+                         b'ThemeManager.preloadBundledAppearance()', b'href="style.css"']
+            positions = [head.index(part) for part in bootstrap]
+            self.assertEqual(positions, sorted(positions))
+            for tag in bootstrap[1:5]:
+                self.assertEqual(page.count(tag), 1)
             self.assertEqual(json.loads(popup[popup_prefix + 'appinfo.json'])['defaultWindowType'], 'popup')
             self.assertNotIn(popup_prefix + 'root-profile.js', popup)
             self.assertIn(b'installRootWindow', files[prefix + 'root-window.js'])

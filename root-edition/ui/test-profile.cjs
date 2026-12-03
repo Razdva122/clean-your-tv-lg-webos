@@ -62,7 +62,6 @@ function harness({
   i18n = false,
   systemRpc,
   initialSystemProfile,
-  preloadBundledAppearance,
   schedule = setTimeout
 } = {}) {
   const calls = [],
@@ -116,10 +115,6 @@ function harness({
     };
   if (initialSystemProfile)
     window.RootInitialSystemProfile = initialSystemProfile;
-  if (preloadBundledAppearance) {
-    window.installRootWindow = () => {};
-    window.ThemeManager = { preloadBundledAppearance };
-  }
   const document = {
     addEventListener: (name, handler) => events.set(name, handler),
     removeEventListener: (name) => events.delete(name),
@@ -170,18 +165,11 @@ function harness({
   const initialSystemProfile = new Promise((resolve) => {
     finishInitialProfile = resolve;
   });
-  let metadataStarted = 0;
   const prefetched = harness({
     initialSystemProfile,
-    preloadBundledAppearance: async () => ++metadataStarted,
     systemRpc: async () => null
   });
   await tick();
-  assert.strictEqual(
-    metadataStarted,
-    1,
-    'read bundled appearance during profile restoration'
-  );
   assert.deepStrictEqual(
     prefetched.calls,
     [],
