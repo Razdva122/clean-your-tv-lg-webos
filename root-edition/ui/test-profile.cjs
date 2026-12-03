@@ -39,6 +39,9 @@ for (const mutate of [
   (p) => (p.inventory.inputs[0].path = '/tmp'),
   (p) => (p.inventory.apps[0].title = 'я'.repeat(129)),
   (p) => (p.inventory.apps[0].icon = 'data:image/png;base64,YQ='),
+  (p) => (p.inventory.apps[0].icon = 'data:image/png;base64,YWJ\n'),
+  (p) =>
+    (p.inventory.apps[0].icon = 'data:image/png;base64,' + 'A'.repeat(262144)),
   (p) => (p.settings['tvhome.order'] = 'broken'),
   (p) => (p.settings['tvhome.order'] = '{"dock":"","ids":["same","same"]}'),
   (p) => (p.inventory.apps[0].iconColor = ''),

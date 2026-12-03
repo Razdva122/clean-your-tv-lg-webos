@@ -642,8 +642,11 @@
   }
   function rebuild(focusId) {
     inputTilesDirty = false;
-    tilesContainer.innerHTML = '';
+    var fragment = document.createDocumentFragment();
     tiles = orderedApps().map(createTile);
+    tiles.forEach(function (tile) {
+      fragment.appendChild(tile.el);
+    });
     if (tileEditMode && !tiles.length) setTileEditMode(false);
     if (
       window.RibbonPopup && window.RibbonPopup.layout
@@ -682,9 +685,11 @@
           openPicker();
         }
       });
-      tilesContainer.appendChild(el);
+      fragment.appendChild(el);
       tiles.push(item);
     }
+    tilesContainer.innerHTML = '';
+    tilesContainer.appendChild(fragment);
     layoutTiles();
     tiles.forEach(function (tile) {
       tile.el.classList.add('shown');
@@ -1478,7 +1483,6 @@
         tileClick(tile);
       }),
       bindHold(tile),
-      tilesContainer.appendChild(element),
       tile
     );
   }
@@ -2986,7 +2990,6 @@
     };
   }
   initializeApps();
-  layoutTiles();
   renderShelf();
   if (inputSources) {
     inputSources.onchange(function () {
