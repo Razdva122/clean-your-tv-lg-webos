@@ -59,7 +59,7 @@ class CheckList:
                 if name == 'python-runtime':
                     self.update(name, 'unknown')
                 else:
-                    self.update(name, 'unknown' if cancelled else 'fail', FAILED_HINT)
+                    self.update(name, 'unknown' if cancelled or name == 'startup' else 'fail', FAILED_HINT)
 
     def probe(self, name, run):
         self.update(name, 'running')

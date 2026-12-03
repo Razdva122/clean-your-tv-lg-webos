@@ -78,6 +78,8 @@ En la instalación Root, el instalador usa automáticamente almacenamiento tempo
 
 Elige **Instalar y activar** y confirma una vez. El instalador configura Root Home, Root Updater y System Updater juntos. El botón de inicio abrirá Root Home salvo que esté activada la parada de emergencia. Si el instalador te indica que uses un ordenador para instalar Root, continúa allí. Si te ofrece No-root, usa el instalador para ordenador o Android.
 
+Si eliges Ribbon en No-root o en la edición estándar de Root Home, al iniciar verás tu fondo de pantalla y las tarjetas. En una aplicación a pantalla completa o en una entrada HDMI, pulsa Home para mostrar las tarjetas sobre la imagen. Atrás oculta la barra y te devuelve a la misma pantalla. Para mover una tarjeta sin salir de la barra, mantén pulsado OK sobre ella hasta que aparezcan las flechas. Suelta OK y mueve la tarjeta con la flecha izquierda o derecha. Pulsa OK para guardar o Atrás para cancelar.
+
 Después de instalar, Root Home abre **Configurar el televisor**. Elige un tema integrado en **Temas**. Abre **Cambiar los ajustes de LG**, marca las opciones de anuncios y recomendaciones que quieres cambiar y elige **Aplicar los ajustes seleccionados**. Comprueba el resultado de cada opción. Para recuperar los valores originales guardados, marca las opciones y elige **Restaurar los ajustes seleccionados**. Elige **Abrir Home** para ir a la pantalla de inicio. Para volver más adelante, abre **Ajustes → Avanzado → Configurar el televisor**.
 
 Si el instalador indica un problema, sigue el paso que se muestra en pantalla. Guarda el informe de diagnóstico para dejar una copia en el televisor. Abre el informe guardado en el instalador o en la recuperación de la aplicación para leerlo o escanear su código QR con el teléfono. La lista muestra las comprobaciones completadas, el paso actual y los errores. Escanea el código QR para descargar el informe JSON o abrir el borrador de GitHub con los datos. Describe el problema antes de enviarlo.
@@ -132,6 +134,8 @@ Para conservar una copia en el ordenador, pulsa **Guardar informe de diagnóstic
 ### Eliminación sencilla
 
 Elige **Desinstalar Clean Your TV** en Mantenimiento con la misma conexión guardada. Confirma una vez. Se eliminan las apps y archivos conocidos del proyecto que estén presentes y se omiten los ausentes, incluso después de una instalación parcial.
+
+Si la instalación Root ofrece recuperar una eliminación anterior de No-root y el acceso SSH de Developer Mode ya no está disponible, elige **Desinstalar Clean Your TV** con la conexión Root guardada y confirma la eliminación completa. Una vez verificada, inicia la instalación Root por separado.
 
 Cuando se indique, desconecta la alimentación del TV, vuelve a conectarla, espera a que vuelva la red. Espera o Quick Start no es un reinicio completo; CYTV no reinicia el TV automáticamente. Si la limpieza requiere acceso Root, usa tu conexión Root existente al mismo TV. Sin ese acceso, la limpieza queda incompleta. Si el TV está ocupado, espera y reintenta. Solo se muestra éxito tras verificar la limpieza final. Conserva las claves y los informes originales. Siguen vigentes los controles de emergencia y el consentimiento para compartir.
 
@@ -233,4 +237,4 @@ Conservar ajustes actuales omite la personalización. El interruptor muestra el 
 
 ## Actualizaciones en un televisor con root
 
-Si está configurado System Updater con actualización propia, usa **Actualizaciones de software → Actualizar todo** para Root o No-root en un televisor con root. Mantén el televisor encendido hasta terminar. Para reparar solo el actualizador, abre Home y elige **Actualizaciones de software → Recuperación → Reinstalar System Updater**; Home y tus ajustes se conservan. No-root sin acceso root sigue usando la instalación desde el ordenador.
+Si está configurado System Updater con actualización propia, usa **Actualizaciones de software → Actualizar todo** para Root o No-root en un televisor con root. Mantén el televisor encendido hasta terminar. Para reparar solo el actualizador, abre Home y elige **Actualizaciones de software → Recuperación → Reinstalar System Updater**; Home y tus ajustes se conservan. No-root sin acceso root sigue usando la instalación desde el ordenador. Para actualizar No-root con Ribbon, usa esta actualización completa o el instalador del ordenador. Un Home Updater independiente antiguo puede indicar que la actualización firmada no está disponible.

@@ -95,7 +95,7 @@ def tgz(files, executables=()):
     return package_tgz(files, executable=executables)
 
 
-def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False):
+def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False, ribbon_inventory=None):
     output = Path(output).absolute()
     if '..' in output.parts or any(path.is_symlink() for path in (output, *output.parents)):
         raise ValueError('Output must not traverse symlinks or parent segments')
@@ -121,16 +121,35 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         candidate = Path(c1_mount_recovery).absolute()
         recovery_gate = checked_file(candidate.parent, candidate.name)
         validate_native_gate(recovery_gate)
-    files = compile_web(preview.prepare(version=version, resolution=resolution))
+    files = preview.prepare(version=version, resolution=resolution)
+    if ribbon_inventory is not None:
+        from cytv.package import inventory_script
+        files['apps.js'] = inventory_script(ribbon_inventory)
+    ribbon_enabled = native_gate is None and not legacy_node_prototype and not legacy_node_beta
+    if ribbon_enabled:
+        from ribbon.package_home import configure_root_window, limit_root_screensaver, popup_files
+        limit_root_screensaver(files)
+        popup = compile_web(popup_files(files, version, compatibility=True))
+        # The close-only entry needs no polyfills and loads no other code.
+        polyfills = b'<script src="compat-polyfills.js"></script>'
+        if popup['index.html'].count(polyfills) != 1:
+            raise ValueError('Unexpected Ribbon compatibility entry')
+        popup['index.html'] = popup['index.html'].replace(polyfills, b'')
+        configure_root_window(files)
+    files = compile_web(files)
     info = json.loads(files['appinfo.json'])
     app_id = info['id']
+    quick_start = keyfilter and not legacy_node_beta
+    if quick_start:
+        info['supportQuickStart'] = True
     if single_tile:
         info.update(visible=False, cytvProductGeneration=2)
-        files['appinfo.json'] = (json.dumps(info, indent=2) + '\n').encode()
         if files['index.html'].count(b'<head>') != 1:
             raise ValueError('Single-tile Home requires a known document entry')
         files['index.html'] = files['index.html'].replace(
             b'<head>', b'<head><script>window.CYTVProductGeneration=2;</script>', 1)
+    if quick_start or single_tile:
+        files['appinfo.json'] = (json.dumps(info, indent=2) + '\n').encode()
     version = info['version']
     if app_id != 'com.cleanyourtv.root.preview':
         raise ValueError('Unexpected isolated candidate identity')
@@ -161,6 +180,10 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     if screensaver_enabled:
         from scripts.screensaver_package import add_root_resources
         add_root_resources(payload, 'usr/palm/applications/' + app_id + '/')
+    if ribbon_enabled:
+        from scripts.screensaver_package import add_companion_resources
+        add_companion_resources(payload, 'usr/palm/applications/' + app_id + '/',
+                                'ribbon-companion', json.loads(popup['appinfo.json']), popup)
     if legacy_node_beta:
         private_service['service.js'] = b"require('./startup-diagnostics');\n" + private_service['service.js']
     if legacy_node_prototype or legacy_node_beta:

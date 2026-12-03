@@ -65,6 +65,8 @@ Při instalaci Root instalátor podle potřeby automaticky použije ověřené i
 
 Zvolte **Nainstalovat a aktivovat** a jednou potvrďte. Instalátor společně nainstaluje Root Home, Root Updater a System Updater. Tlačítko Home pak otevře Root Home, pokud není aktivní nouzové vypnutí. Pokud vás instalátor při nastavování Root odkáže na počítač, pokračujte tam. Nabídne-li No-root, použijte instalátor na počítači nebo zařízení se systémem Android.
 
+Pokud v No-root nebo ve standardní verzi Root Home vyberete motiv Ribbon, při spuštění se zobrazí vaše tapeta a karty. V aplikaci na celou obrazovku nebo na vstupu HDMI stiskněte Home a karty se zobrazí přes obraz. Tlačítkem Zpět lištu skryjete a vrátíte se na stejnou obrazovku. Chcete-li kartu přesunout přímo na liště, podržte na ní OK, dokud se nezobrazí šipky. Uvolněte OK a přesuňte kartu šipkou doleva nebo doprava. Stisknutím OK změnu uložíte, tlačítkem Zpět ji zrušíte.
+
 Po instalaci se v Root Home otevře **Nastavit televizor**. V nabídce **Motivy** vyberte vestavěný motiv. V nabídce **Upravit nastavení LG** označte reklamy a doporučení, které chcete změnit, zvolte **Použít vybraná nastavení** a zkontrolujte výsledek každé změny. Chcete-li vrátit uložené původní hodnoty, označte položky a zvolte **Obnovit vybraná nastavení**. Chcete-li přejít na domovskou obrazovku, zvolte **Otevřít Home**. Později můžete panel otevřít přes **Nastavení → Pokročilé → Nastavit televizor**.
 
 Pokud instalátor ohlásí problém, postupujte podle pokynu na obrazovce. Volba pro uložení diagnostické zprávy uloží kopii v televizoru. Uloženou zprávu pak můžete otevřít v instalátoru nebo v nabídce obnovení dlaždice a přečíst si ji či naskenovat její QR kód telefonem. Seznam ukazuje hotové kontroly, aktuální krok a případnou chybu. Po naskenování QR kódu stáhněte zprávu JSON nebo otevřete předvyplněný návrh na GitHubu. Před odesláním stručně popište problém.
@@ -117,6 +119,8 @@ Chcete-li si zprávu ponechat, na obrazovce s výsledkem na počítači zvolte *
 ### Jednoduché odebrání
 
 Vyberte v Údržbě **Odinstalovat Clean Your TV** se stejným uloženým připojením TV. Potvrďte jednou. Přítomné známé aplikace a soubory projektu se odeberou, chybějící se přeskočí, i po částečné instalaci.
+
+Pokud instalace Root nabídne obnovu dřívějšího odebrání No-root a připojení SSH v Developer Mode už není dostupné, zvolte **Odinstalovat Clean Your TV** s uloženým připojením Root a potvrďte úplné odebrání. Po ověření odebrání spusťte instalaci Root samostatně.
 
 Na výzvu odpojte TV od napájení, znovu připojte, počkejte na síť. Pohotovost nebo Quick Start není úplný restart; CYTV TV automaticky nerestartuje. Pokud uklízení vyžaduje Root, použijte stávající přístup Root ke stejnému televizoru. Bez něj zůstane úklid nedokončený. Pokud je TV zaneprázdněný, počkejte a zkuste to znovu. Úspěch se zobrazí až po ověření závěrečného úklidu. Zachovejte klíče a původní zprávy. Nouzové ovládání a souhlas se sdílením výše platí dál.
 
@@ -208,4 +212,4 @@ Ponechat aktuální nastavení přeskočí přizpůsobení. Přepínač zobrazuj
 
 ## Aktualizace na televizoru s rootem
 
-Pokud je nastaven System Updater s vlastní aktualizací, použijte **Aktualizace softwaru → Aktualizovat vše** pro Root nebo No-root na televizoru s rootem. Nechte televizor zapnutý až do dokončení. Chcete-li opravit pouze aktualizátor, otevřete Home a vyberte **Aktualizace softwaru → Obnovení → Přeinstalovat System Updater**; Home a nastavení zůstanou zachovány. No-root bez rootu nadále používá instalaci z počítače.
+Pokud je nastaven System Updater s vlastní aktualizací, použijte **Aktualizace softwaru → Aktualizovat vše** pro Root nebo No-root na televizoru s rootem. Nechte televizor zapnutý až do dokončení. Chcete-li opravit pouze aktualizátor, otevřete Home a vyberte **Aktualizace softwaru → Obnovení → Přeinstalovat System Updater**; Home a nastavení zůstanou zachovány. No-root bez rootu nadále používá instalaci z počítače. Pro aktualizaci No-root s motivem Ribbon použijte tuto úplnou aktualizaci nebo instalační program v počítači. Starší samostatný Home Updater může oznámit, že podepsaná aktualizace není dostupná.

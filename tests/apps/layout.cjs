@@ -61,12 +61,13 @@ assert.deepEqual(
 );
 model.refresh([
   { id: 'a', title: 'A', icon: '' },
-  { id: 'com.local.nativehome', title: 'Helper', icon: '' }
+  { id: 'com.local.nativehome', title: 'Helper', icon: '' },
+  { id: 'com.gathin.tvhome.ribbon', title: 'Ribbon', icon: '' }
 ]);
 assert.deepEqual(
   model.available().map((a) => a.id),
   ['b', 'c', 'd'],
-  'partial inventory preserves known apps and excludes internal helper'
+  'partial inventory preserves known apps and excludes internal components'
 );
 const bad = create(
   {

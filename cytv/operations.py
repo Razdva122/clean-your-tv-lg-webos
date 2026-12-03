@@ -332,7 +332,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         except Exception:
             raise UserError('Homebrew API access repair was not confirmed. Keep recovery state and retry the same command.') from None
 
-    def enable_system_updates(self):
+    def enable_system_updates(self, *, original_migration_upload=None):
         if self.profile.get('root_variant') == 'node012-beta':
             raise UserError('Root Beta automatic updates are unavailable; use the computer installer.')
         """Provision the independent supervisor without replacing the active edition."""
@@ -341,7 +341,12 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         pending = self.store.pending(self.profile)
         resume = bool(rooted_tile and pending and pending.get('action')=='enable-system-updates'
                       and pending.get('stage')=='setup' and pending.get('bootstrap_digest'))
-        resume_upload = bool(rooted_tile and getattr(self, 'homebrew_entry', False) and pending
+        migration_upload = (original_migration_upload is not None and original_migration_upload == pending
+                            and isinstance(pending, dict) and isinstance(pending.get('gen2_pc_parent'), str)
+                            and re.fullmatch('[0-9a-f]{32}', pending['gen2_pc_parent']) is not None)
+        if original_migration_upload is not None and not migration_upload:
+            raise UserError('The original migration setup receipt could not be verified.', reason_code='pending-operation')
+        resume_upload = bool(rooted_tile and (getattr(self, 'homebrew_entry', False) or migration_upload) and pending
                             and pending.get('action') == 'enable-system-updates' and pending.get('stage') == 'upload'
                             and pending.get('bootstrap_digest'))
         if pending and not (resume or resume_upload):
@@ -1021,6 +1026,9 @@ printf '%s' "$cytv_state"
         companion = package.screensaver_payload(self.payload, self.manifest)
         if companion:
             bundles[package.SCREENSAVER_IPK] = companion[0]
+        ribbon = package.ribbon_payload(self.payload, self.manifest, self.tv_info['graphics_resolution'])
+        if ribbon:
+            bundles[package.RIBBON_IPK] = ribbon[0]
         ramfs = storage.install(self.remote, bundles, self.progress, no_root_root_ssh=True)
         from .no_root_observer import inspect_root_ssh_storage
         inspect_root_ssh_storage(self, bundles, ramfs)
@@ -1069,13 +1077,18 @@ printf '%s' "$cytv_state"
             archive, version = companion
             bundles[package.SCREENSAVER_IPK] = archive
             versions[package.SCREENSAVER_APP] = version
+        ribbon = package.ribbon_payload(self.payload, self.manifest, self.tv_info['graphics_resolution'])
+        if ribbon:
+            archive, version = ribbon
+            bundles[package.RIBBON_IPK], _ = package.personalize(archive, package.RIBBON_APP, inventory)
+            versions[package.RIBBON_APP] = version
         expected = {}
         for data in bundles.values():
             for name, content in package.data_files(data).items():
                 if '/state/' not in name:
                     expected[BASE.removesuffix('/usr/palm') + '/' + name] = hashlib.sha256(content).hexdigest()
         key_data = json.dumps({'key': ssap_key}).encode()
-        ids = [app['id'] for app in inventory['apps'] if app['id'] not in (HOME, HELPER, 'com.webos.app.home', package.ROOT_APP, package.SCREENSAVER_APP, package.TILE_APP)]
+        ids = [app['id'] for app in inventory['apps'] if app['id'] not in (HOME, HELPER, 'com.webos.app.home', package.ROOT_APP, package.SCREENSAVER_APP, package.RIBBON_APP, package.TILE_APP)]
         apps_data = json.dumps(ids).encode()
         expected[HELPER_STATE + '/ssap-key.json'] = hashlib.sha256(key_data).hexdigest()
         expected[HELPER_STATE + '/apps.json'] = hashlib.sha256(apps_data).hexdigest()
@@ -1124,6 +1137,8 @@ printf '%s' "$cytv_state"
             existing = admission(self, apps)
             if existing:
                 return existing
+        if package.RIBBON_APP in apps and HOME not in apps:
+            raise UserError('Check the existing Clean Your TV installation before continuing.', reason_code='existing-installation')
         if any(app in apps for app in other_owners) or (legacy and not {HOME, HELPER} <= legacy.keys()):
             raise UserError('Check the existing Clean Your TV installation before continuing.',
                             reason_code='existing-installation')
@@ -1438,6 +1453,7 @@ else:
             self.remote.luna('com.webos.applicationManager/launch', {'id': package.ROOT_APP})
             self.outcome.launch_accepted()
             self.store.checkpoint(self.profile, launch_requested=True)
+            self.outcome.startup_checking()
             if not self.root_active(self.root_action('status').get('result', {})):
                 raise UserError('Root activation or recovery readback was not confirmed. Run cytv status or cytv restore. Recovery data was kept.')
             self.outcome.startup_observed('root-state-verified')
@@ -2498,6 +2514,8 @@ print('CYTV_PROJECT_REMOVED')
         pending=self.store.pending(self.profile)
         if pending!=expected_pending or not pending or pending.get('recovery_protocol')!='clean-removal-v1':
             raise UserError('Removal evidence changed. Recovery data was kept.',reason_code='pending-operation')
+        if 'gen2_original_lease' in pending:
+            raise UserError('Continue the original gen2 migration from this computer.', reason_code='pending-operation')
         if self.profile['edition']=='no-root':
             from .root_no_root_handoff import cleanup_target, cleanup_stamp
             if 'root_cleanup_lease' not in pending:
@@ -2514,9 +2532,11 @@ print('CYTV_PROJECT_REMOVED')
                                node=pending.get('root_cleanup_node')))
         return self._continue_root_clean_removal(pending)
 
-    def _continue_root_clean_removal(self, pending):
+    def _continue_root_clean_removal(self, pending, *, gen2_original_lease=None):
         tv_info = getattr(self, 'tv_info', {})
         tv_info.pop('removal_evidence', None)
+        if gen2_original_lease is not None and any(k in pending for k in ('root_cleanup_lease', 'root_cleanup_node')):
+            raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
         if self.manifest.get('runtime_variant') != 'node012-beta':
             if self.profile['edition'] == 'root':
                 # The current runtime selects cleanup support even for an ordinary Root profile.
@@ -2529,7 +2549,7 @@ print('CYTV_PROJECT_REMOVED')
                 original = self.payload, self.manifest
                 self.payload, self.manifest = select_payload(*original)
                 try:
-                    return self._continue_root_clean_removal(pending)
+                    return self._continue_root_clean_removal(pending, gen2_original_lease=gen2_original_lease)
                 finally:
                     self.payload, self.manifest = original
         operation=pending['product_operation']
@@ -2563,6 +2583,8 @@ print('CYTV_PROJECT_REMOVED')
             target=self.product_action('clean-target',operation,stage)
             selected=target.get('target_operation');lease=target.get('target_lease')
             goal=target.get('target_removal') or pending['removal_operation']
+            if gen2_original_lease is not None and (lease != gen2_original_lease or selected != operation or goal != operation):
+                raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
             if recheck_boot and (selected!=pending.get('removal_target_operation',pending['product_operation'])
                     or goal!=pending.get('removal_target_intent',pending['removal_operation'])):
                 raise UserError('Removal evidence changed. Recovery data was kept.',reason_code='pending-operation')
@@ -2636,6 +2658,9 @@ print('CYTV_PROJECT_REMOVED')
                 or result.get('removed') is not True or result.get('private_cleanup_verified') is not True
                 or reply.get('current') is not True):
             raise incomplete('cleanup-check-failed')
+        if gen2_original_lease is not None:
+            from .gen2_pc_tile import finish_original_tile
+            finish_original_tile(self, operation, gen2_original_lease)
         result=dict(result,verified_clean=True)
         self.store.checkpoint(self.profile,stage='verified-clean',removal_reason='removal-verified',result=result)
         self.store.finish_clean_removal(self.profile)

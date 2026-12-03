@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from cytv import package
 from homebrew.build import (NO_ROOT_GRAPHICS, desktop_components, desktop_component_hashes,
                             verify_no_root_control)
+from scripts.legacy_home_feed import projected_ribbon
 
 SOURCE = 'https://github.com/Razdva122/clean-your-tv-lg-webos'
 
@@ -57,20 +58,33 @@ def desktop_entries(desktop, resolution):
     components = desktop_components(desktop)
     desktop_component_hashes(components)
     manifest = json.loads(components['payload.json'])
-    for name, app, version, architecture in (
+    entries = [
         (NO_ROOT_GRAPHICS[resolution]['launcher'], 'com.gathin.tvhome', manifest['home_version'], 'all'),
         ('helper.ipk', 'com.local.nativehome', manifest['helper_version'], 'arm'),
         (package.SCREENSAVER_IPK, package.SCREENSAVER_APP, manifest['screensaver_version'], 'all'),
-    ):
+    ]
+    if 'ribbon' in manifest:
+        entries.append((manifest['ribbon'][resolution], package.RIBBON_APP, manifest['home_version'], 'all'))
+    expected_ribbon = None
+    for name, app, version, architecture in entries:
         raw = components[name]
-        verify_no_root_control(raw, app, version, architecture)
+        if app == package.RIBBON_APP:
+            package.verify_ribbon_archive(raw, version, resolution)
+        else:
+            verify_no_root_control(raw, app, version, architecture)
         files = package.data_files(raw)
         prefix = 'usr/palm/applications/' + app + '/'
         info = json.loads(files[prefix + 'appinfo.json'])
         if info['id'] != app or info['version'] != version:
             raise ValueError('Desktop application identity mismatch: ' + name)
-        if app == 'com.gathin.tvhome' and info.get('resolution') != resolution:
-            raise ValueError('Desktop Home resolution mismatch')
+        if app == 'com.gathin.tvhome':
+            if info.get('resolution') != resolution:
+                raise ValueError('Desktop Home resolution mismatch')
+            expected_ribbon = projected_ribbon(files)
+            if (expected_ribbon is not None) != ('ribbon' in manifest):
+                raise ValueError('Desktop Ribbon declaration differs from Home recipe')
+        if app == package.RIBBON_APP and expected_ribbon != (version, files):
+            raise ValueError('Desktop Ribbon files differ from Home recipe')
         icon = files[prefix + package.safe_name(info['icon'])]
         yield raw, info, icon, sum(map(len, files.values())), architecture, 'Desktop No-root component for installation parity checks.'
 

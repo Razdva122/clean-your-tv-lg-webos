@@ -14,6 +14,11 @@ PREFIX = 'usr/palm/applications/' + APP + '/'
 SERVICE = 'usr/palm/services/' + APP + '.service/'
 INFO = 'usr/palm/packages/' + APP + '/packageinfo.json'
 SCREENSAVER = 'com.cleanyourtv.screensaver'
+RIBBON = 'com.cleanyourtv.root.ribbon.popup'
+COMPANIONS = {SCREENSAVER: 'screensaver', RIBBON: 'ribbon'}
+NO_ROOT_RIBBON = 'com.gathin.tvhome.ribbon'
+NO_ROOT_COMPANIONS = (SCREENSAVER, NO_ROOT_RIBBON)
+COMPANION_NAMES = {**COMPANIONS, NO_ROOT_RIBBON: 'noroot-ribbon'}
 SCREENSAVER_PREFIX = 'usr/palm/applications/' + SCREENSAVER + '/'
 SCREENSAVER_INFO = 'usr/palm/packages/' + SCREENSAVER + '/packageinfo.json'
 SCREENSAVER_RECIPE = PREFIX + 'screensaver-companion/manifest.json'
@@ -87,45 +92,76 @@ def _verified_package_files(raw, manifest):
 def inspect_package(raw, manifest):
     files = _verified_package_files(raw, manifest)
     companion_files(files)
+    companion_files(files, app_id=RIBBON)
     return {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
 
 
-def companion_files(files, prefix=PREFIX):
+def companion_files(files, prefix=PREFIX, app_id=SCREENSAVER):
     """Project the fixed service-free companion from verified Root or Home DATA."""
     # Generic package admission temporarily changes PREFIX for other components;
     # that must not change the independently fixed companion parent allowlist.
     if prefix not in ('usr/palm/applications/com.cleanyourtv.root.preview/', 'usr/palm/applications/com.gathin.tvhome/'):
         raise ValueError('Foreign companion parent')
-    recipe = files.get(prefix + 'screensaver-companion/manifest.json')
+    if app_id == RIBBON and prefix != 'usr/palm/applications/com.cleanyourtv.root.preview/':
+        raise ValueError('Ribbon requires Root Home')
+    if app_id == NO_ROOT_RIBBON and prefix != 'usr/palm/applications/com.gathin.tvhome/':
+        raise ValueError('No-root Ribbon requires No-root Home')
+    slug = 'ribbon' if app_id == NO_ROOT_RIBBON else COMPANIONS[app_id]
+    recipe = files.get(prefix + slug + '-companion/manifest.json')
     if recipe is None:
+        if app_id == NO_ROOT_RIBBON and any(prefix + name in files for name in ('no-root-entry.js', 'ribbon-card.js')):
+            raise ValueError('Routed No-root Home is missing its Ribbon recipe')
         return None
     spec = json.loads(recipe)
     if (not isinstance(spec, dict) or set(spec) != {'schema', 'version', 'files'}
             or type(spec['schema']) is not int or spec['schema'] != 1
-            or not isinstance(spec['files'], dict) or set(spec['files']) != SCREENSAVER_FILES):
+            or not isinstance(spec['files'], dict) or (app_id == SCREENSAVER and set(spec['files']) != SCREENSAVER_FILES)):
         raise ValueError('Invalid Root screensaver recipe')
     version = spec['version']
     import re
     if not isinstance(version, str) or not re.fullmatch(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}', version):
         raise ValueError('Invalid Root screensaver version')
+    app_prefix = 'usr/palm/applications/' + app_id + '/'
+    package_info = 'usr/palm/packages/' + app_id + '/packageinfo.json'
+    resources = dict(spec['files'])
+    if app_id in (RIBBON, NO_ROOT_RIBBON):
+        if not {'index.html', 'appinfo.json', 'ribbon-popup.js', 'apps.js', 'config.js'} <= resources.keys():
+            raise ValueError('Incomplete Ribbon companion')
+    if app_id == RIBBON:
+        # Desktop personalization may add icons after the generic recipe was built.
+        for source in files:
+            if source.startswith(prefix + 'icons/'):
+                resources[source[len(prefix):]] = source
     result = {}
-    for name, source in spec['files'].items():
-        if not isinstance(source, str) or not source.startswith(prefix) or source not in files:
-            raise ValueError('Screensaver resource outside authenticated Root application')
-        result[SCREENSAVER_PREFIX + name] = files[source]
-    info = json.loads(result[SCREENSAVER_PREFIX + 'appinfo.json'])
-    if (not isinstance(info, dict) or info.get('id') != SCREENSAVER
+    for name, source in resources.items():
+        path = PurePosixPath(name)
+        if (not path.parts or path.is_absolute() or str(path) != name or '..' in path.parts
+                or '\\' in name or '\x00' in name or not isinstance(source, str)
+                or not source.startswith(prefix) or source not in files):
+            raise ValueError('Invalid companion resource outside authenticated application')
+        result[app_prefix + name] = files[source]
+    info = json.loads(result[app_prefix + 'appinfo.json'])
+    permissions = ['application.launcher', 'network.query'] if app_id in (RIBBON, NO_ROOT_RIBBON) else []
+    if (not isinstance(info, dict) or info.get('id') != app_id
             or info.get('version') != version or info.get('type') != 'web'
             or info.get('main') != 'index.html' or info.get('defaultWindowType') != 'popup'
-            or info.get('visible') is not False or info.get('requiredACG') or info.get('privilegedJail')):
-        raise ValueError('Unexpected Root screensaver app identity')
-    result[SCREENSAVER_INFO] = json.dumps({
-        'id': SCREENSAVER, 'version': version, 'app': SCREENSAVER, 'services': [],
-    }).encode()
+            or info.get('visible') is not False or info.get('requiredACG', []) != permissions or info.get('privilegedJail')):
+        raise ValueError('Unexpected companion app identity')
+    metadata = {'id': app_id, 'version': version, 'app': app_id, 'services': []}
+    if app_id == NO_ROOT_RIBBON:
+        parent = json.loads(files[prefix+'appinfo.json'])
+        if (not resources.get('no-root-entry.js') or parent.get('version') != version
+                or parent.get('resolution') not in ('1280x720', '1920x1080')
+                or info.get('resolution') != parent['resolution']
+                or any(info.get(key) is not True for key in ('transparent', 'handlesRelaunch', 'keepAlive'))):
+            raise ValueError('No-root Ribbon does not match its Home package')
+        result[package_info] = (json.dumps(metadata, indent=2) + '\n').encode()
+    else:
+        result[package_info] = json.dumps(metadata).encode()
     return version, result
 
 
-def companion_archive(version, files):
+def companion_archive(version, files, app_id=SCREENSAVER):
     """Package verified static bytes under the fixed ordinary app identity."""
     def tgz(content):
         buffer = io.BytesIO()
@@ -145,7 +181,7 @@ def companion_archive(version, files):
             output.write(buffer.getvalue())
         return packed.getvalue()
 
-    control = f'Package: {SCREENSAVER}\nVersion: {version}\nArchitecture: all\nMaintainer: Clean Your TV\nDescription: Clean Your TV Screensaver\n'
+    control = f'Package: {app_id}\nVersion: {version}\nArchitecture: all\nMaintainer: Clean Your TV\nDescription: Clean Your TV {COMPANION_NAMES[app_id].title()}\n'
     result = bytearray(b'!<arch>\n')
     for name, raw in (('debian-binary', b'2.0\n'), ('control.tar.gz', tgz({'control': control.encode()})),
                       ('data.tar.gz', tgz(files))):
@@ -160,12 +196,23 @@ def root_companion(raw, descriptor):
     return companion_files(_verified_package_files(raw, descriptor))
 
 
-def installed_companion(installed, selected, uid=0):
+def root_companions(raw, descriptor, *, profile_files=None):
+    files = _verified_package_files(raw, descriptor)
+    # Fresh migration installs from the reviewed bundle before the installer
+    # captures the same Home data in its personalized rollback baseline.
+    for name, data in (profile_files or {}).items():
+        if name not in ('apps.js', 'config.js') and not re.fullmatch(r'icons/[^/\\\x00]+\.(?:png|jpe?g|webp)', name, re.I):
+            raise ValueError('Unexpected migrated Home resource')
+        files[PREFIX + name] = data
+    return {app_id: companion_files(files, app_id=app_id) for app_id in COMPANIONS}
+
+
+def installed_companion(installed, selected, uid=0, app_id=SCREENSAVER):
     if selected is None:
         paths = (
-            SCREENSAVER_PREFIX.rstrip('/'),
-            SCREENSAVER_INFO.rsplit('/', 1)[0],
-            'usr/palm/services/' + SCREENSAVER + '.service',
+            'usr/palm/applications/' + app_id,
+            'usr/palm/packages/' + app_id,
+            'usr/palm/services/' + app_id + '.service',
         )
         return not any(os.path.lexists(Path(installed) / name) for name in paths)
     try:
@@ -180,14 +227,15 @@ def installed_companion(installed, selected, uid=0):
     return True
 
 
-COMPANION_JOURNAL_PREFIXES = ('screensaver-update', 'screensaver-rollback')
+COMPANION_JOURNAL_PREFIXES = tuple(
+    name + suffix for name in COMPANION_NAMES.values() for suffix in ('-update', '-rollback'))
 
 
-def companion_journal_name(tx, rollback):
-    return COMPANION_JOURNAL_PREFIXES[bool(rollback)] + '-' + tx['id']
+def companion_journal_name(tx, rollback, app_id=SCREENSAVER):
+    return COMPANION_NAMES[app_id] + ('-rollback-' if rollback else '-update-') + tx['id']
 
 
-def validate_companion_journal(value):
+def validate_companion_journal(value, app_id=SCREENSAVER):
     from installation import terminal_install, terminal_removal
 
     if not isinstance(value, dict) or set(value) != {'identity', 'terminal'}:
@@ -201,18 +249,19 @@ def validate_companion_journal(value):
             or not re.fullmatch('[a-f0-9]{64}', identity['sha256'])):
         raise ValueError('invalid Screensaver identity')
     terminal = terminal_install if identity['action'] == 'install' else terminal_removal
-    if not terminal(value['terminal'], SCREENSAVER):
+    if not terminal(value['terminal'], app_id):
         raise ValueError('unfinished Screensaver operation')
 
 
 def companion_outcome_pending(store, tx):
     return any(
         value is not None and (not isinstance(value, dict) or value.get('terminal') is None)
-        for value in (store.read(companion_journal_name(tx, rollback)) for rollback in (False, True))
+        for app_id in (NO_ROOT_COMPANIONS if tx.get('edition') == 'no-root' else COMPANIONS)
+        for value in (store.read(companion_journal_name(tx, rollback, app_id)) for rollback in (False, True))
     )
 
 
-def sync_companion(installed, selected, prior, journal, work, *, uid=0, install=None, remove=None):
+def sync_companion(installed, selected, prior, journal, work, *, app_id=SCREENSAVER, uid=0, install=None, remove=None):
     """Advance a fixed companion once under the caller's product/worker lock."""
     if selected is None and prior is None:
         return
@@ -233,44 +282,56 @@ def sync_companion(installed, selected, prior, journal, work, *, uid=0, install=
     state = journal()
     if state is not None:
         if not isinstance(state, dict) or set(state) != {'identity', 'terminal'} or state['identity'] != identity:
-            raise ValueError('Screensaver package operation changed')
+            raise ValueError(f'{COMPANION_NAMES[app_id]} package operation changed')
         proof = state['terminal']
         predicate = terminal_install if selected else terminal_removal
-        if not predicate(proof, SCREENSAVER):
-            raise ValueError('Screensaver package outcome unconfirmed; recovery required')
-        if installed_companion(installed, selected, uid):
+        if not predicate(proof, app_id):
+            raise ValueError(f'{COMPANION_NAMES[app_id]} package outcome unconfirmed; recovery required')
+        if installed_companion(installed, selected, uid, app_id):
             return
         if not selected:
-            package = Path(installed) / SCREENSAVER_INFO.rsplit('/', 1)[0]
+            package = Path(installed) / 'usr/palm/packages' / app_id
             if package.is_dir() and not any(path.is_symlink() for path in (package, *package.parents)):
                 package.rmdir()
-            if installed_companion(installed, selected, uid):
+            if installed_companion(installed, selected, uid, app_id):
                 return
-        raise ValueError('Screensaver package readback did not match recorded result')
+        raise ValueError(f'{COMPANION_NAMES[app_id]} package readback did not match recorded result')
 
-    if installed_companion(installed, selected, uid):
+    if installed_companion(installed, selected, uid, app_id):
         return
-    if not (installed_companion(installed, None, uid)
-            or (prior is not None and installed_companion(installed, prior, uid))):
-        raise ValueError('Installed screensaver does not match the verified Root baseline')
+    if not (installed_companion(installed, None, uid, app_id)
+            or (prior is not None and installed_companion(installed, prior, uid, app_id))):
+        edition = 'No-root' if app_id == NO_ROOT_RIBBON else 'Root'
+        raise ValueError(f'Installed {COMPANION_NAMES[app_id]} does not match the verified {edition} baseline')
     if selected:
         with TemporaryDirectory(prefix='screensaver-', dir=work) as directory:
             path = Path(directory) / 'screensaver.ipk'
             with path.open('xb') as output:
-                output.write(companion_archive(*selected))
+                output.write(companion_archive(*selected, app_id=app_id))
                 output.flush()
                 os.fsync(output.fileno())
-            proof = install(SCREENSAVER, str(path), timeout=150,
+            proof = install(app_id, str(path), timeout=150,
                             on_ready=lambda: journal({'identity': identity, 'terminal': None}))
     else:
         journal({'identity': identity, 'terminal': None})
-        proof = remove(SCREENSAVER, timeout=150)
+        proof = remove(app_id, timeout=150)
     predicate = terminal_install if selected else terminal_removal
-    if not predicate(proof, SCREENSAVER):
-        raise ValueError('Screensaver package outcome unconfirmed; recovery required')
+    if not predicate(proof, app_id):
+        raise ValueError(f'{COMPANION_NAMES[app_id]} package outcome unconfirmed; recovery required')
     journal({'identity': identity, 'terminal': proof})
     # Re-enter solely for terminal readback, never for another package request.
-    sync_companion(installed, selected, prior, journal, work, uid=uid, install=install, remove=remove)
+    sync_companion(installed, selected, prior, journal, work, app_id=app_id, uid=uid, install=install, remove=remove)
+
+
+def sync_root_companions(installed, targets, previous, store, work, tx, rollback):
+    for app_id, selected in targets.items():
+        name = companion_journal_name(tx, rollback, app_id)
+        def journal(value=None):
+            if value is None:
+                return store.read(name)
+            store.write(name, value)
+        sync_companion(installed, selected, previous[app_id], journal, work,
+                       uid=store.uid, app_id=app_id)
 
 
 def safe_bytes(path, limit=32*1024*1024, uid=None):

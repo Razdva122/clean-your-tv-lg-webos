@@ -101,19 +101,7 @@ class Coordinator:
                 inhibit(d.STATE)
             except Exception: pass  # Audio state must never block emergency Home restoration.
             if effect == 'recover':
-                result = self._recover(intent)
-                if reason == 'fault' and result.get('restored_transaction') and not result['intent']['enabled']:
-                    # The operation lock still owns this restored generation. Close
-                    # before any later LG launch can wait while a new owner starts.
-                    try:
-                        d.sam_transport().call('luna://com.webos.applicationManager/closeByAppId', {'id':d.CANDIDATE})
-                        cleanup = 'accepted'
-                    except Exception:
-                        cleanup = 'failed'
-                    # Window cleanup cannot revoke independently verified recovery.
-                    try: print(json.dumps(dict(event='home-ui-cleanup',result=cleanup)),file=sys.stderr,flush=True)
-                    except Exception: pass
-                return result
+                return self._recover(intent, close_card=reason == 'fault')
             if cleanup_disabled: d.native_input_disable()
             return dict(intent=intent,effect=effect)
 
@@ -141,15 +129,33 @@ class Coordinator:
             if expected['phase'] != 'recovering': raise ValueError('No pending intent recovery')
             return self._recover(expected)
 
-    def _recover(self, intent):
+    def _recover(self, intent, *, close_card=False):
         try:
-            return self._recover_route(intent)
+            result = self._recover_route(intent)
         finally:
             # Routing/emergency restoration takes priority over optional EIM RPCs.
             # Failed cleanup retains its receipt and is retried by explicit/boot
             # recovery, even when the routing intent is already disabled.
             if not self.store.read()['enabled']:
                 d.native_input_disable()
+        if result.get('restored_transaction') and not result['intent']['enabled']:
+            # The operation lock still owns this restored generation. Explicit
+            # Off leaves the settings card available for its LG launch callback.
+            if close_card:
+                try:
+                    d.sam_transport().call('luna://com.webos.applicationManager/closeByAppId', {'id':d.CANDIDATE})
+                    cleanup = 'accepted'
+                except Exception:
+                    cleanup = 'failed'
+                try: print(json.dumps(dict(event='home-ui-cleanup',result=cleanup)),file=sys.stderr,flush=True)
+                except Exception: pass
+            try:
+                d.close_root_ribbon()
+            except Exception:
+                # Window cleanup cannot revoke independently verified routing.
+                try: print('{"event":"ribbon-ui-cleanup","result":"failed"}',file=sys.stderr,flush=True)
+                except Exception: pass
+        return result
 
     def _recover_route(self, intent):
         from boot_gate import repair

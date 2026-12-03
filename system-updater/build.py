@@ -14,9 +14,9 @@ from cytv import package
 
 SERVICE='com.cleanyourtv.system.updater.service'
 APP='com.cleanyourtv.system.updater'
-VERSION='1.2.11'
-ENGINE_VERSION='1.2.19'
-SINGLE_TILE_ENGINE_VERSION='2.0.0'
+VERSION='1.2.13'
+ENGINE_VERSION='1.2.21'
+SINGLE_TILE_ENGINE_VERSION='2.0.2'
 APPS={'home':'com.gathin.tvhome','helper':'com.local.nativehome','updater':'com.cleanyourtv.updater','root':'com.cleanyourtv.root.preview','root-updater':'com.cleanyourtv.root.updater'}
 
 def digest(raw):return hashlib.sha256(raw).hexdigest()
@@ -153,10 +153,14 @@ def release_set(payload,edition,release,local=True,notes='Computer-provisioned b
         else:item['url']='https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/'+release+'/root-infrastructure_'+item['version']+('_720p' if graphics=='1280x720' and raw!=infrastructure(payload,single_tile=single_tile)[0] else '')+'.tar.gz'
         components.append(item)
     app_component = 'root' if edition == 'root' else 'home'
-    companion = not local and 'usr/palm/applications/'+APPS[app_component]+'/screensaver-companion/manifest.json' in package.data_files(raws[app_component])
-    manifest={'schema':2 if single_tile else 1,'edition':edition,'release':release,'supervisor':2 if companion else 1,'notes':notes,'components':components}
-    if edition=='root' and not local:manifest['minimumSupervisorVersion']='1.2.10' if companion else '1.1.1'
-    if edition=='no-root' and companion:manifest['minimumSupervisorVersion']='1.2.11'
+    protocol = 1 if local else package.companion_protocol(package.data_files(raws[app_component]), APPS[app_component])
+    manifest={'schema':2 if single_tile else 1,'edition':edition,'release':release,'supervisor':protocol,'notes':notes,'components':components}
+    if protocol == 3:
+        manifest['minimumSupervisorVersion'] = '1.2.12'
+    elif edition == 'root' and not local:
+        manifest['minimumSupervisorVersion'] = '1.2.10' if protocol == 2 else '1.1.1'
+    elif edition == 'no-root' and protocol == 2:
+        manifest['minimumSupervisorVersion'] = '1.2.11'
     return manifest,raws
 
 def prepare_baseline(payload,edition,output,release=None,graphics="1920x1080",*,single_tile=False):

@@ -373,9 +373,33 @@ def setup_enable(identifier):
         raise
 
 
+def confirm_ribbon_retirement():
+    """Wait for the owning service to recheck the presentation after identity verification."""
+    expected = b'close\n'
+    fd = sys.stdin.fileno()
+    print('ready', flush=True)
+    deadline = time.monotonic() + 3
+    data = b''
+    while data != expected:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
+            return False
+        chunk = os.read(fd, len(expected) + 1 - len(data))
+        if not chunk:
+            return False
+        data += chunk
+        if not expected.startswith(data):
+            return False
+    return time.monotonic() < deadline
+
+
 def main(mode, transaction=None):
     if os.geteuid() != 0:
         raise PermissionError('Root required')
+    if mode == 'ribbon-retire':
+        if transaction is not None:
+            raise ValueError('Ribbon retirement takes no arguments')
+        return d.close_root_ribbon(confirm=confirm_ribbon_retirement)
     if mode == 'retire-domain-blocking' and transaction is None:
         # The component uninstaller already owns the product operation.
         return domain_blocking('off', d.STATE, required=True)
@@ -1043,6 +1067,8 @@ def domain_blocking(action, root, *, required=False):
 
 
 def runtime_failure(mode, error):
+    if mode == 'ribbon-retire':
+        return {'returnValue': False, 'error': 'Ribbon retirement unavailable'}
     reply = {'returnValue': False, 'error': str(error)}
     if mode == 'restore':
         detail = root_restore_failure_details({

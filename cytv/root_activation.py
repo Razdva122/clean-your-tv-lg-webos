@@ -207,6 +207,7 @@ def activate(installer, *, retry_token=None):
                 raise UserError('C1 Home launch was not confirmed. Run cytv status or cytv restore.')
             installer.outcome.launch_accepted()
         installer.store.checkpoint(installer.profile, launch_requested=requested, foreground_observed=not requested)
+        installer.outcome.startup_checking()
         if proof(installer, 'status', active=True) != token:
             raise UserError('C1 Home attempt changed during activation. Run cytv status or cytv restore.')
         installer.outcome.startup_observed('root-state-verified')

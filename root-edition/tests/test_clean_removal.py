@@ -41,6 +41,22 @@ class CoordinatorCleanRemoval(unittest.TestCase):
             self.owner.store.write('request-'+self.id, original)
         return original
 
+    def test_gen2_terminal_bootstrap_transfers_only_its_original_lease(self):
+        with self.owner.operation('system-bootstrap', 'bootstrap.json') as lease:
+            self.owner.stage(lease, 'complete', terminal=True)
+            original = dict(lease)
+        target = self.driver.removal_target(self.id)
+        self.assertEqual((target['target_operation'], target['target_lease']), (self.id, original['id']))
+        with self.assertRaises(Busy):
+            self.driver.clean_remove(self.id, self.id, '1'*32)
+        self.assertEqual(self.device.calls, [])
+        result = self.driver.clean_remove(self.id, self.id, original['id'])
+        self.assertEqual(result['original']['lease'], original)
+        self.assertEqual(result['final_original_lease'], original['id'])
+        self.assertEqual(result['final_fence'], self.owner.status()['id'])
+        self.assertEqual((result['stage'], result['operation'], result['removal']),
+                         ('verified-clean', self.id, self.id))
+
     def test_partial_install_uses_original_lease_and_preserves_first_failure(self):
         original = self.original()
         result = self.driver.clean_remove(self.id)
@@ -1495,6 +1511,7 @@ def luna(uri, payload):
         class Model(install_device.LocalDevice):
             def rpc(self,method,data):
                 calls.append(method)
+                if method.endswith('/running'):return {'returnValue':True,'running':[]}
                 if method.endswith('/status'):return {'returnValue':True,'status':{'apps':[]}}
                 if method=='com.palm.activitymanager/list':return {'returnValue':True,'activities':[]}
                 if method.endswith('/getAllInputStatus'):return {'returnValue':True,'devices':[]}

@@ -16,7 +16,7 @@ from test_build import load
 class EngineBuildTests(unittest.TestCase):
     def test_signing_reconstructs_both_installer_engines(self):
         import importlib.util
-        from cytv.package import tgz
+        from cytv.package import ipk, tgz
         spec = importlib.util.spec_from_file_location('engine_release_bundles', Path(__file__).resolve().parents[2]/'scripts/prepare-release.py')
         release = importlib.util.module_from_spec(spec); spec.loader.exec_module(release)
         commit = 'a'*40
@@ -25,13 +25,15 @@ class EngineBuildTests(unittest.TestCase):
         def inventory(raw):
             return json.dumps({'schema':1,'engine_version':'1.2.11','files':{'engine-entry.py':hashlib.sha256(raw).hexdigest()}}).encode()
         original = b'verified engine'
+        home = ipk('com.gathin.tvhome', '1.0.0', {
+            'usr/palm/applications/com.gathin.tvhome/appinfo.json': b'{"id":"com.gathin.tvhome","version":"1.0.0"}'})
         root_archive = tgz({'root/build/root-candidate/com.cleanyourtv.root.preview_1.0.0_all.ipk':b'root',
                             'root/build/system-updater/bundle.json':inventory(original),
                             'root/build/system-updater/engine-entry.py':original}, directories=False)
         def check(home_engine, metadata):
             zipped = io.BytesIO()
             with zipfile.ZipFile(zipped,'w') as archive:
-                for name,raw in {'com.gathin.tvhome_1.0.0_all.ipk':b'home','com.local.nativehome_1.0.0_arm.ipk':b'helper',
+                for name,raw in {'com.gathin.tvhome_1.0.0_all.ipk':home,'com.local.nativehome_1.0.0_arm.ipk':b'helper',
                                  'system-updater/bundle.json':inventory(home_engine),'system-updater/engine-entry.py':home_engine}.items():
                     archive.writestr(name,raw)
             assets = {'BUILD-INFO.json':json.dumps(metadata).encode(),'clean-your-tv-no-root-1.0.0.zip':zipped.getvalue(),'clean-your-tv-root-1.0.0.tar.gz':root_archive}
@@ -63,6 +65,13 @@ class EngineBuildTests(unittest.TestCase):
             self.assertEqual([c['name'] for c in manifest['components']], ['home','helper','updater'])
             baseline, _ = builder.release_set(tmp, 'no-root', 'v1.23.0')
             self.assertEqual(baseline['supervisor'], 1)
+            home = builder.APPS['home']
+            path = tmp / 'launcher.ipk'
+            files = package.data_files(path.read_bytes())
+            files['usr/palm/applications/' + home + '/ribbon-companion/manifest.json'] = b'{}'
+            path.write_bytes(package.ipk(home, '2.0.0', files))
+            manifest, _ = builder.release_set(tmp, 'no-root', 'v1.23.0', local=False)
+            self.assertEqual((manifest['supervisor'], manifest['minimumSupervisorVersion']), (3, '1.2.12'))
 
     def test_missing_engine_source_stops_release_before_product_preparation(self):
         builder = load('build')

@@ -79,6 +79,31 @@ function caller(id) {
   ])
     await assert.rejects(() => dispatch(tile, method, {}), /authorized/);
   calls.length = 0;
+  const applied = 'system:' + 'a'.repeat(32) + ':1.2.3:install';
+  assert.equal(
+    await dispatch(caller('com.cleanyourtv.root.preview'), 'restoreProfile', {
+      edition: 'root',
+      applied
+    }),
+    'ok'
+  );
+  await assert.rejects(
+    () =>
+      dispatch(caller('com.gathin.tvhome'), 'restoreProfile', {
+        edition: 'root',
+        applied
+      }),
+    /authorized/
+  );
+  await assert.rejects(
+    () =>
+      dispatch(caller('com.gathin.tvhome'), 'restoreProfile', {
+        edition: 'no-root',
+        applied: 'invalid'
+      }),
+    /request/
+  );
+  calls.length = 0;
   assert.equal(
     await dispatch(caller('com.gathin.tvhome 123'), 'install', {
       edition: 'no-root',

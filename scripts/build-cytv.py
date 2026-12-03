@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / 'root-edition')]
 from cytv import package
 from cytv.tv_sources import stage_sources
 from scripts.tv_web_build import build_lock, compile_web
@@ -39,6 +39,7 @@ def tracked_files(prefix):
                              'launcher/fonts/NotoSansTC.ttf', 'launcher/fonts/NotoSansTC-OFL.txt'],
                 'native/service': ['native/service/app-inventory.js']}
     if prefix == 'launcher':
+        required[prefix] += ['launcher/home-presentation.js', 'launcher/no-root-window.js', 'launcher/no-root-profile-request.js']
         required[prefix] += ['launcher/' + name for name in THEME_FILES]
         required[prefix] += ['launcher/screensaver-' + name for name in ('idle.js', 'personal.js', 'settings.js', 'settings.css')]
     if prefix == 'native/app':
@@ -83,7 +84,7 @@ def stage_helper(app_dir, service_dir):
             target.write_bytes(raw)
 
 
-def pack_app(appfiles, servicefiles, architecture='all', helper=False):
+def pack_app(appfiles, servicefiles, architecture='all', helper=False, *, ribbon=None):
     if helper:
         appfiles, servicefiles = compile_helper_sources(appfiles, servicefiles)
     info = json.loads(appfiles['appinfo.json'])
@@ -102,8 +103,7 @@ def pack_app(appfiles, servicefiles, architecture='all', helper=False):
         servicefiles = compile_helper(servicefiles)
     files = {'usr/palm/applications/' + app + '/' + n: b for n, b in appfiles.items()}
     if app == 'com.gathin.tvhome':
-        from scripts.screensaver_package import add_root_resources
-        add_root_resources(files, 'usr/palm/applications/' + app + '/')
+        add_no_root_companions(files, ribbon)
     files.update({'usr/palm/services/' + service + '/' + n: b for n, b in servicefiles.items()})
     files['usr/palm/packages/' + app + '/packageinfo.json'] = json.dumps({
         'id': app, 'version': version, 'app': app, 'services': [service]}).encode()
@@ -256,6 +256,157 @@ def stage_installer_support(payload, work):
     build_lifecycle_gate(Path(payload) / 'installer-support/lifecycle-gate', work)
 
 
+def no_root_home_sources():
+    launcher = {n: b for n, b in tracked_files('launcher').items() if n != 'apps.js' and not n.startswith('icons/')}
+    launcher['config.js'] = b'window.CONFIG = {columns:5,dockApps:[],hiddenApps:["com.gathin.tvhome","com.local.nativehome","com.gathin.tvhome.ribbon"]};\n'
+    launcher['apps.js'] = b'window.TV_APPS = {apps:[],inputs:[]};\n'
+    renewal = {n: b for n, b in tracked_files('renewal-service').items() if not n.startswith('state/')}
+    return launcher, renewal
+
+
+def replace_home_source(source, original, replacement, *, count=1):
+    if source.count(original) != count:
+        raise ValueError('Unexpected canonical Home source: ' + original.splitlines()[0].decode())
+    return source.replace(original, replacement)
+
+
+def configure_profile_prefetch(app, *, single_tile):
+    page = app['index.html']
+    scripts = b'<script>window.CYTVProductGeneration=2;</script>' if single_tile else b''
+    for name in (b'apps.js', b'system-updates.js'):
+        tag = b'<script src="' + name + b'"></script>'
+        page = replace_home_source(page, tag, b'')
+        scripts += tag
+    scripts += b'<script src="no-root-profile-request.js"></script>'
+    app['index.html'] = replace_home_source(page, b'<head>', b'<head>' + scripts)
+
+
+def configure_no_root_window(app):
+    """Activate the controller only in the canonical, data-owning Home origin."""
+    from ribbon.package_home import add_ready_event, prefetch_bundled_appearance
+
+    page = app['index.html']
+    marker = b'window.HomePresentationController = null;'
+    if (page.count(b'<html ') != 1 or page.count(b'<head>') != 1 or page.count(b'</head>') != 1
+            or page.count(b'<body>') != 1 or app['app.js'].count(marker) != 1):
+        raise ValueError('Unexpected canonical Home document or renderer')
+    # The first document paint must stay transparent while Home selects a mode.
+    closed = b' data-home-presentation="closed"'
+    critical = (b'<style>html[data-home-presentation="closed"],body[data-home-presentation="closed"]'
+                b'{background:transparent!important}html[data-home-presentation="closed"] body'
+                b'{visibility:hidden!important}</style>')
+    scripts = b'<script src="home-presentation.js"></script><script src="no-root-window.js"></script>'
+    app['index.html'] = (prefetch_bundled_appearance(page).replace(b'<html ', b'<html' + closed + b' style="background:transparent" ')
+                         .replace(b'<body>', b'<body' + closed + b'>')
+                         .replace(b'<head>', b'<head>' + critical)
+                         .replace(b'</head>', scripts + b'</head>'))
+    app['app.js'] = app['app.js'].replace(
+        marker, marker + b'\n  window.NoRootHomeWindow = window.installNoRootWindow(callLuna);')
+    app['app.js'] = replace_home_source(app['app.js'], b'ThemeManager.start(presentHome)',
+        b'window.NoRootHomeWindow.startTheme(ThemeManager, presentHome)')
+    app['app.js'] = replace_home_source(app['app.js'], b'if (window.RootLauncherRendered !== true) return;',
+        b'if (window.RootLauncherRendered !== true && !window.NoRootHomeWindow.acceptsInput(event.keyCode)) return;', count=2)
+    boot_marker = b"marker = JSON.stringify({ kind: 'boot', id: saved.id });\n"
+    write_marker = (b'          localStorage.setItem(trialKey, marker);\n'
+                    b'          if (localStorage.getItem(trialKey) !== marker)\n'
+                    b"            throw Error('Could not save theme recovery marker');")
+    app['theme-manager.js'] = replace_home_source(app['theme-manager.js'], boot_marker + write_marker,
+        boot_marker + b'          window.NoRootHomeWindow.armBootMarker(function () {\n' +
+        b'\n'.join(b'  ' + line for line in write_marker.splitlines()) + b'\n          }, marker);')
+    add_ready_event(app)
+    # Previously shipped wire-3 readers identify the Home/companion pair using
+    # these two nonempty leaves. Neither script is loaded by the current Home.
+    app['no-root-entry.js'] = app['ribbon-card.js'] = b'void 0;\n'
+
+
+def retired_no_root_companion(app, info):
+    """Keep installed wire-3 readers and rollback compatible with this package."""
+    from ribbon.package_home import encoded
+
+    manifest = {key: info[key] for key in ('version', 'resolution', 'vendor', 'icon', 'largeIcon', 'requiredACG')}
+    manifest.update(id=package.RIBBON_APP, title='Ribbon', type='web', main='index.html', visible=False,
+                    defaultWindowType='popup', transparent=True, handlesRelaunch=True, keepAlive=True,
+                    noSplashOnLaunch=True, spinnerOnLaunch=False)
+    return compile_web({
+        'appinfo.json': encoded(manifest),
+        'index.html': b'<!doctype html><html style="background:transparent"><head><meta charset="utf-8"></head>'
+                      b'<body><script src="ribbon-popup.js"></script></body></html>',
+        'ribbon-popup.js': b'window.close();\n',
+        'no-root-entry.js': b'void 0;\n',
+        'apps.js': app['apps.js'],
+        'config.js': app['config.js'],
+        manifest['icon']: app[manifest['icon']],
+        manifest['largeIcon']: app[manifest['largeIcon']],
+    })
+
+
+def no_root_web_apps(launcher, resolution, *, single_tile=False, version=None):
+    from ribbon.package_home import encoded
+    from scripts.screensaver_package import settings_script
+
+    app = dict(launcher)
+    info = json.loads(app['appinfo.json'])
+    if info.get('id') != 'com.gathin.tvhome' or info.get('type') != 'web' or info.get('main') != 'index.html':
+        raise ValueError('Unexpected canonical No-root Home identity')
+    info.update(resolution=resolution, defaultWindowType='popup', transparent=True, handlesRelaunch=True, keepAlive=True)
+    info.pop('splashBackground', None)
+    if version is not None and version != info['version']:
+        info.update(version=version, themeEngineVersion=info.get('themeEngineVersion', info['version']))
+    if single_tile:
+        info.update(visible=False, cytvProductGeneration=2, cytvPreparesHome=True)
+    app['appinfo.json'] = encoded(info)
+    app['screensaver-config.js'] = settings_script()
+    popup = retired_no_root_companion(app, info)
+    configure_no_root_window(app)
+    configure_profile_prefetch(app, single_tile=single_tile)
+    return app, popup
+
+
+def no_root_companion_ipk(popup):
+    from ribbon.package_home import encoded
+    app = package.RIBBON_APP
+    version = json.loads(popup['appinfo.json'])['version']
+    files = {'usr/palm/applications/' + app + '/' + name: raw for name, raw in popup.items()}
+    files['usr/palm/packages/' + app + '/packageinfo.json'] = encoded(
+        dict(id=app, version=version, app=app, services=[]))
+    return package.ipk(app, version, files, shared_directories=True)
+
+
+def add_no_root_companions(files, ribbon):
+    from scripts.screensaver_package import add_companion_resources, add_root_resources
+    prefix = 'usr/palm/applications/com.gathin.tvhome/'
+    add_root_resources(files, prefix)
+    if ribbon is not None:
+        add_companion_resources(files, prefix, 'ribbon-companion', json.loads(ribbon['appinfo.json']), ribbon)
+
+
+def build_no_root_home(launcher, renewal, resolution, *, single_tile=False, version=None):
+    from ribbon.package_home import encoded
+    app, popup = no_root_web_apps(launcher, resolution, single_tile=single_tile, version=version)
+    if version is not None and version != json.loads(launcher['appinfo.json'])['version']:
+        service = json.loads(renewal['package.json'])
+        renewal = {**renewal, 'package.json': encoded(dict(service, version=version))}
+    return pack_app(app, renewal, ribbon=popup), no_root_companion_ipk(popup)
+
+
+def stage_sdk_home(output, resolution):
+    """Use the SDK's locked personal inventory and atomic Home directory swap."""
+    from scripts.tv_web_build import stage
+    companion = None
+
+    def compile_home(launcher):
+        nonlocal companion
+        app, popup = no_root_web_apps(launcher, resolution)
+        prefix = 'usr/palm/applications/com.gathin.tvhome/'
+        files = {prefix + name: raw for name, raw in compile_web(app).items()}
+        add_no_root_companions(files, popup)
+        companion = no_root_companion_ipk(popup)
+        return {name.removeprefix(prefix): raw for name, raw in files.items()}
+
+    stage(ROOT / 'launcher', output, compiler=compile_home, resolution=resolution)
+    return companion
+
+
 def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratch):
     helper = None if single_tile else helper_baseline(versions['helper'])
     if helper is None:
@@ -284,21 +435,11 @@ def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratc
     (payload / 'helper.ipk').write_bytes(helper)
     from scripts.screensaver_package import build as screensaver_package
     (payload / 'screensaver.ipk').write_bytes(screensaver_package())
-    launcher = {n: b for n, b in tracked_files('launcher').items() if n != 'apps.js' and not n.startswith('icons/')}
-    if single_tile:
-        head = b'<head>'
-        if launcher['index.html'].count(head) != 1:
-            raise ValueError('Missing Home document head')
-        launcher['index.html'] = launcher['index.html'].replace(head, head + b'<script>window.CYTVProductGeneration=2;</script>', 1)
-    launcher['config.js'] = b'window.CONFIG = {columns:5,dockApps:[],hiddenApps:["com.gathin.tvhome","com.local.nativehome"]};\n'
-    launcher['apps.js'] = b'window.TV_APPS = {apps:[],inputs:[]};\n'
-    renewal = {n: b for n, b in tracked_files('renewal-service').items() if not n.startswith('state/')}
-    for graphics, paths in GRAPHICS.items():
-        app=dict(launcher);info=json.loads(app['appinfo.json']);info['resolution']=graphics
-        if single_tile:
-            info.update(visible=False, cytvProductGeneration=2)
-        app['appinfo.json']=(json.dumps(info,indent=2)+'\n').encode()
-        (payload / paths['launcher']).write_bytes(pack_app(app, renewal))
+    launcher, renewal = no_root_home_sources()
+    for resolution, paths in GRAPHICS.items():
+        home, popup = build_no_root_home(launcher, renewal, resolution, single_tile=single_tile)
+        (payload / paths['launcher']).write_bytes(home)
+        (payload / package.RIBBON_FILES[resolution]).write_bytes(popup)
     (payload / 'fallback.png').write_bytes(launcher['brand-v2-icon.png'])
     return launcher
 
@@ -350,7 +491,7 @@ def _prepare_payload(payload, work, versions, *, single_tile=False):
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(path.read_bytes())
     manifest = {'schema': 1, 'launcher': 'launcher.ipk', 'helper': 'helper.ipk', 'graphics': GRAPHICS,
-                'legacy_root_beta': 'legacy-root-beta',
+                'legacy_root_beta': 'legacy-root-beta', 'ribbon': package.RIBBON_FILES,
                 'screensaver': package.SCREENSAVER_IPK,
                 'screensaver_version': json.loads((ROOT / 'screensaver/appinfo.json').read_text())['version'],
                 'home_version': json.loads(launcher['appinfo.json'])['version'],

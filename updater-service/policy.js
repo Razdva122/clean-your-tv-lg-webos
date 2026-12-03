@@ -33,7 +33,10 @@ function verify(e, key) {
   version(m.home);
   version(m.helper);
   if (
-    m.schema !== 1 ||
+    !(
+      (m.schema === 1 && m.requires === undefined) ||
+      (m.schema === 2 && m.requires === 'system-updater')
+    ) ||
     !/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(m.release) ||
     !/^([a-f0-9]{64})$/.test(m.sha256) ||
     [
@@ -44,8 +47,8 @@ function verify(e, key) {
     m.notes.length > 4000
   )
     throw Error('invalid-manifest');
-  return {
-    schema: 1,
+  var manifest = {
+    schema: m.schema,
     release: m.release,
     home: m.home,
     helper: m.helper,
@@ -53,6 +56,8 @@ function verify(e, key) {
     sha256: m.sha256,
     notes: m.notes
   };
+  if (m.schema === 2) manifest.requires = m.requires;
+  return manifest;
 }
 function graphics(m, resolution) {
   if (
@@ -68,10 +73,12 @@ function graphics(m, resolution) {
     throw Error('signed-graphics-mismatch');
   return m;
 }
-function offer(m, home, helper) {
+function offer(m, home, helper, prior) {
   var c = compare(m.home, home);
   if (c === 0) return 'current';
   if (c < 0) return 'newer-installed';
+  if (m.schema === 2 || (prior && prior.schema === 2))
+    return 'system-update-required';
   return helper === m.helper ? 'available' : 'helper-update-required';
 }
 module.exports = {

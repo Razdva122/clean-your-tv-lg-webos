@@ -13,11 +13,11 @@ from .errors import (TVRejected, UserError, TVCommandError, TV_STORAGE_FULL, CLE
                      OBSERVER_EXCEPTION_NAMES, OBSERVER_EXCEPTION_CODES,
                      OBSERVER_FILESYSTEM_OPERATIONS, ROOT_CLEANUP_ACCESS_REQUIRED, connection_interrupted, no_root_cleanup_details)
 from .transport import LunaReplyUnconfirmed
-from .package import SCREENSAVER_APP, TILE_APP
+from .package import RIBBON_APP, SCREENSAVER_APP, TILE_APP
 
 from .tv_sources import node_loader, trusted_source
 
-APPS = ('com.local.nativehome', 'com.gathin.tvhome', 'com.cleanyourtv.updater', SCREENSAVER_APP)
+APPS = ('com.local.nativehome', 'com.gathin.tvhome', 'com.cleanyourtv.updater', SCREENSAVER_APP, RIBBON_APP)
 STARTUP_SERVICES = ('com.local.nativehome.service', 'com.gathin.tvhome.renewal')
 RESTART_MESSAGE = 'Restart the TV completely, then choose Try again to finish removal.'
 
@@ -38,7 +38,7 @@ if(input.connection==='root-ssh'){
  if(uid!==0)throw Error('root-access-required');
  publicRoot='/var/lib/clean-your-tv-installer';
 }
-var apps=['com.local.nativehome','com.gathin.tvhome','com.cleanyourtv.updater','com.cleanyourtv.screensaver'];
+var apps=['com.local.nativehome','com.gathin.tvhome','com.cleanyourtv.updater','com.cleanyourtv.screensaver','com.gathin.tvhome.ribbon'];
 var services=['com.local.nativehome.service','com.gathin.tvhome.renewal','com.cleanyourtv.updater.service'];
 var reply={schema:1,present:[],blocked:[],root_present:[],startup_services:[],external_update_hint:null,resident_installer:false,staging_ids:input.staging_ids||[]};
 if(!Array.isArray(reply.staging_ids)||reply.staging_ids.length>128||reply.staging_ids.some(function(id){return typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id);}))throw Error('invalid-staging-scope');
@@ -217,9 +217,10 @@ if(input.action.indexOf('boot-')===0){
  process.stdout.write(JSON.stringify(reply));return;
 }
 if(input.action==='root-package'){
- if(uid!==0||apps.concat(['com.cleanyourtv.root.preview','com.cleanyourtv.root.updater','com.cleanyourtv.system.updater']).indexOf(input.app)<0)throw Error('invalid-root-package');
- var service=input.app==='com.gathin.tvhome'?'com.gathin.tvhome.renewal':input.app+'.service';
- visit(base+'/applications/'+input.app,input.app+' app');if(input.app!==apps[3])visit(base+'/services/'+service,input.app+' service');visit(base+'/packages/'+input.app,input.app+' package');
+ var ribbonPopup='com.cleanyourtv.root.ribbon.popup';
+ if(uid!==0||apps.concat(['com.cleanyourtv.root.preview','com.cleanyourtv.root.updater','com.cleanyourtv.system.updater',ribbonPopup]).indexOf(input.app)<0)throw Error('invalid-root-package');
+ var service=apps.indexOf(input.app)>=0?services[apps.indexOf(input.app)]:input.app!==ribbonPopup&&input.app+'.service';
+ visit(base+'/applications/'+input.app,input.app+' app');if(service)visit(base+'/services/'+service,input.app+' service');visit(base+'/packages/'+input.app,input.app+' package');
  process.stdout.write(JSON.stringify(reply));return;
 }
 // Root preflight can provision the shared Python cache before installing anything.
@@ -346,7 +347,7 @@ if(input.action==='idle'){
  // File absence alone cannot prove that a deleted service or installer stopped.
  var prefixes=installerRoots.concat([publicRoot+'/cytv-', '/var/lib/clean-your-tv-', '/tmp/cytv-', '/tmp/clean-your-tv-']);
  var targets=apps.concat(services);
- var componentNames=['helper','home','updater','screensaver','helper-service','renewal-service','updater-service'];
+ var componentNames=['helper','home','updater','screensaver','ribbon','helper-service','renewal-service','updater-service'];
  var componentPaths=apps.map(function(app){return base+'/applications/'+app;})
   .concat(services.map(function(service){return base+'/services/'+service;}));
  var shellPrefixes=prefixes.concat(componentPaths);
@@ -422,16 +423,18 @@ if(input.action==='idle'){
   var controller=node&&argv[1]===helper+'/native.js';
   var relay=argv[0]===helper+'/relay';
   var helperApp=controller||relay||argv[0]===helper+'/detach'||(node&&argv[1]===helper+'/helper-entry.js');
-  var homeApp=argv.length===2&&argv[1]===apps[1]&&
-   ['/usr/bin/WebProcess','/usr/bin/QtWebProcess','/usr/bin/WebAppMgr'].indexOf(argv[0])>=0;
+  var webApp=argv.length===2&&['/usr/bin/WebProcess','/usr/bin/QtWebProcess','/usr/bin/WebAppMgr'].indexOf(argv[0])>=0;
+  var homeApp=webApp&&argv[1]===apps[1],ribbonApp=webApp&&argv[1]==='com.gathin.tvhome.ribbon';
   var host=node&&argv.length===3&&argv[1]==='/usr/bin/run-js-service';
   if(controller)reply.helper_controller_running=true;
   if(relay)reply.helper_relay_running=true;
   if(homeApp)reply.home_app_running=true;
+  if(ribbonApp)reply.ribbon_app_running=true;
   if(host&&argv[2]===services[0])reply.helper_service_host_running=true;
   if(host&&argv[2]===services[1])reply.home_service_host_running=true;
-  if(!installer&&!helperApp&&!homeApp&&!host)reply.project_path_reference_running=true;
-  if(afterStop&&!installer&&((helperApp&&input.allow_helper_app===true)||(homeApp&&input.allow_home_app===true))){
+  if(!installer&&!helperApp&&!homeApp&&!ribbonApp&&!host)reply.project_path_reference_running=true;
+  if(afterStop&&!installer&&((helperApp&&input.allow_helper_app===true)||(homeApp&&input.allow_home_app===true)||
+     (ribbonApp&&input.allow_ribbon_app===true))){
    reply.package_runtime_running=true;
   }else{
    reply.active_project_running=true;reply.idle=false;
@@ -444,7 +447,7 @@ if(input.action==='idle'){
   reply.proc_enumerated=false;
   reply.project_running=false;reply.active_project_running=false;reply.package_runtime_running=false;
   reply.helper_controller_running=false;reply.helper_relay_running=false;
-  reply.helper_service_host_running=false;reply.home_service_host_running=false;reply.home_app_running=false;reply.project_path_reference_running=false;
+  reply.helper_service_host_running=false;reply.home_service_host_running=false;reply.home_app_running=false;reply.ribbon_app_running=false;reply.project_path_reference_running=false;
   reply.process_matches=[];
   onlyDraining=true;
   reply.installer_running=false;
@@ -623,8 +626,8 @@ function next(){if(!stages.length){process.stdout.write(JSON.stringify(reply));r
  try{pin=fs.lstatSync(dir);if(!pin.isDirectory()||pin.isSymbolicLink()){if(known)visit(dir,'installer-staging');next();return;}files=fs.readdirSync(dir);}catch(e){if(known)blocked('installer-staging',e);next();return;}
  function retire(name,expected){if(!expected)return;owned=true;try{if(!same(pin,fs.lstatSync(dir)))fail();if(input.action==='sweep')remove(dir+'/'+name,expected);if(exists(dir+'/'+name))reply.present.push('installer-staging '+name);}catch(e){blocked('installer-staging',e);}}
  function file(){if(!files.length){try{if(input.action==='sweep'&&(known||owned)&&same(pin,fs.lstatSync(dir))&&!fs.readdirSync(dir).length)fs.rmdirSync(dir);}catch(e){blocked('installer-staging',e);}next();return;}
-  var name=files.shift(),index=['helper.ipk','launcher.ipk','updater.ipk','screensaver.ipk','tile-no-root.ipk'].indexOf(name);if(index<0){if(known)retire(name,exists(dir+'/'+name));file();return;}
-  controlIdentity(dir+'/'+name,function(error,app,expected){if(error){if(known)retire(name,exists(dir+'/'+name));file();return;}if(app===(index===4?'io.github.razdva122.cytvinstaller':apps[index]))retire(name,expected);file();});
+  var name=files.shift(),index=['helper.ipk','launcher.ipk','updater.ipk','screensaver.ipk','ribbon.ipk','tile-no-root.ipk'].indexOf(name);if(index<0){if(known)retire(name,exists(dir+'/'+name));file();return;}
+  controlIdentity(dir+'/'+name,function(error,app,expected){if(error){if(known)retire(name,exists(dir+'/'+name));file();return;}if(app===(name==='tile-no-root.ipk'?'io.github.razdva122.cytvinstaller':apps[index]))retire(name,expected);file();});
  }file();
 }next();
 }());
@@ -639,9 +642,10 @@ def _program(request):
         from .no_root_cancellation import COMPANION_SOURCE, SOURCE, cancellation_source
         from .no_root_observer import PROGRAM, companion_source
         plan = request.get('plan') or request.get('missing_capsule') or {}
-        if plan.get('tile') is True or plan.get('maintenance'):
+        if plan.get('tile') is True or plan.get('ribbon') is True or plan.get('maintenance'):
             cancellation = cancellation_source(companion_source(PROGRAM, tile=plan.get('tile') is True,
-                screensaver=plan.get('screensaver') is True, maintenance=plan.get('maintenance')))
+                screensaver=plan.get('screensaver') is True, maintenance=plan.get('maintenance'),
+                ribbon=plan.get('ribbon') is True))
         else:
             cancellation = COMPANION_SOURCE if plan.get('screensaver') is True else SOURCE
         source = source.replace('/* CYTV_OWNED_CANCELLATION */null', cancellation)
@@ -681,8 +685,9 @@ def _missing_capsule_receipt(previous):
     try:
         screensaver = SCREENSAVER_APP in previous['versions']
         tile = TILE_APP in previous['versions']
+        ribbon = RIBBON_APP in previous['versions']
         maintenance = previous.get('maintenance')
-        components = [app for app, _ in observer.installation_components(screensaver, tile, maintenance)]
+        components = [app for app, _ in observer.installation_components(screensaver, tile, maintenance, ribbon=ribbon)]
         versions = [previous['versions'][app] for app in components]
         configuration = {} if maintenance else {
             name: previous['expected'][HELPER_STATE+'/'+name] for name in ('ssap-key.json', 'apps.json')}
@@ -696,29 +701,39 @@ def _missing_capsule_receipt(previous):
     packaged_source = hashlib.sha256(observer.PACKAGED_STATE_PROGRAM.encode()).hexdigest()
     source = previous.get('observer_source_sha256', original_source)
     supported = (original_source, packaged_source)
-    if screensaver or tile or maintenance:
+    if screensaver or tile or maintenance or ribbon:
         supported = tuple(hashlib.sha256(observer.companion_source(program, tile=tile, screensaver=screensaver,
-                          maintenance=maintenance).encode()).hexdigest()
+                          maintenance=maintenance, ribbon=ribbon).encode()).hexdigest()
                           for program in (observer.PROGRAM, observer.PACKAGED_STATE_PROGRAM))
     if source not in supported:
         return None
     return {'operation': operation, 'diagnostic_id': diagnostic_id, 'versions': versions,
             'configuration_sha256': hashlib.sha256(observer.canonical(configuration).encode()).hexdigest(),
             'screensaver': screensaver, **({'tile': True} if tile else {}),
+            **({'ribbon': True} if ribbon else {}),
             **({'maintenance': maintenance} if maintenance else {}),
             'source_sha256': source,
             'default_root': observer.ROOT, 'roots': [observer.ROOT, observer.JAIL_ROOT]}
 
 
+_PRIOR_OPERATION_RESTART = 'prior-operation-unresolved'
+_BOOT_PROOF_KINDS = {1: 'volatile-marker', 2: 'kernel-only', 3: 'kernel-uptime'}
+
+
 def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=False, guard=False,
-            allow_empty_dirs=False, pending=None, drain_services=(), allow_home_app=False, allow_helper_app=False):
+            allow_empty_dirs=False, pending=None, drain_services=(), allow_home_app=False,
+            allow_helper_app=False, allow_ribbon_app=False):
     if pending is None:
         pending = installer.store.pending(installer.profile) or {}
     request = {'action':action, 'staging_ids':pending.get('cleanup_staging_ids', []),
                'removal':pending.get('removal_operation'), 'proof':proof}
+    if (action in ('boot-create', 'boot-probe') and installer.profile.get('connection') != 'root-ssh'
+            and pending.get('cleanup_restart_triggers') == [_PRIOR_OPERATION_RESTART]):
+        request['allow_uptime'] = True
     if action == 'idle' and after_stop:
         request['allow_home_app'] = allow_home_app is True
         request['allow_helper_app'] = allow_helper_app is True
+        request['allow_ribbon_app'] = allow_ribbon_app is True
     capsule = 'no-original-install'
     if guard and installer.profile.get('connection') != 'root-ssh':
         from . import no_root_observer
@@ -823,8 +838,9 @@ def _protected_package(row):
     if row.get('reason') != 'permission-denied':
         return None
     scope = row.get('scope', '')
-    if scope in (SCREENSAVER_APP + ' app', SCREENSAVER_APP + ' package'):
-        return SCREENSAVER_APP
+    for app in (SCREENSAVER_APP, RIBBON_APP):
+        if scope in (app + ' app', app + ' package') or scope.startswith('registration ' + app + '.'):
+            return app
     for app, service in zip(APPS, ('com.local.nativehome.service', 'com.gathin.tvhome.renewal', 'com.cleanyourtv.updater.service')):
         if scope in (app + ' app', app + ' package', app + ' service', 'startup-service ' + service):
             return app
@@ -861,7 +877,7 @@ def _check_access(value, defer_packages=False, *, action='inventory', guard=Fals
             detail = {'action': action, 'blocked_areas': areas}
             if action == 'sweep':
                 scopes = [row.get('scope') for row in access_denied]
-                detail['blocked_apps'] = [component for app, component in zip(APPS, ('helper', 'home', 'updater', 'screensaver'))
+                detail['blocked_apps'] = [component for app, component in zip(APPS, ('helper', 'home', 'updater', 'screensaver', 'ribbon'))
                                           if app + ' app' in scopes]
             error.no_root_cleanup = no_root_cleanup_details(detail)
         raise error
@@ -1114,8 +1130,8 @@ def continue_removal(installer, expected_pending):
         store.checkpoint(profile, cleanup_restart_evidence=dict(restart_observation))
 
     proof = pending.get('cleanup_boot_proof')
-    proof_kind = ('none' if proof is None else 'kernel-only' if isinstance(proof, dict) and proof.get('schema') == 2
-                  else 'volatile-marker' if isinstance(proof, dict) and proof.get('schema') == 1 else 'unknown')
+    proof_kind = ('none' if proof is None else _BOOT_PROOF_KINDS.get(proof.get('schema'), 'unknown')
+                  if isinstance(proof, dict) and type(proof.get('schema')) is int else 'unknown')
     record_restart(proof_present=proof is not None, proof_kind=proof_kind)
     process_phase = 'writers'
 
@@ -1153,10 +1169,10 @@ def continue_removal(installer, expected_pending):
     delegated_package_processes = pending.get('cleanup_package_runtime_delegated') is True
 
     def wait_for_stopped_processes(require_idle, *, verify_after_remove=False, allow_opaque=False,
-                                   drain_services=(), allow_home_app=False, allow_helper_app=False):
+                                   drain_services=(), allow_home_app=False, allow_helper_app=False, allow_ribbon_app=False):
         nonlocal delegated_package_processes
         idle = device('idle', after_stop=True, wait_for_idle=True, drain_services=drain_services,
-                      allow_home_app=allow_home_app, allow_helper_app=allow_helper_app)
+                      allow_home_app=allow_home_app, allow_helper_app=allow_helper_app, allow_ribbon_app=allow_ribbon_app)
         check(defer_catalogued_paths(idle) if not verify_after_remove else idle,
               defer_packages=True, action='idle')
         if idle.get('package_runtime_running') is True and not delegated_package_processes:
@@ -1249,8 +1265,13 @@ def continue_removal(installer, expected_pending):
 
     if pending.get('stage') == 'verified-clean':
         record_restart(proof_present=pending.get('cleanup_boot_proof') is not None,
-                       boot_probe_returned=False, restart_observed=pending.get('cleanup_boot_verified') is True,
-                       kernel_changed=retained_cleanup_reboot, reused_proof=pending.get('cleanup_boot_verified') is True)
+                       boot_probe_returned=False,
+                       restart_observed=(pending.get('cleanup_boot_verified') is True
+                                         or pending.get('cleanup_boot_uptime_reset') is True),
+                       kernel_changed=retained_cleanup_reboot,
+                       reused_proof=(pending.get('cleanup_boot_verified') is True
+                                     or pending.get('cleanup_boot_uptime_reset') is True),
+                       uptime_reset=pending.get('cleanup_boot_uptime_reset') is True)
         process_phase = 'final-readback'
         _, stopped = verify_functional(not guard or pending.get('removal_reason') in (
             'original-writer-active', 'ownership-conflict', 'cleanup-check-failed'),
@@ -1299,6 +1320,10 @@ def continue_removal(installer, expected_pending):
     reused_restart = proof is not None and pending.get('cleanup_boot_verified') is True
     restarted = reused_restart
     new_kernel = reused_restart
+    saved_uptime_reset = (guard and isinstance(proof, dict) and proof.get('schema') == 3
+                          and pending.get('cleanup_boot_uptime_reset') is True)
+    uptime_reset = saved_uptime_reset
+    uptime_baseline = None
     observed_new_kernel = reused_restart and pending.get('cleanup_helper_kernel_changed') is True
     record_restart(phase='boot-probe', proof_present=proof is not None, boot_probe_returned=False,
                    restart_observed=restarted, kernel_changed=observed_new_kernel, reused_proof=reused_restart)
@@ -1309,11 +1334,20 @@ def continue_removal(installer, expected_pending):
         critical = set(boot_triggers) & {
             'package-removal-unverified', 'original-configuration-unverified',
             'original-package-unverified', 'homebrew-request-unverified', 'catalog-helper-stop-unverified'}
+        if guard and boot_triggers == [_PRIOR_OPERATION_RESTART]:
+            if proof.get('schema') == 3 and not uptime_reset and boot.get('uptime_reset') is True:
+                # The observation only settles the prior request. Persist it
+                # before cleanup outlasts the original uptime baseline.
+                store.checkpoint(profile, cleanup_boot_uptime_reset=True)
+                uptime_reset = True
+            elif proof.get('schema') == 2 and not new_kernel:
+                uptime_baseline = boot.get('boot_proof')
         restarted = boot['boot_restarted'] is True and (not (legacy_install or critical) or new_kernel)
 
     record_restart(phase='boot-probe', proof_present=proof is not None,
                    boot_probe_returned=proof is not None and not reused_restart and not pending.get('cleanup_boot_release_started'),
-                   restart_observed=restarted, kernel_changed=observed_new_kernel, reused_proof=reused_restart)
+                   restart_observed=restarted or uptime_reset, kernel_changed=observed_new_kernel,
+                   reused_proof=reused_restart or saved_uptime_reset, uptime_reset=uptime_reset)
 
     def require_restart(triggers, *, rearm=False, observed_writer=False):
         nonlocal proof
@@ -1333,14 +1367,22 @@ def continue_removal(installer, expected_pending):
         if rearm and proof is not None and not pending.get('cleanup_boot_release_started'):
             _device(installer, 'boot-release', proof=proof)
         reuse_proof = proof is not None and not rearm and not pending.get('cleanup_boot_release_started')
-        if not reuse_proof:
+        if reuse_proof and uptime_baseline is not None and triggers == [_PRIOR_OPERATION_RESTART]:
+            # A legacy receipt can only establish a baseline for a future boot.
+            # Keep its goal and original kernel, and surface one fresh request.
+            proof = uptime_baseline
+            store.checkpoint(profile, stage=stage, removal_reason=stage, cleanup_restart_triggers=triggers,
+                             cleanup_boot_proof=proof, cleanup_boot_uptime_reset=False)
+            record_restart(proof_kind=_BOOT_PROOF_KINDS[3])
+            reuse_proof = False
+        elif not reuse_proof:
             installer.store.checkpoint(installer.profile, stage=stage, cleanup_boot_proof=None,
                                        cleanup_boot_verified=False, cleanup_boot_release_started=False,
-                                       cleanup_helper_kernel_changed=False,
+                                       cleanup_helper_kernel_changed=False, cleanup_boot_uptime_reset=False,
                                        removal_reason=stage, cleanup_restart_triggers=triggers)
             proof = _device(installer, 'boot-create')['boot_proof']
             installer.store.checkpoint(installer.profile, cleanup_boot_proof=proof)
-            record_restart(proof_present=True, proof_kind='kernel-only' if proof.get('schema') == 2 else 'volatile-marker')
+            record_restart(proof_present=True, proof_kind=_BOOT_PROOF_KINDS[proof['schema']])
         else:
             installer.store.checkpoint(installer.profile, stage=stage, removal_reason=stage,
                                        cleanup_restart_triggers=triggers)
@@ -1454,9 +1496,9 @@ def continue_removal(installer, expected_pending):
         and (previous.get('stage') in ('submitted', 'removing') or
              isinstance(previous.get('removals'), dict) and 'submitted' in previous['removals'].values()))
     older_request = older_request or not guard and uncertain_install
-    older_pending = older_request and not (package_idle or new_kernel)
+    older_pending = older_request and not (package_idle or new_kernel or uptime_reset)
     if older_pending and (not guard or not targets.intersection(APPS)):
-        return require_restart(['prior-operation-unresolved'])
+        return require_restart([_PRIOR_OPERATION_RESTART])
     original_package_settled = package_idle or new_kernel and 'original-package-unverified' in boot_triggers
     if bound_package_pending and not original_package_settled and not targets.intersection(APPS):
         return require_restart(['original-package-unverified'], rearm=proof is not None
@@ -1578,16 +1620,34 @@ def continue_removal(installer, expected_pending):
         return require_restart(restart_triggers, rearm=restarted)
 
     process_phase = 'before-packages'
+    if not guard and RIBBON_APP in apps and device('idle', after_stop=True).get('ribbon_app_running') is True:
+        for uri in ('com.webos.applicationManager/closeByAppId', 'com.webos.applicationManager/dev/closeByAppId'):
+            try:
+                closed = installer.remote.luna(uri, {'id': RIBBON_APP}, timeout=5)
+                if not isinstance(closed, dict) or closed.get('returnValue') is not True:
+                    raise TVRejected('The Ribbon popup could not be closed.', closed, uri)
+            except TVRejected as error:
+                if error.close_method_missing and '/dev/' not in uri:
+                    continue
+                if not error.ribbon_not_running:
+                    raise
+                idle = device('idle', after_stop=True)
+                if idle.get('proc_enumerated') is not True or idle.get('ribbon_app_running') is not False:
+                    raise UserError('The Ribbon popup is not confirmed stopped. Recovery data was kept.',
+                                    reason_code='cleanup-check-failed') from error
+            break
     if not wait_for_stopped_processes(invalid_stop_record or
                                      not restarted and (uncertain_install or inaccessible_packages or unavailable),
                                      drain_services=disabled_services, allow_home_app=guard and APPS[1] in apps and not invalid_stop_record,
-                                     allow_helper_app=guard and APPS[0] in apps and not invalid_stop_record):
+                                     allow_helper_app=guard and APPS[0] in apps and not invalid_stop_record,
+                                     allow_ribbon_app=guard and RIBBON_APP in apps and not invalid_stop_record):
         if invalid_stop_record:
             raise UserError('Removal could not be verified. Review recovery options before continuing.', reason_code='cleanup-check-failed')
         return require_restart(['process-idle-unverified'], rearm=restarted)
     rejected = None
     unchanged_apps = apps.copy()
-    for app, message in zip(APPS, ('Removing Helper…', 'Removing Home…', 'Removing the updater…', 'Removing the screensaver…')):
+    for app, message in zip(APPS, ('Removing Helper…', 'Removing Home…', 'Removing the updater…',
+                                   'Removing the screensaver…', 'Removing the Ribbon popup…')):
         if app not in targets:
             continue
         if removals.get(app) == 'terminal':
@@ -1638,7 +1698,7 @@ def continue_removal(installer, expected_pending):
     if rejected:
         raise rejected
     if older_pending:
-        return require_restart(['prior-operation-unresolved'])
+        return require_restart([_PRIOR_OPERATION_RESTART])
     if 'homebrew-request-unverified' in boot_triggers and not new_kernel:
         return require_restart(['homebrew-request-unverified'])
     if bound_package_pending and not original_package_settled:
@@ -1686,8 +1746,10 @@ def continue_removal(installer, expected_pending):
         if restarted:
             store.checkpoint(profile, cleanup_boot_verified=True,
                              cleanup_helper_kernel_changed=retained_cleanup_reboot)
-        else:
+        elif not uptime_reset:
             store.checkpoint(profile, cleanup_boot_release_started=True)
+        # The scoped uptime observation is already saved. It has no marker
+        # to retire and cannot set the broader cleanup_boot_verified field.
         _device(installer, 'boot-retire' if restarted else 'boot-release', proof=proof)
     result = {'removed': True, 'verified_clean': True}
     for key in ('empty_helper_dirs_retained', 'empty_service_dirs_retained'):

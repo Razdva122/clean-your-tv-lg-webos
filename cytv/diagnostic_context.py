@@ -56,7 +56,7 @@ REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-r
             'pairing-rejected', 'pairing-connection-refused')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
            'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access',
-           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'clean-wam-cache', 'debloat')
+           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'migrate-gen2', 'clean-wam-cache', 'debloat')
 PENDING_ACTIONS = (*ACTIONS, 'activate-root', 'setup-root-updater', 'archive-root-state')
 PHASES = ('launch-helper', 'verify-home-button', 'select-tv', 'inspect-tv', 'select-edition', 'prepare-payload', 'ssh-connect',
           'inspect-installation', 'pair-tv', 'read-inventory', 'install-packages',
@@ -76,6 +76,7 @@ CODES = ('unknown_operation', 'operation_pending', 'verified', 'installation_req
          'operation_requires_recovery', 'recovery_evidence_required', 'continuation_requires_recovery',
          'historical_completion_is_not_current', 'installer-runtime-mismatch', 'clean-handoff-refused')
 COMPONENTS = {'com.gathin.tvhome': 'home', 'com.local.nativehome': 'helper',
+              'com.gathin.tvhome.ribbon': 'ribbon',
               'com.cleanyourtv.root.preview': 'root', 'com.cleanyourtv.root.updater': 'root_updater',
               'com.cleanyourtv.system.updater': 'system_updater'}
 HELPER_STATES = ('running', 'stopped', 'stale', 'uncertain', 'unknown')
@@ -551,7 +552,7 @@ def status_summary(value):
                       'readback':choice(mapping(slot).get('readback'),('not-checked','matches')),
                       'reason':choice(mapping(slot).get('reason'),('malformed-reply','malformed-utf8','oversized-stream',
                           'oversized-reply','too-many-replies','oversized-stderr','observation-timeout','sender-unavailable',
-                          'sender-stdin-lost','stream-ended','terminal-persistence-unverified'))} for slot in slots[:3]]}
+                          'sender-stdin-lost','stream-ended','terminal-persistence-unverified'))} for slot in slots[:5]]}
     if 'cancellation' in value:
         cancellation=mapping(value['cancellation'])
         result['cancellation']={'state':choice(cancellation.get('state'),('blocked','admissible','admitted',

@@ -68,6 +68,22 @@ class HandoffSupport(unittest.TestCase):
         self.assertLess(len(native.args[0].encode()),120000)
         self.assertIn('while :',native.args[0])
 
+    def test_gen2_gate_receives_the_bound_request_and_verified_support(self):
+        import shlex
+        from cytv.root_no_root_handoff import call
+        remote = Mock()
+        request = dict(operation='1'*32, lease='2'*32, action='terminal')
+        call(remote, ('original cleanup support', b'gate'), 'gen2-source-tile', request=request)
+        invocation = next(c for c in remote.run.call_args_list if 'root-clean-lock' in c.args[0])
+        args = shlex.split(invocation.args[0])
+        index = args.index('-e')
+        value = json.loads(args[index + 2].removesuffix(';'))
+        self.assertEqual(value['request'], request)
+        self.assertEqual(value['wrapper'], args[index + 1])
+        self.assertIn("input.command === 'gen2-source-tile'", value['wrapper'])
+        self.assertEqual(invocation.kwargs['data'], b'original cleanup support')
+        self.assertLess(len(invocation.args[0].encode()), 120000)
+
     def test_only_root_transport_can_bind_the_completed_removal(self):
         from cytv import no_root_observer as observer
         stamp=dict(operation='a'*32,removal='b'*32,lease='c'*32)
@@ -94,6 +110,14 @@ fs.linkSync=function(a,b){return real.linkSync(path(a),path(b));};
 fs.renameSync=function(a,b){if(input.fail_owner_write&&b.slice(-15)==='/operation.json')throw Error('interrupted owner publication');return real.renameSync(path(a),path(b));};
 fs.readFileSync=function(p){return real.readFileSync(path(p));};
 var cp={spawnSync:function(command,args,opts){events.push({kind:'verify',args:args,stdio:opts.stdio});return {status:input.fail_verify?1:0,stdout:new Buffer(JSON.stringify({state:'verified-clean',operation:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',removal:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',lease:'cccccccccccccccccccccccccccccccc'}))};},spawn:function(command,args,opts){events.push({kind:'spawn',command:command,args:args,stdio:opts.stdio,detached:opts.detached});return {unref:function(){}};}};
+var oldSpawn=cp.spawn;
+cp.spawn=function(command,args,opts){
+ if(command!=='/usr/bin/luna-send')return oldSpawn(command,args,opts);
+ events.push({kind:'remove',args:args});var Event=require('events'),Stream=require('stream'),child=new Event();
+ child.stdout=new Stream.PassThrough();child.stdin=new Stream.PassThrough();child.kill=function(){};
+ process.nextTick(function(){child.stdout.write('{"returnValue":true}{"details":{"state":"remo');if(!input.lose_reply)child.stdout.write('ved"}}\n');child.emit('close');});
+ return child;
+};
 var fake=Object.create(process);fake.getuid=function(){return 0;};fake.argv=['node','-e',JSON.stringify(input)];
 try{vm.runInNewContext(real.readFileSync(source,'utf8'),{require:function(name){return name==='fs'?fs:name==='child_process'?cp:require(name);},process:fake,Buffer:Buffer,console:console,setTimeout:setTimeout,clearTimeout:clearTimeout,setImmediate:setImmediate});}
 catch(e){process.stderr.write(e.stack||e.message);process.exitCode=1;}
@@ -140,6 +164,93 @@ class SuccessorOwnership(unittest.TestCase):
         self.assertEqual(result.returncode,1)
         self.assertEqual((self.state/'operation.json').read_bytes(),before)
         self.assertFalse((self.state/('no-root-'+'d'*32+'.json')).exists())
+
+    def test_gen2_removal_rechecks_original_files_and_lease_under_native_gate(self):
+        from cytv import gen2_pc_device as gen2, package
+        from cytv.gen2_pc_tile import removal_program
+        self.program.write_text(removal_program(self.program.read_text()))
+        import zipfile
+        operation, lease = self.stamp['operation'], '9'*32
+        request = dict(operation=operation, lease=lease, action='remove')
+        receipt = 'clean-removal-' + operation + '.json'
+        original = dict(schema=1, id=lease, owner='system-bootstrap', journal='bootstrap.json',
+                        terminal=True, stage='complete')
+        record = json.loads((self.state/receipt).read_bytes())
+        record.update(removal=operation, original={'lease': original})
+        self.write(receipt, record)
+        self.harness.write_text(HARNESS.replace("removal:'" + self.stamp['removal'] + "'", "removal:'" + operation + "'"))
+        app = package.TILE_APP
+        member = 'usr/palm/applications/' + app + '/appinfo.json'
+        files = {member: b'archived light entry', 'usr/palm/packages/' + app + '/packageinfo.json': b'package'}
+        archive = os.environ.get('CYTV_GEN2_SOURCE_DESKTOP')
+        if archive:
+            with zipfile.ZipFile(archive) as z:
+                ipk = z.read('cytv.app/Contents/Resources/payload/tile-no-root.ipk')
+            self.assertEqual(gen2.digest(ipk), '0c7c72c233c2eabf5cd5d5e1fdeaf81f72ea8abffdc05b9aaf126b6796971ef6')
+            files = package.data_files(ipk)
+        fingerprint = gen2.digest(gen2.encoded({k: gen2.digest(v) for k, v in files.items()}))
+        if archive:
+            self.assertEqual(fingerprint, gen2.ORIGINAL_TREES[app])
+        else:
+            self.program.write_text(self.program.read_text().replace(gen2.ORIGINAL_TREES[app], fingerprint))
+        sdk = self.base/'media/developer/apps'
+        for name, raw in files.items():
+            path = sdk/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+
+        def modes(expected, **options):
+            result = self.run_guard('gen2-source-tile', request=dict(request, **options))
+            events = json.loads((self.base/'events.json').read_text())
+            self.assertEqual([e['args'][1] if e['kind']=='verify' else e['kind'] for e in events], expected, result.stderr)
+            return result.returncode
+
+        self.assertEqual(modes(['verify'], action='check'), 0)
+        self.assertNotEqual(modes([], lease='1'*32), 0)
+        self.assertNotEqual(modes([], operation='1'*32), 0)
+        path = sdk/member
+        path.write_bytes(files[member] + b'changed')
+        self.assertNotEqual(modes(['verify']), 0)
+        path.write_bytes(files[member])
+        extra = path.with_name('foreign.js')
+        extra.write_bytes(b'foreign')
+        self.assertNotEqual(modes(['verify']), 0)
+        extra.unlink()
+        extra.symlink_to(path)
+        self.assertNotEqual(modes(['verify']), 0)
+        extra.unlink()
+        original['terminal'] = False
+        self.write(receipt, record)
+        self.assertNotEqual(modes([]), 0)
+        original['terminal'] = True
+        self.write(receipt, record)
+        self.assertNotEqual(modes(['verify'], action='terminal'), 0)
+        self.assertEqual(modes(['verify', 'remove']), 0)
+        self.assertEqual(modes(['verify'], action='terminal'), 0)
+        self.assertEqual(modes(['verify']), 0)
+
+        # A separate trial has lost the original stream before its terminal.
+        journal = self.state/('gen2-tile-' + operation + '.json')
+        journal.unlink()
+        self.assertNotEqual(self.run_guard('gen2-source-tile', request=request, lose_reply=True).returncode, 0)
+        self.assertEqual(json.loads(journal.read_text())['state'], 'submitted')
+        self.assertNotEqual(modes(['verify'], action='terminal'), 0)
+        self.assertNotEqual(modes(['verify']), 0)
+        journal.unlink()
+        target = os.environ.get('CYTV_GEN2_TARGET_DESKTOP')
+        if target:
+            with zipfile.ZipFile(target) as z:
+                ipk = z.read('cytv.app/Contents/Resources/payload/tile-no-root.ipk')
+            self.assertEqual(gen2.digest(ipk), 'c5dbaeda7fa911294cd6e68f1cf003977a5fa33f61da3504a12c8b7a4bc08cbf')
+            shutil.rmtree(sdk)
+            for name, raw in package.data_files(ipk).items():
+                path = sdk/name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(raw)
+            self.assertNotEqual(modes(['verify']), 0)
+        original['terminal'] = False
+        self.write(receipt, record)
+        self.assertNotEqual(modes([]), 0)
 
     def test_unrelated_node_fd4_is_not_an_inherited_python_promotion_lock(self):
         result=self.run_guard('claim',self.plan,internal_fd4=True)

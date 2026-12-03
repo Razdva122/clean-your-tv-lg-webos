@@ -451,6 +451,7 @@ PROGRAM = r'''
     );
     return;
   }
+  /* Archived gen2 tile removal */
   if (input.command === 'probe') {
     if (binding) closed();
     else verify('finalize');
@@ -784,8 +785,14 @@ PROGRAM = r'''
 def call(remote, loaded, command, plan=None, source=None, request=None, data=None, uri=None, payload=None):
     cleanup,gate=loaded
     stage='/tmp/cytv-root-tail-'+uuid.uuid4().hex
-    value=dict(command=command,wrapper=PROGRAM,stage=stage,gate_sha256=hashlib.sha256(gate).hexdigest())
-    if command in ('probe','claim','release','storage','continuation','cleanup-target'):
+    program = PROGRAM
+    if command == 'gen2-source-tile':
+        from .gen2_pc_tile import removal_program
+        program = removal_program(PROGRAM)
+    value=dict(command=command,wrapper=program,stage=stage,gate_sha256=hashlib.sha256(gate).hexdigest())
+    if command == 'gen2-source-tile':
+        value['request'] = request
+    if command in ('probe','claim','release','storage','continuation','cleanup-target','gen2-source-tile'):
         if data is not None:refuse()
         value['cleanup_stdin']=True
         data=cleanup.encode('utf8')
@@ -795,7 +802,7 @@ def call(remote, loaded, command, plan=None, source=None, request=None, data=Non
     remote.run('umask 077; mkdir '+stage)
     try:
         remote.upload(stage+'/gate',gate,mode=0o755)
-        args=[stage+'/gate','root-clean-lock','/usr/bin/node','-e',PROGRAM,json.dumps(value,separators=(',',':'))]
+        args=[stage+'/gate','root-clean-lock','/usr/bin/node','-e',program,json.dumps(value,separators=(',',':'))]
         # Keep the same SSH stdin open while the detached original worker owns
         # the locks. In particular, a large legacy cleanup source must not race
         # an immediate exit 75 while SSH is still sending it.

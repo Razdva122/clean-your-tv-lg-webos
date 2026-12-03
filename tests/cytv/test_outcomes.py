@@ -17,9 +17,16 @@ class OutcomeTests(unittest.TestCase):
         self.outcome.packages_verified()
         self.outcome.launch_accepted()
         self.assertEqual(self.checks.results['packages']['status'], 'pass')
-        self.assertEqual(self.checks.results['startup']['status'], 'unknown')
-        self.assertEqual(self.checks.results['home-button']['status'], 'unknown')
+        self.assertEqual(self.checks.results['startup']['status'], 'pending')
+        self.assertEqual(self.checks.results['home-button']['status'], 'pending')
         self.assertEqual(self.info['setup_outcome']['launch_request'], 'accepted')
+
+    def test_interrupted_startup_readback_remains_unverified(self):
+        self.outcome.packages_verified()
+        self.outcome.startup_checking()
+        self.checks.finish_running()
+        self.assertEqual(self.checks.results['packages']['status'], 'pass')
+        self.assertEqual(self.checks.results['startup']['status'], 'unknown')
 
     def test_process_observation_cannot_confirm_home(self):
         self.outcome.startup_observed('process-observed')

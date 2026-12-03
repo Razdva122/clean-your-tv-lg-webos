@@ -78,6 +78,8 @@ Pour la configuration Root, l’installateur utilise automatiquement un stockage
 
 Choisissez **Installer et activer** et confirmez une fois. L’installateur configure ensemble Root Home, Root Updater et System Updater. La touche Accueil ouvrira Root Home, sauf si l’arrêt d’urgence est enclenché. Si l’installateur vous invite à poursuivre la configuration de Root sur un ordinateur, suivez cette indication. S’il propose No-root, utilisez l’installateur pour ordinateur ou Android.
 
+Si vous choisissez Ribbon dans No-root ou dans l’édition standard de Root Home, votre fond d’écran et les cartes apparaissent au démarrage. Dans une application en plein écran ou sur une entrée HDMI, appuyez sur Home pour afficher les cartes par-dessus l’image. Retour masque le bandeau et vous ramène au même écran. Pour déplacer une carte directement dans le bandeau, maintenez OK enfoncé sur la carte jusqu’à ce que les flèches apparaissent. Relâchez OK et utilisez les flèches gauche et droite pour déplacer la carte. Appuyez sur OK pour enregistrer ou sur Retour pour annuler.
+
 Après l’installation, Root Home ouvre **Configurer le téléviseur**. Choisissez un thème intégré dans **Thèmes**. Ouvrez **Modifier les réglages LG**, cochez les options de publicité et de recommandations à modifier et choisissez **Appliquer les réglages sélectionnés**. Vérifiez le résultat de chaque option. Pour retrouver les valeurs d’origine enregistrées, cochez les options et choisissez **Rétablir les réglages sélectionnés**. Sélectionnez **Ouvrir Home** pour accéder à l’accueil. Pour rouvrir le panneau plus tard, ouvrez **Paramètres → Avancé → Configurer le téléviseur**.
 
 Si l’installateur signale un problème, suivez l’instruction affichée. Enregistrez le rapport de diagnostic pour conserver une copie sur ce téléviseur. Rouvrez le rapport dans l’installateur ou dans la rubrique de récupération de la vignette pour le lire ou scanner son code QR avec votre téléphone. La liste indique les vérifications terminées, l’étape en cours et les échecs. Scannez le code QR pour télécharger le rapport JSON ou ouvrir le brouillon GitHub prérempli. Décrivez le problème avant l’envoi.
@@ -132,6 +134,8 @@ Pour garder une copie sur ordinateur, choisissez **Enregistrer le rapport de dia
 ### Suppression simple
 
 Choisissez **Désinstaller Clean Your TV** dans Maintenance avec la même connexion enregistrée. Confirmez une fois. Les applications et fichiers connus du projet présents sont supprimés ; les éléments absents sont ignorés, même après une installation partielle.
+
+Si l’installation Root propose de reprendre une ancienne suppression No-root et que l’accès SSH via Developer Mode est indisponible, choisissez **Désinstaller Clean Your TV** avec la connexion Root enregistrée et confirmez la suppression complète. Relancez l’installation Root séparément après vérification de la suppression.
 
 Quand demandé, débranchez l’alimentation TV, rebranchez-la, attendez le retour du réseau. Veille ou Quick Start n’est pas un redémarrage complet ; CYTV ne redémarre pas le téléviseur automatiquement. Si le nettoyage nécessite un accès Root, utilisez votre connexion Root existante au même téléviseur. Sans cet accès, le nettoyage reste incomplet. Si le téléviseur est occupé, patientez et réessayez. Le succès apparaît seulement après vérification du nettoyage final. Gardez les clés et rapports d’origine. Les commandes d’urgence et le consentement au partage restent applicables.
 
@@ -233,4 +237,4 @@ Conserver les réglages actuels permet de passer la personnalisation. L’interr
 
 ## Mises à jour sur un téléviseur avec root
 
-Si un System Updater capable de se mettre à jour est configuré, utilisez **Mises à jour logicielles → Tout mettre à jour** pour Root ou No-root sur un téléviseur avec root. Gardez le téléviseur allumé jusqu’à la fin. Pour réparer uniquement l’outil de mise à jour, ouvrez Home puis **Mises à jour logicielles → Récupération → Réinstaller System Updater** ; Home et vos réglages sont conservés. No-root sans accès root utilise toujours l’installation depuis l’ordinateur.
+Si un System Updater capable de se mettre à jour est configuré, utilisez **Mises à jour logicielles → Tout mettre à jour** pour Root ou No-root sur un téléviseur avec root. Gardez le téléviseur allumé jusqu’à la fin. Pour réparer uniquement l’outil de mise à jour, ouvrez Home puis **Mises à jour logicielles → Récupération → Réinstaller System Updater** ; Home et vos réglages sont conservés. No-root sans accès root utilise toujours l’installation depuis l’ordinateur. Pour mettre à jour No-root avec Ribbon, utilisez cette mise à jour complète ou le programme d’installation sur ordinateur. Un ancien Home Updater autonome peut indiquer que la mise à jour signée est indisponible.

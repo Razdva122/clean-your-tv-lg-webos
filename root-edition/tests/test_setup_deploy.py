@@ -177,6 +177,52 @@ class DeployTests(unittest.TestCase):
             import hashlib
             self.assertEqual(record['files']['config.js'], hashlib.sha256((target / 'config.js').read_bytes()).hexdigest())
 
+    def test_install_projects_reviewed_migration_into_ribbon_and_home(self):
+        from contextlib import ExitStack
+        from cytv import package as desktop
+        from updater import package
+        from updater import store
+        deploy = load('deploy')
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            root = Path(tmp).resolve()
+            installed = root / 'installed'
+            bundle = root / 'bundle'
+            load('build').build(bundle)
+            source = installed / 'usr/palm/applications/com.gathin.tvhome'
+            (source / 'icons').mkdir(parents=True)
+            (source / 'appinfo.json').write_text('{"id":"com.gathin.tvhome"}')
+            source_id = 'com.gathin.tvhome'
+            inventory = {'apps': [{'id': 'example', 'title': 'Example', 'icon': 'icons/example.png'}], 'inputs': []}
+            _, packaged = desktop.personalize(desktop.ipk(source_id, '1.2.3', {}), source_id, inventory,
+                                              no_root_connection='root-ssh')
+            (source / 'apps.js').write_bytes(packaged['usr/palm/applications/' + source_id + '/apps.js'])
+            (source / 'config.js').write_text('window.CONFIG={"columns":7};')
+            (source / 'icons/example.png').write_bytes(b'example')
+            projections = {}
+
+            def observe(app, path, **kwargs):
+                kwargs['on_ready']()
+                for name, data in package.archive(package.members(Path(path).read_bytes())['data.tar.gz']).items():
+                    target = installed / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
+
+            def capture(installed, selected, previous, journal, work, **options):
+                projections[options['app_id']] = selected
+
+            stack.enter_context(patch.object(deploy, 'STATE', root / 'state'))
+            stack.enter_context(patch.object(deploy, 'INSTALLED', installed))
+            stack.enter_context(patch.object(deploy, 'verify_payload'))
+            stack.enter_context(patch.object(store, 'Store'))
+            stack.enter_context(patch.object(package, 'sync_companion', side_effect=capture))
+            deploy.install(bundle, run=lambda args: None, observe=observe, migrate=True)
+            _, popup = projections[package.RIBBON]
+            for name in ('apps.js', 'config.js', 'icons/example.png'):
+                home_data = (installed / package.PREFIX / name).read_bytes()
+                self.assertEqual(popup['usr/palm/applications/' + package.RIBBON + '/' + name], home_data)
+            self.assertIn(b'icons/example.png', (installed / package.PREFIX / 'apps.js').read_bytes())
+            self.assertNotIn(b'CYTVNoRootConnection', popup['usr/palm/applications/' + package.RIBBON + '/apps.js'])
+
     def test_missing_migration_source_fails_before_state_or_package_install(self):
         deploy = load('deploy')
         with tempfile.TemporaryDirectory() as tmp:

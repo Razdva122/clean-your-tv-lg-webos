@@ -1,9 +1,9 @@
 {
-  "from_helper": "0.11.8",
-  "to_helper": "0.11.9",
-  "rollback_home": "1.23.1",
-  "rollback_sha256": "5789d87e1011b24ac00c4b4193f0bffd7dc440f97485ee8d69f3d0040876491d",
-  "prior_helper_sha256": "e11dc3fe25a642c8bb4e3f33449b1c09e6643146e2cb0798c92d4e25688b4806",
-  "candidate_archive_sha256": "eac1ed4d986263010313232254ed2cc27bd8ecaee87d19b78d125e42cb4d4aa9",
-  "acceptance": "2026-12-01 maintainer QA on project LG OLED55C3RLA, firmware 43.21.71, SDK 11.2.0. macOS arm64 cytv 0.26.1 source installer used the saved No-root over Root SSH connection. The retained rollback restored the prior Root and browser profiles. Ordinary removal requested one software restart, and its original operation then reached verified-clean. Network Home from Media Player reached stable LG Home in 0.308 s before installation. The installer paired production-signed FHD Home 1.23.1 with the exact no-Ribbon candidate Helper 0.11.9 (IPK SHA-256 4b5dc53ba3699dab38e8e0acc063c9c43b18b3dc796214ad370bdbb95f690abe). Readback matched 295 immutable Home, Helper and screensaver files. Helper was ready, Home enabled and the controller running, with no pending installer operation. Paired network Home reached CYTV Home in 0.621 s from Media Player and stayed there for at least one second. Physical remote, live OTA and rollback of No-root, standby, cold boot and Developer Mode were outside P00. See #893."
+  "from_helper": "0.11.9",
+  "to_helper": "0.11.10",
+  "rollback_home": "1.23.2",
+  "rollback_sha256": "cfda7a190b0e238d01c2a36d875a3dd57d801369806e1ce4a5a58a7d7a26e28d",
+  "prior_helper_sha256": "4b5dc53ba3699dab38e8e0acc063c9c43b18b3dc796214ad370bdbb95f690abe",
+  "candidate_archive_sha256": "90f2967faf6d643cd638bdf1b1b4d53b6b0eeb7939b52c035427ecab0b4c28bf",
+  "acceptance": "2026-12-02 maintainer QA on project LG OLED55C3RLA, firmware 43.21.71, SDK 11.2.0, using the published macOS arm64 source installer. Ordinary Root removal completed under the original receipt after a verified software reboot. Paired network Home from Media Player reached LG Home in 0.281 s. Two local fixture attempts stopped before vendor submission because of missing host dependencies. After restoring the exact host sources, the installer installed published FHD Home 1.23.2, Helper 0.11.10 (IPK SHA-256 5588a749f323e86563c22c6831950d086aa831abf769740255397f23033ea84b) and Screensaver 0.0.7. All 295 immutable files matched. Helper was ready, the controller was running, Home was enabled and there was no pending operation. One paired network Home from Media Player reached CYTV Home in 0.861 s and stayed there for one second. Physical remote and live OTA rollback were outside P00. See #929."
 }

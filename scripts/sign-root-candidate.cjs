@@ -187,8 +187,12 @@ function readCandidate(folder, publicKey) {
   return { manifest, meta };
 }
 function verifyCandidateEnvelope(envelope, publicKey, meta) {
-  if (!meta || meta.direct_tv !== true)
-    return policy.verify(envelope, publicKey);
+  if (!meta || meta.direct_tv !== true) {
+    const manifest = policy.verify(envelope, publicKey);
+    if (manifest.supervisor === 3)
+      throw Error('Ribbon requires a preliminary direct TV build');
+    return manifest;
+  }
   if (
     !envelope ||
     !isDeepStrictEqual(Object.keys(envelope).sort(), [

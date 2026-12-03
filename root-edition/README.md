@@ -2,7 +2,10 @@
 
 > **Release 1.9.0:** see [versions, tested scope and recovery limits](../docs/RELEASE-1.9.0.md). C1 Beta is fresh-install only, selected automatically in the common installer; normal OTA is unavailable and physical C1 acceptance is pending. Historical results below retain their original artifact scope.
 
-**Ribbon in Home:** Ribbon is a theme of the single persistent full-screen CARD Home, with its own wallpaper. It does not show another application or HDMI beneath the cards. Theme selection does not change the window type, Home routing or emergency controls. [Behavior and acceptance limits](../docs/THEMES.md#ribbon-over-applications-unreleased).
+**Ribbon in Home.** On the standard Root build in this branch, choose Ribbon to
+start Home with your wallpaper. Home over a full-screen app or HDMI shows the
+cards over the current picture. Back returns to that app. Hold OK to move or
+hide the selected card directly in the strip. [Behavior and routing conditions](../docs/THEMES.md#ribbon-over-applications-unreleased).
 
 > Published v1.13.0 includes Root/infrastructure 0.13.2 and Root Updater 0.5.4; see its [scope and acceptance limits](../docs/RELEASE-1.13.0.md) and [published downloads](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest). Historical 1.7.0 used Root/infrastructure 0.8.4 and Root Updater 0.4.2; its [package acceptance record](../docs/history/2026-11-03-release-1.7.0-final-packages.md) retains its original scope.
 

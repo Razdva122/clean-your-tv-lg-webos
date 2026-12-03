@@ -12,6 +12,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
 import intent_runtime as s
 
 class ScreensaverRuntimeTests(unittest.TestCase):
+    def test_single_window_home_is_recognized_with_at_most_one_underlying_card(self):
+        home = {'appId': 'com.cleanyourtv.root.preview', 'windowType': '_WEBOS_WINDOW_TYPE_POPUP'}
+        youtube = {'appId': 'youtube.leanback.v4', 'windowType': '_WEBOS_WINDOW_TYPE_CARD'}
+        saver = {'appId': 'com.cleanyourtv.screensaver', 'windowType': '_WEBOS_WINDOW_TYPE_POPUP'}
+        state = {'returnValue': True, 'foregroundAppInfo': [home, youtube]}
+        self.assertTrue(s.screensaver_foreground_own(state))
+        self.assertFalse(s.screensaver_foreground_own(state, foreign=True))
+        state['foregroundAppInfo'].append(saver)
+        self.assertTrue(s.screensaver_foreground_own(state, popup=True))
+        state['foregroundAppInfo'].append({'appId': 'media', 'windowType': '_WEBOS_WINDOW_TYPE_CARD'})
+        self.assertFalse(s.screensaver_foreground_own(state, popup=True))
+
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name);self.root.chmod(0o700)

@@ -91,6 +91,7 @@ const origin = 'https://profile.test';
     for (const edition of ['root', 'no-root']) {
       const context = await browser.newContext();
       let boot = false,
+        terminal = false,
         receipt = null,
         transitions = [],
         snapshot;
@@ -101,6 +102,13 @@ const origin = 'https://profile.test';
           return null;
         }
         assert.equal(method, 'restoreProfile');
+        if (terminal)
+          return {
+            transaction: 'a'.repeat(32),
+            version: '1.5.1',
+            phase: 'complete',
+            applied: 'browser1:system:' + 'a'.repeat(32) + ':1.5.1:install'
+          };
         return {
           transaction: 'a'.repeat(32),
           version: '1.5.1',
@@ -166,6 +174,8 @@ const origin = 'https://profile.test';
       });
       let page = await context.newPage();
       await page.goto(origin + '/index.html');
+      if (edition === 'root')
+        await require('./standalone-root-profile.cjs')(page, root, origin);
       await page.evaluate(async (state) => {
         localStorage.setItem('foreign.key', 'private');
         await HomeBrowserProfile.restore(state);
@@ -287,6 +297,19 @@ const origin = 'https://profile.test';
         await page.evaluate(() => localStorage.getItem('foreign.key')),
         null
       );
+      terminal = true;
+      transitions = [];
+      await page.reload();
+      await page.waitForFunction(
+        () => window.RootLauncherRendered || window.failure
+      );
+      assert.equal(await page.evaluate(() => window.failure), undefined);
+      assert.deepEqual(transitions, ['restoreProfile']);
+      assert.deepEqual(
+        await page.evaluate(() => HomeBrowserProfile.capture()),
+        snapshot
+      );
+      terminal = false;
       // An authenticated profile which no longer matches the durable readback cannot report health.
       receipt = null;
       await page.evaluate(() => localStorage.setItem('tvhome.name', 'partial'));

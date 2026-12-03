@@ -316,7 +316,7 @@ class IntegrationTests(unittest.TestCase):
                     patch.object(cli, 'firmware_access'), \
                     patch.object(cli, 'reconcile_firmware_access'), \
                     patch.object(intent_runtime, 'boot_identity', return_value='boot:1'), \
-                    patch.object(Coordinator, '_recover', restore_route), \
+                    patch.object(Coordinator, '_recover_route', restore_route), \
                     patch.object(guard, '_failsafe', return_value=False), \
                     patch.object(guard, '_enable', side_effect=enable) as activation:
                 store._save(active)

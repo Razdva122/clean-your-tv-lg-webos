@@ -44,7 +44,7 @@ function field(name) {
     'startup-state.json': 'startup-state'
   };
   if (Object.prototype.hasOwnProperty.call(names, name)) return names[name];
-  if (/^(home|input|catalog)-(request|response)\.json$/.test(name))
+  if (/^(home|input|catalog|ribbon)-(request|response)\.json$/.test(name))
     return name.slice(0, -5);
   return name === 'blocked' ? 'blocked' : 'staging';
 }
@@ -1202,7 +1202,7 @@ var records = {
   pid: ['controller.pid', 420, 'app', 128],
   logger: ['controller.log', 420, 'app', 131072]
 };
-['home', 'input', 'catalog'].forEach(function (prefix) {
+['home', 'input', 'catalog', 'ribbon'].forEach(function (prefix) {
   records[prefix + '-request'] = [prefix + '-request.json', 432, 'channel'];
   records[prefix + '-response'] = [prefix + '-response.json', 432, 'channel'];
 });

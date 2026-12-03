@@ -129,7 +129,7 @@ PRODUCERS = {
                 ('directory', 'key', 'apps', 'control', 'blocked', 'staging', 'logger',
                  'logger-previous', 'pid', 'home-preference', 'screensaver-preference', 'startup-state',
                  'home-request', 'home-response', 'input-request', 'input-response',
-                 'catalog-request', 'catalog-response'),
+                 'catalog-request', 'catalog-response', 'ribbon-request', 'ribbon-response'),
                 ('safe-storage', 'absolute-directory', 'nofollow-supported', 'directory-type',
                  'trusted-owner', 'shared-group', 'safe-mode', 'stable-inode',
                  'single-regular-file', 'bounded-file', 'complete-io', 'private-key',

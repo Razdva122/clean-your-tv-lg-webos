@@ -265,7 +265,9 @@ var producers = {
       'input-request',
       'input-response',
       'catalog-request',
-      'catalog-response'
+      'catalog-response',
+      'ribbon-request',
+      'ribbon-response'
     ],
     [
       'safe-storage',

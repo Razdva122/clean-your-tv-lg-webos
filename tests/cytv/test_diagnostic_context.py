@@ -412,6 +412,23 @@ class ContextTests(unittest.TestCase):
         error = UserError('PRIVATE-MESSAGE', reason_code='helper-running')
         self.assertEqual(self.report('install', 'preflight', error)['reason_code'], 'helper-running')
 
+    def test_report_keeps_five_observer_slots_and_only_known_popup_version(self):
+        slots = [{'submission': 'claimed-possibly-submitted', 'terminal': 'success',
+                  'readback': 'matches'} for _ in range(4)]
+        slots.append({'submission': 'claimed-possibly-submitted', 'terminal': 'failure',
+                      'readback': 'not-checked', 'reason': 'PRIVATE',
+                      'reply': {'errorText': 'PRIVATE'}})
+        slots.append({'terminal': 'none'})
+        status = {'device': {'observer': {'slots': slots}, 'apps': [
+            {'id': 'com.gathin.tvhome.ribbon', 'version': '1.2.3', 'title': 'PRIVATE'},
+            {'id': 'PRIVATE', 'version': '9.9.9'}]}}
+        value = self.report('status', 'status', status=status)
+        observed = value['status']['observer']['slots']
+        self.assertEqual([s['terminal'] for s in observed], ['success'] * 4 + ['failure'])
+        self.assertEqual(observed[-1]['reason'], 'unknown')
+        self.assertEqual(value['status']['components'], {'ribbon': '1.2.3'})
+        self.assertNotIn('PRIVATE', json.dumps(value))
+
     def test_doctor_report_includes_existing_status_result_and_checks(self):
         with patch('cytv.cli.Installer') as cls:
             cls.return_value.status.return_value = {'device': {'helper_state': 'running', 'apps': [

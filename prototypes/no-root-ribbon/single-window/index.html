@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'"
+    />
+    <title>Ribbon window QA</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="identity.js" defer></script>
+    <script src="ui.js" defer></script>
+  </head>
+  <body data-mode="hidden">
+    <nav aria-label="Window mode">
+      <button type="button" id="full">Wallpaper</button>
+      <button type="button" id="ribbon">Ribbon</button>
+      <button type="button" id="hide">Back</button>
+    </nav>
+  </body>
+</html>

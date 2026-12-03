@@ -129,12 +129,19 @@ This support is included in 1.7.0. Browser checks do not establish physical-TV c
 
 <a id="ribbon-over-applications-unreleased"></a>
 
-## Ribbon in full-screen Home (1.8.2)
+## Ribbon over applications
 
-Ribbon is a theme of the existing Home application in both editions. Home uses
-an ordinary full-screen card window, with its own wallpaper. There is no second
-application and no video or HDMI displayed beneath the cards. Selecting Ribbon
-does not change the native window type or Home routing.
+Select **Settings → Themes → Ribbon** and confirm the theme. Starting Home
+shows the cards over your Home wallpaper. Press Home inside an ordinary
+full-screen application or on HDMI to show Ribbon over the current picture.
+Back hides the strip and returns control to the same application. Hold OK on a
+card to edit it directly over the application. Move it with Left or Right,
+then press OK to save the order for the next time you open Home. Back cancels the move.
+
+No-root draws the strip and the full theme in the same window. Classic,
+Liquid Glass and unconfirmed theme previews open full-screen. Standard Root
+uses a companion window for the strip. Legacy Root backends use full-screen
+Home.
 
 A single black block groups the three shortcuts. Native solid app colors fill
 the skewed cards, with a focused lift and bottom-local shade against the Home
@@ -143,19 +150,16 @@ cross, Down returns to the card, OK confirms and Back cancels. The cross hides
 the app from Home and Undo restores it. Editing/hiding retains the selected
 Home background and shows no explanatory footer.
 
-Home opens or reactivates the ordinary Home window. Menus, settings, input-shelf
-navigation and editors retain their normal Back handling; Home is not a
-transient bar dismissed by another Home press. Selecting an application uses
-normal TV app switching rather than forcing the Home window to close.
+In full-screen Home, menus, settings, input-shelf
+navigation and editors retain their normal Back handling. Selecting an application
+uses normal TV app switching.
 
 Wallpaper video and connected-input previews belong to Home. Hidden or unfocused
-Home releases its media; unavailable playback retains the static poster. This
-is not playback of a different app or HDMI underneath Ribbon. Existing Helper
+Home releases its media; unavailable playback retains the static poster. When Ribbon appears over another app, that app owns its picture and sound. Existing Helper
 emergency/watchdog, key-up handling, Root recovery and startup-source choices
 remain separate from theme selection.
 
-The previous overlay experiment is not the current Home contract. Published
-1.8.2 has [limited exact-package observations](RELEASE-1.8.2.md); these do not accept
+Published 1.8.2 has [limited exact-package observations](RELEASE-1.8.2.md); these do not accept
 new candidate artifacts or other TVs. Verify the exact versioned packages
 for launch latency, repeated Home, app switching, background playback, editing,
 standby/wake and emergency/update/rollback behavior before release. See the

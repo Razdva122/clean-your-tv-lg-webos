@@ -11,12 +11,16 @@ APP_FIELDS = frozenset('id version vendor type main title icon largeIcon bgColor
                        'disableBackHistoryAPI defaultWindowType transparent noSplashOnLaunch spinnerOnLaunch '
                        'requiredACG supportGIP needNetworkToLaunchOnBoot titleVisible systemUpdateProtocol '
                        'themeEngineVersion visible handlesRelaunch keepAlive'.split())
-ROUTING_FILES = {'ribbon-card.js', 'ribbon-home-entry.js'}
+LEGACY_ROUTING_FILES = {'ribbon-card.js', 'ribbon-home-entry.js'}
+ROUTING_FILES = LEGACY_ROUTING_FILES | {'root-window.js'}
 # Reviewed direct Root candidate 46605013876, attempt 1. Review the projected
 # filenames again before accepting a new inventory; content is bound by the IPK.
 RIBBON_NAMES_SHA256 = 'c772ea5202fc7c2389fcf362c1f5f374fb2ac4d8be0dc3f0cd99fe820c4f6c58'
 RIBBON_OWN_FILES = {'app.js', 'appinfo.json', 'builtin-theme-files.json', 'builtin-themes.json',
                     'index.html', 'ribbon-popup.js', 'themes/ribbon/cytv-theme.json'}
+CLOSED_RIBBON_PAGE = (b'<!DOCTYPE html><html><head>'
+                      b'<meta charset="utf-8"><title>Ribbon</title>'
+                      b'<script src="ribbon-popup.js"></script></head><body>\n</body></html>')
 
 
 def known_names(mapping, screensaver_names):
@@ -103,8 +107,13 @@ def validate(data, wire, screensaver_names):
     if screensaver is None or ribbon is None:
         raise ValueError('Direct Root wire 3 requires both companions')
     root = object_from(data[PARENT + 'appinfo.json'])
-    if (type(root.get('cytvProductGeneration', 1)) is not int or root.get('cytvProductGeneration', 1) != 1 or root.get('defaultWindowType') != 'card'
-            or root.get('handlesRelaunch') is not True):
+    root_route = assets & ROUTING_FILES
+    legacy = root.get('defaultWindowType') == 'card' and root_route == LEGACY_ROUTING_FILES
+    single = (root.get('defaultWindowType') == 'popup' and root.get('transparent') is True
+              and root.get('keepAlive') is True and root_route == {'root-window.js'}
+              and b'<script src="root-window.js">' in data.get(PARENT + 'index.html', b''))
+    if (type(root.get('cytvProductGeneration', 1)) is not int or root.get('cytvProductGeneration', 1) != 1
+            or not (legacy or single) or root.get('handlesRelaunch') is not True):
         raise ValueError('Unexpected wire-3 Root parent')
     for item in (screensaver, ribbon):
         spec, info = item
@@ -130,5 +139,10 @@ def validate(data, wire, screensaver_names):
             or info.get('handlesRelaunch') is not True or info.get('keepAlive') is not True
             or info.get('requiredACG') != RIBBON_PERMISSIONS or info.get('icon') != 'home-root-icon.png'
             or info.get('largeIcon') != 'home-root-largeIcon.png'
-            or not all(data.get(PARENT + name) for name in ROUTING_FILES)):
+            or not all(data.get(PARENT + name) for name in root_route)):
         raise ValueError('Ribbon does not match its authenticated Root Home')
+    if single:
+        page = data[spec['files']['index.html']]
+        script = data[spec['files']['ribbon-popup.js']]
+        if page != CLOSED_RIBBON_PAGE or script != b'window.close();\n':
+            raise ValueError('Single-window Root requires an inert Ribbon companion')

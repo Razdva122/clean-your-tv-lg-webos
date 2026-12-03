@@ -317,6 +317,9 @@ check. The coordinator must verify all of the following against actual packages:
    Homebrew Installer record. Mandatory evidence must already exist; explicitly
    deferred product limitations must be documented rather than marked passed.
 5. Confirm the intended frozen commit is clean and contains all required inputs.
+   Check the candidate README against the `validate_readme` implementation on
+   the current `main` as well as against the candidate’s own setup test. The
+   protected Release policy runs the validator from `main`.
    Keep untracked private QA data out of Git. Record the preflight results in the
    release PR, then dispatch one full candidate from that commit.
 
@@ -621,6 +624,15 @@ Release notes are copied into public descriptions and signed metadata. Keep them
 publication-neutral before freeze: put transient candidate progress and
 authorization boundaries in the release PR or dated ledger instead. Review these
 copied surfaces before merge; do not rewrite published assets to correct prose.
+
+When a release requires Ribbon update protocol 3, its standalone Root and
+No-root channels display a computer-update notice in the existing **Release
+notes** panel. This covers HD and FHD. The signer builds these notices from
+signed v1.31.1 system manifests and verifies the referenced packages at their
+original release URLs. The No-root notice carries no installable rollback pair.
+The publication check authenticates all four notices and verifies their package
+bytes independently of the current System Updater feeds. The System Updater
+feeds and bootstrap continue to carry the complete current release.
 
 Merge the release PR using a merge commit. The existing publication pipeline
 reuses the successful candidate installers after verifying that the exact second

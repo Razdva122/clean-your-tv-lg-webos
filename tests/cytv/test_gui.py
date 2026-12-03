@@ -1008,7 +1008,7 @@ class GuiTests(unittest.TestCase):
             select.hidePopup()
 
     def test_maintenance_buttons_dispatch_selected_command_and_keep_action_visible(self):
-        for index, (command, title) in enumerate([
+        for command, title in [
                 ('recover', 'Review recovery options'),
                 ('status', 'Check TV status'),
                 ('doctor', 'Check connection and create a diagnostic report'),
@@ -1016,7 +1016,8 @@ class GuiTests(unittest.TestCase):
                 ('uninstall', 'Uninstall Clean Your TV'),
                 ('home-diagnostics', 'Home button diagnostics'),
                 ('enable-system-updates', 'Enable updates for all TV components (root required)'),
-                ('clean-wam-cache', 'Clear WAM caches (root required)')]):
+                ('clean-wam-cache', 'Clear WAM caches (root required)'),
+                ('migrate-gen2', 'Migrate test gen2 to Home with Ribbon')]:
             with self.subTest(command=command):
                 calls = []
                 def runner(argv, **kwargs):
@@ -1027,7 +1028,10 @@ class GuiTests(unittest.TestCase):
                 w = Wizard(run=runner)
                 self.addCleanup(w.close)
                 w.maintenance_toggle.click()
-                w.maintenance.findChild(QComboBox).setCurrentIndex(index)
+                actions = w.maintenance.findChild(QComboBox)
+                index = actions.findData(command)
+                self.assertGreaterEqual(index, 0)
+                actions.setCurrentIndex(index)
                 w.maintenance.findChild(QPushButton).click()
                 self.pump(lambda: w.pending is not None)
                 self.assertFalse(w.content.isHidden(), 'Operation instructions must be visible after expanded maintenance')
@@ -1576,7 +1580,7 @@ class GuiTests(unittest.TestCase):
         self.assertIn('Home button — your observation', result)
         self.assertIn(UNTESTED, result)
         self.assertEqual(w.check_results['packages']['status'], 'pass')
-        self.assertEqual(w.check_results['home-button']['status'], 'unknown')
+        self.assertEqual(w.check_results['home-button']['status'], 'pending')
 
         outcome.review_home(lambda _: '1', Console(lambda _: None))
         w.receive('done', 0)
@@ -1594,8 +1598,8 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(w.title.text(), 'Review TV checks')
         result = w.check_panel.toPlainText()
         self.assertIn('Launch request accepted. Runtime startup has not been verified.', result)
-        self.assertEqual(w.check_results['startup']['status'], 'unknown')
-        self.assertEqual(w.check_results['home-button']['status'], 'unknown')
+        self.assertEqual(w.check_results['startup']['status'], 'pending')
+        self.assertEqual(w.check_results['home-button']['status'], 'pending')
 
     def test_setup_result_offers_routing_check_after_verified_packages_and_failed_home(self):
         from cytv.checks import CheckList

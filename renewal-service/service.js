@@ -211,12 +211,88 @@ function fromUpdater(m) {
 );
 
 var homeControl = require('./home-control')(fs, dir + '/home-control');
+var ribbonControl = require('./home-control')(fs, dir + '/home-control', {
+  ribbon: true
+});
 var inputControl = require('./home-control')(fs, dir + '/home-control', {
   inputs: true
 });
 var catalogControl = require('./home-control')(fs, dir + '/home-control', {
   catalog: true
 });
+// One bounded physical-Home attempt. The popup receives only a yes/no permit.
+var ribbonDisplay = null;
+function finishDisplay(attempt, shown) {
+  if (ribbonDisplay !== attempt) return;
+  ribbonDisplay = null;
+  clearTimeout(attempt.timer);
+  attempt.message.respond({ returnValue: true, shown: shown });
+}
+function displayRequest(method, message) {
+  var p = message.payload,
+    now = Date.now();
+  if (!p || typeof p.token !== 'string' || !/^[a-f0-9]{32}$/.test(p.token))
+    return message.respond({ returnValue: false });
+  if (method === 'waitRibbonDisplay') {
+    if (
+      Object.keys(p).length !== 5 ||
+      typeof p.session !== 'string' ||
+      !/^[a-f0-9]{32}$/.test(p.session) ||
+      !Number.isSafeInteger(p.expires) ||
+      p.expires <= now ||
+      p.expires > now + 4500 ||
+      !Number.isSafeInteger(p.generation) ||
+      p.generation < 0 ||
+      !Number.isSafeInteger(p.source) ||
+      p.source < 0
+    )
+      return message.respond({ returnValue: false });
+    if (ribbonDisplay) finishDisplay(ribbonDisplay, false);
+    var next = (ribbonDisplay = { params: p, message: message, start: now });
+    next.timer = setTimeout(function () {
+      finishDisplay(next, false);
+    }, p.expires - now);
+    return;
+  }
+  var attempt = ribbonDisplay;
+  function current() {
+    return (
+      attempt &&
+      ribbonDisplay === attempt &&
+      p.token === attempt.params.token &&
+      Date.now() >= attempt.start &&
+      Date.now() < attempt.params.expires
+    );
+  }
+  if (!current()) return message.respond({ returnValue: false });
+  if (method === 'ribbonDisplayResult') {
+    if (
+      Object.keys(p).length !== 2 ||
+      typeof p.shown !== 'boolean' ||
+      (p.shown && !attempt.permitted)
+    )
+      return message.respond({ returnValue: false });
+    finishDisplay(attempt, p.shown);
+    return message.respond({ returnValue: true });
+  }
+  if (Object.keys(p).length !== 1 || attempt.checking)
+    return message.respond({ returnValue: false });
+  attempt.checking = true;
+  ribbonControl('presentationContext', {}).then(function (reply) {
+    var expected = attempt.params;
+    var permitted = !!(
+      current() &&
+      reply.returnValue === true &&
+      reply.ribbonForeground === true &&
+      reply.session === expected.session &&
+      reply.generation === expected.generation &&
+      reply.sourceRevision === expected.source
+    );
+    attempt.permitted = permitted;
+    if (!permitted) finishDisplay(attempt, false);
+    message.respond({ returnValue: permitted });
+  });
+}
 [
   'homeStatus',
   'setHomeControl',
@@ -225,6 +301,11 @@ var catalogControl = require('./home-control')(fs, dir + '/home-control', {
   'inputStatus',
   'listApps',
   'presentationContext',
+  'ribbonPresentationContext',
+  'ribbonSession',
+  'waitRibbonDisplay',
+  'ribbonDisplayPermit',
+  'ribbonDisplayResult',
   'presentationDismissed',
   'screensaverStatus',
   'screensaverConfigure',
@@ -236,13 +317,41 @@ var catalogControl = require('./home-control')(fs, dir + '/home-control', {
   service.register(method, function (m) {
     var raw = m.ls2Message,
       id = raw && raw.applicationID && raw.applicationID();
-    if (typeof id !== 'string' || id.split(' ')[0] !== 'com.gathin.tvhome') {
+    var caller =
+      method === 'ribbonSession' ||
+      method === 'ribbonDisplayPermit' ||
+      method === 'ribbonDisplayResult'
+        ? 'com.gathin.tvhome.ribbon'
+        : 'com.gathin.tvhome';
+    if (typeof id !== 'string' || id.split(' ')[0] !== caller) {
       m.respond({
         returnValue: false,
         errorText: 'caller-not-authorized',
         diagnostic: diagnostics.describe('home', 'authorize', {
           code: 'CALLER_DENIED'
         })
+      });
+      return;
+    }
+    if (
+      method === 'waitRibbonDisplay' ||
+      method === 'ribbonDisplayPermit' ||
+      method === 'ribbonDisplayResult'
+    )
+      return displayRequest(method, m);
+    if (method === 'ribbonPresentationContext' || method === 'ribbonSession') {
+      ribbonControl(
+        method === 'ribbonSession' ? method : 'presentationContext',
+        m.payload
+      ).then(function (reply) {
+        if (method !== 'ribbonSession') return m.respond(reply);
+        if (reply.errorText === 'Home control busy')
+          return m.respond({ returnValue: false, busy: true });
+        var live =
+          reply.returnValue === true &&
+          typeof reply.session === 'string' &&
+          /^[a-f0-9]{32}$/.test(reply.session);
+        m.respond({ returnValue: live, session: live ? reply.session : null });
       });
       return;
     }

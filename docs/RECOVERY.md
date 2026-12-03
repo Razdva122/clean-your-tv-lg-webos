@@ -500,8 +500,17 @@ controls, audio, standby or cold boot; check actual behavior separately. [Connec
 
 ## Replace the Root System Updater
 
-For a Root installation with System Updater 1.2.10, use the complete installer
-containing System Updater 1.2.11 to prepare the self-updating supervisor.
+The v1.32.0 installer can replace a verified ordinary Root System Updater
+1.2.12 with 1.2.13 when the original bundled engine is still in use. Finish
+any pending recovery and return to LG Home first. The installer preserves
+the current Root Home and archives the previous updater state. Use the
+separate migration procedure for a single-tile installation.
+
+For a Root installation with System Updater 1.2.10, use the complete
+[v1.31.0 desktop installer](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.31.0)
+with the command below. It installs System Updater 1.2.11. Once you verify the
+replacement, open System Updater on the TV and choose **Update all** to receive
+the next signed engine and its product update.
 For the earlier transition from 1.2.9 to 1.2.10, use the matching v1.22.0
 installer. Its replacement also supports source versions 1.1.0 and 1.1.1.
 Use the matching installer when resuming an interrupted replacement.

@@ -33,7 +33,8 @@ def prepare(version='0.0.1', resolution=None):
         raise ValueError('Unexpected launcher manifest')
     if resolution is not None:
         info['resolution'] = resolution
-    info['themeEngineVersion'] = info['version']
+    # Root's bundled theme engine is versioned independently of No-root Home.
+    info['themeEngineVersion'] = '1.23.5'
     info.update(id=APP_ID, title='Home Root', version=version, appCategory=['home'], icon='home-root-icon.png', largeIcon='home-root-largeIcon.png')
     info.update(defaultWindowType='card', transparent=False,
                 noSplashOnLaunch=True, spinnerOnLaunch=False)
@@ -62,11 +63,24 @@ def prepare(version='0.0.1', resolution=None):
         if len(re.findall(pattern, html)) != 1:
             raise ValueError('Unexpected launcher HTML: ' + tag)
         html = re.sub(pattern, '', html)
+    # Start the ordinary read-only profile request while the remaining Home scripts load.
+    charset = '<meta charset="utf-8" />'
+    system_script = '<script src="system-updates.js"></script>'
+    if html.count(charset) != 1 or html.count(system_script) != 1:
+        raise ValueError('Unexpected Root profile startup markup')
+    version_script = '<script>window.ROOT_VERSION = ' + json.dumps(version) + ';</script>'
+    html = html.replace(system_script, '').replace(charset, charset + '\n    ' + version_script + '\n    ' + system_script + '''
+    <script>
+      if (typeof PalmServiceBridge === 'function') {
+        window.RootInitialSystemProfile = window.SystemUpdates.restoreStartupProfile('root');
+        window.RootInitialSystemProfile.catch(function () {});
+      }
+    </script>''')
     # Root's independent profile bootstrap never loads ordinary updater/renewal code.
     entry = '<script src="profile-bootstrap.js"></script>'
     if html.count(entry) != 1:
         raise ValueError('Unexpected launcher entry')
-    files['index.html'] = html.replace(entry, '<link rel="stylesheet" href="settings-panel.css">\n  <link rel="stylesheet" href="root-settings.css">\n  <script>window.ROOT_VERSION = ' + json.dumps(version) + ';</script>\n  <script src="root-locales.js"></script>\n  <script src="root-audio-locales.js"></script>\n  <script src="root-exit.js"></script>\n  <script src="root-firmware-control.js"></script>\n  <script src="root-firmware.js"></script>\n  <script src="root-audio.js"></script>\n  <script src="root-settings.js"></script>\n  <script src="root-post-install-locales.js"></script>\n  <script src="root-post-install.js"></script>\n  <script src="root-updates.js"></script>\n  <script src="tv-name.js"></script>\n  <script src="root-profile-data.js"></script>\n  <script src="root-profile.js"></script>').encode()
+    files['index.html'] = html.replace(entry, '<link rel="stylesheet" href="settings-panel.css">\n  <link rel="stylesheet" href="root-settings.css">\n  <script src="root-locales.js"></script>\n  <script src="root-audio-locales.js"></script>\n  <script src="root-exit.js"></script>\n  <script src="root-firmware-control.js"></script>\n  <script src="root-firmware.js"></script>\n  <script src="root-audio.js"></script>\n  <script src="root-settings.js"></script>\n  <script src="root-post-install-locales.js"></script>\n  <script src="root-post-install.js"></script>\n  <script src="root-updates.js"></script>\n  <script src="tv-name.js"></script>\n  <script src="root-profile-data.js"></script>\n  <script src="root-profile.js"></script>').encode()
     files['appinfo.json'] = (json.dumps(info, indent=2) + '\n').encode()
     for name in UI_FILES:
         path = UI / name

@@ -124,6 +124,12 @@ const languages = [
           () => window.RootLauncherRendered && window.HomeWeather
         );
         await page.evaluate(() => document.fonts.ready);
+        // This matrix checks settled geometry. Moving cards interpolate for
+        // hundreds of milliseconds after a weather reservation changes.
+        await page.addStyleTag({
+          content:
+            '* { transition: none !important; animation: none !important; }'
+        });
         for (const pack of packages) {
           const input = pack.input && structuredClone(pack.input);
           if (input && process.env.WEATHER_SCALE)

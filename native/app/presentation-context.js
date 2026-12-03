@@ -6,6 +6,8 @@ module.exports = function (options) {
     generation = options.seed,
     active = false,
     reason = null,
+    source = null,
+    sourceRevision = 0,
     content = null,
     observed = null;
   if (generation === undefined) {
@@ -30,6 +32,7 @@ module.exports = function (options) {
     generation++;
     active = false;
     reason = null;
+    source = null;
     content = null;
     observed = null;
   }
@@ -39,6 +42,9 @@ module.exports = function (options) {
     },
     active: function () {
       return active;
+    },
+    sourceRevision: function () {
+      return sourceRevision;
     },
     begin: function (next, retain) {
       if (retain && active && reason === 'home' && next === 'home')
@@ -52,6 +58,10 @@ module.exports = function (options) {
       if (n !== generation || !active) return false;
       // Becoming foreground does not erase or renew the prelaunch underlay fact.
       if (id === 'com.gathin.tvhome') return true;
+      if (id !== source) {
+        source = id;
+        sourceRevision++;
+      }
       content =
         typeof id === 'string' &&
         options.content &&

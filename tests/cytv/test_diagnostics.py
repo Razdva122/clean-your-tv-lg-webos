@@ -14,14 +14,16 @@ class DiagnosticTests(unittest.TestCase):
             store = state.Store(tmp)
             profile = state.target('tv.local', 'no-root')
             store.request_clean_removal(profile)
-            sample = {'kernel_changed': True, 'proc_enumerated': False, 'opaque_interpreter': True,
+            sample = {'kernel_changed': False, 'uptime_reset': True, 'proof_kind': 'kernel-uptime',
+                      'uptime_cs': 25720, 'proc_enumerated': False, 'opaque_interpreter': True,
                       'decision': 'observation-blocked', 'phase': 'final-readback',
                       'process_matches': ['renewal-service', 'PRIVATE-PATH', 'helper-service', 'renewal-service', {}],
                       'pid': 12345, 'cmdline': 'PRIVATE-COMMAND', 'boot_id': 'PRIVATE-BOOT',
                       'previous_present': 1, 'unknown': 'PRIVATE-VALUE'}
             store.checkpoint(profile, stage='restart-required', cleanup_restart_evidence=sample)
             pending = store.pending(profile)
-            expected = {'kernel_changed': True, 'proc_enumerated': False, 'opaque_interpreter': True,
+            expected = {'kernel_changed': False, 'uptime_reset': True, 'proof_kind': 'kernel-uptime',
+                        'proc_enumerated': False, 'opaque_interpreter': True,
                         'decision': 'observation-blocked', 'phase': 'final-readback',
                         'process_matches': ['helper-service', 'renewal-service']}
             report = json.loads(diagnostics.create_report(store, 'uninstall', profile, 'uninstall',

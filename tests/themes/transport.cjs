@@ -114,6 +114,71 @@ console.log('Theme transport: extended WebP canvas/frame bounds passed');
 
 // Native XHR dispatches abort synchronously: preserve the size-limit diagnosis.
 const vm = require('vm');
+
+async function packagedAppearance(concurrent) {
+  const folder = path.resolve('launcher/themes/ribbon');
+  const descriptor = fs.readFileSync(path.join(folder, 'cytv-theme.json'));
+  const manifest = JSON.parse(descriptor);
+  let inflight = 0,
+    peak = 0,
+    corrupt = false;
+  class LocalXHR {
+    open(_, url) {
+      this.file = url.slice('themes/ribbon/'.length);
+    }
+    send() {
+      const bytes = fs.readFileSync(path.join(folder, this.file));
+      if (corrupt && this.file === manifest.rules.path) bytes[0] ^= 1;
+      peak = Math.max(peak, ++inflight);
+      setImmediate(() => {
+        inflight--;
+        this.status = 0;
+        this.response = Uint8Array.from(bytes).buffer;
+        this.onload();
+      });
+    }
+  }
+  const ctx = {
+    XMLHttpRequest: LocalXHR,
+    Uint8Array,
+    ArrayBuffer,
+    Promise
+  };
+  vm.createContext(ctx);
+  for (const script of ['theme-policy.js', 'theme-data.js'])
+    vm.runInContext(
+      fs.readFileSync(path.join('launcher', script), 'utf8'),
+      ctx
+    );
+  const appearance = () =>
+    ctx.ThemeData.load(
+      {
+        id: manifest.id,
+        url: 'themes/ribbon/cytv-theme.json',
+        digest: data.hash(descriptor)
+      },
+      '1.23.7',
+      null,
+      concurrent ? null : () => {},
+      true,
+      true
+    );
+  const pack = await appearance();
+  assert.equal(peak > 1, concurrent);
+  assert.equal(
+    Object.keys(pack.files).length,
+    1 + manifest.assets.length + manifest.documents.length
+  );
+  corrupt = true;
+  await assert.rejects(appearance(), /hash mismatch/);
+}
+Promise.all([packagedAppearance(true), packagedAppearance(false)]).catch(
+  (e) => {
+    console.error(e);
+    process.exitCode = 1;
+  }
+);
+
 class OversizedXHR {
   open() {}
   send() {

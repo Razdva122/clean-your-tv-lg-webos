@@ -15,6 +15,8 @@ function controller({
   startedAt = 1000,
   pid = 1,
   startupForeground = (done) => done(LG),
+  homeManifest,
+  bound = false,
   deferStartup = false
 } = {}) {
   let now = startedAt,
@@ -27,9 +29,16 @@ function controller({
   const timers = new Map(),
     files = new Map(),
     calls = [],
+    endpoints = [],
     logs = [];
   const dir =
     '/media/developer/apps/usr/palm/applications/com.local.nativehome/state/';
+  if (homeManifest)
+    files.set(
+      '/media/developer/apps/usr/palm/applications/com.gathin.tvhome/appinfo.json',
+      JSON.stringify(homeManifest)
+    );
+  if (bound) files.set(dir + 'stop-generation', 'I' + '1'.repeat(32));
   if (blocked) files.set(dir + 'blocked', 'stopped');
   files.set(dir + 'apps.json', '["com.example.video"]');
   function schedule(fn, ms, repeat) {
@@ -73,10 +82,12 @@ function controller({
   function Service() {
     this.activityManager = { create() {} };
     this.call = (uri, p, cb) => {
+      endpoints.push(uri);
       if (uri.endsWith('/launch')) {
         calls.push({
           id: p.id,
           at: now,
+          request: JSON.parse(JSON.stringify(p)),
           reply: (ok = true) => cb({ payload: { returnValue: ok } })
         });
         return;
@@ -102,6 +113,7 @@ function controller({
           }
         );
       if (n === 'fs') return fakefs;
+      if (n === 'crypto') return require('node:crypto');
       if (n === 'child_process')
         return {
           spawn() {
@@ -199,6 +211,19 @@ function controller({
   }
   return {
     calls,
+    endpoints,
+    ribbonControl(method) {
+      const prefix =
+        '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control/ribbon-';
+      const id = (++requestId).toString(16).padStart(32, '0');
+      files.set(
+        prefix + 'request.json',
+        JSON.stringify({ id, method, expires: now + 5000 })
+      );
+      advance(400);
+      const reply = JSON.parse(files.get(prefix + 'response.json') || 'null');
+      return reply && reply.id === id ? reply : null;
+    },
     logs,
     files,
     dir,
@@ -1072,4 +1097,180 @@ test('IR recovery cancels when an in-flight request outlives emergency release',
   c.fg(LG);
   c.advance(12000);
   assert.equal(c.homeCalls().length, 2);
+});
+
+const preservedSource = 'youtube.leanback.v4';
+const capable = {
+  id: HOME,
+  type: 'web',
+  defaultWindowType: 'popup',
+  handlesRelaunch: true,
+  transparent: true,
+  cytvPreparesHome: true
+};
+
+function prepareController({
+  source = preservedSource,
+  bound = true,
+  info = capable,
+  ...options
+} = {}) {
+  return controller({
+    bound,
+    homeManifest: info,
+    startupForeground: (done) => done(source),
+    ...options
+  });
+}
+test('after READY Helper issues one ordinary SAM preload for an opt-in Home over any preserved external app', () => {
+  for (const source of [
+    preservedSource,
+    'com.webos.app.hdmi2',
+    'com.example.video'
+  ]) {
+    const c = prepareController({ source, deferStartup: true });
+    assert.deepEqual(c.homeCalls(), []);
+    c.fg(source);
+    c.worker().stdout.emit('data', Buffer.from('READY\nREADY\n'));
+    const requests = c.homeCalls().map((call) => call.request);
+    assert.equal(requests.length, 1);
+    const generation = requests[0].params.cytvPrepareGeneration;
+    assert.ok(Number.isSafeInteger(generation));
+    assert.deepEqual(requests[0], {
+      id: HOME,
+      preload: 'full',
+      params: { cytvPrepareHome: true, cytvPrepareGeneration: generation }
+    });
+    assert.ok(
+      !c.endpoints.some(
+        (uri) =>
+          uri.includes('/dev/') ||
+          uri.endsWith('/running') ||
+          uri.endsWith('/closeByAppId')
+      )
+    );
+    const context = c.ribbonControl('presentationContext');
+    assert.equal(context.generation, generation);
+    assert.match(context.session, /^[a-f0-9]{32}$/);
+    assert.equal(
+      c.ribbonControl('ribbonSession').returnValue,
+      false,
+      'legacy companion cannot acquire the preparation session'
+    );
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    assert.equal(c.homeCalls()[1].request.params.cytvHome.reason, 'home');
+    assert.equal(c.homeCalls()[1].request.preload, undefined);
+    assert.notEqual(
+      c.ribbonControl('presentationContext').session,
+      context.session
+    );
+  }
+});
+test('Home preparation requires a bound relay, external foreground and opt-in popup, retaining ordinary cold Home', () => {
+  for (const options of [
+    { bound: false },
+    { source: HOME },
+    { source: 'com.local.nativehome' },
+    { source: 'com.cleanyourtv.screensaver' },
+    { info: null },
+    { info: { ...capable, cytvPreparesHome: false } },
+    { info: { ...capable, type: 'native' } },
+    { info: { ...capable, id: 'another.app' } }
+  ]) {
+    const c = prepareController(options);
+    assert.equal(c.homeCalls().length, 0);
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    assert.equal(c.homeCalls().length, 1);
+    assert.equal(c.homeCalls()[0].request.preload, undefined);
+  }
+});
+test('a late source confirmation after Stop, Home, owner switch, disable, source switch or timeout cannot preload', () => {
+  for (const interrupt of [
+    'Stop',
+    'Home',
+    'source',
+    'timeout',
+    'generation',
+    'owner',
+    'disable'
+  ]) {
+    let count = 0,
+      deliver;
+    const c = prepareController({
+      startupForeground: (done) => {
+        if (++count === 1) done(preservedSource);
+        else deliver = done;
+      }
+    });
+    assert.equal(typeof deliver, 'function');
+    if (interrupt === 'Stop')
+      c.files.set(c.dir + 'control.json', JSON.stringify({ cmd: 'stop' }));
+    if (interrupt === 'Home')
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    if (interrupt === 'source') c.fg('com.example.other');
+    if (interrupt === 'timeout') c.advance(5000);
+    if (interrupt === 'generation')
+      c.files.set(c.dir + 'stop-generation', 'S' + '2'.repeat(32));
+    if (interrupt === 'owner') c.files.set(c.dir + 'controller.pid', '999');
+    if (interrupt === 'disable') c.rpc('setHomeControl', false);
+    deliver(preservedSource);
+    assert.equal(
+      c.homeCalls().filter((x) => x.request.preload).length,
+      0,
+      interrupt
+    );
+  }
+});
+test('Stop or visit LG revokes a passive window without sending a cancellation launch or claiming a legacy popup', () => {
+  for (const timing of ['pending', 'accepted', 'timed-out']) {
+    for (const action of ['Stop', 'visitLG', 'generation', 'disable']) {
+      const c = prepareController();
+      const preload = c.homeCalls()[0];
+      const initial = c.ribbonControl('presentationContext');
+      assert.match(initial.session, /^[a-f0-9]{32}$/);
+      if (timing === 'accepted') preload.reply();
+      if (timing === 'timed-out') c.advance(3200);
+      if (action === 'Stop') c.command('stop');
+      if (action === 'visitLG') {
+        c.rpc('openLGHome');
+        c.calls.find((call) => call.id === LG).reply();
+      }
+      if (action === 'disable') c.rpc('setHomeControl', false);
+      if (action === 'generation')
+        c.files.set(c.dir + 'stop-generation', 'S' + '2'.repeat(32));
+      const later = c.ribbonControl('presentationContext');
+      preload.reply();
+      assert.ok(!later || later.session !== initial.session, action);
+      const final = c.ribbonControl('presentationContext');
+      assert.ok(!final || final.session !== initial.session, action);
+      assert.equal(c.homeCalls().length, 1, action);
+      assert.ok(
+        !c.endpoints.some(
+          (uri) => uri.includes('/dev/') || uri.endsWith('/running')
+        )
+      );
+      if (action === 'Stop')
+        assert.ok(!c.endpoints.some((uri) => uri.endsWith('/closeByAppId')));
+    }
+  }
+});
+test('SAM refusal retires the passive grant, ordinary physical activation still works', () => {
+  const c = prepareController();
+  const generation = c.homeCalls()[0].request.params.cytvPrepareGeneration;
+  c.homeCalls()[0].reply(false);
+  assert.notEqual(
+    c.ribbonControl('presentationContext').generation,
+    generation
+  );
+  c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+  assert.equal(c.homeCalls()[1].request.params.cytvHome.reason, 'home');
+});
+
+test('expired preparation cannot mint an old companion grant or close another popup on a later Stop', () => {
+  const c = prepareController();
+  c.advance(3100);
+  assert.equal(c.ribbonControl('presentationContext').session, null);
+  assert.equal(c.ribbonControl('ribbonSession').returnValue, false);
+  c.command('stop');
+  assert.ok(!c.endpoints.some((uri) => uri.endsWith('/closeByAppId')));
 });

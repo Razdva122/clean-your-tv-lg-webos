@@ -761,6 +761,8 @@ function stage(state, full) {
     var noRootMedia = {
       'no-root/launcher.ipk': 64 * 1024 * 1024,
       'no-root/launcher-720p.ipk': 64 * 1024 * 1024,
+      'no-root/ribbon.ipk': 32 * 1024 * 1024,
+      'no-root/ribbon-720p.ipk': 32 * 1024 * 1024,
       'no-root/screensaver.ipk': 32 * 1024 * 1024
     };
     var root =

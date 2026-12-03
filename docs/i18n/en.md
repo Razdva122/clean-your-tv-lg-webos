@@ -78,6 +78,8 @@ For Root setup, the installer automatically uses verified internal temporary sto
 
 Choose **Install and activate** and confirm once. The Installer sets up Root Home, Root Updater and System Updater together. Root Home will open with the Home button unless emergency-off is active. If the Installer directs you to a computer for Root, continue there. If it offers No-root, use the computer or Android installer.
 
+With Ribbon selected in No-root or standard Root Home, Home starts with your wallpaper and cards. While using a full-screen app or HDMI, press Home to show the cards over the picture. Back hides them and returns to the same screen. To move a card in the ribbon, hold OK on the card until the arrows appear. Release OK, then press Left or Right to move the card. Press OK to save or Back to cancel.
+
 After installation, **Set up your TV** opens in Root Home. Choose a built-in theme under **Themes**, or open **Adjust LG settings** to select the ad and recommendation settings you want to change. Check each result after choosing **Apply selected settings**. To undo changes with a saved original value, select the settings and choose **Restore selected settings**. To continue to the launcher, choose **Open Home**. To return later, open **Settings → Advanced → Set up your TV**.
 
 If the installer reports a problem, follow the step shown on the screen. Choose **Save diagnostic report** to keep a copy on this TV. Use **Open saved report** in the installer or tile recovery to read it again or scan its QR code with a phone. The checklist shows completed checks, the active stage and any failure. After scanning the QR code, download the JSON report or open the prefilled GitHub issue. Add a short description before submitting.
@@ -136,6 +138,8 @@ To keep a copy on desktop, select **Save diagnostic report…** on the result sc
 ### Straightforward removal
 
 Choose **Uninstall Clean Your TV** in Maintenance with the same saved TV connection. Confirm once. Removal deletes known project apps and files that are present and skips absent items, including after a partial installation.
+
+If Root setup shows recovery for an earlier No-root removal and Developer Mode SSH is unavailable, choose **Uninstall Clean Your TV** with the saved Root connection and confirm full removal. Start Root setup separately after removal is verified.
 
 When asked, disconnect the TV from power, reconnect it, wait for the network. Standby or Quick Start is not a full restart; CYTV does not restart the TV automatically. If cleanup requires Root access, use your existing Root connection to the same TV. Without existing Root access, cleanup remains incomplete. If the TV is busy, wait and retry. Success appears only after final cleanup is verified. Keep your keys and original reports. The emergency controls and sharing consent above still apply.
 
@@ -237,4 +241,4 @@ Choose Keep current settings to skip customization. The mode switch shows its cu
 
 ## Updates on a rooted TV
 
-If a self-updating System Updater has been set up, use **Software updates → Update all** for Root or No-root on a rooted TV. Keep the TV powered on until it finishes. To repair only the updater, open Home and choose **Software updates → Recovery → Reinstall System Updater**; Home and your settings stay unchanged. No-root without root still uses the computer installation method.
+If a self-updating System Updater has been set up, use **Software updates → Update all** for Root or No-root on a rooted TV. Keep the TV powered on until it finishes. To repair only the updater, open Home and choose **Software updates → Recovery → Reinstall System Updater**; Home and your settings stay unchanged. No-root without root still uses the computer installation method. For a No-root update that includes Ribbon, use this complete update or the computer installer. An older standalone Home Updater may report that the signed update is unavailable.

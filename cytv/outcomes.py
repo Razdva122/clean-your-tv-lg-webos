@@ -10,6 +10,7 @@ FIELDS = {
 }
 UNTESTED = 'The physical Home button has not been checked. A launch acknowledgement does not verify it.'
 REVIEW = 'Review TV checks'
+HOME_RESULT_PROMPT = 'Home button result [4]: '
 START_HELPER = 'Packages verified. Open Home Helper on the TV and choose Start Helper when ready.'
 
 HOME_START = 'Open an app or TV input so neither Home screen is showing.'
@@ -32,7 +33,7 @@ def ask_home_result(ask, write):
     for index, (label, _, _, _) in enumerate(HOME_RESULTS.values(), 1):
         write.option(index, label)
     try:
-        return options[prompts.number(ask, write, 'Home button result [4]: ', 1, 4, default=4) - 1]
+        return options[prompts.number(ask, write, HOME_RESULT_PROMPT, 1, 4, default=4) - 1]
     except (EOFError, KeyboardInterrupt, StopIteration):
         return None
 
@@ -67,8 +68,8 @@ class SetupOutcome:
         self.info.pop('helper_startup', None)
         self.info['setup_outcome'] = {key: values[0] for key, values in FIELDS.items()}
         self.checks.update('packages', 'pending')
-        self.checks.update('startup', 'unknown', 'Startup has not been verified.')
-        self.checks.update('home-button', 'unknown', UNTESTED)
+        self.checks.update('startup', 'pending', '')
+        self.checks.update('home-button', 'pending', UNTESTED)
 
     def packages_verified(self):
         self.values['packages'] = 'verified'
@@ -76,11 +77,14 @@ class SetupOutcome:
 
     def launch_submitted(self):
         self.values['launch_request'] = 'submitted-unconfirmed'
-        self.checks.update('startup', 'unknown', 'Launch was submitted; its result has not been confirmed.')
+        self.checks.update('startup', 'pending', 'Launch was submitted; its result has not been confirmed.')
 
     def launch_accepted(self):
         self.values['launch_request'] = 'accepted'
-        self.checks.update('startup', 'unknown', 'Launch request accepted. Runtime startup has not been verified.')
+        self.checks.update('startup', 'pending', 'Launch request accepted. Runtime startup has not been verified.')
+
+    def startup_checking(self):
+        self.checks.update('startup', 'running', '')
 
     def startup_observed(self, state):
         state = state if state in FIELDS['startup'] else 'unverified'

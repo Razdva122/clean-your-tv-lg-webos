@@ -9,6 +9,58 @@ from cytv import cli, state
 
 
 class CLITests(unittest.TestCase):
+    def test_computer_root_update_uses_its_saved_connection_and_reviews_the_signed_release(self):
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.package.verify_payload', return_value={}), \
+                patch('cytv.root_pc_update.update') as update:
+            profile = state.target('192.0.2.10', 'root')
+            store = state.Store(tmp)
+            store.save(profile)
+            (store.device_dir(profile) / 'known_hosts').write_bytes(b'original pin')
+
+            def approve_update(installer, approve):
+                self.assertEqual(installer.profile, profile)
+                self.assertTrue(approve('v1.32.0'))
+                return {'phase': 'complete', 'release': 'v1.32.0'}
+
+            update.side_effect = approve_update
+            code, output, calls = self.run_cli(['update-root', '--language', 'en', '--data-dir', tmp],
+                                               ['y'], remote=Mock())
+            self.assertEqual((code, len(calls), update.call_count), (0, 1, 1), output)
+            self.assertIn('Root update and saved profile verified.', output)
+
+    def test_gen2_migration_requires_original_no_root_ssh_connection(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.package.verify_payload', return_value={}):
+            for extra in (['--edition', 'root'], ['--edition', 'no-root'],
+                          ['--edition', 'no-root', '--connection', 'root-ssh']):
+                with self.subTest(extra=extra):
+                    code, _, calls = self.run_cli(['migrate-gen2', '--host', '192.0.2.10',
+                                                   '--data-dir', tmp, '--yes', *extra])
+                    self.assertEqual(code, 2)
+                    self.assertFalse(calls)
+
+    def test_gen2_migration_confirms_once_after_preparation_and_reports_waiting(self):
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.package.verify_payload', return_value={}), \
+                patch('cytv.gen2_pc_migration.run') as migration:
+            profile = state.target('192.0.2.10', 'no-root', connection='root-ssh')
+            store = state.Store(tmp)
+            store.save(profile)
+            (store.device_dir(profile) / 'known_hosts').write_bytes(b'original pin')
+
+            def migrate(installer, *, confirm, reconnect):
+                self.assertEqual(installer.profile, profile)
+                self.assertIs(reconnect, installer.reconnect)
+                self.assertTrue(confirm())
+                return {'phase': 'restart-required'}
+
+            migration.side_effect = migrate
+            code, output, calls = self.run_cli(['migrate-gen2', '--language', 'en', '--data-dir', tmp],
+                                               ['y'], remote=Mock())
+            self.assertEqual((code, len(calls), migration.call_count), (2, 1, 1), output)
+            self.assertIn('After the TV restarts', output)
+            self.assertNotIn('Home, Ribbon and saved settings verified', output)
+
     def test_pending_install_cli_shows_separate_uninstall_command(self):
         from unittest.mock import MagicMock
         from cytv.terminal import Console
@@ -734,6 +786,7 @@ class CLITests(unittest.TestCase):
         from unittest.mock import MagicMock
         for command in ('status', 'doctor', 'restore', 'uninstall'):
             with self.subTest(command=command), tempfile.TemporaryDirectory() as tmp, \
+                    patch('cytv.cli.payload_dir', return_value=Path(tmp) / 'source-payload'), \
                     patch('cytv.cli.Installer') as installer, \
                     patch('cytv.cli.package.verify_payload') as verify:
                 operation = installer.return_value

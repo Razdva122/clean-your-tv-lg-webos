@@ -1,6 +1,14 @@
 'use strict';
 module.exports = function (execute, audio, startup, presentation) {
   var busy = false;
+  function presentationError(error) {
+    if (
+      error &&
+      (error.message === 'presentation-owner-lost' ||
+        error.message === 'presentation-retiring')
+    )
+      return { returnValue: false, errorCode: error.message };
+  }
   function valid(payload, boot) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload))
       return false;
@@ -22,18 +30,58 @@ module.exports = function (execute, audio, startup, presentation) {
     return async function (payload) {
       if (
         presentation &&
-        command === 'status' &&
         payload &&
         typeof payload === 'object' &&
         !Array.isArray(payload) &&
-        Object.keys(payload).length === 1 &&
-        payload.presentation === 'context'
+        Object.prototype.hasOwnProperty.call(payload, 'presentation')
       ) {
-        try {
-          return { returnValue: true, result: await presentation() };
-        } catch (_) {
-          return { returnValue: true, result: { content: null } };
+        var fields = Object.keys(payload).length;
+        var owned = Number.isSafeInteger(payload.epoch) && payload.epoch > 0;
+        if (
+          command === 'status' &&
+          payload.presentation === 'context' &&
+          (fields === 1 || (fields === 2 && owned))
+        ) {
+          try {
+            return {
+              returnValue: true,
+              result: await presentation(payload.epoch)
+            };
+          } catch (error) {
+            return (
+              presentationError(error) || {
+                returnValue: true,
+                result: { content: null }
+              }
+            );
+          }
         }
+        if (
+          command === 'enable' &&
+          payload.presentation === 'retire' &&
+          fields === 3 &&
+          owned &&
+          typeof payload.source === 'string' &&
+          /^[a-f0-9]{32}$/.test(payload.source)
+        ) {
+          try {
+            return {
+              returnValue: true,
+              result: await presentation.retire(payload.epoch, payload.source)
+            };
+          } catch (error) {
+            return (
+              presentationError(error) || {
+                returnValue: false,
+                errorText: 'Ribbon retirement unavailable'
+              }
+            );
+          }
+        }
+        return {
+          returnValue: false,
+          errorText: 'Invalid presentation request'
+        };
       }
       if (
         audio &&
@@ -140,6 +188,8 @@ module.exports = function (execute, audio, startup, presentation) {
       if (!allowed)
         return { returnValue: false, errorText: 'Invalid recovery request' };
       if (busy) return { returnValue: false, errorText: 'Recovery busy' };
+      if (command === 'restore' && presentation && presentation.stop)
+        presentation.stop();
       busy = true;
       try {
         return {

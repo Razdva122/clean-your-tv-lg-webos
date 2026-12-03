@@ -211,17 +211,25 @@ Helper package. `readKernel()` provides the same identity validation to inventor
 The one current No-root journal record is `cleanup_boot_proof`; the legacy
 `cleanup_boot_id` field is cleared when capturing it. Existing schema-1 proofs
 retain private per-goal markers on a real root-owned sticky `/tmp` (01777),
-including inode/content checks. Captured proofs never switch kinds on retry.
+including inode/content checks.
 
-The Developer Mode SSH layout with a real root-owned `/tmp` of exactly 0111
-captures schema 2 (`kind: kernel-only`, goal and kernel UUID), without opening,
-reading or writing that directory. Only a changed kernel UUID proves a restart.
-Marker absence, successful release, elapsed time and a repeated UUID do not.
-The same-ID snapshot/cold-boot case stays pending with diagnostic guidance;
-there is no alternate marker in persistent or nonsticky shared storage.
-Other modes, owners and symlinks remain refusals. Root SSH cannot select this
-fallback; Root's separate runtime `boot_identity` contract remains unchanged.
+Developer Mode SSH with a real root-owned `/tmp` of mode 0111 can capture schema 2
+(`kernel-only`, goal and kernel UUID) without opening, reading or writing that
+directory. For the sole trigger `prior-operation-unresolved`, it can capture
+schema 3 (`kernel-uptime`) with an additional centisecond uptime baseline. A
+strictly lower uptime on the same connection proves a new boot for this trigger.
+The probe ignores uptime if it cannot read it or observes a nonzero boot-time
+namespace offset. A valid unchanged UUID with no earlier uptime sample allows
+a schema-2 receipt to record a prospective baseline for the same goal. The
+first sample requests another full restart and does not prove a past restart.
+If uptime has already reached its earlier value by the first check, the
+operation still needs qualifying evidence.
 
-This evidence does not replace process, control/startup, package/file and
-previous-operation checks. Unknown prior operations retain the restart gate.
+The host preserves accepted uptime proof across an interrupted final check.
+The desktop's pinned reconnection monitor may offer **Continue removal** after
+an SSH outage for schema 3. The cleanup adapter independently verifies the
+restart. The alternate evidence does not satisfy package/configuration-specific
+kernel-change gates or relax process, control/startup or package/file readbacks.
+Root SSH uses its existing proof paths. Reports expose the proof kind and
+`uptime_reset` flag while keeping the raw UUID and uptime baseline private.
 See [the focused verification record](../history/2026-11-11-issue472-devmode-boot-proof.md).

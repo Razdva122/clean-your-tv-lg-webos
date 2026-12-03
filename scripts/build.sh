@@ -41,25 +41,18 @@ fi
 helper=$(python3 -c 'import json; a=json.load(open("build/native-app/appinfo.json")); print("dist/"+a["id"]+"_"+a["version"]+"_arm.ipk")')
 python3 scripts/fix-package-data.py "$helper"
 fi
-python3 scripts/tv_web_build.py --input launcher --output build/home-app --resolution "$graphics_resolution"
-cp screensaver/settings.js build/home-app/screensaver-config.js
-# Stage only public renewal sources, including the paired theme receiver.
-python3 - <<'PYRECEIVER'
+# Package the same canonical window as desktop, using the local SDK inventory.
+python3 - "$graphics_resolution" <<'PYRECEIVER'
 import runpy
+import sys
 from pathlib import Path
 from scripts.helper_build import compile_helper
 from scripts.no_root_assets import renewal_service_assets
-from scripts.screensaver_package import add_root_resources
 import shutil
-home = Path('build/home-app')
-prefix = 'usr/palm/applications/com.gathin.tvhome/'
-home_files = {prefix + p.relative_to(home).as_posix(): p.read_bytes() for p in home.rglob('*') if p.is_file()}
-add_root_resources(home_files, prefix)
-for name, data in home_files.items():
-    target = home / name.removeprefix(prefix)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(data)
-sources = runpy.run_path('scripts/build-cytv.py')['tracked_files']('renewal-service')
+build = runpy.run_path('scripts/build-cytv.py')
+companion = build['stage_sdk_home'](Path('build/home-app'), sys.argv[1])
+Path('dist/ribbon.ipk').write_bytes(companion)
+sources = build['tracked_files']('renewal-service')
 # The service runs on the TV's Node (0.12 on webOS 3.x): compile it like Helper.
 files = {name: data for name, data in sources.items() if not name.startswith('state/')}
 files.update(renewal_service_assets(Path.cwd()))
@@ -75,7 +68,8 @@ channel = output / 'state/home-control'
 channel.mkdir(parents=True)
 (channel / '.keep').write_bytes(b'')
 PYRECEIVER
-"$ARES_PACKAGE" build/home-app build/home-service -o dist
+# Preserve the compiled resource bytes used by the companion recipe.
+"$ARES_PACKAGE" build/home-app build/home-service --no-minify -o dist
 home=$(python3 -c 'import json; a=json.load(open("build/home-app/appinfo.json")); print("dist/"+a["id"]+"_"+a["version"]+"_all.ipk")')
 python3 scripts/fix-package-data.py "$home" --home-control
 python3 scripts/screensaver_package.py --output dist/screensaver.ipk

@@ -1,141 +1,91 @@
 {
   "schema": 1,
-  "version": "1.31.1",
+  "version": "1.32.0",
   "changes": [
     {
-      "pr": 891,
-      "issues": [
-        410
-      ],
-      "summary": "Stop No-root Helper before prepared Root cleanup process checks"
+      "pr": 907,
+      "issues": [],
+      "summary": "Show Ribbon Home over running applications in Root and No-root"
     },
     {
-      "pr": 894,
+      "pr": 912,
       "issues": [
-        892
+        315
       ],
-      "summary": "Recover interrupted standalone Root updates"
+      "summary": "Observe IR input for Root emergency Home recovery"
     },
     {
-      "pr": 899,
+      "pr": 926,
       "issues": [
-        829
+        922
       ],
-      "summary": "Read stock Live TV artwork for No-root over Root SSH"
+      "summary": "Show installer startup progress and the Home response prompt"
     },
     {
-      "pr": 900,
+      "pr": 928,
       "issues": [
-        829
+        923
       ],
-      "summary": "Use stock LG artwork for Live TV over Root SSH (#829)"
+      "summary": "Declare Quick Start+ support for compositor Root Home"
     },
     {
-      "pr": 901,
+      "pr": 930,
       "issues": [
-        898
+        702
       ],
-      "summary": "Start inline screensaver after popup activity denial"
+      "summary": "Retry Root guardian heartbeat reads after atomic replacement"
     },
     {
-      "pr": 903,
-      "issues": [
-        896
-      ],
-      "summary": "Report Root removal journal inspection failures"
-    },
-    {
-      "pr": 904,
-      "issues": [
-        902
-      ],
-      "summary": "Fix legacy TLS retry for HTTPS app icons (#902)"
-    },
-    {
-      "pr": 905,
-      "issues": [
-        895
-      ],
-      "summary": "Distinguish Root Home activation timeout evidence"
-    },
-    {
-      "pr": 906,
-      "issues": [
-        897
-      ],
-      "summary": "Report UHD probe outcomes without reinstalling"
-    },
-    {
-      "pr": 911,
-      "issues": [
-        818
-      ],
-      "summary": "Give No-root relay a bounded readiness deadline"
-    },
-    {
-      "pr": 913,
-      "issues": [
-        896
-      ],
-      "summary": "Use compatible Root cleanup support on Node 0.12.2 (#896)"
-    },
-    {
-      "pr": 914,
-      "issues": [
-        909
-      ],
-      "summary": "Keep No-root pending-operation details in issue drafts"
-    },
-    {
-      "pr": 915,
-      "issues": [
-        908
-      ],
-      "summary": "Keep the Root screensaver off HDMI inputs"
-    },
-    {
-      "pr": 916,
-      "issues": [
-        859
-      ],
-      "summary": "Keep Root configd reads within the Home watchdog budget"
-    },
-    {
-      "pr": 919,
-      "issues": [
-        918
-      ],
-      "summary": "Report Developer Mode activity scheduling failures"
-    },
-    {
-      "pr": 920,
+      "pr": 931,
       "issues": [
         917
       ],
-      "summary": "Explain when TV app storage cannot save a theme (#917)"
+      "summary": "Resume No-root removal after a factory tmp mode change"
     },
     {
-      "pr": 921,
-      "issues": [],
-      "summary": "Validate wire 3 for preliminary direct Root QA"
+      "pr": 932,
+      "issues": [
+        925
+      ],
+      "summary": "Fix No-root removal when webOS reuses its boot ID (#925)"
     },
     {
-      "pr": 924,
+      "pr": 933,
       "issues": [],
-      "summary": "Keep Root Home on transient lease and saver read failures"
+      "summary": "Allow the direct Root QA suite 60 minutes to finish"
     },
     {
-      "pr": 927,
+      "pr": 934,
       "issues": [],
-      "summary": "Rearm screensaver activity when Settings replaces the idle watcher"
+      "summary": "Fix RC boot-proof merge and browser and Windows test fixtures"
+    },
+    {
+      "pr": 935,
+      "issues": [],
+      "summary": "Keep cold Root Ribbon over the foreground app"
+    },
+    {
+      "pr": 938,
+      "issues": [],
+      "summary": "Verify an inert Ribbon companion for direct Root signing"
+    },
+    {
+      "pr": 941,
+      "issues": [],
+      "summary": "Prepare combined Home startup performance for signed device QA"
+    },
+    {
+      "pr": 942,
+      "issues": [],
+      "summary": "Stabilize the RC weather geometry check and skip unselected Homebrew"
     }
   ],
   "excluded": [],
-  "acceptance": "Project LG OLED55C3RLA, firmware 43.21.71 / SDK 11.2.0, macOS arm64. P00 reused. A01–A04 passed on signed RC3: No-root and Root network Home, stock LG Home after cleanup, persistent Root routing after reboot, automatic screensaver and Back, active PlayStation on HDMI 3 excluded for 63.4 s at a 30 s idle threshold, and artifact/catalog verification. Physical Magic Remote, IR, real 720p and AC cold boot were outside this pass. Evidence: docs/history/2026-12-02-release-1.31.1-rc3-c3.md.",
+  "acceptance": "Scoped shipment authorized by the maintainer on 2026-12-03 after reviewing the recorded C3 result. OLED55C3RLA, firmware 43.21.71, SDK 11.2.0, Mac arm64 installer. Verified clean removal and software restart, fresh Root 0.28.2 and System Updater 1.2.13 / bundled Engine 1.2.21, identical saved profile, and paired remote Home/Back over the same YouTube card. Signed Root SHA-256 3a9dd71f80375d1c242141a5a711924227422d448adc2529652026c98159a031 and System engine SHA-256 5e3462d6d44193fc5de6e45e7c165d65da333cf99591a40ee6dddc8f3cdc30e6. First contentful paint 4.538 s, usable cards 4.829 s, Back 0.266 s. Cold performance investigation is deferred. This C3 in-place System replacement was refused before installing because its historical archive was missing. No exact RC3 retained rollback, dedicated IR hardware, selected shared-renderer fault, or final No-root hardware result is claimed. See #929 for prior scoped hardware observations, incomplete cases, and final signed inputs. Homebrew is excluded. Final RC4 Mac ARM64 embedded payload files independently matched RC3 byte for byte. The candidate change affects only release metadata validation and its test; C3 observations are reused against identical TV files.",
   "build": {
-    "run_id": 46760790581,
-    "attempt": 3,
-    "source": "87b6f97204968ec5485506d54482d599266200b0"
+    "run_id": 47162614688,
+    "attempt": 1,
+    "source": "94f71a13e9c885e1b547e12d29e57ccd20bb2a14"
   },
-  "acceptance_build": "46760790581:3"
+  "acceptance_build": "47162614688:1"
 }
