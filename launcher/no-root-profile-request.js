@@ -10,7 +10,7 @@
   }
   if (connection !== 'root-ssh') return;
 
-  var request = window.SystemUpdates.restoreStartupProfile('no-root');
+  var request = window.SystemUpdates.restoreStartupProfile('no-root', true);
   // A fast rejection may precede the bootstrap by several scripts. Observe it
   // now, but give the bootstrap the original promise, including its error.
   request.catch(function () {});

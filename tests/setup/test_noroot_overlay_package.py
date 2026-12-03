@@ -49,6 +49,7 @@ class NoRootWindowPackageTests(unittest.TestCase):
                         self.assertEqual(gen2_profile._target(installer, resolution)[0], installed['version'])
                 self.assertLess(head.index(b'src="apps.js"'), head.index(b'src="system-updates.js"'))
                 self.assertLess(head.index(b'src="system-updates.js"'), head.index(b'src="no-root-profile-request.js"'))
+                self.assertLess(head.index(b'rel="preload" href="app.js" as="script"'), head.index(b'src="no-root-profile-request.js"'))
                 self.assertLess(head.index(b'src="no-root-profile-request.js"'), head.index(b'href="style.css"'))
                 self.assertIn(b'data-home-presentation="closed"', head.split(b'<head>')[0])
                 self.assertIn(b'<body data-home-presentation="closed"', entry)
