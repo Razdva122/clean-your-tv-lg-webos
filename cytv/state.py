@@ -195,7 +195,8 @@ class Store:
             details = dict(location=location, mode=format(info.st_mode & 0o7777, '04o'))
             if os.name != 'nt':
                 details['owner'] = 'root' if info.st_uid == 0 else 'current-user' if info.st_uid == os.getuid() else 'other'
-            if not stat.S_ISDIR(info.st_mode):
+            if (not stat.S_ISDIR(info.st_mode)
+                    or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
                 raise LocalRecoveryError('directory-type', **details)
             if os.name != 'nt' and info.st_uid not in (0, os.getuid()):
                 raise LocalRecoveryError('directory-owner', **details)

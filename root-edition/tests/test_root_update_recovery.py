@@ -246,6 +246,7 @@ class RootUpdateRecoveryTests(unittest.TestCase):
             check(self.device, transaction, kernel, audit=self.audit)
         marker.unlink()
         namespace['boot_uptime'] = lambda: 21000
+        namespace['HOST_RESTART_ELAPSED'] = (self.audit.read(proof_name)['token'], 1000)
         with self.assertRaises(namespace['RestartRequired']):
             check(self.device, transaction, kernel, audit=self.audit)
         self.assertTrue(marker.exists())
@@ -261,12 +262,47 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         self.assertTrue(self.audit.read(proof_name)['armed'])
         self.assertFalse(self.audit.read(proof_name)['verified'])
         marker.unlink()
+        namespace['HOST_RESTART_ELAPSED'] = None
         namespace['boot_uptime'] = lambda: 10000
         self.assertEqual((None, kernel), check(self.device, transaction, kernel, audit=self.audit))
         self.assertTrue(self.audit.read(proof_name)['verified'])
         namespace['boot_uptime'] = lambda: 30000
         self.assertEqual((None, kernel), check(self.device, transaction, kernel, audit=self.audit))
         self.assertEqual(self.original, self.manager.status())
+
+    def test_snapshot_restart_accepts_late_reconnect_with_matching_host_interval(self):
+        namespace = self.load_program()
+        kernel = '11111111-1111-1111-1111-111111111111'
+        transaction = self.original['id']
+        mounts = self.root / 'mounts'
+        mounts.write_text('tmpfs /run tmpfs rw 0 0\n')
+        namespace.update(RESTART_ROOT=self.root, PROC_MOUNTS=mounts)
+        observe = namespace['observe_restart']
+        name = 'restart-' + transaction
+        marker = self.root / 'clean-your-tv-root-update' / (name + '.json')
+
+        namespace['boot_uptime'] = lambda: 18_000  # 3 minutes at arming
+        with self.assertRaises(namespace['RestartRequired']):
+            observe(self.audit, transaction, kernel)
+        token = self.audit.read(name)['token']
+        namespace['HOST_RESTART_ELAPSED'] = (token, 40_000)
+        namespace['boot_uptime'] = lambda: 35_000  # 5m50s after the restart
+        with self.assertRaises(namespace['RestartRequired']):
+            observe(self.audit, transaction, kernel)
+        self.assertFalse(self.audit.read(name)['verified'])
+
+        marker.unlink()
+        observe(self.audit, transaction, kernel)
+        self.assertTrue(self.audit.read(name)['verified'])
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.original, self.manager.status())
+
+        # A timestamp from a different arming cannot authorize this one.
+        self.audit.write(name, dict(self.audit.read(name), token='f' * 32, verified=False))
+        with self.assertRaises(namespace['RestartRequired']):
+            observe(self.audit, transaction, kernel)
+        self.assertTrue(marker.exists())
+        self.assertFalse(self.audit.read(name)['verified'])
 
     def test_missing_home_materializes_only_verified_stock_route(self):
         namespace = self.load_program()

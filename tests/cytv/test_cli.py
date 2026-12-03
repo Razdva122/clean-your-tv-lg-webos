@@ -1,5 +1,6 @@
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -435,6 +436,7 @@ class CLITests(unittest.TestCase):
 
         installer = Mock(profile={'edition': 'root'})
         installer.store.pending.return_value = None
+        self.enterContext(patch('cytv.gen2_pc_reboot._clock_session', return_value=None))
         installer.remote.run.return_value = '{"returnValue":false,"reason":"restart-unverified"}'
         with self.assertRaisesRegex(UserError, 'TV restart could not be verified') as error:
             Installer.recover_root_update(installer)
@@ -448,6 +450,48 @@ class CLITests(unittest.TestCase):
         installer.remote.run.return_value = '{"returnValue":false,"reason":"private TV details"}'
         with self.assertRaisesRegex(UserError, 'Root update recovery could not continue'):
             Installer.recover_root_update(installer)
+
+    def test_root_update_carries_elapsed_time_across_invocations(self):
+        from unittest.mock import Mock
+        from cytv.operations import Installer
+        from cytv.errors import UserError
+
+        profile = state.target('192.0.2.10', 'root')
+        session = '11111111-1111-1111-1111-111111111111'
+        token = 'a' * 32
+        with tempfile.TemporaryDirectory() as tmp:
+            remote = Mock(root=True)
+            installer = Installer(remote, state.Store(tmp), profile, tmp, {})
+            remote.run.return_value = json.dumps({'returnValue': False, 'reason': 'restart-required', 'token': token})
+            with patch('cytv.gen2_pc_reboot._clock_session', return_value=session), \
+                    patch('time.monotonic_ns', side_effect=[10**9, 3 * 10**9]), \
+                    patch.object(installer, '_python', return_value='/usr/bin/python3'), \
+                    self.assertRaises(UserError) as error:
+                installer.recover_root_update()
+            self.assertEqual('restart-required', error.exception.reason_code)
+
+            installer = Installer(remote, state.Store(tmp), profile, tmp, {})
+            remote.run.return_value = '{"returnValue":false,"reason":"restart-unverified"}'
+            for current, value in (('22222222-2222-2222-2222-222222222222', 'None'),
+                                   (session, repr((token, 40_000)))):
+                with self.subTest(session=current), \
+                        patch('cytv.gen2_pc_reboot._clock_session', return_value=current), \
+                        patch('time.monotonic_ns', return_value=403 * 10**9), \
+                        patch.object(installer, '_python', return_value='/usr/bin/python3'), \
+                        self.assertRaises(UserError):
+                    installer.recover_root_update()
+                    self.assertIn(f'HOST_RESTART_ELAPSED = {value}\n\ntry:'.encode(),
+                                  remote.run.call_args.kwargs['data'])
+
+            if os.name != 'nt':
+                clock = installer.store.device_path(profile) / 'root-update-restart-clock.json'
+                clock.chmod(0o666)
+                with patch('cytv.gen2_pc_reboot._clock_session', return_value=session), \
+                        patch('time.monotonic_ns', return_value=403 * 10**9), \
+                        patch.object(installer, '_python', return_value='/usr/bin/python3'), \
+                        self.assertRaises(UserError):
+                    installer.recover_root_update()
+                self.assertIn(b'HOST_RESTART_ELAPSED = None\n\ntry:', remote.run.call_args.kwargs['data'])
 
     def test_interrupted_root_update_uses_explicit_recovery(self):
         from unittest.mock import MagicMock

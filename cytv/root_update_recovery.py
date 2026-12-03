@@ -1,5 +1,16 @@
 """Continue a standalone Root update with an independently observed new install."""
+import json
+import os
+import re
+import stat
+import time
+
+from .errors import LocalRecoveryError
 from .root_rollback_recovery import STANDALONE_SOURCES
+from .state import private_write
+
+
+RESTART_TOKEN = re.compile(r'[a-f0-9]{32}')
 
 
 SCRIPT = STANDALONE_SOURCES + r'''
@@ -11,6 +22,7 @@ SESSION_TOKEN = r'[a-f0-9]{32}'
 BOOT_STATE = Path('/tmp/clean-your-tv-root-boot')
 RESTART_ROOT = Path('/run')
 PROC_MOUNTS = Path('/proc/mounts')
+HOST_RESTART_ELAPSED = None
 
 
 class RestartUnverified(ValueError):
@@ -94,13 +106,19 @@ def observe_restart(audit, transaction, kernel):
         if proof['verified']:
             return
         if proof['armed'] and marker is not None:
-            raise RestartRequired()
+            raise RestartRequired(marker['token'])
 
     now = boot_uptime()
-    if proof is not None and proof['armed'] and now < proof['uptime']:
-        audit.write(name, dict(proof, verified=True))
-        return
-    # An absent marker without a lower uptime is ambiguous. Record a fresh
+    if proof is not None and proof['armed']:
+        limit = proof['uptime']
+        if HOST_RESTART_ELAPSED is not None and HOST_RESTART_ELAPSED[0] == proof['token']:
+            elapsed = HOST_RESTART_ELAPSED[1]  # Centiseconds, bounded by the SSH round trips.
+            # Allow for clock drift and uptime sampling granularity.
+            limit += max(0, elapsed * 999 // 1000 - 200)
+        if now < limit:
+            audit.write(name, dict(proof, verified=True))
+            return
+    # An absent marker without an uptime reset is ambiguous. Record a fresh
     # baseline and leave the original installation attempt untouched.
     if marker is None:
         marker = {'token': uuid.uuid4().hex}
@@ -108,7 +126,7 @@ def observe_restart(audit, transaction, kernel):
     audit.write(name, proof)
     witnesses.write(name, marker)
     audit.write(name, dict(proof, armed=True))
-    raise RestartRequired()
+    raise RestartRequired(marker['token'])
 
 
 def stopped_before_recovery(device, transaction, current=None, *, audit=None):
@@ -391,12 +409,72 @@ def entry():
 '''
 
 
-def program():
-    return SCRIPT + r'''
+def program(elapsed=None):
+    return SCRIPT + f'\nHOST_RESTART_ELAPSED = {elapsed!r}\n' + r'''
 try:
     entry()
-except RestartRequired:
-    print(json.dumps({'returnValue': False, 'reason': 'restart-required'}), flush=True)
+except RestartRequired as error:
+    print(json.dumps({'returnValue': False, 'reason': 'restart-required', 'token': error.args[0]}), flush=True)
 except RestartUnverified:
     print(json.dumps({'returnValue': False, 'reason': 'restart-unverified'}), flush=True)
 '''
+
+
+def _observation(path, session):
+    try:
+        info = path.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 1024
+                or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                or (os.name != 'nt' and (info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600))):
+            return None
+        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+        with os.fdopen(os.open(path, flags), 'rb') as stream:
+            opened = os.fstat(stream.fileno())
+            if (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
+                return None
+            record = json.loads(stream.read(1024))
+    except (OSError, ValueError):
+        return None
+    if (isinstance(record, dict) and record.get('session') == session
+            and isinstance(record.get('token'), str) and RESTART_TOKEN.fullmatch(record['token'])
+            and type(record.get('observed')) is int and record['observed'] >= 0):
+        return record
+    return None
+
+
+def run(installer, command):
+    from .gen2_pc_reboot import _clock_session
+
+    session = _clock_session()
+    path = None
+    if session:
+        try:
+            path = installer.store._capsule_directory(installer.profile) / 'root-update-restart-clock.json'
+        except LocalRecoveryError:
+            pass
+    observation = _observation(path, session) if path is not None else None
+    before = time.monotonic_ns()
+    elapsed = None
+    if observation is not None and before >= observation['observed']:
+        elapsed = (observation['token'], (before - observation['observed']) // 10_000_000)
+    reply = json.loads(installer.remote.run(command, data=program(elapsed).encode(), timeout=570))
+    after = time.monotonic_ns()
+
+    restart = {'returnValue': False, 'reason': 'restart-required'}
+    token = reply.get('token') if isinstance(reply, dict) else None
+    if isinstance(token, str) and RESTART_TOKEN.fullmatch(token) and reply == dict(restart, token=token):
+        # A timestamp taken after the TV acknowledged arming is an upper bound
+        # on when it measured uptime. A repeated refusal can keep the earlier bound.
+        if path is not None and (elapsed is None or elapsed[0] != token):
+            try:
+                private_write(path, json.dumps(dict(session=session, token=token, observed=after)).encode())
+            except OSError:
+                pass  # The TV can still verify a lower uptime without a PC sample.
+        return restart
+    if path is not None and reply in ({'returnValue': True, 'phase': 'complete'},
+                                       {'returnValue': True, 'phase': 'rolled-back'}):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return reply

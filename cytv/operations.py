@@ -248,11 +248,9 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         if self.store.pending(self.profile):
             raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.',
                             reason_code='pending-operation')
-        from .root_update_recovery import program
+        from .root_update_recovery import run
         try:
-            reply = json.loads(self.remote.run(
-                self._python_command([self._python(UPDATER_STATE), '-I', '-B', '-']),
-                data=program().encode(), timeout=570))
+            reply = run(self, self._python_command([self._python(UPDATER_STATE), '-I', '-B', '-']))
         except Exception:
             reply = None
         if reply == {'returnValue': False, 'reason': 'restart-required'}:
