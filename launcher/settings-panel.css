@@ -1091,3 +1091,166 @@
     left: 12%;
   }
 }
+
+/* One static frosted surface. The solid tint carries contrast on older engines. */
+#renewalPanel.settings-workspace-open {
+  background: rgba(5, 10, 23, 0.44);
+}
+
+#settingsMain {
+  width: 1512px;
+  max-width: 87vw;
+  height: 84vh;
+  padding: 36px 38px 24px;
+  border-color: #8191aa;
+  border-radius: 32px;
+  background: linear-gradient(145deg, #25344b, #141e30 68%);
+  box-shadow:
+    inset 0 1px rgba(242, 250, 255, 0.28),
+    0 24px 68px rgba(3, 6, 14, 0.58);
+}
+
+/* Engines without these features use the solid card above. */
+/* doiuse-disable css-backdrop-filter, prefers-reduced-motion */
+@supports (
+  (-webkit-backdrop-filter: blur(12px)) or (backdrop-filter: blur(12px))
+) {
+  @media (prefers-reduced-motion: no-preference) {
+    #settingsMain {
+      background: linear-gradient(
+        145deg,
+        rgba(32, 48, 75, 0.82),
+        rgba(15, 25, 44, 0.91) 68%
+      );
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+  }
+}
+/* doiuse-enable css-backdrop-filter, prefers-reduced-motion */
+
+#settingsMain .settings-heading {
+  padding: 0 8px 22px;
+}
+
+#settingsMain .settings-heading h2 {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+#settingsMain .settings-edition {
+  border-color: transparent;
+  padding-right: 0;
+  color: #d6e2f5;
+}
+
+#settingsMain .settings-categories {
+  padding: 6px 22px 6px 8px;
+}
+
+#settingsMain .settings-categories > button {
+  min-height: 58px;
+  border-radius: 14px;
+  margin-bottom: 6px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+
+#settingsMain .settings-content {
+  padding: 0 8px 0 24px;
+  border-left-color: rgba(215, 232, 255, 0.25);
+}
+
+#settingsMain .settings-categories::-webkit-scrollbar,
+#settingsMain .settings-content::-webkit-scrollbar {
+  width: 7px;
+}
+
+#settingsMain .settings-categories::-webkit-scrollbar-thumb,
+#settingsMain .settings-content::-webkit-scrollbar-thumb {
+  border-radius: 6px;
+  background: #8097b5;
+}
+
+#settingsMain .settings-pane > h3 {
+  padding-bottom: 15px;
+  margin-bottom: 20px;
+  border-color: rgba(215, 232, 255, 0.25);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+#settingsMain .settings-categories > button[aria-selected='true'] {
+  background: #3d506e;
+  border-color: #829bbb;
+}
+
+#settingsMain .settings-categories > button[aria-selected='true']:before {
+  content: none;
+}
+
+#settingsMain .settings-categories > button[aria-selected='true'] svg {
+  stroke: #e1edff;
+}
+
+#settingsMain .settings-categories > button:hover {
+  border-color: #9bb5d6;
+}
+
+#settingsMain .settings-categories > button:focus {
+  outline: 2px solid #f3f8ff;
+  outline-offset: -2px;
+  border-color: #f3f8ff;
+}
+
+#settingsMain .settings-footer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-color: rgba(215, 232, 255, 0.25);
+}
+
+@media (max-height: 800px) and (min-width: 701px) {
+  #settingsMain {
+    height: 88vh;
+    max-width: 90vw;
+    padding: 20px 24px 16px;
+    border-radius: 24px;
+  }
+  #settingsMain .settings-heading {
+    padding-bottom: 14px;
+  }
+  #settingsMain .settings-categories {
+    padding-right: 14px;
+  }
+  #settingsMain .settings-categories > button {
+    min-height: 44px;
+    margin-bottom: 3px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  #settingsMain .settings-content {
+    padding-left: 16px;
+  }
+  #settingsMain .settings-pane > h3 {
+    font-size: 28px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+  #settingsMain .settings-footer button {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+}
+
+@media (max-width: 700px) {
+  #settingsMain {
+    max-width: 94vw;
+    padding: 18px;
+  }
+  #settingsMain .settings-categories {
+    padding-right: 10px;
+  }
+  #settingsMain .settings-content {
+    padding-left: 10px;
+  }
+}
