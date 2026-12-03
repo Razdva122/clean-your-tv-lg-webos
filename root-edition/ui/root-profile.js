@@ -339,6 +339,9 @@
       );
     }
     document.addEventListener('webOSRelaunch', checkSystemRelaunch);
+    // Both files belong to this package. The restored profile still selects the theme.
+    if (window.installRootWindow && window.ThemeManager)
+      window.ThemeManager.preloadBundledMetadata().catch(function () {});
     restore()
       .then(function (restored) {
         if (restored) {

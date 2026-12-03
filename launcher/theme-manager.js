@@ -8,6 +8,7 @@
     trial = null,
     ready,
     homeVersion,
+    environmentRead,
     notice = '',
     builtin,
     generation = 0,
@@ -190,7 +191,8 @@
   }
   function environment() {
     if (homeVersion && builtin) return Promise.resolve();
-    return data.request('appinfo.json', 65536, true).then(function (a) {
+    if (environmentRead) return environmentRead;
+    var version = data.request('appinfo.json', 65536, true).then(function (a) {
       var info = JSON.parse(data.decode(a)),
         engine =
           info.themeEngineVersion === undefined
@@ -202,9 +204,19 @@
         !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(engine)
       )
         throw Error('Home version unavailable');
-      homeVersion = engine;
-      return registry();
+      return engine;
     });
+    environmentRead = Promise.all([version, registry()]).then(
+      function (results) {
+        homeVersion = results[0];
+        environmentRead = null;
+      },
+      function (error) {
+        environmentRead = null;
+        throw error;
+      }
+    );
+    return environmentRead;
   }
   function payload(s, appearanceOnly) {
     if (s.id.indexOf('builtin:') === 0) {
@@ -721,6 +733,7 @@
   }
   root.ThemeManager = {
     start: start,
+    preloadBundledMetadata: environment,
     list: list,
     preview: preview,
     current: current,

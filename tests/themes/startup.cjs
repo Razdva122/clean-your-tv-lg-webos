@@ -4,7 +4,7 @@ const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   vm = require('node:vm');
 const turn = () => new Promise((resolve) => setImmediate(resolve));
-function fixture() {
+function fixture(beforeRequest = () => Promise.resolve()) {
   const values = new Map([
       [
         'tvhome.theme.choice.v1',
@@ -38,8 +38,9 @@ function fixture() {
       apply: (input) => (state.visual = input.manifest.id)
     },
     ThemeData: {
-      request: async (url) =>
-        url === 'appinfo.json'
+      request: async (url) => {
+        await beforeRequest(url);
+        return url === 'appinfo.json'
           ? { themeEngineVersion: '1.6.0' }
           : {
               schemaVersion: 1,
@@ -52,7 +53,8 @@ function fixture() {
                   digest: 'b'.repeat(64)
                 }
               ]
-            },
+            };
+      },
       decode: JSON.stringify,
       load: async () => ({ digest: 'b'.repeat(64) }),
       prepare: () =>
@@ -83,6 +85,43 @@ function fixture() {
   };
 }
 (async () => {
+  const requests = [];
+  let releaseMetadata;
+  const metadata = new Promise((resolve) => (releaseMetadata = resolve));
+  const early = fixture((url) => {
+    requests.push(url);
+    return metadata;
+  });
+  const preload = early.m.preloadBundledMetadata();
+  await turn();
+  assert.deepEqual(requests, ['appinfo.json', 'builtin-themes.json']);
+  assert(!early.values.has(early.m.trialKey));
+  assert.deepEqual(early.state.presented, []);
+  const afterProfile = early.m.start(early.present);
+  releaseMetadata();
+  await preload;
+  await turn();
+  assert.equal(requests.length, 2, 'startup reuses the two early reads');
+  early.state.release();
+  await turn();
+  await early.paint();
+  await afterProfile;
+  assert.deepEqual(early.state.presented, ['builtin:alpine']);
+
+  let rejectMetadata = true;
+  const retry = fixture(async () => {
+    if (rejectMetadata) throw Error('temporary local read failure');
+  });
+  await assert.rejects(retry.m.preloadBundledMetadata(), /temporary/);
+  rejectMetadata = false;
+  const retryBoot = retry.m.start(retry.present);
+  await turn();
+  retry.state.release();
+  await turn();
+  await retry.paint();
+  await retryBoot;
+  assert.deepEqual(retry.state.presented, ['builtin:alpine']);
+
   let f = fixture(),
     ready = false;
   const boot = f.m.start(f.present).then(() => (ready = true));
