@@ -1605,6 +1605,10 @@
       FOCUS_SCALE * CARD_HEIGHT + FOCUS_PADDING * 2 + 'px';
     var dockBand = getElement('dockBand'),
       dockCount = Math.min(columnCount, tiles.length);
+    // Keep the title in the same scrolling stage as the dock.
+    var heroAnchor = layoutGeometry.dock ? dockBand : header;
+    if (heroTitle.parentNode !== heroAnchor.parentNode)
+      heroAnchor.parentNode.insertBefore(heroTitle, heroAnchor);
     dockBand.style.display =
       dockCount && layoutGeometry.dock ? 'block' : 'none';
     dockBand.style.left = tileLeft(0) - DOCK_PADDING + 'px';
@@ -1699,6 +1703,12 @@
     var card = element.querySelector('.ctv-card');
     if (card) card.classList.toggle('is-' + state, enabled);
   }
+  function hideHeroTitle() {
+    clearTimeout(heroTitle.swap);
+    if (!heroVisible) return;
+    heroVisible = false;
+    heroTitle.style.opacity = '0';
+  }
   function focusHoveredTile(index) {
     // Pointing can preview any visible tile without scrolling the grid under it.
     focusTile(
@@ -1720,9 +1730,7 @@
       scrollOffset = 0;
       gridScrollTile = 0;
       stage.style.webkitTransform = stage.style.transform = 'translateY(0px)';
-      clearTimeout(heroTitle.swap);
-      heroVisible = false;
-      heroTitle.style.opacity = '0';
+      hideHeroTitle();
       if (channelArtwork) channelArtwork.style.visibility = 'hidden';
       getElement('viewport').removeAttribute('data-position');
       heroTitle.removeAttribute('data-position');
@@ -1879,52 +1887,42 @@
                   : TILE_BASE - HERO_OFFSET) + 'px';
             if (
               fromGridWheel ||
-              layoutPreset === 'channel-list' ||
-              layoutPreset === 'scenic-grid'
+              layoutPreset !== 'dock-grid' ||
+              !heroVisible ||
+              heroTitle.textContent === t
             ) {
               clearTimeout(heroTitle.swap);
               heroTitle.style.webkitTransition = heroTitle.style.transition =
                 '';
-              heroTitle.textContent = t;
+              if (heroTitle.textContent !== t) heroTitle.textContent = t;
               heroTitle.style.webkitTransform = heroTitle.style.transform =
                 'none';
               heroTitle.style.opacity = '1';
               heroVisible = true;
-            } else
-              heroVisible
-                ? heroTitle.textContent !== t &&
-                  (clearTimeout(heroTitle.swap),
-                  // Quick fade out, then the new title glides in with the focus motion.
-                  (heroTitle.style.webkitTransition =
-                    heroTitle.style.transition =
-                      'opacity 100ms linear, transform 100ms linear'),
-                  (heroTitle.style.opacity = '0'),
-                  (heroTitle.style.webkitTransform = heroTitle.style.transform =
-                    'translateX(-12px)'),
-                  (heroTitle.swap = setTimeout(function () {
-                    heroTitle.textContent = t;
-                    heroTitle.style.webkitTransition =
-                      heroTitle.style.transition = 'none';
-                    heroTitle.style.webkitTransform =
-                      heroTitle.style.transform = 'translateX(12px)';
-                    heroTitle.offsetWidth;
-                    heroTitle.style.webkitTransition =
-                      heroTitle.style.transition = '';
-                    heroTitle.style.webkitTransform =
-                      heroTitle.style.transform = 'none';
-                    heroTitle.style.opacity = '1';
-                  }, 100)))
-                : ((heroTitle.style.webkitTransition =
-                    heroTitle.style.transition =
-                      ''),
-                  (heroTitle.textContent = t),
-                  (heroTitle.style.webkitTransform = heroTitle.style.transform =
-                    'none'),
-                  (heroTitle.style.opacity = '1'),
-                  (heroVisible = true));
+            } else {
+              clearTimeout(heroTitle.swap);
+              // Quick fade out, then the new title glides in with the focus motion.
+              heroTitle.style.webkitTransition = heroTitle.style.transition =
+                'opacity 100ms linear, transform 100ms linear';
+              heroTitle.style.opacity = '0';
+              heroTitle.style.webkitTransform = heroTitle.style.transform =
+                'translateX(-12px)';
+              heroTitle.swap = setTimeout(function () {
+                heroTitle.textContent = t;
+                heroTitle.style.webkitTransition = heroTitle.style.transition =
+                  'none';
+                heroTitle.style.webkitTransform = heroTitle.style.transform =
+                  'translateX(12px)';
+                heroTitle.offsetWidth;
+                heroTitle.style.webkitTransition = heroTitle.style.transition =
+                  '';
+                heroTitle.style.webkitTransform = heroTitle.style.transform =
+                  'none';
+                heroTitle.style.opacity = '1';
+              }, 100);
+            }
           })(tiles[index])
-        : heroVisible &&
-          ((heroVisible = false), (heroTitle.style.opacity = '0'));
+        : hideHeroTitle();
       updateAmbient(tiles[index].color);
       positionRibbonEditor();
     }
@@ -2497,9 +2495,7 @@
       document.body.classList.remove('scrolled');
     }
     coverShelf(false);
-    clearTimeout(heroTitle.swap);
-    heroVisible = false;
-    heroTitle.style.opacity = '0';
+    hideHeroTitle();
     inputPreview && inputPreview.focus(shelfTiles[focusedShelf].input);
     if (changed) refreshInputStatus();
   }
