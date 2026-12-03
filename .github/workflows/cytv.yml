@@ -358,7 +358,7 @@ jobs:
   homebrew:
     needs: scope
     continue-on-error: ${{ needs.scope.outputs.homebrew_required != 'true' }}
-    if: needs.scope.outputs.installers == 'true' || (github.event_name == 'workflow_dispatch' && inputs.homebrew_candidate)
+    if: inputs.homebrew_candidate || (needs.scope.outputs.installers == 'true' && (needs.scope.outputs.full != 'true' || needs.scope.outputs.homebrew_required == 'true'))
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
