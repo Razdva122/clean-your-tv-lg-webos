@@ -420,12 +420,14 @@
           }
         );
         el.setAttribute('data-wallpaper-id', item.id);
-        mediaCard(el, item.title, 'video', {
-          url: 'wallpapers/ribbon-preview.jpg',
-          qualities: ['4k', '1080p']
+        mediaCard(el, item.title, item.kind || 'video', {
+          url: item.previewUrl || 'wallpapers/ribbon-preview.jpg',
+          width: item.width,
+          height: item.height,
+          qualities: item.qualities || ['4k', '1080p']
         });
-        var credit = node('small', el);
-        credit.textContent = t('Video by') + ' ' + item.author;
+        var credit = item.author ? node('small', el) : null;
+        if (credit) credit.textContent = t('Video by') + ' ' + item.author;
         builtinButtons.push({
           button: el,
           credit: credit,
@@ -538,7 +540,8 @@
         String(value.source === 'builtin' && value.builtinId === entry.item.id)
       );
 
-      entry.credit.textContent = t('Video by') + ' ' + entry.item.author;
+      if (entry.credit)
+        entry.credit.textContent = t('Video by') + ' ' + entry.item.author;
     });
     receiverCancel.textContent = t('Cancel');
     applyButton.textContent = t('Apply');

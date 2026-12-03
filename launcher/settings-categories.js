@@ -172,9 +172,9 @@
         HomeScreensaver.activate(groups[index].id === 'screensaver');
       scrollHint();
     }
-    var weatherReady = root.HomeWeather
-      ? root.HomeWeather.mountSettings(panel, card, groups)
-      : null;
+    groups = groups.filter(function (group) {
+      return ['weather', 'language'].indexOf(group.id) < 0;
+    });
     if (root.HomeScreensaver)
       HomeScreensaver.mountSettings(panel, card, groups);
     groups.forEach(function (group, i) {
@@ -294,7 +294,6 @@
         el.style.display = 'none';
     });
     select(0);
-    if (weatherReady) weatherReady();
     var view = {
       panel: panel,
       card: card,

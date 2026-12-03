@@ -28,6 +28,13 @@ const assert = require('node:assert/strict');
         1,
         'settings must expose category navigation'
       );
+      assert.equal(
+        await nav
+          .locator('[data-category=weather], [data-category=language]')
+          .count(),
+        0,
+        'weather and language are omitted from Home settings'
+      );
       await nav.locator('button').first().focus();
       await page.keyboard.press('ArrowDown');
       assert.equal(

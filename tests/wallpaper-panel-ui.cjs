@@ -11,6 +11,82 @@ const path = require('node:path');
       viewport: { width: 1280, height: 720 }
     });
     await page.setContent('<div id="host"></div>');
+    await page.addScriptTag({
+      path: path.resolve('launcher/laly-push-wallpapers.js')
+    });
+    await page.addScriptTag({
+      path: path.resolve('launcher/wallpaper-library.js')
+    });
+    assert.deepEqual(
+      await page.evaluate(() =>
+        WallpaperLibrary.list()
+          .filter((item) => item.id.indexOf('builtin:laly-') === 0)
+          .map((item) => [item.id, item.kind, item.previewUrl, item.qualities])
+      ),
+      [
+        [
+          'builtin:laly-halloween',
+          'photo',
+          'wallpapers/laly-push/halloween-preview.jpg',
+          []
+        ],
+        [
+          'builtin:laly-noel',
+          'photo',
+          'wallpapers/laly-push/noel-preview.jpg',
+          []
+        ],
+        [
+          'builtin:laly-printemps-japonais',
+          'photo',
+          'wallpapers/laly-push/printemps-japonais-preview.jpg',
+          []
+        ],
+        [
+          'builtin:laly-fantastique',
+          'photo',
+          'wallpapers/laly-push/fantastique-preview.jpg',
+          []
+        ],
+        [
+          'builtin:laly-feux-artifice',
+          'photo',
+          'wallpapers/laly-push/feux-artifice-preview.jpg',
+          []
+        ],
+        [
+          'builtin:laly-jardin-botanique',
+          'photo',
+          'wallpapers/laly-push/jardin-botanique-preview.jpg',
+          []
+        ],
+        [
+          'builtin:laly-cabinet-cocooning',
+          'photo',
+          'wallpapers/laly-push/cabinet-cocooning-preview.jpg',
+          []
+        ],
+        [
+          'builtin:laly-phare-paisible',
+          'photo',
+          'wallpapers/laly-push/phare-paisible-preview.jpg',
+          []
+        ],
+        [
+          'builtin:laly-ocean-vivant',
+          'photo',
+          'wallpapers/laly-push/ocean-vivant-preview.jpg',
+          []
+        ],
+        [
+          'builtin:laly-aurore-boreale',
+          'photo',
+          'wallpapers/laly-push/aurore-boreale-preview.jpg',
+          []
+        ]
+      ],
+      'the Laly Push wallpaper gallery is restored in the original order'
+    );
     await page.evaluate(() => {
       window.HomeI18n = {
         language: () => 'en',

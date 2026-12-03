@@ -174,6 +174,25 @@ assert.equal(
   false
 );
 
+const requestedApps = [
+  'oqee.tv',
+  'netflix',
+  'youtube.leanback.v4',
+  'com.webos.app.livetv',
+  'com.webos.app.discovery'
+].map((id) => ({ id, title: id, icon: '' }));
+map.clear();
+const requestedOrder = create(storage, requestedApps, {
+  ...config,
+  dockApps: requestedApps.map((app) => app.id).reverse(),
+  hiddenApps: requestedApps.map((app) => app.id)
+});
+assert.deepEqual(
+  requestedOrder.visible().map((app) => app.id),
+  requestedApps.map((app) => app.id),
+  'the requested Home app order is visible even when earlier preferences hide or reorder those apps'
+);
+
 console.log(
   'PASS app layout, migration, refresh, restart, empty screen and storage errors'
 );

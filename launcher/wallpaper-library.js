@@ -1,7 +1,7 @@
 /* Trusted built-in media references reuse verified bundled bytes, without applying theme layout or CSS. */
 (function (root) {
   'use strict';
-  var catalog = [
+  var catalog = (root.LalyPushWallpaperCatalog || []).concat([
     {
       'id': 'builtin:black-hole',
       'title': 'Black Hole',
@@ -19,7 +19,7 @@
         'seconds': 12
       }
     }
-  ];
+  ]);
   function find(id) {
     return catalog.filter(function (item) {
       return item.id === id;
@@ -31,7 +31,12 @@
         id: item.id,
         title: item.title,
         author: item.author,
-        license: item.license
+        license: item.license,
+        kind: item.kind || 'video',
+        previewUrl: item.previewUrl,
+        width: item.width,
+        height: item.height,
+        qualities: item.kind === 'photo' ? [] : ['4k', '1080p']
       };
     });
   }
@@ -39,6 +44,40 @@
     var item = find(id),
       data = root.ThemeData;
     if (!item) return Promise.reject(Error('Unknown built-in wallpaper'));
+    if (item.kind === 'photo') {
+      return data.request(item.url, item.size, true).then(function (bytes) {
+        if (cancelled && cancelled()) throw Error('Cancelled');
+        if (bytes.length !== item.size || data.hash(bytes) !== item.sha256)
+          throw Error('Built-in wallpaper identity mismatch');
+        var image = data.imageInfo(bytes, 'image/jpeg', true);
+        if (image.width !== item.width || image.height !== item.height)
+          throw Error('Built-in wallpaper dimensions mismatch');
+        var assetId = 'builtin-poster',
+          handles = {};
+        handles[assetId] = URL.createObjectURL(
+          new Blob([bytes], { type: 'image/jpeg' })
+        );
+        return {
+          prepared: {
+            manifest: {
+              id: item.id,
+              title: item.title,
+              defaults: { wallpaperAssetId: assetId, dim: 0 },
+              assets: [
+                {
+                  id: assetId,
+                  width: item.width,
+                  height: item.height
+                }
+              ]
+            },
+            assetHandles: handles,
+            videoHandles: {},
+            origin: 'builtin'
+          }
+        };
+      });
+    }
     return Promise.all([
       data.request('appinfo.json', 65536, true),
       data.request('builtin-themes.json', 65536, true)

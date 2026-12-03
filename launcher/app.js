@@ -612,11 +612,40 @@
     }
   }
   function orderedApps() {
-    if (window.RibbonPopup && window.RibbonPopup.layout)
-      return window.RibbonPopup.cards(library);
-    return tileEditMode
-      ? library.visible()
-      : library.ordered(layoutGeometry.dock ? columnCount : 0);
+    var preferred = [
+        'oqee.tv',
+        'netflix',
+        'youtube.leanback.v4',
+        'com.webos.app.livetv',
+        'com.webos.app.discovery'
+      ],
+      apps = (
+        window.RibbonPopup && window.RibbonPopup.layout
+          ? window.RibbonPopup.cards(library)
+          : tileEditMode
+            ? library.visible()
+            : library.ordered(layoutGeometry.dock ? columnCount : 0)
+      ).filter(function (app) {
+        return app.id !== 'com.webos.app.miracast';
+      }),
+      hasPreferredApps = preferred.every(function (id) {
+        return apps.some(function (app) {
+          return app.id === id;
+        });
+      });
+    if (!hasPreferredApps) return apps;
+    var first = preferred
+      .map(function (id) {
+        return apps.filter(function (app) {
+          return app.id === id;
+        })[0];
+      })
+      .filter(Boolean);
+    return first.concat(
+      apps.filter(function (app) {
+        return preferred.indexOf(app.id) < 0;
+      })
+    );
   }
   function orderTiles(apps) {
     var previous = tiles.slice();
@@ -2135,7 +2164,7 @@
       }, 160);
     }
     launchApp(input.appId, input.label);
-    returnInput = input.appId;
+    if (input.appId !== 'com.webos.app.miracast') returnInput = input.appId;
   }
   function inputDetail(input) {
     return input.connected === false
@@ -2197,7 +2226,11 @@
   function createShelfTile(input, index) {
     var element = document.createElement('div'),
       detail = inputDetail(input);
-    element.className = 'input-tile ctv-input-tile';
+    element.className =
+      'input-tile ctv-input-tile' +
+      (input.appId === 'com.webos.app.miracast'
+        ? ' input-tile-screen-share'
+        : '');
     element.setAttribute('role', 'button');
     element.setAttribute(
       'aria-label',
@@ -2255,6 +2288,31 @@
       enabled = window.HomeInputShelf && window.HomeInputShelf.enabled(),
       entries = enabled ? inputEntries() : [],
       next = Math.min(focusedShelf, Math.max(0, entries.length - 1));
+    if (enabled) {
+      entries = entries.filter(function (input) {
+        return input.appId !== 'com.webos.app.miracast';
+      });
+      var hdmi4 = -1,
+        lastHdmi = -1;
+      for (var index = 0; index < entries.length; index++) {
+        var input = entries[index],
+          port = /(?:^|\.)hdmi([1-9])$/i.exec(input.appId || ''),
+          label = /^HDMI\s*([1-9])(?:\b|$)/i.exec(input.label || ''),
+          id = /^HDMI_([1-9])$/i.exec(input.id || ''),
+          number = port ? port[1] : id ? id[1] : label ? label[1] : null;
+        if (!number) continue;
+        lastHdmi = index;
+        if (number === '4') hdmi4 = index;
+      }
+      var insertAfter = hdmi4 >= 0 ? hdmi4 : lastHdmi;
+      entries.splice(insertAfter < 0 ? entries.length : insertAfter + 1, 0, {
+        appId: 'com.webos.app.miracast',
+        label: 'Screen Share',
+        connected: null,
+        kind: 'stream',
+        source: null
+      });
+    }
     shelfTrack.innerHTML = '';
     shelfTiles = entries.map(createShelfTile);
     shelfTiles.forEach(function (tile, index) {

@@ -28,6 +28,13 @@ const fs = require('node:fs');
       );
       await page.locator('#tiles .item').first().waitFor();
       await page.locator('#btnSettings').click();
+      assert.equal(
+        await page
+          .locator('[data-category=weather], [data-category=language]')
+          .count(),
+        0,
+        'weather and language are omitted from Home settings'
+      );
       async function category(id) {
         await page.locator('[data-category=' + id + ']').click();
       }
@@ -113,35 +120,6 @@ const fs = require('node:fs');
         );
       });
       await page.keyboard.press('Escape');
-      await category('language');
-      await check('selected language entry', async () => {
-        await page.keyboard.press('ArrowRight');
-        assert.equal(
-          await page.evaluate(() => document.activeElement.dataset.language),
-          'ru'
-        );
-      });
-      await category('weather');
-      await check('weather primary entry', async () => {
-        await page.keyboard.press('ArrowRight');
-        assert(
-          await page.evaluate(() =>
-            document.activeElement.classList.contains('weather-enabled')
-          )
-        );
-      });
-      await page.locator('.weather-enabled').click();
-      await page.waitForFunction(
-        () => document.querySelector('#weatherPreview').offsetWidth > 0
-      );
-      await check('compact weather fits', async () => {
-        const fits = await page.locator('#weatherPreview').evaluate((el) => {
-          const r = el.getBoundingClientRect(),
-            a = el.closest('.weather-preview-window').getBoundingClientRect();
-          return r.left >= a.left - 1 && r.right <= a.right + 1;
-        });
-        assert(fits);
-      });
       await category('themes');
       await page.locator('.theme-option').first().waitFor();
       await check(

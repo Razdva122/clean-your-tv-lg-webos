@@ -76,6 +76,13 @@
   function inputId(id) {
     return /^input:[A-Za-z0-9_.-]{1,250}$/.test(id);
   }
+  var preferredAppIds = [
+    'oqee.tv',
+    'netflix',
+    'youtube.leanback.v4',
+    'com.webos.app.livetv',
+    'com.webos.app.discovery'
+  ];
   function replaceFallbackIcons(apps, packaged, fallbackIcon) {
     if (!fallbackIcon) return;
     var icons = Object.create(null);
@@ -207,14 +214,38 @@
       }
     }
     function visible() {
-      var items = catalog.concat(inputTiles());
-      return ids
+      var items = catalog.concat(inputTiles()),
+        usePreferredOrder = preferredAppIds.every(function (id) {
+          return catalog.some(function (app) {
+            return app.id === id;
+          });
+        });
+      if (usePreferredOrder) {
+        preferredAppIds.forEach(function (id) {
+          if (ids.indexOf(id) < 0) ids.unshift(id);
+          hidden = hidden.filter(function (hiddenId) {
+            return hiddenId !== id;
+          });
+        });
+      }
+      var shown = ids
         .map(function (id) {
           return find(items, id);
         })
-        .filter(function (a) {
-          return a && hidden.indexOf(a.id) < 0;
+        .filter(function (app) {
+          return app && hidden.indexOf(app.id) < 0;
         });
+      if (!usePreferredOrder) return shown;
+      var preferred = preferredAppIds
+        .map(function (id) {
+          return find(shown, id);
+        })
+        .filter(Boolean);
+      return preferred.concat(
+        shown.filter(function (app) {
+          return preferredAppIds.indexOf(app.id) < 0;
+        })
+      );
     }
     function ordered(dockSize) {
       var apps = visible();

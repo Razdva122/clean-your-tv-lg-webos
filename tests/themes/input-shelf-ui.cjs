@@ -95,7 +95,19 @@ function recordStatusBridge() {
         );
         assert.deepEqual(
           await page.locator('.ctv-input-tile .input-name').allTextContents(),
-          ['HDMI 1', 'HDMI 2', 'HDMI 3', 'HDMI 4', 'Live TV']
+          ['HDMI 1', 'HDMI 2', 'HDMI 3', 'HDMI 4', 'Screen Share', 'Live TV']
+        );
+        assert.equal(
+          await page.locator('#btnInputs').isVisible(),
+          false,
+          edition + ': the shelf replaces the top Inputs button'
+        );
+        assert.equal(
+          await page
+            .locator('.input-tile-screen-share')
+            .evaluate((el) => getComputedStyle(el).backgroundColor),
+          'rgba(0, 0, 0, 0)',
+          edition + ': Screen Share is transparent'
         );
         assert.deepEqual(
           await page
@@ -117,6 +129,7 @@ function recordStatusBridge() {
             'off:Not connected',
             'off:Not connected',
             'off:Not connected',
+            '?:',
             '?:'
           ]
         );
@@ -277,7 +290,7 @@ function recordStatusBridge() {
         await page.evaluate(() =>
           document.dispatchEvent(new Event('webOSRelaunch'))
         );
-        await page.locator('.ctv-input-tile').nth(4).click();
+        await page.locator('.ctv-input-tile').nth(5).click();
         await page.waitForFunction(() =>
           /preview\.live/.test(document.getElementById('toast').textContent)
         );
@@ -620,7 +633,7 @@ function recordStatusBridge() {
         await push([]);
         assert.deepEqual(
           await page.locator('.ctv-input-tile .input-name').allTextContents(),
-          ['HDMI 1 · Console', 'Live TV'],
+          ['HDMI 1 \u00b7 Console', 'Screen Share', 'Live TV'],
           'an empty live list returns to the captured inventory'
         );
         assert.equal(
@@ -711,7 +724,7 @@ function recordStatusBridge() {
         await reload();
         assert.deepEqual(
           await page.locator('.ctv-input-tile .input-name').allTextContents(),
-          ['HDMI 1 · Console', 'Live TV']
+          ['HDMI 1 \u00b7 Console', 'Screen Share', 'Live TV']
         );
         assert.equal(
           await page.locator('.ctv-input-tile.is-disconnected').count(),
@@ -727,7 +740,7 @@ function recordStatusBridge() {
           }));
         });
         await reload();
-        assert.equal(await page.locator('.ctv-input-tile').count(), 10);
+        assert.equal(await page.locator('.ctv-input-tile').count(), 11);
         assert.equal(
           await page
             .locator('#inputShelf')
@@ -735,7 +748,7 @@ function recordStatusBridge() {
           true
         );
         await press('ArrowUp');
-        for (let i = 0; i < 9; i++) await press('ArrowRight');
+        for (let i = 0; i < 10; i++) await press('ArrowRight');
         assert.equal(await focused(), 'shelf:Live TV');
         const inView = await page.evaluate(() => {
           const tile = document

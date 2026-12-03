@@ -449,6 +449,17 @@ body.editing #glass {
     background 160ms ease,
     opacity 200ms ease;
 }
+.input-tile-screen-share {
+  background: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+.input-tile-screen-share.focused {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.72) !important;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.32) !important;
+}
 .input-tile.pressed {
   transform: scale(0.96);
   transition-duration: 120ms;
