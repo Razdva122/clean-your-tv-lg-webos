@@ -25,7 +25,6 @@ _LOCAL = {'tvhome.' + name for name in (
 _COMMON = {'browser-profile.js': '7c7545102c50451c70c317f7aab383d0c96bad7a33060685e386a97fb78da78b',
            'screensaver-config.js': 'b43c38c5014e8ed78a84801f964783ed5d0fe20e3dddb5ae980de8110bdc9ad9',
            'user-data.js': 'c591af019c7f9e93045827daf240eebf27cdfbc3ba5d5d6ac1d285b7f2436d39',
-           'profile-bootstrap.js': '110fde1ae4fc57b3f2b5741a2ea9585bc3944ea547d983c1efbc119ca494977a',
            'wallpaper-library.js': '674f64079b574aec02a15560029f65d0ac98c120357f6937d7c1260019db3226',
            'personal-wallpaper.js': '0a9ccd8589da952be6fd3d92ef815aec06cc7c1c27362443c650e00212cb56c2'}
 # The later build changes quota error reporting for installing a theme.
@@ -35,6 +34,8 @@ _THEME_STORES = {'8eac2cf2d38eb2beae515aa4309d93cde10559e0148edd1be02dd2fd1dc5e2
 # The bundled appearance reader changed; the profile envelope and its checks did not.
 _THEME_DATA = {'532c53e090b4a901997cc65bc026fa7d27d71c19041491f76f322b86b2d1aaba',
                'b9add7d29e3c71b6370e89aabbbb8e8e27a57e520bc126c36c8187bc81247359'}
+_PROFILE_BOOTSTRAPS = {'110fde1ae4fc57b3f2b5741a2ea9585bc3944ea547d983c1efbc119ca494977a',
+                       '5822dba1c232f353996f1ca0783ac994c1fb4b26183825735b7e6b5cebab9589'}
 
 _CAPTURE_ERROR = ('The installer could not verify a complete Home and screensaver backup for this migration.')
 _DATA_ERROR = 'The saved Home and screensaver profile could not be verified. Keep the original installation and recovery data.'
@@ -62,6 +63,7 @@ def _target(installer, resolution):
         _require(hashlib.sha256(files[prefix + name]).hexdigest() == digest)
     _require(hashlib.sha256(files[prefix + 'theme-store.js']).hexdigest() in _THEME_STORES)
     _require(hashlib.sha256(files[prefix + 'theme-data.js']).hexdigest() in _THEME_DATA)
+    _require(hashlib.sha256(files[prefix + 'profile-bootstrap.js']).hexdigest() in _PROFILE_BOOTSTRAPS)
     engine = info.get('themeEngineVersion', info['version'])
     _require(_VERSION.fullmatch(info['version']) and _VERSION.fullmatch(engine))
     return info['version'], engine

@@ -168,6 +168,23 @@ class Tests(CoreBase):
         tx=self.reserve();self.advance('verifying');restored=self.m.restore_profile('no-root');self.assertEqual(restored['profile'],profile());self.assertEqual(restored['version'],'1.1.0')
         with self.assertRaises(ValueError):self.m.healthy('no-root',tx['id'],'1.0.0')
         self.m.healthy('no-root',tx['id'],'1.1.0');self.advance('complete');self.assertEqual(self.store.read('current-no-root')['release'],'v1.1.0')
+    def test_startup_profile_omits_only_an_exact_already_applied_terminal_backup(self):
+        tx = self.reserve()
+        marker = f"system:{tx['id']}:1.1.0:install"
+        self.advance('verifying')
+        self.assertIn('profile', self.m.restore_profile('no-root', marker))
+        self.m.healthy('no-root', tx['id'], '1.1.0')
+        tx = self.advance('complete')
+        self.assertIn('profile', self.m.restore_profile('no-root', marker))
+        self.store.write('transaction', dict(tx, homeResumePhase='complete'))
+        self.assertEqual(self.m.restore_profile('no-root', marker), {
+            'transaction': tx['id'], 'version': '1.1.0', 'phase': 'complete', 'applied': marker,
+        })
+        for stale in (None, 'browser1:' + marker, marker.replace('1.1.0', '1.0.0'), marker.replace('install', 'rollback')):
+            self.assertIn('profile', self.m.restore_profile('no-root', stale))
+        self.store.write('transaction', dict(tx, homeResumePhase='complete', profileDigest='0' * 64))
+        with self.assertRaisesRegex(ValueError, 'Profile digest mismatch'):
+            self.m.restore_profile('no-root', marker)
     def test_timeout_rolls_back_in_reverse_and_requires_rollback_health(self):
         self.reserve();tx=self.advance('verifying');self.io.time+=121;self.advance('verifying-rollback')
         legs=[c for c in self.io.calls if c.startswith('install:')];self.assertEqual(legs[-3:],['install:updater:1.0.0','install:helper:1.0.0','install:home:1.0.0'])

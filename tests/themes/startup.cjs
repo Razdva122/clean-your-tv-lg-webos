@@ -13,7 +13,12 @@ function fixture(beforeRequest = () => Promise.resolve()) {
     ]),
     frames = [],
     timers = new Map(),
-    state = { visual: 'builtin:classic', presented: [], loads: [] };
+    state = {
+      visual: 'builtin:classic',
+      presented: [],
+      loads: [],
+      disposed: 0
+    };
   let serial = 0;
   const ctx = {
     Promise,
@@ -72,7 +77,9 @@ function fixture(beforeRequest = () => Promise.resolve()) {
               assetHandles: {}
             });
         }),
-      dispose() {}
+      dispose() {
+        state.disposed++;
+      }
     }
   };
   vm.runInNewContext(fs.readFileSync('launcher/theme-manager.js', 'utf8'), ctx);
@@ -108,29 +115,51 @@ function fixture(beforeRequest = () => Promise.resolve()) {
   await preload;
   await turn();
   assert.deepEqual(early.state.loads, ['builtin:alpine']);
-  assert(
-    !early.state.release,
-    'only read the package while the profile is pending'
+  assert.equal(
+    typeof early.state.release,
+    'function',
+    'decode while the profile is pending'
   );
+  early.state.release();
+  await turn();
+  assert.deepEqual(early.state.presented, []);
+  assert.equal(early.state.visual, 'builtin:classic');
   assert(!early.values.has(early.m.trialKey));
   const afterProfile = early.m.start(early.present);
   await turn();
   assert.equal(requests.length, 2, 'startup reuses the two early reads');
   assert.deepEqual(early.state.loads, ['builtin:alpine']);
-  early.state.release();
-  await turn();
   await early.paint();
   await afterProfile;
   assert.deepEqual(early.state.presented, ['builtin:alpine']);
 
   const replaced = fixture();
   await replaced.m.preloadBundledAppearance();
+  await turn();
+  replaced.state.release();
+  await turn();
   replaced.values.delete(replaced.m.choiceKey);
   const replacedBoot = replaced.m.start(replaced.present);
   await turn();
   await replaced.paint();
   await replacedBoot;
   assert.deepEqual(replaced.state.presented, ['builtin:classic']);
+  assert.equal(
+    replaced.state.disposed,
+    1,
+    'release a decoded theme if restoration changed the choice'
+  );
+
+  const abandoned = fixture();
+  await abandoned.m.preloadBundledAppearance();
+  await turn();
+  abandoned.m.abortBundledAppearance();
+  abandoned.m.abortBundledAppearance();
+  abandoned.state.release();
+  await turn();
+  assert.equal(abandoned.state.disposed, 1);
+  assert.deepEqual(abandoned.state.presented, []);
+  assert(!abandoned.values.has(abandoned.m.trialKey));
 
   const interrupted = fixture();
   interrupted.values.set(interrupted.m.trialKey, 'interrupted');

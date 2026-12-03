@@ -58,6 +58,11 @@
       s.onload = function () {
         function rendered() {
           if (window.CYTVProductGeneration === 2 && !systemRestore) return;
+          if (
+            systemRestore &&
+            ['complete', 'rolled-back'].indexOf(systemRestore.phase) >= 0
+          )
+            return;
           // A rendered grid (including an intentionally empty Home) is a startup signal.
           if (
             !systemRestore &&
@@ -153,9 +158,14 @@
         if (
           window.HomeI18n &&
           (HomeI18n.refresh(), HomeI18n.preference()) !== previousLanguage
-        )
+        ) {
+          abortAppearance();
           window.location.reload();
+        }
       }
+      publishProfile(s);
+    }
+    function publishProfile(s) {
       window.TV_APPS = s.inventory;
       window.CONFIG = s.config;
       if (s.renewal)
@@ -372,8 +382,13 @@
         finish(!saved);
       });
     }
+    function abortAppearance() {
+      if (window.ThemeManager && window.ThemeManager.abortBundledAppearance)
+        window.ThemeManager.abortBundledAppearance();
+    }
     function systemError(error) {
       profileError = true;
+      abortAppearance();
       window.SystemUpdates.open({
         edition: 'no-root',
         recovery: true,
@@ -387,73 +402,130 @@
         window.CYTVNoRootConnection === 'developer-mode'
       )
     ) {
-      window.SystemUpdates.rpc('restoreProfile', { edition: 'no-root' })
-        .then(function (restored) {
-          if (!restored) {
-            ordinaryHome();
+      var installedHome = new Promise(function (resolve, reject) {
+        var manifest = new XMLHttpRequest();
+        manifest.open('GET', 'appinfo.json', true);
+        manifest.timeout = 5000;
+        manifest.onload = function () {
+          try {
+            var info = JSON.parse(manifest.responseText);
+            if (
+              (manifest.status !== 0 && manifest.status !== 200) ||
+              info.id !== 'com.gathin.tvhome'
+            )
+              throw Error('Installed Home version unavailable');
+            resolve(info);
+          } catch (error) {
+            reject(error);
+          }
+        };
+        manifest.onerror = manifest.ontimeout = function () {
+          reject(Error('Installed Home version unavailable'));
+        };
+        manifest.send();
+      });
+      installedHome.catch(function () {});
+      var initial = window.NoRootInitialSystemProfile;
+      delete window.NoRootInitialSystemProfile;
+      var sawSystemProfile = false;
+      function currentRequest() {
+        return window.SystemUpdates.restoreStartupProfile
+          ? window.SystemUpdates.restoreStartupProfile('no-root')
+          : window.SystemUpdates.rpc('restoreProfile', { edition: 'no-root' });
+      }
+      function savedProfile() {
+        try {
+          return HomeData.load(localStorage);
+        } catch (_) {
+          return null;
+        }
+      }
+      function accept(restored, mayRetry) {
+        if (!restored && !sawSystemProfile) {
+          ordinaryHome();
+          return;
+        }
+        sawSystemProfile = true;
+        if (
+          !restored ||
+          !restored.transaction ||
+          !restored.version ||
+          (!restored.profile && !restored.applied)
+        )
+          throw Error('Invalid system update backup');
+        return installedHome.then(function (info) {
+          if (info.version !== restored.version)
+            throw Error('Backup version does not match installed Home');
+          var identity =
+            'system:' +
+            restored.transaction +
+            ':' +
+            restored.version +
+            ':' +
+            (['verifying-rollback', 'rolled-back'].indexOf(restored.phase) >= 0
+              ? 'rollback'
+              : 'install');
+          var singleTile = window.CYTVProductGeneration === 2;
+          var localIdentity = singleTile ? 'browser1:' + identity : identity;
+          var saved = savedProfile();
+          function present(profile, apply) {
+            if (restored.applied) publishProfile(profile);
+            else use(profile, apply, identity, true);
+            systemRestore = restored;
+            window.RootLauncherRendered = false;
+            boot();
+          }
+          if (restored.applied) {
+            if (
+              !saved ||
+              restored.applied !== localIdentity ||
+              localStorage.getItem(restoreMarker) !== localIdentity ||
+              ['complete', 'rolled-back'].indexOf(restored.phase) < 0
+            ) {
+              if (mayRetry)
+                return window.SystemUpdates.rpc('restoreProfile', {
+                  edition: 'no-root'
+                }).then(function (full) {
+                  return accept(full, false);
+                });
+              throw Error('Invalid system update backup');
+            }
+            present(saved, false);
             return;
           }
-          if (!restored.transaction || !restored.version || !restored.profile)
-            throw Error('Invalid system update backup');
-          var manifest = new XMLHttpRequest();
-          manifest.open('GET', 'appinfo.json', true);
-          manifest.timeout = 5000;
-          manifest.onload = function () {
-            try {
-              var info = JSON.parse(manifest.responseText);
-              if (
-                (manifest.status !== 0 && manifest.status !== 200) ||
-                info.id !== 'com.gathin.tvhome' ||
-                info.version !== restored.version
-              )
-                throw Error('Backup version does not match installed Home');
-              var identity =
-                'system:' +
-                restored.transaction +
-                ':' +
-                restored.version +
-                ':' +
-                (['verifying-rollback', 'rolled-back'].indexOf(
-                  restored.phase
-                ) >= 0
-                  ? 'rollback'
-                  : 'install');
-              var saved = null;
-              try {
-                saved = HomeData.load(localStorage);
-              } catch (_) {}
-              var already =
-                saved && localStorage.getItem(restoreMarker) === identity;
-              function present(profile, apply) {
-                use(profile, apply, identity, true);
-                systemRestore = restored;
-                window.RootLauncherRendered = false;
-                boot();
-              }
-              if (window.CYTVProductGeneration === 2) {
-                window.HomeBrowserProfile.resume(
-                  restored,
-                  'browser1:' + identity,
-                  restoreMarker,
-                  HomeData,
-                  saved
-                )
-                  .then(function (profile) {
-                    if (profile) present(profile, false);
-                  })
-                  .catch(systemError);
-              } else present(already ? saved : restored.profile, !already);
-            } catch (error) {
-              systemError(error);
+          if (singleTile)
+            return window.HomeBrowserProfile.resume(
+              restored,
+              localIdentity,
+              restoreMarker,
+              HomeData,
+              saved
+            ).then(function (profile) {
+              if (profile) present(profile, false);
+              else abortAppearance();
+            });
+          var already =
+            saved && localStorage.getItem(restoreMarker) === identity;
+          present(already ? saved : restored.profile, !already);
+        });
+      }
+      (initial
+        ? initial.then(
+            function (value) {
+              return value || currentRequest();
+            },
+            function (error) {
+              if (error.unavailable === true) return currentRequest();
+              throw error;
             }
-          };
-          manifest.onerror = manifest.ontimeout = function () {
-            systemError(Error('Installed Home version unavailable'));
-          };
-          manifest.send();
+          )
+        : currentRequest()
+      )
+        .then(function (restored) {
+          return accept(restored, true);
         })
         .catch(function (error) {
-          if (error.unavailable === true) ordinaryHome();
+          if (!sawSystemProfile && error.unavailable === true) ordinaryHome();
           else systemError(error);
         });
     } else ordinaryHome();

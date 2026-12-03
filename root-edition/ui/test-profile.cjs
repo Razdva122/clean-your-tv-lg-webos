@@ -191,6 +191,36 @@ function harness({
   );
   assert.strictEqual(prefetched.window.RootInitialSystemProfile, undefined);
   assert.strictEqual(prefetched.scripts.length, 1);
+  const completed = {
+    transaction: 'a'.repeat(32),
+    version: '0.0.1',
+    phase: 'complete'
+  };
+  completed.applied = 'system:' + completed.transaction + ':0.0.1:install';
+  const persisted = () =>
+    new Map([['tvhome.root.restored.v1', completed.applied]]);
+  const compact = harness({
+    memory: persisted(),
+    saved: profile,
+    systemRpc: async () => completed
+  });
+  await tick();
+  assert.equal(compact.scripts.length, 1);
+  assert.deepStrictEqual(compact.window.TV_APPS, profile.inventory);
+  assert.equal(compact.calls.length, 1);
+  let requests = 0;
+  const missing = harness({
+    memory: persisted(),
+    saved: 'corrupted',
+    systemRpc: async () =>
+      ++requests === 1
+        ? completed
+        : { ...completed, applied: undefined, profile }
+  });
+  await tick();
+  assert.equal(requests, 2);
+  assert.equal(missing.scripts.length, 1);
+  assert.deepStrictEqual(missing.window.TV_APPS, profile.inventory);
   let systemRestore;
   const reopened = harness({
     saved: profile,

@@ -68,10 +68,11 @@ def prepare(version='0.0.1', resolution=None):
     system_script = '<script src="system-updates.js"></script>'
     if html.count(charset) != 1 or html.count(system_script) != 1:
         raise ValueError('Unexpected Root profile startup markup')
-    html = html.replace(system_script, '').replace(charset, charset + '\n    ' + system_script + '''
+    version_script = '<script>window.ROOT_VERSION = ' + json.dumps(version) + ';</script>'
+    html = html.replace(system_script, '').replace(charset, charset + '\n    ' + version_script + '\n    ' + system_script + '''
     <script>
       if (typeof PalmServiceBridge === 'function') {
-        window.RootInitialSystemProfile = window.SystemUpdates.rpc('restoreProfile', {edition: 'root'});
+        window.RootInitialSystemProfile = window.SystemUpdates.restoreStartupProfile('root');
         window.RootInitialSystemProfile.catch(function () {});
       }
     </script>''')
@@ -79,7 +80,7 @@ def prepare(version='0.0.1', resolution=None):
     entry = '<script src="profile-bootstrap.js"></script>'
     if html.count(entry) != 1:
         raise ValueError('Unexpected launcher entry')
-    files['index.html'] = html.replace(entry, '<link rel="stylesheet" href="settings-panel.css">\n  <link rel="stylesheet" href="root-settings.css">\n  <script>window.ROOT_VERSION = ' + json.dumps(version) + ';</script>\n  <script src="root-locales.js"></script>\n  <script src="root-audio-locales.js"></script>\n  <script src="root-exit.js"></script>\n  <script src="root-firmware-control.js"></script>\n  <script src="root-firmware.js"></script>\n  <script src="root-audio.js"></script>\n  <script src="root-settings.js"></script>\n  <script src="root-post-install-locales.js"></script>\n  <script src="root-post-install.js"></script>\n  <script src="root-updates.js"></script>\n  <script src="tv-name.js"></script>\n  <script src="root-profile-data.js"></script>\n  <script src="root-profile.js"></script>').encode()
+    files['index.html'] = html.replace(entry, '<link rel="stylesheet" href="settings-panel.css">\n  <link rel="stylesheet" href="root-settings.css">\n  <script src="root-locales.js"></script>\n  <script src="root-audio-locales.js"></script>\n  <script src="root-exit.js"></script>\n  <script src="root-firmware-control.js"></script>\n  <script src="root-firmware.js"></script>\n  <script src="root-audio.js"></script>\n  <script src="root-settings.js"></script>\n  <script src="root-post-install-locales.js"></script>\n  <script src="root-post-install.js"></script>\n  <script src="root-updates.js"></script>\n  <script src="tv-name.js"></script>\n  <script src="root-profile-data.js"></script>\n  <script src="root-profile.js"></script>').encode()
     files['appinfo.json'] = (json.dumps(info, indent=2) + '\n').encode()
     for name in UI_FILES:
         path = UI / name

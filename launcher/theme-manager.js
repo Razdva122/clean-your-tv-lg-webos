@@ -73,14 +73,15 @@
   // The caller exposes Home only after validated appearance (or bounded Classic recovery).
   function start(present) {
     if (ready) return ready;
+    var prefetched = prefetchedAppearance;
+    prefetchedAppearance = null;
     if (root.CYTV_THEME_AUTHOR_PREVIEW) {
+      discardPrefetch(prefetched);
       ready = Promise.resolve().then(function () {
         if (present) return present();
       });
       return ready;
     }
-    var prefetched = prefetchedAppearance;
-    prefetchedAppearance = null;
     ready = new Promise(function (resolve, reject) {
       var token = generation,
         marker = null,
@@ -92,6 +93,7 @@
         if (finished) return;
         finished = true;
         clearTimeout(timer);
+        discardPrefetch(prefetched);
         try {
           if (error && token === generation) recover(error.message);
         } catch (e) {
@@ -129,17 +131,23 @@
           localStorage.setItem(trialKey, marker);
           if (localStorage.getItem(trialKey) !== marker)
             throw Error('Could not save theme recovery marker');
-          return environment()
-            .then(function () {
-              if (prefetched && prefetched.id === saved.id)
-                return prefetched.pack.then(function (pack) {
-                  return pack || payload(saved, true);
-                });
-              return payload(saved, true);
-            })
-            .then(function (pack) {
+          function loadAppearance() {
+            if (finished) return;
+            return payload(saved, true).then(function (pack) {
               return apply(pack, saved, token, true);
             });
+          }
+          return environment().then(function () {
+            if (prefetched && prefetched.id === saved.id)
+              return prefetched.prepared.then(function (result) {
+                if (finished) return;
+                if (!result) return loadAppearance();
+                prefetched.used = true;
+                applyPrepared(result.input, result.digest, saved, token);
+              });
+            discardPrefetch(prefetched);
+            return loadAppearance();
+          });
         })
         .then(function () {
           finish();
@@ -228,24 +236,51 @@
   function preloadBundledAppearance() {
     var metadata = environment(),
       hint;
+    discardPrefetch(prefetchedAppearance);
+    prefetchedAppearance = null;
     try {
       if (localStorage.getItem(trialKey) !== null) return metadata;
       hint = selection();
     } catch (_) {
       return metadata;
     }
-    if (hint.id !== 'builtin:classic' && hint.id.indexOf('builtin:') === 0)
-      prefetchedAppearance = {
-        id: hint.id,
-        pack: metadata
-          .then(function () {
-            return payload(hint, true);
-          })
-          .catch(function () {
-            return null;
-          })
-      };
+    if (hint.id !== 'builtin:classic' && hint.id.indexOf('builtin:') === 0) {
+      var early = { id: hint.id, cancelled: false, used: false },
+        token = generation;
+      function cancelled() {
+        return early.cancelled || token !== generation;
+      }
+      early.prepared = metadata
+        .then(function () {
+          if (!cancelled()) return payload(hint, true);
+        })
+        .then(function (pack) {
+          if (!pack || cancelled()) return null;
+          return data
+            .prepare(pack, homeVersion, cancelled, true)
+            .then(function (input) {
+              return { input: input, digest: pack.digest };
+            });
+        })
+        .catch(function () {
+          return null;
+        });
+      prefetchedAppearance = early;
+    }
     return metadata;
+  }
+  function discardPrefetch(early) {
+    if (!early || early.used || early.cancelled) return;
+    early.cancelled = true;
+    early.prepared
+      .then(function (result) {
+        if (result) releaseAppearance(result.input);
+      })
+      .catch(function () {});
+  }
+  function abortBundledAppearance() {
+    discardPrefetch(prefetchedAppearance);
+    prefetchedAppearance = null;
   }
   function payload(s, appearanceOnly) {
     if (s.id.indexOf('builtin:') === 0) {
@@ -272,25 +307,26 @@
         appearanceOnly
       )
       .then(function (input) {
-        try {
-          if (token !== undefined && token !== generation)
-            throw Error('Cancelled');
-          root.ThemeRuntime.apply(input);
-          active = {
-            id: s.id,
-            title: input.manifest.title,
-            digest: pack.digest
-          };
-          emit();
-        } catch (e) {
-          data.dispose(
-            input.assetHandles,
-            input.videoHandles,
-            input.videoLease
-          );
-          throw e;
-        }
+        applyPrepared(input, pack.digest, s, token);
       });
+  }
+  function releaseAppearance(input) {
+    data.dispose(input.assetHandles, input.videoHandles, input.videoLease);
+  }
+  function applyPrepared(input, digest, selection, token) {
+    try {
+      if (token !== undefined && token !== generation) throw Error('Cancelled');
+      root.ThemeRuntime.apply(input);
+      active = {
+        id: selection.id,
+        title: input.manifest.title,
+        digest: digest
+      };
+      emit();
+    } catch (error) {
+      releaseAppearance(input);
+      throw error;
+    }
   }
   function list() {
     return start()
@@ -763,6 +799,7 @@
   root.ThemeManager = {
     start: start,
     preloadBundledAppearance: preloadBundledAppearance,
+    abortBundledAppearance: abortBundledAppearance,
     list: list,
     preview: preview,
     current: current,

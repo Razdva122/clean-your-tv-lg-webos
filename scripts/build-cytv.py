@@ -270,9 +270,9 @@ def replace_home_source(source, original, replacement, *, count=1):
     return source.replace(original, replacement)
 
 
-def configure_profile_prefetch(app):
+def configure_profile_prefetch(app, *, single_tile):
     page = app['index.html']
-    scripts = b'<script>window.CYTVProductGeneration=2;</script>'
+    scripts = b'<script>window.CYTVProductGeneration=2;</script>' if single_tile else b''
     for name in (b'apps.js', b'system-updates.js'):
         tag = b'<script src="' + name + b'"></script>'
         page = replace_home_source(page, tag, b'')
@@ -283,7 +283,7 @@ def configure_profile_prefetch(app):
 
 def configure_no_root_window(app):
     """Activate the controller only in the canonical, data-owning Home origin."""
-    from ribbon.package_home import add_ready_event
+    from ribbon.package_home import add_ready_event, prefetch_bundled_appearance
 
     page = app['index.html']
     marker = b'window.HomePresentationController = null;'
@@ -296,7 +296,7 @@ def configure_no_root_window(app):
                 b'{background:transparent!important}html[data-home-presentation="closed"] body'
                 b'{visibility:hidden!important}</style>')
     scripts = b'<script src="home-presentation.js"></script><script src="no-root-window.js"></script>'
-    app['index.html'] = (page.replace(b'<html ', b'<html' + closed + b' style="background:transparent" ')
+    app['index.html'] = (prefetch_bundled_appearance(page).replace(b'<html ', b'<html' + closed + b' style="background:transparent" ')
                          .replace(b'<body>', b'<body' + closed + b'>')
                          .replace(b'<head>', b'<head>' + critical)
                          .replace(b'</head>', scripts + b'</head>'))
@@ -358,10 +358,7 @@ def no_root_web_apps(launcher, resolution, *, single_tile=False, version=None):
     app['screensaver-config.js'] = settings_script()
     popup = retired_no_root_companion(app, info)
     configure_no_root_window(app)
-    if single_tile:
-        configure_profile_prefetch(app)
-    else:
-        app.pop('no-root-profile-request.js', None)
+    configure_profile_prefetch(app, single_tile=single_tile)
     return app, popup
 
 

@@ -60,8 +60,9 @@ class BootstrapProfileTests(BootstrapFixture):
 
     def test_pending_transition_and_selected_engine_keep_subprocess_dispatch(self):
         payload = {'edition': 'root'}
+        request = dict(payload, applied='system:' + self.identifier + ':1.2.3:install')
         with patch.object(self.runtime, 'call', return_value=None) as dispatch:
-            self.assertIsNone(self.runtime.handle('restoreProfile', payload))
+            self.assertIsNone(self.runtime.handle('restoreProfile', request))
             dispatch.assert_called_once_with(self.runtime.code, 'restoreProfile', payload)
             dispatch.reset_mock()
 
@@ -69,8 +70,29 @@ class BootstrapProfileTests(BootstrapFixture):
             self.runtime.slots.begin(self.identifier, slot)
             self.runtime.slots.confirm(self.identifier)
             self.runtime.save(self.runtime.transaction(), 'complete')
-            self.assertIsNone(self.runtime.handle('restoreProfile', payload))
+            self.assertIsNone(self.runtime.handle('restoreProfile', request))
             dispatch.assert_called_once_with(slot, 'restoreProfile', payload)
+
+    def test_selected_legacy_engine_keeps_its_request_and_compacts_only_the_verified_reply(self):
+        slot = self.runtime.slots.stage({}, self.raw)
+        self.runtime.slots.begin(self.identifier, slot)
+        self.runtime.slots.confirm(self.identifier)
+        self.runtime.save(self.runtime.transaction(), 'complete')
+        self.runtime.product.write('transaction', {
+            'id': self.identifier, 'edition': 'no-root', 'phase': 'complete',
+            'homeResumePhase': 'complete', 'candidate': {'schema': 1},
+        })
+        applied = 'system:' + self.identifier + ':1.2.3:install'
+        payload = {'edition': 'no-root', 'applied': applied}
+        full = {'transaction': self.identifier, 'version': '1.2.3', 'phase': 'complete', 'profile': profile()}
+        with patch.object(self.runtime, 'call', return_value=full) as dispatch:
+            expected = dict(full, applied=applied)
+            del expected['profile']
+            self.assertEqual(self.runtime.handle('restoreProfile', payload), expected)
+            dispatch.assert_called_once_with(slot, 'restoreProfile', {'edition': 'no-root'})
+            tx = self.runtime.product.read('transaction')
+            self.runtime.product.write('transaction', dict(tx, phase='rolling-back'))
+            self.assertEqual(self.runtime.handle('restoreProfile', payload), full)
 
 
 class BootstrapRecoveryTests(BootstrapFixture):

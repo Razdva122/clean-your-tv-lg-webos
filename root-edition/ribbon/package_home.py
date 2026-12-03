@@ -15,6 +15,19 @@ def add_ready_event(files):
         READY, READY + b"\n    document.dispatchEvent(new Event('ribbon-rendered'));")
 
 
+def prefetch_bundled_appearance(html):
+    # Read and prepare the saved built-in theme before styles and body scripts.
+    stylesheet = b'<link rel="stylesheet" href="style.css" />'
+    theme_scripts = [b'<script src="' + name + b'"></script>' for name in
+                     (b'theme-policy.js', b'theme-data.js', b'theme-manager.js')]
+    if html.count(stylesheet) != 1 or any(html.count(tag) != 1 for tag in theme_scripts):
+        raise ValueError('Unexpected Home appearance bootstrap')
+    for tag in theme_scripts:
+        html = html.replace(tag, b'')
+    appearance = b'\n'.join(theme_scripts) + b'\n<script>ThemeManager.preloadBundledAppearance().catch(function () {});</script>\n'
+    return html.replace(stylesheet, appearance + stylesheet)
+
+
 def configure_root_window(files):
     manifest = json.loads(files['appinfo.json'])
     manifest.update(defaultWindowType='popup', transparent=True, handlesRelaunch=True, keepAlive=True)
@@ -23,16 +36,7 @@ def configure_root_window(files):
     html = files['index.html']
     if html.count(b'<html lang="en">') != 1 or html.count(b'<body>') != 1 or html.count(b'</head>') != 1:
         raise ValueError('Unexpected Root Home document')
-    # Start reading the packaged appearance after the profile request, before styles and body scripts.
-    stylesheet = b'<link rel="stylesheet" href="style.css" />'
-    theme_scripts = [b'<script src="' + name + b'"></script>' for name in
-                     (b'theme-policy.js', b'theme-data.js', b'theme-manager.js')]
-    if html.count(stylesheet) != 1 or any(html.count(tag) != 1 for tag in theme_scripts):
-        raise ValueError('Unexpected Root appearance bootstrap')
-    for tag in theme_scripts:
-        html = html.replace(tag, b'')
-    appearance = b'\n'.join(theme_scripts) + b'\n<script>ThemeManager.preloadBundledAppearance().catch(function () {});</script>\n'
-    html = html.replace(stylesheet, appearance + stylesheet)
+    html = prefetch_bundled_appearance(html)
     files['index.html'] = (html.replace(b'<html lang="en">', b'<html lang="en" data-home-presentation="closed">')
                            .replace(b'<body>', b'<body data-home-presentation="closed">')
                            .replace(b'</head>', b'<style>body[data-home-presentation="overlay"] #ctvWallpaper{display:none!important}</style>'
