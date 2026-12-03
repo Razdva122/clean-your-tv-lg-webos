@@ -308,6 +308,19 @@ class FastProfileSupervisorTests(FlowFixture, unittest.TestCase):
         self.assertIsNone(self.ownership.status())
         self.assertEqual(self.removals, 0)
 
+    def test_external_engine_is_refused_before_replacement_starts(self):
+        state = self.system / 'engine-state'
+        state.mkdir(mode=0o700)
+        for marker in ('active.json', 'supervisor-generation.json'):
+            with self.subTest(marker=marker):
+                path = state / marker
+                path.write_text('{}')
+                with self.assertRaisesRegex(ValueError, 'bundled System Updater engine'):
+                    self.run_replacement()
+                self.assertIsNone(self.ownership.status())
+                self.assertEqual(self.calls, [])
+                path.unlink()
+
 
 class RibbonSupervisorTests(FlowFixture, unittest.TestCase):
     def setUp(self):
