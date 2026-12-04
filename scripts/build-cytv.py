@@ -301,11 +301,37 @@ def configure_no_root_window(app):
                          .replace(b'<head>', b'<head>' + critical)
                          .replace(b'</head>', scripts + b'</head>'))
     app['app.js'] = app['app.js'].replace(
-        marker, marker + b'\n  window.NoRootHomeWindow = window.installNoRootWindow(callLuna);')
+        marker, marker + b"""
+  window.NoRootHomeWindow = window.installNoRootWindow(callLuna, function () {
+    var tile = tiles[focusedTile];
+    return { tile: tile && tile.app.id, input: returnInput };
+  }, function (selection) {
+    var input = shelfTiles.findIndex(function (tile) {
+      return tile.input.appId === selection.input;
+    });
+    if (input >= 0 && shelfVisible()) {
+      focusShelf(input);
+      returnInput = selection.input;
+      return;
+    }
+    var index = tiles.findIndex(function (tile) {
+      return tile.app.id === selection.tile;
+    });
+    if (index >= 0) focusTile(index);
+  });""")
     app['app.js'] = replace_home_source(app['app.js'], b'ThemeManager.start(presentHome)',
         b'window.NoRootHomeWindow.startTheme(ThemeManager, presentHome)')
+    app['app.js'] = replace_home_source(app['app.js'], b'homeWindow.dismiss(launchToken);',
+        b'homeWindow.dismissAfterLaunch(launchToken);')
+    app['app.js'] = replace_home_source(app['app.js'],
+        b"document.addEventListener('keyup', function (event) {\n    if (window.RootLauncherRendered !== true) return;",
+        b"document.addEventListener('keyup', function (event) {\n"
+        b"    if (!window.NoRootHomeWindow.acceptsInput()) { cancelHold(); return; }")
     app['app.js'] = replace_home_source(app['app.js'], b'if (window.RootLauncherRendered !== true) return;',
-        b'if (window.RootLauncherRendered !== true && !window.NoRootHomeWindow.acceptsInput(event.keyCode)) return;', count=2)
+        b'if (!window.NoRootHomeWindow.acceptsInput(event.keyCode)) return;')
+    app['app.js'] = replace_home_source(app['app.js'],
+        b'document.hidden ? stopPreview() : restoreFocus();',
+        b'if (document.hidden) {\n      cancelHold();\n      stopPreview();\n    } else restoreFocus();')
     boot_marker = b"marker = JSON.stringify({ kind: 'boot', id: saved.id });\n"
     write_marker = (b'          localStorage.setItem(trialKey, marker);\n'
                     b'          if (localStorage.getItem(trialKey) !== marker)\n'
