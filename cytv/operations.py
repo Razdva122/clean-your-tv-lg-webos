@@ -1866,6 +1866,9 @@ else:
             return self._root_deployment_status(pending, reconcile, restoring, passive)
         device = {'apps': [{k: app.get(k) for k in ('id', 'version')} for app in self.installed_apps()
                            if app.get('id') in (HOME, HELPER)], 'helper_state': self.helper_state()}
+        if pending is None and not any(app['id'] == HOME for app in device['apps']):
+            eim = self.read_eim(timeout=5)
+            device['home_input'] = {True: 'orphaned', False: 'absent'}.get(eim, 'unknown')
         # App inventory and files describe a snapshot, not the outcome of an
         # interrupted installer transaction. No supported terminal readback
         # is established for these legacy receipts; retain them unchanged.
@@ -2288,14 +2291,19 @@ print('CYTV_BOOTSTRAP_IDLE')
         if self.remote.run('if ' + condition + '; then printf CYTV_REMAINS; fi').strip():
             raise UserError('Application, service or package files remain on the TV. Keep recovery evidence; removal is not complete.')
 
-    def read_eim(self):
+    def read_eim(self, *, timeout=30):
         try:
-            reply = self.remote.luna('com.webos.service.eim/getAllInputStatus', {})
-            devices = reply.get('devices')
-            if not isinstance(devices, list) or not all(isinstance(d, dict) and isinstance(d.get('id'), str) for d in devices):
+            reply = self.remote.luna('com.webos.service.eim/getAllInputStatus', {}, timeout=timeout)
+            if not isinstance(reply, dict) or reply.get('returnValue') is not True:
                 return 'unknown'
-            return any(d.get('appId') == HOME or d.get('id') == HOME for d in devices)
-        except RuntimeError:
+            devices = reply.get('devices')
+            if not isinstance(devices, list) or not all(
+                    isinstance(row, dict) and any(
+                        isinstance(row.get(key), str) and row[key].strip() for key in ('id', 'appId'))
+                    for row in devices):
+                return 'unknown'
+            return any(row.get('appId') == HOME or row.get('id') == HOME for row in devices)
+        except (OSError, RuntimeError, ValueError):
             return 'unknown'
 
     def save_eim(self, value):
@@ -2380,16 +2388,18 @@ print('CYTV_ROOT_FILES_OK')
         installation = json.loads(receipt.read_text()) if receipt.exists() else {}
         pending = self.store.pending(self.profile) or {}
         eim = pending.get('eim_registered', installation.get('eim_registered', 'unknown'))
+        live_eim = self.read_eim(timeout=5)
         eim_error = False
-        if eim is not False:
+        if live_eim is True or eim is not False:
             try:
-                self.remote.luna('com.webos.service.eim/deleteDevice', {'appId': HOME})
-                self.save_eim(False)
+                if live_eim is not False:
+                    self.remote.luna('com.webos.service.eim/deleteDevice', {'appId': HOME})
             except RuntimeError:
-                if self.read_eim() is False:
-                    self.save_eim(False)
-                else:
-                    eim_error = True
+                eim_error = self.read_eim(timeout=5) is not False
+            else:
+                eim_error = live_eim is True and self.read_eim(timeout=5) is not False
+            if not eim_error:
+                self.save_eim(False)
         from .no_root_cleanup import restore_stock_home
         stock_evidence = restore_stock_home(self)
         if eim_error:

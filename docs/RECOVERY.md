@@ -38,6 +38,18 @@ If controls fail again, leave LG Home active and save diagnostics. Do not repeat
 clear stop flags after a fault. A Quick Access assignment to Home offers another
 way to open it, but does not restart Helper.
 
+### Apps error on startup after Developer Mode turns off
+
+If the TV opens the LG Apps error A2.46.SA on power-on after its sideloaded
+apps disappear, choose **Exit app** to return to LG Home. If the error returns
+on the next power-on, sign in to LG's Developer Mode app and enable the
+Key Server so the installer can connect. Choose **Check TV status** and save
+the diagnostic report, then run **Return to LG Home** with the same TV
+connection. You can run this action even when Clean Your TV is missing.
+In the console, use `cytv status --edition no-root` and
+`cytv restore --edition no-root`. After restoring, turn the TV off and on with
+the remote to see whether it opens directly to LG Home.
+
 <a id="no-root-watchdog-recovery-unpublished-candidate"></a>
 
 ## No-root watchdog recovery (Helper 0.6.20)
