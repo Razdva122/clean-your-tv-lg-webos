@@ -448,6 +448,21 @@ def worker_summary(value):
     return result
 
 
+def updater_failure_summary(value):
+    failure = mapping(value)
+    result = {'journal': choice(failure.get('journal'), (
+        'missing', 'unavailable', 'prepared', 'installing-updater', 'submitting-updater',
+        'accepted-updater', 'provisioning', 'complete'), 'unavailable')}
+    for field, allowed in (
+            ('boundary', ('preflight', 'apply', 'finish_registration')),
+            ('check', ('stock-home-routing', 'recovery-infrastructure', 'baseline-package-bytes',
+                       'package-path-metadata', 'install-terminal', 'service-registration'))):
+        item = choice(failure.get(field), allowed, None)
+        if item is not None:
+            result[field] = item
+    return result
+
+
 def product_summary(value):
     value = mapping(value)
     result = {key: choice(value[key], allowed) for key, allowed in
@@ -481,6 +496,8 @@ def product_summary(value):
         result['resume_reason']=choice(value['resume_reason'],RECOVERY_REASONS)
     if 'setup_reason' in value:
         result['setup_reason']=choice(value['setup_reason'],RECOVERY_REASONS)
+    if 'updater_failure' in value:
+        result['updater_failure'] = updater_failure_summary(value['updater_failure'])
     if 'passive' in value:
         passive=mapping(value['passive'])
         result['passive']={'schema':1,**{key:choice(passive[key],allowed) for key,allowed in (
