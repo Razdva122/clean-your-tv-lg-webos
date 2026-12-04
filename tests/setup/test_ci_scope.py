@@ -308,14 +308,26 @@ class CIScope(unittest.TestCase):
             for path in ('cytv/python_runtime.py', 'tests/cytv/test_python_runtime.py',
                          'cytv/desktop.py', 'cytv/desktop_entry.py', 'cytv/gui.py',
                          'cytv/cli.py', 'tests/cytv/test_desktop_recovery.py',
+                         'cytv/helper_startup.py', 'tests/cytv/test_helper_startup.py',
+                         'cytv/operations.py', 'cytv/package.py', 'cytv/root_staging.py',
+                         'cytv/state.py', 'cytv/storage.py', 'cytv/system_bootstrap.py',
+                         'cytv/system_updater_remove.py', 'tests/cytv/test_system_updates.py',
+                         'cytv/gen2_pc_device.py', 'cytv/gen2_pc_migration.py',
+                         'cytv/gen2_pc_reboot.py', 'cytv/gen2_pc_tile.py',
+                         'cytv/no_root_observer.py', 'cytv/root_no_root_handoff.py',
+                         'tests/cytv/test_gen2_pc_device.py',
                          '.github/workflows/cytv-runtime.yml'):
                 with self.subTest(path=path):
                     result = route(path)
                     self.assertEqual(result.get('windows_fixtures'), 'true')
                     self.assertEqual(result['installers'], 'false')
-            for path in ('launcher/style.css', 'tests/cytv/test_transport.py', 'docs/development/README.md'):
+            for path in ('launcher/style.css', 'native/contracts/boot-proof.js',
+                         'cytv/discovery.py', 'tests/cytv/test_transport.py',
+                         'tests/cytv/test_no_root_integration.py', 'docs/development/README.md'):
                 with self.subTest(path=path):
-                    self.assertEqual(route(path).get('windows_fixtures'), 'false')
+                    result = route(path)
+                    self.assertEqual(result.get('windows_fixtures'), 'false')
+                    self.assertEqual(result['installers'], 'false')
             event['pull_request']['base']['ref'] = 'main'
             event['pull_request']['head']['ref'] = 'release/next'
             self.assertEqual(route('cytv/gui.py').get('windows_fixtures'), 'false')
