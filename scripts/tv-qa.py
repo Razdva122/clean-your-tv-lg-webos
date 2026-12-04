@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Readiness and network Home checks for an authorized, already-paired test TV."""
+import argparse
+import asyncio
+from contextlib import suppress
+from importlib import import_module
+from importlib.metadata import PackageNotFoundError, version
+import json
+import logging
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+from urllib.parse import urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from cytv.discovery import find_tvs, local_address
+
+PROFILE = Path('~/.config/clean-your-tv/webos-qa')
+AIOWEBOSTV = '2.0.1'
+WINDOW = 12
+POLL_INTERVAL = 0.25
+STABLE_FOR = 1
+MEDIA_PLAYER = 'com.webos.app.mediadiscovery'
+STOCK_HOME = 'com.webos.app.home'
+HDMI_APPS = {f'com.webos.app.hdmi{port}': str(port) for port in range(1, 10)}
+HDMI_INPUTS = {f'HDMI_{port}': port for port in HDMI_APPS.values()}
+PUBLIC_IDS = {MEDIA_PLAYER, STOCK_HOME, *HDMI_APPS}
+
+
+class Blocked(Exception):
+    """Fixed diagnostic codes safe to include in a QA record."""
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(2, 'Invalid QA arguments. See --help.\n')
+
+
+def parse_args(argv):
+    parser = Parser(prog='tv-qa.py', description=__doc__, allow_abbrev=False)
+    parser.add_argument('mode', nargs='?', choices=('readiness', 'home'), default='readiness',
+                        help='readiness is the default and does not change the foreground')
+    parser.add_argument('--hdmi', choices=tuple(HDMI_APPS.values()),
+                        help='readiness only: check the connection flag for this HDMI port')
+    parser.add_argument('--start-app', help=f'Home only: starting app ID, defaults to {MEDIA_PLAYER}')
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument('--stock', action='store_true', help=f'Home only: expect {STOCK_HOME}')
+    target.add_argument('--expect-app', help='Home only: expected foreground app ID from the QA case')
+    args = parser.parse_args(argv)
+    if args.mode == 'readiness':
+        if args.start_app is not None or args.stock or args.expect_app is not None:
+            parser.error('Home arguments require Home mode')
+        return args
+
+    args.start_app = MEDIA_PLAYER if args.start_app is None else args.start_app
+    args.expect_app = STOCK_HOME if args.stock else args.expect_app
+    valid = r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}'
+    if (args.hdmi or args.start_app == args.expect_app or
+            not all(value and re.fullmatch(valid, value) for value in (args.start_app, args.expect_app))):
+        parser.error('Home mode requires distinct start and expected app IDs')
+    args.hdmi = HDMI_APPS.get(args.start_app)
+    return args
+
+
+def normalize_mac(value):
+    if re.fullmatch(r'[0-9a-f]{12}', value, re.I):
+        return value.lower()
+    if re.fullmatch(r'[0-9a-f]{1,2}(?:[:-][0-9a-f]{1,2}){5}', value, re.I):
+        return ''.join(part.zfill(2) for part in re.split('[:-]', value.lower()))
+
+
+def saved_profile(path):
+    def private(info):
+        return info.st_uid == os.getuid() and not info.st_mode & 0o077
+
+    try:
+        folder = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            if not private(os.fstat(folder)):
+                raise Blocked('profile-permissions')
+            fields = []
+            for name in ('host', 'mac', 'client-key'):
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+                with os.fdopen(fd, 'rb') as stream:
+                    info = os.fstat(stream.fileno())
+                    if not private(info) or not stat.S_ISREG(info.st_mode):
+                        raise Blocked('profile-permissions')
+                    raw = stream.read(1025)
+                    if len(raw) > 1024:
+                        raise Blocked('profile-invalid')
+                    fields.append(raw.decode('ascii').strip())
+        finally:
+            os.close(folder)
+        host, mac, key = fields
+        mac = normalize_mac(mac)
+        if not local_address(host) or not mac or not re.fullmatch(r'[!-~]+', key):
+            raise Blocked('profile-invalid')
+        return host, mac, key
+    except FileNotFoundError:
+        raise Blocked('profile-missing') from None
+    except (ValueError, UnicodeError):
+        raise Blocked('profile-invalid') from None
+    except OSError:
+        raise Blocked('profile-unreadable') from None
+
+
+def neighbor_mac(host):
+    """Use the maintainer Mac's IPv4 neighbor table without sending a key."""
+    result = subprocess.run(['/usr/sbin/arp', '-n', host], capture_output=True,
+                            text=True, timeout=0.5, check=False)
+    if result.returncode == 0:
+        pattern = rf'\({re.escape(host)}\)\s+at\s+([0-9a-f:]+)\s+on\s+\S+'
+        matches = re.findall(pattern, result.stdout, re.I)
+        if len(matches) == 1:
+            return normalize_mac(matches[0])
+
+
+def discover_matching_host(mac):
+    try:
+        hosts = {candidate['host'] for candidate in find_tvs()}
+        matches = [host for host in hosts if neighbor_mac(host) == mac]
+    except (OSError, ImportError, subprocess.SubprocessError):
+        raise Blocked('discovery-failed') from None
+    if len(matches) > 1:
+        raise Blocked('identity-ambiguous')
+    if not matches:
+        raise Blocked('identity-unverified')
+    return matches[0]
+
+
+def paired_client(host, key):
+    # These hooks are from the pinned maintainer-only release. The normal client
+    # advertises PROMPT and subscribes to app inventory during connect().
+    try:
+        if version('aiowebostv') != AIOWEBOSTV:
+            raise Blocked('unsupported-qa-client')
+        from aiowebostv import WebOsClient
+        from aiowebostv.exceptions import WebOsTvRegistrationError
+    except (ImportError, PackageNotFoundError):
+        raise Blocked('qa-client-missing') from None
+
+    class PairedClient(WebOsClient):
+        def registration_msg(self):
+            message = super().registration_msg()
+            message['payload'].pop('pairingType', None)
+            return message
+
+        async def _send_registration(self, ws):
+            response = await super()._send_registration(ws)
+            payload = response['payload']
+            if (payload.get('pairingType') or
+                    response['type'] == 'registered' and payload.get('client-key', key) != key):
+                raise WebOsTvRegistrationError('Saved pairing required')
+            if response['type'] not in ('registered', 'error'):
+                raise WebOsTvRegistrationError('Saved pairing required')
+            return response
+
+        async def _get_states_and_subscribe_state_updates(self):
+            # One-shot commands read the foreground and (optionally) HDMI on demand.
+            pass
+
+        async def _ws_connect(self, uri, max_msg_size):
+            endpoint = urlsplit(uri)
+            if endpoint.hostname != host or endpoint.scheme not in ('ws', 'wss'):
+                raise Blocked('unexpected-socket-peer')
+            socket = await super()._ws_connect(uri, max_msg_size)
+            peer = socket.get_extra_info('peername')
+            if not peer or peer[0] != host:
+                await socket.close()
+                raise Blocked('unexpected-socket-peer')
+            return socket
+
+    return PairedClient(host, key)
+
+
+async def input_connection(client, port):
+    devices = None
+    with suppress(Exception):
+        devices = await asyncio.wait_for(client.get_inputs(), WINDOW)
+    if not isinstance(devices, list):
+        return 'unknown'
+    matches = []
+    for item in devices:
+        if not isinstance(item, dict):
+            continue
+        app_id, input_id = item.get('appId'), item.get('id')
+        app_port = HDMI_APPS.get(app_id) if isinstance(app_id, str) else None
+        input_port = HDMI_INPUTS.get(input_id) if isinstance(input_id, str) else None
+        if port not in (app_port, input_port):
+            continue
+        if app_port and input_port and app_port != input_port:
+            return 'unknown'
+        matches.append(item.get('connected'))
+    if len(matches) == 1 and isinstance(matches[0], bool):
+        return 'connected' if matches[0] else 'disconnected'
+    return 'unknown'
+
+
+async def check(client, args):
+    result = {'status': 'blocked', 'path': 'SSAP foreground readback',
+              'actual': 'unknown', 'transitions': []}
+    private_ids = {}
+    if args.mode == 'home':
+        result.update(path='network HOME', home_sent=False, home_attempted=False,
+                      start_confirmed=False,
+                      start=args.start_app if args.start_app in PUBLIC_IDS else 'requested start',
+                      expected=args.expect_app if args.expect_app in PUBLIC_IDS else 'requested destination')
+    if args.hdmi:
+        result['hdmi'] = {'port': f'HDMI_{args.hdmi}', 'connection': 'unknown'}
+
+    async def observe():
+        current = await client.get_current_app()
+        label = 'unknown'
+        if isinstance(current, str) and current:
+            if current in PUBLIC_IDS:
+                label = current
+            elif current == args.start_app:
+                label = 'requested start'
+            elif current == args.expect_app:
+                label = 'requested destination'
+            else:
+                number = private_ids.setdefault(current, len(private_ids) + 1)
+                label = f'other foreground {number}'
+        transitions = result['transitions']
+        if not transitions or label != transitions[-1]:
+            transitions.append(label)
+        result['actual'] = label
+        return current
+
+    async def foreground_samples():
+        loop = asyncio.get_running_loop()
+        while True:
+            sampled_at = loop.time()
+            yield await observe()
+            await asyncio.sleep(max(0, sampled_at + POLL_INTERVAL - loop.time()))
+
+    def stop(status, reason):
+        result.update(status=status, reason=reason)
+        return result
+
+    phase = 'connect'
+    try:
+        if await asyncio.wait_for(client.connect(), WINDOW) is False:
+            return stop('blocked', 'connect-failed')
+        foreground_problem = None
+        try:
+            await asyncio.wait_for(observe(), WINDOW)
+        except TimeoutError:
+            foreground_problem = 'foreground-timeout'
+        except Exception:
+            foreground_problem = 'foreground-failed'
+        if args.hdmi:
+            connection = await input_connection(client, args.hdmi)
+            result['hdmi']['connection'] = connection
+            if connection != 'connected':
+                if foreground_problem:
+                    result['foreground_problem'] = foreground_problem
+                return stop('blocked', f'hdmi-{connection}')
+        if result['actual'] == 'unknown':
+            return stop('blocked', foreground_problem or 'foreground-unavailable')
+        if args.mode == 'readiness':
+            result['status'] = 'ready'
+            return result
+
+        phase = 'start'
+        async with asyncio.timeout(WINDOW):
+            await client.launch_app(args.start_app)
+            async for current in foreground_samples():
+                if current == args.start_app:
+                    break
+        result['start_confirmed'] = True
+
+        phase = 'home-send'
+        async with asyncio.timeout(WINDOW):
+            result['home_attempted'] = True
+            await client.button('HOME')
+            result['home_sent'] = True
+            phase = 'destination'
+            loop = asyncio.get_running_loop()
+            matched_at = None
+            async for current in foreground_samples():
+                if current == args.expect_app:
+                    now = loop.time()
+                    if matched_at is None:
+                        matched_at = now
+                    elif now - matched_at >= STABLE_FOR:
+                        result['status'] = 'pass'
+                        return result
+                elif matched_at is not None:
+                    return stop('fail', 'destination-unstable')
+    except TimeoutError:
+        return stop('fail' if result.get('home_sent') else 'blocked', f'{phase}-timeout')
+    except Exception as error:
+        # Keep upstream exceptions, including SSAP payloads, outside the record.
+        if phase == 'connect':
+            if isinstance(error.__cause__, Blocked):
+                return stop('blocked', str(error.__cause__))
+            with suppress(ImportError):
+                errors = import_module('aiowebostv.exceptions')
+                if isinstance(error, (errors.WebOsTvPairError, errors.WebOsTvRegistrationError)):
+                    return stop('blocked', 'saved-pairing-rejected')
+        return stop('blocked', f'{phase}-failed')
+    finally:
+        try:
+            await asyncio.wait_for(client.disconnect(), 3)
+        except Exception:
+            result['cleanup'] = 'disconnect-unconfirmed'
+
+
+async def run(args):
+    # Late reports from background WebSocket tasks can contain raw replies.
+    asyncio.get_running_loop().set_exception_handler(lambda loop, context: None)
+    saved_host, mac, key = saved_profile(PROFILE.expanduser())
+    try:
+        saved_matches = neighbor_mac(saved_host) == mac
+    except (OSError, subprocess.SubprocessError):
+        raise Blocked('identity-check-unavailable') from None
+    if not saved_matches:
+        host = discover_matching_host(mac)
+        result = await check(paired_client(host, key), args)
+        result['profile_address'] = 'discovered-and-matched'
+        return result
+
+    result = await check(paired_client(saved_host, key), args)
+    result['profile_address'] = 'saved-and-matched'
+    if result.get('reason') in ('connect-failed', 'connect-timeout') and 'cleanup' not in result:
+        try:
+            host = discover_matching_host(mac)
+        except Blocked as error:
+            result['discovery'] = str(error)
+        else:
+            if host != saved_host:
+                result = await check(paired_client(host, key), args)
+                result['profile_address'] = 'discovered-and-matched'
+            else:
+                result['discovery'] = 'saved-host-only'
+    return result
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    # Dependency debug logs can contain credentials and arbitrary TV fields.
+    previous = logging.root.manager.disable
+    logging.disable(logging.CRITICAL)
+    try:
+        if sys.platform != 'darwin':
+            raise Blocked('requires-macos-neighbor-check')
+        result = asyncio.run(run(args))
+    except Blocked as error:
+        result = {'mode': args.mode, 'status': 'blocked', 'reason': str(error)}
+        if args.hdmi:
+            result['hdmi'] = {'port': f'HDMI_{args.hdmi}', 'connection': 'unknown'}
+    except KeyboardInterrupt:
+        result = {'mode': args.mode, 'status': 'blocked', 'reason': 'interrupted'}
+    finally:
+        logging.disable(previous)
+    print(json.dumps(result, indent=2))
+    return 0 if result['status'] in ('ready', 'pass') and 'cleanup' not in result else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
