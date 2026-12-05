@@ -95,6 +95,8 @@ To uninstall from the TV, open **Settings → Advanced → Clean Your TV recover
 
 ## 6. Everyday use and recovery
 
+In the Home grid, roll the Magic Remote wheel to move by row. After scrolling stops, point at a visible tile to start the next wheel gesture from its row; pointing alone does not scroll. In Ribbon, the wheel moves along the strip.
+
 To migrate the existing Root Beta startup runtime, turn **Change Home** off and run `cytv migrate-root-beta --edition root --root-variant node012-beta` with the saved Root SSH connection. The application and preferences are kept. Migration stops if an earlier removal has already changed the installation. After completion, turn Change Home on and choose the startup sources in Home settings.
 
 To open the TV's notification center from Clean Your TV, choose **Home settings → Advanced → LG Notifications**.

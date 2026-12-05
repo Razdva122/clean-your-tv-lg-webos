@@ -67,11 +67,16 @@ PROGRAM = READERS + r'''
   }
   return 'system-default-unverified';
  }
- function nativeRequest(requestPath, requestRaw, request){
-  var leasePath=base+'/operation.json',leaseRaw=read(leasePath,65536),lease=parse(leaseRaw);
+ var leasePath=base+'/operation.json';
+ function originalLease(request){
+  var leaseRaw=read(leasePath,65536),lease=parse(leaseRaw);
   if(request.operation!==identifier||request.action!=='install'||(typeof request.lease!=='string'||!/^[a-f0-9]{32}$/.test(request.lease))||
      lease.schema!==1||lease.id!==request.lease||lease.owner!=='product'||
      lease.journal!=='product-'+identifier+'.json'||lease.stage!==request.stage||lease.terminal!==false)fail('inconsistent');
+  return leaseRaw;
+ }
+ function nativeRequest(requestPath, requestRaw, request){
+  var leaseRaw=originalLease(request);
   if(request.state!=='recovery_required'||request.stage!=='root-deploy'||request.home_changed!==false)fail('unavailable');
   var failure=request.failure||{},detail={};
   var kinds=['CalledProcessError','TimeoutExpired','ValueError','RuntimeError','OSError','PermissionError',
@@ -97,6 +102,44 @@ PROGRAM = READERS + r'''
   if(!read(requestPath,65536).bytes.equals(requestRaw.bytes)||!read(leasePath,65536).bytes.equals(leaseRaw.bytes))fail('inconsistent');
   return {schema:1,status:'read',operation:'consistent-not-admission',worker:'not-applicable',stage:'root-deploy',failure:detail};
  }
+ function updaterFailure(worker,lines){
+  var result={journal:'unavailable'};
+  // This is the current global journal. It does not prove which attempt wrote it.
+  try{
+   var raw=optional('/var/lib/clean-your-tv-root-updater/bootstrap.json',65536);
+   var phase=raw&&parse(raw).phase,known=['prepared','installing-updater','submitting-updater',
+                                        'accepted-updater','provisioning','complete'];
+   if(!raw)result.journal='missing';
+   else if(known.indexOf(phase)!==-1)result.journal=phase;
+  }catch(e){}
+  var prefix='  File "'+worker+'/root-updater/updater/bootstrap.py", line ';
+  var checks={
+   'ValueError: Verify LG Home routing before one-time updater setup':'stock-home-routing',
+   'ValueError: Recovery not provisioned':'recovery-infrastructure',
+   'ValueError: Recovery integrity failed':'recovery-infrastructure',
+   'ValueError: Package DATA digest mismatch':'baseline-package-bytes',
+   'ValueError: Unsafe package directory':'package-path-metadata',
+   'ValueError: Unsafe package file':'package-path-metadata',
+   'ValueError: Exact updater terminal required':'install-terminal',
+   'ValueError: Unexpected updater service registration':'service-registration'
+  };
+  var trace=lines.lastIndexOf('Traceback (most recent call last):');
+  if(trace===-1)return result;
+  for(var i=trace+1;i<lines.length;i++){
+   var line=lines[i];
+   if(line.indexOf(prefix)===0){
+    var match=/^\d+, in (preflight|apply|finish_registration)$/.exec(line.slice(prefix.length));
+    if(match)result.boundary=match[1];
+   }
+   // The worker writes a JSON reply after its exception. End at the first
+   // unindented line of this traceback and never copy that line into a report.
+   if(line&&!/^\s/.test(line)){
+    if(result.boundary&&Object.prototype.hasOwnProperty.call(checks,line))result.check=checks[line];
+    break;
+   }
+  }
+  return result;
+ }
  try{
   if(process.getuid()!==0)fail('unsafe');
   var requestPath=base+'/request-'+identifier+'.json',submissionPath=base+'/submission-'+identifier+'.json';
@@ -106,7 +149,10 @@ PROGRAM = READERS + r'''
   if(request.operation!==identifier||submission.operation!==identifier||request.action!=='install'||submission.action!=='install'||
      !digest(submission.candidate_sha256)||!digest(submission.worker_sha256)||
      (request.candidate_sha256!==undefined&&request.candidate_sha256!==submission.candidate_sha256))fail('inconsistent');
-  if(request.stage!=='root-deploy'||request.state!=='recovery_required'||submission.stage!=='submitted')fail('unavailable');
+  var failedUpdater=request.stage==='root-updater'&&request.home_changed===false;
+  if((request.stage!=='root-deploy'&&!failedUpdater)||request.state!=='recovery_required'||submission.stage!=='submitted')fail('unavailable');
+  if(failedUpdater&&request.candidate_sha256!==submission.candidate_sha256)fail('inconsistent');
+  var leaseRaw=failedUpdater?originalLease(request):null;
   var worker=base+'/request-'+identifier,hashes={},updater;
   ['root','root-updater'].forEach(function(component){
    var raw=read(worker+'/'+component+'/bundle.json',1024*1024);
@@ -125,10 +171,12 @@ PROGRAM = READERS + r'''
   lines.forEach(function(line){
    if(/^(?:(?:subprocess|builtins)[.])?(ValueError|RuntimeError|CalledProcessError|OSError|PermissionError|FileNotFoundError|TypeError|KeyError):/.test(line))out.worker='exception-recorded';
   });
+  if(failedUpdater){out.stage='root-updater';out.updater_failure=updaterFailure(worker,lines);}
   out.python=python();
   // Detect record replacement during the other reads; this is still no lock or
   // proof of quiescence, code execution, full inventory or cancellation safety.
-  if(!read(requestPath,65536).bytes.equals(requestRaw.bytes)||!read(submissionPath,1024*1024).bytes.equals(submissionRaw.bytes))fail('inconsistent');
+  if(!read(requestPath,65536).bytes.equals(requestRaw.bytes)||!read(submissionPath,1024*1024).bytes.equals(submissionRaw.bytes)||
+     (leaseRaw&&!read(leasePath,65536).bytes.equals(leaseRaw.bytes)))fail('inconsistent');
   out.operation='consistent-not-admission';out.status='read';
  }catch(e){out={schema:1,status:e.category|| (e.code==='ENOENT'?'missing':'unsafe')};}
  console.log(JSON.stringify(out));
@@ -370,10 +418,17 @@ def collect(remote, operation, pending=None):
                 if value.get('failure'):result['failure']=worker_summary(value['failure'])
                 return result
             return dict(schema=1,status='unsafe')
-        if (isinstance(value,dict) and set(value)=={'schema','status','operation','worker','python'}
+        fields = {'schema','status','operation','worker','python'}
+        if (isinstance(value,dict) and fields <= set(value)
                 and value['schema']==1 and value['status']=='read' and value['operation']=='consistent-not-admission'
                 and value['worker'] in ('unclassified','exception-recorded')
-                and value['python'] in ('system-default-unverified','private-bytes-match-unexecuted')):return value
+                and value['python'] in ('system-default-unverified','private-bytes-match-unexecuted')):
+            if set(value) == fields:
+                return value
+            if set(value) == fields | {'stage', 'updater_failure'} and value['stage'] == 'root-updater':
+                from .diagnostic_context import updater_failure_summary
+                if value['updater_failure'] == updater_failure_summary(value['updater_failure']):
+                    return value
     except (TypeError,ValueError):pass
     return dict(schema=1,status='unsafe')
 

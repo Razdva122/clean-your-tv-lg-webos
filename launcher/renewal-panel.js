@@ -806,6 +806,7 @@
     };
     function showDeveloper(show) {
       developerOpen = show;
+      panel.classList.toggle('settings-workspace-open', !show && !!categories);
       main.classList.toggle('hidden', show);
       developer.classList.toggle('hidden', !show);
       panel.setAttribute(
@@ -845,6 +846,7 @@
       homeBusyRetries = 0;
       if (window.HomeWallpaperPanel) HomeWallpaperPanel.unmount();
       if (window.HomeThemePanel) HomeThemePanel.unmount();
+      panel.classList.remove('settings-workspace-open');
       panel.classList.add('hidden');
       if (window.ThemeRuntime) ThemeRuntime.resume('settings');
       if (previous && previous.focus) previous.focus();
@@ -1036,6 +1038,7 @@
         if (window.ThemeRuntime) ThemeRuntime.suspend('settings');
         previous = document.activeElement;
         developerOpen = false;
+        panel.classList.toggle('settings-workspace-open', !!categories);
         homeGeneration++;
         homeBusy = false;
         homeRetry.hidden = true;

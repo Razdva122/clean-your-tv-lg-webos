@@ -78,8 +78,18 @@ with LegacyOTA() as f:
 
     def test_refuses_invalid_requests_and_trust_without_writes(self):
         self.scenario('''
+class ReusingLegacyOTA(LegacyOTA):
+ candidate_files=None
+
+ def build_candidate(self):
+  # Share only build output bytes. Each fixture gets its own dictionary,
+  # temporary tree, releases and signing key.
+  if ReusingLegacyOTA.candidate_files is None:
+   ReusingLegacyOTA.candidate_files=tuple(super().build_candidate().items())
+  return dict(ReusingLegacyOTA.candidate_files)
+
 for damage in ('signature','edition','release','hash','unknown-field','profile','code','missing-source','cache','unfinished','pending-home','ownership','legacy-receipt','package'):
- with LegacyOTA() as f:
+ with ReusingLegacyOTA() as f:
   r=request(f,'install')
   if damage=='signature':
    proof=dict(f.candidate['proof'],signature='AAAA');raw=json.dumps(proof).encode();r['envelope']=base64.b64encode(raw).decode();r['envelopeSha256']=sha(raw)

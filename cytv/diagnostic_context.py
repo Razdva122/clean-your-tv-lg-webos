@@ -448,6 +448,21 @@ def worker_summary(value):
     return result
 
 
+def updater_failure_summary(value):
+    failure = mapping(value)
+    result = {'journal': choice(failure.get('journal'), (
+        'missing', 'unavailable', 'prepared', 'installing-updater', 'submitting-updater',
+        'accepted-updater', 'provisioning', 'complete'), 'unavailable')}
+    for field, allowed in (
+            ('boundary', ('preflight', 'apply', 'finish_registration')),
+            ('check', ('stock-home-routing', 'recovery-infrastructure', 'baseline-package-bytes',
+                       'package-path-metadata', 'install-terminal', 'service-registration'))):
+        item = choice(failure.get(field), allowed, None)
+        if item is not None:
+            result[field] = item
+    return result
+
+
 def product_summary(value):
     value = mapping(value)
     result = {key: choice(value[key], allowed) for key, allowed in
@@ -481,6 +496,8 @@ def product_summary(value):
         result['resume_reason']=choice(value['resume_reason'],RECOVERY_REASONS)
     if 'setup_reason' in value:
         result['setup_reason']=choice(value['setup_reason'],RECOVERY_REASONS)
+    if 'updater_failure' in value:
+        result['updater_failure'] = updater_failure_summary(value['updater_failure'])
     if 'passive' in value:
         passive=mapping(value['passive'])
         result['passive']={'schema':1,**{key:choice(passive[key],allowed) for key,allowed in (
@@ -577,6 +594,8 @@ def status_summary(value):
         result['observation_phase']=choice(value['observation_phase'],('before-enable',))
     if 'helper_state' in device:
         result['helper_state'] = choice(device['helper_state'], HELPER_STATES)
+    if 'home_input' in device:
+        result['home_input'] = choice(device['home_input'], ('orphaned', 'absent', 'unknown'))
     if 'product' in device:
         result['product'] = product_summary(device['product'])
     if 'deployment_stage' in value or 'deployment_stage' in device:
@@ -823,6 +842,16 @@ def issue_summary(value):
     # During a reinstall, clean removal can retain an unrelated install failure.
     if original and original_observation['action'] == goal and (not removal or goal == 'uninstall'):
         primary = original
+        # A fresh sign-in resolves a historical authentication failure. Keep the
+        # history, but lead with the actionable blocker found by Doctor.
+        if (previous_attempt and current['action'] == 'doctor'
+                and original_observation['phase'] == 'ssh-connect'
+                and original_observation['reason'] == 'ssh-authentication'
+                and current['phase'] not in ('unknown', 'ssh-connect', 'doctor-complete')
+                and current['reason'] not in ('unknown', 'ssh-authentication')
+                and mapping(value.get('checks')).get('ssh') == 'pass'):
+            primary = value
+            previous_attempt = False
     else:
         # Clean removal inherits the original install record. Its own first
         # failure can be in the intermediate history for that same removal.
