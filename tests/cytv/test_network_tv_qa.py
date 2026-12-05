@@ -432,6 +432,32 @@ class CaptureTests(unittest.TestCase):
             self.assertFalse(self.requests)
             self.assertFalse(self.output.exists())
 
+    def test_pending_operation_on_another_profile_requires_a_known_different_host(self):
+        from cytv.state import Store, target
+
+        host = '192.0.2.1'
+        store = Store(self.directory)
+        store.save(target(host, 'root'))
+        other = target('192.0.2.2', 'no-root')
+        same = target(host, 'no-root', connection='root-ssh')
+        store.save(other)
+        store.save(same)
+        store.begin(other, 'install')
+        with patch('cytv.state.Store', return_value=store), \
+                patch('cytv.transport.SSH.connect') as connect, \
+                patch.object(self.qa, 'read_capture', return_value=self.png):
+            self.assertEqual(self.qa.capture_from_profile(host, 'GRAPHIC'), self.png)
+            connect.reset_mock()
+            store.begin(same, 'install')
+            with self.assertRaisesRegex(self.qa.Blocked, 'capture-installer-operation-pending'):
+                self.qa.capture_from_profile(host, 'GRAPHIC')
+            connect.assert_not_called()
+            self.assertEqual(store.pending(same)['action'], 'install')
+            (store.device_path(same) / 'profile.json').unlink()
+            with self.assertRaisesRegex(self.qa.Blocked, 'capture-installer-profiles-unavailable'):
+                self.qa.capture_from_profile(host, 'GRAPHIC')
+            connect.assert_not_called()
+
     def test_unconfirmed_cleanup_blocks_success(self):
         with self.assertRaisesRegex(self.qa.Blocked, 'capture-cleanup-unconfirmed'):
             self.run_capture(cleanup_error=True)

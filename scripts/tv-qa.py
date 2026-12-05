@@ -391,6 +391,7 @@ def read_capture(remote, method):
 
 
 def capture_from_profile(host, method):
+    from cytv.errors import UserError
     from cytv.state import Store
     from cytv.transport import SSH
 
@@ -398,13 +399,17 @@ def capture_from_profile(host, method):
         raise Blocked('capture-saved-ssh-key-required')
 
     store = Store()
-    matches = [p for p in store.profiles() if p['edition'] == 'root' and p['host'] == host]
-    if len(matches) != 1:
-        raise Blocked('capture-saved-root-profile-required')
-    profile = matches[0]
-    with store.lock(profile):
-        if store.pending(profile):
+    with store.lock({'host': host}):
+        try:
+            profiles = [p for p in store.profiles(require_operation_profiles=True) if p['host'] == host]
+        except UserError:
+            raise Blocked('capture-installer-profiles-unavailable') from None
+        if any(store.pending(p) for p in profiles):
             raise Blocked('capture-installer-operation-pending')
+        matches = [p for p in profiles if p['edition'] == 'root']
+        if len(matches) != 1:
+            raise Blocked('capture-saved-root-profile-required')
+        profile = matches[0]
         with closing(SSH.connect(profile, store.device_dir(profile), refuse_secret,
                                  lambda *_: False, persist=False)) as remote:
             try:

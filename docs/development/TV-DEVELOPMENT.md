@@ -312,7 +312,8 @@ the foreground ID unchanged. This separate command samples the current screen
 once. It never launches an app, presses Home, pairs or changes TV settings.
 It uses the same MAC check and requires exactly one saved Root installer
 profile for the matched address, its original SSH host pin and unattended
-authentication. A pending installer operation blocks capture.
+authentication. Capture is blocked if any profile at that address has a
+pending installer operation or an operation has lost its saved profile.
 
 ```sh
 qa_dir=$(mktemp -d)
