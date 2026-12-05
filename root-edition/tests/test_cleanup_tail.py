@@ -138,9 +138,9 @@ class CleanupTail(unittest.TestCase):
         for _, path in json.loads((self.base / 'mutations.json').read_text()):
             self.assertTrue(Path(path).is_relative_to(self.runtime), path)
 
-    def run_tail(self,**environment):
+    def run_tail(self, *, source=SOURCE, **environment):
         node=os.environ.get('NODE8','node')
-        result=subprocess.run([node,str(self.harness),str(self.base),str(SOURCE)],capture_output=True,text=True,
+        result=subprocess.run([node,str(self.harness),str(self.base),str(source)],capture_output=True,text=True,
             env={**os.environ,**environment},timeout=15)
         self.assertTrue(result.stdout,result.stderr)
         return result,json.loads(result.stdout)
@@ -1097,6 +1097,29 @@ class CleanupTail(unittest.TestCase):
 
     def test_restored_schema3_tail_keeps_inverse_without_home_settings(self):
         self.check_restored_native_tail(3)
+
+    def test_restored_schema5_tail_uses_stock_ribbon_without_native_home(self):
+        self.restored_native_record(schema=5)
+        path = self.base/'usr/bin'
+        (path/'com.webos.app.home').rename(path/'surface-manager-starfish')
+        (self.base/'usr/palm/applications/com.webos.app.home/appinfo.json').unlink()
+        vendor = self.base/'usr/lib/qml/KeyFilters/systemUi.js'
+        digest = hashlib.sha256(vendor.read_bytes()).hexdigest()
+        # Substitute only the immutable fixture byte pins. The production tail
+        # still inspects real files, the recovered inverse and the current chain.
+        source = self.base/'w18-tail.js'
+        source.write_text(SOURCE.read_text()
+            .replace('5b1ff581d4d3ed82630b8eed784739fbc23bbc68eaf71e219fcdd4b49e0e0d07',
+                     self.record['routes']['target_sha256'])
+            .replace('a28d9fee1256258b56727dd3827c3925c07badbb51349a8c1a8189fdfbbb1279', digest))
+        stock = vendor.read_bytes()
+        vendor.write_bytes(stock + b'\n')
+        result, _ = self.compositor_tail(source=source, MODE='stock-proof')
+        self.assertNotEqual(result.returncode, 0)
+        vendor.write_bytes(stock)
+        result, reply = self.compositor_tail(source=source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reply['stage'], 'verified-clean')
 
     def test_native_restoration_cannot_be_reinterpreted_as_never_applied(self):
         self.restored_native_record()

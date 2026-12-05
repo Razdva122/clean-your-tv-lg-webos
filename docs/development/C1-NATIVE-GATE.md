@@ -70,6 +70,16 @@ observed Home press/release only on IR. Offline pipe and ioctl fixtures exercise
 this topology, loss, reconnection and gestures. Physical UP750 emergency recovery
 and Home routing still require device acceptance.
 
+### W18H embedded ribbon
+
+The W18H embedded ribbon on firmware 05.50.70 uses the stock KeyFilters
+loader with a volatile configd transaction. The first implementation binds the
+exact factory compositor, loader, system-key handler and configd bytes to the
+offline evidence. Its filter acquires Home only after the existing native guard
+and the named stock KeyFilters client establish the lease. Off removes the
+owned entry and verifies the stock chain. Automatic Home return, boot rearm and
+OTA remain unavailable for this path. [W18H verification](../history/2026-12-05-issue964-root-home.md#volatile-keyfilters-adapter)
+
 ### Root Doctor input observation
 
 During a fresh Root Doctor preflight, the installer uses the existing TV Python

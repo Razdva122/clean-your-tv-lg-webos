@@ -59,6 +59,8 @@ def unprepared_native_payload(root, original, uid):
     retained|={'release.json'}|{'runtime/'+n for n in ('c1_gate.py','c1_keyfilter.py','c1-keyfilter-guard',
         'c1-home-filter.js','embedded_home.py','embedded-home.qml','embedded-home.js')}
     files=manifest.get('files')
+    if isinstance(files, dict) and 'runtime/c1-ribbon-filter.js' in files:
+        retained.add('runtime/c1-ribbon-filter.js')
     # Deploy never copies these build/recovery-only members into private state.
     manifest_only={package,'SHA256SUMS','runtime/c1-home-gate',deploy.BETA_MIGRATION_SCRIPT}
     if (not isinstance(files,dict) or not retained|{package,'SHA256SUMS'}<=set(files)
@@ -223,7 +225,7 @@ def restored_native_schema(record, backup):
     try:selection=json.loads(raw)
     except ValueError:return None
     if (not isinstance(selection,dict) or type(selection.get('schema')) is not int
-            or selection['schema'] not in (1,2,3) or selection.get('backend')!='c1-native-gate'
+            or selection['schema'] not in (1,2,3,5) or selection.get('backend')!='c1-native-gate'
             or selection.get('experimental') is not True):return None
     allowed={'home-backend.json'}|({'c1-gate/active'} if selection['schema']==1 else
         {'c1-keyfilter/ownership.json','c1-keyfilter/pending.json'})

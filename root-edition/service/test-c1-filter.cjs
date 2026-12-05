@@ -5,13 +5,14 @@ var assert = require('assert'),
 var source = fs.existsSync(__dirname + '/../runtime/c1-home-filter.js')
   ? fs.readFileSync(__dirname + '/../runtime/c1-home-filter.js', 'utf8')
   : '';
-function setup(change) {
+function setup(change, ribbon) {
   var callbacks = [],
     timers = [],
     launches = [],
     sends = [],
     homeCallbacks = [],
-    subscriptions = [];
+    subscriptions = [],
+    cancellations = [];
   var ctx = {
     Qt: { Key_Super_L: 42 },
     KeyPolicy: { NextPolicy: 0, Accepted: 1 },
@@ -19,6 +20,7 @@ function setup(change) {
       set: function (ms, fn) {
         assert(ms <= 3000);
         timers.push(fn);
+        return timers.length;
       }
     },
     applicationManager: {
@@ -39,12 +41,32 @@ function setup(change) {
         assert.strictEqual(JSON.parse(payload).subscribe, true);
         subscriptions.push(JSON.parse(payload));
         callbacks.push(cb);
+        return callbacks.length;
+      },
+      unsubscribe: function (token) {
+        cancellations.push(token);
       }
     }
   };
   if (change) change(ctx);
+  if (ribbon) {
+    ctx.allowRibbon = true;
+    ctx.global = {
+      prepareToGoHome: function () {},
+      goHome: function (callback) {
+        if (ctx.allowRibbon) {
+          launches.push(['LG ribbon']);
+          callback();
+        }
+      }
+    };
+    ctx.access = { keyFilter: { home: true }, keyAction: { launchApp: true } };
+    ctx.modalAlert = { visible: false };
+    ctx.bootManager = { bootFirstUse: false };
+    ctx.systemPropertyService = { powerOnlyMode: false };
+  }
   vm.createContext(ctx);
-  vm.runInContext(source, ctx);
+  vm.runInContext((ribbon ? 'var cytvC1Ribbon = true;\n' : '') + source, ctx);
   assert.strictEqual(typeof ctx.init, 'function', 'filter must export init');
   ctx.init();
   assert.strictEqual(
@@ -56,6 +78,7 @@ function setup(change) {
     ctx: ctx,
     callbacks: callbacks,
     subscriptions: subscriptions,
+    cancellations: cancellations,
     timers: timers,
     launches: launches,
     sends: sends,
@@ -79,6 +102,37 @@ function lease(sequence, token) {
     sequence: sequence
   };
 }
+var ribbon = setup(null, true);
+ribbon.reply(lease(1));
+assert.deepStrictEqual(ribbon.subscriptions[0], {
+  subscribe: true,
+  adapter: 'embedded-keyfilter-v1'
+});
+assert.strictEqual(ribbon.key(true, false, 99), 0);
+ribbon.ctx.modalAlert.visible = true;
+assert.strictEqual(ribbon.key(true), 0);
+assert.strictEqual(ribbon.key(false), 0);
+ribbon.ctx.modalAlert.visible = false;
+ribbon.ctx.bootManager.bootFirstUse = true;
+assert.strictEqual(ribbon.key(true), 0);
+assert.strictEqual(ribbon.key(false), 0);
+ribbon.ctx.bootManager.bootFirstUse = false;
+ribbon.ctx.allowRibbon = false;
+assert.strictEqual(ribbon.key(true), 1);
+assert.strictEqual(ribbon.key(false), 1);
+assert.strictEqual(ribbon.sends.length, 0, 'LG policy denied the transition');
+ribbon.ctx.allowRibbon = true;
+assert.strictEqual(ribbon.key(true), 1);
+assert.strictEqual(ribbon.key(true, true), 1);
+assert.strictEqual(ribbon.sends.length, 0);
+assert.strictEqual(ribbon.key(false, true), 1);
+assert.strictEqual(ribbon.key(false), 1);
+assert.strictEqual(ribbon.sends.length, 1);
+ribbon.homeCallbacks[0](JSON.stringify({ returnValue: false }));
+assert.deepStrictEqual(ribbon.launches, [['LG ribbon']]);
+assert.deepStrictEqual(ribbon.cancellations, [1]);
+assert.strictEqual(ribbon.key(true), 0);
+assert.strictEqual(ribbon.key(false), 0);
 var brokerRetry = setup();
 brokerRetry.reply(lease(10));
 brokerRetry.timers[0]();

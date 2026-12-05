@@ -1111,7 +1111,11 @@ class LocalDevice:
                 if APP in present:
                     with cleanup_step('provision-rollback'):
                         snapshot = read_journal(ROOT/'ls2-provision-snapshot.json')
-                        provision.verify_beta_removal_registration(self.rpc, snapshot)
+                        if snapshot is None:
+                            provision.verify_beta_removal_registration(
+                                self.rpc, fenced_deploy=(record.get('fenced_components') or {}).get('deploy'))
+                        else:
+                            provision.verify_beta_removal_registration(self.rpc, snapshot)
             packages_complete = 'package-removal' in record['done']
             if not packages_complete:
                 save('package-removal')
