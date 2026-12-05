@@ -2829,8 +2829,9 @@ def luna(uri, payload):
         device.current_boot = '22222222-2222-2222-2222-222222222222'
         self.assertEqual(driver.clean_remove(first)['stage'], 'verified-clean')
 
-        def preflight(candidate, options, product):
+        def preflight(candidate, options, product, *, compositor):
             self.assertFalse(product)
+            self.assertTrue(compositor)
             device.payload = Path(candidate)
         device.preflight = preflight
         device.log = lambda error: None
