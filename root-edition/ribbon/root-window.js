@@ -212,6 +212,19 @@
         function (state) {
           if (current !== revision) return;
           var foreground = underlay(state);
+          // A successful sample with an unclassified underlay can still open full Home.
+          if (
+            !refresh &&
+            mode === 'closed' &&
+            state &&
+            state.content === null &&
+            state.ribbonVisible === false
+          ) {
+            checking = false;
+            outcome = { source: null };
+            show();
+            return;
+          }
           var valid = state && (state.content === false || foreground);
           var age = Date.now() - requestedAt;
           if (

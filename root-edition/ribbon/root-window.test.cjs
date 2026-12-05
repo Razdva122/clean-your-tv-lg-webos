@@ -145,12 +145,13 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   f.doc.emit('ribbon-rendered');
   assert.equal(f.mode(), 'full');
 }
-{
-  const f = fixture(key);
-  f.reply({ content: null });
+for (const detail of [key, {}]) {
+  const f = fixture({ preload: true });
   f.doc.emit('ribbon-rendered');
-  assert.equal(f.mode(), 'closed');
-  assert.equal(f.activations(), 0);
+  f.doc.emit('webOSRelaunch', { detail });
+  f.reply({ content: null, ribbonVisible: false });
+  assert.equal(f.mode(), 'full', 'an unclassified underlay still opens Home');
+  assert.equal(f.activations(), 1);
 }
 {
   const f = fixture(key);
@@ -179,19 +180,24 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   assert.equal(f.mode(), 'full');
   assert.equal(f.activations(), 1);
 }
-{
+for (const state of [
+  null,
+  { content: null },
+  { content: null, ribbonVisible: true }
+]) {
   const f = fixture(key);
-  f.reply(null);
+  f.reply(state);
   f.doc.emit('ribbon-rendered');
   assert.equal(f.mode(), 'closed');
   assert.equal(f.activations(), 0);
 }
-{
+for (const state of [youtube, { content: null, ribbonVisible: false }]) {
   const f = fixture(key);
   f.doc.hidden = true;
   f.doc.emit('visibilitychange');
-  f.reply(youtube);
+  f.reply(state);
   f.doc.emit('ribbon-rendered');
   assert.equal(f.mode(), 'closed');
+  assert.equal(f.activations(), 0);
 }
 console.log('Root single-window cold launch, full mode and Back passed');
