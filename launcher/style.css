@@ -1290,7 +1290,8 @@ body.editing #homeSurface[data-layout='scenic-grid'] .ctv-position {
    On the Classic layout (unthemed, or a theme that opts into Classic motion) the focused
    card still grows in place; app.js lands the glass on it at card size so the frame
    grows with the card instead of gliding behind it. */
-#homeSurface.ctv-remote-navigation:not(.ctv-scroll-glide) #stage,
+#homeSurface.ctv-remote-navigation:not(.ctv-scroll-glide):not(.ctv-wheel-scroll)
+  #stage,
 #homeSurface.ctv-remote-navigation .item {
   transition: none !important;
 }
@@ -1320,6 +1321,13 @@ body.editing #homeSurface[data-layout='scenic-grid'] .ctv-position {
 /* A single tap glides to the next row; app.js removes this during held arrows. */
 #homeSurface.ctv-scroll-glide #stage {
   transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Wheel motion follows the row as a unit. */
+#homeSurface.ctv-wheel-scroll #stage {
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+#homeSurface.ctv-wheel-scroll #glass {
+  transition: none;
 }
 /* Edge bump: a press that cannot move nudges the grid or shelf and springs back.
    It moves the untransformed wrappers, so the inline scroll and glass transforms stay

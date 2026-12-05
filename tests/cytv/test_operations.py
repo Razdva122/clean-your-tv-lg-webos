@@ -847,6 +847,93 @@ class OperationTests(unittest.TestCase):
         installer.restore()
         self.assertEqual(len([c for c in remote.calls if c[0] == 'luna' and c[1].endswith('/deleteDevice')]), 1)
 
+    def test_status_reports_an_orphaned_home_input_without_changing_it(self):
+        from cytv.diagnostic_context import status_summary
+
+        remote = Remote()
+        installer = self.installer(remote)
+        original = remote.luna
+
+        def luna(uri, payload, **kwargs):
+            if uri == 'com.webos.service.eim/getAllInputStatus':
+                return {'returnValue': True, 'devices': [{'appId': operations.HOME},
+                                                         {'id': 'private.input', 'label': 'PRIVATE'}]}
+            if uri.endswith(('/deleteDevice', '/launch')):
+                self.fail('Status changed the TV')
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        result = installer.status()
+        self.assertEqual(result['device']['apps'], [])
+        self.assertEqual(result['device'].get('home_input'), 'orphaned')
+        sanitized = status_summary(result)
+        self.assertEqual(sanitized.get('home_input'), 'orphaned')
+        self.assertNotIn('private.input', json.dumps(result))
+        self.assertNotIn('PRIVATE', json.dumps(sanitized))
+
+    def test_status_distinguishes_an_absent_home_input_from_unavailable_readback(self):
+        for reply, expected in (
+                ({'returnValue': True, 'devices': [{'id': 'hdmi1'}]}, 'absent'),
+                ({'returnValue': False, 'devices': []}, 'unknown'),
+                ({'returnValue': True, 'devices': [{'label': 'PRIVATE'}]}, 'unknown')):
+            with self.subTest(expected=expected):
+                remote = Remote()
+                installer = self.installer(remote)
+                original = remote.luna
+
+                def luna(uri, payload, **kwargs):
+                    if uri == 'com.webos.service.eim/getAllInputStatus':
+                        return reply
+                    return original(uri, payload, **kwargs)
+
+                remote.luna = luna
+                result = installer.status(read_only=True)
+                self.assertEqual(result['device'].get('home_input'), expected)
+
+    def test_restore_cleans_orphaned_home_input_despite_stale_local_receipt(self):
+        from cytv.state import private_write
+
+        remote = Remote()
+        installer = self.installer(remote)
+        receipt = self.store.device_dir(installer.profile) / 'installation.json'
+        private_write(receipt, b'{"eim_registered":false}')
+        other_input = {'id': 'other.input'}
+        devices = [{'id': operations.HOME}, other_input]
+        original = remote.luna
+
+        def luna(uri, payload, **kwargs):
+            if uri == 'com.webos.service.eim/getAllInputStatus':
+                return {'returnValue': True, 'devices': list(devices)}
+            if uri == 'com.webos.service.eim/deleteDevice':
+                devices[:] = [device for device in devices if device['id'] != payload['appId']]
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        self.assertTrue(installer.restore()['restored'])
+        self.assertEqual(devices, [other_input])
+        self.assertTrue(installer.restore()['restored'])
+        deletes = [call for call in remote.calls if call[0] == 'luna' and call[1].endswith('/deleteDevice')]
+        self.assertEqual(len(deletes), 1)
+        self.assertTrue(any(call[0] == 'luna' and call[2].get('id') == 'com.webos.app.home'
+                            for call in remote.calls))
+
+    def test_restore_keeps_recovery_unconfirmed_if_home_input_remains_after_delete(self):
+        remote = Remote()
+        installer = self.installer(remote)
+        original = remote.luna
+
+        def luna(uri, payload, **kwargs):
+            if uri == 'com.webos.service.eim/getAllInputStatus':
+                return {'returnValue': True, 'devices': [{'id': operations.HOME}]}
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        with self.assertRaisesRegex(RuntimeError, 'input restoration removal is unconfirmed'):
+            installer.restore()
+        self.assertFalse((self.store.device_dir(installer.profile) / 'installation.json').exists())
+        self.assertTrue(any(call[0] == 'luna' and call[2].get('id') == 'com.webos.app.home'
+                            for call in remote.calls))
+
     def test_home_removal_checks_actual_renewal_service_path(self):
         remote = Remote()
         installer = self.installer(remote)

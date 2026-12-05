@@ -191,10 +191,11 @@ outside those sections keeps its original versions. Run:
 python3 -m unittest discover -s tests/setup -p test_readme_release.py
 ```
 
-Required Linux/macOS setup tests validate the actual README; README-only changes
-now select these checks. The trusted release policy also reads and validates the
-candidate README as data. Policy-source changes take effect when integrated into
-`main`; required candidate tests enforce this check during the initial rollout.
+Required Linux/macOS setup tests validate the actual README. README-only changes
+select these checks. Before starting platform builds, the full candidate workflow
+also runs the validator from the fetched `origin/main` against the frozen
+candidate's `README.md` and `release-versions.json`. The protected Release policy
+validates those files again when checking the release PR.
 This detects metadata drift, not whether all explanatory prose is accurate:
 keep the manual documentation pass.
 
