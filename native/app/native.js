@@ -604,6 +604,7 @@ function launchHome(reason, done) {
 }
 var resumeGuardUntil = 0,
   resumeRetries = 0,
+  appReturnHomeSeen = null,
   lgHomeSince = null,
   lastLaunchSettledAt = 0;
 // Opt-in, bounded observation only; never changes routing or starts another watcher.
@@ -763,6 +764,7 @@ function cancelResume() {
   resumePendingUntil = 0;
   resumeProbe = null;
   resumeGuardUntil = 0;
+  appReturnHomeSeen = null;
   lgHomeSince = null;
 }
 log({
@@ -1694,7 +1696,7 @@ function openHome(worker) {
   )
     return;
   suppressReturnUntil = 0;
-  if (resumePendingUntil) cancelResume();
+  if (resumePendingUntil || appReturnHomeSeen !== null) cancelResume();
   if (irHomeGuard) {
     irHomeGuard.lastLaunch = monotonic();
     irHomeGuard.homeSeen = false;
@@ -1846,9 +1848,12 @@ var timer = setInterval(function () {
     homeControl.enabled() &&
     lastForeground === 'com.webos.app.home' &&
     lgHomeSince !== null &&
-    now - lgHomeSince >= 1500 &&
-    now - lastLaunchSettledAt >= 5000
+    now - lgHomeSince >= (appReturnHomeSeen ? 600 : 1500) &&
+    now - lastLaunchSettledAt >= (appReturnHomeSeen ? 600 : 5000)
   ) {
+    // One fast retry for an observed app return that LG Home took back.
+    // Once used, give an unconfirmed retry the usual cold-start window.
+    appReturnHomeSeen = null;
     resumeRetries++;
     launching = true;
     log({ event: 'resume-retry', attempt: resumeRetries });
@@ -2057,7 +2062,10 @@ var screenWatch = require('./screen-watch')(
       cancelIrHome();
     lastForeground = id;
     lastForegroundAt = monotonic();
-    if (irHomeGuard && id === 'com.gathin.tvhome') irHomeGuard.homeSeen = true;
+    if (id === 'com.gathin.tvhome') {
+      if (irHomeGuard) irHomeGuard.homeSeen = true;
+      if (appReturnHomeSeen === false) appReturnHomeSeen = true;
+    }
     if (irHomeTimer && id === 'com.webos.app.home' && !launching) {
       clearTimeout(irHomeTimer);
       irHomeTimer = null;
@@ -2081,6 +2089,7 @@ var screenWatch = require('./screen-watch')(
     ) {
       resumeGuardUntil = monotonic() + 30000;
       resumeRetries = 0;
+      appReturnHomeSeen = false;
       launching = true;
       log({ event: 'return-after-exit' });
       launchHome('return', function (ok) {
@@ -2099,6 +2108,7 @@ var screenWatch = require('./screen-watch')(
     monitor = 'reset';
     monitorReason = null;
     cancelIrHome();
+    appReturnHomeSeen = null;
     lgHomeSince = null;
     screenPolicy.reset();
     refreshWatchCatalog();
