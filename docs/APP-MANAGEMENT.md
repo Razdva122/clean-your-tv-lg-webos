@@ -80,7 +80,9 @@ Root snapshots use the packaged Home icon for inventory entries with no image,
 so an unavailable icon cannot block the update. After restoring a snapshot, a
 fresh confirmation re-establishes the flag.
 No-root profile backups preserve the layout. Storage failures keep the previous
-in-memory model and report that changes could not be saved.
+in-memory model and report that changes could not be saved. If the stored layout
+cannot be read, Home displays its fallback layout and preserves the stored data
+for recovery. Normal catalog refresh and layout edits cannot overwrite it.
 
 These changes require rebuilt Home and Helper packages, Root Home/service, and
 embedding installers. They are outside the current frozen release. See the
