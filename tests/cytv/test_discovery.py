@@ -178,6 +178,22 @@ class ExtendedDiscoveryTests(unittest.TestCase):
                     self.assertEqual(request, {'type': 'hello', 'id': 1, 'payload': {}})
         asyncio.run(check())
 
+    def test_malformed_redirect_does_not_abort_the_search(self):
+        from websockets.datastructures import Headers
+        from websockets.exceptions import InvalidStatus
+        from websockets.http11 import Response
+
+        async def check():
+            headers = Headers([('Location', '/one'), ('Location', '/two')])
+            peer = MagicMock()
+            peer.handshake = AsyncMock(side_effect=InvalidStatus(Response(302, 'Found', headers)))
+            with patch.object(asyncio.get_running_loop(), 'sock_connect', new_callable=AsyncMock), \
+                 patch.object(socket, 'socket'), \
+                 patch('websockets.asyncio.client.connect.create_connection', return_value=peer):
+                self.assertFalse(await discovery._probe_webos('10.1.1.1', '10.1.1.2', MagicMock()))
+                self.assertEqual(peer.handshake.await_count, 2)
+        asyncio.run(check())
+
     def test_search_has_a_worker_limit_and_deadline_and_keeps_completed_results(self):
         async def check():
             waiting = asyncio.Event()

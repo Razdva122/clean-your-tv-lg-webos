@@ -199,6 +199,7 @@ def extended_networks():
 
 async def _probe_webos(source, host, tls):
     from websockets.asyncio.client import connect
+    from websockets.datastructures import MultipleValuesError
     from websockets.exceptions import WebSocketException
 
     for port, scheme in ((3001, 'wss'), (3000, 'ws')):
@@ -220,7 +221,7 @@ async def _probe_webos(source, host, tls):
                         device_id = payload.get('deviceUUID') if isinstance(payload, dict) else None
                         if isinstance(device_id, str) and device_id.strip():
                             return True
-        except (OSError, asyncio.TimeoutError, WebSocketException, ValueError, RecursionError):
+        except (OSError, asyncio.TimeoutError, WebSocketException, MultipleValuesError, ValueError, RecursionError):
             continue
     return False
 
