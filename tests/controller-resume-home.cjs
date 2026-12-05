@@ -472,20 +472,33 @@ test('disabled Home routing never arms recovery on resume', () => {
   assert.equal(c.homeCalls().length, 1);
 });
 
-test('app exit retries a late LG takeover with the same bounded recovery', () => {
+test('app exit retries a confirmed late LG takeover without the cold-launch wait', () => {
   const c = controller();
   c.fg('com.example.video');
   c.fg(LG);
   assert.equal(c.homeCalls().length, 2);
+  c.advance(80);
   c.calls[1].reply();
+  c.advance(520);
   c.fg(HOME);
+  c.advance(640);
   c.fg(LG);
-  c.advance(4800);
+  c.advance(599);
   assert.equal(c.homeCalls().length, 2);
-  c.advance(400);
-  assert.equal(c.homeCalls().length, 3);
+  c.advance(401);
+  assert.equal(
+    c.homeCalls().length,
+    3,
+    'an observed Home → LG transition retries within one second'
+  );
   c.calls[2].reply();
-  c.advance(5200);
+  c.advance(4800);
+  assert.equal(
+    c.homeCalls().length,
+    3,
+    'fallback still gives an unconfirmed retry time to start'
+  );
+  c.advance(600);
   assert.equal(c.homeCalls().length, 4);
   c.calls[3].reply();
   c.advance(40000);

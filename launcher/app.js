@@ -307,9 +307,9 @@
       function (n) {
         if (window.RibbonPopup && n.returnValue === true)
           window.RibbonPopup.hide();
+        if (fromTile && n.returnValue === true) recordTileLaunch(appId);
         if (homeWindow && n.returnValue === true)
           homeWindow.dismiss(launchToken);
-        if (fromTile && n.returnValue === true) recordTileLaunch(appId);
         false === n.returnValue &&
           showToast(
             tr("Can't open {app}", {
