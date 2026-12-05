@@ -414,9 +414,14 @@ Keep the TV on LG Home and retain the saved update profile and journal.
 
 The command requires a verified restart since Home control was suspended, an
 idle webOS installer, the saved update and rollback packages, enough free space
-and a verified LG Home route. If the stock Home
-setting is absent, it can restore the explicit LG Home value after verifying
-both stock profiles and a retained Root intent to keep Home control off.
+and a verified LG Home route. On TVs that reuse the kernel boot ID, recovery can
+verify the restart from Root's saved session and the current startup record. If
+those records are unavailable and the installer asks for a full restart,
+disconnect the TV from power, reconnect it and run the same recovery again from
+the same computer. Recovery can verify a longer delay using the computer's
+monotonic clock when the computer has stayed in the same boot session. If the
+stock Home setting is absent, it can restore the explicit LG Home value after
+verifying both stock profiles and a retained Root intent to keep Home control off.
 
 The installer keeps the original journal and makes one observed installation of
 the same cached update. Home Root opens, restores the saved profile and

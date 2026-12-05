@@ -248,17 +248,21 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         if self.store.pending(self.profile):
             raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.',
                             reason_code='pending-operation')
-        from .root_update_recovery import program
+        from .root_update_recovery import run
         try:
-            reply = json.loads(self.remote.run(
-                self._python_command([self._python(UPDATER_STATE), '-I', '-B', '-']),
-                data=program().encode(), timeout=570))
-            if (not isinstance(reply, dict) or reply.get('returnValue') is not True
-                    or reply.get('phase') not in ('complete', 'rolled-back')):
-                raise ValueError('Root update recovery requires inspection')
-            return reply
+            reply = run(self, self._python_command([self._python(UPDATER_STATE), '-I', '-B', '-']))
         except Exception:
-            raise UserError('Root update recovery could not continue. Keep recovery data and save a diagnostic report.') from None
+            reply = None
+        if reply == {'returnValue': False, 'reason': 'restart-required'}:
+            raise UserError('Restart the TV completely, then run the same recovery again.',
+                            reason_code='restart-required')
+        if reply == {'returnValue': False, 'reason': 'restart-unverified'}:
+            raise UserError('The TV restart could not be verified. Save the diagnostic report and keep recovery data.',
+                            reason_code='restart-unverified')
+        if (not isinstance(reply, dict) or reply.get('returnValue') is not True
+                or reply.get('phase') not in ('complete', 'rolled-back')):
+            raise UserError('Root update recovery could not continue. Keep recovery data and save a diagnostic report.')
+        return reply
 
     def recover_root_rollback(self):
         if self.profile['edition'] != 'root' or not self.remote.root:

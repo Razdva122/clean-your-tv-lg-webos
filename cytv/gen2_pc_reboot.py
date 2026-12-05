@@ -46,15 +46,34 @@ def _refuse():
 def _clock_session():
     try:
         if sys.platform == 'darwin':
+            if sys.version_info < (3, 10):
+                return None  # Cross-process monotonic time on macOS requires Python 3.10.
             value = subprocess.check_output(['/usr/sbin/sysctl', '-n', 'kern.bootsessionuuid'],
                                             text=True, timeout=2, stderr=subprocess.DEVNULL)
         elif sys.platform.startswith('linux'):
+            try:
+                offsets = Path('/proc/self/timens_offsets').read_text()
+            except FileNotFoundError:
+                pass
+            else:
+                if not re.search(r'^monotonic[ \t]+0[ \t]+0[ \t]*$', offsets, re.MULTILINE):
+                    return None
             value = Path('/proc/sys/kernel/random/boot_id').read_text()
+        elif sys.platform == 'win32':
+            import ctypes
+            from uuid import UUID as BootIdentifier
+
+            # SystemBootEnvironmentInformation starts with a Windows GUID.
+            info = ctypes.create_string_buffer(32)
+            query = ctypes.WinDLL('ntdll.dll').NtQuerySystemInformation
+            if query(90, info, ctypes.sizeof(info), None) != 0 or not any(info.raw[:16]):
+                return None
+            value = str(BootIdentifier(bytes_le=info.raw[:16]))
         else:
             return None
         value = value.strip().lower()
         return value if UUID.fullmatch(value) else None
-    except (OSError, subprocess.SubprocessError):
+    except (AttributeError, OSError, subprocess.SubprocessError):
         return None
 
 
