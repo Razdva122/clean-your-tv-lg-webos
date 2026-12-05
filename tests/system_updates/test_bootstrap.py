@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from test_core import Store, profile
+from test_core import IO, Store, profile
 import test_activation
 
 class BootstrapFixture(unittest.TestCase):
@@ -33,6 +33,67 @@ class BootstrapFixture(unittest.TestCase):
     def tearDown(self):
         for p in reversed(self.patches):p.stop()
         test_activation.ActivationTests.tearDown(self)
+
+
+class BootstrapProfileTests(BootstrapFixture):
+    def test_idle_bundled_engine_checks_and_reads_the_same_profile_without_spawning(self):
+        from system_updater.core import Manager
+        from system_updater.device import Device
+
+        self.runtime.save(self.runtime.transaction(), 'aborted')
+        manager = Manager(self.runtime.product, IO())
+        manager.install('no-root', 'v1.1.0', profile())
+        for _ in range(20):
+            if manager.run()['phase'] == 'verifying':
+                break
+        else:
+            self.fail('Fixture did not reach verification')
+        payload = {'edition': 'no-root'}
+        with patch.object(Device, 'integrity') as integrity, \
+                patch.object(self.runtime, 'call', side_effect=AssertionError('unexpected subprocess')):
+            self.assertEqual(self.runtime.handle('restoreProfile', payload), manager.restore_profile('no-root'))
+            integrity.assert_called_once()
+            tx = self.runtime.product.read('transaction')
+            self.runtime.product.write('transaction', dict(tx, profileDigest='0' * 64))
+            with self.assertRaisesRegex(ValueError, 'Profile digest mismatch'):
+                self.runtime.handle('restoreProfile', payload)
+
+    def test_pending_transition_and_selected_engine_keep_subprocess_dispatch(self):
+        payload = {'edition': 'root'}
+        request = dict(payload, applied='system:' + self.identifier + ':1.2.3:install')
+        with patch.object(self.runtime, 'call', return_value=None) as dispatch:
+            self.assertIsNone(self.runtime.handle('restoreProfile', request))
+            dispatch.assert_called_once_with(self.runtime.code, 'restoreProfile', payload)
+            dispatch.reset_mock()
+
+            slot = self.runtime.slots.stage({}, self.raw)
+            self.runtime.slots.begin(self.identifier, slot)
+            self.runtime.slots.confirm(self.identifier)
+            self.runtime.save(self.runtime.transaction(), 'complete')
+            self.assertIsNone(self.runtime.handle('restoreProfile', request))
+            dispatch.assert_called_once_with(slot, 'restoreProfile', payload)
+
+    def test_selected_legacy_engine_keeps_its_request_and_compacts_only_the_verified_reply(self):
+        slot = self.runtime.slots.stage({}, self.raw)
+        self.runtime.slots.begin(self.identifier, slot)
+        self.runtime.slots.confirm(self.identifier)
+        self.runtime.save(self.runtime.transaction(), 'complete')
+        self.runtime.product.write('transaction', {
+            'id': self.identifier, 'edition': 'no-root', 'phase': 'complete',
+            'homeResumePhase': 'complete', 'candidate': {'schema': 1},
+        })
+        applied = 'system:' + self.identifier + ':1.2.3:install'
+        payload = {'edition': 'no-root', 'applied': applied}
+        full = {'transaction': self.identifier, 'version': '1.2.3', 'phase': 'complete', 'profile': profile()}
+        with patch.object(self.runtime, 'call', return_value=full) as dispatch:
+            expected = dict(full, applied=applied)
+            del expected['profile']
+            self.assertEqual(self.runtime.handle('restoreProfile', payload), expected)
+            dispatch.assert_called_once_with(slot, 'restoreProfile', {'edition': 'no-root'})
+            tx = self.runtime.product.read('transaction')
+            self.runtime.product.write('transaction', dict(tx, phase='rolling-back'))
+            self.assertEqual(self.runtime.handle('restoreProfile', payload), full)
+
 
 class BootstrapRecoveryTests(BootstrapFixture):
     def test_tile_recovery_is_bound_to_generation_edition_and_exact_transaction(self):

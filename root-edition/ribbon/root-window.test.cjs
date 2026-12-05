@@ -1,0 +1,203 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, 'root-window.js'), 'utf8');
+const key = { launchType: 'homeKey', activateType: 'home' };
+const youtube = { content: true, source: 'a'.repeat(32) };
+const player = { content: true, source: 'b'.repeat(32) };
+function fixture(initial = {}, theme = 'builtin:ribbon') {
+  const callbacks = [],
+    deadlines = [],
+    timers = new Map(),
+    values = new Map();
+  const attrs = new Map();
+  function target() {
+    const listeners = new Map();
+    return {
+      addEventListener(name, fn) {
+        listeners.set(name, [...(listeners.get(name) || []), fn]);
+      },
+      emit(name, event = {}) {
+        for (const fn of listeners.get(name) || []) fn(event);
+      }
+    };
+  }
+  const el = { setAttribute: (name, value) => attrs.set(name, value) };
+  const doc = { ...target(), documentElement: el, body: el, hidden: false };
+  let now = 100000,
+    hides = 0,
+    activations = 0,
+    next = 0;
+  const win = {
+    ...target(),
+    webOSSystem: {
+      launchParams: JSON.stringify(initial),
+      activate() {
+        activations++;
+      },
+      hide() {
+        hides++;
+      }
+    },
+    ThemeManager: { current: () => ({ id: theme, trial: false }) },
+    localStorage: {
+      getItem: (name) => values.get(name),
+      setItem: (name, value) => values.set(name, value)
+    }
+  };
+  vm.runInNewContext(source, {
+    window: win,
+    document: doc,
+    Date: { now: () => now },
+    setTimeout: (callback) => (timers.set(++next, callback), next),
+    clearTimeout: (timer) => timers.delete(timer)
+  });
+  const home = win.installRootWindow((uri, payload, callback, timeout) => {
+    assert.equal(uri, 'luna://com.cleanyourtv.root.preview.service/status');
+    assert.equal(payload.presentation, 'context');
+    callbacks.push(callback);
+    deadlines.push(timeout);
+  });
+  return {
+    home,
+    doc,
+    win,
+    mode: () => attrs.get('data-home-presentation'),
+    reply: (result) => callbacks.shift()({ returnValue: !!result, result }),
+    requested: () => callbacks.length,
+    deadline: () => deadlines[deadlines.length - 1],
+    timer: () => {
+      const [id, fn] = timers.entries().next().value;
+      timers.delete(id);
+      fn();
+    },
+    activations: () => activations,
+    hides: () => hides,
+    wait: (ms) => {
+      now += ms;
+    }
+  };
+}
+{
+  const f = fixture(key);
+  assert.equal(f.mode(), 'closed');
+  f.doc.emit('webOSLaunch', { detail: key });
+  assert.equal(f.requested(), 1);
+  f.reply(youtube);
+  assert.equal(f.mode(), 'closed');
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'overlay');
+  assert.equal(f.activations(), 1);
+  f.doc.emit('webOSRelaunch', { detail: key });
+  assert.equal(f.home.retainFocus({ detail: key }), true);
+  f.reply(youtube);
+  assert.equal(f.activations(), 1);
+  f.home.settings(true);
+  assert.equal(f.mode(), 'full');
+  f.home.settings(false);
+  f.reply(youtube);
+  assert.equal(f.mode(), 'overlay');
+  f.timer();
+  f.reply(player);
+  assert.equal(f.mode(), 'closed');
+  assert.equal(f.hides(), 1);
+}
+{
+  const f = fixture(key);
+  f.reply(youtube);
+  f.doc.emit('ribbon-rendered');
+  f.timer();
+  f.reply(null);
+  assert.equal(f.mode(), 'overlay', 'one missed read does not dismiss Ribbon');
+  assert.equal(f.deadline(), 1700, 'allow the compositor probe to finish');
+  f.timer();
+  f.reply(youtube);
+  assert.equal(f.mode(), 'overlay', 'the original application is still active');
+  f.timer();
+  f.reply(null);
+  f.timer();
+  f.reply(null);
+  assert.equal(f.mode(), 'closed', 'unconfirmed foreground still expires');
+}
+{
+  const f = fixture();
+  f.doc.emit('webOSLaunch', { detail: {} });
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'full');
+  assert.equal(f.requested(), 0);
+}
+{
+  const f = fixture();
+  f.doc.emit('webOSLaunch', { detail: key });
+  assert.equal(f.requested(), 1);
+  f.home.dismiss();
+  f.reply(youtube);
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'closed');
+  assert.equal(f.activations(), 0);
+}
+{
+  const f = fixture(key, 'builtin:liquid-glass');
+  f.reply(youtube);
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'full');
+}
+for (const detail of [key, {}]) {
+  const f = fixture({ preload: true });
+  f.doc.emit('ribbon-rendered');
+  f.doc.emit('webOSRelaunch', { detail });
+  f.reply({ content: null, ribbonVisible: false });
+  assert.equal(f.mode(), 'full', 'an unclassified underlay still opens Home');
+  assert.equal(f.activations(), 1);
+}
+{
+  const f = fixture(key);
+  f.reply({ content: false });
+  f.wait(651);
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'closed');
+  f.reply(youtube);
+  assert.equal(f.mode(), 'closed');
+  assert.equal(f.activations(), 0);
+}
+{
+  const f = fixture(key);
+  f.wait(651);
+  f.reply(youtube);
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'closed');
+  f.reply(youtube);
+  assert.equal(f.mode(), 'overlay');
+}
+{
+  const f = fixture(key);
+  f.win.showRootRecovery();
+  f.reply(youtube);
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'full');
+  assert.equal(f.activations(), 1);
+}
+for (const state of [
+  null,
+  { content: null },
+  { content: null, ribbonVisible: true }
+]) {
+  const f = fixture(key);
+  f.reply(state);
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'closed');
+  assert.equal(f.activations(), 0);
+}
+for (const state of [youtube, { content: null, ribbonVisible: false }]) {
+  const f = fixture(key);
+  f.doc.hidden = true;
+  f.doc.emit('visibilitychange');
+  f.reply(state);
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'closed');
+  assert.equal(f.activations(), 0);
+}
+console.log('Root single-window cold launch, full mode and Back passed');

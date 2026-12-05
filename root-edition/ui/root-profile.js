@@ -20,13 +20,21 @@
       relaunchPending = false,
       relaunchReading = false;
     var marker = 'tvhome.root.restored.v1';
+    function abortAppearance() {
+      if (window.ThemeManager && window.ThemeManager.abortBundledAppearance)
+        window.ThemeManager.abortBundledAppearance();
+      if (window.PersonalWallpaper && window.PersonalWallpaper.abortPrefetch)
+        window.PersonalWallpaper.abortPrefetch();
+    }
     function recovery(error) {
       failed = true;
+      abortAppearance();
       window.RootUpdates.open({
         recovery: true,
         error:
           t('Launcher profile could not be restored.') + ' ' + t(error.message)
       });
+      if (window.showRootRecovery) window.showRootRecovery();
     }
     function save(profile) {
       profile = data.validate(profile);
@@ -253,10 +261,44 @@
         setTimeout(resolve, 1000);
       }).then(systemProfile);
     }
+    function canUseAppliedProfile(value) {
+      if (
+        !saved ||
+        localError ||
+        value.version !== window.ROOT_VERSION ||
+        ['complete', 'rolled-back'].indexOf(value.phase) < 0
+      )
+        return false;
+      var prefix = window.CYTVProductGeneration === 2 ? 'browser1:' : '';
+      var leg = value.phase === 'rolled-back' ? 'rollback' : 'install';
+      var expected =
+        prefix +
+        'system:' +
+        value.transaction +
+        ':' +
+        value.version +
+        ':' +
+        leg;
+      return (
+        value.applied === expected && localStorage.getItem(marker) === expected
+      );
+    }
     function systemProfile() {
-      return window.SystemUpdates.rpc('restoreProfile', {
-        edition: 'root'
-      })
+      var initial = window.RootInitialSystemProfile;
+      delete window.RootInitialSystemProfile;
+      return (
+        initial ||
+        (window.SystemUpdates.restoreStartupProfile
+          ? window.SystemUpdates.restoreStartupProfile('root')
+          : window.SystemUpdates.rpc('restoreProfile', { edition: 'root' }))
+      )
+        .then(function (value) {
+          if (value && value.applied && !canUseAppliedProfile(value))
+            return window.SystemUpdates.rpc('restoreProfile', {
+              edition: 'root'
+            });
+          return value;
+        })
         .then(function (value) {
           if (value) {
             if (pendingTransaction && value.transaction !== pendingTransaction)
@@ -340,6 +382,14 @@
         if (restored) {
           if (!restored.transaction || restored.version !== window.ROOT_VERSION)
             throw Error('Backup version does not match this Root package');
+          if (restored.applied) {
+            if (!systemRestore || !canUseAppliedProfile(restored))
+              throw Error('Stored profile is unreadable. Open Recovery.');
+            window.TV_APPS = saved.inventory;
+            window.CONFIG = saved.config;
+            boot(restored);
+            return;
+          }
           var identity =
             (systemRestore ? 'system:' : '') +
             restored.transaction +
@@ -361,7 +411,10 @@
               data,
               saved
             ).then(function (profile) {
-              if (!profile) return;
+              if (!profile) {
+                abortAppearance();
+                return;
+              }
               window.TV_APPS = profile.inventory;
               window.CONFIG = profile.config;
               boot(restored);
@@ -417,6 +470,7 @@
                 window.location &&
                 window.location.reload
               ) {
+                abortAppearance();
                 window.location.reload();
                 return;
               }

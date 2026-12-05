@@ -38,6 +38,18 @@ If controls fail again, leave LG Home active and save diagnostics. Do not repeat
 clear stop flags after a fault. A Quick Access assignment to Home offers another
 way to open it, but does not restart Helper.
 
+### Apps error on startup after Developer Mode turns off
+
+If the TV opens the LG Apps error A2.46.SA on power-on after its sideloaded
+apps disappear, choose **Exit app** to return to LG Home. If the error returns
+on the next power-on, sign in to LG's Developer Mode app and enable the
+Key Server so the installer can connect. Choose **Check TV status** and save
+the diagnostic report, then run **Return to LG Home** with the same TV
+connection. You can run this action even when Clean Your TV is missing.
+In the console, use `cytv status --edition no-root` and
+`cytv restore --edition no-root`. After restoring, turn the TV off and on with
+the remote to see whether it opens directly to LG Home.
+
 <a id="no-root-watchdog-recovery-unpublished-candidate"></a>
 
 ## No-root watchdog recovery (Helper 0.6.20)
@@ -414,9 +426,14 @@ Keep the TV on LG Home and retain the saved update profile and journal.
 
 The command requires a verified restart since Home control was suspended, an
 idle webOS installer, the saved update and rollback packages, enough free space
-and a verified LG Home route. If the stock Home
-setting is absent, it can restore the explicit LG Home value after verifying
-both stock profiles and a retained Root intent to keep Home control off.
+and a verified LG Home route. On TVs that reuse the kernel boot ID, recovery can
+verify the restart from Root's saved session and the current startup record. If
+those records are unavailable and the installer asks for a full restart,
+disconnect the TV from power, reconnect it and run the same recovery again from
+the same computer. Recovery can verify a longer delay using the computer's
+monotonic clock when the computer has stayed in the same boot session. If the
+stock Home setting is absent, it can restore the explicit LG Home value after
+verifying both stock profiles and a retained Root intent to keep Home control off.
 
 The installer keeps the original journal and makes one observed installation of
 the same cached update. Home Root opens, restores the saved profile and
@@ -499,6 +516,12 @@ controls, audio, standby or cold boot; check actual behavior separately. [Connec
 <a id="replace-the-root-system-updater-candidate"></a>
 
 ## Replace the Root System Updater
+
+The v1.32.0 installer can replace a verified ordinary Root System Updater
+1.2.12 with 1.2.13 when the original bundled engine is still in use. Finish
+any pending recovery and return to LG Home first. The installer preserves
+the current Root Home and archives the previous updater state. Use the
+separate migration procedure for a single-tile installation.
 
 For a Root installation with System Updater 1.2.10, use the complete
 [v1.31.0 desktop installer](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.31.0)

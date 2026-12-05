@@ -40,7 +40,7 @@ Manage them in **Settings → Themes** on your TV.
 
 Ribbon wallpaper video: **Xecutioner** · non-commercial use with attribution.
 
-Ribbon stays inside the single full-screen Home app, with its own wallpaper in both editions. It does not show another app or HDMI behind the cards. See [compatibility](docs/COMPATIBILITY.md) for the tested scope.
+Select and confirm **Ribbon** in **Settings → Themes**. On supported TVs, press Home in a compatible app or on a compatible HDMI input to show the strip over the current picture. Press Back to return to that screen. Opening Home normally shows the cards over your saved wallpaper. Legacy Root backends open Home full-screen. See [Ribbon over applications](docs/THEMES.md#ribbon-over-applications) and [compatibility](docs/COMPATIBILITY.md).
 
 **[Try the themes in the main browser preview →](https://razdva122.github.io/clean-your-tv-lg-webos/demo/)**
 
@@ -141,12 +141,12 @@ For contributors: [build and technical references](docs/development/README.md),
 <summary>Component versions in this source tree</summary>
 
 <!-- release:components -->
-| Component | Version |
+| Component | Stable version |
 | --- | --- |
-| cytv installer | 0.26.2 |
-| Home | 1.23.7 |
+| cytv installer | 0.26.3 |
+| Home | 1.23.8 |
 | Home Helper | 0.11.10 |
-| Root edition | 0.28.1 |
+| Root edition | 0.28.2 |
 | Both edition Updaters | 0.6.12 |
 | Android installer / versionCode | 0.24.2 / 60 |
 <!-- /release:components -->

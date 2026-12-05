@@ -50,6 +50,20 @@ function createDispatch(execute) {
         : ['edition', 'transaction']
       : fields[method];
     if (
+      method === 'restoreProfile' &&
+      payload &&
+      Object.prototype.hasOwnProperty.call(payload, 'applied')
+    ) {
+      if (
+        typeof payload.applied !== 'string' ||
+        !/^(?:browser1:)?system:[a-f0-9]{32}:(?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2}:(?:install|rollback)$/.test(
+          payload.applied
+        )
+      )
+        throw Error('invalid-request');
+      allowed = allowed.concat('applied');
+    }
+    if (
       !allowed ||
       !payload ||
       typeof payload !== 'object' ||

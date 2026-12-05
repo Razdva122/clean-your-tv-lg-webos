@@ -1,65 +1,7 @@
 {
   "schema": 1,
-  "version": "1.32.0",
-  "changes": [
-    {
-      "pr": 907,
-      "issues": [],
-      "summary": "Show Ribbon Home over running applications in Root and No-root"
-    },
-    {
-      "pr": 912,
-      "issues": [
-        315
-      ],
-      "summary": "Observe IR input for Root emergency Home recovery"
-    },
-    {
-      "pr": 926,
-      "issues": [
-        922
-      ],
-      "summary": "Show installer startup progress and the Home response prompt"
-    },
-    {
-      "pr": 928,
-      "issues": [
-        923
-      ],
-      "summary": "Declare Quick Start+ support for compositor Root Home"
-    },
-    {
-      "pr": 930,
-      "issues": [
-        702
-      ],
-      "summary": "Retry Root guardian heartbeat reads after atomic replacement"
-    },
-    {
-      "pr": 931,
-      "issues": [
-        917
-      ],
-      "summary": "Resume No-root removal after a factory tmp mode change"
-    },
-    {
-      "pr": 932,
-      "issues": [
-        925
-      ],
-      "summary": "Fix No-root removal when webOS reuses its boot ID (#925)"
-    },
-    {
-      "pr": 933,
-      "issues": [],
-      "summary": "Allow the direct Root QA suite 60 minutes to finish"
-    },
-    {
-      "pr": 934,
-      "issues": [],
-      "summary": "Fix RC boot-proof merge and browser and Windows test fixtures"
-    }
-  ],
+  "version": null,
+  "changes": [],
   "excluded": [],
   "acceptance": ""
 }

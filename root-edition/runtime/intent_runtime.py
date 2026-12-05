@@ -330,7 +330,8 @@ def startup_presentation(deadline,event):
     if any(not isinstance(s,dict) or not isinstance(s.get('appId'),str) or not s['appId']
            or not isinstance(s.get('windowType'),str) for s in surfaces):return 'unknown-presentation'
     primary=[s for s in surfaces if s.get('displayId',0)==0]
-    overlay=any(s['appId']==d.CANDIDATE and s['windowType']=='_WEBOS_WINDOW_TYPE_OVERLAY' for s in primary)
+    overlay=any(s['appId']==d.CANDIDATE and s['windowType'] in
+                ('_WEBOS_WINDOW_TYPE_OVERLAY', '_WEBOS_WINDOW_TYPE_POPUP') for s in primary)
     content=any(s['appId']!=d.CANDIDATE and s['windowType']=='_WEBOS_WINDOW_TYPE_CARD' for s in primary)
     if overlay and (content or event!='activation'):return 'overlay-visible'
     return None
@@ -581,6 +582,8 @@ def screensaver_foreground_own(response, popup=False, foreign=False):
         return False
     found = False
     found_popup = False
+    own_popup = False
+    content_cards = 0
     for item in items:
         if (not isinstance(item, dict) or item.get('displayId', 0) != 0
                 or item.get('pip') is True or item.get('multiview') is True
@@ -591,18 +594,24 @@ def screensaver_foreground_own(response, popup=False, foreign=False):
             if foreign or found:
                 return False
             found = True
+        elif pair == (_SCREENSAVER_HOME, '_WEBOS_WINDOW_TYPE_POPUP'):
+            if foreign or found:
+                return False
+            found = own_popup = True
         elif pair == (_SCREENSAVER_POPUP, '_WEBOS_WINDOW_TYPE_POPUP'):
             if found_popup:
                 return False
             found_popup = True
-        elif (foreign and not found and isinstance(pair[0], str) and pair[0]
+        elif (isinstance(pair[0], str) and pair[0]
               and pair[0] not in (_SCREENSAVER_POPUP, 'com.webos.app.screensaver', 'com.webos.app.cpcover')
-              # Keep recognizing an existing popup over HDMI so its owner can dismiss it.
-              and (popup or not _HDMI_APP_ID.fullmatch(pair[0]))
-              and pair[1] == '_WEBOS_WINDOW_TYPE_CARD'):
-            found = True
+              and pair[1] == '_WEBOS_WINDOW_TYPE_CARD' and content_cards == 0):
+            content_cards = 1
+            if foreign and (popup or not _HDMI_APP_ID.fullmatch(pair[0])):
+                found = True
         else:
             return False
+    if not foreign and content_cards and not own_popup:
+        return False
     return found_popup if popup else found and (not foreign or not found_popup)
 
 

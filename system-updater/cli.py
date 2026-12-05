@@ -9,7 +9,7 @@ import stat
 import subprocess
 import sys
 import time
-from .core import Manager, SETS, FINISHED, version, RECOVERY_FIELDS, tile_product, check_tile_transaction
+from .core import Manager, SETS, FINISHED, version, RECOVERY_FIELDS, tile_product, check_tile_transaction, applied_profile_request
 from .device import Device, STATE
 from .support.store import Store, prune_peer_caches, prune_update_caches
 LEGACY_NODE_BETA = False
@@ -18,7 +18,10 @@ FIELDS={'check':{'edition'},'status':set(),'install':{'edition','release','profi
 
 
 def validate_request(method,payload):
-    if method not in FIELDS or not isinstance(payload,dict) or set(payload) not in (FIELDS[method], RECOVERY_FIELDS.get(method)):raise ValueError('Invalid system updater request')
+    if (method not in FIELDS or not isinstance(payload, dict) or
+            (set(payload) not in (FIELDS[method], RECOVERY_FIELDS.get(method)) and
+             not (method == 'restoreProfile' and applied_profile_request(payload)))):
+        raise ValueError('Invalid system updater request')
     if 'edition' in payload and payload['edition'] not in SETS:raise ValueError('Invalid edition')
     if 'version' in payload:version(payload['version'])
     if 'release' in payload:
@@ -41,7 +44,7 @@ def handle(method,payload,store,device,wake=spawn_worker):
         check_tile_transaction(tile_product(store, p['edition']), p)
     device.integrity()
     if method=='status':return manager.status()
-    if method=='restoreProfile':return manager.restore_profile(p['edition'])
+    if method=='restoreProfile':return manager.restore_profile(p['edition'], p.get('applied'))
     device.require_components()
     if method=='check':return device.check(p['edition'])
     if method=='install':result=manager.install(p['edition'],p['release'],p['profile'])

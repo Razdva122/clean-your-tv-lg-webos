@@ -15,6 +15,61 @@ def add_ready_event(files):
         READY, READY + b"\n    document.dispatchEvent(new Event('ribbon-rendered'));")
 
 
+def prefetch_bundled_appearance(html):
+    # Prepare the saved appearance while the profile request is in flight.
+    stylesheet = b'<link rel="stylesheet" href="style.css" />'
+    theme_scripts = [b'<script src="' + name + b'"></script>' for name in
+                     (b'theme-policy.js', b'theme-data.js', b'theme-manager.js',
+                      b'wallpaper-media-cache.js', b'wallpaper-library.js', b'personal-wallpaper.js')]
+    if html.count(stylesheet) != 1 or any(html.count(tag) != 1 for tag in theme_scripts):
+        raise ValueError('Unexpected Home appearance bootstrap')
+    for tag in theme_scripts:
+        html = html.replace(tag, b'')
+    appearance = (b'\n'.join(theme_scripts) +
+                  b'\n<script>ThemeManager.preloadBundledAppearance().catch(function () {});'
+                  b'PersonalWallpaper.prefetch();</script>\n')
+    return html.replace(stylesheet, appearance + stylesheet)
+
+
+def configure_root_window(files):
+    manifest = json.loads(files['appinfo.json'])
+    manifest.update(defaultWindowType='popup', transparent=True, handlesRelaunch=True, keepAlive=True)
+    files['appinfo.json'] = encoded(manifest)
+    files['root-window.js'] = (HERE / 'root-window.js').read_bytes()
+    html = files['index.html']
+    if html.count(b'<html lang="en">') != 1 or html.count(b'<body>') != 1 or html.count(b'</head>') != 1:
+        raise ValueError('Unexpected Root Home document')
+    html = prefetch_bundled_appearance(html)
+    files['index.html'] = (html.replace(b'<html lang="en">', b'<html lang="en" data-home-presentation="closed">')
+                           .replace(b'<body>', b'<body data-home-presentation="closed">')
+                           .replace(b'</head>', b'<style>body[data-home-presentation="overlay"] #ctvWallpaper{display:none!important}</style>'
+                                    b'<script src="root-window.js"></script></head>'))
+    entry = b'window.HomePresentationController = null;'
+    if files['app.js'].count(entry) != 1:
+        raise ValueError('Root Home entry marker changed')
+    files['app.js'] = files['app.js'].replace(b'window.NoRootHomeWindow', b'window.RootHomeWindow').replace(
+        entry, entry + b'\n  window.RootHomeWindow = window.installRootWindow(callLuna);')
+    relaunch = b"document.addEventListener('webOSRelaunch', restoreFocus);"
+    if files['app.js'].count(relaunch) != 1:
+        raise ValueError('Root Home focus marker changed')
+    files['app.js'] = files['app.js'].replace(
+        relaunch, b"document.addEventListener('webOSRelaunch', function (event) {\n"
+                  b"    if (!window.RootHomeWindow.retainFocus(event)) restoreFocus();\n  });")
+    settings = b'window.RootHomeWindow.settings(window.RenewalPanel.isOpen());'
+    if files['app.js'].count(settings) != 1:
+        raise ValueError('Root Home settings marker changed')
+    files['app.js'] = files['app.js'].replace(settings, b'window.RootHomeWindow.settings(open);')
+    add_ready_event(files)
+
+
+def limit_root_screensaver(files):
+    entry = b'function localContext(allowSettings) {'
+    if files['screensaver-settings.js'].count(entry) != 1:
+        raise ValueError('Root screensaver context marker changed')
+    files['screensaver-settings.js'] = files['screensaver-settings.js'].replace(
+        entry, entry + b'\n    if (window.RootHomeWindow && !window.RootHomeWindow.full()) return false;')
+
+
 def configure_card(files, *, isolated=False, no_root=False):
     manifest = json.loads(files['appinfo.json'])
     manifest.update(handlesRelaunch=True, keepAlive=True)
@@ -71,7 +126,7 @@ def without_ribbon_video(files):
     files['builtin-theme-files.json'] = encoded(inventory)
 
 
-def popup_files(shared, version, *, no_root=False):
+def popup_files(shared, version, *, no_root=False, compatibility=False):
     files = shared.copy()
     info = json.loads(files['appinfo.json'])
     app_id = 'com.gathin.tvhome.ribbon' if no_root else 'com.cleanyourtv.root.ribbon.popup'
@@ -103,4 +158,11 @@ html[data-ribbon-hidden] body { visibility:hidden !important }
 body[data-home-presentation="overlay"] #ctvWallpaper { display:none !important }
 </style><script src="ribbon-popup.js"></script></head>""", 1)
     files['index.html'] = page.encode()
+    if compatibility:
+        # Keep the authenticated recipe expected by wire-3 install and rollback.
+        # Delayed launches from an older Home may only close this inert window.
+        files['ribbon-popup.js'] = b'window.close();\n'
+        files['index.html'] = (b'<!doctype html><html><head><meta charset="utf-8">'
+                               b'<title>Ribbon</title><script src="ribbon-popup.js"></script>'
+                               b'</head><body></body></html>\n')
     return files

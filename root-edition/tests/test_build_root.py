@@ -92,9 +92,22 @@ class BuildTests(unittest.TestCase):
             for name, data in profile.items():
                 self.assertEqual(migrated[1][popup_prefix + name], data)
             self.assertTrue(json.loads(files[prefix + 'appinfo.json'])['handlesRelaunch'])
+            self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['defaultWindowType'], 'popup')
+            self.assertTrue(json.loads(files[prefix + 'appinfo.json'])['transparent'])
+            page = files[prefix + 'index.html']
+            head = page.split(b'</head>', 1)[0]
+            bootstrap = [b'RootInitialSystemProfile', b'<script src="theme-policy.js">',
+                         b'<script src="theme-data.js">', b'<script src="theme-manager.js">',
+                         b'ThemeManager.preloadBundledAppearance()', b'href="style.css"']
+            positions = [head.index(part) for part in bootstrap]
+            self.assertEqual(positions, sorted(positions))
+            for tag in bootstrap[1:5]:
+                self.assertEqual(page.count(tag), 1)
             self.assertEqual(json.loads(popup[popup_prefix + 'appinfo.json'])['defaultWindowType'], 'popup')
             self.assertNotIn(popup_prefix + 'root-profile.js', popup)
-            self.assertNotIn(b'ribbonTestContent', files[prefix + 'ribbon-card.js'])
+            self.assertIn(b'installRootWindow', files[prefix + 'root-window.js'])
+            self.assertNotIn(prefix + 'ribbon-card.js', files)
+            self.assertIn(b'window.close()', popup[popup_prefix + 'ribbon-popup.js'])
             service_prefix = 'usr/palm/services/com.cleanyourtv.root.preview.service/'
             self.assertEqual({n[len(service_prefix):] for n in files if n.startswith(service_prefix)}, {'service.js', 'startup-diagnostics.js', 'app-inventory.js', 'presentation-context.js', 'handlers.js', 'services.json', 'package.json', 'boot-recover.sh', 'activity.json'})
             self.assertEqual(json.loads(files[service_prefix+'package.json'])['wallpaperMediaProtocol'],1)

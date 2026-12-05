@@ -12,8 +12,11 @@
 | Short Back | Normal app navigation and exit confirmation. |
 | Volume, mute, power | Normal TV controls. Standby and a true cold boot are different test paths. |
 
-The Magic Remote pointer and wheel pass through. Wheel-to-tile navigation is not
-implemented. The launcher does not take over app-specific Back behavior.
+In the Home grid, roll the Magic Remote wheel to move by row. Once the grid
+settles, move the pointer onto a visible tile to start the next wheel gesture
+from that row. Pointing alone highlights the tile and leaves the grid in place.
+In Ribbon, the wheel still moves along the strip. The launcher does not take
+over app-specific Back behavior.
 
 <a id="standard-ir-remote-unpublished-no-root-candidate"></a>
 
@@ -75,6 +78,8 @@ also available through the **Change Home** setting. Do not reset recovery data o
 remove stop files to force activation.
 
 ## Back, app exits and startup
+
+With **Ribbon** selected and confirmed in **Settings → Themes**, press Home from a compatible full-screen app or HDMI input on a supported TV to show the strip over the current picture. Press Back to dismiss the strip and return control to the same app or input. Opening Home normally shows your saved wallpaper and cards. Legacy Root backends use full-screen Home. See [Ribbon over applications](THEMES.md#ribbon-over-applications) and the [v1.32.0 release notes](RELEASE-1.32.0.md).
 
 **Single Home in 1.8.2:** Ribbon is an ordinary theme of the same
 full-screen Home in both editions, with its own background. Home opens or
