@@ -61,7 +61,7 @@ O assistente usa inicialmente o idioma do sistema e salva sua escolha explícita
 
 ## 4. Instale na TV
 
-1. No CYTV, escolha **Configurar minha TV**. No computador, selecione uma TV encontrada; no Android, digite o endereço IP. Se a busca não encontrar a TV, digite o endereço manualmente.
+1. No CYTV, escolha **Configurar minha TV**. No computador, selecione sua TV na lista. Se ela não aparecer, digite o endereço IP dela ou escolha **Busca ampliada**, selecione sua rede doméstica e clique em **Buscar nesta rede**. A busca entra em contato com outros dispositivos dessa rede. No Android, digite o endereço IP da TV.
 2. Escolha **No-root** ou **Root** e confira a TV selecionada antes de continuar.
 3. No-root: digite o código do Developer Mode e aceite a solicitação na TV. Root: use suas credenciais SSH. Aceite uma nova identidade SSH apenas para sua própria TV em uma rede confiável. Se uma chave salva mudou, pare e investigue.
 4. Siga o assistente. Mantenha a TV ligada, a mesma rede e o CYTV aberto até terminar. Não force a parada do app Android.

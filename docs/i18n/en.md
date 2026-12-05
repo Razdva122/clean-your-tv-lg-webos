@@ -61,7 +61,7 @@ The desktop wizard selects your system language automatically; its language sele
 
 ## 4. Install on your TV
 
-1. In CYTV, choose **Set up my TV**. On a computer, select a discovered TV; on Android, enter its IP address. If discovery finds nothing, enter the address manually.
+1. In CYTV, choose **Set up my TV**. On a computer, select your TV from the list. If it’s missing, enter its IP address or choose **Extended search**, select your home network and click **Search this network**. This contacts other devices on the selected network. On Android, enter the TV’s IP address.
 2. Choose **No-root** or **Root** and check the selected TV before continuing.
 3. For No-root, enter the code from Developer Mode and approve the TV prompt. For Root, use your existing SSH credentials; approve a new SSH identity only for your own TV on a trusted network. If a saved key has changed, stop and investigate.
 4. Follow the wizard. Keep the TV on, stay on the same network and leave CYTV open until it finishes. Do not force-stop the Android app.

@@ -61,7 +61,7 @@ Der Desktop-Assistent verwendet zunächst die Systemsprache und speichert eine a
 
 ## 4. Auf dem Fernseher installieren
 
-1. Wählen Sie in CYTV **TV einrichten**. Wählen Sie am Computer einen gefundenen TV; unter Android geben Sie seine IP-Adresse ein. Falls die Suche nichts findet, geben Sie die Adresse manuell ein.
+1. Wählen Sie in CYTV **Meinen Fernseher einrichten**. Wählen Sie am Computer Ihren Fernseher aus der Liste. Fehlt er, geben Sie seine IP-Adresse ein oder wählen Sie **Erweiterte Suche**, dann Ihr Heimnetzwerk und **Dieses Netzwerk durchsuchen**. Die Suche kontaktiert auch andere Geräte im ausgewählten Netzwerk. Unter Android geben Sie die IP-Adresse des Fernsehers ein.
 2. Wählen Sie **No-root** oder **Root** und prüfen Sie vor dem Fortfahren den gewählten TV.
 3. No-root: Geben Sie den Code aus Developer Mode ein und bestätigen Sie die Anfrage am TV. Root: Verwenden Sie Ihren SSH-Zugang. Bestätigen Sie eine neue SSH-Identität nur für Ihren eigenen TV im vertrauenswürdigen Netz. Bei einem geänderten gespeicherten Schlüssel stoppen und die Ursache klären.
 4. Folgen Sie dem Assistenten. Lassen Sie TV und CYTV eingeschaltet und wechseln Sie bis zum Abschluss nicht das Netzwerk. Beenden Sie die Android-App nicht zwangsweise.

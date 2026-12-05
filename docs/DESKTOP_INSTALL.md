@@ -150,6 +150,12 @@ See the [localized installation, use and recovery guides](LANGUAGES.md).
 
 - Turn on the TV and connect it to the same home network as your computer.
 - Select a discovered TV, or use the address field and **Help finding my TV**.
+- If your TV is missing, choose **Extended search**, select your home network
+  and click **Search this network**. Use this only on a network you have
+  permission to search. This contacts devices in the displayed address range
+  on webOS ports 3001 and 3000 without requesting pairing or sending credentials.
+  Check the address against the IP shown on your TV before connecting.
+  If your TV is outside the range or doesn't respond, enter its IP manually.
 - Choose **No-root** for LG Developer Mode, or **Root** for an already rooted TV.
   Connection detection sets the current choice to match the detected connection; you can select either edition. Root privileges are verified after sign-in.
 - Review the TV and edition, then click **Continue**. No-root requests control

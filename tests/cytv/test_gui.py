@@ -19,6 +19,30 @@ except ImportError:
 
 @unittest.skipUnless(HAS_QT, 'Desktop build dependencies are optional for CLI tests')
 class GuiTests(unittest.TestCase):
+    def test_extended_search_discloses_network_contact_before_confirmation(self):
+        w = Wizard()
+        self.addCleanup(w.close)
+        def buttons():
+            return {b.text(): b for b in w.form.findChildren(QPushButton)}
+        with patch.object(w, 'submit') as submit:
+            for prompt in (Prompt('TV IP address: '),
+                           Prompt('TV number [1]: ', [('0', 'Enter an IP address manually', '')])):
+                w.show_prompt(prompt)
+                buttons()['Extended search'].click()
+                submit.assert_called_with('/extended')
+            w.show_prompt(Prompt('Extended search', [('1', '10.0.1.0/24', '10.0.1.2')]))
+            self.assertTrue(any('contacts other devices' in label.text() for label in w.form.findChildren(QLabel)))
+            self.assertFalse(buttons()['Search this network'].isEnabled())
+            w.form.findChild(QComboBox).setCurrentIndex(0)
+            buttons()['Search this network'].click()
+            submit.assert_called_with('1')
+            buttons()['Back'].click()
+            submit.assert_called_with('0')
+            for prompt in (Prompt('TV number [1]: ', [('0', 'Add another TV', '')]),
+                           Prompt('Enter an IP address manually')):
+                w.show_prompt(prompt)
+                self.assertNotIn('Extended search', buttons())
+
     def test_incomplete_frozen_distribution_keeps_maintenance_on_the_welcome_screen(self):
         shown = []
         with patch.object(sys, 'frozen', True, create=True), \
