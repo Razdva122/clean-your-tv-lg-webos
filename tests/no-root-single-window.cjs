@@ -106,14 +106,14 @@ test('a late cold launch and a superseded reply cannot reopen Home', () => {
   h.calls[1].reply(h.context(4));
   assert.ok(!h.events.includes('show'));
 });
-test('Back after switching documents cannot dismiss a newer launch', () => {
+test('a late launch acknowledgement cannot dismiss a newer Home activation', () => {
   const h = host('{"reason":"startup"}', 'builtin:liquid-glass');
   h.render();
   const first = h.controller.token();
   h.send('webOSRelaunch', h.physical(4));
   h.calls[0].reply(h.context(4));
   assert.equal(h.mode(), 'full');
-  assert.equal(h.controller.dismiss(first), false);
+  assert.equal(h.controller.dismissAfterLaunch(first), false);
   assert.equal(h.mode(), 'full');
 });
 test('Back cancels an outstanding private lookup without acknowledging an unverified generation', () => {

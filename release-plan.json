@@ -1,7 +1,80 @@
 {
   "schema": 1,
   "version": null,
-  "changes": [],
+  "changes": [
+    {
+      "pr": 937,
+      "issues": [
+        892
+      ],
+      "summary": "Recover Root updates when webOS reuses its boot ID"
+    },
+    {
+      "pr": 940,
+      "issues": [],
+      "summary": "Add Home wheel navigation, keep dock titles aligned, and polish No-root Settings"
+    },
+    {
+      "pr": 951,
+      "issues": [
+        949
+      ],
+      "summary": "Diagnose and clear orphaned No-root Home inputs"
+    },
+    {
+      "pr": 952,
+      "issues": [
+        950
+      ],
+      "summary": "Verify the LG catalog before sweeping No-root files (#950)"
+    },
+    {
+      "pr": 953,
+      "issues": [
+        946
+      ],
+      "summary": "Report retained Root Updater failure during TV status checks"
+    },
+    {
+      "pr": 956,
+      "issues": [],
+      "summary": "Clarify Ribbon Home and Back behavior on supported TVs"
+    },
+    {
+      "pr": 957,
+      "issues": [],
+      "summary": "Reuse showcase manifest file enumeration"
+    },
+    {
+      "pr": 959,
+      "issues": [],
+      "summary": "Refactor Android operation result rendering"
+    },
+    {
+      "pr": 961,
+      "issues": [],
+      "summary": "Reuse Root candidate builds in rejection acceptance cases"
+    },
+    {
+      "pr": 962,
+      "issues": [],
+      "summary": "Check the frozen candidate README against main before builds"
+    },
+    {
+      "pr": 966,
+      "issues": [
+        965
+      ],
+      "summary": "Open full Root Home when Ribbon underlay is unclassified"
+    },
+    {
+      "pr": 967,
+      "issues": [
+        964
+      ],
+      "summary": "Report the current Doctor blocker after SSH recovery"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }
