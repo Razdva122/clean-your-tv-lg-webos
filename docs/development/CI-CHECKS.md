@@ -18,12 +18,14 @@ candidate builds cover weather through the existing runtime and browser suites.
 
 ## Focused Windows installer checks
 
-Ordinary pull requests that change the Python runtime, desktop recovery fixtures,
-desktop entry points, or their scoped CI inputs run both fixture modules on
-`windows-latest`, the release installer's Windows runner. The required test
-summaries include this job when selected. Changes confined to either fixture
-module run the focused Windows checks directly from source. The release
-candidate still runs the complete Windows installer host suite.
+Ordinary pull requests that change selected installer sources, their fixtures,
+or their scoped CI inputs run the Python runtime, desktop recovery, Helper
+startup, System Updater bootstrap and Gen2 migration device fixtures on
+`windows-latest`. The job uses the release installer's Python 3.12, Node.js 22
+and desktop dependencies. The fixtures run directly from source and retain
+their platform skips. The required test summaries include this job when
+selected. The release candidate still runs the complete Windows installer
+host suite.
 
 ## Parallel test shards
 
