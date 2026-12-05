@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Readiness and network Home checks for an authorized, already-paired test TV."""
+"""Readiness, network Home and private capture for an authorized, paired test TV."""
 import argparse
 import asyncio
-from contextlib import suppress
+from contextlib import closing, suppress
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
+import io
 import json
 import logging
 import os
 from pathlib import Path
 import re
+import secrets
+import shlex
 import stat
 import subprocess
 import sys
@@ -42,7 +45,7 @@ class Parser(argparse.ArgumentParser):
 
 def parse_args(argv):
     parser = Parser(prog='tv-qa.py', description=__doc__, allow_abbrev=False)
-    parser.add_argument('mode', nargs='?', choices=('readiness', 'home'), default='readiness',
+    parser.add_argument('mode', nargs='?', choices=('readiness', 'home', 'capture'), default='readiness',
                         help='readiness is the default and does not change the foreground')
     parser.add_argument('--hdmi', choices=tuple(HDMI_APPS.values()),
                         help='readiness only: check the connection flag for this HDMI port')
@@ -50,7 +53,17 @@ def parse_args(argv):
     target = parser.add_mutually_exclusive_group()
     target.add_argument('--stock', action='store_true', help=f'Home only: expect {STOCK_HOME}')
     target.add_argument('--expect-app', help='Home only: expected foreground app ID from the QA case')
+    parser.add_argument('--output', type=Path, help='capture only: new PNG in a private directory outside Git')
+    parser.add_argument('--display', action='store_true',
+                        help='capture only: request DISPLAY, which may include video (default GRAPHIC)')
     args = parser.parse_args(argv)
+    if args.mode == 'capture':
+        if (not args.output or args.hdmi or args.start_app is not None or
+                args.stock or args.expect_app is not None):
+            parser.error('Capture requires a private output and sends no remote commands')
+        return args
+    if args.output or args.display:
+        parser.error('Capture options require capture mode')
     if args.mode == 'readiness':
         if args.start_app is not None or args.stock or args.expect_app is not None:
             parser.error('Home arguments require Home mode')
@@ -311,6 +324,131 @@ async def check(client, args):
             result['cleanup'] = 'disconnect-unconfirmed'
 
 
+def request_capture(remote, path, method):
+    from cytv.transport import JsonReplies, terminal_reply
+
+    payload = {'method': method, 'format': 'PNG', 'path': path}
+    modern = 'com.webos.service.capture'
+    legacy = 'com.webos.service.tv.capture'
+
+    def request(service):
+        # SSH.luna discards raw error fields. Inspect them only here for the
+        # two firmware exceptions and never include them in the QA record.
+        command = shlex.join(['/usr/bin/luna-send', '-n', '1',
+                              f'luna://{service}/executeOneShot', json.dumps(payload)])
+        parser = JsonReplies()
+        with closing(remote.channel(command)) as channel:
+            for chunk in remote.chunks(channel, 15):
+                replies = parser.feed(chunk)
+                if replies:
+                    return replies[0]
+        raise Blocked('capture-unconfirmed')
+
+    reply = request(modern)
+    if (reply.get('returnValue') is False and type(reply.get('errorCode')) is int and reply['errorCode'] == -1 and
+            reply.get('errorText') in (f'Service does not exist: {modern}.', f'Service does not exist: {modern}')):
+        remote.run(f'rm -f {path}')
+        reply = request(legacy)
+        if reply.get('returnValue') is False and (
+                reply.get('errorCode') == 'CAPTURE_ERROR_03' or
+                re.search(r'\b(?:CAPTURE_ERROR_03|size is out of range)\b', reply.get('errorText') or '', re.I)):
+            remote.run(f'rm -f {path}')
+            payload.update(width=1920, height=1080)
+            reply = request(legacy)
+    if reply.get('returnValue') is not True or not terminal_reply(reply):
+        raise Blocked('capture-rejected')
+
+
+def read_capture(remote, method):
+    from PIL import Image
+
+    directory = '/tmp/cytv-qa-' + secrets.token_hex(16)
+    path = directory + '/frame.png'
+    remote.run(f'umask 077 && mkdir {directory}')
+    try:
+        request_capture(remote, path, method)
+        # SSH.chunks limits the entire binary response to 8 MiB.
+        with closing(remote.channel(f'test -f {path} && test ! -L {path} && cat {path}')) as channel:
+            raw = b''.join(remote.chunks(channel, 30))
+    finally:
+        try:
+            remote.run(f'test ! -L {directory} && rm -f {path} && rmdir {directory}')
+        except Exception:
+            raise Blocked('capture-cleanup-unconfirmed') from None
+
+    try:
+        if len(raw) > 8 * 1024 * 1024 or not raw.endswith(b'\x00\x00\x00\x00IEND\xae\x42\x60\x82'):
+            raise ValueError()
+        with Image.open(io.BytesIO(raw), formats=['PNG']) as image:
+            if image.width > 4096 or image.height > 2160 or image.n_frames != 1:
+                raise ValueError()
+            image.verify()
+        with Image.open(io.BytesIO(raw), formats=['PNG']) as image:
+            image.load()
+    except Exception:
+        raise Blocked('capture-invalid-png') from None
+    return raw
+
+
+def capture_from_profile(host, method):
+    from cytv.state import Store
+    from cytv.transport import SSH
+
+    def refuse_secret(_):
+        raise Blocked('capture-saved-ssh-key-required')
+
+    store = Store()
+    matches = [p for p in store.profiles() if p['edition'] == 'root' and p['host'] == host]
+    if len(matches) != 1:
+        raise Blocked('capture-saved-root-profile-required')
+    profile = matches[0]
+    with store.lock(profile):
+        if store.pending(profile):
+            raise Blocked('capture-installer-operation-pending')
+        with closing(SSH.connect(profile, store.device_dir(profile), refuse_secret,
+                                 lambda *_: False, persist=False)) as remote:
+            try:
+                return read_capture(remote, method)
+            except Blocked:
+                raise
+            except Exception:
+                raise Blocked('capture-failed') from None
+
+
+def capture(host, args):
+    method = 'DISPLAY' if args.display else 'GRAPHIC'
+    phase = 'capture-output-unsafe'
+    try:
+        output = args.output.expanduser()
+        parent = output.parent.resolve(strict=True)
+        if (output.suffix.lower() != '.png' or
+                parent.is_relative_to(Path(__file__).resolve().parents[1]) or
+                any((p / '.git').exists() for p in (parent, *parent.parents))):
+            raise Blocked(phase)
+        folder = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            info = os.fstat(folder)
+            if info.st_uid != os.getuid() or info.st_mode & 0o077:
+                raise Blocked(phase)
+            fd = os.open(output.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=folder)
+            try:
+                with os.fdopen(fd, 'wb') as stream:
+                    phase = 'capture-ssh-unavailable'
+                    raw = capture_from_profile(host, method)
+                    phase = 'capture-write-failed'
+                    stream.write(raw)
+            except BaseException:
+                os.unlink(output.name, dir_fd=folder)
+                raise
+        finally:
+            os.close(folder)
+    except Blocked:
+        raise
+    except Exception:
+        raise Blocked(phase) from None
+    return {'mode': 'capture', 'method': method, 'status': 'captured'}
+
+
 async def run(args):
     # Late reports from background WebSocket tasks can contain raw replies.
     asyncio.get_running_loop().set_exception_handler(lambda loop, context: None)
@@ -319,6 +457,9 @@ async def run(args):
         saved_matches = neighbor_mac(saved_host) == mac
     except (OSError, subprocess.SubprocessError):
         raise Blocked('identity-check-unavailable') from None
+    if args.mode == 'capture':
+        host = saved_host if saved_matches else discover_matching_host(mac)
+        return capture(host, args)
     if not saved_matches:
         host = discover_matching_host(mac)
         result = await check(paired_client(host, key), args)
@@ -359,7 +500,7 @@ def main(argv=None):
     finally:
         logging.disable(previous)
     print(json.dumps(result, indent=2))
-    return 0 if result['status'] in ('ready', 'pass') and 'cleanup' not in result else 1
+    return 0 if result['status'] in ('ready', 'pass', 'captured') and 'cleanup' not in result else 1
 
 
 if __name__ == '__main__':
