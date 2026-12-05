@@ -757,7 +757,7 @@ with os.fdopen(f,'rb') as stream:
                             checks.pop(name, None)
                             self.checks.update(name, 'unknown')
                     elif backend is not None:
-                        verify(self.remote, self.checks, self.tv_info, allow_c1=True,
+                        verify(self.remote, self.checks, self.tv_info,
                                allow_compositor=backend.get('admission_schema') == 3, diagnose=diagnose)
                     else:
                         verify(self.remote, self.checks, self.tv_info)
@@ -788,7 +788,7 @@ with os.fdopen(f,'rb') as stream:
                 if observe_blocked_home:
                     try:
                         if not self.native_root_present():
-                            verify(self.remote, self.checks, self.tv_info, allow_c1=True,
+                            verify(self.remote, self.checks, self.tv_info,
                                    allow_compositor=backend.get('admission_schema') == 3,
                                    diagnose=True, absent_profile_only=True)
                     except Exception:

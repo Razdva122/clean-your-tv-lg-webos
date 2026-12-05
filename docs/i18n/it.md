@@ -125,6 +125,8 @@ Dopo aver ripristinato le impostazioni di fabbrica del tuo TV No-root, scegli **
 
 Se l’installazione sul computer è rimasta incompleta, nella schermata dei risultati scegli **Esamina le opzioni di ripristino**, poi **Continua** alla domanda **Verificare le opzioni di ripristino?**. La procedura usa la stessa connessione salvata alla TV. Se con No-root l’esito dei pacchetti è incerto e compare **Controlla lo stato della TV**, selezionalo prima di proseguire. Conferma a parte la modifica proposta. Se l’installazione rimane bloccata, conserva la connessione e i dati di ripristino.
 
+Se il programma di installazione di No-root indica che la TV è in standby, accendila con il telecomando e attendi la schermata iniziale. Scegli **Esamina le opzioni di ripristino** e conferma **Completare la configurazione di No-root?** se richiesto. Verranno usati i pacchetti già installati.
+
 Se No-root offre **Ripeti controllo dello spazio**, scegli questa opzione per ripetere il controllo in sola lettura sulla stessa TV. Dopo il controllo, conferma l’installazione separatamente. Se c’è un’operazione in sospeso, scegli **Esamina le opzioni di ripristino**.
 
 Se il programma di installazione desktop verifica i pacchetti ma il tasto Home non apre Clean Your TV, scegli **Diagnostica del tasto Home** per No-root o **Controlla lo stato della TV** per Root nella schermata dei risultati. No-root mostra il risultato già registrato. Usa **Salva rapporto diagnostico** per conservarne una copia.

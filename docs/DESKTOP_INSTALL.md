@@ -233,6 +233,10 @@ Home routing on the same TV connection.
   another edition. If a No-root package result is unknown and the wizard offers
   **Check TV status**, use it first. Confirm any offered change separately.
   See [the No-root and Root setup choices](RECOVERY.md#finish-an-interrupted-installation).
+- **TV asleep during No-root setup.** Turn the TV on with the remote and
+  wait for its Home screen. Choose **Review recovery options** with the same
+  saved connection and confirm **Finish No-root configuration?** if offered.
+  The installer uses the verified packages already on the TV.
 - **LG Home is restored.** If you chose **Return to LG Home**
   during **Uninstall Clean Your TV**, choose **Continue removal** when it appears.
   If you returned to LG Home from **Maintenance action**, the apps stay

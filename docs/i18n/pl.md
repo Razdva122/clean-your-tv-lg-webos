@@ -125,6 +125,8 @@ Po przywróceniu ustawień fabrycznych własnego telewizora No-root wybierz **Po
 
 Jeśli instalacja na komputerze pozostała niedokończona, na ekranie wyników wybierz **Sprawdź opcje odzyskiwania**, a przy pytaniu **Sprawdzić opcje odzyskiwania?** wybierz **Kontynuuj**. Kreator użyje tego samego zapisanego połączenia z telewizorem. Jeśli wynik operacji na pakietach No-root jest nieznany i widzisz przycisk **Sprawdź stan telewizora**, wybierz go najpierw. Potwierdź proponowaną zmianę osobno. Jeśli instalacja nadal jest zablokowana, zachowaj zapisane połączenie i dane odzyskiwania.
 
+Jeśli instalator No-root informuje, że telewizor jest w trybie czuwania, włącz go pilotem i zaczekaj na ekran główny. Wybierz **Sprawdź opcje odzyskiwania** i potwierdź **Dokończyć konfigurację No-root?**, jeśli pojawi się takie pytanie. Instalator użyje już zainstalowanych pakietów.
+
 Jeśli No-root oferuje **Ponów sprawdzanie pamięci**, wybierz tę opcję, aby sprawdzić ten sam telewizor w trybie tylko do odczytu. Po udanej kontroli potwierdź instalację osobno. Jeśli instalator wykryje niezakończoną operację, wybierz **Sprawdź opcje odzyskiwania**.
 
 Jeśli instalator na komputerze zweryfikuje pakiety, ale przycisk Home nie otwiera Clean Your TV, na ekranie wyników wybierz **Diagnostyka przycisku Home** dla No-root lub **Sprawdź stan telewizora** dla Root. W No-root zobaczysz zapisany wynik. Wybierz **Zapisz raport diagnostyczny**, aby zachować kopię.

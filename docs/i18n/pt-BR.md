@@ -125,6 +125,8 @@ Após redefinir sua TV No-root para os padrões de fábrica, escolha **Reconecta
 
 Se a instalação no computador ficar incompleta, selecione **Revisar opções de recuperação** na tela de resultados. Na pergunta **Verificar opções de recuperação?**, escolha **Continuar**. O assistente usa a mesma conexão salva com a TV. No No-root, se o resultado dos pacotes ainda for desconhecido e **Verificar status da TV** estiver disponível, use esse botão primeiro. Confirme a alteração oferecida separadamente. Se a instalação continuar bloqueada, preserve a conexão salva e os dados de recuperação.
 
+Se o instalador do No-root indicar que a TV está em espera, ligue-a com o controle remoto e aguarde a tela inicial. Selecione **Revisar opções de recuperação** e confirme **Concluir a configuração do No-root?** se essa opção aparecer. Os pacotes já instalados serão reutilizados.
+
 Se o No-root oferecer **Repetir a verificação de armazenamento**, selecione essa opção para repetir a verificação de somente leitura na mesma TV. Confirme a instalação separadamente após uma verificação bem-sucedida. Se houver uma operação pendente, escolha **Revisar opções de recuperação**.
 
 Se o instalador de desktop verificar os pacotes, mas o botão Home não abrir o Clean Your TV, escolha **Diagnóstico do botão Home** para No-root ou **Verificar status da TV** para Root na tela de resultados. O No-root mostra o resultado já registrado. Use **Salvar relatório de diagnóstico** para guardar uma cópia.

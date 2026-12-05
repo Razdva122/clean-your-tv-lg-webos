@@ -125,6 +125,8 @@ Après avoir réinitialisé votre téléviseur No-root aux réglages d’usine, 
 
 Si l’installation reste inachevée sur ordinateur, choisissez **Examiner les options de récupération** sur l’écran des résultats, puis **Continuer** à la question **Vérifier les options de récupération ?**. L’assistant utilise la même connexion enregistrée au téléviseur. Avec No-root, si le résultat concernant les paquets est inconnu, choisissez d’abord **Vérifier l’état du téléviseur** si ce bouton est proposé. Confirmez séparément la modification proposée. Si l’installation reste bloquée, conservez la connexion et les données de récupération.
 
+Si le programme d’installation de No-root indique que le téléviseur est en veille, allumez-le avec la télécommande et attendez l’écran d’accueil. Choisissez **Examiner les options de récupération** et confirmez **Terminer la configuration de No-root ?** si cette option apparaît. Les paquets déjà installés seront réutilisés.
+
 Si No-root propose **Relancer la vérification du stockage**, choisissez cette option pour vérifier le même téléviseur en lecture seule. Une fois la vérification réussie, confirmez l’installation séparément. Si une opération reste en cours, choisissez **Examiner les options de récupération**.
 
 Si l’installateur de bureau a vérifié les paquets mais que la touche Home n’ouvre pas Clean Your TV, choisissez **Diagnostic du bouton Home** avec No-root ou **Vérifier l’état du téléviseur** avec Root sur l’écran des résultats. Avec No-root, le résultat déjà enregistré s’affiche. Utilisez **Enregistrer le rapport de diagnostic** pour en conserver une copie.
