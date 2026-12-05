@@ -119,7 +119,8 @@ async function home(browser, userAgent) {
               .then((result) => this.onservicecallback(JSON.stringify(result)));
             return;
           }
-          native.calls.push({ uri, payload: JSON.parse(raw) });
+          const payload = JSON.parse(raw);
+          native.calls.push({ uri, payload });
           let reply = {
             returnValue: false,
             errorText: 'Service not registered'
@@ -134,10 +135,19 @@ async function home(browser, userAgent) {
           }
           if (uri === dismissURI) reply = { returnValue: true };
           if (uri.endsWith('/restoreProfile')) {
-            native.releaseStartup = () =>
+            const finish = () =>
               this.onservicecallback(
-                JSON.stringify({ returnValue: true, result: null })
+                JSON.stringify({
+                  returnValue: true,
+                  result: payload.startup ? { startupState: null } : null
+                })
               );
+            if (native.startupReleased) setTimeout(finish, 0);
+            else
+              native.releaseStartup = () => {
+                native.startupReleased = true;
+                finish();
+              };
             return;
           }
           if (uri.endsWith('/getSystemInfo'))

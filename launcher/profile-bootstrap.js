@@ -430,10 +430,57 @@
       var initial = window.NoRootInitialSystemProfile;
       delete window.NoRootInitialSystemProfile;
       var sawSystemProfile = false;
+      var startupTransaction = null;
+      var startupDeadline = null;
       function currentRequest() {
         return window.SystemUpdates.restoreStartupProfile
-          ? window.SystemUpdates.restoreStartupProfile('no-root')
+          ? window.SystemUpdates.restoreStartupProfile('no-root', true)
           : window.SystemUpdates.rpc('restoreProfile', { edition: 'no-root' });
+      }
+      function waitForStartupProfile(value) {
+        if (
+          !value ||
+          !Object.prototype.hasOwnProperty.call(value, 'startupState')
+        ) {
+          if (
+            startupTransaction &&
+            (!value || value.transaction !== startupTransaction)
+          )
+            throw Error('System update transaction changed during startup');
+          return value;
+        }
+        var state = value.startupState;
+        if (state === null && !startupTransaction) return null;
+        if (
+          !state ||
+          state.edition !== 'no-root' ||
+          !/^[a-f0-9]{32}$/.test(state.id) ||
+          (startupTransaction && startupTransaction !== state.id)
+        )
+          throw Error('System update transaction changed during startup');
+        if (state.phase === 'aborted') return null;
+        if (state.phase === 'recovery-required')
+          throw Error('System update requires recovery');
+        if (
+          [
+            'preparing',
+            'downloading',
+            'backed-up',
+            'suspending',
+            'installing',
+            'rolling-back'
+          ].indexOf(state.phase) < 0
+        )
+          throw Error('Invalid system update backup');
+        startupTransaction = state.id;
+        if (startupDeadline === null) startupDeadline = Date.now() + 120000;
+        if (Date.now() >= startupDeadline)
+          throw Error('System update did not finish in time. Open Recovery.');
+        return new Promise(function (resolve) {
+          setTimeout(resolve, 1000);
+        })
+          .then(currentRequest)
+          .then(waitForStartupProfile);
       }
       function savedProfile() {
         try {
@@ -523,11 +570,17 @@
           )
         : currentRequest()
       )
+        .then(waitForStartupProfile)
         .then(function (restored) {
           return accept(restored, true);
         })
         .catch(function (error) {
-          if (!sawSystemProfile && error.unavailable === true) ordinaryHome();
+          if (
+            !startupTransaction &&
+            !sawSystemProfile &&
+            error.unavailable === true
+          )
+            ordinaryHome();
           else systemError(error);
         });
     } else ordinaryHome();

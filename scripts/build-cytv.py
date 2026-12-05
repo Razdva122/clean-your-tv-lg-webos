@@ -272,7 +272,9 @@ def replace_home_source(source, original, replacement, *, count=1):
 
 def configure_profile_prefetch(app, *, single_tile):
     page = app['index.html']
-    scripts = b'<script>window.CYTVProductGeneration=2;</script>' if single_tile else b''
+    scripts = b'<link rel="preload" href="app.js" as="script">'
+    if single_tile:
+        scripts += b'<script>window.CYTVProductGeneration=2;</script>'
     for name in (b'apps.js', b'system-updates.js'):
         tag = b'<script src="' + name + b'"></script>'
         page = replace_home_source(page, tag, b'')
