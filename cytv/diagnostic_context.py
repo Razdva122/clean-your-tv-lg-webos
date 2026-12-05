@@ -823,6 +823,16 @@ def issue_summary(value):
     # During a reinstall, clean removal can retain an unrelated install failure.
     if original and original_observation['action'] == goal and (not removal or goal == 'uninstall'):
         primary = original
+        # A fresh sign-in resolves a historical authentication failure. Keep the
+        # history, but lead with the actionable blocker found by Doctor.
+        if (previous_attempt and current['action'] == 'doctor'
+                and original_observation['phase'] == 'ssh-connect'
+                and original_observation['reason'] == 'ssh-authentication'
+                and current['phase'] not in ('unknown', 'ssh-connect', 'doctor-complete')
+                and current['reason'] not in ('unknown', 'ssh-authentication')
+                and mapping(value.get('checks')).get('ssh') == 'pass'):
+            primary = value
+            previous_attempt = False
     else:
         # Clean removal inherits the original install record. Its own first
         # failure can be in the intermediate history for that same removal.
