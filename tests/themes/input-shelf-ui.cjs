@@ -71,6 +71,18 @@ function recordStatusBridge() {
         const press = async (...keys) => {
           for (const key of keys) await page.keyboard.press(key);
         };
+        const relaunch = () =>
+          page.evaluate(() =>
+            document.dispatchEvent(new Event('webOSRelaunch'))
+          );
+        const visibility = (hidden) =>
+          page.evaluate((hidden) => {
+            Object.defineProperty(document, 'hidden', {
+              configurable: true,
+              get: () => hidden
+            });
+            document.dispatchEvent(new Event('visibilitychange'));
+          }, hidden);
         // Same settled state as open(): bootstraps, service replies and no transitions.
         const reload = async () => {
           await page.reload();
@@ -216,6 +228,51 @@ function recordStatusBridge() {
           rest,
           'leaving the shelf restores every tile'
         );
+
+        // A foreground event can retarget the pointer without moving its coordinates.
+        const moveOver = (target, clientX) =>
+          target.dispatchEvent('mousemove', {
+            clientX,
+            clientY: 300,
+            bubbles: true
+          });
+        const settings = page.locator('#btnSettings');
+        const wifi = page.locator('#btnWifi');
+        await moveOver(settings, 700);
+        const beforeHome = await focused();
+        await visibility(true);
+        await relaunch();
+        await visibility(false);
+        const afterHome = await focused();
+        await moveOver(wifi, 700);
+        const afterStationaryReturn = await focused();
+        await moveOver(wifi, 701);
+        const afterMovement = await focused();
+        await press('ArrowRight');
+        const afterArrow = await focused();
+        await moveOver(wifi, 701);
+        const afterStationaryArrow = await focused();
+        assert.deepEqual(
+          {
+            beforeHome,
+            afterHome,
+            afterStationaryReturn,
+            afterMovement,
+            afterArrow,
+            afterStationaryArrow
+          },
+          {
+            beforeHome: 'top:btnSettings',
+            afterHome: 'top:btnSettings',
+            afterStationaryReturn: 'top:btnSettings',
+            afterMovement: 'top:btnWifi',
+            afterArrow: 'top:btnSettings',
+            afterStationaryArrow: 'top:btnSettings'
+          },
+          edition +
+            ': foreground and D-pad retain focus until the pointer moves'
+        );
+        await press('ArrowDown', 'ArrowDown');
 
         // Remote path: dock -> shelf -> header -> shelf -> dock; Back and OK.
         for (let i = 0; i < 6; i++) await press('ArrowLeft');
@@ -437,14 +494,6 @@ function recordStatusBridge() {
         );
         await page.locator('.ctv-input-tile').first().hover();
         await playing();
-        const visibility = (hidden) =>
-          page.evaluate((hidden) => {
-            Object.defineProperty(document, 'hidden', {
-              configurable: true,
-              get: () => hidden
-            });
-            document.dispatchEvent(new Event('visibilitychange'));
-          }, hidden);
         await page.mouse.move(0, 0);
         await visibility(true);
         assert.deepEqual(
@@ -455,9 +504,10 @@ function recordStatusBridge() {
         await visibility(false);
         assert.match(
           await focused(),
-          /^grid:/,
-          'returning to Home restores dock focus without a preview'
+          /^shelf:HDMI 1$/,
+          'returning to Home preserves the focused input without a prior launch'
         );
+        await playing();
         await page.evaluate(() => {
           const proto = PalmServiceBridge.prototype,
             call = proto.call;
@@ -468,8 +518,6 @@ function recordStatusBridge() {
             return call.apply(this, arguments);
           };
         });
-        await press('ArrowUp');
-        await playing();
         await page.keyboard.press('Enter');
         assert.equal(
           await page.evaluate(() => window.launchSawPreview),
@@ -685,7 +733,6 @@ function recordStatusBridge() {
           'no preview starts while Home is hidden'
         );
         await visibility(false);
-        await press('ArrowUp');
         assert.equal(await focused(), 'shelf:HDMI 1');
         await playing();
         await page.evaluate(() => window.dispatchEvent(new Event('blur')));
@@ -791,7 +838,26 @@ function recordStatusBridge() {
             'dropdown',
             preset + ' keeps the Inputs dropdown'
           );
-          await press('Escape');
+          await relaunch();
+          assert.equal(
+            await focused(),
+            'dropdown',
+            preset + ' keeps the visible Inputs dropdown'
+          );
+          await visibility(true);
+          await visibility(false);
+          assert.match(
+            await focused(),
+            /^grid:/,
+            preset + ' dismisses the Inputs dropdown after backgrounding'
+          );
+          await settings.hover();
+          await relaunch();
+          assert.equal(
+            await focused(),
+            'top:btnSettings',
+            preset + ' preserves header focus'
+          );
         }
         assert.equal(
           await page.locator('.ctv-input-preview').count(),
