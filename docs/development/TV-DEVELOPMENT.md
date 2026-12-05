@@ -241,6 +241,69 @@ briefly on this C3 without triggering native emergency Stop. The relay
 simulation covers valid timed down/up pairs and release behavior.
 [Recorded C3 comparison](../history/2026-11-11-release-1.17.1-candidate.md#c3-software-restart-versus-ac-power-cycle)
 
+## Network readiness and Home routing
+
+Run these checks only on a maintainer-owned or project-owned test TV within an
+authorized QA session. On the maintainer Mac, use the existing owner-only
+`~/.config/clean-your-tv/webos-qa/` profile with its `host`, `mac` and
+`client-key` files. The directory needs owner-only access and the files need
+owner-only read access. Keep the profile outside Git. Use a local Python 3.12+
+virtual environment with the existing source-checkout dependencies and install
+the [maintainer-only SSAP client](https://pypi.org/project/aiowebostv/2.0.1/).
+
+```sh
+.venv-cytv/bin/python -m pip install aiowebostv==2.0.1
+.venv-cytv/bin/python scripts/tv-qa.py
+.venv-cytv/bin/python scripts/tv-qa.py readiness --hdmi 1
+```
+
+The default reads the current foreground app without changing it. The paired
+SSAP client also opens its remote socket during connection setup. Readiness
+sends no button or launch command. Check the specific HDMI port as soon as the
+plan selects it, before scheduling the device case. `connected` is the TV's
+SSAP connection flag. It tells you whether to proceed to the next HDMI check.
+Physical picture and audible playback require their own evidence.
+`disconnected` means the TV explicitly reported the port disconnected.
+`unknown` means the CLI could not obtain a usable flag for that port.
+Both give a blocked result. Continue independent
+cases while resolving the input. If the required source is disconnected, ask
+the owner to power on the named source connected to that port and report when
+it is on. Then rerun the readback yourself. Resolve `unknown` against the
+saved connection and available readback first. Ask for local confirmation
+only if the selected case still requires it.
+
+The CLI checks the saved IPv4 address against the local MAC neighbor table.
+If the address cannot be verified or the connection fails, it uses bounded
+SSDP discovery. A discovered address is usable only when its MAC uniquely
+matches the saved identity. The CLI leaves the profile as saved, never
+requests pairing and stops if the TV rejects the saved registration or
+asks for a prompt. Resolve any pairing blocker through the usual authorized
+pairing workflow before rerunning.
+
+Use `home` when the selected case calls for a network HOME action. The case
+must name the expected destination. `--stock` selects LG Home
+(`com.webos.app.home`). For a custom Home, pass its exact app ID with
+`--expect-app`. The default start is Media Player
+(`com.webos.app.mediadiscovery`). Use `--start-app` for the case's specific
+starting app or HDMI ID. An HDMI start requires a connected readback before
+the launch.
+
+```sh
+.venv-cytv/bin/python scripts/tv-qa.py home --stock
+.venv-cytv/bin/python scripts/tv-qa.py home --stock --start-app com.webos.app.hdmi1
+```
+
+The CLI launches the starting app and confirms it in the foreground before
+sending one network HOME. It polls the foreground every 250 ms, allows up to
+12 seconds for each of the start and destination phases, and requires another
+matching foreground sample at least one second after the first match. Copy
+the start, expected and last observed foreground, ordered transitions, and
+network HOME path into the verification ledger for the selected artifact.
+Custom IDs appear as requested roles, and other apps appear as numbered
+foreground values. Record any unresolved case from the reported blocker.
+For a case about overlay focus, visible picture, audible sound or physical
+remote input, collect that specific observation separately.
+
 ## Explicit device preflight and installation
 
 Use an existing saved Root `cytv` connection profile and a previously verified SSH
