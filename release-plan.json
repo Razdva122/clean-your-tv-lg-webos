@@ -3,6 +3,13 @@
   "version": null,
   "changes": [
     {
+      "pr": 936,
+      "issues": [
+        918
+      ],
+      "summary": "Declare the Activity Manager grant in No-root Home"
+    },
+    {
       "pr": 937,
       "issues": [
         892
@@ -10,9 +17,35 @@
       "summary": "Recover Root updates when webOS reuses its boot ID"
     },
     {
+      "pr": 939,
+      "issues": [
+        410
+      ],
+      "summary": "Identify the process check blocking final Root cleanup in diagnostics"
+    },
+    {
       "pr": 940,
       "issues": [],
       "summary": "Add Home wheel navigation, keep dock titles aligned, and polish No-root Settings"
+    },
+    {
+      "pr": 943,
+      "issues": [
+        160
+      ],
+      "summary": "Restore Root Beta in place after interrupted removal"
+    },
+    {
+      "pr": 947,
+      "issues": [],
+      "summary": "Speed up cold Root Home profile and Ribbon startup"
+    },
+    {
+      "pr": 948,
+      "issues": [
+        818
+      ],
+      "summary": "Speed up cold No-root Home profile and renderer startup"
     },
     {
       "pr": 951,
@@ -36,6 +69,13 @@
       "summary": "Report retained Root Updater failure during TV status checks"
     },
     {
+      "pr": 955,
+      "issues": [
+        954
+      ],
+      "summary": "Release No-root Home popup focus on webOS 6"
+    },
+    {
       "pr": 956,
       "issues": [],
       "summary": "Clarify Ribbon Home and Back behavior on supported TVs"
@@ -46,9 +86,19 @@
       "summary": "Reuse showcase manifest file enumeration"
     },
     {
+      "pr": 958,
+      "issues": [],
+      "summary": "Extract CLI validation before standalone modes"
+    },
+    {
       "pr": 959,
       "issues": [],
       "summary": "Refactor Android operation result rendering"
+    },
+    {
+      "pr": 960,
+      "issues": [],
+      "summary": "Run release-regression fixtures in early Windows CI"
     },
     {
       "pr": 961,
@@ -59,6 +109,11 @@
       "pr": 962,
       "issues": [],
       "summary": "Check the frozen candidate README against main before builds"
+    },
+    {
+      "pr": 963,
+      "issues": [],
+      "summary": "Add paired TV readiness and network Home QA"
     },
     {
       "pr": 966,
@@ -73,6 +128,11 @@
         964
       ],
       "summary": "Report the current Doctor blocker after SSH recovery"
+    },
+    {
+      "pr": 968,
+      "issues": [],
+      "summary": "Restore Root package assembly after wheel navigation"
     }
   ],
   "excluded": [],
