@@ -38,6 +38,8 @@ def prepare(version='0.0.1', resolution=None):
     info.update(id=APP_ID, title='Home Root', version=version, appCategory=['home'], icon='home-root-icon.png', largeIcon='home-root-largeIcon.png')
     info.update(defaultWindowType='card', transparent=False,
                 noSplashOnLaunch=True, spinnerOnLaunch=False)
+    # Root does not load the No-root renewal panel.
+    info['requiredACG'] = [group for group in info['requiredACG'] if group != 'activity.operation']
     info.pop('splashBackground', None)
     info.pop('handlesRelaunch', None)
     info.pop('keepAlive', None)

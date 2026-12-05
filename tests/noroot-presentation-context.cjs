@@ -172,8 +172,8 @@ assert.equal(info.noSplashOnLaunch, true);
 assert.equal(info.spinnerOnLaunch, false);
 assert.deepEqual(
   info.requiredACG,
-  ['application.launcher', 'network.query'],
-  'overlay adds no permissions'
+  ['application.launcher', 'activity.operation', 'network.query'],
+  'No-root Home declares the launcher, renewal, and network permissions'
 );
 assert.equal(info.systemUpdateProtocol, 1);
 let contextReply;

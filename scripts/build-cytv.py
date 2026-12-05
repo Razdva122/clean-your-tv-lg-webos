@@ -350,6 +350,7 @@ def retired_no_root_companion(app, info):
     from ribbon.package_home import encoded
 
     manifest = {key: info[key] for key in ('version', 'resolution', 'vendor', 'icon', 'largeIcon', 'requiredACG')}
+    manifest['requiredACG'] = [group for group in manifest['requiredACG'] if group != 'activity.operation']
     manifest.update(id=package.RIBBON_APP, title='Ribbon', type='web', main='index.html', visible=False,
                     defaultWindowType='popup', transparent=True, handlesRelaunch=True, keepAlive=True,
                     noSplashOnLaunch=True, spinnerOnLaunch=False)
