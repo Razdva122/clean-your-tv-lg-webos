@@ -1842,6 +1842,9 @@ else:
             if native_pending and observed.get('status')=='read':
                 event.update(stage=observed['stage'],code='installation_requires_recovery',home_changed=False)
                 if 'failure' in observed:event['failure']=observed['failure']
+            if observed.get('stage') == 'root-updater':
+                event.update(stage='root-updater', code='installation_requires_recovery', home_changed=False,
+                             updater_failure=observed['updater_failure'])
             return dict(device={'product':event},pending=pending,reconciled=None,can_resume_root_setup=False)
         if not passive and not pending and self.profile['edition']=='root' and not self.native_root_present():
             try:

@@ -106,6 +106,53 @@ process.stdout.write(JSON.stringify(output));
         self.write(self.worker+'/worker.log',b'x'*9000+b'RuntimeError: PRIVATE PASSWORD\n')
         self.assertEqual(self.collect()['worker'],'unclassified')
 
+    def test_check_tv_status_reports_original_updater_failure_without_replaying(self):
+        from unittest.mock import Mock
+        from cytv import diagnostics, operations, state
+
+        lease = {'schema': 1, 'id': 'b' * 32, 'owner': 'product', 'journal': 'product-' + self.identifier + '.json',
+                 'stage': 'root-updater', 'terminal': False}
+        self.request.update(stage='root-updater', lease=lease['id'], home_changed=False,
+                            failure={'exception_type': 'ValueError'})
+        self.records()
+        self.write(self.base + '/operation.json', json.dumps(lease).encode())
+        log = (f'Traceback (most recent call last):\n'
+               f'  File "{self.worker}/root-updater/updater/bootstrap.py", line 121, in preflight\n'
+               '    PRIVATE source line\n'
+               'ValueError: Verify LG Home routing before one-time updater setup\n'
+               f'{json.dumps(self.request)}\n')
+        worker_log = self.write(self.worker + '/worker.log', log.encode())
+
+        remote = Mock()
+        remote.run.side_effect = lambda command, *, data=None, timeout: (
+            json.dumps(self.collect(source=data.decode())) if data else 'v20.12.2\n')
+        store = state.Store(self.root / 'local-diagnostics')
+        profile = state.target('fixture.invalid', 'root')
+        store.begin(profile, 'install', stage='coordinator-submitted', product_operation=self.identifier,
+                    recovery_protocol='root-final-readback-v1')
+        pending = store.pending(profile)
+        installer = operations.Installer(remote, store, profile, self.root, {})
+        result = installer.status(read_only=True)
+        report_path = diagnostics.create_report(store, 'status', profile, 'status', tv_info=installer.tv_info, status=result)
+        report = json.loads(report_path.read_text())
+        product = report['status']['product']
+        self.assertEqual(product['stage'], 'root-updater')
+        self.assertEqual(product['updater_failure'], {'journal': 'missing', 'boundary': 'preflight',
+                                                      'check': 'stock-home-routing'})
+        self.assertFalse(product['can_resume'])
+        self.assertFalse(result['can_resume_root_setup'])
+        self.assertEqual(store.pending(profile), pending)
+        self.assertNotIn('PRIVATE', json.dumps(report))
+        self.assertNotIn(self.identifier, json.dumps(report))
+        remote.upload.assert_not_called()
+
+        worker_log.write_bytes(b'ValueError: Verify LG Home routing before one-time updater setup\n')
+        self.write('/var/lib/clean-your-tv-root-updater/bootstrap.json',
+                   b'{"phase":"accepted-updater","evidence":"PRIVATE"}')
+        self.assertEqual(self.collect()['updater_failure'], {'journal': 'accepted-updater'})
+        self.write(self.base + '/operation.json', json.dumps({**lease, 'id': 'c' * 32}).encode())
+        self.assertEqual(self.collect()['status'], 'inconsistent')
+
     def test_uuid_candidate_submission_and_snapshot_mismatch_refuse(self):
         for record,key,value in ((self.request,'operation','b'*32),(self.request,'candidate_sha256','b'*64),
                                  (self.submission,'worker_sha256','b'*64),(self.submission,'action','remove')):
@@ -204,8 +251,10 @@ process.stdout.write(JSON.stringify(output));
 
     def test_remote_output_cannot_export_arbitrary_text(self):
         from unittest.mock import Mock
-        for value in ({'schema':1,'status':'PRIVATE PASSWORD'},
-                      {'schema':1,'status':'read','operation':'consistent-not-admission','worker':'unclassified','python':'system-default-unverified','extra':'PRIVATE'}):
+        safe = {'schema': 1, 'status': 'read', 'operation': 'consistent-not-admission',
+                'worker': 'unclassified', 'python': 'system-default-unverified'}
+        for value in ({'schema':1,'status':'PRIVATE PASSWORD'}, {**safe, 'extra': 'PRIVATE'},
+                      {**safe, 'stage': 'root-updater', 'updater_failure': {'journal': 'missing', 'check': 'PRIVATE'}}):
             remote=Mock();remote.run.return_value=json.dumps(value)
             self.assertEqual(root_passive.collect(remote,self.identifier),{'schema':1,'status':'unsafe'})
 
