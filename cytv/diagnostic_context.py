@@ -143,7 +143,8 @@ def root_diagnostics_summary(value):
     if type(log.get('supervisor_error')) is bool:result['health_log']['supervisor_error']=log['supervisor_error']
     compositor=mapping(value.get('compositor'))
     if compositor:
-        from .root_activation_diagnostics import ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, INPUT_TIMEOUT_PHASES
+        from .root_activation_diagnostics import (
+            ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, HOME_FAILURE_REASONS, INPUT_TIMEOUT_PHASES)
         observed={'status':choice(compositor.get('status'),
             ('read','missing','unsafe','unavailable','stale','inconsistent'))}
         if observed['status']=='read':
@@ -155,6 +156,10 @@ def root_diagnostics_summary(value):
                 observed['scope']=choice(compositor.get('scope'), ('retained','since-enable'))
             if stop is not None:
                 observed['original_stop']=stop
+                if stop == 'home_failed':
+                    detail = choice(compositor.get('home_failure_reason'), HOME_FAILURE_REASONS, None)
+                    if detail is not None:
+                        observed['home_failure_reason'] = detail
                 if (stop in ('controller_lost', 'controller_expired')
                         and compositor.get('controller_timeout_phase') == 'configd-read'):
                     observed['controller_timeout_phase']='configd-read'

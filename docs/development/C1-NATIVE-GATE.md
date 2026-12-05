@@ -219,6 +219,25 @@ a new authenticated subscription before capturing another press.
 
 State is root-owned under `/var/lib/clean-your-tv-root/c1-keyfilter` (0700), with volatile guardian state under `/tmp/clean-your-tv-root-keyfilter`. The selected marker remains `home-backend.json`. A native guardian requires independent emergency-input, lifecycle-controller and service-broker leases. The filter expires its own in-memory lease and passes Home to LG when authority is lost. Healthy Home requests and lifecycle returns both use the guardian's fixed `--home TOKEN` operation. Durable stop revokes authority before waiting for an in-flight launch and closing only the owned Root app, then requesting LG Home. Recovery never signals a journal PID. SIGKILL cannot execute guardian UI cleanup: the compositor lease expires independently, but explicit Restore may still be needed to close retained Root UI and reconcile the owned chain.
 
+When the native Home launch latches `home_failed`, Doctor can add
+`home_failure_reason` beside `original_stop` in `tv.root_diagnostics.compositor`.
+Check the same path under `first_failure` for the saved activation attempt.
+
+| Reason | Observation |
+| --- | --- |
+| `launch-rejected` | The launch reply contained `returnValue: false`. |
+| `launch-timeout` | The launch command exceeded its two-second deadline. |
+| `launch-invalid-reply` | The output was malformed, exceeded the read limit or lacked a boolean acknowledgement. |
+| `launch-command-failed` | The command could not run, could not be collected or exited unsuccessfully. |
+| `interrupted` | A signal interrupted the Home operation. |
+| `post-launch-unhealthy` | webOS acknowledged launch, then the routing health check failed. |
+
+The guardian replaces a single private `home-failure` file (0600) after
+recording the stop. Doctor accepts only a listed reason for the same token
+and boot. Neither identifier nor the raw launch reply is exported. Older
+guardians and missing or unverifiable records leave the reason absent.
+This observation cannot authorize recovery or confirm that Home appeared.
+
 The activation diagnostic records `activation_timeout_phase` when the guardian
 hits its startup deadline before acknowledging activation. The first missing or
 stale signal is reported in input, lifecycle-controller, then service-broker
