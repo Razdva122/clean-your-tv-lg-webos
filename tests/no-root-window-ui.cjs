@@ -12,6 +12,8 @@ const info = JSON.parse(fs.readFileSync(path.join(directory, 'appinfo.json')));
 const [width, height] = info.resolution.split('x').map(Number);
 let origin;
 const contextURI = 'luna://com.gathin.tvhome.renewal/ribbonPresentationContext';
+const webOS6UA =
+  'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Safari/537.36 WebAppManager';
 const dismissURI = 'luna://com.gathin.tvhome.renewal/presentationDismissed';
 const mime = {
   '.js': 'application/javascript',
@@ -25,10 +27,11 @@ const mime = {
   '.ttf': 'font/ttf'
 };
 
-async function home(browser) {
+async function home(browser, userAgent) {
   const page = await browser.newPage({
     viewport: { width, height },
     locale: 'en-US',
+    userAgent,
     deviceScaleFactor: 1
   });
   page.setDefaultTimeout(7500);
@@ -139,6 +142,16 @@ async function home(browser) {
           }
           if (uri.endsWith('/getSystemInfo'))
             reply = { returnValue: true, UHD: false };
+          if (
+            uri === 'luna://com.webos.applicationManager/launch' &&
+            JSON.parse(raw).id.startsWith('test.window.')
+          ) {
+            native.replyToLaunch = (returnValue) => {
+              delete native.replyToLaunch;
+              this.onservicecallback(JSON.stringify({ returnValue }));
+            };
+            return;
+          }
           setTimeout(() => this.onservicecallback(JSON.stringify(reply)), 0);
         }
         cancel() {}
@@ -204,8 +217,16 @@ async function start(page, reason) {
     0,
     'cold package is transparent before profile readiness'
   );
-  await page.evaluate(() => tvFixture.releaseStartup());
-  await page.waitForFunction(() => window.RootLauncherRendered === true);
+  await page.waitForFunction(() => {
+    if (window.RootLauncherRendered === true) return true;
+    if (tvFixture.releaseStartup) {
+      // A legacy null startup reply causes one plain profile request.
+      const release = tvFixture.releaseStartup;
+      delete tvFixture.releaseStartup;
+      release();
+    }
+    return false;
+  });
   if (!early) await event(page, 'webOSLaunch', reason);
   await mode(page, 'full');
   await page.locator('#tiles .focused').waitFor();
@@ -421,6 +442,73 @@ async function lifecycle(browser) {
     await page.close();
   }
 }
+async function appHandoff(browser) {
+  const { page, errors } = await home(browser, webOS6UA);
+  const counters = () =>
+    page.evaluate(() => [tvFixture.closes, tvFixture.hides]);
+  const startApp = async () => {
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !!tvFixture.replyToLaunch);
+  };
+  const reply = (ok) => page.evaluate((ok) => tvFixture.replyToLaunch(ok), ok);
+  try {
+    await start(page, {});
+    await startApp();
+    await reply(false);
+    await mode(page, 'full');
+    assert.deepEqual(
+      await counters(),
+      [0, 0],
+      'rejected launch keeps Home open'
+    );
+
+    await startApp();
+    await event(page, 'webOSRelaunch', {});
+    await reply(true);
+    await mode(page, 'full');
+    assert.deepEqual(
+      await counters(),
+      [0, 0],
+      'older launch cannot close relaunched Home'
+    );
+
+    await page.keyboard.press('ArrowRight');
+    await startApp();
+    const focused = await page.locator('#tiles .focused').textContent();
+    await visibility(page, true);
+    await mode(page, 'closed');
+    await reply(true);
+    assert.deepEqual(
+      await counters(),
+      [1, 0],
+      'webOS 6 closes its popup after app launch even if visibility changed first'
+    );
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#tiles .focused').textContent(), focused);
+    assert.equal(await page.evaluate(() => !!tvFixture.replyToLaunch), false);
+
+    // A real popup close loses the JS context. Reload the document in the same
+    // app origin to check focus survives the next cold Home.
+    await page.reload();
+    await start(page, {});
+    assert.equal(await page.locator('#tiles .focused').count(), 1);
+    assert.equal(await page.locator('#tiles .focused').textContent(), focused);
+    await page.keyboard.press('Escape');
+    await mode(page, 'closed');
+    assert.deepEqual(
+      await counters(),
+      [1, 0],
+      'Back releases focus on webOS 6'
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS webOS 6 app handoff, hidden keys, stale launch, restored focus, and Back'
+    );
+  } finally {
+    await page.close();
+  }
+}
 async function video(browser) {
   const { page, errors } = await home(browser);
   try {
@@ -556,7 +644,7 @@ async function video(browser) {
   });
   try {
     const failures = [];
-    const scenarios = [lifecycle, video];
+    const scenarios = [appHandoff, lifecycle, video];
     if (info.cytvPreparesHome) {
       scenarios.push(() =>
         require('./no-root-profile-prefetch.cjs')(

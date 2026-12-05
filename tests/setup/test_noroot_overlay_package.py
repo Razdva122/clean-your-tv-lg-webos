@@ -65,10 +65,12 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 for legacy in (b'no-root-entry.js', b'ribbon-card.js', b'ribbon-home-entry.js', b'ribbon-popup.js'):
                     self.assertNotIn(legacy, entry)
                 app = files[prefix + 'app.js']
-                self.assertIn(b'window.NoRootHomeWindow = window.installNoRootWindow(callLuna)', app)
+                self.assertIn(b'window.NoRootHomeWindow = window.installNoRootWindow(callLuna,', app)
                 self.assertIn(b'ribbon-rendered', app)
                 self.assertEqual(app.count(b'NoRootHomeWindow.startTheme(ThemeManager, presentHome)'), 1)
-                self.assertEqual(app.count(b'NoRootHomeWindow.acceptsInput(event.keyCode)'), 2)
+                self.assertEqual(app.count(b'NoRootHomeWindow.acceptsInput(event.keyCode)'), 1)
+                self.assertEqual(app.count(b'NoRootHomeWindow.acceptsInput()'), 1)
+                self.assertIn(b'homeWindow.dismissAfterLaunch(launchToken)', app)
                 self.assertEqual(files[prefix + 'theme-manager.js'].count(b'NoRootHomeWindow.armBootMarker('), 1)
                 self.assertNotIn(b'window.installRibbonHomeEntry(', app)
                 self.assertNotIn('splashBackground', installed)

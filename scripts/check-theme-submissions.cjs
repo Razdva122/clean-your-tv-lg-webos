@@ -243,6 +243,14 @@ function readLocal(root, name, max) {
   check(stat.isFile() && stat.size <= max, 'Asset missing or too large');
   return fs.readFileSync(target);
 }
+function manifestFiles(m) {
+  return [
+    m.rules,
+    ...m.assets,
+    ...m.documents,
+    ...(m.wallpaperVideo ? m.wallpaperVideo.variants : [])
+  ];
+}
 function validateFiles(r, root) {
   const base = assetBase(r),
     descriptor = readLocal(root, base + 'cytv-theme.json', 65536);
@@ -281,13 +289,9 @@ function validateFiles(r, root) {
       'Image extension/media type mismatch'
     )
   );
-  const verified = new Map();
-  for (const f of [
-    m.rules,
-    ...m.assets,
-    ...m.documents,
-    ...(m.wallpaperVideo ? m.wallpaperVideo.variants : [])
-  ]) {
+  const files = manifestFiles(m),
+    verified = new Map();
+  for (const f of files) {
     const bytes = readLocal(root, base + f.path, f.size);
     check(
       bytes.length === f.size && hash(bytes) === f.sha256,
@@ -362,13 +366,7 @@ function validateFiles(r, root) {
     record: r,
     manifest: m,
     base,
-    files: [
-      'cytv-theme.json',
-      m.rules.path,
-      ...m.assets.map((a) => a.path),
-      ...m.documents.map((d) => d.path),
-      ...(m.wallpaperVideo ? m.wallpaperVideo.variants.map((v) => v.path) : [])
-    ]
+    files: ['cytv-theme.json', ...files.map((f) => f.path)]
   };
 }
 function loadRegistry(root = path.resolve(__dirname, '../showcase')) {
@@ -429,31 +427,18 @@ async function verifyRemote(entries, fetcher = globalThis.fetch) {
       0,
       r.descriptorUrl.lastIndexOf('/') + 1
     );
+    let files;
     for (const name of entry.files) {
       relative(name);
-      const url = name === 'cytv-theme.json' ? r.descriptorUrl : baseUrl + name;
-      const expected =
-        name === 'cytv-theme.json'
-          ? r.descriptorSha256
-          : [
-              entry.manifest.rules,
-              ...entry.manifest.assets,
-              ...entry.manifest.documents,
-              ...(entry.manifest.wallpaperVideo
-                ? entry.manifest.wallpaperVideo.variants
-                : [])
-            ].find((f) => f.path === name).sha256;
-      const ceiling =
-        name === 'cytv-theme.json'
-          ? 65536
-          : [
-              entry.manifest.rules,
-              ...entry.manifest.assets,
-              ...entry.manifest.documents,
-              ...(entry.manifest.wallpaperVideo
-                ? entry.manifest.wallpaperVideo.variants
-                : [])
-            ].find((f) => f.path === name).size;
+      const isDescriptor = name === 'cytv-theme.json';
+      const url = isDescriptor ? r.descriptorUrl : baseUrl + name;
+      const file = isDescriptor
+        ? { sha256: r.descriptorSha256, size: 65536 }
+        : (files ??= manifestFiles(entry.manifest)).find(
+            (f) => f.path === name
+          );
+      const expected = file.sha256,
+        ceiling = file.size;
       const response = await fetcher(url, {
         redirect: 'error',
         credentials: 'omit',
