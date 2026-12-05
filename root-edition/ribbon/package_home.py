@@ -49,11 +49,14 @@ def configure_root_window(files):
         raise ValueError('Root Home entry marker changed')
     files['app.js'] = files['app.js'].replace(b'window.NoRootHomeWindow', b'window.RootHomeWindow').replace(
         entry, entry + b'\n  window.RootHomeWindow = window.installRootWindow(callLuna);')
-    relaunch = b"document.addEventListener('webOSRelaunch', restoreFocus);"
+    relaunch = (b"document.addEventListener('webOSRelaunch', function () {\n"
+                b"    cancelGridWheel();\n"
+                b"    restoreFocus();\n  });")
     if files['app.js'].count(relaunch) != 1:
         raise ValueError('Root Home focus marker changed')
     files['app.js'] = files['app.js'].replace(
         relaunch, b"document.addEventListener('webOSRelaunch', function (event) {\n"
+                  b"    cancelGridWheel();\n"
                   b"    if (!window.RootHomeWindow.retainFocus(event)) restoreFocus();\n  });")
     settings = b'window.RootHomeWindow.settings(window.RenewalPanel.isOpen());'
     if files['app.js'].count(settings) != 1:
