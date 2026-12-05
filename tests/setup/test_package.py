@@ -112,7 +112,7 @@ Path('dist/com.gathin.tvhome_9.8.7_all.ipk').write_bytes(ipk('com.gathin.tvhome'
             self.assertNotIn(prefix + 'local draft.json', files)
             self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['defaultWindowType'], 'popup')
             self.assertIn(b'no-root-window.js', files[prefix + 'index.html'])
-            self.assertIn(b'window.installNoRootWindow(callLuna)', files[prefix + 'app.js'])
+            self.assertIn(b'window.installNoRootWindow(callLuna,', files[prefix + 'app.js'])
             self.assertIn(b'icons/beta.png', files[prefix + 'apps.js'])
             from scripts.legacy_home_feed import projected_ribbon
             self.assertEqual(projected_ribbon(files)[1], data_files((root/'dist/ribbon.ipk').read_bytes()))
