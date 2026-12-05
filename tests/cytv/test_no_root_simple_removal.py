@@ -429,6 +429,66 @@ class SimpleRemoval(unittest.TestCase):
         self.assertTrue(unrelated.exists())
         self.assertEqual(self.vendor_removals(), [app])
 
+    def test_terminal_ribbon_still_in_catalog_blocks_sweep(self):
+        (self.root / 'proc').mkdir()
+        app = package.RIBBON_APP
+        other = 'org.example.other'
+        self.remote.apps = {app, other}
+        popup = self.own_file('apps/usr/palm/applications/' + app + '/appinfo.json', json.dumps({'id': app}))
+        metadata = self.own_file('apps/usr/palm/packages/' + app + '/packageinfo.json')
+        original = self.remote.luna
+
+        def luna(uri, payload, **options):
+            reply = original(uri, payload, **options)
+            if uri.endswith('/dev/remove') and payload['id'] == app:
+                self.remote.apps.add(app)
+            return reply
+
+        self.remote.luna = luna
+        for stage in ('package-removal', 'controls-restored'):
+            with self.assertRaises(UserError) as caught:
+                self.remove()
+            self.assertTrue(popup.exists())
+            self.assertTrue(metadata.exists())
+            self.assertEqual(caught.exception.reason_code, 'removal-failed')
+            pending = self.store.pending(self.profile)
+            self.assertEqual(pending['stage'], stage)
+            self.assertEqual(pending['removals'], {app: 'terminal'})
+            self.assertEqual(pending['removal_failure_phase'], 'removal-terminal-unknown')
+            self.assertEqual(self.vendor_removals(), [app])
+
+        self.remote.apps.remove(app)
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertFalse(popup.exists())
+        self.assertFalse(metadata.exists())
+        self.assertEqual(self.remote.apps, {other})
+        self.assertEqual(self.vendor_removals(), [app])
+
+    def test_terminal_ribbon_catalog_lag_can_clear_before_sweep(self):
+        (self.root / 'proc').mkdir()
+        app = package.RIBBON_APP
+        self.remote.apps = {app}
+        popup = self.own_file('apps/usr/palm/applications/' + app + '/appinfo.json', json.dumps({'id': app}))
+        original = self.remote.luna
+        post_terminal_reads = []
+
+        def luna(uri, payload, **options):
+            if uri.endswith('/dev/listApps') and self.vendor_removals() and app in self.remote.apps:
+                self.assertTrue(popup.exists())
+                post_terminal_reads.append(options['timeout'])
+                if len(post_terminal_reads) == 2:
+                    self.remote.apps.remove(app)
+            reply = original(uri, payload, **options)
+            if uri.endswith('/dev/remove') and payload['id'] == app:
+                self.remote.apps.add(app)
+            return reply
+
+        self.remote.luna = luna
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(post_terminal_reads, [30, 5])
+        self.assertFalse(popup.exists())
+        self.assertEqual(self.vendor_removals(), [app])
+
     def test_root_ssh_closes_only_the_running_no_root_ribbon_before_vendor_removal(self):
         self.check_ribbon_close('accepted')
 
