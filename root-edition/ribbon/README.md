@@ -4,8 +4,10 @@ Standard Root Home uses one transparent webOS window for the full Home and the
 Ribbon strip. The window starts transparent. A Root Home key request uses the
 existing private presentation service to confirm an eligible foreground app.
 With Ribbon selected, the lower strip appears and the app stays visible above
-it. A normal cold app launch opens full Home with its wallpaper. Classic,
-Liquid Glass, unaccepted theme previews, and Settings use the full view.
+it. A normal cold app launch opens full Home with its wallpaper. A fresh Home
+request also opens full Home when the compositor responds but the foreground
+cannot be classified for Ribbon. Classic, Liquid Glass, unaccepted theme
+previews, and Settings use the full view.
 
 A repeated Home keeps the displayed strip and selection. Back closes the
 current dialog or editor first. From the main grid it hides Home and returns

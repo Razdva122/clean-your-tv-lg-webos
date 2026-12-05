@@ -32,7 +32,8 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 self.assertEqual(installed.get('visible', True), not single_tile)
                 self.assertIs(installed['noSplashOnLaunch'], True)
                 self.assertIs(installed['spinnerOnLaunch'], False)
-                self.assertEqual(installed['requiredACG'], ['application.launcher', 'network.query'])
+                self.assertEqual(installed['requiredACG'],
+                                 ['application.launcher', 'activity.operation', 'network.query'])
                 self.assertEqual(installed['systemUpdateProtocol'], 1)
                 entry = files[prefix + 'index.html']
                 head = entry.split(b'</head>')[0]
@@ -49,6 +50,7 @@ class NoRootWindowPackageTests(unittest.TestCase):
                         self.assertEqual(gen2_profile._target(installer, resolution)[0], installed['version'])
                 self.assertLess(head.index(b'src="apps.js"'), head.index(b'src="system-updates.js"'))
                 self.assertLess(head.index(b'src="system-updates.js"'), head.index(b'src="no-root-profile-request.js"'))
+                self.assertLess(head.index(b'rel="preload" href="app.js" as="script"'), head.index(b'src="no-root-profile-request.js"'))
                 self.assertLess(head.index(b'src="no-root-profile-request.js"'), head.index(b'href="style.css"'))
                 self.assertIn(b'data-home-presentation="closed"', head.split(b'<head>')[0])
                 self.assertIn(b'<body data-home-presentation="closed"', entry)
@@ -65,10 +67,12 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 for legacy in (b'no-root-entry.js', b'ribbon-card.js', b'ribbon-home-entry.js', b'ribbon-popup.js'):
                     self.assertNotIn(legacy, entry)
                 app = files[prefix + 'app.js']
-                self.assertIn(b'window.NoRootHomeWindow = window.installNoRootWindow(callLuna)', app)
+                self.assertIn(b'window.NoRootHomeWindow = window.installNoRootWindow(callLuna,', app)
                 self.assertIn(b'ribbon-rendered', app)
                 self.assertEqual(app.count(b'NoRootHomeWindow.startTheme(ThemeManager, presentHome)'), 1)
-                self.assertEqual(app.count(b'NoRootHomeWindow.acceptsInput(event.keyCode)'), 2)
+                self.assertEqual(app.count(b'NoRootHomeWindow.acceptsInput(event.keyCode)'), 1)
+                self.assertEqual(app.count(b'NoRootHomeWindow.acceptsInput()'), 1)
+                self.assertIn(b'homeWindow.dismissAfterLaunch(launchToken)', app)
                 self.assertEqual(files[prefix + 'theme-manager.js'].count(b'NoRootHomeWindow.armBootMarker('), 1)
                 self.assertNotIn(b'window.installRibbonHomeEntry(', app)
                 self.assertNotIn('splashBackground', installed)
@@ -84,6 +88,7 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 self.assertEqual(popup_info['resolution'], resolution)
                 self.assertIs(popup_info['visible'], False)
                 self.assertEqual(popup_info['defaultWindowType'], 'popup')
+                self.assertEqual(popup_info['requiredACG'], ['application.launcher', 'network.query'])
                 self.assertIn(b'ribbon-popup.js', popup_files[prefix + 'index.html'])
                 self.assertNotIn(prefix + 'profile-bootstrap.js', popup_files)
                 self.assertNotIn(prefix + 'no-root-window.js', popup_files)

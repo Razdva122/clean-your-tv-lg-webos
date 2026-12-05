@@ -106,7 +106,8 @@ module.exports = function (execFile, uid, pythonCommand, runtime) {
       var observation = {
         frame: { content: null },
         card: null,
-        sequence: ++startedRead
+        sequence: ++startedRead,
+        sampledAt: Date.now()
       };
       if (uid() !== 0) {
         resolve(observation);
@@ -183,6 +184,7 @@ module.exports = function (execFile, uid, pythonCommand, runtime) {
       observation.frame.source = source;
     } else if (observation.frame.content === false) lastContent = null;
     if (requested !== undefined) {
+      observation.frame.sampledAt = observation.sampledAt;
       if (!session.source && observation.frame.content === true) {
         session.source = observation.frame.source;
         session.card = observation.card;

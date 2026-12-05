@@ -50,7 +50,7 @@ Jazyk vyberte v instalátoru; na Androidu je volba vpravo nahoře. Jazyk TV se n
 
 ## 4. Nainstalujte na TV
 
-1. V CYTV zvolte nastavení TV (**Set up my TV**). Na počítači vyberte nalezenou TV; na Androidu zadejte její IP adresu. Pokud hledání nic nenajde, zadejte adresu ručně.
+1. V CYTV zvolte **Nastavit televizor**. Na počítači vyberte svou TV ze seznamu. Pokud chybí, zadejte její IP adresu nebo zvolte **Rozšířené hledání**, vyberte domácí síť a klikněte na **Prohledat tuto síť**. Hledání osloví i další zařízení ve vybrané síti. Na Androidu zadejte IP adresu TV.
 2. Vyberte **No-root** nebo **Root** a před pokračováním zkontrolujte televizor.
 3. No-root: zadejte kód z Developer Mode a potvrďte žádost na TV. Root: použijte svůj stávající SSH přístup. Novou SSH identitu potvrďte pouze pro vlastní TV v důvěryhodné síti. Pokud se uložený klíč změnil, zastavte se a zjistěte příčinu.
 4. Postupujte podle průvodce. Nechte TV zapnutou, neměňte síť a nezavírejte CYTV do dokončení. Na Androidu nevynucujte ukončení aplikace.
@@ -80,6 +80,8 @@ Pro odinstalaci na televizoru otevřete v Root Home **Nastavení → Pokročilé
 
 ## 6. Každodenní ovládání
 
+V mřížce Home posouvá kolečko ovladače Magic Remote výběr po řádcích. Po zastavení posouvání namiřte na viditelnou dlaždici, aby další otočení kolečka začalo z jejího řádku; samotné namíření mřížku neposouvá. V motivu Ribbon kolečko posouvá výběr podél pásu.
+
 Chcete-li aktualizovat prostředí automatického spuštění stávající Root Beta, vypněte **Change Home** a spusťte `cytv migrate-root-beta --edition root --root-variant node012-beta` přes uložené připojení Root SSH. Aplikace a nastavení zůstanou zachovány. Pokud předchozí odinstalace již změnila instalaci, migrace se zastaví. Po dokončení zapněte Change Home a vyberte zdroje automatického spuštění v nastavení Home.
 
 Chcete-li připnout vstup HDMI, vyberte ho v nabídce **+ / Přidat aplikaci**. Tlačítkem OK přepnete na tento vstup. Podržením OK můžete dlaždici přesunout nebo skrýt.
@@ -107,6 +109,8 @@ Pokud se zobrazí chyba `ssh-identity-changed`, zastavte se a ověřte klíč te
 Po obnovení továrního nastavení vlastní TV s No-root vyberte při změně klíče **Připojit znovu po obnovení továrního nastavení**. Postupujte podle pokynů v důvěryhodné domácí síti. Původní profil a záznam o odinstalaci se zachovají.
 
 Pokud instalace na počítači zůstala nedokončená, na obrazovce s výsledkem vyberte **Prověřit možnosti obnovy** a u otázky **Prověřit možnosti obnovy?** zvolte **Pokračovat**. Průvodce použije stejné uložené připojení k TV. Pokud výsledek operace s balíčky No-root není známý a instalátor nabízí tlačítko **Zkontrolovat stav televizoru**, použijte ho nejdřív. Nabídnutou změnu potvrďte zvlášť. Pokud instalaci stále nelze dokončit, zachovejte uložené připojení i data obnovy.
+
+Pokud instalátor No-root hlásí, že je televizor v pohotovostním režimu, zapněte ho ovladačem a počkejte na domovskou obrazovku. Zvolte **Prověřit možnosti obnovy** a potvrďte **Dokončit nastavení No-root?**, pokud se tato otázka zobrazí. Instalátor použije již nainstalované balíčky.
 
 Pokud No-root nabídne **Zopakovat kontrolu úložiště**, zvolte tuto možnost a zopakujte kontrolu pouze pro čtení na stejném televizoru. Po úspěšné kontrole potvrďte instalaci zvlášť. Pokud instalátor zjistí nedokončenou operaci, zvolte **Prověřit možnosti obnovy**.
 

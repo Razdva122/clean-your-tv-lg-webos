@@ -52,13 +52,14 @@ module.exports = async function (browser, origin, directory, version) {
           window.PalmServiceBridge = class {
             call(uri, raw) {
               const method = uri.split('/').pop();
+              const payload = JSON.parse(raw);
               const reply = (result) =>
                 this.onservicecallback(JSON.stringify(result));
               if (uri.includes('com.cleanyourtv.system.updater.service/')) {
                 const calls = JSON.parse(sessionStorage.systemCalls || '[]');
                 calls.push({
                   method,
-                  payload: JSON.parse(raw),
+                  payload,
                   doc,
                   early:
                     !document.body &&
@@ -67,9 +68,14 @@ module.exports = async function (browser, origin, directory, version) {
                 });
                 sessionStorage.systemCalls = JSON.stringify(calls);
                 if (method === 'restoreProfile') {
-                  if (scenario === 'pending') {
-                    window.finishProfile = () =>
-                      reply({ returnValue: true, result: null });
+                  if (scenario === 'pending' && !window.profileReleased) {
+                    window.finishProfile = () => {
+                      window.profileReleased = true;
+                      reply({
+                        returnValue: true,
+                        result: payload.startup ? { startupState: null } : null
+                      });
+                    };
                     return;
                   }
                   if (scenario === 'error')
@@ -121,7 +127,13 @@ module.exports = async function (browser, origin, directory, version) {
                       }
                     });
                 }
-                return reply({ returnValue: true, result: null });
+                return reply({
+                  returnValue: true,
+                  result:
+                    method === 'restoreProfile' && payload.startup
+                      ? { startupState: null }
+                      : null
+                });
               }
               if (method === 'ribbonPresentationContext')
                 return reply({
@@ -211,14 +223,30 @@ module.exports = async function (browser, origin, directory, version) {
         const restores = calls.filter(
           (call) => call.method === 'restoreProfile'
         );
+        const startup = restores[0]?.payload.startup === true;
+        const retry =
+          scenario === 'unavailable' ||
+          (!startup && ['pending', 'generic-root'].includes(scenario));
+        const documents =
+          scenario === 'restore' ? [1, 2] : retry ? [1, 1] : [1];
         assert.deepEqual(
           restores.map((call) => call.doc),
-          scenario === 'restore' ? [1, 2] : [1],
+          documents,
+          scenario
+        );
+        assert.deepEqual(
+          restores.map((call) => call.early),
+          retry ? [true, false] : documents.map(() => true),
           scenario
         );
         for (const call of restores) {
-          assert(call.early && !call.rendered, scenario);
-          assert.deepEqual(call.payload, { edition: 'no-root' });
+          assert(!call.rendered, scenario);
+          const expected = { edition: 'no-root' };
+          if (startup) expected.startup = true;
+          if (scenario === 'restore' && call.doc === 2)
+            expected.applied =
+              'browser1:system:' + 'a'.repeat(32) + ':' + version + ':install';
+          assert.deepEqual(call.payload, expected);
         }
         if (scenario === 'restore')
           assert(calls.find((call) => call.method === 'healthy').rendered);

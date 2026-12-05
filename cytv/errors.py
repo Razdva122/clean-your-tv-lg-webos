@@ -2,6 +2,7 @@ import errno
 import re
 
 
+TV_NOT_READY = 'TV is asleep or still starting. Turn it on with the remote and wait for the Home screen.'
 TV_STORAGE_FULL = 'The TV reported insufficient storage space. Free space on the affected TV partition; deleting apps may free a different partition.'
 TV_STORAGE_RAMFS = 'The TV uses ramfs for /tmp, so available temporary storage could not be measured.'
 COMPUTER_STORAGE_FULL = 'Not enough space on this computer. Free space on the system or temporary drive.'
@@ -258,7 +259,7 @@ class TVConnectionError(UserError):
 
 class TVNotReady(TVConnectionError):
     def __init__(self):
-        super().__init__('TV is asleep or still starting. Turn it on with the remote and wait for the Home screen.',
+        super().__init__(TV_NOT_READY,
                          close_code=1008, reason_code='tv-not-ready')
 
 
@@ -298,6 +299,13 @@ def cleanup_inspect_failure_details(value):
                  'malformed-cleanup-record', 'cleanup-read-permission-denied', 'unsafe-cleanup-path',
                  'cleanup-guard-failed'):
         return {'cleanup_inspect_failure': value}
+    return {}
+
+
+def process_guard_details(value):
+    if value in ('cmdline-unavailable', 'app-identity', 'interpreter-script-unverified',
+                 'shell-reference', 'owned-path'):
+        return {'process_guard': value}
     return {}
 
 

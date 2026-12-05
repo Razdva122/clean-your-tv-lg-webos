@@ -185,6 +185,16 @@ class Tests(CoreBase):
         self.store.write('transaction', dict(tx, homeResumePhase='complete', profileDigest='0' * 64))
         with self.assertRaisesRegex(ValueError, 'Profile digest mismatch'):
             self.m.restore_profile('no-root', marker)
+    def test_startup_state_comes_from_the_same_verified_transaction_read(self):
+        self.assertEqual(self.m.restore_profile('root', startup=True), {'startupState': None})
+        tx = self.reserve()
+        self.assertEqual(self.m.restore_profile('root', startup=True), {'startupState': None})
+        self.assertEqual(self.m.restore_profile('no-root', startup=True), {
+            'startupState': {'id': tx['id'], 'edition': 'no-root', 'phase': 'preparing'},
+        })
+        self.assertIsNone(self.m.restore_profile('no-root'))
+        self.advance('verifying')
+        self.assertEqual(self.m.restore_profile('no-root', startup=True)['profile'], profile())
     def test_timeout_rolls_back_in_reverse_and_requires_rollback_health(self):
         self.reserve();tx=self.advance('verifying');self.io.time+=121;self.advance('verifying-rollback')
         legs=[c for c in self.io.calls if c.startswith('install:')];self.assertEqual(legs[-3:],['install:updater:1.0.0','install:helper:1.0.0','install:home:1.0.0'])

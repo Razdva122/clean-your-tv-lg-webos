@@ -61,13 +61,24 @@ jobs:
             cytv/build-requirements.txt
             cytv/requirements.txt
             scripts/build-requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: python -m pip install -r cytv/build-requirements.txt
       - name: Require Qt for the desktop recovery suite
         run: python -c "from cytv.gui import Wizard"
-      - name: Test Python runtime and desktop recovery fixtures
+      - name: Test Windows installer fixtures
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m unittest -v tests.cytv.test_python_runtime tests.cytv.test_desktop_recovery
+          # Match discovery's bare sibling imports in the Gen2 fixtures.
+          PYTHONPATH: tests/cytv
+        run: >-
+          python -m unittest -v
+          test_python_runtime
+          test_desktop_recovery
+          test_helper_startup
+          test_system_updates
+          test_gen2_pc_device
   runtime:
     if: ${{ !inputs.windows_fixtures }}
     strategy:

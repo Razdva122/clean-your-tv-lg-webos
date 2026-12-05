@@ -2,8 +2,8 @@
 var assert = require('assert'),
   crypto = require('crypto'),
   fs = require('fs');
-var install = fs.existsSync(__dirname + '/c1-lease.js')
-  ? require('./c1-lease')
+var install = fs.existsSync(__dirname + '/compositor-home-lease.js')
+  ? require('./compositor-home-lease')
   : null;
 assert.strictEqual(
   typeof install,
@@ -753,7 +753,7 @@ require('vm').runInNewContext(
             registered[n] = f;
           };
         };
-      if (name === './c1-lease')
+      if (name === './compositor-home-lease')
         return function (main, options) {
           assert.strictEqual(typeof options.createService, 'function');
           options.createService(

@@ -367,6 +367,35 @@ def main(argv=None, ask=input, write=print, connect=None, secret=getpass.getpass
     return write.finish(code) if args.result_json else code
 
 
+def _validate_before_standalone_modes(args, write):
+    removal_operation = getattr(args, 'removal_operation', None)
+    removal_pin = getattr(args, 'removal_pin', None)
+    pinned_root_removal = (removal_pin is not None and removal_operation is None
+                           and args.edition == 'root' and args.host and args.port is not None
+                           and not (args.non_interactive or args.yes))
+    if removal_pin is not None and (args.command != 'uninstall'
+                                   or removal_operation is None and not pinned_root_removal):
+        raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
+    if removal_operation is not None and (args.command not in ('restore', 'uninstall')
+            or not args.host or not args.edition or args.port is None or args.non_interactive):
+        raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
+    if args.non_interactive and args.reconnect_after_reset:
+        write.command_outcome('owner-input-required', 'run-interactively')
+    if args.reconnect_after_reset and (
+            args.command != 'install' or args.edition != 'no-root' or not args.host
+            or args.connection or args.identity or args.non_interactive or args.yes):
+        raise UserError('Start a new No-root connection interactively with the saved TV address.')
+    if args.tv_name is not None and args.command != 'install':
+        raise UserError('--tv-name applies only to installation.')
+    if args.new_recovery_attempt and (args.command != 'recover-system-rollback' or args.edition == 'no-root'):
+        raise UserError('--new-recovery-attempt applies only to Root rollback recovery.')
+    if args.repair_package_permissions and (args.command!='enable-firmware-access' or args.edition=='no-root'):
+        raise UserError('--repair-package-permissions applies only to Root enable-firmware-access.')
+    if args.command == 'repair-root-recovery' and (args.edition != 'root' or args.non_interactive):
+        raise UserError('Run repair-root-recovery interactively with --edition root.')
+    return removal_operation, removal_pin, pinned_root_removal
+
+
 def _run(args, ask, write, connect, secret, search, inspect, payload_root, check_updates):
     read_only = args.non_interactive and args.command == 'status'
     export_report = not (read_only and args.result_json)
@@ -403,31 +432,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
         from .ssh_identity_review import run
         return run(args, store, ask, write)
     try:
-        removal_operation = getattr(args, 'removal_operation', None)
-        removal_pin = getattr(args, 'removal_pin', None)
-        pinned_root_removal = (removal_pin is not None and removal_operation is None
-                               and args.edition == 'root' and args.host and args.port is not None
-                               and not (args.non_interactive or args.yes))
-        if removal_pin is not None and (args.command != 'uninstall'
-                                       or removal_operation is None and not pinned_root_removal):
-            raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
-        if removal_operation is not None and (args.command not in ('restore', 'uninstall')
-                or not args.host or not args.edition or args.port is None or args.non_interactive):
-            raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
-        if args.non_interactive and args.reconnect_after_reset:
-            write.command_outcome('owner-input-required', 'run-interactively')
-        if args.reconnect_after_reset and (
-                args.command != 'install' or args.edition != 'no-root' or not args.host
-                or args.connection or args.identity or args.non_interactive or args.yes):
-            raise UserError('Start a new No-root connection interactively with the saved TV address.')
-        if args.tv_name is not None and args.command != 'install':
-            raise UserError('--tv-name applies only to installation.')
-        if args.new_recovery_attempt and (args.command != 'recover-system-rollback' or args.edition == 'no-root'):
-            raise UserError('--new-recovery-attempt applies only to Root rollback recovery.')
-        if args.repair_package_permissions and (args.command!='enable-firmware-access' or args.edition=='no-root'):
-            raise UserError('--repair-package-permissions applies only to Root enable-firmware-access.')
-        if args.command == 'repair-root-recovery' and (args.edition != 'root' or args.non_interactive):
-            raise UserError('Run repair-root-recovery interactively with --edition root.')
+        removal_operation, removal_pin, pinned_root_removal = _validate_before_standalone_modes(args, write)
         if args.prepare_python_runtime:
             phase = 'prepare-python-runtime'
             from .python_runtime import prime_cache
@@ -1191,7 +1196,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     if profile.get('root_variant') == 'node012-beta':
                         write(NOTICE)
                     if result.get('backend') == 'c1-native-gate':
-                        write('C1 Beta is installed. Automatic updates are unavailable; after a stop, turn Home control on again in TV settings.')
+                        write('Root is installed. Automatic updates are unavailable; after a stop, turn Home control on again in TV settings.')
                     else:
                         write('Home control stays on until you turn it off. The computer can now be switched off.')
                     write('To restore LG Home, use Return to LG Home in settings or run cytv restore.')

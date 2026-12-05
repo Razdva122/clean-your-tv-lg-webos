@@ -290,6 +290,21 @@ class InstallerPackageTests(unittest.TestCase):
                 for name in build.NO_ROOT_FILES | set(manifest.get('ribbon', {}).values()):
                     self.assertEqual((desktop / name).read_bytes(), (out / name).read_bytes(), name)
 
+    def test_no_root_installer_imports_with_only_the_shipped_modules(self):
+        source = Path(build.__file__).resolve().parents[1] / 'cytv'
+        with tempfile.TemporaryDirectory() as directory:
+            staged = Path(directory) / 'cytv'
+            staged.mkdir()
+            for module in build.NO_ROOT_MODULES:
+                name = module + '.py'
+                (staged / name).write_bytes((source / name).read_bytes())
+            build.stage_sources(staged / 'tv')
+            build.stage_websockets(staged.parent)
+            completed = subprocess.run([sys.executable, '-I', '-B', '-S', '-c',
+                'import sys; sys.path.insert(0, sys.argv[1]); from cytv.operations import Installer',
+                directory], capture_output=True, text=True)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+
     def test_no_root_runtime_stages_a_pure_python_websocket_client_and_license(self):
         stage = getattr(build, 'stage_websockets', None)
         self.assertIsNotNone(stage, 'Missing No-root Python dependency staging')

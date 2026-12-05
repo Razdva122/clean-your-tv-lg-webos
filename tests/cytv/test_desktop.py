@@ -1,11 +1,50 @@
 """Desktop adapters must preserve CLI choices, cancellation and secret privacy."""
+import ipaddress
 import queue
 import threading
 import unittest
+from unittest.mock import Mock, patch
+from cytv import discovery, prompts
 from cytv.desktop import DesktopConsole, Prompt, Channel
 
 
 class DesktopTests(unittest.TestCase):
+    def test_extended_search_requires_a_network_choice_and_keeps_ssdp_results(self):
+        network = ipaddress.IPv4Interface('10.2.1.1/24')
+        living = {'name': 'Living', 'host': '10.2.1.2'}
+        extra = {'name': 'LG webOS TV', 'host': '10.2.1.3'}
+        ssdp = Mock(return_value=[living])
+        with patch.object(discovery, 'extended_networks', return_value={network: []}), \
+             patch.object(discovery, 'extended_search', return_value=[dict(extra, host=living['host']), extra]) as scan:
+            prompts_seen = []
+            channel = Channel(lambda name, value: prompts_seen.append(value) if name == 'prompt' else None)
+            for choice in ('/extended', '0', '/extended', '1', '2'):
+                channel.answer(choice)
+            channel.answer(None)
+            self.assertEqual(prompts.tv_address(channel.ask, channel.console, ssdp), extra['host'])
+            ssdp.assert_called_once()
+            scan.assert_called_once_with(network)
+            self.assertEqual(prompts_seen[1].label, 'Extended search')
+            self.assertEqual(prompts_seen[1].options, [('1', '10.2.1.0/24', '10.2.1.1')])
+            self.assertEqual(prompts_seen[-1].options[:2], [('1', 'Living', living['host']),
+                                                            ('2', extra['name'], extra['host'])])
+
+    def test_extended_search_does_not_run_automatically_or_without_discovery(self):
+        manual_ip = '10.1.1.3'
+        with patch.object(discovery, 'extended_networks', return_value={}) as inventory, \
+             patch.object(discovery, 'extended_search') as scan:
+            console = DesktopConsole(lambda *event: None)
+            for values, search, write in [
+                    ([manual_ip], lambda: [], console),
+                    (['/extended', manual_ip], None, console),
+                    (['/extended', manual_ip], lambda: [], lambda _: None)]:
+                self.assertEqual(prompts.tv_address(Mock(side_effect=values), write, search), manual_ip)
+            inventory.assert_not_called()
+            self.assertEqual(prompts.tv_address(Mock(side_effect=['/extended', manual_ip]), console, lambda: []),
+                             manual_ip)
+            inventory.assert_called_once()
+            scan.assert_not_called()
+
     def test_error_events_are_distinct_from_progress(self):
         events = []
         console = DesktopConsole(lambda *event: events.append(event))

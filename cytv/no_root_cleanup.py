@@ -916,6 +916,12 @@ def _has_developer_target(observation, app):
             app in observation.get('footprints', ()) and app in observation.get('legacy_registered', ()))
 
 
+def _unverified_package_removal():
+    error = UserError('The TV package result could not be verified.', reason_code='removal-failed')
+    error.removal_failure_phase = 'removal-terminal-unknown'
+    return error
+
+
 def _remove_package(installer, app):
     from .transport import terminal_reply
     uri = 'com.webos.appInstallService/dev/remove'
@@ -923,9 +929,7 @@ def _remove_package(installer, app):
         reply = installer.remote.luna(uri, {'id': app, 'subscribe': True}, terminal='removed', timeout=150)
         if (not isinstance(reply, dict) or not terminal_reply(reply, 'removed', uri)
                 or reply.get('id', app) != app or reply.get('details', {}).get('id', app) != app):
-            error = UserError('The TV package result could not be verified.', reason_code='removal-failed')
-            error.removal_failure_phase = 'removal-terminal-unknown'
-            raise error
+            raise _unverified_package_removal()
     except TVRejected as error:
         error.reason_code = 'removal-failed'
         if error.definite_package_removal_rejection(app):
@@ -1284,8 +1288,8 @@ def continue_removal(installer, expected_pending):
         remove_single_tile(installer)
         return finish(pending['result'])
 
-    def catalog():
-        app_info = installer.installed_apps()
+    def catalog(timeout=30):
+        app_info = installer.installed_apps(timeout=timeout)
         apps = {app['id'] for app in app_info}
         observe_catalog(apps)
         if apps.intersection(('com.cleanyourtv.root.preview', 'com.cleanyourtv.root.updater',
@@ -1652,7 +1656,7 @@ def continue_removal(installer, expected_pending):
             continue
         if removals.get(app) == 'terminal':
             if app in apps:
-                raise UserError('A removed package is present again. Recovery data was kept.', reason_code='removal-failed')
+                raise _unverified_package_removal()
             # A surviving exact footprint still needs readback or safe sweep.
             continue
         if guard:
@@ -1713,12 +1717,20 @@ def continue_removal(installer, expected_pending):
         # This pass may have obtained the missing terminals. Recompute from
         # those receipts and a fresh catalogue before the final process check.
         remaining_apps, _ = catalog()
+        if terminals_this_pass and remaining_apps.intersection(APPS):
+            # LG's app catalog can lag the vendor terminal. Retry only the read.
+            sleep(1)
+            remaining_apps, _ = catalog(timeout=5)
         terminal_cleanup = terminal_cleanup_ready(remaining_apps)
         retained_cleanup_reboot = (terminal_cleanup and observed_new_kernel
                                   and 'process-idle-unverified' in boot_triggers)
+        project_catalog_absent = not remaining_apps.intersection(APPS)
         record_restart(terminal_cleanup=terminal_cleanup,
                        all_targets_terminal=targets.intersection(APPS) <= {app for app in APPS if removals.get(app) == 'terminal'},
-                       project_catalog_absent=not bool(remaining_apps.intersection(APPS)))
+                       project_catalog_absent=project_catalog_absent)
+        if not project_catalog_absent:
+            # A terminal reply does not authorize sweeping a registered package.
+            raise _unverified_package_removal()
     # Vendor terminal must also retire a delegated package runtime before its
     # files are swept. A failed/partial vendor stop is never permission to unlink.
     process_phase = 'after-packages'

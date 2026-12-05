@@ -300,7 +300,7 @@ const receiver = () => {};
 receiver.activityHold = () => {};
 const dependencies = {
   'webos-service': Service,
-  './c1-lease': () => {},
+  './compositor-home-lease': () => {},
   './handlers': Object.assign(() => ({
     restore: () => Promise.resolve({}),
     enable: () => Promise.resolve({returnValue: true}),

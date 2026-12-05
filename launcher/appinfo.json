@@ -18,6 +18,7 @@
   "spinnerOnLaunch": false,
   "requiredACG": [
     "application.launcher",
+    "activity.operation",
     "network.query"
   ],
   "supportGIP": true,

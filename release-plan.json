@@ -1,91 +1,160 @@
 {
   "schema": 1,
-  "version": "1.32.0",
+  "version": null,
   "changes": [
     {
-      "pr": 907,
-      "issues": [],
-      "summary": "Show Ribbon Home over running applications in Root and No-root"
-    },
-    {
-      "pr": 912,
+      "pr": 936,
       "issues": [
-        315
+        918
       ],
-      "summary": "Observe IR input for Root emergency Home recovery"
+      "summary": "Declare the Activity Manager grant in No-root Home"
     },
     {
-      "pr": 926,
+      "pr": 937,
       "issues": [
-        922
+        892
       ],
-      "summary": "Show installer startup progress and the Home response prompt"
+      "summary": "Recover Root updates when webOS reuses its boot ID"
     },
     {
-      "pr": 928,
+      "pr": 939,
       "issues": [
-        923
+        410
       ],
-      "summary": "Declare Quick Start+ support for compositor Root Home"
+      "summary": "Identify the process check blocking final Root cleanup in diagnostics"
     },
     {
-      "pr": 930,
+      "pr": 940,
+      "issues": [],
+      "summary": "Add Home wheel navigation, keep dock titles aligned, and polish No-root Settings"
+    },
+    {
+      "pr": 943,
       "issues": [
-        702
+        160
       ],
-      "summary": "Retry Root guardian heartbeat reads after atomic replacement"
+      "summary": "Restore Root Beta in place after interrupted removal"
     },
     {
-      "pr": 931,
+      "pr": 947,
+      "issues": [],
+      "summary": "Speed up cold Root Home profile and Ribbon startup"
+    },
+    {
+      "pr": 948,
       "issues": [
-        917
+        818
       ],
-      "summary": "Resume No-root removal after a factory tmp mode change"
+      "summary": "Speed up cold No-root Home profile and renderer startup"
     },
     {
-      "pr": 932,
+      "pr": 951,
       "issues": [
-        925
+        949
       ],
-      "summary": "Fix No-root removal when webOS reuses its boot ID (#925)"
+      "summary": "Diagnose and clear orphaned No-root Home inputs"
     },
     {
-      "pr": 933,
-      "issues": [],
-      "summary": "Allow the direct Root QA suite 60 minutes to finish"
+      "pr": 952,
+      "issues": [
+        950
+      ],
+      "summary": "Verify the LG catalog before sweeping No-root files (#950)"
     },
     {
-      "pr": 934,
-      "issues": [],
-      "summary": "Fix RC boot-proof merge and browser and Windows test fixtures"
+      "pr": 953,
+      "issues": [
+        946
+      ],
+      "summary": "Report retained Root Updater failure during TV status checks"
     },
     {
-      "pr": 935,
-      "issues": [],
-      "summary": "Keep cold Root Ribbon over the foreground app"
+      "pr": 955,
+      "issues": [
+        954
+      ],
+      "summary": "Release No-root Home popup focus on webOS 6"
     },
     {
-      "pr": 938,
+      "pr": 956,
       "issues": [],
-      "summary": "Verify an inert Ribbon companion for direct Root signing"
+      "summary": "Clarify Ribbon Home and Back behavior on supported TVs"
     },
     {
-      "pr": 941,
+      "pr": 957,
       "issues": [],
-      "summary": "Prepare combined Home startup performance for signed device QA"
+      "summary": "Reuse showcase manifest file enumeration"
     },
     {
-      "pr": 942,
+      "pr": 958,
       "issues": [],
-      "summary": "Stabilize the RC weather geometry check and skip unselected Homebrew"
+      "summary": "Extract CLI validation before standalone modes"
+    },
+    {
+      "pr": 959,
+      "issues": [],
+      "summary": "Refactor Android operation result rendering"
+    },
+    {
+      "pr": 960,
+      "issues": [],
+      "summary": "Run release-regression fixtures in early Windows CI"
+    },
+    {
+      "pr": 961,
+      "issues": [],
+      "summary": "Reuse Root candidate builds in rejection acceptance cases"
+    },
+    {
+      "pr": 962,
+      "issues": [],
+      "summary": "Check the frozen candidate README against main before builds"
+    },
+    {
+      "pr": 963,
+      "issues": [],
+      "summary": "Add paired TV readiness and network Home QA"
+    },
+    {
+      "pr": 966,
+      "issues": [
+        965
+      ],
+      "summary": "Open full Root Home when Ribbon underlay is unclassified"
+    },
+    {
+      "pr": 967,
+      "issues": [
+        964
+      ],
+      "summary": "Report the current Doctor blocker after SSH recovery"
+    },
+    {
+      "pr": 968,
+      "issues": [],
+      "summary": "Restore Root package assembly after wheel navigation"
+    },
+    {
+      "pr": 977,
+      "issues": [],
+      "summary": "Select experimental Root Home by compositor capabilities"
+    },
+    {
+      "pr": 979,
+      "issues": [],
+      "summary": "Capture the Home or Ribbon UI privately on a rooted QA TV"
+    },
+    {
+      "pr": 980,
+      "issues": [],
+      "summary": "Offer an opt-in extended TV search in the desktop installer"
+    },
+    {
+      "pr": 981,
+      "issues": [],
+      "summary": "Pause No-root setup before Helper launch when the TV reports standby"
     }
   ],
   "excluded": [],
-  "acceptance": "Scoped shipment authorized by the maintainer on 2026-12-03 after reviewing the recorded C3 result. OLED55C3RLA, firmware 43.21.71, SDK 11.2.0, Mac arm64 installer. Verified clean removal and software restart, fresh Root 0.28.2 and System Updater 1.2.13 / bundled Engine 1.2.21, identical saved profile, and paired remote Home/Back over the same YouTube card. Signed Root SHA-256 3a9dd71f80375d1c242141a5a711924227422d448adc2529652026c98159a031 and System engine SHA-256 5e3462d6d44193fc5de6e45e7c165d65da333cf99591a40ee6dddc8f3cdc30e6. First contentful paint 4.538 s, usable cards 4.829 s, Back 0.266 s. Cold performance investigation is deferred. This C3 in-place System replacement was refused before installing because its historical archive was missing. No exact RC3 retained rollback, dedicated IR hardware, selected shared-renderer fault, or final No-root hardware result is claimed. See #929 for prior scoped hardware observations, incomplete cases, and final signed inputs. Homebrew is excluded. Final RC4 Mac ARM64 embedded payload files independently matched RC3 byte for byte. The candidate change affects only release metadata validation and its test; C3 observations are reused against identical TV files.",
-  "build": {
-    "run_id": 47162614688,
-    "attempt": 1,
-    "source": "94f71a13e9c885e1b547e12d29e57ccd20bb2a14"
-  },
-  "acceptance_build": "47162614688:1"
+  "acceptance": ""
 }

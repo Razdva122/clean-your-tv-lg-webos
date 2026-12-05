@@ -333,9 +333,22 @@ function taskList() {
     .join('')}</ol>`;
 }
 function progress() {
-  return `<div class="progress-art" aria-hidden="true">${icon('tv')}<span class="orbit">${icon('wifi')}</span></div><section class="progress-copy center"><h1>${t(action === 'recover' ? 'recoveryReview' : action === 'home-diagnostics' ? 'homeDiagnostics' : action === 'status' || action === 'doctor' ? 'statusTitle' : action === 'restore' ? 'restoreTitle' : action === 'uninstall' ? 'uninstall' : 'progressTitle')}</h1><p>${t(action === 'home-diagnostics' ? 'diagnosticProgress' : action === 'install' ? 'progressDesc' : 'maintenanceProgress')}</p><div class="target">${editionName()} <span> / </span> ${esc(host)}</div></section><div class="progress-line" role="progressbar" aria-label="${t(action === 'recover' ? 'recoveryReview' : action === 'home-diagnostics' ? 'homeDiagnostics' : action === 'status' || action === 'doctor' ? 'statusTitle' : action === 'restore' ? 'restoreTitle' : action === 'uninstall' ? 'uninstall' : 'progressTitle').replace('<br>', ' ')}"></div><div id="checks">${checkList()}</div><div id="tasks">${taskList()}</div><div id="recovery-details">${recoveryDetails()}</div><p class="live-caption" id="live-caption" role="status" aria-live="polite">${esc(logs.filter((l) => l.trim()).at(-1) || t(action === 'install' ? 'prepareService' : 'awaiting'))}</p>${logBlock()}<footer class="bottom"><div class="network-tip">${icon('shield')}<span>${t('progressFoot')}</span></div></footer>`;
+  const title = t(
+    action === 'recover'
+      ? 'recoveryReview'
+      : action === 'home-diagnostics'
+        ? 'homeDiagnostics'
+        : action === 'status' || action === 'doctor'
+          ? 'statusTitle'
+          : action === 'restore'
+            ? 'restoreTitle'
+            : action === 'uninstall'
+              ? 'uninstall'
+              : 'progressTitle'
+  );
+  return `<div class="progress-art" aria-hidden="true">${icon('tv')}<span class="orbit">${icon('wifi')}</span></div><section class="progress-copy center"><h1>${title}</h1><p>${t(action === 'home-diagnostics' ? 'diagnosticProgress' : action === 'install' ? 'progressDesc' : 'maintenanceProgress')}</p><div class="target">${editionName()} <span> / </span> ${esc(host)}</div></section><div class="progress-line" role="progressbar" aria-label="${title.replace('<br>', ' ')}"></div><div id="checks">${checkList()}</div><div id="tasks">${taskList()}</div><div id="recovery-details">${recoveryDetails()}</div><p class="live-caption" id="live-caption" role="status" aria-live="polite">${esc(logs.filter((l) => l.trim()).at(-1) || t(action === 'install' ? 'prepareService' : 'awaiting'))}</p>${logBlock()}<footer class="bottom"><div class="network-tip">${icon('shield')}<span>${t('progressFoot')}</span></div></footer>`;
 }
-function result() {
+function resultState() {
   const setup = checks.has('packages');
   const verified =
     setup &&
@@ -357,43 +370,100 @@ function result() {
     (!!recoveryPlan && !complete) ||
     (ok && action === 'uninstall' && !complete) ||
     (ok && setup && !verified);
-  const recoveryAction = recoveryPlan ? recoveryPrimary(recovered) : '';
   const cancelled = resultCode === 130;
-  const draft = !ok && !cancelled ? report?.draft : null;
-  const supportDraft = draft
-    ? `<details class="log"><summary>${icon('file')}${esc(draft.title)}</summary><pre>${esc(draft.body)}</pre></details>`
-    : '';
   const waitingCleanup =
     isCleanup() &&
     !connectionFailure() &&
     (restartNeeded() || recoveryPlan?.waiting === true);
-  let title = ok
-    ? action === 'install'
-      ? 'success'
-      : action === 'home-diagnostics'
-        ? 'reportDone'
-        : action === 'restore'
-          ? 'restored'
-          : action === 'uninstall'
-            ? 'removalPending'
-            : 'statusDone'
-    : cancelled
-      ? 'cancelled'
-      : 'failed';
-  let desc = ok
-    ? action === 'install'
-      ? 'successDesc'
-      : action === 'home-diagnostics'
-        ? 'reportDoneDesc'
-        : action === 'restore'
-          ? 'restoredDesc'
-          : action === 'uninstall'
-            ? 'removalUnconfirmed'
-            : 'statusDoneDesc'
-    : cancelled
-      ? 'cancelledDesc'
-      : 'failedDesc';
-  return `<div class="result-symbol ${complete ? '' : needsReview ? 'review-symbol' : 'error-symbol'}">${icon(complete ? 'check' : 'alert')}</div><section class="center progress-copy ${!ok && !cancelled && !waitingCleanup ? 'error-result' : ''}"><h1>${cancelled ? t('cancelled') : recoveryPlan ? (recovered ? esc(recoveryPlan.summary) : isCleanup() ? esc(removalTitle()) : t('recoveryReview')) : ok && setup ? t(verified ? 'homeObserved' : 'tvChecksReview') : failureHelp ? esc(failureHelp.title) : t(title)}</h1><p>${recoveryPlan ? esc(recovered ? recoveryPlan.nextStep : isCleanup() ? t('removalPending') : recoveryPlan.summary) : ok && setup ? t('tvChecksDesc') : failureHelp ? esc(failureHelp.detail) : t(desc)}</p><div class="target">${editionName()}<span> / </span>${esc(host)}</div></section>${!ok && !waitingCleanup && errorLogs.size ? `<p class="error-summary error-text" role="alert">${esc([...errorLogs].at(-1))}</p>` : ''}${checkList()}${recoveryPlan?.stockSurfaceText ? `<div class="recovery-info"><p>${esc(recoveryPlan.stockSurfaceText)}</p></div>` : ''}${ok && !recoveryPlan && action === 'install' ? `<div class="recovery-info"><h3>${t('recoveryTitle')}</h3><p>${t('recoveryDesc')}</p><div class="gesture"><kbd>Home</kbd> × 3 <span class="muted"> / 2 ${t('seconds')}</span></div></div>` : ''}${ok && !recoveryPlan && action === 'install' && edition === 'no-root' ? `<div class="recovery-info"><p>${t('tryHomeHelp')}</p><p>${t('resumeHomeHelp')}</p>${selectedConnection === 'root-ssh' ? '' : `<p>${t('sessionHelp')}</p>`}</div>` : ''}${recoveryPlan && !recovered ? recoveryDetails() : ''}${failureHelp && !isCleanup() ? `<section class="recovery-info" role="note"><p>${esc(failureHelp.nextStep)}</p></section>` : ''}${supportDraft}${logBlock()}<footer class="bottom">${report ? `<button class="${recoveryAction ? 'secondary' : 'primary'}" data-action="save-report">${t('saveReport')}${icon('file')}</button>` : ''}${recoveryPlan ? `${recoveryAction}${isCleanup() && !recovered && connectionFailure() ? `<button class="secondary" data-action="to-connection">${t('toConnection')}</button>` : ''}<button class="secondary" data-action="home">${t('done')}</button>` : !ok ? `${!failureHelp || failureHelp.canEditConnection ? `<button class="secondary" data-action="to-connection">${t('toConnection')}</button>` : ''}<button class="text-button maintenance-link" data-action="home">${t('done')}</button>` : report ? `<button class="secondary" data-action="home">${t('done')}</button>` : primary('done', 'home', 'check')}</footer>`;
+  return {
+    setup,
+    verified,
+    ok,
+    recovered,
+    complete,
+    needsReview,
+    cancelled,
+    waitingCleanup
+  };
+}
+function resultCopy({ setup, verified, ok, recovered, cancelled }) {
+  if (recoveryPlan) {
+    if (recovered)
+      return [esc(recoveryPlan.summary), esc(recoveryPlan.nextStep)];
+    if (isCleanup()) return [esc(removalTitle()), esc(t('removalPending'))];
+    return [t('recoveryReview'), esc(recoveryPlan.summary)];
+  }
+  if (ok && setup)
+    return [t(verified ? 'homeObserved' : 'tvChecksReview'), t('tvChecksDesc')];
+  if (failureHelp) return [esc(failureHelp.title), esc(failureHelp.detail)];
+  if (!ok) return [t('failed'), t(cancelled ? 'cancelledDesc' : 'failedDesc')];
+  switch (action) {
+    case 'install':
+      return [t('success'), t('successDesc')];
+    case 'home-diagnostics':
+      return [t('reportDone'), t('reportDoneDesc')];
+    case 'restore':
+      return [t('restored'), t('restoredDesc')];
+    case 'uninstall':
+      return [t('removalPending'), t('removalUnconfirmed')];
+    default:
+      return [t('statusDone'), t('statusDoneDesc')];
+  }
+}
+function resultActions({ ok, recovered }) {
+  const recoveryAction = recoveryPlan ? recoveryPrimary(recovered) : '';
+  const saveReport = report
+    ? `<button class="${recoveryAction ? 'secondary' : 'primary'}" data-action="save-report">${t('saveReport')}${icon('file')}</button>`
+    : '';
+  const connection = `<button class="secondary" data-action="to-connection">${t('toConnection')}</button>`;
+  const done = `<button class="secondary" data-action="home">${t('done')}</button>`;
+
+  if (recoveryPlan) {
+    const canReconnect = isCleanup() && !recovered && connectionFailure();
+    return `${saveReport}${recoveryAction}${canReconnect ? connection : ''}${done}`;
+  }
+  if (!ok) {
+    const canEditConnection = !failureHelp || failureHelp.canEditConnection;
+    return `${saveReport}${canEditConnection ? connection : ''}<button class="text-button maintenance-link" data-action="home">${t('done')}</button>`;
+  }
+  return report ? saveReport + done : primary('done', 'home', 'check');
+}
+function result() {
+  const state = resultState();
+  const { ok, recovered, complete, needsReview, cancelled, waitingCleanup } =
+    state;
+  const [title, description] = resultCopy(state);
+  // Cancellation keeps the current recovery or failure details visible.
+  const heading = cancelled ? t('cancelled') : title;
+  const installHelp = ok && !recoveryPlan && action === 'install';
+  const draft = !ok && !cancelled ? report?.draft : null;
+
+  return [
+    `<div class="result-symbol ${complete ? '' : needsReview ? 'review-symbol' : 'error-symbol'}">${icon(complete ? 'check' : 'alert')}</div>`,
+    `<section class="center progress-copy ${!ok && !cancelled && !waitingCleanup ? 'error-result' : ''}"><h1>${heading}</h1><p>${description}</p><div class="target">${editionName()}<span> / </span>${esc(host)}</div></section>`,
+    !ok && !waitingCleanup && errorLogs.size
+      ? `<p class="error-summary error-text" role="alert">${esc([...errorLogs].at(-1))}</p>`
+      : '',
+    checkList(),
+    recoveryPlan?.stockSurfaceText
+      ? `<div class="recovery-info"><p>${esc(recoveryPlan.stockSurfaceText)}</p></div>`
+      : '',
+    installHelp
+      ? `<div class="recovery-info"><h3>${t('recoveryTitle')}</h3><p>${t('recoveryDesc')}</p><div class="gesture"><kbd>Home</kbd> × 3 <span class="muted"> / 2 ${t('seconds')}</span></div></div>`
+      : '',
+    installHelp && edition === 'no-root'
+      ? `<div class="recovery-info"><p>${t('tryHomeHelp')}</p><p>${t('resumeHomeHelp')}</p>${selectedConnection === 'root-ssh' ? '' : `<p>${t('sessionHelp')}</p>`}</div>`
+      : '',
+    recoveryPlan && !recovered ? recoveryDetails() : '',
+    failureHelp && !isCleanup()
+      ? `<section class="recovery-info" role="note"><p>${esc(failureHelp.nextStep)}</p></section>`
+      : '',
+    draft
+      ? `<details class="log"><summary>${icon('file')}${esc(draft.title)}</summary><pre>${esc(draft.body)}</pre></details>`
+      : '',
+    logBlock(),
+    `<footer class="bottom">${resultActions(state)}</footer>`
+  ].join('');
 }
 function wallpapers() {
   return `${step()}<section class="page-intro"><h1>${t('wallpapers')}</h1><p>${t('wallpaperInstructions')}</p></section><div class="wallpaper-limit" role="note">${icon('alert')}<p>${t('wallpaperLimit')}</p></div><footer class="bottom"><div class="footnote">${icon('wifi')}${t('networkFoot')}</div></footer>`;

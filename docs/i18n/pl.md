@@ -61,7 +61,7 @@ Kreator początkowo używa języka systemu i zapamiętuje wybrany język. Na tel
 
 ## 4. Zainstaluj na telewizorze
 
-1. W CYTV wybierz **Skonfiguruj mój TV**. Na komputerze wybierz wykryty TV; na Androidzie wpisz jego adres IP. Jeśli wyszukiwanie nic nie znajdzie, wpisz adres ręcznie.
+1. W CYTV wybierz **Skonfiguruj telewizor**. Na komputerze wybierz swój telewizor z listy. Jeśli go brakuje, wpisz jego adres IP lub wybierz **Wyszukiwanie rozszerzone**, wskaż sieć domową i kliknij **Przeszukaj tę sieć**. Wyszukiwanie wysyła zapytania do innych urządzeń w tej sieci. Na Androidzie wpisz adres IP telewizora.
 2. Wybierz **No-root** lub **Root** i sprawdź wybrany TV przed kontynuowaniem.
 3. No-root: wpisz kod z Developer Mode i zaakceptuj prośbę na TV. Root: użyj swoich danych SSH. Akceptuj nową tożsamość SSH tylko dla własnego TV w zaufanej sieci. Jeśli zapisany klucz się zmienił, zatrzymaj się i ustal przyczynę.
 4. Postępuj według kreatora. Zostaw TV włączony, nie zmieniaj sieci i nie zamykaj CYTV do końca. Nie wymuszaj zatrzymania aplikacji Android.
@@ -95,6 +95,8 @@ Aby odinstalować na telewizorze, w Root Home otwórz **Ustawienia → Zaawansow
 
 ## 6. Obsługa i odzyskiwanie
 
+W siatce Home obracaj kółko Magic Remote, aby przechodzić między wierszami. Po zatrzymaniu przewijania wskaż widoczny kafelek, aby następny obrót kółka rozpoczął się od jego wiersza; samo wskazanie nie przewija siatki. W Ribbon kółko przesuwa wybór wzdłuż paska.
+
 Aby zmigrować środowisko uruchamiania istniejącej Root Beta, wyłącz **Change Home** i uruchom `cytv migrate-root-beta --edition root --root-variant node012-beta` przez zapisane połączenie Root SSH. Aplikacja i ustawienia zostaną zachowane. Migracja zatrzyma się, jeśli wcześniejsze usuwanie zmieniło już instalację. Po zakończeniu włącz Change Home i wybierz źródła uruchamiania w ustawieniach Home.
 
 Aby przypiąć wejście HDMI, wybierz je w menu **+ / Dodaj aplikację**. Naciśnij OK, aby przełączyć wejście. Przytrzymaj OK, aby przesunąć lub ukryć kafelek.
@@ -122,6 +124,8 @@ Jeśli zobaczysz `ssh-identity-changed`, przerwij i zweryfikuj klucz SSH telewiz
 Po przywróceniu ustawień fabrycznych własnego telewizora No-root wybierz **Połącz ponownie po resecie fabrycznym**, gdy klucz się zmieni. Postępuj zgodnie z instrukcjami w zaufanej sieci domowej. Poprzedni profil i zapis odinstalowania zostaną zachowane.
 
 Jeśli instalacja na komputerze pozostała niedokończona, na ekranie wyników wybierz **Sprawdź opcje odzyskiwania**, a przy pytaniu **Sprawdzić opcje odzyskiwania?** wybierz **Kontynuuj**. Kreator użyje tego samego zapisanego połączenia z telewizorem. Jeśli wynik operacji na pakietach No-root jest nieznany i widzisz przycisk **Sprawdź stan telewizora**, wybierz go najpierw. Potwierdź proponowaną zmianę osobno. Jeśli instalacja nadal jest zablokowana, zachowaj zapisane połączenie i dane odzyskiwania.
+
+Jeśli instalator No-root informuje, że telewizor jest w trybie czuwania, włącz go pilotem i zaczekaj na ekran główny. Wybierz **Sprawdź opcje odzyskiwania** i potwierdź **Dokończyć konfigurację No-root?**, jeśli pojawi się takie pytanie. Instalator użyje już zainstalowanych pakietów.
 
 Jeśli No-root oferuje **Ponów sprawdzanie pamięci**, wybierz tę opcję, aby sprawdzić ten sam telewizor w trybie tylko do odczytu. Po udanej kontroli potwierdź instalację osobno. Jeśli instalator wykryje niezakończoną operację, wybierz **Sprawdź opcje odzyskiwania**.
 

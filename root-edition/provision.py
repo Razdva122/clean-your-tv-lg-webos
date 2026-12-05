@@ -56,12 +56,14 @@ def secure(path):
             raise ValueError('Unsafe parent directory: '+str(parent))
     return path.read_bytes()
 
-def write(path, data, mode=0o600):
+def write(path, data, mode=0o600, *, gid=None):
     if isinstance(data, str): data = data.encode()
     temporary = path.with_name(path.name+'.root-preview-tmp')
     fd = os.open(str(temporary), os.O_WRONLY|os.O_CREAT|os.O_EXCL, mode)
     try:
         with os.fdopen(fd, 'wb') as stream:
+            if gid is not None:
+                os.fchown(stream.fileno(), -1, gid)
             os.fchmod(stream.fileno(), mode)
             stream.write(data); stream.flush(); os.fsync(stream.fileno())
         os.replace(str(temporary), str(path))
@@ -527,7 +529,7 @@ def verify_retained_repair_registration():
             raise ValueError('Original Root LS2 registration changed')
 
 
-def retained_repair_write(path, data, mode=0o600):
+def retained_repair_write(path, data, mode=0o600, *, gid=None):
     # The deployment and provisioning locks fence the old writer. Only a
     # prefix of this exact output may be left by an interrupted atomic write.
     temporary = path.with_name(path.name+'.root-preview-tmp')
@@ -537,7 +539,10 @@ def retained_repair_write(path, data, mode=0o600):
         if not data.startswith(secure(temporary)):
             raise ValueError('Unrecognized interrupted Beta recovery write')
         temporary.unlink()
-    write(path, data, mode)
+    if gid is None:
+        write(path, data, mode)
+    else:
+        write(path, data, mode, gid=gid)
 
 
 def verify_retained_support(pins):
