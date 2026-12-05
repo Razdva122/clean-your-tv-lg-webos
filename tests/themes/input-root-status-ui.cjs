@@ -249,6 +249,13 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
       0,
       'blur stops real HDMI media'
     );
+    const beforeBlurredTick = (await reads()).length;
+    await page.clock.fastForward(30000);
+    assert.equal(
+      (await reads()).length,
+      beforeBlurredTick,
+      'blur skips polling'
+    );
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForFunction(() =>
       document.querySelector('.ctv-input-tile.is-previewing .ctv-input-preview')
@@ -262,6 +269,7 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new Event('focus'));
     });
+    await page.clock.fastForward(30000);
     assert.equal(
       await page.locator('.ctv-input-preview').count(),
       0,
@@ -271,6 +279,31 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
       (await reads()).length,
       beforeHidden,
       'hidden Home makes no interaction refresh'
+    );
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: false });
+      holdInputs = true;
+      inputSnapshot.devices[0].connected = false;
+    });
+    await page.clock.fastForward(30000);
+    assert.equal(
+      await page.evaluate(() => pendingInputs.length),
+      1,
+      'idle visible shelf polls without a foreground interaction'
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    assert.equal(
+      await page.evaluate(() => pendingInputs.length),
+      1,
+      'an interaction coalesces with the pending idle snapshot'
+    );
+    await page.evaluate(() => pendingInputs.shift()());
+    assert.equal(
+      await page
+        .locator('.ctv-input-tile.is-focused .ctv-input-status')
+        .textContent(),
+      'Not connected',
+      'idle polling updates the selected shelf port'
     );
     assert.deepEqual(errors, []);
     await context.close();
