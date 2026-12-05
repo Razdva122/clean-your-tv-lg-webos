@@ -50,7 +50,7 @@ Jazyk vyberte v instalátoru; na Androidu je volba vpravo nahoře. Jazyk TV se n
 
 ## 4. Nainstalujte na TV
 
-1. V CYTV zvolte nastavení TV (**Set up my TV**). Na počítači vyberte nalezenou TV; na Androidu zadejte její IP adresu. Pokud hledání nic nenajde, zadejte adresu ručně.
+1. V CYTV zvolte **Nastavit televizor**. Na počítači vyberte svou TV ze seznamu. Pokud chybí, zadejte její IP adresu nebo zvolte **Rozšířené hledání**, vyberte domácí síť a klikněte na **Prohledat tuto síť**. Hledání osloví i další zařízení ve vybrané síti. Na Androidu zadejte IP adresu TV.
 2. Vyberte **No-root** nebo **Root** a před pokračováním zkontrolujte televizor.
 3. No-root: zadejte kód z Developer Mode a potvrďte žádost na TV. Root: použijte svůj stávající SSH přístup. Novou SSH identitu potvrďte pouze pro vlastní TV v důvěryhodné síti. Pokud se uložený klíč změnil, zastavte se a zjistěte příčinu.
 4. Postupujte podle průvodce. Nechte TV zapnutou, neměňte síť a nezavírejte CYTV do dokončení. Na Androidu nevynucujte ukončení aplikace.

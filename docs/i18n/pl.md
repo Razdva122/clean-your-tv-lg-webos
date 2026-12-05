@@ -61,7 +61,7 @@ Kreator początkowo używa języka systemu i zapamiętuje wybrany język. Na tel
 
 ## 4. Zainstaluj na telewizorze
 
-1. W CYTV wybierz **Skonfiguruj mój TV**. Na komputerze wybierz wykryty TV; na Androidzie wpisz jego adres IP. Jeśli wyszukiwanie nic nie znajdzie, wpisz adres ręcznie.
+1. W CYTV wybierz **Skonfiguruj telewizor**. Na komputerze wybierz swój telewizor z listy. Jeśli go brakuje, wpisz jego adres IP lub wybierz **Wyszukiwanie rozszerzone**, wskaż sieć domową i kliknij **Przeszukaj tę sieć**. Wyszukiwanie wysyła zapytania do innych urządzeń w tej sieci. Na Androidzie wpisz adres IP telewizora.
 2. Wybierz **No-root** lub **Root** i sprawdź wybrany TV przed kontynuowaniem.
 3. No-root: wpisz kod z Developer Mode i zaakceptuj prośbę na TV. Root: użyj swoich danych SSH. Akceptuj nową tożsamość SSH tylko dla własnego TV w zaufanej sieci. Jeśli zapisany klucz się zmienił, zatrzymaj się i ustal przyczynę.
 4. Postępuj według kreatora. Zostaw TV włączony, nie zmieniaj sieci i nie zamykaj CYTV do końca. Nie wymuszaj zatrzymania aplikacji Android.

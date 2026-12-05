@@ -1,6 +1,9 @@
+import asyncio
+import ipaddress
+import json
 import socket
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from types import SimpleNamespace
 
 from cytv import discovery
@@ -106,6 +109,89 @@ class DiscoveryTests(unittest.TestCase):
             name: SimpleNamespace(isup=name != 'down') for name in ('lo', 'wifi', 'down', 'vpn')
         }):
             self.assertEqual(discovery.interface_addresses(), ['192.168.1.5'])
+
+
+class ExtendedDiscoveryTests(unittest.TestCase):
+    def test_network_inventory_caps_real_subnets_and_excludes_all_local_addresses(self):
+        import psutil
+
+        def addr(ip, netmask='255.255.255.0', ptp=None):
+            return SimpleNamespace(family=socket.AF_INET, address=ip, netmask=netmask, ptp=ptp)
+
+        interfaces = {
+            'lan': [addr('10.2.3.5', '255.255.0.0'), addr('192.168.1.6', '255.255.255.252')],
+            'down': [addr('10.2.3.9')],
+            'ptp': [addr('172.16.0.5', ptp='172.16.0.1')],
+            'other': [addr('172.32.0.5'), addr('127.0.0.1'), addr('169.254.0.20'),
+                      addr('192.0.2.8'), addr('10.2.1.2', None), addr('10.3.4.5', '255.0.255.0'),
+                      addr('10.2.2.1', '255.255.255.255'), addr('10.1.0.1', '0.0.0.0')],
+        }
+        with patch.object(psutil, 'net_if_addrs', return_value=interfaces), \
+             patch.object(psutil, 'net_if_stats', return_value={
+                 name: SimpleNamespace(isup=name != 'down') for name in interfaces}):
+            targets = discovery.extended_networks()
+        self.assertEqual({str(key): value for key, value in targets.items()}, {
+            '10.2.3.5/24': [f'10.2.3.{i}' for i in range(1, 255) if i not in (5, 9)],
+            '192.168.1.6/30': ['192.168.1.5'],
+        })
+
+    def test_selection_is_revalidated_and_other_networks_are_not_probed(self):
+        local = ipaddress.IPv4Interface('192.168.1.5/24')
+        other = ipaddress.IPv4Interface('10.0.0.5/24')
+        with patch.object(discovery, 'extended_networks', return_value={other: ['10.0.0.1']}) as inventory, \
+             patch.object(discovery, '_probe_webos', new_callable=AsyncMock, return_value=True) as probe:
+            self.assertEqual(discovery.extended_search(local), [])
+            probe.assert_not_called()
+            inventory.return_value[local] = ['192.168.1.10']
+            self.assertEqual(discovery.extended_search(local),
+                             [{'host': '192.168.1.10', 'name': 'LG webOS TV'}])
+            self.assertEqual(probe.call_count, 1)
+            self.assertEqual(probe.call_args.args[:2], ('192.168.1.5', '192.168.1.10'))
+
+    def test_hello_is_direct_and_requires_the_webos_reply_without_registration(self):
+        async def check():
+            loop = asyncio.get_running_loop()
+            with patch.object(loop, 'sock_connect', new_callable=AsyncMock) as tcp, \
+                 patch.object(socket, 'socket') as make, \
+                 patch('websockets.asyncio.client.connect') as connect:
+                sock = make.return_value.__enter__.return_value
+                ws = connect.return_value.__aenter__.return_value
+                for raw, expected in [
+                        ('{"type":"hello","payload":{"deviceUUID":"tv-id"}}', True),
+                        ('{"type":"hello","payload":{}}', False),
+                        ('{"type":"hello","payload":{"deviceUUID":123}}', False),
+                        ('{"type":"registered","payload":{"deviceUUID":"tv-id"}}', False),
+                        ('[]', False), ('bad json', False)]:
+                    ws.recv.return_value = raw
+                    self.assertEqual(await discovery._probe_webos('10.1.1.1', '10.1.1.2', MagicMock()), expected)
+                sock.bind.assert_called_with(('10.1.1.1', 0))
+                sock.setsockopt.assert_any_call(socket.IPPROTO_IP, socket.IP_TTL, 1)
+                self.assertEqual({call.args[1] for call in tcp.call_args_list},
+                                 {('10.1.1.2', 3001), ('10.1.1.2', 3000)})
+                for call in connect.call_args_list:
+                    self.assertIs(call.kwargs['sock'], sock)  # preconnected socket prevents redirects
+                    self.assertIsNone(call.kwargs['proxy'])
+                    self.assertLessEqual(call.kwargs['max_size'], 16384)
+                self.assertEqual(ws.send.await_count, connect.call_count)
+                for call in ws.send.call_args_list:
+                    request = json.loads(call.args[0])
+                    self.assertEqual(request, {'type': 'hello', 'id': 1, 'payload': {}})
+        asyncio.run(check())
+
+    def test_search_has_a_worker_limit_and_deadline_and_keeps_completed_results(self):
+        async def check():
+            waiting = asyncio.Event()
+            async def probe(source, host, tls):
+                if host.endswith('.1'):
+                    return True
+                await waiting.wait()
+
+            hosts = [f'10.1.1.{n}' for n in range(1, 100)]
+            with patch.object(discovery, '_probe_webos', side_effect=probe) as mocked:
+                found = await discovery._search_hosts('10.1.1.200', hosts, timeout=.1)
+                self.assertEqual(found, [{'name': 'LG webOS TV', 'host': '10.1.1.1'}])
+                self.assertLessEqual(mocked.await_count, 25)
+        asyncio.run(check())
 
 
 if __name__ == '__main__':
