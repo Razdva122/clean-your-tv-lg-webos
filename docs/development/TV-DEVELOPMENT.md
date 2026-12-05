@@ -304,6 +304,43 @@ foreground values. Record any unresolved case from the reported blocker.
 For a case about overlay focus, visible picture, audible sound or physical
 remote input, collect that specific observation separately.
 
+### Inspect Home or Ribbon on a rooted test TV
+
+If the selected case needs a visual check and screen capture is authorized,
+use `capture` immediately after the network HOME check. An overlay may leave
+the foreground ID unchanged. This separate command samples the current screen
+once. It never launches an app, presses Home, pairs or changes TV settings.
+It uses the same MAC check and requires exactly one saved Root installer
+profile for the matched address, its original SSH host pin and unattended
+authentication. Capture is blocked if any profile at that address has a
+pending installer operation or an operation has lost its saved profile.
+
+```sh
+qa_dir=$(mktemp -d)
+.venv-cytv/bin/python scripts/tv-qa.py capture --output "$qa_dir/home.png"
+```
+
+The default `GRAPHIC` request targets the UI layer. Use `--display` only
+when the case requires the composed display and the owner authorizes capturing
+video too. Either image may reveal private information. Protected content or
+some layers may be absent. The [capture API reference](https://github.com/Scoty/lg-dev-manager/blob/fdff4744c782861dd1c628206b5db717d2be0c1e/apps/bridge/src/devices/info.ts#L94-L116)
+describes the legacy service used when the modern service is missing and the
+1920 × 1080 retry for a legacy size error.
+
+The output must be a new PNG in an owner-only directory outside Git. The tool
+checks the image (up to 8 MiB and 4096 × 2160) and removes its private TV
+temporary directory. If cleanup is unconfirmed or the process is killed,
+check the TV's `/tmp/cytv-qa-*` directories privately. Remove only the
+`frame.png` and empty directory belonging to the interrupted run.
+
+`captured` means the image was saved. Inspect it locally for the expected
+surface and focus indicator, then delete it. Keep screenshots out of diagnostic
+exports, issues, PRs and the verification ledger. Record only the redacted
+observation alongside the foreground result. A still image cannot verify
+key handling, stability, sound or the physical panel. If the surface is missing
+or the command is blocked, leave that observation unverified and obtain the
+necessary local evidence.
+
 ## Explicit device preflight and installation
 
 Use an existing saved Root `cytv` connection profile and a previously verified SSH
