@@ -158,6 +158,23 @@ test('visible selection is deterministic, bounded, and tries smaller variants wi
     200
   );
 });
+test('absolute originals can omit folderPath while relative originals require it', async () => {
+  const file = folder + '/icon.png';
+  const data = png(8);
+  const result = await read(
+    [
+      app('absolute', { folderPath: undefined, icon: file }),
+      app('relative', { folderPath: undefined })
+    ],
+    { [file]: { data } }
+  );
+  assert.equal(
+    result.apps[0].icon,
+    'data:image/png;base64,' + data.toString('base64')
+  );
+  assert.equal(result.apps[1].icon, '');
+  assert.deepEqual(result.reads, [file]);
+});
 test('system-app originals are admitted only within the exact lexical and resolved application roots', async () => {
   const system = '/media/system/apps/usr/palm/applications/fixture';
   const accepted = await read([app('system', { folderPath: system })]);
@@ -169,13 +186,15 @@ test('system-app originals are admitted only within the exact lexical and resolv
     '/etc/private.png'
   ]) {
     const denied = await read([
-      app('denied', { folderPath: system, icon: candidate })
+      app('denied', { folderPath: undefined, icon: candidate })
     ]);
     assert.equal(denied.apps[0].icon, '', candidate);
     assert.deepEqual(denied.reads, []);
-    const symlink = await read([app('symlink', { folderPath: system })], {
-      [system + '/icon.png']: { real: path.resolve(candidate) }
-    });
+    const file = system + '/icon.png';
+    const symlink = await read(
+      [app('symlink', { folderPath: undefined, icon: file })],
+      { [file]: { real: path.resolve(candidate) } }
+    );
     assert.equal(symlink.apps[0].icon, '', 'resolved path: ' + candidate);
     assert.deepEqual(symlink.reads, []);
   }
