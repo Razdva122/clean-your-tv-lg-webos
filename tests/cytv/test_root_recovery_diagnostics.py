@@ -14,6 +14,31 @@ from cytv.errors import TVCommandError, root_recovery_details
 
 
 class RootRecoveryDiagnosticsTests(unittest.TestCase):
+    def test_uninstall_report_identifies_only_known_final_process_guard(self):
+        from cytv.errors import UserError
+        from tests.cytv.test_full_uninstall import FullUninstallTests
+
+        for guard in ('owned-path', 'PRIVATE'):
+            fixture = FullUninstallTests()
+            self.addCleanup(fixture.doCleanups)
+            installer, remote, store, profile, _, _ = fixture.fixture('failed')
+            run = remote.run.side_effect
+            def fail_guard(command, **kwargs):
+                raw = run(command, **kwargs)
+                if '/install_driver.py clean-remove ' not in command:
+                    return raw
+                return json.dumps(dict(json.loads(raw), stage='private-cleanup',
+                                       cleanup_error='owned-process-still-used', process_guard=guard))
+            remote.run.side_effect = fail_guard
+            with self.assertRaises(UserError) as caught:
+                installer.uninstall_project()
+            self.assertEqual(caught.exception.reason_code, 'cleanup-check-failed')
+            report = diagnostics.create_report(store, 'uninstall', profile, 'uninstall', caught.exception,
+                                               installer.tv_info, status=installer.tv_info['status'])
+            product = json.loads(report.read_text())['status']['product']
+            self.assertEqual(product.get('process_guard'), guard if guard == 'owned-path' else None)
+            self.assertNotIn('PRIVATE', report.read_text())
+
     def test_stock_home_phase_exports_only_safe_categories(self):
         self.assertEqual(root_recovery_details({'schema':1,'phase':'stock-home',
             'reason':'failed','startup_milestone':'PRIVATE','defaultApps':{'private':'data'},

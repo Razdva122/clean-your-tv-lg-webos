@@ -368,6 +368,14 @@ introduced. Saved backups, original receipts and failure-before-package-removal
 behavior are preserved. An old exit status cannot identify its historical step;
 these fields neither authorize a retry nor prove recovery or physical Home.
 
+When the Root finalizer returns `owned-process-still-used`, its optional
+`process_guard` identifies the check that stopped cleanup. Values are
+`cmdline-unavailable`, `app-identity`, `interpreter-script-unverified`,
+`shell-reference` and `owned-path`. The current coordinator reply carries
+the field under `status.product`. A failed resumed finalizer can carry it on
+the operation-matched SSH error. The field contains no process identifiers,
+command lines or paths. Earlier reports cannot identify the check retroactively.
+
 New package rejection reports preserve the fixed `install failed` and
 `remove failed` Luna states. When the original reply includes `details.reason`,
 optional `luna.reason` retains only the nine fixed LG OSE IPK failure categories

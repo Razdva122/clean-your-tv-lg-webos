@@ -1093,6 +1093,11 @@ function supportDirectories() {
   }
   return result;
 }
+function processGuard(check) {
+  var error = Error('owned-process-still-used');
+  error.process_guard = check;
+  return error;
+}
 function requireIdle() {
   var temporarySupport = supportDirectories();
   fs.readdirSync('/proc')
@@ -1117,7 +1122,7 @@ function requireIdle() {
       } catch (e) {
         if (e.code === 'ENOENT') {
           if (record.cleanup_without_restart === true && exists('/proc/' + pid))
-            throw Error('owned-process-still-used');
+            throw processGuard('cmdline-unavailable');
           return;
         }
         throw e;
@@ -1141,7 +1146,7 @@ function requireIdle() {
             });
           })
         )
-          throw Error('owned-process-still-used');
+          throw processGuard('app-identity');
         if (
           argv.some(function (arg) {
             return /(^|\/)(node|python[0-9.]*)$/.test(arg);
@@ -1149,7 +1154,7 @@ function requireIdle() {
         ) {
           while (['-B', '-I', '-u'].indexOf(argv[script]) >= 0) script++;
           if (!/^\/.*\.(js|cjs|mjs|py|pyc)$/.test(argv[script] || ''))
-            throw Error('owned-process-still-used');
+            throw processGuard('interpreter-script-unverified');
         }
         try {
           args.push(fs.readlinkSync('/proc/' + pid + '/cwd'));
@@ -1195,7 +1200,7 @@ function requireIdle() {
           );
         })
       )
-        throw Error('owned-process-still-used');
+        throw processGuard('shell-reference');
       if (
         args.some(function (arg) {
           return prefixes.some(function (prefix) {
@@ -1203,7 +1208,7 @@ function requireIdle() {
           });
         })
       )
-        throw Error('owned-process-still-used');
+        throw processGuard('owned-path');
     });
 }
 function retire(path, inventory, pin, removeRoot, scratch) {
@@ -1715,8 +1720,10 @@ function canRecheckBoot() {
         failure.cleanup_readback = error.cleanup_readback;
       if (diagnostic === 'route-changed' && error.home_conflict_paths)
         failure.home_conflict_paths = error.home_conflict_paths;
-      if (diagnostic === 'owned-process-still-used')
+      if (diagnostic === 'owned-process-still-used') {
+        failure.process_guard = error.process_guard;
         failure.restart_required = mode === 'finish' && canRecheckBoot();
+      }
       process.stdout.write(JSON.stringify(failure));
       process.exitCode = 1;
     }
