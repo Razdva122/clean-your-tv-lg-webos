@@ -143,6 +143,144 @@ class MigrationAdmissionTests(unittest.TestCase):
                     migration.unstarted_removal(owner,lease,('b'*32,'d'*32))
         owner.store.write.assert_not_called()
 
+    def test_controls_restored_retry_restores_root_status_and_preserves_package(self):
+        from contextlib import ExitStack, nullcontext
+        from copy import deepcopy
+        from unittest.mock import Mock
+        import deploy
+        from installation import JOURNALS
+
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as patches:
+            root = Path(tmp)
+            prefs = root/'startup-policy.json'
+            package = root/'appinfo.json'
+            prefs.write_bytes(b'owner startup settings')
+            package.write_bytes(b'existing app package')
+            provision_lock = root/'provision.lock'
+            provision_lock.touch(mode=0o600)
+            def put(name, value):
+                (root/name).write_bytes(provision.encoded(value))
+                (root/name).chmod(0o600)
+
+            installed = {'version': 1, 'app': deploy.APP, 'stage': 'installed-recovery-only'}
+            put('deploy.json', dict(installed, stage='cancellation-admitted'))
+            release = {'runtime_variant': 'node012-beta', 'home_backend': 'c1-native-gate',
+                       'routing': 'compositor-keyfilter-v1', 'native_sha256': 'a'*64}
+            put('release.json', release)
+            put('bundle.json', {'files': {}})
+            put('home-backend.json', {'native_sha256': 'a'*64})
+            backend = (root/'home-backend.json').read_text()
+            put('runtime-version.json', {'private': 'old'})
+            original = {
+                'service': '[D-BUS Service]\nName='+provision.NAME+'\nExec=/usr/bin/run-js-service -n '+str(provision.SERVICE)+'\n',
+                'role': json.dumps({'appId': provision.NAME, 'allowedNames': ['*'], 'permissions': []}),
+                'client': '{}', 'api': '{}',
+            }
+            capabilities = provision.COMPOSITOR_CAPABILITIES
+            private = provision.plan(original, capabilities)
+            files = {key: root/('registration-'+key) for key in original}
+            snapshot = {'version': 1, 'service': provision.NAME, 'files': {}, 'capabilities': capabilities}
+            for key, path in files.items():
+                path.write_bytes(original[key].encode())
+                path.chmod(0o644)
+                snapshot['files'][str(path)] = {
+                    'original': original[key], 'original_sha256': provision.sha(original[key].encode()),
+                    'installed_sha256': provision.sha(private[key]), 'uid': os.geteuid(),
+                    'gid': os.getegid(), 'mode': 0o644,
+                }
+            put('ls2-provision-snapshot.json', dict(snapshot, phase='rolled-back'))
+            operation, removal = 'b'*32, 'd'*32
+            selected = operation, removal
+            owner = Mock()
+            owner._lock = lambda **kwargs: nullcontext()
+            records = {'operation': {'schema': 1, 'id': 'a'*32, 'owner': 'clean-removal',
+                                     'journal': 'product-'+operation+'.json',
+                                     'stage': 'controls-restored', 'terminal': False}}
+            owner.status.side_effect = lambda: deepcopy(records['operation'])
+            owner.store.read.side_effect = lambda key: deepcopy(records.get(key))
+            owner.store.write.side_effect = lambda key, value: records.__setitem__(key, deepcopy(value))
+            components = dict.fromkeys(JOURNALS)
+            components['deploy'] = installed
+            records['clean-removal-'+operation] = {
+                'schema': 1, 'protocol': 'clean-removal-v1', 'operation': operation, 'removal': removal,
+                'lease': 'a'*32, 'stage': 'controls-restored', 'packages': {},
+                'done': ['original-writers-fenced', 'controls-restored'],
+                'routes': {'mode': 'stock-compositor'}, 'fenced_components': components,
+                'original': {'components': components}, 'native_restored_sha256': provision.sha(backend.encode())}
+            records['owner-backup-'+operation] = {'provision': snapshot}
+            records['routing-backup-'+operation] = {'home-backend.json': backend}
+
+            def read_journal(path):
+                return json.loads((root/path.name).read_bytes()) if path == JOURNALS['deploy'][0] else None
+            def ready_manifest():
+                return {'version': 1, 'mode': 'recovery-only',
+                        'files': {str(root/'runtime-version.json'): provision.sha((root/'runtime-version.json').read_bytes())}}
+
+            def targets(bundle, original, *, metadata, restore_controls):
+                self.assertTrue(restore_controls)
+                new = provision.encoded({'private': 'new'})
+                proof = dict(original, files={str(root/'runtime-version.json'): provision.sha(new)})
+                return {'release.json': (provision.encoded(release), 0o600),
+                        'bundle.json': (provision.encoded({'files': {}}), 0o600),
+                        'runtime-version.json': (new, 0o600),
+                        'recovery-provision.pending.json': (provision.encoded(proof), 0o600),
+                        'recovery-provision.json': (provision.encoded(proof), 0o600)}
+
+            replies = {'status': lambda: {'root': all(path.read_bytes() == private[key] for key, path in files.items()),
+                'result': {'returnValue': True, 'result': {'recovery': {'integrity_verified':
+                    json.loads((root/'recovery-provision.json').read_bytes()) == ready_manifest()}}}},
+                       'register': lambda: {'root': True, 'registered': True,
+                                            'activityName': provision.NAME+'.recovery'}}
+            patchers = (
+                patch.object(provision, 'STATE', root),
+                patch.object(provision, 'FILES', files),
+                patch.object(provision, 'secure', side_effect=Path.read_bytes),
+                patch.object(provision, 'manifest', side_effect=ready_manifest),
+                patch.object(provision, 'rpc', side_effect=lambda method, **kwargs: replies[method]()),
+                patch.object(provision, 'prepare_stock_home'),
+                patch('startup_hook.install'),
+                patch('deploy.require_device'), patch('deploy.require_node'), patch('deploy.verify_payload'),
+                patch('package_identity.bootstrap_inventory'), patch('installation.Ownership', return_value=owner),
+                patch('installation.read_journal', side_effect=read_journal),
+                patch('runtime.c1_keyfilter.operation', return_value=nullcontext()),
+                patch('runtime.c1_keyfilter.read_intent', return_value={'enabled': False, 'phase': 'disabled'}),
+                patch.object(migration, 'verify_retired_runtime'),
+                patch.object(migration, 'candidate_targets', side_effect=targets),
+                patch.object(migration, 'require_quiescent'), patch.object(migration, 'ensure_stock_destination'),
+            )
+            for context in patchers:
+                patches.enter_context(context)
+
+            # A different registration and any package submission evidence
+            # must fail before fencing or changing any application state.
+            files['service'].write_bytes(b'foreign registration')
+            with self.assertRaisesRegex(ValueError, 'registration changed'):
+                migration.migrate(root, keep_removal=selected)
+            files['service'].write_bytes(original['service'].encode())
+            record = records['clean-removal-'+operation]
+            record['packages'] = {deploy.APP: {'intent': 'remove'}}
+            with self.assertRaisesRegex(ValueError, 'removal record changed'):
+                migration.migrate(root, keep_removal=selected)
+            record['packages'] = {}
+            self.assertEqual(records['operation']['id'], 'a'*32)
+
+            with patch.object(provision, 'refresh', side_effect=[InterruptedError('hub refresh'), {'returnValue': True}]) as refresh:
+                with self.assertRaisesRegex(InterruptedError, 'hub refresh'):
+                    migration.migrate(root, keep_removal=selected)
+                self.assertEqual(files['service'].read_bytes(), private['service'])
+                self.assertFalse(records['operation']['terminal'])
+                self.assertEqual(json.loads((root/'recovery-provision.json').read_bytes())['mode'], 'startup-migration')
+                self.assertEqual(migration.migrate(root, keep_removal=selected)['phase'], 'complete')
+                self.assertEqual(migration.migrate(root, keep_removal=selected)['phase'], 'complete')
+                self.assertEqual(refresh.call_count, 2)
+            self.assertTrue(records['operation']['terminal'])
+            self.assertEqual(records['operation']['owner'], 'beta-startup')
+            self.assertEqual(records['beta-startup-preserved-'+operation], record)
+            self.assertEqual(json.loads((root/'deploy.json').read_bytes()), installed)
+            self.assertEqual(prefs.read_bytes(), b'owner startup settings')
+            self.assertEqual(package.read_bytes(), b'existing app package')
+            self.assertEqual(json.loads((root/'recovery-provision.json').read_bytes()), ready_manifest())
+
     def test_home_selection_has_one_submission_even_after_uncertain_reply(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(migration.p,'STATE',Path(tmp)), \
                 patch.object(migration.p,'secure',side_effect=Path.read_bytes):

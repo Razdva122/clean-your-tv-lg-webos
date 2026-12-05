@@ -45,6 +45,19 @@ class StartupMigrationHostTests(unittest.TestCase):
         self.installer.uninstall_project.assert_not_called()
         self.assertTrue(any(call.args[0].endswith('own.ipk') for call in self.installer.remote.upload.call_args_list))
 
+    def test_restored_controls_use_same_command_and_archive_only_on_success(self):
+        request = self.store.request_clean_removal(self.profile)
+        self.store.checkpoint(self.profile, stage='controls-restored')
+        source = {'beta_startup_migration.py': b'script'}
+        with patch('cytv.root_gate.source_bundle', return_value=source), \
+                patch('cytv.root_install_recovery.run', return_value=json.dumps(self.reply)) as device:
+            self.assertEqual(run(self.installer, lambda _: 'y', self.write), self.reply)
+        self.assertEqual(device.call_args.args[3][-3:],
+                         ['--preserve-removal', request['product_operation'], request['removal_operation']])
+        self.assertIsNone(self.store.pending(self.profile))
+        self.installer.uninstall_project.assert_not_called()
+        self.installer.install_root.assert_not_called()
+
     def test_failed_or_inconsistent_device_reply_keeps_original_request(self):
         pending = self.store.request_clean_removal(self.profile)
         for reply in (dict(self.reply, preferences_preserved=False), dict(self.reply, phase='writing')):

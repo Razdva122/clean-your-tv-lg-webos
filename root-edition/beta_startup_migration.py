@@ -125,7 +125,7 @@ class Transaction:
                     raise ValueError('Private migration mode changed')
         return temporary_files
 
-    def apply(self, verify, checkpoint=lambda _: None):
+    def apply(self, verify, checkpoint=lambda _: None, *, provision=None):
         value = self.prepare()
         temporary_files = self.validate(value)
         if value['phase'] == 'complete':
@@ -141,6 +141,8 @@ class Transaction:
         names = [name for name in self.targets if name != 'recovery-provision.json']
         names.append('recovery-provision.json')
         for name in names:
+            if name == 'recovery-provision.json' and provision is not None:
+                provision()
             raw, mode = self.targets[name]
             target = self.root/name
             target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -172,7 +174,7 @@ class Transaction:
         return value
 
 
-def candidate_targets(bundle, original, *, metadata=None):
+def candidate_targets(bundle, original, *, metadata=None, restore_controls=False):
     import deploy
     from updater.package import archive, members
     manifest = deploy.verify_bundle(bundle, allow_experimental=True)
@@ -213,7 +215,9 @@ def candidate_targets(bundle, original, *, metadata=None):
     targets['bundle.json'] = (p.encoded(retained_bundle), 0o600)
     proof = dict(original, files=dict(original['files']))
     for name, (raw, _) in targets.items():
-        proof['files'][str(p.STATE/name)] = digest(raw)
+        path = str(p.STATE/name)
+        if not restore_controls or path in proof['files'] or name.startswith('runtime/') and name.endswith('.py'):
+            proof['files'][path] = digest(raw)
     targets['recovery-provision.pending.json'] = (p.encoded(proof), 0o600)
     targets['recovery-provision.json'] = (p.encoded(proof), 0o600)
     return targets
@@ -285,9 +289,8 @@ def ensure_stock_destination():
         raise ValueError('Submitted LG Home selection remains unverified; keep migration records')
 
 
-def unstarted_removal(owner, lease, selection):
-    """Admit only the selected removal whose original component files are intact."""
-    from installation import JOURNALS, read_journal
+def selected_removal(owner, lease, selection):
+    """Bind the saved installer request to the exact TV removal reservation."""
     if (not isinstance(selection, tuple) or len(selection) != 2
             or any(not isinstance(value, str) or len(value) != 32
                    or any(c not in '0123456789abcdef' for c in value) for value in selection)):
@@ -298,18 +301,112 @@ def unstarted_removal(owner, lease, selection):
     record = owner.store.read('clean-removal-'+operation)
     if not isinstance(record, dict):
         raise ValueError('Original removal record required')
-    original = record.get('original', {})
-    previous = original.get('lease')
     if (record.get('schema') != 1 or record.get('protocol') != 'clean-removal-v1'
             or record.get('operation') != operation or record.get('removal') != intent
-            or record.get('lease') != lease['id'] or record.get('stage') != 'requested'
-            or record.get('done') != [] or record.get('packages') != {}
+            or record.get('lease') != lease['id'] or lease.get('terminal') is not False
+            or record.get('packages') != {}):
+        raise ValueError('Original removal record changed')
+    return record
+
+
+def unstarted_removal(owner, lease, selection):
+    """Admit only the selected removal whose original component files are intact."""
+    from installation import JOURNALS, read_journal
+    record = selected_removal(owner, lease, selection)
+    original = record.get('original', {})
+    previous = original.get('lease')
+    if (record.get('stage') != 'requested' or record.get('done') != []
             or any(key in record for key in ('routes', 'archives', 'runtime_cleanup', 'fenced_components'))
             or not isinstance(previous, dict) or previous.get('terminal') is not True
             or (previous.get('owner'), previous.get('journal')) != ('deploy', 'deploy.json')
             or original.get('components') != {name: read_journal(path) for name, (path, _, _) in JOURNALS.items()}):
         raise ValueError('Removal has effects or its original evidence changed; keep records')
     return record
+
+
+def restored_controls(owner, record, *, resuming=False):
+    """Prove the removal stopped before submission and fenced only Root Beta."""
+    import deploy
+    from installation import JOURNALS, read_journal
+    components = record.get('fenced_components', {})
+    expected_components = dict.fromkeys(JOURNALS)
+    original = record.get('original', {}).get('components')
+    deployment = {'version': 1, 'app': deploy.APP, 'stage': 'installed-recovery-only'}
+    fence = dict(deployment, stage='cancellation-admitted')
+    expected_components['deploy'] = deployment
+    current = {name: read_journal(path) for name, (path, _, _) in JOURNALS.items()}
+    saved = owner.store.read('owner-backup-'+record['operation'])
+    routing = owner.store.read('routing-backup-'+record['operation'])
+    routes = record.get('routes')
+    if (record.get('stage') != 'controls-restored' or record.get('packages') != {}
+            or record.get('done') != ['original-writers-fenced', 'controls-restored']
+            or any(key in record for key in ('archives', 'runtime_cleanup', 'final_fence'))
+            or not isinstance(routes, dict) or routes.get('mode') not in ('stock-compositor', 'stock-profiles')
+            or current.get('deploy') not in ((fence, deployment) if resuming else (fence,))
+            or components != expected_components
+            or original != components
+            or any(value is not None for name, value in current.items() if name != 'deploy')
+            or not isinstance(saved, dict) or set(saved) != {'provision'}
+            or not isinstance(saved['provision'], dict) or not isinstance(routing, dict)
+            or not isinstance(routing.get('home-backend.json'), str)
+            or digest(routing['home-backend.json'].encode()) != record.get('native_restored_sha256')):
+        raise ValueError('Verified pre-submission controls restoration required; keep removal records')
+    return deployment, saved['provision'], routing['home-backend.json'].encode()
+
+
+def restored_registration(snapshot, *, resuming=False):
+    """Validate all LS2 bytes and metadata against the preserved inverse first."""
+    path = p.STATE/'ls2-provision-snapshot.json'
+    retired = dict(snapshot, phase='rolled-back')
+    live = json.loads(p.secure(path))
+    if (snapshot.get('version') != 1 or snapshot.get('service') != p.NAME
+            or 'phase' in snapshot or set(snapshot.get('files', {})) != {str(file) for file in p.FILES.values()}
+            or live not in ((retired, snapshot) if resuming else (retired,))):
+        raise ValueError('Original rolled-back Root Beta registration required')
+    original = {key: snapshot['files'][str(file)]['original'] for key, file in p.FILES.items()}
+    updated = p.plan(original, p.snapshot_capabilities(snapshot))
+    for key, file in p.FILES.items():
+        entry = snapshot['files'][str(file)]
+        info = file.stat()
+        observed = p.secure(file)
+        allowed = (original[key].encode(), updated[key]) if resuming else (original[key].encode(),)
+        if (p.sha(original[key].encode()) != entry['original_sha256']
+                or p.sha(updated[key]) != entry['installed_sha256']
+                or observed not in allowed
+                or (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode))
+                != (entry['uid'], entry['gid'], entry['mode'])):
+            raise ValueError('Root Beta registration changed after cleanup')
+    return updated
+
+
+def verify_retired_runtime(release, selection):
+    """Authenticate private executables before using them to reactivate LS2."""
+    inventory = json.loads(p.secure(p.STATE/'bundle.json'))['files']
+    if (p.secure(p.STATE/'home-backend.json') != selection
+            or digest(p.secure(p.RUNTIME/'c1-keyfilter-guard')) != release.get('native_sha256')):
+        raise ValueError('Root Beta native runtime changed after cleanup')
+    for candidate in p.RUNTIME.glob('*.py'):
+        if digest(p.secure(candidate)) != inventory.get(str(candidate.relative_to(p.STATE))):
+            raise ValueError('Root Beta private runtime changed after cleanup')
+    for name in p.PRIVATE_FILES:
+        if digest(p.secure(p.PRIVATE_SERVICE/name)) != release['files'].get('usr/palm/services/'+p.NAME+'/'+name):
+            raise ValueError('Root Beta private service changed after cleanup')
+    if p.secure(p.RUNNER) != p.runner_bytes():
+        raise ValueError('Root Beta private runner changed after cleanup')
+
+
+def restore_service(deployment, snapshot):
+    updated = restored_registration(snapshot, resuming=True)
+    for key, path in p.FILES.items():
+        if p.secure(path) != updated[key]:
+            entry = snapshot['files'][str(path)]
+            p.retained_repair_write(path, updated[key], entry['mode'], gid=entry['gid'])
+    p.retained_repair_write(p.STATE/'ls2-provision-snapshot.json', p.encoded(snapshot))
+    p.refresh()
+    # The startup-hook installer checks the original terminal install receipt
+    # and deployment stage. The new ownership reservation still fences writers.
+    p.retained_repair_write(p.STATE/'deploy.json', p.encoded(deployment))
+    p.finalize(record_failure=False, firmware_permissions=False, writer=p.retained_repair_write)
 
 
 def migrate(bundle, *, rollback=False, keep_removal=None):
@@ -326,7 +423,9 @@ def migrate(bundle, *, rollback=False, keep_removal=None):
         preserved_removal = None
         resuming = lease and (lease['owner'], lease['journal']) == ('beta-startup', JOURNAL)
         if not resuming and lease and lease['owner'] == 'clean-removal':
-            preserved_removal = unstarted_removal(owner, lease, keep_removal)
+            preserved_removal = selected_removal(owner, lease, keep_removal)
+            if preserved_removal.get('stage') != 'controls-restored':
+                preserved_removal = unstarted_removal(owner, lease, keep_removal)
         elif not resuming and (lease is None or lease['terminal'] is not True
                 or (lease['owner'], lease['journal']) != ('deploy', 'deploy.json')):
             raise ValueError('Resolve original device operation before startup migration')
@@ -338,19 +437,42 @@ def migrate(bundle, *, rollback=False, keep_removal=None):
             stack.enter_context(c1_keyfilter.operation(p.STATE, 0))
             prior = json.loads(p.secure(p.STATE/JOURNAL)) if os.path.lexists(p.STATE/JOURNAL) else None
             metadata = p.STATE if prior is None else p.STATE/BACKUP
+            controls = None
+            if resuming and prior and 'controls_repair' in prior:
+                binding = prior['controls_repair']
+                preserved_removal = selected_removal(owner, prior['predecessor'], tuple(binding))
+                if (keep_removal is not None and keep_removal != tuple(binding)
+                        or owner.store.read('beta-startup-preserved-'+binding[0]) != preserved_removal):
+                    raise ValueError('Original retained Root Beta removal changed')
+            if preserved_removal and preserved_removal['stage'] == 'controls-restored':
+                if rollback:
+                    raise ValueError('The retained Root Beta service must stay provisioned')
+                controls = restored_controls(owner, preserved_removal, resuming=resuming)
+                if prior is None or prior['phase'] != 'complete':
+                    restored_registration(controls[1], resuming=resuming)
             if prior is None:
-                bootstrap_inventory(p.STATE)
+                if controls:
+                    bootstrap_inventory(p.STATE, fenced_deploy=controls[0])
+                else:
+                    bootstrap_inventory(p.STATE)
             deploy.verify_payload(json.loads(p.secure(metadata/'release.json')))
             if prior is None:
-                if json.loads(p.secure(p.STATE/'deploy.json')).get('stage') != 'installed-recovery-only':
+                if not controls and json.loads(p.secure(p.STATE/'deploy.json')).get('stage') != 'installed-recovery-only':
                     raise ValueError('Completed retained Root Beta recovery required')
                 release = json.loads(p.secure(p.STATE/'release.json'))
                 if (release.get('runtime_variant'), release.get('home_backend'), release.get('routing')) != (
                         'node012-beta', 'c1-native-gate', 'compositor-keyfilter-v1'):
                     raise ValueError('Retained Root Beta compositor required')
-                original = json.loads(p.secure(p.STATE/'recovery-provision.json'))
-                if p.manifest() != original:
-                    raise ValueError('Retained recovery proof changed')
+                if controls:
+                    if any(os.path.lexists(p.STATE/name) for name in
+                           ('recovery-provision.json', 'recovery-provision.pending.json')):
+                        raise ValueError('Root Beta readiness changed after cleanup')
+                    verify_retired_runtime(release, controls[2])
+                    original = p.manifest()
+                else:
+                    original = json.loads(p.secure(p.STATE/'recovery-provision.json'))
+                    if p.manifest() != original:
+                        raise ValueError('Retained recovery proof changed')
                 p.prepare_stock_home()
                 intent = c1_keyfilter.read_intent(p.STATE, 0)
                 if intent.get('enabled') or intent.get('phase') in ('active', 'trial', 'starting', 'recovering'):
@@ -362,13 +484,14 @@ def migrate(bundle, *, rollback=False, keep_removal=None):
                 p.retained_repair_write(original_path, p.encoded(original))
             else:
                 original = json.loads(p.secure(p.STATE/'beta-startup-original-proof.json'))
-            tx = Transaction(p.STATE, candidate_targets(bundle, original, metadata=metadata))
+            options = {'restore_controls': True} if controls else {}
+            tx = Transaction(p.STATE, candidate_targets(bundle, original, metadata=metadata, **options))
             value = tx.prepare()
             if rollback or value['phase'] != 'complete':
                 require_quiescent(tx, value)
                 if not rollback:
                     ensure_stock_destination()
-            if preserved_removal is not None:
+            if preserved_removal is not None and not resuming:
                 owner.store.write('beta-startup-preserved-'+preserved_removal['operation'], preserved_removal)
             if 'lease' in value:
                 if ((resuming and value['lease'] != lease['id'])
@@ -376,6 +499,8 @@ def migrate(bundle, *, rollback=False, keep_removal=None):
                     raise ValueError('Startup migration reservation changed')
             else:
                 value.update(lease=digest((tx.identity+lease['id']).encode())[:32], predecessor=lease)
+                if controls:
+                    value['controls_repair'] = list(keep_removal)
                 tx.save(value, value['phase'])
             current = dict(lease, id=value['lease'], owner='beta-startup', journal=JOURNAL,
                            stage='migrating', terminal=False)
@@ -383,7 +508,8 @@ def migrate(bundle, *, rollback=False, keep_removal=None):
             if rollback:
                 value = tx.rollback()
             else:
-                value = tx.apply(verify_status)
+                provision = (lambda: restore_service(*controls[:2])) if controls else None
+                value = tx.apply(verify_status, provision=provision)
             current.update(stage=value['phase'], terminal=True)
             owner.store.write('operation', current)
     return {'returnValue': True, 'phase': value['phase'], 'application_preserved': True,
