@@ -32,7 +32,8 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 self.assertEqual(installed.get('visible', True), not single_tile)
                 self.assertIs(installed['noSplashOnLaunch'], True)
                 self.assertIs(installed['spinnerOnLaunch'], False)
-                self.assertEqual(installed['requiredACG'], ['application.launcher', 'network.query'])
+                self.assertEqual(installed['requiredACG'],
+                                 ['application.launcher', 'activity.operation', 'network.query'])
                 self.assertEqual(installed['systemUpdateProtocol'], 1)
                 entry = files[prefix + 'index.html']
                 head = entry.split(b'</head>')[0]
@@ -86,6 +87,7 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 self.assertEqual(popup_info['resolution'], resolution)
                 self.assertIs(popup_info['visible'], False)
                 self.assertEqual(popup_info['defaultWindowType'], 'popup')
+                self.assertEqual(popup_info['requiredACG'], ['application.launcher', 'network.query'])
                 self.assertIn(b'ribbon-popup.js', popup_files[prefix + 'index.html'])
                 self.assertNotIn(prefix + 'profile-bootstrap.js', popup_files)
                 self.assertNotIn(prefix + 'no-root-window.js', popup_files)
