@@ -191,6 +191,58 @@ function harness({
   );
   assert.strictEqual(prefetched.window.RootInitialSystemProfile, undefined);
   assert.strictEqual(prefetched.scripts.length, 1);
+  let finishStatus;
+  const pendingStatus = new Promise((resolve) => (finishStatus = resolve));
+  const concurrent = harness({
+    initialSystemProfile: Promise.resolve(null),
+    systemRpc: (method) => {
+      assert.equal(method, 'status');
+      return pendingStatus;
+    }
+  });
+  await tick();
+  assert.deepStrictEqual(
+    concurrent.calls.map(([method]) => method),
+    ['system:status', 'restoreProfile']
+  );
+  assert.equal(
+    concurrent.scripts.length,
+    0,
+    'legacy reply cannot decide if System owns startup'
+  );
+  finishStatus(null);
+  await tick();
+  assert.equal(concurrent.scripts.length, 1);
+
+  const scheduled = [];
+  const installing = harness({
+    initialSystemProfile: Promise.resolve(null),
+    systemRpc: async () => ({
+      id: 'a'.repeat(32),
+      edition: 'root',
+      phase: 'installing'
+    }),
+    schedule: (callback) => scheduled.push(callback)
+  });
+  await tick();
+  assert.equal(installing.scripts.length, 0);
+  assert.equal(
+    scheduled.length,
+    1,
+    'System still owns an incomplete installation'
+  );
+  const idle = harness({
+    initialSystemProfile: Promise.resolve({ startupState: null }),
+    systemRpc: () => {
+      throw Error('A combined read never needs a second System request');
+    }
+  });
+  await tick();
+  assert.deepStrictEqual(
+    idle.calls.map(([method]) => method),
+    ['restoreProfile']
+  );
+  assert.equal(idle.scripts.length, 1);
   const completed = {
     transaction: 'a'.repeat(32),
     version: '0.0.1',

@@ -174,6 +174,28 @@ for (const detail of [key, {}]) {
 }
 {
   const f = fixture(key);
+  f.wait(800);
+  f.reply(youtube);
+  f.doc.emit('ribbon-rendered');
+  f.wait(800);
+  f.reply({ ...youtube, sampledAt: 101400 });
+  assert.equal(
+    f.mode(),
+    'overlay',
+    'fresh compositor read during a slow bridge reply'
+  );
+}
+{
+  const f = fixture(key);
+  f.wait(800);
+  f.reply(youtube);
+  f.doc.emit('ribbon-rendered');
+  f.wait(800);
+  f.reply({ ...youtube, sampledAt: 100850 });
+  assert.equal(f.mode(), 'closed', 'old compositor read must stay hidden');
+}
+{
+  const f = fixture(key);
   f.win.showRootRecovery();
   f.reply(youtube);
   f.doc.emit('ribbon-rendered');

@@ -64,6 +64,14 @@ function createDispatch(execute) {
       allowed = allowed.concat('applied');
     }
     if (
+      method === 'restoreProfile' &&
+      payload &&
+      Object.prototype.hasOwnProperty.call(payload, 'startup')
+    ) {
+      if (payload.startup !== true) throw Error('invalid-request');
+      allowed = allowed.concat('startup');
+    }
+    if (
       !allowed ||
       !payload ||
       typeof payload !== 'object' ||

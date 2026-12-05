@@ -36,6 +36,18 @@ class BootstrapFixture(unittest.TestCase):
 
 
 class BootstrapProfileTests(BootstrapFixture):
+    def test_combined_startup_read_uses_only_the_idle_bundled_engine(self):
+        from system_updater.device import Device
+
+        payload = {'edition': 'no-root', 'startup': True}
+        with patch.object(self.runtime, 'call', return_value=None) as dispatch:
+            self.assertIsNone(self.runtime.handle('restoreProfile', payload))
+            dispatch.assert_called_once_with(self.runtime.code, 'restoreProfile', {'edition': 'no-root'})
+        self.runtime.save(self.runtime.transaction(), 'aborted')
+        with patch.object(Device, 'integrity') as integrity:
+            self.assertEqual(self.runtime.handle('restoreProfile', payload), {'startupState': None})
+            integrity.assert_called_once()
+
     def test_idle_bundled_engine_checks_and_reads_the_same_profile_without_spawning(self):
         from system_updater.core import Manager
         from system_updater.device import Device

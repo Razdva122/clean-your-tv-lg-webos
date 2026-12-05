@@ -13,7 +13,7 @@ import sys
 import uuid
 from .activation import Slots
 from .core import (version, FINISHED, RECOVERY_FIELDS, tile_product, check_tile_transaction,
-                   applied_profile_request, compact_applied_profile)
+                   profile_read_request, compact_applied_profile)
 from .support.store import Store, encode
 from .support.package import safe_bytes
 
@@ -364,7 +364,7 @@ class Bootstrap:
     def handle(self, method, payload):
         if (method not in FIELDS or not isinstance(payload, dict) or
                 (set(payload) not in (FIELDS[method], RECOVERY_FIELDS.get(method)) and
-                 not (method == 'restoreProfile' and applied_profile_request(payload)))):
+                 not (method == 'restoreProfile' and profile_read_request(payload)))):
             raise ValueError('Invalid bootstrap request')
         if 'edition' in payload and payload['edition'] not in ('root','no-root'): raise ValueError('Invalid edition')
         tx = self.active_transition()
@@ -392,6 +392,9 @@ class Bootstrap:
             from .device import Device
             device = Device(self.product, code=code, uid=self.product.uid)
             return handle(method, payload, self.product, device)
+        if method == 'restoreProfile' and 'startup' in payload:
+            # Only the verified bundled engine supplies combined startup state.
+            payload = {key: value for key, value in payload.items() if key != 'startup'}
         if method == 'restoreProfile' and 'applied' in payload:
             # Independently signed engines may predate the optional startup hint.
             edition = payload['edition']
