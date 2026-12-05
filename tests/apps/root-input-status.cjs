@@ -254,7 +254,7 @@ const inventory = require('../../root-edition/service/app-inventory');
           return require('../../renewal-service/weather');
         if (name === './theme-receiver')
           return require('../../theme-receiver/register');
-        if (name === './c1-lease') return () => {};
+        if (name === './compositor-home-lease') return () => {};
         if (name === './presentation-context')
           return require('../../root-edition/service/presentation-context');
         if (name === './startup-diagnostics') return () => {};

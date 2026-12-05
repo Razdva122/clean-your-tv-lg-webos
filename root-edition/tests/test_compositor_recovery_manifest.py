@@ -130,7 +130,7 @@ class RecoveryManifestTests(unittest.TestCase):
         spec.loader.exec_module(builder)
         from scripts.theme_receiver import inject
         files = {name: (builder.SERVICE_SOURCE/name).read_bytes() for name in builder.SERVICE_FILES}
-        files = builder.bundle_weather(builder.bundle_c1_lease(builder.bundle_presentation_context(files)))
+        files = builder.bundle_weather(builder.bundle_compositor_lease(builder.bundle_presentation_context(files)))
         (self.state/'service').mkdir(mode=0o700)
         service = self.write(self.state/'service/service.js', inject(files, standalone=True)['service.js'])
         self.files.append(service)

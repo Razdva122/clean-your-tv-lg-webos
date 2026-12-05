@@ -1196,7 +1196,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     if profile.get('root_variant') == 'node012-beta':
                         write(NOTICE)
                     if result.get('backend') == 'c1-native-gate':
-                        write('C1 Beta is installed. Automatic updates are unavailable; after a stop, turn Home control on again in TV settings.')
+                        write('Root is installed. Automatic updates are unavailable; after a stop, turn Home control on again in TV settings.')
                     else:
                         write('Home control stays on until you turn it off. The computer can now be switched off.')
                     write('To restore LG Home, use Return to LG Home in settings or run cytv restore.')

@@ -114,8 +114,8 @@ with patch.object(embedded, 'COMPOSITOR', guard), patch.object(embedded, 'matche
             contents=data_files(package.read_bytes())
             self.assertIs(json.loads(contents[APPINFO]).get('supportQuickStart'), True)
             self.assertEqual(release['files'][APPINFO], hashlib.sha256(contents[APPINFO]).hexdigest())
-            self.assertFalse('usr/palm/services/com.cleanyourtv.root.preview.service/c1-lease.js' in contents,'private service inventory remains compatible with retained OTA workers')
-            self.assertNotIn(b"require('./c1-lease')",contents['usr/palm/services/com.cleanyourtv.root.preview.service/service.js'])
+            self.assertFalse('usr/palm/services/com.cleanyourtv.root.preview.service/compositor-home-lease.js' in contents,'private service inventory remains compatible with retained OTA workers')
+            self.assertNotIn(b"require('./compositor-home-lease')",contents['usr/palm/services/com.cleanyourtv.root.preview.service/service.js'])
             services = json.loads(contents['usr/palm/services/com.cleanyourtv.root.preview.service/services.json'])
             self.assertEqual(services['services'], [{'name':'com.cleanyourtv.root.preview.service'}], 'developer IPK must only advertise application-prefixed services')
             with self.assertRaises(ValueError):

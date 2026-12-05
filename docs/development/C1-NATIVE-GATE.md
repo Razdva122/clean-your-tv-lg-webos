@@ -1,4 +1,4 @@
-# Experimental C1 Home routing
+# Experimental compositor Home routing
 
 <a id="unpublished-capability-based-compositor-admission-364"></a>
 
@@ -10,15 +10,17 @@ SDK numbers are recorded observations, not an allowlist;
 55NANO77SRA / SDK 9.2.2 / firmware 23.25.55 is the motivating report, not hardware
 acceptance. This experimental path is packaged in published releases from v1.11.0; target-TV physical compatibility remains unverified.
 
-Internal package, backend and lease names retain `c1` for compatibility. Existing
-schema1 mount recovery and schema2 C1 identity/state/recovery formats are preserved.
-The runtime applies the shared read-only environment checks to schema2 fresh
-probes and explicit re-enable too: exact System Profile absence, stock native
-manifest/vendor chain, no foreign state or covering mounts, and emergency input.
-This tightens admission; restore remains independent of re-admission. New nonlegacy
-admissions use schema3. A schema3 marker cannot be relabeled schema2 to bypass
-admission. The common installer requires a payload advertising
-`admission_schema:3` and a mount-free release with `compositor_admission:3`.
+Fresh experimental installations select schema3 for stock native Home or schema4
+for verified embedded Home. C1 uses the same capability checks as other TVs.
+Model, firmware and SDK identify the observed environment for re-enable checks.
+Only an explicitly absent System Profile permits either experimental route.
+
+Shared sources use the compositor Home name. The build preserves the installed
+module and filter paths, backend ID, state locations and lease methods.
+Existing schema1 mount recovery and schema2 C1 identity and recovery formats
+remain supported. Restore stays independent of re-admission. The common installer
+requires `admission_schema:3` and a mount-free release with
+`compositor_admission:3`.
 
 <a id="shared-root-runtime-variants-unpublished-beta-packaging"></a>
 
@@ -193,13 +195,15 @@ private filter and native lease barrier instead of Home Chooser's executable gat
 
 ## Existing C1 selection and recovery
 
-This experimental backend addresses [#298](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/298). The common computer installer selects it for eligible fresh C1 Root installations. It has no automatic updates and has not passed physical C1 acceptance. Existing normal Root bundles keep their profile backend.
+This backend originated with [#298](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/298).
+This section describes retained C1 installations.
 
 ## Selection and recovery
 
-Admission requires a C1 model, webOS SDK 6, ARM32 native Home and an explicitly absent systemprofile service. Permission errors, timeouts, malformed replies and existing or orphaned recovery state refuse installation. The installer rechecks admission and fingerprints the stock Home executable before creating installation state.
-
-New C1 bundles use marker schema 2 with routing `compositor-keyfilter-v1`. They intercept physical Home through a private compositor key filter and watch application lifecycle events for return after content closes. LG Home remains installed and may appear briefly during return. This is Home-key and lifecycle routing, not a replacement for every native Home launch.
+Legacy schema2 markers retain the original C1/webOS SDK 6 identity rule.
+They intercept physical Home through a private compositor key filter and watch
+application lifecycle events for return after content closes. LG Home remains
+installed and may appear briefly during return.
 
 The implementation uses no bind mounts, checkpoint changes, CRIU operations or permission changes to checkpoint directories. Existing schema 1 installations retain their original mount guardian and recovery path; do not replace their helper or marker to migrate them. A fresh installation is required after verified recovery/removal.
 
