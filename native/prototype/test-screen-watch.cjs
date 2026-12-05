@@ -572,13 +572,13 @@ const windows = [
   { appId: 'youtube.leanback.v4', windowType: '_WEBOS_WINDOW_TYPE_CARD' },
   { appId: 'com.webos.app.fullhome', windowType: '_WEBOS_WINDOW_TYPE_HOME' }
 ];
-const sendWindows = (socket, id) =>
+const sendWindows = (socket, id, list = windows) =>
   socket.emit(
     'message',
     JSON.stringify({
       id,
       type: 'response',
-      payload: { foregroundAppInfo: windows }
+      payload: { foregroundAppInfo: list }
     })
   );
 sendWindows(s, extra.id);
@@ -617,3 +617,104 @@ sendWindows(reconnected, resumed.id);
 a.equal(windowsSeen.length, 2);
 t.watcher.close();
 console.log('PASS: diagnostic windows are isolated, resubscribed, and stopped');
+
+// The one-shot IR decision must not borrow diagnostics or displace a context query.
+t = setup();
+s = t.WS.last;
+s.emit('message', JSON.stringify({ type: 'registered' }));
+const lg = {
+  appId: 'com.webos.app.home',
+  windowType: '_WEBOS_WINDOW_TYPE_CARD'
+};
+const popup = {
+  appId: 'com.gathin.tvhome',
+  windowType: '_WEBOS_WINDOW_TYPE_POPUP'
+};
+let answer;
+function probe() {
+  answer = undefined;
+  t.watcher.homePopup((value) => {
+    answer = value;
+  }, 5);
+  const sent = s.sent.at(-1);
+  a.equal(sent.payload.extraInfo, true);
+  a.equal(sent.type, 'request');
+  return sent.id;
+}
+function replyWindows(id, list, appId = lg.appId) {
+  s.emit(
+    'message',
+    JSON.stringify({
+      type: 'response',
+      id,
+      payload: { appId, foregroundAppInfo: list }
+    })
+  );
+}
+let primary;
+t.watcher.foreground((id) => {
+  primary = id;
+});
+const pendingId = s.sent.at(-1).id;
+replyWindows(probe(), [lg, popup]);
+a.equal(answer, true);
+replyWindows(pendingId, [lg]);
+a.equal(primary, lg.appId);
+replyWindows(probe(), [lg]);
+a.equal(answer, false);
+for (const entry of [
+  { ...popup, visible: false },
+  { ...popup, hidden: true },
+  { ...popup, displayId: 2 },
+  { ...popup, appId: popup.appId + '.ribbon' },
+  { ...popup, windowType: lg.windowType }
+]) {
+  replyWindows(probe(), [lg, entry]);
+  a.notEqual(answer, true);
+}
+replyWindows(probe(), [lg, popup, null]);
+a.equal(answer, null);
+replyWindows(probe(), [lg, popup], 'other.app');
+a.equal(answer, 'other');
+// Some firmware returns a list without a top-level appId.
+sendWindows(s, probe(), [lg, popup]);
+a.equal(answer, true);
+sendWindows(s, probe(), [lg]);
+a.equal(answer, false);
+sendWindows(s, probe(), [{ ...lg, appId: 'other.app' }]);
+a.equal(answer, 'other');
+sendWindows(s, probe(), [popup]);
+a.equal(answer, true);
+replyWindows(probe(), [lg, { ...popup, obscured: true }]);
+a.equal(answer, false);
+replyWindows(probe(), [
+  lg,
+  { ...popup, params: { cytvHome: { generation: 4 } } }
+]);
+a.equal(
+  answer,
+  null,
+  'do not treat an explicit stale generation as the current popup'
+);
+const stale = probe();
+[...t.timers.values()].find((x) => x.ms === 400).f();
+a.equal(answer, null);
+const live = probe();
+replyWindows(stale, [lg, popup]);
+a.equal(answer, undefined);
+s.emit(
+  'message',
+  JSON.stringify({
+    id: live,
+    type: 'error',
+    error: '403 extraInfo unavailable'
+  })
+);
+a.equal(answer, null);
+a.equal(s.ended, undefined);
+const last = probe();
+t.watcher.close();
+replyWindows(last, [lg, popup]);
+a.notEqual(answer, true);
+a.equal(t.timers.size, 0);
+console.log('PASS: fresh IR popup requests stay independent and bounded');

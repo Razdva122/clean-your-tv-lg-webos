@@ -3,7 +3,68 @@ var fs = require('fs'),
   os = require('os'),
   WebSocket = require('./websocket'),
   foregroundUri = 'ssap://com.webos.applicationManager/getForegroundAppInfo',
+  popupPrefix = 'cytv-ir-popup-',
   diagnosticPrefix = 'cytv-foreground-windows-';
+// Return only a routing fact. Do not retain the list or log other apps.
+function currentHomePopup(payload, generation) {
+  if (
+    !payload ||
+    (payload.returnValue !== undefined && payload.returnValue !== true)
+  )
+    return null;
+  if (
+    typeof payload.appId === 'string' &&
+    payload.appId &&
+    payload.appId !== 'com.webos.app.home'
+  )
+    return payload.appId === 'com.gathin.tvhome' ? true : 'other';
+  var windows = payload.foregroundAppInfo,
+    card,
+    popup;
+  if (!Array.isArray(windows) || !windows.length || windows.length > 16)
+    return null;
+  for (var i = 0; i < windows.length; i++) {
+    var item = windows[i];
+    if (
+      !item ||
+      typeof item.appId !== 'string' ||
+      typeof item.windowType !== 'string'
+    )
+      return null;
+    if (
+      item.hidden === true ||
+      item.visible === false ||
+      item.obscured === true
+    )
+      continue;
+    if (
+      !payload.appId &&
+      windows.length === 1 &&
+      item.appId &&
+      item.appId !== 'com.webos.app.home' &&
+      item.windowType === '_WEBOS_WINDOW_TYPE_CARD'
+    )
+      return item.appId === 'com.gathin.tvhome' ? true : 'other';
+    if (
+      item.appId === 'com.webos.app.home' &&
+      item.windowType === '_WEBOS_WINDOW_TYPE_CARD'
+    ) {
+      if (card) return null;
+      card = item;
+    }
+    if (
+      item.appId === 'com.gathin.tvhome' &&
+      item.windowType === '_WEBOS_WINDOW_TYPE_POPUP'
+    ) {
+      var hint = item.params && item.params.cytvHome;
+      if (popup || (hint && hint.generation !== generation)) return null;
+      popup = item;
+    }
+  }
+  if (!card)
+    return popup && windows.length === 1 && !payload.appId ? true : null;
+  return !!popup && popup.displayId === card.displayId;
+}
 // Local self-connection: the TV rejects loopback, but accepts its own LAN address.
 // Never accepts a remote endpoint or launches anything itself.
 module.exports = function (
@@ -22,6 +83,7 @@ module.exports = function (
     backoff = 10000,
     registered = false,
     pending = null,
+    popupRequest = null,
     displacedId = null,
     diagnosticId = null,
     onDiagnosticWindows = null,
@@ -72,6 +134,46 @@ module.exports = function (
       );
     } catch (ignore) {
       if (pending === request) settle(null);
+    }
+  }
+  // Optional, one-shot SSAP read. Never compete for the foreground slot
+  // used by the renderer and never subscribe to windows outside diagnostics.
+  function settlePopup(value) {
+    var request = popupRequest;
+    if (!request) return;
+    popupRequest = null;
+    clearTimeout(request.timer);
+    request.done(value);
+  }
+  function homePopup(done, generation) {
+    if (
+      !registered ||
+      !socket ||
+      closed ||
+      popupRequest ||
+      requestSequence >= 9007199254740991
+    )
+      return done(null);
+    var request = {
+      id: popupPrefix + ++requestSequence,
+      done: done,
+      generation: generation
+    };
+    popupRequest = request;
+    request.timer = setTimeout(function () {
+      if (popupRequest === request) settlePopup(null);
+    }, 400);
+    try {
+      socket.send(
+        JSON.stringify({
+          type: 'request',
+          id: request.id,
+          uri: foregroundUri,
+          payload: { extraInfo: true }
+        })
+      );
+    } catch (ignore) {
+      if (popupRequest === request) settlePopup(null);
     }
   }
   function subscribeDiagnosticWindows() {
@@ -223,6 +325,19 @@ module.exports = function (
         settle(null);
         return;
       }
+      if (
+        typeof m.id === 'string' &&
+        m.id.indexOf(popupPrefix) === 0 &&
+        !(m.payload && m.payload.pairingType)
+      ) {
+        if (registered && popupRequest && m.id === popupRequest.id)
+          settlePopup(
+            m.type === 'response'
+              ? currentHomePopup(m.payload, popupRequest.generation)
+              : null
+          );
+        return;
+      }
       if (typeof m.id === 'string' && m.id.indexOf(diagnosticPrefix) === 0) {
         if (m.id === diagnosticId) {
           if (m.type === 'error') diagnosticId = null;
@@ -342,6 +457,7 @@ module.exports = function (
       socket = null;
       settle(null);
       onReset();
+      settlePopup(null);
       log({ event: 'screen-watch-disconnected', code: code });
       later();
     });
@@ -349,6 +465,7 @@ module.exports = function (
   connect();
   return {
     foreground: foreground,
+    homePopup: homePopup,
     setForegroundDiagnostics: setForegroundDiagnostics,
     close: function () {
       closed = true;
@@ -357,6 +474,7 @@ module.exports = function (
       clearTimeout(retry);
       if (cleanup) cleanup();
       onReset();
+      settlePopup(null);
       if (socket) socket.terminate();
     }
   };

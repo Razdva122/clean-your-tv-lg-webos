@@ -145,6 +145,7 @@ module.exports = function (fs, dir, options) {
     pending = new Promise(function (finish) {
       var id = nonce(),
         deadline = now() + 5000,
+        fastReads = ribbon && method === 'presentationContext' ? 4 : 0,
         operation = 'write',
         lastFailure = null;
       try {
@@ -215,7 +216,12 @@ module.exports = function (fs, dir, options) {
           });
           return;
         }
-        later(poll, 100);
+        // A warm Home window stays transparent until it gets this reply.
+        // Bound the extra reads even if the TV's wall clock moves backwards.
+        if (fastReads > 0) {
+          fastReads--;
+          later(poll, 25);
+        } else later(poll, 100);
       }
       poll();
     }).then(
