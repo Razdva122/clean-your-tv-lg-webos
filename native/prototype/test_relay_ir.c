@@ -32,6 +32,8 @@ static ssize_t fake_read(int,void*,size_t),fake_write(int,const void*,size_t);
 #undef main
 static uint64_t now;static int grabbed,ir_grabbed,step,irhome,lost,hangup,polls;static char pending;
 static int waiting_ir,returned_ir;
+static const struct ev *batch;
+static size_t batch_size;
 /* One step per 100 ms poll. Code -1 = idle, 'D'/'E' = controller command on stdin.
  * Held Home (1.2 s, autorepeat): nothing. Short Home: IRHOME. Off: short Home ignored. On again.
  * 2.5 s idle so earlier taps do not count, then a quick triple Home: two IRHOME, then exit 27. */
@@ -55,7 +57,7 @@ static int fake_open(const char*p,int flags,...){(void)flags;if(strstr(p,"relay.
  if(!strcmp(p,"/dev/input/event9")&&(waiting_ir||hangup==3)&&now>=2300){assert((flags&O_ACCMODE)==O_RDONLY);return 13;}errno=ENOENT;return -1;}
 static int fake_close(int fd){(void)fd;return 0;}
 static int fake_flock(int fd,int flags){(void)fd;(void)flags;return 0;}
-static int fake_clock(clockid_t id,struct timespec*t){(void)id;t->tv_sec=now/1000;t->tv_nsec=(now%1000)*1000000;return 0;}
+static int fake_clock(clockid_t id,struct timespec*t){t->tv_sec=now/1000+(id==CLOCK_REALTIME?1700000000:0);t->tv_nsec=(now%1000)*1000000;return 0;}
 static int fake_ioctl(int fd,unsigned long request,...){
  va_list a;va_start(a,request);
  if(request==GRAB){int on=va_arg(a,int);va_end(a);if(fd==12||fd==13)ir_grabbed=1;if(fd==10)grabbed=on;return 0;}
@@ -86,11 +88,44 @@ static ssize_t fake_read(int fd,void*b,size_t size){(void)size;if(fd==0){*(char*
   /* Orphaned key-up first, then one fresh press and release. */
   struct ev ev={0,0,1,773,returned_ir==2};memcpy(b,&ev,sizeof ev);return sizeof ev;
  }
+ if(fd==12&&grabbed&&batch){
+  assert(size>=batch_size);memcpy(b,batch,batch_size);step=steps;return batch_size;
+ }
  if(fd==12&&grabbed&&step<steps){struct ev e={0,0,script[step][0]<0?0:1,(uint16_t)(script[step][0]==-2?3:script[step][0]==-3?0:script[step][0]),script[step][1]};step++;memcpy(b,&e,sizeof e);return sizeof e;}errno=EAGAIN;return -1;}
 static ssize_t fake_write(int fd,const void*b,size_t size){
  if(fd==1){if(size==7&&!memcmp(b,"IRHOME\n",7))irhome++;if(size==8&&!memcmp(b,"IR_LOST\n",8))lost++;}
  if(fd==11){const struct ev*e=b;for(size_t i=0;i<size/sizeof*e;i++)assert(e[i].code!=773);}/* only key releases at exit */
  return (ssize_t)size;}
+/* Simulate several already queued events being delivered by a single read. */
+static void queued(const struct ev *events,size_t size,int expected,int reason){
+ char *args[]={"relay",NULL};
+ stop=grabbed=polls=waiting_ir=returned_ir=lost=irhome=hangup=step=0;
+ now=5300;batch=events;batch_size=size;
+ assert(relay_main(1,args)==reason);
+ assert(!ir_grabbed&&irhome==expected);
+ batch=NULL;
+}
+#define HOME_AT(t,v) {(t)/1000,((t)%1000)*1000,1,773,v}
+static void queued_cases(void){
+ const struct ev hold[]={HOME_AT(4000,1),HOME_AT(4600,2),HOME_AT(5200,0)};
+ const struct ev taps[]={HOME_AT(4000,1),HOME_AT(4100,0),HOME_AT(4350,1),
+                         HOME_AT(4450,0),HOME_AT(4700,1),HOME_AT(4800,0)};
+ const struct ev wall[]={{1700000004,900000,1,773,1},{1700000005,0,1,773,0}};
+ const struct ev invalid[]={
+  HOME_AT(100,1),HOME_AT(200,0), /* stale */
+  HOME_AT(4200,1),HOME_AT(4100,0), /* backwards */
+  HOME_AT(4300,1),{4,1000000,1,773,0}, /* invalid microseconds */
+  HOME_AT(4400,1),HOME_AT(0,0), /* missing clock mid-press */
+  HOME_AT(8000,1),HOME_AT(8100,0), /* future */
+  HOME_AT(4800,1),HOME_AT(4900,0) /* fresh tap after invalid input */
+ };
+ const struct ev unstamped[]={HOME_AT(0,1),HOME_AT(0,0)};
+ queued(unstamped,sizeof unstamped,0,0); /* no evidence of duration */
+ queued(hold,sizeof hold,0,0);
+ queued(taps,sizeof taps,2,27);
+ queued(wall,sizeof wall,1,0);
+ queued(invalid,sizeof invalid,1,0);
+}
 int main(int argc,char**argv){
  char*args[]={"relay",NULL};
  if(argc==2){
@@ -113,5 +148,6 @@ int main(int argc,char**argv){
   assert(relay_main(1,args)==0);
   assert(lost==(hangup==3?0:1)&&irhome==1&&!ir_grabbed);
  }
+ queued_cases();
  printf("PASS: IR Home on short release only (held Home left to webOS, none while Off), never grabbed or re-emitted; lost IR keeps relay running; triple IR Home releases\n");
 }

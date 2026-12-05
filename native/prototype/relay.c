@@ -42,6 +42,24 @@ static int report(const char *format,...){
 }
 static void stopped(int n){(void)n;stop=1;}
 static uint64_t ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return(uint64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
+/* ARM32 evdev timeval. Do not change the IR device or assume its clock.
+ * Accept only a recent stamp on either standard clock. Legacy zero stamps
+ * retain receipt timing, but never mix clocks within a tap or emergency series. */
+enum ir_clock { IR_INVALID, IR_RECEIPT, IR_MONOTONIC, IR_REALTIME };
+
+static enum ir_clock ir_time(const struct ev *e, uint64_t now, uint64_t *t) {
+  if (!e->sec && !e->usec) {
+    *t = now;
+    return IR_RECEIPT;
+  }
+  if (e->usec >= 1000000) return IR_INVALID;
+  *t = (uint64_t)e->sec * 1000 + e->usec / 1000;
+  if (*t <= now && now - *t <= 2000) return IR_MONOTONIC;
+  struct timespec wall;
+  if (clock_gettime(CLOCK_REALTIME, &wall)) return IR_INVALID;
+  now = (uint64_t)wall.tv_sec * 1000 + wall.tv_nsec / 1000000;
+  return *t <= now && now - *t <= 2000 ? IR_REALTIME : IR_INVALID;
+}
 static int removed(int error) { return error == ENODEV || error == ENXIO; }
 /* Read the kernel name when evdev permissions hide a node. An inaccessible
  * unrelated input need not prevent waiting for a known M-RCU endpoint. */
@@ -214,6 +232,7 @@ static int startup_pump(void){return pump_controller(50);}
 /* The source is grabbed. Every exit goes through key-up, ungrab and close. */
 static int forward_input(int in,int out,int ir){
  struct filter f={0},irf={0};uint64_t last=ms(),irDown=0,irRetry=ir<0?last+1000:0;int reason=0,device_removed=0,irSyncLost=0;struct pollfd p[4]={{in,POLLIN,0},{0,POLLIN,0},{ir,POLLIN,0},{out,0,0}};
+ enum ir_clock irClock = IR_INVALID;
  f.disabled=irf.disabled=home_disabled;
  if(!generation_current()){reason=29;generation_cancelled=1;}else report("READY\n");
  while(!generation_cancelled&&!stop&&!output_failed){if(!generation_current()){reason=29;generation_cancelled=1;break;}uint64_t now=ms();if(now-last>2000){reason=20;break;}
@@ -229,6 +248,7 @@ static int forward_input(int in,int out,int ir){
  /* Losing the IR source only disables IR Home; M-RCU keeps working. */
  int lost_ir=p[2].fd>=0&&(p[2].revents&(POLLHUP|POLLERR|POLLNVAL));
  if(!lost_ir&&p[2].fd>=0&&p[2].revents&POLLIN){struct ev e[64];ssize_t n=read(p[2].fd,e,sizeof e);
+  uint64_t received = ms();
   lost_ir=n==0||(n<0&&removed(errno));
   if(n>0&&n%sizeof e[0]==0)for(int i=0;i<n/(int)sizeof e[0];i++){
    if(!generation_current()){reason=29;generation_cancelled=1;break;}
@@ -237,11 +257,23 @@ static int forward_input(int in,int out,int ir){
    if(e[i].type==0&&e[i].code==3){irf.home=irf.short_press=irf.count=0;irDown=0;irSyncLost=1;continue;}
    if(irSyncLost){if(e[i].type==0&&e[i].code==0)irSyncLost=0;continue;}
    if(e[i].type!=1)continue;
-   uint64_t t=ms();
+   uint64_t t = 0;
+   enum ir_clock clock = ir_time(e+i, received, &t);
+   if (clock == IR_INVALID || clock != irClock || t < irf.last) {
+    irf.home = irf.short_press = irf.count = 0;
+    irDown = irf.last = 0;
+    irClock = clock;
+    if (clock == IR_INVALID) continue;
+   }
    if(filter_event(&irf,e+i,t)==RELEASE){reason=27;stop=1;break;}
    if(e[i].code!=773)continue;
    if(e[i].value==1&&!irDown)irDown=t;
-   else if(e[i].value==0&&irDown){int tap=t-irDown<IR_LONG_PRESS_MS;irDown=0;if(tap&&!irf.disabled&&report("IRHOME\n")<0)break;}
+   else if (e[i].value == 0 && irDown) {
+    /* A zero interval in an unstamped batch cannot distinguish a hold. */
+    int tap = t > irDown && t - irDown < IR_LONG_PRESS_MS;
+    irDown = 0;
+    if (tap && !irf.disabled && report("IRHOME\n") < 0) break;
+   }
   }
   if(generation_cancelled||stop||output_failed)break;
  }
