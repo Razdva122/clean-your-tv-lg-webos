@@ -6,7 +6,7 @@ const query = require('../../native/service/app-inventory');
 function model(fail = false) {
   const values = new Map();
   const storage = {
-    getItem: (k) => values.get(k) || null,
+    getItem: (k) => values.get(k) ?? null,
     setItem(k, v) {
       if (fail) throw Error('quota');
       values.set(k, v);
@@ -83,6 +83,39 @@ test('first live inventory initializes fresh Home in desktop order only once', (
       ids
     );
   }
+});
+
+test('catalog refresh and layout edits preserve an unreadable saved layout', () => {
+  const apps = [
+    { id: 'a', title: 'A' },
+    { id: 'b', title: 'B' }
+  ];
+  const valid = JSON.stringify({
+    version: 1,
+    ids: ['b'],
+    hidden: ['a'],
+    catalog: apps
+  });
+  const { storage } = model();
+  for (const damaged of [valid + ',', '{}', '']) {
+    storage.setItem('tvhome.layout', damaged);
+    const library = create(storage, apps, { dockApps: ['a'] });
+    assert.throws(() => library.refresh(apps, ['a', 'b']));
+    assert.throws(() => library.setShowAddApp(false));
+    assert.equal(storage.getItem('tvhome.layout'), damaged);
+    storage.setItem('tvhome.layout', valid);
+    const recovered = create(storage, apps, {});
+    recovered.refresh(apps, ['a', 'b']);
+    assert.deepEqual(
+      recovered.visible().map((app) => app.id),
+      ['b']
+    );
+    assert.deepEqual(recovered.hidden(), ['a']);
+  }
+  const open = create(storage, apps, {});
+  storage.setItem('tvhome.layout', valid + ',');
+  assert.throws(() => open.refresh(apps, ['a', 'b']));
+  assert.equal(storage.getItem('tvhome.layout'), valid + ',');
 });
 
 test('legacy, partial, malformed and contradictory authority never erase saved apps', () => {
