@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import shlex
 
-from . import discovery, state
+from . import state
 from .terminal import console
 
 NETWORK_GUIDE = 'https://www.lg.com/us/support/help-library/lg-tv-how-to-manually-change-the-dns-server-settings--20150576570174'
@@ -40,6 +40,9 @@ def address_help(write, link=False):
 
 
 def _extended_search(ask, write, found):
+    # The on-TV Homebrew installer ships prompts without desktop discovery.
+    from . import discovery
+
     networks = list(discovery.extended_networks())
     if not networks:
         write.error('No private local network available. Enter the TV address manually.')
