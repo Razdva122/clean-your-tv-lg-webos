@@ -98,6 +98,36 @@ class DiagnosticTests(unittest.TestCase):
         self.assertIn('Later observation: doctor at ssh-connect (ssh-timeout)', draft['body'])
         self.assertIn('Last verified outcome: unknown', draft['body'])
 
+    def test_issue_draft_promotes_doctor_blocker_after_ssh_authentication_recovers(self):
+        report = {
+            'action': 'doctor', 'phase': 'doctor', 'edition': 'root',
+            'cytv_version': '0.26.3', 'reason_code': 'root-home-interfaces',
+            'checks': {'ssh': 'pass'},
+            'previous_attempt_failure': {
+                'action': 'install', 'phase': 'ssh-connect',
+                'reason_code': 'ssh-authentication', 'cytv_version': '0.26.2',
+            },
+        }
+        draft = diagnostics.issue_draft(report)
+        self.assertIn('Root install', draft['title'])
+        self.assertIn('root home interfaces', draft['title'])
+        self.assertNotIn('ssh authentication', draft['title'])
+        self.assertIn('Installer version: 0.26.3', draft['body'])
+        self.assertIn('Reason: root-home-interfaces', draft['body'])
+        self.assertIn('Last verified outcome: SSH connection and sign-in verified', draft['body'])
+        self.assertIn('Earlier failure: install at ssh-connect (ssh-authentication)', draft['body'])
+
+        for observation in (
+            dict(report, phase='ssh-connect', reason_code='ssh-authentication', checks={'ssh': 'fail'}),
+            dict(report, checks={}),
+            dict(report, phase='doctor-complete', reason_code=None),
+        ):
+            with self.subTest(observation=observation):
+                draft = diagnostics.issue_draft(observation)
+                self.assertIn('ssh authentication', draft['title'])
+                self.assertIn('Previous attempt phase: ssh-connect', draft['body'])
+                self.assertIn('Later observation: doctor', draft['body'])
+
     def test_issue_draft_keeps_missing_legacy_failure_reason_unknown(self):
         legacy = {'action': 'install', 'edition': 'root', 'phase': 'activate-root',
                   'error_type': 'UserError', 'guidance': {'code': 'pending-operation'}}

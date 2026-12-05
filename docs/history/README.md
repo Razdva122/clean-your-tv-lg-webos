@@ -1,5 +1,6 @@
 # Release history and device evidence
 
+- [LG 65SK8000PLB Root Home preflight, 2026-12-05](2026-12-05-issue964-root-home.md) records the exact firmware replay and installer draft correction.
 - [v1.31.0 RC1 verification on C3](2026-11-29-release-1.31.0-rc1-c3.md): final No-root and Root packages, ordinary recovery, routing, signed System evidence and remaining physical checks.
 - [Issue 410 Helper shutdown order, 2026-11-28](2026-11-28-issue410-helper-stop-order.md): stop No-root before prepared Root process admission while retaining live-worker guards and restart recovery.
 

@@ -190,7 +190,7 @@ their original scope. It is not a list of universally supported TVs.
 - Startup is not instant. Check standby/wake and a true cold boot separately; either can initially show a black screen or LG Home.
 - App-specific Back and exit dialogs remain the app's behavior. A return to the launcher can briefly show LG Home. Test emergency exit before daily use.
 - No-root Helper needs its SSAP pairing and local network. Some firmware returns no reply to Developer Mode service calls; this does not by itself prove success or rejection.
-- Hiding tiles does not uninstall apps or remove system advertisements. Wheel events pass through; wheel-to-tile navigation is not implemented.
+- Hiding tiles does not uninstall apps or remove system advertisements. See [Remote controls](CONTROLS.md#use-home) for Magic Remote wheel behavior.
 - Experimental HDMI sound recovery is off by default. A restored setting does not prove audible sound. Firmware blocking requires its own restart/effective-blocking checks and can block security updates.
 
 If a check fails, stop at [recovery](RECOVERY.md). Share only an approved,
