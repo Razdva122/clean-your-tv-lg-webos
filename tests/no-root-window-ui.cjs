@@ -217,7 +217,7 @@ async function paint(page) {
     };
   }, image);
 }
-async function start(page, reason) {
+async function start(page, reason, focused = '#tiles .focused') {
   await page.waitForFunction(() => !!tvFixture.releaseStartup);
   const early = Object.keys(reason).length === 0;
   if (early) await event(page, 'webOSLaunch', {});
@@ -239,7 +239,7 @@ async function start(page, reason) {
   });
   if (!early) await event(page, 'webOSLaunch', reason);
   await mode(page, 'full');
-  await page.locator('#tiles .focused').waitFor();
+  await page.locator(focused).waitFor();
   assert.equal(
     (await paint(page)).min,
     255,
@@ -504,6 +504,8 @@ async function appHandoff(browser) {
     await start(page, {});
     assert.equal(await page.locator('#tiles .focused').count(), 1);
     assert.equal(await page.locator('#tiles .focused').textContent(), focused);
+    await page.locator('#btnSettings').hover();
+    await page.locator('#btnSettings.is-focused').waitFor();
     await page.keyboard.press('Escape');
     await mode(page, 'closed');
     assert.deepEqual(
@@ -511,6 +513,9 @@ async function appHandoff(browser) {
       [1, 0],
       'Back releases focus on webOS 6'
     );
+    await page.reload();
+    await start(page, {}, '#btnSettings.is-focused');
+    assert.equal(await page.locator('#tiles .focused').count(), 0);
     assert.deepEqual(errors, []);
     console.log(
       'PASS webOS 6 app handoff, hidden keys, stale launch, restored focus, and Back'
