@@ -577,6 +577,8 @@ def status_summary(value):
         result['observation_phase']=choice(value['observation_phase'],('before-enable',))
     if 'helper_state' in device:
         result['helper_state'] = choice(device['helper_state'], HELPER_STATES)
+    if 'home_input' in device:
+        result['home_input'] = choice(device['home_input'], ('orphaned', 'absent', 'unknown'))
     if 'product' in device:
         result['product'] = product_summary(device['product'])
     if 'deployment_stage' in value or 'deployment_stage' in device:
