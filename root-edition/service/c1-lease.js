@@ -5,7 +5,14 @@ var ROOT = '/var/lib/clean-your-tv-root';
 var BACKEND = 'c1-native-gate';
 var ROUTING = 'compositor-keyfilter-v1';
 var ALIAS = 'com.webos.cleanyourtv.root.lease';
+var KEYFILTERS = 'com.webos.starfish.keyfilters';
 var crypto = require('crypto');
+
+function adapterName(schema) {
+  if (schema === 4) return 'embedded-qml-v1';
+  if (schema === 5) return 'embedded-keyfilter-v1';
+  return '';
+}
 
 function keys(value, expected) {
   return (
@@ -167,7 +174,9 @@ module.exports = function (service, options) {
         marker,
         'schema,backend,experimental,native_sha256,admission,routing'
       ) ||
-      (marker.schema !== 2 && marker.schema !== 3 && marker.schema !== 4) ||
+      (marker.schema !== 2 &&
+        marker.schema !== 3 &&
+        !adapterName(marker.schema)) ||
       marker.backend !== BACKEND ||
       marker.routing !== ROUTING ||
       marker.experimental !== true ||
@@ -231,16 +240,16 @@ module.exports = function (service, options) {
     });
     stop();
   }
-  function currentCaller(message) {
+  function callerName(message) {
     try {
-      var sender = message.ls2Message.senderServiceName();
-      return (
-        sender === 'com.webos.surfacemanager' ||
-        sender === 'com.webos.starfish.keyfilters'
-      );
+      return message.ls2Message.senderServiceName();
     } catch (_) {
-      return false;
+      return '';
     }
+  }
+  function currentCaller(message) {
+    var sender = callerName(message);
+    return sender === 'com.webos.surfacemanager' || sender === KEYFILTERS;
   }
   function fresh(start, limit) {
     var elapsed = now() - start;
@@ -366,7 +375,10 @@ module.exports = function (service, options) {
     function (message) {
       var adapter =
         keys(message.payload, 'subscribe,adapter') &&
-        message.payload.adapter === 'embedded-qml-v1';
+        (message.payload.adapter === 'embedded-qml-v1' ||
+          message.payload.adapter === 'embedded-keyfilter-v1')
+          ? message.payload.adapter
+          : '';
       var reconnect =
         keys(message.payload, 'subscribe,reconnect') &&
         typeof message.payload.reconnect === 'string' &&
@@ -385,10 +397,21 @@ module.exports = function (service, options) {
         failed(message);
         return;
       }
+      try {
+        var schema = authority().schema;
+        if (
+          (adapter && adapter !== adapterName(schema)) ||
+          (schema === 5 && (!adapter || callerName(message) !== KEYFILTERS))
+        )
+          throw Error('Adapter not selected');
+      } catch (_) {
+        failed(message);
+        return;
+      }
       if (reconnect) {
         try {
           if (
-            authority().schema === 4 ||
+            adapterName(schema) ||
             (token && token !== message.payload.reconnect)
           )
             throw Error('Reconnect attempt changed');
@@ -415,12 +438,6 @@ module.exports = function (service, options) {
         }
       }
       if (adapter) {
-        try {
-          if (authority().schema !== 4) throw Error('Adapter not selected');
-        } catch (_) {
-          failed(message);
-          return;
-        }
         adapterSubscribers[message.uniqueToken] = true;
       }
       var first = !Object.keys(subscribers).length;
@@ -452,10 +469,11 @@ module.exports = function (service, options) {
       return;
     }
     try {
-      if (authority().schema !== 4) throw Error('Adapter not selected');
+      var adapter = adapterName(authority().schema);
+      if (!adapter) throw Error('Adapter not selected');
       respond(message, {
         returnValue: true,
-        adapter: 'embedded-qml-v1',
+        adapter: adapter,
         attached: Object.keys(adapterSubscribers).some(function (key) {
           return !!subscribers[key];
         })
@@ -465,10 +483,15 @@ module.exports = function (service, options) {
     }
   });
   leaseService.register('c1Home', function (message) {
+    // W18H's stock lunaCall.send adds this exact field to one-shot requests.
+    var ribbonRequest =
+      keys(message.payload, 'token,subscribe') &&
+      message.payload.subscribe === false &&
+      callerName(message) === KEYFILTERS;
     if (
       !currentCaller(message) ||
       message.isSubscription ||
-      !keys(message.payload, 'token') ||
+      (!keys(message.payload, 'token') && !ribbonRequest) ||
       typeof message.payload.token !== 'string' ||
       !/^[a-f0-9]{32}$/.test(message.payload.token) ||
       !everArmed ||
@@ -484,7 +507,10 @@ module.exports = function (service, options) {
       return;
     }
     try {
-      authority();
+      if ((authority().schema === 5) !== ribbonRequest) {
+        failed(message);
+        return;
+      }
     } catch (_) {
       failed(message);
       revoke();

@@ -16,6 +16,34 @@ PROFILES={'returnValue':True,'profiles':{'defaultApps':{'categories':{'home':'co
 
 
 class CapabilityTests(unittest.TestCase):
+    def test_w18h_volatile_keyfilter_uses_exact_compositor_without_private_ribbon_rpc(self):
+        from cytv.diagnostic_context import tv_summary
+        from cytv.errors import TVCommandError
+        from cytv.root_capabilities import NoRootAlternativeError, verify
+
+        identity = dict(returnValue=True, modelName='65SK8000PLB',
+                        firmwareVersion='05.50.70', sdkVersion='4.4.0')
+        missing = dict(returnValue=False, errorCode=-1,
+                       errorText='Service does not exist: com.webos.service.systemprofile.')
+        chain = {'returnValue': True, 'configs': {'com.webos.surfacemanager.keyFilters': [
+            {'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]}}
+        fingerprint = ('5b1ff581d4d3ed82630b8eed784739fbc23bbc68eaf71e219fcdd4b49e0e0d07'
+                       '  /usr/bin/surface-manager-starfish\n')
+        def verify_stock(digest):
+            remote = Mock()
+            remote.luna.side_effect = [missing, identity, identity, chain]
+            remote.run.side_effect = [TVCommandError(42), TVCommandError(1), digest]
+            info = {}
+            backend = verify(remote, CheckList(), info, allow_c1=True, allow_compositor=True)
+            self.assertEqual(remote.luna.call_count, 4)
+            return backend, tv_summary(info)
+
+        backend, observed = verify_stock(fingerprint)
+        self.assertEqual(backend, 'c1-native-gate')
+        self.assertEqual(observed['home_backend_schema'], 5)
+        with self.assertRaises(NoRootAlternativeError):
+            verify_stock(fingerprint.replace('5b1ff', 'aaaaa'))
+
     def test_embedded_compositor_requires_positive_marker_and_native_elf(self):
         import struct
         from cytv.root_capabilities import EMBEDDED_HEADERS, embedded_compositor

@@ -48,3 +48,45 @@ fix, the draft leads with the Doctor failure and preserves the earlier
 authentication failure in the body. The replay confirmed the same Root refusal.
 Root and No-root installs, Home routing, sound, standby, cold boot, OTA and
 rollback were untested on the TV.
+
+## Volatile KeyFilters adapter
+
+The W18H compositor's embedded QML subscribes to
+`com.webos.surfacemanager.keyFilters`, reloads the configured filters and exposes
+the ribbon's `goHome()` callback. Its one-shot Luna service bridge adds
+`subscribe: false` to requests. The installer selects the new experimental
+adapter after confirming readable vendor KeyFilters and the factory compositor
+fingerprint. The device rechecks the stock files,
+System Profile absence, mount topology and emergency input before preparing the
+backend. The installer and Root Beta bundles bind the matching filter bytes.
+
+The existing embedded guardian keeps ownership of the emergency input and
+authorizes Root launches. The adapter uses `configd`'s volatile setting, waits
+for an authenticated subscription from the stock KeyFilters client and uses the
+stock ribbon transition callback to authorize Root. LG Home appears first and
+stays available if the Root launch fails. First-use, modal, unrelated and
+unleased events follow LG's path. The owned entry follows the stock screensaver
+wake filter. Recovery removes only the owned entry. The filter keeps ownership
+of an accepted Home pair through Qt's synthetic repeat-release events.
+
+| Offline case | Observed result |
+| --- | --- |
+| Exact ARM configd and LS2 under QEMU 7.2.22 | Selected and restored chain readback. The persistent database hash stayed unchanged. Restarting configd discarded the volatile entry and returned the factory chain. Hardware selectors were modeled in the Linux container. |
+| Stock LS2 Home ribbon role | The factory hub refused `getCurrentHomeUIState` from the default and named SSH Luna clients with the mock Qt service registered under LG's role. Admission uses verified factory files and the existing KeyFilters readback. |
+| Exact ARM Qt 5.6.2 and `WebOSKeyFilter` under QEMU | Loader invoked the packaged filter's initialization. The stock wake handler and an allowed ribbon transition preceded the guarded Home request. Volume, modal and unleased Home reached stock dispatch. A denied stock transition submitted no Root request. Dispatch failure left LG visible and retired the subscription. Removal returned subsequent Home pairs to stock. The QML carrier modeled the LS2 broker response and ribbon rendering. |
+| Complete factory compositor under QEMU | The headless run stopped in hardware input initialization before loading the stock UI. The test carrier used the unchanged ARM Qt and KeyFilter libraries. |
+| Host and package fixtures | Verified selector refusals, Root Beta asset binding, typed LS2 requests, volatile inverse transaction and final removal evidence for the factory ribbon. |
+
+Run the ARM Qt fixture with the verified rootfs and BSP extracted outside Git,
+mounted read-only in a network-disabled Linux container. The container needs
+Clang, an ARM GNU linker and QEMU user mode.
+
+```sh
+sh root-edition/tests/w18-keyfilter/run.sh /stock /bsp/bsp/usr/lib
+```
+
+The reporter's TV was untouched. End-to-end package install, real LS2 broker
+delivery from the stock compositor, rendered Home, physical remote and
+emergency input, sound, standby, cold boot, OTA and device removal remain
+unverified. The next physical acceptance must cover both activation and return
+to LG Home on this model and firmware.
