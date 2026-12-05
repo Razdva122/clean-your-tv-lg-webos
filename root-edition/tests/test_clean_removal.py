@@ -130,7 +130,7 @@ class CoordinatorCleanRemoval(unittest.TestCase):
     def test_clean_native_install_handoff_uses_new_lease_and_never_replays(self):
         first=self.driver.clean_remove(self.id)
         calls=[]
-        self.device.preflight=lambda payload,options,product:calls.append(('preflight',product))
+        self.device.preflight=lambda payload,options,product,compositor:calls.append(('preflight',product,compositor))
         self.device.prepare_clean_install=lambda record:calls.append(('handoff',record['operation']))
         self.device.native_deploy=lambda payload:{'returnValue':True,'installed':'com.cleanyourtv.root.preview','home_changed':False}
         identifier='b'*32
@@ -138,7 +138,7 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         self.assertEqual(result['state'],'complete')
         self.assertEqual(result['clean_predecessor'],first['operation'])
         self.assertNotEqual(result['lease'],first['lease'])
-        self.assertEqual(calls,[('preflight',False),('handoff',self.id)])
+        self.assertEqual(calls,[('preflight',False,True),('handoff',self.id)])
         self.assertEqual(self.driver.native_install(identifier,'/verified'),result)
         self.assertEqual(len(calls),2)
 
@@ -412,7 +412,7 @@ class HomebrewRemoval(unittest.TestCase):
         self.payload.mkdir(mode=0o700)
         (self.payload/'root').mkdir(parents=True)
         (self.payload/'root-updater').mkdir()
-        self.device.preflight = lambda payload, options, product: None
+        self.device.preflight = lambda payload, options, product, **kwargs: None
         private_temp = patch('install_device.PRIVATE_TEMP', directory)
         private_temp.start()
         self.addCleanup(private_temp.stop)
@@ -1055,6 +1055,8 @@ class PartialDeviceRemoval(unittest.TestCase):
         shutil.copytree(source/'updater', support/'updater', ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copytree(source/'runtime', fixture_runtime, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns('__pycache__'))
+        (fixture_runtime/'compositor_home.py').replace(fixture_runtime/'c1_keyfilter.py')
+        (fixture_runtime/'compositor-home-filter.js').replace(fixture_runtime/'c1-home-filter.js')
         native = fixture_runtime/'c1-keyfilter-guard'
         shutil.copyfile(guard.binary, native)
 
