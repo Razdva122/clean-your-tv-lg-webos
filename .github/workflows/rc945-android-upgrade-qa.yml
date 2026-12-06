@@ -13,13 +13,13 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 18
     env:
-      CANDIDATE_RUN: '47655025338'
-      CANDIDATE_SOURCE: 4838339d0b063224461ae9d99358937ee5446520
+      CANDIDATE_RUN: '47659821995'
+      CANDIDATE_SOURCE: a8056faf8675724d06ddcc896abfe00cac8dee8f
       BASELINE_APK_SHA: 30219926b75080c847c277dbe8b0054573733c77f62cd61e907f8a4feffa6d4b
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4838339d0b063224461ae9d99358937ee5446520
+          ref: a8056faf8675724d06ddcc896abfe00cac8dee8f
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
