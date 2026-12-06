@@ -315,7 +315,7 @@ class Coordinator:
         if previous['state']!='unknown':
             if previous['action']!='install':raise ValueError('operation_action_conflict')
             return previous
-        self.device.preflight(payload,dict(migrate=False,prepare_supervisor=False),product=False)
+        self.device.preflight(payload,dict(migrate=False,prepare_supervisor=False),product=False,compositor=True)
         def perform(checkpoint):
             checkpoint('root-deploy')
             return self.device.native_deploy(payload)

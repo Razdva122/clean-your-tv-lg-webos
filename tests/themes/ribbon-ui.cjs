@@ -100,6 +100,32 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
           items.evaluateAll((nodes) =>
             nodes.findIndex((n) => n.classList.contains('focused'))
           );
+        for (let i = 1; i < 7; i++) await page.keyboard.press('ArrowRight');
+        const channelReads = await page.evaluateHandle(() => {
+          const original = Element.prototype.getAttribute;
+          let reads = 0;
+          Element.prototype.getAttribute = function (name) {
+            if (name === 'data-channel') reads++;
+            return original.call(this, name);
+          };
+          return () => {
+            Element.prototype.getAttribute = original;
+            return reads;
+          };
+        });
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await selected(), 8, 'Right selects the next card');
+        assert.equal(
+          await items.nth(1).getAttribute('data-ribbon-slot'),
+          '0',
+          'stepping past the edge shifts the ribbon window'
+        );
+        assert.equal(
+          await channelReads.evaluate((read) => read()),
+          0,
+          'a window shift does not recheck static channel numbering'
+        );
+        await channelReads.dispose();
         for (const columns of [1, 3, 8]) {
           await page.evaluate(
             (columns) =>

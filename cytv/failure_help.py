@@ -230,6 +230,8 @@ def for_error(error, phase, profile=None, pending=None, *, has_reset_source=None
     if code is None:
         return None
     title, detail, next_step, edit = GUIDES[code]
+    if code == 'no-root-recovery' and reason == 'tv-not-ready':
+        next_step = 'Turn on your TV\n' + next_step
     if code in ('root-home-unsupported', 'root-home-unconfirmed'):
         detail = EXPERIMENTAL_HOME_DETAILS[home_failure]
         if pending:

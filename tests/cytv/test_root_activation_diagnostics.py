@@ -115,7 +115,7 @@ class ActivationSnapshotTests(unittest.TestCase):
         (directory/'intent.json').write_text(json.dumps(dict(intent, phase='starting')))
         self.assertEqual(self.snapshot()['compositor'], {'status':'unsafe'})
 
-    def test_retained_compositor_stop_and_guardian_reply(self):
+    def compositor_fixture(self):
         boot = '12345678-1234-1234-1234-123456789abc'
         token = 'a' * 32
         kernel_boot = self.root / 'boot-id'
@@ -131,6 +131,57 @@ class ActivationSnapshotTests(unittest.TestCase):
 
         write('config', f'CYTV-C1-KEYFILTER-1\ntoken {token}\nboot {boot}\ndev 1\nino 2\nsize 3\nmtime_ns 4\n')
         write('intent.json', json.dumps(dict(schema=1, enabled=False, phase='disabled', token=token, boot=boot)))
+        return boot, token, directory, write
+
+    def test_home_failure_survives_activation_history_and_doctor_export(self):
+        from cytv import diagnostics, state
+        from cytv.errors import TVCommandError
+        boot, token, directory, write = self.compositor_fixture()
+        write('outcome', f'{token} home_failed\n')
+        store = state.Store(self.tmp.name)
+        profile = state.target('tv.local', 'root')
+        store.begin(profile, 'install', stage='enable')
+        for reason in ('launch-rejected', 'launch-invalid-reply', 'launch-timeout',
+                       'launch-command-failed', 'interrupted', 'post-launch-unhealthy'):
+            write('home-failure', f'{token} {boot} {reason}\n')
+            observed = self.snapshot({'compositor':['b'*32, boot]})
+            self.assertEqual(observed['compositor'], {
+                'status':'read', 'scope':'since-enable', 'original_stop':'home_failed',
+                'home_failure_reason':reason})
+        diagnostics.create_report(store, 'install', profile, 'activate-root', TVCommandError(1),
+                                  {'root_diagnostics':observed})
+        (directory/'home-failure').unlink()
+        report = json.loads(diagnostics.create_report(store, 'doctor', profile, 'doctor-complete',
+                            tv_info={'root_diagnostics':self.snapshot()}).read_text())
+        self.assertEqual(report['first_failure']['tv']['root_diagnostics']['compositor'], observed['compositor'])
+        self.assertNotIn('home_failure_reason', report['tv']['root_diagnostics']['compositor'])
+        for private in (token, boot, 'PRIVATE'):
+            self.assertNotIn(private, json.dumps(report))
+
+    def test_home_failure_requires_private_matching_record_and_known_reason(self):
+        from cytv.diagnostic_context import root_diagnostics_summary
+        boot, token, directory, write = self.compositor_fixture()
+        write('stopped', f'{token} home_failed\n')
+        expected = {'status':'read', 'scope':'retained', 'original_stop':'home_failed'}
+        good = f'{token} {boot} launch-rejected\n'
+        for raw in (good.replace(token, 'b'*32), good.replace(boot, boot[::-1]),
+                    good.replace('launch-rejected', 'private'), good.rstrip(), good*2):
+            write('home-failure', raw)
+            self.assertEqual(self.snapshot()['compositor'], expected)
+        write('home-failure', good)
+        (directory/'home-failure').chmod(0o644)
+        self.assertEqual(self.snapshot()['compositor'], expected)
+        (directory/'home-failure').chmod(0o600)
+        write('stopped', f'{token} explicit_off\n')
+        self.assertNotIn('home_failure_reason', self.snapshot()['compositor'])
+        for stop, reason in (('explicit_off', 'launch-rejected'), ('home_failed', {'secret':'PRIVATE'}),
+                             ('home_failed', 'PRIVATE')):
+            forged = dict(expected, original_stop=stop, home_failure_reason=reason)
+            self.assertNotIn('home_failure_reason', root_diagnostics_summary({'compositor':forged})['compositor'])
+
+    def test_retained_compositor_stop_and_guardian_reply(self):
+        boot, token, directory, write = self.compositor_fixture()
+        kernel_boot = self.namespace['BOOT']
         write('outcome', f'{token} broker_expired\n')
         reply = json.dumps(dict(returnValue=False, backend='c1-native-gate',
             routing='compositor-keyfilter-v1', state='stopped', mounted=False, healthy=False,

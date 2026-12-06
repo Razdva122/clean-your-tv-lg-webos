@@ -109,6 +109,11 @@ function fixture(options = {}) {
     fs.readFileSync('launcher/wallpaper-library.js', 'utf8'),
     ctx
   );
+  ctx.window = ctx;
+  vm.runInNewContext(
+    fs.readFileSync('launcher/page-visibility.js', 'utf8'),
+    ctx
+  );
   vm.runInNewContext(fs.readFileSync('launcher/wallpaper.js', 'utf8'), ctx);
   const input = {
     origin: options.origin || 'builtin',

@@ -99,7 +99,24 @@ const weather = {
         });
       return r.abort();
     });
-    await page.addInitScript(() => {
+    await page.addInitScript((prefixedVisibility) => {
+      let hidden = false;
+      Object.defineProperty(document, 'hidden', {
+        get: () => (prefixedVisibility ? undefined : hidden)
+      });
+      Object.defineProperty(document, 'webkitHidden', { get: () => hidden });
+      Object.defineProperty(document, 'visibilityState', {
+        get: () =>
+          prefixedVisibility ? undefined : hidden ? 'hidden' : 'visible'
+      });
+      window.setWeatherPageHidden = (value) => {
+        hidden = value;
+        document.dispatchEvent(
+          new Event(
+            prefixedVisibility ? 'webkitvisibilitychange' : 'visibilitychange'
+          )
+        );
+      };
       // webOS 4.x lacks this DOM API even after the TV web build.
       delete Element.prototype.replaceChildren;
       // webOS 3.x uses Chromium 38, before Element.closest.
@@ -165,7 +182,7 @@ const weather = {
           };
         };
       };
-    });
+    }, edition === 'root-launcher');
     await page.goto(pathToFileURL(path.join(site, edition, 'index.html')).href);
     await page.waitForFunction(
       () => window.RootLauncherRendered && window.HomeWeather
@@ -577,13 +594,7 @@ const weather = {
         () => weatherBridgeCalls[weatherBridgeCalls.length - 1]
       );
       if (lifecycle === 'hidden')
-        await page.evaluate(() => {
-          Object.defineProperty(document, 'visibilityState', {
-            configurable: true,
-            value: 'hidden'
-          });
-          document.dispatchEvent(new Event('visibilitychange'));
-        });
+        await page.evaluate(() => setWeatherPageHidden(true));
       else if (lifecycle === 'pagehide')
         await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
       else await page.locator('.weather-enabled').click();
@@ -603,13 +614,7 @@ const weather = {
         lifecycle + ' cancellation cannot start fallback while disallowed'
       );
       if (lifecycle === 'hidden')
-        await page.evaluate(() => {
-          Object.defineProperty(document, 'visibilityState', {
-            configurable: true,
-            value: 'visible'
-          });
-          document.dispatchEvent(new Event('visibilitychange'));
-        });
+        await page.evaluate(() => setWeatherPageHidden(false));
       else if (lifecycle === 'pagehide')
         await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
       else await page.locator('.weather-enabled').click();

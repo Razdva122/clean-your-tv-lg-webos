@@ -14,7 +14,7 @@ import uuid
 
 from .outcomes import START_HELPER
 from .package import RIBBON_APP, RIBBON_IPK, SCREENSAVER_APP, SCREENSAVER_IPK
-from .errors import (UserError, LocalRecoveryError, TVCommandError, TV_STORAGE_FULL, no_root_observer_details,
+from .errors import (UserError, LocalRecoveryError, TVCommandError, TV_NOT_READY, TV_STORAGE_FULL, no_root_observer_details,
                      OBSERVER_EXCEPTION_NAMES, OBSERVER_EXCEPTION_CODES, OBSERVER_REASONS,
                      OBSERVER_FILESYSTEM_OPERATIONS)
 
@@ -1361,6 +1361,20 @@ contract.prepareChannel('/media/developer/apps/usr/palm/services/com.gathin.tvho
 """)
 
 
+def power_blocks_launch(remote):
+    # Developer Mode and older firmware may not expose this read-only method.
+    try:
+        reply = remote.luna('com.webos.service.tvpower/power/getPowerState', {}, timeout=2)
+    except (RuntimeError, OSError, ValueError):
+        return False
+    if not isinstance(reply, dict) or reply.get('returnValue') is not True:
+        return False
+    off_states = ('Active Standby', 'Standby', 'Suspend', 'Power Off', 'Request Power Off',
+                  'Request Active Standby', 'Prepare Active Standby', 'Request Suspend', 'Prepare Power Off')
+    return (reply.get('state') in off_states or reply.get('onOff') == 'off'
+            or reply.get('processing') == 'Request Power Off')
+
+
 def configure(installer,value):
     from .operations import HELPER_STATE, HOME, HELPER
     from .errors import TVRejected
@@ -1442,9 +1456,14 @@ def configure(installer,value):
     # on the TV without consuming the still-unsubmitted automatic launch.
     state=snapshot(installer,value)
     setup='setup_start' in plan
+    prepared = state.get('configuration', {}).get('launch') == 'prepared'
+    # Read power before checking Stop so a concurrent Stop still wins.
+    asleep = prepared and power_blocks_launch(installer.remote)
     generation=setup_launch_generation(installer,plan) if setup else None
     cancelled=setup and generation is None
-    if not setup and state.get('configuration',{}).get('launch')=='prepared':guard_helper(installer)
+    if not setup and prepared:guard_helper(installer)
+    if asleep and not cancelled:
+        raise UserError(TV_NOT_READY, reason_code='tv-not-ready')
     token=claim_step(installer,plan,'launch')
     if token and cancelled:
         installer.store.checkpoint(installer.profile,setup_cancelled=True)

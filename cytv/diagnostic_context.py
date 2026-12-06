@@ -53,7 +53,7 @@ REASONS = ('unknown', 'user-error', 'ssh-command-failed', 'ssh-exit-status-missi
            'computer-storage-full', 'computer-storage-unavailable')
 REASONS += ACTIVATION_CODES
 REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',
-            'pairing-rejected', 'pairing-connection-refused')
+            'pairing-rejected', 'pairing-connection-refused', 'tv-not-ready')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
            'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access',
            'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'migrate-gen2', 'clean-wam-cache', 'debloat')
@@ -143,7 +143,8 @@ def root_diagnostics_summary(value):
     if type(log.get('supervisor_error')) is bool:result['health_log']['supervisor_error']=log['supervisor_error']
     compositor=mapping(value.get('compositor'))
     if compositor:
-        from .root_activation_diagnostics import ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, INPUT_TIMEOUT_PHASES
+        from .root_activation_diagnostics import (
+            ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, HOME_FAILURE_REASONS, INPUT_TIMEOUT_PHASES)
         observed={'status':choice(compositor.get('status'),
             ('read','missing','unsafe','unavailable','stale','inconsistent'))}
         if observed['status']=='read':
@@ -155,6 +156,10 @@ def root_diagnostics_summary(value):
                 observed['scope']=choice(compositor.get('scope'), ('retained','since-enable'))
             if stop is not None:
                 observed['original_stop']=stop
+                if stop == 'home_failed':
+                    detail = choice(compositor.get('home_failure_reason'), HOME_FAILURE_REASONS, None)
+                    if detail is not None:
+                        observed['home_failure_reason'] = detail
                 if (stop in ('controller_lost', 'controller_expired')
                         and compositor.get('controller_timeout_phase') == 'configd-read'):
                     observed['controller_timeout_phase']='configd-read'
@@ -556,9 +561,10 @@ def status_summary(value):
                            'stage':choice(removal.get('stage'),REMOVAL_STAGES),
                            'reason':choice(removal.get('reason'),REMOVAL_REASONS),
                            'original_outcome':choice(removal.get('original_outcome'),('unknown','complete','recovery_required'))}
-        from .recovery_state import restart_evidence
+        from .recovery_state import catalog_summary, restart_evidence
         if evidence := restart_evidence(removal.get('restart_evidence')):
             result['removal']['restart_evidence'] = evidence
+        result['removal'].update(catalog_summary(removal))
     if 'removal_binding' in value:
         result['removal_binding'] = removal_binding_summary(value['removal_binding'])
     if 'observer' in device:

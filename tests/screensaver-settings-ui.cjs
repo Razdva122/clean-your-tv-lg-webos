@@ -175,6 +175,9 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         path: path.join(root, 'launcher/screensaver-idle.js')
       });
       await page.addScriptTag({
+        path: path.join(root, 'launcher/page-visibility.js')
+      });
+      await page.addScriptTag({
         path: path.join(root, 'launcher/wallpaper-panel.js')
       });
       await page.addScriptTag({ path: uiFile });
