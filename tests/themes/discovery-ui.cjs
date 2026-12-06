@@ -318,21 +318,45 @@ const registry =
       );
       await page.evaluate(() => {
         ThemeManager.catalog = function () {
+          const layout =
+            'loading' in document.createElement('img') ? 'native' : 'eager';
           return Promise.resolve(
-            Array.from({ length: 5 }, (_, i) => ({
+            Array.from({ length: 36 }, (_, i) => ({
               id: 'github:example/themes:sample-' + i,
               title: 'Sample ' + i,
               version: '1.0.0',
-              preview: 'theme-catalog/classic-preview.png'
+              preview:
+                'theme-catalog/classic-preview.png?sample=' +
+                i +
+                '&layout=' +
+                layout
             }))
           );
         };
+      });
+      const previewRequests = [];
+      page.on('request', (request) => {
+        if (request.url().includes('classic-preview.png?sample='))
+          previewRequests.push(request.url());
       });
       await page.locator('#btnSettings').click();
       await page.locator('[data-category=themes]').click();
       await page.locator('#themeCatalog').click();
       await page.waitForFunction(
-        () => document.querySelectorAll('.theme-catalog-card').length === 5
+        () => document.querySelectorAll('.theme-catalog-card').length === 36
+      );
+      const previews = page.locator('.theme-catalog-card img');
+      await page.waitForFunction(() => {
+        const image = document.querySelector('.theme-catalog-card img');
+        return image.complete && image.naturalWidth > 0;
+      });
+      assert.equal(await previews.first().getAttribute('loading'), null);
+      assert.equal(await previews.last().getAttribute('loading'), 'lazy');
+      assert(
+        !previewRequests.some((url) =>
+          url.includes('?sample=35&layout=native')
+        ),
+        'initial showcase leaves a distant preview unfetched'
       );
       await page.locator('.theme-catalog-card').first().focus();
       await page.keyboard.press('ArrowDown');
@@ -346,6 +370,34 @@ const registry =
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('ArrowDown');
       assert.match(await page.locator(':focus').innerText(), /Sample 3/);
+      for (let i = 3; i < 35; i += 2) await page.keyboard.press('ArrowDown');
+      assert.match(await page.locator(':focus').innerText(), /Sample 35/);
+      await page.waitForFunction(() => {
+        const image = document.querySelector(
+          '.theme-catalog-card:last-child img'
+        );
+        return image.complete && image.naturalWidth > 0;
+      });
+      assert(
+        previewRequests.some((url) => url.includes('?sample=35&layout=native'))
+      );
+
+      await page.evaluate(() => {
+        delete HTMLImageElement.prototype.loading;
+      });
+      await page.locator('#themeCatalogRefresh').click();
+      await page.waitForFunction(() => {
+        const image = document.querySelector(
+          '.theme-catalog-card:last-child img'
+        );
+        return (
+          image &&
+          image.src.includes('layout=eager') &&
+          image.complete &&
+          image.naturalWidth > 0
+        );
+      });
+      assert.equal(await previews.last().getAttribute('loading'), null);
       assert.deepEqual(errors, []);
       console.log(
         'PASS catalogue navigation, download/preview, received package import and offline persistence: ' +
