@@ -1384,6 +1384,97 @@ class OperationTests(unittest.TestCase):
                                   'startup':'not-observed','home_button':'not-tested'})
         self.assertIsNone(self.store.pending(installer.profile))
 
+    def test_standby_after_install_waits_for_owner_and_resumes_without_reinstall(self):
+        from unittest.mock import patch
+        from cytv import cli
+
+        class SleepyTV(Remote):
+            power = 'Active'
+
+            def close(self):
+                pass
+
+            def luna(self, uri, payload, **kwargs):
+                reply = super().luna(uri, payload, **kwargs)
+                if uri.endswith('/install') and len(self.installed) == 2:
+                    self.power = 'Active Standby'
+                if uri == 'com.webos.service.tvpower/power/getPowerState':
+                    return dict(reply, state=self.power)
+                return reply
+
+        remote = SleepyTV()
+        profile = self.installer(remote).profile
+        args = ['--language', 'en', '--host', profile['host'], '--edition', 'no-root', '--data-dir', str(self.root / 'state')]
+        (self.store.device_dir(profile) / 'known_hosts').write_bytes(b'original pin')
+        output = []
+        (self.payload / 'fallback.png').write_bytes(b'fallback')
+        with patch('cytv.cli.package.verify_payload', return_value=self.manifest), \
+             patch('cytv.cli.payload_dir', return_value=self.payload), patch('cytv.tv.SSAP') as ssap:
+            session = ssap.return_value.__enter__.return_value
+            session.inventory.return_value = self.inventory
+            session.key = 'test-key'
+            code = cli.main(['install', '--yes', *args], ask=lambda _: '', write=output.append,
+                            connect=lambda *_: remote)
+            self.assertEqual(code, 2, output)
+            text = ' '.join(' '.join(output).split())
+            self.assertIn('Turn it on with the remote', text)
+            self.assertIn('Turn on your TV', text)
+            self.assertIn('Review recovery options', text)
+            self.assertNotIn('Packages installed. Home Helper launch requested.', text)
+            report = json.loads(next((self.root / 'state' / 'reports').glob('*.json')).read_text())
+            self.assertEqual(report['reason_code'], 'tv-not-ready')
+            self.assertEqual(report['tv']['setup_outcome'],
+                             {'packages': 'verified', 'launch_request': 'not-requested',
+                              'startup': 'not-checked', 'home_button': 'not-tested'})
+            self.assertEqual(len(remote.installed), 2)
+            self.assertEqual(self.store.pending(profile)['configuration_stage'], 'launch-ready')
+            self.assertFalse(any(c[0] == 'luna' and c[1].endswith('/launch') for c in remote.calls))
+
+            remote.power = 'Active'
+            questions = []
+            def confirm(question):
+                questions.append(str(question))
+                return 'y'
+            code = cli.main(['recover', *args], ask=confirm, write=output.append,
+                            connect=lambda *_: remote)
+            self.assertEqual(code, 0, output)
+            self.assertIn('Finish No-root configuration?', ' '.join(questions + output))
+        self.assertIsNone(self.store.pending(profile))
+        actions = [uri.split('/')[-1] for kind, uri, *_ in remote.calls if kind == 'luna']
+        self.assertEqual(actions.count('install'), 2)
+        self.assertEqual(actions.count('launch'), 1)
+        self.assertNotIn('remove', actions)
+        self.assertEqual([uri for kind, uri, *_ in remote.calls if kind == 'luna' and 'tvpower/' in uri],
+                         ['com.webos.service.tvpower/power/getPowerState'] * 2)
+
+    def test_launch_power_requires_explicit_off_state(self):
+        from cytv.no_root_observer import power_blocks_launch
+        from unittest.mock import Mock
+
+        remote = Mock()
+        for fields, blocked in (
+                ({'state': 'Active', 'processing': 'Request Power Off'}, True),
+                ({'state': 'Prepare Active Standby'}, True),
+                ({'onOff': 'off'}, True),
+                ({'state': 'Screen Off'}, False),
+                ({'state': ['unknown']}, False),
+                ({'state': 'Suspend', 'returnValue': False}, False)):
+            with self.subTest(fields=fields):
+                remote.luna.return_value = {'returnValue': True, **fields}
+                self.assertIs(power_blocks_launch(remote), blocked)
+
+    def test_unavailable_power_probe_does_not_block_helper_launch(self):
+        class NoPowerAPI(Remote):
+            def luna(self, uri, payload, **kwargs):
+                if uri.endswith('/getPowerState'):
+                    raise TimeoutError('power unavailable')
+                return super().luna(uri, payload, **kwargs)
+
+        installer = self.installer(NoPowerAPI())
+        installer.install(self.inventory, 'test-key')
+        self.assertEqual(installer.outcome.values['launch_request'], 'accepted')
+        self.assertIsNone(self.store.pending(installer.profile))
+
     def test_resuming_legacy_install_plan_cannot_confirm_startup_from_a_running_process(self):
         from unittest.mock import patch
         from cytv import no_root_observer

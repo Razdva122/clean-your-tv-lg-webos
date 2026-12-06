@@ -39,7 +39,7 @@ class PackageTests(unittest.TestCase):
 
     def stage_home_renderer(self, root):
         for name in ('appinfo.json', 'index.html', 'app.js', 'home-presentation.js',
-                     'no-root-window.js', 'theme-manager.js', 'brand-v2-largeIcon.png', 'config.js'):
+                     'page-visibility.js', 'no-root-window.js', 'theme-manager.js', 'brand-v2-largeIcon.png', 'config.js'):
             shutil.copy(ROOT/'launcher'/name, root/'launcher'/name)
         info = json.loads((root/'launcher/appinfo.json').read_bytes())
         (root/'launcher/appinfo.json').write_text(json.dumps({**info, 'version': '9.8.7'}))

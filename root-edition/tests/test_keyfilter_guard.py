@@ -888,9 +888,63 @@ int main(void) {
             self.assertLess(time.monotonic()-started,6); self.assertIsNone(child.poll())
             self.assertTrue(s['stopped']); self.assertEqual(s['reason'],'ui_release_failed')
         finally: child.terminate(); child.wait()
+    def assert_home_failure(self, command, reason):
+        # Only the Root launch fails. Keep the other watchdogs from winning
+        # the stop race while testing the two-second launch deadline.
+        (self.root/'luna').write_text(
+            '#!/bin/sh\ncase "$*" in *launch*com.cleanyourtv.root.preview*) '
+            + command + " ;; *) echo '{\"returnValue\":true}' ;; esac\n")
+        p, _, _ = self.armed()
+        self.freeze(p)
+        try:
+            reply, rc = self.run_guard('--home', TOKEN)
+            self.assertNotEqual(rc, 0)
+            self.assertEqual(reply['reason'], 'home_failed')
+            for name in ('stopped', 'outcome'):
+                self.assertEqual((self.root/'state'/name).read_text(), f'{TOKEN} home_failed\n')
+            detail = self.root/'state/home-failure'
+            self.assertTrue(detail.is_file())
+            self.assertEqual(detail.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(detail.read_text(), f'{TOKEN} {BOOT} {reason}\n')
+        finally:
+            p.send_signal(signal.SIGCONT)
+
+    def test_home_failure_rejected(self):
+        self.assert_home_failure('echo \'{"returnValue":false,"errorText":"PRIVATE"}\'', 'launch-rejected')
+
+    def test_home_failure_invalid_reply(self):
+        self.assert_home_failure('echo PRIVATE', 'launch-invalid-reply')
+
+    def test_home_failure_missing_ack(self):
+        self.assert_home_failure('echo \'{"returnValue":"true"}\'', 'launch-invalid-reply')
+
+    def test_home_failure_command_error(self):
+        self.assert_home_failure('exit 1', 'launch-command-failed')
+
+    def test_home_failure_timeout(self):
+        self.assert_home_failure('sleep 4', 'launch-timeout')
+
+    def test_home_failure_interrupted(self):
+        self.assert_home_failure('kill -TERM "$PPID"', 'interrupted')
+
+    def test_home_failure_after_ack(self):
+        self.assert_home_failure(f': > "{self.root}/volatile/broker"; echo \'{{"returnValue":true}}\'',
+                                 'post-launch-unhealthy')
+
+    def test_unwritable_home_failure_record_does_not_prevent_release(self):
+        (self.root/'state/home-failure').mkdir()
+        (self.root/'luna-reply').write_text('{"returnValue":false}')
+        self.armed()
+        reply, rc = self.run_guard('--home', TOKEN)
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(reply['reason'], 'home_failed')
+        self.assertEqual((self.root/'state/stopped').read_text(), f'{TOKEN} home_failed\n')
+        self.assertIn('launch {"id":"com.webos.app.home"}', (self.root/'luna-calls').read_text())
+
     def test_home_launch_is_fixed_and_requires_fresh_guard(self):
         p,iw,cw=self.armed()
         s,rc=self.run_guard('--home',TOKEN)
+        self.assertFalse((self.root/'state/home-failure').exists())
         self.assertEqual(rc,0); self.assertTrue(s['healthy']); self.assertEqual(s['state'],'armed')
         self.assertEqual((self.root/'luna-calls').read_text().splitlines(),[
             '-n 1 luna://com.webos.applicationManager/launch {"id":"com.cleanyourtv.root.preview"}'])
@@ -922,6 +976,7 @@ int main(void) {
             self.assertLess(time.monotonic()-started,.5); self.assertEqual(rc,0)
             s,rc=self.run_guard('--restore'); self.assertEqual(rc,0); self.assertTrue(s['stopped'])
             home.communicate(timeout=5); self.finish(p)
+            self.assertFalse((self.root/'state/home-failure').exists())
             calls=(self.root/'luna-calls').read_text().splitlines()
             self.assertEqual(calls,[
                 '-n 1 luna://com.webos.applicationManager/launch {"id":"com.cleanyourtv.root.preview"}',

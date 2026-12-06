@@ -28,7 +28,7 @@ LAUNCHER_FILES = {
     'user-data.js', 'release-notes.js', 'system-updates.js', 'update-panel.js', 'renewal-panel.js', 'helper-control.js', 'profile-bootstrap.js',
     'native-bootstrap.js', 'i18n.js', 'catalogs.js', 'i18n.css', 'fonts/outfit-300.ttf', 'fonts/outfit-400.ttf', 'fonts/outfit-500.ttf', 'fonts/outfit-700.ttf', 'fonts/NotoSans.ttf', 'fonts/NotoSans-OFL.txt', 'fonts/NotoSansDevanagari.ttf', 'fonts/NotoSansDevanagari-OFL.txt', 'fonts/NotoSansKR.ttf', 'fonts/NotoSansKR-OFL.txt', 'fonts/NotoSansSC.ttf', 'fonts/NotoSansSC-OFL.txt', 'fonts/NotoSansTC.ttf', 'fonts/NotoSansTC-OFL.txt', 'fonts/OFL.txt',
 }
-LAUNCHER_FILES.update(['appinfo.json'] + THEME_FILES)
+LAUNCHER_FILES.update(['appinfo.json', 'page-visibility.js'] + THEME_FILES)
 ROOT_LAUNCHER_FILES = {
     'index.html', 'home-presentation.js', 'viewport.js', 'app.js', 'app-library.js', 'input-sources.js', 'input-preview.js', 'style.css', 'theme-defaults.css', 'theme-policy.js', 'theme-runtime.js', 'home-layout.js', 'layout-panel.js', 'settings-categories.js', 'layout-panel.css', 'config.js', 'apps.js',
     'fonts/outfit-300.ttf', 'fonts/outfit-400.ttf', 'fonts/outfit-500.ttf', 'fonts/outfit-700.ttf', 'fonts/NotoSans.ttf', 'fonts/NotoSans-OFL.txt', 'fonts/NotoSansDevanagari.ttf', 'fonts/NotoSansDevanagari-OFL.txt', 'fonts/NotoSansKR.ttf', 'fonts/NotoSansKR-OFL.txt', 'fonts/NotoSansSC.ttf', 'fonts/NotoSansSC-OFL.txt', 'fonts/NotoSansTC.ttf', 'fonts/NotoSansTC-OFL.txt', 'fonts/OFL.txt',
@@ -42,7 +42,7 @@ REFERENCE_FILES = {'reference-apps/' + str(path.relative_to(ROOT / 'preview/refe
 THEME_CARD_FILES = {'theme-cards/' + path.name for path in (ROOT / 'preview/theme-cards').glob('*.jpg')}
 
 
-ROOT_LAUNCHER_FILES.update(['appinfo.json'] + THEME_FILES)
+ROOT_LAUNCHER_FILES.update(['appinfo.json', 'page-visibility.js'] + THEME_FILES)
 SCREENSAVER_FILES = {'screensaver-config.js', 'screensaver-idle.js', 'screensaver-personal.js',
                      'screensaver-settings.js', 'screensaver-settings.css'}
 LAUNCHER_FILES.update(SCREENSAVER_FILES)

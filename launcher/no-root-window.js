@@ -3,11 +3,12 @@
   'use strict';
   var native = window.webOSSystem || window.PalmSystem;
   var service = 'luna://com.gathin.tvhome.renewal/';
-  // webOS TV 6.x can leave a hidden popup in the compositor's input group.
+  // On webOS TV 2.x the popup plane releases focus on surface removal.
+  // TV 6.x can also retain input focus after a popup is hidden.
   var closeOnDismiss =
     native &&
     window.navigator &&
-    /\bWeb0S\b.*\bChrome\/79\..*\bWebAppManager\b/.test(
+    /\bWeb0S\b.*\b(?:AppleWebKit\/538\.2\b|Chrome\/79\.).*\bWebAppManager\b/.test(
       window.navigator.userAgent
     );
   var focusKey = 'tvhome.popup-return-focus.v1';
@@ -121,8 +122,8 @@
     checking = false;
     if (clearView) clearView();
   }
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) hide();
+  window.HomePageVisibility.onChange(function () {
+    if (window.HomePageVisibility.isHidden()) hide();
   });
   window.addEventListener('pagehide', hide);
   window.addEventListener('blur', function () {

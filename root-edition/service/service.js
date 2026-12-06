@@ -37,7 +37,7 @@ try {
 
 // Independent subscription lane: a serialized recovery operation cannot delay
 // lease revocation, and normal Root never spawns this C1-only helper.
-require('./c1-lease')(service, {
+require('./compositor-home-lease')(service, {
   createService: function (id, activityManager, options) {
     return new Service(id, activityManager, options);
   }

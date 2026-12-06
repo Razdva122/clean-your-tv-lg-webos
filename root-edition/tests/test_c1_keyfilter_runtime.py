@@ -165,7 +165,7 @@ class RuntimeTests(unittest.TestCase):
                 observed=self.k.probe()
                 self.assertEqual(observed['target']['size'],4530960)
                 self.assertEqual(observed['target_sha256'],hashlib.sha256(content).hexdigest())
-                environment.assert_called_once_with(removed_apps=(self.k.APP,))
+                environment.assert_called_once_with()
             # Root-owned stock files retain admission without a filesystem exception.
             def root_attributes(fd):
                 value=attributes(fd); value.st_uid=0; return value
@@ -186,14 +186,13 @@ class RuntimeTests(unittest.TestCase):
         target=self.root/'native-home'
         header=struct.pack('<16sHHIIIIIHHHHHH',b'\x7fELF\x01\x01\x01',3,40,1,64,52,0,0,52,32,2,0,0,0)
         target.write_bytes(header);target.chmod(0o700)
-        for sdk in ('3.9.0','4.4.3','5.6.2','12.0.0'):
-            with self.subTest(sdk=sdk),patch.object(self.k.legacy,'TARGET',target),patch.object(self.k.os,'geteuid',return_value=0),patch.object(self.k.sys,'platform','linux'),patch.object(self.k.legacy,'native_home',return_value=header),patch('struct.calcsize',return_value=4),patch.object(self.k,'luna',return_value=dict(returnValue=True,modelName='capability-admitted',firmwareVersion='06.10.55',sdkVersion=sdk)),patch.object(self.k,'require_generic_environment') as environment,patch.object(self.k,'read_chain',return_value=[]):
+        for model,sdk in (('OLED55C16LA','6.5.3'), *(('capability-admitted',sdk) for sdk in ('3.9.0','4.4.3','5.6.2','12.0.0'))):
+            with self.subTest(model=model,sdk=sdk),patch.object(self.k.legacy,'TARGET',target),patch.object(self.k.os,'geteuid',return_value=0),patch.object(self.k.sys,'platform','linux'),patch.object(self.k.legacy,'native_home',return_value=header),patch('struct.calcsize',return_value=4),patch.object(self.k,'luna',return_value=dict(returnValue=True,modelName=model,firmwareVersion='06.10.55',sdkVersion=sdk)),patch.object(self.k,'require_generic_environment') as environment,patch.object(self.k,'read_chain',return_value=[]):
                 observed=self.k.probe()
                 self.assertEqual(observed['webos'],sdk)
                 self.assertTrue(self.k.admission_valid(observed))
                 environment.assert_called_once_with()
-                self.admission=observed
-                marker=self.prepare()
+                marker=self.k.prepare(self.root, 'a'*64, observed, self.uid)
                 self.assertEqual(marker['schema'],3)
                 self.assertEqual(self.k.legacy.selection(self.root,self.uid),marker)
                 (self.root/'home-backend.json').unlink()
@@ -966,7 +965,12 @@ class RuntimeTests(unittest.TestCase):
                               target_sha256='b'*64, target=dict(dev=1, ino=2, size=52, mtime_ns=3))
 
     def prepare(self):
-        return self.k.prepare(self.root, 'a'*64, self.admission, self.uid)
+        marker = self.k.prepare(self.root, 'a'*64, self.admission, self.uid)
+        if self.k.legacy.admission_valid(self.admission):
+            # A retained schema 2 installation predates capability-only setup.
+            marker['schema'] = 2
+            self.k.atomic(self.root/'home-backend.json', marker, self.uid)
+        return marker
 
     def prepare_schema3(self):
         self.admission = dict(self.generic(), model='OLED65B9PLA', firmware='05.50.00', webos='4.10.0')
@@ -1911,12 +1915,18 @@ class RuntimeTests(unittest.TestCase):
             write.assert_not_called()
 
     def test_probe_is_independent_of_legacy_checkpoint_probe(self):
-        target=self.root/'home'; target.write_bytes(b'ELF')
-        with patch.object(self.k.legacy,'TARGET',target), patch.object(self.k.os,'geteuid',return_value=0), patch.object(self.k.sys,'platform','linux'), patch.object(self.k.legacy,'probe',side_effect=AssertionError('legacy checkpoint probe')), patch.object(self.k.legacy,'native_home',return_value=b'ELF'), patch.object(self.k.legacy,'admit',return_value={k:self.admission[k] for k in ('model','firmware','webos')}), patch.object(self.k,'luna',return_value={'returnValue':True}), patch.object(self.k,'read_chain',return_value=[]),patch.object(self.k,'require_generic_environment') as environment:
+        target=self.root/'home'
+        header=bytearray(52)
+        header[:7]=b'\x7fELF\x01\x01\x01'
+        header[18:20]=b'\x28\0'
+        target.write_bytes(header)
+        info=dict(returnValue=True,modelName=self.admission['model'],
+                  firmwareVersion=self.admission['firmware'],sdkVersion=self.admission['webos'])
+        with patch.object(self.k.legacy,'TARGET',target), patch.object(self.k.os,'geteuid',return_value=0), patch.object(self.k.sys,'platform','linux'), patch.object(self.k.legacy,'probe',side_effect=AssertionError('legacy checkpoint probe')), patch.object(self.k.legacy,'native_home',return_value=header), patch.object(self.k.legacy,'admit',side_effect=AssertionError('legacy model admission')), patch('struct.calcsize',return_value=4), patch.object(self.k,'luna',return_value=info), patch.object(self.k,'read_chain',return_value=[]),patch.object(self.k,'require_generic_environment') as environment:
             target.chmod(0o700)
             observed=self.k.probe()
-        self.assertEqual(observed['target']['size'],3)
-        environment.assert_called_once_with(removed_apps=(self.k.APP,))
+        self.assertEqual(observed['target']['size'],52)
+        environment.assert_called_once_with()
         self.assertEqual(observed['model'],self.admission['model'])
 
     def test_restore_clears_interrupted_prewrite_intent_after_absence_readback(self):

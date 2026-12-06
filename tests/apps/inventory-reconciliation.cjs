@@ -49,6 +49,26 @@ test('confirmed installed IDs prune removed apps and persist without adding disc
   );
   assert(!restarted.available().some((a) => a.id === 'gone'));
 });
+test('identical confirmed refreshes skip the layout write, including after reload', () => {
+  const { storage, library } = model();
+  const write = storage.setItem;
+  let writes = 0;
+  storage.setItem = (key, value) => {
+    writes++;
+    write(key, value);
+  };
+  const ids = ['kept', 'hidden'];
+  const apps = [{ id: 'kept', title: 'Kept' }];
+  library.refresh(apps, ids);
+  assert.equal(writes, 1);
+  library.refresh(apps, ids);
+  create(storage, [], {}).refresh(apps, ids);
+  assert.equal(writes, 1);
+
+  library.refresh([{ id: 'kept', title: 'Updated' }], ids);
+  assert.equal(writes, 2);
+  assert.equal(create(storage, [], {}).visible()[0].title, 'Updated');
+});
 test('first live inventory initializes fresh Home in desktop order only once', () => {
   const { storage } = model();
   const config = { dockApps: ['video'], hiddenApps: ['hidden'] };

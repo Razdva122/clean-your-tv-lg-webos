@@ -4,7 +4,13 @@ const vm = require('node:vm');
 const test = require('node:test');
 const HomePresentation = require('../launcher/home-presentation');
 
-function host(initial, theme = 'builtin:ribbon', beforeInstall, clock = {}) {
+function host(
+  initial,
+  theme = 'builtin:ribbon',
+  beforeInstall,
+  clock = {},
+  prefixedVisibility = false
+) {
   const doc = new EventTarget();
   const win = new EventTarget();
   const root = {},
@@ -12,9 +18,10 @@ function host(initial, theme = 'builtin:ribbon', beforeInstall, clock = {}) {
     events = [],
     permits = [],
     calls = [];
+  win.document = doc;
   doc.documentElement = { setAttribute: (k, v) => (root[k] = v) };
   doc.body = { setAttribute: (k, v) => (body[k] = v) };
-  doc.hidden = false;
+  doc[prefixedVisibility ? 'webkitHidden' : 'hidden'] = false;
   win.HomePresentation = HomePresentation;
   win.close = () => events.push('close');
   win.localStorage = { getItem: () => null };
@@ -35,6 +42,10 @@ function host(initial, theme = 'builtin:ribbon', beforeInstall, clock = {}) {
   };
   win.ThemeManager = { current: () => ({ id: theme, trial: false }) };
   win.HomeWallpaper = { suspend() {}, resume() {} };
+  vm.runInNewContext(
+    fs.readFileSync(require.resolve('../launcher/page-visibility'), 'utf8'),
+    { window: win, document: doc }
+  );
   vm.runInNewContext(
     fs.readFileSync(require.resolve('../launcher/no-root-window'), 'utf8'),
     { window: win, document: doc, Date, setTimeout, clearTimeout, ...clock }
@@ -134,6 +145,25 @@ test('hiding before the renderer loads cancels only the older cold activation', 
   });
   h.render();
   assert.deepEqual(h.events, []);
+  h.send('webOSRelaunch', h.physical(11));
+  h.calls[0].reply(h.context(11));
+  assert.deepEqual(h.events, ['show']);
+});
+test('WebKit visibility clears a pending cold activation before the renderer loads', () => {
+  const h = host(
+    '{}',
+    'builtin:ribbon',
+    (doc, win, send) => {
+      send('webOSLaunch', {});
+      doc.webkitHidden = true;
+      send('webkitvisibilitychange');
+    },
+    undefined,
+    true
+  );
+  h.render();
+  assert.deepEqual(h.events, []);
+  h.doc.webkitHidden = false;
   h.send('webOSRelaunch', h.physical(11));
   h.calls[0].reply(h.context(11));
   assert.deepEqual(h.events, ['show']);
