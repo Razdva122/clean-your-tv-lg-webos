@@ -452,6 +452,7 @@ function launchHome(reason, done) {
     lastForeground === 'com.gathin.tvhome' &&
     presentation.active();
   var generation = presentation.begin(reason, retained);
+  var ir = reason === 'home' && irHomeGuard;
   function open(current) {
     if (
       !current ||
@@ -507,6 +508,7 @@ function launchHome(reason, done) {
           reason === 'home'
             ? { cytvHome: { reason: 'home', generation: generation } }
             : { reason: reason };
+        if (ir && ir === irHomeGuard) accelerateIrContext(ir, generation);
         homeLaunchPending = true;
         launch(
           'com.gathin.tvhome',
@@ -1150,6 +1152,12 @@ function handleHomeRequest(channel, request, respond) {
       request.method === 'presentationContext'
     ) {
       var generation = presentation.generation();
+      if (
+        channel.ribbonOnly &&
+        irHomeGuard &&
+        irHomeGuard.generation === generation
+      )
+        stopIrContext(irHomeGuard);
       refreshPresentation(generation, function (current, foreground) {
         if (
           !current ||
@@ -1676,10 +1684,84 @@ function start(recovering) {
   });
   worker.stdin.on('error', function () {});
 }
+function stopIrContext(guard) {
+  clearTimeout(guard.contextTimer);
+  guard.contextTimer = null;
+}
+// The warm popup stays transparent until this one channel replies. Leave
+// the worker heartbeat, all other channels and cold-launch fallback alone.
+function accelerateIrContext(guard, generation) {
+  stopIrContext(guard);
+  guard.generation = generation;
+  var deadline = monotonic() + 400;
+  function read() {
+    if (
+      irHomeGuard !== guard ||
+      presentation.generation() !== generation ||
+      monotonic() > deadline ||
+      !ribbonOwnerLive() ||
+      readStop()
+    )
+      return;
+    homeChannels.forEach(function (channel) {
+      if (channel.ribbonOnly) readHomeRequest(channel);
+    });
+    if (guard.contextTimer !== null && monotonic() < deadline)
+      guard.contextTimer = setTimeout(read, 40);
+  }
+  guard.contextTimer = setTimeout(read, 40);
+}
 function cancelIrHome() {
+  if (irHomeGuard) stopIrContext(irHomeGuard);
   clearTimeout(irHomeTimer);
   irHomeTimer = null;
   irHomeGuard = null;
+}
+function irRetryDue(guard, now) {
+  return (
+    irHomeGuard === guard &&
+    now < guard.until &&
+    guard.retries < 2 &&
+    !irHomeTimer &&
+    !launching &&
+    lastForeground === 'com.webos.app.home' &&
+    lgHomeSince !== null &&
+    now - lgHomeSince >= 600 &&
+    now - guard.lastLaunch >= (guard.homeSeen ? 600 : 6000)
+  );
+}
+function checkIrRetry(guard) {
+  var sequence = foregroundSequence;
+  guard.checking = true;
+  function decide(visible) {
+    guard.checking = false;
+    var now = monotonic();
+    if (sequence !== foregroundSequence || !irRetryDue(guard, now)) return;
+    if (visible === 'other') return cancelIrHome();
+    // A popup can be foreground over an unchanged LG card (#970).
+    // Never set homeSeen here: that shortens the retry cooldown.
+    if (visible === true) {
+      guard.popup = true;
+      guard.lostAt = null;
+      return;
+    }
+    if (guard.popup) {
+      // An optional transport error does not prove that the popup went away.
+      if (visible !== false) {
+        guard.lostAt = null;
+        return;
+      }
+      if (guard.lostAt === null) guard.lostAt = now;
+      if (now - guard.lostAt < 600) return;
+    }
+    guard.popup = false;
+    guard.retries++;
+    log({ event: 'ir-home-retry', attempt: guard.retries });
+    openHome(guard.worker);
+  }
+  if (screenWatch && screenWatch.homePopup)
+    screenWatch.homePopup(decide, guard.generation);
+  else decide(null);
 }
 function openHome(worker) {
   if (
@@ -1824,20 +1906,8 @@ var timer = setInterval(function () {
     diagnosticNext = now + 1000;
   }
   if (irHomeGuard && now >= irHomeGuard.until) cancelIrHome();
-  if (
-    irHomeGuard &&
-    irHomeGuard.retries < 2 &&
-    !irHomeTimer &&
-    !launching &&
-    lastForeground === 'com.webos.app.home' &&
-    lgHomeSince !== null &&
-    now - lgHomeSince >= 600 &&
-    now - irHomeGuard.lastLaunch >= (irHomeGuard.homeSeen ? 600 : 6000)
-  ) {
-    irHomeGuard.retries++;
-    log({ event: 'ir-home-retry', attempt: irHomeGuard.retries });
-    openHome(irHomeGuard.worker);
-  }
+  if (irHomeGuard && !irHomeGuard.checking && irRetryDue(irHomeGuard, now))
+    checkIrRetry(irHomeGuard);
   if (resumeGuardUntil && now >= resumeGuardUntil) cancelResume();
   if (
     resumeGuardUntil &&
@@ -2072,7 +2142,11 @@ var screenWatch = require('./screen-watch')(
     lastForeground = id;
     lastForegroundAt = monotonic();
     if (id === 'com.gathin.tvhome') {
-      if (irHomeGuard) irHomeGuard.homeSeen = true;
+      if (irHomeGuard) {
+        irHomeGuard.homeSeen = true;
+        // A subsequent primary CYTV -> LG transition has its own evidence.
+        irHomeGuard.popup = false;
+      }
       if (appReturnHomeSeen === false) appReturnHomeSeen = true;
     }
     if (irHomeTimer && id === 'com.webos.app.home' && !launching) {
