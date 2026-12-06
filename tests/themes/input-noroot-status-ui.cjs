@@ -83,6 +83,48 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
           (read) => read.uri === 'luna://com.gathin.tvhome.renewal/inputStatus'
         ).length
     );
+    await page.evaluate(() =>
+      HomeLayoutState.setThemeLayout({
+        preset: 'dock-grid',
+        columns: 5,
+        spacingScale: 1,
+        textScale: 1,
+        focusScale: 1.1,
+        inputs: 'menu'
+      })
+    );
+    await page.waitForFunction(() => inputReplies === inputReads.length - 1);
+    const beforeMenu = await page.evaluate(() => inputReads.length);
+    await page.clock.fastForward(30000);
+    assert.equal(
+      await page.evaluate(() => inputReads.length),
+      beforeMenu,
+      'closed Inputs menu does not poll'
+    );
+    await page.locator('#btnInputs').click();
+    await page.evaluate(() => (inputSnapshot.devices[1].connected = true));
+    await page.clock.fastForward(30000);
+    assert.equal(
+      await page.evaluate(() => inputReads.length),
+      beforeMenu + 1,
+      'idle visible Inputs menu polls the broker'
+    );
+    await page
+      .locator('#inputsPanel .ctv-input-row.is-connected')
+      .nth(1)
+      .waitFor();
+    await page.keyboard.press('Escape');
+    await page.evaluate(() =>
+      HomeLayoutState.setThemeLayout({
+        preset: 'dock-grid',
+        columns: 5,
+        spacingScale: 1,
+        textScale: 1,
+        focusScale: 1.1,
+        inputs: 'shelf'
+      })
+    );
+    await page.waitForFunction(() => inputReplies === inputReads.length - 1);
     await page.evaluate(() => (holdInputs = true));
     await page.locator('#btnSettings').click();
     assert.equal(
@@ -109,6 +151,8 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
       pendingInputs.shift()();
     });
     await page.waitForTimeout(50);
+    await page.keyboard.press('Escape');
+    await page.clock.fastForward(30000);
     assert.equal(
       await page
         .locator('.ctv-input-tile.is-connected,.ctv-input-tile.is-disconnected')

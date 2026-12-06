@@ -2536,6 +2536,25 @@
     if (inputSources && !HomePageVisibility.isHidden() && windowFocused)
       inputSources.refresh();
   }
+  function pollVisibleInputs() {
+    // Older brokers may lack input status. Retry a failed read on the usual
+    // foreground interactions before resuming idle polling.
+    var homeWindow = window.NoRootHomeWindow;
+    if (
+      !inputSources.live() ||
+      !window.RootLauncherRendered ||
+      HomePageVisibility.isHidden() ||
+      !windowFocused ||
+      (homeWindow && !homeWindow.acceptsInput()) ||
+      previewDialogOpen()
+    )
+      return;
+    if (
+      focusZone === 'inputs' ||
+      (shelfVisible() && !shelf.classList.contains('covered'))
+    )
+      inputSources.refresh();
+  }
   function focusShelf(index, remount, fromPointerHover) {
     if (!shelfTiles.length) return;
     var changed = !remount && (focusZone !== 'shelf' || focusedShelf !== index);
@@ -3280,6 +3299,8 @@
       }
     });
     inputSources.start();
+    // Broker reads can start a luna-send process. Limit idle reads to twice a minute.
+    setInterval(pollVisibleInputs, 30000);
   }
   updateClock();
   setInterval(updateClock, 1e4);
