@@ -127,6 +127,9 @@ class NetworkTvQaTests(unittest.TestCase):
         client = FakeClient(after=[self.qa.MEDIA_PLAYER, self.qa.STOCK_HOME])
         result = self.invoke(client, 'home', '--stock')
         self.assertEqual('pass', result['status'])
+        self.assertGreaterEqual(result['first_expected_foreground_ms'], 0)
+        self.assertGreaterEqual(result['stable_foreground_ms'],
+                                result['first_expected_foreground_ms'] + 1000)
         self.assertEqual('network HOME', result['path'])
         self.assertEqual(self.qa.MEDIA_PLAYER, result['start'])
         self.assertEqual(self.qa.STOCK_HOME, result['expected'])
@@ -145,6 +148,8 @@ class NetworkTvQaTests(unittest.TestCase):
         with patch.object(self.qa, 'WINDOW', 0.06), patch.object(self.qa, 'POLL_INTERVAL', 0.01):
             result = self.invoke(client, 'home', '--stock')
         self.assertEqual('destination-timeout', result['reason'])
+        self.assertNotIn('first_expected_foreground_ms', result)
+        self.assertNotIn('stable_foreground_ms', result)
         self.assertEqual('other foreground 2', result['actual'])
         self.assertEqual(1, client.calls.count(('button', 'HOME')))
         self.assertEqual('disconnect', client.calls[-1])
@@ -154,6 +159,8 @@ class NetworkTvQaTests(unittest.TestCase):
         with patch.object(self.qa, 'POLL_INTERVAL', 0.01):
             result = self.invoke(client, 'home', '--expect-app', 'private.custom-home')
         self.assertEqual('destination-unstable', result['reason'])
+        self.assertGreaterEqual(result['first_expected_foreground_ms'], 0)
+        self.assertNotIn('stable_foreground_ms', result)
         self.assertEqual('requested destination', result['expected'])
         self.assertEqual('other foreground 2', result['actual'])
         self.assertNotIn('private.', str(result))

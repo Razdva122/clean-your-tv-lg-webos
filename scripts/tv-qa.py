@@ -289,18 +289,21 @@ async def check(client, args):
 
         phase = 'home-send'
         async with asyncio.timeout(WINDOW):
+            loop = asyncio.get_running_loop()
             result['home_attempted'] = True
+            home_started = loop.time()
             await client.button('HOME')
             result['home_sent'] = True
             phase = 'destination'
-            loop = asyncio.get_running_loop()
             matched_at = None
             async for current in foreground_samples():
                 if current == args.expect_app:
                     now = loop.time()
                     if matched_at is None:
                         matched_at = now
+                        result['first_expected_foreground_ms'] = round((now - home_started) * 1000)
                     elif now - matched_at >= STABLE_FOR:
+                        result['stable_foreground_ms'] = round((now - home_started) * 1000)
                         result['status'] = 'pass'
                         return result
                 elif matched_at is not None:

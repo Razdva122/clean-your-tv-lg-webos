@@ -304,6 +304,17 @@ foreground values. Record any unresolved case from the reported blocker.
 For a case about overlay focus, visible picture, audible sound or physical
 remote input, collect that specific observation separately.
 
+For a Home performance comparison, use the same test TV, starting app, edition,
+theme, visible tile set and input path. Keep cold launch and return from another
+app in separate groups and record the firmware and package hashes. The CLI
+reports `first_expected_foreground_ms` from sending network HOME to the first
+matching SSAP sample, and `stable_foreground_ms` after the one-second stability
+check. Treat the first value as a sampled routing latency at 250 ms resolution.
+For visual performance, record from HOME input to the first visible frame and
+then to the first visible focus move after a directional key. Keep those
+observations separate from the SSAP timings and retain individual samples
+alongside any summary.
+
 ### Inspect Home or Ribbon on a rooted test TV
 
 If the selected case needs a visual check and screen capture is authorized,
