@@ -46,6 +46,9 @@ const path = require('node:path');
       };
     });
     await page.addScriptTag({
+      path: path.resolve('launcher/page-visibility.js')
+    });
+    await page.addScriptTag({
       path: path.resolve('launcher/wallpaper-panel.js')
     });
     await page.addStyleTag({

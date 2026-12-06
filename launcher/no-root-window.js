@@ -122,8 +122,8 @@
     checking = false;
     if (clearView) clearView();
   }
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) hide();
+  window.HomePageVisibility.onChange(function () {
+    if (window.HomePageVisibility.isHidden()) hide();
   });
   window.addEventListener('pagehide', hide);
   window.addEventListener('blur', function () {
