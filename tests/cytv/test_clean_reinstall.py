@@ -72,6 +72,10 @@ class CleanReinstallTests(unittest.TestCase):
             if uri.endswith('/getSystemInfo') and 'modelName' in payload.get('keys', []):
                 return {'returnValue': True, 'modelName': 'OLED55C1PUB',
                         'firmwareVersion': '03.50.25', 'sdkVersion': '6.3.0'}
+            if uri == 'com.webos.service.config/getConfigs':
+                return {'returnValue': True, 'configs': {'com.webos.surfacemanager.keyFilters': [
+                    {'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}
+                ]}}
             return luna(uri, payload, **kwargs)
 
         remote.luna = read

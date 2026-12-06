@@ -21,6 +21,15 @@ class SetupTests(unittest.TestCase):
                 setup.execute('install', 'test-tv', ROOT, run=run)
         run.assert_not_called()
 
+    def test_legacy_mount_bundle_is_recovery_only_and_never_uploaded(self):
+        run = Mock()
+        with patch('setup.ssh_options', return_value=['test-tv']), \
+                patch('deploy.verify_bundle', return_value={'files': {}}), \
+                patch('deploy.checked_file', return_value=b'{"home_backend":"c1-native-gate","experimental":true}'):
+            with self.assertRaisesRegex(ValueError, 'current compositor bundle'):
+                setup.execute('install', 'test-tv', ROOT, run=run)
+        run.assert_not_called()
+
     def test_recovery_uses_retained_driver_and_explicit_backend(self):
         run = Mock()
         with patch('setup.ssh_options', return_value=['test-tv']):

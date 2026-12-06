@@ -20,6 +20,7 @@ from cytv.i18n import translate as tr
 from cytv.desktop import EXPLICIT_TV_CHOICE, Channel, SSH_COMMAND_PROMPT, RETRY_STORAGE_CHECK, RETRY_STORAGE_PROMPT
 from cytv.errors import LocalRecoveryError
 from cytv.outcomes import HOME_RESULT_PROMPT
+from cytv.prompts import EXTENDED_ACTION, EXTENDED_SEARCH
 from cytv.root_runtime import BETA_TITLE
 from cytv.state import Store
 from cytv.gui_style import STYLE, TVPreview, Select, EditionOption, BrandSignature, WrappedLabel, ThemeCard, ToggleSwitch
@@ -1492,6 +1493,12 @@ class Wizard(QMainWindow):
         packaged = cli.payload_dir() / 'setup-themes' / filename
         return packaged if packaged.is_file() else Path(__file__).resolve().parents[1] / sources[key]
 
+    def search_buttons(self):
+        row = QHBoxLayout()
+        self.button('Search again', lambda: self.submit('r'), layout=row)
+        self.button(EXTENDED_SEARCH, lambda: self.submit(EXTENDED_ACTION), layout=row)
+        self.form_layout.addLayout(row)
+
     def show_prompt(self, prompt):
         self.check_panel.hide()
         self.reading.verticalScrollBar().setValue(0)
@@ -1642,17 +1649,25 @@ class Wizard(QMainWindow):
                 if key == prompt.default:
                     choices.setCurrentIndex(choices.count() - 1)
             self.form_layout.addWidget(choices)
-            proceed = self.button('Continue', lambda: self.submit(choices.currentData()), True)
-            if prompt.label == EXPLICIT_TV_CHOICE:
-                choices.setPlaceholderText(tr('Choose a saved TV'))
+            network_choice = prompt.label == EXTENDED_SEARCH
+            if network_choice:
+                hint = WrappedLabel(tr('Choose the local network your TV uses. This search contacts other devices on that network without pairing or sending credentials.'))
+                self.form_layout.addWidget(hint)
+                choices.setAccessibleDescription(hint.text())
+            proceed = self.button('Search this network' if network_choice else 'Continue',
+                                  lambda: self.submit(choices.currentData()), True)
+            if network_choice:
+                self.button('Back', lambda: self.submit('0'))
+            if network_choice or prompt.label == EXPLICIT_TV_CHOICE:
+                choices.setPlaceholderText(tr('Choose a network' if network_choice else 'Choose a saved TV'))
                 choices.setCurrentIndex(-1)
                 proceed.setEnabled(False)
                 choices.currentIndexChanged.connect(lambda index: proceed.setEnabled(index >= 0))
             choices.setFocus()
             if prompt.label.startswith('TV number'):
                 # Saved-TV menus also use this label; retry is offered only for discovery.
-                if any(name == 'Enter an IP address manually' for _, name, _ in prompt.options):
-                    self.button('Search again', lambda: self.submit('r'))
+                if ('0', 'Enter an IP address manually', '') in prompt.options:
+                    self.search_buttons()
         elif prompt.kind == 'ready':
             self.button('TV is on — check again', lambda: self.submit(''), True).setFocus()
         else:
@@ -1676,8 +1691,9 @@ class Wizard(QMainWindow):
                     if filename:
                         entry.setText(filename)
                 self.button('Choose key file…', choose_file)
+            if prompt.label == 'TV IP address: ':
+                self.search_buttons()
             if 'IP address' in prompt.label:
-                self.button('Search again', lambda: self.submit('r'))
                 self.button('Help finding my TV', lambda: self.submit('?'))
             entry.setFocus()
 

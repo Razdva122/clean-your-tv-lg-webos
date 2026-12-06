@@ -45,6 +45,29 @@ assert g.run('fixture')=='restored'
         ready.assert_called_once_with('trial',145)
         restore.assert_called_once_with('trial')
 
+    def test_deadline_passes_during_continuation(self):
+        for transaction, expected in [('trial', 'restored'), ('new', 'superseded')]:
+            with self.subTest(transaction=transaction):
+                journal = dict(transaction='trial', state='pending', deadline=101)
+                now = [100]
+                restore = Mock(return_value='restored')
+
+                def continuation():
+                    now[0] = 102
+                    journal['transaction'] = transaction
+
+                def sleep(seconds):
+                    if seconds < 0:
+                        raise ValueError('sleep length must be non-negative')
+
+                result = watch('trial', lambda: journal, Mock(), restore,
+                               lambda: now[0], sleep, continuation)
+                self.assertEqual(result, expected)
+                if transaction == 'trial':
+                    restore.assert_called_once_with('trial')
+                else:
+                    restore.assert_not_called()
+
     def test_old_timer_never_recovers_new_trial(self):
         result,ready,restore,_=self.run_watch({'transaction':'new','state':'pending','deadline':145})
         self.assertEqual(result,'superseded'); ready.assert_not_called(); restore.assert_not_called()

@@ -1,8 +1,11 @@
-"""Bounded, read-only LG webOS SSDP discovery; no subnet/port scanning."""
+"""Multicast SSDP discovery and a separate, opt-in local webOS search."""
+import asyncio
 import http.client
 import io
 import ipaddress
+import json
 import socket
+import ssl
 import time
 from types import SimpleNamespace
 import unicodedata
@@ -162,3 +165,89 @@ def find_tvs(timeout=3):
         name = fetch_name(found[host], min(0.7, remaining)) if remaining > 0 else 'LG webOS TV'
         result.append({'host': host, 'name': name})
     return result
+
+
+_PRIVATE_NETWORKS = tuple(ipaddress.IPv4Network(net) for net in
+                          ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
+
+
+def extended_networks():
+    """Offer only attached private networks, capped to the local /24."""
+    import psutil
+    stats = psutil.net_if_stats()
+    local, interfaces = set(), set()
+    for name, addresses in psutil.net_if_addrs().items():
+        for addr in addresses:
+            if addr.family != socket.AF_INET:
+                continue
+            local.add(addr.address)
+            if not (name in stats and stats[name].isup and addr.netmask) or addr.ptp:
+                continue
+            try:
+                interface = ipaddress.IPv4Interface(f'{addr.address}/{addr.netmask}')
+            except ValueError:
+                continue
+            if (str(interface.netmask) != addr.netmask or interface.network.prefixlen > 30
+                    or not any(interface.network.subnet_of(net) for net in _PRIVATE_NETWORKS)):
+                continue
+            if interface.network.prefixlen < 24:
+                interface = ipaddress.IPv4Interface(f'{interface.ip}/24')
+            interfaces.add(interface)
+    return {interface: [str(ip) for ip in interface.network.hosts() if str(ip) not in local]
+            for interface in sorted(interfaces)}
+
+
+async def _probe_webos(source, host, tls):
+    from websockets.asyncio.client import connect
+    from websockets.datastructures import MultipleValuesError
+    from websockets.exceptions import WebSocketException
+
+    for port, scheme in ((3001, 'wss'), (3000, 'ws')):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.setblocking(False)
+                sock.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, 1)
+                sock.bind((source, 0))
+                await asyncio.wait_for(asyncio.get_running_loop().sock_connect(sock, (host, port)), .5)
+                # A preconnected socket prevents websockets from following redirects.
+                async with connect(f'{scheme}://{host}:{port}', sock=sock, proxy=None,
+                                   ssl=tls if port == 3001 else None, open_timeout=1,
+                                   close_timeout=.1, ping_interval=None, compression=None,
+                                   max_size=16384, user_agent_header=None) as ws:
+                    await ws.send('{"type":"hello","id":1,"payload":{}}')
+                    data = json.loads(await asyncio.wait_for(ws.recv(), 1))
+                    if isinstance(data, dict) and data.get('type') == 'hello':
+                        payload = data.get('payload')
+                        device_id = payload.get('deviceUUID') if isinstance(payload, dict) else None
+                        if isinstance(device_id, str) and device_id.strip():
+                            return True
+        except (OSError, asyncio.TimeoutError, WebSocketException, MultipleValuesError, ValueError, RecursionError):
+            continue
+    return False
+
+
+async def _search_hosts(source, hosts, timeout=20):
+    # webOS uses self-signed certificates. This anonymous hello only suggests
+    # an IP address. Never register, retain the UUID or establish SSH trust here.
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    tls.check_hostname = False
+    tls.verify_mode = ssl.CERT_NONE
+    pending = iter(hosts)
+    found = set()
+
+    async def worker():
+        for host in pending:
+            if await _probe_webos(source, host, tls):
+                found.add(host)
+
+    try:
+        await asyncio.wait_for(asyncio.gather(*(worker() for _ in range(min(24, len(hosts))))), timeout)
+    except asyncio.TimeoutError:
+        pass
+    return [{'host': host, 'name': 'LG webOS TV'} for host in hosts if host in found]
+
+
+def extended_search(interface):
+    """Revalidate the user's selection after the prompt. Never accept a custom range."""
+    hosts = extended_networks().get(interface)
+    return asyncio.run(_search_hosts(str(interface.ip), hosts)) if hosts else []

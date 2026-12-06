@@ -23,6 +23,7 @@ const { chromium } = require('playwright');
       '<html><body><main id="homeSurface" class="ctv-home" style="position:absolute;width:1920px;height:1080px;transform:scale(.5);background:red"><div id="ambient" class="ctv-ambient"></div></main></body></html>'
     );
     await page.addStyleTag({ path: 'launcher/wallpaper.css' });
+    await page.addScriptTag({ path: 'launcher/page-visibility.js' });
     await page.addScriptTag({ path: 'launcher/wallpaper.js' });
     assert.equal(
       await page

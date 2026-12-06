@@ -12,6 +12,8 @@ COMPOSITOR_STOPS = ('broker_expired', 'controller_expired', 'controller_lost', '
                     'lg_home', 'malformed_input', 'normal_shutdown', 'ready_failed',
                     'shutdown_input_unverified', 'signal',
                     'state_busy', 'trial_expired')
+HOME_FAILURE_REASONS = ('launch-command-failed', 'launch-timeout', 'launch-invalid-reply',
+                        'launch-rejected', 'interrupted', 'post-launch-unhealthy')
 INPUT_TIMEOUT_PHASES = ('waiting-for-ready', 'waiting-for-ping', 'waiting-for-input-rescan')
 ACTIVATION_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASES + (
     'waiting-for-controller', 'waiting-for-broker', 'activation-deadline')
@@ -31,6 +33,7 @@ BOOT = '/proc/sys/kernel/random/boot_id'
 TOKEN = rb'[a-f0-9]{32}'
 BOOT_ID = rb'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
 COMPOSITOR_STOPS = COMPOSITOR_STOP_VALUES
+HOME_FAILURE_REASONS = HOME_FAILURE_VALUES
 INPUT_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASE_VALUES
 ACTIVATION_TIMEOUT_PHASES = ACTIVATION_TIMEOUT_PHASE_VALUES
 COMPONENTS = {'root':'com.cleanyourtv.root.preview',
@@ -177,6 +180,18 @@ def stop_records(directory, uid):
     return records
 
 
+def home_failure_reason(directory, uid, identity):
+    try:
+        raw, _, _ = read(directory/'home-failure', uid, private=True, limit=160)
+    except (OSError, ValueError):
+        return None
+    token, boot = identity
+    for reason in HOME_FAILURE_REASONS:
+        if raw == ('%s %s %s\n' % (token, boot, reason)).encode('ascii'):
+            return reason
+    return None
+
+
 def compositor(directory, uid, cursor):
     try:
         identity, intent, before = compositor_identity(directory, uid)
@@ -207,6 +222,10 @@ def compositor(directory, uid, cursor):
                 reasons.add(reason)
         stop = next(iter(reasons)) if len(reasons) == 1 else None
         guardian = guardian_diagnostics(directory, uid, token, stop)
+        if stop == 'home_failed':
+            detail = home_failure_reason(directory, uid, identity)
+            if detail:
+                guardian['home_failure_reason'] = detail
         try:
             after_stops = stop_records(directory, uid)
             after = compositor_identity(directory, uid)[2]
@@ -290,6 +309,7 @@ if __name__=='__main__':
         raise ValueError('Unsupported observation interpreter')
     print(json.dumps(snapshot(cursor=json.loads(sys.argv[1]))))
 '''.replace('COMPOSITOR_STOP_VALUES', repr(COMPOSITOR_STOPS)).replace(
+    'HOME_FAILURE_VALUES', repr(HOME_FAILURE_REASONS)).replace(
     'INPUT_TIMEOUT_PHASE_VALUES', repr(INPUT_TIMEOUT_PHASES)).replace(
     'ACTIVATION_TIMEOUT_PHASE_VALUES', repr(ACTIVATION_TIMEOUT_PHASES))
 

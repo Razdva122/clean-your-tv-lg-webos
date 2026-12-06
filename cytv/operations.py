@@ -757,7 +757,7 @@ with os.fdopen(f,'rb') as stream:
                             checks.pop(name, None)
                             self.checks.update(name, 'unknown')
                     elif backend is not None:
-                        verify(self.remote, self.checks, self.tv_info, allow_c1=True,
+                        verify(self.remote, self.checks, self.tv_info,
                                allow_compositor=backend.get('admission_schema') == 3, diagnose=diagnose)
                     else:
                         verify(self.remote, self.checks, self.tv_info)
@@ -788,7 +788,7 @@ with os.fdopen(f,'rb') as stream:
                 if observe_blocked_home:
                     try:
                         if not self.native_root_present():
-                            verify(self.remote, self.checks, self.tv_info, allow_c1=True,
+                            verify(self.remote, self.checks, self.tv_info,
                                    allow_compositor=backend.get('admission_schema') == 3,
                                    diagnose=True, absent_profile_only=True)
                     except Exception:
@@ -1679,13 +1679,17 @@ else:
         if self.profile['edition']=='root':
             self.collect_root_diagnostics()
         elif self.profile.get('connection') != 'root-ssh':
-            from .no_root_cleanup import inspect_binding, inspect_package_removal
+            from .no_root_cleanup import inspect_binding, inspect_catalog_conflicts, inspect_package_removal
             binding = inspect_binding(self, pending=pending)
             result['removal_binding'] = binding
             if binding.get('reservation') in ('matched', 'absent', 'interrupted'):
                 monitor = inspect_package_removal(self, pending)
                 if monitor is not None:
                     result['package_removal_monitor'] = monitor
+                else:
+                    conflicts = inspect_catalog_conflicts(self, pending)
+                    if conflicts is not None:
+                        result['removal']['catalog_conflicts'] = conflicts
             result['assessment'] = assess(self.profile, pending, result)
             result['removal']['reason'] = result['assessment']['reason']
             if result.get('package_removal_monitor') == 'busy':

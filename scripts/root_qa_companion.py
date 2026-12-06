@@ -13,9 +13,12 @@ APP_FIELDS = frozenset('id version vendor type main title icon largeIcon bgColor
                        'themeEngineVersion visible handlesRelaunch keepAlive'.split())
 LEGACY_ROUTING_FILES = {'ribbon-card.js', 'ribbon-home-entry.js'}
 ROUTING_FILES = LEGACY_ROUTING_FILES | {'root-window.js'}
-# Reviewed direct Root candidate 46605013876, attempt 1. Review the projected
-# filenames again before accepting a new inventory; content is bound by the IPK.
-RIBBON_NAMES_SHA256 = 'c772ea5202fc7c2389fcf362c1f5f374fb2ac4d8be0dc3f0cd99fe820c4f6c58'
+# The previous wire-3 projection and the exact projection with the shared
+# Page Visibility adapter. The IPK binds the contents of both inventories.
+RIBBON_NAMES_SHA256 = {
+    152: 'c772ea5202fc7c2389fcf362c1f5f374fb2ac4d8be0dc3f0cd99fe820c4f6c58',
+    153: '2eeb7c775930f2433230e84c83b0e9bea22a34b12c1421017d8eaa51fef7d686',
+}
 RIBBON_OWN_FILES = {'app.js', 'appinfo.json', 'builtin-theme-files.json', 'builtin-themes.json',
                     'index.html', 'ribbon-popup.js', 'themes/ribbon/cytv-theme.json'}
 CLOSED_RIBBON_PAGE = (b'<!DOCTYPE html><html><head>'
@@ -26,9 +29,10 @@ CLOSED_RIBBON_PAGE = (b'<!DOCTYPE html><html><head>'
 def known_names(mapping, screensaver_names):
     if screensaver_names is not None:
         return set(mapping) == screensaver_names
-    if len(mapping) != 152 or any(not re.fullmatch(r'[A-Za-z0-9_./-]+', name) for name in mapping):
+    expected = RIBBON_NAMES_SHA256.get(len(mapping))
+    if not expected or any(not re.fullmatch(r'[A-Za-z0-9_./-]+', name) for name in mapping):
         return False
-    return hashlib.sha256('\n'.join(sorted(mapping)).encode('ascii')).hexdigest() == RIBBON_NAMES_SHA256
+    return hashlib.sha256('\n'.join(sorted(mapping)).encode('ascii')).hexdigest() == expected
 
 
 def object_from(raw):

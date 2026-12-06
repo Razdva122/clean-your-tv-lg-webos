@@ -395,11 +395,11 @@ class CleanupTail(unittest.TestCase):
         from scripts.root_node_build import compile_root_beta
         compiled=self.base/'legacy-tail.js'
         compiled.write_bytes(compile_root_beta({'cleanup_tail.js':SOURCE.read_bytes()})['cleanup_tail.js'])
-        with patch.dict(os.environ,NODE8=os.environ['NODE012']),patch(__name__+'.SOURCE',compiled):
-            result,reply=self.run_tail()
+        with patch.dict(os.environ, NODE8=os.environ['NODE012']):
+            result,reply=self.run_tail(source=compiled)
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(reply['stage'],'verified-clean')
-            result,reply=self.run_tail(MODE='verify')
+            result,reply=self.run_tail(source=compiled, MODE='verify')
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(reply['state'],'verified-clean')
 

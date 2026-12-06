@@ -258,7 +258,7 @@ class LocalDevice:
     def __init__(self):
         self.payload=None
 
-    def preflight(self, payload, options, product=True):
+    def preflight(self, payload, options, product=True, *, compositor=False):
         import deploy
         from updater.bootstrap import verify_bundle
         deploy.require_device();deploy.require_node()
@@ -268,8 +268,10 @@ class LocalDevice:
             require_home_interfaces()
         self.payload=Path(payload)
         deploy.verify_bundle(self.payload/'root',allow_experimental=not product)
-        verify_bundle(self.payload/'root-updater')
         release = json.loads(safe_bytes(self.payload/'root/release.json'))
+        if compositor:
+            deploy.require_compositor_bundle(release)
+        verify_bundle(self.payload/'root-updater')
         self.single_tile = release.get('product_generation') == 2
         if options['prepare_supervisor']:
             supervisor = self.system_setup().verify_bundle(self.payload/'supervisor')
