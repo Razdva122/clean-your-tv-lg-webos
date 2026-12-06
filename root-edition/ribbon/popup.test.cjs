@@ -67,7 +67,7 @@ require('node:test')(
       }
     });
     inputs.start();
-    const storage = { getItem() {}, setItem() {} };
+    const storage = { getItem: () => null, setItem() {} };
     const canonical = AppLibrary.create(storage, [], {}, inputs.list);
     devices.forEach((device) => canonical.add('input:' + device.appId));
     const ribbonLayout = vm.runInNewContext(snapshot + '\nribbonSnapshot()', {

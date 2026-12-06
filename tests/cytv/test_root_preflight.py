@@ -152,11 +152,11 @@ class RootPreflightTests(unittest.TestCase):
                 (TimeoutError('PRIVATE-LUNA-REPLY'), 'root-home-unconfirmed', 'KeyFilters', 'unknown')):
             with self.subTest(expected=expected):
                 remote = Mock()
-                remote.luna.side_effect = [missing_profiles, identity, identity, keyfilters_reply]
+                remote.luna.side_effect = [missing_profiles, identity, keyfilters_reply]
                 remote.run.side_effect = TVCommandError(NATIVE_HOME_UNAVAILABLE)
                 checks = CheckList()
                 with self.assertRaises(RootCapabilityError) as stopped:
-                    verify(remote, checks, {}, allow_c1=True, allow_compositor=True)
+                    verify(remote, checks, {}, allow_compositor=True)
                 error = stopped.exception
                 self.assertEqual(isinstance(error, NoRootAlternativeError), status == 'fail')
                 self.assertEqual(checks.results['home-profiles']['status'], status)

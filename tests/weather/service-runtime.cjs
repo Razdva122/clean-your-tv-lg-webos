@@ -34,7 +34,7 @@ sys.path.insert(0,str(Path('root-edition').resolve()))
 import build
 from scripts.theme_receiver import inject
 files={name:(build.SERVICE_SOURCE/name).read_bytes() for name in build.SERVICE_FILES}
-files=inject(build.bundle_weather(build.bundle_c1_lease(build.bundle_presentation_context(files))),standalone=True)
+files=inject(build.bundle_weather(build.bundle_compositor_lease(build.bundle_presentation_context(files))),standalone=True)
 print(json.dumps({name:raw.decode() for name,raw in files.items()}))
 `
     ],

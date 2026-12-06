@@ -340,7 +340,9 @@
         a = appearance(),
         supported = state.ribbon ? [] : a.options.formats;
       store.setAllowed(
-        supported.length > 0 && !pageHidden && doc.visibilityState !== 'hidden'
+        supported.length > 0 &&
+          !pageHidden &&
+          !root.HomePageVisibility.isHidden()
       );
       const effective =
         supported.indexOf(options.preferred) >= 0
@@ -980,8 +982,8 @@
   store.onChange(schedule);
   doc.addEventListener('home-theme-change', schedule);
   root.addEventListener('resize', schedule);
-  doc.addEventListener('visibilitychange', function () {
-    if (doc.visibilityState !== 'hidden') pageHidden = false;
+  root.HomePageVisibility.onChange(function () {
+    if (!root.HomePageVisibility.isHidden()) pageHidden = false;
     if (started) render();
   });
   root.addEventListener('pagehide', function () {
@@ -1009,7 +1011,7 @@
         throw error;
       }
       setInterval(function () {
-        if (doc.visibilityState !== 'hidden') store.refresh();
+        if (!root.HomePageVisibility.isHidden()) store.refresh();
       }, 60000);
       return startup;
     },

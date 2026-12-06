@@ -272,6 +272,7 @@
       if (raw !== null) parseLayout(raw);
       var serialized = JSON.stringify(state);
       if (serialized !== raw) storage.setItem(KEY, serialized);
+      // Commit memory only after the layout is confirmed in storage.
       awaitingFirstCatalog = false;
       ids = state.ids;
       hidden = state.hidden;
