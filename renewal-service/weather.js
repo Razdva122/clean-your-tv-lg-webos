@@ -1,7 +1,6 @@
 'use strict';
 // The caller can choose coordinates, never a destination or TLS policy.
 function createRequest(https) {
-  https = https || require('https');
   return function (place, done) {
     var finished = false,
       request,
@@ -23,6 +22,7 @@ function createRequest(https) {
     try {
       // Legacy Node reads one certificate per entry in the ca option.
       var ca = require('fs').readFileSync(__dirname + '/ca-bundle.crt', 'utf8');
+      https = https || require('https');
       request = https.request(
         {
           hostname: 'api.met.no',

@@ -3,19 +3,23 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from package_identity import identity, worker_allowed, TransitionUnknown, system_recovery_allowed
+from package_identity import identity, worker_allowed, TransitionUnknown, system_recovery_allowed, verify_standalone_beta_boot
 
 OWNERS={'com.cleanyourtv.root.preview':Path('/var/lib/clean-your-tv-root'),
         'com.cleanyourtv.root.updater':Path('/var/lib/clean-your-tv-root-updater'),
         'com.cleanyourtv.system.updater':Path('/var/lib/clean-your-tv-system-updater')}
 INSTALLED=Path('/media/developer/apps')
+INSTALLATION=Path('/var/lib/clean-your-tv-installation')
 
 
 def present(owner):
     try:
         identity(owner,purpose='admission',installed=INSTALLED,full=True)
-        return True
-    except (OSError,ValueError,TypeError,KeyError):return False
+    except (OSError,ValueError,TypeError,KeyError):
+        if owner!='com.cleanyourtv.root.preview':return False
+        try:verify_standalone_beta_boot(OWNERS, INSTALLATION, INSTALLED, uid=os.geteuid())
+        except (OSError,ValueError,TypeError,KeyError):return False
+    return True
 
 
 def start(owner):

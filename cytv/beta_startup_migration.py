@@ -15,7 +15,7 @@ def run(installer, ask, write, *, rollback=False):
     preserved = None
     if pending:
         if (pending.get('recovery_protocol') != 'clean-removal-v1'
-                or pending.get('stage') != 'requested'):
+                or pending.get('stage') not in ('requested', 'controls-restored')):
             raise UserError('The saved operation cannot be migrated in place. Keep recovery data.', reason_code='pending-operation')
         operation = pending.get('removal_target_operation') or pending.get('product_operation')
         intent = pending.get('removal_operation')
@@ -25,7 +25,7 @@ def run(installer, ask, write, *, rollback=False):
         preserved = operation, intent
     write('The existing application and preferences will be kept. Change Home must be off before migration.')
     if preserved:
-        write('The selected removal may be abandoned only if the TV verifies that its cleanup has not started.')
+        write('The installer will check whether the TV stopped before package removal and restore the Root Beta service if needed.')
     question = 'Roll back the private Root Beta startup migration?' if rollback else 'Migrate the existing Root Beta startup runtime?'
     if not prompts.confirm(question, ask, write, default=False):
         return None

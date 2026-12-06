@@ -122,6 +122,18 @@
       )
     );
   }
+  function parseLayout(raw) {
+    var saved = JSON.parse(raw);
+    if (
+      !saved ||
+      saved.version !== 1 ||
+      !Array.isArray(saved.ids) ||
+      !Array.isArray(saved.hidden) ||
+      !Array.isArray(saved.catalog)
+    )
+      throw Error('Invalid saved layout');
+    return saved;
+  }
   function create(storage, inventory, config, readInputs, packaged) {
     var catalog = clean(inventory),
       hidden = unique(config.hiddenApps || []),
@@ -133,15 +145,8 @@
       usageSorted = usage.enabled,
       counts = Object.create(null);
     try {
-      saved = JSON.parse(storage.getItem(KEY));
-      if (
-        !saved ||
-        saved.version !== 1 ||
-        !Array.isArray(saved.ids) ||
-        !Array.isArray(saved.hidden) ||
-        !Array.isArray(saved.catalog)
-      )
-        saved = null;
+      var raw = storage.getItem(KEY);
+      saved = raw === null ? null : parseLayout(raw);
     } catch (_) {
       saved = null;
     }
@@ -262,7 +267,12 @@
         showAddApp: nextShowAddApp === undefined ? showAddApp : nextShowAddApp
       };
       if (catalogConfirmed) state.catalogConfirmed = true;
-      storage.setItem(KEY, JSON.stringify(state)); // Commit memory only after durable storage succeeds.
+      // Keep damaged data available for recovery, including if it changed after startup.
+      var raw = storage.getItem(KEY);
+      if (raw !== null) parseLayout(raw);
+      var serialized = JSON.stringify(state);
+      if (serialized !== raw) storage.setItem(KEY, serialized);
+      // Commit memory only after the layout is confirmed in storage.
       awaitingFirstCatalog = false;
       ids = state.ids;
       hidden = state.hidden;

@@ -558,6 +558,47 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
     } finally {
       fs.rmSync(rejected, { recursive: true });
     }
+    // Replay the four distinct Helper waits from the warm IR controller
+    // fixture. Leave the previous response in place to exercise nonce checks.
+    async function responseWait(
+      readyAt,
+      method = 'presentationContext',
+      ribbon = true
+    ) {
+      let time = 0;
+      const id = String(++seq).padStart(32, '0');
+      const call = create(fs, dir, {
+        ribbon,
+        nonce: () => id,
+        now: () => time,
+        later: (poll, delay) => {
+          time += delay;
+          if (time >= readyAt) {
+            fs.writeFileSync(
+              path.join(dir, (ribbon ? 'ribbon' : 'home') + '-response.json'),
+              JSON.stringify({ id, returnValue: true })
+            );
+          }
+          poll();
+        }
+      });
+      const reply = await call(method, {});
+      assert.equal(reply.returnValue, true);
+      assert.equal(reply.id, id);
+      return time;
+    }
+    const waits = [];
+    for (const readyAt of [9, 19, 29, 39])
+      waits.push(await responseWait(readyAt));
+    assert.deepEqual(waits, [25, 25, 50, 50]);
+    assert.equal(
+      await responseWait(101),
+      200,
+      'restore normal polling after 100 ms'
+    );
+    assert.equal(await responseWait(9, 'ribbonSession'), 100);
+    assert.equal(await responseWait(9, 'presentationContext', false), 100);
+
     console.log(
       'PASS same-package Home broker: fixed commands, serialization, correlated response, timeout and validation'
     );

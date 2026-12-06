@@ -129,7 +129,7 @@ function harness(options = {}) {
         calls.push({ uri, method, payload });
         if (
           method === 'restoreProfile' &&
-          payload.applied &&
+          (payload.applied || payload.startup) &&
           options.appliedProfileError
         ) {
           this.onservicecallback(
@@ -249,17 +249,25 @@ async function settle() {
     appliedProfile: marker,
     appliedProfileError: 'invalid-request'
   });
-  await legacyStartup.window.SystemUpdates.restoreStartupProfile('root');
+  await legacyStartup.window.SystemUpdates.restoreStartupProfile('root', true);
   assert.deepStrictEqual(
     legacyStartup.calls.map((call) => call.payload),
-    [{ edition: 'root', applied: marker }, { edition: 'root' }]
+    [
+      { edition: 'root', applied: marker, startup: true },
+      { edition: 'root', applied: marker },
+      { edition: 'root' }
+    ]
   );
   const corruptStartup = harness({
     appliedProfile: marker,
     appliedProfileError: 'Profile digest mismatch'
   });
   await assert.rejects(
-    () => corruptStartup.window.SystemUpdates.restoreStartupProfile('no-root'),
+    () =>
+      corruptStartup.window.SystemUpdates.restoreStartupProfile(
+        'no-root',
+        true
+      ),
     /digest mismatch/
   );
   assert.equal(

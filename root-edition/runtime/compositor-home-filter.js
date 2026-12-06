@@ -14,11 +14,32 @@ var cytvC1Captured = false;
 var cytvC1HomePending = false;
 var cytvC1FallbackPending = null;
 var cytvC1HomeGeneration = 0;
+var cytvC1RibbonGesture = 0;
+var cytvC1RibbonSubscription = 0;
+var cytvC1UsesRibbon =
+  typeof cytvC1Ribbon !== 'undefined' && cytvC1Ribbon === true;
+
+function cytvC1RibbonAllowed() {
+  return (
+    access.keyFilter.home === true &&
+    access.keyAction.launchApp === true &&
+    modalAlert.visible === false &&
+    bootManager.bootFirstUse === false &&
+    systemPropertyService.powerOnlyMode === false
+  );
+}
 
 function cytvC1Revoke() {
   cytvC1Healthy = false;
   cytvC1Failed = true;
   cytvC1LeaseGeneration++;
+  if (cytvC1RibbonSubscription) {
+    var subscription = cytvC1RibbonSubscription;
+    cytvC1RibbonSubscription = 0;
+    try {
+      lunaCall.unsubscribe(subscription);
+    } catch (_) {}
+  }
 }
 
 function cytvC1Retry(generation, remaining) {
@@ -32,12 +53,13 @@ function cytvC1Retry(generation, remaining) {
   if (cytvC1FallbackPending) cytvC1FallbackPending();
   // Keep key-down ownership until the paired release.
   cytvC1HomeGeneration++;
+  cytvC1RibbonGesture++;
   cytvC1HomePending = false;
   cytvC1Subscribe(++cytvC1Generation, remaining - 1, cytvC1Token);
 }
 
 function init(embedded) {
-  cytvC1Embedded = embedded === true;
+  cytvC1Embedded = embedded === true || cytvC1UsesRibbon;
   var generation = ++cytvC1Generation;
   cytvC1HomeGeneration++;
   cytvC1HomePending = false;
@@ -64,7 +86,18 @@ function init(embedded) {
       typeof applicationManager.launch !== 'function' ||
       typeof lunaCall === 'undefined' ||
       typeof lunaCall.subscribe !== 'function' ||
-      typeof lunaCall.send !== 'function'
+      typeof lunaCall.send !== 'function' ||
+      (cytvC1UsesRibbon &&
+        (typeof global === 'undefined' ||
+          typeof global.prepareToGoHome !== 'function' ||
+          typeof global.goHome !== 'function' ||
+          typeof access === 'undefined' ||
+          !access.keyFilter ||
+          !access.keyAction ||
+          typeof modalAlert === 'undefined' ||
+          typeof bootManager === 'undefined' ||
+          typeof systemPropertyService === 'undefined' ||
+          typeof lunaCall.unsubscribe !== 'function'))
     ) {
       cytvC1Revoke();
       return;
@@ -86,13 +119,15 @@ function cytvC1Subscribe(generation, retries, reconnectToken) {
         if (initial === cytvC1LeaseGeneration) cytvC1Retry(generation, retries);
       });
     }
-    lunaCall.subscribe(
+    var subscription = lunaCall.subscribe(
       'com.webos.cleanyourtv.root.lease',
       '/c1Lease',
       JSON.stringify(
-        reconnectToken
-          ? { subscribe: true, reconnect: reconnectToken }
-          : { subscribe: true }
+        cytvC1UsesRibbon
+          ? { subscribe: true, adapter: 'embedded-keyfilter-v1' }
+          : reconnectToken
+            ? { subscribe: true, reconnect: reconnectToken }
+            : { subscribe: true }
       ),
       function (payload) {
         if (generation !== cytvC1Generation || cytvC1Failed || streamFailed)
@@ -143,13 +178,17 @@ function cytvC1Subscribe(generation, retries, reconnectToken) {
           cytvC1Sequence = reply.sequence;
           var leaseGeneration = ++cytvC1LeaseGeneration;
           // Schedule before granting; missing/broken timers must fail open.
-          genericTimer.set(1500, function () {
+          var leaseTimer = genericTimer.set(1500, function () {
             if (
               generation === cytvC1Generation &&
               leaseGeneration === cytvC1LeaseGeneration
             )
               cytvC1Retry(generation, reply.healthy ? 4 : retries);
           });
+          if (cytvC1UsesRibbon && !(leaseTimer > 0)) {
+            cytvC1Revoke();
+            return;
+          }
           cytvC1Healthy = reply.healthy;
           if (reply.healthy) cytvC1EverArmed = true;
         } catch (_) {
@@ -158,6 +197,14 @@ function cytvC1Subscribe(generation, retries, reconnectToken) {
       },
       true
     );
+    if (cytvC1UsesRibbon) {
+      if (typeof subscription !== 'number' || subscription <= 0) {
+        cytvC1Revoke();
+      } else {
+        cytvC1RibbonSubscription = subscription;
+        if (cytvC1Failed) cytvC1Revoke();
+      }
+    }
   } catch (_) {
     cytvC1Revoke();
   }
@@ -187,15 +234,21 @@ function cytvC1DispatchHome() {
       if (reconnecting) cytvC1Healthy = false;
       else cytvC1Revoke();
       try {
-        applicationManager.launch('com.webos.app.home', '{}');
+        if (!cytvC1UsesRibbon) {
+          applicationManager.launch('com.webos.app.home', '{}');
+        }
       } catch (_) {}
     }
     return true;
   }
   try {
-    genericTimer.set(3000, function () {
+    var launchTimer = genericTimer.set(3000, function () {
       finish(false);
     });
+    if (cytvC1UsesRibbon && !(launchTimer > 0)) {
+      cytvC1Revoke();
+      return false;
+    }
     cytvC1HomePending = true;
     cytvC1FallbackPending = function () {
       finish(false, true);
@@ -248,21 +301,68 @@ function cytvC1DispatchHome() {
   }
 }
 
+function cytvC1OpenFromRibbon() {
+  // W18H exposes the stock action but not all of its policy flags. Only its
+  // transition callback proves the real ribbon accepted this Home gesture.
+  var gesture = cytvC1RibbonGesture;
+  var allowRoot = cytvC1Healthy && cytvC1RibbonAllowed();
+  try {
+    if (
+      allowRoot &&
+      !(
+        genericTimer.set(1500, function () {
+          allowRoot = false;
+        }) > 0
+      )
+    )
+      throw Error('Ribbon transition deadline unavailable');
+  } catch (_) {
+    allowRoot = false;
+    cytvC1Revoke();
+  }
+  try {
+    global.prepareToGoHome();
+    global.goHome(function () {
+      if (
+        !allowRoot ||
+        gesture !== cytvC1RibbonGesture ||
+        !cytvC1Healthy ||
+        !cytvC1RibbonAllowed()
+      )
+        return;
+      allowRoot = false;
+      // LG is already visible. A denied/timed-out Root launch leaves it open.
+      cytvC1DispatchHome();
+    });
+  } catch (_) {
+    cytvC1Revoke();
+  }
+}
+
 function cytvC1HomeKey(key, pressed, autoRepeat) {
   try {
     if (key !== Qt.Key_Super_L) return KeyPolicy.NextPolicy;
     if (!pressed) {
       var captured = cytvC1Captured;
+      if (cytvC1UsesRibbon && autoRepeat)
+        return captured ? KeyPolicy.Accepted : KeyPolicy.NextPolicy;
       cytvC1Down = false;
       cytvC1Captured = false;
+      if (cytvC1UsesRibbon && captured) cytvC1OpenFromRibbon();
       return captured ? KeyPolicy.Accepted : KeyPolicy.NextPolicy;
     }
     if (cytvC1Down)
       return cytvC1Captured ? KeyPolicy.Accepted : KeyPolicy.NextPolicy;
     cytvC1Down = true;
+    if (cytvC1UsesRibbon) cytvC1RibbonGesture++;
     // An isolated repeat has no owned press and must stay with LG.
-    if (!cytvC1Healthy || autoRepeat) return KeyPolicy.NextPolicy;
-    if (!cytvC1DispatchHome()) return KeyPolicy.NextPolicy;
+    if (
+      !cytvC1Healthy ||
+      autoRepeat ||
+      (cytvC1UsesRibbon && !cytvC1RibbonAllowed())
+    )
+      return KeyPolicy.NextPolicy;
+    if (!cytvC1UsesRibbon && !cytvC1DispatchHome()) return KeyPolicy.NextPolicy;
     cytvC1Captured = true;
     return KeyPolicy.Accepted;
   } catch (_) {

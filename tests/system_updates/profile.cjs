@@ -235,6 +235,64 @@ async function startAppearance(h) {
     assert.equal(early.window.TV_APPS.apps[0].id, 'app.one');
     assert.deepEqual(early.errors, []);
   }
+  const idle = harness('no-root', {
+    initialSystemProfile: Promise.resolve({ startupState: null }),
+    systemRpc: () => {
+      throw Error('A combined idle read must not be repeated');
+    },
+    generation: 2,
+    connection: 'root-ssh'
+  });
+  await tick();
+  assert.deepEqual(idle.calls, []);
+  assert.equal(idle.scripts.length, 1);
+  assert.deepEqual(idle.errors, []);
+
+  const retry = [];
+  const pending = harness('no-root', {
+    initialSystemProfile: Promise.resolve({
+      startupState: {
+        id: 'a'.repeat(32),
+        edition: 'no-root',
+        phase: 'installing'
+      }
+    }),
+    schedule: (callback) => retry.push(callback)
+  });
+  await tick();
+  assert.equal(
+    pending.scripts.length,
+    0,
+    'pending System install owns startup'
+  );
+  assert.equal(retry.length, 1);
+  retry.shift()();
+  await tick();
+  assert.equal(pending.scripts.length, 1);
+  assert.equal(pending.window.TV_APPS.apps[0].id, 'app.one');
+  for (const [phase, result] of [
+    ['recovery-required', null],
+    ['installing', { startupState: null }],
+    ['installing', { transaction: 'b'.repeat(32) }]
+  ]) {
+    const callbacks = [];
+    const blocked = harness('no-root', {
+      initialSystemProfile: Promise.resolve({
+        startupState: { id: 'a'.repeat(32), edition: 'no-root', phase }
+      }),
+      schedule: (callback) => callbacks.push(callback),
+      systemRpc: () => result
+    });
+    await tick();
+    if (callbacks.length) callbacks.shift()();
+    await tick();
+    assert.equal(
+      blocked.scripts.length,
+      0,
+      'unknown update state cannot display stale cards'
+    );
+    assert.equal(blocked.errors.length, 1);
+  }
   const capture = harness('no-root');
   const liveInventory = {
     apps: [

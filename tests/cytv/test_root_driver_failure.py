@@ -91,6 +91,18 @@ with patch.object(deploy,'require_device',side_effect=PermissionError(13,'PRIVAT
                 self.assertEqual(getattr(error, 'home_conflict_paths', None), expected)
                 self.assertFalse(hasattr(self.failure(raw), 'home_conflict_paths'))
 
+    def test_resumed_process_guard_requires_matching_removal_and_fixed_value(self):
+        operation, removal = 'a' * 32, 'd' * 32
+        reply = dict(operation=operation, removal=removal, cleanup_error='owned-process-still-used',
+                     process_guard='shell-reference')
+        for changes, expected in [({}, 'shell-reference'), ({'removal':'f' * 32}, None),
+                                  ({'cleanup_error':'route-changed'}, None), ({'process_guard':'PRIVATE'}, None)]:
+            with self.subTest(changes=changes):
+                raw = json.dumps(dict(reply, **changes)).encode()
+                error = self.failure(raw, cleanup_tail=(operation, removal))
+                self.assertEqual(getattr(error, 'process_guard', None), expected)
+                self.assertFalse(hasattr(self.failure(raw), 'process_guard'))
+
     def test_resumed_cleanup_readback_failure_keeps_only_bound_diagnostic(self):
         operation, removal = 'a' * 32, 'd' * 32
         detail = {'check':'home-profiles', 'reason':'service-missing', 'error_code':-1}

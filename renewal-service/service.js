@@ -5,7 +5,7 @@ var fs = require('fs'),
 var service = new Service('com.gathin.tvhome.renewal');
 var dir = __dirname + '/state',
   activityName = 'com.gathin.tvhome.renewal.hourly';
-var manager, worker;
+var manager, worker, requestLG;
 function activityCall(uri, payload, diagnosticOperation) {
   return new Promise(function (resolve) {
     var ended = false,
@@ -84,10 +84,10 @@ var io = require('./local-io').createLocalIO({
   stateFile: dir + '/renewal.json',
   request: async function (op, token) {
     if (!manager.allowed()) throw new Error('disabled');
+    if (!requestLG) requestLG = require('./transport').createRequest();
     return requestLG(op, token);
   }
 });
-var requestLG = require('./transport').createRequest();
 var readToken = io.readToken;
 io.readToken = async function () {
   if (!manager.allowed()) return '';

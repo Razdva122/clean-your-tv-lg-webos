@@ -9,42 +9,11 @@ import tarfile
 import uuid
 
 from . import package, root_staging
-from .errors import TVCommandError, UserError
+from .errors import UserError
 from .state import private_write
 
 BACKEND = 'c1-native-gate'
-NOTICE = 'C1 Beta: native Home control selected automatically. Power recovery and TV controls are still being tested.'
 GRAPHICS = {'1920x1080': 'root-c1', '1280x720': 'root-c1-720p'}
-
-RESTORE_GLASSHOUSE_HOME = '''
-import json
-import os
-from pathlib import Path
-import stat
-
-root = Path('/var/lib/tvweb')
-stage = root / 'home-takeover'
-home = Path('/usr/palm/applications/com.webos.app.home')
-
-def settings(name):
-    try:
-        return json.loads((root / name).read_text())
-    except FileNotFoundError:
-        return {}
-
-configuration = settings('home.json')
-keys = settings('remotekeys.json')
-if (configuration.get('enabled') or configuration.get('restorePending') or keys.get('home')
-        or keys.get('starting') or (stage.exists() and home.samefile(stage))):
-    command = root / 'tvwebctl'
-    for path in (root, command):
-        info = path.lstat()
-        kind = stat.S_ISDIR if path == root else stat.S_ISREG
-        if not kind(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
-            raise ValueError('Unsafe GlassHouse installation')
-    os.execv(str(command), [str(command), 'restore-glasshouse-home'])
-'''
-
 
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
@@ -114,12 +83,13 @@ def source_bundle(installer, resolution=None):
     _, release = validate_bundle(data, resolution)
     if release.get('runtime_variant') != installer.profile.get('root_variant'):
         raise ValueError('Home backend runtime does not match the selected Root variant')
-    if installer.tv_info.get('home_backend_schema') in (3, 4) and (
-            release.get('routing') != 'compositor-keyfilter-v1' or release.get('compositor_admission') != 3):
+    schema = installer.tv_info.get('home_backend_schema')
+    if release.get('routing') != 'compositor-keyfilter-v1' or release.get('compositor_admission') != 3:
         raise ValueError('Generic compositor admission requires a matching mount-free payload')
-    if installer.tv_info.get('home_backend_schema') == 4:
-        required = {'runtime/embedded_home.py', 'runtime/embedded-home.qml',
-                    'runtime/embedded-home.js'}
+    if schema in (4, 5):
+        required = {'runtime/embedded_home.py'}
+        required.update(('runtime/embedded-home.qml', 'runtime/embedded-home.js') if schema == 4
+                        else ('runtime/c1-ribbon-filter.js',))
         if (not required.issubset(data)
                 or b'CYTV-QML-KEYFILTER-1' not in data['runtime/c1-keyfilter-guard']):
             raise ValueError('Embedded Home requires matching adapter and guardian capabilities')
@@ -291,15 +261,7 @@ def install(installer, inventory, migrate=False, reinstall=None):
     continuation = installer.store.root_reinstall_lineage(installer.profile, installer.root_reinstall_payload)
     from . import storage
     storage.install(installer.remote, prepared, installer.progress, root=True)
-    if installer.tv_info.get('home_backend_schema') == 2:
-        command = installer._python_command([installer._python(), '-I', '-B', '-c', RESTORE_GLASSHOUSE_HOME])
-        try:
-            installer.remote.run(command, timeout=90)
-        except TVCommandError as error:
-            raise UserError('GlassHouse Home could not be restored to LG Home. Installation has not started.',
-                            reason_code='foreign-home-restore-failed') from error
-    installer.progress('Experimental compositor Home: physical controls and power recovery are unverified.'
-                       if installer.tv_info.get('home_backend_schema') in (3, 4) else NOTICE)
+    installer.progress('Experimental compositor Home: physical controls and power recovery are unverified.')
     installer.store.begin(installer.profile, 'install', release_sha=digest(prepared['release.json']),
                           bundle_sha=digest(prepared['bundle.json']), migrate=False, requires_updater=False,
                           home_backend=BACKEND, stage='upload', **continuation)

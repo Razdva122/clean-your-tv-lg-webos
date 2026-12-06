@@ -6,7 +6,7 @@ const query = require('../../native/service/app-inventory');
 function model(fail = false) {
   const values = new Map();
   const storage = {
-    getItem: (k) => values.get(k) || null,
+    getItem: (k) => values.get(k) ?? null,
     setItem(k, v) {
       if (fail) throw Error('quota');
       values.set(k, v);
@@ -49,6 +49,26 @@ test('confirmed installed IDs prune removed apps and persist without adding disc
   );
   assert(!restarted.available().some((a) => a.id === 'gone'));
 });
+test('identical confirmed refreshes skip the layout write, including after reload', () => {
+  const { storage, library } = model();
+  const write = storage.setItem;
+  let writes = 0;
+  storage.setItem = (key, value) => {
+    writes++;
+    write(key, value);
+  };
+  const ids = ['kept', 'hidden'];
+  const apps = [{ id: 'kept', title: 'Kept' }];
+  library.refresh(apps, ids);
+  assert.equal(writes, 1);
+  library.refresh(apps, ids);
+  create(storage, [], {}).refresh(apps, ids);
+  assert.equal(writes, 1);
+
+  library.refresh([{ id: 'kept', title: 'Updated' }], ids);
+  assert.equal(writes, 2);
+  assert.equal(create(storage, [], {}).visible()[0].title, 'Updated');
+});
 test('first live inventory initializes fresh Home in desktop order only once', () => {
   const { storage } = model();
   const config = { dockApps: ['video'], hiddenApps: ['hidden'] };
@@ -83,6 +103,39 @@ test('first live inventory initializes fresh Home in desktop order only once', (
       ids
     );
   }
+});
+
+test('catalog refresh and layout edits preserve an unreadable saved layout', () => {
+  const apps = [
+    { id: 'a', title: 'A' },
+    { id: 'b', title: 'B' }
+  ];
+  const valid = JSON.stringify({
+    version: 1,
+    ids: ['b'],
+    hidden: ['a'],
+    catalog: apps
+  });
+  const { storage } = model();
+  for (const damaged of [valid + ',', '{}', '']) {
+    storage.setItem('tvhome.layout', damaged);
+    const library = create(storage, apps, { dockApps: ['a'] });
+    assert.throws(() => library.refresh(apps, ['a', 'b']));
+    assert.throws(() => library.setShowAddApp(false));
+    assert.equal(storage.getItem('tvhome.layout'), damaged);
+    storage.setItem('tvhome.layout', valid);
+    const recovered = create(storage, apps, {});
+    recovered.refresh(apps, ['a', 'b']);
+    assert.deepEqual(
+      recovered.visible().map((app) => app.id),
+      ['b']
+    );
+    assert.deepEqual(recovered.hidden(), ['a']);
+  }
+  const open = create(storage, apps, {});
+  storage.setItem('tvhome.layout', valid + ',');
+  assert.throws(() => open.refresh(apps, ['a', 'b']));
+  assert.equal(storage.getItem('tvhome.layout'), valid + ',');
 });
 
 test('legacy, partial, malformed and contradictory authority never erase saved apps', () => {

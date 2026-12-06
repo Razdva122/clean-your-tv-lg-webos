@@ -39,7 +39,7 @@ def tracked_files(prefix):
                              'launcher/fonts/NotoSansTC.ttf', 'launcher/fonts/NotoSansTC-OFL.txt'],
                 'native/service': ['native/service/app-inventory.js']}
     if prefix == 'launcher':
-        required[prefix] += ['launcher/home-presentation.js', 'launcher/no-root-window.js', 'launcher/no-root-profile-request.js']
+        required[prefix] += ['launcher/home-presentation.js', 'launcher/page-visibility.js', 'launcher/no-root-window.js', 'launcher/no-root-profile-request.js']
         required[prefix] += ['launcher/' + name for name in THEME_FILES]
         required[prefix] += ['launcher/screensaver-' + name for name in ('idle.js', 'personal.js', 'settings.js', 'settings.css')]
     if prefix == 'native/app':
@@ -272,7 +272,9 @@ def replace_home_source(source, original, replacement, *, count=1):
 
 def configure_profile_prefetch(app, *, single_tile):
     page = app['index.html']
-    scripts = b'<script>window.CYTVProductGeneration=2;</script>' if single_tile else b''
+    scripts = b'<link rel="preload" href="app.js" as="script">'
+    if single_tile:
+        scripts += b'<script>window.CYTVProductGeneration=2;</script>'
     for name in (b'apps.js', b'system-updates.js'):
         tag = b'<script src="' + name + b'"></script>'
         page = replace_home_source(page, tag, b'')
@@ -301,11 +303,48 @@ def configure_no_root_window(app):
                          .replace(b'<head>', b'<head>' + critical)
                          .replace(b'</head>', scripts + b'</head>'))
     app['app.js'] = app['app.js'].replace(
-        marker, marker + b'\n  window.NoRootHomeWindow = window.installNoRootWindow(callLuna);')
+        marker, marker + b"""
+  window.NoRootHomeWindow = window.installNoRootWindow(callLuna, function () {
+    var tile = tiles[focusedTile],
+      source = focusZone === 'shelf' && shelfTiles[focusedShelf];
+    return {
+      tile: tile && tile.app.id,
+      input: returnInput || (source && source.input.appId) || null,
+      shortcut: focusZone === 'top' ? topButtons[focusedTopButton].id : null
+    };
+  }, function (selection) {
+    var input = shelfTiles.findIndex(function (tile) {
+      return tile.input.appId === selection.input;
+    });
+    if (input >= 0 && shelfVisible()) {
+      focusShelf(input);
+      return;
+    }
+    var shortcut = topButtons.findIndex(function (button) {
+      return !button.hidden && button.id === selection.shortcut;
+    });
+    if (shortcut >= 0) {
+      focusTopButton(shortcut);
+      return;
+    }
+    var index = tiles.findIndex(function (tile) {
+      return tile.app.id === selection.tile;
+    });
+    if (index >= 0) focusTile(index);
+  });""")
     app['app.js'] = replace_home_source(app['app.js'], b'ThemeManager.start(presentHome)',
         b'window.NoRootHomeWindow.startTheme(ThemeManager, presentHome)')
+    app['app.js'] = replace_home_source(app['app.js'], b'homeWindow.dismiss(launchToken);',
+        b'homeWindow.dismissAfterLaunch(launchToken);')
+    app['app.js'] = replace_home_source(app['app.js'],
+        b"document.addEventListener('keyup', function (event) {\n    if (window.RootLauncherRendered !== true) return;",
+        b"document.addEventListener('keyup', function (event) {\n"
+        b"    if (!window.NoRootHomeWindow.acceptsInput()) { cancelHold(); return; }")
     app['app.js'] = replace_home_source(app['app.js'], b'if (window.RootLauncherRendered !== true) return;',
-        b'if (window.RootLauncherRendered !== true && !window.NoRootHomeWindow.acceptsInput(event.keyCode)) return;', count=2)
+        b'if (!window.NoRootHomeWindow.acceptsInput(event.keyCode)) return;')
+    app['app.js'] = replace_home_source(app['app.js'],
+        b'HomePageVisibility.isHidden() ? stopPreview() : restoreFocus();',
+        b'if (HomePageVisibility.isHidden()) {\n      cancelHold();\n      stopPreview();\n    } else restoreFocus();')
     boot_marker = b"marker = JSON.stringify({ kind: 'boot', id: saved.id });\n"
     write_marker = (b'          localStorage.setItem(trialKey, marker);\n'
                     b'          if (localStorage.getItem(trialKey) !== marker)\n'
@@ -324,6 +363,7 @@ def retired_no_root_companion(app, info):
     from ribbon.package_home import encoded
 
     manifest = {key: info[key] for key in ('version', 'resolution', 'vendor', 'icon', 'largeIcon', 'requiredACG')}
+    manifest['requiredACG'] = [group for group in manifest['requiredACG'] if group != 'activity.operation']
     manifest.update(id=package.RIBBON_APP, title='Ribbon', type='web', main='index.html', visible=False,
                     defaultWindowType='popup', transparent=True, handlesRelaunch=True, keepAlive=True,
                     noSplashOnLaunch=True, spinnerOnLaunch=False)

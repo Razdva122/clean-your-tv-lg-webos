@@ -1,4 +1,4 @@
-# Experimental C1 Home routing
+# Experimental compositor Home routing
 
 <a id="unpublished-capability-based-compositor-admission-364"></a>
 
@@ -10,15 +10,17 @@ SDK numbers are recorded observations, not an allowlist;
 55NANO77SRA / SDK 9.2.2 / firmware 23.25.55 is the motivating report, not hardware
 acceptance. This experimental path is packaged in published releases from v1.11.0; target-TV physical compatibility remains unverified.
 
-Internal package, backend and lease names retain `c1` for compatibility. Existing
-schema1 mount recovery and schema2 C1 identity/state/recovery formats are preserved.
-The runtime applies the shared read-only environment checks to schema2 fresh
-probes and explicit re-enable too: exact System Profile absence, stock native
-manifest/vendor chain, no foreign state or covering mounts, and emergency input.
-This tightens admission; restore remains independent of re-admission. New nonlegacy
-admissions use schema3. A schema3 marker cannot be relabeled schema2 to bypass
-admission. The common installer requires a payload advertising
-`admission_schema:3` and a mount-free release with `compositor_admission:3`.
+Fresh experimental installations select schema3 for stock native Home or schema4
+for verified embedded Home. C1 uses the same capability checks as other TVs.
+Model, firmware and SDK identify the observed environment for re-enable checks.
+Only an explicitly absent System Profile permits either experimental route.
+
+Shared sources use the compositor Home name. The build preserves the installed
+module and filter paths, backend ID, state locations and lease methods.
+Existing schema1 mount recovery and schema2 C1 identity and recovery formats
+remain supported. Restore stays independent of re-admission. The common installer
+requires `admission_schema:3` and a mount-free release with
+`compositor_admission:3`.
 
 <a id="shared-root-runtime-variants-unpublished-beta-packaging"></a>
 
@@ -69,6 +71,16 @@ The [UP750 report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/31
 observed Home press/release only on IR. Offline pipe and ioctl fixtures exercise
 this topology, loss, reconnection and gestures. Physical UP750 emergency recovery
 and Home routing still require device acceptance.
+
+### W18H embedded ribbon
+
+The W18H embedded ribbon on firmware 05.50.70 uses the stock KeyFilters
+loader with a volatile configd transaction. The first implementation binds the
+exact factory compositor, loader, system-key handler and configd bytes to the
+offline evidence. Its filter acquires Home only after the existing native guard
+and the named stock KeyFilters client establish the lease. Off removes the
+owned entry and verifies the stock chain. Automatic Home return, boot rearm and
+OTA remain unavailable for this path. [W18H verification](../history/2026-12-05-issue964-root-home.md#volatile-keyfilters-adapter)
 
 ### Root Doctor input observation
 
@@ -193,13 +205,15 @@ private filter and native lease barrier instead of Home Chooser's executable gat
 
 ## Existing C1 selection and recovery
 
-This experimental backend addresses [#298](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/298). The common computer installer selects it for eligible fresh C1 Root installations. It has no automatic updates and has not passed physical C1 acceptance. Existing normal Root bundles keep their profile backend.
+This backend originated with [#298](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/298).
+This section describes retained C1 installations.
 
 ## Selection and recovery
 
-Admission requires a C1 model, webOS SDK 6, ARM32 native Home and an explicitly absent systemprofile service. Permission errors, timeouts, malformed replies and existing or orphaned recovery state refuse installation. The installer rechecks admission and fingerprints the stock Home executable before creating installation state.
-
-New C1 bundles use marker schema 2 with routing `compositor-keyfilter-v1`. They intercept physical Home through a private compositor key filter and watch application lifecycle events for return after content closes. LG Home remains installed and may appear briefly during return. This is Home-key and lifecycle routing, not a replacement for every native Home launch.
+Legacy schema2 markers retain the original C1/webOS SDK 6 identity rule.
+They intercept physical Home through a private compositor key filter and watch
+application lifecycle events for return after content closes. LG Home remains
+installed and may appear briefly during return.
 
 The implementation uses no bind mounts, checkpoint changes, CRIU operations or permission changes to checkpoint directories. Existing schema 1 installations retain their original mount guardian and recovery path; do not replace their helper or marker to migrate them. A fresh installation is required after verified recovery/removal.
 
@@ -218,6 +232,25 @@ the filter opens LG Home, keeps ownership of the paired release, and waits for
 a new authenticated subscription before capturing another press.
 
 State is root-owned under `/var/lib/clean-your-tv-root/c1-keyfilter` (0700), with volatile guardian state under `/tmp/clean-your-tv-root-keyfilter`. The selected marker remains `home-backend.json`. A native guardian requires independent emergency-input, lifecycle-controller and service-broker leases. The filter expires its own in-memory lease and passes Home to LG when authority is lost. Healthy Home requests and lifecycle returns both use the guardian's fixed `--home TOKEN` operation. Durable stop revokes authority before waiting for an in-flight launch and closing only the owned Root app, then requesting LG Home. Recovery never signals a journal PID. SIGKILL cannot execute guardian UI cleanup: the compositor lease expires independently, but explicit Restore may still be needed to close retained Root UI and reconcile the owned chain.
+
+When the native Home launch latches `home_failed`, Doctor can add
+`home_failure_reason` beside `original_stop` in `tv.root_diagnostics.compositor`.
+Check the same path under `first_failure` for the saved activation attempt.
+
+| Reason | Observation |
+| --- | --- |
+| `launch-rejected` | The launch reply contained `returnValue: false`. |
+| `launch-timeout` | The launch command exceeded its two-second deadline. |
+| `launch-invalid-reply` | The output was malformed, exceeded the read limit or lacked a boolean acknowledgement. |
+| `launch-command-failed` | The command could not run, could not be collected or exited unsuccessfully. |
+| `interrupted` | A signal interrupted the Home operation. |
+| `post-launch-unhealthy` | webOS acknowledged launch, then the routing health check failed. |
+
+The guardian replaces a single private `home-failure` file (0600) after
+recording the stop. Doctor accepts only a listed reason for the same token
+and boot. Neither identifier nor the raw launch reply is exported. Older
+guardians and missing or unverifiable records leave the reason absent.
+This observation cannot authorize recovery or confirm that Home appeared.
 
 The activation diagnostic records `activation_timeout_phase` when the guardian
 hits its startup deadline before acknowledging activation. The first missing or

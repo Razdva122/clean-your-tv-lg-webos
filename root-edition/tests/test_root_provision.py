@@ -163,6 +163,29 @@ class ProvisionTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'activation retirement unverified'):
                         p.verify_beta_removal_registration(MagicMock(), {'phase':'rolled-back'})
 
+    def test_ribbon_removal_without_snapshot_requires_pre_provision_fence(self):
+        from runtime import c1_gate, transport
+        missing = dict(returnValue=False, errorCode=-1, errorText='Service does not exist: '+p.LEASE_NAME+'.')
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            (state/'home-backend.json').write_text('trusted fixture selection')
+            app = p.NAME.removesuffix('.service')
+            journal = {'version': 1, 'app': app, 'stage': 'cancellation-admitted'}
+            (state/'deploy.json').write_text(json.dumps(journal))
+            earlier = dict(journal, stage='provision-apply-starting')
+            with patch.object(p, 'STATE', state), \
+                    patch.object(c1_gate, 'selection', return_value={'schema':5}), \
+                    patch.object(p, 'secure', side_effect=lambda path: Path(path).read_bytes()), \
+                    patch.object(p, 'refresh'), patch.object(transport, 'call', return_value=missing) as call:
+                p.verify_beta_removal_registration(MagicMock(), fenced_deploy=earlier)
+                self.assertEqual(call.call_args.args[0], 'luna://'+p.LEASE_NAME+'/c1AdapterStatus')
+                with self.assertRaisesRegex(ValueError, 'Pre-provisioning'):
+                    p.verify_beta_removal_registration(
+                        MagicMock(), fenced_deploy=dict(earlier, stage='provision-refresh-starting'))
+                (state/'recovery-provision.pending.json').touch()
+                with self.assertRaisesRegex(ValueError, 'Unverified LS2'):
+                    p.verify_beta_removal_registration(MagicMock(), fenced_deploy=earlier)
+
     def test_retained_schema1_keeps_legacy_permission_verification(self):
         from runtime import c1_gate
         with tempfile.TemporaryDirectory() as folder:

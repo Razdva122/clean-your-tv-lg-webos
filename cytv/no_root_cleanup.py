@@ -14,6 +14,7 @@ from .errors import (TVRejected, UserError, TVCommandError, TV_STORAGE_FULL, CLE
                      OBSERVER_FILESYSTEM_OPERATIONS, ROOT_CLEANUP_ACCESS_REQUIRED, connection_interrupted, no_root_cleanup_details)
 from .transport import LunaReplyUnconfirmed
 from .package import RIBBON_APP, SCREENSAVER_APP, TILE_APP
+from .recovery_state import REMOVAL_COMPONENTS
 
 from .tv_sources import node_loader, trusted_source
 
@@ -807,6 +808,24 @@ def inspect_binding(installer, *, pending=None):
     return _device(installer, 'binding', guard=True, pending=pending)
 
 
+def _catalog_conflicts(removals, listed):
+    return [name for app, name in REMOVAL_COMPONENTS.items()
+            if app in listed and removals.get(app) == 'terminal']
+
+
+def inspect_catalog_conflicts(installer, pending):
+    """Identify surviving registrations for older receipts without resuming removal."""
+    removals = pending.get('removals')
+    if (pending.get('removal_reason') not in ('removal-failed', 'removal-terminal-unknown')
+            or not isinstance(removals, dict) or 'terminal' not in removals.values()):
+        return None
+    try:
+        listed = {app['id'] for app in installer.installed_apps(timeout=5)}
+    except (UserError, OSError, ValueError):
+        return None
+    return _catalog_conflicts(removals, listed)
+
+
 def _package_installer_idle(installer, pending, *, optional_monitor):
     from .operations import require_removal_idle
     try:
@@ -877,7 +896,7 @@ def _check_access(value, defer_packages=False, *, action='inventory', guard=Fals
             detail = {'action': action, 'blocked_areas': areas}
             if action == 'sweep':
                 scopes = [row.get('scope') for row in access_denied]
-                detail['blocked_apps'] = [component for app, component in zip(APPS, ('helper', 'home', 'updater', 'screensaver', 'ribbon'))
+                detail['blocked_apps'] = [component for app, component in REMOVAL_COMPONENTS.items()
                                           if app + ' app' in scopes]
             error.no_root_cleanup = no_root_cleanup_details(detail)
         raise error
@@ -916,6 +935,12 @@ def _has_developer_target(observation, app):
             app in observation.get('footprints', ()) and app in observation.get('legacy_registered', ()))
 
 
+def _unverified_package_removal():
+    error = UserError('The TV package result could not be verified.', reason_code='removal-failed')
+    error.removal_failure_phase = 'removal-terminal-unknown'
+    return error
+
+
 def _remove_package(installer, app):
     from .transport import terminal_reply
     uri = 'com.webos.appInstallService/dev/remove'
@@ -923,9 +948,7 @@ def _remove_package(installer, app):
         reply = installer.remote.luna(uri, {'id': app, 'subscribe': True}, terminal='removed', timeout=150)
         if (not isinstance(reply, dict) or not terminal_reply(reply, 'removed', uri)
                 or reply.get('id', app) != app or reply.get('details', {}).get('id', app) != app):
-            error = UserError('The TV package result could not be verified.', reason_code='removal-failed')
-            error.removal_failure_phase = 'removal-terminal-unknown'
-            raise error
+            raise _unverified_package_removal()
     except TVRejected as error:
         error.reason_code = 'removal-failed'
         if error.definite_package_removal_rejection(app):
@@ -1284,8 +1307,8 @@ def continue_removal(installer, expected_pending):
         remove_single_tile(installer)
         return finish(pending['result'])
 
-    def catalog():
-        app_info = installer.installed_apps()
+    def catalog(timeout=30):
+        app_info = installer.installed_apps(timeout=timeout)
         apps = {app['id'] for app in app_info}
         observe_catalog(apps)
         if apps.intersection(('com.cleanyourtv.root.preview', 'com.cleanyourtv.root.updater',
@@ -1646,13 +1669,29 @@ def continue_removal(installer, expected_pending):
         return require_restart(['process-idle-unverified'], rearm=restarted)
     rejected = None
     unchanged_apps = apps.copy()
-    for app, message in zip(APPS, ('Removing Helper…', 'Removing Home…', 'Removing the updater…',
-                                   'Removing the screensaver…', 'Removing the Ribbon popup…')):
+
+    def catalog_after_removal(expected_absent):
+        listed, _ = catalog()
+        if terminals_this_pass and listed.intersection(expected_absent):
+            # LG's catalog can lag the vendor terminal. Retry only the read.
+            sleep(1)
+            listed, _ = catalog(timeout=5)
+        return listed
+
+    def catalog_conflict(listed):
+        record_restart(catalog_conflicts=_catalog_conflicts(removals, listed))
+        return _unverified_package_removal()
+
+    # opkg 0.1.8 deletes com.gathin.tvhome.* metadata when removing Home,
+    # including the separate Ribbon package's file list. Keep APPS in service order.
+    for app, message in ((APPS[0], 'Removing Helper…'), (RIBBON_APP, 'Removing the Ribbon popup…'),
+                         (APPS[1], 'Removing Home…'), (APPS[2], 'Removing the updater…'),
+                         (SCREENSAVER_APP, 'Removing the screensaver…')):
         if app not in targets:
             continue
         if removals.get(app) == 'terminal':
             if app in apps:
-                raise UserError('A removed package is present again. Recovery data was kept.', reason_code='removal-failed')
+                raise catalog_conflict(unchanged_apps)
             # A surviving exact footprint still needs readback or safe sweep.
             continue
         if guard:
@@ -1660,6 +1699,13 @@ def continue_removal(installer, expected_pending):
             check(fresh, defer_packages=True)
             if app not in apps and not nominated(fresh, app):
                 continue
+        if app == APPS[1] and RIBBON_APP in targets:
+            if removals.get(RIBBON_APP) != 'terminal' and rejected:
+                raise rejected
+            if RIBBON_APP in terminals_this_pass:
+                listed = catalog_after_removal((RIBBON_APP,))
+                if RIBBON_APP in listed:
+                    raise catalog_conflict(listed)
         installer.progress(message)
         removals[app] = 'submitted'
         checkpoint = {'stage': 'package-removal', 'removals': removals}
@@ -1708,17 +1754,21 @@ def continue_removal(installer, expected_pending):
         remaining_apps = {entry['id'] for entry in installer.installed_apps()}
         observe_catalog(remaining_apps)
         if any(app in remaining_apps for app in APPS):
-            raise UserError('The TV package result could not be verified.', reason_code='removal-failed')
+            raise catalog_conflict(remaining_apps)
     if guard:
         # This pass may have obtained the missing terminals. Recompute from
         # those receipts and a fresh catalogue before the final process check.
-        remaining_apps, _ = catalog()
+        remaining_apps = catalog_after_removal(APPS)
         terminal_cleanup = terminal_cleanup_ready(remaining_apps)
         retained_cleanup_reboot = (terminal_cleanup and observed_new_kernel
                                   and 'process-idle-unverified' in boot_triggers)
+        project_catalog_absent = not remaining_apps.intersection(APPS)
         record_restart(terminal_cleanup=terminal_cleanup,
                        all_targets_terminal=targets.intersection(APPS) <= {app for app in APPS if removals.get(app) == 'terminal'},
-                       project_catalog_absent=not bool(remaining_apps.intersection(APPS)))
+                       project_catalog_absent=project_catalog_absent)
+        if not project_catalog_absent:
+            # A terminal reply does not authorize sweeping a registered package.
+            raise catalog_conflict(remaining_apps)
     # Vendor terminal must also retire a delegated package runtime before its
     # files are swept. A failed/partial vendor stop is never permission to unlink.
     process_phase = 'after-packages'

@@ -53,7 +53,7 @@ REASONS = ('unknown', 'user-error', 'ssh-command-failed', 'ssh-exit-status-missi
            'computer-storage-full', 'computer-storage-unavailable')
 REASONS += ACTIVATION_CODES
 REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',
-            'pairing-rejected', 'pairing-connection-refused')
+            'pairing-rejected', 'pairing-connection-refused', 'tv-not-ready')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
            'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access',
            'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'migrate-gen2', 'clean-wam-cache', 'debloat')
@@ -143,7 +143,8 @@ def root_diagnostics_summary(value):
     if type(log.get('supervisor_error')) is bool:result['health_log']['supervisor_error']=log['supervisor_error']
     compositor=mapping(value.get('compositor'))
     if compositor:
-        from .root_activation_diagnostics import ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, INPUT_TIMEOUT_PHASES
+        from .root_activation_diagnostics import (
+            ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, HOME_FAILURE_REASONS, INPUT_TIMEOUT_PHASES)
         observed={'status':choice(compositor.get('status'),
             ('read','missing','unsafe','unavailable','stale','inconsistent'))}
         if observed['status']=='read':
@@ -155,6 +156,10 @@ def root_diagnostics_summary(value):
                 observed['scope']=choice(compositor.get('scope'), ('retained','since-enable'))
             if stop is not None:
                 observed['original_stop']=stop
+                if stop == 'home_failed':
+                    detail = choice(compositor.get('home_failure_reason'), HOME_FAILURE_REASONS, None)
+                    if detail is not None:
+                        observed['home_failure_reason'] = detail
                 if (stop in ('controller_lost', 'controller_expired')
                         and compositor.get('controller_timeout_phase') == 'configd-read'):
                     observed['controller_timeout_phase']='configd-read'
@@ -296,7 +301,7 @@ def tv_summary(value):
         result['arm32_supported'] = value['arm32_supported']
     if value.get('home_backend') in ('system-profile', 'c1-native-gate'):
         result['home_backend'] = value['home_backend']
-    if type(value.get('home_backend_schema')) is int and value['home_backend_schema'] in (2,3,4):
+    if type(value.get('home_backend_schema')) is int and value['home_backend_schema'] in (2,3,4,5):
         result['home_backend_schema'] = value['home_backend_schema']
     from .root_capabilities import (COMPOSITOR_FAILURES, C1_PROBE_STATES, KEYFILTER_PREDICATES,
                                     KEYFILTER_PROBE_STATES, NATIVE_HOME_PREDICATES)
@@ -448,6 +453,21 @@ def worker_summary(value):
     return result
 
 
+def updater_failure_summary(value):
+    failure = mapping(value)
+    result = {'journal': choice(failure.get('journal'), (
+        'missing', 'unavailable', 'prepared', 'installing-updater', 'submitting-updater',
+        'accepted-updater', 'provisioning', 'complete'), 'unavailable')}
+    for field, allowed in (
+            ('boundary', ('preflight', 'apply', 'finish_registration')),
+            ('check', ('stock-home-routing', 'recovery-infrastructure', 'baseline-package-bytes',
+                       'package-path-metadata', 'install-terminal', 'service-registration'))):
+        item = choice(failure.get(field), allowed, None)
+        if item is not None:
+            result[field] = item
+    return result
+
+
 def product_summary(value):
     value = mapping(value)
     result = {key: choice(value[key], allowed) for key, allowed in
@@ -456,6 +476,9 @@ def product_summary(value):
         if key in value:result[key] = worker_summary(value[key])
     if 'cleanup_error' in value:
         result['cleanup_error'] = choice(value['cleanup_error'], CLEANUP_ERRORS)
+        if result['cleanup_error'] == 'owned-process-still-used':
+            from .errors import process_guard_details
+            result.update(process_guard_details(value.get('process_guard')))
         if result['cleanup_error'] == 'cleanup-readback-unavailable':
             from .errors import cleanup_readback_details
             result.update(cleanup_readback_details(value.get('cleanup_readback')))
@@ -481,6 +504,8 @@ def product_summary(value):
         result['resume_reason']=choice(value['resume_reason'],RECOVERY_REASONS)
     if 'setup_reason' in value:
         result['setup_reason']=choice(value['setup_reason'],RECOVERY_REASONS)
+    if 'updater_failure' in value:
+        result['updater_failure'] = updater_failure_summary(value['updater_failure'])
     if 'passive' in value:
         passive=mapping(value['passive'])
         result['passive']={'schema':1,**{key:choice(passive[key],allowed) for key,allowed in (
@@ -536,9 +561,10 @@ def status_summary(value):
                            'stage':choice(removal.get('stage'),REMOVAL_STAGES),
                            'reason':choice(removal.get('reason'),REMOVAL_REASONS),
                            'original_outcome':choice(removal.get('original_outcome'),('unknown','complete','recovery_required'))}
-        from .recovery_state import restart_evidence
+        from .recovery_state import catalog_summary, restart_evidence
         if evidence := restart_evidence(removal.get('restart_evidence')):
             result['removal']['restart_evidence'] = evidence
+        result['removal'].update(catalog_summary(removal))
     if 'removal_binding' in value:
         result['removal_binding'] = removal_binding_summary(value['removal_binding'])
     if 'observer' in device:
@@ -577,6 +603,8 @@ def status_summary(value):
         result['observation_phase']=choice(value['observation_phase'],('before-enable',))
     if 'helper_state' in device:
         result['helper_state'] = choice(device['helper_state'], HELPER_STATES)
+    if 'home_input' in device:
+        result['home_input'] = choice(device['home_input'], ('orphaned', 'absent', 'unknown'))
     if 'product' in device:
         result['product'] = product_summary(device['product'])
     if 'deployment_stage' in value or 'deployment_stage' in device:
@@ -621,6 +649,8 @@ def failure_summary(value):
         from .failure_help import report_summary
         result['guidance'] = report_summary(value['guidance'])
     from .errors import cleanup_inspect_failure_details, cleanup_readback_details, home_conflict_details
+    from .errors import process_guard_details
+    result.update(process_guard_details(value.get('process_guard')))
     result.update(cleanup_inspect_failure_details(value.get('cleanup_inspect_failure')))
     result.update(cleanup_readback_details(value.get('cleanup_readback')))
     result.update(home_conflict_details(value.get('home_conflict_paths')))
@@ -823,6 +853,16 @@ def issue_summary(value):
     # During a reinstall, clean removal can retain an unrelated install failure.
     if original and original_observation['action'] == goal and (not removal or goal == 'uninstall'):
         primary = original
+        # A fresh sign-in resolves a historical authentication failure. Keep the
+        # history, but lead with the actionable blocker found by Doctor.
+        if (previous_attempt and current['action'] == 'doctor'
+                and original_observation['phase'] == 'ssh-connect'
+                and original_observation['reason'] == 'ssh-authentication'
+                and current['phase'] not in ('unknown', 'ssh-connect', 'doctor-complete')
+                and current['reason'] not in ('unknown', 'ssh-authentication')
+                and mapping(value.get('checks')).get('ssh') == 'pass'):
+            primary = value
+            previous_attempt = False
     else:
         # Clean removal inherits the original install record. Its own first
         # failure can be in the intermediate history for that same removal.

@@ -1,6 +1,10 @@
 """Prevent stale stable-download and component metadata at the release gate."""
 import importlib.util
+import json
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,7 +46,6 @@ class ReadmeRelease(unittest.TestCase):
 
     def test_final_candidate_rejects_stale_readme_before_build_gate(self):
         from unittest.mock import patch
-        import json
         plan = dict(schema=1, version='2.0.0', changes=[], excluded=[], acceptance='C3 checked')
         files = {'release-plan.json': json.dumps(plan), 'release-versions.json': json.dumps(VERSIONS),
                  'docs/RELEASE-2.0.0.md': 'Release notes', 'README.md': README.replace('v2.0.0', 'v1.3.0')}
@@ -60,7 +63,65 @@ class ReadmeRelease(unittest.TestCase):
             self.assertEqual(FLOW.validate_candidate(pr), plan)
 
     def test_repository_readme_matches_committed_versions(self):
-        import json
         self.assertTrue(hasattr(FLOW, 'validate_readme'), 'Release gate must validate README metadata')
         FLOW.validate_readme((ROOT / 'README.md').read_text(),
                              json.loads((ROOT / 'release-versions.json').read_text()))
+
+    def test_candidate_preflight_reads_frozen_data_with_policy_from_main(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                return subprocess.check_output(['git', *args], cwd=root, text=True).strip()
+
+            def commit(message):
+                git('add', '.')
+                git('-c', 'commit.gpgsign=false', 'commit', '-m', message)
+                return git('rev-parse', 'HEAD')
+
+            def preflight(candidate):
+                return subprocess.run(
+                    [sys.executable, '-I', str(ROOT / 'scripts/check-candidate-readme.py'), candidate],
+                    cwd=root, capture_output=True, text=True,
+                )
+
+            git('init', '-q', '-b', 'main')
+            git('config', 'user.name', 'CI test')
+            git('config', 'user.email', 'ci@example.invalid')
+            (root / 'scripts').mkdir()
+            policy_files = ('scripts/release-flow.py', 'scripts/release-inputs.py')
+            for path in policy_files:
+                (root / path).write_bytes((ROOT / path).read_bytes())
+            main_ref = 'refs/remotes/origin/main'
+            git('update-ref', main_ref, commit('main policy'))
+            git('switch', '-q', '-c', 'release/next')
+            for path in policy_files:
+                (root / path).write_text('raise RuntimeError("loaded candidate policy")\n')
+            readme = root / 'README.md'
+            versions = root / 'release-versions.json'
+            readme.write_text(README.replace('Stable version', 'Version'))
+            versions.write_text(json.dumps(VERSIONS))
+            stale = commit('candidate README disagrees with main')
+            readme.write_text(README)
+            valid = commit('candidate README matches main')
+            readme.write_text('Uncommitted README')
+            versions.write_text('{}')
+
+            rejected = preflight(stale)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn('README release:components does not match', rejected.stderr)
+            accepted = preflight(valid)
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+
+            git('update-ref', '-d', main_ref)
+            missing_main = preflight(valid)
+            self.assertNotEqual(missing_main.returncode, 0)
+            self.assertIn(main_ref, missing_main.stderr)
+
+            git('update-ref', main_ref, valid)
+            for path in policy_files:
+                (root / path).unlink()
+            git('update-ref', main_ref, commit('main lacks the validator'))
+            missing_validator = preflight(valid)
+            self.assertNotEqual(missing_validator.returncode, 0)
+            self.assertIn('scripts/release-flow.py', missing_validator.stderr)

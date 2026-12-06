@@ -323,7 +323,7 @@ async function readDefaultApps(allowMissing) {
     throw Error('cleanup-readback-malformed');
   return settings.settings.defaultApps;
 }
-function unownedRouting(allowNative) {
+function unownedRouting(allowNative, ribbon) {
   var evidence = [
     'profile-trial.json',
     'persistent-intent.json',
@@ -354,7 +354,9 @@ function unownedRouting(allowNative) {
     }
     if (
       !object(selection) ||
-      [1, 2, 3].indexOf(selection.schema) === -1 ||
+      (ribbon
+        ? selection.schema !== 5
+        : [1, 2, 3].indexOf(selection.schema) === -1) ||
       selection.backend !== 'c1-native-gate' ||
       selection.experimental !== true
     )
@@ -364,7 +366,8 @@ function unownedRouting(allowNative) {
         ? ['c1-gate/active']
         : ['c1-keyfilter/ownership.json', 'c1-keyfilter/pending.json']
     );
-  } else if (record.profileless_cleanup_eligible !== true) return false;
+  } else if (ribbon || record.profileless_cleanup_eligible !== true)
+    return false;
   return (
     !Object.keys(backup).some(function (name) {
       return (
@@ -558,9 +561,9 @@ function mmcImageDevice(mount) {
 function coversMount(target, path) {
   return target === '/' || target === path || path.indexOf(target + '/') === 0;
 }
-function stockBspOverlay(mounts, overlay, homeDevice, appDevice) {
+function stockBspOverlay(mounts, overlay, homeDevice, appDevice, homeName) {
   var bsp = '/overlay/bsppart/bsp/usr',
-    bspHome = bsp + '/bin/com.webos.app.home',
+    bspHome = bsp + '/bin/' + homeName,
     lower = 'lowerdir=' + bsp + ':/usr',
     overlayDevice = /^0:([0-9]+)$/.exec(overlay.fields[2]),
     layers = overlay.options.filter(function (option) {
@@ -601,7 +604,7 @@ function stockBspOverlay(mounts, overlay, homeDevice, appDevice) {
   var minor = Number(overlayDevice[1]);
   var overlayDev = (minor % 256) + Math.floor(minor / 256) * 1048576;
   if (
-    appDevice !== overlayDev ||
+    (appDevice !== null && appDevice !== overlayDev) ||
     fs.fstatSync(openDir(bsp)).dev !== images['/overlay/bsppart']
   )
     return false;
@@ -616,7 +619,7 @@ function stockBspOverlay(mounts, overlay, homeDevice, appDevice) {
     return false;
   try {
     var bin = openDir(bsp + '/bin');
-    fs.lstatSync(at(bin, 'com.webos.app.home'));
+    fs.lstatSync(at(bin, homeName));
   } catch (error) {
     if (error.code === 'ENOENT') return true;
     throw error;
@@ -655,16 +658,23 @@ async function compositorStock(capture) {
       throw Error('route-changed');
   }
   var proof = record.routes,
-    home = '/usr/bin/com.webos.app.home',
+    ribbon =
+      !capture &&
+      proof.target_sha256 ===
+        '5b1ff581d4d3ed82630b8eed784739fbc23bbc68eaf71e219fcdd4b49e0e0d07',
+    homeName = ribbon ? 'surface-manager-starfish' : 'com.webos.app.home',
+    home = '/usr/bin/' + homeName,
     app = '/usr/palm/applications/com.webos.app.home';
-  if (!unownedRouting(!capture) || (!capture && !object(proof.target)))
+  if (!unownedRouting(!capture, ribbon) || (!capture && !object(proof.target)))
+    throw Error('route-changed');
+  if (ribbon && exists('/usr/bin/com.webos.app.home'))
     throw Error('route-changed');
   if (capture || proof.settings_absent === true) {
     if (!stockProfilesEligible() || (await readDefaultApps(true)) !== null)
       throw Error('route-changed');
   }
   var before = fs.lstatSync(home),
-    raw = read(openDir('/usr/bin'), 'com.webos.app.home'),
+    raw = read(openDir('/usr/bin'), homeName),
     digest = nodeCrypto.createHash('sha256').update(raw).digest('hex');
   if (capture)
     proof = {
@@ -687,13 +697,15 @@ async function compositorStock(capture) {
     !identity(before, fs.lstatSync(home))
   )
     throw Error('route-changed');
-  var manifest = JSON.parse(read(openDir(app), 'appinfo.json').toString());
-  if (
-    manifest.id !== 'com.webos.app.home' ||
-    manifest.type !== 'native' ||
-    [home, 'file://' + home].indexOf(manifest.main) === -1
-  )
-    throw Error('route-changed');
+  if (!ribbon) {
+    var manifest = JSON.parse(read(openDir(app), 'appinfo.json').toString());
+    if (
+      manifest.id !== 'com.webos.app.home' ||
+      manifest.type !== 'native' ||
+      [home, 'file://' + home].indexOf(manifest.main) === -1
+    )
+      throw Error('route-changed');
+  }
   var mountinfo = fs.readFileSync('/proc/self/mountinfo', 'utf8'),
     systemImage = false;
   if (!mountinfo || mountinfo.length > 1048576) throw Error('route-changed');
@@ -718,17 +730,18 @@ async function compositorStock(capture) {
   mounts.forEach(function (mount) {
     if (
       mount.target === '/' ||
-      (!coversMount(mount.target, home) && !coversMount(mount.target, app))
+      (!coversMount(mount.target, home) &&
+        (ribbon || !coversMount(mount.target, app)))
     )
       return;
     if (mount.target !== '/usr' || systemImage) throw Error('route-changed');
-    var appDevice = fs.lstatSync(app).dev;
+    var appDevice = ribbon ? null : fs.lstatSync(app).dev;
     var stock =
       mount.filesystem === 'overlay'
-        ? stockBspOverlay(mounts, mount, before.dev, appDevice)
+        ? stockBspOverlay(mounts, mount, before.dev, appDevice, homeName)
         : /^\/dev\/mmcblk[0-9]+p[0-9]+$/.test(mount.source) &&
           mmcImageDevice(mount) === before.dev &&
-          appDevice === before.dev;
+          (ribbon || appDevice === before.dev);
     if (!stock) throw Error('route-changed');
     systemImage = true;
   });
@@ -789,7 +802,8 @@ async function compositorStock(capture) {
     return vendorFilter.test(entry.file);
   });
   if (
-    (proof.settings_absent === true && vendor.length !== chain.length) ||
+    ((ribbon || proof.settings_absent === true) &&
+      vendor.length !== chain.length) ||
     vendor.filter(function (entry) {
       return (
         /\/systemUi\.js$/.test(entry.file) &&
@@ -810,6 +824,10 @@ async function compositorStock(capture) {
     var script = read(openDir(path.slice(0, slash)), path.slice(slash + 1));
     if (
       script.length > 262144 ||
+      (ribbon &&
+        entry.handler === 'handleSystemKeys' &&
+        nodeCrypto.createHash('sha256').update(script).digest('hex') !==
+          'a28d9fee1256258b56727dd3827c3925c07badbb51349a8c1a8189fdfbbb1279') ||
       (/\/systemUi\.js$/.test(path) &&
         (script.toString().indexOf('Qt.Key_Super_L') === -1 ||
           !/function\s+handleSystemKeys\s*\(/.test(script.toString())))
@@ -1093,6 +1111,11 @@ function supportDirectories() {
   }
   return result;
 }
+function processGuard(check) {
+  var error = Error('owned-process-still-used');
+  error.process_guard = check;
+  return error;
+}
 function requireIdle() {
   var temporarySupport = supportDirectories();
   fs.readdirSync('/proc')
@@ -1117,7 +1140,7 @@ function requireIdle() {
       } catch (e) {
         if (e.code === 'ENOENT') {
           if (record.cleanup_without_restart === true && exists('/proc/' + pid))
-            throw Error('owned-process-still-used');
+            throw processGuard('cmdline-unavailable');
           return;
         }
         throw e;
@@ -1141,7 +1164,7 @@ function requireIdle() {
             });
           })
         )
-          throw Error('owned-process-still-used');
+          throw processGuard('app-identity');
         if (
           argv.some(function (arg) {
             return /(^|\/)(node|python[0-9.]*)$/.test(arg);
@@ -1149,7 +1172,7 @@ function requireIdle() {
         ) {
           while (['-B', '-I', '-u'].indexOf(argv[script]) >= 0) script++;
           if (!/^\/.*\.(js|cjs|mjs|py|pyc)$/.test(argv[script] || ''))
-            throw Error('owned-process-still-used');
+            throw processGuard('interpreter-script-unverified');
         }
         try {
           args.push(fs.readlinkSync('/proc/' + pid + '/cwd'));
@@ -1195,7 +1218,7 @@ function requireIdle() {
           );
         })
       )
-        throw Error('owned-process-still-used');
+        throw processGuard('shell-reference');
       if (
         args.some(function (arg) {
           return prefixes.some(function (prefix) {
@@ -1203,7 +1226,7 @@ function requireIdle() {
           });
         })
       )
-        throw Error('owned-process-still-used');
+        throw processGuard('owned-path');
     });
 }
 function retire(path, inventory, pin, removeRoot, scratch) {
@@ -1715,8 +1738,10 @@ function canRecheckBoot() {
         failure.cleanup_readback = error.cleanup_readback;
       if (diagnostic === 'route-changed' && error.home_conflict_paths)
         failure.home_conflict_paths = error.home_conflict_paths;
-      if (diagnostic === 'owned-process-still-used')
+      if (diagnostic === 'owned-process-still-used') {
+        failure.process_guard = error.process_guard;
         failure.restart_required = mode === 'finish' && canRecheckBoot();
+      }
       process.stdout.write(JSON.stringify(failure));
       process.exitCode = 1;
     }

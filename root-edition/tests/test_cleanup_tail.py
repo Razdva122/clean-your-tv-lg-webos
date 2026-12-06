@@ -138,9 +138,9 @@ class CleanupTail(unittest.TestCase):
         for _, path in json.loads((self.base / 'mutations.json').read_text()):
             self.assertTrue(Path(path).is_relative_to(self.runtime), path)
 
-    def run_tail(self,**environment):
+    def run_tail(self, *, source=SOURCE, **environment):
         node=os.environ.get('NODE8','node')
-        result=subprocess.run([node,str(self.harness),str(self.base),str(SOURCE)],capture_output=True,text=True,
+        result=subprocess.run([node,str(self.harness),str(self.base),str(source)],capture_output=True,text=True,
             env={**os.environ,**environment},timeout=15)
         self.assertTrue(result.stdout,result.stderr)
         return result,json.loads(result.stdout)
@@ -227,6 +227,7 @@ class CleanupTail(unittest.TestCase):
         (process / 'cmdline').write_bytes(b'/usr/bin/node\0' + script.encode() + b'\0')
         result, reply = self.run_tail(MODE='verify')
         self.assertEqual(reply.get('cleanup_error'), 'owned-process-still-used')
+        self.assertEqual(reply['process_guard'], 'owned-path')
         self.assertFalse(reply['restart_required'])
 
     def test_finalizer_accepts_fallback_catalog_and_still_checks_package_paths(self):
@@ -394,11 +395,11 @@ class CleanupTail(unittest.TestCase):
         from scripts.root_node_build import compile_root_beta
         compiled=self.base/'legacy-tail.js'
         compiled.write_bytes(compile_root_beta({'cleanup_tail.js':SOURCE.read_bytes()})['cleanup_tail.js'])
-        with patch.dict(os.environ,NODE8=os.environ['NODE012']),patch(__name__+'.SOURCE',compiled):
-            result,reply=self.run_tail()
+        with patch.dict(os.environ, NODE8=os.environ['NODE012']):
+            result,reply=self.run_tail(source=compiled)
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(reply['stage'],'verified-clean')
-            result,reply=self.run_tail(MODE='verify')
+            result,reply=self.run_tail(source=compiled, MODE='verify')
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(reply['state'],'verified-clean')
 
@@ -623,6 +624,7 @@ class CleanupTail(unittest.TestCase):
         (process/'cmdline').write_bytes(b'/usr/bin/node\0-e\0unrelated inline worker\0')
         _,blocked=self.run_tail()
         self.assertEqual(blocked['cleanup_error'],'owned-process-still-used')
+        self.assertEqual(blocked['process_guard'], 'interpreter-script-unverified')
         self.assertIs(blocked['restart_required'],True)
         self.assertTrue(self.runtime.exists())
         for stage in ('private-cleanup','package-removal','restart-required'):
@@ -656,6 +658,17 @@ class CleanupTail(unittest.TestCase):
         self.assertTrue(self.runtime.exists())
         self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
 
+    def test_same_boot_missing_cmdline_preserves_runtime(self):
+        self.record['cleanup_without_restart'] = True
+        self.record.pop('cleanup_verified_boot_id')
+        self.write('clean-removal-'+ID+'.json', self.record)
+        (self.base/'proc/123').mkdir()
+        result, reply = self.run_tail()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(reply['cleanup_error'], 'owned-process-still-used')
+        self.assertEqual(reply['process_guard'], 'cmdline-unavailable')
+        self.assertTrue(self.runtime.exists())
+
     def test_same_boot_renamed_helper_cannot_retire_runtime(self):
         self.record['cleanup_without_restart']=True
         self.record.pop('cleanup_verified_boot_id')
@@ -665,6 +678,7 @@ class CleanupTail(unittest.TestCase):
         (process/'exe').symlink_to('/usr/bin/node')
         result,reply=self.run_tail()
         self.assertNotEqual(result.returncode,0)
+        self.assertEqual(reply['process_guard'], 'app-identity')
         self.assertTrue(self.runtime.exists())
 
     def test_same_boot_shell_with_delayed_owned_launch_cannot_retire_runtime(self):
@@ -675,6 +689,7 @@ class CleanupTail(unittest.TestCase):
         (process/'cmdline').write_bytes(b'/bin/sh\0-c\0sleep 1; /usr/bin/node /media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/service.js\0')
         result,reply=self.run_tail()
         self.assertNotEqual(result.returncode,0)
+        self.assertEqual(reply['process_guard'], 'shell-reference')
         self.assertTrue(self.runtime.exists())
         self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
 
@@ -1082,6 +1097,29 @@ class CleanupTail(unittest.TestCase):
 
     def test_restored_schema3_tail_keeps_inverse_without_home_settings(self):
         self.check_restored_native_tail(3)
+
+    def test_restored_schema5_tail_uses_stock_ribbon_without_native_home(self):
+        self.restored_native_record(schema=5)
+        path = self.base/'usr/bin'
+        (path/'com.webos.app.home').rename(path/'surface-manager-starfish')
+        (self.base/'usr/palm/applications/com.webos.app.home/appinfo.json').unlink()
+        vendor = self.base/'usr/lib/qml/KeyFilters/systemUi.js'
+        digest = hashlib.sha256(vendor.read_bytes()).hexdigest()
+        # Substitute only the immutable fixture byte pins. The production tail
+        # still inspects real files, the recovered inverse and the current chain.
+        source = self.base/'w18-tail.js'
+        source.write_text(SOURCE.read_text()
+            .replace('5b1ff581d4d3ed82630b8eed784739fbc23bbc68eaf71e219fcdd4b49e0e0d07',
+                     self.record['routes']['target_sha256'])
+            .replace('a28d9fee1256258b56727dd3827c3925c07badbb51349a8c1a8189fdfbbb1279', digest))
+        stock = vendor.read_bytes()
+        vendor.write_bytes(stock + b'\n')
+        result, _ = self.compositor_tail(source=source, MODE='stock-proof')
+        self.assertNotEqual(result.returncode, 0)
+        vendor.write_bytes(stock)
+        result, reply = self.compositor_tail(source=source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reply['stage'], 'verified-clean')
 
     def test_native_restoration_cannot_be_reinterpreted_as_never_applied(self):
         self.restored_native_record()

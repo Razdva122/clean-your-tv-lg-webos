@@ -429,6 +429,114 @@ class SimpleRemoval(unittest.TestCase):
         self.assertTrue(unrelated.exists())
         self.assertEqual(self.vendor_removals(), [app])
 
+    def test_remove_ribbon_before_home_can_erase_its_opkg_file_list(self):
+        (self.root / 'proc').mkdir()
+        ribbon, home = package.RIBBON_APP, operations.HOME
+        self.remote.apps = {ribbon, home, operations.HELPER, package.SCREENSAVER_APP}
+        original = self.remote.luna
+
+        def luna(uri, payload, **options):
+            reply = original(uri, payload, **options)
+            if uri.endswith('/dev/remove') and payload['id'] == ribbon and home in self.vendor_removals():
+                # Stock opkg 0.1.8 returns success but leaves Ribbon's appinfo.json.
+                self.remote.apps.add(ribbon)
+            return reply
+
+        self.remote.luna = luna
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(self.vendor_removals(), [operations.HELPER, ribbon, home, package.SCREENSAVER_APP])
+
+    def test_terminal_ribbon_still_in_catalog_blocks_sweep(self):
+        from cytv import recovery_state
+        (self.root / 'proc').mkdir()
+        app = package.RIBBON_APP
+        other = 'org.example.other'
+        self.remote.apps = {app, other, operations.HOME}
+        popup = self.own_file('apps/usr/palm/applications/' + app + '/appinfo.json', json.dumps({'id': app}))
+        metadata = self.own_file('apps/usr/palm/packages/' + app + '/packageinfo.json')
+        original = self.remote.luna
+
+        def luna(uri, payload, **options):
+            reply = original(uri, payload, **options)
+            if uri.endswith('/dev/remove') and payload['id'] == app:
+                self.remote.apps.add(app)
+            return reply
+
+        self.remote.luna = luna
+        for stage in ('package-removal', 'controls-restored'):
+            with self.assertRaises(UserError) as caught:
+                self.remove()
+            self.assertTrue(popup.exists())
+            self.assertTrue(metadata.exists())
+            self.assertEqual(caught.exception.reason_code, 'removal-failed')
+            pending = self.store.pending(self.profile)
+            self.assertEqual(pending['stage'], stage)
+            self.assertEqual(pending['removals'], {app: 'terminal'})
+            self.assertEqual(pending['removal_failure_phase'], 'removal-terminal-unknown')
+            evidence = recovery_state.removal_summary(pending)['restart_evidence']
+            self.assertEqual(evidence['catalog_conflicts'], ['ribbon'])
+            self.assertEqual(recovery_state.summary(self.profile, pending)['removals'], {'ribbon': 'terminal'})
+            self.assertEqual(self.vendor_removals(), [app])
+
+        self.remote.apps.remove(app)
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertFalse(popup.exists())
+        self.assertFalse(metadata.exists())
+        self.assertEqual(self.remote.apps, {other})
+        self.assertEqual(self.vendor_removals(), [app, operations.HOME])
+
+    def test_old_home_and_ribbon_terminals_resume_only_when_catalog_clears(self):
+        from cytv.diagnostic_context import status_summary
+        (self.root / 'proc').mkdir()
+        app = package.RIBBON_APP
+        self.remote.apps = {app}
+        self.store.request_clean_removal(self.profile)
+        receipts = {operations.HELPER: 'terminal', operations.HOME: 'terminal',
+                    package.SCREENSAVER_APP: 'terminal', app: 'terminal'}
+        self.store.checkpoint(self.profile, stage='controls-restored', removals=receipts,
+                              removal_reason='removal-failed')
+        before = self.store.pending(self.profile)
+        self.installer.tv_info = {}
+        status = self.installer.observe_clean_removal(before)
+        self.assertEqual(status_summary(status)['removal']['catalog_conflicts'], ['ribbon'])
+        with patch.object(self.installer, 'installed_apps', side_effect=UserError('unavailable')):
+            self.assertNotIn('catalog_conflicts', self.installer.observe_clean_removal(before)['removal'])
+        self.assertEqual(self.store.pending(self.profile), before)
+        self.assertEqual(self.vendor_removals(), [])
+        with self.assertRaises(UserError):
+            self.remove()
+        pending = self.store.pending(self.profile)
+        self.assertEqual(pending['removals'], receipts)
+        self.assertEqual(pending['cleanup_restart_evidence']['catalog_conflicts'], ['ribbon'])
+        self.remote.apps.remove(app)
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(self.vendor_removals(), [])
+
+    def test_terminal_ribbon_catalog_lag_can_clear_before_sweep(self):
+        (self.root / 'proc').mkdir()
+        app = package.RIBBON_APP
+        self.remote.apps = {app}
+        popup = self.own_file('apps/usr/palm/applications/' + app + '/appinfo.json', json.dumps({'id': app}))
+        original = self.remote.luna
+        post_terminal_reads = []
+
+        def luna(uri, payload, **options):
+            if uri.endswith('/dev/listApps') and self.vendor_removals() and app in self.remote.apps:
+                self.assertTrue(popup.exists())
+                post_terminal_reads.append(options['timeout'])
+                if len(post_terminal_reads) == 2:
+                    self.remote.apps.remove(app)
+            reply = original(uri, payload, **options)
+            if uri.endswith('/dev/remove') and payload['id'] == app:
+                self.remote.apps.add(app)
+            return reply
+
+        self.remote.luna = luna
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(post_terminal_reads, [30, 5])
+        self.assertFalse(popup.exists())
+        self.assertEqual(self.vendor_removals(), [app])
+
     def test_root_ssh_closes_only_the_running_no_root_ribbon_before_vendor_removal(self):
         self.check_ribbon_close('accepted')
 

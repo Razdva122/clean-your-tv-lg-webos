@@ -66,12 +66,14 @@ function service(overrides, options = {}) {
     require(name) {
       if (name === 'fs') return adapter;
       if (name === 'webos-service') return Service;
-      if (name === './transport')
+      if (name === './transport') {
+        if (options.transportLoaded) options.transportLoaded();
         return {
           createRequest: () => () => {
             throw Error('network forbidden');
           }
         };
+      }
       if (name === './renewal')
         return {
           createRenewal: () => ({
@@ -90,6 +92,10 @@ function service(overrides, options = {}) {
     );
 }
 (async () => {
+  let transportLoads = 0;
+  const statusOnly = service({}, { transportLoaded: () => transportLoads++ });
+  assert.equal((await statusOnly('status')).returnValue, true);
+  assert.equal(transportLoads, 0, 'Home and status do not load renewal TLS');
   for (const operation of ['mkdir', 'write', 'rename']) {
     const name = {
       mkdir: 'mkdirSync',
@@ -116,6 +122,46 @@ function service(overrides, options = {}) {
     const result = await service({ readFileSync: () => raw })('status');
     assert.equal(result.state.error, 'storage-error');
     assert.equal(result.state.diagnostic.operation, 'parse');
+  }
+  const homeGrants = require('../launcher/appinfo.json').requiredACG;
+  for (const [grants, expected] of [
+    [homeGrants.filter((grant) => grant !== 'activity.operation'), false],
+    [homeGrants, true]
+  ]) {
+    const calls = [];
+    const call = service(
+      {},
+      {
+        call(uri, _payload, done) {
+          calls.push(uri);
+          // Model TV 26 checking the parent app's declared Activity Manager ACG.
+          const reply = grants.includes('activity.operation')
+            ? { returnValue: true }
+            : { returnValue: false, errorCode: -1 };
+          queueMicrotask(() => done({ payload: reply }));
+        }
+      }
+    );
+    const enabled = (await call('enable')).state;
+    assert.equal(enabled.enabled, expected, JSON.stringify(enabled));
+    if (expected) {
+      const disabled = (await call('disable')).state;
+      assert.equal(disabled.enabled, false);
+      assert.equal(disabled.error, null);
+      assert.equal(disabled.diagnostic, undefined);
+    } else {
+      assert.equal(enabled.error, 'schedule-unavailable');
+      assert.deepEqual(enabled.diagnostic, {
+        component: 'renewal',
+        operation: 'schedule',
+        code: 'REJECTED',
+        errorCode: -1
+      });
+    }
+    assert.deepEqual(calls, [
+      'luna://com.palm.activitymanager/create',
+      ...(expected ? ['luna://com.palm.activitymanager/cancel'] : [])
+    ]);
   }
   for (const [result, expected] of [
     [

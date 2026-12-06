@@ -55,6 +55,10 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write('homebrew_required='+str(selected).lower()+'\n')
           PY
+      - name: Check frozen candidate README against the policy on origin/main
+        if: steps.scope.outputs.full == 'true'
+        # The full-history checkout fetches origin/main alongside the frozen source.
+        run: python -I scripts/check-candidate-readme.py "$GITHUB_SHA"
       - name: Verify packaged Engine transition against the latest stable release
         if: steps.scope.outputs.full == 'true'
         env:
@@ -202,9 +206,16 @@ jobs:
           adb -s emulator-5554 shell getprop ro.product.cpu.abilist | grep -qw arm64-v8a
           # The userdebug emulator admits the separately signed test runner via
           # its root shell. The production APK and certificate stay intact.
-          timeout 60 adb -s emulator-5554 root
-          timeout 60 adb -s emulator-5554 wait-for-device
-          test "$(adb -s emulator-5554 shell id -u)" = 0
+          # Restarting adbd can close the initial root request; verify the new shell.
+          for attempt in 1 2 3; do
+            timeout 20 adb -s emulator-5554 root || true
+            timeout 20 adb -s emulator-5554 wait-for-device || true
+            if [[ "$(timeout 10 adb -s emulator-5554 shell id -u 2>/dev/null | tr -d '\r')" == 0 ]]; then
+              break
+            fi
+            sleep 3
+          done
+          test "$(timeout 10 adb -s emulator-5554 shell id -u | tr -d '\r')" = 0
           timeout 180 adb -s emulator-5554 install "$apk"
           timeout 60 adb -s emulator-5554 install dist/android-tests/app-debug-androidTest.apk
           python3 android/tests/native.py --serial emulator-5554 | tee "$RUNNER_TEMP/cytv-android-smoke.log"

@@ -1,5 +1,5 @@
 {
   "name": "com.gathin.tvhome.renewal",
-  "version": "1.23.8",
+  "version": "1.24.0",
   "main": "service.js"
 }

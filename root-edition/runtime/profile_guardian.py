@@ -15,7 +15,9 @@ def watch(transaction, load, ready, restore, clock, sleep, continuation=lambda:N
     while clock() < deadline:
         ongoing = continuation()
         if ongoing is not None: return ongoing
-        sleep(min(0.25,deadline-clock()))
+        remaining = deadline - clock()
+        if remaining > 0:
+            sleep(min(0.25, remaining))
         current = load()
         if current.get('transaction') != transaction: return 'superseded'
         if current.get('state') in ('restored','conflict'): return current['state']

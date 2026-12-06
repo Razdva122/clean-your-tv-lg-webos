@@ -89,12 +89,22 @@ async function load(
       };
       window.PalmServiceBridge = class {
         cancel() {}
-        call(uri) {
+        call(uri, raw) {
           const send = (value) => this.onservicecallback(JSON.stringify(value));
           if (uri.endsWith('/ribbonPresentationContext')) f.requests.push(send);
-          else if (uri.endsWith('/restoreProfile'))
-            f.restore = () => send({ returnValue: true, result: null });
-          else
+          else if (uri.endsWith('/restoreProfile')) {
+            const finish = () =>
+              send({
+                returnValue: true,
+                result: JSON.parse(raw).startup ? { startupState: null } : null
+              });
+            if (f.restored) setTimeout(finish, 0);
+            else
+              f.restore = () => {
+                f.restored = true;
+                finish();
+              };
+          } else
             setTimeout(
               () =>
                 send({

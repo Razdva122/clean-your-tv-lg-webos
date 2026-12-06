@@ -39,7 +39,7 @@ class PackageTests(unittest.TestCase):
 
     def stage_home_renderer(self, root):
         for name in ('appinfo.json', 'index.html', 'app.js', 'home-presentation.js',
-                     'no-root-window.js', 'theme-manager.js', 'brand-v2-largeIcon.png', 'config.js'):
+                     'page-visibility.js', 'no-root-window.js', 'theme-manager.js', 'brand-v2-largeIcon.png', 'config.js'):
             shutil.copy(ROOT/'launcher'/name, root/'launcher'/name)
         info = json.loads((root/'launcher/appinfo.json').read_bytes())
         (root/'launcher/appinfo.json').write_text(json.dumps({**info, 'version': '9.8.7'}))
@@ -112,7 +112,7 @@ Path('dist/com.gathin.tvhome_9.8.7_all.ipk').write_bytes(ipk('com.gathin.tvhome'
             self.assertNotIn(prefix + 'local draft.json', files)
             self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['defaultWindowType'], 'popup')
             self.assertIn(b'no-root-window.js', files[prefix + 'index.html'])
-            self.assertIn(b'window.installNoRootWindow(callLuna)', files[prefix + 'app.js'])
+            self.assertIn(b'window.installNoRootWindow(callLuna,', files[prefix + 'app.js'])
             self.assertIn(b'icons/beta.png', files[prefix + 'apps.js'])
             from scripts.legacy_home_feed import projected_ribbon
             self.assertEqual(projected_ribbon(files)[1], data_files((root/'dist/ribbon.ipk').read_bytes()))

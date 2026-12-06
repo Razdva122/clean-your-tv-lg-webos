@@ -94,7 +94,7 @@ class LocalReads:
 
 def decision(reader):
     try:
-        backend = home.verify(reader, CheckList(), {}, allow_c1=True, allow_compositor=True)
+        backend = home.verify(reader, CheckList(), {}, allow_compositor=True)
     except home.NoRootAlternativeError:
         return 'external_no_root' if reader.embedded_ruled_out else 'unconfirmed'
     except (home.RootCapabilityError, OSError, ValueError, subprocess.SubprocessError):

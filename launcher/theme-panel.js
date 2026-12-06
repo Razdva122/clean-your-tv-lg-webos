@@ -507,7 +507,7 @@
     }
     parent.appendChild(badges);
   }
-  function previewImage(entry, parent) {
+  function previewImage(entry, parent, deferLoad) {
     if (!entry.preview) return;
     var frame = parent.classList.contains('theme-preview-slot')
       ? parent
@@ -517,13 +517,15 @@
       parent.insertBefore(frame, parent.firstChild);
     }
     var image = node('img');
-    image.src = entry.preview;
+    // Older TV engines load the same images eagerly when native deferral is unavailable.
+    if (deferLoad && 'loading' in image) image.loading = 'lazy';
     image.alt = '';
     image.width = 480;
     image.height = 270;
     image.onerror = function () {
       image.hidden = true;
     };
+    image.src = entry.preview;
     frame.insertBefore(image, frame.firstChild);
     mediaBadges(entry, frame);
     return image;
@@ -562,12 +564,13 @@
       var grid = node('div');
       grid.className = 'theme-catalog-grid';
       card.appendChild(grid);
-      entries.forEach(function (entry) {
+      entries.forEach(function (entry, index) {
         var b = node('button');
         b.type = 'button';
         b.className = 'theme-catalog-card';
         b.setAttribute('data-theme-id', entry.id);
-        previewImage(entry, b);
+        // The leading cards render immediately; defer the rest when supported.
+        previewImage(entry, b, index >= 3);
         b.appendChild(node('strong', entry.title));
         b.appendChild(
           node(

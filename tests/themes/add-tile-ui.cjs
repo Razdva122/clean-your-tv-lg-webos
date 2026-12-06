@@ -10,6 +10,20 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
     for (const edition of ['launcher', 'root-launcher']) {
       const { page, errors } = await open(browser, site, edition);
       try {
+        const prefixedVisibility = edition === 'launcher';
+        if (prefixedVisibility) {
+          await page.addInitScript(() => {
+            Object.defineProperty(document, 'hidden', { value: undefined });
+            Object.defineProperty(document, 'webkitHidden', {
+              configurable: true,
+              value: false
+            });
+          });
+          await page.reload();
+          await page.waitForFunction(
+            () => window.RootLauncherRendered === true
+          );
+        }
         const ids = () =>
           page
             .locator('#tiles [data-app-id]')
@@ -274,8 +288,9 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
         await page.evaluate(() =>
           document.dispatchEvent(new Event('webOSRelaunch'))
         );
-        await page.keyboard.press('ArrowRight');
         assert.equal(await page.locator('#btnWifi.focused').count(), 1);
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await page.locator('#btnSettings.focused').count(), 1);
         // App management remains reachable through Settings even with an empty Home.
         await page.locator('#btnSettings').click();
         await page.locator('[data-category=appearance]').click();
@@ -284,9 +299,51 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
           true,
           'empty Home has no tiles to edit'
         );
-        await page.locator('#homeAddApp').click();
-        await page.locator('#appPicker .app-choice').first().waitFor();
-        await page.locator('#appPicker .app-choice').first().click();
+        const addFromSettings = page.locator('#homeAddApp');
+        const appPicker = page.locator('#appPicker');
+        const firstChoice = appPicker.locator('.app-choice').first();
+        await addFromSettings.click();
+        await firstChoice.waitFor();
+        await page.evaluate(() =>
+          document.dispatchEvent(new Event('webOSRelaunch'))
+        );
+        assert(
+          await appPicker.isVisible(),
+          'visible relaunch keeps Add app open'
+        );
+        const visibility = (hidden) =>
+          page.evaluate(
+            ({ hidden, prefixedVisibility }) => {
+              const property = prefixedVisibility ? 'webkitHidden' : 'hidden';
+              const event = prefixedVisibility
+                ? 'webkitvisibilitychange'
+                : 'visibilitychange';
+              Object.defineProperty(document, property, {
+                configurable: true,
+                value: hidden
+              });
+              document.dispatchEvent(new Event(event));
+            },
+            { hidden, prefixedVisibility }
+          );
+        await visibility(true);
+        await page.evaluate(() =>
+          document.dispatchEvent(new Event('webOSRelaunch'))
+        );
+        assert(
+          await appPicker.isVisible(),
+          'a relaunch while still hidden leaves Add app open until Home returns'
+        );
+        await visibility(false);
+        assert.equal(
+          await appPicker.isVisible(),
+          false,
+          'returning from the background closes Add app'
+        );
+        await page.locator('#btnSettings').click();
+        await page.locator('[data-category=appearance]').click();
+        await addFromSettings.click();
+        await firstChoice.click();
         assert.equal((await ids()).length, 1);
         assert.equal(await page.locator('.add-app').count(), 0);
         await page.locator('#btnSettings').click();

@@ -61,7 +61,7 @@ El asistente de escritorio usa inicialmente el idioma del sistema y guarda una s
 
 ## 4. Instala en el televisor
 
-1. En CYTV, elige **Configurar mi TV**. En el ordenador, selecciona un TV detectado; en Android, introduce su dirección IP. Si la búsqueda no lo encuentra, escribe la dirección manualmente.
+1. En CYTV, elige **Configurar mi televisor**. En el ordenador, selecciona tu TV en la lista. Si no aparece, introduce su dirección IP o elige **Búsqueda ampliada**, selecciona tu red doméstica y pulsa **Buscar en esta red**. La búsqueda contacta con otros dispositivos de esa red. En Android, introduce la dirección IP del televisor.
 2. Elige **No-root** o **Root** y comprueba el televisor seleccionado antes de continuar.
 3. No-root: introduce el código de Developer Mode y acepta la solicitud en el TV. Root: usa tus credenciales SSH. Acepta una nueva identidad SSH solo para tu propio TV en una red de confianza. Si cambia una clave guardada, detente e investiga.
 4. Sigue el asistente. Mantén el TV encendido, la misma red y CYTV abierto hasta que termine. No fuerces el cierre de la app Android.
@@ -95,6 +95,8 @@ Para desinstalar desde el televisor, abre **Ajustes → Avanzado → Recuperaci�
 
 ## 6. Uso y recuperación
 
+En la cuadrícula de Home, gira la rueda del Magic Remote para moverte por filas. Cuando termine el desplazamiento, apunta a una ficha visible para iniciar el siguiente giro desde su fila; apuntar por sí solo no desplaza la cuadrícula. En Ribbon, la rueda recorre la tira.
+
 Para migrar el entorno de inicio de Root Beta existente, desactiva **Change Home** y ejecuta `cytv migrate-root-beta --edition root --root-variant node012-beta` mediante la conexión Root SSH guardada. Se conservan la aplicación y las preferencias. La migración se detiene si una desinstalación anterior ya modificó la instalación. Al terminar, activa Change Home y elige las fuentes de inicio en los ajustes de Home.
 
 Para fijar una entrada HDMI, selecciónala en **+ / Añadir aplicación**. Pulsa OK para cambiar a esa entrada. Mantén pulsado OK para mover u ocultar su mosaico.
@@ -122,6 +124,8 @@ Si aparece `ssh-identity-changed`, detente y verifica la clave SSH del televisor
 Tras restablecer tu televisor No-root de fábrica, elige **Volver a conectar tras el restablecimiento de fábrica** cuando cambie la clave. Sigue los pasos en tu red doméstica de confianza. Se conservan el perfil anterior y el registro de desinstalación.
 
 Si la instalación en el ordenador queda sin terminar, en la pantalla de resultados elige **Revisar opciones de recuperación** y pulsa **Continuar** cuando aparezca **¿Comprobar las opciones de recuperación?**. El asistente usa la misma conexión guardada. En No-root, si se desconoce el resultado de los paquetes, elige primero **Ver estado del televisor** si aparece. Confirma por separado el cambio que se ofrezca. Si la instalación sigue bloqueada, conserva la conexión guardada y los datos de recuperación.
+
+Si el instalador de No-root indica que el televisor está en espera, enciéndelo con el mando y espera a que aparezca la pantalla de inicio. Elige **Revisar opciones de recuperación** y confirma **¿Completar la configuración de No-root?** si aparece. Se usarán los paquetes ya instalados.
 
 Si No-root ofrece **Repetir la comprobación de almacenamiento**, elige esa opción para repetir la comprobación de solo lectura en el mismo televisor. Confirma la instalación por separado cuando se complete la comprobación. Si el instalador detecta una operación pendiente, elige **Revisar opciones de recuperación**.
 

@@ -91,7 +91,7 @@
         }
       });
     }
-    function restoreStartupProfile(edition) {
+    function restoreStartupProfile(edition, includeState) {
       var payload = { edition: edition };
       try {
         var marker = window.localStorage.getItem(
@@ -106,16 +106,25 @@
         )
           payload.applied = marker;
       } catch (_) {}
-      return rpc('restoreProfile', payload).catch(function (error) {
-        if (
-          payload.applied &&
-          /^(?:invalid-request|Invalid bootstrap request|Invalid system updater request)$/.test(
-            error.message
+      if (includeState) payload.startup = true;
+      function request() {
+        return rpc('restoreProfile', payload).catch(function (error) {
+          if (
+            !/^(?:invalid-request|Invalid bootstrap request|Invalid system updater request)$/.test(
+              error.message
+            )
           )
-        )
-          return rpc('restoreProfile', { edition: edition });
-        throw error;
-      });
+            throw error;
+          if (payload.startup) {
+            delete payload.startup;
+            return request();
+          }
+          if (payload.applied)
+            return rpc('restoreProfile', { edition: edition });
+          throw error;
+        });
+      }
+      return request();
     }
     function visible() {
       return !!panel && !panel.hidden;
