@@ -262,7 +262,9 @@
         showAddApp: nextShowAddApp === undefined ? showAddApp : nextShowAddApp
       };
       if (catalogConfirmed) state.catalogConfirmed = true;
-      storage.setItem(KEY, JSON.stringify(state)); // Commit memory only after durable storage succeeds.
+      var serialized = JSON.stringify(state);
+      if (storage.getItem(KEY) !== serialized) storage.setItem(KEY, serialized);
+      // Commit memory only after the layout is confirmed in storage.
       awaitingFirstCatalog = false;
       ids = state.ids;
       hidden = state.hidden;
