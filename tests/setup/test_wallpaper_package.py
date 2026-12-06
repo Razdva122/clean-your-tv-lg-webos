@@ -23,7 +23,9 @@ class WallpaperPackageTest(unittest.TestCase):
     def test_bootstrap_and_trusted_media_csp(self):
         html = (ROOT / 'launcher/index.html').read_text()
         for asset in FILES:
-            self.assertIn('"' + asset + '"', html)
+            if asset != 'wallpaper-qr.js':
+                self.assertIn('"' + asset + '"', html)
+        self.assertNotIn('src="wallpaper-qr.js"', html)
         self.assertLess(html.index('src="wallpaper.js"'), html.index('src="theme-runtime.js"'))
         self.assertLess(html.index('src="wallpaper-media-cache.js"'), html.index('src="theme-manager.js"'))
         self.assertLess(html.index('src="wallpaper-panel.js"'), html.index('src="renewal-panel.js"'))

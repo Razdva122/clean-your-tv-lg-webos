@@ -295,6 +295,7 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
         await page
           .locator('#homeWallpaperPanel [data-background-upload]')
           .click();
+      assert.equal(await page.evaluate(() => typeof WallpaperQR), 'undefined');
       await page.locator('#wallpaperPhone').click();
       await page.waitForFunction(
         () => !document.getElementById('wallpaperConnection').hidden
@@ -303,6 +304,7 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
         await page.locator('#wallpaperAddress').textContent(),
         /http:\/\/192\.168\.1\.2:8879\/wallpaper/
       );
+      await page.locator('#wallpaperQR').waitFor({ state: 'visible' });
       const decoded = await page.locator('#wallpaperQR').evaluate((canvas) => ({
         data: Array.from(
           canvas

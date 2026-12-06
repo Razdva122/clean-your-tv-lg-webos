@@ -235,6 +235,25 @@
     receiverGeneration = 0,
     active = false,
     lastRestoreError = '';
+  var qrScript = null;
+  function loadQr() {
+    if (root.WallpaperQR) return Promise.resolve(root.WallpaperQR);
+    if (!qrScript) {
+      qrScript = new Promise(function (resolve, reject) {
+        var script = document.createElement('script');
+        script.src = 'wallpaper-qr.js';
+        script.onload = function () {
+          if (root.WallpaperQR) resolve(root.WallpaperQR);
+          else reject(Error('Wallpaper QR unavailable'));
+        };
+        script.onerror = reject;
+        document.head.appendChild(script);
+      }).catch(function () {
+        qrScript = null;
+      });
+    }
+    return qrScript;
+  }
   function personal() {
     return root.PersonalWallpaper
       ? root.PersonalWallpaper.state()
@@ -352,15 +371,23 @@
             .join(' · ')
         : session.addresses.join(' · ');
       pinText.textContent = 'PIN: ' + session.pin;
-      qr.hidden = !fromPhone;
-      if (fromPhone && root.WallpaperQR)
-        root.WallpaperQR.render(
-          qr,
-          'http://' +
-            session.addresses[0] +
-            ':8879/wallpaper#pin=' +
-            session.pin
-        );
+      qr.hidden = true;
+      if (fromPhone)
+        loadQr()
+          .then(function (renderer) {
+            if (!renderer || !live()) return;
+            renderer.render(
+              qr,
+              'http://' +
+                session.addresses[0] +
+                ':8879/wallpaper#pin=' +
+                session.pin
+            );
+            qr.hidden = false;
+          })
+          .catch(function () {
+            // The address and PIN remain usable if QR rendering fails.
+          });
       poll();
     }, error);
   }
