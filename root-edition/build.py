@@ -245,6 +245,8 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
             support['runtime/c1-home-filter.js'] = checked_file(source, 'runtime/compositor-home-filter.js')
             for extra in ('embedded_home.py', 'embedded-home.qml', 'embedded-home.js'):
                 support['runtime/' + extra] = checked_file(source, 'runtime/' + extra)
+            support['runtime/c1-ribbon-filter.js'] = (
+                b'var cytvC1Ribbon = true;\n' + support['runtime/c1-home-filter.js'])
     if recovery_gate is not None:
         # Current trusted recovery for retained schema-1 installations only.
         # deploy.install still copies only the explicitly selected compositor.

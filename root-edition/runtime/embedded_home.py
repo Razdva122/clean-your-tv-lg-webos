@@ -18,6 +18,14 @@ JOB = Path('/etc/init/surface-manager.conf')
 STOCK_QML = 'qrc:///main.qml'
 ADAPTER = 'embedded-qml-v1'
 ASSETS = ('embedded_home.py', 'embedded-home.qml', 'embedded-home.js', 'c1-home-filter.js')
+RIBBON_ASSET = 'c1-ribbon-filter.js'
+RIBBON_ADAPTER = 'embedded-keyfilter-v1'
+W18H_COMPOSITOR_SHA256 = '5b1ff581d4d3ed82630b8eed784739fbc23bbc68eaf71e219fcdd4b49e0e0d07'
+W18H_LOADER_FILES = {
+    '/usr/lib/libWebOSCoreCompositor.so.0.0.1': 'baa033905c6be10cfa97710bf3888e51f25710b76277f1c3f47539308a10bf1f',
+    '/usr/sbin/configd': '326320b29fd9ce8dc6e378979aa9a2de9011bc2c12e3c23a68298e499ba925a3',
+}
+W18H_STOCK_SYSTEM_UI_SHA256 = 'a28d9fee1256258b56727dd3827c3925c07badbb51349a8c1a8189fdfbbb1279'
 
 
 def backend():
@@ -106,10 +114,20 @@ def probe(root=None):
     root = k.STATE if root is None else Path(root)
     before = COMPOSITOR.stat()
     data = k.legacy.native_home(target=COMPOSITOR)
+    digest = hashlib.sha256(data).hexdigest()
+    ribbon = digest == W18H_COMPOSITOR_SHA256
     if (data[:7] != b'\x7fELF\x01\x01\x01' or data[18:20] != b'\x28\0'
-            or b'LSM_MAIN_QML\0' not in data or b'qrc:///main.qml\0' not in data):
+            or not ribbon and (b'LSM_MAIN_QML\0' not in data or b'qrc:///main.qml\0' not in data)):
         raise ValueError('Embedded compositor entry-file capability unavailable')
-    capabilities(root)
+    if ribbon:
+        if os.path.lexists(k.legacy.TARGET):
+            raise ValueError('Standalone Home path appeared during embedded ribbon admission')
+        verify_ribbon_chain(k.read_chain())
+        for path, expected in W18H_LOADER_FILES.items():
+            if hashlib.sha256(k.secure(path, limit=1024 * 1024)).hexdigest() != expected:
+                raise ValueError('Embedded ribbon loader changed')
+    else:
+        capabilities(root)
     k.require_generic_environment(embedded_target=COMPOSITOR)
     reply = k.luna('luna://com.webos.service.tv.systemproperty/getSystemInfo',
                    {'keys': ['modelName', 'firmwareVersion', 'sdkVersion']})
@@ -118,13 +136,37 @@ def probe(root=None):
     after = COMPOSITOR.stat()
     result = dict(
         model=reply.get('modelName'), firmware=reply.get('firmwareVersion'),
-        webos=reply.get('sdkVersion'), target_sha256=hashlib.sha256(data).hexdigest(),
+        webos=reply.get('sdkVersion'), target_sha256=digest,
         target=identity(after),
     )
     if (reply.get('returnValue') is not True or identity(before) != identity(after)
             or not k.admission_valid(result)):
         raise ValueError('Compositor identity changed or is unreadable')
     return result
+
+
+def ribbon_admission_index(chain):
+    """Keep the original screen saver wake handler ahead of the owned filter."""
+    k = backend()
+    stock = k.stock_chain(chain)
+    home = next(i for i, entry in enumerate(stock) if entry['handler'] == 'handleSystemKeys'
+                and entry['file'].endswith('/systemUi.js'))
+    wake = [i for i, entry in enumerate(stock) if entry['handler'] == 'handleScreenSaver'
+            and entry['file'].endswith('/systemUi.js')]
+    if len(wake) != 1 or wake[0] >= home:
+        raise ValueError('Stock embedded screen saver filter order changed')
+    return home
+
+
+def verify_ribbon_chain(chain):
+    home = ribbon_admission_index(chain)
+    k = backend()
+    for i, entry in enumerate(chain):
+        data = k.vendor_script(entry['file'])
+        if (i == home
+                and hashlib.sha256(data).hexdigest() != W18H_STOCK_SYSTEM_UI_SHA256):
+            raise ValueError('Stock embedded ribbon handler changed')
+    return home
 
 
 def matches(admission):
@@ -137,9 +179,13 @@ def attached(root):
     _, selected = current(root)
     if selected != wrapper_url(root):
         return False
+    return broker_attached(ADAPTER)
+
+
+def broker_attached(adapter):
     reply = backend().luna(
         'luna://com.webos.cleanyourtv.root.lease/c1AdapterStatus', {}, timeout=.5, named=True)
-    return reply == dict(returnValue=True, adapter=ADAPTER, attached=True)
+    return reply == dict(returnValue=True, adapter=adapter, attached=True)
 
 
 def receipt(root):

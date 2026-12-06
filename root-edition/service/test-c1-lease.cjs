@@ -889,6 +889,51 @@ function embeddedMarker(files) {
   files[ROOT + '/home-backend.json'] = Buffer.from(JSON.stringify(m));
 }
 var embedded = fixture(undefined, embeddedMarker);
+var ribbon = fixture(undefined, function (files) {
+  embeddedMarker(files);
+  var path = ROOT + '/home-backend.json';
+  var marker = JSON.parse(files[path]);
+  marker.schema = 5;
+  files[path] = Buffer.from(JSON.stringify(marker));
+});
+var keyfilters = 'com.webos.starfish.keyfilters';
+var ribbonSubscription = ribbon.message('ribbon', keyfilters);
+ribbonSubscription.payload.adapter = 'embedded-keyfilter-v1';
+ribbon.subscribe(ribbonSubscription);
+assert.strictEqual(
+  ribbon.calls.length,
+  1,
+  'W18H attaches to the guarded lease'
+);
+ribbon.reply(native());
+ribbon.adapterStatus();
+var ribbonStatus = ribbon.replies.at(-1);
+assert.deepEqual(Object.keys(ribbonStatus).sort(), [
+  'adapter',
+  'attached',
+  'returnValue'
+]);
+assert.strictEqual(ribbonStatus.adapter, 'embedded-keyfilter-v1');
+assert.strictEqual(ribbonStatus.attached, true);
+assert.strictEqual(ribbonStatus.returnValue, true);
+ribbon.home({ token: 'a'.repeat(32), subscribe: true }, keyfilters);
+ribbon.home(
+  { token: 'a'.repeat(32), subscribe: false },
+  'com.webos.surfacemanager'
+);
+assert.strictEqual(
+  ribbon.calls.length,
+  1,
+  'alternate callers and subscriptions cannot launch'
+);
+ribbon.home({ token: 'a'.repeat(32), subscribe: false }, keyfilters);
+assert.strictEqual(
+  ribbon.calls.length,
+  2,
+  'stock W18H send requests a guarded Home launch'
+);
+assert.strictEqual(ribbon.calls.at(-1).args[0], '--home');
+
 assert.strictEqual(
   embedded.aliasCount,
   1,

@@ -34,11 +34,47 @@ class EmbeddedHomeTests(unittest.TestCase):
         patch.object(self.k, 'boot_identity', return_value='12345678-1234-1234-1234-123456789abc').start()
 
     def test_disabled_lifecycle_return_never_calls_native_home_interfaces(self):
-        with patch.object(self.k, 'selection', return_value={'schema': 4}), patch.object(self.k, 'luna') as luna, patch.object(self.k, 'native') as native, patch.object(self.k, 'read_intent') as intent:
-            self.assertFalse(self.k.return_ready(self.root, self.uid, 'a'*32, lambda: False))
+        with patch.object(self.k, 'selection', side_effect=[{'schema': 4}, {'schema': 5}]), patch.object(self.k, 'luna') as luna, patch.object(self.k, 'native') as native, patch.object(self.k, 'read_intent') as intent:
+            for schema in (4, 5):
+                with self.subTest(schema=schema):
+                    self.assertFalse(self.k.return_ready(self.root, self.uid, 'a'*32, lambda: False))
         luna.assert_not_called()
         native.assert_not_called()
         intent.assert_not_called()
+
+    def test_ribbon_transaction_uses_volatile_config_and_requires_live_attachment(self):
+        system = '/usr/lib/qt5/qml/KeyFilters/systemUi.js'
+        stock = [{'file': system, 'handler': name} for name in ('handleScreenSaver', 'handleSystemKeys')]
+        own = {'file': str(self.root / 'runtime/c1-ribbon-filter.js'), 'handler': 'cytvC1HomeKey'}
+        chain = stock
+        writes = []
+
+        def write(value, *, volatile=False):
+            nonlocal chain
+            writes.append((value, volatile))
+            chain = value
+
+        def atomic(path, value, *args, **kwargs):
+            Path(path).write_text(json.dumps(value))
+
+        with patch.object(self.k, 'selection', return_value={'schema': 5}), \
+                patch.object(self.k, 'private_directory', return_value=self.directory), \
+                patch.object(self.k, 'read_chain', side_effect=lambda **_: chain), \
+                patch.object(self.k, 'write_chain', side_effect=write), \
+                patch.object(self.k, 'vendor_script', return_value=b'fixture'), \
+                patch.object(self.e, 'W18H_STOCK_SYSTEM_UI_SHA256',
+                             'f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d'), \
+                patch.object(self.k, 'read_intent', return_value={'token': 'a' * 32}), \
+                patch.object(self.k, 'atomic', side_effect=atomic), \
+                patch.object(self.k, 'luna', side_effect=[
+                    {'returnValue': True, 'adapter': 'embedded-keyfilter-v1', 'attached': False},
+                    {'returnValue': True, 'adapter': 'embedded-keyfilter-v1', 'attached': True},
+                ]):
+            self.k.change_chain(self.root, True, self.uid)
+            self.assertFalse(self.k.filter_present(self.root, self.uid))
+            self.assertTrue(self.k.filter_present(self.root, self.uid))
+            self.k.change_chain(self.root, False, self.uid)
+        self.assertEqual(writes, [([stock[0], own, stock[1]], True), (stock, True)])
 
     def test_controller_reuses_health_loop_without_lifecycle_rpc(self):
         token = 'a'*32

@@ -206,6 +206,22 @@ def embedded_compositor(remote):
     return native_headers_valid(response.removesuffix("\nCYTV_EMBEDDED_READY\n"))
 
 
+W18H_COMPOSITOR_SHA256 = '5b1ff581d4d3ed82630b8eed784739fbc23bbc68eaf71e219fcdd4b49e0e0d07'
+W18H_COMPOSITOR = '/usr/bin/surface-manager-starfish'
+
+
+def embedded_keyfilter(remote):
+    # This firmware's volatile loader and embedded ribbon were exercised
+    # offline. The device independently validates the rest of that closure.
+    try:
+        fingerprint = remote.run(
+            'test ! -e /usr/bin/com.webos.app.home && test ! -L /usr/bin/com.webos.app.home'
+            f' && test ! -L {W18H_COMPOSITOR} && sha256sum {W18H_COMPOSITOR}', timeout=5)
+    except Exception:
+        return False
+    return isinstance(fingerprint, str) and fingerprint.split() == [W18H_COMPOSITOR_SHA256, W18H_COMPOSITOR]
+
+
 def arm32_elf(dump):
     fields = dump.split()
     if len(fields) != 52 or any(not re.fullmatch(r'[0-9]{1,3}', value) or int(value) > 255 for value in fields):
@@ -438,6 +454,9 @@ def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, a
                     and embedded_compositor(remote)):
                 supported = True
                 schema = 4
+            if not supported and allow_compositor and failure == 'native-home-unavailable' and embedded_keyfilter(remote):
+                supported = True
+                schema = 5
             reasons[name] = reason
             if supported:
                 info.pop('root_native_home_mode', None)

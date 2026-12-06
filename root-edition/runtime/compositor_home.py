@@ -77,7 +77,7 @@ def selection(root=STATE, uid=0):
         return None
     value = json.loads(secure(path, uid, 8192))
     if (not isinstance(value, dict) or set(value) != {'schema','backend','experimental','routing','native_sha256','admission'}
-            or type(value['schema']) is not int or value['schema'] not in (2,3,4)
+            or type(value['schema']) is not int or value['schema'] not in (2,3,4,5)
             or value['backend'] != BACKEND or value['routing'] != ROUTING or value['experimental'] is not True
             or not isinstance(value['native_sha256'],str) or not legacy.DIGEST.fullmatch(value['native_sha256'])
             or not (legacy.admission_valid(value['admission']) if value['schema']==2 else admission_valid(value['admission']))):
@@ -85,15 +85,17 @@ def selection(root=STATE, uid=0):
     return value
 
 
+def embedded_module():
+    try:
+        from . import embedded_home
+    except ImportError:
+        import embedded_home
+    return embedded_home
+
+
 def embedded_adapter(root=STATE, uid=0):
     selected = selection(root, uid)
-    if selected and selected['schema'] == 4:
-        try:
-            from . import embedded_home
-        except ImportError:
-            import embedded_home
-        return embedded_home
-    return None
+    return embedded_module() if selected and selected['schema'] == 4 else None
 
 
 def shutdown_probe():
@@ -321,7 +323,7 @@ def stock_bsp_overlay(mounts, overlay, critical):
     """Verify the two immutable backing images of the LG BSP overlay."""
     fields, _, _, _, options = overlay
     bsp = Path('/overlay/bsppart/bsp/usr')
-    bsp_home = bsp / 'bin/com.webos.app.home'
+    bsp_home = bsp / 'bin' / Path(critical[0]).name
     lower = 'lowerdir=' + str(bsp) + ':/usr'
     # LG can report the mount as rw while the overlay superblock is read-only.
     if (fields[3] != '/' or not re.fullmatch(r'0:[0-9]+', fields[2])
@@ -346,15 +348,15 @@ def stock_bsp_overlay(mounts, overlay, critical):
 
     legacy.trusted_directory(bsp)
     overlay_device = tuple(map(int, fields[2].split(':')))
-    for index, (path, expected) in enumerate(zip(
-            (*critical, bsp), (images['/'], overlay_device, images['/overlay/bsppart']))):
+    expected_devices = (images['/'], *(overlay_device for _ in critical[1:]), images['/overlay/bsppart'])
+    for index, (path, expected) in enumerate(zip((*critical, bsp), expected_devices)):
         device = os.stat(path, follow_symlinks=False).st_dev
         observed = (os.major(device), os.minor(device))
         if observed == expected:
             continue
         # Overlayfs can assign a lower file its own anonymous device. Both
         # backing images are immutable and the BSP must not shadow this file.
-        if (index != 0 or str(path) != '/usr/bin/com.webos.app.home'
+        if (index != 0 or str(path) not in ('/usr/bin/com.webos.app.home', '/usr/bin/surface-manager-starfish')
                 or observed[0] != 0 or observed == overlay_device):
             return False
         try:
@@ -447,13 +449,14 @@ def require_generic_environment(chain=None, *, removed_apps=None, embedded_targe
         close_remote(fd)
 
 
-def filter_entry(root=STATE):
-    return {'file':str(Path(root)/'runtime/c1-home-filter.js'),'handler':'cytvC1HomeKey'}
+def filter_entry(root=STATE, *, ribbon=False):
+    asset = embedded_module().RIBBON_ASSET if ribbon else 'c1-home-filter.js'
+    return {'file':str(Path(root)/'runtime'/asset),'handler':'cytvC1HomeKey'}
 
 
-def reconcile(chain, root, enabled):
+def reconcile(chain, root, enabled, *, ribbon=False):
     chain=validate_chain(chain)
-    own=filter_entry(root)
+    own=filter_entry(root, ribbon=ribbon)
     related=[entry for entry in chain if entry['file']==own['file'] or entry['handler']==own['handler']]
     if related and related != [own]:
         raise ValueError('Modified or duplicate owned filter; retain evidence')
@@ -461,11 +464,23 @@ def reconcile(chain, root, enabled):
     return [own]+rest if enabled else rest
 
 
+def ribbon_filter_attached(chain, root):
+    adapter = embedded_module()
+    stock = reconcile(chain, root, False, ribbon=True)
+    if chain == stock:
+        return False
+    index = adapter.ribbon_admission_index(stock)
+    return (chain[index] == filter_entry(root, ribbon=True)
+            and adapter.broker_attached(adapter.RIBBON_ADAPTER))
+
+
 def filter_present(root, uid=0, *, timeout=5):
     adapter = embedded_adapter(root, uid)
     if adapter:
         return adapter.attached(root)
     chain=read_chain(timeout=timeout)
+    if selection(root, uid)['schema'] == 5:
+        return ribbon_filter_attached(chain, root)
     return reconcile(chain,root,False)!=chain
 
 
@@ -489,19 +504,21 @@ def change_chain(root, enabled, uid=0):
     adapter = embedded_adapter(root, uid)
     if adapter:
         return adapter.install(root, uid) if enabled else adapter.remove(root)
-    generic=selection(root,uid)['schema'] in (3,4)
+    schema = selection(root,uid)['schema']
+    generic = schema in (3, 4, 5)
+    ribbon = schema == 5
     directory=private_directory(root,uid)
     pending=directory/'pending.json'
     receipt=directory/'ownership.json'
-    own=filter_entry(root)
+    own=filter_entry(root, ribbon=ribbon)
     reset = None
     if os.path.lexists(pending):
         saved=json.loads(secure(pending,uid,65536))
         if (not isinstance(saved,dict) or set(saved)!={'schema','before','after','entry'}
                 or type(saved['schema']) is not int or saved['schema']!=1 or saved['entry']!=own):
             raise ValueError('Unknown pending filter transaction; retain evidence')
-        reconcile(saved['before'],root,False)
-        reconcile(saved['after'],root,False)
+        reconcile(saved['before'],root,False,ribbon=ribbon)
+        reconcile(saved['after'],root,False,ribbon=ribbon)
         if not generic and saved['before'] == saved['after']:
             if enabled:
                 raise ValueError('Restore interrupted configd reset before enabling')
@@ -509,9 +526,12 @@ def change_chain(root, enabled, uid=0):
 
     if reset is None:
         before=read_chain()
-        after=reconcile(before,root,enabled)
+        after=reconcile(before,root,enabled,ribbon=ribbon)
         if enabled:
-            if generic:
+            if ribbon:
+                index = embedded_module().verify_ribbon_chain(before)
+                after = [*before[:index], own, *before[index:]]
+            elif generic:
                 stock_chain(before)
             else:
                 # On C1, replace third-party compositor hooks with the stock LG
@@ -575,11 +595,7 @@ def probe(*, removed_apps=None, retire_orphan=False):
         before=legacy.TARGET.stat()
         data=legacy.native_home()
     except FileNotFoundError:
-        try:
-            from . import embedded_home
-        except ImportError:
-            import embedded_home
-        return embedded_home.probe()
+        return embedded_module().probe()
     info=luna('luna://com.webos.service.tv.systemproperty/getSystemInfo',
               {'keys':['modelName','firmwareVersion','sdkVersion']})
     value={key:info.get(field) for key,field in (('model','modelName'),('firmware','firmwareVersion'),('webos','sdkVersion'))} if isinstance(info,dict) else {}
@@ -622,7 +638,8 @@ def private_directory(root, uid=0):
 
 def write_config(root, admission, token, uid=0, *, embedded=False):
     target=admission['target']
-    prefix = 'CYTV-QML-KEYFILTER-1' if embedded or (os.path.lexists(Path(root)/'home-backend.json') and embedded_adapter(root, uid)) else 'CYTV-C1-KEYFILTER-1'
+    selected = selection(root, uid) if os.path.lexists(Path(root)/'home-backend.json') else None
+    prefix = 'CYTV-QML-KEYFILTER-1' if embedded or selected and selected['schema'] in (4,5) else 'CYTV-C1-KEYFILTER-1'
     data=(prefix+'\ntoken '+token+'\nboot '+boot_identity()+'\n'+
           ''.join(key+' '+str(target[key])+'\n' for key in ('dev','ino','size','mtime_ns'))).encode()
     atomic(private_directory(root,uid)/'config',data,uid,raw=True)
@@ -664,23 +681,22 @@ def prepare(root, native_sha256, admission, uid=0):
     legacy.trusted_directory(root,uid)
     if any(os.path.lexists(root/name) for name in ('home-backend.json','c1-gate','c1-keyfilter')):
         raise ValueError('Backend already prepared; retain evidence')
-    try:
-        from . import embedded_home
-    except ImportError:
-        import embedded_home
+    embedded_home = embedded_module()
     embedded = os.path.lexists(embedded_home.COMPOSITOR) and embedded_home.matches(admission)
+    ribbon = embedded and admission['target_sha256'] == embedded_home.W18H_COMPOSITOR_SHA256
     if embedded:
         guard = secure(root/'runtime/c1-keyfilter-guard', uid, 4*1024*1024)
         if (hashlib.sha256(guard).hexdigest() != native_sha256
                 or b'CYTV-QML-KEYFILTER-1' not in guard):
             raise ValueError('Embedded Home guardian capability unavailable')
-        for name in embedded_home.ASSETS:
+        assets = (embedded_home.RIBBON_ASSET,) if ribbon else embedded_home.ASSETS
+        for name in assets:
             secure(root/'runtime'/name, uid, 256*1024)
     (root/'c1-keyfilter').mkdir(mode=0o700)
     token=uuid.uuid4().hex
     write_config(root,admission,token,uid,embedded=embedded)
     write_intent(root,False,token,'disabled',uid)
-    value=dict(schema=4 if embedded else 3,backend=BACKEND,experimental=True,routing=ROUTING,
+    value=dict(schema=5 if ribbon else 4 if embedded else 3,backend=BACKEND,experimental=True,routing=ROUTING,
                native_sha256=native_sha256,admission=admission)
     atomic(root/'home-backend.json',value,uid)
     return value
@@ -788,15 +804,18 @@ def status(root=STATE, uid=0):
                     effective=value, intent=view,
                     recovery=verify_ready(), candidate=APP,
                     update_home_resume_available=False, persistent_enable_available=False)
+    ribbon = selection(root, uid)['schema'] == 5
     chain=read_chain()
-    clean=reconcile(chain,root,False)==chain
+    clean=reconcile(chain,root,False,ribbon=ribbon)==chain
+    installed = (ribbon_filter_attached(chain, root) if ribbon
+                 else bool(chain and chain[0] == filter_entry(root)))
     value['stock_verified']=value['stock_verified'] and clean
-    value['healthy']=value['healthy'] and bool(chain and chain[0]==filter_entry(root))
+    value['healthy']=value['healthy'] and installed
     value['filter_installed']=not clean
     value['routing_active']=value['healthy'] and not value['stopped']
     intent=read_intent(root,uid)
     active=value['healthy'] and not value['stopped'] and intent['token']==value['token'] and intent['phase'] in ('active','trial')
-    reconnecting = (value['state']=='reconnecting' and bool(chain and chain[0]==filter_entry(root))
+    reconnecting = (value['state']=='reconnecting' and installed
                     and intent['phase']=='active' and intent['enabled'] and value['token']==intent['token'])
     phase=(intent['phase'] if active else 'input-reconnecting' if reconnecting
            else 'disabled' if value['stock_verified'] else 'recovering')
@@ -902,7 +921,7 @@ def stop_controller(root,uid, *, allow_reused_pid=False):
     path=private_directory(root,uid)/'controller.json'
     try: value=json.loads(secure(path,uid,4096))
     except FileNotFoundError: return
-    generic=selection(root,uid)['schema'] in (3,4)
+    generic=selection(root,uid)['schema'] in (3,4,5)
     fields={'pid','start','token','boot'} if generic else {'pid','start','token'}
     if (not isinstance(value,dict) or set(value)!=fields
             or type(value['pid']) is not int or value['pid']<=1 or type(value['start']) is not int
@@ -991,6 +1010,8 @@ def can_restore_routing_only(root, uid):
 
 def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routing_only=False):
     adapter = embedded_adapter(root, uid)
+    selected = selection(root, uid)
+    embedded_ribbon = selected is not None and selected['schema'] == 5
     verify_destination = routing_only or (
         explicit_restore and not for_removal and has_resume_session(root, uid)
         and reboot_resume_supported(selection(root, uid), root, uid))
@@ -998,7 +1019,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
     try:
         if verify_destination:
             native(['--restore-routing'],root,uid)
-        elif for_removal or explicit_restore or adapter:
+        elif for_removal or explicit_restore or adapter or embedded_ribbon:
             restored = native(['--restore'], root, uid, allow_ui_failure=True)
             if restored['returnValue'] is False:
                 ui_failure = restored
@@ -1013,8 +1034,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
         after=validate_native(native(['--status'],root,uid))
         if ui_failure is not None and (not stopped_stock(after) or after['token'] != ui_failure['token']):
             raise ValueError('Native stop retirement unverified; retain evidence')
-        selected = selection(root, uid)
-        generic = selected['schema'] in (3,4)
+        generic = selected['schema'] in (3,4,5)
         if after['healthy'] or not after['stopped'] or after['guardian_pid']:
             raise ValueError('Native stop retirement unverified; retain evidence')
         if not generic and not after['stock_verified']:
@@ -1037,11 +1057,13 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             if not for_removal:
                 check = 'stock-home-unverified'
             raise ValueError('Home identity changed; owned filter removed, recovery evidence retained')
-        if adapter:
+        if adapter or embedded_ribbon:
             # Embedded LG Home has no standalone SAM app or configd chain.
             # The launch transaction already restores the stock entry point;
             # confirm it again with the retired guardian before reporting Off.
-            if adapter.current(root)[1] != adapter.STOCK_QML:
+            if embedded_ribbon:
+                embedded_module().verify_ribbon_chain(read_chain())
+            elif adapter.current(root)[1] != adapter.STOCK_QML:
                 raise ValueError('Stock embedded compositor routing unverified; retain evidence')
             current = validate_native(native(['--status'], root, uid))
             if not stopped_stock(current) or current['token'] != after['token']:
@@ -1143,7 +1165,7 @@ def start_controller(root,uid,token,control_fd,log):
             stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,close_fds=True)
         os.close(ready_write); ready_write=None
         record=dict(pid=child.pid,start=process_start(child.pid),token=token)
-        if selection(root,uid)['schema'] in (3,4): record['boot']=boot_identity()
+        if selection(root,uid)['schema'] in (3,4,5): record['boot']=boot_identity()
         atomic(private_directory(root,uid)/'controller.json',record,uid)
         try:
             read_handshake(ready_read,('WATCH '+token+'\n').encode(),[child])
@@ -1197,8 +1219,9 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
         raise ValueError('Restore previous compositor attempt before enabling')
     # Existing own entries, including interrupted attempts, require explicit Off.
     adapter = embedded_adapter(root, uid)
+    ribbon = descriptor['schema'] == 5
     before = [] if adapter else read_chain()
-    if (not adapter and reconcile(before,root,False)!=before) or os.path.lexists(Path(root)/'c1-keyfilter/pending.json'):
+    if (not adapter and reconcile(before,root,False,ribbon=ribbon)!=before) or os.path.lexists(Path(root)/'c1-keyfilter/pending.json'):
         raise ValueError('Restore interrupted filter transaction before enabling')
     probe_options = {'removed_apps': (APP,)} if descriptor.get('schema') == 2 else {}
     if probe(**probe_options)!=descriptor['admission']:
@@ -1220,7 +1243,7 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
     guard_features = {}
     helper=binary(root,uid,features=guard_features)
     # Verify the filter is protected before configd is allowed to read it.
-    secure(Path(root)/'runtime/c1-home-filter.js',uid,65536)
+    secure(filter_entry(root, ribbon=ribbon)['file'],uid,65536)
     if resume_token is not None:
         from boot_gate import observation
         if observation() != (True, False) or boot_session() != session:
@@ -1234,6 +1257,12 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
     fds=[]; children=[]
     try:
         change_chain(root,True,uid)
+        if ribbon:
+            deadline = time.monotonic() + 5
+            while not filter_present(root, uid, timeout=.5):
+                if time.monotonic() >= deadline:
+                    raise ValueError('Embedded ribbon filter attachment unverified')
+                time.sleep(.1)
         input_read,input_write=os.pipe(); fds.extend([input_read,input_write])
         control_read,control_write=os.pipe(); fds.extend([control_read,control_write])
         ready_read,ready_write=os.pipe(); fds.extend([ready_read,ready_write])
@@ -1525,7 +1554,7 @@ def startup_after_boot(result, root=STATE, uid=0):
 
 def return_ready(root,uid,token,changed):
     schema = selection(root,uid)['schema']
-    if schema==4: return False
+    if schema in (4, 5): return False
     deadline = time.monotonic() + .4 if schema == 3 else None
 
     def timeout(limit, *, cleanup=False):
@@ -1571,7 +1600,7 @@ def launch_return(root,uid,token):
 def watch(token,control,ready,root=STATE,uid=0):
     """Persistent LS2 controller; loss of subscription retires CONTROL lease."""
     if not legacy.TOKEN.fullmatch(token): raise ValueError('Invalid controller token')
-    embedded = selection(root,uid)['schema'] == 4
+    embedded = selection(root,uid)['schema'] in (4, 5)
     # Embedded Home has no lifecycle-return feature. Its controller needs only
     # the same guardian/intent/attachment health loop, without a SAM event API.
     child = None if embedded else subprocess.Popen(
@@ -1620,7 +1649,7 @@ def watch(token,control,ready,root=STATE,uid=0):
             live=proof['token']==token and proof['healthy'] and not proof['stopped']
             schema = selection(root,uid)['schema']
             if (schema == 3 and not controller_filter_present(root,uid,token)
-                    or schema == 4 and not filter_present(root,uid)):
+                    or schema in (4, 5) and not filter_present(root,uid,timeout=.5)):
                 raise ValueError('Volatile compositor filter lost; explicit Enable required')
             if live: armed=True
             recovering = proof['token']==token and proof['state']=='reconnecting'

@@ -49,20 +49,23 @@ from pathlib import Path
 from unittest.mock import patch
 from runtime import c1_keyfilter as backend, embedded_home as embedded
 root = Path(sys.argv[1]); root.mkdir(mode=0o700)
+schema = int(sys.argv[2])
 (root/'runtime').mkdir(mode=0o700)
-for name in (*embedded.ASSETS, 'c1-keyfilter-guard'):
+for name in (*embedded.ASSETS, embedded.RIBBON_ASSET, 'c1-keyfilter-guard'):
     target = root/'runtime'/name
     shutil.copyfile(Path('runtime')/name, target)
     target.chmod(0o700 if name == 'c1-keyfilter-guard' else 0o600)
 guard = root/'runtime/c1-keyfilter-guard'
 info = guard.stat()
 admission = dict(model='capability-fixture', firmware='99.0.1', webos='88.7.6',
-    target_sha256='b'*64, target=dict(dev=info.st_dev,ino=info.st_ino,
+    target_sha256=embedded.W18H_COMPOSITOR_SHA256 if schema == 5 else 'b'*64,
+    target=dict(dev=info.st_dev,ino=info.st_ino,
     size=info.st_size,mtime_ns=info.st_mtime_ns))
 with patch.object(embedded, 'COMPOSITOR', guard), patch.object(embedded, 'matches', return_value=True), patch.object(backend, 'boot_identity', return_value='12345678-1234-1234-1234-123456789abc'):
     result = backend.prepare(root, hashlib.sha256(guard.read_bytes()).hexdigest(), admission, uid=os.getuid())
-    assert result['schema'] == 4
+    assert result['schema'] == schema
     assert json.loads((root/'home-backend.json').read_text()) == result
+    assert (root/'c1-keyfilter/config').read_bytes().startswith(b'CYTV-QML-KEYFILTER-1\n')
     # Existing size and metadata guards remain effective after packaging fix.
     asset = root/'runtime/embedded-home.js'
     for bad, mode in ((b'x'*(256*1024+1), 0o600), (b'unsafe writable source', 0o622)):
@@ -75,9 +78,13 @@ with patch.object(embedded, 'COMPOSITOR', guard), patch.object(embedded, 'matche
         else:
             raise AssertionError('Unsafe QML asset admitted')
 """
-            prepared = subprocess.run([sys.executable, '-c', program, str(root/'prepared')],
-                                      cwd=bundle, capture_output=True, text=True)
-            self.assertEqual(prepared.returncode, 0, prepared.stderr)
+            for schema in (4, 5):
+                prepared = subprocess.run(
+                    [sys.executable, '-c', program, str(root/f'prepared-{schema}'), str(schema)],
+                    cwd=bundle, capture_output=True, text=True)
+                self.assertEqual(prepared.returncode, 0, prepared.stderr)
+            self.assertEqual((bundle/'runtime/c1-ribbon-filter.js').read_bytes(),
+                             b'var cytvC1Ribbon = true;\n' + (bundle/'runtime/c1-home-filter.js').read_bytes())
             release = json.loads((bundle/'release.json').read_bytes())
             deploy = load('deploy')
             self.assertTrue((bundle/deploy.BETA_MIGRATION_SCRIPT).is_file())

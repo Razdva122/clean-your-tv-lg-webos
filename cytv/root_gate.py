@@ -83,11 +83,13 @@ def source_bundle(installer, resolution=None):
     _, release = validate_bundle(data, resolution)
     if release.get('runtime_variant') != installer.profile.get('root_variant'):
         raise ValueError('Home backend runtime does not match the selected Root variant')
+    schema = installer.tv_info.get('home_backend_schema')
     if release.get('routing') != 'compositor-keyfilter-v1' or release.get('compositor_admission') != 3:
         raise ValueError('Generic compositor admission requires a matching mount-free payload')
-    if installer.tv_info.get('home_backend_schema') == 4:
-        required = {'runtime/embedded_home.py', 'runtime/embedded-home.qml',
-                    'runtime/embedded-home.js'}
+    if schema in (4, 5):
+        required = {'runtime/embedded_home.py'}
+        required.update(('runtime/embedded-home.qml', 'runtime/embedded-home.js') if schema == 4
+                        else ('runtime/c1-ribbon-filter.js',))
         if (not required.issubset(data)
                 or b'CYTV-QML-KEYFILTER-1' not in data['runtime/c1-keyfilter-guard']):
             raise ValueError('Embedded Home requires matching adapter and guardian capabilities')

@@ -191,6 +191,8 @@ def manifest():
             # Bind both assets when available, and require them for its selection.
             if selected.get('schema') == 4 or any(os.path.lexists(path) for path in embedded):
                 paths += embedded
+            if selected.get('schema') == 5:
+                paths.append(RUNTIME/'c1-ribbon-filter.js')
         if sha(secure(native)) != selected['native_sha256']:
             raise ValueError('Experimental native recovery identity changed')
         paths += [STATE/'home-backend.json', native]
@@ -846,7 +848,25 @@ def verify_restored_files(saved):
             raise ValueError('Restored LS2 metadata drift: '+path)
 
 
-def verify_embedded_activation_retired(saved):
+def verify_unapplied_embedded_provision(fenced_deploy):
+    if any(os.path.lexists(STATE/name) for name in (
+            'ls2-provision-snapshot.json', 'recovery-provision.pending.json', 'recovery-provision.json')):
+        raise ValueError('Unverified LS2 preparation state')
+    raw = secure(STATE/'deploy.json')
+    stage = json.loads(raw)
+    app = NAME.removesuffix('.service')
+    if stage != {'version': 1, 'app': app, 'stage': 'cancellation-admitted'}:
+        raise ValueError('Deployment cancellation fence not verified')
+    if (not isinstance(fenced_deploy, dict) or fenced_deploy.get('version') != 1
+            or fenced_deploy.get('app') != app or fenced_deploy.get('stage') not in (
+            'prepared', 'install-submitting', 'install-accepted', 'install-observed',
+            'payload-verified', 'personalization-starting', 'personalization-complete',
+            'provision-apply-starting')):
+        raise ValueError('Pre-provisioning deployment not verified')
+    return raw
+
+
+def verify_embedded_activation_retired(saved, *, fenced_deploy=None):
     """Prove restored files and no live/activatable lease alias, not API grants.
 
     Some hubs reject queryServicePermissions locally in LSCall. An ordinary
@@ -854,8 +874,11 @@ def verify_embedded_activation_retired(saved):
     exact hub missing-service result authorizes this embedded removal path.
     """
     if saved is None:
-        raise ValueError('Restored LS2 snapshot required')
-    verify_restored_files(saved)
+        if fenced_deploy is None:
+            raise ValueError('Restored LS2 snapshot required')
+        initial = verify_unapplied_embedded_provision(fenced_deploy)
+    else:
+        verify_restored_files(saved)
     from runtime.transport import call
     refresh()
     deadline = time.monotonic() + 3
@@ -870,16 +893,21 @@ def verify_embedded_activation_retired(saved):
         if (isinstance(reply, dict) and reply == expected
                 and reply.get('returnValue') is False
                 and type(reply.get('errorCode')) is int):
-            verify_restored_files(saved)
+            if saved is not None:
+                verify_restored_files(saved)
+            elif verify_unapplied_embedded_provision(fenced_deploy) != initial:
+                raise ValueError('LS2 preparation changed during readback')
             return
         time.sleep(min(.1, remaining))
 
 
-def verify_beta_removal_registration(rpc, saved=None):
+def verify_beta_removal_registration(rpc, saved=None, *, fenced_deploy=None):
     """Check the live hub before submitting a legacy preview package removal."""
     if os.path.lexists(STATE/'home-backend.json'):
         from runtime.c1_gate import selection
         selected = selection(STATE)
+        if selected and selected['schema'] == 5:
+            return verify_embedded_activation_retired(saved, fenced_deploy=fenced_deploy)
         if selected and selected['schema'] == 4:
             return verify_embedded_activation_retired(saved)
     expected = {}
