@@ -216,7 +216,7 @@
           enabled: function () {
             return (
               layoutPreset === 'dock-grid' &&
-              !document.hidden &&
+              !HomePageVisibility.isHidden() &&
               windowFocused &&
               !previewDialogOpen() &&
               window.HomeInputShelf.enabled() &&
@@ -1189,7 +1189,7 @@
           !undoState &&
           !okHoldTimer &&
           !pointerTimer &&
-          !document.hidden &&
+          !HomePageVisibility.isHidden() &&
           !(window.RenewalPanel && window.RenewalPanel.isOpen())
         ) {
           refreshInventoryGrid(focusedTile);
@@ -1333,8 +1333,8 @@
       }, 0);
     });
     window.addEventListener('blur', cancelHold);
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) {
+    HomePageVisibility.onChange(function () {
+      if (HomePageVisibility.isHidden()) {
         cancelHold();
         if (tileEditMode) setTileEditMode(false);
         if (moveState) {
@@ -2533,7 +2533,7 @@
     );
   }
   function refreshInputStatus() {
-    if (inputSources && !document.hidden && windowFocused)
+    if (inputSources && !HomePageVisibility.isHidden() && windowFocused)
       inputSources.refresh();
   }
   function focusShelf(index, remount, fromPointerHover) {
@@ -3053,7 +3053,7 @@
     return (
       window.RootLauncherRendered === true &&
       tiles.length > 0 &&
-      !document.hidden &&
+      !HomePageVisibility.isHidden() &&
       windowFocused &&
       !previewDialogVisible &&
       layoutPreset !== 'scenic-grid' &&
@@ -3232,14 +3232,14 @@
     cancelGridWheel();
     restoreFocus();
   });
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) cancelGridWheel();
+  HomePageVisibility.onChange(function () {
+    if (HomePageVisibility.isHidden()) cancelGridWheel();
     if (window.ThemeRuntime) {
       // Retain validated styles/assets while hidden: the compositor may expose Home
       // before delivering the next visible/relaunch event. Dialog owners stay separate.
-      if (!document.hidden) ThemeRuntime.resume('visibility');
+      if (!HomePageVisibility.isHidden()) ThemeRuntime.resume('visibility');
     }
-    document.hidden ? stopPreview() : restoreFocus();
+    HomePageVisibility.isHidden() ? stopPreview() : restoreFocus();
   });
   // A system overlay can take window focus without hiding Home; resume the preview after it.
   window.addEventListener('blur', function () {

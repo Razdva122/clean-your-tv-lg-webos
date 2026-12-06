@@ -290,7 +290,7 @@
         token === receiverGeneration &&
         active &&
         !signal.cancelled &&
-        !document.hidden
+        !root.HomePageVisibility.isHidden()
       );
     }
     function error(error) {
@@ -856,8 +856,8 @@
     stopReceiver();
     if (statusText) statusText.textContent = '';
   }
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) {
+  root.HomePageVisibility.onChange(function () {
+    if (root.HomePageVisibility.isHidden()) {
       stopReceiver();
       if (statusText) statusText.textContent = '';
     }

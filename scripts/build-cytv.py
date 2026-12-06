@@ -39,7 +39,7 @@ def tracked_files(prefix):
                              'launcher/fonts/NotoSansTC.ttf', 'launcher/fonts/NotoSansTC-OFL.txt'],
                 'native/service': ['native/service/app-inventory.js']}
     if prefix == 'launcher':
-        required[prefix] += ['launcher/home-presentation.js', 'launcher/no-root-window.js', 'launcher/no-root-profile-request.js']
+        required[prefix] += ['launcher/home-presentation.js', 'launcher/page-visibility.js', 'launcher/no-root-window.js', 'launcher/no-root-profile-request.js']
         required[prefix] += ['launcher/' + name for name in THEME_FILES]
         required[prefix] += ['launcher/screensaver-' + name for name in ('idle.js', 'personal.js', 'settings.js', 'settings.css')]
     if prefix == 'native/app':
@@ -332,8 +332,8 @@ def configure_no_root_window(app):
     app['app.js'] = replace_home_source(app['app.js'], b'if (window.RootLauncherRendered !== true) return;',
         b'if (!window.NoRootHomeWindow.acceptsInput(event.keyCode)) return;')
     app['app.js'] = replace_home_source(app['app.js'],
-        b'document.hidden ? stopPreview() : restoreFocus();',
-        b'if (document.hidden) {\n      cancelHold();\n      stopPreview();\n    } else restoreFocus();')
+        b'HomePageVisibility.isHidden() ? stopPreview() : restoreFocus();',
+        b'if (HomePageVisibility.isHidden()) {\n      cancelHold();\n      stopPreview();\n    } else restoreFocus();')
     boot_marker = b"marker = JSON.stringify({ kind: 'boot', id: saved.id });\n"
     write_marker = (b'          localStorage.setItem(trialKey, marker);\n'
                     b'          if (localStorage.getItem(trialKey) !== marker)\n'

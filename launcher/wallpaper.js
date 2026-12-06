@@ -28,7 +28,7 @@
     doc.dispatchEvent(new root.CustomEvent('home-wallpaper-change'));
   }
   function blocked() {
-    return !!doc.hidden || Object.keys(owners).length > 0;
+    return root.HomePageVisibility.isHidden() || Object.keys(owners).length > 0;
   }
   function usesPersonal() {
     return !themePreview && personalEnabled && !!personalInput;
@@ -157,7 +157,7 @@
     if (surface)
       surface.classList[url ? 'add' : 'remove']('ctv-wallpaper-active');
     var posterVisible =
-      !doc.hidden &&
+      !root.HomePageVisibility.isHidden() &&
       Object.keys(owners).every(function (owner) {
         return owner === 'input-preview' || owner === 'decoder-context';
       });
@@ -612,8 +612,9 @@
       return restart();
     }
   };
-  doc.addEventListener('visibilitychange', function () {
-    if (doc.hidden) suspend('visibility');
+  if (root.HomePageVisibility.isHidden()) owners.visibility = true;
+  root.HomePageVisibility.onChange(function () {
+    if (root.HomePageVisibility.isHidden()) suspend('visibility');
     else resume('visibility');
   });
   root.addEventListener &&

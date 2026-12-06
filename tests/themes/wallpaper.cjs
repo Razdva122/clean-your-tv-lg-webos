@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   vm = require('node:vm');
-function fixture(uhd) {
+function fixture(uhd, prefixedVisibility = false, initiallyHidden = false) {
   const nodes = {},
     events = {},
     storage = {},
@@ -57,7 +57,7 @@ function fixture(uhd) {
   const doc = {
     body: node('body'),
     documentElement: node('html'),
-    hidden: false,
+    [prefixedVisibility ? 'webkitHidden' : 'hidden']: initiallyHidden,
     getElementById: (id) => nodes[id],
     createElement(tag) {
       const n = node(tag);
@@ -91,6 +91,11 @@ function fixture(uhd) {
     clearTimeout: (id) => timers.delete(id),
     webOS: { deviceInfo: (cb) => cb({ uhd }) }
   };
+  ctx.window = ctx;
+  vm.runInNewContext(
+    fs.readFileSync('launcher/page-visibility.js', 'utf8'),
+    ctx
+  );
   vm.runInNewContext(fs.readFileSync('launcher/wallpaper.js', 'utf8'), ctx);
   const manifest = {
     id: 'test:theme',
@@ -164,6 +169,9 @@ assert.equal(f.api.state().dim, 0.7);
 f.api.resetPreferences();
 assert.equal(f.api.state().dim, 0.3);
 assert.equal(f.api.state().preferenceQuality, 'auto');
+f.doc.webkitHidden = true;
+assert.equal(f.events.webkitvisibilitychange, undefined);
+assert.equal(f.videos.at(-1).src, 'blob:4k');
 f.doc.hidden = true;
 f.events.visibilitychange();
 assert.equal(f.videos.at(-1).src, undefined);
@@ -173,6 +181,21 @@ assert.equal(f.videos.at(-1).src, 'blob:4k');
 f.api.reset();
 assert.equal(f.api.state().themeId, 'builtin:classic');
 assert.equal(f.videos.at(-1).src, undefined);
+f = fixture(true, true, true);
+f.api.configure(f.input);
+assert.equal(f.videos.length, 0, 'hidden WebKit Home cannot start a decoder');
+assert.equal(f.events.visibilitychange, undefined);
+f.doc.webkitHidden = false;
+f.events.webkitvisibilitychange();
+assert.equal(f.videos.at(-1).src, 'blob:4k');
+f.events['window:blur']();
+f.doc.webkitHidden = true;
+f.events.webkitvisibilitychange();
+f.events['window:focus']();
+assert.equal(f.videos.at(-1).src, undefined, 'focus cannot resume hidden Home');
+f.doc.webkitHidden = false;
+f.events.webkitvisibilitychange();
+assert.equal(f.videos.at(-1).src, 'blob:4k');
 f = fixture(false);
 f.api.configure(f.input);
 f.api.setQuality('4k');
