@@ -260,6 +260,11 @@
         994
       ],
       "summary": "Reduce No-root boot-watch and renewal startup load"
+    },
+    {
+      "pr": 998,
+      "issues": [],
+      "summary": "Recover Android CI after the emulator restarts adbd"
     }
   ],
   "excluded": [],
