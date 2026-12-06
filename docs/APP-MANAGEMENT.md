@@ -57,7 +57,9 @@ The next implementation updates Home and the picker after Application Manager
 confirms that an app is no longer installed. It removes the app from the saved
 catalog, order and hidden IDs, and saves the change immediately. Newly discovered
 apps remain in the picker until selected. Closing the picker rebuilds Home so a
-removed tile cannot remain visible behind it.
+removed tile cannot remain visible behind it. While the app grid is visible and
+idle, Home checks for changes once a minute and keeps the selected tile when it
+is still installed.
 
 A successful launch-point read alone is not removal evidence. No-root makes a
 bounded supplementary installed-app query; Root supplies IDs from its complete

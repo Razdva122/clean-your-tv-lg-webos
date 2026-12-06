@@ -1167,9 +1167,35 @@
         )
       : ids;
   }
-  function refreshInstalledApps(first) {
+  var inventoryRequests = 0;
+  function canRefreshVisibleCatalog() {
+    var homeWindow = window.NoRootHomeWindow;
+    return (
+      window.RootLauncherRendered === true &&
+      windowFocused &&
+      !HomePageVisibility.isHidden() &&
+      (!homeWindow || homeWindow.acceptsInput()) &&
+      focusZone === 'grid' &&
+      !tileEditMode &&
+      canRefreshInputGrid()
+    );
+  }
+  function refreshVisibleCatalog() {
+    if (!inventoryRequests && canRefreshVisibleCatalog())
+      refreshInstalledApps(null, true);
+  }
+  function refreshInstalledApps(first, passive) {
+    var generation = pickerGeneration;
+    inventoryRequests++;
     AppLibrary.installed(function (apps, installedIds) {
-      if (apps !== null) {
+      inventoryRequests--;
+      if (
+        apps !== null &&
+        (!passive ||
+          (inventoryRequests === 0 &&
+            generation === pickerGeneration &&
+            canRefreshVisibleCatalog()))
+      ) {
         try {
           library.refresh(
             apps,
@@ -1401,6 +1427,8 @@
     );
     rebuild();
     refreshInstalledApps();
+    // External installs and removals can happen without relaunching Home.
+    setInterval(refreshVisibleCatalog, 60000);
   }
   // Tile rendering, icon colors and grid geometry.
   function createTile(app) {
