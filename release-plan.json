@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": null,
+  "version": "1.33.0",
   "changes": [
     {
       "pr": 936,
@@ -135,9 +135,48 @@
       "summary": "Restore Root package assembly after wheel navigation"
     },
     {
+      "pr": 969,
+      "issues": [
+        964
+      ],
+      "summary": "Support Root Home on the W18H embedded Home Ribbon"
+    },
+    {
+      "pr": 972,
+      "issues": [],
+      "summary": "Accept absolute Root app icon paths without folder metadata"
+    },
+    {
+      "pr": 973,
+      "issues": [],
+      "summary": "Preserve launcher focus when Home returns"
+    },
+    {
+      "pr": 974,
+      "issues": [],
+      "summary": "Refresh HDMI status while inputs are visible"
+    },
+    {
+      "pr": 975,
+      "issues": [],
+      "summary": "Refresh the visible Home app catalog after external changes"
+    },
+    {
+      "pr": 976,
+      "issues": [],
+      "summary": "Preserve unreadable Home layouts during catalog reconciliation"
+    },
+    {
       "pr": 977,
       "issues": [],
       "summary": "Select experimental Root Home by compositor capabilities"
+    },
+    {
+      "pr": 978,
+      "issues": [
+        971
+      ],
+      "summary": "Explain native Root Home activation failures in Doctor"
     },
     {
       "pr": 979,
@@ -153,6 +192,75 @@
       "pr": 981,
       "issues": [],
       "summary": "Pause No-root setup before Helper launch when the TV reports standby"
+    },
+    {
+      "pr": 982,
+      "issues": [
+        970
+      ],
+      "summary": "Use IR event timing and skip redundant No-root Home launches"
+    },
+    {
+      "pr": 984,
+      "issues": [],
+      "summary": "Handle profile guardian expiry during a continuation check"
+    },
+    {
+      "pr": 986,
+      "issues": [
+        985
+      ],
+      "summary": "Remove Ribbon before Home and fix No-root Live TV handoff on webOS 2.x"
+    },
+    {
+      "pr": 987,
+      "issues": [],
+      "summary": "Load wallpaper upload QR on demand"
+    },
+    {
+      "pr": 988,
+      "issues": [],
+      "summary": "Record sampled Home routing timings in TV QA"
+    },
+    {
+      "pr": 989,
+      "issues": [],
+      "summary": "Support legacy WebKit visibility in Home"
+    },
+    {
+      "pr": 990,
+      "issues": [],
+      "summary": "Limit Ribbon window shifts to slot layout"
+    },
+    {
+      "pr": 991,
+      "issues": [],
+      "summary": "Avoid unchanged Home inventory writes and tile rebuilds"
+    },
+    {
+      "pr": 992,
+      "issues": [],
+      "summary": "Defer offscreen theme catalogue previews"
+    },
+    {
+      "pr": 993,
+      "issues": [],
+      "summary": "Reuse a decoded FHD wallpaper fallback during Home resume"
+    },
+    {
+      "pr": 995,
+      "issues": [
+        994
+      ],
+      "summary": "Recognize fullscreen LG Home on watched app exit"
+    },
+    {
+      "pr": 996,
+      "issues": [
+        994,
+        995
+      ],
+      "summary": "Reduce No-root boot-watch and renewal startup load"
     }
   ],
   "excluded": [],
