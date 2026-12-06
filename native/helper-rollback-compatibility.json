@@ -1,9 +1,9 @@
 {
-  "from_helper": "0.11.9",
-  "to_helper": "0.11.10",
-  "rollback_home": "1.23.2",
-  "rollback_sha256": "cfda7a190b0e238d01c2a36d875a3dd57d801369806e1ce4a5a58a7d7a26e28d",
-  "prior_helper_sha256": "4b5dc53ba3699dab38e8e0acc063c9c43b18b3dc796214ad370bdbb95f690abe",
-  "candidate_archive_sha256": "90f2967faf6d643cd638bdf1b1b4d53b6b0eeb7939b52c035427ecab0b4c28bf",
-  "acceptance": "2026-12-02 maintainer QA on project LG OLED55C3RLA, firmware 43.21.71, SDK 11.2.0, using the published macOS arm64 source installer. Ordinary Root removal completed under the original receipt after a verified software reboot. Paired network Home from Media Player reached LG Home in 0.281 s. Two local fixture attempts stopped before vendor submission because of missing host dependencies. After restoring the exact host sources, the installer installed published FHD Home 1.23.2, Helper 0.11.10 (IPK SHA-256 5588a749f323e86563c22c6831950d086aa831abf769740255397f23033ea84b) and Screensaver 0.0.7. All 295 immutable files matched. Helper was ready, the controller was running, Home was enabled and there was no pending operation. One paired network Home from Media Player reached CYTV Home in 0.861 s and stayed there for one second. Physical remote and live OTA rollback were outside P00. See #929."
+  "from_helper": "0.11.10",
+  "to_helper": "0.11.11",
+  "rollback_home": "1.23.8",
+  "rollback_sha256": "d0dfd953cf25da5343c3f1bde3c11bbca33f825aca216852f2c8f6b516e8a162",
+  "prior_helper_sha256": "5588a749f323e86563c22c6831950d086aa831abf769740255397f23033ea84b",
+  "candidate_archive_sha256": "0ba50c1640909c33434048866b4877e3d405eed605d9475b24eb472ad9dd423b",
+  "acceptance": "2026-12-06 P00, project LG OLED55C3RLA, firmware 43.21.71, webOS SDK 11.2.0, macOS ARM64, published cytv 0.26.3 for Root removal and source cytv 0.27.0 for No-root over saved root SSH. Production-signed v1.32.0 catalogs authenticated prior Home FHD and HD 1.23.8 and Helper 0.11.10. The exact Helper 0.11.11 probe IPK SHA-256 was 23069fae71f1ba6d95a7f718901b12004ff2566419e0c55a7c3deb9dc5afdbda. Ordinary Root removal completed after a verified software restart and paired network Home from Media Player reached stock LG Home. Ordinary No-root installation verified Home 1.23.8 and Helper 0.11.11 with 284 matching immutable FHD files, Helper running and no pending operation. The stock Home 1.23.8 setup popup initially remained above Media Player. The regular application close cleared it before the test button was sent. With Media Player confirmed first, paired network Home reached Clean Your TV and held for one second, using SSAP and compositor readback. Ordinary installer Stop and paired network Home returned to stock LG Home. Reinstallation with authenticated published Home 1.23.8 and Helper 0.11.10 verified 284 matching files, retained Stop and left no pending operation. Network Home from Media Player again reached stock LG Home. Physical remote, HD on-device, standby, active cold boot and OTA were outside P00. See release PR #945 for timings."
 }
