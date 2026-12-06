@@ -375,7 +375,7 @@
       if (fromPhone)
         loadQr()
           .then(function (renderer) {
-            if (!renderer || !live()) return;
+            if (!renderer || !live() || Date.now() >= session.expiresAt) return;
             renderer.render(
               qr,
               'http://' +
