@@ -109,8 +109,18 @@ service.register('tick', function (m) {
     }
     var state = read(),
       next = claim(state, boot(), blocked()),
+      activity = m.payload && m.payload.$activity,
       verifiedInterval =
-        m.activity && m.payload && m.payload.intervalSeconds === 30;
+        m.activity &&
+        activity &&
+        typeof activity.activityId === 'number' &&
+        activity.activityId > 0 &&
+        m.activity.activityId === activity.activityId &&
+        (activity.name === undefined || activity.name === name) &&
+        (m.sender === 'com.palm.activitymanager' ||
+          m.sender === 'com.webos.service.activitymanager' ||
+          m.sender === 'com.local.nativehome') &&
+        m.payload.intervalSeconds === 30;
     if (!next) {
       // The first real callback confirms the replacement without rearming boot.
       if (
@@ -138,8 +148,17 @@ service.register('tick', function (m) {
         params: { nativeHomeAuto: true, nativeHomeBoot: true }
       },
       function (r) {
-        next.launch = r;
-        save(next);
+        var current = read();
+        // Keep a schedule update or Stop that arrived during the launch.
+        if (
+          current.enabled === true &&
+          current.schema === next.schema &&
+          current.boot === next.boot &&
+          current.claimedAt === next.claimedAt
+        ) {
+          current.launch = r;
+          save(current);
+        }
         complete(m, r);
       }
     );

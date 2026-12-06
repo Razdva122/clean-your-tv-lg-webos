@@ -11,7 +11,9 @@ const root = fs.realpathSync(
 const state = path.join(root, 'state');
 fs.mkdirSync(state);
 let latch = '',
-  launches = 0;
+  launches = 0,
+  deferLaunch = false,
+  pendingLaunch;
 const methods = {};
 const io = Object.assign({}, fs, {
   readFileSync(name, ...args) {
@@ -60,18 +62,20 @@ try {
               assert.equal(args.params.nativeHomeAuto, true);
               assert.equal(args.params.nativeHomeBoot, true);
               launches++;
-              callback({ payload: { returnValue: true } });
+              if (deferLaunch) pendingLaunch = callback;
+              else callback({ payload: { returnValue: true } });
             }
           };
         throw Error(name);
       }
     }
   );
-  function invoke(name, payload = {}, activity) {
+  function invoke(name, payload = {}, activity, sender) {
     let result;
     methods[name]({
       payload,
       activity,
+      sender,
       respond(value) {
         result = value;
       }
@@ -92,10 +96,16 @@ try {
   assert.equal(invoke('tick').result.skipped, true);
   assert.equal(launches, 1, 'mode expansion never resets the boot claim');
   const callback = { $activity: { activityId: 7 }, intervalSeconds: 30 };
+  assert.equal(
+    invoke('tick', { intervalSeconds: 30 }, { activityId: 8 }).result.skipped,
+    true
+  );
+  assert.equal(invoke('status').state.intervalSeconds, undefined);
   assert.equal(invoke('tick', callback).result.skipped, true);
   assert.equal(invoke('status').state.intervalSeconds, undefined);
   assert.equal(
-    invoke('tick', callback, { activityId: 7 }).result.skipped,
+    invoke('tick', callback, { activityId: 7 }, 'com.palm.activitymanager')
+      .result.skipped,
     true
   );
   assert.equal(invoke('status').state.intervalSeconds, 30);
@@ -103,6 +113,28 @@ try {
   assert.equal(invoke('tick').result.skipped, true);
   assert.equal(invoke('status').state.intervalSeconds, 30);
   assert.equal(launches, 1, 'schedule migration never resets the boot claim');
+  storage.atomicRecord(
+    state,
+    'startup-state',
+    JSON.stringify({ enabled: true, schema: 3, boot: 'previous' })
+  );
+  deferLaunch = true;
+  invoke('tick');
+  assert.equal(launches, 2);
+  assert.equal(
+    invoke('tick', callback, { activityId: 7 }, 'com.palm.activitymanager')
+      .result.skipped,
+    true
+  );
+  assert.equal(invoke('status').state.intervalSeconds, 30);
+  pendingLaunch({ payload: { returnValue: true } });
+  assert.equal(
+    invoke('status').state.intervalSeconds,
+    30,
+    'old launch reply keeps new cadence'
+  );
+  assert.equal(invoke('status').state.boot, 'current-boot:1');
+  deferLaunch = false;
   for (latch of ['blocked', 'watchdog']) {
     storage.atomicRecord(
       state,
@@ -113,7 +145,7 @@ try {
     assert.equal(invoke('tick').result.blocked, true);
     assert.equal(
       launches,
-      1,
+      2,
       'latch prevents boot even with expanded preferences'
     );
   }
@@ -124,7 +156,7 @@ try {
     assert.equal(invoke('tick').result.skipped, true);
     assert.equal(
       launches,
-      1,
+      2,
       'off/invalid data cannot enable automatic startup'
     );
   }

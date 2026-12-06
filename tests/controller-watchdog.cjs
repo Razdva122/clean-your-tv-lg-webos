@@ -23,7 +23,8 @@ function controller({
   appsConfig = '[]',
   tvNode,
   luna,
-  foreground
+  foreground,
+  ssap
 } = {}) {
   let now = 1000,
     seq = 0,
@@ -151,6 +152,29 @@ function controller({
             throw Error('unexpected inventory query');
           })
         );
+      if (n === './screen-watch' && ssap) {
+        const mod = { exports: {} };
+        vm.runInNewContext(
+          fs.readFileSync(path.join(source, 'screen-watch.js'), 'utf8'),
+          {
+            ...context,
+            module: mod,
+            require(name) {
+              if (name === './websocket') return ssap.Socket;
+              if (name === 'os')
+                return {
+                  networkInterfaces: () => ({
+                    tv: [
+                      { internal: false, family: 'IPv4', address: '192.0.2.1' }
+                    ]
+                  })
+                };
+              return context.require(name);
+            }
+          }
+        );
+        return mod.exports;
+      }
       if (n === './screen-watch')
         return (d, l, fg, reset, power) => {
           watch = { fg, reset, power };
@@ -760,6 +784,18 @@ test('explicit Stop waits for LG acknowledgement with the latch retained', () =>
   assert.equal(c.exit, 0);
   assert.equal(c.launches.at(-1), 'com.webos.app.home');
 });
+test('explicit Stop launches the observed Full Home and keeps the latch', () => {
+  const c = controller();
+  c.foreground('com.webos.app.fullhome');
+  c.command('stop');
+  c.advance(400);
+  c.close(0);
+  c.cleanup();
+  c.advance(300);
+  assert.equal(c.exit, 0);
+  assert(blocked(c));
+  assert.equal(c.launches.at(-1), 'com.webos.app.fullhome');
+});
 test('relay Stop code 22 cleans input then backgrounds CARD via normal LG activation', () => {
   let closes = 0;
   const c = controller({
@@ -1316,6 +1352,7 @@ test('paired metadata channel coalesces reads, leaves Home independent and ignor
     reads = 0;
   const c = controller({
     inputQuery: (options) => {
+      if (options.details) return Promise.resolve({ apps: [] });
       reads++;
       assert.deepEqual(JSON.parse(JSON.stringify(options)), {
         inputs: true,
@@ -1384,7 +1421,8 @@ test('paired metadata channel coalesces reads, leaves Home independent and ignor
 test('input read rejection returns a generic failure and releases the read slot', async () => {
   let reads = 0;
   const c = controller({
-    inputQuery: () => {
+    inputQuery: (options) => {
+      if (options.details) return Promise.resolve({ apps: [] });
       reads++;
       return Promise.reject(Error('PRIVATE pairing path'));
     }
@@ -1738,4 +1776,190 @@ test('legacy boot activity upgrades without resetting its boot claim', () => {
   });
   assert.equal(enables, 0);
   assert.equal(schedule && schedule.interval, '30s');
+});
+
+function modeledTV() {
+  const sent = [];
+  let socket;
+  return {
+    Socket: class extends E {
+      constructor() {
+        super();
+        socket = this;
+      }
+      send(raw) {
+        sent.push(JSON.parse(raw));
+      }
+      ping() {}
+    },
+    sent,
+    reply(id, payload) {
+      socket.emit('message', JSON.stringify({ type: 'response', id, payload }));
+    },
+    register() {
+      socket.emit('open');
+      assert.equal(sent[0].payload['client-key'], 'fixture');
+      socket.emit('message', JSON.stringify({ type: 'registered' }));
+    }
+  };
+}
+const app = 'fixture.player',
+  stock = 'com.webos.app.home',
+  full = 'com.webos.app.fullhome';
+const homeWindow = (id) => ({
+  appId: id,
+  windowType: '_WEBOS_WINDOW_TYPE_HOME'
+});
+const card = { appId: app, windowType: '_WEBOS_WINDOW_TYPE_CARD' };
+for (const id of [stock, full]) {
+  test('scalar watched exit to ' + id, () => {
+    const tv = modeledTV();
+    const c = controller({
+      ssap: tv,
+      automatic: false,
+      explicitStart: true,
+      appsConfig: JSON.stringify([app])
+    });
+    tv.register();
+    tv.reply('foreground', { appId: app });
+    tv.reply('foreground', { appId: id });
+    tv.reply('foreground', { appId: id });
+    assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  });
+}
+test('a Full Home transition completes the pending IR Home from an unwatched app', () => {
+  const tv = modeledTV();
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    appsConfig: '["fixture.old"]'
+  });
+  tv.register();
+  const probe = tv.sent.find(
+    (m) => m.type === 'request' && m.payload.extraInfo
+  );
+  const resident = { foregroundAppInfo: [card, homeWindow(full)] };
+  tv.reply(probe.id, resident);
+  const stream = tv.sent.find(
+    (m) => m.type === 'subscribe' && m.payload.extraInfo
+  );
+  tv.reply(stream.id, resident);
+  c.workers[0].stdout.emit('data', Buffer.from('IRHOME\n'));
+  c.advance(300);
+  tv.reply(stream.id, { foregroundAppInfo: [homeWindow(full)] });
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  assert(c.logs.some((entry) => entry.event === 'ir-home-on-lg'));
+});
+test('a resident fullhome stays behind the CARD until the extended stream reports Home alone', () => {
+  const tv = modeledTV();
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    appsConfig: JSON.stringify([app])
+  });
+  tv.register();
+  const probe = tv.sent.find(
+    (m) => m.type === 'request' && m.payload.extraInfo
+  );
+  assert.ok(probe);
+  const resident = { foregroundAppInfo: [card, homeWindow(full)] };
+  tv.reply(probe.id, resident);
+  tv.reply(probe.id, resident);
+  const streams = tv.sent.filter(
+    (m) => m.type === 'subscribe' && m.payload.extraInfo
+  );
+  assert.equal(streams.length, 1);
+  const stream = streams[0].id;
+  tv.reply('foreground', { appId: app });
+  tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
+  assert.deepEqual(c.launches, [], 'a new subscription starts with a snapshot');
+  tv.reply(stream, resident);
+  tv.reply(stream, { foregroundAppInfo: [card, card] });
+  tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
+  assert.deepEqual(
+    c.launches,
+    [],
+    'an ambiguous layout breaks the exit origin'
+  );
+  tv.reply(stream, resident);
+  c.workers[0].stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+  c.advance(800);
+  c.workers[0].stdout.emit('data', Buffer.from('BACK_UP\n'));
+  tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
+  assert.deepEqual(c.launches, [], 'held Back intentionally stays on LG Home');
+  tv.reply(stream, resident);
+  tv.reply('foreground', { appId: stock });
+  assert.deepEqual(c.launches, []);
+  tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
+  tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+});
+test('a valid stale saved list refreshes once and recognizes a later-installed player', async () => {
+  const tv = modeledTV();
+  let reads = 0;
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    appsConfig: '["fixture.old"]',
+    inputQuery: () => {
+      reads++;
+      return Promise.resolve({ apps: [{ id: app }], installedIds: [app] });
+    }
+  });
+  tv.register();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(reads, 0, 'saved routing hints do not need a startup read');
+  tv.reply('foreground', { appId: app });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(reads, 1, 'a newly seen app can refresh the catalog');
+  tv.reply('foreground', { appId: stock });
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  assert.equal(c.files.get(dir + 'apps.json'), '["fixture.old"]');
+});
+
+test('routing inventory does not fetch icons or discard saved input hints', async () => {
+  const tv = modeledTV();
+  const queries = [];
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    appsConfig: JSON.stringify([app]),
+    inputQuery: (opts) => {
+      queries.push(opts.details);
+      return Promise.resolve({ apps: [], installedIds: [] });
+    }
+  });
+  tv.register();
+  tv.reply('foreground', { appId: 'fixture.unlisted' });
+  await new Promise((resolve) => setImmediate(resolve));
+  tv.reply('foreground', { appId: app });
+  tv.reply('foreground', { appId: full });
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  assert.ok(queries.length);
+  assert.ok(queries.every((details) => details !== true));
+});
+
+test('a fast Back can wait for positive catalog confirmation of a new app', async () => {
+  const tv = modeledTV();
+  let confirm;
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    appsConfig: '["fixture.old"]',
+    inputQuery: () => new Promise((resolve) => (confirm = resolve))
+  });
+  tv.register();
+  tv.reply('foreground', { appId: app });
+  await new Promise((resolve) => setImmediate(resolve));
+  c.workers[0].stdout.emit('data', Buffer.from('BACK_DOWN\nBACK_UP\n'));
+  tv.reply('foreground', { appId: full });
+  assert.deepEqual(c.launches, []);
+  confirm([{ id: app }]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
 });
