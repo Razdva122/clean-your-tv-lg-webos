@@ -21,6 +21,20 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
         this.cancel = () => {};
         this.call = (uri, raw) => {
           calls.push({ uri, p: JSON.parse(raw) });
+          if (
+            location.search === '?inventory-regression' &&
+            uri.endsWith('/listApps')
+          ) {
+            window.deliverInventory = (apps) =>
+              this.onservicecallback(
+                JSON.stringify({
+                  returnValue: true,
+                  apps,
+                  installedIds: apps.map((app) => app.id)
+                })
+              );
+            return;
+          }
           setTimeout(() => {
             let r = { returnValue: false };
             if (
@@ -94,6 +108,65 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
         body: 'window.TV_APPS={apps:[{id:"a",title:"Alpha",icon:"brand-v2-icon.png"},{id:"b",title:"Beta",icon:"brand-v2-icon.png"}],inputs:[]};'
       })
     );
+    const inventoryPage = base + '/launcher/index.html?inventory-regression';
+    const deliveredApps = [
+      { id: 'a', title: 'Alpha' },
+      { id: 'b', title: 'Beta' }
+    ];
+    const tileB = page.locator('#tiles [data-app-id="b"]');
+    await page.goto(inventoryPage);
+    await ready();
+    await page.waitForFunction(() => window.deliverInventory);
+    await page.keyboard.press('ArrowRight');
+    await tileB.evaluate((tile) => (window.originalTile = tile));
+    await page.evaluate((apps) => window.deliverInventory(apps), deliveredApps);
+    assert(
+      await tileB.evaluate((tile) => tile === window.originalTile),
+      'an identical inventory leaves the focused tile in place'
+    );
+    assert(await tileB.evaluate((tile) => tile.classList.contains('focused')));
+
+    await page.reload();
+    await ready();
+    await page.waitForFunction(() => window.deliverInventory);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.down('Enter');
+    await page.locator('#tiles .moving').waitFor();
+    await page.keyboard.up('Enter');
+    await tileB.evaluate((tile) => (window.originalTile = tile));
+    const updatedIcon =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+    await page.evaluate(
+      (apps) => window.deliverInventory(apps),
+      [deliveredApps[0], { id: 'b', title: 'Updated Beta', icon: updatedIcon }]
+    );
+    assert(await tileB.evaluate((tile) => tile === window.originalTile));
+    assert.equal(await tileB.locator('.name').textContent(), 'Beta');
+    await page.keyboard.press('Escape');
+    assert.equal(await tileB.locator('.name').textContent(), 'Updated Beta');
+    assert.equal(await tileB.locator('img').getAttribute('src'), updatedIcon);
+    assert(await tileB.evaluate((tile) => tile.classList.contains('focused')));
+
+    await page.reload();
+    await ready();
+    await page.waitForFunction(() => window.deliverInventory);
+    await page.keyboard.press('ArrowRight');
+    await page.evaluate(() => {
+      HomeI18n.confirm({ title: 'Confirm', action: 'Continue' }, () => {});
+    });
+    await page.getByRole('alertdialog').waitFor();
+    await page.evaluate(
+      (apps) => window.deliverInventory(apps),
+      [deliveredApps[0], { id: 'b', title: 'Beta after dialog' }]
+    );
+    assert.equal(await tileB.locator('.name').textContent(), 'Updated Beta');
+    await page.keyboard.press('Escape');
+    await tileB
+      .getByText('Beta after dialog', { exact: true })
+      .waitFor({ state: 'attached' });
+    assert(await tileB.evaluate((tile) => tile.classList.contains('focused')));
+    await page.evaluate(() => localStorage.removeItem('tvhome.layout'));
+
     // Home Helper polling has its own tests; isolate app editing from its startup RPCs.
     await page.goto(base + '/launcher/index.html');
     await page.locator('#tiles .item').first().waitFor();

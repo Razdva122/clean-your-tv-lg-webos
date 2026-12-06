@@ -385,6 +385,7 @@
     pickerClose;
   var pickerOpen = false,
     pickerGeneration = 0,
+    inventoryRefreshPending = false,
     inputTilesDirty = false,
     initialInputFocus = null,
     pickerAppsFresh = false,
@@ -675,6 +676,7 @@
   }
   function rebuild(focusId) {
     cancelGridWheel();
+    inventoryRefreshPending = false;
     inputTilesDirty = false;
     var fragment = document.createDocumentFragment();
     tiles = orderedApps().map(createTile);
@@ -1177,22 +1179,39 @@
         } catch (_) {
           return;
         }
-        // Keep inventory updates, but let the next normal rebuild render them
-        // when a menu, edit or button hold already owns the interaction.
-        if (
-          focusZone === 'grid' &&
-          !moveState &&
-          !pickerOpen &&
-          !undoState &&
-          !okHoldTimer &&
-          !pointerTimer &&
-          !document.hidden &&
-          !(window.RenewalPanel && window.RenewalPanel.isOpen())
-        ) {
-          rebuild(tiles[focusedTile] && tiles[focusedTile].app.id);
-        }
+        inventoryRefreshPending = true;
+        if (focusZone === 'grid') refreshInventoryGrid(focusedTile);
       }
     }, visibleAppIds(first));
+  }
+  function refreshInventoryGrid(index) {
+    if (
+      !inventoryRefreshPending ||
+      tileEditMode ||
+      document.hidden ||
+      !canRefreshInputGrid() ||
+      (window.RenewalPanel && window.RenewalPanel.isOpen())
+    )
+      return false;
+    inventoryRefreshPending = false;
+    var apps = orderedApps();
+    if (
+      apps.length === editableTileCount() &&
+      apps.every(function (app, position) {
+        var displayed = tiles[position].app;
+        // Input status and labels already have their own refresh path.
+        return (
+          app.id === displayed.id &&
+          (!!app.input ||
+            (app.title === displayed.title &&
+              app.icon === displayed.icon &&
+              app.iconColor === displayed.iconColor))
+        );
+      })
+    )
+      return false;
+    rebuild(tiles[index] && tiles[index].app.id);
+    return true;
   }
   function initializeApps() {
     library = AppLibrary.create(
@@ -1735,6 +1754,7 @@
   function focusTile(index, instant, source) {
     var fromPointerHover = source === 'hover',
       fromGridWheel = source === 'wheel';
+    if (!fromPointerHover && refreshInventoryGrid(index)) return;
     if (!fromPointerHover && inputTilesDirty && canRefreshInputGrid()) {
       rebuild(tiles[index] && tiles[index].app.id);
       return;
@@ -2190,6 +2210,8 @@
     if (open) {
       cancelGridWheel();
       stopPreview();
+    } else if (focusZone === 'grid') {
+      refreshInventoryGrid(focusedTile);
     } else if (
       'shelf' === focusZone &&
       shelfTiles[focusedShelf] &&
@@ -2835,7 +2857,10 @@
     if (tileEditMode && (key === KEY_BACK || key === 27)) {
       if (!event.repeat) {
         if (moveState) finishMoving(false);
-        else setTileEditMode(false);
+        else {
+          setTileEditMode(false);
+          refreshInventoryGrid(focusedTile);
+        }
       }
       event.preventDefault();
       return;
