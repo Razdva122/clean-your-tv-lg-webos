@@ -1180,7 +1180,20 @@
           return;
         }
         inventoryRefreshPending = true;
-        if (focusZone === 'grid') refreshInventoryGrid(focusedTile);
+        // Keep inventory updates, but let the next normal rebuild render them
+        // when a menu, edit or button hold already owns the interaction.
+        if (
+          focusZone === 'grid' &&
+          !moveState &&
+          !pickerOpen &&
+          !undoState &&
+          !okHoldTimer &&
+          !pointerTimer &&
+          !document.hidden &&
+          !(window.RenewalPanel && window.RenewalPanel.isOpen())
+        ) {
+          refreshInventoryGrid(focusedTile);
+        }
       }
     }, visibleAppIds(first));
   }
@@ -1188,7 +1201,9 @@
     if (
       !inventoryRefreshPending ||
       tileEditMode ||
-      document.hidden ||
+      (window.HomePageVisibility
+        ? window.HomePageVisibility.isHidden()
+        : document.hidden) ||
       !canRefreshInputGrid() ||
       (window.RenewalPanel && window.RenewalPanel.isOpen())
     )
