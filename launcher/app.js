@@ -198,7 +198,7 @@
     returnInput = null,
     // Cleared while a system overlay or another app holds window focus.
     windowFocused = true,
-    homeWasHidden = document.hidden,
+    homeWasHidden = HomePageVisibility.isHidden(),
     inputPreview = window.InputPreview
       ? InputPreview.create({
           onclaim: function () {
@@ -428,7 +428,7 @@
   function pointerInput(event) {
     if (event.type === 'mousemove') {
       if (
-        document.hidden ||
+        HomePageVisibility.isHidden() ||
         (!pointerNavigation &&
           event.clientX === pointerX &&
           event.clientY === pointerY)
@@ -2830,7 +2830,7 @@
   function restoreFocus() {
     // Foreground restoration can dispatch hover for a new target at the old coordinates.
     pointerNavigation = false;
-    if (document.hidden) {
+    if (HomePageVisibility.isHidden()) {
       homeWasHidden = true;
       return;
     }

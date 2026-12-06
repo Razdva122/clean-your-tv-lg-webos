@@ -10,6 +10,20 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
     for (const edition of ['launcher', 'root-launcher']) {
       const { page, errors } = await open(browser, site, edition);
       try {
+        const prefixedVisibility = edition === 'launcher';
+        if (prefixedVisibility) {
+          await page.addInitScript(() => {
+            Object.defineProperty(document, 'hidden', { value: undefined });
+            Object.defineProperty(document, 'webkitHidden', {
+              configurable: true,
+              value: false
+            });
+          });
+          await page.reload();
+          await page.waitForFunction(
+            () => window.RootLauncherRendered === true
+          );
+        }
         const ids = () =>
           page
             .locator('#tiles [data-app-id]')
@@ -297,16 +311,30 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
           await appPicker.isVisible(),
           'visible relaunch keeps Add app open'
         );
-        await page.evaluate(() => {
-          Object.defineProperty(document, 'hidden', {
-            configurable: true,
-            value: true
-          });
-          document.dispatchEvent(new Event('visibilitychange'));
-          document.dispatchEvent(new Event('webOSRelaunch'));
-          delete document.hidden;
-          document.dispatchEvent(new Event('visibilitychange'));
-        });
+        const visibility = (hidden) =>
+          page.evaluate(
+            ({ hidden, prefixedVisibility }) => {
+              const property = prefixedVisibility ? 'webkitHidden' : 'hidden';
+              const event = prefixedVisibility
+                ? 'webkitvisibilitychange'
+                : 'visibilitychange';
+              Object.defineProperty(document, property, {
+                configurable: true,
+                value: hidden
+              });
+              document.dispatchEvent(new Event(event));
+            },
+            { hidden, prefixedVisibility }
+          );
+        await visibility(true);
+        await page.evaluate(() =>
+          document.dispatchEvent(new Event('webOSRelaunch'))
+        );
+        assert(
+          await appPicker.isVisible(),
+          'a relaunch while still hidden leaves Add app open until Home returns'
+        );
+        await visibility(false);
         assert.equal(
           await appPicker.isVisible(),
           false,
