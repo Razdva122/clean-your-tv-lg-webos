@@ -305,15 +305,26 @@ def configure_no_root_window(app):
     app['app.js'] = app['app.js'].replace(
         marker, marker + b"""
   window.NoRootHomeWindow = window.installNoRootWindow(callLuna, function () {
-    var tile = tiles[focusedTile];
-    return { tile: tile && tile.app.id, input: returnInput };
+    var tile = tiles[focusedTile],
+      source = focusZone === 'shelf' && shelfTiles[focusedShelf];
+    return {
+      tile: tile && tile.app.id,
+      input: returnInput || (source && source.input.appId) || null,
+      shortcut: focusZone === 'top' ? topButtons[focusedTopButton].id : null
+    };
   }, function (selection) {
     var input = shelfTiles.findIndex(function (tile) {
       return tile.input.appId === selection.input;
     });
     if (input >= 0 && shelfVisible()) {
       focusShelf(input);
-      returnInput = selection.input;
+      return;
+    }
+    var shortcut = topButtons.findIndex(function (button) {
+      return !button.hidden && button.id === selection.shortcut;
+    });
+    if (shortcut >= 0) {
+      focusTopButton(shortcut);
       return;
     }
     var index = tiles.findIndex(function (tile) {

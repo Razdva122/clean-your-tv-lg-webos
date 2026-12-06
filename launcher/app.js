@@ -194,11 +194,11 @@
     focusedShelf = 0,
     shelfOffset = 0,
     shelfLayout = null,
-    // The input launched last from the shelf or dropdown, until focus moves elsewhere.
+    // An input launch can select its shelf tile on the next Home return.
     returnInput = null,
-    restoring = false,
     // Cleared while a system overlay or another app holds window focus.
     windowFocused = true,
+    homeWasHidden = HomePageVisibility.isHidden(),
     inputPreview = window.InputPreview
       ? InputPreview.create({
           onclaim: function () {
@@ -398,6 +398,8 @@
     undoButton,
     pointerTimer = null,
     pointerNavigation = true,
+    pointerX,
+    pointerY,
     suppressClick = false,
     // Held arrows repeat; taps glide the rows, held runs stay immediate.
     lastKeyRepeat = false,
@@ -425,6 +427,13 @@
   // Remote input owns focus until the pointer actually moves or is clicked.
   function pointerInput(event) {
     if (event.type === 'mousemove') {
+      if (
+        HomePageVisibility.isHidden() ||
+        (!pointerNavigation &&
+          event.clientX === pointerX &&
+          event.clientY === pointerY)
+      )
+        return;
       updateGridWheelHandoff(event);
       if (
         gridWheelPointer &&
@@ -434,6 +443,8 @@
         return;
       gridWheelPointer = null;
     } else cancelGridWheel();
+    pointerX = event.clientX;
+    pointerY = event.clientY;
     initialInputFocus = null;
     pointerNavigation = true;
     lastKeyRepeat = false;
@@ -2111,7 +2122,7 @@
         false
       );
       stopPreview();
-      if (!restoring) returnInput = null;
+      returnInput = null;
     }
     focusZone !== zone &&
       ('top' === focusZone &&
@@ -2604,7 +2615,10 @@
     coverShelf(false);
     hideHeroTitle();
     inputPreview && inputPreview.focus(shelfTiles[focusedShelf].input);
-    if (changed) refreshInputStatus();
+    if (changed) {
+      returnInput = null;
+      refreshInputStatus();
+    }
   }
   window.HomeInputShelf = {
     enabled: function () {
@@ -2861,32 +2875,57 @@
   var okPressed = false,
     okHoldTimer = null;
   function restoreFocus() {
+    // Foreground restoration can dispatch hover for a new target at the old coordinates.
+    pointerNavigation = false;
+    if (HomePageVisibility.isHidden()) {
+      homeWasHidden = true;
+      return;
+    }
+    var returning = homeWasHidden || !windowFocused;
+    homeWasHidden = false;
     refreshInputStatus();
+    updateClock();
+    // webOS may relaunch an already-visible Home while it owns a transient UI.
+    if (
+      !returning &&
+      (pickerOpen ||
+        undoState ||
+        moveState ||
+        tileEditMode ||
+        focusZone === 'inputs')
+    )
+      return;
     cancelHold();
     closePicker();
     dismissUndo();
+    var wasEditing = tileEditMode;
     if (tileEditMode) setTileEditMode(false);
-    moveState && finishMoving(false);
-    if (library.usageSorted() && orderTiles(orderedApps())) layoutTiles();
-    updateClock();
-    'inputs' === focusZone && inputsPanel.classList.add('hidden');
-    topButtons.forEach(function (e) {
-      setPartState(e, 'focused', false);
-    });
-    focusZone = 'none';
-    var shelfIndex = -1;
-    shelfTiles.forEach(function (tile, index) {
-      if (returnInput && tile.input.appId === returnInput) shelfIndex = index;
-    });
-    restoring = true;
-    try {
-      shelfVisible() && shelfIndex >= 0
-        ? focusShelf(shelfIndex)
-        : focusTile(focusedTile);
-      syncInputTiles();
-    } finally {
-      restoring = false;
+    if (moveState) finishMoving(false);
+    var reordered = library.usageSorted() && orderTiles(orderedApps());
+    if (reordered) layoutTiles();
+    var returnTile = -1;
+    if (returnInput && shelfVisible())
+      returnTile = shelfTiles.findIndex(function (tile) {
+        return tile.input.appId === returnInput;
+      });
+    returnInput = null;
+    if (focusZone === 'inputs') {
+      closeInputs();
+      focusTile(focusedTile);
     }
+    if (
+      returnTile >= 0 &&
+      (focusZone !== 'shelf' || focusedShelf !== returnTile)
+    )
+      focusShelf(returnTile);
+    else if (focusZone === 'shelf' && inputPreview && shelfTiles[focusedShelf])
+      inputPreview.focus(shelfTiles[focusedShelf].input);
+    else if (
+      focusZone === 'none' ||
+      (focusZone === 'grid' && (wasEditing || reordered))
+    )
+      focusTile(focusedTile);
+    syncInputTiles();
   }
   document.addEventListener('keyup', function (event) {
     if (window.RootLauncherRendered !== true) return;
@@ -3280,7 +3319,11 @@
     restoreFocus();
   });
   HomePageVisibility.onChange(function () {
-    if (HomePageVisibility.isHidden()) cancelGridWheel();
+    if (HomePageVisibility.isHidden()) {
+      homeWasHidden = true;
+      pointerNavigation = false;
+      cancelGridWheel();
+    }
     if (window.ThemeRuntime) {
       // Retain validated styles/assets while hidden: the compositor may expose Home
       // before delivering the next visible/relaunch event. Dialog owners stay separate.
