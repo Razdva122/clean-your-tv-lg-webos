@@ -1,2 +1,2 @@
 """Portable Clean Your TV installer."""
-__version__ = '0.26.3'
+__version__ = '0.27.0'
