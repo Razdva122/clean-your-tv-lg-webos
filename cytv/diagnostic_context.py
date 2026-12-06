@@ -556,9 +556,10 @@ def status_summary(value):
                            'stage':choice(removal.get('stage'),REMOVAL_STAGES),
                            'reason':choice(removal.get('reason'),REMOVAL_REASONS),
                            'original_outcome':choice(removal.get('original_outcome'),('unknown','complete','recovery_required'))}
-        from .recovery_state import restart_evidence
+        from .recovery_state import catalog_summary, restart_evidence
         if evidence := restart_evidence(removal.get('restart_evidence')):
             result['removal']['restart_evidence'] = evidence
+        result['removal'].update(catalog_summary(removal))
     if 'removal_binding' in value:
         result['removal_binding'] = removal_binding_summary(value['removal_binding'])
     if 'observer' in device:
