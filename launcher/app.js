@@ -1571,15 +1571,17 @@
     if (tile.image && !tile.image.hasAttribute('src'))
       tile.image.src = appIcon(tile.app) || 'missing-icon';
   }
-  function layoutTiles(instant) {
+  function layoutTiles(instant, ribbonShift) {
     tiles.forEach(function (e, t) {
-      if (tilesContainer.children[t] !== e.el)
-        tilesContainer.insertBefore(e.el, tilesContainer.children[t] || null);
-      e.el.style.width = CARD_WIDTH + 'px';
-      e.card.style.height = CARD_HEIGHT + 'px';
-      if (e.card && typeof e.brandBackground === 'string')
-        e.card.style.background =
-          layoutPreset === 'channel-list' ? '' : e.brandBackground;
+      if (!ribbonShift) {
+        if (tilesContainer.children[t] !== e.el)
+          tilesContainer.insertBefore(e.el, tilesContainer.children[t] || null);
+        e.el.style.width = CARD_WIDTH + 'px';
+        e.card.style.height = CARD_HEIGHT + 'px';
+        if (e.card && typeof e.brandBackground === 'string')
+          e.card.style.background =
+            layoutPreset === 'channel-list' ? '' : e.brandBackground;
+      }
       var slot = layoutPreset === 'scenic-grid' ? ribbonSlot(t) : null;
       if (
         slot === null ? tileIconsReady || t <= columnCount : slot <= columnCount
@@ -1608,12 +1610,15 @@
       else if (slot !== null && String(slot) !== previous)
         e.el.setAttribute('data-ribbon-slot', slot);
       e.el.style.left = tileLeft(t) + 'px';
-      e.el.style.top = tileTop(t) + 'px';
-      e.el.classList.toggle('dock', layoutGeometry.dock && 0 === rowFor(t));
-      var channel = t < 9 ? '0' + (t + 1) : String(t + 1);
-      if (e.el.getAttribute('data-channel') !== channel)
-        e.el.setAttribute('data-channel', channel);
+      if (!ribbonShift) {
+        e.el.style.top = tileTop(t) + 'px';
+        e.el.classList.toggle('dock', layoutGeometry.dock && 0 === rowFor(t));
+        var channel = t < 9 ? '0' + (t + 1) : String(t + 1);
+        if (e.el.getAttribute('data-channel') !== channel)
+          e.el.setAttribute('data-channel', channel);
+      }
     });
+    if (ribbonShift) return;
     focusGlass.style.width =
       FOCUS_SCALE * CARD_WIDTH + FOCUS_PADDING * 2 + 'px';
     focusGlass.style.height =
@@ -1768,8 +1773,10 @@
         ribbonStart = ribbonStart % tiles.length;
         if (ribbonSlot(index) >= Math.min(columnCount, tiles.length))
           ribbonStart = (index - columnCount + 1 + tiles.length) % tiles.length;
+        // A window shift changes slots, while rebuilds and geometry changes
+        // have already laid out the tile order, card sizes and dock.
         if (tiles[ribbonStart].el.getAttribute('data-ribbon-slot') !== '0')
-          layoutTiles(instant);
+          layoutTiles(instant, true);
       }
       setPartState(tiles[index].el, 'focused', true);
       var top = tileTop(index),
