@@ -268,10 +268,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "Project LG OLED55C3RLA, firmware 43.21.71 / SDK 11.2.0, Magic Remote and macOS ARM64 pinned build 47659821995:2. No-root Home 1.24.0 and Helper 0.11.11 matched 285 immutable FHD files. Paired Home, confirmed Back exit, physical wheel and emergency Stop passed. Ordinary published rollback matched 284 files and removal completed after verified software restart. Maintainer accepted the separate UI limitations in #999 and #1000. Signed Root 0.29.0 / Updater 0.6.13 preserved the profile. Classic, Ribbon and Back, physical Home from Live TV, the CYTV virtual input, standby/wake with Quick Start+, and ordinary stock exit/reactivation passed. Retained System rollback restored Root 0.28.2 / Updater 0.6.12, System supervisor 1.2.13, Home intent and all profile sections. Current physical Root triple-Home was unavailable after the owner left. Matching gesture inputs have prior C3 physical evidence. P00.2 and exact Android clean install/upgrade passed. W18H-01, C6-IR-01, NANO-BACK and NANO-CPU are maintainer-approved target-device deferrals. Artifact hashes, observations and limits are in https://github.com/Razdva122/clean-your-tv-lg-webos/pull/945.",
   "build": {
     "run_id": 47659821995,
     "attempt": 2,
     "source": "a8056faf8675724d06ddcc896abfe00cac8dee8f"
-  }
+  },
+  "acceptance_build": "47659821995:2"
 }
