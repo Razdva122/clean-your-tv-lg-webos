@@ -102,6 +102,8 @@ module.exports = function (execFile, getuid, priorityIds, details) {
                   a.id !== 'com.webos.app.livetv' &&
                   (a.visible === false || a.hidden === true),
                 icon = '';
+              var iconBase =
+                typeof a.folderPath === 'string' ? a.folderPath : '';
               var variants = [
                 'extraLargeIcon',
                 'largeIcon',
@@ -116,12 +118,13 @@ module.exports = function (execFile, getuid, priorityIds, details) {
                 !hidden && variant < variants.length;
                 variant++
               ) {
+                var candidate = a[variants[variant]];
                 if (
-                  typeof a[variants[variant]] !== 'string' ||
-                  typeof a.folderPath !== 'string'
+                  typeof candidate !== 'string' ||
+                  (!iconBase && candidate.charAt(0) !== '/')
                 )
                   continue;
-                var file = path.resolve(a.folderPath, a[variants[variant]]);
+                var file = path.resolve(iconBase, candidate);
                 var allowed =
                   /^\/(usr\/palm|media\/(developer|cryptofs|system)\/apps\/usr\/palm|mnt\/otncabi\/usr\/palm)\/applications\//;
                 if (allowed.test(file) && /\.(png|jpe?g|webp)$/i.test(file))

@@ -34,14 +34,17 @@ class BetaBuild(unittest.TestCase):
 
     def test_compositor_script_stays_outside_node_compatibility_runtime(self):
         from scripts.root_node_build import compile_root_beta, compile_root_node
-        names = ('runtime/c1-home-filter.js', 'runtime/embedded-home.js')
-        sources = {name: (ROOT/'root-edition'/name).read_bytes() for name in names}
+        paths = {
+            'runtime/c1-home-filter.js': ROOT/'root-edition/runtime/compositor-home-filter.js',
+            'runtime/embedded-home.js': ROOT/'root-edition/runtime/embedded-home.js',
+        }
+        sources = {name: path.read_bytes() for name, path in paths.items()}
         subprocess.run(['node', '-e', "const fs=require('fs'),acorn=require('acorn');process.argv.slice(1).forEach(name=>acorn.parse(fs.readFileSync(name,'utf8'),{ecmaVersion:5}));",
-                        *(str(ROOT/'root-edition'/name) for name in names)], cwd=ROOT, check=True, capture_output=True)
+                        *map(str, paths.values())], cwd=ROOT, check=True, capture_output=True)
         for compile_files in (compile_root_node, compile_root_beta):
             with self.subTest(compiler=compile_files.__name__):
                 compiled = compile_files(dict(sources, **{'python_boot.js': b'module.exports = true;\n'}))
-                for name in names:
+                for name in paths:
                     self.assertEqual(compiled[name], sources[name], name)
                     self.assertLess(len(compiled[name]), 256*1024)
                 self.assertIn(b'__cytvRootNodePrototypeCompat', compiled['python_boot.js'])
@@ -65,8 +68,11 @@ class BetaBuild(unittest.TestCase):
             deploy.verify_bundle(folder)
         with self.assertRaises(ValueError):
             load('normal_keyfilter_deploy', ROOT/'root-edition/deploy.py').verify_bundle(folder, allow_experimental=True)
-        for name in ('c1_keyfilter.py', 'c1_gate.py', 'c1-home-filter.js'):
-            self.assertEqual((folder/'runtime'/name).read_bytes(), (ROOT/'root-edition/runtime'/name).read_bytes())
+        for installed, source in (('c1_keyfilter.py', 'compositor_home.py'),
+                                  ('c1_gate.py', 'c1_gate.py'),
+                                  ('c1-home-filter.js', 'compositor-home-filter.js')):
+            self.assertEqual((folder/'runtime'/installed).read_bytes(),
+                             (ROOT/'root-edition/runtime'/source).read_bytes())
         self.assertEqual((folder/'runtime/c1-keyfilter-guard').read_bytes(), helper.read_bytes())
         self.assertFalse((folder/'runtime/c1-home-gate').exists())
         contents = data_files((folder/json.loads((folder/'bundle.json').read_bytes())['package']).read_bytes())
@@ -94,7 +100,7 @@ class BetaBuild(unittest.TestCase):
         from scripts.root_node_build import compile_root_node
         from scripts.theme_receiver import inject
         service = ROOT/'root-edition/service'
-        compiled = compile_root_node(inject({'c1-lease.js':(service/'c1-lease.js').read_bytes(),
+        compiled = compile_root_node(inject({'compositor-home-lease.js':(service/'compositor-home-lease.js').read_bytes(),
                                      'presentation-context.js':(service/'presentation-context.js').read_bytes(),
                                      'app-inventory.js':(service/'app-inventory.js').read_bytes(),
                                      'test-c1-lease.js':(service/'test-c1-lease.cjs').read_bytes()}))

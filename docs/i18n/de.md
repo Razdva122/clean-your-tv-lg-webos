@@ -61,7 +61,7 @@ Der Desktop-Assistent verwendet zunächst die Systemsprache und speichert eine a
 
 ## 4. Auf dem Fernseher installieren
 
-1. Wählen Sie in CYTV **TV einrichten**. Wählen Sie am Computer einen gefundenen TV; unter Android geben Sie seine IP-Adresse ein. Falls die Suche nichts findet, geben Sie die Adresse manuell ein.
+1. Wählen Sie in CYTV **Meinen Fernseher einrichten**. Wählen Sie am Computer Ihren Fernseher aus der Liste. Fehlt er, geben Sie seine IP-Adresse ein oder wählen Sie **Erweiterte Suche**, dann Ihr Heimnetzwerk und **Dieses Netzwerk durchsuchen**. Die Suche kontaktiert auch andere Geräte im ausgewählten Netzwerk. Unter Android geben Sie die IP-Adresse des Fernsehers ein.
 2. Wählen Sie **No-root** oder **Root** und prüfen Sie vor dem Fortfahren den gewählten TV.
 3. No-root: Geben Sie den Code aus Developer Mode ein und bestätigen Sie die Anfrage am TV. Root: Verwenden Sie Ihren SSH-Zugang. Bestätigen Sie eine neue SSH-Identität nur für Ihren eigenen TV im vertrauenswürdigen Netz. Bei einem geänderten gespeicherten Schlüssel stoppen und die Ursache klären.
 4. Folgen Sie dem Assistenten. Lassen Sie TV und CYTV eingeschaltet und wechseln Sie bis zum Abschluss nicht das Netzwerk. Beenden Sie die Android-App nicht zwangsweise.
@@ -124,6 +124,8 @@ Halten Sie bei `ssh-identity-changed` an und überprüfen Sie den SSH-Schlüssel
 Wenn Sie Ihren No-root-Fernseher auf die Werkseinstellungen zurückgesetzt haben, wählen Sie bei geändertem Schlüssel **Nach dem Werksreset erneut verbinden**. Folgen Sie den Schritten in Ihrem vertrauenswürdigen Heimnetz. Das alte Profil und der Deinstallationseintrag bleiben erhalten.
 
 Ist die Installation am Computer noch offen, wählen Sie im Ergebnis **Wiederherstellungsoptionen prüfen** und bei **Wiederherstellungsoptionen prüfen?** die Schaltfläche **Weiter**. Der Assistent verwendet dieselbe gespeicherte TV-Verbindung. Ist bei No-root das Paketergebnis unklar, wählen Sie zuerst **TV-Status prüfen**, sofern die Schaltfläche angeboten wird. Bestätigen Sie angebotene Änderungen separat. Bleibt die Einrichtung blockiert, behalten Sie die gespeicherte Verbindung und die Wiederherstellungsdaten.
+
+Meldet das No-root-Installationsprogramm, dass der Fernseher im Standby ist, schalten Sie ihn mit der Fernbedienung ein und warten Sie auf den Startbildschirm. Wählen Sie **Wiederherstellungsoptionen prüfen** und bestätigen Sie gegebenenfalls **No-root-Einrichtung abschließen?**. Die installierten Pakete werden weiterverwendet.
 
 Wenn No-root **Speicherprüfung wiederholen** anbietet, wähle die Schaltfläche, um denselben Fernseher ohne Änderungen erneut zu prüfen. Bestätige die Installation nach erfolgreicher Prüfung separat. Bei einem offenen Vorgang wähle **Wiederherstellungsoptionen prüfen**.
 

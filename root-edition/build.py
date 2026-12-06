@@ -15,7 +15,7 @@ from cytv.package import ar
 
 SERVICE_ID = 'com.cleanyourtv.root.preview.service'
 SERVICE_SOURCE = Path(__file__).resolve().parent / 'service'
-SERVICE_FILES = ('service.js','c1-lease.js','startup-diagnostics.js', 'app-inventory.js', 'presentation-context.js', 'handlers.js', 'services.json', 'package.json', 'boot-recover.sh', 'activity.json')
+SERVICE_FILES = ('service.js','compositor-home-lease.js','startup-diagnostics.js', 'app-inventory.js', 'presentation-context.js', 'handlers.js', 'services.json', 'package.json', 'boot-recover.sh', 'activity.json')
 
 
 def validate_native_gate(data):
@@ -56,12 +56,12 @@ def bundle_presentation_context(files):
     return files
 
 
-def bundle_c1_lease(files):
+def bundle_compositor_lease(files):
     """Inline the optional broker without expanding legacy private inventories."""
     files=dict(files)
-    needle=b"require('./c1-lease')"
+    needle=b"require('./compositor-home-lease')"
     if files['service.js'].count(needle)!=1:raise ValueError('Expected one C1 lease factory')
-    source=files.pop('c1-lease.js')
+    source=files.pop('compositor-home-lease.js')
     bundled=b'(function(){var module={exports:{}};\n'+source+b'\nreturn module.exports;}())'
     files['service.js']=files['service.js'].replace(needle,bundled)
     return files
@@ -164,7 +164,7 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     payload['usr/palm/applications/'+app_id+'/startup.sh']=packaged_content(app_id)
     from scripts.theme_receiver import inject
     private_service = bundle_presentation_context({name[len(service_prefix):]: data for name, data in payload.items() if name.startswith(service_prefix)})
-    private_service = bundle_c1_lease(private_service)
+    private_service = bundle_compositor_lease(private_service)
     private_service = bundle_weather(private_service)
     has_screensaver = b"require('./screensaver-register')" in private_service['service.js']
     screensaver_enabled = has_screensaver and native_gate is None and not legacy_node_prototype and not legacy_node_beta
@@ -176,7 +176,7 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
             metadata['screensaverProtocol'] = 1
         private_service['package.json'] = (json.dumps(metadata, indent=2) + '\n').encode()
     private_service = inject(private_service, standalone=True)
-    payload.pop(service_prefix+'c1-lease.js')
+    payload.pop(service_prefix+'compositor-home-lease.js')
     if screensaver_enabled:
         from scripts.screensaver_package import add_root_resources
         add_root_resources(payload, 'usr/palm/applications/' + app_id + '/')
@@ -240,7 +240,10 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         if keyfilter:
             if legacy_node_beta:
                 support[BETA_MIGRATION_SCRIPT] = checked_file(source, BETA_MIGRATION_SCRIPT)
-            for extra in ('c1_keyfilter.py', 'c1-home-filter.js', 'embedded_home.py', 'embedded-home.qml', 'embedded-home.js'):
+            # These installed paths are part of configd entries and recovery inventories.
+            support['runtime/c1_keyfilter.py'] = checked_file(source, 'runtime/compositor_home.py')
+            support['runtime/c1-home-filter.js'] = checked_file(source, 'runtime/compositor-home-filter.js')
+            for extra in ('embedded_home.py', 'embedded-home.qml', 'embedded-home.js'):
                 support['runtime/' + extra] = checked_file(source, 'runtime/' + extra)
     if recovery_gate is not None:
         # Current trusted recovery for retained schema-1 installations only.

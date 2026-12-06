@@ -97,7 +97,8 @@ print(json.dumps(result,sort_keys=True))
 def sources(project):
     root=Path(project)/'root-edition';result=[]
     for name in MODULES:
-        path=root/(name.replace('.','/')+'.py')
+        source = 'runtime/compositor_home.py' if name == 'runtime.c1_keyfilter' else name.replace('.', '/') + '.py'
+        path=root/source
         if any(p.is_symlink() for p in (path,*path.parents)) or not path.is_file():
             raise ValueError('reviewed_native_sources_required')
         result.append((name,path.read_text()))

@@ -63,6 +63,8 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 self.assertLess(head.index(b'wallpaper-media-cache.js'), head.index(wallpaper))
                 self.assertLess(head.index(b'personal-wallpaper.js'), head.index(wallpaper))
                 self.assertLess(head.index(b'home-presentation.js'), head.index(b'no-root-window.js'))
+                self.assertLess(head.index(b'page-visibility.js'), head.index(b'no-root-window.js'))
+                self.assertIn(prefix + 'page-visibility.js', files)
                 self.assertIn(prefix + 'no-root-window.js', files)
                 for legacy in (b'no-root-entry.js', b'ribbon-card.js', b'ribbon-home-entry.js', b'ribbon-popup.js'):
                     self.assertNotIn(legacy, entry)

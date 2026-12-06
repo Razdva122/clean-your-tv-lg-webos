@@ -1664,6 +1664,7 @@ function start(recovering) {
         cancelResume();
         irHomeGuard = {
           worker: worker,
+          source: lastForeground,
           until: monotonic() + 10000,
           retries: 0,
           lastLaunch: monotonic(),
@@ -2121,8 +2122,16 @@ var screenWatch = require('./screen-watch')(
       id !== lastForeground
     )
       invalidatePresentation(false);
+    // An embedded LG Home can keep Live TV as the fullscreen app. Its first
+    // subscription reply or return from a transition cover is not an app exit.
+    var pendingLiveTV =
+      irHomeTimer &&
+      id === 'com.webos.app.livetv' &&
+      (!lastForeground || lastForeground === 'com.webos.app.cpcover') &&
+      (!irHomeGuard.source || irHomeGuard.source === id);
     if (
       irHomeGuard &&
+      !pendingLiveTV &&
       id &&
       id !== lastForeground &&
       id !== 'com.gathin.tvhome' &&

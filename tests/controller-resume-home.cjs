@@ -990,12 +990,36 @@ test('IR Home from Live TV falls back when LG Home is never reported', () => {
   c.advance(1);
   assert.equal(c.homeCalls().length, 2);
 });
+test('an embedded LG launcher can leave Live TV as the first or returning foreground', () => {
+  for (const gap of [null, '', COVER]) {
+    const c = controller();
+    if (gap !== null) c.fg(LIVE_TV);
+    irPress(c);
+    if (gap !== null) c.fg(gap);
+    c.fg(LIVE_TV);
+    c.advance(3000);
+    assert.equal(
+      c.homeCalls().length,
+      2,
+      'one launch after the fallback delay'
+    );
+  }
+});
 test('leaving Live TV cancels a pending IR Home launch', () => {
   const c = controller();
   c.fg(LIVE_TV);
   irPress(c);
   c.advance(1200);
   c.fg('com.example.other');
+  c.advance(3000);
+  assert.equal(c.homeCalls().length, 1);
+});
+test('switching to Live TV through a cover cancels a different source’s IR Home', () => {
+  const c = controller();
+  c.fg('com.example.video');
+  irPress(c);
+  c.fg(COVER);
+  c.fg(LIVE_TV);
   c.advance(3000);
   assert.equal(c.homeCalls().length, 1);
 });

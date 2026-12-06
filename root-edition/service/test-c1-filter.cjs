@@ -2,8 +2,8 @@
 var assert = require('assert'),
   fs = require('fs'),
   vm = require('vm');
-var source = fs.existsSync(__dirname + '/../runtime/c1-home-filter.js')
-  ? fs.readFileSync(__dirname + '/../runtime/c1-home-filter.js', 'utf8')
+var source = fs.existsSync(__dirname + '/../runtime/compositor-home-filter.js')
+  ? fs.readFileSync(__dirname + '/../runtime/compositor-home-filter.js', 'utf8')
   : '';
 function setup(change) {
   var callbacks = [],
