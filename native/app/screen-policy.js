@@ -1,4 +1,7 @@
 'use strict';
+function isStockHome(id) {
+  return id === 'com.webos.app.home' || id === 'com.webos.app.fullhome';
+}
 module.exports = function (apps) {
   var previous = null,
     gapSince = null,
@@ -24,19 +27,16 @@ module.exports = function (apps) {
           backUntil = 0;
           backConsumed = false;
         }
-      } else {
-        if (
-          backSince !== null &&
-          !backConsumed &&
-          now - backSince >= 700 &&
-          now - backSince <= 10000
-        )
-          backUntil = now + 2500;
-        backSince = null;
+        return false;
       }
+      if (backSince === null) return false;
+      var elapsed = now - backSince;
+      if (!backConsumed && elapsed >= 700 && elapsed <= 10000)
+        backUntil = now + 2500;
+      backSince = null;
+      return elapsed >= 0 && elapsed < 700;
     },
-    next: function (id, now) {
-      if (id === 'com.webos.app.fullhome') id = 'com.webos.app.home';
+    next: function (id, now, onUnknownExit) {
       // webOS briefly reports no foreground app between app exit and LG Home.
       // Keep that origin only for a bounded gap; any real intermediate app resets it.
       if (id === '') {
@@ -45,7 +45,7 @@ module.exports = function (apps) {
       }
       if (id === 'com.gathin.tvhome') clearBack();
       var intentionalHome =
-        id === 'com.webos.app.home' &&
+        isStockHome(id) &&
         !backConsumed &&
         ((backSince !== null &&
           now - backSince >= 700 &&
@@ -55,17 +55,21 @@ module.exports = function (apps) {
         backConsumed = true;
         backUntil = 0;
       }
-      var redirect =
-        !intentionalHome &&
-        id === 'com.webos.app.home' &&
-        typeof previous === 'string' &&
-        previous !== '' &&
-        previous !== 'com.webos.app.home' &&
-        apps.indexOf(previous) !== -1 &&
-        (gapSince === null || now - gapSince <= 2500);
+      var source = previous,
+        exited =
+          !intentionalHome &&
+          isStockHome(id) &&
+          typeof source === 'string' &&
+          source !== '' &&
+          !isStockHome(source) &&
+          (gapSince === null || now - gapSince <= 2500);
       previous = id;
       gapSince = null;
-      return redirect;
+      if (!exited) return false;
+      if (apps.indexOf(source) !== -1) return true;
+      if (onUnknownExit) onUnknownExit(source);
+      return false;
     }
   };
 };
+module.exports.isStockHome = isStockHome;

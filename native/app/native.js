@@ -150,7 +150,10 @@ var foregroundSequence = 0,
   lastForegroundAt = null,
   monitor = 'starting',
   monitorReason = null,
-  shouldResumeLaunch = require('./resume-policy');
+  shouldResumeLaunch = require('./resume-policy'),
+  createScreenPolicy = require('./screen-policy'),
+  isStockHome = createScreenPolicy.isStockHome,
+  stockHome = 'com.webos.app.home';
 var child,
   ready = false,
   stopping = false,
@@ -186,7 +189,7 @@ var presentation = require('./presentation-context')({
   content: function (id) {
     return (
       id !== 'com.gathin.tvhome' &&
-      id !== 'com.webos.app.home' &&
+      !isStockHome(id) &&
       id !== 'com.webos.app.cpcover' &&
       ((watchedApps || []).indexOf(id) !== -1 ||
         /^com\.webos\.app\.hdmi[1-4]$/.test(id))
@@ -560,7 +563,7 @@ function launchHome(reason, done) {
           if (
             foregroundSequence !== sequence &&
             lastForeground &&
-            lastForeground !== 'com.webos.app.home' &&
+            !isStockHome(lastForeground) &&
             lastForeground !== 'com.webos.app.cpcover'
           )
             id = lastForeground;
@@ -571,10 +574,7 @@ function launchHome(reason, done) {
               return;
             }
             log({ event: 'startup-foreground-unavailable' });
-          } else if (
-            id === 'com.webos.app.home' ||
-            id === 'com.webos.app.cpcover'
-          ) {
+          } else if (isStockHome(id) || id === 'com.webos.app.cpcover') {
             dispatch();
             return;
           } else {
@@ -837,7 +837,7 @@ function visitLG(done) {
       return;
     }
     if (screenPolicy) screenPolicy.reset();
-    launch('com.webos.app.home', function (ok) {
+    launch(stockHome, function (ok) {
       visitingLG = false;
       if (done) done(ok);
     });
@@ -1462,7 +1462,7 @@ function finish(decision) {
       failed('home-launch-unknown');
       return;
     }
-    launch('com.webos.app.home', function (ok) {
+    launch(stockHome, function (ok) {
       if (!ok) {
         failed('lg-launch-unconfirmed');
         return;
@@ -1617,7 +1617,17 @@ function start(recovering) {
         cancelResume();
         screenPolicy.back(true, monotonic());
       }
-      if (line === 'BACK_UP') screenPolicy.back(false, monotonic());
+      if (
+        line === 'BACK_UP' &&
+        screenPolicy.back(false, monotonic()) &&
+        ready &&
+        !stopping &&
+        !stopRequested &&
+        homeControl.enabled() &&
+        screenWatch &&
+        typeof screenWatch.probeHomeLayout === 'function'
+      )
+        screenWatch.probeHomeLayout();
       if (line === 'HOME' || line === 'IRHOME') {
         screenPolicy.clearBack();
         homeSequence++;
@@ -1724,7 +1734,7 @@ function irRetryDue(guard, now) {
     guard.retries < 2 &&
     !irHomeTimer &&
     !launching &&
-    lastForeground === 'com.webos.app.home' &&
+    isStockHome(lastForeground) &&
     lgHomeSince !== null &&
     now - lgHomeSince >= 600 &&
     now - guard.lastLaunch >= (guard.homeSeen ? 600 : 6000)
@@ -1848,7 +1858,7 @@ function checkResumeForeground() {
       log({ event: 'resume-preserved-source', id: id });
       return;
     }
-    if (id === 'com.webos.app.home') {
+    if (isStockHome(id)) {
       // LG Home can flash while firmware is still restoring the input.
       var now = monotonic();
       if (lgHomeSince === null) lgHomeSince = now;
@@ -1917,7 +1927,7 @@ var timer = setInterval(function () {
     !launching &&
     !visitingLG &&
     homeControl.enabled() &&
-    lastForeground === 'com.webos.app.home' &&
+    isStockHome(lastForeground) &&
     lgHomeSince !== null &&
     now - lgHomeSince >= (appReturnHomeSeen ? 600 : 1500) &&
     now - lastLaunchSettledAt >= (appReturnHomeSeen ? 600 : 5000)
@@ -2030,9 +2040,9 @@ service.call('luna://com.local.nativehome.service/status', {}, function (m) {
 
 var powerPolicy = require('./power-policy')();
 var watchedApps = [],
-  needsWatchCatalog = true,
+  needsWatchCatalog = false,
   retryWatchCatalog = false,
-  watchCatalogPending = false,
+  watchCatalogPending = null,
   nextWatchCatalog = 0;
 try {
   watchedApps = JSON.parse(
@@ -2041,9 +2051,20 @@ try {
   if (!Array.isArray(watchedApps)) throw Error('Invalid apps configuration');
 } catch (e) {
   watchedApps = [];
-  retryWatchCatalog = true;
+  needsWatchCatalog = retryWatchCatalog = true;
 }
-var screenPolicy = require('./screen-policy')(watchedApps);
+var screenPolicy = createScreenPolicy(watchedApps);
+function canWatchApp(id) {
+  return (
+    typeof id === 'string' &&
+    /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}$/.test(id) &&
+    !isStockHome(id) &&
+    id !== 'com.webos.app.cpcover' &&
+    id !== 'com.gathin.tvhome' &&
+    id !== 'com.local.nativehome' &&
+    id !== 'com.cleanyourtv.root.preview'
+  );
+}
 function refreshWatchCatalog() {
   if (
     !needsWatchCatalog ||
@@ -2056,37 +2077,60 @@ function refreshWatchCatalog() {
   // A valid saved list remains usable if its single startup refresh fails.
   // Only missing/invalid configuration needs the existing boot retry.
   needsWatchCatalog = retryWatchCatalog;
-  watchCatalogPending = true;
   nextWatchCatalog = monotonic() + 10000;
-  // Recover routing hints from the existing authenticated TV inventory. Never
-  // adopt installer-owned files or make a transient boot/network failure final.
-  readCatalog().then(
-    function (catalog) {
-      watchCatalogPending = false;
-      var apps = Array.isArray(catalog) ? catalog : catalog && catalog.apps;
+  // Routing needs IDs only. Keep installer hints for inputs and for firmware
+  // which can return a partial app catalog.
+  var catalog =
+    catalogPending ||
+    Promise.resolve().then(function () {
+      return enrollment.inventory({ timeout: 3000 });
+    });
+  watchCatalogPending = catalog.then(
+    function (reply) {
+      watchCatalogPending = null;
+      var apps = Array.isArray(reply) ? reply : reply && reply.apps;
       if (!Array.isArray(apps) || stopping || stopRequested) return;
-      watchedApps.length = 0;
-      apps.forEach(function (app) {
-        if (
-          app &&
-          typeof app.id === 'string' &&
-          [
-            'com.gathin.tvhome',
-            'com.local.nativehome',
-            'com.webos.app.home',
-            'com.webos.app.fullhome',
-            'com.cleanyourtv.root.preview'
-          ].indexOf(app.id) < 0
-        )
-          watchedApps.push(app.id);
+      var ids =
+        reply && Array.isArray(reply.installedIds)
+          ? reply.installedIds
+          : apps.map(function (app) {
+              return app && app.id;
+            });
+      ids.forEach(function (id) {
+        if (canWatchApp(id) && watchedApps.indexOf(id) === -1)
+          watchedApps.push(id);
       });
       needsWatchCatalog = false;
     },
     function () {
-      watchCatalogPending = false;
+      watchCatalogPending = null;
       log({ event: 'app-watch-catalog-unavailable' });
     }
   );
+}
+function returnAfterExit() {
+  if (
+    irHomeGuard ||
+    (resumeWaitingForActive && homeControl.keepSource()) ||
+    resumePendingUntil ||
+    !homeControl.enabled() ||
+    visitingLG ||
+    monotonic() <= suppressReturnUntil ||
+    !ready ||
+    stopping ||
+    stopRequested ||
+    launching
+  )
+    return;
+  resumeGuardUntil = monotonic() + 30000;
+  resumeRetries = 0;
+  appReturnHomeSeen = false;
+  launching = true;
+  log({ event: 'return-after-exit' });
+  launchHome('return', function (ok) {
+    launching = false;
+    if (!ok) log({ event: 'return-after-exit-failed' });
+  });
 }
 var screenWatch = require('./screen-watch')(
   data,
@@ -2105,8 +2149,18 @@ var screenWatch = require('./screen-watch')(
         monotonic() +
         Math.max(0, Math.min(60000, diagnosticExpires - Date.now()));
     }
+    if (
+      id !== lastForeground &&
+      canWatchApp(id) &&
+      !shouldResumeLaunch.source(id) &&
+      watchedApps.indexOf(id) === -1
+    ) {
+      needsWatchCatalog = true;
+      refreshWatchCatalog();
+    }
     if (screensaverOwner) screensaverOwner.foreground(id);
-    if (id === 'com.webos.app.home') {
+    if (isStockHome(id)) {
+      stockHome = id;
       if (lgHomeSince === null) lgHomeSince = monotonic();
     } else {
       lgHomeSince = null;
@@ -2140,7 +2194,7 @@ var screenWatch = require('./screen-watch')(
       id &&
       id !== lastForeground &&
       id !== 'com.gathin.tvhome' &&
-      id !== 'com.webos.app.home' &&
+      !isStockHome(id) &&
       id !== 'com.webos.app.cpcover'
     )
       cancelIrHome();
@@ -2154,7 +2208,7 @@ var screenWatch = require('./screen-watch')(
       }
       if (appReturnHomeSeen === false) appReturnHomeSeen = true;
     }
-    if (irHomeTimer && id === 'com.webos.app.home' && !launching) {
+    if (irHomeTimer && isStockHome(id) && !launching) {
       clearTimeout(irHomeTimer);
       irHomeTimer = null;
       log({ event: 'ir-home-on-lg' });
@@ -2162,29 +2216,21 @@ var screenWatch = require('./screen-watch')(
     }
     log({ event: 'foreground', id: id });
     diagnostic('foreground');
-    var exited = screenPolicy.next(id, monotonic());
-    if (
-      exited &&
-      !irHomeGuard &&
-      !(resumeWaitingForActive && homeControl.keepSource()) &&
-      !resumePendingUntil &&
-      homeControl.enabled() &&
-      !visitingLG &&
-      monotonic() > suppressReturnUntil &&
-      ready &&
-      !stopping &&
-      !launching
-    ) {
-      resumeGuardUntil = monotonic() + 30000;
-      resumeRetries = 0;
-      appReturnHomeSeen = false;
-      launching = true;
-      log({ event: 'return-after-exit' });
-      launchHome('return', function (ok) {
-        launching = false;
-        if (!ok) log({ event: 'return-after-exit-failed' });
+    var exited = screenPolicy.next(id, monotonic(), function (source) {
+      if (!watchCatalogPending || !canWatchApp(source)) return;
+      var generation = presentation.generation(),
+        until = monotonic() + 2500;
+      watchCatalogPending.then(function () {
+        if (
+          monotonic() <= until &&
+          lastForeground === id &&
+          generation === presentation.generation() &&
+          watchedApps.indexOf(source) !== -1
+        )
+          returnAfterExit();
       });
-    }
+    });
+    if (exited) returnAfterExit();
   },
   function () {
     screensaverPowerActive = false;
@@ -2248,7 +2294,7 @@ var screenWatch = require('./screen-watch')(
       resumePendingUntil = now + 10000;
       resumeGuardUntil = now + 30000;
       resumeRetries = 0;
-      lgHomeSince = lastForeground === 'com.webos.app.home' ? now : null;
+      lgHomeSince = isStockHome(lastForeground) ? now : null;
     }
   },
   enrollment.savedKey
