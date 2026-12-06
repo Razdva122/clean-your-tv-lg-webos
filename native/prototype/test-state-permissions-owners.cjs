@@ -478,7 +478,7 @@ for (const mode of [0o775, 0o777])
       socket.emit('message', JSON.stringify({ type: 'registered' }));
       a.deepEqual(
         socket.sent.slice(1).map((m) => m.id),
-        ['foreground', 'power']
+        ['foreground', 'power', 'home-layout']
       );
       function foreground(id, time) {
         now = time;

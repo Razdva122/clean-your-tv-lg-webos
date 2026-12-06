@@ -36,6 +36,7 @@ module.exports = function (apps) {
       }
     },
     next: function (id, now) {
+      if (id === 'com.webos.app.fullhome') id = 'com.webos.app.home';
       // webOS briefly reports no foreground app between app exit and LG Home.
       // Keep that origin only for a bounded gap; any real intermediate app resets it.
       if (id === '') {
@@ -57,6 +58,9 @@ module.exports = function (apps) {
       var redirect =
         !intentionalHome &&
         id === 'com.webos.app.home' &&
+        typeof previous === 'string' &&
+        previous !== '' &&
+        previous !== 'com.webos.app.home' &&
         apps.indexOf(previous) !== -1 &&
         (gapSince === null || now - gapSince <= 2500);
       previous = id;

@@ -557,7 +557,9 @@ t = setup(true);
 s = t.WS.last;
 s.emit('message', JSON.stringify({ type: 'registered' }));
 a.equal(
-  s.sent.some((request) => request.payload.extraInfo),
+  s.sent.some(
+    (request) => request.type === 'subscribe' && request.payload.extraInfo
+  ),
   false
 );
 const windowsSeen = [];

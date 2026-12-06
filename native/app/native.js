@@ -2030,7 +2030,8 @@ service.call('luna://com.local.nativehome.service/status', {}, function (m) {
 
 var powerPolicy = require('./power-policy')();
 var watchedApps = [],
-  needsWatchCatalog = false,
+  needsWatchCatalog = true,
+  retryWatchCatalog = false,
   watchCatalogPending = false,
   nextWatchCatalog = 0;
 try {
@@ -2040,7 +2041,7 @@ try {
   if (!Array.isArray(watchedApps)) throw Error('Invalid apps configuration');
 } catch (e) {
   watchedApps = [];
-  needsWatchCatalog = true;
+  retryWatchCatalog = true;
 }
 var screenPolicy = require('./screen-policy')(watchedApps);
 function refreshWatchCatalog() {
@@ -2052,6 +2053,9 @@ function refreshWatchCatalog() {
     monotonic() < nextWatchCatalog
   )
     return;
+  // A valid saved list remains usable if its single startup refresh fails.
+  // Only missing/invalid configuration needs the existing boot retry.
+  needsWatchCatalog = retryWatchCatalog;
   watchCatalogPending = true;
   nextWatchCatalog = monotonic() + 10000;
   // Recover routing hints from the existing authenticated TV inventory. Never
@@ -2070,6 +2074,7 @@ function refreshWatchCatalog() {
             'com.gathin.tvhome',
             'com.local.nativehome',
             'com.webos.app.home',
+            'com.webos.app.fullhome',
             'com.cleanyourtv.root.preview'
           ].indexOf(app.id) < 0
         )

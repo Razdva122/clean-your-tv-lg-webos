@@ -5,6 +5,38 @@ var fs = require('fs'),
   foregroundUri = 'ssap://com.webos.applicationManager/getForegroundAppInfo',
   popupPrefix = 'cytv-ir-popup-',
   diagnosticPrefix = 'cytv-foreground-windows-';
+var fullHome = 'com.webos.app.fullhome',
+  stockHome = 'com.webos.app.home';
+// Only the reported CARD/HOME layout establishes an app or Home transition.
+// An overlay, multiple cards, or an unknown HOME cannot establish an origin.
+function windowForeground(windows) {
+  if (!Array.isArray(windows) || !windows.length || windows.length > 2)
+    return null;
+  var card = null,
+    home = null;
+  for (var i = 0; i < windows.length; i++) {
+    var item = windows[i];
+    if (
+      !item ||
+      typeof item.appId !== 'string' ||
+      !item.appId ||
+      item.hidden === true ||
+      item.visible === false ||
+      item.obscured === true
+    )
+      return null;
+    if (item.windowType === '_WEBOS_WINDOW_TYPE_CARD' && !card) card = item;
+    else if (
+      item.windowType === '_WEBOS_WINDOW_TYPE_HOME' &&
+      !home &&
+      (item.appId === stockHome || item.appId === fullHome)
+    )
+      home = item;
+    else return null;
+  }
+  if (card && home && card.displayId !== home.displayId) return null;
+  return (card || home).appId;
+}
 // Return only a routing fact. Do not retain the list or log other apps.
 function currentHomePopup(payload, generation) {
   if (
@@ -137,7 +169,7 @@ module.exports = function (
     }
   }
   // Optional, one-shot SSAP read. Never compete for the foreground slot
-  // used by the renderer and never subscribe to windows outside diagnostics.
+  // used by the renderer.
   function settlePopup(value) {
     var request = popupRequest;
     if (!request) return;
@@ -276,7 +308,10 @@ module.exports = function (
         s.terminate();
       }, 10000),
       pulse = null,
-      alive = true;
+      alive = true,
+      probePending = false,
+      windowStream = false,
+      usingWindows = false;
     cleanup = function () {
       clearTimeout(deadline);
       clearInterval(pulse);
@@ -375,7 +410,66 @@ module.exports = function (
         settle(value);
         if (!(payload && payload.pairingType)) return;
       }
+      if (m.id === 'home-layout' && !(m.payload && m.payload.pairingType)) {
+        if (!probePending) return;
+        probePending = false;
+        var layout = m.payload && m.payload.foregroundAppInfo;
+        if (
+          registered &&
+          m.type === 'response' &&
+          m.payload &&
+          m.payload.returnValue !== false &&
+          windowForeground(layout) &&
+          layout.some(function (item) {
+            return (
+              item.appId === fullHome &&
+              item.windowType === '_WEBOS_WINDOW_TYPE_HOME'
+            );
+          })
+        ) {
+          windowStream = true;
+          s.send(
+            JSON.stringify({
+              type: 'subscribe',
+              id: 'home-windows',
+              uri: foregroundUri,
+              payload: { extraInfo: true }
+            })
+          );
+        }
+        return;
+      }
+      if (m.id === 'home-windows' && !(m.payload && m.payload.pairingType)) {
+        if (!registered || !windowStream) return;
+        if (
+          m.type === 'error' ||
+          (m.payload && m.payload.returnValue === false)
+        ) {
+          windowStream = false;
+          if (usingWindows) {
+            // Reconnect with a new scalar baseline after a live stream is lost.
+            s.terminate();
+          }
+          return;
+        }
+        if (m.type !== 'response' || !m.payload) return;
+        var active = windowForeground(m.payload.foregroundAppInfo);
+        if (m.payload.appId && m.payload.appId !== active) active = null;
+        if (!usingWindows) {
+          if (!active) return;
+          usingWindows = true;
+          s.send(JSON.stringify({ type: 'unsubscribe', id: 'foreground' }));
+          onForeground(null); // Do not join transitions across subscription snapshots.
+        }
+        m = { id: 'foreground', type: 'response', payload: { appId: active } };
+      } else if (
+        m.id === 'foreground' &&
+        usingWindows &&
+        !(m.payload && m.payload.pairingType)
+      )
+        return;
       if (m.type === 'registered') {
+        if (registered) return;
         registered = true;
         s.send(
           JSON.stringify({
@@ -394,6 +488,17 @@ module.exports = function (
               payload: {}
             })
           );
+        // Some TVs omit Home from the scalar stream. Probe once per connection
+        // and switch only after observing the reported fullhome HOME layout.
+        probePending = true;
+        s.send(
+          JSON.stringify({
+            type: 'request',
+            id: 'home-layout',
+            uri: foregroundUri,
+            payload: { extraInfo: true }
+          })
+        );
         subscribeDiagnosticWindows();
       } else if (m.id === 'power') {
         if (m.type === 'error')
@@ -407,9 +512,13 @@ module.exports = function (
           onPower(m.payload);
       } else if (
         m.id === 'foreground' &&
+        registered &&
         m.type !== 'error' &&
         m.payload &&
-        typeof m.payload.appId === 'string'
+        !m.payload.pairingType &&
+        m.payload.returnValue !== false &&
+        (typeof m.payload.appId === 'string' ||
+          (usingWindows && m.payload.appId === null))
       ) {
         if (!pulse) {
           backoff = 10000;
