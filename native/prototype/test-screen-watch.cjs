@@ -720,3 +720,162 @@ replyWindows(last, [lg, popup]);
 a.notEqual(answer, true);
 a.equal(t.timers.size, 0);
 console.log('PASS: fresh IR popup requests stay independent and bounded');
+
+const test = require('node:test');
+const fullHomeWindow = windows[1];
+function registeredWatcher() {
+  const watch = setup();
+  const socket = watch.WS.last;
+  socket.emit('message', JSON.stringify({ type: 'registered' }));
+  return { watch, socket, startup: socket.sent.at(-1).id };
+}
+function foregroundReply(socket, id, payload) {
+  socket.emit('message', JSON.stringify({ id, type: 'response', payload }));
+}
+
+test('an explicitly unsubscribed window reply leaves scalar foreground active', () => {
+  const { watch, socket, startup } = registeredWatcher();
+  sendWindows(socket, startup);
+  const extended = socket.sent.at(-1);
+  a.equal(extended.type, 'subscribe');
+  foregroundReply(socket, extended.id, {
+    subscribed: false,
+    foregroundAppInfo: [fullHomeWindow]
+  });
+  foregroundReply(socket, 'foreground', { appId: 'live.app' });
+  a.equal(
+    socket.sent.some((message) => message.type === 'unsubscribe'),
+    false
+  );
+  a.deepEqual(watch.events, ['live.app']);
+  watch.watcher.close();
+});
+
+test('a rejected live window stream falls back to scalar on reconnect', () => {
+  const { watch, socket, startup } = registeredWatcher();
+  sendWindows(socket, startup);
+  const extended = socket.sent.at(-1);
+  sendWindows(socket, extended.id, [fullHomeWindow]);
+  a.deepEqual(watch.events, [null, fullHomeWindow.appId]);
+  foregroundReply(socket, extended.id, {
+    subscribed: false,
+    foregroundAppInfo: [fullHomeWindow]
+  });
+  a.equal(socket.ended, true);
+  [...watch.timers.values()].find((timer) => timer.ms === 10000).f();
+  const resumedSocket = watch.WS.last;
+  resumedSocket.emit('message', JSON.stringify({ type: 'registered' }));
+  watch.watcher.probeHomeLayout();
+  a.deepEqual(
+    resumedSocket.sent.map((message) => message.id),
+    ['foreground']
+  );
+  foregroundReply(resumedSocket, 'foreground', { appId: 'live.app' });
+  a.equal(watch.events.at(-1), 'live.app');
+  watch.watcher.close();
+});
+
+test('a second Home layout probe ignores startup responses and runs only once', () => {
+  const { watch, socket, startup } = registeredWatcher();
+  a.equal(typeof watch.watcher.probeHomeLayout, 'function');
+  watch.watcher.probeHomeLayout();
+  const followup = socket.sent.at(-1);
+  a.equal(followup.type, 'request');
+  a.equal(followup.payload.extraInfo, true);
+  a.notEqual(followup.id, startup);
+  sendWindows(socket, startup);
+  a.equal(socket.sent.at(-1), followup);
+  sendWindows(socket, followup.id, [lg]);
+  watch.watcher.probeHomeLayout();
+  a.equal(socket.sent.at(-1), followup);
+  foregroundReply(socket, 'foreground', { appId: 'live.app' });
+  a.deepEqual(watch.events, ['live.app']);
+  watch.watcher.close();
+});
+
+test('a fresh second probe can recognize fullscreen LG Home after the startup deadline', () => {
+  const { watch, socket, startup } = registeredWatcher();
+  [...watch.timers.values()].find((timer) => timer.ms === 1000).f();
+  sendWindows(socket, startup, [fullHomeWindow]);
+  a.equal(socket.sent.at(-1).id, startup);
+  watch.watcher.probeHomeLayout();
+  const followup = socket.sent.at(-1).id;
+  sendWindows(socket, followup, [fullHomeWindow]);
+  const extended = socket.sent.at(-1);
+  a.equal(extended.type, 'subscribe');
+  sendWindows(socket, extended.id, [fullHomeWindow]);
+  a.deepEqual(watch.events, [null, fullHomeWindow.appId]);
+  watch.watcher.close();
+});
+
+test('a visible CYTV popup over raw fullscreen LG Home is the current Home', () => {
+  const { watch, socket } = registeredWatcher();
+  function check(list, appId, expected) {
+    let result;
+    watch.watcher.homePopup((value) => {
+      result = value;
+    }, 5);
+    foregroundReply(socket, socket.sent.at(-1).id, {
+      appId,
+      foregroundAppInfo: list
+    });
+    a.equal(result, expected);
+  }
+  check([fullHomeWindow, popup], fullHomeWindow.appId, true);
+  check([fullHomeWindow, popup], undefined, true);
+  check(
+    [fullHomeWindow, { ...popup, displayId: 2 }],
+    fullHomeWindow.appId,
+    false
+  );
+  check(
+    [fullHomeWindow, { ...popup, hidden: true }],
+    fullHomeWindow.appId,
+    false
+  );
+  check([fullHomeWindow, popup], 'other.app', 'other');
+  watch.watcher.close();
+});
+
+test('fresh Home-only Back probe carries the confirmed app to fullscreen Home transition', () => {
+  const { watch, socket } = registeredWatcher();
+  foregroundReply(socket, 'foreground', { appId: 'watched.app' });
+  watch.watcher.probeHomeLayout();
+  sendWindows(socket, socket.sent.at(-1).id, [fullHomeWindow]);
+  a.deepEqual(watch.events, ['watched.app', fullHomeWindow.appId]);
+  sendWindows(socket, socket.sent.at(-1).id, [fullHomeWindow]);
+  a.deepEqual(watch.events, [
+    'watched.app',
+    fullHomeWindow.appId,
+    null,
+    fullHomeWindow.appId
+  ]);
+  watch.watcher.close();
+});
+
+test('only an uninterrupted app observation can make a Back probe emit Home', () => {
+  for (const [origin, newer, layout] of [
+    [undefined, undefined, [fullHomeWindow]],
+    [fullHomeWindow.appId, undefined, [fullHomeWindow]],
+    [lg.appId, undefined, [fullHomeWindow]],
+    [popup.appId, undefined, [fullHomeWindow]],
+    ['com.webos.app.cpcover', undefined, [fullHomeWindow]],
+    ['watched.app', 'different.app', [fullHomeWindow]],
+    ['watched.app', 'watched.app', [fullHomeWindow]],
+    ['watched.app', '', [fullHomeWindow]],
+    ['watched.app', undefined, windows]
+  ]) {
+    const { watch, socket } = registeredWatcher();
+    if (origin !== undefined)
+      foregroundReply(socket, 'foreground', { appId: origin });
+    watch.watcher.probeHomeLayout();
+    const followup = socket.sent.at(-1);
+    if (newer !== undefined)
+      foregroundReply(socket, 'foreground', { appId: newer });
+    const scalar = watch.events.slice();
+    sendWindows(socket, followup.id, layout);
+    a.deepEqual(watch.events, scalar);
+    a.equal(socket.sent.at(-1).type, 'subscribe');
+    watch.watcher.close();
+  }
+});
