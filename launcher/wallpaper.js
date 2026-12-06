@@ -19,6 +19,7 @@
     timer = null,
     actual = 'image',
     quality = 'auto',
+    autoFallbackToFhd = false,
     dim = 0,
     notice = '';
   var capabilities = { uhd: null },
@@ -189,8 +190,10 @@
       quality === 'auto' &&
       capabilities.uhd === true &&
       choices.indexOf('4k') >= 0
-    )
-      return '4k';
+    ) {
+      if (!autoFallbackToFhd || choices.indexOf('1080p') < 0) return '4k';
+      notice = '4K playback failed. Using 1080p.';
+    }
     return choices.indexOf('1080p') >= 0 ? '1080p' : 'image';
   }
   function releaseLease() {
@@ -226,7 +229,7 @@
     })[0];
     return root.WallpaperLibrary.streamFor(variant);
   }
-  function play(q, packagedOnly) {
+  function play(q, packagedOnly, rememberFhd) {
     detach();
     paintDim();
     if (!input || blocked() || q === 'image') {
@@ -256,6 +259,7 @@
     }
     function failed(reason) {
       if (!valid()) return;
+      if (q === '1080p') autoFallbackToFhd = false;
       var next =
         !packagedOnly && q === '4k' && available().indexOf('1080p') >= 0
           ? '1080p'
@@ -267,7 +271,14 @@
           : 'Video playback failed. Using the image.';
       if (reason === 'dimensions')
         notice = 'Video dimensions do not match the theme. ' + notice;
-      play(next);
+      play(
+        next,
+        false,
+        reason === 'decode-error' &&
+          q === '4k' &&
+          quality === 'auto' &&
+          next === '1080p'
+      );
     }
     function watchdog() {
       if (timer !== null) root.clearTimeout(timer);
@@ -285,6 +296,7 @@
       }
       delete current._wallpaperFrameCallback;
       actual = q;
+      if (rememberFhd) autoFallbackToFhd = true;
       classes(true);
       watchdog();
       emit();
@@ -336,7 +348,11 @@
         }
         present();
       },
-      error: failed,
+      error: function () {
+        failed(
+          current.error && current.error.code === 3 ? 'decode-error' : null
+        );
+      },
       stalled: function () {
         if (valid() && timer === null) watchdog();
       },
@@ -433,6 +449,7 @@
       active = input;
     function failed(error) {
       if (token !== generation || active !== input) return;
+      if (q === '1080p') autoFallbackToFhd = false;
       notice =
         error &&
         (error.code === 'storage-full' || error.code === 'video-storage-full')
@@ -491,6 +508,7 @@
   function activate(next) {
     detach();
     releaseLease();
+    if (input !== next) autoFallbackToFhd = false;
     input = next;
     read();
     quality = 'auto';
@@ -565,6 +583,7 @@
     setQuality: function (q) {
       if (['auto', '4k', '1080p', 'image'].indexOf(q) < 0)
         throw Error('Invalid wallpaper quality');
+      autoFallbackToFhd = false;
       quality = q;
       restart();
       save(false);
@@ -587,6 +606,7 @@
     },
     resetPreferences: function () {
       save(true);
+      autoFallbackToFhd = false;
       quality = 'auto';
       dim = input ? input.manifest.defaults.dim : 0;
       return restart();

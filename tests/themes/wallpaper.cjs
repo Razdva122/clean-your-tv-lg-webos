@@ -184,6 +184,60 @@ console.log(
 
 f = fixture(true);
 f.api.configure(f.input);
+old = f.videos.at(-1);
+old.error = { code: 3 };
+old.fire('error');
+fallback = f.videos.at(-1);
+fallback.fire('playing');
+f.api.suspend('settings');
+f.api.resume('settings');
+assert.equal(f.videos.at(-1).src, 'blob:fhd', 'auto reuses verified fallback');
+f.api.setQuality('4k');
+assert.equal(f.videos.at(-1).src, 'blob:4k', 'explicit quality still retries');
+f.api.setQuality('auto');
+assert.equal(f.videos.at(-1).src, 'blob:4k', 'setting Auto again retries');
+old = f.videos.at(-1);
+old.error = { code: 3 };
+old.fire('error');
+f.videos.at(-1).fire('playing');
+f.api.configure({ ...f.input });
+assert.equal(
+  f.videos.at(-1).src,
+  'blob:4k',
+  'new input starts without a fallback'
+);
+
+old = f.videos.at(-1);
+old.error = { code: 3 };
+old.fire('error');
+f.videos.at(-1).fire('playing');
+f.api.suspend('settings');
+f.api.resume('settings');
+fallback = f.videos.at(-1);
+assert.equal(fallback.src, 'blob:fhd');
+fallback.error = { code: 3 };
+fallback.fire('error');
+assert.equal(f.api.state().actualQuality, 'image');
+f.api.suspend('settings');
+f.api.resume('settings');
+assert.equal(
+  f.videos.at(-1).src,
+  'blob:4k',
+  'failed fallback permits fresh Auto choice'
+);
+
+f = fixture(true);
+f.api.configure(f.input);
+old = f.videos.at(-1);
+old.error = { code: 2 };
+old.fire('error');
+f.videos.at(-1).fire('playing');
+f.api.suspend('settings');
+f.api.resume('settings');
+assert.equal(f.videos.at(-1).src, 'blob:4k', 'network errors stay retryable');
+
+f = fixture(true);
+f.api.configure(f.input);
 let timeout = Array.from(f.timers.values())[0];
 timeout();
 assert.equal(f.videos.at(-1).src, 'blob:fhd');
