@@ -257,8 +257,7 @@
     {
       "pr": 996,
       "issues": [
-        994,
-        995
+        994
       ],
       "summary": "Reduce No-root boot-watch and renewal startup load"
     }
