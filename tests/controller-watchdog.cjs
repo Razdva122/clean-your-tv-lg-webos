@@ -21,6 +21,7 @@ function controller({
   deferStart = false,
   inputQuery,
   appsConfig = '[]',
+  tvNode,
   luna,
   foreground
 } = {}) {
@@ -167,6 +168,7 @@ function controller({
       return require(path.join(source, n));
     },
     process: {
+      versions: { node: tvNode },
       argv: [
         'node',
         'native.js',
@@ -1718,4 +1720,22 @@ test('failed diagnostic emitter cannot prevent terminal input cleanup', () => {
   c.cleanup();
   assert(blocked(c));
   assert.equal(c.workers.length, 1);
+});
+
+test('legacy boot activity upgrades without resetting its boot claim', () => {
+  let schedule;
+  let enables = 0;
+  controller({
+    tvNode: '8.12.0',
+    luna(uri, params, respond) {
+      if (uri.endsWith('/enable')) enables++;
+      if (uri.endsWith('/create')) {
+        schedule = params.activity.schedule;
+        respond({ payload: { returnValue: true } });
+        return true;
+      }
+    }
+  });
+  assert.equal(enables, 0);
+  assert.equal(schedule && schedule.interval, '30s');
 });

@@ -1993,40 +1993,46 @@ process.on('exit', function (code) {
 
 service.call('luna://com.local.nativehome.service/status', {}, function (m) {
   log({ event: 'startup-status', result: m.payload });
-  if (
-    !m.payload ||
-    !m.payload.returnValue ||
-    (m.payload.state.enabled && m.payload.state.schema === 3)
-  )
+  if (!m.payload || !m.payload.returnValue || stopping || stopRequested) return;
+  var state = m.payload.state,
+    // These firmware builds cold-start the service for each activity tick.
+    // Keep the faster startup interval on runtimes without that evidence.
+    legacyNode = process.versions && process.versions.node === '8.12.0';
+  if (state && state.enabled === true && state.schema === 3) {
+    if (legacyNode && state.intervalSeconds !== 30) scheduleBootWatch(30);
     return;
+  }
   service.call('luna://com.local.nativehome.service/enable', {}, function (a) {
     if (!a.payload || !a.payload.returnValue) {
       log({ event: 'startup-arm-error', result: a.payload });
       return;
     }
-    service.call(
-      'luna://com.palm.activitymanager/create',
-      {
-        activity: {
-          name: 'com.local.nativehome.boot',
-          description: 'Bounded Native Home once per boot',
-          type: { foreground: true, persist: true },
-          schedule: { interval: '10s', precise: true },
-          callback: {
-            method: 'luna://com.local.nativehome.service/tick',
-            params: {}
-          }
-        },
-        start: true,
-        replace: true,
-        subscribe: false
-      },
-      function (r) {
-        log({ event: 'startup-create', result: r.payload });
-      }
-    );
+    if (!stopping && !stopRequested) scheduleBootWatch(legacyNode ? 30 : 10);
   });
 });
+function scheduleBootWatch(seconds) {
+  service.call(
+    'luna://com.palm.activitymanager/create',
+    {
+      activity: {
+        name: 'com.local.nativehome.boot',
+        description: 'Bounded Native Home once per boot',
+        type: { foreground: true, persist: true },
+        schedule: { interval: seconds + 's', precise: true },
+        callback: {
+          method: 'luna://com.local.nativehome.service/tick',
+          params: seconds === 30 ? { intervalSeconds: 30 } : {}
+        }
+      },
+      start: true,
+      replace: true,
+      subscribe: false
+    },
+    function (r) {
+      log({ event: 'startup-create', result: r.payload });
+    }
+  );
+}
 
 var powerPolicy = require('./power-policy')();
 var watchedApps = [],

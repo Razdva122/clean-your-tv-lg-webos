@@ -107,13 +107,28 @@ service.register('tick', function (m) {
       complete(m, { blocked: true });
       return;
     }
-    var next = claim(read(), boot(), blocked());
+    var state = read(),
+      next = claim(state, boot(), blocked()),
+      verifiedInterval =
+        m.activity && m.payload && m.payload.intervalSeconds === 30;
     if (!next) {
+      // The first real callback confirms the replacement without rearming boot.
+      if (
+        verifiedInterval &&
+        state.enabled === true &&
+        state.schema === 3 &&
+        state.intervalSeconds !== 30
+      ) {
+        state.intervalSeconds = 30;
+        save(state);
+      }
       complete(m, { skipped: true });
       return;
     }
     // Persist before launching: a crash or watchdog exit must never create a restart loop.
     next.schema = 3;
+    if (verifiedInterval || state.intervalSeconds === 30)
+      next.intervalSeconds = 30;
     next.claimedAt = Date.now();
     save(next);
     call(

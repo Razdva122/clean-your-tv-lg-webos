@@ -45,6 +45,12 @@ try {
         if (name === './boot-state') return require('../service/boot-state');
         if (name === 'webos-service')
           return class {
+            activityManager = {
+              complete(_activity, options, done) {
+                assert.equal(options.restart, true);
+                done({ returnValue: true });
+              }
+            };
             register(name, callback) {
               methods[name] = callback;
             }
@@ -61,10 +67,11 @@ try {
       }
     }
   );
-  function invoke(name) {
+  function invoke(name, payload = {}, activity) {
     let result;
     methods[name]({
-      payload: {},
+      payload,
+      activity,
       respond(value) {
         result = value;
       }
@@ -84,6 +91,18 @@ try {
   fs.chmodSync(path.join(state, 'startup-state.json'), 0o777);
   assert.equal(invoke('tick').result.skipped, true);
   assert.equal(launches, 1, 'mode expansion never resets the boot claim');
+  const callback = { $activity: { activityId: 7 }, intervalSeconds: 30 };
+  assert.equal(invoke('tick', callback).result.skipped, true);
+  assert.equal(invoke('status').state.intervalSeconds, undefined);
+  assert.equal(
+    invoke('tick', callback, { activityId: 7 }).result.skipped,
+    true
+  );
+  assert.equal(invoke('status').state.intervalSeconds, 30);
+  assert.equal(invoke('status').state.boot, 'current-boot:1');
+  assert.equal(invoke('tick').result.skipped, true);
+  assert.equal(invoke('status').state.intervalSeconds, 30);
+  assert.equal(launches, 1, 'schedule migration never resets the boot claim');
   for (latch of ['blocked', 'watchdog']) {
     storage.atomicRecord(
       state,
