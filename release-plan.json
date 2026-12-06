@@ -133,6 +133,26 @@
       "pr": 968,
       "issues": [],
       "summary": "Restore Root package assembly after wheel navigation"
+    },
+    {
+      "pr": 977,
+      "issues": [],
+      "summary": "Select experimental Root Home by compositor capabilities"
+    },
+    {
+      "pr": 979,
+      "issues": [],
+      "summary": "Capture the Home or Ribbon UI privately on a rooted QA TV"
+    },
+    {
+      "pr": 980,
+      "issues": [],
+      "summary": "Offer an opt-in extended TV search in the desktop installer"
+    },
+    {
+      "pr": 981,
+      "issues": [],
+      "summary": "Pause No-root setup before Helper launch when the TV reports standby"
     }
   ],
   "excluded": [],

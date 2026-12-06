@@ -216,7 +216,7 @@
           enabled: function () {
             return (
               layoutPreset === 'dock-grid' &&
-              !document.hidden &&
+              !HomePageVisibility.isHidden() &&
               windowFocused &&
               !previewDialogOpen() &&
               window.HomeInputShelf.enabled() &&
@@ -385,6 +385,7 @@
     pickerClose;
   var pickerOpen = false,
     pickerGeneration = 0,
+    inventoryRefreshPending = false,
     inputTilesDirty = false,
     initialInputFocus = null,
     pickerAppsFresh = false,
@@ -675,6 +676,7 @@
   }
   function rebuild(focusId) {
     cancelGridWheel();
+    inventoryRefreshPending = false;
     inputTilesDirty = false;
     var fragment = document.createDocumentFragment();
     tiles = orderedApps().map(createTile);
@@ -1177,6 +1179,7 @@
         } catch (_) {
           return;
         }
+        inventoryRefreshPending = true;
         // Keep inventory updates, but let the next normal rebuild render them
         // when a menu, edit or button hold already owns the interaction.
         if (
@@ -1186,13 +1189,44 @@
           !undoState &&
           !okHoldTimer &&
           !pointerTimer &&
-          !document.hidden &&
+          !HomePageVisibility.isHidden() &&
           !(window.RenewalPanel && window.RenewalPanel.isOpen())
         ) {
-          rebuild(tiles[focusedTile] && tiles[focusedTile].app.id);
+          refreshInventoryGrid(focusedTile);
         }
       }
     }, visibleAppIds(first));
+  }
+  function refreshInventoryGrid(index) {
+    if (
+      !inventoryRefreshPending ||
+      tileEditMode ||
+      (window.HomePageVisibility
+        ? window.HomePageVisibility.isHidden()
+        : document.hidden) ||
+      !canRefreshInputGrid() ||
+      (window.RenewalPanel && window.RenewalPanel.isOpen())
+    )
+      return false;
+    inventoryRefreshPending = false;
+    var apps = orderedApps();
+    if (
+      apps.length === editableTileCount() &&
+      apps.every(function (app, position) {
+        var displayed = tiles[position].app;
+        // Input status and labels already have their own refresh path.
+        return (
+          app.id === displayed.id &&
+          (!!app.input ||
+            (app.title === displayed.title &&
+              app.icon === displayed.icon &&
+              app.iconColor === displayed.iconColor))
+        );
+      })
+    )
+      return false;
+    rebuild(tiles[index] && tiles[index].app.id);
+    return true;
   }
   function initializeApps() {
     library = AppLibrary.create(
@@ -1299,8 +1333,8 @@
       }, 0);
     });
     window.addEventListener('blur', cancelHold);
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) {
+    HomePageVisibility.onChange(function () {
+      if (HomePageVisibility.isHidden()) {
         cancelHold();
         if (tileEditMode) setTileEditMode(false);
         if (moveState) {
@@ -1571,15 +1605,17 @@
     if (tile.image && !tile.image.hasAttribute('src'))
       tile.image.src = appIcon(tile.app) || 'missing-icon';
   }
-  function layoutTiles(instant) {
+  function layoutTiles(instant, ribbonShift) {
     tiles.forEach(function (e, t) {
-      if (tilesContainer.children[t] !== e.el)
-        tilesContainer.insertBefore(e.el, tilesContainer.children[t] || null);
-      e.el.style.width = CARD_WIDTH + 'px';
-      e.card.style.height = CARD_HEIGHT + 'px';
-      if (e.card && typeof e.brandBackground === 'string')
-        e.card.style.background =
-          layoutPreset === 'channel-list' ? '' : e.brandBackground;
+      if (!ribbonShift) {
+        if (tilesContainer.children[t] !== e.el)
+          tilesContainer.insertBefore(e.el, tilesContainer.children[t] || null);
+        e.el.style.width = CARD_WIDTH + 'px';
+        e.card.style.height = CARD_HEIGHT + 'px';
+        if (e.card && typeof e.brandBackground === 'string')
+          e.card.style.background =
+            layoutPreset === 'channel-list' ? '' : e.brandBackground;
+      }
       var slot = layoutPreset === 'scenic-grid' ? ribbonSlot(t) : null;
       if (
         slot === null ? tileIconsReady || t <= columnCount : slot <= columnCount
@@ -1608,12 +1644,15 @@
       else if (slot !== null && String(slot) !== previous)
         e.el.setAttribute('data-ribbon-slot', slot);
       e.el.style.left = tileLeft(t) + 'px';
-      e.el.style.top = tileTop(t) + 'px';
-      e.el.classList.toggle('dock', layoutGeometry.dock && 0 === rowFor(t));
-      var channel = t < 9 ? '0' + (t + 1) : String(t + 1);
-      if (e.el.getAttribute('data-channel') !== channel)
-        e.el.setAttribute('data-channel', channel);
+      if (!ribbonShift) {
+        e.el.style.top = tileTop(t) + 'px';
+        e.el.classList.toggle('dock', layoutGeometry.dock && 0 === rowFor(t));
+        var channel = t < 9 ? '0' + (t + 1) : String(t + 1);
+        if (e.el.getAttribute('data-channel') !== channel)
+          e.el.setAttribute('data-channel', channel);
+      }
     });
+    if (ribbonShift) return;
     focusGlass.style.width =
       FOCUS_SCALE * CARD_WIDTH + FOCUS_PADDING * 2 + 'px';
     focusGlass.style.height =
@@ -1735,6 +1774,7 @@
   function focusTile(index, instant, source) {
     var fromPointerHover = source === 'hover',
       fromGridWheel = source === 'wheel';
+    if (!fromPointerHover && refreshInventoryGrid(index)) return;
     if (!fromPointerHover && inputTilesDirty && canRefreshInputGrid()) {
       rebuild(tiles[index] && tiles[index].app.id);
       return;
@@ -1768,8 +1808,10 @@
         ribbonStart = ribbonStart % tiles.length;
         if (ribbonSlot(index) >= Math.min(columnCount, tiles.length))
           ribbonStart = (index - columnCount + 1 + tiles.length) % tiles.length;
+        // A window shift changes slots, while rebuilds and geometry changes
+        // have already laid out the tile order, card sizes and dock.
         if (tiles[ribbonStart].el.getAttribute('data-ribbon-slot') !== '0')
-          layoutTiles(instant);
+          layoutTiles(instant, true);
       }
       setPartState(tiles[index].el, 'focused', true);
       var top = tileTop(index),
@@ -2190,6 +2232,8 @@
     if (open) {
       cancelGridWheel();
       stopPreview();
+    } else if (focusZone === 'grid') {
+      refreshInventoryGrid(focusedTile);
     } else if (
       'shelf' === focusZone &&
       shelfTiles[focusedShelf] &&
@@ -2489,18 +2533,19 @@
     );
   }
   function refreshInputStatus() {
-    if (inputSources && !document.hidden && windowFocused)
+    if (inputSources && !HomePageVisibility.isHidden() && windowFocused)
       inputSources.refresh();
   }
   function pollVisibleInputs() {
     // Older brokers may lack input status. Retry a failed read on the usual
     // foreground interactions before resuming idle polling.
+    var homeWindow = window.NoRootHomeWindow;
     if (
       !inputSources.live() ||
       !window.RootLauncherRendered ||
-      document.hidden ||
+      HomePageVisibility.isHidden() ||
       !windowFocused ||
-      (window.NoRootHomeWindow && !window.NoRootHomeWindow.acceptsInput()) ||
+      (homeWindow && !homeWindow.acceptsInput()) ||
       previewDialogOpen()
     )
       return;
@@ -2853,7 +2898,10 @@
     if (tileEditMode && (key === KEY_BACK || key === 27)) {
       if (!event.repeat) {
         if (moveState) finishMoving(false);
-        else setTileEditMode(false);
+        else {
+          setTileEditMode(false);
+          refreshInventoryGrid(focusedTile);
+        }
       }
       event.preventDefault();
       return;
@@ -3024,7 +3072,7 @@
     return (
       window.RootLauncherRendered === true &&
       tiles.length > 0 &&
-      !document.hidden &&
+      !HomePageVisibility.isHidden() &&
       windowFocused &&
       !previewDialogVisible &&
       layoutPreset !== 'scenic-grid' &&
@@ -3203,14 +3251,14 @@
     cancelGridWheel();
     restoreFocus();
   });
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) cancelGridWheel();
+  HomePageVisibility.onChange(function () {
+    if (HomePageVisibility.isHidden()) cancelGridWheel();
     if (window.ThemeRuntime) {
       // Retain validated styles/assets while hidden: the compositor may expose Home
       // before delivering the next visible/relaunch event. Dialog owners stay separate.
-      if (!document.hidden) ThemeRuntime.resume('visibility');
+      if (!HomePageVisibility.isHidden()) ThemeRuntime.resume('visibility');
     }
-    document.hidden ? stopPreview() : restoreFocus();
+    HomePageVisibility.isHidden() ? stopPreview() : restoreFocus();
   });
   // A system overlay can take window focus without hiding Home; resume the preview after it.
   window.addEventListener('blur', function () {

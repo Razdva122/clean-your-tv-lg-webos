@@ -147,6 +147,16 @@ class DirectAdmission(unittest.TestCase):
     files,meta=self.companion_bundle(wire)
     self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],wire)
 
+ def test_older_wire3_ribbon_inventory_remains_supported(self):
+  def remove_visibility(_manifest, data, prefix):
+   recipe=prefix+'ribbon-companion/manifest.json'
+   spec=json.loads(data[recipe])
+   source=spec['files'].pop('page-visibility.js')
+   del data[source]
+   data[recipe]=json.dumps(spec).encode()
+  files,meta=self.companion_bundle(3,remove_visibility)
+  self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],3)
+
  def test_direct_single_window_root_requires_a_closed_compatibility_popup(self):
   def single_window(active, extra=False):
    def change(manifest,data,prefix):
