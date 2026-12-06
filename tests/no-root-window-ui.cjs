@@ -12,6 +12,8 @@ const info = JSON.parse(fs.readFileSync(path.join(directory, 'appinfo.json')));
 const [width, height] = info.resolution.split('x').map(Number);
 let origin;
 const contextURI = 'luna://com.gathin.tvhome.renewal/ribbonPresentationContext';
+const webOS2UA =
+  'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/538.2 (KHTML, like Gecko) Large Screen WebAppManager Safari/538.2';
 const webOS6UA =
   'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Safari/537.36 WebAppManager';
 const dismissURI = 'luna://com.gathin.tvhome.renewal/presentationDismissed';
@@ -452,8 +454,8 @@ async function lifecycle(browser) {
     await page.close();
   }
 }
-async function appHandoff(browser) {
-  const { page, errors } = await home(browser, webOS6UA);
+async function appHandoff(browser, userAgent = webOS6UA) {
+  const { page, errors } = await home(browser, userAgent);
   const counters = () =>
     page.evaluate(() => [tvFixture.closes, tvFixture.hides]);
   const startApp = async () => {
@@ -491,7 +493,7 @@ async function appHandoff(browser) {
     assert.deepEqual(
       await counters(),
       [1, 0],
-      'webOS 6 closes its popup after app launch even if visibility changed first'
+      'Home closes its popup after app launch even if visibility changed first'
     );
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
@@ -502,18 +504,17 @@ async function appHandoff(browser) {
     // app origin to check focus survives the next cold Home.
     await page.reload();
     await start(page, {});
+    await physical(page, 1, true);
+    await mode(page, 'full');
     assert.equal(await page.locator('#tiles .focused').count(), 1);
     assert.equal(await page.locator('#tiles .focused').textContent(), focused);
     await page.keyboard.press('Escape');
     await mode(page, 'closed');
-    assert.deepEqual(
-      await counters(),
-      [1, 0],
-      'Back releases focus on webOS 6'
-    );
+    assert.deepEqual(await counters(), [1, 0], 'Back releases popup focus');
     assert.deepEqual(errors, []);
     console.log(
-      'PASS webOS 6 app handoff, hidden keys, stale launch, restored focus, and Back'
+      'PASS app handoff, hidden keys, stale launch, restored focus, and Back',
+      userAgent
     );
   } finally {
     await page.close();
@@ -654,7 +655,12 @@ async function video(browser) {
   });
   try {
     const failures = [];
-    const scenarios = [appHandoff, lifecycle, video];
+    const scenarios = [
+      (browser) => appHandoff(browser, webOS2UA),
+      appHandoff,
+      lifecycle,
+      video
+    ];
     if (info.cytvPreparesHome) {
       scenarios.push(() =>
         require('./no-root-profile-prefetch.cjs')(

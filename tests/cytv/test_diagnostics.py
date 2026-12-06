@@ -17,6 +17,7 @@ class DiagnosticTests(unittest.TestCase):
             sample = {'kernel_changed': False, 'uptime_reset': True, 'proof_kind': 'kernel-uptime',
                       'uptime_cs': 25720, 'proc_enumerated': False, 'opaque_interpreter': True,
                       'decision': 'observation-blocked', 'phase': 'final-readback',
+                      'catalog_conflicts': ['ribbon', 'PRIVATE-APP', 'helper-service', {}],
                       'process_matches': ['renewal-service', 'PRIVATE-PATH', 'helper-service', 'renewal-service', {}],
                       'pid': 12345, 'cmdline': 'PRIVATE-COMMAND', 'boot_id': 'PRIVATE-BOOT',
                       'previous_present': 1, 'unknown': 'PRIVATE-VALUE'}
@@ -25,6 +26,7 @@ class DiagnosticTests(unittest.TestCase):
             expected = {'kernel_changed': False, 'uptime_reset': True, 'proof_kind': 'kernel-uptime',
                         'proc_enumerated': False, 'opaque_interpreter': True,
                         'decision': 'observation-blocked', 'phase': 'final-readback',
+                        'catalog_conflicts': ['ribbon'],
                         'process_matches': ['helper-service', 'renewal-service']}
             report = json.loads(diagnostics.create_report(store, 'uninstall', profile, 'uninstall',
                 status={'removal': dict(removal_summary(pending), restart_evidence=sample)}).read_text())
