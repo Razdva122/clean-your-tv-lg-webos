@@ -1,0 +1,103 @@
+name: v1.33.1 exact APK upgrade QA
+
+on:
+  push:
+    branches: [codex/v1331-android-upgrade-qa]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    env:
+      CANDIDATE_RUN: '47774355217'
+      CANDIDATE_SOURCE: 7629bd170108662d7a853eb1209f24b1cb49bfec
+      BASELINE_APK_SHA: 5619b55452487929e5a9163f58c7e57aa6e7bf8532929e75c278e5c8cdf7d0ba
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7629bd170108662d7a853eb1209f24b1cb49bfec
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Verify the original-signer APKs and exact native test artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sdkmanager 'build-tools;35.0.0'
+          mkdir -p inputs/baseline inputs/candidate inputs/tests
+          release_api="repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN"
+          gh api "$release_api" > inputs/run.json
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg source "$CANDIDATE_SOURCE" '
+            .head_repository.full_name == $repo and .head_branch == "release/next" and
+            .head_sha == $source and .run_attempt == 1 and .conclusion == "success" and .event == "workflow_dispatch" and .path == ".github/workflows/cytv.yml"
+          ' inputs/run.json
+          attempt="$(jq -er .run_attempt inputs/run.json)"
+          gh api "$release_api/attempts/$attempt/jobs?per_page=100" |
+            jq -e '.jobs | any(.name == "android-package" and .conclusion == "success")'
+          gh api "$release_api/artifacts?per_page=100" > inputs/artifacts.json
+          get_artifact() {
+            local name="$1" destination="$2" entry digest id size
+            entry="$(jq -ce --arg name "$name" --arg sha "$CANDIDATE_SOURCE" --argjson run "$CANDIDATE_RUN" '
+              [.artifacts[] | select(.name == $name and (.expired | not) and
+                .workflow_run.id == $run and .workflow_run.head_sha == $sha)] |
+              select(length == 1) | .[0]' inputs/artifacts.json)"
+            read -r id digest size < <(jq -r '[.id,.digest,.size_in_bytes] | @tsv' <<< "$entry")
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "inputs/$name.zip"
+            test "$(stat -c %s "inputs/$name.zip")" = "$size"
+            printf '%s  %s\n' "${digest#sha256:}" "inputs/$name.zip" | sha256sum -c
+            for file in "${@:3}"; do unzip -p "inputs/$name.zip" "$file" > "$destination/$file"; done
+          }
+          get_artifact cytv-android-arm64 inputs/candidate cytv-android-arm64.apk cytv-android-arm64.build.json
+          get_artifact cytv-android-native-tests inputs/tests app-debug-androidTest.apk
+          gh release download v1.33.0 --repo "$GITHUB_REPOSITORY" --pattern cytv-android-arm64.apk --dir inputs/baseline
+          printf '%s  %s\n' "$BASELINE_APK_SHA" inputs/baseline/cytv-android-arm64.apk | sha256sum -c
+          python android/verify_release.py inputs/candidate/cytv-android-arm64.apk --output inputs/verified-build.json
+          cmp inputs/verified-build.json inputs/candidate/cytv-android-arm64.build.json
+          expected_signer="$(cat android/preview-certificate.sha256)"
+          actual_signer="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs             inputs/baseline/cytv-android-arm64.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          test "$actual_signer" = "$expected_signer"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging inputs/baseline/cytv-android-arm64.apk |
+            grep "^package: name='com.cleanyourtv.android' versionCode='61'"
+          jq '{apk_sha256:.sha256,version_code:.android_version_code,signer:.signer_sha256}' inputs/verified-build.json
+      - name: Verify the in-place upgrade and retained state
+        run: |
+          set -euo pipefail
+          sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/cytv-upgrade-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --name cytv-upgrade --package 'system-images;android-35;google_apis;x86_64'             --path "$ANDROID_AVD_HOME/cytv-upgrade.avd" <<< 'no'
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd cytv-upgrade -port 5554 -no-window -no-audio             -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'status=$?; kill "$emulator_pid" 2>/dev/null || true; if (( status != 0 )); then tail -60 "$RUNNER_TEMP/emulator.log"; fi' EXIT
+          serial=emulator-5554
+          timeout 240 bash -c 'adb -s emulator-5554 wait-for-device && until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb -s "$serial" shell getprop ro.product.cpu.abilist | grep -qw arm64-v8a
+          # Let adbd reconnect after the root request. Prove UID 0 before test installation.
+          for attempt in 1 2 3; do
+            timeout 20 adb -s "$serial" root || true
+            timeout 20 adb -s "$serial" wait-for-device || true
+            if [[ "$(adb -s "$serial" shell id -u 2>/dev/null | tr -d "\r")" == 0 ]]; then break; fi
+            sleep 3
+          done
+          test "$(adb -s "$serial" shell id -u | tr -d "\r")" = 0
+          adb -s "$serial" shell getprop ro.build.fingerprint
+          timeout 180 adb -s "$serial" install inputs/baseline/cytv-android-arm64.apk
+          timeout 60 adb -s "$serial" install inputs/tests/app-debug-androidTest.apk
+          python3 android/tests/native.py --serial "$serial" --upgrade seed
+          adb -s "$serial" shell am force-stop com.cleanyourtv.android
+          timeout 180 adb -s "$serial" install -r inputs/candidate/cytv-android-arm64.apk
+          python3 android/tests/native.py --serial "$serial" --upgrade verify
+          python3 android/tests/native.py --serial "$serial"
