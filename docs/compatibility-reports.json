@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "reviewedAt": "2026-11-27",
+  "reviewedAt": "2026-12-07",
   "reports": [
     {
       "id": "g1-noroot",
@@ -169,12 +169,19 @@
         "emergency": "unknown / not explicitly reported",
         "audio": "unknown / not explicitly reported",
         "power": "unknown / not explicitly reported",
-        "OTA_rollback": "unknown / not explicitly reported"
+        "OTA_rollback": "unknown / not explicitly reported",
+        "later_reinstall": "A later owner reported physical Home interception on the prior No-root setup. A retry with a newer computer installer installed No-root on the first attempt, restored the app tiles and allowed theme downloads."
       },
-      "limitations": "Emergency/audio/power/OTA untested; arrows/OK/Back/volume not individually confirmed",
+      "limitations": "Emergency/audio/power/OTA untested; arrows/OK/Back/volume not individually confirmed. The later report did not state the installer OS or version or repeat the physical Home check after reinstall. Earlier Root setup was rejected because it could not control Home on that TV.",
       "sources": [
         {
           "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/272"
+        },
+        {
+          "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/917"
+        },
+        {
+          "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/917#issuecomment-7340524786"
         }
       ],
       "evidenceKind": "public-owner-report"
@@ -1703,13 +1710,13 @@
       "evidenceKind": "public-owner-report"
     },
     {
-      "id": "g3-65-root",
+      "id": "g3-65-root-v1-21-0",
       "model": "OLED65G39LA",
       "firmware": "43.21.71",
       "webos": "26 / SDK 11.2.0",
       "edition": "root",
       "release": "v1.21.0",
-      "showOnWebsite": true,
+      "showOnWebsite": false,
       "result": "partial",
       "reportedVersions": "v1.20.3 earlier Root package; v1.21.0 Root 0.20.0, Root Updater 0.5.6 / runtime 0.4.0; cytv CLI 0.21.2 for readback",
       "installer": "Linux x86_64 CLI for readback",
@@ -1729,6 +1736,34 @@
         },
         {
           "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/702#issuecomment-6971796945"
+        }
+      ],
+      "evidenceKind": "public-owner-report"
+    },
+    {
+      "id": "g3-65-root",
+      "model": "OLED65G39LA",
+      "firmware": "43.21.71",
+      "webos": "26 / SDK 11.2.0",
+      "edition": "root",
+      "release": "v1.32.0",
+      "showOnWebsite": true,
+      "result": "controls-tested",
+      "reportedVersions": "Root 0.28.2; cytv 0.26.3 for post-update diagnostics",
+      "installer": "On-TV Software updates; host platform unreported for this run",
+      "remote": null,
+      "tested": {
+        "install": "Existing Root installation updated through Software updates → Update all; journal complete",
+        "Home": "First physical Home press after wake opened Clean Your TV; Change Home stayed active after being enabled before standby",
+        "emergency": "unknown / not explicitly reported",
+        "audio": "unknown / not explicitly reported",
+        "power": "One normal inactivity standby/wake cycle passed with the existing Quick Start+ setting; AC cold boot untested",
+        "OTA_rollback": "On-TV update completed; rollback untested"
+      },
+      "limitations": "Earlier releases lost Home control after inactivity standby. v1.32.0 passed one such cycle. Fresh setup, other standby paths, AC cold boot and rollback were not checked in this run.",
+      "sources": [
+        {
+          "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/702#issuecomment-7418207336"
         }
       ],
       "evidenceKind": "public-owner-report"
@@ -1977,6 +2012,102 @@
         },
         {
           "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/101#issuecomment-7211265242"
+        }
+      ],
+      "evidenceKind": "public-owner-report"
+    },
+    {
+      "id": "ef950v-noroot",
+      "model": "55EF950V-ZA",
+      "firmware": "04.26.35",
+      "webos": "2.2.3; SDK 2.2.0",
+      "edition": "no-root",
+      "release": "v1.31.0",
+      "showOnWebsite": true,
+      "result": "controls-tested",
+      "reportedVersions": "v1.31.0: cytv 0.26.0, Home 1.23.1, Helper 0.11.8; v1.31.1 icon follow-up",
+      "installer": "Windows 11 desktop via LG Developer Mode",
+      "remote": null,
+      "tested": {
+        "install": "v1.31.0 installed and later uninstalled successfully after earlier failed attempts",
+        "Home": "After opening Live TV from the menu, physical Home returned to Clean Your TV",
+        "emergency": "unknown / not explicitly reported",
+        "audio": "unknown / not explicitly reported",
+        "power": "unknown / not explicitly reported",
+        "OTA_rollback": "unknown / not explicitly reported"
+      },
+      "limitations": "Several app icons were missing and navigation was slow on v1.31.0. The owner confirmed icons after the v1.31.1 fix. A later uninstall failed separately (#950); no later physical Home retest was reported.",
+      "sources": [
+        {
+          "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/152#issuecomment-7256862864"
+        },
+        {
+          "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/902#issuecomment-7394204319"
+        },
+        {
+          "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/950"
+        }
+      ],
+      "evidenceKind": "public-owner-report"
+    },
+    {
+      "id": "bx65-noroot",
+      "model": "OLED65BX6LB",
+      "firmware": null,
+      "webos": "5.6.2-21",
+      "edition": "no-root",
+      "release": "v1.31.0",
+      "showOnWebsite": true,
+      "result": "controls-tested",
+      "reportedVersions": "cytv 0.26.0 as reported; v1.31.0 bundles Home 1.23.1 and Helper 0.11.8",
+      "installer": "macOS 15.7.7 desktop",
+      "remote": "LG Magic Remote",
+      "tested": {
+        "install": "No-root setup via LG Developer Mode completed; startup and Home observations verified after waiting",
+        "Home": "Physical Home opened the custom grid; app launch and Back worked",
+        "emergency": "Triple-Home returned to LG Home",
+        "audio": "unknown / not explicitly reported",
+        "power": "Standby/wake and true cold boot both passed as reported",
+        "OTA_rollback": "Not tested"
+      },
+      "limitations": "Startup and Home verification initially appeared stalled; both results updated after waiting. Separate LG firmware version and exact remote model were not reported.",
+      "sources": [
+        {
+          "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/922"
+        }
+      ],
+      "evidenceKind": "public-owner-report"
+    },
+    {
+      "id": "a1-48-noroot",
+      "model": "OLED48A19LA",
+      "firmware": "03.53.45",
+      "webos": "SDK 6.5.3",
+      "edition": "no-root",
+      "release": "v1.31.1",
+      "showOnWebsite": true,
+      "result": "controls-tested",
+      "reportedVersions": "v1.31.0: Home 1.23.1 and Helper 0.11.8; v1.31.1: Home 1.23.2 and Helper 0.11.9",
+      "installer": "Host platform unreported; No-root over existing Root SSH",
+      "remote": "LG Magic Remote",
+      "tested": {
+        "install": "Fresh v1.31.0 setup, then an in-place v1.31.1 update",
+        "Home": "After restarting Helper, Home from an app opened Clean Your TV. Live TV opened from its tile, with the original LG icon on v1.31.1.",
+        "emergency": "unknown / not explicitly reported",
+        "audio": "unknown / not explicitly reported",
+        "power": "Standby and AC cold boot unreported for Clean Your TV",
+        "OTA_rollback": "No OTA or rollback reported; v1.31.1 was updated over Root SSH"
+      },
+      "limitations": "Screensaver was left Off for this update. The owner later reported verified removal after the requested restart. Standby and cold boot observations with the replacement launcher do not apply to Clean Your TV.",
+      "sources": [
+        {
+          "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/829#issuecomment-7253636792"
+        },
+        {
+          "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/829#issuecomment-7336424689"
+        },
+        {
+          "url": "https://github.com/Razdva122/clean-your-tv-lg-webos/issues/997"
         }
       ],
       "evidenceKind": "public-owner-report"
