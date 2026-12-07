@@ -129,6 +129,13 @@ include `exit_status`; a rejected service reply can include the numeric
 `error_code`. The first failure and a later recovery observation can describe
 different calls. Older reports may contain only the generic cleanup error.
 
+When Root removal reports `cleanup-check-failed` at `home-readback`, its Python
+coordinator can also identify `home-settings` or `home-profiles`. It records
+`invalid-reply` for an unusable reply, `destination-unverified` for a rejected
+route, or `stock-proof-ineligible` when the retained operation cannot use the
+alternate stock proof. These reasons describe the refusal and never authorize
+cleanup. The report excludes route values, raw replies and exception messages.
+
 ## Root removal journal inspection (#896)
 
 The optional `cleanup_inspect_failure` field identifies why the initial
