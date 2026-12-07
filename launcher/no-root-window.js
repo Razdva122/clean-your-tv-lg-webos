@@ -125,18 +125,25 @@
   window.HomePageVisibility.onChange(function () {
     if (window.HomePageVisibility.isHidden()) hide();
   });
-  window.addEventListener('pagehide', hide);
+  window.addEventListener('pagehide', function () {
+    coldReceived = true;
+    hide();
+  });
   window.addEventListener('blur', function () {
     if (pending || checking) hide();
   });
   var initial = params(native && native.launchParams);
-  if (!native || (initial && Object.keys(initial).length)) receive(initial);
+  if (!native || (initial && Object.keys(initial).length)) {
+    coldReceived = true;
+    receive(initial);
+  }
   document.addEventListener(
     'webOSLaunch',
     function (event) {
       if (coldReceived) return;
+      // Visibility can change before WAM delivers the first launch request.
       coldReceived = true;
-      if (!revision) receive(event.detail || (native && native.launchParams));
+      receive(event.detail || (native && native.launchParams));
     },
     true
   );
