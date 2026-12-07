@@ -48,10 +48,36 @@ class StartupMigrationHostTests(unittest.TestCase):
     def test_restored_controls_use_same_command_and_archive_only_on_success(self):
         request = self.store.request_clean_removal(self.profile)
         self.store.checkpoint(self.profile, stage='controls-restored')
-        source = {'beta_startup_migration.py': b'script'}
-        with patch('cytv.root_gate.source_bundle', return_value=source), \
+        from cytv import cli
+        from cytv.terminal import Console
+        from cytv.transport import SSH
+
+        source = {'beta_startup_migration.py': b'script', 'runtime/c1-keyfilter-guard': b'guard'}
+        remote = SSH(Mock(), root=True)
+        def run_command(command, **kwargs):
+            if 'data' in kwargs:
+                expected_mode, expected_permissions = {
+                    b'script': ('600', '-rw-------'),
+                    b'guard': ('700', '-rwx------'),
+                }[kwargs['data']]
+                self.assertIn(f'chmod {expected_mode} "$tmp"', command)
+                self.assertIn(expected_permissions, command)
+                return 'CYTV_UPLOAD_OK'
+            return 'ef53' if command == "LC_ALL=C stat -f -c '%t' /tmp" else ''
+        remote.run = Mock(side_effect=run_command)
+        self.installer.remote = remote
+        with patch('cytv.cli.package.verify_payload', return_value={'files': {}}), \
+                patch('cytv.cli.Installer', return_value=self.installer), \
+                patch('cytv.root_gate.source_bundle', return_value=source), \
+                patch('cytv.root_passive.collect_beta', return_value={}), \
                 patch('cytv.root_install_recovery.run', return_value=json.dumps(self.reply)) as device:
-            self.assertEqual(run(self.installer, lambda _: 'y', self.write), self.reply)
+            result = cli.main(['migrate-root-beta', '--host', self.profile['host'], '--edition', 'root',
+                               '--root-variant', 'node012-beta', '--language', 'en', '--data-dir', str(self.store.root)],
+                              ask=lambda _: 'y', write=Console(lambda _: None), connect=lambda *a, **kw: remote,
+                              payload_root=Path(self.tmp.name))
+        self.assertEqual(result, 0)
+        self.assertEqual([c.kwargs['data'] for c in remote.run.call_args_list if 'data' in c.kwargs],
+                         list(source.values()))
         self.assertEqual(device.call_args.args[3][-3:],
                          ['--preserve-removal', request['product_operation'], request['removal_operation']])
         self.assertIsNone(self.store.pending(self.profile))
