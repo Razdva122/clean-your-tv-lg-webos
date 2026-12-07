@@ -610,9 +610,10 @@ keep the existing recovery records.
 ## Private Python and low /var space
 
 Root Python preparation checks ABI, directory safety and free space separately.
-The initial threshold is **320 MiB**; later staging can require more. Reusing an
-existing runtime still requires verification. Freeing space cannot fix ABI or
-ownership failures; do not lower thresholds or change ownership broadly.
+The computer and Android installer checks for **192 MiB** initially, then
+includes the normalized archive size in its free-space check before upload.
+Reusing an existing runtime still requires verification. Freeing space cannot
+fix ABI or ownership failures.
 
 On an already rooted TV, these SSH commands inspect space without deleting data:
 
