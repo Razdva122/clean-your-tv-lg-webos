@@ -111,7 +111,7 @@ Root 安装程序会在需要时自动使用经过验证的内部临时存储空
 
 No-root: 要重新启动 Home 控制，请打开 Home Helper，选择启动 Helper 并确认。已保存的主屏幕选择会保留。 Root：在 Home 设置中启用 **更改 Home（Change Home）** 恢复。**打开 LG Home（Open LG Home）** 只打开 LG Home 一次，不更改路由。要持续使用 LG Home，请关闭 **更改 Home（Change Home）**。不要同时运行两种控制器。若故障重复出现，请保持 LG Home 启用。
 
-如果 Home Helper 已停止，也可以在 Home 主屏幕或屏幕保护程序设置中选择**启动 Helper**。启动后状态会自动更新。
+如果 Home Helper 已停止，也可以在 Home 主屏幕或屏幕保护程序设置中选择**启动 Helper**。面板会检查 Helper 是否正在运行。此时 Home 按键的控制状态可能仍不可用。
 
 在 LG Home 以面板形式打开的电视上，开启或关闭 Root 的 **Change Home** 可能会让电视界面短暂重启。重启或发生故障后，请打开 Clean Your TV 并重新开启 **Change Home**，以恢复控制。LG Home 仍可使用。
 

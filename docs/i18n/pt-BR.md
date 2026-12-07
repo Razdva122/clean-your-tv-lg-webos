@@ -111,7 +111,7 @@ Se o controle remoto se desconectar por um tempo, mantenha o controle da tecla H
 
 No-root: Para reiniciar o controle de Home, abra Home Helper, escolha Iniciar Helper e confirme. Sua tela Home escolhida será mantida. Root: ative **Alterar Home** nas configurações do Home para retomar. **Abrir LG Home** abre LG Home uma vez sem mudar o destino de Home. Para restaurar LG Home como destino permanente, desative **Alterar Home**. Nunca execute os dois controladores juntos. Se a falha voltar, mantenha LG Home ativo.
 
-Se o Home Helper estiver parado, você também pode selecionar **Iniciar Helper** nas configurações da tela Home ou da proteção de tela. O status é atualizado automaticamente após a inicialização.
+Se o Home Helper estiver parado, você também pode selecionar **Iniciar Helper** nas configurações da tela Home ou da proteção de tela. O painel verifica se o Helper está em execução. O status do controle do botão Home ainda pode estar indisponível.
 
 Nas TVs em que o LG Home abre como um painel, ativar ou desativar **Change Home** no Root pode reiniciar brevemente a interface da TV. Após uma reinicialização ou falha, abra o Clean Your TV e ative **Change Home** novamente para retomar o controle. O LG Home continua disponível.
 

@@ -111,7 +111,7 @@ Se il telecomando si scollega per un momento, lascia attivo il controllo Home. R
 
 No-root: Per riavviare il controllo Home, apri Home Helper, scegli Avvia Helper e conferma. La tua scelta della schermata Home viene mantenuta. Root: attiva **Cambia Home** nelle impostazioni Home per riprendere. **Apri LG Home** apre LG Home una volta senza cambiare la destinazione di Home. Per ripristinare LG Home come destinazione permanente, disattiva **Cambia Home**. Non eseguire entrambi i controllori insieme. Se il problema ricompare, lascia attivo LG Home.
 
-Se Home Helper è fermo, puoi anche scegliere **Avvia Helper** nelle impostazioni della schermata Home o del salvaschermo. Lo stato si aggiorna automaticamente dopo l’avvio.
+Se Home Helper è fermo, puoi anche scegliere **Avvia Helper** nelle impostazioni della schermata Home o del salvaschermo. Il pannello verifica se Helper è in esecuzione. Lo stato del controllo del tasto Home potrebbe essere ancora indisponibile.
 
 Sui televisori in cui LG Home si apre come pannello, attivare o disattivare **Change Home** in Root può riavviare brevemente l’interfaccia del televisore. Dopo un riavvio o un errore, apri Clean Your TV e riattiva **Change Home** per riprendere il controllo. LG Home resta disponibile.
 

@@ -23,7 +23,9 @@ or removals are refused. Preserve recovery records and resolve those operations
 first. `--yes` cannot authorize this action; the cleanup prompt defaults to **No**.
 
 The review shows approximate disk usage of `Cache` and `Code Cache`, available
-space in `/var/lib`, the manual alternative and these limits:
+space in `/var/lib`, and the manual alternative. The estimate reads
+`/var/lib/wam/Default` when that profile directory exists and checks
+`/var/lib/wam` directly when it is absent. These limits apply:
 
 - The only requested WAM types are `cache` and `codecache`.
 - Session Storage, cookies, Local Storage, Service Worker and databases

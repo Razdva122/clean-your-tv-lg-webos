@@ -1,6 +1,6 @@
 {
   "id": "com.local.nativehome",
-  "version": "0.11.11",
+  "version": "0.11.12",
   "type": "native",
   "main": "detach",
   "title": "Home Helper",

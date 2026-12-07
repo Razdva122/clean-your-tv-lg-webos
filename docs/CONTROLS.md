@@ -89,7 +89,9 @@ video/HDMI underneath. Selecting an app uses normal TV app switching, without
 Home forcing its own window to close. See the [1.8.2 tested scope and known limits](RELEASE-1.8.2.md); new candidate artifacts need their own affected acceptance.
 
 The Back button follows the current app and LG firmware. To visit LG Home once,
-choose **Open LG Home** in Home settings. Use triple Home to stop Home control.
+choose **Open LG Home** in Home settings. In No-root, Clean Your TV releases its
+popup after LG Home accepts the request. The next Home visit restores your saved
+card focus. Use triple Home to stop Home control.
 On the [experimental C1 native gate](development/C1-NATIVE-GATE.md),
 **Open LG Home** leaves CYTV routing off until you enable **Change Home** again.
 
