@@ -1653,6 +1653,7 @@ else:
         raise UserError('Installed version did not match the package. Run cytv status; do not retry blindly.', reason_code='version-mismatch')
 
     def status(self, *, read_only=False):
+        self.tv_info.pop('root_launcher_lifetime', None)
         diagnostics.context.collect_node_version(self.remote, self.tv_info)
         pending=self.store.pending(self.profile)
         if self.profile.get('root_variant') == 'node012-beta':
@@ -1675,6 +1676,10 @@ else:
             raise
         self.tv_info['status']=result
         self._collect_observed_root_diagnostics(result)
+        if (self.profile['edition'] == 'root' and not pending
+                and not result.get('pending') and result.get('device')):
+            from .root_activation_diagnostics import launcher_lifetime
+            self.tv_info['root_launcher_lifetime'] = launcher_lifetime(self.remote)
         return result
 
     def _collect_observed_root_diagnostics(self, result):

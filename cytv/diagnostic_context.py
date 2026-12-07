@@ -285,6 +285,14 @@ def tv_summary(value):
     if 'setup_outcome' in value:
         from .outcomes import summary
         result['setup_outcome'] = summary(value['setup_outcome'])
+    if 'root_launcher_lifetime' in value:
+        observed = mapping(value['root_launcher_lifetime'])
+        result['root_launcher_lifetime'] = {
+            'sam_running': choice(observed.get('sam_running'),
+                                  ('running', 'not-running', 'unavailable', 'invalid-reply')),
+            'compositor_foreground': choice(observed.get('compositor_foreground'),
+                                            ('root', 'other', 'empty', 'unavailable', 'invalid-reply')),
+        }
     if 'root_home_button_readback' in value:
         result['root_home_button_readback'] = root_home_button_readback(value['root_home_button_readback'])
     if 'installation_settings' in value:

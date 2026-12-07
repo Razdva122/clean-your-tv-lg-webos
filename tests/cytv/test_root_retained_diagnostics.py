@@ -10,6 +10,49 @@ from cytv.errors import TVCommandError
 
 
 class RetainedDiagnosticTests(unittest.TestCase):
+
+    def test_root_status_exports_running_and_foreground_as_separate_facts(self):
+        from unittest.mock import call, patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = state.Store(tmp)
+            profile = state.target('tv.local', 'root')
+            remote = MagicMock()
+            remote.luna.side_effect = [
+                {'returnValue': True, 'running': [
+                    {'id': 'private.app'}, {'id': 'com.cleanyourtv.root.preview', 'processId': 'private.pid'}]},
+                {'returnValue': True, 'foregroundAppInfo': [{'appId': 'private.app'}]},
+            ]
+            inst = operations.Installer(remote, store, profile, Path(tmp), {})
+            status = {'device': {'home_enabled': True}, 'pending': None}
+            with patch.object(inst, '_status', return_value=status):
+                self.assertIs(inst.status(read_only=True), status)
+            report = diagnostics.create_report(store, 'status', profile, 'status', tv_info=inst.tv_info).read_text()
+            observed = json.loads(report)['tv']['root_launcher_lifetime']
+            self.assertEqual(observed, {'sam_running': 'running', 'compositor_foreground': 'other'})
+            self.assertNotIn('private.app', report)
+            self.assertNotIn('private.pid', report)
+            self.assertEqual(remote.luna.call_args_list, [
+                call('com.webos.applicationManager/running', {}, timeout=2),
+                call('com.webos.surfacemanager/getForegroundAppInfo', {}, timeout=2),
+            ])
+
+            remote.luna.side_effect = [
+                {'returnValue': True, 'running': [{'id': None}]},
+                TVCommandError(1),
+            ]
+            with patch.object(inst, '_status', return_value=status):
+                self.assertIs(inst.status(read_only=True), status)
+            self.assertEqual(inst.tv_info['root_launcher_lifetime'],
+                             {'sam_running': 'invalid-reply', 'compositor_foreground': 'unavailable'})
+
+            # A recovery snapshot cannot keep an earlier normal-status observation.
+            remote.luna.reset_mock()
+            with patch.object(inst, '_status', return_value={**status, 'pending': {'action': 'restore'}}):
+                inst.status(read_only=True)
+            self.assertNotIn('root_launcher_lifetime', inst.tv_info)
+            remote.luna.assert_not_called()
+
     def test_product_readback_keeps_runtime_and_recovery_observations(self):
         with tempfile.TemporaryDirectory() as tmp:
             store=state.Store(tmp); profile=state.target('tv.local','root')
