@@ -101,6 +101,8 @@ Pour migrer l’environnement de démarrage de Root Beta existant, désactivez *
 
 Pour épingler une entrée HDMI, sélectionnez-la dans **+ / Ajouter une application**. Appuyez sur OK pour basculer vers cette entrée. Maintenez OK pour déplacer ou masquer sa tuile.
 
+Dans l’édition Root, si le téléviseur détecte une source connectée qui n’envoie pas d’image, l’entrée affiche **Aucun signal**. Vous pouvez toujours l’ouvrir avec OK.
+
 Les flèches sélectionnent, OK ouvre ; maintenez OK pour réorganiser. Un appui bref sur Retour conserve la navigation et la confirmation de sortie de l’application. Home ouvre le lanceur si le contrôle est actif.
 
 Pour modifier les tuiles avec des appuis courts, ouvrez **Paramètres de Home → Apparence → Modifier les tuiles**. Appuyez sur OK pour sélectionner une tuile, déplacez-la avec les flèches puis appuyez sur OK pour la poser. Retour annule le déplacement ou quitte la modification.

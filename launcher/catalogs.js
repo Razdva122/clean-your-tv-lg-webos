@@ -4224,79 +4224,92 @@ HomeI18n.add({
     'Show inputs on Home': 'Show inputs on Home',
     'Preview inputs on focus': 'Preview inputs on focus',
     'Not connected': 'Not connected',
-    'Connected': 'Connected'
+    'Connected': 'Connected',
+    'No signal': 'No signal'
   },
   'cs': {
     'Show inputs on Home': 'Zobrazit vstupy na Home',
     'Preview inputs on focus': 'Náhled vybraného vstupu',
     'Not connected': 'Nepřipojeno',
-    'Connected': 'Připojeno'
+    'Connected': 'Připojeno',
+    'No signal': 'Bez signálu'
   },
   'de': {
     'Show inputs on Home': 'Eingänge auf Home anzeigen',
     'Preview inputs on focus': 'Vorschau des ausgewählten Eingangs',
     'Not connected': 'Nicht verbunden',
-    'Connected': 'Verbunden'
+    'Connected': 'Verbunden',
+    'No signal': 'Kein Signal'
   },
   'es': {
     'Show inputs on Home': 'Mostrar entradas en Home',
     'Preview inputs on focus': 'Vista previa de la entrada seleccionada',
     'Not connected': 'No conectado',
-    'Connected': 'Conectado'
+    'Connected': 'Conectado',
+    'No signal': 'Sin señal'
   },
   'pt-BR': {
     'Show inputs on Home': 'Mostrar entradas no Home',
     'Preview inputs on focus': 'Pré-visualizar a entrada selecionada',
     'Not connected': 'Não conectado',
-    'Connected': 'Conectado'
+    'Connected': 'Conectado',
+    'No signal': 'Sem sinal'
   },
   'fr': {
     'Show inputs on Home': 'Afficher les entrées sur Home',
     'Preview inputs on focus': 'Aperçu de l’entrée sélectionnée',
     'Not connected': 'Non connecté',
-    'Connected': 'Connecté'
+    'Connected': 'Connecté',
+    'No signal': 'Aucun signal'
   },
   'it': {
     'Show inputs on Home': 'Mostra ingressi su Home',
     'Preview inputs on focus': 'Anteprima dell’ingresso selezionato',
     'Not connected': 'Non collegato',
-    'Connected': 'Collegato'
+    'Connected': 'Collegato',
+    'No signal': 'Nessun segnale'
   },
   'ko': {
     'Show inputs on Home': 'Home에 입력 표시',
     'Preview inputs on focus': '선택한 입력 미리보기',
     'Not connected': '연결되지 않음',
-    'Connected': '연결됨'
+    'Connected': '연결됨',
+    'No signal': '신호 없음'
   },
   'hi': {
     'Show inputs on Home': 'Home पर इनपुट दिखाएँ',
     'Preview inputs on focus': 'चुने गए इनपुट का पूर्वावलोकन',
     'Not connected': 'कनेक्ट नहीं है',
-    'Connected': 'कनेक्ट है'
+    'Connected': 'कनेक्ट है',
+    'No signal': 'कोई सिग्नल नहीं'
   },
   'pl': {
     'Show inputs on Home': 'Pokaż wejścia na Home',
     'Preview inputs on focus': 'Podgląd wybranego wejścia',
     'Not connected': 'Nie podłączono',
-    'Connected': 'Podłączono'
+    'Connected': 'Podłączono',
+    'No signal': 'Brak sygnału'
   },
   'ru': {
     'Show inputs on Home': 'Показывать входы на Home',
     'Preview inputs on focus': 'Предпросмотр выбранного входа',
     'Not connected': 'Не подключено',
-    'Connected': 'Подключено'
+    'Connected': 'Подключено',
+    'No signal': 'Нет сигнала'
   },
   'zh-Hans': {
     'Show inputs on Home': '在 Home 上显示输入源',
     'Preview inputs on focus': '预览所选输入源',
     'Not connected': '未连接',
-    'Connected': '已连接'
+    'Connected': '已连接',
+    'No signal': '无信号'
   },
   'zh-Hant': {
     'Show inputs on Home': '在 Home 顯示輸入來源',
     'Preview inputs on focus': '預覽所選輸入來源',
     'Not connected': '未連接',
-    'Connected': '已連接'
+    'Connected': '已連接',
+    'No signal': '無訊號'
   }
 });
 
@@ -4883,6 +4896,7 @@ HomeI18n.add({
     'Preview inputs on focus': 'Previzualizează intrările la selectare',
     'Not connected': 'Neconectat',
     'Connected': 'Conectat',
+    'No signal': 'Fără semnal',
     'Applications': 'Aplicații',
     'Edit tiles': 'Editează dalele',
     'OK Pick up   ·   Back Exit': 'OK Ridică   ·   Înapoi Ieși',

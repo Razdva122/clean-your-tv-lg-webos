@@ -103,6 +103,8 @@ To open the TV's notification center from Clean Your TV, choose **Home settings 
 
 To pin an HDMI input, select it in **+ / Add app**. Press OK to switch to it. Hold OK to move or hide its tile.
 
+In Root, a connected source without a picture can show **No signal** when the TV reports it. Press OK to switch to the input anyway.
+
 Arrows select tiles; OK opens them; hold OK to reorder. Short Back retains the app's navigation and exit confirmation. Short Home opens Clean Your TV while Home control is active.
 
 To edit with short presses, open **Home settings → Appearance → Edit tiles**. Press OK to pick up a tile, move it with the arrows, then press OK to place it. Back cancels the move or exits tile editing.
