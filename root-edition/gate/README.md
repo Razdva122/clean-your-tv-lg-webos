@@ -3,10 +3,11 @@
 # Experimental Home guardians
 
 Fresh experimental Root installations use `keyfilter.c` for compositor Home
-routing. They use schema 3 for stock native Home or schema 4 for verified
-embedded Home. The guardian checks independent emergency-input, controller and
-broker leases, serializes Root launches against durable stop, and restores LG
-Home. See the [compositor Home contract](../../docs/development/C1-NATIVE-GATE.md)
+routing. The current paths use schema 3 for stock native Home, schema 4 for the
+embedded Home adapter and schema 5 for the W18H embedded ribbon. The guardian
+checks independent emergency-input, controller and broker leases, serializes
+Root launches against durable stop, and restores LG Home. See the
+[compositor Home contract](../../docs/development/C1-NATIVE-GATE.md)
 for eligibility, retained schema 2 installations and recovery.
 
 The following legacy implementation remains for schema 1 recovery; it is not included in new keyfilter bundles.
