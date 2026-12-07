@@ -1571,6 +1571,75 @@ class RuntimeTests(unittest.TestCase):
                             self.assertEqual(caught.exception.restore_check, 'stock-routing-unverified')
                         self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'recovering')
 
+    def test_webos5_removal_retries_failed_sam_with_stock_home_key_and_alias(self):
+        self.admission = dict(self.generic(), model='55UN8060PVB', firmware='04.50.52', webos='5.5.0')
+        work = self.root
+        vendor = {'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}
+        sam = 'luna://com.webos.applicationManager/getForegroundAppInfo'
+        alias = 'luna://com.webos.service.applicationmanager/getForegroundAppInfo'
+        launch = 'luna://com.webos.service.applicationmanager/launch'
+        surfaces = 'luna://com.webos.surfacemanager/getForegroundAppInfo'
+        settings = 'luna://com.webos.settingsservice/getSystemSettings'
+        stock = {'appId': self.k.STOCK, 'windowType': self.k.HOME}
+        stopped = self.proof()
+        failure = dict(stopped, returnValue=False, reason='ui_release_failed')
+        factory = b'factory-webos5-system-ui'
+        for case in ('restored', 'foreign-home', 'foreign-handler', 'changed-guardian',
+                     'no-sam', 'no-stock-surface', 'stock-card', 'screensaver', 'chain-drift'):
+            with self.subTest(case=case):
+                self.root = work/case; self.root.mkdir(mode=0o700)
+                self.prepare()
+                chain = [vendor]
+                calls = []
+                def native(args, *_args, **_kwargs):
+                    if args == ['--restore']:
+                        return failure
+                    native.reads += 1
+                    return dict(stopped, token='2'*32) if case == 'changed-guardian' and native.reads > 1 else stopped
+                native.reads = 0
+
+                def luna(uri, payload, **_kwargs):
+                    calls.append(uri)
+                    if uri == sam or (uri == alias and case == 'no-sam'):
+                        raise RuntimeError('client-error')
+                    if uri == settings:
+                        return {'returnValue': True, 'settings': {'defaultApps': {
+                            'home': 'other.home' if case == 'foreign-home' else self.k.STOCK}}}
+                    if uri == launch:
+                        self.assertEqual(payload, {'id': self.k.STOCK, 'params': {'launchType': 'homeKey'}})
+                        return {'returnValue': True}
+                    if uri == alias:
+                        self.assertIn(launch, calls)
+                        if case == 'chain-drift':
+                            chain.append({'file': '/foreign/home.js', 'handler': 'otherHome'})
+                        return {'returnValue': True, 'appId': self.k.STOCK}
+                    if uri == surfaces:
+                        rows = {
+                            'no-stock-surface': [],
+                            'stock-card': [dict(stock, windowType=self.k.CARD)],
+                            'screensaver': [stock, dict(appId=self.k.SCREENSAVER[0], windowType=self.k.SCREENSAVER[1])],
+                        }.get(case, [stock])
+                        if case == 'restored' and calls.count(surfaces) == 1:
+                            rows = []
+                        return {'returnValue': True, 'foregroundAppInfo': rows}
+                    self.fail(uri)
+
+                with patch.object(self.k, 'native', side_effect=native), \
+                        patch.object(self.k, 'read_chain', side_effect=lambda: list(chain)), \
+                        patch.object(self.k, 'luna', side_effect=luna), \
+                        patch.object(self.k, 'vendor_script',
+                                     return_value=b'unverified' if case == 'foreign-handler' else factory), \
+                        patch.object(self.k, 'WEBOS5_RIBBON_SYSTEM_UI_SHA256', hashlib.sha256(factory).hexdigest()):
+                    if case == 'restored':
+                        self.assertEqual(self.k.restore_for_removal(self.root, self.uid), 'restored')
+                        self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
+                    else:
+                        with self.assertRaises((ValueError, RuntimeError)):
+                            self.k.restore_for_removal(self.root, self.uid)
+                        self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'recovering')
+                    should_launch = case not in ('foreign-home', 'foreign-handler', 'changed-guardian')
+                    self.assertEqual(calls.count(launch), int(should_launch))
+
     def test_review_recovery_reconciles_ui_failure_on_reported_c1(self):
         self.admission.update(model='OLED65C1PSA', firmware='03.53.45', webos='6.5.3')
         self.check_ui_failure_recovery(lambda: self.k.execute('restore', root=self.root, uid=self.uid))
