@@ -422,8 +422,9 @@ def worker_summary(value):
         reason=choice(raw_probe.get('native_reason'),('effect_busy','ui_release_failed'),None)
         if reason is not None:probe['native_reason']=reason
         if reason=='ui_release_failed':
-            check=choice(raw_probe.get('restore_check'),('native-stop-unverified','stock-foreground-unverified',
-                'stock-surface-unverified','stock-routing-unverified'),None)
+            check=choice(raw_probe.get('restore_check'),('native-stop-unverified','stock-foreground-unavailable',
+                'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
+                'stock-routing-unverified'),None)
             if check is not None:probe['restore_check']=check
     if probe:result['cleanup_probe']=probe
     inspect_check=choice(value.get('inspect_check'), ('restart_required', 'support_stage_remains', 'live_original_worker',
