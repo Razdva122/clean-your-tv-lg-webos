@@ -21,7 +21,7 @@
       "issues": [
         1002
       ],
-      "summary": "Keep Root Home’s first launch after hidden preload; the original post-rollback C3 path needs candidate verification."
+      "summary": "Keep Root Home\u2019s first launch after hidden preload; the original post-rollback C3 path needs candidate verification."
     },
     {
       "pr": 1021,
@@ -72,5 +72,10 @@
     }
   ],
   "excluded": [],
-  "acceptance": ""
+  "acceptance": "",
+  "build": {
+    "run_id": 47867109649,
+    "attempt": 2,
+    "source": "6f26b6cbdb4a02b4eabe7622aee88b534b9af047"
+  }
 }
