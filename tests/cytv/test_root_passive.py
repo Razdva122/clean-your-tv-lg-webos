@@ -146,6 +146,26 @@ process.stdout.write(JSON.stringify(output));
         self.assertNotIn(self.identifier, json.dumps(report))
         remote.upload.assert_not_called()
 
+        # The public Status report has no local receipt but the read-only
+        # product inspection can identify the currently fenced device request.
+        store.finish(profile)
+        installer.native_root_present = Mock(return_value=False)
+        active = dict(operation=self.identifier, state='recovery_required', stage='root-updater',
+                      action='install', home_changed=False, can_resume=False)
+        installer.product_action = Mock(return_value={'active_operation': active})
+        installer.collect_root_diagnostics = Mock()
+        result = installer.status()
+        report_path = diagnostics.create_report(store, 'status', profile, 'status', tv_info=installer.tv_info, status=result)
+        report = json.loads(report_path.read_text())
+        self.assertEqual(report['status']['product']['updater_failure'], product['updater_failure'])
+        self.assertEqual(report['recovery']['reason'], 'foreign-operation')
+        self.assertFalse(result['can_resume_root_setup'])
+        self.assertIsNone(store.pending(profile))
+        self.assertNotIn(self.identifier, json.dumps(report))
+        self.assertNotIn('PRIVATE', json.dumps(report))
+        installer.product_action.assert_called_once_with('inspect')
+        remote.upload.assert_not_called()
+
         worker_log.write_bytes(b'ValueError: Verify LG Home routing before one-time updater setup\n')
         self.write('/var/lib/clean-your-tv-root-updater/bootstrap.json',
                    b'{"phase":"accepted-updater","evidence":"PRIVATE"}')
