@@ -1,9 +1,9 @@
 {
-  "from_helper": "0.11.10",
-  "to_helper": "0.11.11",
-  "rollback_home": "1.23.8",
-  "rollback_sha256": "d0dfd953cf25da5343c3f1bde3c11bbca33f825aca216852f2c8f6b516e8a162",
-  "prior_helper_sha256": "5588a749f323e86563c22c6831950d086aa831abf769740255397f23033ea84b",
-  "candidate_archive_sha256": "7a90773b5659b873019b0f80833a6501b1d3c9f6d538726f94b3afa062c3d9e8",
-  "acceptance": "2026-12-06 P00.2 on the project LG OLED55C3RLA, firmware 43.21.71, webOS SDK 11.2.0, macOS ARM64. Ordinary published cytv 0.26.3 Root removal finished after a verified software restart. Source cytv 0.27.0 used saved root SSH for the No-root test. Production-signed v1.32.0 catalogs authenticated Home 1.23.8 FHD and HD and Helper 0.11.10. Exact Helper 0.11.11 with #995 and #996 had IPK SHA-256 e72e850fde9ea201b0681112d52ac7704e59439bd89b6c7f2ed40adcc2a408a4. Ordinary FHD install with published Home verified 284 immutable files, running Helper and no pending operation. The regular App Manager close cleared the setup popup before confirming Media Player. A paired network HOME press from Media Player opened CYTV, stable for one second using SSAP and compositor readback. Ordinary Stop restored network Home to LG Home. Reinstallation with authenticated published Helper 0.11.10 and Home 1.23.8 again verified 284 files, retained Stop and left no pending operation. Paired HOME from Media Player again reached LG Home. HD hardware, physical remote, standby, active cold boot, OTA and Node 8.12.0 CPU measurements were outside P00.2. See #945 for the case ledger."
+  "from_helper": "0.11.11",
+  "to_helper": "0.11.12",
+  "rollback_home": "1.24.0",
+  "rollback_sha256": "e347297501a23b93fda2254a5f43ab9c3a6df0baef9471aa5cf4e5126fb445eb",
+  "prior_helper_sha256": "e72e850fde9ea201b0681112d52ac7704e59439bd89b6c7f2ed40adcc2a408a4",
+  "candidate_archive_sha256": "089786b19a526bda94ba97e930ba4171f0ef6fc05bb153212ec00b12140225d2",
+  "acceptance": "2026-12-07 P00 on project LG OLED55C3RLA, firmware 43.21.71 / webOS SDK 11.2.0, macOS ARM64. Production-signed v1.33.0 FHD and HD catalogs authenticated Home 1.24.0 and Helper 0.11.11. Published cytv 0.27.0 verified ordinary Root removal after a measured software restart. Source cytv 0.27.1 used saved Root SSH. Published FHD Home with candidate Helper 0.11.12 (IPK SHA-256 7a0dcd31f100f12abfcd24b28eaf2277ae90187272cf475cc64dc7b4fb51f34a) verified 285 immutable files, running Helper and no pending operation. Paired network HOME from Media Player reached the CYTV popup, visible and focused for one second. The first sampler had read the underlying LG card as foreground. Ordinary Stop restored paired network Home to LG Home. Ordinary reinstallation of the authenticated v1.33.0 payload verified 285 files, preserved Stop and left no pending operation. Paired network HOME from Media Player again reached LG Home. Physical Magic Remote, HD hardware, standby, AC cold boot and OTA were outside P00. See #1001 for observations."
 }
