@@ -271,6 +271,10 @@ HomeI18n.add({
     'Home button settings': 'Home button settings',
     'Start Helper': 'Start Helper',
     'Start Helper?': 'Start Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper is running. Home control status is unavailable.',
+    'Start request accepted. Helper status could not be verified.':
+      'Start request accepted. Helper status could not be verified.',
     'Starting Helper…': 'Starting Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper opens Home with your remote and helps you return to Home after turning on the TV.',
@@ -497,6 +501,10 @@ HomeI18n.add({
     'Home button settings': 'Home-Taste einrichten',
     'Start Helper': 'Helper starten',
     'Start Helper?': 'Helper starten?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper läuft. Der Status der Home-Steuerung ist nicht verfügbar.',
+    'Start request accepted. Helper status could not be verified.':
+      'Startanfrage angenommen. Der Helper-Status konnte nicht geprüft werden.',
     'Starting Helper…': 'Helper wird gestartet…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper öffnet Home mit der Fernbedienung und hilft nach dem Einschalten des Fernsehers zu Home zurückzukehren.',
@@ -724,6 +732,10 @@ HomeI18n.add({
     'Home button settings': 'Configurar botón Home',
     'Start Helper': 'Iniciar Helper',
     'Start Helper?': '¿Iniciar Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper está en ejecución. El estado del control de Home no está disponible.',
+    'Start request accepted. Helper status could not be verified.':
+      'Se aceptó la solicitud de inicio. No se pudo verificar el estado de Helper.',
     'Starting Helper…': 'Iniciando Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper abre Home con el mando y ayuda a volver a Home al encender el televisor.',
@@ -950,6 +962,10 @@ HomeI18n.add({
     'Home button settings': 'Configurar botão Home',
     'Start Helper': 'Iniciar Helper',
     'Start Helper?': 'Iniciar Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'O Helper está em execução. O estado do controle do Home não está disponível.',
+    'Start request accepted. Helper status could not be verified.':
+      'A solicitação de início foi aceita. Não foi possível verificar o estado do Helper.',
     'Starting Helper…': 'Iniciando Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'O Helper abre o Home pelo controle remoto e ajuda a voltar ao Home ao ligar a TV.',
@@ -1178,6 +1194,10 @@ HomeI18n.add({
     'Home button settings': 'Configurer le bouton Home',
     'Start Helper': 'Démarrer Helper',
     'Start Helper?': 'Démarrer Helper ?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper est en cours d’exécution. L’état du contrôle de Home est indisponible.',
+    'Start request accepted. Helper status could not be verified.':
+      'La demande de démarrage a été acceptée. Impossible de vérifier l’état de Helper.',
     'Starting Helper…': 'Démarrage de Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper ouvre Home avec la télécommande et aide à y revenir à l’allumage du téléviseur.',
@@ -1404,6 +1424,10 @@ HomeI18n.add({
     'Home button settings': 'Configura il tasto Home',
     'Start Helper': 'Avvia Helper',
     'Start Helper?': 'Avviare Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper è in esecuzione. Lo stato del controllo Home non è disponibile.',
+    'Start request accepted. Helper status could not be verified.':
+      'Richiesta di avvio accettata. Impossibile verificare lo stato di Helper.',
     'Starting Helper…': 'Avvio di Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper apre Home con il telecomando e aiuta a tornare a Home all’accensione della TV.',
@@ -1625,6 +1649,10 @@ HomeI18n.add({
     'Home button settings': 'Home 버튼 설정',
     'Start Helper': 'Helper 시작',
     'Start Helper?': 'Helper를 시작할까요?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper가 실행 중입니다. Home 제어 상태를 확인할 수 없습니다.',
+    'Start request accepted. Helper status could not be verified.':
+      '시작 요청이 접수되었습니다. Helper 상태를 확인할 수 없습니다.',
     'Starting Helper…': 'Helper 시작 중…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper는 리모컨으로 Home을 열고 TV를 켠 후 Home으로 돌아가도록 도와줍니다.',
@@ -1847,6 +1875,10 @@ HomeI18n.add({
     'Home button settings': 'Home बटन सेटिंग',
     'Start Helper': 'Helper शुरू करें',
     'Start Helper?': 'Helper शुरू करें?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper चल रहा है। Home नियंत्रण की स्थिति उपलब्ध नहीं है।',
+    'Start request accepted. Helper status could not be verified.':
+      'शुरू करने का अनुरोध स्वीकार हुआ। Helper की स्थिति की पुष्टि नहीं हो सकी।',
     'Starting Helper…': 'Helper शुरू हो रहा है…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper रिमोट से Home खोलता है और टीवी चालू होने के बाद Home पर लौटने में मदद करता है।',
@@ -2074,6 +2106,10 @@ HomeI18n.add({
     'Home button settings': 'Ustawienia przycisku Home',
     'Start Helper': 'Uruchom Helper',
     'Start Helper?': 'Uruchomić Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper działa. Stan sterowania Home jest niedostępny.',
+    'Start request accepted. Helper status could not be verified.':
+      'Przyjęto żądanie uruchomienia. Nie można zweryfikować stanu Helpera.',
     'Starting Helper…': 'Uruchamianie Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper otwiera Home pilotem i pomaga wrócić do Home po włączeniu telewizora.',
@@ -2300,6 +2336,10 @@ HomeI18n.add({
     'Home button settings': 'Настроить кнопку Home',
     'Start Helper': 'Запустить Helper',
     'Start Helper?': 'Запустить Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper запущен. Состояние управления Home недоступно.',
+    'Start request accepted. Helper status could not be verified.':
+      'Запрос на запуск принят. Не удалось проверить состояние Helper.',
     'Starting Helper…': 'Запуск Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper открывает Home кнопкой пульта и помогает вернуться в Home после включения телевизора.',
@@ -3190,6 +3230,10 @@ HomeI18n.add({
     'Home button settings': 'Home 键设置',
     'Start Helper': '启动 Helper',
     'Start Helper?': '启动 Helper？',
+    'Helper is running. Home control status is unavailable.':
+      'Helper 正在运行，无法检查 Home 控制状态。',
+    'Start request accepted. Helper status could not be verified.':
+      '已接受启动请求，无法验证 Helper 状态。',
     'Starting Helper…': '正在启动 Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper 可让您用遥控器打开 Home，并帮助您在电视开机后返回 Home。',
@@ -3462,6 +3506,10 @@ HomeI18n.add({
     'Home button settings': 'Home 鍵設定',
     'Start Helper': '啟動 Helper',
     'Start Helper?': '啟動 Helper？',
+    'Helper is running. Home control status is unavailable.':
+      'Helper 正在執行，無法檢查 Home 控制狀態。',
+    'Start request accepted. Helper status could not be verified.':
+      '已接受啟動要求，無法驗證 Helper 狀態。',
     'Starting Helper…': '正在啟動 Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper 可讓您用遙控器開啟 Home，並協助您在電視開機後返回 Home。',
@@ -4051,6 +4099,10 @@ HomeI18n.add({
     'Home button settings': 'Nastavení tlačítka Home',
     'Start Helper': 'Spustit Helper',
     'Start Helper?': 'Spustit Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper běží. Stav ovládání Home není dostupný.',
+    'Start request accepted. Helper status could not be verified.':
+      'Požadavek na spuštění byl přijat. Stav Helperu se nepodařilo ověřit.',
     'Starting Helper…': 'Spouští se Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper otevírá Home pomocí dálkového ovladače a pomáhá s návratem na Home po zapnutí televizoru.',
@@ -4711,6 +4763,10 @@ HomeI18n.add({
     'Home button settings': 'Setări pentru butonul Home',
     'Start Helper': 'Pornește Helper',
     'Start Helper?': 'Pornești Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper rulează. Starea controlului Home nu este disponibilă.',
+    'Start request accepted. Helper status could not be verified.':
+      'Solicitarea de pornire a fost acceptată. Starea Helper nu a putut fi verificată.',
     'Starting Helper…': 'Se pornește Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper deschide Home cu telecomanda și te ajută să revii la Home după pornirea televizorului.',
@@ -5019,74 +5075,88 @@ HomeI18n.add({
 });
 
 HomeI18n.add({
-  "en": {
-    "Repair updates": "Repair updates",
-    "Update Clean Your TV": "Update Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continue in Clean Your TV on your computer or Android phone."
+  'en': {
+    'Repair updates': 'Repair updates',
+    'Update Clean Your TV': 'Update Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continue in Clean Your TV on your computer or Android phone.'
   },
-  "ru": {
-    "Repair updates": "Восстановить обновления",
-    "Update Clean Your TV": "Обновить Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Продолжите в Clean Your TV на компьютере или телефоне Android."
+  'ru': {
+    'Repair updates': 'Восстановить обновления',
+    'Update Clean Your TV': 'Обновить Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Продолжите в Clean Your TV на компьютере или телефоне Android.'
   },
-  "de": {
-    "Repair updates": "Updates reparieren",
-    "Update Clean Your TV": "Clean Your TV aktualisieren",
-    "Continue in Clean Your TV on your computer or Android phone.": "Fahre in Clean Your TV auf deinem Computer oder Android-Smartphone fort."
+  'de': {
+    'Repair updates': 'Updates reparieren',
+    'Update Clean Your TV': 'Clean Your TV aktualisieren',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Fahre in Clean Your TV auf deinem Computer oder Android-Smartphone fort.'
   },
-  "es": {
-    "Repair updates": "Reparar las actualizaciones",
-    "Update Clean Your TV": "Actualizar Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continúa en Clean Your TV desde tu ordenador o teléfono Android."
+  'es': {
+    'Repair updates': 'Reparar las actualizaciones',
+    'Update Clean Your TV': 'Actualizar Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continúa en Clean Your TV desde tu ordenador o teléfono Android.'
   },
-  "fr": {
-    "Repair updates": "Réparer les mises à jour",
-    "Update Clean Your TV": "Mettre à jour Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continuez dans Clean Your TV sur votre ordinateur ou votre téléphone Android."
+  'fr': {
+    'Repair updates': 'Réparer les mises à jour',
+    'Update Clean Your TV': 'Mettre à jour Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continuez dans Clean Your TV sur votre ordinateur ou votre téléphone Android.'
   },
-  "it": {
-    "Repair updates": "Ripara gli aggiornamenti",
-    "Update Clean Your TV": "Aggiorna Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continua in Clean Your TV sul computer o sul telefono Android."
+  'it': {
+    'Repair updates': 'Ripara gli aggiornamenti',
+    'Update Clean Your TV': 'Aggiorna Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continua in Clean Your TV sul computer o sul telefono Android.'
   },
-  "pt-BR": {
-    "Repair updates": "Reparar as atualizações",
-    "Update Clean Your TV": "Atualizar o Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continue no Clean Your TV pelo computador ou celular Android."
+  'pt-BR': {
+    'Repair updates': 'Reparar as atualizações',
+    'Update Clean Your TV': 'Atualizar o Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continue no Clean Your TV pelo computador ou celular Android.'
   },
-  "ko": {
-    "Repair updates": "업데이트 복구",
-    "Update Clean Your TV": "Clean Your TV 업데이트",
-    "Continue in Clean Your TV on your computer or Android phone.": "컴퓨터나 Android 휴대전화에서 Clean Your TV를 열고 계속하세요."
+  'ko': {
+    'Repair updates': '업데이트 복구',
+    'Update Clean Your TV': 'Clean Your TV 업데이트',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      '컴퓨터나 Android 휴대전화에서 Clean Your TV를 열고 계속하세요.'
   },
-  "hi": {
-    "Repair updates": "अपडेट ठीक करें",
-    "Update Clean Your TV": "Clean Your TV अपडेट करें",
-    "Continue in Clean Your TV on your computer or Android phone.": "अपने कंप्यूटर या Android फ़ोन पर Clean Your TV में आगे बढ़ें।"
+  'hi': {
+    'Repair updates': 'अपडेट ठीक करें',
+    'Update Clean Your TV': 'Clean Your TV अपडेट करें',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'अपने कंप्यूटर या Android फ़ोन पर Clean Your TV में आगे बढ़ें।'
   },
-  "pl": {
-    "Repair updates": "Napraw aktualizacje",
-    "Update Clean Your TV": "Zaktualizuj Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Kontynuuj w Clean Your TV na komputerze lub telefonie z Androidem."
+  'pl': {
+    'Repair updates': 'Napraw aktualizacje',
+    'Update Clean Your TV': 'Zaktualizuj Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Kontynuuj w Clean Your TV na komputerze lub telefonie z Androidem.'
   },
-  "cs": {
-    "Repair updates": "Opravit aktualizace",
-    "Update Clean Your TV": "Aktualizovat Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Pokračujte v aplikaci Clean Your TV na počítači nebo telefonu s Androidem."
+  'cs': {
+    'Repair updates': 'Opravit aktualizace',
+    'Update Clean Your TV': 'Aktualizovat Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Pokračujte v aplikaci Clean Your TV na počítači nebo telefonu s Androidem.'
   },
-  "ro": {
-    "Repair updates": "Repară actualizările",
-    "Update Clean Your TV": "Actualizează Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continuă în Clean Your TV pe computer sau pe telefonul Android."
+  'ro': {
+    'Repair updates': 'Repară actualizările',
+    'Update Clean Your TV': 'Actualizează Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continuă în Clean Your TV pe computer sau pe telefonul Android.'
   },
-  "zh-Hans": {
-    "Repair updates": "修复更新",
-    "Update Clean Your TV": "更新 Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "请在电脑或安卓手机上打开 Clean Your TV 并继续。"
+  'zh-Hans': {
+    'Repair updates': '修复更新',
+    'Update Clean Your TV': '更新 Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      '请在电脑或安卓手机上打开 Clean Your TV 并继续。'
   },
-  "zh-Hant": {
-    "Repair updates": "修復更新",
-    "Update Clean Your TV": "更新 Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "請在電腦或 Android 手機上開啟 Clean Your TV 並繼續。"
+  'zh-Hant': {
+    'Repair updates': '修復更新',
+    'Update Clean Your TV': '更新 Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      '請在電腦或 Android 手機上開啟 Clean Your TV 並繼續。'
   }
 });

@@ -11,6 +11,7 @@
       status,
       details,
       diagnostic,
+      startRequest,
       previous,
       index = 0,
       busy = false,
@@ -139,6 +140,8 @@
     }
     function close() {
       generation++;
+      busy = false;
+      startRequest = null;
       panel.hidden = true;
       if (previous && previous.focus) previous.focus();
     }
@@ -153,7 +156,7 @@
       var request = ++generation;
       checking(true);
       buttons[2].hidden = true;
-      if (index === 2) focus(0);
+      if (index === 2) index = 0;
       buttons[1].disabled = true;
       status.textContent = t('Checking Home control…');
       diagnostic = {
@@ -162,7 +165,13 @@
         helper_status: safeStatus(null, 'pending', false),
         home_status: safeStatus(null, null, true)
       };
+      if (startRequest) diagnostic.start_request = startRequest;
       renderDiagnostics();
+      function retry() {
+        setTimeout(function () {
+          if (request === generation && !panel.hidden) refresh(true);
+        }, 1000);
+      }
       rpc(
         'luna://com.local.nativehome.service/status',
         {},
@@ -171,6 +180,8 @@
           diagnostic.helper_status = safeStatus(r, outcome, false);
           renderDiagnostics();
           if (outcome === 'success' && r.blocked === true) {
+            if (startRequest && startRequest.outcome === 'success' && !retried)
+              return retry();
             status.textContent = t(
               'Helper was stopped for safety. Start it only when you are ready to use Home control again.'
             );
@@ -205,18 +216,31 @@
                 r.running === false &&
                 homeOutcome === 'rejected' &&
                 !homeBusy;
-              if (!retried && !homeKnown && !stopped) {
-                setTimeout(function () {
-                  if (request === generation && !panel.hidden) refresh(true);
-                }, 1000);
-                return;
-              }
+              if (
+                !retried &&
+                !homeKnown &&
+                (!stopped ||
+                  (startRequest && startRequest.outcome === 'success'))
+              )
+                return retry();
               buttons[1].disabled = !homeKnown;
               if (homeKnown) {
                 status.textContent = t(
                   s.enabled
                     ? 'Home and return from apps open Clean Your TV.'
                     : 'Home and return from apps open LG Home.'
+                );
+              } else if (helperKnown && r.running === true) {
+                status.textContent = t(
+                  'Helper is running. Home control status is unavailable.'
+                );
+              } else if (
+                !stopped &&
+                startRequest &&
+                startRequest.outcome === 'success'
+              ) {
+                status.textContent = t(
+                  'Start request accepted. Helper status could not be verified.'
                 );
               } else {
                 status.textContent = t('Status is unavailable.');
@@ -261,9 +285,9 @@
               id: 'com.local.nativehome',
               params: { nativeHomeStart: true, nativeHomePanel: true }
             },
-            function (reply) {
-              var accepted = !!(reply && reply.returnValue === true);
-              onReply(accepted);
+            function (reply, outcome) {
+              var accepted = outcome === 'success';
+              onReply(accepted, outcome);
               if (accepted) {
                 var event = document.createEvent('Event');
                 event.initEvent('home-helper-start-requested', false, false);
@@ -323,15 +347,21 @@
             return;
           }
           if (i === 3) return refresh();
+          var request = generation;
           confirmStart(
             function () {
-              if (panel.hidden || busy) return false;
+              if (panel.hidden || busy || request !== generation) return false;
+              request = ++generation;
               busy = true;
               buttons[2].disabled = true;
               status.textContent = t('Starting Helper…');
             },
-            function (accepted) {
+            function (accepted, outcome) {
+              if (request !== generation || panel.hidden) return;
               busy = false;
+              startRequest = { outcome: outcome };
+              diagnostic.start_request = startRequest;
+              renderDiagnostics();
               buttons[2].disabled = false;
               if (!accepted) {
                 status.textContent = t(
@@ -339,8 +369,10 @@
                 );
                 return;
               }
+              buttons[2].hidden = true;
+              if (index === 2 && document.activeElement !== details) focus(0);
               setTimeout(function () {
-                if (!panel.hidden) refresh();
+                if (request === generation && !panel.hidden) refresh();
               }, 1500);
             }
           );
@@ -407,7 +439,7 @@
       panel.hidden = false;
       showDiagnostics(false);
       focus(0);
-      refresh();
+      if (!busy) refresh();
     }
     function launchParams(event) {
       try {

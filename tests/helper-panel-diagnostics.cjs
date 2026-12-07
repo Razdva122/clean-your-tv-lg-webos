@@ -12,6 +12,10 @@ function panel(transportError = false) {
     confirms = 0;
   const document = {
     body: { appendChild() {} },
+    createEvent() {
+      return { initEvent() {} };
+    },
+    dispatchEvent() {},
     addEventListener(name, fn) {
       listeners[name] = fn;
     },
@@ -274,6 +278,31 @@ assert.equal(
   5,
   'diagnostics stay read-only during manual start'
 );
+for (const running of [true, null]) {
+  const started = panel();
+  started.respond(0, { returnValue: true, blocked: true, running: false });
+  started.buttons[2].click();
+  started.window.confirmStart();
+  started.respond(1, { returnValue: true });
+  [...started.timers.values()][0]();
+  const helperReply = running
+    ? { returnValue: true, running }
+    : { returnValue: false };
+  started.respond(2, helperReply);
+  started.respond(3, { returnValue: false });
+  [...started.timers.values()][0]();
+  started.respond(4, helperReply);
+  started.respond(5, { returnValue: false, errorCode: -1 });
+  assert.equal(
+    started.status.textContent,
+    running
+      ? 'Helper is running. Home control status is unavailable.'
+      : 'Start request accepted. Helper status could not be verified.'
+  );
+  assert.equal(started.buttons[2].hidden, true);
+  assert.equal(started.buttons[1].disabled, true);
+  assert.equal(started.snapshot().start_request.outcome, 'success');
+}
 for (const [raw, expected] of [
   ['{SECRET', 'invalid-json'],
   ['null', 'invalid-response'],
@@ -389,7 +418,10 @@ for (const call of [0, 2]) {
   ui.timers.values().next().value();
   if (call === 0) ui.timers.values().next().value();
 }
-assert.equal(ui.status.textContent, 'Status is unavailable.');
+assert.equal(
+  ui.status.textContent,
+  'Helper is running. Home control status is unavailable.'
+);
 assert.equal(view(ui).home_status.outcome, 'timeout');
 assert.equal(ui.buttons[1].disabled, true);
 assert.equal(ui.buttons[2].hidden, true);
@@ -420,7 +452,9 @@ vm.runInNewContext(catalogSource, {
 for (const label of [
   'Show diagnostics',
   'Hide diagnostics',
-  'Status is unavailable.'
+  'Status is unavailable.',
+  'Helper is running. Home control status is unavailable.',
+  'Start request accepted. Helper status could not be verified.'
 ])
   assert.equal(
     catalogs.filter((locale) => Object.hasOwn(locale, label)).length,
