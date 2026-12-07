@@ -72,7 +72,8 @@
     if (native && typeof native.activate === 'function') native.activate();
   };
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) background();
+    // A cold or preloaded window may be hidden before its first launch.
+    if (document.hidden && received) background();
   });
   window.addEventListener('pagehide', background);
   function hideNative() {
