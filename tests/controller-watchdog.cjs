@@ -305,6 +305,40 @@ test('explicit Start after triple Home does not depend on relaunching Home', () 
   assert.equal(blocked(c), false);
   assert.deepEqual(c.launches, []);
 });
+test('confirmed panel restart after Stop waits for the Magic Remote to return', () => {
+  const generation = 'S' + '1'.repeat(32);
+  const c = controller({
+    automatic: false,
+    explicitStart: true,
+    blocked: true,
+    retainedGeneration: generation,
+    deferStart: true
+  });
+  c.advance(1000);
+  const worker = c.workers[0];
+  assert.deepEqual(Array.from(worker.args), ['boot', generation]);
+  worker.stdout.emit('data', Buffer.from('INPUT_WAIT\n'));
+  c.advance(12000);
+  assert.equal(worker.kills.length, 0);
+  assert.equal(blocked(c), false);
+  worker.stdout.emit('data', Buffer.from('READY\n'));
+  assert(worker.writes.includes('E'));
+  assert.deepEqual(c.launches, []);
+});
+
+test('first Start, installer setup and a cleared Stop retain ordinary input discovery', () => {
+  const stopped = 'S' + '1'.repeat(32);
+  for (const options of [
+    { retainedGeneration: 'I' + '2'.repeat(32), blocked: true },
+    { retainedGeneration: stopped, blocked: false },
+    { retainedGeneration: stopped, blocked: true, panelStart: false },
+    { setupGeneration: stopped, blocked: true }
+  ]) {
+    const c = controller({ automatic: false, explicitStart: true, ...options });
+    assert.equal(c.workers[0].args[0], 'setup');
+  }
+});
+
 test('legacy explicit installer launch opens the configured Home', () => {
   const c = controller({
     automatic: false,
