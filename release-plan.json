@@ -17,9 +17,58 @@
       "summary": "Wait for the Magic Remote after a confirmed Helper restart"
     },
     {
+      "pr": 1020,
+      "issues": [
+        1002
+      ],
+      "summary": "Accept the first Root Home launch after a hidden preload"
+    },
+    {
+      "pr": 1021,
+      "issues": [
+        410
+      ],
+      "summary": "Use the normalized archive size for Root Python storage checks"
+    },
+    {
       "pr": 1022,
       "issues": [],
       "summary": "Document recent community TV installation results"
+    },
+    {
+      "pr": 1023,
+      "issues": [
+        892
+      ],
+      "summary": "Persist observed Root Updater terminals before cleanup"
+    },
+    {
+      "pr": 1024,
+      "issues": [
+        646
+      ],
+      "summary": "Keep tile clicks from interrupting an OK hold"
+    },
+    {
+      "pr": 1025,
+      "issues": [
+        946
+      ],
+      "summary": "Report active Root Updater failure without a host receipt"
+    },
+    {
+      "pr": 1026,
+      "issues": [
+        818
+      ],
+      "summary": "Preserve the first No-root launch after an early visibility event"
+    },
+    {
+      "pr": 1027,
+      "issues": [
+        143
+      ],
+      "summary": "Recover stock webOS 5 Home ribbon before Root removal"
     }
   ],
   "excluded": [],
