@@ -115,6 +115,11 @@ with patch.object(embedded, 'COMPOSITOR', guard), patch.object(embedded, 'matche
             self.assertIn('c1-keyfilter-v1', release['capabilities'])
             for name in ('c1-keyfilter-guard', 'c1_keyfilter.py', 'c1-home-filter.js', 'c1_gate.py'):
                 self.assertIn('runtime/' + name, manifest['files'])
+            source = Path(__file__).resolve().parents[1] / 'runtime'
+            for installed, filename in (('c1_keyfilter.py', 'compositor_home.py'),
+                                        ('c1-home-filter.js', 'compositor-home-filter.js')):
+                self.assertEqual((root / 'bundle/runtime' / installed).read_bytes(),
+                                 (source / filename).read_bytes())
             self.assertNotIn('runtime/c1-home-gate', manifest['files'])
             from cytv.package import data_files
             package = next((root/'bundle').glob('*.ipk'))
