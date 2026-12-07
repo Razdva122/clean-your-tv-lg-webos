@@ -92,8 +92,12 @@ def main():
     if method != 'install' and store.read('transaction') is None:
         if method in ('rollback','reconcile'):return None
         raise ValueError('Stale health signal')
-    from installation import device_operation
-    with device_operation('root-update', recovery=True):
+    from installation import Ownership, device_operation
+    guard = {}
+    if method in ('ready', 'confirm'):
+        # The worker polls verification under this same short-lived mutex.
+        guard['ownership'] = Ownership(lock_wait=2)
+    with device_operation('root-update', recovery=True, **guard):
         result=handle(method,payload,store,device,wake=lambda:None)
     spawn_worker()
     return result
