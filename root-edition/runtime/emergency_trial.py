@@ -89,10 +89,13 @@ def supervise(transaction):
 
     def stop_observer():
         nonlocal observer
-        if observer is not None:
-            if observer.poll() is None: observer.kill()
-            observer.wait()
-            observer = None
+        child, observer = observer, None
+        if child is None: return
+        if child.poll() is None: child.kill()
+        try: child.wait(timeout=.1)
+        except subprocess.TimeoutExpired:
+            # Kernel input I/O can delay process exit. Do not hold up rollback.
+            pass
 
     try:
         from persistent_recovery import Coordinator

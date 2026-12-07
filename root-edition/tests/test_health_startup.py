@@ -24,7 +24,7 @@ class Observer:
     def poll(self):return 0 if self.stopped else None
     def kill(self):
         self.stopped=True;os.close(self.fd)
-    def wait(self):return 0
+    def wait(self,timeout=None):return 0
 
 
 @unittest.skipUnless(os.name=='posix','TV process/pipe contract requires POSIX')
@@ -276,6 +276,27 @@ class StartupHealthTests(unittest.TestCase):
         self.assertFalse(thread.is_alive())
         self.assertTrue(ready.is_set())
         self.assertEqual(errors,[])
+
+    def test_guardian_still_recovers_if_input_process_cannot_exit_promptly(self):
+        stop=threading.Event();ready=threading.Event();errors=[]
+        thread=self.supervisor('route-a',stop,ready,errors)
+        observer=None
+        class BlockedObserver(Observer):
+            def wait(self,timeout=None):
+                if timeout is None:raise AssertionError('wait blocked by input process')
+                raise emergency.subprocess.TimeoutExpired('fixture observer',timeout)
+
+        def open_observer(args,**kw):
+            nonlocal observer
+            observer=BlockedObserver(kw['pass_fds'][0],b'READY\nPING\nLOST\n')
+            return observer
+
+        with patch.object(emergency.subprocess,'Popen',side_effect=open_observer):
+            thread.start();thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertIsNotNone(observer.poll())
+        self.assertEqual(errors,[])
+        emergency.recover.assert_called_once_with('route-a','input_lost')
 
     def test_supervisor_uses_independent_guardian_presence_proof_for_live_pings(self):
         stop=threading.Event();ready=threading.Event();errors=[];validations=[]
