@@ -1963,3 +1963,50 @@ test('a fast Back can wait for positive catalog confirmation of a new app', asyn
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(c.launches, ['com.gathin.tvhome']);
 });
+
+test('accepted IR launches with no visible Home report one bounded outcome', () => {
+  for (const observation of ['none', 'context', 'visible', 'navigation']) {
+    const replies = [];
+    const c = controller({
+      automatic: false,
+      explicitStart: true,
+      luna(uri, params, reply) {
+        if (uri.endsWith('/launch') && params.id === 'com.gathin.tvhome') {
+          replies.push(reply);
+          return true;
+        }
+      }
+    });
+    c.foreground('com.webos.app.livetv');
+    c.workers[0].stdout.emit('data', Buffer.from('IRHOME\n'));
+    c.advance(1100);
+    c.foreground('com.webos.app.home');
+    c.advance(2000);
+    replies[0]({ payload: { returnValue: true } });
+    if (observation === 'context') c.ribbonContext();
+    if (observation === 'visible') c.foreground('com.gathin.tvhome');
+    if (observation === 'navigation') c.foreground('fixture.other');
+    c.advance(4400);
+    if (replies[1]) replies[1]({ payload: { returnValue: true } });
+    c.advance(31300);
+    const outcomes = c.logs.filter(
+      ({ event }) => event === 'ir-home-unconfirmed'
+    );
+    if (observation === 'visible' || observation === 'navigation') {
+      assert.equal(outcomes.length, 0);
+      continue;
+    }
+    assert.equal(
+      c.launches.length,
+      2,
+      'the existing bounded retry is unchanged'
+    );
+    assert.equal(outcomes.length, 1);
+    assert.equal(outcomes[0].acceptedLaunches, 2);
+    assert.equal(
+      outcomes[0].presentationContextRequested,
+      observation === 'context'
+    );
+    assert.equal(outcomes[0].surface, 'lg-home');
+  }
+});

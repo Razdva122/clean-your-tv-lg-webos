@@ -516,6 +516,7 @@ function launchHome(reason, done) {
         launch(
           'com.gathin.tvhome',
           function (ok, known) {
+            if (ir && ok) ir.acceptedLaunches++;
             // A later accepted launch cannot settle an older timed-out SAM request.
             homeLaunchPending = false;
             homeLaunchUnknown = homeLaunchUnknown || !known;
@@ -1156,8 +1157,10 @@ function handleHomeRequest(channel, request, respond) {
         channel.ribbonOnly &&
         irHomeGuard &&
         irHomeGuard.generation === generation
-      )
+      ) {
+        irHomeGuard.presentationContextRequested = true;
         stopIrContext(irHomeGuard);
+      }
       refreshPresentation(generation, function (current, foreground) {
         if (
           !current ||
@@ -1678,7 +1681,10 @@ function start(recovering) {
           until: monotonic() + 10000,
           retries: 0,
           lastLaunch: monotonic(),
-          homeSeen: false
+          homeSeen: false,
+          homeObserved: lastForeground === 'com.gathin.tvhome',
+          acceptedLaunches: 0,
+          presentationContextRequested: false
         };
         irHomeTimer = setTimeout(
           function () {
@@ -1751,6 +1757,7 @@ function checkIrRetry(guard) {
     // A popup can be foreground over an unchanged LG card (#970).
     // Never set homeSeen here: that shortens the retry cooldown.
     if (visible === true) {
+      guard.homeObserved = true;
       guard.popup = true;
       guard.lostAt = null;
       return;
@@ -1915,7 +1922,25 @@ var timer = setInterval(function () {
     diagnostic('sample');
     diagnosticNext = now + 1000;
   }
-  if (irHomeGuard && now >= irHomeGuard.until) cancelIrHome();
+  if (irHomeGuard && now >= irHomeGuard.until) {
+    if (irHomeGuard.acceptedLaunches && !irHomeGuard.homeObserved) {
+      var surface = !lastForeground
+        ? 'unknown'
+        : isStockHome(lastForeground)
+          ? 'lg-home'
+          : lastForeground === 'com.webos.app.cpcover'
+            ? 'transition'
+            : 'other';
+      var handoff = {
+        acceptedLaunches: irHomeGuard.acceptedLaunches,
+        presentationContextRequested: irHomeGuard.presentationContextRequested,
+        surface: surface
+      };
+      log(Object.assign({ event: 'ir-home-unconfirmed' }, handoff));
+      diagnostic('ir-home-unconfirmed', handoff);
+    }
+    cancelIrHome();
+  }
   if (irHomeGuard && !irHomeGuard.checking && irRetryDue(irHomeGuard, now))
     checkIrRetry(irHomeGuard);
   if (resumeGuardUntil && now >= resumeGuardUntil) cancelResume();
@@ -2209,6 +2234,7 @@ var screenWatch = require('./screen-watch')(
     if (id === 'com.gathin.tvhome') {
       if (irHomeGuard) {
         irHomeGuard.homeSeen = true;
+        irHomeGuard.homeObserved = true;
         // A subsequent primary CYTV -> LG transition has its own evidence.
         irHomeGuard.popup = false;
       }

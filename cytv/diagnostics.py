@@ -329,6 +329,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     records = {}
     triggers = {'started', 'resumed', 'power', 'sample', 'home', 'launch-request', 'launch-result',
                 'launch-timeout', 'foreground', 'startup-foreground', 'foreground-windows',
+                'ir-home-unconfirmed',
                 'monitor', 'monitor-reset', 'expired', 'stopped'}
     monitors = {'starting', 'reset', 'screen-watch-connected', 'screen-watch-unavailable',
                 'screen-watch-error', 'screen-watch-disconnected'}
@@ -395,6 +396,15 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                         'Request Active Standby', 'Prepare Active Standby'):
                     clean['powerState'] = item['powerState']
                 clean['foregroundSource'] = 'subscription-cache'
+                if clean['trigger'] == 'ir-home-unconfirmed':
+                    accepted = item.get('acceptedLaunches')
+                    if type(accepted) is int and 1 <= accepted <= 3:
+                        clean['acceptedLaunches'] = accepted
+                    context_requested = item.get('presentationContextRequested')
+                    if type(context_requested) is bool:
+                        clean['presentationContextRequested'] = context_requested
+                    if item.get('surface') in ('unknown', 'lg-home', 'transition', 'other'):
+                        clean['surface'] = item['surface']
                 if clean['trigger'] == 'foreground-windows':
                     windows = item.get('windows')
                     if type(clean.get('time')) is not int or not isinstance(windows, list):
