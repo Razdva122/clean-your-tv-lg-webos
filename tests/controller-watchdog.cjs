@@ -13,6 +13,7 @@ function controller({
   watchdog = false,
   automatic = true,
   bootCallback = false,
+  recoverySpawnMs = 0,
   explicitStart = false,
   panelStart = explicitStart,
   setupGeneration,
@@ -27,6 +28,7 @@ function controller({
   ssap
 } = {}) {
   let now = 1000,
+    synchronousMs = 0,
     seq = 0,
     watch,
     exit,
@@ -97,6 +99,8 @@ function controller({
   const cp = {
     spawn(file, args) {
       assert(file.endsWith('/relay'));
+      if (args[0] !== 'cleanup' && workers.length)
+        synchronousMs += recoverySpawnMs;
       const c = new E();
       c.stdout = new E();
       c.stderr = new E();
@@ -206,7 +210,10 @@ function controller({
       ],
       pid: 1,
       getuid: () => 5431,
-      hrtime: () => [Math.floor(now / 1000), (now % 1000) * 1e6],
+      hrtime() {
+        const elapsed = now + synchronousMs;
+        return [Math.floor(elapsed / 1000), (elapsed % 1000) * 1e6];
+      },
       on() {},
       exit(c) {
         exit = c;
@@ -909,6 +916,41 @@ test('a recovered relay can reach READY after the reported 2.5–2.6 s startup',
       'the 2.5 s heartbeat watchdog resumes'
     );
   }
+});
+
+test('recovered relay gets its readiness window after synchronous spawn', () => {
+  const c = controller({ recoverySpawnMs: 1600 });
+  c.power({ state: 'Suspend' });
+  c.close(20);
+  c.cleanup();
+  c.advance(1500);
+  const w = c.workers[1];
+  w.ack = false;
+  c.advance(6900);
+  w.stdout.emit('data', Buffer.from('DEVICE /dev/input/event1 LGE RCU\n'));
+  assert.deepEqual(w.kills, []);
+  assert(c.files.has(dir + 'watchdog'));
+  w.stdout.emit('data', Buffer.from('READY\n'));
+  assert(!c.files.has(dir + 'watchdog'));
+  c.advance(2800);
+  assert.deepEqual(w.kills, ['SIGKILL']);
+});
+
+test('late device discovery followed by a destination keystate failure is terminal', () => {
+  const c = controller();
+  c.close(20);
+  c.cleanup();
+  c.advance(1500);
+  c.advance(6900);
+  c.workers[1].stdout.emit(
+    'data',
+    Buffer.from('DEVICE /dev/input/event1 LGE RCU\n')
+  );
+  c.close(15);
+  c.advance(600000);
+  assert.equal(c.exit, 15);
+  assert(c.files.has(dir + 'watchdog'));
+  assert.equal(c.workers.length, 2);
 });
 
 test('startup without READY is bounded even when the relay answers heartbeats', () => {
