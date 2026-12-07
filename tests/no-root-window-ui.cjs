@@ -136,6 +136,15 @@ async function home(browser, userAgent) {
             }
           }
           if (uri === dismissURI) reply = { returnValue: true };
+          if (uri.endsWith('/homeStatus'))
+            reply = { returnValue: true, enabled: true };
+          if (uri.endsWith('/openLGHome')) {
+            native.replyToVisit = (returnValue) => {
+              delete native.replyToVisit;
+              this.onservicecallback(JSON.stringify({ returnValue }));
+            };
+            return;
+          }
           if (uri.endsWith('/restoreProfile')) {
             const finish = () =>
               this.onservicecallback(
@@ -525,6 +534,81 @@ async function appHandoff(browser, userAgent = webOS6UA) {
     await page.close();
   }
 }
+async function stockHomeHandoff(browser, ribbon = false) {
+  const { page, errors } = await home(browser);
+  const counters = () =>
+    page.evaluate(() => [tvFixture.closes, tvFixture.hides]);
+  const visit = async () => {
+    await page.locator('#homeVisit').click();
+    await page.waitForFunction(() => !!tvFixture.replyToVisit);
+  };
+  const reply = (ok) => page.evaluate((ok) => tvFixture.replyToVisit(ok), ok);
+  try {
+    await start(page, {});
+    if (ribbon) await theme(page, 'builtin:ribbon');
+    await physical(page, 11, true);
+    await mode(page, ribbon ? 'overlay' : 'full');
+    await page.locator('#btnSettings').click();
+    await mode(page, 'full');
+
+    await visit();
+    await reply(false);
+    assert(await page.locator('#settingsMain').isVisible());
+    assert.match(
+      await page.locator('#homeRoutingStatus').textContent(),
+      /Could not open LG Home/
+    );
+    assert.deepEqual(
+      await counters(),
+      [0, 0],
+      'rejected visit keeps the popup'
+    );
+
+    await visit();
+    await physical(page, 12, true);
+    await reply(true);
+    await page.locator('#settingsMain').waitFor({ state: 'hidden' });
+    await mode(page, ribbon ? 'overlay' : 'full');
+    assert.deepEqual(
+      await counters(),
+      [0, 0],
+      'a newer Home cannot be closed by an older reply'
+    );
+
+    await page.locator('#btnSettings').hover();
+    await page.locator('#btnSettings.is-focused').click();
+    await visit();
+    if (ribbon) await visibility(page, true);
+    await reply(true);
+    await page.locator('#settingsMain').waitFor({ state: 'hidden' });
+    assert.deepEqual(
+      await counters(),
+      [1, 0],
+      'accepted stock visit removes the native popup'
+    );
+    await mode(page, 'closed');
+    const changedRoute = await page.evaluate(() =>
+      tvFixture.calls.some((c) => c.uri.endsWith('/setHomeControl'))
+    );
+    assert.equal(
+      changedRoute,
+      false,
+      'stock visit preserves the saved Home route'
+    );
+    await page.reload();
+    await start(page, {}, '#btnSettings.is-focused');
+    await physical(page, 13, true);
+    await mode(page, ribbon ? 'overlay' : 'full');
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS Open LG Home popup handoff',
+      ribbon ? 'Ribbon' : 'Classic'
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function video(browser) {
   const { page, errors } = await home(browser);
   try {
@@ -663,6 +747,8 @@ async function video(browser) {
     const scenarios = [
       (browser) => appHandoff(browser, webOS2UA),
       appHandoff,
+      stockHomeHandoff,
+      (browser) => stockHomeHandoff(browser, true),
       lifecycle,
       video
     ];
