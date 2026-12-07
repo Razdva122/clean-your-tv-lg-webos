@@ -15,8 +15,9 @@ runtime on the computer or Android device and transfer it through the existing
 trusted SSH connection. The TV does not need Internet access for this step. The
 download is about 26.3 MB. The normalized distribution materializes internal
 archive links as independent regular files: about 119.3 MB installed and 51.5 MB
-compressed for SSH transfer in the inspected artifact. Initial staging requires
-**320 MiB free** on the TV; the installer checks this before provisioning.
+compressed for SSH transfer in the inspected artifact. The computer and Android
+installer first checks for **192 MiB free** on the TV. Before upload it rechecks
+that the TV has space for the normalized archive in addition to that allowance.
 Actual runtime compatibility is tested before
 Root activation, not inferred from a TV model name.
 
