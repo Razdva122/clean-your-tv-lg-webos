@@ -111,7 +111,7 @@ Wenn die Verbindung zur Fernbedienung kurzzeitig abbricht, lassen Sie die Home-S
 
 No-root: Öffnen Sie zum Neustart der Home-Steuerung Home Helper, wählen Sie Helper starten und bestätigen Sie. Ihre gespeicherte Home-Auswahl bleibt erhalten. Root: **Home ändern** in den Home-Einstellungen einschalten, um fortzufahren. **LG Home öffnen** öffnet LG Home einmalig, ohne das Home-Ziel zu ändern. Für LG Home als dauerhaftes Ziel **Home ändern** ausschalten. Beide Steuerungen nie gleichzeitig betreiben. Bei wiederholtem Fehler LG Home aktiv lassen.
 
-Wenn Home Helper angehalten ist, können Sie auch in den Einstellungen für den Home-Bildschirm oder den Bildschirmschoner **Helper starten** wählen. Der Status wird nach dem Start automatisch aktualisiert.
+Wenn Home Helper angehalten ist, können Sie auch in den Einstellungen für den Home-Bildschirm oder den Bildschirmschoner **Helper starten** wählen. Das Fenster prüft, ob Helper läuft. Der Status der Home-Tastensteuerung kann noch fehlen.
 
 Auf Fernsehern, auf denen LG Home als Leiste erscheint, kann das Ein- oder Ausschalten von **Change Home** in Root die TV-Oberfläche kurz neu starten. Öffnen Sie nach einem Neustart oder Fehler Clean Your TV und schalten Sie **Change Home** erneut ein. LG Home bleibt verfügbar.
 

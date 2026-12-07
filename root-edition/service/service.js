@@ -92,12 +92,7 @@ var handlers = require('./handlers')(
           : [runtime, command];
       if (command === 'confirm' || command === 'domain-blocking')
         args.push(transaction);
-      // This selects a deadline only; Python authenticates the backend descriptor.
-      var gateEnable =
-        command === 'enable' &&
-        require('fs').existsSync(
-          '/var/lib/clean-your-tv-root/home-backend.json'
-        );
+      // Allow the guarded trial and its recovery to report a final result.
       execFile(
         executable,
         args,
@@ -107,7 +102,7 @@ var handlers = require('./handlers')(
               ? 600000
               : command === 'boot'
                 ? 120000
-                : gateEnable
+                : command === 'enable'
                   ? 90000
                   : 30000,
           maxBuffer: 65536

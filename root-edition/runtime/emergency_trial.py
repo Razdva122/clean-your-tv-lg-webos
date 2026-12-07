@@ -84,6 +84,19 @@ def supervise(transaction):
     j = d.safe_json(d.STATE/'profile-trial.json')
     if j['transaction'] != transaction or j['state'] != 'pending': return
     r, w = os.pipe(); observer = None
+    new_trial = False
+    readiness_attempted = False
+
+    def stop_observer():
+        nonlocal observer
+        child, observer = observer, None
+        if child is None: return
+        if child.poll() is None: child.kill()
+        try: child.wait(timeout=.1)
+        except subprocess.TimeoutExpired:
+            # Kernel input I/O can delay process exit. Do not hold up rollback.
+            pass
+
     try:
         from persistent_recovery import Coordinator
         from persistent_store import Store
@@ -92,11 +105,11 @@ def supervise(transaction):
         if bound:
             from boot_gate import waiting
             pending_gate=waiting(transaction)
-            from persistent_health import context, require_guardian
+            from persistent_health import context, publish, require_guardian
             deadline=startup_deadline(transaction)
             # Cold expected-package validation belongs before the input loop.
             # A READY pipe event alone must not start the parent's health wait.
-            if not pending_gate: context(transaction)
+            if not pending_gate: new_trial = context(transaction).get('phase') == 'trial'
             while time.monotonic()<deadline:
                 try:
                     require_guardian(transaction);break
@@ -107,31 +120,27 @@ def supervise(transaction):
                                     pass_fds=(w,), stdin=subprocess.DEVNULL, close_fds=True,
                                     env=dict(os.environ, CYTV_INPUT_TRANSACTION=transaction))
         os.close(w); w = None
-        sequence = [0]
-        health_ready = [False]
+        sequence = 0
+
         def ping(waiting_since=None):
-            started=time.monotonic()
-            # Legacy trials have no durable binding and keep their fixed timer.
-            from persistent_recovery import Coordinator
-            from persistent_store import Store
-            c = Coordinator(Store(d.STATE))
-            if not os.path.lexists(c.binding): return
-            if c.read_binding()['transaction'] != transaction: return
-            from persistent_health import publish, require_guardian
-            require_guardian(transaction)
-            from boot_gate import waiting
-            gate=waiting(transaction)
-            if not gate:
-                sequence[0] += 1
-                if waiting_since is None:
-                    publish(transaction, sequence[0])
-                else:
-                    publish(transaction, sequence[0],waiting_since=waiting_since)
-            if time.monotonic()-started>=HEARTBEAT_TIMEOUT:
+            nonlocal sequence, readiness_attempted
+            if not bound: return
+            started = time.monotonic()
+            if new_trial and not readiness_attempted and started >= deadline:
+                raise RuntimeError('Input not ready within guarded startup deadline')
+            gate = waiting(transaction)
+            if gate:
+                require_guardian(transaction)
+            else:
+                sequence += 1
+                publish(transaction, sequence, waiting_since=waiting_since, observed_at=started)
+            if time.monotonic()-started >= HEARTBEAT_TIMEOUT:
                 raise RuntimeError('Input heartbeat validation exceeded watchdog deadline')
-            if not health_ready[0]:
-                state='boot-gate' if gate else ('active' if waiting_since is None else 'waiting-input')
-                save_ready(transaction,observer,state);health_ready[0]=True
+            if not readiness_attempted and not (new_trial and waiting_since is not None):
+                state = 'boot-gate' if gate else ('active' if waiting_since is None else 'waiting-input')
+                readiness_attempted = True  # A failed final sync can leave readiness visible.
+                save_ready(transaction,observer,state)
+
         visit = [None]
         def open_lg_home():
             # Luna may take seconds; never block the input health channel.
@@ -146,6 +155,11 @@ def supervise(transaction):
             nonlocal fault_at
             fault_at = at
         def recover_observer(why):
+            # Invalidate published readiness before recovery waits on the
+            # activation owner's lock. Its guard polls the observer identity.
+            stop_observer()
+            if why != 'escape' and new_trial and not readiness_attempted:
+                raise RuntimeError('Emergency observer failed before activation: '+why)
             if fault_at is None: return recover(transaction, why)
             return recover(transaction, why, fault_at=fault_at)
         reason = watch(r, recover_observer, timeout=HEARTBEAT_TIMEOUT,
@@ -162,12 +176,14 @@ def supervise(transaction):
                 record(dict(event='health-context-rejected',reason=exc.reason,
                             pid=os.getpid(),uptime=time.monotonic()),error=True)
         except Exception: pass
-        recover(transaction, 'supervisor_error')
+        # Before readiness, the normal activation owner still holds the locks
+        # and will restore stock as soon as the failed supervisor exits.
+        stop_observer()
+        if not new_trial or readiness_attempted:
+            recover(transaction, 'supervisor_error')
         raise
     finally:
-        if observer is not None:
-            if observer.poll() is None: observer.kill()
-            observer.wait()
+        stop_observer()
         os.close(r)
         if w is not None: os.close(w)
 

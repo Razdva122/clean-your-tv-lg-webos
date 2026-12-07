@@ -6,7 +6,7 @@ import re
 import stat
 
 from .state import private_write, sync_directory
-from .errors import LUNA_STATES, PACKAGE_FAILURE_REASONS
+from .errors import LUNA_STATES, PACKAGE_FAILURE_REASONS, ROOT_UPDATE_RECOVERY_REASONS
 from .root_action_failure import ACTIVATION_CODES
 
 KERNEL_ARCHES = ('armv7l', 'armv7', 'armv8l', 'aarch64', 'arm64', 'x86_64', 'i686', 'unknown')
@@ -51,7 +51,7 @@ REASONS = ('unknown', 'user-error', 'ssh-command-failed', 'ssh-exit-status-missi
            'cleanup-check-failed', 'controls-unverified', 'ownership-conflict', 'connection-interrupted',
            'operation-timeout', 'tv-storage-full', 'tv-storage-ramfs', 'tv-storage-unavailable', 'storage-preflight-failed',
            'computer-storage-full', 'computer-storage-unavailable')
-REASONS += ACTIVATION_CODES
+REASONS += ACTIVATION_CODES + ROOT_UPDATE_RECOVERY_REASONS
 REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',
             'pairing-rejected', 'pairing-connection-refused', 'tv-not-ready')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
@@ -285,6 +285,14 @@ def tv_summary(value):
     if 'setup_outcome' in value:
         from .outcomes import summary
         result['setup_outcome'] = summary(value['setup_outcome'])
+    if 'root_launcher_lifetime' in value:
+        observed = mapping(value['root_launcher_lifetime'])
+        result['root_launcher_lifetime'] = {
+            'sam_running': choice(observed.get('sam_running'),
+                                  ('running', 'not-running', 'unavailable', 'invalid-reply')),
+            'compositor_foreground': choice(observed.get('compositor_foreground'),
+                                            ('root', 'other', 'empty', 'unavailable', 'invalid-reply')),
+        }
     if 'root_home_button_readback' in value:
         result['root_home_button_readback'] = root_home_button_readback(value['root_home_button_readback'])
     if 'installation_settings' in value:
@@ -422,8 +430,9 @@ def worker_summary(value):
         reason=choice(raw_probe.get('native_reason'),('effect_busy','ui_release_failed'),None)
         if reason is not None:probe['native_reason']=reason
         if reason=='ui_release_failed':
-            check=choice(raw_probe.get('restore_check'),('native-stop-unverified','stock-foreground-unverified',
-                'stock-surface-unverified','stock-routing-unverified'),None)
+            check=choice(raw_probe.get('restore_check'),('native-stop-unverified','stock-foreground-unavailable',
+                'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
+                'stock-routing-unverified'),None)
             if check is not None:probe['restore_check']=check
     if probe:result['cleanup_probe']=probe
     inspect_check=choice(value.get('inspect_check'), ('restart_required', 'support_stage_remains', 'live_original_worker',

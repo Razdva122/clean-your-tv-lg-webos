@@ -245,15 +245,10 @@
       );
     }, leaveHome);
     function control(method, payload) {
-      var gateEnable =
-        method === 'enable' &&
-        rootStatus &&
-        rootStatus.effective &&
-        rootStatus.effective.backend === 'c1-native-gate';
       return request(
         'luna://com.cleanyourtv.root.preview.service/' + method,
         payload || {},
-        gateEnable ? 100000 : 30000
+        method === 'enable' ? 100000 : 30000
       ).then(function (reply) {
         if (
           !reply ||

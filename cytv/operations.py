@@ -248,10 +248,18 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         if self.store.pending(self.profile):
             raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.',
                             reason_code='pending-operation')
+        from .errors import ROOT_UPDATE_RECOVERY_REASONS, connection_interrupted
         from .root_update_recovery import run
+
+        reason = 'user-error'
         try:
             reply = run(self, self._python_command([self._python(UPDATER_STATE), '-I', '-B', '-']))
-        except Exception:
+        except TVCommandError as error:
+            reason = error.diagnostic_reason if error.reason_code == 'user-error' else error.reason_code
+            reply = None
+        except Exception as error:
+            if connection_interrupted(error):
+                reason = 'connection-interrupted'
             reply = None
         if reply == {'returnValue': False, 'reason': 'restart-required'}:
             raise UserError('Restart the TV completely, then run the same recovery again.',
@@ -259,9 +267,14 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         if reply == {'returnValue': False, 'reason': 'restart-unverified'}:
             raise UserError('The TV restart could not be verified. Save the diagnostic report and keep recovery data.',
                             reason_code='restart-unverified')
+        for code in ROOT_UPDATE_RECOVERY_REASONS:
+            if reply == {'returnValue': False, 'reason': code}:
+                reason = code
+                break
         if (not isinstance(reply, dict) or reply.get('returnValue') is not True
                 or reply.get('phase') not in ('complete', 'rolled-back')):
-            raise UserError('Root update recovery could not continue. Keep recovery data and save a diagnostic report.')
+            raise UserError('Root update recovery could not continue. Keep recovery data and save a diagnostic report.',
+                            reason_code=reason) from None
         return reply
 
     def recover_root_rollback(self):
@@ -1640,6 +1653,7 @@ else:
         raise UserError('Installed version did not match the package. Run cytv status; do not retry blindly.', reason_code='version-mismatch')
 
     def status(self, *, read_only=False):
+        self.tv_info.pop('root_launcher_lifetime', None)
         diagnostics.context.collect_node_version(self.remote, self.tv_info)
         pending=self.store.pending(self.profile)
         if self.profile.get('root_variant') == 'node012-beta':
@@ -1662,6 +1676,10 @@ else:
             raise
         self.tv_info['status']=result
         self._collect_observed_root_diagnostics(result)
+        if (self.profile['edition'] == 'root' and not pending
+                and not result.get('pending') and result.get('device')):
+            from .root_activation_diagnostics import launcher_lifetime
+            self.tv_info['root_launcher_lifetime'] = launcher_lifetime(self.remote)
         return result
 
     def _collect_observed_root_diagnostics(self, result):

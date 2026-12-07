@@ -375,7 +375,7 @@ class CapabilityTests(unittest.TestCase):
         observed = '0 1 755 50684\n'+dump+'\nCYTV_HOME_ELF\n'+dump
         chain = [{'file':'/usr/lib/qt5/qml/KeyFilters/systemUi.js','handler':'handleSystemKeys'}]
         for beta in (False, True):
-            for case in ('profiles', 'keyfilters', 'sdk3', 'sdk5', 'denied', 'unknown-chain', 'missing-native'):
+            for case in ('profiles', 'keyfilters', 'sdk3', 'sdk5', 'denied', 'unknown-chain', 'c1-no-chain', 'missing-native'):
                 with self.subTest(beta=beta,case=case), tempfile.TemporaryDirectory() as folder:
                     class TV(Remote):
                         prepared = False
@@ -389,9 +389,12 @@ class CapabilityTests(unittest.TestCase):
                             if 'systemprofile' in uri:
                                 return copy.deepcopy(PROFILES if case=='profiles' else dict(missing,errorText='Access denied') if case=='denied' else missing)
                             if 'getSystemInfo' in uri:
+                                if case == 'c1-no-chain':
+                                    return dict(returnValue=True, modelName='OLED55C16LA',
+                                                firmwareVersion='03.53.45', sdkVersion='6.5.3')
                                 return dict(returnValue=True,modelName='55NANO77SRA',firmwareVersion='23.25.55',sdkVersion={'sdk3':'3.9.0','sdk5':'5.6.2'}.get(case,'9.2.2'))
                             if 'getConfigs' in uri:
-                                return {'returnValue':True,'configs':{'com.webos.surfacemanager.keyFilters':[] if case=='unknown-chain' else chain}}
+                                return {'returnValue':True,'configs':{'com.webos.surfacemanager.keyFilters':[] if case in ('unknown-chain', 'c1-no-chain') else chain}}
                             if 'getSystemSettings' in uri: return copy.deepcopy(SETTINGS)
                             return super().luna(uri,payload,**kwargs)
                     remote=TV();root=Path(folder)

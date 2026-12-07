@@ -182,8 +182,8 @@ assert.strictEqual(serviceProcess.argv, bootstrapArgs);
   await invoke('enable');
   assert.equal(
     lastOptions.timeout,
-    30000,
-    'normal backend deadline remains unchanged'
+    90000,
+    'ordinary enable must outlive the 60-second guarded trial'
   );
   files[state + '/home-backend.json'] = 'experimental';
   await invoke('enable');

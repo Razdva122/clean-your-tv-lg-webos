@@ -24,7 +24,7 @@ class Observer:
     def poll(self):return 0 if self.stopped else None
     def kill(self):
         self.stopped=True;os.close(self.fd)
-    def wait(self):return 0
+    def wait(self,timeout=None):return 0
 
 
 @unittest.skipUnless(os.name=='posix','TV process/pipe contract requires POSIX')
@@ -94,10 +94,10 @@ class StartupHealthTests(unittest.TestCase):
     def test_bound_ready_follows_validated_heartbeat(self):
         stop=threading.Event();ready=threading.Event();entered=threading.Event();release=threading.Event();errors=[]
         original=health.publish
-        def publish(*args):
+        def publish(*args,**kwargs):
             entered.set()
             if not release.wait(3):raise RuntimeError('test heartbeat held')
-            return original(*args)
+            return original(*args,**kwargs)
         thread=self.supervisor('route-a',stop,ready,errors)
         with patch.object(health,'publish',side_effect=publish):
             thread.start()
@@ -111,16 +111,42 @@ class StartupHealthTests(unittest.TestCase):
 
     def test_guardian_initial_validation_precedes_first_pulse(self):
         pulse=health.path('route-a').with_suffix('.guard')
-        def authorized(tx):
+        def context(tx):
             self.assertFalse(pulse.exists(),'Pulse falsely claimed readiness before cold validation')
-            return False
+            return dict(phase='trial',enabled=False)
         def watch(*args,**kw):
             self.assertIsNone(kw['continuation']())
             return 'test-end'
-        with patch.object(guardian,'watch',side_effect=watch),patch.object(health,'authorized',side_effect=authorized), \
+        with patch.object(guardian,'watch',side_effect=watch),patch.object(health,'context',side_effect=context), \
              patch('shutdown_state.monitor',return_value=Mock()):
             self.assertEqual(guardian.run('route-a'),'test-end')
         self.assertTrue(pulse.exists())
+
+    def test_guardian_pulses_before_entering_live_lease_watch(self):
+        def watch(*args,**kwargs):
+            return kwargs['continuation']()
+
+        def run(transaction,restore):
+            health.require_guardian(transaction)
+            return 'test-end'
+
+        with patch.object(guardian,'watch',side_effect=watch), \
+             patch.object(health,'run',side_effect=run), \
+             patch('shutdown_state.monitor',return_value=Mock()):
+            self.assertEqual(guardian.run('route-a'),'test-end')
+
+    def test_guardian_withholds_trial_pulse_when_the_package_is_missing(self):
+        self.case.store._save(dict(self.case.intent,phase='trial',enabled=False))
+        (self.case.apps/d.CANDIDATE/'appinfo.json').unlink()
+
+        def watch(*args,**kwargs):
+            self.assertIsNone(kwargs['continuation']())
+            return 'test-end'
+
+        with patch.object(guardian,'watch',side_effect=watch), \
+             patch('shutdown_state.monitor',return_value=Mock()):
+            self.assertEqual(guardian.run('route-a'),'test-end')
+        self.assertFalse(health.path('route-a').with_suffix('.guard').exists())
 
     def test_parent_waits_within_trial_budget_instead_of_three_seconds(self):
         now=[0.0];supervisor=Mock(pid=123);supervisor.poll.return_value=None
@@ -188,18 +214,107 @@ class StartupHealthTests(unittest.TestCase):
         self.assertEqual(errors,[])
         emergency.recover.assert_not_called()
 
-    def test_unconfirmed_trial_cannot_defer_activation_on_a_live_rescan(self):
-        intent=dict(self.case.intent,phase='trial',enabled=False)
-        self.case.store._save(intent)
+    def test_unconfirmed_trial_waits_for_fresh_input_before_announcing_ready(self):
+        self.case.store._save(dict(self.case.intent,phase='trial',enabled=False))
         stop=threading.Event();ready=threading.Event();errors=[]
         frame=('WAIT %d\n'%int(time.monotonic()*1000)).encode()
         thread=self.supervisor('route-a',stop,ready,errors,frame)
-        thread.start();thread.join(3)
+        observed=threading.Event()
+        original=health.publish
+        observer=None
+        def open_observer(args,**kw):
+            nonlocal observer
+            observer=Observer(kw['pass_fds'][0],frame)
+            return observer
+        def publish(*args,**kwargs):
+            result=original(*args,**kwargs)
+            if kwargs.get('waiting_since') is not None:observed.set()
+            return result
+        with patch.object(emergency.subprocess,'Popen',side_effect=open_observer), \
+             patch.object(health,'publish',side_effect=publish):
+            thread.start()
+            try:
+                self.assertTrue(observed.wait(1),repr(errors))
+                self.assertFalse(ready.is_set())
+                with self.assertRaises(ValueError):health.require_fresh('route-a')
+                os.write(observer.fd,('CHECK %d\nPING\n'%int(time.monotonic()*1000)).encode())
+                self.assertTrue(ready.wait(1),repr(errors))
+                self.assertEqual(health.require_fresh('route-a')['state'],'active')
+            finally:stop.set();thread.join(3)
+        self.assertEqual(errors,[])
+        emergency.recover.assert_not_called()
+
+    def test_unconfirmed_input_loss_returns_to_the_activation_owner_before_recovery(self):
+        self.case.store._save(dict(self.case.intent,phase='trial',enabled=False))
+        stop=threading.Event();ready=threading.Event();errors=[]
+        thread=self.supervisor('route-a',stop,ready,errors,b'READY\nLOST\n')
+        with self.case.c.locked(self.case.store.read()):
+            thread.start();thread.join(3)
         self.assertFalse(thread.is_alive())
         self.assertFalse(ready.is_set())
-        self.assertFalse(health.path('route-a').exists())
         self.assertEqual(len(errors),1)
-        emergency.recover.assert_called_once_with('route-a','supervisor_error')
+        self.assertRegex(str(errors[0]),'input_lost')
+        emergency.recover.assert_not_called()
+
+    def test_published_readiness_is_invalidated_before_waiting_for_recovery(self):
+        self.case.store._save(dict(self.case.intent,phase='trial',enabled=False))
+        stop=threading.Event();ready=threading.Event();errors=[]
+        thread=self.supervisor('route-a',stop,ready,errors)
+        observer=None
+        def open_observer(args,**kw):
+            nonlocal observer
+            observer=Observer(kw['pass_fds'][0],b'READY\nPING\nLOST\n')
+            return observer
+        def recover(*args):
+            self.assertIsNotNone(observer.poll(),
+                'activation cannot release its lock while readiness still looks live')
+            return True
+
+        with patch.object(emergency.subprocess,'Popen',side_effect=open_observer), \
+             patch.object(emergency,'recover',side_effect=recover):
+            thread.start();thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertTrue(ready.is_set())
+        self.assertEqual(errors,[])
+
+    def test_guardian_still_recovers_if_input_process_cannot_exit_promptly(self):
+        stop=threading.Event();ready=threading.Event();errors=[]
+        thread=self.supervisor('route-a',stop,ready,errors)
+        observer=None
+        class BlockedObserver(Observer):
+            def wait(self,timeout=None):
+                if timeout is None:raise AssertionError('wait blocked by input process')
+                raise emergency.subprocess.TimeoutExpired('fixture observer',timeout)
+
+        def open_observer(args,**kw):
+            nonlocal observer
+            observer=BlockedObserver(kw['pass_fds'][0],b'READY\nPING\nLOST\n')
+            return observer
+
+        with patch.object(emergency.subprocess,'Popen',side_effect=open_observer):
+            thread.start();thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertIsNotNone(observer.poll())
+        self.assertEqual(errors,[])
+        emergency.recover.assert_called_once_with('route-a','input_lost')
+
+    def test_supervisor_uses_independent_guardian_presence_proof_for_live_pings(self):
+        stop=threading.Event();ready=threading.Event();errors=[];validations=[]
+        thread=self.supervisor('route-a',stop,ready,errors,b'READY\nPING\nPING\n')
+        original=d.require_home
+        now=time.monotonic()
+        def check(**kwargs):
+            nonlocal now
+            validations.append(kwargs['purpose'])
+            if len(validations)>1:now+=2.1  # Model a blocked package read after standby.
+            return original(**kwargs)
+        with patch.object(d,'require_home',side_effect=check), \
+             patch.object(emergency.time,'monotonic',side_effect=lambda:now):
+            thread.start()
+            try:self.assertTrue(ready.wait(1),repr(errors))
+            finally:stop.set();thread.join(3)
+        self.assertEqual(errors,[])
+        self.assertGreaterEqual(health.load('route-a')['sequence'],1)
 
     def test_missing_guardian_pulse_stops_before_input_and_preserves_reserve(self):
         journal=d.safe_json(self.case.root/'profile-trial.json');journal['deadline']=60;d.save(journal)
@@ -222,8 +337,8 @@ class StartupHealthTests(unittest.TestCase):
     def test_slow_first_heartbeat_after_priming_still_cannot_publish_ready(self):
         journal=d.safe_json(self.case.root/'profile-trial.json');journal['deadline']=60;d.save(journal)
         now=[0.0];original=health.publish
-        def slow_publish(*args):
-            original(*args);now[0]+=3
+        def slow_publish(*args,**kwargs):
+            original(*args,**kwargs);now[0]+=3
         with patch.object(emergency.time,'monotonic',side_effect=lambda:now[0]), \
              patch.object(health,'require_guardian'),patch.object(health,'publish',side_effect=slow_publish), \
              patch.object(emergency.subprocess,'Popen',side_effect=lambda args,**kw:Observer(kw['pass_fds'][0],b'READY\nPING\n')), \

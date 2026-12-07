@@ -1,278 +1,99 @@
 {
   "schema": 1,
-  "version": "1.33.0",
+  "version": "1.33.1",
   "changes": [
     {
-      "pr": 936,
-      "issues": [
-        918
-      ],
-      "summary": "Declare the Activity Manager grant in No-root Home"
-    },
-    {
-      "pr": 937,
-      "issues": [
-        892
-      ],
-      "summary": "Recover Root updates when webOS reuses its boot ID"
-    },
-    {
-      "pr": 939,
+      "pr": 1003,
       "issues": [
         410
       ],
-      "summary": "Identify the process check blocking final Root cleanup in diagnostics"
+      "summary": "Estimate flat WAM caches during read-only inspection. Native cleanup remains unresolved"
     },
     {
-      "pr": 940,
-      "issues": [],
-      "summary": "Add Home wheel navigation, keep dock titles aligned, and polish No-root Settings"
-    },
-    {
-      "pr": 943,
-      "issues": [
-        160
-      ],
-      "summary": "Restore Root Beta in place after interrupted removal"
-    },
-    {
-      "pr": 947,
-      "issues": [],
-      "summary": "Speed up cold Root Home profile and Ribbon startup"
-    },
-    {
-      "pr": 948,
+      "pr": 1004,
       "issues": [
         818
       ],
-      "summary": "Speed up cold No-root Home profile and renderer startup"
+      "summary": "Give the No-root relay its full readiness window after spawn. The original black-screen path remains open"
     },
     {
-      "pr": 951,
+      "pr": 1005,
       "issues": [
-        949
+        999
       ],
-      "summary": "Diagnose and clear orphaned No-root Home inputs"
+      "summary": "Report verified Home Helper Start status independently of Home control"
     },
     {
-      "pr": 952,
+      "pr": 1006,
       "issues": [
-        950
+        892
       ],
-      "summary": "Verify the LG catalog before sweeping No-root files (#950)"
+      "summary": "Distinguish unconfirmed standalone Root update and rollback receipts"
     },
     {
-      "pr": 953,
+      "pr": 1007,
       "issues": [
-        946
+        143
       ],
-      "summary": "Report retained Root Updater failure during TV status checks"
+      "summary": "Report missing stock foreground and compositor evidence during Root removal"
     },
     {
-      "pr": 955,
+      "pr": 1008,
       "issues": [
-        954
+        1000
       ],
-      "summary": "Release No-root Home popup focus on webOS 6"
+      "summary": "Release the No-root popup after an acknowledged LG Home visit"
     },
     {
-      "pr": 956,
-      "issues": [],
-      "summary": "Clarify Ribbon Home and Back behavior on supported TVs"
-    },
-    {
-      "pr": 957,
-      "issues": [],
-      "summary": "Reuse showcase manifest file enumeration"
-    },
-    {
-      "pr": 958,
-      "issues": [],
-      "summary": "Extract CLI validation before standalone modes"
-    },
-    {
-      "pr": 959,
-      "issues": [],
-      "summary": "Refactor Android operation result rendering"
-    },
-    {
-      "pr": 960,
-      "issues": [],
-      "summary": "Run release-regression fixtures in early Windows CI"
-    },
-    {
-      "pr": 961,
-      "issues": [],
-      "summary": "Reuse Root candidate builds in rejection acceptance cases"
-    },
-    {
-      "pr": 962,
-      "issues": [],
-      "summary": "Check the frozen candidate README against main before builds"
-    },
-    {
-      "pr": 963,
-      "issues": [],
-      "summary": "Add paired TV readiness and network Home QA"
-    },
-    {
-      "pr": 966,
+      "pr": 1009,
       "issues": [
-        965
+        1002
       ],
-      "summary": "Open full Root Home when Ribbon underlay is unclassified"
+      "summary": "Record separate SAM and compositor observations for Root Home after rollback"
     },
     {
-      "pr": 967,
+      "pr": 1010,
+      "issues": [],
+      "summary": "Document compositor guardian schemas and test legacy bundle rejection"
+    },
+    {
+      "pr": 1011,
       "issues": [
-        964
+        818
       ],
-      "summary": "Report the current Doctor blocker after SSH recovery"
+      "summary": "Record unconfirmed IR Home handoffs without adding launches"
     },
     {
-      "pr": 968,
+      "pr": 1012,
       "issues": [],
-      "summary": "Restore Root package assembly after wheel navigation"
+      "summary": "Test C1 preflight refusal with an empty vendor filter chain"
     },
     {
-      "pr": 969,
+      "pr": 1013,
+      "issues": [],
+      "summary": "Check the shared runtime source bytes in the standard Root bundle"
+    },
+    {
+      "pr": 1014,
       "issues": [
-        964
+        892
       ],
-      "summary": "Support Root Home on the W18H embedded Home Ribbon"
+      "summary": "Allow brief lock contention during Root health receipts. Retained rollback remains unresolved"
     },
     {
-      "pr": 972,
-      "issues": [],
-      "summary": "Accept absolute Root app icon paths without folder metadata"
-    },
-    {
-      "pr": 973,
-      "issues": [],
-      "summary": "Preserve launcher focus when Home returns"
-    },
-    {
-      "pr": 974,
-      "issues": [],
-      "summary": "Refresh HDMI status while inputs are visible"
-    },
-    {
-      "pr": 975,
-      "issues": [],
-      "summary": "Refresh the visible Home app catalog after external changes"
-    },
-    {
-      "pr": 976,
-      "issues": [],
-      "summary": "Preserve unreadable Home layouts during catalog reconciliation"
-    },
-    {
-      "pr": 977,
-      "issues": [],
-      "summary": "Select experimental Root Home by compositor capabilities"
-    },
-    {
-      "pr": 978,
+      "pr": 1015,
       "issues": [
-        971
+        983
       ],
-      "summary": "Explain native Root Home activation failures in Doctor"
-    },
-    {
-      "pr": 979,
-      "issues": [],
-      "summary": "Capture the Home or Ribbon UI privately on a rooted QA TV"
-    },
-    {
-      "pr": 980,
-      "issues": [],
-      "summary": "Offer an opt-in extended TV search in the desktop installer"
-    },
-    {
-      "pr": 981,
-      "issues": [],
-      "summary": "Pause No-root setup before Helper launch when the TV reports standby"
-    },
-    {
-      "pr": 982,
-      "issues": [
-        970
-      ],
-      "summary": "Use IR event timing and skip redundant No-root Home launches"
-    },
-    {
-      "pr": 984,
-      "issues": [],
-      "summary": "Handle profile guardian expiry during a continuation check"
-    },
-    {
-      "pr": 986,
-      "issues": [
-        985
-      ],
-      "summary": "Remove Ribbon before Home and fix No-root Live TV handoff on webOS 2.x"
-    },
-    {
-      "pr": 987,
-      "issues": [],
-      "summary": "Load wallpaper upload QR on demand"
-    },
-    {
-      "pr": 988,
-      "issues": [],
-      "summary": "Record sampled Home routing timings in TV QA"
-    },
-    {
-      "pr": 989,
-      "issues": [],
-      "summary": "Support legacy WebKit visibility in Home"
-    },
-    {
-      "pr": 990,
-      "issues": [],
-      "summary": "Limit Ribbon window shifts to slot layout"
-    },
-    {
-      "pr": 991,
-      "issues": [],
-      "summary": "Avoid unchanged Home inventory writes and tile rebuilds"
-    },
-    {
-      "pr": 992,
-      "issues": [],
-      "summary": "Defer offscreen theme catalogue previews"
-    },
-    {
-      "pr": 993,
-      "issues": [],
-      "summary": "Reuse a decoded FHD wallpaper fallback during Home resume"
-    },
-    {
-      "pr": 995,
-      "issues": [
-        994
-      ],
-      "summary": "Recognize fullscreen LG Home on watched app exit"
-    },
-    {
-      "pr": 996,
-      "issues": [
-        994
-      ],
-      "summary": "Reduce No-root boot-watch and renewal startup load"
-    },
-    {
-      "pr": 998,
-      "issues": [],
-      "summary": "Recover Android CI after the emulator restarts adbd"
+      "summary": "Keep Root activation and input heartbeat checks inside their guarded deadlines"
     }
   ],
   "excluded": [],
-  "acceptance": "Project LG OLED55C3RLA, firmware 43.21.71 / SDK 11.2.0, Magic Remote and macOS ARM64 pinned build 47659821995:2. No-root Home 1.24.0 and Helper 0.11.11 matched 285 immutable FHD files. Paired Home, confirmed Back exit, physical wheel and emergency Stop passed. Ordinary published rollback matched 284 files and removal completed after verified software restart. Maintainer accepted the separate UI limitations in #999 and #1000. Signed Root 0.29.0 / Updater 0.6.13 preserved the profile. Classic, Ribbon and Back, physical Home from Live TV, the CYTV virtual input, standby/wake with Quick Start+, and ordinary stock exit/reactivation passed. Retained System rollback restored Root 0.28.2 / Updater 0.6.12, System supervisor 1.2.13, Home intent and all profile sections. Current physical Root triple-Home was unavailable after the owner left. Matching gesture inputs have prior C3 physical evidence. P00.2 and exact Android clean install/upgrade passed. W18H-01, C6-IR-01, NANO-BACK and NANO-CPU are maintainer-approved target-device deferrals. Artifact hashes, observations and limits are in https://github.com/Razdva122/clean-your-tv-lg-webos/pull/945.",
+  "acceptance": "LG OLED55C3RLA / 43.21.71: exact signed Root update, Home, same-boot standby, physical triple Home, ordinary re-enable before and after standby, and retained rollback passed on retest. Exact No-root and Android acceptance passed. Maintainer deferred the two reporter-model checks (IR-818 and ROOT-983). Evidence: https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1001",
   "build": {
-    "run_id": 47659821995,
-    "attempt": 2,
-    "source": "a8056faf8675724d06ddcc896abfe00cac8dee8f"
+    "run_id": 47774355217,
+    "attempt": 1,
+    "source": "7629bd170108662d7a853eb1209f24b1cb49bfec"
   },
-  "acceptance_build": "47659821995:2"
+  "acceptance_build": "47774355217:1"
 }

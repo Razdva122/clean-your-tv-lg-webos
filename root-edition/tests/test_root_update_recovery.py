@@ -123,6 +123,70 @@ class RootUpdateRecoveryTests(unittest.TestCase):
         self.assertEqual('complete', wait(self.manager, resumed, self.owner, lease, timeout=0))
         self.assertEqual(1, self.submissions)
 
+    def test_confirm_can_follow_ready_while_worker_polls_verification(self):
+        import io
+        import json
+        import time
+        from contextlib import ExitStack
+        import installation
+        from updater import cli
+
+        resumed = self.recover()
+        self.assertEqual('verifying', self.manager.run()['phase'])
+        payload = json.dumps(dict(transaction=resumed['id'], version='0.26.0')).encode()
+        with ExitStack() as patches:
+            patches.enter_context(patch.object(cli.os, 'geteuid', return_value=0))
+            patches.enter_context(patch.object(cli, 'Store', return_value=self.store))
+            patches.enter_context(patch.object(cli, 'Device', return_value=self.device))
+            patches.enter_context(patch.object(cli, 'spawn_worker'))
+            patches.enter_context(patch.object(installation, 'Ownership',
+                side_effect=lambda **opts: Ownership(self.owner.store, **opts)))
+            device_operation = installation.device_operation
+
+            def guard(*args, **kwargs):
+                return device_operation(*args, read=lambda path: self.manager.status()
+                    if path == installation.JOURNALS['root-update'][0] else None, **kwargs)
+            patches.enter_context(patch.object(installation, 'device_operation', guard))
+
+            def request(method):
+                with patch.object(sys, 'argv', ['run-updater.py', method]), \
+                     patch.object(sys, 'stdin', buffer=io.BytesIO(payload)):
+                    return cli.main()
+
+            self.assertEqual(resumed['id'], request('ready')['transaction'])
+            with ExitStack() as worker:
+                worker.enter_context(self.owner._lock(create=True))
+                with patch.object(time, 'sleep', side_effect=lambda _: worker.close()) as wait:
+                    self.assertEqual(resumed['id'], request('confirm')['transaction'])
+                    wait.assert_called_once()
+            self.assertEqual('complete', self.manager.run()['phase'])
+            self.assertEqual(1, self.submissions)
+
+    def test_lost_rollback_terminal_is_reported_without_replaying_install(self):
+        resumed = self.recover()
+        verifying = self.manager.run()
+        self.manager.ready(resumed['id'], '0.26.0')
+        self.device.time = verifying['deadline']
+        self.assertEqual('rolling-back', self.manager.run()['phase'])
+        self.device.install = self.interrupted_install
+        with self.assertRaises(KeyboardInterrupt):
+            self.manager.run()
+        self.manager = Manager(self.store, self.device)
+        pending = self.manager.reconcile()
+        self.assertEqual('0.24.2', self.device.version)
+        self.assertTrue(pending['rollbackAttempted'])
+        self.assertIsNone(pending['rollbackEvidence']['terminal'])
+
+        with self.assertRaisesRegex(ValueError, 'requires inspection') as error:
+            self.recover()
+        self.assertEqual('root-update-rollback-outcome-unknown', error.exception.reason)
+        wait = self.load_program()['wait_for_recovery']
+        with self.assertRaisesRegex(ValueError, 'requires inspection') as error:
+            wait(self.manager, resumed, self.owner, self.owner.status()['id'], timeout=0)
+        self.assertEqual('root-update-rollback-outcome-unknown', error.exception.reason)
+        self.assertEqual(pending, self.manager.status())
+        self.assertEqual(1, self.submissions)
+
     def test_retry_is_available_until_the_observer_submits(self):
         self.busy_before_submission = True
         with self.assertRaisesRegex(ValueError, 'busy before submission'):

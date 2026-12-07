@@ -1085,10 +1085,12 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             if not stopped_stock(current) or current['token'] != after['token']:
                 raise ValueError('Stock LG Home routing unverified; retain evidence')
         elif ui_failure is not None:
-            check = 'stock-foreground-unverified'
+            check = 'stock-foreground-unavailable'
             foreground = luna('luna://com.webos.applicationManager/getForegroundAppInfo', {})
-            app = (foreground.get('appId') if isinstance(foreground, dict)
-                   and foreground.get('returnValue') is True else None)
+            if not isinstance(foreground, dict) or foreground.get('returnValue') is not True:
+                raise ValueError('LG application manager foreground unavailable; retain evidence')
+            check = 'stock-foreground-unverified'
+            app = foreground.get('appId')
             # On webOS 5 SAM can report the Live TV card under the stock Home ribbon.
             ribbon = (for_removal and generic and app == LIVE_TV
                       and selected['admission']['webos'].startswith('5.'))
@@ -1102,11 +1104,13 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
                 raise ValueError('Stock LG Home foreground unverified; retain evidence')
             # SAM can report LG Home underneath an application overlay. The LG
             # screensaver can also cover its stock card after idle (#615).
-            check = 'stock-surface-unverified'
+            check = 'stock-surface-unavailable'
             surfaces = luna('luna://com.webos.surfacemanager/getForegroundAppInfo', {})
             rows = surfaces.get('foregroundAppInfo') if isinstance(surfaces, dict) else None
-            if (not isinstance(rows, list) or not 1 <= len(rows) <= 128
-                    or surfaces.get('returnValue') is not True
+            if not isinstance(rows, list) or surfaces.get('returnValue') is not True:
+                raise ValueError('LG compositor foreground unavailable; retain evidence')
+            check = 'stock-surface-unverified'
+            if (not 1 <= len(rows) <= 128
                     or not stock_surfaces(rows, allow_screensaver=not (ribbon or overlay),
                                           background=app if ribbon or overlay else None)
                     or not any(row['appId'] == STOCK and row.get('visible', True) is True

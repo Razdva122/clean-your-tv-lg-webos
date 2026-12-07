@@ -197,7 +197,7 @@
         return false;
       return releaseWindow(generation);
     }
-    function releaseWindow(previous) {
+    function releaseWindow(previous, closePopup) {
       ++activation;
       hide();
       if (previous !== null)
@@ -208,7 +208,7 @@
           1200
         );
       if (native) {
-        if (closeOnDismiss) {
+        if (closeOnDismiss || closePopup) {
           if (ready)
             try {
               window.localStorage.setItem(
@@ -244,15 +244,14 @@
       boot = visibleBoot;
       backgrounded = false;
       paint(next);
-      if (closeOnDismiss)
-        try {
-          var saved = window.localStorage.getItem(focusKey);
-          if (saved !== null) {
-            window.localStorage.removeItem(focusKey);
-            var focus = params(saved);
-            if (focus) restoreFocus(focus);
-          }
-        } catch (_) {}
+      try {
+        var saved = window.localStorage.getItem(focusKey);
+        if (saved !== null) {
+          window.localStorage.removeItem(focusKey);
+          var focus = params(saved);
+          if (focus) restoreFocus(focus);
+        }
+      } catch (_) {}
       if (native && typeof native.activate === 'function') native.activate();
       if (boot)
         window.requestAnimationFrame(function () {
@@ -413,15 +412,15 @@
       token: function () {
         return { activation: activation, generation: generation };
       },
-      dismissAfterLaunch: function (launch) {
+      dismissAfterLaunch: function (launch, closePopup) {
         // An external app can hide Home before SAM acknowledges its launch.
         // Only a newer activation or dismissal revokes this handoff.
         if (
           launch.activation !== activation ||
-          (!closeOnDismiss && mode === 'closed' && !checking)
+          (!closeOnDismiss && !closePopup && mode === 'closed' && !checking)
         )
           return false;
-        return releaseWindow(launch.generation);
+        return releaseWindow(launch.generation, closePopup);
       },
       settings: function (open) {
         if (open && mode === 'overlay') {

@@ -20,9 +20,20 @@ available=$(printf '%s\n' "$space" | awk 'END {print $4}')
 case "$available" in ''|*[!0-9]*) exit 1;; esac
 [ "${#available}" -le 9 ]
 total=0
-for folder in /var/lib/wam/Default/Cache '/var/lib/wam/Default/Code Cache'; do
+profile=/var/lib/wam
+if [ -e "$profile" ] || [ -L "$profile" ]; then
+    [ -d "$profile" ]
+    [ "$(readlink -f "$profile")" = "$profile" ]
+    if [ -e "$profile/Default" ] || [ -L "$profile/Default" ]; then
+        profile="$profile/Default"
+        [ -d "$profile" ]
+        [ ! -L "$profile" ]
+    fi
+fi
+for folder in "$profile/Cache" "$profile/Code Cache"; do
     if [ ! -e "$folder" ] && [ ! -L "$folder" ]; then continue; fi
-    [ -d "$folder" ] && [ ! -L "$folder" ]
+    [ -d "$folder" ]
+    [ ! -L "$folder" ]
     [ "$(readlink -f "$folder")" = "$folder" ]
     usage=$("$du_path" -skx "$folder")
     size=$(printf '%s\n' "$usage" | awk 'END {print $1}')

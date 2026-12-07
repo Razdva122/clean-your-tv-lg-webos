@@ -496,13 +496,19 @@
     };
     homeVisit.onclick = function () {
       if (homeBusy) return;
+      var homeWindow = window.NoRootHomeWindow,
+        launch = homeWindow && homeWindow.token();
       homeBusy = true;
       homeVisit.disabled = true;
       homeRPC('openLGHome', {}, function (r) {
         homeBusy = false;
         homeVisit.disabled = false;
-        if (r.returnValue === true) close();
-        else
+        if (r.returnValue === true) {
+          close();
+          // LG Home may launch underneath a focused popup. Remove our window
+          // only after Helper acknowledges the visit.
+          if (homeWindow) homeWindow.dismissAfterLaunch(launch, true);
+        } else
           homeStatus.textContent = tr(
             'Could not open LG Home. Check Home Helper and try again.'
           );

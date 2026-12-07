@@ -113,7 +113,7 @@ If the remote temporarily disconnects, leave Home control on. It reconnects when
 
 No-root: To restart Home control, open Home Helper, choose Start Helper and confirm. Your saved Home screen choice is kept. Root: turn **Change Home** on in Home settings to resume. **Open LG Home** opens LG Home once without changing routing. To restore LG Home as the persistent destination, turn **Change Home** off. Do not run both controllers together. If a failure repeats, leave LG Home active.
 
-If Home Helper is stopped, you can also choose **Start Helper** in the Home screen or Screensaver settings. The status updates automatically after startup.
+If Home Helper is stopped, you can also choose **Start Helper** in the Home screen or Screensaver settings. The panel checks whether Helper is running. It can show that Helper is running while Home control status is still unavailable.
 
 On TVs where LG Home opens as a panel, turning Root **Change Home** on or off may briefly restart the TV interface. After a restart or failure, open Clean Your TV and turn **Change Home** on again to resume. LG Home remains available.
 

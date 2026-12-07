@@ -8,6 +8,11 @@ TV_STORAGE_RAMFS = 'The TV uses ramfs for /tmp, so available temporary storage c
 COMPUTER_STORAGE_FULL = 'Not enough space on this computer. Free space on the system or temporary drive.'
 ROOT_CLEANUP_ACCESS_REQUIRED = 'Some project files require Root access to finish removal.'
 
+ROOT_UPDATE_RECOVERY_REASONS = (
+    'root-update-install-outcome-unknown',
+    'root-update-rollback-outcome-unknown',
+)
+
 
 def is_storage_full(error):
     return isinstance(error, OSError) and error.errno in (errno.ENOSPC, errno.EDQUOT)
@@ -271,7 +276,8 @@ def root_restore_failure_details(value):
     check = value.get('restore_check')
     if check in ('native-restore-unverified', 'native-stop-unverified', 'stock-home-unverified',
                  'controller-stop-unverified', 'stock-routing-unverified', 'intent-write-failed',
-                 'stock-foreground-unverified', 'stock-surface-unverified',
+                 'stock-foreground-unavailable', 'stock-foreground-unverified',
+                 'stock-surface-unavailable', 'stock-surface-unverified',
                  'python-select', 'python-binding', 'support-start', 'support-no-diagnostic',
                  'updater-bundle-unverified', 'root-bundle-unverified', 'backend-unverified',
                  'routing-lock-unavailable', 'native-status-unverified', 'retained-attempt-unverified',

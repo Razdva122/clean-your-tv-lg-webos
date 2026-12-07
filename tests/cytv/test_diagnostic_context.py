@@ -126,12 +126,16 @@ class ContextTests(unittest.TestCase):
                    'cleanup_probe': {'exception_type': 'ValueError', 'frames': [],
                        'native_reason': 'ui_release_failed', 'restore_check': 'stock-surface-unverified',
                        'message': 'PRIVATE'}}
-        report = self.report('uninstall', 'uninstall', UserError('blocked'),
-                             status={'device': {'product': {'last_failure': failure}}})
-        detail = report['status']['product']['last_failure']['cleanup_probe']
-        self.assertEqual(detail.get('native_reason'), 'ui_release_failed')
-        self.assertEqual(detail.get('restore_check'), 'stock-surface-unverified')
-        self.assertEqual(report['first_failure'], first['first_failure'])
+        for check in ('stock-surface-unverified', 'stock-foreground-unavailable', 'stock-surface-unavailable'):
+            with self.subTest(check=check):
+                failure['cleanup_probe']['restore_check'] = check
+                report = self.report('uninstall', 'uninstall', UserError('blocked'),
+                                     status={'device': {'product': {'last_failure': failure}}})
+                detail = report['status']['product']['last_failure']['cleanup_probe']
+                self.assertEqual(detail.get('native_reason'), 'ui_release_failed')
+                self.assertEqual(detail.get('restore_check'), check)
+                self.assertEqual(report['first_failure'], first['first_failure'])
+                self.assertNotIn('PRIVATE', json.dumps(report))
         failure['cleanup_probe'].update(native_reason='PRIVATE', restore_check='PRIVATE')
         report = self.report('uninstall', 'uninstall', UserError('blocked'),
                              status={'device': {'product': {'last_failure': failure}}})

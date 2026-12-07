@@ -111,7 +111,7 @@ Jeśli pilot chwilowo straci połączenie, pozostaw sterowanie Home włączone. 
 
 No-root: Aby wznowić sterowanie Home, otwórz Home Helper, wybierz Uruchom Helper i potwierdź. Zapisany wybór ekranu Home zostaje zachowany. Root: włącz **Zmień Home** w ustawieniach Home, aby wznowić. **Otwórz LG Home** otwiera LG Home jednorazowo bez zmiany celu przycisku Home. Aby przywrócić LG Home jako stały cel, wyłącz **Zmień Home**. Nie uruchamiaj obu kontrolerów jednocześnie. Przy powtarzającym się błędzie pozostań przy LG Home.
 
-Gdy Home Helper jest zatrzymany, możesz też wybrać **Uruchom Helper** w ustawieniach ekranu Home lub wygaszacza. Stan zaktualizuje się automatycznie po uruchomieniu.
+Gdy Home Helper jest zatrzymany, możesz też wybrać **Uruchom Helper** w ustawieniach ekranu Home lub wygaszacza. Panel sprawdza, czy Helper działa. Stan sterowania przyciskiem Home może być jeszcze niedostępny.
 
 Na telewizorach, na których LG Home otwiera się jako panel, włączenie lub wyłączenie **Change Home** w Root może na chwilę ponownie uruchomić interfejs telewizora. Po ponownym uruchomieniu lub awarii otwórz Clean Your TV i ponownie włącz **Change Home**, aby wznowić sterowanie. LG Home pozostaje dostępny.
 
