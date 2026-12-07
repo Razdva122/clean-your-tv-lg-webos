@@ -1,7 +1,27 @@
 {
   "schema": 1,
   "version": null,
-  "changes": [],
+  "changes": [
+    {
+      "pr": 1017,
+      "issues": [
+        160
+      ],
+      "summary": "Fix owner-only executable uploads during Root Beta startup migration"
+    },
+    {
+      "pr": 1018,
+      "issues": [
+        985
+      ],
+      "summary": "Wait for the Magic Remote after a confirmed Helper restart"
+    },
+    {
+      "pr": 1022,
+      "issues": [],
+      "summary": "Document recent community TV installation results"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }
