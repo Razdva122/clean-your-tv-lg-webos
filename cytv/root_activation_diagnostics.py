@@ -314,6 +314,35 @@ if __name__=='__main__':
     'ACTIVATION_TIMEOUT_PHASE_VALUES', repr(ACTIVATION_TIMEOUT_PHASES))
 
 
+ROOT_LAUNCHER = 'com.cleanyourtv.root.preview'
+LAUNCHER_READS = (
+    ('sam_running', 'com.webos.applicationManager/running', 'running', 'id', 'running', 'not-running'),
+    ('compositor_foreground', 'com.webos.surfacemanager/getForegroundAppInfo',
+     'foregroundAppInfo', 'appId', 'root', 'other'),
+)
+
+
+def launcher_lifetime(remote):
+    """Sample SAM and compositor separately, retaining only Root's presence."""
+    result = {}
+    for key, uri, field, id_field, present, absent in LAUNCHER_READS:
+        try:
+            reply = remote.luna(uri, {}, timeout=2)
+        except Exception:
+            result[key] = 'unavailable'
+            continue
+        rows = reply.get(field) if isinstance(reply, dict) and reply.get('returnValue') is True else None
+        if not isinstance(rows, list) or not all(
+                isinstance(row, dict) and isinstance(row.get(id_field), str) and row[id_field]
+                for row in rows):
+            result[key] = 'invalid-reply'
+        elif key == 'compositor_foreground' and not rows:
+            result[key] = 'empty'
+        else:
+            result[key] = present if any(row[id_field] == ROOT_LAUNCHER for row in rows) else absent
+    return result
+
+
 def collect(remote, python, cursor=None):
     # Absolute, already selected/verified interpreter; no retained runtime imports.
     import shlex
