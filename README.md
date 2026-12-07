@@ -176,6 +176,15 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 </details>
 
 <details>
+<summary>✅ webOS 2</summary>
+
+| Home | TV · Edition | Reported webOS |
+| :---: | --- | --- |
+| ✅ | 55EF950V-ZA · No-root | 2.2.3; SDK 2.2.0 |
+
+</details>
+
+<details>
 <summary>❔ webOS 3</summary>
 
 | Home | TV · Edition | Reported webOS |
@@ -202,6 +211,7 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 
 | Home | TV · Edition | Reported webOS |
 | :---: | --- | --- |
+| ✅ | OLED65BX6LB · No-root | 5.6.2-21 |
 | ✅ | UM7450PLA · No-root | 4.5 |
 | ❔ | 43UM7600PLB · No-root | 4.5 |
 | ❔ | 49NANO80PNA · No-root | SDK 5.6.2 |
@@ -219,6 +229,7 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | Home | TV · Edition | Reported webOS |
 | :---: | --- | --- |
 | ✅ | 50NANO756PA · No-root | 6; SDK 6.5.3 |
+| ✅ | OLED48A19LA · No-root | SDK 6.5.3 |
 | ✅ | OLED55B19LA · No-root | 6; SDK 6.5.3 |
 | ✅ | OLED65C1PSA · Root | SDK 6.5.3 |
 | ✅ | OLED65C11LB · Root | SDK 6.5.3 |
@@ -282,6 +293,7 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | :---: | --- | --- |
 | ✅ | OLED42C24LA · No-root | SDK 11.2.0 |
 | ✅ | OLED55C3RLA · Root | SDK11.2.0 |
+| ✅ | OLED65G39LA · Root | 26 / SDK 11.2.0 |
 | ✅ | OLED77C34LA · No-root | SDK 11.2.0 |
 | ✅ | OLED83G36LA · No-root | SDK 11.2.0 |
 | ❔ | LG C3 · No-root | 26 |
@@ -290,7 +302,6 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | ❔ | OLED55C35LA · No-root | 26 (build 11.2.0-3711) |
 | ❔ | OLED65C5PUA · No-root | 26; SDK 11.2.0-3706 |
 | ❔ | OLED65C57LA · No-root | SDK 11.2.0 |
-| ❔ | OLED65G39LA · Root | 26 / SDK 11.2.0 |
 | ❔ | OLED77G5RLA · Root | SDK 11.2.0 |
 
 </details>
