@@ -1549,7 +1549,6 @@ function start(recovering) {
     if (!stopping) finish(0);
     return;
   }
-  lastAck = monotonic();
   buffer = '';
   ready = false;
   var boot = automatic && launchParams.nativeHomeBoot === true;
@@ -1560,6 +1559,8 @@ function start(recovering) {
   var worker = cp.spawn(root + '/relay', args, {
     stdio: ['pipe', 'pipe', 'pipe']
   });
+  // Synchronous setup and spawn can stall during a power transition.
+  lastAck = monotonic();
   worker.recovering = recovering;
   worker.startupDeadline = lastAck + RELAY_STARTUP_TIMEOUT;
   child = worker;
