@@ -81,6 +81,17 @@ class HealthTests(IntegrationFixture, unittest.TestCase):
   with patch.object(h.time,'monotonic',return_value=10):h.publish('route-a',1)
   with patch.object(h.time,'monotonic',return_value=13):
    with self.assertRaises(ValueError):h.require_fresh('route-a')
+ def test_supervisor_evidence_expires_from_observation_and_requires_a_fresh_guardian(self):
+  with patch.object(h.time,'monotonic',return_value=10.5):
+   with self.assertRaises(FileNotFoundError):h.publish('route-a',1,observed_at=10)
+   h.guardian_ping('route-a')
+   h.publish('route-a',1,observed_at=10)
+  with patch.object(h.time,'monotonic',return_value=12):
+   with self.assertRaises(ValueError):h.require_fresh('route-a')
+   with self.assertRaisesRegex(RuntimeError,'watchdog deadline'):
+    h.publish('route-a',2,observed_at=10)
+  self.assertEqual(h.load('route-a')['sequence'],1)
+
  def test_exit_revokes_persistent_authority(self):
   h.publish('route-a',1);self.assertTrue(h.authorized('route-a'))
   self.c.exit(self.intent)

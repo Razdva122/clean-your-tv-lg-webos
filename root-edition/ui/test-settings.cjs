@@ -5,6 +5,7 @@ const buttons = [],
   listeners = {},
   calls = [];
 let retry;
+const enableDeadlines = [];
 let selected,
   phase = 'active',
   restores = 0,
@@ -93,6 +94,7 @@ const context = {
         };
       }
       if (uri.endsWith('/enable')) {
+        enableDeadlines.push(timers.get(nextTimer).delay);
         phase = 'active';
         r.result = { returnValue: true, result: {} };
       }
@@ -484,6 +486,11 @@ function key(keyCode) {
     calls.filter((c) => c.uri.endsWith('/enable')).length,
     pollingEnables,
     'polling, exhaustion and lifecycle recovery never enable Home'
+  );
+  assert(enableDeadlines.length, 'ordinary enable was exercised');
+  assert(
+    enableDeadlines.every((delay) => delay === 100000),
+    'ordinary enable must outlive the service deadline'
   );
   gateBackend = true;
   phase = 'active';

@@ -42,11 +42,14 @@ def run(transaction):
         c = Coordinator(Store(d.STATE))
         if not os.path.lexists(c.binding): return None
         if c.read_binding()['transaction'] != transaction: return None
-        from persistent_health import authorized, run, guardian_ping
-        live=authorized(transaction)
-        # First cold identity validation must finish before claiming a pulse.
+        from persistent_health import context, run, guardian_ping
+        try: intent = context(transaction)
+        except (OSError, ValueError, KeyError): return None
+        # The input supervisor relies on this pulse as proof the guardian has
+        # checked package identity, including during an unconfirmed trial.
         guardian_ping(transaction)
-        if live: return run(transaction, restore)
+        if intent['phase'] == 'active' and intent['enabled']:
+            return run(transaction, restore)
         return None
     from shutdown_state import monitor
     shutdown = monitor(transaction)
