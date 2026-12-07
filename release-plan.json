@@ -1,7 +1,93 @@
 {
   "schema": 1,
-  "version": null,
-  "changes": [],
+  "version": "1.33.1",
+  "changes": [
+    {
+      "pr": 1003,
+      "issues": [
+        410
+      ],
+      "summary": "Estimate flat WAM caches during read-only inspection. Native cleanup remains unresolved"
+    },
+    {
+      "pr": 1004,
+      "issues": [
+        818
+      ],
+      "summary": "Give the No-root relay its full readiness window after spawn. The original black-screen path remains open"
+    },
+    {
+      "pr": 1005,
+      "issues": [
+        999
+      ],
+      "summary": "Report verified Home Helper Start status independently of Home control"
+    },
+    {
+      "pr": 1006,
+      "issues": [
+        892
+      ],
+      "summary": "Distinguish unconfirmed standalone Root update and rollback receipts"
+    },
+    {
+      "pr": 1007,
+      "issues": [
+        143
+      ],
+      "summary": "Report missing stock foreground and compositor evidence during Root removal"
+    },
+    {
+      "pr": 1008,
+      "issues": [
+        1000
+      ],
+      "summary": "Release the No-root popup after an acknowledged LG Home visit"
+    },
+    {
+      "pr": 1009,
+      "issues": [
+        1002
+      ],
+      "summary": "Record separate SAM and compositor observations for Root Home after rollback"
+    },
+    {
+      "pr": 1010,
+      "issues": [],
+      "summary": "Document compositor guardian schemas and test legacy bundle rejection"
+    },
+    {
+      "pr": 1011,
+      "issues": [
+        818
+      ],
+      "summary": "Record unconfirmed IR Home handoffs without adding launches"
+    },
+    {
+      "pr": 1012,
+      "issues": [],
+      "summary": "Test C1 preflight refusal with an empty vendor filter chain"
+    },
+    {
+      "pr": 1013,
+      "issues": [],
+      "summary": "Check the shared runtime source bytes in the standard Root bundle"
+    },
+    {
+      "pr": 1014,
+      "issues": [
+        892
+      ],
+      "summary": "Allow brief lock contention during Root health receipts. Retained rollback remains unresolved"
+    },
+    {
+      "pr": 1015,
+      "issues": [
+        983
+      ],
+      "summary": "Keep Root activation and input heartbeat checks inside their guarded deadlines"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }
