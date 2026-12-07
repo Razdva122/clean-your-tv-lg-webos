@@ -6,6 +6,8 @@
 - The standalone Root Updater can briefly wait for the verification worker before recording launcher health. Desktop diagnostics distinguish unconfirmed forward and rollback results, report what webOS can establish about the Root launcher, and identify unavailable foreground checks during removal. These changes do not resolve already-retained operations with an unknown outcome.
 - The desktop installer estimates Cache and Code Cache directly under `/var/lib/wam` when the Default profile directory is absent. This improves the estimate. The native cleanup issue remains open.
 
+Physical confirmation is deferred for IR Home on LG 55UQ75006LF (#818) and standby on LG 43UR7800PSB (#983). The project LG C3 passed the Root standby and Home recovery retest.
+
 See the [installation guide](INSTALL.md), [controls](CONTROLS.md), [recovery guide](RECOVERY.md), and [release record](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1001) for device results and limitations. The single-package Homebrew pilot remains deferred.
 
 | Component | v1.33.0 | v1.33.1 |

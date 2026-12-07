@@ -89,10 +89,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "LG OLED55C3RLA / 43.21.71: exact signed Root update, Home, same-boot standby, physical triple Home, ordinary re-enable before and after standby, and retained rollback passed on retest. Exact No-root and Android acceptance passed. Maintainer deferred the two reporter-model checks (IR-818 and ROOT-983). Evidence: https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1001",
   "build": {
     "run_id": 47774355217,
     "attempt": 1,
     "source": "7629bd170108662d7a853eb1209f24b1cb49bfec"
-  }
+  },
+  "acceptance_build": "47774355217:1"
 }
