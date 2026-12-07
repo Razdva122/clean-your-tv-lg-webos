@@ -451,6 +451,27 @@ class CLITests(unittest.TestCase):
         with self.assertRaisesRegex(UserError, 'Root update recovery could not continue'):
             Installer.recover_root_update(installer)
 
+    def test_root_update_diagnostic_distinguishes_rollback_and_missing_ssh_exit(self):
+        from unittest.mock import Mock
+        from cytv import diagnostics
+        from cytv.errors import TVCommandError, UserError
+        from cytv.operations import Installer
+
+        installer = Mock(profile={'edition': 'root'})
+        installer.store.pending.return_value = None
+        self.enterContext(patch('cytv.gen2_pc_reboot._clock_session', return_value=None))
+        for reason in ('root-update-rollback-outcome-unknown', 'ssh-exit-status-missing', 'user-error'):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmp:
+                installer.remote.run.side_effect = TVCommandError(-1) if reason == 'ssh-exit-status-missing' else None
+                supplied = reason if reason != 'user-error' else 'PRIVATE ATTACHMENT'
+                installer.remote.run.return_value = json.dumps({'returnValue': False, 'reason': supplied})
+                with self.assertRaisesRegex(UserError, 'Root update recovery could not continue') as error:
+                    Installer.recover_root_update(installer)
+                report = json.loads(diagnostics.create_report(state.Store(tmp), 'recover-root-update',
+                                    state.target('192.0.2.10', 'root'), 'recover-root-update', error.exception).read_text())
+                self.assertEqual(reason, report['reason_code'])
+                self.assertNotIn('PRIVATE ATTACHMENT', json.dumps(report))
+
     def test_root_update_carries_elapsed_time_across_invocations(self):
         from unittest.mock import Mock
         from cytv.operations import Installer

@@ -6,7 +6,7 @@ import re
 import stat
 
 from .state import private_write, sync_directory
-from .errors import LUNA_STATES, PACKAGE_FAILURE_REASONS
+from .errors import LUNA_STATES, PACKAGE_FAILURE_REASONS, ROOT_UPDATE_RECOVERY_REASONS
 from .root_action_failure import ACTIVATION_CODES
 
 KERNEL_ARCHES = ('armv7l', 'armv7', 'armv8l', 'aarch64', 'arm64', 'x86_64', 'i686', 'unknown')
@@ -51,7 +51,7 @@ REASONS = ('unknown', 'user-error', 'ssh-command-failed', 'ssh-exit-status-missi
            'cleanup-check-failed', 'controls-unverified', 'ownership-conflict', 'connection-interrupted',
            'operation-timeout', 'tv-storage-full', 'tv-storage-ramfs', 'tv-storage-unavailable', 'storage-preflight-failed',
            'computer-storage-full', 'computer-storage-unavailable')
-REASONS += ACTIVATION_CODES
+REASONS += ACTIVATION_CODES + ROOT_UPDATE_RECOVERY_REASONS
 REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',
             'pairing-rejected', 'pairing-connection-refused', 'tv-not-ready')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',

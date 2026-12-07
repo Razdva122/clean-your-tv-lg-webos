@@ -12,7 +12,6 @@ from .state import private_write
 
 RESTART_TOKEN = re.compile(r'[a-f0-9]{32}')
 
-
 SCRIPT = STANDALONE_SOURCES + r'''
 import shutil
 
@@ -31,6 +30,13 @@ class RestartUnverified(ValueError):
 
 class RestartRequired(ValueError):
     pass
+
+
+class InstallerOutcomeUnknown(ValueError):
+    def __init__(self, *, rollback):
+        self.reason = ('root-update-rollback-outcome-unknown' if rollback
+                       else 'root-update-install-outcome-unknown')
+        super().__init__('Recovery installer outcome unknown; Root update recovery requires inspection')
 
 
 def require_volatile_directory(path, mountpoint):
@@ -281,6 +287,12 @@ def prepare_recovery(device, tx, audit):
         raise ValueError('Verified LG Home routing required')
 
 
+def rollback_outcome_unknown(tx):
+    rollback = tx['rollbackEvidence']
+    return (tx['phase'] == 'recovery-required' and tx['rollbackAttempted']
+            and rollback['submitted'] is not None and rollback['terminal'] is None)
+
+
 def recover_update(manager, device, store, ownership, check, app, observe, close):
     from installation import terminal_install
 
@@ -307,7 +319,9 @@ def recover_update(manager, device, store, ownership, check, app, observe, close
                 terminal = evidence['terminal']
                 if (not terminal or terminal['success'] is not True or evidence['submitted'] != submitted
                         or not terminal_install({'completed': True, 'event': terminal.get('event')}, app)):
-                    raise ValueError('Recovery installer outcome unknown; retain recovery data')
+                    raise InstallerOutcomeUnknown(rollback=False)
+                if rollback_outcome_unknown(tx):
+                    raise InstallerOutcomeUnknown(rollback=True)
                 if tx['phase'] not in ('installing', 'awaiting-launch', 'verifying', 'complete',
                                        'rolling-back', 'verifying-rollback', 'rolled-back'):
                     raise ValueError('Root Updater recovery requires inspection')
@@ -345,7 +359,7 @@ def recover_update(manager, device, store, ownership, check, app, observe, close
             result = observe(app, package, timeout=180, on_ready=on_ready,
                              on_accepted=lambda event: audit.write('installer-accepted-' + tx['id'], event))
             if tx.get('installRecovery') != name or not terminal_install(result, app):
-                raise ValueError('Recovery installer outcome unknown; retain recovery data')
+                raise InstallerOutcomeUnknown(rollback=False)
             tx['installEvidence']['terminal'] = {'success': True, 'event': result['event']}
             tx = manager._save(tx)
             tx = manager._terminal(tx)
@@ -368,6 +382,8 @@ def wait_for_recovery(manager, tx, ownership, lease_id, *, timeout, sleep=time.s
         if (phase in ('complete', 'rolled-back') and current.get('homeResumePhase') == phase
                 and lease['terminal'] and lease['stage'] == phase):
             return phase
+        if rollback_outcome_unknown(current):
+            raise InstallerOutcomeUnknown(rollback=True)
         if phase == 'recovery-required' or time.monotonic() >= stop:
             raise ValueError('Root update recovery requires inspection')
         sleep(.25)
@@ -417,6 +433,8 @@ except RestartRequired as error:
     print(json.dumps({'returnValue': False, 'reason': 'restart-required', 'token': error.args[0]}), flush=True)
 except RestartUnverified:
     print(json.dumps({'returnValue': False, 'reason': 'restart-unverified'}), flush=True)
+except InstallerOutcomeUnknown as error:
+    print(json.dumps({'returnValue': False, 'reason': error.reason}), flush=True)
 '''
 
 
