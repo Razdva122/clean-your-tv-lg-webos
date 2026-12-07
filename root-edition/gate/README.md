@@ -1,6 +1,13 @@
-# C1 guardians
+<a id="c1-guardians"></a>
 
-New fresh C1 builds use `keyfilter.c`, a mount-free native lease guardian for compositor Home routing. It checks independent emergency-input, controller and broker leases, serializes fixed Root launches against durable stop, and restores through owned Root close followed by LG Home launch. It does not access CRIU/checkpoints or change their permissions. See the [current C1 contract](../../docs/development/C1-NATIVE-GATE.md) for marker schema 2, private state, recovery and verification limits.
+# Experimental Home guardians
+
+Fresh experimental Root installations use `keyfilter.c` for compositor Home
+routing. They use schema 3 for stock native Home or schema 4 for verified
+embedded Home. The guardian checks independent emergency-input, controller and
+broker leases, serializes Root launches against durable stop, and restores LG
+Home. See the [compositor Home contract](../../docs/development/C1-NATIVE-GATE.md)
+for eligibility, retained schema 2 installations and recovery.
 
 The following legacy implementation remains for schema 1 recovery; it is not included in new keyfilter bundles.
 
