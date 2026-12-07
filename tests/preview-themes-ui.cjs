@@ -1,6 +1,7 @@
 'use strict';
 const { assert, chromium, fs, path, stage } = require('./themes/browser.cjs');
 const http = require('node:http');
+const { createHash } = require('node:crypto');
 (async () => {
   const site = stage(),
     server = http.createServer((req, res) => {
@@ -197,6 +198,7 @@ const http = require('node:http');
       'Retro'
     );
     for (const edition of ['No-root Edition', 'Root Edition']) {
+      const requestsBeforeSwitch = packages.length;
       await page.getByRole('button', { name: edition, exact: true }).click();
       await page.waitForFunction(
         (root) =>
@@ -206,7 +208,7 @@ const http = require('node:http');
       );
       await page.locator('#previewThemes[aria-busy="false"]').waitFor();
       await frame.locator('#tiles .focused').waitFor();
-      if (edition === 'Root Edition')
+      if (edition === 'Root Edition') {
         assert.equal(
           await frame
             .locator('body')
@@ -214,6 +216,12 @@ const http = require('node:http');
           'Crăciun la Brașov',
           'selected theme survives edition switch'
         );
+        assert.equal(
+          packages.length,
+          requestsBeforeSwitch,
+          'reuse the current package when switching editions'
+        );
+      }
       for (const title of [
         'Retro',
         'Alpine',
@@ -306,15 +314,162 @@ const http = require('node:http');
         );
       }
     }
-    assert.equal(
-      packages.length,
-      catalog.filter((entry) => !entry.builtin).length + 1,
-      'failed package is retried; successful packages are reused across edition switches'
+    assert.ok(
+      packages.filter((url) =>
+        url.endsWith(
+          '/' +
+            catalog.find((theme) => theme.title === 'Retro').digest +
+            '.json'
+        )
+      ).length >= 2,
+      'the failed package is retried'
     );
     assert.equal(
       new Set(packages).size,
       catalog.filter((entry) => !entry.builtin).length
     );
+    // Simulate records left by older builds and a growing reviewed catalogue.
+    const expanded = JSON.parse(
+      fs.readFileSync(path.join(site, 'preview/themes.json'))
+    );
+    const sourceTheme = expanded.themes.find((t) => t.title === 'Minimal');
+    const sourceEnvelope = JSON.parse(
+      fs.readFileSync(
+        path.join(site, 'preview', expanded.packages[sourceTheme.id])
+      )
+    );
+    const fixture = (name, number) => {
+      const manifest = JSON.parse(
+        Buffer.from(sourceEnvelope.descriptor, 'base64')
+      );
+      manifest.id = sourceTheme.id.replace(
+        /:[^:]+$/,
+        ':' + name + '-' + number
+      );
+      manifest.title = name + ' ' + number;
+      const descriptor = Buffer.from(JSON.stringify(manifest));
+      const digest = createHash('sha256').update(descriptor).digest('hex');
+      return {
+        theme: {
+          ...sourceTheme,
+          id: manifest.id,
+          title: manifest.title,
+          digest
+        },
+        envelope: {
+          ...sourceEnvelope,
+          descriptor: descriptor.toString('base64')
+        }
+      };
+    };
+    const legacy = Array.from({ length: 8 }, (_, i) => fixture('legacy', i));
+    const extra = [fixture('reviewed', 1), fixture('reviewed', 2)];
+    await frame.locator('body').evaluate(async (_, records) => {
+      const app = await fetch('appinfo.json').then((r) => r.json());
+      await ThemeStore.replaceProfileRecords(
+        records.map(({ envelope }) =>
+          ThemeData.unpackEnvelope(
+            envelope,
+            app.themeEngineVersion || app.version
+          )
+        )
+      );
+      await ThemeManager.selectInstalled(records[0].theme);
+    }, legacy);
+    for (const { theme, envelope } of extra) {
+      expanded.themes.push(theme);
+      expanded.cards[theme.id] = expanded.cards[sourceTheme.id];
+      expanded.packages[theme.id] = 'packages/' + theme.digest + '.json';
+      await page.route('**/' + expanded.packages[theme.id], (route) =>
+        route.fulfill({ json: envelope })
+      );
+    }
+    const expandedCatalog = (route) => route.fulfill({ json: expanded });
+    await page.route('**/preview/themes.json', expandedCatalog);
+    await page.reload();
+    await page.locator('#previewThemes[aria-busy="false"]').waitFor();
+    for (const theme of expanded.themes.filter((theme) => !theme.builtin)) {
+      if (theme.id === extra[1].theme.id) {
+        await page.route(
+          '**/' + expanded.packages[theme.id],
+          (route) => route.fulfill({ json: extra[0].envelope }),
+          { times: 1 }
+        );
+        await page
+          .getByRole('button', { name: theme.title, exact: true })
+          .click();
+        await page.locator('#previewThemes[aria-busy="false"]').waitFor();
+        assert.match(
+          await page.locator('#themeStatus').innerText(),
+          /Reviewed theme identity does not match/
+        );
+        assert.equal(
+          await frame
+            .locator('body')
+            .evaluate(() => ThemeManager.current().digest),
+          extra[0].theme.digest,
+          'a valid package for another theme leaves the current preview visible'
+        );
+      }
+      await page
+        .getByRole('button', { name: theme.title, exact: true })
+        .click();
+      await page.locator('#previewThemes[aria-busy="false"]').waitFor();
+      assert.equal(
+        await page.locator('#themeStatus').innerText(),
+        '',
+        theme.title
+      );
+      assert.equal(
+        await frame
+          .locator('body')
+          .evaluate(() => ThemeManager.current().digest),
+        theme.digest
+      );
+    }
+    await frame.locator('body').evaluate(async () => {
+      await ThemeManager.begin({ id: 'builtin:liquid-glass' });
+      await ThemeManager.cancel();
+    });
+    assert.equal(
+      await frame.locator('body').evaluate(() => ThemeManager.current().digest),
+      extra[1].theme.digest,
+      'cancelling a Settings trial restores the gallery choice'
+    );
+    await page.reload();
+    await page.locator('#previewThemes[aria-busy="false"]').waitFor();
+    assert.equal(
+      await frame.locator('body').evaluate(() => ThemeManager.current().digest),
+      extra[1].theme.digest,
+      'browsed theme survives a reload'
+    );
+    assert.deepEqual(
+      await frame.locator('body').evaluate(async () => ({
+        keys: (await ThemeStore.list()).map((record) => record.key),
+        notice: ThemeManager.current().notice,
+        savedDigest: JSON.parse(localStorage.getItem(ThemeManager.choiceKey))
+          .digest
+      })),
+      {
+        keys: legacy.map((item) => item.theme.digest).sort(),
+        notice: '',
+        savedDigest: legacy[0].theme.digest
+      },
+      'gallery browsing leaves existing downloads, saved theme and startup recovery alone'
+    );
+    await frame
+      .locator('body')
+      .evaluate(() =>
+        ThemeManager.selectInstalled({ id: 'builtin:liquid-glass' })
+      );
+    await page.reload();
+    await page.locator('#previewThemes[aria-busy="false"]').waitFor();
+    assert.equal(
+      await frame.locator('body').evaluate(() => ThemeManager.current().id),
+      'builtin:liquid-glass',
+      'a subsequent Settings choice supersedes the remembered gallery theme'
+    );
+    await page.unroute('**/preview/themes.json', expandedCatalog);
     // A catalogue without matching media must explain the empty result and reset.
     const noVideo = JSON.parse(
       fs.readFileSync(path.join(site, 'preview/themes.json'))
@@ -346,7 +501,7 @@ const http = require('node:http');
     assert.deepEqual(errors, []);
     await browser.close();
     console.log(
-      'PASS inline Themes; Video/4K filters, intersection, keyboard, edition persistence, empty results and 320px layout; offline packages and original app order'
+      'PASS inline Themes; Video/4K filters, keyboard, edition persistence and narrow layout; nine gallery themes with a full older library; reload, invalid identity and Settings selection'
     );
   } catch (e) {
     console.error(await page.locator('#themeStatus').innerText());
