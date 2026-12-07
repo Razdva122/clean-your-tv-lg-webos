@@ -213,6 +213,29 @@ for (const action of [
     assert.equal(cold.buttons[2].hidden, true);
   }
 }
+{
+  const cold = panel();
+  const stopped = { returnValue: true, blocked: false, running: false };
+  const busy = {
+    returnValue: false,
+    diagnostic: { component: 'home', operation: 'wait', code: 'BUSY' }
+  };
+  cold.respond(0, stopped);
+  cold.respond(1, busy);
+  assert.equal(cold.buttons[2].hidden, true, 'wait for the existing retry');
+  [...cold.timers.values()][0]();
+  cold.respond(2, stopped);
+  cold.respond(3, busy);
+  assert.equal(cold.status.textContent, 'Status is unavailable.');
+  assert.equal(
+    cold.buttons[2].hidden,
+    false,
+    'offer Start after persistent BUSY'
+  );
+  assert.equal(cold.buttons[2].disabled, false);
+  assert.equal(cold.buttons[1].disabled, true);
+  assert.equal(cold.timers.size, 0, 'persistent BUSY does not add retries');
+}
 let ui = panel();
 assert.equal(view(ui).helper_status.outcome, 'pending');
 assert.equal(
@@ -301,6 +324,42 @@ for (const running of [true, false, null]) {
   assert.equal(started.buttons[2].hidden, true);
   assert.equal(started.buttons[1].disabled, true);
   assert.equal(started.snapshot().start_request.outcome, 'success');
+}
+for (const homeAvailable of [true, false]) {
+  const started = panel();
+  started.respond(0, { returnValue: true, blocked: true, running: false });
+  started.buttons[2].click();
+  started.window.confirmStart();
+  started.respond(1, { returnValue: false, errorCode: -1 });
+  assert.equal(
+    started.calls[2]?.uri,
+    'luna://com.local.nativehome.service/status',
+    'recheck Helper after the launch request is rejected'
+  );
+  for (const call of homeAvailable ? [2] : [2, 4]) {
+    started.respond(call, { returnValue: true, running: true });
+    assert.equal(
+      started.calls[call + 1]?.uri,
+      'luna://com.gathin.tvhome.renewal/homeStatus'
+    );
+    started.respond(
+      call + 1,
+      homeAvailable
+        ? { returnValue: true, enabled: true }
+        : { returnValue: false }
+    );
+    if (!homeAvailable && call === 2) [...started.timers.values()][0]();
+  }
+  assert.equal(
+    started.status.textContent,
+    homeAvailable
+      ? 'Home and return from apps open Clean Your TV.'
+      : 'Helper is running. Home control status is unavailable.'
+  );
+  assert.equal(started.buttons[1].disabled, !homeAvailable);
+  assert.equal(started.buttons[2].hidden, true);
+  assert.equal(started.snapshot().start_request.outcome, 'rejected');
+  assert.equal(started.timers.size, 0);
 }
 for (const [raw, expected] of [
   ['{SECRET', 'invalid-json'],

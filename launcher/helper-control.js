@@ -152,7 +152,7 @@
       });
       if (!on && document.activeElement !== details) focus(index);
     }
-    function refresh(retried) {
+    function refresh(retried, afterRejectedStart) {
       var request = ++generation,
         startAccepted = startRequest && startRequest.outcome === 'success';
       checking(true);
@@ -170,7 +170,8 @@
       renderDiagnostics();
       function retry() {
         setTimeout(function () {
-          if (request === generation && !panel.hidden) refresh(true);
+          if (request === generation && !panel.hidden)
+            refresh(true, afterRejectedStart);
         }, 1000);
       }
       rpc(
@@ -233,9 +234,15 @@
                 status.textContent = t(
                   'Start request accepted. Helper status could not be verified.'
                 );
+              } else if (afterRejectedStart) {
+                status.textContent = t(
+                  'Helper is unavailable. Reinstall the complete Home package from your computer.'
+                );
+                buttons[2].hidden = false;
               } else {
                 status.textContent = t('Status is unavailable.');
-                buttons[2].hidden = helperKnown && !stopped;
+                buttons[2].hidden =
+                  helperKnown && !stopped && !(homeBusy && r.running === false);
               }
               checking(false);
             }
@@ -354,6 +361,7 @@
               diagnostic.start_request = startRequest;
               renderDiagnostics();
               buttons[2].disabled = false;
+              if (outcome === 'rejected') return refresh(false, true);
               if (!accepted) {
                 status.textContent = t(
                   'Helper is unavailable. Reinstall the complete Home package from your computer.'
