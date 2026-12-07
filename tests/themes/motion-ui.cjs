@@ -250,6 +250,31 @@ const CURVE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
         await page.keyboard.up('Enter');
         await page.keyboard.press('Escape');
 
+        // Some OK input paths can also send a click before keyup.
+        const selected = page.locator('#tiles .item.focused');
+        await page.keyboard.down('Enter');
+        await selected.dispatchEvent('click');
+        assert.equal(
+          await page.evaluate(() => window.launches.length),
+          1,
+          'a click during the same OK press must not launch early'
+        );
+        await page.locator('#tiles .moving').waitFor();
+        await selected.dispatchEvent('click');
+        assert.equal(
+          await page.locator('#tiles .moving').count(),
+          1,
+          'a click before release must not finish the move either'
+        );
+        await page.keyboard.up('Enter');
+        await page.keyboard.press('Escape');
+        await selected.click();
+        assert.equal(
+          await page.evaluate(() => window.launches.length),
+          2,
+          'an ordinary pointer click still launches the app'
+        );
+
         // Rows: a tap glides, a held arrow jumps straight to the target.
         await page.evaluate(() => {
           window.key = (code, repeat) => {
