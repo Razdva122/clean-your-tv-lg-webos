@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": null,
+  "version": "1.33.2",
   "changes": [
     {
       "pr": 1017,
@@ -14,21 +14,21 @@
       "issues": [
         985
       ],
-      "summary": "Wait for the Magic Remote after a confirmed Helper restart"
+      "summary": "Wait for remote input after a confirmed Helper restart; original webOS 2 removal and input report remains open."
     },
     {
       "pr": 1020,
       "issues": [
         1002
       ],
-      "summary": "Accept the first Root Home launch after a hidden preload"
+      "summary": "Keep Root Home’s first launch after hidden preload; the original post-rollback C3 path needs candidate verification."
     },
     {
       "pr": 1021,
       "issues": [
         410
       ],
-      "summary": "Use the normalized archive size for Root Python storage checks"
+      "summary": "Use the actual normalized Python archive for the final host storage check; native cleanup remains unresolved."
     },
     {
       "pr": 1022,
@@ -40,7 +40,7 @@
       "issues": [
         892
       ],
-      "summary": "Persist observed Root Updater terminals before cleanup"
+      "summary": "Persist matched standalone Root Updater terminals before cleanup; the retained rollback on the reporter TV remains unresolved."
     },
     {
       "pr": 1024,
@@ -54,21 +54,21 @@
       "issues": [
         946
       ],
-      "summary": "Report active Root Updater failure without a host receipt"
+      "summary": "Show verified active Root Updater failure without a host receipt; the original install remains unresolved."
     },
     {
       "pr": 1026,
       "issues": [
         818
       ],
-      "summary": "Preserve the first No-root launch after an early visibility event"
+      "summary": "Preserve the first No-root launch after hidden preload; the original Live TV black screen remains unverified on hardware."
     },
     {
       "pr": 1027,
       "issues": [
         143
       ],
-      "summary": "Recover stock webOS 5 Home ribbon before Root removal"
+      "summary": "Recover stock webOS 5 Home ribbon during guarded Root removal; original-TV confirmation remains needed."
     }
   ],
   "excluded": [],
