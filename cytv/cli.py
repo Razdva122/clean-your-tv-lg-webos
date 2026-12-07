@@ -1337,6 +1337,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 result = installer.status()
                 write.doctor_result(result)
                 if args.report:
+                    diagnostics.observe_power_off(remote, profile, tv_info)
                     diagnostics.observe_root_python_inventory(remote, profile, tv_info)
                     diagnostics.save_result(write, store, args.command, profile, 'doctor-complete', tv_info, checks=checks.results, status=result)
             else:
@@ -1384,6 +1385,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 else:
                     write.status_result(result)
             if not read_only and args.command in ('install', 'status', 'restore', 'recover', 'uninstall'):
+                if args.command == 'status':
+                    diagnostics.observe_power_off(remote, profile, tv_info)
                 # Recovery can end before the owner agrees to inspect the TV.
                 # A removal waiting for restart needs only the boot check.
                 if (args.command != 'recover' and
@@ -1497,6 +1500,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
         if remote is not None:
             if (failure is not None and not partial and not read_only
                     and args.command in ('install', 'status', 'doctor', 'restore', 'uninstall')):
+                if args.command == 'status' or (args.command == 'doctor' and args.report):
+                    diagnostics.observe_power_off(remote, profile, tv_info)
                 diagnostics.observe_root_python_inventory(remote, profile, tv_info)
             remote.close()
 
