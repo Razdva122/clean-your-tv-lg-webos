@@ -153,7 +153,8 @@
       if (!on && document.activeElement !== details) focus(index);
     }
     function refresh(retried) {
-      var request = ++generation;
+      var request = ++generation,
+        startAccepted = startRequest && startRequest.outcome === 'success';
       checking(true);
       buttons[2].hidden = true;
       if (index === 2) index = 0;
@@ -180,8 +181,7 @@
           diagnostic.helper_status = safeStatus(r, outcome, false);
           renderDiagnostics();
           if (outcome === 'success' && r.blocked === true) {
-            if (startRequest && startRequest.outcome === 'success' && !retried)
-              return retry();
+            if (startAccepted && !retried) return retry();
             status.textContent = t(
               'Helper was stopped for safety. Start it only when you are ready to use Home control again.'
             );
@@ -216,12 +216,7 @@
                 r.running === false &&
                 homeOutcome === 'rejected' &&
                 !homeBusy;
-              if (
-                !retried &&
-                !homeKnown &&
-                (!stopped ||
-                  (startRequest && startRequest.outcome === 'success'))
-              )
+              if (!retried && !homeKnown && (!stopped || startAccepted))
                 return retry();
               buttons[1].disabled = !homeKnown;
               if (homeKnown) {
@@ -234,11 +229,7 @@
                 status.textContent = t(
                   'Helper is running. Home control status is unavailable.'
                 );
-              } else if (
-                !stopped &&
-                startRequest &&
-                startRequest.outcome === 'success'
-              ) {
+              } else if (startAccepted) {
                 status.textContent = t(
                   'Start request accepted. Helper status could not be verified.'
                 );

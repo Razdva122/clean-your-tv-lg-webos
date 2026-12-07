@@ -278,16 +278,15 @@ assert.equal(
   5,
   'diagnostics stay read-only during manual start'
 );
-for (const running of [true, null]) {
+for (const running of [true, false, null]) {
   const started = panel();
   started.respond(0, { returnValue: true, blocked: true, running: false });
   started.buttons[2].click();
   started.window.confirmStart();
   started.respond(1, { returnValue: true });
   [...started.timers.values()][0]();
-  const helperReply = running
-    ? { returnValue: true, running }
-    : { returnValue: false };
+  const helperReply =
+    running === null ? { returnValue: false } : { returnValue: true, running };
   started.respond(2, helperReply);
   started.respond(3, { returnValue: false });
   [...started.timers.values()][0]();
