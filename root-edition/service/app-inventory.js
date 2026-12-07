@@ -285,9 +285,8 @@ function readHdmiMap(run, next) {
       } catch (_) {
         return next();
       }
-      if (!reply || typeof reply.returnValue !== 'boolean') return next();
-      var table =
-          reply.returnValue && reply.configs && reply.configs[HDMI_INPUT_MAP],
+      if (!reply || reply.returnValue !== true) return next();
+      var table = reply.configs && reply.configs[HDMI_INPUT_MAP],
         assignment = Array.isArray(table) && table[0] && table[0].assignment,
         ports = ['1', '2', '3', '4'].map(function (input) {
           var port = assignment && assignment['hdmi' + input];
@@ -296,10 +295,17 @@ function readHdmiMap(run, next) {
             ? String(port)
             : null;
         });
+      var unique = ports.map(function (port) {
+        return ports.indexOf(port) === ports.lastIndexOf(port) ? port : null;
+      });
+      // Only a usable map is cached. Later snapshots can recover from an
+      // unavailable config service without scheduling any extra reads.
       next(
-        ports.map(function (port) {
-          return ports.indexOf(port) === ports.lastIndexOf(port) ? port : null;
+        unique.some(function (port) {
+          return port !== null;
         })
+          ? unique
+          : null
       );
     }
   );

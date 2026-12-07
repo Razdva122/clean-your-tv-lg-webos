@@ -330,6 +330,23 @@ const inventory = require('../../root-edition/service/app-inventory');
     statusCount,
     'ambiguous and malformed mappings never read a receiver'
   );
+  observations['/proc/lg/hdmi20/port3/status'] = 'is5Vconnected[1] PHY Lock[0]';
+  for (const startupReply of [{ returnValue: false }, { returnValue: true }]) {
+    const startup = withHdmiMap(startupReply);
+    assert.deepEqual(await states(startup), [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]);
+    Object.assign(startupReply, availableMap);
+    assert.deepEqual(
+      await states(startup),
+      [true, false, false, false, false],
+      'the next existing snapshot recovers after an unavailable receiver map'
+    );
+  }
   // Load actual service.js without Python, the HTTP receiver or the independent
   // C1 lease broker (covered by root-edition/service/test-c1-lease.cjs).
   const methods = {},
