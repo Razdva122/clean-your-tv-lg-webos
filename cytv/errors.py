@@ -271,7 +271,8 @@ def root_restore_failure_details(value):
     check = value.get('restore_check')
     if check in ('native-restore-unverified', 'native-stop-unverified', 'stock-home-unverified',
                  'controller-stop-unverified', 'stock-routing-unverified', 'intent-write-failed',
-                 'stock-foreground-unverified', 'stock-surface-unverified',
+                 'stock-foreground-unavailable', 'stock-foreground-unverified',
+                 'stock-surface-unavailable', 'stock-surface-unverified',
                  'python-select', 'python-binding', 'support-start', 'support-no-diagnostic',
                  'updater-bundle-unverified', 'root-bundle-unverified', 'backend-unverified',
                  'routing-lock-unavailable', 'native-status-unverified', 'retained-attempt-unverified',

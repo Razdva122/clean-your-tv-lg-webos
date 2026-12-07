@@ -43,8 +43,9 @@ def cleanup_probe_details(value):
     if reason in ('effect_busy','ui_release_failed'):
         result['native_reason']=reason
         check=value.get('restore_check')
-        if reason=='ui_release_failed' and check in ('native-stop-unverified','stock-foreground-unverified',
-                'stock-surface-unverified','stock-routing-unverified'):
+        if reason=='ui_release_failed' and check in ('native-stop-unverified','stock-foreground-unavailable',
+                'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
+                'stock-routing-unverified'):
             result['restore_check']=check
     return result
 

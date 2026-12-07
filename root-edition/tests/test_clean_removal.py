@@ -1031,6 +1031,8 @@ class PartialDeviceRemoval(unittest.TestCase):
                          target_sha256='b'*64, target=dict(dev=1, ino=2, size=52, mtime_ns=3))
         if content_home:
             admission.update(model='65NANO926PB', firmware='03.34.55', webos='6.3.2')
+        else:
+            admission.update(model='55UN8060PVB', firmware='04.50.52', webos='5.5.0')
         uid = os.getuid()
         with patch.object(backend, 'boot_identity', return_value=BOOT):
             backend.prepare(root, 'a'*64, admission, uid)
@@ -1046,6 +1048,8 @@ class PartialDeviceRemoval(unittest.TestCase):
         chain = root.parent/'fixture-chain.json'
         chain.write_text(json.dumps([own, vendor]))
         rows = root.parent/'fixture-surfaces.json'
+        sam_refusal = root.parent/'sam-refusal'
+        surface_refusal = root.parent/'surface-refusal'
         fixture_runtime = payload/'root/runtime'
         source = Path(deploy.__file__).parent
         support = payload/'root-updater'
@@ -1074,8 +1078,12 @@ def read_chain(): return json.loads(Path({str(chain)!r}).read_text())
 def write_chain(value, **kwargs): Path({str(chain)!r}).write_text(json.dumps(value))
 def luna(uri, payload):
     if uri == 'luna://com.webos.applicationManager/getForegroundAppInfo':
+        if Path({str(sam_refusal)!r}).exists():
+            raise RuntimeError('PRIVATE SAM client error')
         return dict(returnValue=True, appId={'content.youtube' if content_home else backend.STOCK!r})
     if uri == 'luna://com.webos.surfacemanager/getForegroundAppInfo':
+        if Path({str(surface_refusal)!r}).exists():
+            raise TimeoutError('PRIVATE compositor client error')
         return dict(returnValue=True, foregroundAppInfo=json.loads(Path({str(rows)!r}).read_text()))
     raise AssertionError(uri)
 """)
@@ -1117,6 +1125,20 @@ def luna(uri, payload):
             self.assertEqual(blocked['stage'], 'original-writers-fenced', blocked.get('last_failure'))
             self.assertEqual(blocked['last_failure']['cleanup_probe']['native_reason'], 'effect_busy')
             effect_lock.unlink()
+            for refusal, expected in ((sam_refusal, 'stock-foreground-unavailable'),
+                                      (surface_refusal, 'stock-surface-unavailable')):
+                with self.subTest(unavailable=expected):
+                    refusal.touch()
+                    rows.write_text('[]')
+                    blocked = driver.clean_remove(identifier)
+                    self.assertEqual('original-writers-fenced', blocked['stage'])
+                    probe = blocked['last_failure']['cleanup_probe']
+                    self.assertEqual('ui_release_failed', probe['native_reason'])
+                    self.assertEqual(expected, probe['restore_check'])
+                    self.assertNotIn('PRIVATE', str(probe))
+                    self.assertTrue(present)
+                    self.assertFalse(any(call.startswith('remove-') for call in calls))
+                    refusal.unlink()
             for surfaces in ([dict(stock, displayId=False)], [dict(stock, displayId=0.0)],
                              [dict(stock, visible=False)], [], [stock, dict(stock, appId=backend.APP)],
                              [screensaver], [dict(stock, visible=False), screensaver],
