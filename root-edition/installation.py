@@ -398,12 +398,14 @@ class Ownership:
                 flags |= os.O_CREAT
             fd = os.open('ownership.lock', flags, 0o600, dir_fd=directory)
             self.store._check(os.fstat(fd))
-            deadline = time.monotonic() + self.lock_wait
+            deadline = time.monotonic() + self.lock_wait if self.lock_wait else None
             while True:
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     break
                 except BlockingIOError:
+                    if deadline is None:
+                        raise Busy() from None
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         raise Busy() from None
