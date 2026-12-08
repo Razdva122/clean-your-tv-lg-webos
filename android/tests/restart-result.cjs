@@ -19,6 +19,24 @@ let browser;
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
+    window.replayWrites = { screens: 0, prompts: 0, logLines: 0 };
+    new MutationObserver((records) => {
+      for (const { target, addedNodes } of records) {
+        if (target.id === 'app') {
+          for (const node of addedNodes) {
+            replayWrites.screens++;
+            replayWrites.logLines +=
+              node.querySelectorAll('#log-text > span').length;
+          }
+        } else if (target.id === 'log-text') {
+          replayWrites.logLines += [...addedNodes].filter(
+            (node) => node.nodeName === 'SPAN'
+          ).length;
+        } else if (target.id === 'prompt' && addedNodes.length) {
+          replayWrites.prompts++;
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
     window.requests = [];
     window.answers = [];
     window.CYTV = {
@@ -31,6 +49,78 @@ let browser;
   await page.goto(
     'file://' + path.resolve(__dirname, '../app/src/main/assets/ui/index.html')
   );
+  await page.evaluate(() => {
+    const events = [
+      { kind: 'started', config: { host: '192.0.2.10', edition: 'root' } },
+      { kind: 'secret', id: 'answered', secretType: 'root' },
+      { kind: 'answered', id: 'answered' },
+      ...Array.from({ length: 400 }, (_, i) => ({
+        kind: 'log',
+        text: 'line ' + i
+      })),
+      { kind: 'stage', stage: 2 },
+      {
+        kind: 'check',
+        checkId: 'ssh',
+        label: 'SSH',
+        status: 'pass',
+        statusText: 'Pass'
+      },
+      { kind: 'trust', id: 'pending', fingerprint: 'SHA256:test' },
+      { kind: 'answered', id: 'unrelated' }
+    ];
+    sessionStorage.setItem(
+      'operation-events',
+      JSON.stringify(events.map((e) => JSON.stringify(e)))
+    );
+  });
+  await page.reload();
+  assert.deepEqual(
+    await page.evaluate(() => replayWrites),
+    {
+      screens: 1,
+      prompts: 1,
+      logLines: 400
+    },
+    'render only the final screen, retained lines and outstanding prompt on replay'
+  );
+  assert.equal(await page.locator('#tasks .complete').count(), 2);
+  assert.equal(await page.locator('#checks [data-status=pass]').count(), 1);
+  assert.equal(
+    await page.locator('dialog[open] .fingerprint').innerText(),
+    'SHA256:test'
+  );
+  assert.equal(await page.locator('#live-caption').innerText(), 'line 399');
+  const preserved = await page.evaluate(() => {
+    const pre = document.getElementById('log-text');
+    const keep = pre.lastElementChild;
+    const task = document.querySelector('#tasks li');
+    const check = document.querySelector('#checks li');
+    receiveNative({ kind: 'answered', id: 'pending' });
+    receiveNative({ kind: 'error', text: '<device message>' });
+    receiveNative({ kind: 'log', text: '' });
+    return keep.isConnected && task.isConnected && check.isConnected;
+  });
+  assert(
+    preserved,
+    'incoming lines preserve existing log, task and check nodes'
+  );
+  assert.equal(await page.locator('#log-text > span').count(), 400);
+  assert.equal(
+    await page.locator('#log-text > span').first().textContent(),
+    'line 2'
+  );
+  assert(
+    (await page.locator('#log-text').textContent()).endsWith(
+      'line 399\nError: <device message>\n'
+    )
+  );
+  assert.equal(
+    await page.locator('#live-caption.error-text').innerText(),
+    'Error: <device message>'
+  );
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.equal(await page.evaluate(() => replayWrites.logLines), 402);
   for (const [edition, port] of [
     ['root', 2222],
     ['no-root', 9922]

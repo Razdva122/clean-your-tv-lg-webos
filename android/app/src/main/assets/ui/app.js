@@ -45,10 +45,12 @@ let removalConnection = false,
 let running = false,
   resultCode = null,
   logs = [],
+  lastCaption = null,
+  lastError = null,
   stage = 0,
   pendingPrompt = null,
   hadError = false;
-const errorLogs = new Set();
+const logLimit = 400;
 const preview = !native && new URLSearchParams(location.search).has('preview');
 const root = document.getElementById('app');
 const dialog = document.getElementById('prompt');
@@ -161,16 +163,22 @@ function resultText(text) {
     })
     .join('\n');
 }
-function logMarkup() {
-  return logs
-    .map(
-      (line) =>
-        `<span${errorLogs.has(line) ? ' class="error-text"' : ''}>${resultText(line)}</span>`
-    )
-    .join('\n');
+function logLine(entry) {
+  return `<span${entry.error ? ' class="error-text"' : ''}>${resultText(entry.text)}</span>`;
 }
 function logBlock() {
-  return `<details class="log"><summary>${icon('log')}${t('log')}</summary><pre id="log-text">${logMarkup()}</pre></details>`;
+  return `<details class="log"><summary>${icon('log')}${t('log')}</summary><pre id="log-text">${logs.map(logLine).join('\n')}</pre></details>`;
+}
+function captionText() {
+  return (
+    lastCaption?.text ||
+    t(!logs.length && action === 'install' ? 'prepareService' : 'awaiting')
+  );
+}
+function resetLog() {
+  logs = [];
+  lastCaption = null;
+  lastError = null;
 }
 function checkRank(e) {
   return (
@@ -346,7 +354,7 @@ function progress() {
               ? 'uninstall'
               : 'progressTitle'
   );
-  return `<div class="progress-art" aria-hidden="true">${icon('tv')}<span class="orbit">${icon('wifi')}</span></div><section class="progress-copy center"><h1>${title}</h1><p>${t(action === 'home-diagnostics' ? 'diagnosticProgress' : action === 'install' ? 'progressDesc' : 'maintenanceProgress')}</p><div class="target">${editionName()} <span> / </span> ${esc(host)}</div></section><div class="progress-line" role="progressbar" aria-label="${title.replace('<br>', ' ')}"></div><div id="checks">${checkList()}</div><div id="tasks">${taskList()}</div><div id="recovery-details">${recoveryDetails()}</div><p class="live-caption" id="live-caption" role="status" aria-live="polite">${esc(logs.filter((l) => l.trim()).at(-1) || t(action === 'install' ? 'prepareService' : 'awaiting'))}</p>${logBlock()}<footer class="bottom"><div class="network-tip">${icon('shield')}<span>${t('progressFoot')}</span></div></footer>`;
+  return `<div class="progress-art" aria-hidden="true">${icon('tv')}<span class="orbit">${icon('wifi')}</span></div><section class="progress-copy center"><h1>${title}</h1><p>${t(action === 'home-diagnostics' ? 'diagnosticProgress' : action === 'install' ? 'progressDesc' : 'maintenanceProgress')}</p><div class="target">${editionName()} <span> / </span> ${esc(host)}</div></section><div class="progress-line" role="progressbar" aria-label="${title.replace('<br>', ' ')}"></div><div id="checks">${checkList()}</div><div id="tasks">${taskList()}</div><div id="recovery-details">${recoveryDetails()}</div><p class="live-caption${lastCaption?.error ? ' error-text' : ''}" id="live-caption" role="status" aria-live="polite">${esc(captionText())}</p>${logBlock()}<footer class="bottom"><div class="network-tip">${icon('shield')}<span>${t('progressFoot')}</span></div></footer>`;
 }
 function resultState() {
   const setup = checks.has('packages');
@@ -441,8 +449,8 @@ function result() {
   return [
     `<div class="result-symbol ${complete ? '' : needsReview ? 'review-symbol' : 'error-symbol'}">${icon(complete ? 'check' : 'alert')}</div>`,
     `<section class="center progress-copy ${!ok && !cancelled && !waitingCleanup ? 'error-result' : ''}"><h1>${heading}</h1><p>${description}</p><div class="target">${editionName()}<span> / </span>${esc(host)}</div></section>`,
-    !ok && !waitingCleanup && errorLogs.size
-      ? `<p class="error-summary error-text" role="alert">${esc([...errorLogs].at(-1))}</p>`
+    !ok && !waitingCleanup && lastError
+      ? `<p class="error-summary error-text" role="alert">${esc(lastError)}</p>`
       : '',
     checkList(),
     recoveryPlan?.stockSurfaceText
@@ -567,8 +575,7 @@ function start(retry = false) {
   failureHelp = null;
   hadError = false;
   report = null;
-  logs = [];
-  errorLogs.clear();
+  resetLog();
   checks.clear();
   stage = 0;
   resultCode = null;
@@ -599,7 +606,6 @@ function answer(value) {
 }
 function showPrompt(event) {
   dialog.classList.remove('error-state');
-  pendingPrompt = event;
   let content = '';
   if (event.kind === 'trust') {
     content = `<div class="dialog-icon">${icon('shield')}</div><h2 id="prompt-title">${t('trustTitle')}</h2><p>${t('trustDesc')}</p><div class="fingerprint">${esc(event.fingerprint)}</div><div class="dialog-actions">${primary('trust', 'trust', 'shield')}<button class="text-button" data-action="cancel-prompt">${t('cancel')}</button></div>`;
@@ -647,21 +653,37 @@ function info(message, failed = false) {
   dialog.innerHTML = `<div class="dialog-icon">${icon('tv')}</div><h2 id="prompt-title">CYTV</h2><p>${esc(message)}</p><button class="primary" data-action="close-info">OK</button>`;
   if (!dialog.open) dialog.showModal();
 }
-function updateLog() {
-  const recovery = document.getElementById('recovery-details');
-  if (recovery) recovery.innerHTML = recoveryDetails();
+function appendLog(text, error, fromSnapshot) {
+  const entry = { text, error };
+  logs.push(entry);
+  const evicted = logs.length > logLimit ? logs.shift() : null;
+  const previousCaption = lastCaption;
+  if (text.trim()) lastCaption = entry;
+  else if (evicted === lastCaption) lastCaption = null;
+  if (error) lastError = text;
+  if (fromSnapshot) return;
+
   const pre = document.getElementById('log-text');
-  if (pre) pre.innerHTML = logMarkup();
-  const live = document.getElementById('live-caption');
-  if (live) {
-    const last = logs.filter((l) => l.trim()).at(-1);
-    live.textContent = last || t('awaiting');
-    live.classList.toggle('error-text', errorLogs.has(last));
+  if (pre) {
+    if (evicted) {
+      // The line and its following newline are separate nodes in the pre.
+      pre.firstElementChild.nextSibling.remove();
+      pre.firstElementChild.remove();
+    }
+    pre.insertAdjacentHTML(
+      'beforeend',
+      (pre.firstChild ? '\n' : '') + logLine(entry)
+    );
   }
-  const panel = document.getElementById('checks');
-  if (panel) panel.innerHTML = checkList();
-  const tasks = document.getElementById('tasks');
-  if (tasks) tasks.innerHTML = taskList();
+  const live = document.getElementById('live-caption');
+  if (live && (lastCaption !== previousCaption || logs.length === 1)) {
+    live.textContent = captionText();
+    live.classList.toggle('error-text', !!lastCaption?.error);
+  }
+}
+function updatePanel(id, markup) {
+  const panel = document.getElementById(id);
+  if (panel) panel.innerHTML = markup();
 }
 function showEditions(event) {
   detected =
@@ -697,8 +719,7 @@ window.receiveNative = function (event, fromSnapshot = false) {
     failureHelp = null;
     hadError = false;
     report = null;
-    logs = [];
-    errorLogs.clear();
+    resetLog();
     checks.clear();
     stage = 0;
     screen = 'progress';
@@ -711,7 +732,7 @@ window.receiveNative = function (event, fromSnapshot = false) {
     rootVariant = c.root_variant || null;
     port = String(c.port || (edition === 'root' ? 22 : 9922));
     action = c.action || 'install';
-    render();
+    if (!fromSnapshot) render();
   } else if (event.kind === 'selected-profile') {
     const p = event.profile;
     if (p.host !== host) return;
@@ -720,48 +741,50 @@ window.receiveNative = function (event, fromSnapshot = false) {
     selectedConnection = p.connection || null;
     rootVariant = p.root_variant || null;
     checks.clear();
-    render();
+    if (!fromSnapshot) render();
   } else if (event.kind === 'failure-help') {
     failureHelp = event;
+    if (!fromSnapshot) updatePanel('recovery-details', recoveryDetails);
   } else if (event.kind === 'recovery-plan') {
     recoveryPlan = event;
     restartReview = fromSnapshot && isCleanup() && restartNeeded();
-    if (screen === 'progress') updateLog();
+    if (!fromSnapshot) updatePanel('recovery-details', recoveryDetails);
   } else if (event.kind === 'log') {
-    logs.push(String(event.text));
-    if (logs.length > 400) logs.shift();
-    updateLog();
+    appendLog(String(event.text), false, fromSnapshot);
   } else if (event.kind === 'check') {
     checks.set(event.checkId, event);
-    updateLog();
+    if (!fromSnapshot) updatePanel('checks', checkList);
   } else if (event.kind === 'stage') {
     stage = Math.max(stage, Math.min(3, Math.max(0, Number(event.stage) || 0)));
-    updateLog();
+    if (!fromSnapshot) updatePanel('tasks', taskList);
   } else if (['trust', 'secret', 'text', 'question'].includes(event.kind)) {
-    showPrompt(event);
+    pendingPrompt = event;
+    if (!fromSnapshot) showPrompt(event);
   } else if (event.kind === 'answered') {
     if (pendingPrompt?.id === event.id) {
       pendingPrompt = null;
-      dialog.close();
-      dialog.innerHTML = '';
+      if (!fromSnapshot) {
+        dialog.close();
+        dialog.innerHTML = '';
+      }
     }
   } else if (event.kind === 'error') {
     if (event.fatal !== false) hadError = true;
     const message = `${t('errorPrefix')}: ${event.text}`;
-    logs.push(message);
-    errorLogs.add(message);
-    updateLog();
+    appendLog(message, true, fromSnapshot);
   } else if (event.kind === 'finished') {
     running = false;
     resultCode = event.code;
     pendingPrompt = null;
-    dialog.close();
-    dialog.innerHTML = '';
     screen = 'result';
-    render();
+    if (!fromSnapshot) {
+      dialog.close();
+      dialog.innerHTML = '';
+      render();
+    }
   } else if (event.kind === 'report-ready') {
     report = event;
-    if (screen === 'result') render();
+    if (!fromSnapshot && screen === 'result') render();
   } else if (event.kind === 'report-saved') {
     info(t('reportSaved'));
   } else if (event.kind === 'report-error') {
@@ -961,7 +984,6 @@ document.addEventListener('visibilitychange', () => {
     if (screen === 'result') render();
   }
 });
-render();
 if (native) {
   try {
     const events = JSON.parse(CYTV.snapshot());
@@ -970,9 +992,14 @@ if (native) {
       const event = typeof saved === 'string' ? JSON.parse(saved) : saved;
       receiveNative(event, true);
     }
+    render();
+    if (pendingPrompt) showPrompt(pendingPrompt);
   } catch {
+    render();
     info(t('replayError'), true);
   }
+} else {
+  render();
 }
 if (preview) {
   const mode = new URLSearchParams(location.search).get('preview');
@@ -989,7 +1016,7 @@ if (preview) {
     host = '192.168.1.50';
     screen = 'progress';
     stage = 2;
-    logs = [t('steps')[0], t('steps')[1], t('steps')[2]];
+    for (const text of t('steps').slice(0, 3)) appendLog(text, false, true);
     render();
   } else if (mode === 'success') {
     host = '192.168.1.50';
