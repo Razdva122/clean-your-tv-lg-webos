@@ -2288,6 +2288,8 @@ def luna(uri, payload):
                 released_retry = driver.clean_remove(identifier, failed['removal'], lease)
             self.assertEqual(released_retry['last_failure']['cleanup_step'], 'home-readback')
             self.assertEqual(released_retry['last_failure']['exception_type'], 'ValueError')
+            self.assertEqual(released_retry['last_failure'].get('cleanup_readback'),
+                             {'check': 'home-settings', 'reason': 'stock-proof-ineligible'})
             compositor.assert_not_called()
             store.write('no-root-'+successor, {**binding, 'completed': False})
             rejected = driver.clean_remove(identifier, failed['removal'], lease)
