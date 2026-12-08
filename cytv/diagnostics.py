@@ -201,6 +201,7 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
 
 def issue_draft(report):
     """Return a title and editable plain text from a local diagnostic export."""
+    from .checks import LABELS
     summary = context.issue_summary(report)
     edition = {'no-root': 'No-root', 'root': 'Root'}.get(summary['edition'], 'unknown')
     action, phase, reason = (summary[key] for key in ('action', 'phase', 'reason'))
@@ -226,7 +227,7 @@ def issue_draft(report):
         'Last verified outcome: ' + summary['outcome'],
     ]
     if summary['failed_checks']:
-        lines.append('Failed checks: ' + ', '.join(summary['failed_checks']))
+        lines.append('Failed checks: ' + ', '.join(LABELS[name] for name in summary['failed_checks']))
     if summary['detail']:
         lines.append('Failure detail: ' + summary['detail'])
     if summary['home_check_failed']:

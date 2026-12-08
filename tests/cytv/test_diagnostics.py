@@ -118,7 +118,7 @@ class DiagnosticTests(unittest.TestCase):
                     self.assertIn('Root doctor: preflight (root requirements)', draft['title'])
                     self.assertIn('TV Python runtime check failed', draft['title'])
                     for line in ('Goal: install', 'Observed operation: doctor', 'Installer version: 0.26.3',
-                                 'Reason: root-requirements', 'Failed checks: python3',
+                                 'Reason: root-requirements', 'Failed checks: TV Python executable',
                                  'Last passed check: root-user', 'Earlier failure: install at ssh-connect (' + earlier + ')'):
                         self.assertIn(line, draft['body'])
 
