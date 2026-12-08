@@ -936,3 +936,20 @@ readback. The installer uses this evidence for diagnosis only. A previous
 verified cleanup and a later inspection failure can both be valid observations.
 The later inspection must still verify the retained receipt and current TV state
 before a new installation is allowed.
+
+## Review support outcomes across releases
+
+Use public issue evidence when comparing installer releases. Assign a report to
+the version that produced its first diagnostic. For recovery, also record the
+version used to resume the operation. Count each affected operation once across
+follow-up comments and linked duplicates. Keep project QA in its own sample.
+
+| Question | Count | Also report |
+| --- | --- | --- |
+| Could the installer finish a pending operation? | Of reported pending operations, count those that reached verified completion through the ordinary recovery workflow. | Separate confirmed unresolved operations, recovery through another method, and cases with no final evidence. A working LG Home alone does not establish complete removal. |
+| Did the first report identify the next step? | Of issues with a standard diagnostic attached at first contact, count those where that diagnostic identified the blocking check or a specific next action without another diagnostic request. | Give the number with no initial report separately. A later request to confirm a shipped fix does not invalidate an actionable first report. |
+
+For each count, include the numerator, denominator, release and evidence cutoff.
+Compare cohorts after the same follow-up interval. Record a Home confirmation
+against the model, firmware, edition and [transition actually tested](TV-DEVELOPMENT.md#select-device-checks-and-owner-actions).
+An issue's open state or support label alone cannot establish either outcome.

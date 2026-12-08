@@ -196,6 +196,17 @@ does not select a physical case.
 | Power handling, active Helper startup or behavior after loss of mains | Check startup status, actual processes, file modes and Home routing. Use a verified software restart for cleanup and permission checks when it preserves the case preconditions. Use standby for same-boot power behavior. | Request an AC cycle only for a selected case that requires loss of mains and lacks applicable evidence. Ask the owner to unplug for 10 seconds, reconnect, turn on the TV and report when the screen returns. Leave Helper controls untouched until the agent reads its automatic state. For a physical standby case, use the remote with mains connected. |
 | Audio routing, input restoration or a physical display state | Use available readback for the expected app, input and settings. | Ask for the smallest observation the agent cannot measure. For audio, name the app/input and the expected result, such as audible video and one volume change. A volume indicator alone does not establish audible playback. |
 
+For a Home transition regression, select the row matching the report. Record the
+edition, model, firmware, remote type, starting screen and expected destination.
+Use the normal release ledger for each selected case.
+
+| Reported symptom | Reproduce the transition | What establishes the outcome |
+| --- | --- | --- |
+| First Home from Live TV fails | Start on the internal tuner. Preserve any reported idle interval, then send one short Home press through the affected input path. | Record the destination, time to visible Home and whether it stays visible. A second press could hide a first-press failure. |
+| Back exits to LG Home | Launch the named app from its CYTV tile. Use separate short Back taps to exit, including the app's exit confirmation if it appears. | Record the foreground after exit and whether CYTV returns without another key. Preserve any observed intermediate LG Home screen. |
+| First Home after standby fails | Start with Home control active. Reproduce the reported standby trigger and Quick Start+ setting. After waking, use the first short Home press. | Record the wake screen, destination after the press and available Helper/controller state. A later successful press is a separate observation. |
+| Audio continues beneath full-screen Home | Play audible content in the named app. Open Home using the reported theme and presentation mode. | Record the visible surface and whether playback remains audible. Ribbon can deliberately keep underlay media playing. Record a continuing network stream separately from audible playback. |
+
 Do not unplug the TV as part of the default release pass. Select an AC cycle
 only when a changed startup hook, boot-state reader, permission repair used
 during automatic startup, or power-loss recovery path could affect the result,
