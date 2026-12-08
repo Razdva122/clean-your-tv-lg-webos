@@ -16,7 +16,7 @@ from . import __version__, package, state, i18n
 from .errors import ExistingRoot, LocalRecoveryError, TVConnectionError, TVNotReady, UserError, is_storage_full
 from .operations import Installer, require_root_reinstall_cleanup
 from .terminal import Console, ResultConsole, supports_ansi
-from . import diagnostics, discovery, graphics, inspect_tv, prompts, install_settings, debloat
+from . import diagnostics, discovery, graphics, inspect_tv, prompts, install_settings, debloat, home_scenarios
 
 
 def payload_dir():
@@ -68,6 +68,8 @@ def parser(desktop=False):
     result.add_argument('--host', help=i18n.translate('TV IPv4 address or hostname'))
     result.add_argument('--no-discovery', action='store_true', help=i18n.translate('Skip local network discovery and enter a TV address manually'))
     result.add_argument('--edition', choices=('no-root', 'root'))
+    result.add_argument('--home-scenario', choices=tuple(home_scenarios.SCENARIOS),
+                        help=i18n.translate('Select a Home diagnostic scenario'))
     result.add_argument('--tv-name', type=home_screen_name_arg, help=i18n.translate('Home screen name (Root Edition only)'))
     result.add_argument('--connection', choices=('root-ssh',), help=i18n.translate('No-root: use existing root SSH without Developer Mode'))
     result.add_argument('--root-variant', choices=('node012-beta',), help=i18n.translate('Root: select the experimental Node.js 0.12.2 payload'))
@@ -387,6 +389,8 @@ def _validate_before_standalone_modes(args, write):
         raise UserError('Start a new No-root connection interactively with the saved TV address.')
     if args.tv_name is not None and args.command != 'install':
         raise UserError('--tv-name applies only to installation.')
+    if args.home_scenario and args.command != 'home-diagnostics':
+        raise UserError('--home-scenario requires home-diagnostics.')
     if args.new_recovery_attempt and (args.command != 'recover-system-rollback' or args.edition == 'no-root'):
         raise UserError('--new-recovery-attempt applies only to Root rollback recovery.')
     if args.repair_package_permissions and (args.command!='enable-firmware-access' or args.edition=='no-root'):
@@ -485,6 +489,20 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             return info
 
         profile, partial = choose_profile(args, store, ask, write, search or discovery.find_tvs, inspect_connection)
+        if args.command == 'home-diagnostics':
+            if args.non_interactive:
+                write.command_outcome('owner-input-required', 'run-interactively')
+                raise UserError('Open Home button diagnostics in the installer to record a Home press.')
+            if profile['edition'] != 'no-root':
+                raise UserError('Home Helper diagnostics is available for No-root installations.')
+            write.heading('Home button diagnostics')
+            scenario = args.home_scenario or 'usual-home'
+            if args.home_scenario is None and write.frontend in ('desktop', 'android'):
+                scenario = home_scenarios.select(ask, write)
+            write(home_scenarios.SCENARIOS[scenario].prepare)
+            write('Recording lasts up to three minutes and saves one report with application IDs and timing.')
+            if not prompts.confirm('Ready to record? Wait for the instructions before using the remote.', ask, write, default=True):
+                return 0
         if partial:
             tv_info['partial_profile_observation'] = True
             # Root status can stage support code and ordinary status may
@@ -1300,16 +1318,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write('Root Home permissions were updated. Reopen Home and check LG firmware updates.')
             elif args.command == 'home-diagnostics':
                 phase = 'home-diagnostics'
-                if args.non_interactive:
-                    write.command_outcome('owner-input-required', 'run-interactively')
-                    raise UserError('Open Home button diagnostics in the installer to record a Home press.')
-                write.heading('Home button diagnostics')
-                from .outcomes import HOME_START
-                write(HOME_START)
-                write('Recording lasts up to three minutes and saves one report with application IDs and timing.')
-                if not prompts.confirm('Ready to record? Continue and wait for the Home prompt.', ask, write, default=True):
-                    return 0
-                report = diagnostics.collect_home_report(remote, store, profile, write, reconnect=reconnect_tv, ask=ask)
+                report = diagnostics.collect_home_report(remote, store, profile, write, reconnect=reconnect_tv,
+                                                         ask=ask, scenario=scenario)
                 write.report(report)
             elif args.command == 'clean-wam-cache':
                 from . import wam_cleanup

@@ -131,6 +131,8 @@ Meldet das No-root-Installationsprogramm, dass der Fernseher im Standby ist, sch
 
 Wenn No-root **Speicherprüfung wiederholen** anbietet, wähle die Schaltfläche, um denselben Fernseher ohne Änderungen erneut zu prüfen. Bestätige die Installation nach erfolgreicher Prüfung separat. Bei einem offenen Vorgang wähle **Wiederherstellungsoptionen prüfen**.
 
+Wählen Sie in der Home-Tastendiagnose für No-root auf dem Computer oder unter Android den normalen Druck auf Home oder eine bestimmte Situation: Home beim Fernsehen, Zurück beim Verlassen einer App, den ersten Druck auf Home nach Standby oder Ton bei Home im Vollbild. Bereiten Sie den Ausgangsbildschirm vor und benutzen Sie die Fernbedienung erst nach der Aufforderung. Geben Sie an, was Sie gesehen und gehört haben, und speichern Sie den Bericht.
+
 Wenn das Desktop-Installationsprogramm die Pakete geprüft hat, die Home-Taste aber Clean Your TV nicht öffnet, wählen Sie auf der Ergebnisseite bei No-root **Home-Taste diagnostizieren** und bei Root **TV-Status prüfen**. Bei No-root wird das bereits erfasste Ergebnis angezeigt. Den Bericht können Sie über **Diagnosebericht speichern** sichern.
 
 Sichern Sie den Bericht am Computer mit **Diagnosebericht speichern…** auf der Ergebnisseite. Wenn Sie Hilfe brauchen, wählen Sie **Problem melden**, prüfen den Entwurf und wählen **Entwurf kopieren** und **Meldeformular öffnen**. Fügen Sie den Entwurf ein und hängen Sie den gespeicherten Bericht an, falls vorhanden.

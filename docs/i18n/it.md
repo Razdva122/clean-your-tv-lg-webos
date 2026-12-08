@@ -131,6 +131,8 @@ Se il programma di installazione di No-root indica che la TV è in standby, acce
 
 Se No-root offre **Ripeti controllo dello spazio**, scegli questa opzione per ripetere il controllo in sola lettura sulla stessa TV. Dopo il controllo, conferma l’installazione separatamente. Se c’è un’operazione in sospeso, scegli **Esamina le opzioni di ripristino**.
 
+Nella diagnostica del tasto Home per No-root su computer o Android, scegli la pressione normale di Home o la situazione da registrare: Home dalla TV in diretta, Indietro all’uscita da un’app, la prima pressione di Home dopo lo standby o l’audio con Home a schermo intero. Prepara la schermata di partenza e attendi le istruzioni prima di usare il telecomando. Indica cosa hai visto e sentito e salva il rapporto.
+
 Se il programma di installazione desktop verifica i pacchetti ma il tasto Home non apre Clean Your TV, scegli **Diagnostica del tasto Home** per No-root o **Controlla lo stato della TV** per Root nella schermata dei risultati. No-root mostra il risultato già registrato. Usa **Salva rapporto diagnostico** per conservarne una copia.
 
 Per tenere una copia sul computer, scegli **Salva rapporto diagnostico…** nella schermata dei risultati. Se ti serve aiuto, scegli **Segnala un problema** per rileggere la bozza, poi **Copia bozza** e **Apri il modulo**. Incolla la bozza e allega il rapporto salvato, se disponibile.

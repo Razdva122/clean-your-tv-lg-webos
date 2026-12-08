@@ -159,6 +159,94 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 self.assertEqual([json.loads(call.args[1])['cmd'] for call in remote.upload.call_args_list],
                                  ['diagnostics-start', 'diagnostics-stop'])
 
+    def test_scenarios_record_owner_answers_and_existing_session_evidence(self):
+        from cytv import cli
+        cases = (
+            ('live-tv', ['2'], 'home_destination', 'lg-home'),
+            ('back-exit', ['3'], 'screen_after_back', 'live-tv'),
+            ('after-standby', ['1'], 'home_destination', 'cytv-home'),
+            ('background-audio', ['1', '1'], 'full_screen_audio', 'continued'),
+            ('background-audio', ['4', ''], 'full_screen_audio', 'unknown'),
+        )
+        for scenario, answers, field, expected in cases:
+            with self.subTest(scenario=scenario, expected=expected), tempfile.TemporaryDirectory() as tmp, patch('time.sleep'):
+                remote, output = Mock(), []
+                answers = iter(answers)
+                initial, final = 'com.webos.app.livetv', 'com.gathin.tvhome'
+
+                def read_log(_command):
+                    session = json.loads(remote.upload.call_args_list[0].args[1])['nonce']
+                    events = [dict(trigger='started', foreground=initial)]
+                    if remote.run.call_count > 1:
+                        events += [dict(trigger='launch-request', id=final), dict(trigger='expired', foreground=final)]
+                    return '\n'.join(json.dumps(dict(event='home-diagnostic', session=session,
+                                                    raw='PRIVATE', **event)) for event in events)
+
+                remote.run.side_effect = read_log
+                code = cli.main(['home-diagnostics', '--home-scenario', scenario, '--edition', 'no-root',
+                                 '--host', '192.0.2.55', '--data-dir', tmp, '--language', 'en'],
+                                ask=lambda prompt: 'y' if 'Ready to record?' in prompt else next(answers),
+                                write=output.append, connect=lambda *args: remote)
+                self.assertEqual(code, 0)
+                path, = (Path(tmp) / 'reports').glob('*.json')
+                raw = path.read_text()
+                report = json.loads(raw)['helper_diagnostics']
+                self.assertEqual(report['scenario'], scenario)
+                self.assertEqual(report[field], expected)
+                self.assertEqual(report['initial_cached_foreground'], initial)
+                self.assertEqual(report['last_cached_foreground'], final)
+                self.assertEqual(report['records'][1]['id'], final)
+                self.assertNotIn('PRIVATE', raw)
+                self.assertNotIn('192.0.2.55', raw)
+                self.assertEqual([json.loads(call.args[1])['cmd'] for call in remote.upload.call_args_list],
+                                 ['diagnostics-start', 'diagnostics-stop'])
+                if scenario == 'back-exit':
+                    self.assertEqual(report['home_button'], 'not-tested')
+                    self.assertNotIn('home_destination', report)
+                    self.assertNotIn('Briefly press Home once', ' '.join(output))
+
+    def test_skipped_back_and_audio_observations_are_unknown(self):
+        from cytv import home_scenarios
+        for scenario, key in [('back-exit', 'screen_after_back'), ('background-audio', 'full_screen_audio')]:
+            observations = home_scenarios.observed(None, Mock(), scenario)
+            self.assertEqual(observations, {'home_button': 'not-tested', key: 'unknown'})
+
+    def test_desktop_and_android_offer_the_same_scenario_before_capture(self):
+        import sys
+        from cytv import cli, home_scenarios
+        from cytv.desktop import DesktopConsole, Prompt
+        bridge_dir = Path(__file__).resolve().parents[2] / 'android/app/src/main/python'
+        with patch.object(sys, 'path', [str(bridge_dir), *sys.path]):
+            from android_bridge import AndroidConsole, Callbacks
+        for frontend in ['desktop', 'android']:
+            with self.subTest(frontend=frontend), tempfile.TemporaryDirectory() as tmp:
+                native = Mock()
+                write = DesktopConsole(Mock()) if frontend == 'desktop' else AndroidConsole(Callbacks(native))
+                choices = []
+                def answer(prompt):
+                    if 'Diagnostic scenario' in prompt:
+                        if frontend == 'desktop':
+                            item = Prompt(prompt, write.options)
+                            self.assertEqual(item.default, '1')
+                            choices.extend(label for _, label, _ in item.options)
+                            write.options.clear()
+                        else:
+                            native.request.return_value = '3'
+                            response = write.callbacks.ask(prompt)
+                            event = json.loads(native.request.call_args.args[0])
+                            self.assertEqual(event['defaultChoice'], '1')
+                            choices.extend(option['label'] for option in event['options'])
+                            return response
+                        return '3'
+                    return 'y'
+                with patch('cytv.diagnostics.collect_home_report', return_value=Path(tmp)/'report.json') as collect:
+                    code = cli.main(['home-diagnostics', '--edition', 'no-root', '--host', '192.0.2.55',
+                                     '--data-dir', tmp, '--language', 'en'], write=write, ask=answer,
+                                    connect=lambda *args: Mock())
+                self.assertEqual(code, 0)
+                self.assertEqual(choices, [scenario.label for scenario in home_scenarios.SCENARIOS.values()])
+                self.assertEqual(collect.call_args.kwargs['scenario'], 'back-exit')
+
     def test_report_686_replay_keeps_waiting_for_restarted_helper(self):
         # The six observed events end at 4.268 s, then SSH reads stale logs.
         prefix = [
@@ -379,7 +467,7 @@ class HomeDiagnosticsTests(unittest.TestCase):
             self.assertEqual(remote.commands[-1]['cmd'],'diagnostics-stop')
             path = diagnostics.create_report(store, 'home-diagnostics', profile, 'home-diagnostics', failure.exception)
             self.assertEqual(json.loads(path.read_text()).get('helper_diagnostics'),
-                             {'failure_stage': 'start-unacknowledged'})
+                             {'failure_stage': 'start-unacknowledged', 'scenario': 'usual-home'})
 
     def test_cli_exports_failed_control_upload_separately_from_log_read_failure(self):
         from cytv import cli
@@ -403,7 +491,7 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 path, = (Path(tmp) / 'reports').glob('diagnostic-*.json')
                 raw = path.read_text()
                 report = json.loads(raw)
-                self.assertEqual(report.get('helper_diagnostics'), expected)
+                self.assertEqual(report.get('helper_diagnostics'), dict(expected, scenario='usual-home'))
                 self.assertEqual(report['ssh_command'], {'exit_status': 1})
                 self.assertIsNone(report['pending'])
                 self.assertNotIn('PRIVATE-REMOTE-OUTPUT', raw)

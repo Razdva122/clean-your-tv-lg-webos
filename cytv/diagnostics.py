@@ -115,7 +115,11 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
         stage = context.choice(getattr(error, 'home_diagnostic_stage', None),
                                ('start-upload', 'log-read', 'start-unacknowledged'), None)
         if stage:
+            from .home_scenarios import SCENARIOS
             report['helper_diagnostics'] = {'failure_stage': stage}
+            scenario = context.choice(getattr(error, 'home_diagnostic_scenario', None), SCENARIOS, None)
+            if scenario:
+                report['helper_diagnostics']['scenario'] = scenario
             if hasattr(error, 'home_startup_observation'):
                 from .helper_startup import summary
                 report['helper_diagnostics']['startup'] = summary(error.home_startup_observation)
@@ -302,9 +306,10 @@ def _observe_home_diagnostic_directory(remote, directory):
         return None  # Keep the original upload failure if this probe also fails.
 
 
-def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=None):
+def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=None, scenario='usual-home'):
     """One bounded observation window, exported without raw logs or credentials."""
-    from .outcomes import HOME_PRESS, HOME_RESULTS, ask_home_result, home_result_fields
+    from . import home_scenarios
+    action = home_scenarios.SCENARIOS[scenario].action
 
     if profile['edition'] != 'no-root':
         raise UserError('Home Helper diagnostics is available for No-root installations.')
@@ -434,12 +439,12 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                 break
             if started and not announced:
                 announced = True
-                write(HOME_PRESS)
-                write('Leave the remote untouched while the report is collected.')
+                console(write).heading(action + '\n' + 'Leave the remote untouched while the report is collected.')
             time.sleep(2)
     except Exception as error:
         if failure_stage:
             error.home_diagnostic_stage = failure_stage
+            error.home_diagnostic_scenario = scenario
         if failure_stage == 'start-unacknowledged' and remote is not None:
             try:
                 from .helper_startup import observe_remote
@@ -456,14 +461,17 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
             except Exception:
                 pass  # Helper expires the bounded request even if SSH remains unavailable.
     elapsed_ms = int((time.monotonic() - beginning) * 1000)
-    destination = None
-    if announced and ask is not None:
-        destination = ask_home_result(ask, write)
-        write(HOME_RESULTS[destination][3])
+    observations = home_scenarios.observed(ask if announced else None, write, scenario)
+    timeline = list(records.values())
+    # Only an actual start identifies the initial screen. A resumed capture can
+    # begin in a different app. The last cached foreground may also be unknown.
+    initial = next((event.get('foreground') for event in timeline if event['trigger'] == 'started'), None)
     path = create_report(store, 'home-diagnostics', profile, 'home-diagnostics-complete')
     report = json.loads(path.read_text())
-    report['helper_diagnostics'] = {'schema': 1, 'complete': complete, 'records': list(records.values()),
-                                    **home_result_fields(destination)}
+    report['helper_diagnostics'] = {'schema': 1, 'scenario': scenario, 'complete': complete,
+                                    'initial_cached_foreground': initial,
+                                    'last_cached_foreground': timeline[-1].get('foreground') if timeline else None,
+                                    'records': timeline, **observations}
     report['helper_diagnostics']['connection'] = {
         'successful_reads': read_count, 'reconnect_attempts': reconnect_count,
         'elapsed_ms': elapsed_ms

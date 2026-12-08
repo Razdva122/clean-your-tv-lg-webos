@@ -116,6 +116,8 @@ Pokud instalátor No-root hlásí, že je televizor v pohotovostním režimu, za
 
 Pokud No-root nabídne **Zopakovat kontrolu úložiště**, zvolte tuto možnost a zopakujte kontrolu pouze pro čtení na stejném televizoru. Po úspěšné kontrole potvrďte instalaci zvlášť. Pokud instalátor zjistí nedokončenou operaci, zvolte **Prověřit možnosti obnovy**.
 
+V diagnostice tlačítka Home pro No-root na počítači nebo Androidu zvolte běžný stisk Home nebo konkrétní situaci: Home při sledování živé TV, Zpět při ukončení aplikace, první Home po probuzení nebo zvuk při celoobrazovkovém Home. Připravte výchozí obrazovku a po výzvě použijte ovladač podle pokynů. Vyberte, co jste viděli a slyšeli, a uložte zprávu.
+
 Pokud ověřená instalace neotevře Clean Your TV tlačítkem Home, zvolte na obrazovce výsledků v No-root **Diagnostika tlačítka Home** nebo v Root **Zkontrolovat stav televizoru**. No-root zobrazí již zaznamenaný výsledek. Zprávu můžete uložit tlačítkem **Uložit diagnostickou zprávu**.
 
 Chcete-li si zprávu ponechat, na obrazovce s výsledkem na počítači zvolte **Uložit diagnostickou zprávu…**. Pokud potřebujete pomoc, otevřete **Nahlásit problém**, prohlédněte návrh a použijte **Zkopírovat návrh** a **Otevřít formulář**. Vložte návrh a přiložte uloženou zprávu, pokud ji máte.

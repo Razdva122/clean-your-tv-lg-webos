@@ -135,6 +135,8 @@ In the CLI, starting without a subcommand means installation. If it redirects an
 
 If No-root offers **Retry storage check**, choose it to repeat the read-only check on the same TV. Confirm installation separately after the check passes. If the installer finds an unfinished operation, use **Review recovery options**.
 
+In No-root Home button diagnostics on desktop or Android, choose the usual Home press or the symptom you want to record: Home from Live TV, Back when exiting an app, the first Home after standby, or audio under full-screen Home. Set up the starting screen, wait for the prompt, then use the remote as directed. Choose what you saw and heard and save the report.
+
 If the desktop installer verifies the packages but Home doesn't open Clean Your TV, choose **Home button diagnostics** for No-root or **Check TV status** for Root on the results screen. No-root shows your recorded result. Use **Save diagnostic report** to keep a copy.
 
 To keep a copy on desktop, select **Save diagnostic report…** on the result screen. For help, choose **Open an issue** to review the draft, then **Copy draft** and **Open issue form**. Paste the draft and attach the saved report if available.
