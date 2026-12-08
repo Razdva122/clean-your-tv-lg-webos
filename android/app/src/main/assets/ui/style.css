@@ -1415,3 +1415,89 @@ dialog .guide-example img {
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+#discovery {
+  margin: 20px 0 24px;
+}
+.discovery-status,
+.discovered-tv small,
+.preparation .prep-count {
+  color: var(--muted);
+  font-size: 14px;
+}
+.discovery-status:not(:empty) {
+  margin-top: 12px;
+}
+.discovered-tv,
+.connection-summary {
+  justify-content: flex-start;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.discovered-tv small {
+  display: block;
+}
+.connection-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.connection-summary svg,
+.discovered-tv svg,
+#discovery .primary svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.connection-editor {
+  margin-bottom: 18px;
+}
+.connection-editor summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 10px 0;
+}
+.preparation .prep-count {
+  margin: 20px 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.preparation .guide-example img {
+  max-height: 210px;
+  object-fit: contain;
+  background: #050909;
+}
+.prep-store {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 18px;
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.prep-store svg {
+  grid-row: span 2;
+  width: 26px;
+  height: 26px;
+}
+.prep-store span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.stage-meter {
+  display: flex;
+  gap: 3px;
+  background: none;
+}
+.stage-meter::after {
+  display: none;
+}
+.stage-meter i {
+  flex: 1;
+  background: var(--line);
+}
+.stage-meter .current {
+  background: var(--blue);
+}

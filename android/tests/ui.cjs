@@ -64,6 +64,7 @@ let browser;
     .getByRole('button', { name: 'Настроить телевизор', exact: true })
     .click();
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+  await page.locator('[data-action=prep-ready]').click();
   await page
     .getByRole('button', { name: 'Проверить и установить', exact: true })
     .click();
@@ -170,6 +171,9 @@ let browser;
       .evaluate((el) => getComputedStyle(el).color),
     'rgb(255, 107, 107)'
   );
+  await page.evaluate(() =>
+    receiveNative({ kind: 'report-ready', name: 'diagnostic-example.json' })
+  );
   const requestsBeforeFailure = (await page.evaluate(() => window.requests))
     .length;
   await page.evaluate(() => receiveNative({ kind: 'finished', code: 2 }));
@@ -201,6 +205,10 @@ let browser;
     requestsBeforeFailure,
     'displaying failure does not retry or run maintenance'
   );
+  assert.equal(
+    await page.locator('.bottom .primary').getAttribute('data-action'),
+    'save-report'
+  );
   await page
     .getByRole('button', { name: 'Вернуться к подключению', exact: true })
     .click();
@@ -215,6 +223,7 @@ let browser;
     .getByRole('button', { name: 'Проверить и установить', exact: true })
     .click();
   assert.equal(await page.locator('#key-error').isVisible(), true);
+  await page.locator('.connection-editor summary').click();
   await page.locator('#host').fill('192.168.1.88');
   await page.locator('#port').fill('2222');
   await page

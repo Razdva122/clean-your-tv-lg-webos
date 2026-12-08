@@ -1394,6 +1394,26 @@ class CLITests(unittest.TestCase):
             self.assertNotIn('Find the IP address', output)
             self.assertFalse(calls)
 
+    def test_multiple_discovered_tvs_require_an_explicit_choice(self):
+        found = [{'host': '192.0.2.20', 'name': 'Living room'},
+                 {'host': '192.0.2.21', 'name': 'Bedroom'}]
+        with tempfile.TemporaryDirectory() as tmp:
+            code, output, calls = self.run_cli(['--data-dir', tmp], ['', '2', '1', 'n'], search=lambda: found)
+        self.assertEqual(code, 0, output)
+        self.assertIn('TV: 192.0.2.21', output)
+        self.assertNotIn('Enter = first TV', output)
+        self.assertFalse(calls)
+
+    def test_multiple_saved_tvs_require_an_explicit_choice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = state.Store(tmp)
+            for host in ('192.0.2.20', '192.0.2.21'):
+                store.save(state.target(host, 'no-root'))
+            code, output, calls = self.run_cli(['--data-dir', tmp], ['', 'q'])
+            self.assertIn('Enter a number from 0 to 2, or q to quit.', output)
+            self.assertEqual(code, 130, output)
+            self.assertFalse(calls)
+
     def test_search_can_be_repeated_then_a_different_tv_selected(self):
         with tempfile.TemporaryDirectory() as tmp:
             results = iter([[], [{'host': '192.0.2.21', 'name': 'Bedroom'}]])

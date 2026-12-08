@@ -1001,21 +1001,62 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(position(wallpaper).y(), position(maintenance).y())
         self.assertGreater(setup.width(), wallpaper.width())
         self.assertGreaterEqual(maintenance.height(), 44)
-        self.assertTrue(w.maintenance.isHidden())
-        w.maintenance_toggle.click()
-        self.assertFalse(w.maintenance.isHidden())
-        self.assertTrue(w.content.isHidden(), 'Expanded maintenance replaces setup instructions so controls have room')
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
         w.resize(900, 680)
+        maintenance.click()
         self.app.processEvents()
+        self.assertFalse(setup.isVisible())
+        self.assertTrue(w.steps.isHidden())
+        self.assertEqual(w.title.text(), 'Maintenance')
+        self.assertTrue(w.content.isHidden())
         self.assertTrue(w.preview.isHidden())
-        for control in (*w.maintenance.findChildren(QComboBox), *w.maintenance.findChildren(QPushButton)):
-            self.assertTrue(w.maintenance.rect().contains(control.geometry()), 'Maintenance controls fit the smallest window')
-        w.home()
-        self.assertTrue(w.maintenance.isHidden())
+        buttons = {b.text(): b for b in w.form.findChildren(QPushButton) if b.isVisible()}
+        self.assertEqual(set(buttons), {
+            'Check TV status', 'Return to LG Home', 'Uninstall Clean Your TV',
+            'Advanced', 'Back to start'})
+        self.assertTrue(buttons['Check TV status'].hasFocus())
+        for label in ('Check TV status', 'Return to LG Home', 'Uninstall Clean Your TV'):
+            button = buttons[label]
+            self.assertTrue(button.accessibleDescription())
+            self.assertTrue(any(hint.text() == button.accessibleDescription() and hint.isVisible()
+                                for hint in w.form.findChildren(QLabel)))
+        self.assertFalse(w.form.findChild(QComboBox).isVisible())
+        buttons['Advanced'].setFocus()
+        QTest.keyClick(buttons['Advanced'], Qt.Key.Key_Space)
+        advanced = w.form.findChild(QComboBox)
+        self.assertTrue(advanced.isVisible())
+        for command in ('status', 'restore', 'uninstall'):
+            self.assertEqual(advanced.findData(command), -1)
+        advanced.setCurrentIndex(advanced.findData('recover-system-rollback'))
+        self.app.processEvents()
+        for control in (*w.form.findChildren(QComboBox), *w.form.findChildren(QPushButton),
+                        *w.form.findChildren(QCheckBox)):
+            if control.isVisible():
+                self.assertTrue(w.rect().contains(control.mapTo(w, control.rect().bottomRight())))
+        self.assertEqual((w.width(), w.height()), (900, 680))
+        buttons['Back to start'].click()
+        self.app.processEvents()
         self.assertFalse(w.preview.isHidden())
         self.assertFalse(w.content.isHidden())
-        self.assertFalse(w.maintenance_toggle.isChecked())
+        self.assertTrue(w.form.findChild(QPushButton, 'setupTV').isVisible())
         w.close()
+
+    def test_multiple_tv_prompt_names_discovered_or_saved_tvs_without_preselecting(self):
+        from cytv.desktop import EXPLICIT_TV_CHOICE
+        w = Wizard()
+        self.addCleanup(w.close)
+        for manual, placeholder in (('Enter an IP address manually', 'Found TVs — choose yours'),
+                                    ('Add another TV', 'Choose a saved TV')):
+            w.show_prompt(Prompt(EXPLICIT_TV_CHOICE, [
+                ('1', 'TV A', ''), ('2', 'TV B', ''), ('0', manual, '')]))
+            combo = w.form.findChild(QComboBox)
+            self.assertEqual(combo.placeholderText(), placeholder)
+            self.assertEqual(combo.currentIndex(), -1)
+            proceed = next(b for b in w.form.findChildren(QPushButton) if b.text() == 'Continue')
+            self.assertFalse(proceed.isEnabled())
+            combo.setCurrentIndex(1)
+            self.assertTrue(proceed.isEnabled())
 
     def test_select_popup_has_no_light_bands(self):
         from cytv.gui_style import Select, STYLE
@@ -1041,6 +1082,8 @@ class GuiTests(unittest.TestCase):
                 ('uninstall', 'Uninstall Clean Your TV'),
                 ('home-diagnostics', 'Home button diagnostics'),
                 ('enable-system-updates', 'Enable updates for all TV components (root required)'),
+                ('update-root', 'Update Root from this computer'),
+                ('recover-root-update', 'Recover interrupted Root update'),
                 ('clean-wam-cache', 'Clear WAM caches (root required)'),
                 ('migrate-gen2', 'Migrate test gen2 to Home with Ribbon')]:
             with self.subTest(command=command):
@@ -1053,11 +1096,16 @@ class GuiTests(unittest.TestCase):
                 w = Wizard(run=runner)
                 self.addCleanup(w.close)
                 w.maintenance_toggle.click()
-                actions = w.maintenance.findChild(QComboBox)
-                index = actions.findData(command)
-                self.assertGreaterEqual(index, 0)
-                actions.setCurrentIndex(index)
-                w.maintenance.findChild(QPushButton).click()
+                buttons = {b.text(): b for b in w.form.findChildren(QPushButton)}
+                if command in ('status', 'restore', 'uninstall'):
+                    buttons[title].click()
+                else:
+                    buttons['Advanced'].click()
+                    actions = w.form.findChild(QComboBox)
+                    index = actions.findData(command)
+                    self.assertGreaterEqual(index, 0)
+                    actions.setCurrentIndex(index)
+                    buttons['Run selected maintenance action'].click()
                 self.pump(lambda: w.pending is not None)
                 self.assertFalse(w.content.isHidden(), 'Operation instructions must be visible after expanded maintenance')
                 self.assertEqual(calls[0][0], command)
@@ -1094,10 +1142,11 @@ class GuiTests(unittest.TestCase):
                     w = Wizard(run=runner)
                     self.addCleanup(w.close)
                     w.maintenance_toggle.click()
-                    choices = w.maintenance.findChild(QComboBox)
+                    next(b for b in w.form.findChildren(QPushButton) if b.text() == 'Advanced').click()
+                    choices = w.form.findChild(QComboBox)
                     self.assertGreaterEqual(choices.findData(command), 0)
                     choices.setCurrentIndex(choices.findData(command))
-                    rearm = w.maintenance.findChild(QCheckBox)
+                    rearm = w.form.findChild(QCheckBox)
                     self.assertEqual(rearm.isHidden(), command != 'recover-system-rollback')
                     self.assertFalse(rearm.isChecked())
                     if option:
@@ -1105,7 +1154,7 @@ class GuiTests(unittest.TestCase):
                     if outcome == 'pending':
                         store.begin(profile, 'install')
                         self.addCleanup(store.device_dir(profile).joinpath('operation.json').unlink, missing_ok=True)
-                    w.maintenance.findChild(QPushButton).click()
+                    next(b for b in w.form.findChildren(QPushButton) if b.text() == 'Run selected maintenance action').click()
                     if outcome != 'pending':
                         self.pump(lambda: w.pending is not None)
                         self.assertEqual((w.pending.kind, w.pending.default), ('confirm', 'n'))
@@ -1206,10 +1255,11 @@ class GuiTests(unittest.TestCase):
         self.addCleanup(w.close)
         with patch('cytv.cli.Installer') as installer, patch('cytv.cli.package.verify_payload') as payload:
             w.maintenance_toggle.click()
-            choices = w.maintenance.findChild(QComboBox)
+            next(b for b in w.form.findChildren(QPushButton) if b.text() == 'Advanced').click()
+            choices = w.form.findChild(QComboBox)
             self.assertGreaterEqual(choices.findData('debloat'), 0)
             choices.setCurrentIndex(choices.findData('debloat'))
-            w.maintenance.findChild(QPushButton).click()
+            next(b for b in w.form.findChildren(QPushButton) if b.text() == 'Run selected maintenance action').click()
             self.pump(lambda: w.pending is not None)
             self.assertEqual(w.pending.label, debloat.SELECT)
             self.assertTrue(w.steps.isHidden())

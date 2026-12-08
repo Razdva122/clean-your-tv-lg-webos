@@ -25,9 +25,9 @@ a launcher IPK or legacy Home-only update cannot install that infrastructure.
 
 ## Update an older Root installation from a computer
 
-In cytv, open **Maintenance action → Update Root from this computer** and
+In cytv, open **Maintenance → Advanced → Update Root from this computer** and
 select your saved Root connection. If System Updater is absent, first use
-**Enable updates for all TV components (root required)** in the same installer.
+**Enable updates for all TV components (root required)** in the same list.
 Then confirm the verified Root release on the computer. On the command line,
 use `cytv update-root --edition root` after preparation.
 
@@ -51,8 +51,8 @@ before attempting another installation.
    with `--yes`, a standalone IPK or an old updater.
 4. Ensure the matching Home interface and edition recovery Updater are installed.
    Use a compatible complete release and review the [Root update requirements](../root-edition/UPDATES.md).
-5. For a saved Root connection, choose **Enable updates for all TV components
-   (root required)**, or run:
+5. For a saved Root connection, open **Maintenance → Advanced**, choose
+   **Enable updates for all TV components (root required)**, or run:
 
 ```sh
 cytv enable-system-updates --edition root --host TV_ADDRESS

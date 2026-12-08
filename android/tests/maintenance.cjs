@@ -67,6 +67,7 @@ let browser;
                   : 'restore'
         ]
       );
+      assert.equal(await page.locator('#host-error').isVisible(), false);
       await page.locator('#host').fill('192.168.1.50');
       await page.locator('[data-action=inspect]').click();
       assert.equal(await page.locator('.steps').count(), 0);
@@ -228,7 +229,12 @@ let browser;
       await page.locator('#host').fill('192.0.2.10');
       await page.locator('[data-action=inspect]').click();
       await page.locator('[data-action=connect]').click();
-      if (edition === 'root') await page.locator('#port').fill(String(port));
+      if (edition === 'root') {
+        await page.locator('.connection-editor summary').click();
+        await page.locator('#port').fill(String(port));
+      } else {
+        await page.locator('[data-action=prep-ready]').click();
+      }
       await page.locator('[data-action=start]').click();
       await page.evaluate(() => receiveNative({ kind: 'finished', code: 0 }));
       await page.locator('[data-action=home]').click();
@@ -631,6 +637,10 @@ print(json.dumps(result))
         await page.evaluate(() => requests.length),
         0,
         'Advice must not invoke operations'
+      );
+      assert.equal(
+        await page.locator('.bottom .primary').getAttribute('data-action'),
+        guide.canEditConnection ? 'to-connection' : 'save-report'
       );
       if (code === 'root-home-interfaces')
         assert(

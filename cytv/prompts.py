@@ -84,20 +84,23 @@ def tv_address(ask, write, search=None):
                     write.option(index, tv['name'], tv['host'])
                 write.option(0, 'Enter an IP address manually')
                 write('')
-                write('Enter = first TV   |   r = search again   |   q = quit')
+                single = len(found) == 1
+                choice_hint = f'Enter a number from 0 to {len(found)}, r to search again, or q to quit.'
+                if not desktop:
+                    write('Enter = first TV   |   r = search again   |   q = quit' if single else choice_hint)
                 while True:
-                    choice = answer(ask, 'TV number [1]: ').lower()
+                    choice = answer(ask, 'TV number [1]: ' if single else EXPLICIT_TV_CHOICE).lower()
                     if choice in actions:
                         scan = choice
                         break
-                    if not choice:
+                    if not choice and single:
                         choice = '1'
                     if choice.isdecimal() and 0 <= int(choice) <= len(found):
                         if int(choice):
                             return found[int(choice) - 1]['host']
                         scan = None
                         break
-                    write.error(f'Enter a number from 0 to {len(found)}, r to search again, or q to quit.')
+                    write.error(choice_hint)
                 if scan:
                     continue
             else:

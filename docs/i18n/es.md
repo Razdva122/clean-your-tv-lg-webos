@@ -61,8 +61,8 @@ El asistente de escritorio usa inicialmente el idioma del sistema y guarda una s
 
 ## 4. Instala en el televisor
 
-1. En CYTV, elige **Configurar mi televisor**. En el ordenador, selecciona tu TV en la lista. Si no aparece, introduce su dirección IP o elige **Búsqueda ampliada**, selecciona tu red doméstica y pulsa **Buscar en esta red**. La búsqueda contacta con otros dispositivos de esa red. En Android, introduce la dirección IP del televisor.
-2. Elige **No-root** o **Root** y comprueba el televisor seleccionado antes de continuar.
+1. En el ordenador, elige **Configurar mi televisor** y selecciona tu TV en la lista. Si no aparece, introduce su dirección IP o elige **Búsqueda ampliada**, selecciona tu red doméstica y pulsa **Buscar en esta red**. La búsqueda contacta con otros dispositivos de esa red. En Android, busca el televisor en tu red y selecciónalo, o introduce su dirección IP.
+2. Elige **No-root** o **Root** y comprueba el televisor seleccionado antes de continuar. Para No-root, sigue la guía de Developer Mode paso a paso. Si el televisor ya está preparado, puedes omitirla.
 3. No-root: introduce el código de Developer Mode y acepta la solicitud en el TV. Root: usa tus credenciales SSH. Acepta una nueva identidad SSH solo para tu propio TV en una red de confianza. Si cambia una clave guardada, detente e investiga.
 4. Sigue el asistente. Mantén el TV encendido, la misma red y CYTV abierto hasta que termine. No fuerces el cierre de la app Android.
 
@@ -167,7 +167,7 @@ Si el asistente pide un reinicio completo durante la limpieza, desconecta el tel
 
 ### Ajustar la configuración de LG y completar la recuperación de Root
 
-En el instalador de escritorio, abre **Acción de mantenimiento → Ajustar la configuración de LG (Debloat)** con la conexión guardada del televisor. Selecciona los ajustes que quieras cambiar, elige **Aplicar los ajustes seleccionados** y revisa los resultados. Si hay una operación pendiente, elige primero **Revisar opciones de recuperación** con su conexión original guardada.
+En el instalador de escritorio, abre **Mantenimiento → Avanzado → Ajustar la configuración de LG (Debloat)** con la conexión guardada del televisor. Selecciona los ajustes que quieras cambiar, elige **Aplicar los ajustes seleccionados** y revisa los resultados. Si hay una operación pendiente, elige primero **Revisar opciones de recuperación** con su conexión original guardada.
 
 - [Actualización de Root interrumpida](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

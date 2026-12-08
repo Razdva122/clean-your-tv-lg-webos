@@ -13,6 +13,32 @@ SOURCE = Path(__file__).resolve().parents[1] / 'app/src/main/python/android_brid
 
 
 class BridgeTests(unittest.TestCase):
+    def test_discovery_uses_only_android_supplied_interfaces(self):
+        import socket
+        from unittest.mock import MagicMock
+        from cytv import discovery
+        from tests.cytv.test_discovery import reply
+
+        bridge = self.module()
+        udp = MagicMock()
+        udp.__enter__.return_value = udp
+        udp.recvfrom.side_effect = [(reply(), ('192.168.1.20', 1900)), socket.timeout()]
+        with patch.object(discovery.socket, 'socket', return_value=udp), \
+                patch.object(discovery, 'interface_addresses', side_effect=AssertionError('desktop enumeration')), \
+                patch.object(discovery, 'fetch_name', return_value='Living room'):
+            devices = json.loads(bridge.discover_tvs('["192.168.1.5"]'))
+        self.assertEqual(devices, [{'host': '192.168.1.20', 'name': 'Living room'}])
+        udp.setsockopt.assert_any_call(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton('192.168.1.5'))
+        self.assertEqual({call.args[1] for call in udp.sendto.call_args_list}, {('239.255.255.250', 1900)})
+
+    def test_no_android_lan_never_falls_back_to_mobile_data(self):
+        from cytv import discovery
+
+        bridge = self.module()
+        with patch.object(discovery.socket, 'socket', side_effect=AssertionError('unexpected network access')):
+            with self.assertRaises(OSError):
+                bridge.discover_tvs('[]')
+
     def test_clean_and_incremental_staging_preserve_bridge_runtime(self):
         from android import stage
         from cytv.tv_sources import SOURCES
@@ -106,6 +132,14 @@ source = Path(sys.argv[1]).resolve()
 bridge = Path(sys.argv[2]).resolve()
 sys.path[:0] = [str(bridge), str(source)]
 import android_bridge
+
+try:
+    android_bridge.discover_tvs("[]")
+except OSError:
+    pass
+else:
+    raise AssertionError("Missing Android LAN must be reported")
+assert "cytv.discovery" in sys.modules
 
 code = android_bridge.cli.main(["--version"])
 for name, module in sys.modules.items():

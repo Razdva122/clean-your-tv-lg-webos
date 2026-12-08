@@ -282,6 +282,14 @@ def run(config_json, directory, payload, identity, native):
     return code
 
 
+def discover_tvs(interfaces_json):
+    from cytv import discovery
+    interfaces = [ip for ip in json.loads(interfaces_json) if discovery.local_address(ip)][:16]
+    if not interfaces:
+        raise OSError('No local IPv4 network')
+    return json.dumps(discovery.find_tvs(interfaces=interfaces))
+
+
 def inspect_connection(config_json):
     from cytv.inspect_tv import inspect
     config = json.loads(config_json)

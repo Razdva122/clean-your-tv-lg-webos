@@ -202,8 +202,8 @@ so it works on light and dark themes. Redirected output and `TERM=dumb` remain
 plain text; `NO_COLOR` disables emphasis. Paragraphs wrap to the terminal width.
 
 The opening screen searches for LG webOS TVs on the local network for a few seconds.
-Choose a TV by number (Enter selects the first), `r` searches again, and `0` opens
-manual entry. The list includes the TV's name/model when available and its address.
+Choose a TV by number. If there is exactly one result, Enter selects it.
+Use `r` to search again or `0` for manual entry. The list includes the TV's name/model when available and its address.
 The search uses LG's SSDP service on active local IPv4 interfaces, including when
 a VPN changes the default multicast route. Discovery never pairs, installs or
 changes the TV; SSH identity verification still happens later.

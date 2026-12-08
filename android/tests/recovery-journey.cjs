@@ -90,6 +90,21 @@ let browser;
       0,
       name
     );
+    if (journey.code === 130) {
+      assert(journey.pending, 'cancelled recovery keeps the pending operation');
+      assert(
+        (
+          await page
+            .locator('.recovery-info:not([data-recovery-evidence])')
+            .innerText()
+        ).includes(plan.nextStep),
+        'cancellation keeps the latest recovery advice visible'
+      );
+      assert.equal(
+        await page.locator('footer .primary').getAttribute('data-action'),
+        'recover'
+      );
+    }
     assert.equal(await page.locator('.gesture').count(), 0, name);
     if (journey.pending)
       assert(!complete, name + ' pending operation presented as completed');

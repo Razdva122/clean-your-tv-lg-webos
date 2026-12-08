@@ -2,8 +2,9 @@
 
 ## User workflow
 
-In the desktop installer, open Maintenance and select **Home button diagnostics**.
-In the Android installer, open Tools and select **Home button diagnostics**.
+In the desktop installer, open **Maintenance → Advanced**, select **Home button
+diagnostics** and choose **Run selected maintenance action**.
+On Android, open **Maintenance → Home button diagnostics**.
 Choose the TV and No-root connection using the existing connection flow.
 
 1. Open an app on the TV and continue when ready to record.

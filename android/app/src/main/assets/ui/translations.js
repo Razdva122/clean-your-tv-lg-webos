@@ -17,6 +17,17 @@ const languages = {
 };
 const words = {
   'cs': {
+    findTVs: 'Najít televizory v této síti',
+    scanningTVs: 'Hledám televizory LG…',
+    noTVsFound:
+      'Žádný televizor nebyl nalezen. Zadejte níže IP adresu televizoru.',
+    discoveryFailed:
+      'Síť se nepodařilo prohledat. Zadejte níže IP adresu televizoru.',
+    chooseTV: 'Vyberte televizor a ověřte připojení.',
+    manualIP: 'Zadejte IP adresu televizoru ručně',
+    reviewConnection: 'Zkontrolujte připojení',
+    changeConnection: 'Změnit připojení',
+    alreadyPrepared: 'Televizor je již připraven',
     'privacyGuide': 'Otevřít průvodce ochranou soukromí',
     removalConnection: 'Zkontrolujte připojení k TV a pokračujte v odebrání',
     'tryAgain': 'Zkusit znovu',
@@ -220,6 +231,16 @@ const words = {
       'Ověření balíčků, zpětná kontrola spuštění a vaše pozorování tlačítka Home jsou samostatné výsledky.'
   },
   'ru': {
+    findTVs: 'Найти телевизоры в этой сети',
+    scanningTVs: 'Ищем телевизоры LG…',
+    noTVsFound: 'Телевизоры не найдены. Введите IP-адрес телевизора ниже.',
+    discoveryFailed:
+      'Не удалось выполнить поиск в этой сети. Введите IP-адрес телевизора ниже.',
+    chooseTV: 'Выберите телевизор, чтобы проверить подключение.',
+    manualIP: 'Введите IP-адрес телевизора вручную',
+    reviewConnection: 'Проверьте подключение',
+    changeConnection: 'Изменить подключение',
+    alreadyPrepared: 'Телевизор уже подготовлен',
     'privacyGuide': 'Открыть руководство по конфиденциальности',
     removalConnection: 'Проверьте подключение к ТВ, чтобы продолжить удаление',
     'tryAgain': 'Попробовать снова',
@@ -421,6 +442,16 @@ const words = {
       'Проверка пакетов, состояние запуска и ваше наблюдение за Home — разные результаты.'
   },
   'en': {
+    findTVs: 'Find TVs on this network',
+    scanningTVs: 'Looking for LG TVs…',
+    noTVsFound: 'No TVs found. Enter the TV’s IP address below.',
+    discoveryFailed:
+      'Couldn’t search this network. Enter the TV’s IP address below.',
+    chooseTV: 'Select your TV to check its connection.',
+    manualIP: 'Enter the TV’s IP address manually',
+    reviewConnection: 'Review connection',
+    changeConnection: 'Change connection',
+    alreadyPrepared: 'TV is already prepared',
     'privacyGuide': 'Open privacy guide',
     removalConnection: 'Check the TV connection to continue removal',
     'tryAgain': 'Try again',
@@ -621,6 +652,17 @@ const words = {
       'Package verification, startup readback and your Home-button observation are separate results.'
   },
   'de': {
+    findTVs: 'Fernseher in diesem Netzwerk suchen',
+    scanningTVs: 'LG-Fernseher werden gesucht…',
+    noTVsFound:
+      'Keine Fernseher gefunden. Gib unten die IP-Adresse deines Fernsehers ein.',
+    discoveryFailed:
+      'Das Netzwerk konnte nicht durchsucht werden. Gib unten die IP-Adresse deines Fernsehers ein.',
+    chooseTV: 'Wähle deinen Fernseher aus, um die Verbindung zu prüfen.',
+    manualIP: 'IP-Adresse des Fernsehers manuell eingeben',
+    reviewConnection: 'Verbindung prüfen',
+    changeConnection: 'Verbindung ändern',
+    alreadyPrepared: 'Fernseher ist bereits vorbereitet',
     'privacyGuide': 'Datenschutzanleitung öffnen',
     removalConnection: 'TV-Verbindung prüfen, um die Entfernung fortzusetzen',
     'tryAgain': 'Erneut versuchen',
@@ -829,6 +871,16 @@ const words = {
       'Paketprüfung, Startprüfung und Ihre Home-Beobachtung sind getrennte Ergebnisse.'
   },
   'fr': {
+    findTVs: 'Rechercher les téléviseurs sur ce réseau',
+    scanningTVs: 'Recherche de téléviseurs LG…',
+    noTVsFound: 'Aucun téléviseur trouvé. Saisissez son adresse IP ci-dessous.',
+    discoveryFailed:
+      'Impossible de rechercher sur ce réseau. Saisissez l’adresse IP du téléviseur ci-dessous.',
+    chooseTV: 'Sélectionnez votre téléviseur pour vérifier la connexion.',
+    manualIP: 'Saisir manuellement l’adresse IP du téléviseur',
+    reviewConnection: 'Vérifier la connexion',
+    changeConnection: 'Modifier la connexion',
+    alreadyPrepared: 'Le téléviseur est déjà prêt',
     'privacyGuide': 'Ouvrir le guide de confidentialité',
     removalConnection:
       'Vérifiez la connexion du téléviseur pour poursuivre la suppression',
@@ -1038,6 +1090,17 @@ const words = {
       'Vérification des paquets, démarrage et votre observation de Home sont des résultats distincts.'
   },
   'it': {
+    findTVs: 'Cerca TV su questa rete',
+    scanningTVs: 'Ricerca di TV LG…',
+    noTVsFound:
+      'Nessuna TV trovata. Inserisci qui sotto l’indirizzo IP della TV.',
+    discoveryFailed:
+      'Impossibile cercare su questa rete. Inserisci qui sotto l’indirizzo IP della TV.',
+    chooseTV: 'Seleziona la TV per verificare la connessione.',
+    manualIP: 'Inserisci manualmente l’indirizzo IP della TV',
+    reviewConnection: 'Verifica la connessione',
+    changeConnection: 'Modifica connessione',
+    alreadyPrepared: 'La TV è già pronta',
     'privacyGuide': 'Apri la guida alla privacy',
     removalConnection:
       'Controlla la connessione TV per continuare la rimozione',
@@ -1243,6 +1306,17 @@ const words = {
       'Verifica pacchetti, avvio e tua osservazione di Home sono risultati separati.'
   },
   'es': {
+    findTVs: 'Buscar televisores en esta red',
+    scanningTVs: 'Buscando televisores LG…',
+    noTVsFound:
+      'No se han encontrado televisores. Introduce abajo la dirección IP del televisor.',
+    discoveryFailed:
+      'No se pudo buscar en esta red. Introduce abajo la dirección IP del televisor.',
+    chooseTV: 'Selecciona tu televisor para comprobar la conexión.',
+    manualIP: 'Introduce la dirección IP del televisor manualmente',
+    reviewConnection: 'Revisar la conexión',
+    changeConnection: 'Cambiar la conexión',
+    alreadyPrepared: 'El televisor ya está preparado',
     'privacyGuide': 'Abrir la guía de privacidad',
     removalConnection:
       'Comprueba la conexión del TV para continuar la eliminación',
@@ -1448,6 +1522,16 @@ const words = {
       'La verificación de paquetes, el inicio y tu observación de Home son resultados separados.'
   },
   'pt-BR': {
+    findTVs: 'Buscar TVs nesta rede',
+    scanningTVs: 'Buscando TVs LG…',
+    noTVsFound: 'Nenhuma TV encontrada. Digite o endereço IP da TV abaixo.',
+    discoveryFailed:
+      'Não foi possível buscar nesta rede. Digite o endereço IP da TV abaixo.',
+    chooseTV: 'Selecione sua TV para verificar a conexão.',
+    manualIP: 'Digite o endereço IP da TV manualmente',
+    reviewConnection: 'Conferir conexão',
+    changeConnection: 'Alterar conexão',
+    alreadyPrepared: 'A TV já está preparada',
     'privacyGuide': 'Abrir o guia de privacidade',
     removalConnection: 'Verifique a conexão da TV para continuar a remoção',
     'tryAgain': 'Tentar novamente',
@@ -1654,6 +1738,17 @@ const words = {
       'Verificação de pacotes, inicialização e sua observação de Home são resultados separados.'
   },
   'pl': {
+    findTVs: 'Znajdź telewizory w tej sieci',
+    scanningTVs: 'Wyszukiwanie telewizorów LG…',
+    noTVsFound:
+      'Nie znaleziono telewizorów. Wpisz poniżej adres IP telewizora.',
+    discoveryFailed:
+      'Nie udało się przeszukać sieci. Wpisz poniżej adres IP telewizora.',
+    chooseTV: 'Wybierz telewizor, aby sprawdzić połączenie.',
+    manualIP: 'Wpisz ręcznie adres IP telewizora',
+    reviewConnection: 'Sprawdź połączenie',
+    changeConnection: 'Zmień połączenie',
+    alreadyPrepared: 'Telewizor jest już przygotowany',
     'privacyGuide': 'Otwórz poradnik prywatności',
     removalConnection: 'Sprawdź połączenie z TV, aby kontynuować usuwanie',
     'tryAgain': 'Spróbuj ponownie',
@@ -1857,6 +1952,16 @@ const words = {
       'Weryfikacja pakietów, odczyt startu i Twoja obserwacja Home to osobne wyniki.'
   },
   'ko': {
+    findTVs: '이 네트워크에서 TV 찾기',
+    scanningTVs: 'LG TV를 찾는 중…',
+    noTVsFound: 'TV를 찾지 못했습니다. 아래에 TV의 IP 주소를 입력하세요.',
+    discoveryFailed:
+      '네트워크를 검색할 수 없습니다. 아래에 TV의 IP 주소를 입력하세요.',
+    chooseTV: '연결을 확인할 TV를 선택하세요.',
+    manualIP: 'TV의 IP 주소 직접 입력',
+    reviewConnection: '연결 정보 확인',
+    changeConnection: '연결 정보 변경',
+    alreadyPrepared: 'TV 준비를 마쳤습니다',
     'privacyGuide': '개인정보 보호 가이드 열기',
     removalConnection: '제거를 계속하려면 TV 연결을 확인하세요',
     'tryAgain': '다시 시도',
@@ -2050,6 +2155,16 @@ const words = {
       '패키지 검증, 시작 확인, Home 버튼 관찰은 별도의 결과입니다.'
   },
   'hi': {
+    findTVs: 'इस नेटवर्क पर टीवी खोजें',
+    scanningTVs: 'LG टीवी खोजे जा रहे हैं…',
+    noTVsFound: 'कोई टीवी नहीं मिला। नीचे टीवी का IP पता दर्ज करें।',
+    discoveryFailed:
+      'इस नेटवर्क पर खोज नहीं हो सकी। नीचे टीवी का IP पता दर्ज करें।',
+    chooseTV: 'कनेक्शन जाँचने के लिए अपना टीवी चुनें।',
+    manualIP: 'टीवी का IP पता खुद दर्ज करें',
+    reviewConnection: 'कनेक्शन की जानकारी जाँचें',
+    changeConnection: 'कनेक्शन बदलें',
+    alreadyPrepared: 'टीवी पहले से तैयार है',
     'privacyGuide': 'गोपनीयता गाइड खोलें',
     removalConnection: 'हटाना जारी रखने के लिए TV का कनेक्शन जाँचें',
     'tryAgain': 'फिर कोशिश करें',
@@ -2240,6 +2355,15 @@ const words = {
       'पैकेज सत्यापन, प्रारंभ जाँच और आपका Home अवलोकन अलग परिणाम हैं।'
   },
   'zh-Hans': {
+    findTVs: '查找此网络上的电视',
+    scanningTVs: '正在查找 LG 电视…',
+    noTVsFound: '未找到电视。请在下方输入电视的 IP 地址。',
+    discoveryFailed: '无法搜索此网络。请在下方输入电视的 IP 地址。',
+    chooseTV: '选择要检查连接的电视。',
+    manualIP: '手动输入电视的 IP 地址',
+    reviewConnection: '核对连接信息',
+    changeConnection: '更改连接',
+    alreadyPrepared: '电视已准备就绪',
     'privacyGuide': '打开隐私指南',
     removalConnection: '检查电视连接以继续卸载',
     'tryAgain': '重试',
@@ -2414,6 +2538,15 @@ const words = {
     'tvChecksDesc': '软件包验证、启动状态回读和您的 Home 按钮观察是不同结果。'
   },
   'zh-Hant': {
+    findTVs: '尋找此網路上的電視',
+    scanningTVs: '正在尋找 LG 電視…',
+    noTVsFound: '找不到電視。請在下方輸入電視的 IP 位址。',
+    discoveryFailed: '無法搜尋此網路。請在下方輸入電視的 IP 位址。',
+    chooseTV: '選擇要檢查連線的電視。',
+    manualIP: '手動輸入電視的 IP 位址',
+    reviewConnection: '確認連線資訊',
+    changeConnection: '變更連線',
+    alreadyPrepared: '電視已準備就緒',
     'privacyGuide': '開啟隱私指南',
     removalConnection: '檢查電視連線以繼續解除安裝',
     'tryAgain': '重試',
