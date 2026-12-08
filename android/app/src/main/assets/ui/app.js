@@ -38,6 +38,7 @@ let inspectionHost = null,
 let auth = 'password',
   keyReady = native ? CYTV.hasKey() : false;
 const checks = new Map();
+let recoveryEvidence = [];
 let recoveryPlan = null,
   failureHelp = null;
 let removalConnection = false,
@@ -248,6 +249,10 @@ function removalTitle() {
     t(restartPresentation() ? 'restartRemoval' : 'removalPending')
   );
 }
+function evidenceDetails() {
+  if (!recoveryEvidence.length) return '';
+  return `<div class="recovery-info" data-recovery-evidence>${recoveryEvidence.map((row) => `<p>${esc(row)}</p>`).join('')}</div>`;
+}
 function recoveryDetails() {
   if (!recoveryPlan) return '';
   let detail = recoveryPlan.blockerText;
@@ -346,7 +351,7 @@ function progress() {
               ? 'uninstall'
               : 'progressTitle'
   );
-  return `<div class="progress-art" aria-hidden="true">${icon('tv')}<span class="orbit">${icon('wifi')}</span></div><section class="progress-copy center"><h1>${title}</h1><p>${t(action === 'home-diagnostics' ? 'diagnosticProgress' : action === 'install' ? 'progressDesc' : 'maintenanceProgress')}</p><div class="target">${editionName()} <span> / </span> ${esc(host)}</div></section><div class="progress-line" role="progressbar" aria-label="${title.replace('<br>', ' ')}"></div><div id="checks">${checkList()}</div><div id="tasks">${taskList()}</div><div id="recovery-details">${recoveryDetails()}</div><p class="live-caption" id="live-caption" role="status" aria-live="polite">${esc(logs.filter((l) => l.trim()).at(-1) || t(action === 'install' ? 'prepareService' : 'awaiting'))}</p>${logBlock()}<footer class="bottom"><div class="network-tip">${icon('shield')}<span>${t('progressFoot')}</span></div></footer>`;
+  return `<div class="progress-art" aria-hidden="true">${icon('tv')}<span class="orbit">${icon('wifi')}</span></div><section class="progress-copy center"><h1>${title}</h1><p>${t(action === 'home-diagnostics' ? 'diagnosticProgress' : action === 'install' ? 'progressDesc' : 'maintenanceProgress')}</p><div class="target">${editionName()} <span> / </span> ${esc(host)}</div></section><div class="progress-line" role="progressbar" aria-label="${title.replace('<br>', ' ')}"></div><div id="checks">${checkList()}</div><div id="tasks">${taskList()}</div><div id="recovery-details">${evidenceDetails()}${recoveryDetails()}</div><p class="live-caption" id="live-caption" role="status" aria-live="polite">${esc(logs.filter((l) => l.trim()).at(-1) || t(action === 'install' ? 'prepareService' : 'awaiting'))}</p>${logBlock()}<footer class="bottom"><div class="network-tip">${icon('shield')}<span>${t('progressFoot')}</span></div></footer>`;
 }
 function resultState() {
   const setup = checks.has('packages');
@@ -453,6 +458,7 @@ function result() {
       ? `<p class="error-summary error-text" role="alert">${esc([...errorLogs].at(-1))}</p>`
       : '',
     checkList(),
+    evidenceDetails(),
     recoveryPlan?.stockSurfaceText
       ? `<div class="recovery-info"><p>${esc(recoveryPlan.stockSurfaceText)}</p></div>`
       : '',
@@ -572,6 +578,7 @@ function start(retry = false) {
   removalConnection = false;
   running = true;
   recoveryPlan = null;
+  recoveryEvidence = [];
   failureHelp = null;
   hadError = false;
   report = null;
@@ -657,7 +664,7 @@ function info(message, failed = false) {
 }
 function updateLog() {
   const recovery = document.getElementById('recovery-details');
-  if (recovery) recovery.innerHTML = recoveryDetails();
+  if (recovery) recovery.innerHTML = evidenceDetails() + recoveryDetails();
   const pre = document.getElementById('log-text');
   if (pre) pre.innerHTML = logMarkup();
   const live = document.getElementById('live-caption');
@@ -702,6 +709,7 @@ window.receiveNative = function (event, fromSnapshot = false) {
     restartReview = false;
     running = true;
     recoveryPlan = null;
+    recoveryEvidence = [];
     failureHelp = null;
     hadError = false;
     report = null;
@@ -731,8 +739,12 @@ window.receiveNative = function (event, fromSnapshot = false) {
     render();
   } else if (event.kind === 'failure-help') {
     failureHelp = event;
+  } else if (event.kind === 'recovery-evidence') {
+    recoveryEvidence = Array.isArray(event.rows) ? event.rows : [];
+    if (screen === 'progress') updateLog();
   } else if (event.kind === 'recovery-plan') {
     recoveryPlan = event;
+    if (event.state === 'complete') recoveryEvidence = [];
     restartReview = fromSnapshot && isCleanup() && restartNeeded();
     if (screen === 'progress') updateLog();
   } else if (event.kind === 'log') {

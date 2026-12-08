@@ -80,6 +80,8 @@ Pro odinstalaci na televizoru otevřete v Root Home **Nastavení → Pokročilé
 
 ## 6. Každodenní ovládání
 
+Při obnově zkontrolujte zvlášť cíl tlačítka Home, ověřený stav balíčků a nedokončený krok. Pokud chybí výsledek kontroly, zachovejte uložené připojení a pokračujte podle zobrazeného pokynu. Stejné údaje obsahuje diagnostická zpráva.
+
 V mřížce Home posouvá kolečko ovladače Magic Remote výběr po řádcích. Po zastavení posouvání namiřte na viditelnou dlaždici, aby další otočení kolečka začalo z jejího řádku; samotné namíření mřížku neposouvá. V motivu Ribbon kolečko posouvá výběr podél pásu.
 
 Chcete-li aktualizovat prostředí automatického spuštění stávající Root Beta, vypněte **Change Home** a spusťte `cytv migrate-root-beta --edition root --root-variant node012-beta` přes uložené připojení Root SSH. Aplikace a nastavení zůstanou zachovány. Pokud předchozí odinstalace již změnila instalaci, migrace se zastaví. Po dokončení zapněte Change Home a vyberte zdroje automatického spuštění v nastavení Home.
