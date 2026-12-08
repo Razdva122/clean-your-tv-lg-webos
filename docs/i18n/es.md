@@ -131,6 +131,8 @@ Si el instalador de No-root indica que el televisor está en espera, enciéndelo
 
 Si No-root ofrece **Repetir la comprobación de almacenamiento**, elige esa opción para repetir la comprobación de solo lectura en el mismo televisor. Confirma la instalación por separado cuando se complete la comprobación. Si el instalador detecta una operación pendiente, elige **Revisar opciones de recuperación**.
 
+En el diagnóstico del botón Home de No-root en el ordenador o en Android, elige una pulsación normal de Home o el caso que quieres registrar: Home desde la TV en directo, Atrás al salir de una aplicación, la primera pulsación de Home tras el modo de espera o el audio con Home a pantalla completa. Prepara la pantalla inicial y espera las instrucciones antes de usar el mando. Indica qué viste y oíste y guarda el informe.
+
 Si el instalador de escritorio verifica los paquetes pero el botón Home no abre Clean Your TV, elige **Diagnóstico del botón Home** para No-root o **Ver estado del televisor** para Root en la pantalla de resultados. No-root muestra el resultado ya registrado. Usa **Guardar informe de diagnóstico** para guardar una copia.
 
 Para conservar una copia en el ordenador, pulsa **Guardar informe de diagnóstico…** en la pantalla de resultados. Si necesitas ayuda, elige **Informar de un problema** para revisar el borrador y luego **Copiar borrador** y **Abrir formulario**. Pega el borrador y adjunta el informe guardado si está disponible.

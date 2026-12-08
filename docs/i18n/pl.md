@@ -131,6 +131,8 @@ Jeśli instalator No-root informuje, że telewizor jest w trybie czuwania, włą
 
 Jeśli No-root oferuje **Ponów sprawdzanie pamięci**, wybierz tę opcję, aby sprawdzić ten sam telewizor w trybie tylko do odczytu. Po udanej kontroli potwierdź instalację osobno. Jeśli instalator wykryje niezakończoną operację, wybierz **Sprawdź opcje odzyskiwania**.
 
+W diagnostyce przycisku Home dla No-root na komputerze lub Androidzie wybierz zwykłe naciśnięcie Home lub sytuację, którą chcesz nagrać: Home podczas oglądania telewizji, Wstecz przy wychodzeniu z aplikacji, pierwsze naciśnięcie Home po wybudzeniu lub dźwięk przy pełnoekranowym Home. Przygotuj ekran początkowy i poczekaj na instrukcję przed użyciem pilota. Wskaż, co było widać i słychać, po czym zapisz raport.
+
 Jeśli instalator na komputerze zweryfikuje pakiety, ale przycisk Home nie otwiera Clean Your TV, na ekranie wyników wybierz **Diagnostyka przycisku Home** dla No-root lub **Sprawdź stan telewizora** dla Root. W No-root zobaczysz zapisany wynik. Wybierz **Zapisz raport diagnostyczny**, aby zachować kopię.
 
 Aby zachować kopię na komputerze, na ekranie wyników wybierz **Zapisz raport diagnostyczny…**. Jeśli potrzebujesz pomocy, wybierz **Zgłoś problem**, przejrzyj szkic, a następnie wybierz **Kopiuj szkic** i **Otwórz formularz**. Wklej szkic i dołącz zapisany raport, jeśli go masz.

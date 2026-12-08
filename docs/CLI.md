@@ -696,10 +696,21 @@ Use the platform-specific console executable name on Windows. With multiple
 saved No-root connections, select the affected TV. With no saved connection,
 follow normal address, trust and Developer Mode prompts; do not copy private
 Android profile/key files to a computer. The Helper must already be running.
-Press Home once when prompted, leave the remote untouched for the recording,
-then attach the generated JSON after reviewing it. Recording does not restart
-Helper or change the saved Home choice; standby and cold boot remain separate
-acceptance checks.
+The default records one physical Home press. To reproduce a specific symptom,
+add `--home-scenario live-tv`, `back-exit`, `after-standby` or `background-audio`
+(for example, `./cytv home-diagnostics --edition no-root --home-scenario back-exit`).
+The desktop and Android installers offer the same choices in Home button diagnostics.
+Prepare the requested starting screen, confirm recording and wait for the instruction
+before using the remote. For app exit, open the app from its tile in Clean Your TV
+Home, then use short Back presses and confirm exit if needed. For the first Home
+after standby, start after the usual wake, keep the initial screen and save the
+first physical Home press for the prompt. Leave the remote untouched afterward.
+Choose what you saw and, for the audio scenario, what you heard. Save the report.
+
+The report includes the selected scenario and the Helper's available input,
+power, launch and cached foreground records. The initial or last foreground may be
+unknown. Back and audible playback are described by the owner's answers. A
+standby run can be incomplete if the existing connection fails to return in time.
 
 Home settings diagnostics (published in 1.4.0): a failed status read is shown
 as unknown, with Change Home hidden until a valid response. This avoids showing

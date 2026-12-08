@@ -182,9 +182,9 @@ const words = {
       'Nechte televizor zapnutý. CYTV provádí vybranou akci.',
     'homeDiagnostics': 'Diagnostika tlačítka Home',
     'homeDiagnosticsDesc':
-      'Zaznamenejte jeden stisk Home a uložte zprávu. Pouze pro No-root Helper.',
+      'Vyberte příznak a uložte zprávu pomocí No-root Helperu.',
     'diagnosticProgress':
-      'Po výzvě jednou stiskněte Home. Nechte tuto aplikaci jednu minutu otevřenou.',
+      'Po výzvě postupujte podle vybraného scénáře. Nechte aplikaci otevřenou, dokud nebude zpráva připravená.',
     'saveReport': 'Uložit zprávu',
     'reportDone': 'Zpráva je připravena',
     'reportDoneDesc':
@@ -384,9 +384,9 @@ const words = {
       'Не выключайте телевизор. CYTV выполняет выбранное действие.',
     'homeDiagnostics': 'Диагностика кнопки Home',
     'homeDiagnosticsDesc':
-      'Запишите одно нажатие Home и сохраните один отчёт. Только Helper без root.',
+      'Выберите симптом и сохраните отчёт с помощью No-root Helper.',
     'diagnosticProgress':
-      'После приглашения нажмите Home один раз. Оставьте приложение открытым на минуту.',
+      'Следуйте подсказкам выбранного сценария. Оставьте приложение открытым до готовности отчёта.',
     'saveReport': 'Сохранить отчёт',
     'reportDone': 'Отчёт готов',
     'reportDoneDesc': 'Сохраните JSON-отчёт и прикрепите его к обращению.',
@@ -584,9 +584,9 @@ const words = {
       'Keep the TV on. CYTV is carrying out the selected action.',
     'homeDiagnostics': 'Home button diagnostics',
     'homeDiagnosticsDesc':
-      'Record one Home press and save one report. No-root Helper only.',
+      'Choose a symptom and save a report with No-root Helper.',
     'diagnosticProgress':
-      'When prompted, press Home once. Keep this app open for one minute.',
+      'Follow the selected scenario when prompted. Keep this app open until the report is ready.',
     'saveReport': 'Save report',
     'reportDone': 'Report ready',
     'reportDoneDesc': 'Save the JSON report and attach it to your issue.',
@@ -792,9 +792,9 @@ const words = {
       'Lassen Sie den Fernseher eingeschaltet. CYTV führt die gewählte Aktion aus.',
     'homeDiagnostics': 'Home-Taste diagnostizieren',
     'homeDiagnosticsDesc':
-      'Einen Home-Tastendruck aufzeichnen und einen Bericht speichern. Nur No-root Helper.',
+      'Wählen Sie ein Symptom und speichern Sie einen Bericht mit dem No-root Helper.',
     'diagnosticProgress':
-      'Nach Aufforderung einmal Home drücken. Diese App eine Minute geöffnet lassen.',
+      'Folgen Sie nach der Aufforderung dem gewählten Szenario. Lassen Sie die App geöffnet, bis der Bericht bereitsteht.',
     'saveReport': 'Bericht speichern',
     'reportDone': 'Bericht bereit',
     'reportDoneDesc': 'JSON-Bericht speichern und an Ihre Meldung anhängen.',
@@ -1000,9 +1000,9 @@ const words = {
       'Laissez le téléviseur allumé. CYTV exécute l’action sélectionnée.',
     'homeDiagnostics': 'Diagnostic du bouton Home',
     'homeDiagnosticsDesc':
-      'Enregistrez un appui sur Home et sauvegardez un rapport. Helper sans root uniquement.',
+      'Choisissez un symptôme et enregistrez un rapport avec No-root Helper.',
     'diagnosticProgress':
-      'À l’invite, appuyez une fois sur Home. Gardez cette app ouverte une minute.',
+      'Suivez les instructions du scénario choisi. Gardez cette application ouverte jusqu’à ce que le rapport soit prêt.',
     'saveReport': 'Enregistrer le rapport',
     'reportDone': 'Rapport prêt',
     'reportDoneDesc':
@@ -1207,9 +1207,9 @@ const words = {
       'Lascia la TV accesa. CYTV sta eseguendo l’azione selezionata.',
     'homeDiagnostics': 'Diagnostica del tasto Home',
     'homeDiagnosticsDesc':
-      'Registra una pressione di Home e salva un rapporto. Solo Helper senza root.',
+      'Scegli un sintomo e salva un rapporto con No-root Helper.',
     'diagnosticProgress':
-      'Quando richiesto, premi Home una volta. Tieni questa app aperta per un minuto.',
+      'Segui le istruzioni per lo scenario scelto. Tieni aperta questa app finché il rapporto non è pronto.',
     'saveReport': 'Salva rapporto',
     'reportDone': 'Rapporto pronto',
     'reportDoneDesc': 'Salva il rapporto JSON e allegalo alla segnalazione.',
@@ -1412,9 +1412,9 @@ const words = {
       'Mantén el televisor encendido. CYTV está realizando la acción seleccionada.',
     'homeDiagnostics': 'Diagnóstico del botón Home',
     'homeDiagnosticsDesc':
-      'Registra una pulsación de Home y guarda un informe. Solo Helper sin root.',
+      'Elige un síntoma y guarda un informe con No-root Helper.',
     'diagnosticProgress':
-      'Cuando se indique, pulsa Home una vez. Mantén esta app abierta un minuto.',
+      'Sigue las indicaciones del escenario elegido. Mantén esta aplicación abierta hasta que el informe esté listo.',
     'saveReport': 'Guardar informe',
     'reportDone': 'Informe listo',
     'reportDoneDesc': 'Guarda el informe JSON y adjúntalo a tu incidencia.',
@@ -1617,9 +1617,9 @@ const words = {
       'Mantenha a TV ligada. O CYTV está executando a ação selecionada.',
     'homeDiagnostics': 'Diagnóstico do botão Home',
     'homeDiagnosticsDesc':
-      'Grave um toque em Home e salve um relatório. Apenas Helper sem root.',
+      'Escolha um sintoma e salve um relatório com o No-root Helper.',
     'diagnosticProgress':
-      'Quando solicitado, pressione Home uma vez. Mantenha este app aberto por um minuto.',
+      'Siga as instruções do cenário escolhido. Mantenha este app aberto até o relatório ficar pronto.',
     'saveReport': 'Salvar relatório',
     'reportDone': 'Relatório pronto',
     'reportDoneDesc': 'Salve o relatório JSON e anexe ao seu chamado.',
@@ -1820,9 +1820,9 @@ const words = {
       'Pozostaw telewizor włączony. CYTV wykonuje wybrane działanie.',
     'homeDiagnostics': 'Diagnostyka przycisku Home',
     'homeDiagnosticsDesc':
-      'Zapisz jedno naciśnięcie Home i jeden raport. Tylko Helper bez roota.',
+      'Wybierz objaw i zapisz raport za pomocą No-root Helper.',
     'diagnosticProgress':
-      'Po wyświetleniu instrukcji naciśnij Home raz. Pozostaw aplikację otwartą przez minutę.',
+      'Po wyświetleniu instrukcji wykonaj wybrany scenariusz. Pozostaw aplikację otwartą do czasu przygotowania raportu.',
     'saveReport': 'Zapisz raport',
     'reportDone': 'Raport gotowy',
     'reportDoneDesc': 'Zapisz raport JSON i dołącz go do zgłoszenia.',
@@ -2014,9 +2014,9 @@ const words = {
       'TV를 켜 두세요. CYTV가 선택한 작업을 실행하고 있습니다.',
     'homeDiagnostics': 'Home 버튼 진단',
     'homeDiagnosticsDesc':
-      'Home 누르기를 기록하고 보고서 하나를 저장합니다. No-root Helper 전용입니다.',
+      '증상을 선택하고 No-root Helper로 보고서를 저장하세요.',
     'diagnosticProgress':
-      '안내가 나오면 Home을 한 번 누르세요. 앱을 1분 동안 열어 두세요.',
+      '안내가 나오면 선택한 시나리오를 수행하세요. 보고서가 준비될 때까지 이 앱을 열어 두세요.',
     'saveReport': '보고서 저장',
     'reportDone': '보고서 준비 완료',
     'reportDoneDesc': 'JSON 보고서를 저장하고 이슈에 첨부하세요.',
@@ -2204,9 +2204,9 @@ const words = {
     'connectionMethod': 'कनेक्शन का तरीका चुनें',
     'maintenanceProgress': 'TV चालू रखें। CYTV चुनी गई कार्रवाई कर रहा है।',
     'homeDiagnostics': 'Home बटन की जाँच',
-    'homeDiagnosticsDesc':
-      'Home का एक प्रेस रिकॉर्ड करें और एक रिपोर्ट सेव करें। केवल No-root Helper के लिए।',
-    'diagnosticProgress': 'कहने पर Home एक बार दबाएँ। यह ऐप एक मिनट खुला रखें।',
+    'homeDiagnosticsDesc': 'लक्षण चुनें और No-root Helper से रिपोर्ट सहेजें।',
+    'diagnosticProgress':
+      'संकेत मिलने पर चुने हुए परिदृश्य के निर्देशों का पालन करें। रिपोर्ट तैयार होने तक ऐप खुला रखें।',
     'saveReport': 'रिपोर्ट सेव करें',
     'reportDone': 'रिपोर्ट तैयार है',
     'reportDoneDesc': 'JSON रिपोर्ट सेव करके अपनी समस्या के साथ संलग्न करें।',
@@ -2381,10 +2381,9 @@ const words = {
     'connectionMethod': '选择连接方式',
     'maintenanceProgress': '请保持电视开启。CYTV 正在执行所选操作。',
     'homeDiagnostics': 'Home 键诊断',
-    'homeDiagnosticsDesc':
-      '记录一次 Home 按键并保存报告。仅适用于 No-root Helper。',
+    'homeDiagnosticsDesc': '选择症状，然后使用 No-root Helper 保存报告。',
     'diagnosticProgress':
-      '看到提示后，请按一次 Home 键，并保持此应用开启一分钟。',
+      '看到提示后按所选场景操作。请保持此应用打开，直到报告生成。',
     'saveReport': '保存报告',
     'reportDone': '报告已就绪',
     'reportDoneDesc': '请保存 JSON 报告并附到您的问题报告中。',
@@ -2556,10 +2555,9 @@ const words = {
     'connectionMethod': '選擇連線方式',
     'maintenanceProgress': '請保持電視開啟。CYTV 正在執行所選操作。',
     'homeDiagnostics': 'Home 鍵診斷',
-    'homeDiagnosticsDesc':
-      '記錄一次 Home 按鍵並儲存報告。僅適用於 No-root Helper。',
+    'homeDiagnosticsDesc': '選擇症狀，然後使用 No-root Helper 儲存報告。',
     'diagnosticProgress':
-      '看到提示後，請按一次 Home 鍵，並保持此應用程式開啟一分鐘。',
+      '看到提示後依所選情境操作。請讓此應用程式保持開啟，直到報告準備完成。',
     'saveReport': '儲存報告',
     'reportDone': '報告已就緒',
     'reportDoneDesc': '請儲存 JSON 報告並附到您的問題回報中。',

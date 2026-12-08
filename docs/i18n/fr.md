@@ -131,6 +131,8 @@ Si le programme d’installation de No-root indique que le téléviseur est en v
 
 Si No-root propose **Relancer la vérification du stockage**, choisissez cette option pour vérifier le même téléviseur en lecture seule. Une fois la vérification réussie, confirmez l’installation séparément. Si une opération reste en cours, choisissez **Examiner les options de récupération**.
 
+Dans le diagnostic du bouton Home pour No-root sur ordinateur ou Android, choisissez l’appui habituel sur Home ou la situation à enregistrer : Home depuis la TV en direct, Retour en quittant une application, le premier appui sur Home après la veille ou le son lorsque Home est en plein écran. Préparez l’écran de départ et attendez la consigne avant d’utiliser la télécommande. Indiquez ce que vous avez vu et entendu, puis enregistrez le rapport.
+
 Si l’installateur de bureau a vérifié les paquets mais que la touche Home n’ouvre pas Clean Your TV, choisissez **Diagnostic du bouton Home** avec No-root ou **Vérifier l’état du téléviseur** avec Root sur l’écran des résultats. Avec No-root, le résultat déjà enregistré s’affiche. Utilisez **Enregistrer le rapport de diagnostic** pour en conserver une copie.
 
 Pour garder une copie sur ordinateur, choisissez **Enregistrer le rapport de diagnostic…** sur l’écran des résultats. Pour demander de l’aide, choisissez **Signaler un problème**, relisez le brouillon, puis choisissez **Copier le brouillon** et **Ouvrir le formulaire**. Collez le brouillon et joignez le rapport enregistré si vous en avez un.
