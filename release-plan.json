@@ -46,6 +46,49 @@
         1041
       ],
       "summary": "Recheck the acknowledged Root activation before recovery"
+    },
+    {
+      "pr": 1044,
+      "issues": [],
+      "summary": "Select Home transition cases and measure installer support outcomes"
+    },
+    {
+      "pr": 1045,
+      "issues": [
+        878,
+        964
+      ],
+      "summary": "Show the current installer result and retain earlier failures in issue drafts"
+    },
+    {
+      "pr": 1046,
+      "issues": [],
+      "summary": "Capture symptom-specific Home Helper diagnostics"
+    },
+    {
+      "pr": 1047,
+      "issues": [],
+      "summary": "Redesign TV settings and remote navigation for Root and No-root"
+    },
+    {
+      "pr": 1048,
+      "issues": [],
+      "summary": "Show verified Home, package and pending recovery evidence"
+    },
+    {
+      "pr": 1049,
+      "issues": [],
+      "summary": "Bound SSH waits and reduce repeated installer and Home work"
+    },
+    {
+      "pr": 1050,
+      "issues": [],
+      "summary": "Simplify TV discovery, setup and maintenance across installers"
+    },
+    {
+      "pr": 1051,
+      "issues": [],
+      "summary": "Stabilize CI tests for Home, guardian and rollback"
     }
   ],
   "excluded": [],
