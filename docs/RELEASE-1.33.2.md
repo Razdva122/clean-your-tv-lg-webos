@@ -1,6 +1,6 @@
 # v1.33.2
 
-- No-root Home and Root Home keep the first launch request when webOS hides the window during preload. Both launchers let a held **OK** press finish picking up or placing a tile even when the tile also receives a click.
+- No-root Home and Root Home keep the first launch request when webOS hides the window during preload. Both launchers let a held **OK** press finish picking up or placing a tile even when the tile also receives a click. Root keeps the already-open full Home visible when a repeated launch arrives while webOS is still showing its startup screen.
 - No-root Helper waits for the Magic Remote input while restarting from a confirmed **Start Helper** after triple Home. A new Stop still interrupts discovery.
 - The computer and Android installers check the expansion budget for optional TV Python before downloading it and recheck free space with the actual normalized archive size before uploading. The Root Beta migration preserves the owner-only executable mode of its support file.
 - The standalone Root Updater records a matching package completion before cleaning up its observer so recovery can use that result. **Check TV status** can report a verified active Root Updater failure even without a receipt on the computer. Existing unconfirmed operations still require the supported recovery procedure.
