@@ -246,6 +246,12 @@ def issue_url(title):
     return ISSUE_URL + '&' + urlencode({'title': title})
 
 
+def observe_power_off(remote, profile, tv_info):
+    if profile and (profile.get('edition') == 'root' or profile.get('connection') == 'root-ssh'):
+        from .power_off import collect
+        tv_info['power_off'] = collect(remote)
+
+
 def observe_root_python_inventory(remote, profile, tv_info):
     if profile and profile.get('edition') == 'root':
         from .root_passive import collect_runtime_inventory

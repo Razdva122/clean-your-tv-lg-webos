@@ -6,6 +6,27 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
+## Power-off and standby observations
+
+With a trusted Root SSH connection, use **Installation status** or
+`cytv doctor --report`, then **Save diagnostic report** where available.
+The report field `tv.power_off` records a snapshot from the existing local
+tvpower service and up to eight recognized power event markers from a
+bounded suffix of the current TV system log. A marker can include a known
+previous state, target state, or `PowerOffReason` when the firmware logs it.
+An accessible log with no recognized events reports an empty list.
+
+`boot_identity: different-previous-boot` means the TV retained a journal
+entry whose boot identifier differs from the current kernel. It establishes
+that a different boot was retained, independently of the adjacent power
+events. An unavailable previous journal or unknown identifier leaves the
+field `unknown`. Neither result establishes the cause of an individual
+shutdown or proves standby, wake or Home routing.
+
+The probes reuse the active connection and omit raw logs, identifiers,
+timestamps and unknown values. They are read-only and optional. A failed
+probe leaves the operation result and recovery decisions intact.
+
 ## TV graphics capability (#897)
 
 The report field `tv.graphics_probe` records the result of the read-only
