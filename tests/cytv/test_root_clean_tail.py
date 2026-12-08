@@ -127,6 +127,7 @@ process.stdout.write(JSON.stringify({
 
         remote = SSH.__new__(SSH)
         remote.channel = Mock()
+        remote.channel.return_value.send.side_effect = len
         self.installer.remote = remote
         profile = state.target('fixture-tv', 'root')
         store = state.Store(self.installer.payload / 'state')
