@@ -398,17 +398,29 @@ class SSH:
             # Paramiko's exec acknowledgement waits on an Event independently
             # of settimeout. Closing this channel wakes the waiter while keeping
             # other sessions and their recovery/readback paths available.
-            watchdog = threading.Timer(remaining, channel.close)
+            finished = threading.Event()
+
+            def expire():
+                # Timer waits can finish before the monotonic deadline.
+                while (delay := deadline - time.monotonic()) > 0:
+                    if finished.wait(delay):
+                        return
+                if not finished.is_set():
+                    channel.close()
+
+            watchdog = threading.Timer(remaining, expire)
             watchdog.start()
             try:
                 channel.exec_command(command)
             except Exception:
                 _remaining(deadline)
                 raise
+            else:
+                _remaining(deadline)
             finally:
+                finished.set()
                 watchdog.cancel()
                 watchdog.join()
-            _remaining(deadline)
             return channel
         except BaseException:
             channel.close()
