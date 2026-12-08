@@ -4,11 +4,22 @@
     cards = document.getElementById('previewThemes'),
     status = document.getElementById('themeStatus'),
     filters = document.querySelectorAll('[data-theme-filter]'),
-    filterStatus = document.getElementById('filterStatus');
+    filterStatus = document.getElementById('filterStatus'),
+    choiceKey = 'ctv.preview.theme';
   let data,
     desired = null,
-    generation = 0;
-  const packages = new Map();
+    generation = 0,
+    cachedPackage = null;
+  try {
+    desired = localStorage.getItem(choiceKey);
+  } catch (_) {}
+  function remember(id) {
+    desired = id;
+    try {
+      if (id) localStorage.setItem(choiceKey, id);
+      else localStorage.removeItem(choiceKey);
+    } catch (_) {}
+  }
   function filterThemes() {
     const active = Array.from(filters).filter(
       (button) => button.getAttribute('aria-pressed') === 'true'
@@ -46,12 +57,11 @@
   }
   async function apply(item, frame, view) {
     const manager = frame.ThemeManager;
-    let installed = (await manager.list()).find(
-      (t) => t.id === item.id && (item.builtin || t.digest === item.digest)
-    );
-    let envelope;
-    if (!installed) {
-      envelope = packages.get(item.id);
+    if (item.builtin) {
+      await manager.selectInstalled(item);
+    } else {
+      let envelope =
+        cachedPackage?.digest === item.digest ? cachedPackage.envelope : null;
       if (!envelope) {
         const response = await fetch('preview/' + data.packages[item.id]);
         if (!response.ok)
@@ -59,18 +69,12 @@
         envelope = await response.json();
       }
       if (view !== generation) return;
-      installed = await manager.installEnvelope(envelope);
+      await manager.showBrowserPreview(item, envelope);
+      if (view !== generation) return;
+      cachedPackage = { digest: item.digest, envelope };
     }
     if (view !== generation) return;
-    if (
-      installed.id !== item.id ||
-      (!item.builtin && installed.digest !== item.digest)
-    )
-      throw Error('Reviewed theme identity does not match.');
-    if (envelope) packages.set(item.id, envelope);
-    await manager.selectInstalled(installed);
-    if (view !== generation) return;
-    desired = item.id;
+    remember(item.builtin ? null : item.id);
     selected(manager);
     status.textContent = '';
     // Selecting a theme blurs Home; return focus to resume its wallpaper video.
@@ -166,11 +170,21 @@
       }
       filterThemes();
       frame.document.addEventListener('home-theme-change', () => {
-        if (view === generation || frame === screen.contentWindow)
-          selected(frame.ThemeManager);
+        if (frame !== screen.contentWindow) return;
+        const manager = frame.ThemeManager;
+        const current = manager.current();
+        if (
+          !current.trial &&
+          cards.getAttribute('aria-busy') === 'false' &&
+          desired &&
+          current.id !== desired
+        )
+          remember(null);
+        selected(manager);
       });
       const item = data.themes.find((t) => t.id === desired);
-      if (item && frame.ThemeManager.current().id !== desired)
+      const current = frame.ThemeManager.current();
+      if (item && (current.id !== item.id || current.digest !== item.digest))
         await apply(item, frame, view);
       else {
         selected(frame.ThemeManager);
