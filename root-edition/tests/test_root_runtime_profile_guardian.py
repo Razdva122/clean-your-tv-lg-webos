@@ -15,21 +15,31 @@ class GuardianTests(unittest.TestCase):
     def test_detached_process_writes_ready_and_runs_recovery(self):
         with tempfile.TemporaryDirectory() as tmp:
             script='''
-import json, os, sys, time
+import json, os, sys
 from pathlib import Path
+from types import SimpleNamespace
 import guardian_device as g
 g.d.STATE=Path(sys.argv[1]); g.d.EXPECTED_UID=os.geteuid()
-j={'transaction':'fixture','state':'pending','deadline':time.monotonic()+0.2}
+# Only the guardian's deadline clock advances with the simulated sleep.
+now = 100.0
+def sleep(seconds):
+    global now
+    now += seconds
+g.time = SimpleNamespace(monotonic=lambda: now, sleep=sleep)
+j={'transaction':'fixture','state':'pending','deadline':now+0.25}
 g.d.save(j)
 def restore(tx):
+    ready = json.loads((g.d.STATE/'profile-guardian-ready.json').read_text())
+    assert (ready['pid'], ready['transaction'], ready['deadline']) == (os.getpid(), tx, j['deadline'])
+    assert now == j['deadline']
     (g.d.STATE/'recovered').write_text(tx)
     return 'restored'
 g.restore=restore
 assert g.run('fixture')=='restored'
 '''
-            child=subprocess.Popen([sys.executable,'-c',script,tmp],cwd=Path(__file__).resolve().parents[1]/"runtime",
-                                   stdin=subprocess.DEVNULL,start_new_session=True)
-            self.assertEqual(child.wait(timeout=5),0)
+            child=subprocess.run([sys.executable,'-c',script,tmp],cwd=Path(__file__).resolve().parents[1]/"runtime",
+                                   stdin=subprocess.DEVNULL,start_new_session=True,timeout=5)
+            self.assertEqual(child.returncode,0)
             self.assertTrue((Path(tmp)/'profile-guardian-ready.json').exists())
             self.assertEqual((Path(tmp)/'recovered').read_text(),'fixture')
 

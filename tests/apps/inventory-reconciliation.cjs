@@ -423,14 +423,20 @@ test('icon refresh enforces a total byte budget and cancels stalled requests at 
   assert(catalog.every((a) => a.icon === ''));
 });
 
-test('a silent optional confirmation leaves time to fetch a new icon', async () => {
+test('a silent optional confirmation leaves time to fetch a new icon', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const calls = [];
-  const result = await read('silent', {
+  const pending = read('silent', {
     app: { largeIcon: 'https://192.0.2.1/good' },
     get: get({ '/good': { chunks: [png] } }, calls)
   });
-  assert.equal(result.installedIds, undefined);
+  // Deliver the queued WebSocket replies before advancing the inventory clock.
+  await new Promise(setImmediate);
+  assert.equal(calls.length, 0);
+  t.mock.timers.tick(50);
   assert.equal(calls.length, 1);
+  const result = await pending;
+  assert.equal(result.installedIds, undefined);
   assert.equal(
     result.apps.find((a) => a.id === 'kept').icon,
     'data:image/png;base64,' + png.toString('base64')

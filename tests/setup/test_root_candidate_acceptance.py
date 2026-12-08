@@ -25,7 +25,7 @@ class RootCandidateAcceptanceTests(unittest.TestCase):
 
     def scenario(self, body):
         setup = '''
-from legacy_ota_fixture import LegacyOTA,sha
+from legacy_ota_fixture import ReusingLegacyOTA,sha
 from pathlib import Path
 from unittest.mock import patch
 import base64,importlib.util,json,os,shutil,subprocess,sys
@@ -33,8 +33,7 @@ spec=importlib.util.spec_from_file_location('acceptance',Path('scripts/root-cand
 a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
 # The retained fixture omits CLI/launcher. Restore exact public-tag CLI and
 # deterministic build launcher solely in the temporary offline tree.
-OriginalFixture=LegacyOTA
-class LegacyOTA(OriginalFixture):
+class LegacyOTA(ReusingLegacyOTA):
  def __enter__(self):
   f=super().__enter__()
   cli_path=Path('tests/system_updates/fixtures/public-1.3.0-system-cli.py')
@@ -78,18 +77,8 @@ with LegacyOTA() as f:
 
     def test_refuses_invalid_requests_and_trust_without_writes(self):
         self.scenario('''
-class ReusingLegacyOTA(LegacyOTA):
- candidate_files=None
-
- def build_candidate(self):
-  # Share only build output bytes. Each fixture gets its own dictionary,
-  # temporary tree, releases and signing key.
-  if ReusingLegacyOTA.candidate_files is None:
-   ReusingLegacyOTA.candidate_files=tuple(super().build_candidate().items())
-  return dict(ReusingLegacyOTA.candidate_files)
-
 for damage in ('signature','edition','release','hash','unknown-field','profile','code','missing-source','cache','unfinished','pending-home','ownership','legacy-receipt','package'):
- with ReusingLegacyOTA() as f:
+ with LegacyOTA() as f:
   r=request(f,'install')
   if damage=='signature':
    proof=dict(f.candidate['proof'],signature='AAAA');raw=json.dumps(proof).encode();r['envelope']=base64.b64encode(raw).decode();r['envelopeSha256']=sha(raw)
