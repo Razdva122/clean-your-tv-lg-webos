@@ -12,11 +12,15 @@ from cytv import operations, package, state
 class RemoteTree:
     def __init__(self):
         self.directories={'/','/tmp'};self.uploads=set();self.stage=None
+        self.parent_commands = []
+        self.file_digests = {}
     def run(self,command,**kwargs):
         if command == "LC_ALL=C stat -f -c '%t' /tmp":return 'ef53'
         if command.startswith('LC_ALL=C df -Pk '):
             return 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/test 10000000 0 10000000 0% /shared'
-        if command.startswith('umask 077; mkdir -p '):directory=shlex.split(command)[-1]
+        if command.startswith('umask 077; mkdir -p '):
+            directory = shlex.split(command)[-1]
+            self.parent_commands.append(directory)
         elif command.startswith('umask 077; mkdir '):
             directory=shlex.split(command)[-1];self.stage=directory
         elif command.startswith('mkdir -p '):directory=shlex.split(command)[-1]
@@ -28,6 +32,13 @@ class RemoteTree:
         self.directories.add(directory)
         self.directories.update(str(p) for p in PurePosixPath(directory).parents)
         return ''
+    def upload_file(self, target, source, mode, *, expected_digest):
+        raw = source.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != expected_digest:
+            raise AssertionError('Uploaded bytes differ from the verified manifest')
+        self.file_digests[str(PurePosixPath(target).relative_to(self.stage))] = expected_digest
+        self.upload(target, raw, mode)
+
     def upload(self,target,raw,mode=0o600):
         if str(PurePosixPath(target).parent) not in self.directories:
             raise AssertionError('TV upload parent missing: '+target)
@@ -63,6 +74,10 @@ class RemoteDirectoryTests(unittest.TestCase):
                         with patch.object(operations,'Path',flavor):
                             args=(payload/'root',) if method=='upload_product' else ()
                             getattr(installer,method)(*args)
+                        self.assertEqual(len(remote.parent_commands), len(set(remote.parent_commands)))
+                        if method == 'upload_product':
+                            self.assertEqual(set(remote.file_digests), wanted)
+                            self.assertEqual(installer._product_digests[remote.stage], remote.file_digests)
                         self.assertEqual(remote.uploads,wanted)
                         self.assertIsNone(store.pending(profile))
 

@@ -20,6 +20,15 @@ TILE_FILES = {'root': 'tile-root.ipk', 'no-root': 'tile-no-root.ipk'}
 IPK_MTIME = 1704067200
 
 
+def stream_sha256(stream):
+    if hasattr(hashlib, 'file_digest'):
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(256 * 1024), b''):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
 def safe_name(name):
     path = PurePosixPath(name)
     if not name or path.is_absolute() or str(path) != name or '..' in path.parts or '\\' in name or '\x00' in name:

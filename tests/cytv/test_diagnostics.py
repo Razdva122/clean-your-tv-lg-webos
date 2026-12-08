@@ -399,7 +399,7 @@ class DiagnosticTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ssh=object.__new__(SSH);ssh.root=False
             channel=SimpleNamespace(close=lambda:None)
-            ssh.channel=lambda command:channel
+            ssh.channel=lambda command, deadline:channel
             ssh.chunks=lambda connection,timeout:[json.dumps({
                 'returnValue':False,'errorCode':-1,'errorText':'PRIVATE-KEY 192.0.2.55',
                 'statusValue':30,'details':{'errorCode':'-17','state':'FAILED',

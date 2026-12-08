@@ -301,7 +301,7 @@ class RootInventoryTests(unittest.TestCase):
         t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup)
         remote=Mock();remote.run.return_value=json.dumps(result+[{}] if isinstance(result,list) and len(result)==2 else result)
         from types import SimpleNamespace
-        remote.channel.side_effect=lambda command:SimpleNamespace(command=command,close=lambda:None)
+        remote.channel.side_effect=lambda command, deadline:SimpleNamespace(command=command,close=lambda:None)
         remote.chunks.side_effect=lambda channel,timeout:[json.dumps({'returnValue':True,
             'apps':[{'id':'video','title':'Video'}]} if 'listApps' in channel.command else
             {'returnValue':True,'devices':[]}).encode()]
@@ -353,7 +353,7 @@ class RootInventoryRuntimeTests(unittest.TestCase):
         replies={'luna://com.webos.applicationManager/listApps':apps,
                  'luna://com.webos.service.eim/getAllInputStatus':inputs}
         channels=[]
-        def channel(command):
+        def channel(command, deadline):
             args=shlex.split(command)
             self.assertEqual(args[:5],['/usr/bin/luna-send','-n','1','-w','8000'])
             self.assertEqual(args[6:],[ '{}'])
@@ -364,7 +364,8 @@ class RootInventoryRuntimeTests(unittest.TestCase):
             channels.append(current)
             return current
         def chunks(current,timeout):
-            self.assertEqual(timeout,8)
+            self.assertGreater(timeout, 0)
+            self.assertLessEqual(timeout, 8)
             reply=replies[current.uri]
             if reply=='timeout':raise UserError('PRIVATE TIMEOUT',reason_code='operation-timeout')
             if reply=='disconnect':raise UserError('PRIVATE CONNECTION',reason_code='connection-interrupted')

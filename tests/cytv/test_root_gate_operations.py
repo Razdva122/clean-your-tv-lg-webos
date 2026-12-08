@@ -56,8 +56,9 @@ class NativeOperationsTests(unittest.TestCase):
             self.assertIs(result['removed'],True);self.assertIs(result['verified_clean'],True)
             bundled.assert_called_once_with(native,clean_removal=True)
             legacy.assert_not_called()
-        roots=[call.args[1] for call in remote.upload.call_args_list if call.args[0].endswith('/root/install_driver.py')]
-        self.assertEqual(roots,[source])
+        roots = [(call.args[1], call.kwargs['expected_digest']) for call in remote.upload_file.call_args_list
+                 if call.args[0].endswith('/root/install_driver.py')]
+        self.assertEqual(roots, [(native / 'install_driver.py', hashlib.sha256(source).hexdigest())])
         self.assertEqual([action for action,_ in calls],['clean-target','clean-remove'])
         self.assertIsNone(store.pending(profile));remote.luna.assert_not_called()
 
@@ -78,7 +79,7 @@ class NativeOperationsTests(unittest.TestCase):
                 self.assertEqual(calls,[])
                 self.assertIsNotNone(store.pending(profile))
                 self.assertEqual(target.read_bytes(),b'preserve foreign bytes')
-                remote.upload.assert_not_called();remote.luna.assert_not_called()
+                remote.upload.assert_not_called();remote.upload_file.assert_not_called();remote.luna.assert_not_called()
 
     def test_interrupted_native_handoff_without_root_files_uses_compositor_cleanup(self):
         import hashlib

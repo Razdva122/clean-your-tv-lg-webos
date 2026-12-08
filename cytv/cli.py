@@ -767,7 +767,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 and args.command in ('status', 'doctor', 'recover'))
             if args.command in ('uninstall','recover') and cleanup and not saved_review:
                 removal_plan(write,store,profile,state='waiting',connecting=True)
-            if (args.command in ('uninstall','recover') and cleanup) or observer_support:
+            if not manifest and ((args.command in ('uninstall', 'recover') and cleanup) or observer_support):
                 try:manifest=package.verify_payload(payload)
                 except FileNotFoundError:
                     raise UserError('Release payload is missing. Download a built cytv executable or run python scripts/build-cytv.py --payload-only from source.') from None

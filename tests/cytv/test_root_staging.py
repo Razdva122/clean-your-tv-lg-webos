@@ -56,8 +56,15 @@ class RootStagingTests(unittest.TestCase):
         remote = Mock(); remote.run.return_value = 'CYTV_ROOT_STAGE_READY'
         stage = root_staging.ROOT+'/cytv-c1-root-'+'a'*32
         root_staging.retire(remote, stage, {'bundle.json':b'{}'})
-        self.assertIn('bundle.json', remote.run.call_args.args[0])
+        import hashlib
+        command = remote.run.call_args.args[0]
+        self.assertIn('bundle.json', command)
+        root_staging.retire(remote, stage, digests={'bundle.json': hashlib.sha256(b'{}').hexdigest()})
+        self.assertEqual(remote.run.call_args.args[0], command)
         remote.reset_mock()
+        with self.assertRaises(ValueError):
+            root_staging.retire(remote, stage, digests={'bundle.json': 'unverified'})
+        remote.run.assert_not_called()
         root_staging.retire(remote, '/tmp/cytv-c1-root-'+'a'*32, {'bundle.json':b'{}'})
         remote.run.assert_not_called()
         with self.assertRaises(ValueError):

@@ -42,6 +42,7 @@ class RootGateTests(unittest.TestCase):
         self.progress=[];self.actions=[]
         self.installer=SimpleNamespace(payload=self.payload,manifest=self.manifest,tv_info={'graphics_resolution':'1920x1080'},store=self.store,profile=self.profile,remote=self.remote,progress=self.progress.append,outcome=SimpleNamespace(packages_verified=Mock()),root_action=self.action,activate_root=self.activate)
         self.installer.root_reinstall_payload = None
+        self.installer._product_digests = {'/tmp/cytv-product-' + 'a' * 32: {}}
         self.installer.product_action=Mock(side_effect=AssertionError('normal coordinator used'))
         self.installer.upload_product=Mock(side_effect=AssertionError('normal product uploaded'))
         self.installer.verify_root_updater=Mock(side_effect=AssertionError('normal updater used'))
