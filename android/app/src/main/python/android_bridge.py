@@ -136,6 +136,14 @@ class AndroidConsole(Console):
                             detail=i18n.translate(value['detail']), nextStep=i18n.translate(value['next_step']),
                             pending=value['pending'], canEditConnection=value['can_edit_connection'])
 
+    def recovery_evidence(self, facts):
+        from cytv.recovery_evidence import display_rows
+        rows = display_rows(facts)
+        self.callbacks.emit(kind='recovery-evidence', rows=rows)
+        # Native confirmation dialogs carry their own text context.
+        self.callbacks.context.extend(rows)
+        self.callbacks.context = self.callbacks.context[-60:]
+
     def recovery(self, profile):
         self.recovery_plan({'state': 'review', 'summary': 'Review recovery options',
                             'next_step': 'Recovery data kept. Installation has not restarted.'})

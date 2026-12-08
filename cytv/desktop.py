@@ -106,6 +106,9 @@ class DesktopConsole(Console):
         super().failure_help(value)
         self.emit('failure-help', dict(value))
 
+    def recovery_evidence(self, facts):
+        self.emit('recovery-evidence', facts)
+
     def recovery_plan(self, value):
         super().recovery_plan(value)
         event = dict(value)

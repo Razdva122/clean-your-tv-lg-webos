@@ -95,6 +95,8 @@ Per disinstallare dal televisore, in Root Home apri **Impostazioni → Avanzate 
 
 ## 6. Uso e ripristino
 
+Durante il ripristino, controlla separatamente la destinazione del tasto Home, lo stato verificato dei pacchetti e il passaggio in sospeso. Se manca una verifica, conserva la connessione salvata e segui il passaggio indicato. Il rapporto diagnostico contiene gli stessi dati.
+
 Nella griglia Home, ruota la rotella del Magic Remote per spostarti per righe. Quando lo scorrimento si ferma, punta una tessera visibile per iniziare il movimento successivo dalla sua riga; puntare da solo non fa scorrere la griglia. In Ribbon, la rotella si sposta lungo la striscia.
 
 Per migrare l’ambiente di avvio di Root Beta esistente, disattiva **Change Home** ed esegui `cytv migrate-root-beta --edition root --root-variant node012-beta` con la connessione Root SSH salvata. L’applicazione e le preferenze vengono conservate. La migrazione si interrompe se una precedente disinstallazione ha già modificato l’installazione. Al termine, attiva Change Home e scegli le sorgenti di avvio nelle impostazioni Home.

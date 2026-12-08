@@ -139,6 +139,8 @@ the receipt. No repeat uninstall or reset is needed to report that result.
 
 ## Interrupted setup or removal
 
+During recovery, read the Home destination, package evidence and unfinished step separately. If a check is missing, keep the saved connection and follow the next step shown. The diagnostic report includes the same details. A catalog entry confirms that the TV listed a package at that version. A missing terminal result leaves the original package request unresolved even when the package appears in the catalog.
+
 Keep the original TV connection and recovery data. On desktop, start from the
 current result screen. To return later, open **Maintenance action**, select the
 action you need, and choose **Run selected maintenance action**. Select the same

@@ -20,7 +20,7 @@ KERNEL_ARCHES = context.KERNEL_ARCHES
 ROOT_REQUIREMENTS = context.ROOT_REQUIREMENTS
 
 
-def create_report(store, action, profile, phase, error=None, tv_info=None, *, checks=None, status=None):
+def create_report(store, action, profile, phase, error=None, tv_info=None, *, checks=None, status=None, present_recovery=None):
     pending = store.diagnostic_pending if hasattr(store, 'diagnostic_pending') else store.pending(profile) if profile else None
     report = {
         'schema': 1, 'cytv_version': __version__,
@@ -189,6 +189,17 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
                 own.append(event)
                 selected.remove(event)
         item['contract_events'] = own
+    from . import recovery_evidence
+    facts = None
+    if profile and not partial:
+        facts = recovery_evidence.summary(profile, pending, status, tv_info, report['recovery'],
+            reason=report['reason_code'], failed=error is not None, update=action == 'recover-root-update',
+            removal=report.get('removal'), public_status=report.get('status'),
+            cleanup_readback=report.get('cleanup_readback'))
+    if facts:
+        report['recovery_evidence'] = facts
+    if present_recovery is not None:
+        present_recovery(facts)
     path = store.root / 'reports' / ('diagnostic-' + uuid.uuid4().hex[:12] + '.json')
     private_write(path, json.dumps(report, indent=2).encode())
     return path
@@ -262,7 +273,8 @@ def save_result(write, store, action, profile, phase, tv_info=None, *, checks=No
     """A failed optional export must not turn successful device work into failure."""
     write = console(write)
     try:
-        path = create_report(store, action, profile, phase, tv_info=tv_info, checks=checks, status=status)
+        path = create_report(store, action, profile, phase, tv_info=tv_info, checks=checks, status=status,
+                             present_recovery=write.recovery_evidence)
         write.report(path)
         return path
     except (OSError, ValueError, TypeError):
@@ -278,7 +290,8 @@ def suggest_issue(write, store, action, profile, phase, error, tv_info=None, *, 
         write(ISSUE_URL)
     path = None
     try:
-        path = create_report(store, action, profile, phase, error, tv_info, checks=checks, status=status)
+        path = create_report(store, action, profile, phase, error, tv_info, checks=checks, status=status,
+                             present_recovery=write.recovery_evidence)
         write.heading('Attach this diagnostic report')
         write.report(path)
     except (OSError, ValueError):
