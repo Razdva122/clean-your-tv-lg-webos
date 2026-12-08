@@ -12,6 +12,7 @@ BOOT, TOKEN = fixture.BOOT, fixture.TOKEN
 @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
 class EmbeddedKeyfilterGuardTests(unittest.TestCase):
     setUp = fixture.KeyfilterGuardTests.setUp
+    compile_guard = fixture.KeyfilterGuardTests.compile_guard
     tearDown = fixture.KeyfilterGuardTests.tearDown
     run_guard = fixture.KeyfilterGuardTests.run_guard
     spawn = fixture.KeyfilterGuardTests.spawn
