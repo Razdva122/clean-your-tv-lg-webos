@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -11,6 +12,7 @@ from cytv.errors import TVCommandError, UserError
 
 
 class PowerOffTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'posix', 'The TV history fixture requires a POSIX shell')
     def test_device_probe_projects_only_known_bounded_events(self):
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp, 'messages')

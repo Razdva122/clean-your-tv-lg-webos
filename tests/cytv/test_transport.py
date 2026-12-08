@@ -64,6 +64,9 @@ class TransportTests(unittest.TestCase):
         # Real Channel.exec_command ignores settimeout while waiting for the
         # server's SSH_MSG_CHANNEL_SUCCESS. Release a broken implementation so
         # the regression fails promptly instead of hanging the entire suite.
+        # Start the watchdog early to model a platform timer waking before the
+        # requested monotonic deadline.
+        timer = threading.Timer
         for method in ('run', 'luna', 'run_command', 'upload_file'):
             with self.subTest(method=method), tempfile.TemporaryDirectory() as tmp:
                 client = Mock()
@@ -77,19 +80,21 @@ class TransportTests(unittest.TestCase):
                 fallback = threading.Timer(1, channel.close)
                 fallback.start()
                 try:
-                    remote = SSH(client)
-                    if method == 'run_command':
-                        result = remote.run_command('test', timeout=0.05)
-                        self.assertIn('Timed out', result.error)
-                        self.assertIsNone(result.exit_code)
-                    else:
-                        source = Path(tmp) / 'source'
-                        source.write_bytes(b'input')
-                        args = {'run': ('test',), 'luna': ('app/test', {}),
-                                'upload_file': ('/tmp/asset', source)}[method]
-                        with self.assertRaises(UserError) as caught:
-                            getattr(remote, method)(*args, timeout=0.05)
-                        self.assertEqual(caught.exception.reason_code, 'operation-timeout')
+                    with patch('cytv.transport.threading.Timer',
+                               side_effect=lambda _delay, expire: timer(0, expire)):
+                        remote = SSH(client)
+                        if method == 'run_command':
+                            result = remote.run_command('test', timeout=0.05)
+                            self.assertIn('Timed out', result.error)
+                            self.assertIsNone(result.exit_code)
+                        else:
+                            source = Path(tmp) / 'source'
+                            source.write_bytes(b'input')
+                            args = {'run': ('test',), 'luna': ('app/test', {}),
+                                    'upload_file': ('/tmp/asset', source)}[method]
+                            with self.assertRaises(UserError) as caught:
+                                getattr(remote, method)(*args, timeout=0.05)
+                            self.assertEqual(caught.exception.reason_code, 'operation-timeout')
                     self.assertTrue(fallback.is_alive(), 'Only the fallback released the ACK wait')
                     self.assertTrue(channel.closed)
                     client.close.assert_not_called()
@@ -100,6 +105,19 @@ class TransportTests(unittest.TestCase):
                 finally:
                     fallback.cancel()
                     fallback.join()
+
+    def test_ack_before_deadline_survives_slow_watchdog_cleanup(self):
+        from unittest.mock import Mock
+
+        clock = [0]
+        client, watchdog = Mock(), Mock()
+        opened = client.get_transport.return_value.open_session.return_value
+        opened.exec_command.side_effect = lambda _: clock.__setitem__(0, 0.04)
+        watchdog.join.side_effect = lambda: clock.__setitem__(0, 0.06)
+        with (patch('cytv.transport.time.monotonic', side_effect=lambda: clock[0]),
+              patch('cytv.transport.threading.Timer', return_value=watchdog)):
+            self.assertIs(SSH(client).channel('test', deadline=0.05), opened)
+        opened.close.assert_not_called()
 
     def test_late_channel_open_does_not_submit_command(self):
         from unittest.mock import Mock
