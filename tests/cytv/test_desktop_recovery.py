@@ -261,6 +261,8 @@ class DesktopRecoveryTests(unittest.TestCase):
         def preflight(installer, install=False, **kwargs):
             if install and len(cleanup_calls) != 3:
                 raise ExistingRoot('Existing Root')
+            if install:
+                self.assertTrue(kwargs.get('after_verified_removal'))
 
         def install(installer, inventory, key, migrate, reinstall=None):
             if reinstall:

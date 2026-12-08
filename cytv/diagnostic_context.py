@@ -415,7 +415,7 @@ def worker_summary(value):
     value = mapping(value)
     result = {'exception_type': choice(value.get('exception_type'),
               ('CalledProcessError', 'TimeoutExpired', 'ValueError', 'RuntimeError', 'OSError',
-               'PermissionError', 'FileNotFoundError', 'TypeError', 'KeyError', 'TimeoutError'))}
+               'PermissionError', 'FileNotFoundError', 'TypeError', 'KeyError', 'TimeoutError', 'AttributeError'))}
     for key, low, high in (('exit_status', -255, 255), ('errno', 0, 4095)):
         item = value.get(key)
         if type(item) is int and low <= item <= high:

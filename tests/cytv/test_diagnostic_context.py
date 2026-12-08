@@ -141,6 +141,14 @@ class ContextTests(unittest.TestCase):
                              status={'device': {'product': {'last_failure': failure}}})
         self.assertNotIn('PRIVATE', json.dumps(report))
 
+    def test_inspection_attribute_error_keeps_only_the_exception_type(self):
+        report = self.report('install', 'inspect-installation', UserError('blocked'),
+                             status={'device': {'product': {'failure': {
+                                 'exception_type': 'AttributeError', 'message': 'PRIVATE',
+                             }}}})
+        self.assertEqual(report['status']['product']['failure'], {'exception_type': 'AttributeError'})
+        self.assertNotIn('PRIVATE', json.dumps(report))
+
     def test_inspect_check_is_allowlisted_in_product_report(self):
         product = {'state': 'recovery_required', 'stage': 'blocked',
                    'failure': {'exception_type': 'ValueError', 'inspect_check': 'restored_routes_changed'},

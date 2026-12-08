@@ -945,9 +945,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         return 130
                     installer.select_graphics()
                     try:
-                        installer.preflight(install=True, home_interfaces=True)
+                        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
                     except ExistingRoot:
-                        raise UserError('A Root installation was found after removal. Check the TV status before continuing.') from None
+                        raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.',
+                                        reason_code='root-operation-unconfirmed') from None
                     installer.root_reinstall_payload = reinstall_payload
                 elif profile['edition'] == 'root' and not resume:
                     installer.select_graphics()

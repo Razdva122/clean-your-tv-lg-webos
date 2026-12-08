@@ -254,7 +254,7 @@ def install(installer, inventory, migrate=False, reinstall=None):
         raise UserError('Experimental Home packages are missing or invalid. Use a complete installer build. Installation has not started.') from error
     if reinstall:
         installer.prepare_root_reinstall()
-        installer.preflight(install=True, home_interfaces=True)
+        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
         if not getattr(installer, '_native_clean_install', False):
             raise UserError('The previous cleanup could not be verified. Installation has not started.',
                             reason_code='clean-handoff-refused')

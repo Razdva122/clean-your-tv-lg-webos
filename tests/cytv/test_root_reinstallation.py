@@ -109,6 +109,30 @@ class RootReinstallationTests(unittest.TestCase):
         self.assertTrue(inst.install(self.inventory)['home_changed'])
         self.assertIsNone(self.store.root_reinstall(inst.profile))
 
+    def test_reinstall_submission_preserves_blocked_inspection_after_inventory(self):
+        self.root_bundle()
+        remote = fixture.Remote()
+        run = remote.run
+        remote.run = lambda command, **kw: ('CYTV_EXISTING_ROOT' if 'CYTV_EXISTING_ROOT' in command
+                                           else run(command, **kw))
+        inst = self.installer(remote, 'root')
+        inst.root_reinstall_payload = 'a' * 64
+        (self.store.device_dir(inst.profile) / 'known_hosts').write_bytes(b'original pin')
+        self.store.request_clean_removal(inst.profile, root_reinstall_payload=inst.root_reinstall_payload)
+        self.store.checkpoint(inst.profile, stage='verified-clean',
+                              result={'removed': True, 'verified_clean': True})
+        self.store.finish_clean_removal(inst.profile)
+        saved = self.store.root_reinstall(inst.profile)
+        inst.product_action = Mock(return_value={'state': 'recovery_required', 'stage': 'blocked'})
+
+        with self.assertRaises(UserError) as caught:
+            inst.install(self.inventory)
+
+        self.assertNotIsInstance(caught.exception, ExistingRoot)
+        self.assertEqual(caught.exception.reason_code, 'root-operation-unconfirmed')
+        self.assertEqual(self.store.root_reinstall(inst.profile), saved)
+        self.assertIsNone(self.store.pending(inst.profile))
+
     def test_self_consistent_old_runtime_requires_explicit_reinstallation(self):
         self.root_bundle()
         remote = fixture.Remote()

@@ -86,6 +86,8 @@ Chcete-li aktualizovat prostředí automatického spuštění stávající Root 
 
 Chcete-li připnout vstup HDMI, vyberte ho v nabídce **+ / Přidat aplikaci**. Tlačítkem OK přepnete na tento vstup. Podržením OK můžete dlaždici přesunout nebo skrýt.
 
+Pokud v edici Root televizor hlásí připojený zdroj bez obrazu, vstup zobrazí **Bez signálu**. Vstup stále můžete otevřít tlačítkem OK.
+
 Šipky vybírají aplikaci, **OK** ji otevře. Podržením OK můžete měnit pořadí. Krátké **Zpět** zachová navigaci aplikace. Krátké **Home** otevře Clean Your TV při zapnutém ovládání Home.
 
 Pro úpravy krátkými stisky otevřete **Nastavení Home → Vzhled → Upravit dlaždice**. Stiskněte OK, přesuňte dlaždici šipkami a znovu stiskněte OK pro umístění. Zpět zruší přesun nebo ukončí úpravy.

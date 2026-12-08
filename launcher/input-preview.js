@@ -64,6 +64,7 @@
         !!input &&
         typeof input.source === 'string' &&
         input.connected !== false &&
+        input.noSignal !== true &&
         !!enabled() &&
         !(
           failed[input.source] !== undefined &&

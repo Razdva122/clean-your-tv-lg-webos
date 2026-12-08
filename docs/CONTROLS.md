@@ -46,16 +46,19 @@ reaches the header; **Down** or **Back** returns to the dock. The shelf replaces
 the header Inputs menu when tiles are present. Empty ports remain selectable.
 A supplied device name is shown when firmware provides it; otherwise a connected
 source says **Connected**. Home does not invent a console name or guarantee CEC
-identification. Root uses its authenticated read-only service snapshot. No-root
-keeps direct EIM where allowed and uses the already paired Helper after a
-definitive permission refusal. Failed reads leave status unknown; no new setting
+identification. On Root, a connected HDMI source can show **No signal** when
+the TV reports that the source is powered without a video signal. The input
+remains selectable. Root reads this with its authenticated service snapshot.
+No-root keeps direct EIM where allowed and uses the already paired Helper after
+a definitive permission refusal. Failed reads leave status unknown; no new setting
 or pairing prompt is added. These 1.7.0 controls differ from version 1.6.0.
 
 Live previews are **on by default**; an explicitly saved Off stays off. Disable
 **Settings → Appearance → Preview inputs on focus** to turn them off. While
 enabled for a shelf theme, a connected HDMI source can preview after about
 0.8 seconds of focus. Moving away, opening another
-surface or leaving Home stops it. Live TV and empty ports keep static tiles.
+surface or leaving Home stops it. Live TV, empty ports and HDMI ports with a
+confirmed missing signal keep static tiles.
 Firmware can still play audio or switch HDR despite element mute; silence is not
 guaranteed. Home does not change global TV mute/HDR settings automatically.
 

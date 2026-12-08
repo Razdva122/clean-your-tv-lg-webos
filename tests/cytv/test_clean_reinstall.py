@@ -27,6 +27,24 @@ class CleanReinstallTests(unittest.TestCase):
         with self.assertRaises(UserError) as caught:inst.root_installation()
         self.assertEqual(caught.exception.reason_code,'root-operation-unconfirmed')
 
+    def test_preflight_after_verified_removal_preserves_inspection_failure(self):
+        inst, _ = self.fixture()
+        del inst.root_installation
+        inst.product_action = Mock(return_value={
+            'state': 'recovery_required', 'stage': 'blocked',
+            'code': 'operation_requires_recovery',
+        })
+        from cytv.errors import UserError
+
+        with self.assertRaises(UserError) as caught:
+            inst.preflight(install=True, home_interfaces=True, after_verified_removal=True)
+
+        self.assertNotIsInstance(caught.exception, ExistingRoot)
+        self.assertEqual(caught.exception.reason_code, 'root-operation-unconfirmed')
+        self.assertIsNone(self.store.pending(inst.profile))
+        with self.assertRaises(ExistingRoot):
+            inst.preflight(install=True, home_interfaces=True)
+
     def test_reinstalled_project_apps_explain_cleanup_without_retired_execution(self):
         inst,remote=self.fixture();del inst.root_installation
         inst.product_action=Mock(return_value={'state':'recovery_required','stage':'blocked','reason':'project-apps-remain'})

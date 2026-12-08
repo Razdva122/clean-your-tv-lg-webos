@@ -652,7 +652,7 @@ def compact_audit(record, store):
     def safe_failure(value):
         result={k:v for k,v in value.items() if (k=='exception_type' and v in ('CalledProcessError',
             'TimeoutExpired','ValueError','RuntimeError','OSError','PermissionError','FileNotFoundError',
-            'TypeError','KeyError','TimeoutError','unknown'))
+            'TypeError','KeyError','TimeoutError','AttributeError','unknown'))
             or (k in ('exit_status','errno') and type(v) is int and -255<=v<=4095)}
         if type(value.get('stage')) is str and value['stage'] in phases:
             result['stage']=value['stage']

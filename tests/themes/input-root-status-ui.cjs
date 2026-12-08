@@ -153,6 +153,24 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
     await page.waitForFunction(() =>
       document.querySelector('.ctv-input-tile.is-previewing .ctv-input-preview')
     );
+    await page.evaluate(() => {
+      inputSnapshot.devices[0].noSignal = true;
+      HomeInputShelf.refresh();
+      pendingInputs.shift()();
+    });
+    assert.equal(
+      await page
+        .locator('.ctv-input-tile.is-focused .ctv-input-status')
+        .textContent(),
+      'No signal',
+      'positive no-signal evidence overrides the CEC label'
+    );
+    await page.waitForTimeout(1000);
+    assert.equal(
+      await page.locator('.ctv-input-preview').count(),
+      0,
+      'confirmed signal loss releases media and suppresses another preview'
+    );
     await page.keyboard.press('ArrowRight');
     assert.equal(
       await page.locator('.ctv-input-preview').count(),
@@ -182,7 +200,7 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
     );
     assert.equal(
       (await reads()).length,
-      4,
+      5,
       'failure has no retry or render feedback'
     );
     await page.locator('.ctv-input-tile').first().hover();
@@ -197,7 +215,7 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
     );
     assert.equal(
       (await reads()).length,
-      5,
+      6,
       'selecting the unknown real HDMI port reads once without retries'
     );
     await page.locator('#btnSettings').click();
@@ -234,7 +252,7 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
     );
     assert.equal(
       (await reads()).length,
-      6,
+      7,
       'Settings snapshot rendering makes no feedback read'
     );
     await page.evaluate(() => (holdInputs = false));
@@ -305,6 +323,24 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
       'Not connected',
       'idle polling updates the selected shelf port'
     );
+    await page.evaluate(() => {
+      holdInputs = false;
+      inputSnapshot.devices[0].connected = true;
+      inputSnapshot.devices[0].noSignal = true;
+      HomeLayoutState.setThemeLayout({
+        preset: 'dock-grid',
+        columns: 5,
+        spacingScale: 1,
+        textScale: 1,
+        focusScale: 1.1,
+        inputs: 'menu'
+      });
+    });
+    await page.locator('#btnInputs').click();
+    await page
+      .locator('#inputsPanel .ctv-input-row')
+      .filter({ hasText: 'HDMI 1 · No signal' })
+      .waitFor();
     assert.deepEqual(errors, []);
     await context.close();
   } finally {
