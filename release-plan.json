@@ -82,10 +82,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "RC2 accepted on LG OLED55C3RLA, firmware 43.21.71 / SDK 11.2.0, using verified macOS ARM64 FHD installer SHA-256 08b984cdba7c7d90afa8fbacc81962761e3edee775b0831369d375dbdc08d6c4 and authenticated System archive SHA-256 8a954b0636e50e41ea2d71cf6ce8bbb6ed07cebaa596fd96abfec5aaa0728b14. Signed update and rollback, focused Root after software restart, paired Home, and original-state recovery passed. No-root Home, physical OK hold and Helper Stop/Start reuse byte-identical packages. Fresh Root setup first needed supported Recovery continuation; a second verified-clean install passed automatically and paired Home worked. Maintainer explicitly accepted the intermittent first-activation risk for v1.33.2. [C3 results](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1019#issuecomment-7510647379) and [clean-install recheck](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1019#issuecomment-7510916838).",
   "build": {
     "run_id": 48003293872,
     "attempt": 2,
     "source": "ba43b92503ccaaa4678427c9c01b41ea9903f44b"
-  }
+  },
+  "acceptance_build": "48003293872:2"
 }
