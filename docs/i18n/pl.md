@@ -137,6 +137,8 @@ Jeśli instalator na komputerze zweryfikuje pakiety, ale przycisk Home nie otwie
 
 Aby zachować kopię na komputerze, na ekranie wyników wybierz **Zapisz raport diagnostyczny…**. Jeśli potrzebujesz pomocy, wybierz **Zgłoś problem**, przejrzyj szkic, a następnie wybierz **Kopiuj szkic** i **Otwórz formularz**. Wklej szkic i dołącz zapisany raport, jeśli go masz.
 
+Prosząc o pomoc, podaj operację, etap i ostatnią pomyślną kontrolę z ekranu wyników. Jeśli po zatrzymaniu instalacji uruchomiono Doctor, ekran pokazuje wynik diagnostyki. Wcześniejszy błąd instalacji znajduje się w osobnym wierszu w szkicu zgłoszenia.
+
 [Zgłoś problem](../FEEDBACK.md) · [Odzyskiwanie — angielski](../RECOVERY.md) · [Aktualizacja i usuwanie — angielski](../MAINTENANCE.md) · [Inne języki](../LANGUAGES.md)
 
 ### Proste usuwanie

@@ -137,6 +137,8 @@ Wenn das Desktop-Installationsprogramm die Pakete geprüft hat, die Home-Taste a
 
 Sichern Sie den Bericht am Computer mit **Diagnosebericht speichern…** auf der Ergebnisseite. Wenn Sie Hilfe brauchen, wählen Sie **Problem melden**, prüfen den Entwurf und wählen **Entwurf kopieren** und **Meldeformular öffnen**. Fügen Sie den Entwurf ein und hängen Sie den gespeicherten Bericht an, falls vorhanden.
 
+Geben Sie bei einer Hilfsanfrage den Vorgang, die Phase und die letzte bestandene Prüfung von der Ergebnisseite an. Wenn Sie nach einem abgebrochenen Setup Doctor ausgeführt haben, sehen Sie dort das Ergebnis dieser Prüfung. Der Entwurf führt den früheren Installationsfehler getrennt auf.
+
 [Problem melden](../FEEDBACK.md) · [Wiederherstellung — Englisch](../RECOVERY.md) · [Aktualisieren oder entfernen — Englisch](../MAINTENANCE.md) · [Andere Sprachen](../LANGUAGES.md)
 
 ### Einfache Entfernung

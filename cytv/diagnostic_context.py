@@ -63,7 +63,7 @@ PHASES = ('launch-helper', 'verify-home-button', 'select-tv', 'inspect-tv', 'sel
           'install-helper', 'install-home', 'configure-helper', 'configure-home', 'install-root',
           'install-root-updater', 'verify-root-updater', 'verify-root-recovery',
           'stop-old-helper', 'activate-root', 'launch-root', 'remove-existing-root',
-          'archive-root-state', 'doctor-complete', 'partial-tv-observation', 'install-complete', 'preflight',
+          'archive-root-state', 'review-saved-operation', 'ssh-command', 'home-diagnostics-complete', 'doctor-complete', 'partial-tv-observation', 'install-complete', 'preflight',
           'prepare-python-runtime', *ACTIONS)
 STATES = ('pending', 'complete', 'recovery_required', 'unknown', 'fresh', 'installed',
           'unsupported', 'conflict', 'migration_required')
@@ -740,6 +740,8 @@ def failure_summary(value):
     if 'checks' in value:
         # Stored projections are id -> status, not UI events.
         result['checks'] = checks_summary({key: {'status': item} for key, item in mapping(value['checks']).items()})
+    if 'last_passed_check' in value:
+        result['last_passed_check'] = last_passed_check(value)
     if 'status' in value:
         result['status'] = status_summary(value['status'])
     from .contract_events import export_events
@@ -804,20 +806,31 @@ def _issue_observation(value):
             reason = package_reason
         else:
             reason = 'unknown' if guidance in ('pending-operation', 'no-root-recovery') else guidance
+    if (reason == 'unknown' and value.get('error_type', '') is None and
+            (value.get('action'), value.get('phase')) in
+            (('doctor', 'doctor-complete'), ('install', 'install-complete'))):
+        reason = ('home-button-check-failed' if value['action'] == 'install'
+                  and mapping(value.get('checks')).get('home-button') == 'fail' else 'none')
     exit_status = mapping(value.get('ssh_command')).get('exit_status')
     if reason == 'ssh-command-failed' and type(exit_status) is int and exit_status == -1:
         reason = 'ssh-exit-status-missing'
+    detail = _issue_pending_detail(value) if reason == 'pending-operation' else None
+    if reason == 'root-requirements':
+        from .checks import PYTHON_REQUIREMENTS
+        if any(mapping(value.get('checks')).get(name) == 'fail' for name in PYTHON_REQUIREMENTS):
+            detail = 'TV Python runtime check failed'
     return {'action': choice(value.get('action'), PENDING_ACTIONS),
             'phase': choice(value.get('phase'), phases),
             'reason': reason,
-            'detail': _issue_pending_detail(value) if reason == 'pending-operation' else None}
+            'detail': detail}
 
 
-def _issue_verified_outcome(value):
+def _issue_verified_outcome(value, current, last_check):
     status = mapping(value.get('status'))
     if status.get('verified_clean') is True and status.get('removed') is True:
         return 'Clean Your TV removal verified'
-    if value.get('action') == 'install' and value.get('phase') == 'install-complete' and value.get('error_type') is None:
+    if (current['action'] == 'install' and current['phase'] == 'install-complete'
+            and current['reason'] in ('none', 'home-button-check-failed')):
         return 'Installation completed'
     if mapping(value.get('activation_recovery')).get('lg_home') == 'verified':
         return 'LG Home restoration verified'
@@ -831,78 +844,65 @@ def _issue_verified_outcome(value):
             return 'Installation readback verified'
         if state == 'setup-ready' and reason == 'packages-verified':
             return 'Installed packages verified'
-    if mapping(value.get('checks')).get('ssh') == 'pass':
+    if current['action'] == 'doctor' and current['phase'] == 'doctor-complete' and current['reason'] == 'none':
+        return 'Doctor completed'
+    if last_check == 'ssh':
         return 'SSH connection and sign-in verified'
+    if last_check != 'unknown':
+        return last_check + ' check passed'
     return None
 
 
+def last_passed_check(value):
+    from .checks import LABELS
+    checks = mapping(value.get('checks'))
+    passed = [name for name in LABELS if name != 'python-runtime' and checks.get(name) == 'pass']
+    if 'last_passed_check' in value:
+        return choice(value['last_passed_check'], passed)
+    # Older reports have statuses in display order. Only one pass is unambiguous.
+    return passed[0] if len(passed) == 1 else 'unknown'
+
+
 def issue_summary(value):
-    """Select the operation's evidence from a saved report without reading the TV."""
+    """Describe the selected report. Retained failures explain its history only."""
+    from .checks import LABELS
     value = mapping(value)
     current = _issue_observation(value)
-    original = mapping(value.get('first_failure'))
-    original_observation = _issue_observation(original)
     pending = mapping(value.get('pending'))
-    removal = mapping(value.get('removal'))
+    first = mapping(value.get('first_failure'))
+    previous = mapping(value.get('previous_attempt_failure'))
     goal = current['action']
-    previous_attempt = False
     if goal in ('doctor', 'recover', 'status'):
         if pending:
             goal = choice(pending.get('action'), PENDING_ACTIONS)
-        elif removal:
+        elif mapping(value.get('removal')):
             goal = 'uninstall'
-        elif original:
-            goal = original_observation['action']
-        else:
-            previous = mapping(value.get('previous_attempt_failure'))
-            if previous.get('action') == 'install':
-                original = previous
-                original_observation = _issue_observation(original)
-                goal = 'install'
-                previous_attempt = True
+        elif first:
+            goal = _issue_observation(first)['action']
+        elif goal == 'doctor' and previous.get('action') == 'install':
+            goal = 'install'
 
-    primary = {}
-    # During a reinstall, clean removal can retain an unrelated install failure.
-    if original and original_observation['action'] == goal and (not removal or goal == 'uninstall'):
-        primary = original
-        # A fresh sign-in resolves a historical authentication failure. Keep the
-        # history, but lead with the actionable blocker found by Doctor.
-        if (previous_attempt and current['action'] == 'doctor'
-                and original_observation['phase'] == 'ssh-connect'
-                and original_observation['reason'] == 'ssh-authentication'
-                and current['phase'] not in ('unknown', 'ssh-connect', 'doctor-complete')
-                and current['reason'] not in ('unknown', 'ssh-authentication')
-                and mapping(value.get('checks')).get('ssh') == 'pass'):
-            primary = value
-            previous_attempt = False
-    else:
-        # Clean removal inherits the original install record. Its own first
-        # failure can be in the intermediate history for that same removal.
-        intermediate = value.get('intermediate_failures')
-        if removal and goal == 'uninstall' and type(intermediate) is list:
-            primary = next((failure for failure in intermediate
-                            if mapping(failure).get('action') == goal), {})
-        if not primary and current['action'] == goal and current['reason'] != 'pending-operation':
-            primary = value
-
-    observed = _issue_observation(primary)
-    later = (current if primary is not value and
-             (current != observed or value.get('timestamp_utc') != primary.get('timestamp_utc')) else None)
+    intermediate = value.get('intermediate_failures')
+    history = []
+    for failure in [first, *(intermediate[:16] if type(intermediate) is list else []), previous]:
+        if not mapping(failure):
+            continue
+        observed = _issue_observation(failure)
+        if observed == current and failure.get('timestamp_utc') == value.get('timestamp_utc'):
+            continue
+        if observed not in history:
+            history.append(observed)
+    checks = mapping(value.get('checks'))
+    last_check = last_passed_check(value)
     return {
-        'goal': goal,
+        **current, 'goal': goal,
         'edition': choice(value.get('edition'), ('no-root', 'root')),
-        'version': _issue_report_version(primary or value),
-        'phase': observed['phase'],
-        'reason': observed['reason'],
-        'detail': observed['detail'],
-        'outcome': _issue_verified_outcome(value) or _issue_verified_outcome(primary) or 'unknown',
-        'home_check_failed': (
-            current['action'] == 'install' and current['phase'] == 'install-complete'
-            and value.get('error_type') is None and mapping(value.get('checks')).get('home-button') == 'fail'
-        ),
-        'previous_attempt': previous_attempt,
-        'earlier': original_observation if original and original is not primary else None,
-        'later': later,
+        'version': _issue_report_version(value),
+        'outcome': _issue_verified_outcome(value, current, last_check) or 'unknown',
+        'last_passed_check': last_check,
+        'failed_checks': [name for name in LABELS if checks.get(name) == 'fail'],
+        'home_check_failed': current['reason'] == 'home-button-check-failed',
+        'history': history,
     }
 
 
