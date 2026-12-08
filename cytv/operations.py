@@ -699,7 +699,7 @@ with os.fdopen(f,'rb') as stream:
         return reply
 
     def preflight(self, install=False, home_interfaces=False, stop_running_helper=False, *, fresh_only=False,
-                  diagnose=False, defer_helper=False):
+                  diagnose=False, defer_helper=False, after_verified_removal=False):
         from .root_capabilities import CALLS, clear_home_observations, verify
         self.tv_info.pop('root_mrcu_probe', None)
         clear_home_observations(self.tv_info)
@@ -827,8 +827,11 @@ with os.fdopen(f,'rb') as stream:
                                   installation.get('can_install') is True)
                         self._native_clean_install=maintain and native
                     except UserError as error:
-                        if error.reason_code in ('restart-required','project-apps-remain'):raise
-                    except (OSError,ValueError,RuntimeError): pass
+                        if after_verified_removal or error.reason_code in ('restart-required', 'project-apps-remain'):
+                            raise
+                    except (OSError, ValueError, RuntimeError):
+                        if after_verified_removal:
+                            raise
                 if existing and not maintain:
                     raise ExistingRoot('Root is already installed or recovery state remains. Connect interactively to review reinstallation; existing state was left unchanged.')
         else:
@@ -1071,7 +1074,8 @@ printf '%s' "$cytv_state"
         self.outcome.begin()
         self.select_graphics()
         if self.profile['edition']=='root':
-            self.preflight(install=not reinstall, home_interfaces=True)
+            self.preflight(install=not reinstall, home_interfaces=True,
+                           after_verified_removal=not reinstall and self.root_reinstall_payload is not None)
         elif self.before_no_root_staging is None:
             self.preflight(install=True, defer_helper=True)
         if self.profile['edition'] == 'root':
@@ -1214,7 +1218,7 @@ printf '%s' "$cytv_state"
                             self.progress, root=True)
             if reinstall:
                 self.prepare_root_reinstall()
-                self.preflight(install=True, home_interfaces=True)
+                self.preflight(install=True, home_interfaces=True, after_verified_removal=True)
             continuation = self.store.root_reinstall_lineage(self.profile, self.root_reinstall_payload)
             operation=uuid.uuid4().hex
             self.store.begin(self.profile,'install',release_sha=release_sha,bundle_sha=bundle_sha,migrate=migrate,

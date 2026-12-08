@@ -330,6 +330,7 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         cases = (
             (ValueError('restored_routes_changed'), 'ValueError', 'restored_routes_changed', None),
             (ValueError('PRIVATE'), 'ValueError', None, None),
+            (AttributeError('PRIVATE'), 'AttributeError', None, None),
             (subprocess.CalledProcessError(1, ['/usr/bin/node', '/PRIVATE/cleanup_tail.js', 'stock-proof'],
                                            stderr=b'CYTV_CLEAN_TAIL: route-changed\n'),
              'CalledProcessError', 'route-changed', 1),

@@ -56,7 +56,7 @@ def failure_summary(error):
     name=type(error).__name__
     if name=='InstallerRuntimeMismatch':name='ValueError'
     allowed=('CalledProcessError','TimeoutExpired','ValueError','RuntimeError','OSError',
-             'PermissionError','FileNotFoundError','TypeError','KeyError','TimeoutError')
+             'PermissionError','FileNotFoundError','TypeError','KeyError','TimeoutError','AttributeError')
     result={'exception_type':name if name in allowed else 'unknown'}
     if isinstance(error,subprocess.CalledProcessError) and type(error.returncode) is int and -255<=error.returncode<=255:
         result['exit_status']=error.returncode
