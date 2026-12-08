@@ -43,8 +43,192 @@ function clientReason(error) {
   return 'client-error';
 }
 
+var allowed =
+  /^\/(usr\/palm|media\/(developer|cryptofs|system)\/apps\/usr\/palm|mnt\/otncabi\/usr\/palm)\/applications\//;
+var variants = [
+  'extraLargeIcon',
+  'largeIcon',
+  'mediumLargeIcon',
+  'icon',
+  'miniicon',
+  'favicon'
+];
+
+function iconUrl(data) {
+  var ext =
+    data.length >= 8 && data.slice(0, 8).toString('hex') === '89504e470d0a1a0a'
+      ? 'png'
+      : data.length >= 3 &&
+          data[0] === 255 &&
+          data[1] === 216 &&
+          data[2] === 255
+        ? 'jpeg'
+        : data.length >= 12 &&
+            data.slice(0, 4).toString() === 'RIFF' &&
+            data.slice(8, 12).toString() === 'WEBP'
+          ? 'webp'
+          : '';
+  return ext ? 'data:image/' + ext + ';base64,' + data.toString('base64') : '';
+}
+
+function statTime(stat, key) {
+  return stat[key + 'Ms'] === undefined ? Number(stat[key]) : stat[key + 'Ms'];
+}
+
+function catalogReply(result, priorityIds, details) {
+  var fs = require('fs'),
+    path = require('path'),
+    reliable = true,
+    now = Date.now(),
+    candidates = [];
+  var apps = result.apps.slice(0, 200).map(function (a) {
+    var hidden =
+      a.id !== 'com.webos.app.livetv' &&
+      (a.visible === false || a.hidden === true);
+    var folder = typeof a.folderPath === 'string' ? a.folderPath : '';
+    var icons = [];
+    if (!hidden)
+      variants.forEach(function (variant) {
+        var candidate = a[variant];
+        if (
+          typeof candidate !== 'string' ||
+          (!folder && candidate.charAt(0) !== '/')
+        )
+          return;
+        var file = path.resolve(folder, candidate);
+        if (!allowed.test(file) || !/\.(png|jpe?g|webp)$/i.test(file)) return;
+        try {
+          var real = fs.realpathSync(file);
+          if (!allowed.test(real)) return;
+          var stat = fs.statSync(real);
+          if (!stat.isFile() || stat.size <= 0 || stat.size > 32768) return;
+          // Old Node exposes Date timestamps, sometimes only to the second.
+          // Changes within the current timestamp bucket need a later full read.
+          var mtime = statTime(stat, 'mtime'),
+            ctime = statTime(stat, 'ctime');
+          if (!(
+            stat.dev >= 0 &&
+            stat.ino > 0 &&
+            mtime > 0 &&
+            ctime > 0 &&
+            mtime < now - 1000 &&
+            ctime < now - 1000
+          ))
+            reliable = false;
+          icons.push({
+            real: real,
+            size: stat.size,
+            dev: stat.dev,
+            ino: stat.ino,
+            mode: stat.mode,
+            mtime: mtime,
+            ctime: ctime
+          });
+        } catch (error) {
+          if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')
+            reliable = false;
+        }
+      });
+    candidates.push(icons);
+    return {
+      id: a.id,
+      title: a.title,
+      icon: '',
+      iconColor: a.iconColor || a.bgColor || '',
+      hidden: hidden
+    };
+  });
+  var response = { apps: apps };
+  if (details) {
+    var ids = result.apps.map(function (a) {
+      return a && a.id;
+    });
+    if (
+      ids.length <= 300 &&
+      ids.every(function (id, i) {
+        return (
+          typeof id === 'string' &&
+          id.length > 0 &&
+          id.length <= 256 &&
+          ids.indexOf(id) === i
+        );
+      })
+    )
+      response.installedIds = ids;
+  }
+  // The token covers every selectable variant, including higher-priority
+  // alternatives that were missing or over budget in the previous reply.
+  var token =
+    details &&
+    reliable &&
+    require('crypto')
+      .createHash('sha256')
+      .update(
+        JSON.stringify(['root-icons-v1', priorityIds, response, candidates]),
+        'utf8'
+      )
+      .digest('hex');
+  var loaded = false;
+  return function (knownToken) {
+    if (token && token === knownToken)
+      return { unchanged: true, catalogToken: token };
+    if (!loaded) {
+      var budget = 512 * 1024;
+      apps
+        .map(function (app, index) {
+          var rank = priorityIds.indexOf(app.id);
+          return { index: index, rank: rank < 0 ? 200 : rank };
+        })
+        .sort(function (a, b) {
+          return a.rank - b.rank || a.index - b.index;
+        })
+        .forEach(function (entry) {
+          candidates[entry.index].some(function (icon) {
+            if (icon.size > budget) return false;
+            try {
+              if (fs.realpathSync(icon.real) !== icon.real) {
+                token = null;
+                return false;
+              }
+              var current = fs.statSync(icon.real);
+              if (!current.isFile() || current.size !== icon.size) {
+                token = null;
+                return false;
+              }
+              if (
+                current.ino !== icon.ino ||
+                current.dev !== icon.dev ||
+                current.mode !== icon.mode ||
+                statTime(current, 'mtime') !== icon.mtime ||
+                statTime(current, 'ctime') !== icon.ctime
+              )
+                token = null;
+              var data = fs.readFileSync(icon.real);
+              if (data.length !== icon.size) {
+                token = null;
+                return false;
+              }
+              var url = iconUrl(data);
+              if (!url) return false;
+              apps[entry.index].icon = url;
+              budget -= data.length;
+              return true;
+            } catch (_) {
+              // A transient read failure must be retried on the next poll.
+              token = null;
+              return false;
+            }
+          });
+        });
+      loaded = true;
+      if (token) response.catalogToken = token;
+    }
+    return details ? response : apps;
+  };
+}
+
 // Fixed read-only query. No caller-supplied commands, paths or launch parameters.
-module.exports = function (execFile, getuid, priorityIds, details) {
+module.exports = function (execFile, getuid, priorityIds, details, deferIcons) {
   return new Promise(function (resolve, reject) {
     if (priorityIds === undefined) priorityIds = [];
     if (
@@ -80,118 +264,8 @@ module.exports = function (execFile, getuid, priorityIds, details) {
             !Array.isArray(result.apps)
           )
             throw Error('invalid-inventory');
-          var fs = require('fs'),
-            path = require('path'),
-            iconBudget = 512 * 1024;
-          var catalog = result.apps.slice(0, 200),
-            apps = new Array(catalog.length);
-          // Allocate bounded icon bytes in Home order, but retain catalog order
-          // in the response. IDs select metadata only, never filesystem paths.
-          catalog
-            .map(function (a, index) {
-              var rank = priorityIds.indexOf(a.id);
-              return { app: a, index: index, rank: rank < 0 ? 200 : rank };
-            })
-            .sort(function (a, b) {
-              return a.rank - b.rank || a.index - b.index;
-            })
-            .forEach(function (entry) {
-              var a = entry.app;
-              // The installed tuner can be invisible to LG Home; keep other system apps hidden.
-              var hidden =
-                  a.id !== 'com.webos.app.livetv' &&
-                  (a.visible === false || a.hidden === true),
-                icon = '';
-              var iconBase =
-                typeof a.folderPath === 'string' ? a.folderPath : '';
-              var variants = [
-                'extraLargeIcon',
-                'largeIcon',
-                'mediumLargeIcon',
-                'icon',
-                'miniicon',
-                'favicon'
-              ];
-              // Hidden catalog entries must not spend the visible-app icon budget.
-              for (
-                var variant = 0;
-                !hidden && variant < variants.length;
-                variant++
-              ) {
-                var candidate = a[variants[variant]];
-                if (
-                  typeof candidate !== 'string' ||
-                  (!iconBase && candidate.charAt(0) !== '/')
-                )
-                  continue;
-                var file = path.resolve(iconBase, candidate);
-                var allowed =
-                  /^\/(usr\/palm|media\/(developer|cryptofs|system)\/apps\/usr\/palm|mnt\/otncabi\/usr\/palm)\/applications\//;
-                if (allowed.test(file) && /\.(png|jpe?g|webp)$/i.test(file))
-                  try {
-                    var real = fs.realpathSync(file),
-                      stat = fs.statSync(real);
-                    if (
-                      allowed.test(real) &&
-                      stat.isFile() &&
-                      stat.size > 0 &&
-                      stat.size <= 32768 &&
-                      stat.size <= iconBudget
-                    ) {
-                      var data = fs.readFileSync(real),
-                        ext =
-                          data.length >= 8 &&
-                          data.slice(0, 8).toString('hex') ===
-                            '89504e470d0a1a0a'
-                            ? 'png'
-                            : data.length >= 3 &&
-                                data[0] === 255 &&
-                                data[1] === 216 &&
-                                data[2] === 255
-                              ? 'jpeg'
-                              : data.length >= 12 &&
-                                  data.slice(0, 4).toString() === 'RIFF' &&
-                                  data.slice(8, 12).toString() === 'WEBP'
-                                ? 'webp'
-                                : '';
-                      if (!ext || data.length !== stat.size) continue;
-                      iconBudget -= data.length;
-                      icon =
-                        'data:image/' +
-                        ext +
-                        ';base64,' +
-                        data.toString('base64');
-                      break;
-                    }
-                  } catch (_) {}
-              }
-              apps[entry.index] = {
-                id: a.id,
-                title: a.title,
-                icon: icon,
-                iconColor: a.iconColor || a.bgColor || '',
-                hidden: hidden
-              };
-            });
-          if (details) {
-            var response = { apps: apps };
-            var installedIds = result.apps.map(function (a) {
-              return a && a.id;
-            });
-            if (
-              installedIds.length <= 300 &&
-              installedIds.every(function (id, i) {
-                return (
-                  typeof id === 'string' &&
-                  id.length > 0 &&
-                  id.length <= 256 &&
-                  installedIds.indexOf(id) === i
-                );
-              })
-            )
-              response.installedIds = installedIds;
-            resolve(response);
-          } else resolve(apps);
+          var reply = catalogReply(result, priorityIds, details);
+          resolve(deferIcons ? reply : reply());
         } catch (error) {
           reject(
             error && error.inventory
