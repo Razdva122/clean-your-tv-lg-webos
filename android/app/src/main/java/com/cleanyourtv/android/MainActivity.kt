@@ -2,9 +2,12 @@ package com.cleanyourtv.android
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.*
 import android.webkit.*
 import android.widget.FrameLayout
@@ -14,7 +17,50 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.net.Inet4Address
 import java.util.UUID
+
+internal fun androidPython(context: Context): Python = synchronized(Python::class.java) {
+    if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
+    Python.getInstance()
+}
+
+/** Requests and completions run on the UI thread; only the bounded SSDP query runs on a worker. */
+internal class TvDiscovery(
+    private val scan: () -> JSONArray,
+    private val post: (() -> Unit) -> Unit,
+    private val emit: (String) -> Unit
+) {
+    private val validId = Regex("[A-Za-z0-9_-]{1,64}")
+    private var latestRequest: String? = null
+    private var closed = false
+
+    fun request(id: String) {
+        if (closed || !validId.matches(id)) return
+        val running = latestRequest != null
+        latestRequest = id
+        if (running) return
+        Thread({
+            val devices = try { scan() } catch (_: Exception) { null }
+            post {
+                val requestId = latestRequest
+                latestRequest = null
+                if (requestId != null && requestId != id) {
+                    // The new request may be on a different network.
+                    request(requestId)
+                } else if (requestId == id) {
+                    emit(JSONObject().put("kind", "discovery").put("requestId", requestId)
+                        .put("devices", devices ?: JSONArray()).put("failed", devices == null).toString())
+                }
+            }
+        }, "cytv-discovery").start()
+    }
+
+    fun close() {
+        closed = true
+        latestRequest = null
+    }
+}
 
 internal fun inspectionResult(config: String, inspect: () -> String): String {
     return try {
@@ -31,6 +77,7 @@ class MainActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     @Volatile private var inspecting = false
     private val privacyGuide = Regex("""https://github\.com/Razdva122/clean-your-tv-lg-webos/blob/release/next/docs/PRIVACY(?:\.ru)?\.md#[a-z-]+""")
+    private val discovery = TvDiscovery(::discoverTvs, { ui.post(it) }, ::emit)
     private val entry = "file:///android_asset/ui/index.html"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,7 +155,28 @@ class MainActivity : Activity() {
         web.evaluateJavascript("window.receiveNative && window.receiveNative($event)", null)
     }
 
+    private fun discoverTvs(): JSONArray {
+        check(!Operation.active)
+        val connectivity = checkNotNull(getSystemService(ConnectivityManager::class.java))
+        val addresses = mutableSetOf<String>()
+        for (network in connectivity.allNetworks) {
+            val caps = connectivity.getNetworkCapabilities(network) ?: continue
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) continue
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) continue
+            for (link in connectivity.getLinkProperties(network)?.linkAddresses.orEmpty()) {
+                (link.address as? Inet4Address)?.hostAddress?.let { addresses.add(it) }
+            }
+        }
+        val bridge = androidPython(this).getModule("android_bridge")
+        return JSONArray(bridge.callAttr("discover_tvs", JSONArray(addresses).toString()).toString())
+    }
+
     inner class Bridge {
+        @JavascriptInterface fun discover(requestId: String?) {
+            if (requestId == null) return
+            ui.post { discovery.request(requestId) }
+        }
         @JavascriptInterface fun inspect(config: String) {
             synchronized(this@MainActivity) {
                 if (inspecting || Operation.active) return
@@ -117,8 +185,7 @@ class MainActivity : Activity() {
             Thread({
                 val event = try {
                     inspectionResult(config) {
-                        if (!Python.isStarted()) Python.start(AndroidPlatform(this@MainActivity))
-                        Python.getInstance().getModule("android_bridge")
+                        androidPython(this@MainActivity).getModule("android_bridge")
                             .callAttr("inspect_connection", config).toString()
                     }
                 } finally { inspecting = false }
@@ -225,6 +292,7 @@ class MainActivity : Activity() {
 
     override fun onBackPressed() { web.evaluateJavascript("window.goBack && window.goBack()", null) }
     override fun onDestroy() {
+        discovery.close()
         Operation.listener = null
         web.removeJavascriptInterface("CYTV")
         web.destroy()

@@ -276,7 +276,9 @@ def choose_profile(args, store, ask, write, search, inspect):
             for index, p in enumerate(profiles, 1):
                 write.option(index, p['host'], 'Root' if p['edition'] == 'root' else 'No-root')
             write.option(0, 'Add another TV')
-            selected = prompts.number(ask, write, 'TV number [1]: ', 0, len(profiles), default=1)
+            single = len(profiles) == 1
+            selected = prompts.number(ask, write, 'TV number [1]: ' if single else prompts.EXPLICIT_TV_CHOICE,
+                                      0, len(profiles), default=1 if single else None)
             profile = dict(profiles[selected - 1]) if selected else None
     if profile is None:
         host = args.host or prompts.tv_address(ask, write, search=None if args.no_discovery or args.non_interactive else search)

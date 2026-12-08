@@ -140,11 +140,11 @@ the receipt. No repeat uninstall or reset is needed to report that result.
 ## Interrupted setup or removal
 
 Keep the original TV connection and recovery data. On desktop, start from the
-current result screen. To return later, open **Maintenance action**, select the
-action you need, and choose **Run selected maintenance action**. Select the same
-saved TV when asked. On Android, open **Maintenance** to find
-**Review recovery options**, **Installation status**, **Restore LG Home** and
-**Uninstall Clean Your TV**.
+current result screen. To review an interrupted operation later, open
+**Maintenance → Advanced**, select **Review recovery options** and choose
+**Run selected maintenance action**. Select the same saved TV when asked.
+On Android, open **Maintenance** to find **Review recovery options**,
+**Installation status**, **Restore LG Home** and **Uninstall Clean Your TV**.
 
 <a id="interrupted-setup-or-removal-in-110"></a>
 <a id="interrupted-no-root-installation-in-the-unpublished-140-candidate"></a>
@@ -187,7 +187,7 @@ change.
 ### Continue removal after restoring Home
 
 To remove the apps, select **Uninstall Clean Your TV** under
-**Maintenance action** and confirm on the saved TV. This removes project apps
+**Maintenance** and confirm on the saved TV. This removes project apps
 and files that are present, including after a partial setup.
 
 - If the removal result offers **Return to LG Home**, choose it and confirm.
@@ -195,7 +195,7 @@ and files that are present, including after a partial setup.
   Choose **Continue removal** to resume that already approved removal.
   On some older No-root TVs the installer may observe Live TV or an HDMI input
   as the stock screen. Follow the offered action.
-- If you chose **Return to LG Home** directly from **Maintenance action**, the
+- If you chose **Return to LG Home** directly from **Maintenance**, the
   apps stay installed. Open that menu and choose **Uninstall Clean Your TV**
   only if you want to remove them. On Android after **Restore LG Home**, choose
   **Back to start**, then open **Maintenance** to uninstall the apps separately.
@@ -211,7 +211,7 @@ and files that are present, including after a partial setup.
   separately. If No-root cleanup specifically requires Root, choose
   **Connect using Root** when offered for the same TV. If you already have Root
   access but no saved connection, use it through **Uninstall Clean Your TV**
-  in **Maintenance action**. Without existing Root access, keep the recovery
+  in **Maintenance**. Without existing Root access, keep the recovery
   data for the unfinished cleanup.
 
 ### Finish after verified removal
@@ -419,7 +419,7 @@ are retained. For Root routing recovery, use the
 
 ## Interrupted standalone Root update
 
-Use **Maintenance → Recover interrupted Root update** in the computer
+Use **Maintenance → Advanced → Recover interrupted Root update** in the computer
 installer with the same trusted Root connection when an on-TV Root update
 was interrupted by a restart and Recovery reports an unknown installer outcome.
 Keep the TV on LG Home and retain the saved update profile and journal.
@@ -450,8 +450,8 @@ invocation keeps it blocked for investigation.
 
 Use the same trusted Root SSH connection if Root Updater reports
 `recovery-required` with `restored profile readiness unconfirmed` after a
-successful automatic rollback. In the desktop installer, choose **Maintenance →
-Recover Root Updater rollback**, or run:
+successful automatic rollback. In the desktop installer, choose
+**Maintenance → Advanced → Recover Root Updater rollback**, or run:
 
 ```sh
 cytv recover-root-rollback --edition root
@@ -478,7 +478,8 @@ readiness before the deadline, the command finishes that attempt.
 Root System rollback completed every package installer, but the restored launcher
 missed its readiness deadline. First check status using the same trusted TV
 connection and retain the failed attempt's diagnostic report. In the desktop
-installer, choose **Maintenance → Recover Root System Updater rollback**, or run:
+installer, choose **Maintenance → Advanced → Recover Root System Updater rollback**,
+or run:
 
 ```sh
 cytv recover-system-rollback --edition root

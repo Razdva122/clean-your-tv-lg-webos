@@ -61,8 +61,8 @@ The desktop wizard selects your system language automatically; its language sele
 
 ## 4. Install on your TV
 
-1. In CYTV, choose **Set up my TV**. On a computer, select your TV from the list. If it’s missing, enter its IP address or choose **Extended search**, select your home network and click **Search this network**. This contacts other devices on the selected network. On Android, enter the TV’s IP address.
-2. Choose **No-root** or **Root** and check the selected TV before continuing.
+1. On a computer, choose **Set up my TV** and select your TV from the list. If it’s missing, enter its IP address or choose **Extended search**, select your home network and click **Search this network**. This contacts other devices on the selected network. On Android, search your network and select your TV, or enter its IP address manually.
+2. Choose **No-root** or **Root** and check the selected TV before continuing. For No-root, follow the Developer Mode guide one step at a time, or skip it if the TV is ready.
 3. For No-root, enter the code from Developer Mode and approve the TV prompt. For Root, use your existing SSH credentials; approve a new SSH identity only for your own TV on a trusted network. If a saved key has changed, stop and investigate.
 4. Follow the wizard. Keep the TV on, stay on the same network and leave CYTV open until it finishes. Do not force-stop the Android app.
 
@@ -165,7 +165,7 @@ If the wizard requests a full restart during cleanup, disconnect the TV from pow
 
 ### Adjust LG settings and finish a Root rollback
 
-In the desktop installer, open **Maintenance action → Adjust LG settings (Debloat)** with your saved TV connection. Select the settings you want to change, choose **Apply selected settings**, then review the results. If an earlier operation is unresolved, choose **Review recovery options** with its original saved connection first.
+In the desktop installer, open **Maintenance → Advanced → Adjust LG settings (Debloat)** with your saved TV connection. Select the settings you want to change, choose **Apply selected settings**, then review the results. If an earlier operation is unresolved, choose **Review recovery options** with its original saved connection first.
 
 - [Interrupted Root update](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

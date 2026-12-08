@@ -61,8 +61,8 @@ O assistente usa inicialmente o idioma do sistema e salva sua escolha explícita
 
 ## 4. Instale na TV
 
-1. No CYTV, escolha **Configurar minha TV**. No computador, selecione sua TV na lista. Se ela não aparecer, digite o endereço IP dela ou escolha **Busca ampliada**, selecione sua rede doméstica e clique em **Buscar nesta rede**. A busca entra em contato com outros dispositivos dessa rede. No Android, digite o endereço IP da TV.
-2. Escolha **No-root** ou **Root** e confira a TV selecionada antes de continuar.
+1. No computador, escolha **Configurar minha TV** e selecione a TV na lista. Se ela não aparecer, digite o endereço IP dela ou escolha **Busca ampliada**, selecione sua rede doméstica e clique em **Buscar nesta rede**. A busca entra em contato com outros dispositivos dessa rede. No Android, procure a TV na sua rede e selecione-a, ou digite o endereço IP.
+2. Escolha **No-root** ou **Root** e confira a TV selecionada antes de continuar. Para No-root, siga o guia do Developer Mode passo a passo. Se a TV já estiver preparada, você pode pular o guia.
 3. No-root: digite o código do Developer Mode e aceite a solicitação na TV. Root: use suas credenciais SSH. Aceite uma nova identidade SSH apenas para sua própria TV em uma rede confiável. Se uma chave salva mudou, pare e investigue.
 4. Siga o assistente. Mantenha a TV ligada, a mesma rede e o CYTV aberto até terminar. Não force a parada do app Android.
 
@@ -161,7 +161,7 @@ Se o assistente pedir uma reinicialização completa durante a limpeza, tire a T
 
 ### Alterar configurações da LG e concluir a recuperação do Root
 
-No instalador para computador, abra **Ação de manutenção → Ajustar as configurações da LG (Debloat)** com a conexão salva da TV. Selecione as configurações que quer alterar, escolha **Aplicar configurações selecionadas** e confira os resultados. Se houver uma operação pendente, escolha primeiro **Revisar opções de recuperação** com a conexão original salva.
+No instalador para computador, abra **Manutenção → Avançado → Ajustar as configurações da LG (Debloat)** com a conexão salva da TV. Selecione as configurações que quer alterar, escolha **Aplicar configurações selecionadas** e confira os resultados. Se houver uma operação pendente, escolha primeiro **Revisar opções de recuperação** com a conexão original salva.
 
 - [Atualização do Root interrompida](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

@@ -50,8 +50,8 @@ Jazyk vyberte v instalátoru; na Androidu je volba vpravo nahoře. Jazyk TV se n
 
 ## 4. Nainstalujte na TV
 
-1. V CYTV zvolte **Nastavit televizor**. Na počítači vyberte svou TV ze seznamu. Pokud chybí, zadejte její IP adresu nebo zvolte **Rozšířené hledání**, vyberte domácí síť a klikněte na **Prohledat tuto síť**. Hledání osloví i další zařízení ve vybrané síti. Na Androidu zadejte IP adresu TV.
-2. Vyberte **No-root** nebo **Root** a před pokračováním zkontrolujte televizor.
+1. Na počítači zvolte **Nastavit televizor** a vyberte svou TV ze seznamu. Pokud chybí, zadejte její IP adresu nebo zvolte **Rozšířené hledání**, vyberte domácí síť a klikněte na **Prohledat tuto síť**. Hledání osloví i další zařízení ve vybrané síti. Na Androidu vyhledejte televizor v domácí síti a vyberte jej, nebo zadejte jeho IP adresu.
+2. Vyberte **No-root** nebo **Root** a před pokračováním zkontrolujte televizor. Pro No-root vás průvodce provede nastavením Developer Mode. Pokud už máte televizor připravený, můžete průvodce přeskočit.
 3. No-root: zadejte kód z Developer Mode a potvrďte žádost na TV. Root: použijte svůj stávající SSH přístup. Novou SSH identitu potvrďte pouze pro vlastní TV v důvěryhodné síti. Pokud se uložený klíč změnil, zastavte se a zjistěte příčinu.
 4. Postupujte podle průvodce. Nechte TV zapnutou, neměňte síť a nezavírejte CYTV do dokončení. Na Androidu nevynucujte ukončení aplikace.
 
@@ -146,7 +146,7 @@ Pokud průvodce během čištění požádá o úplný restart, odpojte televizo
 
 ### Úprava nastavení LG a dokončení obnovy Root
 
-V desktopovém instalátoru otevřete **Údržba → Upravit nastavení LG (Debloat)** a použijte uložené připojení k TV. Vyberte nastavení, která chcete změnit, klikněte na **Použít vybraná nastavení** a zkontrolujte výsledky. Pokud je předchozí operace nedokončená, zvolte nejprve **Prověřit možnosti obnovy** s původním uloženým připojením.
+V desktopovém instalátoru otevřete **Údržba → Pokročilé → Upravit nastavení LG (Debloat)** a použijte uložené připojení k TV. Vyberte nastavení, která chcete změnit, klikněte na **Použít vybraná nastavení** a zkontrolujte výsledky. Pokud je předchozí operace nedokončená, zvolte nejprve **Prověřit možnosti obnovy** s původním uloženým připojením.
 
 - [Přerušená aktualizace Root](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)

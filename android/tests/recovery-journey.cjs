@@ -66,11 +66,11 @@ let browser;
     );
     assert.equal(
       await page.locator('h1').innerText(),
-      complete
-        ? plan.summary
-        : plan
-          ? 'Review recovery options'
-          : 'Operation cancelled',
+      journey.code === 130
+        ? 'Operation cancelled'
+        : complete
+          ? plan.summary
+          : 'Review recovery options',
       name
     );
     assert.equal(
@@ -78,6 +78,19 @@ let browser;
       0,
       name
     );
+    if (journey.code === 130) {
+      assert(journey.pending, 'cancelled recovery keeps the pending operation');
+      assert(
+        (await page.locator('.recovery-info').innerText()).includes(
+          plan.nextStep
+        ),
+        'cancellation keeps the latest recovery advice visible'
+      );
+      assert.equal(
+        await page.locator('footer .primary').getAttribute('data-action'),
+        'recover'
+      );
+    }
     assert.equal(await page.locator('.gesture').count(), 0, name);
     if (journey.pending)
       assert(!complete, name + ' pending operation presented as completed');

@@ -187,6 +187,7 @@ let browser;
   }
   await page.locator('[data-action=inspect]').click();
   await page.locator('[data-action=connect]').click();
+  await page.locator('.connection-editor summary').click();
   await page.locator('#port').fill('2222');
   await page.locator('.language').click();
   await page.locator('[data-language=cs]').click();

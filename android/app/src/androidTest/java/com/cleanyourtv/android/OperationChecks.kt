@@ -39,6 +39,7 @@ class OperationChecks : Instrumentation() {
             }
             checkChineseResources()
             checkBridge()
+            checkDiscoveryRequests()
             checkBridgeCancellation()
             checkPayloadRetention()
             for (edition in listOf("no-root", "root")) {
@@ -56,6 +57,43 @@ class OperationChecks : Instrumentation() {
             Operation.listener = null
             Operation.emit("{\"kind\":\"finished\",\"code\":130}")
         }
+    }
+
+    private fun checkDiscoveryRequests() {
+        val completions = LinkedBlockingQueue<() -> Unit>()
+        var attempts = 0
+        val events = mutableListOf<JSONObject>()
+        val discovery = TvDiscovery(
+            scan = {
+                attempts++
+                if (attempts == 1) throw IOException("offline")
+                JSONArray("""[{"host":"192.168.1.20","name":"Bedroom"}]""")
+            },
+            post = { completions.add(it) },
+            emit = { events.add(JSONObject(it)) }
+        )
+        fun complete() = checkNotNull(completions.poll(5, TimeUnit.SECONDS)).invoke()
+
+        discovery.request("first")
+        discovery.request("invalid id")
+        complete()
+        check(attempts == 1 && events.single().getString("requestId") == "first")
+        check(events.single().getBoolean("failed") && events.single().getJSONArray("devices").length() == 0)
+        discovery.request("retry")
+        discovery.request("superseded")
+        discovery.request("latest")
+        complete()
+        check(events.size == 1) { "Superseded results must not appear under the new request ID" }
+        complete()
+        check(attempts == 3 && !events.last().getBoolean("failed"))
+        check(events.last().getString("kind") == "discovery" && events.last().getString("requestId") == "latest")
+        check(events.last().getJSONArray("devices").getJSONObject(0).getString("name") == "Bedroom")
+        discovery.request("before-rotation")
+        discovery.request("queued-before-rotation")
+        discovery.close()
+        discovery.request("after-destruction")
+        complete()
+        check(attempts == 4 && events.size == 2) { "A destroyed Activity received a search result" }
     }
 
     private fun checkPayloadRetention() {
@@ -319,12 +357,18 @@ class OperationChecks : Instrumentation() {
             Operation.emit("""{"kind":"check","checkId":"node-version","status":"pending"}""")
             Operation.emit("""{"kind":"check","checkId":"ssh","status":"pass"}""")
             Operation.emit("""{"kind":"check","checkId":"node-version","status":"fail"}""")
+            Operation.emit("""{"kind":"stage","stage":1}""")
+            Operation.emit("""{"kind":"stage","stage":3}""")
+            Operation.emit("""{"kind":"stage","stage":2}""")
             repeat(500) { Operation.emit("{\"kind\":\"log\",\"text\":\"line $it\"}") }
             val replay = events()
             check(replay.size <= 450) { "Replay must remain bounded" }
             check(replay.first().getJSONObject("config").getString("edition") == edition)
             check(replay.count { it.optString("kind") == "started" } == 1)
             check(replay.any { it.optString("id") == id }) { "Pending prompt lost during Activity replay" }
+            check(replay.single { it.optString("kind") == "stage" }.getInt("stage") == 3) {
+                "A recreated Activity must restore the furthest observed installation stage"
+            }
             val checks = replay.filter { it.optString("kind") == "check" }
             check(checks.map { it.getString("checkId") } == listOf("ssh", "node-version")) { "Keep check display order" }
             check(checks.count { it.optString("checkId") == "ssh" } == 1) { "Keep only the latest check result" }

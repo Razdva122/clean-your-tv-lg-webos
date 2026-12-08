@@ -30,6 +30,13 @@ let screen = 'welcome',
   action = 'install',
   host = '',
   port = '22';
+let discoveryId = null,
+  discoveryState = 'idle',
+  discoveredTVs = [];
+let discoverySequence = 0;
+let preparationStep = 0,
+  editConnection = false;
+const draftKey = 'cytv-no-root-preparation';
 let selectedConnection = null,
   rootVariant = null;
 let inspectionHost = null,
@@ -130,13 +137,99 @@ function operationTitle() {
 function step() {
   const installation =
     action === 'install' && !['tools', 'wallpapers'].includes(screen);
-  return `<div class="step-header"><button class="back" data-action="back" aria-label="${t('back')}">${icon('back')}</button><span class="step-label">${installation ? t('step') : screen === 'wallpapers' ? t('wallpapers') : screen === 'tools' ? t('toolsTitle').replace('<br>', ' ') : operationTitle()}</span>${installation ? '<div class="steps" aria-hidden="true"><i class="current"></i><i></i><i></i></div>' : ''}</div>`;
+  const guided = edition === 'no-root' && selectedConnection !== 'root-ssh';
+  const position =
+    screen === 'editions' ? 1 : screen === 'preparation' ? 2 : guided ? 3 : 2;
+  const total = guided ? 3 : 2;
+  const label = installation
+    ? t(
+        screen === 'editions'
+          ? 'choose'
+          : screen === 'preparation'
+            ? 'prepare'
+            : 'reviewConnection'
+      )
+    : screen === 'wallpapers'
+      ? t('wallpapers')
+      : screen === 'tools'
+        ? t('toolsTitle').replace('<br>', ' ')
+        : operationTitle();
+  return `<div class="step-header"><button class="back" data-action="back" aria-label="${t('back')}">${icon('back')}</button><span class="step-label">${installation && edition ? position + ' / ' + total + ' · ' : ''}${label}</span>${installation && edition ? `<div class="steps" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < position ? 'current' : ''}"></i>`).join('')}</div>` : ''}</div>`;
 }
 function tvArt() {
   return `<div class="tv-scene" aria-hidden="true"><div class="tv"><div class="screen"></div><div class="tv-content"><div class="tv-time"><span>Clean Your TV</span><span>20:24</span></div><div><div class="tv-greeting">${t('tvGreeting')}</div><div class="tv-sub">${t('tvSubtitle')}</div></div><div class="dock"><div class="tile">${icon('play')}</div><div class="tile">${icon('tv')}</div><div class="tile">${icon('music')}</div><div class="tile">${icon('grid')}</div><div class="tile">${icon('wifi')}</div></div></div></div><div class="connection-pill">${icon('check')} LG webOS</div></div>`;
 }
+function validHost(value) {
+  return (
+    typeof value === 'string' &&
+    /^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$/.test(value) &&
+    value.split('.').every((n) => Number(n) <= 255) &&
+    !['0', '127'].includes(value.split('.')[0]) &&
+    Number(value.split('.')[0]) < 224
+  );
+}
+function resetDiscovery() {
+  discoveryId = null;
+  discoveryState = 'idle';
+  discoveredTVs = [];
+}
+function discoveryMessage() {
+  const key = {
+    scanning: 'scanningTVs',
+    empty: 'noTVsFound',
+    failed: 'discoveryFailed',
+    results: 'chooseTV'
+  }[discoveryState];
+  return key ? t(key) : '';
+}
+function discoveryResults() {
+  return discoveredTVs
+    .map(
+      ({ name, host: address }) =>
+        `<button class="secondary discovered-tv" data-action="select-tv" data-host="${esc(address)}">${icon('tv')}<span>${esc(name || 'LG webOS')}<small>${esc(address)}</small></span></button>`
+    )
+    .join('');
+}
+function discoveryPanel() {
+  return `<button class="primary" data-action="discover" aria-disabled="${!!discoveryId || !!inspectionHost}">${icon('wifi')}${t('findTVs')}</button><p class="discovery-status" role="status">${discoveryMessage()}</p><div class="discovery-results">${discoveryResults()}</div>`;
+}
+function updateDiscovery() {
+  const panel = document.getElementById('discovery');
+  if (!panel) return;
+  panel
+    .querySelector('button')
+    .setAttribute('aria-disabled', String(!!discoveryId || !!inspectionHost));
+  panel.querySelector('.discovery-status').textContent = discoveryMessage();
+  panel.querySelector('.discovery-results').innerHTML = discoveryResults();
+}
+function discover() {
+  if (discoveryId || inspectionHost) return;
+  discoveryState = 'scanning';
+  discoveredTVs = [];
+  discoveryId = Date.now().toString(36) + '-' + ++discoverySequence;
+  updateDiscovery();
+  try {
+    if (native) CYTV.discover(discoveryId);
+    else
+      receiveNative({
+        kind: 'discovery',
+        requestId: discoveryId,
+        devices: [],
+        failed: true
+      });
+  } catch {
+    receiveNative({
+      kind: 'discovery',
+      requestId: discoveryId,
+      devices: [],
+      failed: true
+    });
+  }
+}
 function welcome() {
-  return `<section class="intro"><h1>${action === 'install' ? t('hero') : operationTitle()}</h1><p>${t(action === 'install' ? 'subtitle' : 'toolsConnect')}</p></section>${action === 'install' ? tvArt() : ''}<form id="welcome-connection" novalidate><label class="field"><span>${t('ip')}</span><input id="host" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.1.50" value="${esc(host)}" aria-describedby="host-error" aria-invalid="false"><p id="host-error" class="error" hidden></p></label><input id="port" type="hidden" value="${esc(port)}"><p id="port-error" hidden></p><p class="field-help">${t('ipHelp')}</p></form><footer class="bottom"><button class="primary ${action === 'install' ? 'setup-tv' : ''}" data-action="inspect" ${inspectionHost ? 'disabled' : ''}>${t(inspectionHost ? 'detecting' : action === 'install' ? 'setupTV' : 'detect')}${icon('wifi')}</button><div class="footnote">${icon('wifi')}${t('networkFoot')}</div>${action === 'install' ? `<div class="home-actions"><button class="secondary" data-action="wallpapers">${icon('grid')}${t('wallpapers')}</button><button class="secondary maintenance-button" data-action="tools">${icon('refresh')}${t('maintenance')}</button></div>` : ''}</footer>`;
+  const supported = !native || typeof CYTV.discover === 'function';
+  const intro = `<section class="intro"><h1>${action === 'install' ? t('hero') : operationTitle()}</h1><p>${t(action === 'install' ? 'subtitle' : 'toolsConnect')}</p></section>`;
+  return `${intro}${supported ? `<section id="discovery">${discoveryPanel()}</section>` : action === 'install' ? tvArt() : ''}<form id="welcome-connection" novalidate><label class="field"><span>${t(supported ? 'manualIP' : 'ip')}</span><input id="host" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.1.50" value="${esc(host)}" aria-describedby="host-error" aria-invalid="false"><p id="host-error" class="error" hidden></p></label><input id="port" type="hidden" value="${esc(port)}"><p id="port-error" hidden></p><p class="field-help">${t('ipHelp')}</p></form><footer class="bottom"><button class="${supported ? 'secondary' : 'primary setup-tv'}" data-action="inspect" ${inspectionHost ? 'disabled' : ''}>${t(inspectionHost ? 'detecting' : action === 'install' ? 'setupTV' : 'detect')}${icon('wifi')}</button><div class="footnote">${icon('wifi')}${t('networkFoot')}</div>${action === 'install' ? `<div class="home-actions"><button class="secondary" data-action="wallpapers">${icon('grid')}${t('wallpapers')}</button><button class="secondary maintenance-button" data-action="tools">${icon('refresh')}${t('maintenance')}</button></div>` : ''}</footer>`;
 }
 function editions() {
   return `${step()}<section class="page-intro"><h1>${t(action === 'install' ? 'choose' : 'connectionMethod')}</h1><p>${esc(host)}</p></section><p class="notice" role="status">${t(detected === 'root' ? 'detectedRoot' : detected === 'no-root' ? 'detectedDev' : detected === 'both' ? 'detectedBoth' : 'detectedNone')}</p><p class="notice">${t('editionHelp')}</p><div class="edition-options" role="radiogroup" aria-label="${t(action === 'install' ? 'choose' : 'connectionMethod')}">${['no-root', 'root'].map((e) => `<button class="edition" role="radio" aria-checked="${edition === e}" data-action="edition" data-edition="${e}"><span class="edition-symbol">${icon(e === 'root' ? 'root' : 'shield')}</span><span class="edition-copy"><span class="edition-title">${e === 'root' ? 'Root' : 'No-root'}${detected === e ? ` <span class="connection-match">${t('connectionMatch')}</span>` : ''}</span><p>${t(e === 'root' ? 'rootDesc' : 'noRootDesc')}</p></span><span class="radio-dot" aria-hidden="true"></span></button>`).join('')}</div><footer class="bottom">${primary('editionNext', 'connect')}<div class="footnote">${icon('shield')}${t(action === 'install' ? 'reviewFoot' : 'progressFoot')}</div></footer>`;
@@ -144,8 +237,63 @@ function editions() {
 function guideImage(name) {
   return `<figure class="guide-example"><img src="guide/${name}.png" alt="${esc(t('guideExample'))}"><figcaption>${t('guideNote')}</figcaption></figure>`;
 }
+const prepSteps = [
+  ['Developer Mode', 'devInstall'],
+  ['LG Developer', 'devAccount', 'sign-in'],
+  ['Dev Mode Status', 'devDesc', 'dev-mode'],
+  ['Key Server', 'keyServerDesc', 'key-server']
+];
+function readDraft() {
+  try {
+    const draft = JSON.parse(localStorage.getItem(draftKey));
+    if (
+      validHost(draft?.host) &&
+      Number.isInteger(draft.step) &&
+      draft.step >= 0 &&
+      draft.step <= prepSteps.length &&
+      validPort(draft.port)
+    )
+      return draft;
+  } catch {
+    /* A missing or unreadable draft starts a fresh guide. */
+  }
+  return null;
+}
+function writeDraft(draft) {
+  localStorage.setItem(draftKey, JSON.stringify(draft));
+}
+function validPort(value) {
+  return /^\d+$/.test(value) && Number(value) > 0 && Number(value) <= 65535;
+}
+function enterPreparation(index) {
+  preparationStep = index;
+  screen = index === prepSteps.length ? 'connection' : 'preparation';
+  editConnection = false;
+  writeDraft({ host, port, step: index, active: true });
+  render();
+  document.querySelector('h1')?.focus();
+}
+function preparation() {
+  const [title, body, image] = prepSteps[preparationStep];
+  return `${step()}<section class="page-intro preparation"><p class="target">${esc(host)} · No-root</p><p class="prep-count">${preparationStep + 1} / ${prepSteps.length}</p><h1 tabindex="-1">${title}</h1><p>${t(body)}</p>${image ? guideImage(image) : `<div class="prep-store" aria-hidden="true">${icon('tv')}<span>LG Apps</span><strong>Developer Mode</strong></div>`}</section><footer class="bottom">${primary('continue', 'prep-next')}<button class="text-button maintenance-link" data-action="prep-ready">${t('alreadyPrepared')}</button></footer>`;
+}
+function connectionFields() {
+  return `<div class="fields"><label class="field"><span>${t('ip')}</span><input id="host" name="host" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.1.50" value="${esc(host)}" ${removalConnection ? 'readonly' : ''} aria-describedby="host-error" aria-invalid="false"><p id="host-error" class="error" hidden></p></label><label class="field port"><span>${t('port')}</span><input id="port" name="port" type="text" inputmode="numeric" value="${esc(port)}" ${removalConnection ? 'readonly' : ''} aria-describedby="port-error"><p id="port-error" class="error" hidden></p></label></div><p class="field-help">${t('ipHelp')}</p>`;
+}
+function rootCredentials() {
+  return `<div class="root-notice">${t('rootNotice')}</div><div class="segment" role="group" aria-label="SSH"><button type="button" data-action="auth" data-auth="password" aria-pressed="${auth === 'password'}">${t('password')}</button><button type="button" data-action="auth" data-auth="key" aria-pressed="${auth === 'key'}">${t('sshKey')}</button></div>${auth === 'key' ? `<button type="button" class="key-button" data-action="import-key">${icon(keyReady ? 'check' : 'file')}<span>${t(keyReady ? 'keyImported' : 'importKey')}</span></button><p class="error" id="key-error" hidden>${t('keyError')}</p><p class="notice">${t('keyPrivate')}</p>` : `<p class="notice">${t('rootHint')}</p>`}`;
+}
 function connection() {
-  return `${step()}<section class="page-intro"><h1>${action === 'install' ? t('connectTitle') : operationTitle()}</h1><p>${action === 'install' ? t('connectDesc') : t('toolsConnect')}</p><span class="edition-tag">${icon(edition === 'root' ? 'root' : 'shield')}${editionName()}</span></section>${removalConnection ? recoveryDetails() : ''}<form id="connection" novalidate><div class="fields"><label class="field"><span>${t('ip')}</span><input id="host" name="host" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.1.50" value="${esc(host)}" ${removalConnection ? 'readonly' : ''} aria-describedby="host-error" aria-invalid="false"><p id="host-error" class="error" hidden></p></label><label class="field port"><span>${t('port')}</span><input id="port" name="port" type="text" inputmode="numeric" value="${esc(port)}" ${removalConnection ? 'readonly' : ''} aria-describedby="port-error"><p id="port-error" class="error" hidden></p></label></div><p class="field-help">${t('ipHelp')}</p>${edition === 'no-root' && selectedConnection !== 'root-ssh' ? `<div class="requirements"><div class="requirements-title">${icon('tv')}${t('prepare')}</div><p class="notice">${t('homeHelperHelp')}</p><div class="requirement"><span class="number">1</span><div><strong>Developer Mode</strong><p>${t('devInstall')}</p></div></div><div class="requirement"><span class="number">2</span><div><strong>LG Developer</strong><p>${t('devAccount')}</p>${guideImage('sign-in')}</div></div><div class="requirement"><span class="number">3</span><div><strong>Dev Mode Status</strong><p>${t('devDesc')}</p>${guideImage('dev-mode')}</div></div><div class="requirement"><span class="number">4</span><div><strong>Key Server</strong><p>${t('keyServerDesc')}</p>${guideImage('key-server')}</div></div></div><p class="notice">${t('sessionHelp')}</p>` : `<div class="root-notice">${t('rootNotice')}</div><div class="segment" role="group" aria-label="SSH"><button type="button" data-action="auth" data-auth="password" aria-pressed="${auth === 'password'}">${t('password')}</button><button type="button" data-action="auth" data-auth="key" aria-pressed="${auth === 'key'}">${t('sshKey')}</button></div>${auth === 'key' ? `<button type="button" class="key-button" data-action="import-key">${icon(keyReady ? 'check' : 'file')}<span>${t(keyReady ? 'keyImported' : 'importKey')}</span></button><p class="error" id="key-error" hidden>${t('keyError')}</p><p class="notice">${t('keyPrivate')}</p>` : `<p class="notice">${t('rootHint')}</p>`}`}<div class="network-tip">${icon('wifi')}<span>${t('wifiTip')}</span></div>${action === 'install' ? `<p class="notice">${t('pairingHelp')}</p>` : ''}</form><footer class="bottom">${primary(action === 'install' ? 'install' : action === 'restore' ? 'restore' : action === 'uninstall' ? 'uninstall' : 'check', 'start')}<div class="footnote">${icon('shield')}${t(action === 'install' ? 'reviewFoot' : 'progressFoot')}</div></footer>`;
+  const developer = edition === 'no-root' && selectedConnection !== 'root-ssh';
+  const summary = `<div class="connection-summary">${icon('tv')}<span><strong>${editionName()}</strong> · <span id="target-endpoint">${esc(host)}:${esc(port)}</span></span></div>`;
+  const editor = removalConnection
+    ? connectionFields()
+    : `<details class="connection-editor" ${editConnection ? 'open' : ''}><summary>${t('changeConnection')}</summary>${connectionFields()}</details>`;
+  const guide =
+    developer && action === 'install'
+      ? `<button type="button" class="text-button" data-action="prep-review">${t('prepare')}</button>`
+      : '';
+  return `${step()}<section class="page-intro"><h1 tabindex="-1">${action === 'install' ? t('reviewConnection') : operationTitle()}</h1>${summary}</section>${removalConnection ? recoveryDetails() : ''}<form id="connection" novalidate>${editor}${developer ? guide : rootCredentials()}${action === 'install' ? `<p class="notice">${t('pairingHelp')}</p>` : ''}</form><footer class="bottom">${primary(action === 'install' ? 'install' : action === 'restore' ? 'restore' : action === 'uninstall' ? 'uninstall' : 'check', 'start')}<div class="footnote">${icon('shield')}${t(action === 'install' ? 'reviewFoot' : 'progressFoot')}</div></footer>`;
 }
 function resultText(text) {
   // Log and prompt text may include device output. Link only our exact guide URLs.
@@ -332,6 +480,17 @@ function taskList() {
     )
     .join('')}</ol>`;
 }
+function operationProgress(title) {
+  const name = esc(title.replace('<br>', ' '));
+  if (action !== 'install')
+    return `<div class="progress-line" role="progressbar" aria-label="${name}"></div>`;
+  const count = t('steps').length;
+  return `<div class="progress-line stage-meter" role="progressbar" aria-label="${name}" aria-valuemin="1" aria-valuemax="${count}" aria-valuenow="${stage + 1}" aria-valuetext="${stage + 1} / ${count} · ${esc(t('steps')[stage])}">${t(
+    'steps'
+  )
+    .map((_, i) => `<i class="${i <= stage ? 'current' : ''}"></i>`)
+    .join('')}</div>`;
+}
 function progress() {
   const title = t(
     action === 'recover'
@@ -346,7 +505,7 @@ function progress() {
               ? 'uninstall'
               : 'progressTitle'
   );
-  return `<div class="progress-art" aria-hidden="true">${icon('tv')}<span class="orbit">${icon('wifi')}</span></div><section class="progress-copy center"><h1>${title}</h1><p>${t(action === 'home-diagnostics' ? 'diagnosticProgress' : action === 'install' ? 'progressDesc' : 'maintenanceProgress')}</p><div class="target">${editionName()} <span> / </span> ${esc(host)}</div></section><div class="progress-line" role="progressbar" aria-label="${title.replace('<br>', ' ')}"></div><div id="checks">${checkList()}</div><div id="tasks">${taskList()}</div><div id="recovery-details">${recoveryDetails()}</div><p class="live-caption" id="live-caption" role="status" aria-live="polite">${esc(logs.filter((l) => l.trim()).at(-1) || t(action === 'install' ? 'prepareService' : 'awaiting'))}</p>${logBlock()}<footer class="bottom"><div class="network-tip">${icon('shield')}<span>${t('progressFoot')}</span></div></footer>`;
+  return `<div class="progress-art" aria-hidden="true">${icon('tv')}<span class="orbit">${icon('wifi')}</span></div><section class="progress-copy center"><h1>${title}</h1><p>${t(action === 'home-diagnostics' ? 'diagnosticProgress' : action === 'install' ? 'progressDesc' : 'maintenanceProgress')}</p><div class="target">${editionName()} <span> / </span> ${esc(host)}</div></section>${operationProgress(title)}<div id="checks">${checkList()}</div><div id="tasks">${taskList()}</div><div id="recovery-details">${recoveryDetails()}</div><p class="live-caption" id="live-caption" role="status" aria-live="polite">${esc(logs.filter((l) => l.trim()).at(-1) || t(action === 'install' ? 'prepareService' : 'awaiting'))}</p>${logBlock()}<footer class="bottom"><div class="network-tip">${icon('shield')}<span>${t('progressFoot')}</span></div></footer>`;
 }
 function resultState() {
   const setup = checks.has('packages');
@@ -412,19 +571,22 @@ function resultCopy({ setup, verified, ok, recovered, cancelled }) {
 }
 function resultActions({ ok, recovered }) {
   const recoveryAction = recoveryPlan ? recoveryPrimary(recovered) : '';
+  const canEdit =
+    !ok && !recoveryPlan && (!failureHelp || failureHelp.canEditConnection);
+  const editFirst =
+    canEdit && (failureHelp?.canEditConnection === true || !report);
   const saveReport = report
-    ? `<button class="${recoveryAction ? 'secondary' : 'primary'}" data-action="save-report">${t('saveReport')}${icon('file')}</button>`
+    ? `<button class="${recoveryAction || editFirst ? 'secondary' : 'primary'}" data-action="save-report">${t('saveReport')}${icon('file')}</button>`
     : '';
-  const connection = `<button class="secondary" data-action="to-connection">${t('toConnection')}</button>`;
+  const connection = `<button class="${editFirst ? 'primary' : 'secondary'}" data-action="to-connection">${t('toConnection')}</button>`;
   const done = `<button class="secondary" data-action="home">${t('done')}</button>`;
 
   if (recoveryPlan) {
     const canReconnect = isCleanup() && !recovered && connectionFailure();
-    return `${saveReport}${recoveryAction}${canReconnect ? connection : ''}${done}`;
+    return `${recoveryAction}${saveReport}${canReconnect ? connection : ''}${done}`;
   }
   if (!ok) {
-    const canEditConnection = !failureHelp || failureHelp.canEditConnection;
-    return `${saveReport}${canEditConnection ? connection : ''}<button class="text-button maintenance-link" data-action="home">${t('done')}</button>`;
+    return `${editFirst ? connection + saveReport : saveReport + (canEdit ? connection : '')}<button class="text-button maintenance-link" data-action="home">${t('done')}</button>`;
   }
   return report ? saveReport + done : primary('done', 'home', 'check');
 }
@@ -452,7 +614,7 @@ function result() {
       ? `<div class="recovery-info"><h3>${t('recoveryTitle')}</h3><p>${t('recoveryDesc')}</p><div class="gesture"><kbd>Home</kbd> × 3 <span class="muted"> / 2 ${t('seconds')}</span></div></div>`
       : '',
     installHelp && edition === 'no-root'
-      ? `<div class="recovery-info"><p>${t('tryHomeHelp')}</p><p>${t('resumeHomeHelp')}</p>${selectedConnection === 'root-ssh' ? '' : `<p>${t('sessionHelp')}</p>`}</div>`
+      ? `<div class="recovery-info"><p>${t('homeHelperHelp')}</p><p>${t('tryHomeHelp')}</p><p>${t('resumeHomeHelp')}</p>${selectedConnection === 'root-ssh' ? '' : `<p>${t('sessionHelp')}</p>`}</div>`
       : '',
     recoveryPlan && !recovered ? recoveryDetails() : '',
     failureHelp && !isCleanup()
@@ -473,22 +635,51 @@ function tools() {
 }
 function render() {
   document.documentElement.lang = language;
-  root.innerHTML = `<main class="shell">${header()}${preview ? `<div class="preview-banner">${t('preview')}</div>` : ''}${({ welcome, editions, connection, progress, result, tools, wallpapers }[screen] || welcome)()}</main>`;
+  root.innerHTML = `<main class="shell">${header()}${preview ? `<div class="preview-banner">${t('preview')}</div>` : ''}${({ welcome, editions, preparation, connection, progress, result, tools, wallpapers }[screen] || welcome)()}</main>`;
   document
     .querySelector('#welcome-connection')
     ?.addEventListener('submit', (e) => {
       e.preventDefault();
       inspectConnection();
     });
+  document.querySelector('#connection')?.addEventListener('input', () => {
+    if (removalConnection) return;
+    const address = document.getElementById('host').value.trim();
+    const editedPort = document.getElementById('port').value.trim();
+    document.getElementById('target-endpoint').textContent =
+      address + ':' + editedPort;
+    if (
+      action !== 'install' ||
+      edition !== 'no-root' ||
+      selectedConnection === 'root-ssh' ||
+      preparationStep !== prepSteps.length
+    )
+      return;
+    if (!validHost(address) || !validPort(editedPort)) {
+      localStorage.removeItem(draftKey);
+      return;
+    }
+    const previous = readDraft();
+    const step =
+      previous?.host === address
+        ? previous.step
+        : address === host
+          ? preparationStep
+          : 0;
+    writeDraft({ host: address, port: editedPort, step, active: true });
+  });
   document.querySelector('#connection')?.addEventListener('submit', (e) => {
     e.preventDefault();
     start();
   });
 }
 function readForm() {
+  const editor = document.querySelector('.connection-editor');
+  if (editor) editConnection = editor.open;
   const input = document.getElementById('host');
   if (input && !removalConnection) {
     if (host !== input.value.trim()) {
+      if (screen === 'welcome') edition = null;
       selectedConnection = null;
       rootVariant = null;
     }
@@ -500,19 +691,8 @@ function validate() {
   readForm();
   let valid = true;
   const fields = [
-    [
-      'host',
-      /^\d{1,3}(\.\d{1,3}){3}$/.test(host) &&
-        host.split('.').every((n) => Number(n) <= 255) &&
-        !['0', '127'].includes(host.split('.')[0]) &&
-        Number(host.split('.')[0]) < 224,
-      'ipError'
-    ],
-    [
-      'port',
-      /^\d+$/.test(port) && Number(port) > 0 && Number(port) < 65536,
-      'portError'
-    ]
+    ['host', validHost(host), 'ipError'],
+    ['port', validPort(port), 'portError']
   ];
   for (const [id, ok, key] of fields) {
     document.getElementById(id).setAttribute('aria-invalid', String(!ok));
@@ -520,6 +700,8 @@ function validate() {
     err.hidden = ok;
     err.textContent = t(key);
     if (!ok && valid) {
+      const editor = document.querySelector('.connection-editor');
+      if (editor) editor.open = true;
       document.getElementById(id).focus();
       valid = false;
     }
@@ -541,6 +723,7 @@ function inspectConnection() {
   rootVariant = null;
   edition = null;
   detected = null;
+  resetDiscovery();
   inspectionHost = host;
   render();
   if (native) {
@@ -561,6 +744,8 @@ function start(retry = false) {
     info(t('previewOnly'));
     return;
   }
+  localStorage.removeItem(draftKey);
+  preparationStep = 0;
   removalConnection = false;
   running = true;
   recoveryPlan = null;
@@ -678,7 +863,24 @@ function showEditions(event) {
   render();
 }
 window.receiveNative = function (event, fromSnapshot = false) {
-  if (event.kind === 'inspection-error' || event.kind === 'inspection') {
+  if (event.kind === 'discovery') {
+    if (!discoveryId || event.requestId !== discoveryId || screen !== 'welcome')
+      return;
+    discoveryId = null;
+    discoveredTVs =
+      event.failed || !Array.isArray(event.devices)
+        ? []
+        : event.devices.filter(
+            (device) =>
+              validHost(device?.host) && typeof device.name === 'string'
+          );
+    discoveryState = event.failed
+      ? 'failed'
+      : discoveredTVs.length
+        ? 'results'
+        : 'empty';
+    updateDiscovery();
+  } else if (event.kind === 'inspection-error' || event.kind === 'inspection') {
     if (!inspectionHost || event.host !== inspectionHost) return;
     inspectionHost = null;
     if (screen !== 'welcome') return;
@@ -735,7 +937,15 @@ window.receiveNative = function (event, fromSnapshot = false) {
     checks.set(event.checkId, event);
     updateLog();
   } else if (event.kind === 'stage') {
-    stage = Math.max(stage, Math.min(3, Math.max(0, Number(event.stage) || 0)));
+    if (
+      !Number.isInteger(event.stage) ||
+      event.stage < 0 ||
+      event.stage >= t('steps').length
+    )
+      return;
+    stage = Math.max(stage, event.stage);
+    const meter = document.querySelector('.stage-meter');
+    if (meter) meter.outerHTML = operationProgress(t('progressTitle'));
     updateLog();
   } else if (['trust', 'secret', 'text', 'question'].includes(event.kind)) {
     showPrompt(event);
@@ -792,7 +1002,24 @@ window.goBack = function () {
   }
   readForm();
   const previous = screen;
-  screen = screen === 'connection' ? 'editions' : 'welcome';
+  if (screen === 'preparation' && preparationStep > 0) {
+    enterPreparation(preparationStep - 1);
+    return;
+  }
+  if (
+    screen === 'preparation' ||
+    (screen === 'connection' &&
+      action === 'install' &&
+      edition === 'no-root' &&
+      !selectedConnection)
+  ) {
+    const draft = readDraft();
+    if (draft) writeDraft({ ...draft, active: false });
+  }
+  resetDiscovery();
+  screen = ['connection', 'preparation'].includes(screen)
+    ? 'editions'
+    : 'welcome';
   if (screen === 'welcome' && previous !== 'editions') action = 'install';
   render();
 };
@@ -812,18 +1039,44 @@ document.addEventListener('click', (event) => {
     edition = button.dataset.edition;
     port = edition === 'root' ? '22' : '9922';
     render();
+  } else if (cmd === 'discover') {
+    discover();
+  } else if (cmd === 'select-tv') {
+    if (!discoveredTVs.some((device) => device.host === button.dataset.host))
+      return;
+    document.getElementById('host').value = button.dataset.host;
+    inspectConnection();
   } else if (cmd === 'inspect') {
     inspectConnection();
   } else if (cmd === 'connect') {
-    screen = 'connection';
-    render();
+    editConnection = false;
+    if (
+      action === 'install' &&
+      edition === 'no-root' &&
+      selectedConnection !== 'root-ssh'
+    ) {
+      const draft = readDraft();
+      if (draft?.host === host) port = String(draft.port);
+      enterPreparation(draft?.host === host ? draft.step : 0);
+    } else {
+      screen = 'connection';
+      render();
+    }
+  } else if (cmd === 'prep-ready' || cmd === 'prep-next') {
+    enterPreparation(
+      cmd === 'prep-ready' ? prepSteps.length : preparationStep + 1
+    );
+  } else if (cmd === 'prep-review') {
+    if (validate()) enterPreparation(0);
   } else if (cmd === 'back') {
     goBack();
   } else if (cmd === 'wallpapers') {
+    resetDiscovery();
     readForm();
     screen = 'wallpapers';
     render();
   } else if (cmd === 'tools') {
+    resetDiscovery();
     readForm();
     screen = 'tools';
     render();
@@ -847,7 +1100,7 @@ document.addEventListener('click', (event) => {
     if (!edition) {
       screen = 'welcome';
       render();
-      inspectConnection();
+      if (validHost(host)) inspectConnection();
     } else {
       screen = 'connection';
       render();
@@ -895,6 +1148,7 @@ document.addEventListener('click', (event) => {
     dialog.close();
   } else if (cmd === 'to-connection') {
     removalConnection = isCleanup();
+    editConnection = !removalConnection;
     if (removalConnection)
       action =
         recoveryPlan?.removal_action?.action === 'retry-removal' &&
@@ -962,17 +1216,26 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 render();
-if (native) {
-  try {
-    const events = JSON.parse(CYTV.snapshot());
-    for (const saved of events) {
-      // The service stores each event as a serialized JSON string.
-      const event = typeof saved === 'string' ? JSON.parse(saved) : saved;
-      receiveNative(event, true);
-    }
-  } catch {
-    info(t('replayError'), true);
+try {
+  const events = native
+    ? JSON.parse(CYTV.snapshot()).map((saved) =>
+        typeof saved === 'string' ? JSON.parse(saved) : saved
+      )
+    : [];
+  const draft = readDraft();
+  if (
+    draft?.active === true &&
+    (!events.length || events.some((e) => e.kind === 'finished'))
+  ) {
+    host = draft.host;
+    port = String(draft.port);
+    edition = 'no-root';
+    enterPreparation(draft.step);
+  } else {
+    for (const event of events) receiveNative(event, true);
   }
+} catch {
+  info(t('replayError'), true);
 }
 if (preview) {
   const mode = new URLSearchParams(location.search).get('preview');
