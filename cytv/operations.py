@@ -1322,13 +1322,43 @@ else:
                     and isinstance(effective.get('token'), str) and effective['token'] == intent.get('token')
                     and re.fullmatch('[a-f0-9]{32}', effective['token']) is not None
                     and type(effective.get('guardian_pid')) is int and effective['guardian_pid'] > 1)
-        return (result.get('recovery', {}).get('integrity_verified') is True
-                and (result.get('intent') or {}).get('enabled') is True
-                and (result.get('intent') or {}).get('phase') == 'active'
-                and result.get('guardian_active') is True
-                and result.get('effective', {}).get('sam_home') == package.ROOT_APP
-                and (result.get('effective', {}).get('profiles') or {}).get('idleApp', {}).get('appId') == package.ROOT_APP
-                and (result.get('effective', {}).get('profiles') or {}).get('defaultApps', {}).get('categories', {}).get('home') == package.ROOT_APP)
+        return result.get('guardian_active') is True and Installer._root_profile_routing_verified(result)
+
+    @staticmethod
+    def _root_profile_routing_verified(result):
+        use_mapping = diagnostics.context.mapping
+        intent = use_mapping(result.get('intent'))
+        recovery = use_mapping(result.get('recovery'))
+        effective = use_mapping(result.get('effective'))
+        profiles = use_mapping(effective.get('profiles'))
+        idle = use_mapping(profiles.get('idleApp'))
+        defaults = use_mapping(profiles.get('defaultApps'))
+        return (recovery.get('integrity_verified') is True
+                and intent.get('enabled') is True and intent.get('phase') == 'active'
+                and effective.get('sam_home') == package.ROOT_APP
+                and idle.get('appId') == package.ROOT_APP
+                and use_mapping(defaults.get('categories')).get('home') == package.ROOT_APP)
+
+    def _root_activation_verified(self, activation):
+        use_mapping = diagnostics.context.mapping
+        result = use_mapping(self.root_action('status').get('result'))
+        if self.root_active(result):
+            return True
+        journal = use_mapping(result.get('journal'))
+        transaction = journal.get('transaction')
+        activated = use_mapping(activation)
+        if (result.get('backend') == 'c1-native-gate' or result.get('guardian_active') is not False
+                or not self._root_profile_routing_verified(result) or journal.get('state') != 'pending'
+                or not isinstance(transaction, str) or not transaction
+                or transaction != activated.get('transaction') or result['intent'] != activated.get('intent')):
+            return False
+        # Input may be rescanning even when the current route and recovery are valid.
+        # Require a fresh strict observation of the same activation before finishing.
+        time.sleep(0.25)
+        retry = use_mapping(self.root_action('status', timeout=10).get('result'))
+        return (retry.get('backend') == result.get('backend')
+                and retry.get('journal') == journal and retry.get('intent') == activated['intent']
+                and self.root_active(retry))
 
     def stop_root_helper_for_activation(self):
         self.progress('Stopping the old Home Helper…')
@@ -1467,7 +1497,7 @@ else:
         self.store.checkpoint(self.profile, stage='enable')
         self.progress('Turning on Root Home control…')
         try:
-            self.root_action('enable')
+            activation = self.root_action('enable').get('result')
             self.store.checkpoint(self.profile, stage='launch')
             self.progress('Opening Clean Your TV Home…')
             self.outcome.launch_submitted()
@@ -1475,7 +1505,7 @@ else:
             self.outcome.launch_accepted()
             self.store.checkpoint(self.profile, launch_requested=True)
             self.outcome.startup_checking()
-            if not self.root_active(self.root_action('status').get('result', {})):
+            if not self._root_activation_verified(activation):
                 raise UserError('Root activation or recovery readback was not confirmed. Run cytv status or cytv restore. Recovery data was kept.')
             self.outcome.startup_observed('root-state-verified')
         except (OSError, RuntimeError, ValueError) as error:
