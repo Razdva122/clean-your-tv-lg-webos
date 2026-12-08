@@ -155,6 +155,21 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   f.doc.emit('ribbon-rendered');
   assert.equal(f.mode(), 'full');
 }
+{
+  const f = fixture();
+  f.doc.emit('webOSLaunch', { detail: {} });
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'full');
+  f.doc.emit('webOSRelaunch', { detail: {} });
+  f.reply({ content: null, ribbonVisible: false });
+  assert.equal(
+    f.mode(),
+    'full',
+    'boot relaunch must keep the existing full Home'
+  );
+  assert.equal(f.hides(), 0);
+  assert.equal(f.activations(), 1);
+}
 for (const detail of [key, {}]) {
   const f = fixture({ preload: true });
   f.doc.emit('ribbon-rendered');

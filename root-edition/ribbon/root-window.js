@@ -212,15 +212,16 @@
       context(function (state) {
         if (current !== revision) return;
         var foreground = underlay(state);
-        // A successful sample with an unclassified underlay can still open full Home.
+        // An unclassified underlay can open full Home or leave it visible.
         if (
           !refresh &&
-          mode === 'closed' &&
+          (mode === 'closed' || (mode === 'full' && source === null)) &&
           state &&
           state.content === null &&
           state.ribbonVisible === false
         ) {
           checking = false;
+          if (mode === 'full') return;
           outcome = { source: null };
           show();
           return;
