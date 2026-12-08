@@ -69,13 +69,18 @@
         143
       ],
       "summary": "Recover stock webOS 5 Home ribbon during guarded Root removal; original-TV confirmation remains needed."
+    },
+    {
+      "pr": 1037,
+      "issues": [],
+      "summary": "Allow fresh Root installation after verified clean removal."
+    },
+    {
+      "pr": 1038,
+      "issues": [],
+      "summary": "Keep an already-open full Root Home during an ambiguous boot relaunch."
     }
   ],
   "excluded": [],
-  "acceptance": "",
-  "build": {
-    "run_id": 47867109649,
-    "attempt": 2,
-    "source": "6f26b6cbdb4a02b4eabe7622aee88b534b9af047"
-  }
+  "acceptance": ""
 }
