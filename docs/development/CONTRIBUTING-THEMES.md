@@ -314,7 +314,7 @@ Check the following manually rather than reviewing only the first Home image:
 | Reordering | Hold Enter, move, place, cancel; labels and controls stay readable |
 | Library | Add app, selected/empty states, scrolling, close button, wallpaper scrim |
 | Inputs | Readable labels, focus and Back |
-| Settings | Standard readable appearance, including Appearance and Columns |
+| Settings | Standard readable appearance, including Tiles and grid and its column setting |
 | Layout preference | By theme and an explicit user override; fixed themes preserve it |
 | Editions and sizes | Root/No-root; 1920×1080 and 1280×720 scenes |
 
@@ -417,7 +417,7 @@ permission before publication; follow the main project's [report rules](../../AG
 
 No Showcase PR, public repository or clean source commit is required. The main author workflow is **outgoing PC → temporary TV receiver**, so it works without opening an incoming port on your Mac.
 
-1. On a compatible theme-enabled TV, open **Settings → Themes → Receive from computer**. The TV shows its private IPv4 address, six-digit PIN and expiry time.
+1. On a compatible theme-enabled TV, open **Settings → Themes → Add theme → Receive from computer**. The TV shows its private IPv4 address, six-digit PIN and expiry time.
 2. Start the toolkit's `preview` or `showcase`, choose your theme and press **Send to TV**.
 3. In the computer dialog, enter the address and PIN **shown by the TV**, then click **Send theme**. The local toolkit compiles a fixed snapshot and makes an outgoing HTTP request to TV TCP **8879**; the browser does not need a cross-origin network exception.
 4. The TV checks descriptor identity, rules, image/document hashes and native image decoding before saving a downloaded copy. Choose **Apply theme** on TV to save the selection immediately, without a timer. The computer's Sent status confirms delivery, not application.

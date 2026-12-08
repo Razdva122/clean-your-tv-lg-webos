@@ -38,6 +38,40 @@ const fs = require('node:fs');
           failures.push(edition + '/' + name + ': ' + error.message);
         }
       }
+      await check('section hierarchy and remote focus', async () => {
+        const card = page.locator('.settings-workspace:visible');
+        const titleSize = (selector) =>
+          card
+            .locator(selector)
+            .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+        assert(
+          (await titleSize('.settings-pane:not([hidden]) > h3')) >
+            (await titleSize('.settings-heading > :first-child')),
+          'the current section is the dominant heading'
+        );
+        const tab = card.getByRole('tab', { selected: true });
+        await tab.focus();
+        const focusStyle = await tab.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return [
+            style.outlineStyle,
+            parseFloat(style.outlineWidth),
+            parseFloat(style.outlineOffset)
+          ];
+        });
+        assert(
+          focusStyle[0] === 'solid' && focusStyle[1] >= 3 && focusStyle[2] >= 1
+        );
+        await page.keyboard.press('ArrowRight');
+        assert(
+          await tab.evaluate(
+            (el) =>
+              el.getAttribute('aria-selected') === 'true' &&
+              document.activeElement !== el &&
+              getComputedStyle(el, ':before').content !== 'none'
+          )
+        );
+      });
       await category('advanced');
       await check('native LG notifications from the remote', async () => {
         const tvSettings = page.getByRole('button', {

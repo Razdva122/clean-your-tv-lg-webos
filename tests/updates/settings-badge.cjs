@@ -214,10 +214,11 @@ function harness(
     rpcCalls,
     routing: () => ids.homeRoutingToggle,
     routingStatus: () => ids.homeRoutingStatus,
+    helperHint: () => ids.homeHelperHint,
     replyHome: (value) => homePending.shift()(value),
     button: () =>
       root
-        ? buttons.find((b) => b.textContent === 'Software updates')
+        ? buttons.find((b) => b.textContent === 'Open update center')
         : ids.renewalUpdates,
     close: () =>
       root
@@ -310,6 +311,7 @@ function harness(
     'a pending status must not appear off'
   );
   home.replyHome({ returnValue: true, enabled: true });
+  assert.equal(home.helperHint().hidden, true);
   assert.equal(home.routing().hidden, false);
   assert.equal(home.routing().disabled, false);
   assert.equal(home.routing().attrs['aria-checked'], 'true');
@@ -332,6 +334,7 @@ function harness(
       'rechecking must not show the previous choice as current'
     );
     home.replyHome(reply);
+    assert.equal(home.helperHint().hidden, false);
     assert.equal(
       home.routing().attrs['aria-checked'],
       undefined,
@@ -349,6 +352,7 @@ function harness(
     'disabling the routing switch must preserve visible focus'
   );
   home.replyHome({ returnValue: true, enabled: false });
+  assert.equal(home.helperHint().hidden, true);
   assert.equal(
     home.routing().hidden,
     false,
@@ -389,7 +393,7 @@ function harness(
     assert.equal(h.button().attrs['data-update-available'], 'true');
     assert.equal(
       h.button().attrs['aria-label'],
-      'Software updates. Update available.'
+      'Open update center. Update available.'
     );
     assert.equal(
       h.focus(),
@@ -411,7 +415,7 @@ function harness(
       'false',
       'no newer version removes badge'
     );
-    assert.equal(h.button().attrs['aria-label'], 'Software updates');
+    assert.equal(h.button().attrs['aria-label'], 'Open update center');
     h.close();
     h.panel.open();
     await tick();

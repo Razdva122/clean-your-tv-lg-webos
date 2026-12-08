@@ -105,25 +105,38 @@ for (const file of entry.files.filter((f) => f !== 'cytv-theme.json'))
           );
           await capture('appearance');
           await page.locator('[data-category=themes]').click();
-          await page.locator('#themeAddUrl').waitFor();
-          const initialControls = await page
-            .locator('#themeCatalog,#themeReceive,#themeAddUrl')
-            .evaluateAll((els) =>
-              els.map((el) => {
-                const r = el.getBoundingClientRect(),
-                  pane = document
-                    .querySelector('.settings-content')
-                    .getBoundingClientRect();
-                return {
-                  id: el.id,
-                  visible: r.top >= pane.top && r.bottom <= pane.bottom
-                };
-              })
-            );
-          assert(
-            initialControls.every((el) => el.visible),
-            'all Themes actions are visible before scrolling: ' +
-              JSON.stringify(initialControls)
+          await page.locator('#themeAdd').waitFor();
+          const cards = page.locator('.theme-option');
+          const initial = await cards.evaluateAll((els) => {
+            const pane = document
+              .querySelector('.settings-content')
+              .getBoundingClientRect();
+            const actions = document
+              .querySelector('.theme-picker-actions')
+              .getBoundingClientRect();
+            const first = els[0].getBoundingClientRect();
+            return els.slice(0, 3).map((el) => {
+              const r = el.getBoundingClientRect();
+              return (
+                r.top === first.top &&
+                r.top >= pane.top &&
+                r.bottom <= pane.bottom &&
+                r.bottom <= actions.top &&
+                r.left >= pane.left &&
+                r.right <= pane.right
+              );
+            });
+          });
+          assert.deepEqual(
+            initial,
+            [true, true, true],
+            'three installed choices are visible above the actions'
+          );
+          assert.match(
+            await cards
+              .locator('[aria-pressed=true] .theme-selected')
+              .innerText(),
+            /✓/
           );
           async function focusAudit(scene) {
             const controls = page.locator(
@@ -246,44 +259,26 @@ for (const file of entry.files.filter((f) => f !== 'cytv-theme.json'))
               )
             });
           }
-          async function back() {
+          async function back(target) {
             await page.keyboard.press('Escape');
-            await page.locator('#themeAddUrl').waitFor();
+            await page.locator('#' + target + ':focus').waitFor();
           }
           await capture('installed');
           await focusAudit('installed');
-          assert.equal(
-            await page.locator('#themeMore,#themeAdvanced,#themeReset').count(),
-            0,
-            'obsolete advanced controls are removed'
-          );
           assert.deepEqual(
             await page
               .locator('.theme-picker-actions>button')
               .evaluateAll((els) => els.map((el) => el.id)),
-            ['themeCatalog', 'themeReceive', 'themeAddUrl']
+            ['themeCatalog', 'themeAdd']
           );
-          assert.match(
-            await page.locator('#themeAddUrl').innerText(),
-            language === 'ru' ? /Добавить по ID/ : /Add by ID/
+          await page.locator('#themeAdd').click();
+          assert.deepEqual(
+            await page
+              .locator('#homeThemePanel button')
+              .evaluateAll((els) => els.map((el) => el.id)),
+            ['themeReceive', 'themeAddUrl', '']
           );
-          const entries = await page
-            .locator('.theme-picker-actions>button')
-            .evaluateAll((els) =>
-              els.map((el) => {
-                const r = el.getBoundingClientRect();
-                return { top: r.top, left: r.left, right: r.right };
-              })
-            );
-          assert.equal(
-            entries[2].top,
-            entries[1].top,
-            'ID entry stays beside the computer entry'
-          );
-          assert(
-            entries[2].left >= entries[1].right,
-            'ID entry is on the right'
-          );
+          await focusAudit('add methods');
           async function layoutVisible(expected) {
             for (const id of ['homeColumns', 'homeShowAddApp', 'homeAddApp'])
               assert.equal(
@@ -306,7 +301,7 @@ for (const file of entry.files.filter((f) => f !== 'cytv-theme.json'))
           await page.locator('#themeMessage').waitFor();
           await focusAudit('URL error');
           await capture('url-error');
-          await back();
+          await back('themeAddUrl');
           await page.locator('#themeReceive').click();
           await layoutVisible(false);
           assert.equal(
@@ -323,7 +318,7 @@ for (const file of entry.files.filter((f) => f !== 'cytv-theme.json'))
           await capture('preview-receiver');
           assert.equal(await page.locator('#themeReceiveLegacy').count(), 0);
           assert.equal(await page.locator('#themeComputer').count(), 0);
-          await back();
+          await back('themeReceive');
           // Device service failure is tested separately from the browser-only explanation.
           await page.evaluate(() => {
             window.CYTV_BROWSER_PREVIEW = false;
@@ -333,7 +328,8 @@ for (const file of entry.files.filter((f) => f !== 'cytv-theme.json'))
           await focusAudit('device receiver error');
           await capture('device-error');
           assert.equal(await page.locator('#themeReceiveLegacy').count(), 0);
-          await back();
+          await back('themeReceive');
+          await back('themeAdd');
           await page.locator('#themeCatalog').click();
           await page.locator('#themeCatalogRefresh').waitFor();
           // HTTPS is aborted in this fixture: finish its fallback redraw before auditing geometry.
@@ -370,7 +366,7 @@ for (const file of entry.files.filter((f) => f !== 'cytv-theme.json'))
           await capture('detail');
           await page.keyboard.press('Escape');
           await page.locator('#themeCatalogRefresh').waitFor();
-          await back();
+          await back('themeCatalog');
           await page.evaluate(
             (env) => ThemeManager.installEnvelope(env),
             envelope

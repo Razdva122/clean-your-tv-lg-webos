@@ -67,10 +67,7 @@ const path = require('node:path');
         .allTextContents(),
       ['Video', '4K', '1080p']
     );
-    assert.match(
-      await page.locator('#wallpaperCapability').innerText(),
-      /unknown/i
-    );
+    assert(await page.locator('#wallpaperCapability').isHidden());
     assert.match(await page.locator('#wallpaperActual').innerText(), /1080p/);
     await page.evaluate(() => {
       testState.paused = true;
@@ -93,6 +90,12 @@ const path = require('node:path');
     );
     await page.locator('[data-wallpaper-quality="4k"]').click();
     assert.equal(await page.evaluate(() => testState.preferenceQuality), '4k');
+    assert.match(
+      await page
+        .locator('#wallpaperPreferences #wallpaperCapability')
+        .innerText(),
+      /4K.*unknown/i
+    );
     await page.evaluate(() => {
       window.previewTheme = true;
       window.previewOn = true;
@@ -234,8 +237,8 @@ const path = require('node:path');
     });
     assert(await page.locator('#wallpaperPreview').isHidden());
     assert.match(
-      await page.locator('#wallpaperNotice').innerText(),
-      /wallpaper/i
+      await page.locator('.wallpaper-summary h4').innerText(),
+      /No wallpaper/
     );
     assert(await page.locator('#wallpaperDimPlus').isDisabled());
     await page.addScriptTag({

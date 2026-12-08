@@ -5174,3 +5174,228 @@ HomeI18n.add({
       '請在電腦或 Android 手機上開啟 Clean Your TV 並繼續。'
   }
 });
+
+HomeI18n.add({
+  'en': {
+    'Home button': 'Home button',
+    'Tiles and grid': 'Tiles and grid',
+    'Columns on screen': 'Columns on screen',
+    'Open LG Home once': 'Open LG Home once',
+    'Restore LG Home': 'Restore LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'After recovery, pressing Home or exiting an app opens LG Home.',
+    'Open update center': 'Open update center',
+    'Open update center. Update available.':
+      'Open update center. Update available.',
+    'LG firmware': 'LG firmware',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper lets you choose which screen the Home button opens.',
+    'Advanced': 'Advanced'
+  },
+  'cs': {
+    'Home button': 'Tlačítko Home',
+    'Tiles and grid': 'Dlaždice a mřížka',
+    'Columns on screen': 'Sloupce na obrazovce',
+    'Open LG Home once': 'Jednou otevřít LG Home',
+    'Restore LG Home': 'Obnovit LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Po obnovení se po stisknutí tlačítka Home nebo ukončení aplikace otevře LG Home.',
+    'Open update center': 'Otevřít centrum aktualizací',
+    'Open update center. Update available.':
+      'Otevřít centrum aktualizací. Je dostupná aktualizace.',
+    'LG firmware': 'Firmware LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper umožňuje zvolit, kterou obrazovku otevře tlačítko Home.',
+    'Advanced': 'Pokročilé'
+  },
+  'de': {
+    'Home button': 'Home-Taste',
+    'Tiles and grid': 'Kacheln und Raster',
+    'Columns on screen': 'Spalten auf dem Bildschirm',
+    'Open LG Home once': 'LG Home einmal öffnen',
+    'Restore LG Home': 'LG Home wiederherstellen',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Nach der Wiederherstellung öffnet sich LG Home, wenn du die Home-Taste drückst oder eine App verlässt.',
+    'Open update center': 'Update-Center öffnen',
+    'Open update center. Update available.':
+      'Update-Center öffnen. Ein Update ist verfügbar.',
+    'LG firmware': 'LG-Firmware',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Mit Home Helper kannst du festlegen, welchen Bildschirm die Home-Taste öffnet.',
+    'Advanced': 'Erweitert'
+  },
+  'es': {
+    'Home button': 'Botón Home',
+    'Tiles and grid': 'Mosaicos y cuadrícula',
+    'Columns on screen': 'Columnas en pantalla',
+    'Open LG Home once': 'Abrir LG Home una vez',
+    'Restore LG Home': 'Restaurar LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Tras la restauración, al pulsar Home o salir de una aplicación se abrirá LG Home.',
+    'Open update center': 'Abrir el centro de actualizaciones',
+    'Open update center. Update available.':
+      'Abrir el centro de actualizaciones. Hay una actualización disponible.',
+    'LG firmware': 'Firmware de LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper permite elegir qué pantalla abre el botón Home.',
+    'Advanced': 'Avanzado'
+  },
+  'pt-BR': {
+    'Home button': 'Botão Home',
+    'Tiles and grid': 'Blocos e grade',
+    'Columns on screen': 'Colunas na tela',
+    'Open LG Home once': 'Abrir o LG Home uma vez',
+    'Restore LG Home': 'Restaurar o LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Após a restauração, pressionar Home ou sair de um aplicativo abrirá o LG Home.',
+    'Open update center': 'Abrir a central de atualizações',
+    'Open update center. Update available.':
+      'Abrir a central de atualizações. Há uma atualização disponível.',
+    'LG firmware': 'Firmware da LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'O Home Helper permite escolher qual tela o botão Home abre.',
+    'Advanced': 'Avançado'
+  },
+  'fr': {
+    'Home button': 'Touche Home',
+    'Tiles and grid': 'Tuiles et grille',
+    'Columns on screen': 'Colonnes à l’écran',
+    'Open LG Home once': 'Ouvrir LG Home une fois',
+    'Restore LG Home': 'Restaurer LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Après la restauration, appuyer sur Home ou quitter une application ouvrira LG Home.',
+    'Open update center': 'Ouvrir le centre de mises à jour',
+    'Open update center. Update available.':
+      'Ouvrir le centre de mises à jour. Une mise à jour est disponible.',
+    'LG firmware': 'Micrologiciel LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper permet de choisir l’écran qui s’ouvre avec la touche Home.',
+    'Advanced': 'Avancé'
+  },
+  'it': {
+    'Home button': 'Tasto Home',
+    'Tiles and grid': 'Riquadri e griglia',
+    'Columns on screen': 'Colonne sullo schermo',
+    'Open LG Home once': 'Apri LG Home una volta',
+    'Restore LG Home': 'Ripristina LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Dopo il ripristino, premendo Home o uscendo da un’app si aprirà LG Home.',
+    'Open update center': 'Apri il centro aggiornamenti',
+    'Open update center. Update available.':
+      'Apri il centro aggiornamenti. È disponibile un aggiornamento.',
+    'LG firmware': 'Firmware LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper consente di scegliere quale schermata apre il tasto Home.',
+    'Advanced': 'Avanzate'
+  },
+  'ko': {
+    'Home button': '홈 버튼',
+    'Tiles and grid': '타일 및 그리드',
+    'Columns on screen': '화면에 표시할 열 수',
+    'Open LG Home once': 'LG Home 한 번 열기',
+    'Restore LG Home': 'LG Home 복원',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      '복원 후에는 홈 버튼을 누르거나 앱을 종료하면 LG Home이 열립니다.',
+    'Open update center': '업데이트 센터 열기',
+    'Open update center. Update available.':
+      '업데이트 센터 열기. 업데이트가 있습니다.',
+    'LG firmware': 'LG 펌웨어',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper에서 홈 버튼을 눌렀을 때 열리는 화면을 선택할 수 있습니다.',
+    'Advanced': '고급'
+  },
+  'hi': {
+    'Home button': 'होम बटन',
+    'Tiles and grid': 'टाइलें और ग्रिड',
+    'Columns on screen': 'स्क्रीन पर कॉलम',
+    'Open LG Home once': 'LG Home एक बार खोलें',
+    'Restore LG Home': 'LG Home बहाल करें',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'बहाली के बाद होम बटन दबाने या किसी ऐप से बाहर निकलने पर LG Home खुलेगा।',
+    'Open update center': 'अपडेट केंद्र खोलें',
+    'Open update center. Update available.':
+      'अपडेट केंद्र खोलें। अपडेट उपलब्ध है।',
+    'LG firmware': 'LG फ़र्मवेयर',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper से आप चुन सकते हैं कि होम बटन दबाने पर कौन सी स्क्रीन खुले।',
+    'Advanced': 'उन्नत'
+  },
+  'pl': {
+    'Home button': 'Przycisk Home',
+    'Tiles and grid': 'Kafelki i siatka',
+    'Columns on screen': 'Kolumny na ekranie',
+    'Open LG Home once': 'Otwórz LG Home jednorazowo',
+    'Restore LG Home': 'Przywróć LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Po przywróceniu naciśnięcie przycisku Home lub wyjście z aplikacji otworzy LG Home.',
+    'Open update center': 'Otwórz centrum aktualizacji',
+    'Open update center. Update available.':
+      'Otwórz centrum aktualizacji. Dostępna jest aktualizacja.',
+    'LG firmware': 'Oprogramowanie sprzętowe LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper pozwala wybrać ekran otwierany przyciskiem Home.',
+    'Advanced': 'Zaawansowane'
+  },
+  'ro': {
+    'Home button': 'Butonul Home',
+    'Tiles and grid': 'Dale și grilă',
+    'Columns on screen': 'Coloane pe ecran',
+    'Open LG Home once': 'Deschide LG Home o singură dată',
+    'Restore LG Home': 'Restabilește LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'După restabilire, apăsarea butonului Home sau ieșirea dintr-o aplicație va deschide LG Home.',
+    'Open update center': 'Deschide centrul de actualizări',
+    'Open update center. Update available.':
+      'Deschide centrul de actualizări. Este disponibilă o actualizare.',
+    'LG firmware': 'Firmware LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper îți permite să alegi ecranul care se deschide la apăsarea butonului Home.',
+    'Advanced': 'Avansat'
+  },
+  'ru': {
+    'Home button': 'Кнопка Home',
+    'Tiles and grid': 'Плитки и сетка',
+    'Columns on screen': 'Столбцов на экране',
+    'Open LG Home once': 'Открыть LG Home один раз',
+    'Restore LG Home': 'Восстановить LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'После восстановления кнопка Home и выход из приложений будут открывать LG Home.',
+    'Open update center': 'Открыть центр обновлений',
+    'Open update center. Update available.':
+      'Открыть центр обновлений. Доступно обновление.',
+    'LG firmware': 'Прошивка LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper позволяет выбрать, какой экран открывает кнопка Home.',
+    'Advanced': 'Дополнительно'
+  },
+  'zh-Hans': {
+    'Home button': '主页键',
+    'Tiles and grid': '磁贴与网格',
+    'Columns on screen': '屏幕列数',
+    'Open LG Home once': '仅打开一次 LG Home',
+    'Restore LG Home': '恢复 LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      '恢复后，按主页键或退出应用时将打开 LG Home。',
+    'Open update center': '打开更新中心',
+    'Open update center. Update available.': '打开更新中心。有可用更新。',
+    'LG firmware': 'LG 固件',
+    'Home Helper lets you choose which screen the Home button opens.':
+      '通过 Home Helper，您可以选择按主页键时打开的界面。',
+    'Advanced': '高级'
+  },
+  'zh-Hant': {
+    'Home button': '首頁鍵',
+    'Tiles and grid': '動態磚與格線',
+    'Columns on screen': '畫面欄數',
+    'Open LG Home once': '僅開啟一次 LG Home',
+    'Restore LG Home': '還原 LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      '還原後，按下首頁鍵或離開應用程式時會開啟 LG Home。',
+    'Open update center': '開啟更新中心',
+    'Open update center. Update available.': '開啟更新中心。有可用更新。',
+    'LG firmware': 'LG 韌體',
+    'Home Helper lets you choose which screen the Home button opens.':
+      '您可以透過 Home Helper 選擇按下首頁鍵時開啟的畫面。',
+    'Advanced': '進階'
+  }
+});
