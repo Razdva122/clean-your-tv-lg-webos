@@ -31,6 +31,7 @@ URL = ('https://github.com/astral-sh/python-build-standalone/releases/download/2
        'cpython-3.13.17%2B20261021-armv7-unknown-linux-gnueabi-install_only_stripped.tar.gz')
 RUNTIME_ROOT = '/var/lib/clean-your-tv-python'
 MAX_UNPACKED = 160 * 1024 * 1024
+STAGING_RESERVE = 32 * 1024 * 1024
 MAX_FILES = 12000
 _HOST_POSIX = os.name == 'posix'
 
@@ -478,7 +479,9 @@ abi || { printf 'CYTV_TARGET_ERROR abi'; exit 0; }
 if [ ! -e "$base" ] && [ ! -L "$base" ]; then mkdir -m 755 "$base" || { printf 'CYTV_TARGET_ERROR ownership'; exit 0; }; fi
 ancestors "$base" || { printf 'CYTV_TARGET_ERROR ownership'; exit 0; }
 '''
-    try: _target_result(_run(remote, script + _space_script(327680)))
+    # The transfer size is known only after normalization. Reject an
+    # obvious shortfall here, then check the full budget before uploading.
+    try: _target_result(_run(remote, script + _space_script((MAX_UNPACKED + STAGING_RESERVE) // 1024)))
     except TVCommandError: raise PythonPreflightError('tools') from None
 
 
@@ -665,7 +668,7 @@ def select_python(remote, cache_dir, progress, provision=False, *, repair_cache=
             progress('Using the verified private Python runtime…')
             return executable
         if exists != 'CYTV_SLOT_MISSING': raise UserError(INSTALL_ERROR)
-        _check_space(remote, (MAX_UNPACKED+payload.stat().st_size+32*1024*1024+1023)//1024)
+        _check_space(remote, (MAX_UNPACKED + payload.stat().st_size + STAGING_RESERVE + 1023) // 1024)
         script = 'base='+shlex.quote(RUNTIME_ROOT)+'\nancestors "$base"\n'
         script += 'stage=$(mktemp -d "$base/.stage-XXXXXXXXXXXX")\nprintf \'%s\\n\' "$stage"\n# CYTV_STAGE_READY\n'
         stage = _run(remote, script)

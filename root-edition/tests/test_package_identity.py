@@ -221,11 +221,17 @@ class IdentityTests(unittest.TestCase):
         device.integrity=lambda:None;device.repair_registration=lambda:None;device.restore_route=lambda:None;device.routing_status=lambda:{'active':False,'safe':True};device.launch=lambda:None;device.now=lambda:1000
         def install(owner,path,**kw):
             self.assertEqual(owner,p.ROOT);self.assertEqual(Path(path).name,self.prior['sha256']+'.ipk')
-            kw['on_ready']();self.install(p.ROOT,self.packages[p.ROOT]);return {'completed':True,'event':{'statusValue':30}}
+            kw['on_ready']();self.install(p.ROOT,self.packages[p.ROOT])
+            if 'on_completed' in kw:
+                kw['on_completed']({'completed':True,'event':{'statusValue':30}})
+            raise KeyboardInterrupt('observer cleanup interrupted')
         from updater.package import safe_bytes
         with patch('updater.device.safe_bytes',side_effect=lambda path,**kw:safe_bytes(path,**{**kw,'uid':self.uid})),patch('observed_install.install',side_effect=install) as submit:
             with self.assertRaises(p.TransitionUnknown):device.components_present()
-            manager=Manager(self.stores[p.UPDATER],device);result=manager.run()
+            manager=Manager(self.stores[p.UPDATER],device)
+            with self.assertRaises(KeyboardInterrupt):manager.run()
+            self.assertTrue(manager.status()['rollbackEvidence']['terminal']['success'])
+            result=manager.run()
             self.assertEqual(result['phase'],'verifying-rollback');self.assertEqual(submit.call_count,1)
             manager.ready(tx['id'],self.prior['version']);self.assertEqual(manager.run()['phase'],'rolled-back')
             self.assertEqual(self.identity()['version'],'1.0.0')

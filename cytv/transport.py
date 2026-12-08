@@ -509,10 +509,12 @@ class SSH:
 
     @staticmethod
     def _upload_command(path, digest, mode):
-        if mode not in (0o600, 0o640, 0o644, 0o755):
+        permissions_by_mode = {0o600: '-rw-------', 0o640: '-rw-r-----', 0o644: '-rw-r--r--',
+                               0o700: '-rwx------', 0o755: '-rwxr-xr-x'}
+        if mode not in permissions_by_mode:
             raise ValueError('Unsupported TV file mode')
         path = str(path)
-        permissions = {0o600: '-rw-------', 0o640: '-rw-r-----', 0o644: '-rw-r--r--', 0o755: '-rwxr-xr-x'}[mode]
+        permissions = permissions_by_mode[mode]
         parent = path.rsplit('/', 1)[0]
         return (
             'set -e; umask 077; tmp=$(mktemp ' + shlex.quote(parent + '/.cytv.XXXXXX') + '); '

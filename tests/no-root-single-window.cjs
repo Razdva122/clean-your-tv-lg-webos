@@ -149,6 +149,34 @@ test('hiding before the renderer loads cancels only the older cold activation', 
   h.calls[0].reply(h.context(11));
   assert.deepEqual(h.events, ['show']);
 });
+test('a visibility change before the first launch does not consume that launch', () => {
+  const h = host('{}', 'builtin:ribbon', (doc, _win, send) => {
+    doc.hidden = true;
+    send('visibilitychange');
+    doc.hidden = false;
+    send('visibilitychange');
+    send('webOSLaunch', { cytvHome: { reason: 'home', generation: 12 } });
+  });
+  h.render();
+  assert.equal(
+    h.calls[0]?.uri,
+    'luna://com.gathin.tvhome.renewal/ribbonPresentationContext'
+  );
+  h.calls[0].reply(h.context(12));
+  assert.equal(h.mode(), 'overlay');
+  assert.deepEqual(h.events, ['show']);
+});
+
+test('pagehide before the first launch retires that document', () => {
+  const h = host('{}', 'builtin:ribbon', (_doc, win, send) => {
+    win.dispatchEvent(new Event('pagehide'));
+    send('webOSLaunch', { cytvHome: { reason: 'home', generation: 12 } });
+  });
+  h.render();
+  assert.deepEqual(h.calls, []);
+  assert.deepEqual(h.events, []);
+});
+
 test('WebKit visibility clears a pending cold activation before the renderer loads', () => {
   const h = host(
     '{}',

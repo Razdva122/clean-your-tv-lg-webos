@@ -1,99 +1,92 @@
 {
   "schema": 1,
-  "version": "1.33.1",
+  "version": "1.33.2",
   "changes": [
     {
-      "pr": 1003,
+      "pr": 1017,
       "issues": [
-        410
+        160
       ],
-      "summary": "Estimate flat WAM caches during read-only inspection. Native cleanup remains unresolved"
+      "summary": "Fix owner-only executable uploads during Root Beta startup migration"
     },
     {
-      "pr": 1004,
+      "pr": 1018,
       "issues": [
-        818
+        985
       ],
-      "summary": "Give the No-root relay its full readiness window after spawn. The original black-screen path remains open"
+      "summary": "Wait for remote input after a confirmed Helper restart; original webOS 2 removal and input report remains open."
     },
     {
-      "pr": 1005,
-      "issues": [
-        999
-      ],
-      "summary": "Report verified Home Helper Start status independently of Home control"
-    },
-    {
-      "pr": 1006,
-      "issues": [
-        892
-      ],
-      "summary": "Distinguish unconfirmed standalone Root update and rollback receipts"
-    },
-    {
-      "pr": 1007,
-      "issues": [
-        143
-      ],
-      "summary": "Report missing stock foreground and compositor evidence during Root removal"
-    },
-    {
-      "pr": 1008,
-      "issues": [
-        1000
-      ],
-      "summary": "Release the No-root popup after an acknowledged LG Home visit"
-    },
-    {
-      "pr": 1009,
+      "pr": 1020,
       "issues": [
         1002
       ],
-      "summary": "Record separate SAM and compositor observations for Root Home after rollback"
+      "summary": "Keep Root Home\u2019s first launch after hidden preload; the original post-rollback C3 path needs candidate verification."
     },
     {
-      "pr": 1010,
-      "issues": [],
-      "summary": "Document compositor guardian schemas and test legacy bundle rejection"
-    },
-    {
-      "pr": 1011,
+      "pr": 1021,
       "issues": [
-        818
+        410
       ],
-      "summary": "Record unconfirmed IR Home handoffs without adding launches"
+      "summary": "Use the actual normalized Python archive for the final host storage check; native cleanup remains unresolved."
     },
     {
-      "pr": 1012,
+      "pr": 1022,
       "issues": [],
-      "summary": "Test C1 preflight refusal with an empty vendor filter chain"
+      "summary": "Document recent community TV installation results"
     },
     {
-      "pr": 1013,
-      "issues": [],
-      "summary": "Check the shared runtime source bytes in the standard Root bundle"
-    },
-    {
-      "pr": 1014,
+      "pr": 1023,
       "issues": [
         892
       ],
-      "summary": "Allow brief lock contention during Root health receipts. Retained rollback remains unresolved"
+      "summary": "Persist matched standalone Root Updater terminals before cleanup; the retained rollback on the reporter TV remains unresolved."
     },
     {
-      "pr": 1015,
+      "pr": 1024,
       "issues": [
-        983
+        646
       ],
-      "summary": "Keep Root activation and input heartbeat checks inside their guarded deadlines"
+      "summary": "Keep tile clicks from interrupting an OK hold"
+    },
+    {
+      "pr": 1025,
+      "issues": [
+        946
+      ],
+      "summary": "Show verified active Root Updater failure without a host receipt; the original install remains unresolved."
+    },
+    {
+      "pr": 1026,
+      "issues": [
+        818
+      ],
+      "summary": "Preserve the first No-root launch after hidden preload; the original Live TV black screen remains unverified on hardware."
+    },
+    {
+      "pr": 1027,
+      "issues": [
+        143
+      ],
+      "summary": "Recover stock webOS 5 Home ribbon during guarded Root removal; original-TV confirmation remains needed."
+    },
+    {
+      "pr": 1037,
+      "issues": [],
+      "summary": "Allow fresh Root installation after verified clean removal."
+    },
+    {
+      "pr": 1038,
+      "issues": [],
+      "summary": "Keep an already-open full Root Home during an ambiguous boot relaunch."
     }
   ],
   "excluded": [],
-  "acceptance": "LG OLED55C3RLA / 43.21.71: exact signed Root update, Home, same-boot standby, physical triple Home, ordinary re-enable before and after standby, and retained rollback passed on retest. Exact No-root and Android acceptance passed. Maintainer deferred the two reporter-model checks (IR-818 and ROOT-983). Evidence: https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1001",
+  "acceptance": "RC2 accepted on LG OLED55C3RLA, firmware 43.21.71 / SDK 11.2.0, using verified macOS ARM64 FHD installer SHA-256 08b984cdba7c7d90afa8fbacc81962761e3edee775b0831369d375dbdc08d6c4 and authenticated System archive SHA-256 8a954b0636e50e41ea2d71cf6ce8bbb6ed07cebaa596fd96abfec5aaa0728b14. Signed update and rollback, focused Root after software restart, paired Home, and original-state recovery passed. No-root Home, physical OK hold and Helper Stop/Start reuse byte-identical packages. Fresh Root setup first needed supported Recovery continuation; a second verified-clean install passed automatically and paired Home worked. Maintainer explicitly accepted the intermittent first-activation risk for v1.33.2. [C3 results](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1019#issuecomment-7510647379) and [clean-install recheck](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1019#issuecomment-7510916838).",
   "build": {
-    "run_id": 47774355217,
-    "attempt": 1,
-    "source": "7629bd170108662d7a853eb1209f24b1cb49bfec"
+    "run_id": 48003293872,
+    "attempt": 2,
+    "source": "ba43b92503ccaaa4678427c9c01b41ea9903f44b"
   },
-  "acceptance_build": "47774355217:1"
+  "acceptance_build": "48003293872:2"
 }

@@ -1873,6 +1873,16 @@ else:
                 inspected=self.product_action('inspect')
                 active=inspected.get('active_operation')
                 if isinstance(active,dict):
+                    if (active.get('action') == 'install' and active.get('state') == 'recovery_required'
+                            and active.get('stage') == 'root-updater' and active.get('home_changed') is False):
+                        # Read the active device operation for diagnosis even
+                        # when the original host receipt is unavailable.
+                        try:
+                            observed = collect(self.remote, active.get('operation'))
+                        except (OSError, RuntimeError, ValueError):
+                            observed = {}
+                        if observed.get('stage') == 'root-updater':
+                            active = dict(active, updater_failure=observed['updater_failure'])
                     return {'device':{'product':active},'pending':None,'reconciled':None,'can_resume_root_setup':False,'active_operation':active.get('operation')}
             except (OSError,RuntimeError,ValueError,KeyError):pass
         if pending and pending.get('product_operation') and pending.get('action') in ('install','uninstall'):

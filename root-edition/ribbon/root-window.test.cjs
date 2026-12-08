@@ -130,6 +130,16 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   assert.equal(f.requested(), 0);
 }
 {
+  const f = fixture({ preload: true });
+  f.doc.hidden = true;
+  f.doc.emit('visibilitychange');
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'closed');
+  f.doc.emit('webOSLaunch', { detail: {} });
+  assert.equal(f.mode(), 'full', 'the first ordinary launch must wake Home');
+  assert.equal(f.activations(), 1);
+}
+{
   const f = fixture();
   f.doc.emit('webOSLaunch', { detail: key });
   assert.equal(f.requested(), 1);
@@ -144,6 +154,21 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   f.reply(youtube);
   f.doc.emit('ribbon-rendered');
   assert.equal(f.mode(), 'full');
+}
+{
+  const f = fixture();
+  f.doc.emit('webOSLaunch', { detail: {} });
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'full');
+  f.doc.emit('webOSRelaunch', { detail: {} });
+  f.reply({ content: null, ribbonVisible: false });
+  assert.equal(
+    f.mode(),
+    'full',
+    'boot relaunch must keep the existing full Home'
+  );
+  assert.equal(f.hides(), 0);
+  assert.equal(f.activations(), 1);
 }
 for (const detail of [key, {}]) {
   const f = fixture({ preload: true });

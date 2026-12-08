@@ -128,6 +128,15 @@ var Service = require('/usr/lib/node_modules/webos-service');
 var service = new Service('com.local.nativehome');
 var enrollment = require('./tv-enrollment')(service, root);
 service.activityManager.create('native-home-controller', function () {});
+// A confirmed restart can precede enumeration of the Magic Remote after wake.
+var resumeStoppedInput =
+  !automatic &&
+  launchParams.nativeHomeStart === true &&
+  launchParams.nativeHomePanel === true &&
+  setupGeneration === undefined &&
+  startGeneration &&
+  startGeneration.charAt(0) === 'S' &&
+  fs.existsSync(data + '/blocked');
 if (!automatic) {
   if (!generationCurrent()) process.exit(0);
   var clearedLatches =
@@ -1554,9 +1563,9 @@ function start(recovering) {
   }
   buffer = '';
   ready = false;
-  var boot = automatic && launchParams.nativeHomeBoot === true;
-  waitingForInput = boot;
-  var args = boot ? ['boot'] : startGeneration ? ['setup'] : [];
+  waitingForInput =
+    (automatic && launchParams.nativeHomeBoot === true) || !!resumeStoppedInput;
+  var args = waitingForInput ? ['boot'] : startGeneration ? ['setup'] : [];
   if (startGeneration) args.push(startGeneration);
   if (!homeControl.enabled()) args.push('--home-off');
   var worker = cp.spawn(root + '/relay', args, {

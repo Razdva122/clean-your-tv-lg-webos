@@ -50,8 +50,9 @@ df -Pk /var/lib
 If the connection fails, some cache may already have been cleared. Inspect space
 before deciding to retry; cytv does not retry automatically. No reboot, service
 restart or installation resume is requested. Start setup again explicitly after
-checking space. Initial private-Python provisioning still needs **320 MiB** free;
-cache cleanup does not resolve ABI, ownership or interrupted-operation failures.
+checking space. In the computer and Android installer, private-Python
+provisioning checks for **192 MiB** initially and adds the normalized archive
+size before upload.
 
 ## Free space yourself instead
 

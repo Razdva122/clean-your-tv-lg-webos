@@ -906,6 +906,10 @@
       pressed[index].classList.remove('pressed');
   }
   function tileClick(item) {
+    // A click from the same OK press must not bypass or finish its hold.
+    if (okPressed && focusZone === 'grid' && tiles[focusedTile] === item) {
+      return;
+    }
     if (suppressClick) {
       suppressClick = false;
       return;

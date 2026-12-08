@@ -236,9 +236,9 @@ class Device:
         from observed_install import install
         result=install(APP,str(path),timeout=180,
                        on_ready=lambda:on_submit({'package':str(path),'version':manifest['version']}),
-                       on_accepted=lambda e:self.store.write('installer-accepted',e))
+                       on_accepted=lambda e:self.store.write('installer-accepted',e),
+                       on_completed=lambda proof:on_terminal({'success':True,'event':proof['event']}))
         if result.get('completed') is not True:raise RuntimeError('Installer outcome unknown')
-        on_terminal({'success':True,'event':result['event']})
 
     def screensaver_pending(self, tx):
         from updater.package import companion_outcome_pending
