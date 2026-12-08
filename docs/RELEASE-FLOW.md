@@ -694,7 +694,10 @@ release PR, included implementation PRs, their issues and delivered summaries.
 The asset is included in checksums. Notification scope comes from this frozen
 inventory, not from later edits to PR descriptions.
 
-After successful publication and final verification, automation comments on
+After successful publication and final verification, a separate follow-up job
+starts the next cycle and sends shipping notices. GitHub’s `release-signing`
+environment reports the signing and publication job. Follow-up failures appear
+in the follow-up job. The automation comments on
 every included implementation PR, every listed issue and the release PR. A
 shared issue receives one comment listing all of its delivered changes.
 Excluded PRs receive no shipping notice. Notices describe the delivered portion
