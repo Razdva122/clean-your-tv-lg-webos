@@ -101,6 +101,8 @@ Per migrare l’ambiente di avvio di Root Beta esistente, disattiva **Change Hom
 
 Per fissare un ingresso HDMI, selezionalo in **+ / Aggiungi app**. Premi OK per passare all’ingresso. Tieni premuto OK per spostare o nascondere il riquadro.
 
+Nell’edizione Root, se il TV rileva una sorgente collegata senza immagine, l’ingresso mostra **Nessun segnale**. Puoi comunque aprirlo con OK.
+
 Le frecce selezionano, OK apre; tieni premuto OK per riordinare. Un breve Indietro conserva navigazione e conferma di uscita dell’app. Home apre il launcher quando il controllo è attivo.
 
 Per modificare con pressioni brevi, apri **Impostazioni Home → Aspetto → Modifica riquadri**. Premi OK per selezionare un riquadro, spostalo con le frecce e premi ancora OK per posizionarlo. Indietro annulla lo spostamento o esce dalla modifica.

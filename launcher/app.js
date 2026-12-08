@@ -2303,6 +2303,7 @@
     returnInput = input.appId;
   }
   function inputDetail(input) {
+    if (input.noSignal) return tr('No signal');
     return input.connected === false
       ? tr('Not connected')
       : input.deviceName || (input.connected === true ? tr('Connected') : '');
@@ -2714,12 +2715,7 @@
     inputRows = [];
     inputEntries().forEach(function (input) {
       if (input.kind === 'tv' && inputRows.length) addInputSeparator();
-      addInputRow(
-        INPUT_ICONS[input.kind] || INPUT_ICONS.hdmi,
-        input.label,
-        input.appId,
-        input.connected
-      );
+      addInputRow(input);
     });
     return inputRows.length;
   }
@@ -2765,12 +2761,20 @@
     separator.className = 'separator';
     inputsPanel.appendChild(separator);
   }
-  function addInputRow(iconPath, label, appId, connected) {
-    var element = document.createElement('div');
+  function addInputRow(input) {
+    var iconPath = INPUT_ICONS[input.kind] || INPUT_ICONS.hdmi,
+      label = input.label,
+      appId = input.appId,
+      connected = input.connected,
+      element = document.createElement('div');
     element.className = 'inputRow ctv-input-row';
     element.innerHTML =
       ht('<svg viewBox="0 0 24 24"><path d="') + iconPath + '"/></svg>';
-    element.appendChild(document.createTextNode(label));
+    element.appendChild(
+      document.createTextNode(
+        input.noSignal ? label + ' · ' + inputDetail(input) : label
+      )
+    );
     if (typeof connected === 'boolean') {
       var dot = document.createElement('span');
       dot.className = 'input-dot';

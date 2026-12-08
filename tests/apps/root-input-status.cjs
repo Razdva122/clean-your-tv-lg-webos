@@ -111,6 +111,8 @@ const inventory = require('../../root-edition/service/app-inventory');
     uid = 0;
   const handler = inventory.inputHandler(
     (f, a, o, callback) => {
+      if (a[2] === 'luna://com.webos.service.config/getConfigs')
+        return callback(Error('unsupported test board'));
       executions++;
       pending.push(callback);
     },
@@ -220,6 +222,131 @@ const inventory = require('../../root-edition/service/app-inventory');
   pending.shift()(null, JSON.stringify({ returnValue: true, devices: [] }));
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(recovered, [{ returnValue: true, devices: [] }]);
+  const mapKey = 'inputMap.videoInputMapIndexInfo0';
+  const mapUri = 'luna://com.webos.service.config/getConfigs';
+  const availableMap = {
+    returnValue: true,
+    configs: {
+      [mapKey]: [
+        { assignment: { hdmi1: '3', hdmi2: '0', hdmi3: '1', hdmi4: '2' } }
+      ]
+    }
+  };
+  const observations = {
+    '/proc/lg/hdmi20/port3/status':
+      'is5Vconnected[1] PHY Lock[0] Sig:3840x2160@60Hz',
+    '/proc/lgtv-driver/hdmi_status/hdmi.p0':
+      'link_hdmi_5v:1\nphy_lock_status:0\n',
+    '/proc/lg/hdmi20/port1/status': 'is5Vconnected[1] PHY Lock[1]',
+    '/proc/lg/hdmi20/port2/status': 'is5Vconnected[1] PHY Lock[9]'
+  };
+  const devices = Array.from({ length: 4 }, (_, n) => ({
+    appId: 'com.webos.app.hdmi' + (n + 1),
+    connected: true
+  }));
+  devices[2].noSignal = true;
+  devices.push({ appId: 'com.webos.app.hdmi7', connected: true });
+  const statusReads = [];
+  let mapReads = 0;
+  function withHdmiMap(map = availableMap) {
+    return inventory.inputHandler(
+      (file, args, options, callback) => {
+        if (args[2] === mapUri) {
+          mapReads++;
+          assert.equal(file, '/usr/bin/luna-send');
+          assert.deepEqual(JSON.parse(args[3]), { configNames: [mapKey] });
+          assert(options.timeout < 2000);
+          callback(null, JSON.stringify(map));
+        } else {
+          assert.equal(
+            args[2],
+            'luna://com.webos.service.eim/getAllInputStatus'
+          );
+          callback(null, JSON.stringify({ returnValue: true, devices }));
+        }
+      },
+      () => 0,
+      (path) => {
+        statusReads.push(path);
+        if (!Object.hasOwn(observations, path)) throw Error('ENOENT');
+        return observations[path];
+      }
+    );
+  }
+  function hdmiReply(handler) {
+    return new Promise((resolve) =>
+      handler({
+        payload: { inputs: true },
+        ls2Message: { applicationID: () => 'com.cleanyourtv.root.preview' },
+        respond: resolve
+      })
+    );
+  }
+  const hw = withHdmiMap();
+  const states = async (handler) =>
+    (await hdmiReply(handler)).devices.map((d) => d.noSignal === true);
+  assert.deepEqual(await states(hw), [true, true, false, false, false]);
+  assert(statusReads.includes('/proc/lg/hdmi20/port3/status'));
+  assert(statusReads.includes('/proc/lgtv-driver/hdmi_status/hdmi.p0'));
+  assert(!statusReads.some((path) => /port7|p7/.test(path)));
+  observations['/proc/lg/hdmi20/port3/status'] = 'connected: on';
+  observations['/proc/lg/hdmi20/port1/status'] =
+    'is5Vconnected[1] PHY Lock[0]\nPHY Lock[1]';
+  observations['/proc/lgtv-driver/hdmi_status/hdmi.p0'] =
+    'link_hdmi_5v:0\nphy_lock_status:0\n';
+  assert.deepEqual(await states(hw), [false, false, false, false, false]);
+  assert.equal(mapReads, 1, 'board wiring is cached, signal is sampled again');
+  const statusCount = statusReads.length;
+  assert.deepEqual(await states(withHdmiMap({ returnValue: false })), [
+    false,
+    false,
+    false,
+    false,
+    false
+  ]);
+  assert.equal(statusReads.length, statusCount, 'no guessed receiver mapping');
+  assert.deepEqual(
+    await states(
+      withHdmiMap({
+        returnValue: true,
+        configs: {
+          [mapKey]: [
+            {
+              assignment: {
+                hdmi1: '3',
+                hdmi2: '3',
+                hdmi3: '../../5',
+                hdmi4: 'none'
+              }
+            }
+          ]
+        }
+      })
+    ),
+    [false, false, false, false, false]
+  );
+  assert.equal(
+    statusReads.length,
+    statusCount,
+    'ambiguous and malformed mappings never read a receiver'
+  );
+  observations['/proc/lg/hdmi20/port3/status'] = 'is5Vconnected[1] PHY Lock[0]';
+  for (const startupReply of [{ returnValue: false }, { returnValue: true }]) {
+    const startup = withHdmiMap(startupReply);
+    assert.deepEqual(await states(startup), [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]);
+    Object.assign(startupReply, availableMap);
+    assert.deepEqual(
+      await states(startup),
+      [true, false, false, false, false],
+      'the next existing snapshot recovers after an unavailable receiver map'
+    );
+  }
   // Load actual service.js without Python, the HTTP receiver or the independent
   // C1 lease broker (covered by root-edition/service/test-c1-lease.cjs).
   const methods = {},

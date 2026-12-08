@@ -263,8 +263,122 @@ module.exports.inputs = function (execFile, getuid) {
   });
 };
 
-module.exports.inputHandler = function (execFile, getuid) {
-  var pending = null;
+// LG's HDMI input numbers need not match the receiver indices in procfs.
+var HDMI_INPUT_MAP = 'inputMap.videoInputMapIndexInfo0';
+
+function readHdmiMap(run, next) {
+  run(
+    '/usr/bin/luna-send',
+    [
+      '-n',
+      '1',
+      'luna://com.webos.service.config/getConfigs',
+      JSON.stringify({ configNames: [HDMI_INPUT_MAP] })
+    ],
+    // The existing EIM read takes up to 8 s, within the launcher's 10 s budget.
+    { timeout: 1200, maxBuffer: 16 * 1024 },
+    function (error, stdout) {
+      if (error) return next();
+      var reply;
+      try {
+        reply = JSON.parse(stdout);
+      } catch (_) {
+        return next();
+      }
+      if (!reply || reply.returnValue !== true) return next();
+      var table = reply.configs && reply.configs[HDMI_INPUT_MAP],
+        assignment = Array.isArray(table) && table[0] && table[0].assignment,
+        ports = ['1', '2', '3', '4'].map(function (input) {
+          var port = assignment && assignment['hdmi' + input];
+          return (typeof port === 'number' || typeof port === 'string') &&
+            /^[0-3]$/.test(port)
+            ? String(port)
+            : null;
+        });
+      var unique = ports.map(function (port) {
+        return ports.indexOf(port) === ports.lastIndexOf(port) ? port : null;
+      });
+      // Only a usable map is cached. Later snapshots can recover from an
+      // unavailable config service without scheduling any extra reads.
+      next(
+        unique.some(function (port) {
+          return port !== null;
+        })
+          ? unique
+          : null
+      );
+    }
+  );
+}
+
+function readReceiver(path) {
+  var fs = require('fs'),
+    fd = fs.openSync(path, 'r');
+  try {
+    var buf = Buffer.alloc(8192);
+    return buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, null));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+// Explicit +5V and unlocked PHY indicate a powered source with no picture.
+// Older drivers omit these fields. Cable presence and stale timing alone are
+// insufficient: https://github.com/rorygallagher2024/glasshouse/pull/1974
+function poweredWithoutSignal(port, read) {
+  var raw;
+  try {
+    raw = read('/proc/lg/hdmi20/port' + port + '/status');
+  } catch (_) {}
+  if (raw)
+    return (
+      /\bis5Vconnected\[1\]/i.test(raw) &&
+      /\bPHY\s+Lock\[0\]/i.test(raw) &&
+      !/\bPHY\s+Lock\[1\]/i.test(raw)
+    );
+  try {
+    raw = read('/proc/lgtv-driver/hdmi_status/hdmi.p' + port);
+  } catch (_) {}
+  return (
+    /^[\t ]*link_hdmi_5v[\t ]*:[\t ]*1\s*$/m.test(raw) &&
+    /^[\t ]*phy_lock_status[\t ]*:[\t ]*0\s*$/m.test(raw) &&
+    !/^[\t ]*phy_lock_status[\t ]*:[\t ]*1\s*$/m.test(raw)
+  );
+}
+
+module.exports.inputHandler = function (execFile, getuid, readStatus) {
+  var pending = null,
+    receiverMap;
+  function withHdmiStatus(result) {
+    var hdmi = result.devices.filter(function (device) {
+      return (
+        device.connected === true &&
+        /^com\.webos\.app\.hdmi[1-4]$/.test(device.appId)
+      );
+    });
+    if (!hdmi.length) return result;
+    return new Promise(function (resolve) {
+      function finish(map) {
+        if (map) {
+          receiverMap = map;
+          var seen = Object.create(null);
+          hdmi.forEach(function (device) {
+            var port = map[Number(device.appId.slice(-1)) - 1];
+            if (port === null) return;
+            if (seen[port] === undefined)
+              seen[port] = poweredWithoutSignal(
+                port,
+                readStatus || readReceiver
+              );
+            if (seen[port]) device.noSignal = true;
+          });
+        }
+        resolve(result);
+      }
+      if (receiverMap) finish(receiverMap);
+      else readHdmiMap(execFile || require('child_process').execFile, finish);
+    });
+  }
   return function (message) {
     function fail() {
       message.respond({
@@ -292,7 +406,8 @@ module.exports.inputHandler = function (execFile, getuid) {
       fail();
       return;
     }
-    if (!pending) pending = module.exports.inputs(execFile, getuid);
+    if (!pending)
+      pending = module.exports.inputs(execFile, getuid).then(withHdmiStatus);
     var request = pending;
     request.then(
       function (result) {

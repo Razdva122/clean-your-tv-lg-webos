@@ -64,7 +64,7 @@
   }
   // Field names follow webOS EIM replies; anything unexpected keeps the inventory.
   // Other app-registered inputs (MVPD_*) are not sources either.
-  function fromStatus(reply) {
+  function fromStatus(reply, rootSnapshot) {
     if (!reply || reply.returnValue === false || !Array.isArray(reply.devices))
       return null;
     var seen = Object.create(null);
@@ -91,7 +91,8 @@
             text(device.deviceName, 256) ||
             text(device.spdProductDescription, 256),
           connected:
-            typeof device.connected === 'boolean' ? device.connected : null
+            typeof device.connected === 'boolean' ? device.connected : null,
+          noSignal: rootSnapshot === true && device.noSignal === true
         };
       });
     return devices.length ? devices : null;
@@ -110,7 +111,7 @@
         deviceName = device.deviceName;
       if (deviceName && deviceName.toLowerCase() === label.toLowerCase())
         deviceName = null;
-      return {
+      var input = {
         appId: device.appId,
         label: label,
         deviceName: deviceName,
@@ -118,6 +119,9 @@
         kind: classify(label, deviceName),
         source: source(device.appId, device.id) || base.source || null
       };
+      if (device.noSignal && input.source && input.connected === true)
+        input.noSignal = true;
+      return input;
     }
     var merged = inventory.map(function (input) {
       known[input.appId] = true;
@@ -149,7 +153,7 @@
     }
     function reply(result) {
       var before = JSON.stringify(list());
-      devices = fromStatus(result);
+      devices = fromStatus(result, snapshot);
       var next = list();
       if (JSON.stringify(next) !== before)
         listeners.slice().forEach(function (listener) {
