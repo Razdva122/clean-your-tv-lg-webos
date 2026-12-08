@@ -287,7 +287,7 @@ class RootGateTests(unittest.TestCase):
         result = root_gate.install(self.installer, self.inventory, reinstall='installed')
         self.assertTrue(result['home_changed'])
         self.assertEqual(order, ['cleanup', 'preflight', 'install'])
-        self.installer.preflight.assert_called_once_with(install=True, home_interfaces=True)
+        self.installer.preflight.assert_called_once_with(install=True, home_interfaces=True, after_verified_removal=True)
 
     def test_corrupt_replacement_never_removes_retained_native_install(self):
         self.installer.prepare_root_reinstall = Mock()
