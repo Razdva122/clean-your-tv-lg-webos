@@ -1138,17 +1138,13 @@
     focusPicker(0);
     setFocusZone('picker');
     refreshInputStatus();
-    AppLibrary.installed(function (apps, installedIds) {
+    AppLibrary.installed(function (apps, installedIds, token) {
       if (!pickerOpen || generation !== pickerGeneration) {
         return;
       }
       if (apps !== null) {
         try {
-          library.refresh(
-            apps,
-            installedIds,
-            !document.querySelector('script[src="root-settings.js"]')
-          );
+          applyInstalledApps(apps, installedIds, token);
         } catch (_) {
           pickerStatus.textContent = tr(
             "Couldn't save changes. Please try again."
@@ -1182,7 +1178,16 @@
         )
       : ids;
   }
-  var inventoryRequests = 0;
+  var inventoryRequests = 0,
+    appliedCatalogToken;
+  function applyInstalledApps(apps, installedIds, token) {
+    library.refresh(
+      apps,
+      installedIds,
+      !document.querySelector('script[src="root-settings.js"]')
+    );
+    appliedCatalogToken = token;
+  }
   function canRefreshVisibleCatalog() {
     var homeWindow = window.NoRootHomeWindow;
     return (
@@ -1200,43 +1205,46 @@
       refreshInstalledApps(null, true);
   }
   function refreshInstalledApps(first, passive) {
-    var generation = pickerGeneration;
+    var generation = pickerGeneration,
+      knownToken = passive ? appliedCatalogToken : undefined;
     inventoryRequests++;
-    AppLibrary.installed(function (apps, installedIds) {
-      inventoryRequests--;
-      if (
-        apps !== null &&
-        (!passive ||
-          (inventoryRequests === 0 &&
-            generation === pickerGeneration &&
-            canRefreshVisibleCatalog()))
-      ) {
-        try {
-          library.refresh(
-            apps,
-            installedIds,
-            !document.querySelector('script[src="root-settings.js"]')
-          );
-        } catch (_) {
-          return;
-        }
-        inventoryRefreshPending = true;
-        // Keep inventory updates, but let the next normal rebuild render them
-        // when a menu, edit or button hold already owns the interaction.
+    AppLibrary.installed(
+      function (apps, installedIds, token) {
+        inventoryRequests--;
+        if (apps === null && !token && appliedCatalogToken === knownToken)
+          appliedCatalogToken = undefined;
         if (
-          focusZone === 'grid' &&
-          !moveState &&
-          !pickerOpen &&
-          !undoState &&
-          !okHoldTimer &&
-          !pointerTimer &&
-          !HomePageVisibility.isHidden() &&
-          !(window.RenewalPanel && window.RenewalPanel.isOpen())
+          apps !== null &&
+          (!passive ||
+            (inventoryRequests === 0 &&
+              generation === pickerGeneration &&
+              canRefreshVisibleCatalog()))
         ) {
-          refreshInventoryGrid(focusedTile);
+          try {
+            applyInstalledApps(apps, installedIds, token);
+          } catch (_) {
+            return;
+          }
+          inventoryRefreshPending = true;
+          // Keep inventory updates, but let the next normal rebuild render them
+          // when a menu, edit or button hold already owns the interaction.
+          if (
+            focusZone === 'grid' &&
+            !moveState &&
+            !pickerOpen &&
+            !undoState &&
+            !okHoldTimer &&
+            !pointerTimer &&
+            !HomePageVisibility.isHidden() &&
+            !(window.RenewalPanel && window.RenewalPanel.isOpen())
+          ) {
+            refreshInventoryGrid(focusedTile);
+          }
         }
-      }
-    }, visibleAppIds(first));
+      },
+      visibleAppIds(first),
+      knownToken
+    );
   }
   function refreshInventoryGrid(index) {
     if (

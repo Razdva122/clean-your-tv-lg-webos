@@ -60,7 +60,7 @@ with patch.object(deploy,'require_device',side_effect=PermissionError(13,'PRIVAT
         self.assertNotIn(ATTEMPT,json.dumps(report))
 
     def failure(self, raw, **options):
-        remote=SSH.__new__(SSH);channel=Mock();remote.channel=lambda _:channel
+        remote=SSH.__new__(SSH);channel=Mock();remote.channel=lambda _, deadline:channel
         def chunks(channel, timeout):
             for offset in range(0,len(raw),17):yield raw[offset:offset+17]
             raise TVCommandError(1)

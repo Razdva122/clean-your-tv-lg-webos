@@ -28,21 +28,30 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
       );
       assert(apps.length > 1);
       const removed = apps.pop().id;
-      await page.evaluate((apps) => {
-        window.inventoryReads = 0;
-        AppLibrary.installed = function (done) {
-          inventoryReads++;
-          window.deliverInventory = () =>
-            done(
-              apps,
-              apps.map((app) => app.id)
-            );
-        };
-        Object.defineProperty(document, 'hidden', {
-          configurable: true,
-          value: true
-        });
-      }, apps);
+      await page.evaluate(
+        ({ apps, edition }) => {
+          window.inventoryReads = 0;
+          window.pollTokens = [];
+          const token = 'c'.repeat(64);
+          AppLibrary.installed = function (done, priorityIds, knownToken) {
+            pollTokens.push(knownToken || null);
+            inventoryReads++;
+            window.deliverInventory = () =>
+              knownToken === token
+                ? done(null, undefined, token)
+                : done(
+                    apps,
+                    apps.map((app) => app.id),
+                    edition === 'root-launcher' ? token : undefined
+                  );
+          };
+          Object.defineProperty(document, 'hidden', {
+            configurable: true,
+            value: true
+          });
+        },
+        { apps, edition }
+      );
       await page.clock.fastForward(61000);
       assert.equal(await page.evaluate(() => inventoryReads), 0);
       await page.evaluate(() => {
@@ -70,6 +79,10 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
       });
       await page.clock.fastForward(61000);
       assert.equal(await page.evaluate(() => inventoryReads), 2);
+      assert.deepEqual(await page.evaluate(() => pollTokens), [
+        null,
+        edition === 'root-launcher' ? 'c'.repeat(64) : null
+      ]);
       await page.evaluate(() => deliverInventory());
       assert.equal(
         await page.evaluate(

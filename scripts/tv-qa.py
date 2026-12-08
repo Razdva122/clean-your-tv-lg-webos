@@ -328,7 +328,7 @@ async def check(client, args):
 
 
 def request_capture(remote, path, method):
-    from cytv.transport import JsonReplies, terminal_reply
+    from cytv.transport import JsonReplies, command_output, terminal_reply
 
     payload = {'method': method, 'format': 'PNG', 'path': path}
     modern = 'com.webos.service.capture'
@@ -340,8 +340,8 @@ def request_capture(remote, path, method):
         command = shlex.join(['/usr/bin/luna-send', '-n', '1',
                               f'luna://{service}/executeOneShot', json.dumps(payload)])
         parser = JsonReplies()
-        with closing(remote.channel(command)) as channel:
-            for chunk in remote.chunks(channel, 15):
+        with command_output(remote, command, 15) as chunks:
+            for chunk in chunks:
                 replies = parser.feed(chunk)
                 if replies:
                     return replies[0]
@@ -364,6 +364,7 @@ def request_capture(remote, path, method):
 
 def read_capture(remote, method):
     from PIL import Image
+    from cytv.transport import command_output
 
     directory = '/tmp/cytv-qa-' + secrets.token_hex(16)
     path = directory + '/frame.png'
@@ -371,8 +372,8 @@ def read_capture(remote, method):
     try:
         request_capture(remote, path, method)
         # SSH.chunks limits the entire binary response to 8 MiB.
-        with closing(remote.channel(f'test -f {path} && test ! -L {path} && cat {path}')) as channel:
-            raw = b''.join(remote.chunks(channel, 30))
+        with command_output(remote, f'test -f {path} && test ! -L {path} && cat {path}', 30) as chunks:
+            raw = b''.join(chunks)
     finally:
         try:
             remote.run(f'test ! -L {directory} && rm -f {path} && rmdir {directory}')

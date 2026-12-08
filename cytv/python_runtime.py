@@ -23,6 +23,7 @@ import urllib.parse
 import urllib.error
 import urllib.request
 
+from .package import stream_sha256
 from .errors import UserError, TVCommandError, PythonPreflightError, PythonCacheError
 
 SHA256 = '4a71641c8d5536175e404a961624e8656eba30e97b5026f6bd7dc31e4bbeaaea'
@@ -84,12 +85,6 @@ class _ReleaseRedirect(urllib.request.HTTPRedirectHandler):
         if self.count > 3 or not _asset_url(newurl):
             raise PythonCacheError('response-policy')
         return super().redirect_request(request, fp, code, msg, headers, newurl)
-
-
-def _stream_hash(stream):
-    digest = hashlib.sha256()
-    for chunk in iter(lambda: stream.read(256 * 1024), b''): digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _host_private(info):
@@ -657,7 +652,7 @@ def select_python(remote, cache_dir, progress, provision=False, *, repair_cache=
         inventory = normalize_to_file(raw, payload)
         del raw
         with payload.open('rb') as stream:
-            payload_hash = hashlib.file_digest(stream, 'sha256').hexdigest() if hasattr(hashlib, 'file_digest') else _stream_hash(stream)
+            payload_hash = stream_sha256(stream)
         slot = RUNTIME_ROOT + '/' + SHA256
         executable = slot + '/bin/python3.13'
         exists = _run(remote, 'slot='+shlex.quote(slot)+'\nif [ -e "$slot" ] || [ -L "$slot" ]; then printf CYTV_SLOT_EXISTS; else printf CYTV_SLOT_MISSING; fi\n')

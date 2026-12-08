@@ -1,5 +1,6 @@
 """Exercise real orchestration; only the remote SSH boundary is simulated."""
 from functools import cache, lru_cache
+import hashlib
 import json
 import os
 import re
@@ -222,6 +223,12 @@ class Remote:
                 return json.dumps({'returnValue': True, 'result': self.active})
             return json.dumps({'returnValue': True, 'installed': package.ROOT_APP, 'home_changed': False})
         return ''
+
+    def upload_file(self, path, source, mode, *, expected_digest):
+        data = source.read_bytes()
+        if hashlib.sha256(data).hexdigest() != expected_digest:
+            raise AssertionError('Uploaded bytes differ from the verified manifest')
+        self.upload(path, data, mode)
 
     def upload(self, path, data, mode=0o600):
         self.calls.append(('upload', path, mode))

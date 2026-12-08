@@ -2,12 +2,13 @@ const test = require('node:test'),
   assert = require('node:assert/strict'),
   fs = require('node:fs'),
   vm = require('node:vm');
-function fixture(root = false, priorityIds) {
+function fixture(root = false, priorityIds, catalogToken) {
   const calls = [],
     timers = new Map();
   let seq = 0,
     result,
     installedIds,
+    returnedToken,
     completed = 0,
     now = 0;
   const context = {
@@ -36,11 +37,16 @@ function fixture(root = false, priorityIds) {
     fs.readFileSync('launcher/app-library.js', 'utf8'),
     context
   );
-  context.module.exports.installed((apps, ids) => {
-    result = apps;
-    installedIds = ids;
-    completed++;
-  }, priorityIds);
+  context.module.exports.installed(
+    (apps, ids, token) => {
+      returnedToken = token;
+      result = apps;
+      installedIds = ids;
+      completed++;
+    },
+    priorityIds,
+    catalogToken
+  );
   return {
     calls,
     reply: (i, reply) =>
@@ -69,6 +75,9 @@ function fixture(root = false, priorityIds) {
     },
     get result() {
       return result;
+    },
+    get token() {
+      return returnedToken;
     },
     get installedIds() {
       return installedIds;
@@ -217,4 +226,30 @@ test('only valid complete installed IDs cross direct and fallback service bounda
     assert.equal(f.installedIds, undefined);
     assert.equal(f.result[0].id, 'kept');
   }
+});
+
+test('only Root accepts a matching unchanged token, and older services still deliver a full catalog', () => {
+  const token = 'f'.repeat(64);
+  const reply = { returnValue: true, catalogToken: token, unchanged: true };
+  const f = fixture(true, ['one'], token);
+  assert.deepEqual(f.calls[0].payload, {
+    priorityIds: ['one'],
+    catalogToken: token
+  });
+  f.reply(0, reply);
+  assert.equal(f.result, null);
+  assert.equal(f.token, token);
+  assert.equal(f.completed, 1);
+  const mismatch = fixture(true, [], '0'.repeat(64));
+  mismatch.reply(0, reply);
+  assert.equal(mismatch.token, undefined);
+  const legacy = fixture(true, [], token);
+  legacy.reply(0, { returnValue: true, apps: [{ id: 'one', title: 'One' }] });
+  assert.equal(legacy.result[0].id, 'one');
+  assert.equal(legacy.token, undefined);
+  const native = fixture(false, [], token);
+  assert.deepEqual(native.calls[0].payload, {});
+  const full = fixture(true);
+  full.reply(0, { returnValue: true, apps: [], catalogToken: token });
+  assert.equal(full.token, token);
 });

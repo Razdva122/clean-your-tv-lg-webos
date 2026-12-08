@@ -14,7 +14,7 @@ function png(size) {
 function app(id, extra = {}) {
   return { id, title: id, folderPath: folder, icon: 'icon.png', ...extra };
 }
-async function read(apps, files = {}, priorityIds) {
+function reader(files) {
   const reads = [];
   const sandbox = {
     module: { exports: {} },
@@ -22,12 +22,18 @@ async function read(apps, files = {}, priorityIds) {
       if (name !== 'fs') return require(name);
       return {
         realpathSync(file) {
+          if (files[file]?.missing)
+            throw Object.assign(Error('missing'), { code: 'ENOENT' });
           return files[file]?.real || file;
         },
         statSync(file) {
           const entry = files[file] || {};
           return {
             isFile: () => entry.regular !== false,
+            dev: 1,
+            ino: entry.ino || 1,
+            mtime: new Date(entry.mtime || 1),
+            ctime: new Date(entry.ctime || 1),
             size: entry.size ?? (entry.data || png(32768)).length
           };
         },
@@ -40,13 +46,25 @@ async function read(apps, files = {}, priorityIds) {
     }
   };
   vm.runInNewContext(source, sandbox);
-  const result = await sandbox.module.exports(
-    (file, args, options, callback) =>
-      callback(null, JSON.stringify({ returnValue: true, apps })),
-    () => 0,
-    priorityIds
-  );
-  return { apps: JSON.parse(JSON.stringify(result)), reads };
+  return async function (apps, priorityIds, details, token) {
+    const before = reads.length;
+    const reply = await sandbox.module.exports(
+      (file, args, options, callback) =>
+        callback(null, JSON.stringify({ returnValue: true, apps })),
+      () => 0,
+      priorityIds,
+      details,
+      true
+    );
+    const result = reply(token);
+    return {
+      apps: JSON.parse(JSON.stringify(result)),
+      reads: reads.slice(before)
+    };
+  };
+}
+async function read(apps, files = {}, priorityIds) {
+  return reader(files)(apps, priorityIds);
 }
 test('late pinned icons receive the budget first without changing catalog order or bounds', async () => {
   const catalog = Array.from({ length: 151 }, (_, i) => app('app' + i));
@@ -218,4 +236,84 @@ test('invalid or unavailable originals fall back without spending the visible bu
     assert.equal(result.apps[0].icon, '');
     assert.equal(result.apps.filter((a) => a.icon).length, 16);
   }
+});
+
+test('cold Root polls return unchanged without reading icons, and invalidate app, priority, and file changes', async () => {
+  const file = folder + '/icon.png';
+  const files = { [file]: { data: png(16) } };
+  const catalog = [app('one'), app('two', { hidden: true })];
+  // Each poll starts with a new module, as on TVs that stop idle services.
+  const poll = (ids, token) => reader(files)(catalog, ids, true, token);
+  const first = await poll([]);
+  assert.deepEqual(first.reads, [file]);
+  const second = await poll([], first.apps.catalogToken);
+  assert.deepEqual(second.reads, []);
+  assert.deepEqual(second.apps, {
+    unchanged: true,
+    catalogToken: first.apps.catalogToken
+  });
+  catalog[0].title = 'New title';
+  const renamed = await poll([], first.apps.catalogToken);
+  assert.notEqual(renamed.apps.catalogToken, first.apps.catalogToken);
+  assert.equal(renamed.apps.apps[0].title, 'New title');
+  const prioritized = await poll(['one'], renamed.apps.catalogToken);
+  assert(prioritized.apps.apps[0].icon);
+  let before = prioritized;
+  for (const field of ['mtime', 'ctime', 'ino']) {
+    files[file][field] = 2;
+    files[file].data[15]++;
+    const after = await poll(['one'], before.apps.catalogToken);
+    assert.deepEqual(after.reads, [file], field);
+    assert.notEqual(before.apps.apps[0].icon, after.apps.apps[0].icon, field);
+    assert.notEqual(before.apps.catalogToken, after.apps.catalogToken, field);
+    before = after;
+  }
+  files[file].real = '/outside/icon.png';
+  const denied = await poll(['one'], before.apps.catalogToken);
+  assert.equal(denied.apps.apps[0].icon, '');
+  assert.deepEqual(denied.reads, []);
+  files[file].real = file;
+  files[file].error = true;
+  const failed = await poll([], denied.apps.catalogToken);
+  assert.equal(failed.apps.apps[0].icon, '');
+  assert.equal(failed.apps.catalogToken, undefined);
+  files[file].error = false;
+  assert((await poll([], failed.apps.catalogToken)).apps.apps[0].icon);
+  for (const stamp of [Date.now(), NaN]) {
+    files[file].mtime = new Date(stamp);
+    const uncertain = await poll([], first.apps.catalogToken);
+    assert.equal(uncertain.apps.catalogToken, undefined);
+    assert(uncertain.apps.apps[0].icon);
+  }
+});
+
+test('a budget-sized catalog becomes a compact reply after service restart and detects new preferred variants', async () => {
+  const better = folder + '/large.png';
+  const files = { [better]: { missing: true } };
+  const catalog = Array.from({ length: 17 }, (_, i) =>
+    app('app' + i, {
+      icon: 'app' + i + '.png',
+      largeIcon: i === 0 ? 'large.png' : undefined
+    })
+  );
+  const first = await reader(files)(catalog, [], true);
+  assert.equal(first.reads.length, 16);
+  assert(JSON.stringify(first.apps).length > 690000);
+  const unchanged = await reader(files)(
+    catalog,
+    [],
+    true,
+    first.apps.catalogToken
+  );
+  assert.deepEqual(unchanged.reads, []);
+  assert(JSON.stringify(unchanged.apps).length < 150);
+  files[better] = { data: png(16) };
+  const replacement = await reader(files)(
+    catalog,
+    [],
+    true,
+    first.apps.catalogToken
+  );
+  assert.equal(replacement.reads[0], better);
+  assert.notEqual(replacement.apps.apps[0].icon, first.apps.apps[0].icon);
 });

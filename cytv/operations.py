@@ -164,6 +164,8 @@ class Installer:
         from .outcomes import SetupOutcome
         self.outcome = SetupOutcome(self.checks, self.tv_info)
         self._ordinary_payload = None
+        self._product_digests = {}
+        self._product_candidates = {}
         self.use_runtime_variant()
 
     def use_runtime_variant(self):
@@ -413,8 +415,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             if stage is None:
                 stage = root_staging.create(self.remote, 'system-updater', required=sum((bundle/name).stat().st_size for name in (*files, 'bundle.json')))
                 if not resume:self.store.checkpoint(self.profile, support_upload=stage)
-            for directory in sorted({str(PurePosixPath(name).parent) for name in files} - {'.'}):
-                self.remote.run('umask 077; mkdir -p ' + shlex.quote(stage + '/' + directory))
+            root_staging.create_parents(self.remote, stage, files)
             for name in [*files, 'bundle.json']:
                 self.remote.upload(stage + '/' + package.safe_name(name), (bundle / name).read_bytes(), mode=0o600)
             self.store.checkpoint(self.profile, stage='setup', support_upload=stage)
@@ -451,10 +452,10 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 raise UserError('Root Updater bundle is missing or invalid. Use a complete installer build.')
         stage='/tmp/cytv-coordinator-'+uuid.uuid4().hex
         self.remote.run('umask 077; mkdir '+stage)
-        for name in (*files,'bundle.json'):
-            if name.endswith('.ipk') and not recovery: continue
+        selected = [name for name in (*files, 'bundle.json') if recovery or not name.endswith('.ipk')]
+        root_staging.create_parents(self.remote, stage, selected)
+        for name in selected:
             target=stage+'/'+package.safe_name(name)
-            self.remote.run('umask 077; mkdir -p '+shlex.quote(str(PurePosixPath(target).parent)))
             self.remote.upload(target,(bundle/name).read_bytes(),mode=0o600)
         setattr(self,cache,stage)
         return stage
@@ -535,19 +536,25 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         return reply['result']
 
     def upload_product(self, root_bundle, clean_removal=False):
-        bundles=(('root',root_bundle),('root-updater',self.payload/'root-updater'))
-        manifests={};candidate={}
-        for component,bundle in bundles:
-            raw=(bundle/'bundle.json').read_bytes();manifest=json.loads(raw)
-            for name,digest in manifest['files'].items():
-                path=bundle/package.safe_name(name)
-                if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest()!=digest:
+        bundles = (('root', root_bundle), ('root-updater', self.payload / 'root-updater'))
+        files = {}
+        candidate = {}
+        required = 0
+        for component, bundle in bundles:
+            manifest_path = bundle / 'bundle.json'
+            raw = manifest_path.read_bytes()
+            candidate[component] = hashlib.sha256(raw).hexdigest()
+            for name, digest in json.loads(raw)['files'].items():
+                path = bundle / package.safe_name(name)
+                if path.is_symlink() or not path.is_file():
                     raise UserError('Root Updater bundle is missing or invalid. Use a complete installer build.')
-            manifests[component]=manifest
-            candidate[component]=hashlib.sha256(raw).hexdigest()
-        digest=hashlib.sha256(json.dumps(candidate,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-        required = sum((bundle/name).stat().st_size for component,bundle in bundles
-                       for name in (*manifests[component]['files'],'bundle.json'))
+                with path.open('rb') as stream:
+                    if package.stream_sha256(stream) != digest:
+                        raise UserError('Root Updater bundle is missing or invalid. Use a complete installer build.')
+                files[component + '/' + name] = (path, digest)
+                required += path.stat().st_size
+            files[component + '/bundle.json'] = (manifest_path, candidate[component])
+            required += len(raw)
         stage = root_staging.create(self.remote, 'product', required=required, clean_removal=clean_removal)
         if self.store.pending(self.profile):
             self.store.checkpoint(self.profile, support_upload=stage)
@@ -558,18 +565,12 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             if any(not isinstance(path,str) or not root_staging.product_path(path) for path in stages):
                 raise ValueError('Invalid cleanup support stage')
             self.store.checkpoint(self.profile,cleanup_stages=stages+[stage])
-        uploaded = {}
-        for component,bundle in bundles:
-            for name in (*manifests[component]['files'],'bundle.json'):
-                target=stage+'/'+component+'/'+package.safe_name(name)
-                self.remote.run('umask 077; mkdir -p '+shlex.quote(str(PurePosixPath(target).parent)))
-                raw = (bundle/name).read_bytes()
-                self.remote.upload(target,raw,mode=0o600)
-                uploaded[component+'/'+name] = raw
-        if not hasattr(self,'_product_files'): self._product_files={}
-        self._product_files[stage] = uploaded
-        if not hasattr(self,'_product_candidates'):self._product_candidates={}
-        self._product_candidates[stage]=digest
+        root_staging.create_parents(self.remote, stage, files)
+        for name, (path, digest) in files.items():
+            self.remote.upload_file(stage + '/' + name, path, mode=0o600, expected_digest=digest)
+        self._product_digests[stage] = {name: digest for name, (_, digest) in files.items()}
+        candidate_bytes = json.dumps(candidate, sort_keys=True, separators=(',', ':')).encode()
+        self._product_candidates[stage] = hashlib.sha256(candidate_bytes).hexdigest()
         return stage
 
     def root_installation(self, *, for_install=False):
@@ -1237,7 +1238,7 @@ printf '%s' "$cytv_state"
                 raise UserError('Root updater recovery verification failed. Keep recovery state and run cytv status.')
             self.store.checkpoint(self.profile,stage='verify',baseline_sha=baseline_sha)
             self.verify_root_updater(baseline_sha)
-            root_staging.retire(self.remote, stage, getattr(self, '_product_files', {}).get(stage, {}))
+            root_staging.retire(self.remote, stage, digests=self._product_digests[stage])
             self.outcome.packages_verified()
             updates_ready = self.profile.get('root_variant') != 'node012-beta'
             # This receipt proves recovery infrastructure readiness, not OTA eligibility.
