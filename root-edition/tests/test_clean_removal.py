@@ -253,6 +253,29 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         self.assertEqual(self.owner.status(),before)
         self.assertEqual(self.owner.store.read('request-'+self.id),original)
 
+    def test_inspect_cli_admits_fresh_install_after_verified_removal(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        import install_driver
+        import install_device
+
+        self.driver.clean_remove(self.id)
+        lease = self.owner.status()
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['install_driver', 'inspect', '--for-install']), patch.object(
+            install_device, 'checked_store', return_value=self.owner.store
+        ), patch.object(install_device, 'LocalDevice', return_value=self.device), patch.object(
+            self.device, 'log', create=True
+        ), redirect_stdout(output):
+            install_driver.main()
+
+        reply = json.loads(output.getvalue())
+        self.assertEqual(reply['state'], 'fresh')
+        self.assertTrue(reply['installation']['can_install'])
+        self.assertTrue(reply['installation']['clean_removal_verified'])
+        self.assertEqual(self.owner.status(), lease)
+
     def test_clean_inspection_refuses_incomplete_or_drifted_proof(self):
         self.driver.clean_remove(self.id)
         self.device.inspect=lambda:{'state':'recovery_required','can_install':False,'can_maintain':False}
