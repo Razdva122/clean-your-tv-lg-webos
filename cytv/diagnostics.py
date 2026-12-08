@@ -21,9 +21,9 @@ ROOT_REQUIREMENTS = context.ROOT_REQUIREMENTS
 
 
 def create_report(store, action, profile, phase, error=None, tv_info=None, *, checks=None, status=None):
+    pending = store.diagnostic_pending if hasattr(store, 'diagnostic_pending') else store.pending(profile) if profile else None
     from .checks import CheckList
     checklist = checks if isinstance(checks, CheckList) else None
-    pending = store.diagnostic_pending if hasattr(store, 'diagnostic_pending') else store.pending(profile) if profile else None
     report = {
         'schema': 1, 'cytv_version': __version__,
         'timestamp_utc': datetime.now(timezone.utc).isoformat(),
