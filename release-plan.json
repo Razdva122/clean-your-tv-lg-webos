@@ -89,6 +89,11 @@
       "pr": 1051,
       "issues": [],
       "summary": "Stabilize CI tests for Home, guardian and rollback"
+    },
+    {
+      "pr": 1052,
+      "issues": [],
+      "summary": "Honor the SSH deadline and fix the Windows RC1 fixture"
     }
   ],
   "excluded": [],
