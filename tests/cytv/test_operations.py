@@ -2015,6 +2015,72 @@ class OperationTests(unittest.TestCase):
                 self.assertEqual(sum(c[0] == 'luna' and c[1].endswith('/launch') for c in remote.calls),
                                  0 if step == 'enable' else 1)
 
+    def test_root_first_activation_rereads_guardian_for_same_operation(self):
+        from unittest.mock import patch
+
+        self.root_bundle()
+        for followup, expected_reads in (
+            ('same-operation', 2), ('different-operation', 2), ('still-unverified', 2),
+            ('changed-intent', 2), ('invalid-recovery', 2), ('invalid-result', 2),
+            ('superseded-before-readback', 1), ('foreign-route', 1),
+        ):
+            with self.subTest(followup=followup):
+                remote = Remote()
+                activation = {'intent': remote.active['intent'], 'transaction': 'activation-attempt'}
+                journal = {'state': 'pending', 'transaction': activation['transaction']}
+                if followup == 'superseded-before-readback':
+                    journal['transaction'] = 'other-attempt'
+                first = dict(remote.active, guardian_active=False, journal=journal)
+                if followup == 'foreign-route':
+                    first['effective'] = dict(first['effective'], sam_home='com.webos.app.home')
+                second = dict(first, guardian_active=followup != 'still-unverified')
+                if followup == 'different-operation':
+                    second['journal'] = dict(first['journal'], transaction='other-attempt')
+                elif followup == 'changed-intent':
+                    second['intent'] = dict(first['intent'], generation=2)
+                elif followup == 'invalid-recovery':
+                    second['recovery'] = None
+                elif followup == 'invalid-result':
+                    second = None
+                results = [first, second]
+                readbacks = []
+                run = remote.run
+
+                def observe(command, **kwargs):
+                    output = run(command, **kwargs)
+                    if command.endswith('/deploy.py enable'):
+                        return json.dumps({'returnValue': True, 'result': activation})
+                    if (command.endswith('/deploy.py status')
+                            and any(call[0] == 'luna' and call[1].endswith('/launch')
+                                    for call in remote.calls)):
+                        readbacks.append(command)
+                        return json.dumps({'returnValue': True, 'result': results.pop(0)})
+                    return output
+
+                remote.run = observe
+                installer = self.installer(remote, 'root')
+                with patch.object(installer, 'recover_failed_activation') as recover:
+                    try:
+                        if followup == 'same-operation':
+                            installer.install(self.inventory)
+                            self.assertIsNone(self.store.pending(installer.profile))
+                            recover.assert_not_called()
+                        else:
+                            with self.assertRaisesRegex(UserError, 'activation or recovery readback'):
+                                installer.install(self.inventory)
+                            self.assertEqual(self.store.pending(installer.profile)['stage'], 'launch')
+                            recover.assert_called_once_with()
+                    finally:
+                        if self.store.pending(installer.profile):
+                            self.store.finish(installer.profile)
+                self.assertEqual(len(readbacks), expected_reads)
+                self.assertEqual(sum(call[0] == 'run' and '/install_driver.py install --operation' in call[1]
+                                     for call in remote.calls), 1)
+                self.assertEqual(sum(call[0] == 'run' and call[1].endswith(' enable')
+                                     for call in remote.calls), 1)
+                self.assertEqual(sum(call[0] == 'luna' and call[1].endswith('/launch')
+                                     for call in remote.calls), 1)
+
     def test_root_failed_readback_does_not_report_success(self):
         self.root_bundle()
         remote=Remote()
