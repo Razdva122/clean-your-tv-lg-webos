@@ -97,10 +97,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "Project OLED55C3RLA, firmware 43.21.71 / webOS SDK 11.2.0, Magic Remote model unknown. The pinned macOS ARM64 payload matched the signed System bundle. Nine selected cases passed, including ordinary Root/No-root setup and removal, physical Settings, first No-root Home after power-on, retained signed Root update/rollback, fresh Root Engine startup and baseline restoration. The duplicate Root Home screen seen on v1.33.0 did not reproduce on two observed RC2 startups. The maintainer explicitly deferred real Android TV discovery (N01-A) and the remaining HDMI comparison and powered-without-signal conditions (R03-B) to post-release user testing. See the [C3 results, hashes and limitations](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1042#c3-qa-exit-reconciliation).",
   "build": {
     "run_id": 48053375233,
     "attempt": 1,
     "source": "6f5116df25464a6842ccf7aef69f3c1b84f04b81"
-  }
+  },
+  "acceptance_build": "48053375233:1"
 }
