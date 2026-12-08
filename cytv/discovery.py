@@ -126,7 +126,8 @@ def interface_addresses():
                    if address.family == socket.AF_INET and not address.ptp and local_address(address.address)})[:16]
 
 
-def find_tvs(timeout=3):
+def find_tvs(timeout=3, *, interfaces=None):
+    """Send via the given LAN addresses, or enumerate desktop interfaces by default."""
     found = {}
     deadline = time.monotonic() + timeout
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP) as udp:
@@ -134,7 +135,9 @@ def find_tvs(timeout=3):
         udp.bind(('', 0))
         udp.settimeout(timeout)
         sent, last_error = False, None
-        for host in interface_addresses() or ['0.0.0.0']:
+        if interfaces is None:
+            interfaces = interface_addresses() or ['0.0.0.0']
+        for host in interfaces:
             try:
                 udp.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(host))
                 # Repetition tolerates a lost datagram without probing other devices.

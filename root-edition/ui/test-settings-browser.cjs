@@ -216,7 +216,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8879';
     );
     assert.equal(
       await page.evaluate(() => document.activeElement.textContent),
-      'Open LG Home',
+      'Open LG Home once',
       'retry keeps usable focus while its button disappears'
     );
     await page.evaluate(() => {
@@ -298,7 +298,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8879';
     await page.keyboard.press('ArrowRight');
     assert.equal(
       await page.evaluate(() => document.activeElement.textContent),
-      'Open LG Home'
+      'Open LG Home once'
     );
     await toggle.click();
     await page.waitForFunction(
@@ -360,9 +360,14 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8879';
           .querySelector('.home-routing-actions .home-routing-switch')
           .getAttribute('aria-checked') === 'true'
     );
+    assert.equal(await page.locator('#rootHomeVisitHint').isVisible(), false);
+    assert.equal(
+      await page.locator('.home-visit-button').getAttribute('aria-describedby'),
+      null
+    );
     await page.evaluate(() => (settingsBackend.delayLG = true));
     await page
-      .getByRole('button', { name: 'Open LG Home', exact: true })
+      .getByRole('button', { name: 'Open LG Home once', exact: true })
       .click();
     await page.waitForFunction(
       () =>
@@ -398,7 +403,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8879';
           .disabled
     );
     await page
-      .getByRole('button', { name: 'Open LG Home', exact: true })
+      .getByRole('button', { name: 'Open LG Home once', exact: true })
       .click();
     await page.waitForFunction(
       () => settingsBackend.launchPending.length === 1
@@ -450,8 +455,13 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8879';
     assert.deepEqual(await page.evaluate(() => settingsBackend.calls), [
       'status'
     ]);
+    assert(await page.locator('#rootHomeVisitHint').isVisible());
+    assert.equal(
+      await page.locator('.home-visit-button').getAttribute('aria-describedby'),
+      'rootHomeVisitHint'
+    );
     await page
-      .getByRole('button', { name: 'Open LG Home', exact: true })
+      .getByRole('button', { name: 'Restore LG Home', exact: true })
       .click();
     await page.waitForFunction(
       () => document.querySelector('.root-settings').hidden

@@ -160,7 +160,7 @@ def for_error(error, phase, profile=None, pending=None, *, has_reset_source=None
     names = {cls.__name__ for cls in type(error).__mro__}
     reason = getattr(error, 'reason_code', None)
     home_failure = (error.experimental_failure if edition == 'root'
-                    and phase in ('inspect-installation', 'doctor') and isinstance(error, RootCapabilityError) else None)
+                    and phase in ('inspect-installation', 'doctor', 'preflight') and isinstance(error, RootCapabilityError) else None)
     local_write = isinstance(error, LocalRecoveryError) and error.write_precheck
     if getattr(error, 'local_recovery', {}).get('reason') == 'operation-access' and reason != 'computer-storage-full':
         return None  # The installer already explains the local storage failure.

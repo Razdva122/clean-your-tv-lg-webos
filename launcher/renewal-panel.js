@@ -39,11 +39,11 @@
     panel.setAttribute('aria-modal', 'true');
     panel.innerHTML = ht(
       [
-        '<div id="settingsMain" class="renewal-card settings-main"><div class="settings-heading"><h2>Home settings</h2><span class="settings-edition">No-root Edition</span></div><section class="settings-home"><h3>Your Home screen</h3><p>Home is your app screen. Home Helper makes the Home button open it.</p><p id="homeRoutingStatus" class="settings-status" aria-live="polite">Checking Home control…</p>',
-        '<div class="renewal-actions home-routing-actions"><button id="homeRoutingToggle" class="home-routing-switch" role="switch" aria-checked="false" aria-describedby="homeRoutingStatus" disabled>Change Home</button><button id="homeRoutingStart" hidden>Start Helper</button><button id="homeRoutingRetry" hidden>Try again</button><button id="homeVisit" class="home-visit-button" aria-describedby="homeVisitHint">Open LG Home</button></div><p id="homeVisitHint" class="home-visit-hint">Open LG Home once, keeping your Home choice.</p><div class="renewal-actions home-routing-actions"><button id="homeKeepSource" class="home-routing-switch" role="switch" aria-checked="false" aria-describedby="homeKeepSourceHint" hidden>Stay on HDMI or Live TV when the TV wakes</button></div><p id="homeKeepSourceHint" class="home-visit-hint" hidden>If your TV wakes from standby already showing a game console, Live TV, or another input, that screen stays open. The Home button works as usual.</p>',
-        '<div class="renewal-actions settings-layout"><div id="homeThemeHost"></div></div><div class="renewal-actions settings-layout"><button id="homeColumns">Columns</button></div></section>',
+        '<div id="settingsMain" class="renewal-card settings-main"><div class="settings-heading"><h2>Home settings</h2><span class="settings-edition">No-root Edition</span></div><section class="settings-home"><h3>Home button</h3><p id="homeRoutingStatus" class="settings-status" aria-live="polite">Checking Home control…</p><p id="homeHelperHint" hidden>Home Helper lets you choose which screen the Home button opens.</p>',
+        '<div class="renewal-actions home-routing-actions"><button id="homeRoutingToggle" class="home-routing-switch" role="switch" aria-checked="false" aria-describedby="homeRoutingStatus" disabled>Change Home</button><button id="homeRoutingStart" hidden>Start Helper</button><button id="homeRoutingRetry" hidden>Try again</button><button id="homeVisit" class="home-visit-button">Open LG Home once</button></div><div class="renewal-actions home-routing-actions"><button id="homeKeepSource" class="home-routing-switch" role="switch" aria-checked="false" aria-describedby="homeKeepSourceHint" hidden>Stay on HDMI or Live TV when the TV wakes</button></div><p id="homeKeepSourceHint" class="home-visit-hint" hidden>If your TV wakes from standby already showing a game console, Live TV, or another input, that screen stays open. The Home button works as usual.</p>',
+        '<div class="renewal-actions settings-layout"><div id="homeThemeHost"></div></div><div class="renewal-actions settings-layout"><button id="homeColumns">Columns on screen</button></div></section>',
         '<div id="homeAppSettings" class="renewal-actions settings-layout"><button id="homeUsageSort" class="home-routing-switch" role="switch" aria-checked="false">Sort by most used</button><button id="homeShowAddApp" class="home-routing-switch" role="switch" aria-checked="true">Show Add app tile</button><button id="homeAddApp">Add app</button><button id="homeEditTiles">Edit tiles</button><button id="homePreviewInputs" class="home-routing-switch" role="switch" aria-checked="true">Preview inputs on focus</button><p id="homeAppsError" role="alert"></p></div>',
-        '<div class="renewal-actions settings-links settings-section"><button id="homeLanguage">Language<span class="settings-chevron" aria-hidden="true"></span></button><button id="renewalUpdates">Software updates<span class="settings-update-dot" aria-hidden="true"></span><span class="settings-chevron" aria-hidden="true"></span></button><button id="renewalTV">TV settings<span class="settings-chevron" aria-hidden="true"></span></button><button id="renewalNotifications">LG Notifications<span class="settings-chevron" aria-hidden="true"></span></button></div><div class="renewal-actions settings-developer"><button id="developerOpen" aria-controls="developerSettings" aria-describedby="renewalSummary"><span><span>Developer Mode</span><span id="renewalSummary" class="renewal-summary" aria-live="polite">Checking auto-renewal…</span></span><span class="settings-chevron" aria-hidden="true"></span></button></div><div class="settings-footer">',
+        '<div class="renewal-actions settings-links settings-section"><button id="homeLanguage">Language<span class="settings-chevron" aria-hidden="true"></span></button><button id="renewalUpdates">Open update center<span class="settings-update-dot" aria-hidden="true"></span><span class="settings-chevron" aria-hidden="true"></span></button><button id="renewalTV">TV settings<span class="settings-chevron" aria-hidden="true"></span></button><button id="renewalNotifications">LG Notifications<span class="settings-chevron" aria-hidden="true"></span></button></div><div class="renewal-actions settings-developer"><button id="developerOpen" aria-controls="developerSettings" aria-describedby="renewalSummary"><span><span>Developer Mode</span><span id="renewalSummary" class="renewal-summary" aria-live="polite">Checking auto-renewal…</span></span><span class="settings-chevron" aria-hidden="true"></span></button></div><div class="settings-footer">',
         '<div class="renewal-actions"><button id="renewalClose">Back to Home</button></div></div>',
         '</div><div id="developerSettings" class="renewal-card hidden"><div class="settings-heading"><h2>Developer Mode</h2></div><div class="developer-content"><div id="renewalStatus" aria-live="polite">Checking auto-renewal…</div>',
         '<div class="renewal-actions"><button id="renewalToggle" class="home-routing-switch" role="switch" aria-checked="false">Turn on auto-renewal</button></div><p class="renewal-warning">Keep checking the timer in the official Developer Mode app.</p>',
@@ -104,8 +104,8 @@
           'aria-label',
           tr(
             available
-              ? 'Software updates. Update available.'
-              : 'Software updates'
+              ? 'Open update center. Update available.'
+              : 'Open update center'
           )
         );
       }
@@ -202,6 +202,7 @@
       homeRetry = document.getElementById('homeRoutingRetry'),
       homeStart = document.getElementById('homeRoutingStart'),
       homeStatus = document.getElementById('homeRoutingStatus'),
+      homeHelperHint = document.getElementById('homeHelperHint'),
       homeEnabled = null,
       homeBusy = false,
       homeStatusRetry = null,
@@ -296,6 +297,7 @@
       homeRetry.disabled = false;
       if (!r || r.returnValue !== true || typeof r.enabled !== 'boolean') {
         homeEnabled = null;
+        homeHelperHint.hidden = false;
         hideHomeChoice();
         homeRetry.hidden = false;
         homeToggle.setAttribute('data-home-state', 'unknown');
@@ -306,6 +308,7 @@
       }
       homeStatusRetries = 0;
       homeBusyRetries = 0;
+      homeHelperHint.hidden = true;
       var retryFocused =
         document.activeElement === homeRetry ||
         document.activeElement === homeStart;
@@ -343,6 +346,7 @@
       homeStart.disabled = true;
       homeKeep.disabled = true;
       homeToggle.setAttribute('data-home-state', 'checking');
+      homeHelperHint.hidden = true;
       hideHomeChoice();
       homeStatus.textContent = tr(
         homeStatusRetries ? 'Starting Helper…' : 'Checking Home control…'
@@ -989,12 +993,12 @@
       var groups = [
         {
           id: 'home',
-          label: 'Your Home screen',
+          label: 'Home button',
           elements: [main.querySelector('.settings-home')]
         },
         {
           id: 'appearance',
-          label: 'Appearance',
+          label: 'Tiles and grid',
           elements: [
             document.getElementById('homeColumns').parentNode,
             document.getElementById('homeAppSettings')

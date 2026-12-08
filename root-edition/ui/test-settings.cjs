@@ -48,7 +48,11 @@ const document = {
   addEventListener: (n, f) => (listeners[n] = f)
 };
 const context = {
-  window: { close() {}, RootUpdates: { open() {} } },
+  window: {
+    addEventListener() {},
+    close() {},
+    RootUpdates: { open() {} }
+  },
   document,
   Promise,
   setTimeout(callback, delay) {

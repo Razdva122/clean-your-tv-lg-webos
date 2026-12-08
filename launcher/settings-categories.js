@@ -2,28 +2,9 @@
 (function (root) {
   'use strict';
   var views = [];
-  var labels = {
-    cs: ['Vzhled', 'Pokročilé'],
-    de: ['Darstellung', 'Erweitert'],
-    es: ['Apariencia', 'Avanzado'],
-    'pt-BR': ['Aparência', 'Avançado'],
-    fr: ['Apparence', 'Avancé'],
-    it: ['Aspetto', 'Avanzate'],
-    ko: ['화면 꾸미기', '고급'],
-    hi: ['दिखावट', 'उन्नत'],
-    pl: ['Wygląd', 'Zaawansowane'],
-    ro: ['Aspect', 'Avansat'],
-    ru: ['Внешний вид', 'Дополнительно'],
-    'zh-Hans': ['外观', '高级'],
-    'zh-Hant': ['外觀', '進階']
-  };
   function t(source) {
     if (source === 'Wallpapers' && root.HomeWallpaperPanel)
       return HomeWallpaperPanel.t(source);
-    var language = root.HomeI18n && HomeI18n.language(),
-      pair = labels[language];
-    if (pair && source === 'Appearance') return pair[0];
-    if (pair && source === 'Advanced') return pair[1];
     return root.HomeI18n ? HomeI18n.t(source) : source;
   }
   var paths = [
@@ -150,7 +131,7 @@
       var target = remembered[current];
       if (list.indexOf(target) < 0)
         target = panes[current].querySelector(
-          '#settingsLanguageChoices [aria-pressed="true"],.weather-enabled'
+          '#settingsLanguageChoices [aria-pressed="true"],.theme-choice[aria-pressed="true"],.weather-enabled'
         );
       if (list.indexOf(target) < 0) target = list[0];
       if (target) target.focus();

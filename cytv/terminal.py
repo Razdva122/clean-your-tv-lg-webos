@@ -149,6 +149,14 @@ class Console:
     def selected_profile(self, profile):
         pass
 
+    def recovery_evidence(self, facts):
+        from .recovery_evidence import display_rows
+        if not facts or getattr(self, '_last_recovery_evidence', None) == facts:
+            return
+        self._last_recovery_evidence = facts
+        for row in display_rows(facts):
+            self.text(row)
+
     def recovery_plan(self, value):
         self.heading(value['summary'])
         self(value['next_step'])

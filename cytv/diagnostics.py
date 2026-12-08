@@ -20,8 +20,10 @@ KERNEL_ARCHES = context.KERNEL_ARCHES
 ROOT_REQUIREMENTS = context.ROOT_REQUIREMENTS
 
 
-def create_report(store, action, profile, phase, error=None, tv_info=None, *, checks=None, status=None):
+def create_report(store, action, profile, phase, error=None, tv_info=None, *, checks=None, status=None, present_recovery=None):
     pending = store.diagnostic_pending if hasattr(store, 'diagnostic_pending') else store.pending(profile) if profile else None
+    from .checks import CheckList
+    checklist = checks if isinstance(checks, CheckList) else None
     report = {
         'schema': 1, 'cytv_version': __version__,
         'timestamp_utc': datetime.now(timezone.utc).isoformat(),
@@ -35,9 +37,12 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
         'trace': [{'file': Path(frame.filename).name, 'function': frame.name, 'line': frame.lineno}
                   for frame in traceback.extract_tb(error.__traceback__)[-12:]] if error else [],
         'tv': context.tv_summary(tv_info),
-        'checks': context.checks_summary(checks),
+        'checks': context.checks_summary(checklist.results if checklist else checks),
         'privacy': 'No addresses, SSH identities, exception text, credentials, app inventory, environment or raw TV logs are collected.',
     }
+    if checklist:
+        report['last_passed_check'] = next((name for name in reversed(checklist.passed_checks)
+                                            if report['checks'].get(name) == 'pass'), 'unknown')
     if action in ('install', 'debloat'):
         events = context.mapping(context.mapping(tv_info).get('debloat'))
         results = {key: context.choice(events.get(key), debloat.DIAGNOSTIC_RESULTS, None)
@@ -115,7 +120,11 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
         stage = context.choice(getattr(error, 'home_diagnostic_stage', None),
                                ('start-upload', 'log-read', 'start-unacknowledged'), None)
         if stage:
+            from .home_scenarios import SCENARIOS
             report['helper_diagnostics'] = {'failure_stage': stage}
+            scenario = context.choice(getattr(error, 'home_diagnostic_scenario', None), SCENARIOS, None)
+            if scenario:
+                report['helper_diagnostics']['scenario'] = scenario
             if hasattr(error, 'home_startup_observation'):
                 from .helper_startup import summary
                 report['helper_diagnostics']['startup'] = summary(error.home_startup_observation)
@@ -189,6 +198,17 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
                 own.append(event)
                 selected.remove(event)
         item['contract_events'] = own
+    from . import recovery_evidence
+    facts = None
+    if profile and not partial:
+        facts = recovery_evidence.summary(profile, pending, status, tv_info, report['recovery'],
+            reason=report['reason_code'], failed=error is not None, update=action == 'recover-root-update',
+            removal=report.get('removal'), public_status=report.get('status'),
+            cleanup_readback=report.get('cleanup_readback'))
+    if facts:
+        report['recovery_evidence'] = facts
+    if present_recovery is not None:
+        present_recovery(facts)
     path = store.root / 'reports' / ('diagnostic-' + uuid.uuid4().hex[:12] + '.json')
     private_write(path, json.dumps(report, indent=2).encode())
     return path
@@ -196,50 +216,73 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
 
 def issue_draft(report):
     """Return a title and editable plain text from a local diagnostic export."""
+    from .checks import LABELS
     summary = context.issue_summary(report)
     edition = {'no-root': 'No-root', 'root': 'Root'}.get(summary['edition'], 'unknown')
-    goal, phase, reason = (summary[key] for key in ('goal', 'phase', 'reason'))
-    subject = goal.replace('-', ' ') if goal != 'unknown' else 'Installer'
+    action, phase, reason = (summary[key] for key in ('action', 'phase', 'reason'))
+    subject = action.replace('-', ' ') if action != 'unknown' else 'Installer'
     if edition != 'unknown':
         subject = edition + ' ' + subject
-    detail = phase if phase not in (goal, 'unknown') else reason
+    detail = phase if phase not in (action, 'unknown') else reason
     if detail != 'unknown':
         subject += ': ' + detail.replace('-', ' ').replace('_', ' ').lower()
-        if reason not in (detail, 'unknown'):
+        if reason not in (detail, 'unknown', 'none', 'home-button-check-failed'):
             subject += ' (' + reason.replace('-', ' ').replace('_', ' ').lower() + ')'
+    if reason == 'root-requirements' and summary['detail']:
+        subject += ' — ' + summary['detail']
 
-    phase_label = 'Previous attempt phase' if summary['previous_attempt'] else 'Observed phase'
     lines = [
-        'Goal: ' + goal,
+        'Goal: ' + summary['goal'],
+        'Observed operation: ' + action,
         'Edition: ' + edition,
         'Installer version: ' + (summary['version'] or 'unknown'),
-        phase_label + ': ' + phase,
+        'Observed phase: ' + phase,
         'Reason: ' + reason,
+        'Last passed check: ' + summary['last_passed_check'],
         'Last verified outcome: ' + summary['outcome'],
     ]
+    if summary['failed_checks']:
+        lines.append('Failed checks: ' + ', '.join(LABELS[name] for name in summary['failed_checks']))
     if summary['detail']:
         lines.append('Failure detail: ' + summary['detail'])
     if summary['home_check_failed']:
         subject += ' (home button check failed)'
         lines.append('Home button check: failed')
-    for label, item in (('Earlier failure', summary['earlier']), ('Later observation', summary['later'])):
-        if item:
-            observation = item['action'] + ' at ' + item['phase']
-            if item['reason'] != 'unknown':
-                observation += ' (' + item['reason'] + ')'
-            if item['detail']:
-                observation += '. ' + item['detail']
-            lines.append(label + ': ' + observation)
+    for item in summary['history']:
+        observation = item['action'] + ' at ' + item['phase']
+        if item['reason'] != 'unknown':
+            observation += ' (' + item['reason'] + ')'
+        if item['detail']:
+            observation += '. ' + item['detail']
+        lines.append('Earlier failure: ' + observation)
     return {'title': '[cytv] ' + subject, 'body': '\n'.join(lines)}
 
 
-def load_issue_draft(path, action):
+def result_observation(report):
+    from .checks import LABELS
+    from .i18n import translate as tr
+    summary = context.issue_summary(report)
+    check = LABELS.get(summary['last_passed_check'], 'Unknown')
+    if summary['last_passed_check'] == 'node-version' and context.mapping(report).get('root_variant') == 'node012-beta':
+        check = 'TV Node.js 0.12.2 — Beta'
+    reason = summary['reason']
+    if reason == 'root-requirements' and summary['detail']:
+        reason += ' (' + tr(summary['detail']) + ')'
+    return tr('Current operation: {action} / {phase}. Reason: {reason}. Last passed check: {check}.').format(
+        action=summary['action'], phase=summary['phase'], reason=reason, check=tr(check))
+
+
+def load_report(path):
     if path is not None:
         try:
-            return issue_draft(json.loads(path.read_text(encoding='utf-8')))
+            return context.mapping(json.loads(path.read_text(encoding='utf-8')))
         except (OSError, ValueError, RecursionError):
             pass
-    return issue_draft({'action': action})
+    return {}
+
+
+def load_issue_draft(path, action):
+    return issue_draft(load_report(path) or {'action': action})
 
 
 def issue_url(title):
@@ -262,7 +305,8 @@ def save_result(write, store, action, profile, phase, tv_info=None, *, checks=No
     """A failed optional export must not turn successful device work into failure."""
     write = console(write)
     try:
-        path = create_report(store, action, profile, phase, tv_info=tv_info, checks=checks, status=status)
+        path = create_report(store, action, profile, phase, tv_info=tv_info, checks=checks, status=status,
+                             present_recovery=write.recovery_evidence)
         write.report(path)
         return path
     except (OSError, ValueError, TypeError):
@@ -278,7 +322,8 @@ def suggest_issue(write, store, action, profile, phase, error, tv_info=None, *, 
         write(ISSUE_URL)
     path = None
     try:
-        path = create_report(store, action, profile, phase, error, tv_info, checks=checks, status=status)
+        path = create_report(store, action, profile, phase, error, tv_info, checks=checks, status=status,
+                             present_recovery=write.recovery_evidence)
         write.heading('Attach this diagnostic report')
         write.report(path)
     except (OSError, ValueError):
@@ -302,9 +347,10 @@ def _observe_home_diagnostic_directory(remote, directory):
         return None  # Keep the original upload failure if this probe also fails.
 
 
-def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=None):
+def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=None, scenario='usual-home'):
     """One bounded observation window, exported without raw logs or credentials."""
-    from .outcomes import HOME_PRESS, HOME_RESULTS, ask_home_result, home_result_fields
+    from . import home_scenarios
+    action = home_scenarios.SCENARIOS[scenario].action
 
     if profile['edition'] != 'no-root':
         raise UserError('Home Helper diagnostics is available for No-root installations.')
@@ -434,12 +480,12 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                 break
             if started and not announced:
                 announced = True
-                write(HOME_PRESS)
-                write('Leave the remote untouched while the report is collected.')
+                console(write).heading(action + '\n' + 'Leave the remote untouched while the report is collected.')
             time.sleep(2)
     except Exception as error:
         if failure_stage:
             error.home_diagnostic_stage = failure_stage
+            error.home_diagnostic_scenario = scenario
         if failure_stage == 'start-unacknowledged' and remote is not None:
             try:
                 from .helper_startup import observe_remote
@@ -456,14 +502,17 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
             except Exception:
                 pass  # Helper expires the bounded request even if SSH remains unavailable.
     elapsed_ms = int((time.monotonic() - beginning) * 1000)
-    destination = None
-    if announced and ask is not None:
-        destination = ask_home_result(ask, write)
-        write(HOME_RESULTS[destination][3])
+    observations = home_scenarios.observed(ask if announced else None, write, scenario)
+    timeline = list(records.values())
+    # Only an actual start identifies the initial screen. A resumed capture can
+    # begin in a different app. The last cached foreground may also be unknown.
+    initial = next((event.get('foreground') for event in timeline if event['trigger'] == 'started'), None)
     path = create_report(store, 'home-diagnostics', profile, 'home-diagnostics-complete')
     report = json.loads(path.read_text())
-    report['helper_diagnostics'] = {'schema': 1, 'complete': complete, 'records': list(records.values()),
-                                    **home_result_fields(destination)}
+    report['helper_diagnostics'] = {'schema': 1, 'scenario': scenario, 'complete': complete,
+                                    'initial_cached_foreground': initial,
+                                    'last_cached_foreground': timeline[-1].get('foreground') if timeline else None,
+                                    'records': timeline, **observations}
     report['helper_diagnostics']['connection'] = {
         'successful_reads': read_count, 'reconnect_attempts': reconnect_count,
         'elapsed_ms': elapsed_ms

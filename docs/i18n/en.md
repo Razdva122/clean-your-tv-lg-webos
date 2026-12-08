@@ -61,8 +61,8 @@ The desktop wizard selects your system language automatically; its language sele
 
 ## 4. Install on your TV
 
-1. In CYTV, choose **Set up my TV**. On a computer, select your TV from the list. If it’s missing, enter its IP address or choose **Extended search**, select your home network and click **Search this network**. This contacts other devices on the selected network. On Android, enter the TV’s IP address.
-2. Choose **No-root** or **Root** and check the selected TV before continuing.
+1. On a computer, choose **Set up my TV** and select your TV from the list. If it’s missing, enter its IP address or choose **Extended search**, select your home network and click **Search this network**. This contacts other devices on the selected network. On Android, search your network and select your TV, or enter its IP address manually.
+2. Choose **No-root** or **Root** and check the selected TV before continuing. For No-root, follow the Developer Mode guide one step at a time, or skip it if the TV is ready.
 3. For No-root, enter the code from Developer Mode and approve the TV prompt. For Root, use your existing SSH credentials; approve a new SSH identity only for your own TV on a trusted network. If a saved key has changed, stop and investigate.
 4. Follow the wizard. Keep the TV on, stay on the same network and leave CYTV open until it finishes. Do not force-stop the Android app.
 
@@ -95,6 +95,8 @@ To uninstall from the TV, open **Settings → Advanced → Clean Your TV recover
 
 ## 6. Everyday use and recovery
 
+During recovery, read the Home destination, package evidence and unfinished step separately. If a check is missing, keep the saved connection and follow the next step shown. The diagnostic report includes the same details.
+
 In the Home grid, roll the Magic Remote wheel to move by row. After scrolling stops, point at a visible tile to start the next wheel gesture from its row; pointing alone does not scroll. In Ribbon, the wheel moves along the strip.
 
 To migrate the existing Root Beta startup runtime, turn **Change Home** off and run `cytv migrate-root-beta --edition root --root-variant node012-beta` with the saved Root SSH connection. The application and preferences are kept. Migration stops if an earlier removal has already changed the installation. After completion, turn Change Home on and choose the startup sources in Home settings.
@@ -107,13 +109,13 @@ In Root, a connected source without a picture can show **No signal** when the TV
 
 Arrows select tiles; OK opens them; hold OK to reorder. Short Back retains the app's navigation and exit confirmation. Short Home opens Clean Your TV while Home control is active.
 
-To edit with short presses, open **Home settings → Appearance → Edit tiles**. Press OK to pick up a tile, move it with the arrows, then press OK to place it. Back cancels the move or exits tile editing.
+To edit with short presses, open **Home settings → Tiles and grid → Edit tiles**. Press OK to pick up a tile, move it with the arrows, then press OK to place it. Back cancels the move or exits tile editing.
 
 If the remote temporarily disconnects, leave Home control on. It reconnects when the TV can read the remote again.
 
 **Press Home three times within two seconds**, releasing between presses, to return to LG Home and stop Home control. This preserves preferences.
 
-No-root: To restart Home control, open Home Helper, choose Start Helper and confirm. Your saved Home screen choice is kept. Root: turn **Change Home** on in Home settings to resume. **Open LG Home** opens LG Home once without changing routing. To restore LG Home as the persistent destination, turn **Change Home** off. Do not run both controllers together. If a failure repeats, leave LG Home active.
+No-root: To restart Home control, open Home Helper, choose Start Helper and confirm. Your saved Home screen choice is kept. Root: turn **Change Home** on in Home settings to resume. **Open LG Home once** opens LG Home once without changing routing. To restore LG Home as the persistent destination, turn **Change Home** off. Do not run both controllers together. If a failure repeats, leave LG Home active. On TVs that show **Restore LG Home**, this action makes LG Home the default.
 
 If Home Helper is stopped, you can also choose **Start Helper** in the Home screen or Screensaver settings. The panel checks whether Helper is running. It can show that Helper is running while Home control status is still unavailable.
 
@@ -135,9 +137,13 @@ In the CLI, starting without a subcommand means installation. If it redirects an
 
 If No-root offers **Retry storage check**, choose it to repeat the read-only check on the same TV. Confirm installation separately after the check passes. If the installer finds an unfinished operation, use **Review recovery options**.
 
+In No-root Home button diagnostics on desktop or Android, choose the usual Home press or the symptom you want to record: Home from Live TV, Back when exiting an app, the first Home after standby, or audio under full-screen Home. Set up the starting screen, wait for the prompt, then use the remote as directed. Choose what you saw and heard and save the report.
+
 If the desktop installer verifies the packages but Home doesn't open Clean Your TV, choose **Home button diagnostics** for No-root or **Check TV status** for Root on the results screen. No-root shows your recorded result. Use **Save diagnostic report** to keep a copy.
 
 To keep a copy on desktop, select **Save diagnostic report…** on the result screen. For help, choose **Open an issue** to review the draft, then **Copy draft** and **Open issue form**. Paste the draft and attach the saved report if available.
+
+When asking for help, include the operation and phase shown on the result screen and the last check that passed. If you ran Doctor after setup stopped, its result describes that check. The draft lists the earlier setup failure separately.
 
 [Report a problem](../FEEDBACK.md) · [Detailed recovery](../RECOVERY.md) · [Update or remove](../MAINTENANCE.md) · [Other languages](../LANGUAGES.md)
 
@@ -165,7 +171,7 @@ If the wizard requests a full restart during cleanup, disconnect the TV from pow
 
 ### Adjust LG settings and finish a Root rollback
 
-In the desktop installer, open **Maintenance action → Adjust LG settings (Debloat)** with your saved TV connection. Select the settings you want to change, choose **Apply selected settings**, then review the results. If an earlier operation is unresolved, choose **Review recovery options** with its original saved connection first.
+In the desktop installer, open **Maintenance → Advanced → Adjust LG settings (Debloat)** with your saved TV connection. Select the settings you want to change, choose **Apply selected settings**, then review the results. If an earlier operation is unresolved, choose **Review recovery options** with its original saved connection first.
 
 - [Interrupted Root update](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
@@ -197,13 +203,15 @@ In the desktop installer, open **Maintenance action → Adjust LG settings (Debl
 
 The screensaver is on by default when there is no saved preference. To turn it off, open **Home settings → Screensaver**.
 
-Under **Settings → Appearance**, turn on **Sort by most used** to bring apps you launch often to the top of the grid. The dock keeps its order. Hold OK to edit in manual order, including moving a tile to Hide. Turn the switch off to return to your manual order. You can also choose this at the end of the cytv installer’s Settings step.
+Under **Settings → Tiles and grid**, turn on **Sort by most used** to bring apps you launch often to the top of the grid. The dock keeps its order. Hold OK to edit in manual order, including moving a tile to Hide. Turn the switch off to return to your manual order. You can also choose this at the end of the cytv installer’s Settings step.
 
 Use ↑ ↓ to choose a category and → or OK to enter it. ← returns to categories; Back returns there first, then closes settings. Within a section, returning from categories restores the last available control. In Columns, arrows follow the three-column grid. In Language, entry focuses the selected language.
 
-In **Settings → Your Home screen → Clock format**, choose **Automatic (TV locale)**, **12-hour**, or **24-hour**.
+In **Themes**, press Right to enter the installed theme cards. Press OK on a card to apply it. Choose **Add theme** to receive a theme from your computer or enter its ID.
 
-In No-root, open **Settings → Your Home screen → Stay on HDMI or Live TV when the TV wakes**.
+In **Settings → Home button → Clock format**, choose **Automatic (TV locale)**, **12-hour**, or **24-hour**.
+
+In No-root, open **Settings → Home button → Stay on HDMI or Live TV when the TV wakes**.
 
 If your TV wakes from standby already showing a game console, Live TV, or another input, that screen stays open. The Home button works as usual. The setting is off by default.
 
@@ -221,7 +229,7 @@ The Data sources button in the Weather heading opens provider and license inform
 
 ## iPhone wallpaper upload
 
-Open Settings → Wallpapers → Upload from phone and scan the code. Choose a JPG, PNG or HEIC/HEIF photo, crop it, acknowledge the quality limit and send it. Choose Apply on the TV. Safari uses native HEIC support; Chrome, Firefox and other modern browsers use the bundled local decoder when needed. Conversion runs on your phone, without a conversion website. Cancel or choosing another file stops conversion. Input limit: 32 MiB and 50 million pixels; output: at most 1080p and 2 MiB. If conversion fails, try another photo or JPG/PNG. This support is for the phone page, not the Mac file picker.
+Open Settings → Wallpapers → Upload personal wallpaper → Upload from phone and scan the code. Choose a JPG, PNG or HEIC/HEIF photo, crop it, acknowledge the quality limit and send it. Choose Apply on the TV. Safari uses native HEIC support; Chrome, Firefox and other modern browsers use the bundled local decoder when needed. Conversion runs on your phone, without a conversion website. Cancel or choosing another file stops conversion. Input limit: 32 MiB and 50 million pixels; output: at most 1080p and 2 MiB. If conversion fails, try another photo or JPG/PNG. This support is for the phone page, not the Mac file picker.
 
 ## Set up your Clean Your TV
 
@@ -247,4 +255,4 @@ Choose Keep current settings to skip customization. The mode switch shows its cu
 
 ## Updates on a rooted TV
 
-If a self-updating System Updater has been set up, use **Software updates → Update all** for Root or No-root on a rooted TV. Keep the TV powered on until it finishes. To repair only the updater, open Home and choose **Software updates → Recovery → Reinstall System Updater**; Home and your settings stay unchanged. No-root without root still uses the computer installation method. For a No-root update that includes Ribbon, use this complete update or the computer installer. An older standalone Home Updater may report that the signed update is unavailable.
+If a self-updating System Updater has been set up, use **Software updates → Open update center → Update all** for Root or No-root on a rooted TV. Keep the TV powered on until it finishes. To repair only the updater, open Home and choose **Software updates → Open update center → Recovery → Reinstall System Updater**; Home and your settings stay unchanged. No-root without root still uses the computer installation method. For a No-root update that includes Ribbon, use this complete update or the computer installer. An older standalone Home Updater may report that the signed update is unavailable.

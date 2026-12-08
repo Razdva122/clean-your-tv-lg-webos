@@ -57,6 +57,7 @@ for (const f of entry.files.filter((f) => f !== 'cytv-theme.json'))
       await page.evaluate(() => ThemeManager.start());
       await page.locator('#btnSettings').click();
       await page.locator('[data-category=themes]').click();
+      await page.locator('#themeAdd').click();
       await page.locator('#themeReceive').click();
       await page
         .getByText('This is a browser preview. The receiver runs on your TV.', {
@@ -187,6 +188,7 @@ for (const f of entry.files.filter((f) => f !== 'cytv-theme.json'))
         receiverFixture.calls.some((c) => c.method === 'themeReceiverStop')
       );
       await page.evaluate(() => HomeThemePanel.activate(true));
+      await page.locator('#themeAdd').click();
       await enter();
       await page.locator('#themeReceiverPin').waitFor();
       await page.evaluate(() => {
@@ -256,7 +258,6 @@ for (const f of entry.files.filter((f) => f !== 'cytv-theme.json'))
       await page.locator('#themeReceive').click();
       await page.locator('#themeApply').waitFor();
       await page.evaluate(() => ThemeStore.clear());
-      await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
       // Abort an actual IDB write after it has been issued, before transaction commit.
       const cancelledWrite = await page.evaluate(async (env) => {

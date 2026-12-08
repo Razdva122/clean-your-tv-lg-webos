@@ -17,6 +17,17 @@ const languages = {
 };
 const words = {
   'cs': {
+    findTVs: 'Najít televizory v této síti',
+    scanningTVs: 'Hledám televizory LG…',
+    noTVsFound:
+      'Žádný televizor nebyl nalezen. Zadejte níže IP adresu televizoru.',
+    discoveryFailed:
+      'Síť se nepodařilo prohledat. Zadejte níže IP adresu televizoru.',
+    chooseTV: 'Vyberte televizor a ověřte připojení.',
+    manualIP: 'Zadejte IP adresu televizoru ručně',
+    reviewConnection: 'Zkontrolujte připojení',
+    changeConnection: 'Změnit připojení',
+    alreadyPrepared: 'Televizor je již připraven',
     'privacyGuide': 'Otevřít průvodce ochranou soukromí',
     removalConnection: 'Zkontrolujte připojení k TV a pokračujte v odebrání',
     'tryAgain': 'Zkusit znovu',
@@ -39,7 +50,7 @@ const words = {
     'wallpapers': 'Tapety',
     'maintenance': 'Údržba',
     'wallpaperInstructions':
-      'Na televizoru otevřete nastavení Home → Tapety → Nahrát z telefonu. Fotoaparátem telefonu naskenujte QR kód, vyberte soubor JPG/PNG a použijte tapetu na televizoru.',
+      'Na televizoru otevřete nastavení Home → Tapety → Nahrát vlastní tapetu → Nahrát z telefonu. Fotoaparátem telefonu naskenujte QR kód, vyberte soubor JPG/PNG a použijte tapetu na televizoru.',
     'wallpaperLimit':
       'Nahrávání z telefonu: obrázky do 1920×1080, bez nativního videa ve 4K. Pro skutečné 4K použijte CYTV na počítači.',
     'detect': 'Ověřit připojení',
@@ -182,9 +193,9 @@ const words = {
       'Nechte televizor zapnutý. CYTV provádí vybranou akci.',
     'homeDiagnostics': 'Diagnostika tlačítka Home',
     'homeDiagnosticsDesc':
-      'Zaznamenejte jeden stisk Home a uložte zprávu. Pouze pro No-root Helper.',
+      'Vyberte příznak a uložte zprávu pomocí No-root Helperu.',
     'diagnosticProgress':
-      'Po výzvě jednou stiskněte Home. Nechte tuto aplikaci jednu minutu otevřenou.',
+      'Po výzvě postupujte podle vybraného scénáře. Nechte aplikaci otevřenou, dokud nebude zpráva připravená.',
     'saveReport': 'Uložit zprávu',
     'reportDone': 'Zpráva je připravena',
     'reportDoneDesc':
@@ -220,6 +231,16 @@ const words = {
       'Ověření balíčků, zpětná kontrola spuštění a vaše pozorování tlačítka Home jsou samostatné výsledky.'
   },
   'ru': {
+    findTVs: 'Найти телевизоры в этой сети',
+    scanningTVs: 'Ищем телевизоры LG…',
+    noTVsFound: 'Телевизоры не найдены. Введите IP-адрес телевизора ниже.',
+    discoveryFailed:
+      'Не удалось выполнить поиск в этой сети. Введите IP-адрес телевизора ниже.',
+    chooseTV: 'Выберите телевизор, чтобы проверить подключение.',
+    manualIP: 'Введите IP-адрес телевизора вручную',
+    reviewConnection: 'Проверьте подключение',
+    changeConnection: 'Изменить подключение',
+    alreadyPrepared: 'Телевизор уже подготовлен',
     'privacyGuide': 'Открыть руководство по конфиденциальности',
     removalConnection: 'Проверьте подключение к ТВ, чтобы продолжить удаление',
     'tryAgain': 'Попробовать снова',
@@ -242,7 +263,7 @@ const words = {
     'wallpapers': 'Обои',
     'maintenance': 'Обслуживание',
     'wallpaperInstructions':
-      'На телевизоре откройте настройки Home → Обои → Загрузить с телефона. Отсканируйте QR-код камерой телефона, выберите JPG/PNG и примените обои на ТВ.',
+      'На телевизоре откройте настройки Home → Обои → Загрузить свои обои → Загрузить с телефона. Отсканируйте QR-код камерой телефона, выберите JPG/PNG и примените обои на ТВ.',
     'wallpaperLimit':
       'С телефона: изображение до 1920×1080, без нативного видео 4K. Для настоящего 4K используйте CYTV на компьютере.',
     'detect': 'Проверить подключение',
@@ -384,9 +405,9 @@ const words = {
       'Не выключайте телевизор. CYTV выполняет выбранное действие.',
     'homeDiagnostics': 'Диагностика кнопки Home',
     'homeDiagnosticsDesc':
-      'Запишите одно нажатие Home и сохраните один отчёт. Только Helper без root.',
+      'Выберите симптом и сохраните отчёт с помощью No-root Helper.',
     'diagnosticProgress':
-      'После приглашения нажмите Home один раз. Оставьте приложение открытым на минуту.',
+      'Следуйте подсказкам выбранного сценария. Оставьте приложение открытым до готовности отчёта.',
     'saveReport': 'Сохранить отчёт',
     'reportDone': 'Отчёт готов',
     'reportDoneDesc': 'Сохраните JSON-отчёт и прикрепите его к обращению.',
@@ -421,6 +442,16 @@ const words = {
       'Проверка пакетов, состояние запуска и ваше наблюдение за Home — разные результаты.'
   },
   'en': {
+    findTVs: 'Find TVs on this network',
+    scanningTVs: 'Looking for LG TVs…',
+    noTVsFound: 'No TVs found. Enter the TV’s IP address below.',
+    discoveryFailed:
+      'Couldn’t search this network. Enter the TV’s IP address below.',
+    chooseTV: 'Select your TV to check its connection.',
+    manualIP: 'Enter the TV’s IP address manually',
+    reviewConnection: 'Review connection',
+    changeConnection: 'Change connection',
+    alreadyPrepared: 'TV is already prepared',
     'privacyGuide': 'Open privacy guide',
     removalConnection: 'Check the TV connection to continue removal',
     'tryAgain': 'Try again',
@@ -443,7 +474,7 @@ const words = {
     'wallpapers': 'Wallpapers',
     'maintenance': 'Maintenance',
     'wallpaperInstructions':
-      'On the TV, open Home settings → Wallpapers → Upload from phone. Scan the QR code with your phone camera, choose a JPG/PNG and apply it on the TV.',
+      'On the TV, open Home settings → Wallpapers → Upload personal wallpaper → Upload from phone. Scan the QR code with your phone camera, choose a JPG/PNG and apply it on the TV.',
     'wallpaperLimit':
       'Phone uploads: images up to 1920×1080, without native 4K video. For true 4K, use CYTV on a computer.',
     'detect': 'Check connection',
@@ -584,9 +615,9 @@ const words = {
       'Keep the TV on. CYTV is carrying out the selected action.',
     'homeDiagnostics': 'Home button diagnostics',
     'homeDiagnosticsDesc':
-      'Record one Home press and save one report. No-root Helper only.',
+      'Choose a symptom and save a report with No-root Helper.',
     'diagnosticProgress':
-      'When prompted, press Home once. Keep this app open for one minute.',
+      'Follow the selected scenario when prompted. Keep this app open until the report is ready.',
     'saveReport': 'Save report',
     'reportDone': 'Report ready',
     'reportDoneDesc': 'Save the JSON report and attach it to your issue.',
@@ -621,6 +652,17 @@ const words = {
       'Package verification, startup readback and your Home-button observation are separate results.'
   },
   'de': {
+    findTVs: 'Fernseher in diesem Netzwerk suchen',
+    scanningTVs: 'LG-Fernseher werden gesucht…',
+    noTVsFound:
+      'Keine Fernseher gefunden. Gib unten die IP-Adresse deines Fernsehers ein.',
+    discoveryFailed:
+      'Das Netzwerk konnte nicht durchsucht werden. Gib unten die IP-Adresse deines Fernsehers ein.',
+    chooseTV: 'Wähle deinen Fernseher aus, um die Verbindung zu prüfen.',
+    manualIP: 'IP-Adresse des Fernsehers manuell eingeben',
+    reviewConnection: 'Verbindung prüfen',
+    changeConnection: 'Verbindung ändern',
+    alreadyPrepared: 'Fernseher ist bereits vorbereitet',
     'privacyGuide': 'Datenschutzanleitung öffnen',
     removalConnection: 'TV-Verbindung prüfen, um die Entfernung fortzusetzen',
     'tryAgain': 'Erneut versuchen',
@@ -643,7 +685,7 @@ const words = {
     'wallpapers': 'Hintergrundbilder',
     'maintenance': 'Wartung',
     'wallpaperInstructions':
-      'Öffnen Sie am TV die Home-Einstellungen → Hintergrundbilder → Vom Telefon hochladen. Scannen Sie den QR-Code mit der Handykamera, wählen Sie JPG/PNG und übernehmen Sie das Bild am TV.',
+      'Öffnen Sie am TV die Home-Einstellungen → Hintergrundbilder → Eigenes Hintergrundbild hochladen → Vom Telefon hochladen. Scannen Sie den QR-Code mit der Handykamera, wählen Sie JPG/PNG und übernehmen Sie das Bild am TV.',
     'wallpaperLimit':
       'Vom Telefon: Bilder bis 1920×1080, ohne natives 4K-Video. Für echtes 4K verwenden Sie CYTV am Computer.',
     'detect': 'Verbindung prüfen',
@@ -792,9 +834,9 @@ const words = {
       'Lassen Sie den Fernseher eingeschaltet. CYTV führt die gewählte Aktion aus.',
     'homeDiagnostics': 'Home-Taste diagnostizieren',
     'homeDiagnosticsDesc':
-      'Einen Home-Tastendruck aufzeichnen und einen Bericht speichern. Nur No-root Helper.',
+      'Wählen Sie ein Symptom und speichern Sie einen Bericht mit dem No-root Helper.',
     'diagnosticProgress':
-      'Nach Aufforderung einmal Home drücken. Diese App eine Minute geöffnet lassen.',
+      'Folgen Sie nach der Aufforderung dem gewählten Szenario. Lassen Sie die App geöffnet, bis der Bericht bereitsteht.',
     'saveReport': 'Bericht speichern',
     'reportDone': 'Bericht bereit',
     'reportDoneDesc': 'JSON-Bericht speichern und an Ihre Meldung anhängen.',
@@ -829,6 +871,16 @@ const words = {
       'Paketprüfung, Startprüfung und Ihre Home-Beobachtung sind getrennte Ergebnisse.'
   },
   'fr': {
+    findTVs: 'Rechercher les téléviseurs sur ce réseau',
+    scanningTVs: 'Recherche de téléviseurs LG…',
+    noTVsFound: 'Aucun téléviseur trouvé. Saisissez son adresse IP ci-dessous.',
+    discoveryFailed:
+      'Impossible de rechercher sur ce réseau. Saisissez l’adresse IP du téléviseur ci-dessous.',
+    chooseTV: 'Sélectionnez votre téléviseur pour vérifier la connexion.',
+    manualIP: 'Saisir manuellement l’adresse IP du téléviseur',
+    reviewConnection: 'Vérifier la connexion',
+    changeConnection: 'Modifier la connexion',
+    alreadyPrepared: 'Le téléviseur est déjà prêt',
     'privacyGuide': 'Ouvrir le guide de confidentialité',
     removalConnection:
       'Vérifiez la connexion du téléviseur pour poursuivre la suppression',
@@ -852,7 +904,7 @@ const words = {
     'wallpapers': 'Fonds d’écran',
     'maintenance': 'Maintenance',
     'wallpaperInstructions':
-      'Sur la TV, ouvrez les paramètres Home → Fonds d’écran → Importer depuis le téléphone. Scannez le QR avec la caméra, choisissez JPG/PNG et appliquez le fond sur la TV.',
+      'Sur la TV, ouvrez les paramètres Home → Fonds d’écran → Importer un fond d’écran personnel → Envoyer depuis le téléphone. Scannez le QR avec la caméra, choisissez JPG/PNG et appliquez le fond sur la TV.',
     'wallpaperLimit':
       'Depuis le téléphone : images jusqu’à 1920×1080, sans vidéo 4K native. Pour la vraie 4K, utilisez CYTV sur ordinateur.',
     'detect': 'Vérifier la connexion',
@@ -1000,9 +1052,9 @@ const words = {
       'Laissez le téléviseur allumé. CYTV exécute l’action sélectionnée.',
     'homeDiagnostics': 'Diagnostic du bouton Home',
     'homeDiagnosticsDesc':
-      'Enregistrez un appui sur Home et sauvegardez un rapport. Helper sans root uniquement.',
+      'Choisissez un symptôme et enregistrez un rapport avec No-root Helper.',
     'diagnosticProgress':
-      'À l’invite, appuyez une fois sur Home. Gardez cette app ouverte une minute.',
+      'Suivez les instructions du scénario choisi. Gardez cette application ouverte jusqu’à ce que le rapport soit prêt.',
     'saveReport': 'Enregistrer le rapport',
     'reportDone': 'Rapport prêt',
     'reportDoneDesc':
@@ -1038,6 +1090,17 @@ const words = {
       'Vérification des paquets, démarrage et votre observation de Home sont des résultats distincts.'
   },
   'it': {
+    findTVs: 'Cerca TV su questa rete',
+    scanningTVs: 'Ricerca di TV LG…',
+    noTVsFound:
+      'Nessuna TV trovata. Inserisci qui sotto l’indirizzo IP della TV.',
+    discoveryFailed:
+      'Impossibile cercare su questa rete. Inserisci qui sotto l’indirizzo IP della TV.',
+    chooseTV: 'Seleziona la TV per verificare la connessione.',
+    manualIP: 'Inserisci manualmente l’indirizzo IP della TV',
+    reviewConnection: 'Verifica la connessione',
+    changeConnection: 'Modifica connessione',
+    alreadyPrepared: 'La TV è già pronta',
     'privacyGuide': 'Apri la guida alla privacy',
     removalConnection:
       'Controlla la connessione TV per continuare la rimozione',
@@ -1061,7 +1124,7 @@ const words = {
     'wallpapers': 'Sfondi',
     'maintenance': 'Manutenzione',
     'wallpaperInstructions':
-      'Sulla TV, apri le impostazioni Home → Sfondi → Carica dal telefono. Scansiona il QR con la fotocamera, scegli JPG/PNG e applica lo sfondo sulla TV.',
+      'Sulla TV, apri le impostazioni Home → Sfondi → Carica uno sfondo personale → Carica dal telefono. Scansiona il QR con la fotocamera, scegli JPG/PNG e applica lo sfondo sulla TV.',
     'wallpaperLimit':
       'Dal telefono: immagini fino a 1920×1080, senza video 4K nativo. Per il vero 4K, usa CYTV sul computer.',
     'detect': 'Verifica connessione',
@@ -1207,9 +1270,9 @@ const words = {
       'Lascia la TV accesa. CYTV sta eseguendo l’azione selezionata.',
     'homeDiagnostics': 'Diagnostica del tasto Home',
     'homeDiagnosticsDesc':
-      'Registra una pressione di Home e salva un rapporto. Solo Helper senza root.',
+      'Scegli un sintomo e salva un rapporto con No-root Helper.',
     'diagnosticProgress':
-      'Quando richiesto, premi Home una volta. Tieni questa app aperta per un minuto.',
+      'Segui le istruzioni per lo scenario scelto. Tieni aperta questa app finché il rapporto non è pronto.',
     'saveReport': 'Salva rapporto',
     'reportDone': 'Rapporto pronto',
     'reportDoneDesc': 'Salva il rapporto JSON e allegalo alla segnalazione.',
@@ -1243,6 +1306,17 @@ const words = {
       'Verifica pacchetti, avvio e tua osservazione di Home sono risultati separati.'
   },
   'es': {
+    findTVs: 'Buscar televisores en esta red',
+    scanningTVs: 'Buscando televisores LG…',
+    noTVsFound:
+      'No se han encontrado televisores. Introduce abajo la dirección IP del televisor.',
+    discoveryFailed:
+      'No se pudo buscar en esta red. Introduce abajo la dirección IP del televisor.',
+    chooseTV: 'Selecciona tu televisor para comprobar la conexión.',
+    manualIP: 'Introduce la dirección IP del televisor manualmente',
+    reviewConnection: 'Revisar la conexión',
+    changeConnection: 'Cambiar la conexión',
+    alreadyPrepared: 'El televisor ya está preparado',
     'privacyGuide': 'Abrir la guía de privacidad',
     removalConnection:
       'Comprueba la conexión del TV para continuar la eliminación',
@@ -1266,7 +1340,7 @@ const words = {
     'wallpapers': 'Fondos de pantalla',
     'maintenance': 'Mantenimiento',
     'wallpaperInstructions':
-      'En el TV, abra los ajustes de Home → Fondos de pantalla → Subir desde el teléfono. Escanee el QR con la cámara, elija JPG/PNG y aplique el fondo en el TV.',
+      'En el TV, abra los ajustes de Home → Fondos de pantalla → Subir un fondo personal → Subir desde el teléfono. Escanee el QR con la cámara, elija JPG/PNG y aplique el fondo en el TV.',
     'wallpaperLimit':
       'Desde el teléfono: imágenes de hasta 1920×1080, sin vídeo 4K nativo. Para 4K real, use CYTV en un ordenador.',
     'detect': 'Comprobar conexión',
@@ -1412,9 +1486,9 @@ const words = {
       'Mantén el televisor encendido. CYTV está realizando la acción seleccionada.',
     'homeDiagnostics': 'Diagnóstico del botón Home',
     'homeDiagnosticsDesc':
-      'Registra una pulsación de Home y guarda un informe. Solo Helper sin root.',
+      'Elige un síntoma y guarda un informe con No-root Helper.',
     'diagnosticProgress':
-      'Cuando se indique, pulsa Home una vez. Mantén esta app abierta un minuto.',
+      'Sigue las indicaciones del escenario elegido. Mantén esta aplicación abierta hasta que el informe esté listo.',
     'saveReport': 'Guardar informe',
     'reportDone': 'Informe listo',
     'reportDoneDesc': 'Guarda el informe JSON y adjúntalo a tu incidencia.',
@@ -1448,6 +1522,16 @@ const words = {
       'La verificación de paquetes, el inicio y tu observación de Home son resultados separados.'
   },
   'pt-BR': {
+    findTVs: 'Buscar TVs nesta rede',
+    scanningTVs: 'Buscando TVs LG…',
+    noTVsFound: 'Nenhuma TV encontrada. Digite o endereço IP da TV abaixo.',
+    discoveryFailed:
+      'Não foi possível buscar nesta rede. Digite o endereço IP da TV abaixo.',
+    chooseTV: 'Selecione sua TV para verificar a conexão.',
+    manualIP: 'Digite o endereço IP da TV manualmente',
+    reviewConnection: 'Conferir conexão',
+    changeConnection: 'Alterar conexão',
+    alreadyPrepared: 'A TV já está preparada',
     'privacyGuide': 'Abrir o guia de privacidade',
     removalConnection: 'Verifique a conexão da TV para continuar a remoção',
     'tryAgain': 'Tentar novamente',
@@ -1470,7 +1554,7 @@ const words = {
     'wallpapers': 'Papéis de parede',
     'maintenance': 'Manutenção',
     'wallpaperInstructions':
-      'Na TV, abra as configurações do Home → Papéis de parede → Enviar do celular. Leia o QR com a câmera, escolha JPG/PNG e aplique na TV.',
+      'Na TV, abra as configurações do Home → Papéis de parede → Enviar um papel de parede pessoal → Enviar do celular. Leia o QR com a câmera, escolha JPG/PNG e aplique na TV.',
     'wallpaperLimit':
       'Pelo celular: imagens até 1920×1080, sem vídeo 4K nativo. Para 4K real, use CYTV no computador.',
     'detect': 'Verificar conexão',
@@ -1617,9 +1701,9 @@ const words = {
       'Mantenha a TV ligada. O CYTV está executando a ação selecionada.',
     'homeDiagnostics': 'Diagnóstico do botão Home',
     'homeDiagnosticsDesc':
-      'Grave um toque em Home e salve um relatório. Apenas Helper sem root.',
+      'Escolha um sintoma e salve um relatório com o No-root Helper.',
     'diagnosticProgress':
-      'Quando solicitado, pressione Home uma vez. Mantenha este app aberto por um minuto.',
+      'Siga as instruções do cenário escolhido. Mantenha este app aberto até o relatório ficar pronto.',
     'saveReport': 'Salvar relatório',
     'reportDone': 'Relatório pronto',
     'reportDoneDesc': 'Salve o relatório JSON e anexe ao seu chamado.',
@@ -1654,6 +1738,17 @@ const words = {
       'Verificação de pacotes, inicialização e sua observação de Home são resultados separados.'
   },
   'pl': {
+    findTVs: 'Znajdź telewizory w tej sieci',
+    scanningTVs: 'Wyszukiwanie telewizorów LG…',
+    noTVsFound:
+      'Nie znaleziono telewizorów. Wpisz poniżej adres IP telewizora.',
+    discoveryFailed:
+      'Nie udało się przeszukać sieci. Wpisz poniżej adres IP telewizora.',
+    chooseTV: 'Wybierz telewizor, aby sprawdzić połączenie.',
+    manualIP: 'Wpisz ręcznie adres IP telewizora',
+    reviewConnection: 'Sprawdź połączenie',
+    changeConnection: 'Zmień połączenie',
+    alreadyPrepared: 'Telewizor jest już przygotowany',
     'privacyGuide': 'Otwórz poradnik prywatności',
     removalConnection: 'Sprawdź połączenie z TV, aby kontynuować usuwanie',
     'tryAgain': 'Spróbuj ponownie',
@@ -1676,7 +1771,7 @@ const words = {
     'wallpapers': 'Tapety',
     'maintenance': 'Konserwacja',
     'wallpaperInstructions':
-      'Na TV otwórz ustawienia Home → Tapety → Prześlij z telefonu. Zeskanuj QR aparatem, wybierz JPG/PNG i zastosuj tapetę na TV.',
+      'Na TV otwórz ustawienia Home → Tapety → Prześlij własną tapetę → Prześlij z telefonu. Zeskanuj QR aparatem, wybierz JPG/PNG i zastosuj tapetę na TV.',
     'wallpaperLimit':
       'Z telefonu: obrazy do 1920×1080, bez natywnego wideo 4K. Aby uzyskać prawdziwe 4K, użyj CYTV na komputerze.',
     'detect': 'Sprawdź połączenie',
@@ -1820,9 +1915,9 @@ const words = {
       'Pozostaw telewizor włączony. CYTV wykonuje wybrane działanie.',
     'homeDiagnostics': 'Diagnostyka przycisku Home',
     'homeDiagnosticsDesc':
-      'Zapisz jedno naciśnięcie Home i jeden raport. Tylko Helper bez roota.',
+      'Wybierz objaw i zapisz raport za pomocą No-root Helper.',
     'diagnosticProgress':
-      'Po wyświetleniu instrukcji naciśnij Home raz. Pozostaw aplikację otwartą przez minutę.',
+      'Po wyświetleniu instrukcji wykonaj wybrany scenariusz. Pozostaw aplikację otwartą do czasu przygotowania raportu.',
     'saveReport': 'Zapisz raport',
     'reportDone': 'Raport gotowy',
     'reportDoneDesc': 'Zapisz raport JSON i dołącz go do zgłoszenia.',
@@ -1857,6 +1952,16 @@ const words = {
       'Weryfikacja pakietów, odczyt startu i Twoja obserwacja Home to osobne wyniki.'
   },
   'ko': {
+    findTVs: '이 네트워크에서 TV 찾기',
+    scanningTVs: 'LG TV를 찾는 중…',
+    noTVsFound: 'TV를 찾지 못했습니다. 아래에 TV의 IP 주소를 입력하세요.',
+    discoveryFailed:
+      '네트워크를 검색할 수 없습니다. 아래에 TV의 IP 주소를 입력하세요.',
+    chooseTV: '연결을 확인할 TV를 선택하세요.',
+    manualIP: 'TV의 IP 주소 직접 입력',
+    reviewConnection: '연결 정보 확인',
+    changeConnection: '연결 정보 변경',
+    alreadyPrepared: 'TV 준비를 마쳤습니다',
     'privacyGuide': '개인정보 보호 가이드 열기',
     removalConnection: '제거를 계속하려면 TV 연결을 확인하세요',
     'tryAgain': '다시 시도',
@@ -1878,7 +1983,7 @@ const words = {
     'wallpapers': '배경화면',
     'maintenance': '유지 관리',
     'wallpaperInstructions':
-      'TV에서 Home 설정 → 배경화면 → 휴대전화에서 업로드를 여세요. 휴대전화 카메라로 QR 코드를 스캔하고 JPG/PNG를 선택한 후 TV에서 적용하세요.',
+      'TV에서 Home 설정 → 배경화면 → 개인 배경화면 업로드 → 휴대전화에서 업로드를 여세요. 휴대전화 카메라로 QR 코드를 스캔하고 JPG/PNG를 선택한 후 TV에서 적용하세요.',
     'wallpaperLimit':
       '휴대전화: 최대 1920×1080 이미지이며 네이티브 4K 동영상은 지원하지 않습니다. 실제 4K는 컴퓨터의 CYTV를 사용하세요.',
     'detect': '연결 확인',
@@ -2014,9 +2119,9 @@ const words = {
       'TV를 켜 두세요. CYTV가 선택한 작업을 실행하고 있습니다.',
     'homeDiagnostics': 'Home 버튼 진단',
     'homeDiagnosticsDesc':
-      'Home 누르기를 기록하고 보고서 하나를 저장합니다. No-root Helper 전용입니다.',
+      '증상을 선택하고 No-root Helper로 보고서를 저장하세요.',
     'diagnosticProgress':
-      '안내가 나오면 Home을 한 번 누르세요. 앱을 1분 동안 열어 두세요.',
+      '안내가 나오면 선택한 시나리오를 수행하세요. 보고서가 준비될 때까지 이 앱을 열어 두세요.',
     'saveReport': '보고서 저장',
     'reportDone': '보고서 준비 완료',
     'reportDoneDesc': 'JSON 보고서를 저장하고 이슈에 첨부하세요.',
@@ -2050,6 +2155,16 @@ const words = {
       '패키지 검증, 시작 확인, Home 버튼 관찰은 별도의 결과입니다.'
   },
   'hi': {
+    findTVs: 'इस नेटवर्क पर टीवी खोजें',
+    scanningTVs: 'LG टीवी खोजे जा रहे हैं…',
+    noTVsFound: 'कोई टीवी नहीं मिला। नीचे टीवी का IP पता दर्ज करें।',
+    discoveryFailed:
+      'इस नेटवर्क पर खोज नहीं हो सकी। नीचे टीवी का IP पता दर्ज करें।',
+    chooseTV: 'कनेक्शन जाँचने के लिए अपना टीवी चुनें।',
+    manualIP: 'टीवी का IP पता खुद दर्ज करें',
+    reviewConnection: 'कनेक्शन की जानकारी जाँचें',
+    changeConnection: 'कनेक्शन बदलें',
+    alreadyPrepared: 'टीवी पहले से तैयार है',
     'privacyGuide': 'गोपनीयता गाइड खोलें',
     removalConnection: 'हटाना जारी रखने के लिए TV का कनेक्शन जाँचें',
     'tryAgain': 'फिर कोशिश करें',
@@ -2071,7 +2186,7 @@ const words = {
     'wallpapers': 'वॉलपेपर',
     'maintenance': 'रखरखाव',
     'wallpaperInstructions':
-      'टीवी पर Home सेटिंग → वॉलपेपर → फ़ोन से अपलोड खोलें। फ़ोन कैमरे से QR स्कैन करें, JPG/PNG चुनें और टीवी पर लागू करें।',
+      'टीवी पर “Home सेटिंग → वॉलपेपर → अपना वॉलपेपर अपलोड करें → फ़ोन से अपलोड करें” खोलें। फ़ोन कैमरे से QR स्कैन करें, JPG/PNG चुनें और टीवी पर लागू करें।',
     'wallpaperLimit':
       'फ़ोन से: 1920×1080 तक की तस्वीरें, नेटिव 4K वीडियो नहीं। असली 4K के लिए कंप्यूटर पर CYTV इस्तेमाल करें।',
     'detect': 'कनेक्शन जाँचें',
@@ -2204,9 +2319,9 @@ const words = {
     'connectionMethod': 'कनेक्शन का तरीका चुनें',
     'maintenanceProgress': 'TV चालू रखें। CYTV चुनी गई कार्रवाई कर रहा है।',
     'homeDiagnostics': 'Home बटन की जाँच',
-    'homeDiagnosticsDesc':
-      'Home का एक प्रेस रिकॉर्ड करें और एक रिपोर्ट सेव करें। केवल No-root Helper के लिए।',
-    'diagnosticProgress': 'कहने पर Home एक बार दबाएँ। यह ऐप एक मिनट खुला रखें।',
+    'homeDiagnosticsDesc': 'लक्षण चुनें और No-root Helper से रिपोर्ट सहेजें।',
+    'diagnosticProgress':
+      'संकेत मिलने पर चुने हुए परिदृश्य के निर्देशों का पालन करें। रिपोर्ट तैयार होने तक ऐप खुला रखें।',
     'saveReport': 'रिपोर्ट सेव करें',
     'reportDone': 'रिपोर्ट तैयार है',
     'reportDoneDesc': 'JSON रिपोर्ट सेव करके अपनी समस्या के साथ संलग्न करें।',
@@ -2240,6 +2355,15 @@ const words = {
       'पैकेज सत्यापन, प्रारंभ जाँच और आपका Home अवलोकन अलग परिणाम हैं।'
   },
   'zh-Hans': {
+    findTVs: '查找此网络上的电视',
+    scanningTVs: '正在查找 LG 电视…',
+    noTVsFound: '未找到电视。请在下方输入电视的 IP 地址。',
+    discoveryFailed: '无法搜索此网络。请在下方输入电视的 IP 地址。',
+    chooseTV: '选择要检查连接的电视。',
+    manualIP: '手动输入电视的 IP 地址',
+    reviewConnection: '核对连接信息',
+    changeConnection: '更改连接',
+    alreadyPrepared: '电视已准备就绪',
     'privacyGuide': '打开隐私指南',
     removalConnection: '检查电视连接以继续卸载',
     'tryAgain': '重试',
@@ -2258,7 +2382,7 @@ const words = {
     'wallpapers': '壁纸',
     'maintenance': '维护',
     'wallpaperInstructions':
-      '在电视上打开 Home 设置 → 壁纸 → 从手机上传。用手机相机扫描二维码，选择 JPG/PNG，然后在电视上应用。',
+      '在电视上打开 Home 设置 → 壁纸 → 上传个人壁纸 → 从手机上传。用手机相机扫描二维码，选择 JPG/PNG，然后在电视上应用。',
     'wallpaperLimit':
       '手机上传：最高 1920×1080 的图片，不支持原生 4K 视频。真正的 4K 请使用电脑版 CYTV。',
     'detect': '检查连接',
@@ -2381,10 +2505,9 @@ const words = {
     'connectionMethod': '选择连接方式',
     'maintenanceProgress': '请保持电视开启。CYTV 正在执行所选操作。',
     'homeDiagnostics': 'Home 键诊断',
-    'homeDiagnosticsDesc':
-      '记录一次 Home 按键并保存报告。仅适用于 No-root Helper。',
+    'homeDiagnosticsDesc': '选择症状，然后使用 No-root Helper 保存报告。',
     'diagnosticProgress':
-      '看到提示后，请按一次 Home 键，并保持此应用开启一分钟。',
+      '看到提示后按所选场景操作。请保持此应用打开，直到报告生成。',
     'saveReport': '保存报告',
     'reportDone': '报告已就绪',
     'reportDoneDesc': '请保存 JSON 报告并附到您的问题报告中。',
@@ -2415,6 +2538,15 @@ const words = {
     'tvChecksDesc': '软件包验证、启动状态回读和您的 Home 按钮观察是不同结果。'
   },
   'zh-Hant': {
+    findTVs: '尋找此網路上的電視',
+    scanningTVs: '正在尋找 LG 電視…',
+    noTVsFound: '找不到電視。請在下方輸入電視的 IP 位址。',
+    discoveryFailed: '無法搜尋此網路。請在下方輸入電視的 IP 位址。',
+    chooseTV: '選擇要檢查連線的電視。',
+    manualIP: '手動輸入電視的 IP 位址',
+    reviewConnection: '確認連線資訊',
+    changeConnection: '變更連線',
+    alreadyPrepared: '電視已準備就緒',
     'privacyGuide': '開啟隱私指南',
     removalConnection: '檢查電視連線以繼續解除安裝',
     'tryAgain': '重試',
@@ -2433,7 +2565,7 @@ const words = {
     'wallpapers': '桌布',
     'maintenance': '維護',
     'wallpaperInstructions':
-      '在電視上開啟 Home 設定 → 桌布 → 從手機上傳。用手機相機掃描 QR 碼，選擇 JPG/PNG，然後在電視上套用。',
+      '在電視上開啟 Home 設定 → 桌布 → 上傳個人桌布 → 從手機上傳。用手機相機掃描 QR 碼，選擇 JPG/PNG，然後在電視上套用。',
     'wallpaperLimit':
       '手機上傳：最高 1920×1080 的圖片，不支援原生 4K 影片。真正的 4K 請使用電腦版 CYTV。',
     'detect': '檢查連線',
@@ -2556,10 +2688,9 @@ const words = {
     'connectionMethod': '選擇連線方式',
     'maintenanceProgress': '請保持電視開啟。CYTV 正在執行所選操作。',
     'homeDiagnostics': 'Home 鍵診斷',
-    'homeDiagnosticsDesc':
-      '記錄一次 Home 按鍵並儲存報告。僅適用於 No-root Helper。',
+    'homeDiagnosticsDesc': '選擇症狀，然後使用 No-root Helper 儲存報告。',
     'diagnosticProgress':
-      '看到提示後，請按一次 Home 鍵，並保持此應用程式開啟一分鐘。',
+      '看到提示後依所選情境操作。請讓此應用程式保持開啟，直到報告準備完成。',
     'saveReport': '儲存報告',
     'reportDone': '報告已就緒',
     'reportDoneDesc': '請儲存 JSON 報告並附到您的問題回報中。',

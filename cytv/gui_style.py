@@ -59,7 +59,7 @@ QPushButton#setupTV:pressed { background: #c9b89f; border-color: #c9b89f; }
 QPushButton#setupTV:focus { border-color: #796956; }
 QPushButton#setupTV:disabled { background: #272521; color: #a79a88; border-color: #51483e; }
 QWidget#homeSecondaryActions QPushButton { min-height: 30px; }
-QPushButton#maintenanceToggle:checked, QPushButton#diagnosticsToggle:checked { background: #443b32; border-color: #d6c5ae; }
+QPushButton#advancedMaintenance:checked, QPushButton#diagnosticsToggle:checked { background: #443b32; border-color: #d6c5ae; }
 QWidget#maintenanceActions { background: #211f1b; border: 1px solid #51483e; border-radius: 8px; }
 QPushButton#detailsToggle { background: transparent; border: none; text-align: left; padding: 4px 0; font-size: 14px; color: #d6c5ae; }
 QPushButton#detailsToggle:focus { border: 2px solid #d6c5ae; padding: 2px; }

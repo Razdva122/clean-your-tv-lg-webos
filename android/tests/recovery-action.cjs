@@ -199,6 +199,8 @@ let browser;
     receiveNative({
       kind: 'report-ready',
       name: 'diagnostic-123456abcdef.json',
+      observation:
+        'Current operation: install / install-packages. Last passed check: SSH connection and sign-in.',
       draft: {
         title: '[cytv] No-root install: install packages',
         body: 'Observed phase: install-packages\nReason: FAILED_IPKG_INSTALL'
@@ -210,6 +212,10 @@ let browser;
     exact: true
   });
   assert.equal(await draft.isVisible(), true);
+  assert.equal(
+    await page.getByText(/Current operation: install/).isVisible(),
+    true
+  );
   await draft.click();
   assert.equal(
     await page.getByText(/Reason: FAILED_IPKG_INSTALL/).isVisible(),

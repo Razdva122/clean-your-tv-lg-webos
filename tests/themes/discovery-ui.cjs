@@ -161,11 +161,9 @@ const registry =
       );
       await page.keyboard.press('ArrowLeft');
       assert.match(await page.locator(':focus').innerText(), /Classic/);
-      assert.equal(
-        await page.locator('#themeAddUrl').isVisible(),
-        true,
-        'ID entry is available on the main Appearance view'
-      );
+      await page.locator('#themeAdd').click();
+      assert(await page.locator('#themeAddUrl').isVisible());
+      await page.keyboard.press('Escape');
       await page.locator('#themeCatalog').click();
       await page.locator('.theme-catalog-card').first().waitFor();
       assert.equal(await page.locator('.theme-catalog-card').count(), 1);
@@ -293,7 +291,7 @@ const registry =
         .click();
       await page.waitForFunction((id) => {
         var panel = document.querySelector('#homeThemePanel.theme-inline'),
-          add = document.getElementById('themeAddUrl');
+          add = document.getElementById('themeAdd');
         return (
           panel &&
           add &&

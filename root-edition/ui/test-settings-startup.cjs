@@ -41,7 +41,7 @@ const document = {
   addEventListener: (name, fn) => (listeners[name] = fn)
 };
 const context = {
-  window: {},
+  window: { addEventListener() {} },
   document,
   Promise,
   setTimeout,
@@ -104,7 +104,7 @@ const key = (keyCode) =>
   const tv = byText('LG Channels / Live TV'),
     youtube = byText('YouTube'),
     home = byText('Change Home'),
-    visit = byText('Open LG Home');
+    visit = byText('Open LG Home once');
   assert(tv && youtube, 'both source controls are visible');
   assert(!byText('HDMI'), 'no HDMI startup control');
   assert.deepEqual(
@@ -146,7 +146,7 @@ const key = (keyCode) =>
   key(39);
   assert.equal(
     document.activeElement,
-    byText('Columns'),
+    byText('Columns on screen'),
     'remote navigation leaves the two-source group'
   );
   tv.focus();
