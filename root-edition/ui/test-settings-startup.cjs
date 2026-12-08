@@ -41,7 +41,7 @@ const document = {
   addEventListener: (name, fn) => (listeners[name] = fn)
 };
 const context = {
-  window: {},
+  window: { addEventListener() {} },
   document,
   Promise,
   setTimeout,

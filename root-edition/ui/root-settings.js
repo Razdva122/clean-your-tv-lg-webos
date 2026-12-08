@@ -512,9 +512,14 @@
       okDown = true;
       return true;
     }
-    document.addEventListener('keyup', function (event) {
-      if (event.keyCode === 13) okDown = false;
-    });
+    // A subview opened by OK can consume its release during document capture.
+    window.addEventListener(
+      'keyup',
+      function (event) {
+        if (event.keyCode === 13) okDown = false;
+      },
+      true
+    );
     function move(direction) {
       var index = order.indexOf(selected);
       for (var count = 0; count < order.length; count++) {

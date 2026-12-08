@@ -154,6 +154,11 @@ const fs = require('node:fs');
           await page.evaluate(() => document.activeElement.dataset.language),
           'ru'
         );
+        const languageFocus = await page.evaluate(() => {
+          const style = getComputedStyle(document.activeElement);
+          return [style.outlineStyle, style.borderTopColor];
+        });
+        assert.deepEqual(languageFocus, ['solid', 'rgba(0, 0, 0, 0)']);
       });
       await category('weather');
       await check('weather primary entry', async () => {

@@ -271,7 +271,23 @@ for (const file of entry.files.filter((f) => f !== 'cytv-theme.json'))
               .evaluateAll((els) => els.map((el) => el.id)),
             ['themeCatalog', 'themeAdd']
           );
-          await page.locator('#themeAdd').click();
+          // The installed controls audit ends on Add theme. Reopen using only the remote.
+          await page.locator('#themeAdd:focus').waitFor();
+          await page.keyboard.down('Enter');
+          await page.keyboard.down('Enter');
+          await page.keyboard.up('Enter');
+          assert.equal(
+            await page.locator(':focus').getAttribute('id'),
+            'themeReceive',
+            'holding OK opens Add theme once'
+          );
+          await back('themeAdd');
+          await page.keyboard.press('Enter');
+          assert.equal(
+            await page.locator(':focus').getAttribute('id'),
+            'themeReceive',
+            'one new OK reopens Add theme after Back'
+          );
           assert.deepEqual(
             await page
               .locator('#homeThemePanel button')
