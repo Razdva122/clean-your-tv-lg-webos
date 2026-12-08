@@ -31,7 +31,10 @@ def cleanup_readback_details(value):
                      'activities-list', 'activities-info', 'inputs-list', 'installer-remove'):
         return {}
     rejected = ('negative-reply', 'permission-denied', 'service-missing', 'method-missing')
-    if reason not in (*rejected, 'timeout', 'client-start-failed', 'client-stdin-error', 'client-exit', 'client-signal'):
+    home_reasons = {'home-settings': ('invalid-reply', 'destination-unverified', 'stock-proof-ineligible'),
+                    'home-profiles': ('invalid-reply', 'destination-unverified')}
+    if reason not in (*rejected, 'timeout', 'client-start-failed', 'client-stdin-error', 'client-exit', 'client-signal',
+                      *home_reasons.get(check, ())):
         return {}
     detail = {'check': check, 'reason': reason}
     status = value.get('exit_status')

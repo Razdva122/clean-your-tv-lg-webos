@@ -33,7 +33,7 @@ class TransportTests(unittest.TestCase):
         result = ssh.run_command(command)
         self.assertEqual((result.stdout, result.stderr, result.exit_code), ('out\n', 'err�\n', 42))
         self.assertFalse(result.truncated)
-        ssh.channel.assert_called_once_with(command)
+        self.assertEqual(ssh.channel.call_args.args[0], command)
         channel.shutdown_write.assert_called_once_with()
         channel.close.assert_called_once_with()
 
@@ -46,13 +46,143 @@ class TransportTests(unittest.TestCase):
         channel.recv.return_value = b'x' * (256 * 1024 + 1)
         ssh = SSH(Mock())
         ssh.channel = Mock(return_value=channel)
-        with patch('cytv.transport.time.monotonic', side_effect=[0, 0, 1, 30]), patch('cytv.transport.time.sleep'):
+        with patch('cytv.transport.time.monotonic', side_effect=[0, 0, 0, 1, 30]), patch('cytv.transport.time.sleep'):
             result = ssh.run_command('diagnose')
         self.assertEqual(result.stdout, 'x' * (256 * 1024))
         self.assertEqual(result.stderr, '')
         self.assertIsNone(result.exit_code)
         self.assertTrue(result.truncated)
         self.assertIn('Timed out', result.error)
+        channel.close.assert_called_once_with()
+
+    def test_unacknowledged_exec_expires_and_only_closes_its_channel(self):
+        import paramiko
+        import threading
+        from unittest.mock import Mock
+        from cytv.errors import UserError
+
+        # Real Channel.exec_command ignores settimeout while waiting for the
+        # server's SSH_MSG_CHANNEL_SUCCESS. Release a broken implementation so
+        # the regression fails promptly instead of hanging the entire suite.
+        # Start the watchdog early to model a platform timer waking before the
+        # requested monotonic deadline.
+        timer = threading.Timer
+        for method in ('run', 'luna', 'run_command', 'upload_file'):
+            with self.subTest(method=method), tempfile.TemporaryDirectory() as tmp:
+                client = Mock()
+                transport = client.get_transport.return_value
+                channel = paramiko.Channel(1)
+                channel.transport = transport
+                channel.active = True
+                channel.remote_chanid = 7
+                transport.open_session.return_value = channel
+                transport.get_exception.return_value = None
+                fallback = threading.Timer(1, channel.close)
+                fallback.start()
+                try:
+                    with patch('cytv.transport.threading.Timer',
+                               side_effect=lambda _delay, expire: timer(0, expire)):
+                        remote = SSH(client)
+                        if method == 'run_command':
+                            result = remote.run_command('test', timeout=0.05)
+                            self.assertIn('Timed out', result.error)
+                            self.assertIsNone(result.exit_code)
+                        else:
+                            source = Path(tmp) / 'source'
+                            source.write_bytes(b'input')
+                            args = {'run': ('test',), 'luna': ('app/test', {}),
+                                    'upload_file': ('/tmp/asset', source)}[method]
+                            with self.assertRaises(UserError) as caught:
+                                getattr(remote, method)(*args, timeout=0.05)
+                            self.assertEqual(caught.exception.reason_code, 'operation-timeout')
+                    self.assertTrue(fallback.is_alive(), 'Only the fallback released the ACK wait')
+                    self.assertTrue(channel.closed)
+                    client.close.assert_not_called()
+                    transport.close.assert_not_called()
+                    self.assertLessEqual(transport.open_session.call_args.kwargs['timeout'], 0.05)
+                    messages = [call.args[0].asbytes()[0] for call in transport._send_user_message.call_args_list]
+                    self.assertEqual(messages.count(paramiko.common.MSG_CHANNEL_REQUEST), 1)
+                finally:
+                    fallback.cancel()
+                    fallback.join()
+
+    def test_ack_before_deadline_survives_slow_watchdog_cleanup(self):
+        from unittest.mock import Mock
+
+        clock = [0]
+        client, watchdog = Mock(), Mock()
+        opened = client.get_transport.return_value.open_session.return_value
+        opened.exec_command.side_effect = lambda _: clock.__setitem__(0, 0.04)
+        watchdog.join.side_effect = lambda: clock.__setitem__(0, 0.06)
+        with (patch('cytv.transport.time.monotonic', side_effect=lambda: clock[0]),
+              patch('cytv.transport.threading.Timer', return_value=watchdog)):
+            self.assertIs(SSH(client).channel('test', deadline=0.05), opened)
+        opened.close.assert_not_called()
+
+    def test_late_channel_open_does_not_submit_command(self):
+        from unittest.mock import Mock
+        from cytv.errors import UserError
+
+        clock = [0]
+        ssh = SSH(Mock())
+        channel = Mock()
+        def open_session(timeout):
+            clock[0] += 5
+            return channel
+        ssh.client.get_transport.return_value.open_session.side_effect = open_session
+        with patch('cytv.transport.time.monotonic', side_effect=lambda: clock[0]), self.assertRaises(UserError) as caught:
+            ssh.run('test', timeout=4)
+        self.assertEqual(caught.exception.reason_code, 'operation-timeout')
+        channel.exec_command.assert_not_called()
+        channel.close.assert_called_once_with()
+
+    def test_slow_partial_writes_share_deadline_with_startup_and_response(self):
+        from unittest.mock import Mock
+        from cytv.errors import UserError
+
+        for timeout, accepted in ((4, b'ab'), (6, b'abc')):
+            with self.subTest(timeout=timeout):
+                now = [0]
+                sent = bytearray()
+                channel = Mock()
+                ssh = SSH(Mock())
+                def open_channel(command, deadline):
+                    now[0] += 2
+                    return channel
+                def send(data):
+                    now[0] += 1
+                    sent.extend(data[:1])
+                    return 1
+                channel.send.side_effect = send
+                ssh.channel = open_channel
+                ssh.chunks = Mock(return_value=[b'done'])
+                with patch('cytv.transport.time.monotonic', side_effect=lambda: now[0]):
+                    if timeout == 4:
+                        with self.assertRaises(UserError) as caught:
+                            ssh.run('test', data=b'abc', timeout=timeout)
+                        self.assertEqual(caught.exception.reason_code, 'operation-timeout')
+                        channel.shutdown_write.assert_not_called()
+                        ssh.chunks.assert_not_called()
+                    else:
+                        self.assertEqual(ssh.run('test', data=b'abc', timeout=timeout), 'done')
+                        ssh.chunks.assert_called_once_with(channel, 1)
+                self.assertEqual(sent, accepted)
+                channel.close.assert_called_once_with()
+
+    def test_root_catalog_consumes_only_remaining_time_after_startup(self):
+        from unittest.mock import Mock
+        from cytv.root_catalog import read
+
+        remote, channel = Mock(), Mock()
+        now = [10]
+        def open_channel(command, *args):
+            now[0] += 5
+            return channel
+        remote.channel.side_effect = open_channel
+        remote.chunks.return_value = [b'{"returnValue":true}']
+        with patch('cytv.transport.time.monotonic', side_effect=lambda: now[0]):
+            self.assertEqual(read(remote, 'applications'), ({'returnValue': True}, None))
+        remote.chunks.assert_called_once_with(channel, 3)
         channel.close.assert_called_once_with()
 
     def test_command_close_racing_exit_status_poll_has_unknown_outcome(self):
@@ -178,7 +308,7 @@ class TransportTests(unittest.TestCase):
         commands = []
         ssh = object.__new__(SSH)
         ssh.root = True
-        ssh.channel = lambda command: commands.append(shlex.split(command)) or SimpleNamespace(close=lambda: None)
+        ssh.channel = lambda command, deadline: commands.append(shlex.split(command)) or SimpleNamespace(close=lambda: None)
         ssh.chunks = lambda connection, timeout: [b'{"returnValue":true,"result":null}']
         ssh.luna('com.cleanyourtv.root.updater.service/status', {}, app_id='com.cleanyourtv.root.preview')
         self.assertEqual(commands[0][3:7], ['-a', 'com.cleanyourtv.root.preview', '-m', 'com.cleanyourtv.root.preview-cytv'])
@@ -192,7 +322,7 @@ class TransportTests(unittest.TestCase):
                 pass
         ssh, channel = object.__new__(SSH), Channel()
         ssh.root = True
-        ssh.channel = lambda _: channel
+        ssh.channel = lambda _, deadline: channel
         ssh.chunks = lambda connection, timeout: [] if channel.eof else [b'{"returnValue":true}']
         self.assertTrue(ssh.luna('test/status', {})['returnValue'])
 
@@ -200,7 +330,7 @@ class TransportTests(unittest.TestCase):
         from cytv.errors import TVRejected, UserError
         ssh = object.__new__(SSH)
         ssh.root = True
-        ssh.channel = lambda _: SimpleNamespace(close=lambda: None)
+        ssh.channel = lambda _, deadline: SimpleNamespace(close=lambda: None)
         body = b'{"homeUIState":[{"uiType":"home","visibility":false}]}'
         ssh.chunks = lambda *_: [body]
         with self.assertRaises(UserError):
@@ -389,7 +519,7 @@ class TransportTests(unittest.TestCase):
                     commands, closed = [], []
                     ssh = object.__new__(SSH)
                     ssh.root = False
-                    ssh.channel = lambda cmd: commands.append(shlex.split(cmd)) or SimpleNamespace(close=lambda: closed.append(True))
+                    ssh.channel = lambda cmd, deadline: commands.append(shlex.split(cmd)) or SimpleNamespace(close=lambda: closed.append(True))
                     def chunks(channel, timeout):
                         yield b'{"returnValue":true,"subscribed":true}'
                         yield json.dumps({'details': {'state': 'installing' if action == 'install' else 'removing'}}).encode()

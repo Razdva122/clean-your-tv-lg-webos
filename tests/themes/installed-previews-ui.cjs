@@ -103,7 +103,7 @@ async function exerciseRollback(page, rollBack) {
   await page
     .locator('.theme-option')
     .filter({ hasText: 'Compatible replacement' })
-    .getByRole('button', { name: 'Apply theme', exact: true })
+    .locator('button.theme-choice')
     .click();
   await page.waitForFunction(
     (digest) =>
@@ -366,12 +366,7 @@ async function exerciseRollback(page, rollBack) {
           'focused theme remains horizontally visible: ' +
             JSON.stringify(visible)
         );
-        assert.equal(
-          await row
-            .getByRole('button', { name: 'Apply theme', exact: true })
-            .count(),
-          1
-        );
+        assert.equal(await row.locator('button.theme-choice').count(), 1);
         assert.equal(
           await row
             .getByRole('button', { name: 'Remove', exact: true })
@@ -386,9 +381,7 @@ async function exerciseRollback(page, rollBack) {
             .count(),
           0
         );
-        await row
-          .getByRole('button', { name: 'Apply theme', exact: true })
-          .click();
+        await row.locator('button.theme-choice').click();
         await page.waitForFunction(
           (id) =>
             ThemeManager.current().id === id && !ThemeManager.current().trial,
@@ -440,9 +433,7 @@ async function exerciseRollback(page, rollBack) {
           .click();
         await page.waitForFunction(() => !!window.pendingPreview);
         const beforeLatePreview = await row.boundingBox();
-        await row
-          .getByRole('button', { name: 'Apply theme', exact: true })
-          .click();
+        await row.locator('button.theme-choice').click();
         await page.waitForFunction(
           () =>
             document
@@ -475,9 +466,7 @@ async function exerciseRollback(page, rollBack) {
             );
           };
         });
-        await row
-          .getByRole('button', { name: 'Apply theme', exact: true })
-          .click();
+        await row.locator('button.theme-choice').click();
         await page.waitForFunction(() => !!window.finishCancelledApply);
         await page.keyboard.press('Escape');
         await page.evaluate(() => {

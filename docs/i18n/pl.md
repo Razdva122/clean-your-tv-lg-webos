@@ -61,8 +61,8 @@ Kreator początkowo używa języka systemu i zapamiętuje wybrany język. Na tel
 
 ## 4. Zainstaluj na telewizorze
 
-1. W CYTV wybierz **Skonfiguruj telewizor**. Na komputerze wybierz swój telewizor z listy. Jeśli go brakuje, wpisz jego adres IP lub wybierz **Wyszukiwanie rozszerzone**, wskaż sieć domową i kliknij **Przeszukaj tę sieć**. Wyszukiwanie wysyła zapytania do innych urządzeń w tej sieci. Na Androidzie wpisz adres IP telewizora.
-2. Wybierz **No-root** lub **Root** i sprawdź wybrany TV przed kontynuowaniem.
+1. Na komputerze wybierz **Skonfiguruj telewizor**, a następnie swój telewizor z listy. Jeśli go brakuje, wpisz jego adres IP lub wybierz **Wyszukiwanie rozszerzone**, wskaż sieć domową i kliknij **Przeszukaj tę sieć**. Wyszukiwanie wysyła zapytania do innych urządzeń w tej sieci. Na Androidzie wyszukaj telewizor w swojej sieci i wybierz go lub wpisz jego adres IP.
+2. Wybierz **No-root** lub **Root** i sprawdź wybrany TV przed kontynuowaniem. W przypadku No-root wykonaj kolejne kroki konfiguracji Developer Mode. Jeśli telewizor jest już przygotowany, możesz je pominąć.
 3. No-root: wpisz kod z Developer Mode i zaakceptuj prośbę na TV. Root: użyj swoich danych SSH. Akceptuj nową tożsamość SSH tylko dla własnego TV w zaufanej sieci. Jeśli zapisany klucz się zmienił, zatrzymaj się i ustal przyczynę.
 4. Postępuj według kreatora. Zostaw TV włączony, nie zmieniaj sieci i nie zamykaj CYTV do końca. Nie wymuszaj zatrzymania aplikacji Android.
 
@@ -95,21 +95,25 @@ Aby odinstalować na telewizorze, w Root Home otwórz **Ustawienia → Zaawansow
 
 ## 6. Obsługa i odzyskiwanie
 
+Podczas odzyskiwania sprawdź osobno cel przycisku Home, potwierdzony stan pakietów i niedokończony krok. Jeśli brakuje wyniku kontroli, zachowaj zapisane połączenie i wykonaj wskazany następny krok. Te same informacje znajdziesz w raporcie diagnostycznym.
+
 W siatce Home obracaj kółko Magic Remote, aby przechodzić między wierszami. Po zatrzymaniu przewijania wskaż widoczny kafelek, aby następny obrót kółka rozpoczął się od jego wiersza; samo wskazanie nie przewija siatki. W Ribbon kółko przesuwa wybór wzdłuż paska.
 
 Aby zmigrować środowisko uruchamiania istniejącej Root Beta, wyłącz **Change Home** i uruchom `cytv migrate-root-beta --edition root --root-variant node012-beta` przez zapisane połączenie Root SSH. Aplikacja i ustawienia zostaną zachowane. Migracja zatrzyma się, jeśli wcześniejsze usuwanie zmieniło już instalację. Po zakończeniu włącz Change Home i wybierz źródła uruchamiania w ustawieniach Home.
 
 Aby przypiąć wejście HDMI, wybierz je w menu **+ / Dodaj aplikację**. Naciśnij OK, aby przełączyć wejście. Przytrzymaj OK, aby przesunąć lub ukryć kafelek.
 
+W wydaniu Root, gdy telewizor wykryje podłączone źródło bez obrazu, wejście pokazuje **Brak sygnału**. Nadal możesz otworzyć to wejście przyciskiem OK.
+
 Strzałki wybierają, OK otwiera; przytrzymaj OK, aby zmienić kolejność. Krótkie Wstecz zachowuje nawigację aplikacji i jej potwierdzenie wyjścia. Home otwiera ekran Clean Your TV, gdy sterowanie jest aktywne.
 
-Aby edytować krótkimi naciśnięciami, otwórz **Ustawienia Home → Wygląd → Edytuj kafelki**. Naciśnij OK, aby chwycić kafelek, przesuń go strzałkami i naciśnij OK, aby go umieścić. Wstecz anuluje przesunięcie lub kończy edycję.
+Aby edytować krótkimi naciśnięciami, otwórz **Ustawienia Home → Kafelki i siatka → Edytuj kafelki**. Naciśnij OK, aby chwycić kafelek, przesuń go strzałkami i naciśnij OK, aby go umieścić. Wstecz anuluje przesunięcie lub kończy edycję.
 
 Jeśli pilot chwilowo straci połączenie, pozostaw sterowanie Home włączone. Zostanie wznowione, gdy telewizor ponownie wykryje pilota.
 
 **Naciśnij Home trzy razy w ciągu dwóch sekund**, puszczając przycisk po każdym naciśnięciu. Przywraca to LG Home i zatrzymuje sterowanie bez usuwania preferencji.
 
-No-root: Aby wznowić sterowanie Home, otwórz Home Helper, wybierz Uruchom Helper i potwierdź. Zapisany wybór ekranu Home zostaje zachowany. Root: włącz **Zmień Home** w ustawieniach Home, aby wznowić. **Otwórz LG Home** otwiera LG Home jednorazowo bez zmiany celu przycisku Home. Aby przywrócić LG Home jako stały cel, wyłącz **Zmień Home**. Nie uruchamiaj obu kontrolerów jednocześnie. Przy powtarzającym się błędzie pozostań przy LG Home.
+No-root: Aby wznowić sterowanie Home, otwórz Home Helper, wybierz Uruchom Helper i potwierdź. Zapisany wybór ekranu Home zostaje zachowany. Root: włącz **Zmień Home** w ustawieniach Home, aby wznowić. **Otwórz LG Home jednorazowo** otwiera LG Home jednorazowo bez zmiany celu przycisku Home. Aby przywrócić LG Home jako stały cel, wyłącz **Zmień Home**. Nie uruchamiaj obu kontrolerów jednocześnie. Przy powtarzającym się błędzie pozostań przy LG Home. Jeśli telewizor wyświetla opcję **Przywróć LG Home**, jej wybranie ustawia LG Home jako ekran domyślny.
 
 Gdy Home Helper jest zatrzymany, możesz też wybrać **Uruchom Helper** w ustawieniach ekranu Home lub wygaszacza. Panel sprawdza, czy Helper działa. Stan sterowania przyciskiem Home może być jeszcze niedostępny.
 
@@ -129,9 +133,13 @@ Jeśli instalator No-root informuje, że telewizor jest w trybie czuwania, włą
 
 Jeśli No-root oferuje **Ponów sprawdzanie pamięci**, wybierz tę opcję, aby sprawdzić ten sam telewizor w trybie tylko do odczytu. Po udanej kontroli potwierdź instalację osobno. Jeśli instalator wykryje niezakończoną operację, wybierz **Sprawdź opcje odzyskiwania**.
 
+W diagnostyce przycisku Home dla No-root na komputerze lub Androidzie wybierz zwykłe naciśnięcie Home lub sytuację, którą chcesz nagrać: Home podczas oglądania telewizji, Wstecz przy wychodzeniu z aplikacji, pierwsze naciśnięcie Home po wybudzeniu lub dźwięk przy pełnoekranowym Home. Przygotuj ekran początkowy i poczekaj na instrukcję przed użyciem pilota. Wskaż, co było widać i słychać, po czym zapisz raport.
+
 Jeśli instalator na komputerze zweryfikuje pakiety, ale przycisk Home nie otwiera Clean Your TV, na ekranie wyników wybierz **Diagnostyka przycisku Home** dla No-root lub **Sprawdź stan telewizora** dla Root. W No-root zobaczysz zapisany wynik. Wybierz **Zapisz raport diagnostyczny**, aby zachować kopię.
 
 Aby zachować kopię na komputerze, na ekranie wyników wybierz **Zapisz raport diagnostyczny…**. Jeśli potrzebujesz pomocy, wybierz **Zgłoś problem**, przejrzyj szkic, a następnie wybierz **Kopiuj szkic** i **Otwórz formularz**. Wklej szkic i dołącz zapisany raport, jeśli go masz.
+
+Prosząc o pomoc, podaj operację, etap i ostatnią pomyślną kontrolę z ekranu wyników. Jeśli po zatrzymaniu instalacji uruchomiono Doctor, ekran pokazuje wynik diagnostyki. Wcześniejszy błąd instalacji znajduje się w osobnym wierszu w szkicu zgłoszenia.
 
 [Zgłoś problem](../FEEDBACK.md) · [Odzyskiwanie — angielski](../RECOVERY.md) · [Aktualizacja i usuwanie — angielski](../MAINTENANCE.md) · [Inne języki](../LANGUAGES.md)
 
@@ -159,7 +167,7 @@ Jeśli podczas czyszczenia kreator poprosi o pełny restart, odłącz telewizor 
 
 ### Zmiana ustawień LG i dokończenie odzyskiwania Root
 
-W instalatorze na komputerze otwórz **Czynność konserwacyjna → Dostosuj ustawienia LG (Debloat)** z zapisanym połączeniem z TV. Wybierz ustawienia do zmiany, kliknij **Zastosuj wybrane ustawienia** i sprawdź wyniki. Jeśli poprzednia operacja pozostaje nierozstrzygnięta, najpierw wybierz **Sprawdź opcje odzyskiwania** z jej pierwotnym zapisanym połączeniem.
+W instalatorze na komputerze otwórz **Konserwacja → Zaawansowane → Dostosuj ustawienia LG (Debloat)** z zapisanym połączeniem z TV. Wybierz ustawienia do zmiany, kliknij **Zastosuj wybrane ustawienia** i sprawdź wyniki. Jeśli poprzednia operacja pozostaje nierozstrzygnięta, najpierw wybierz **Sprawdź opcje odzyskiwania** z jej pierwotnym zapisanym połączeniem.
 
 - [Przerwana aktualizacja Root](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
@@ -192,13 +200,15 @@ Szczegółowe instrukcje po angielsku: [wymagania](../COMPATIBILITY.md) · [ster
 
 Jeśli nie zapisano ustawienia, wygaszacz ekranu jest domyślnie włączony. Możesz go wyłączyć w **Ustawieniach Home → Wygaszacz ekranu**.
 
-W **Ustawienia → Wygląd** włącz opcję **Najczęściej używane na początku**. Kolejność w doku jest zachowana. Przytrzymaj OK, aby przesunąć lub ukryć kafelek w kolejności ręcznej. Wyłącz opcję, aby wrócić do kolejności ręcznej. Opcja jest również na końcu ustawień w instalatorze cytv.
+W **Ustawienia → Kafelki i siatka** włącz opcję **Najczęściej używane na początku**. Kolejność w doku jest zachowana. Przytrzymaj OK, aby przesunąć lub ukryć kafelek w kolejności ręcznej. Wyłącz opcję, aby wrócić do kolejności ręcznej. Opcja jest również na końcu ustawień w instalatorze cytv.
 
 Wybierz kategorię przyciskami ↑ ↓ i wejdź do niej przez → lub OK. ← wraca do kategorii; Wstecz najpierw wraca do nich, a potem zamyka ustawienia. Po ponownym wejściu sekcja przywraca fokus na ostatnim dostępnym elemencie. W Kolumnach strzałki odpowiadają siatce trzech kolumn. W Języku fokus trafia na wybrany język.
 
-W **Ustawienia → Twój ekran Home → Format godziny** wybierz **Automatycznie (region telewizora)**, **12-godzinny** lub **24-godzinny**.
+W sekcji **Motywy** naciśnij strzałkę w prawo, aby przejść do zainstalowanych motywów. Naciśnij OK na karcie, aby zastosować motyw. Wybierz **Dodaj motyw**, aby odebrać motyw z komputera lub wpisać jego identyfikator.
 
-W No-root otwórz **Ustawienia → Twój ekran Home → Po wybudzeniu pozostań na HDMI lub w telewizji na żywo**.
+W **Ustawienia → Przycisk Home → Format godziny** wybierz **Automatycznie (region telewizora)**, **12-godzinny** lub **24-godzinny**.
+
+W No-root otwórz **Ustawienia → Przycisk Home → Po wybudzeniu pozostań na HDMI lub w telewizji na żywo**.
 
 Jeśli po wyjściu z trybu czuwania telewizor wyświetla już obraz z konsoli, telewizję na żywo lub inne wejście, ten ekran pozostanie otwarty. Przycisk Home działa jak zwykle. Ta opcja jest domyślnie wyłączona.
 
@@ -216,7 +226,7 @@ Przycisk Źródła danych w nagłówku Pogoda otwiera informacje o usługach i l
 
 ## Tapeta z iPhone’a
 
-Otwórz Ustawienia → Tapety → Prześlij z telefonu i zeskanuj kod. Wybierz JPG, PNG albo HEIC/HEIF, wykadruj, zaakceptuj ograniczenie jakości i wyślij. Na TV wybierz Zastosuj. Safari korzysta z natywnego HEIC; Chrome, Firefox i inne nowoczesne przeglądarki w razie potrzeby z dołączonego lokalnego dekodera. Konwersja odbywa się w telefonie bez zewnętrznej usługi. Anulowanie lub zmiana pliku ją zatrzymuje. Wejście: 32 MiB i 50 milionów pikseli; wyjście: do 1080p i 2 MiB. Przy błędzie wybierz inne zdjęcie lub JPG/PNG. Dotyczy strony telefonu, nie aplikacji Mac.
+Otwórz Ustawienia → Tapety → Prześlij własną tapetę → Prześlij z telefonu i zeskanuj kod. Wybierz JPG, PNG albo HEIC/HEIF, wykadruj, zaakceptuj ograniczenie jakości i wyślij. Na TV wybierz Zastosuj. Safari korzysta z natywnego HEIC; Chrome, Firefox i inne nowoczesne przeglądarki w razie potrzeby z dołączonego lokalnego dekodera. Konwersja odbywa się w telefonie bez zewnętrznej usługi. Anulowanie lub zmiana pliku ją zatrzymuje. Wejście: 32 MiB i 50 milionów pikseli; wyjście: do 1080p i 2 MiB. Przy błędzie wybierz inne zdjęcie lub JPG/PNG. Dotyczy strony telefonu, nie aplikacji Mac.
 
 ## Skonfiguruj Clean Your TV
 
@@ -242,4 +252,4 @@ Zachowaj obecne ustawienia pomija dostosowanie. Przełącznik pokazuje obecny st
 
 ## Aktualizacje na telewizorze z rootem
 
-Jeśli skonfigurowano System Updater z funkcją samodzielnej aktualizacji, użyj **Aktualizacje oprogramowania → Aktualizuj wszystko** dla Root lub No-root na telewizorze z rootem. Pozostaw telewizor włączony do zakończenia. Aby naprawić tylko aktualizator, otwórz Home i wybierz **Aktualizacje oprogramowania → Odzyskiwanie → Zainstaluj ponownie System Updater**; Home i ustawienia zostaną zachowane. No-root bez roota nadal wymaga instalacji z komputera. Aby zaktualizować No-root z motywem Ribbon, użyj tej pełnej aktualizacji lub instalatora na komputerze. Starszy samodzielny Home Updater może wyświetlić komunikat, że podpisana aktualizacja jest niedostępna.
+Jeśli skonfigurowano System Updater z funkcją samodzielnej aktualizacji, użyj **Aktualizacje oprogramowania → Otwórz centrum aktualizacji → Aktualizuj wszystko** dla Root lub No-root na telewizorze z rootem. Pozostaw telewizor włączony do zakończenia. Aby naprawić tylko aktualizator, otwórz Home i wybierz **Aktualizacje oprogramowania → Otwórz centrum aktualizacji → Odzyskiwanie → Zainstaluj ponownie System Updater**; Home i ustawienia zostaną zachowane. No-root bez roota nadal wymaga instalacji z komputera. Aby zaktualizować No-root z motywem Ribbon, użyj tej pełnej aktualizacji lub instalatora na komputerze. Starszy samodzielny Home Updater może wyświetlić komunikat, że podpisana aktualizacja jest niedostępna.

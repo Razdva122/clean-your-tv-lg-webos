@@ -8,7 +8,7 @@ Authors: [suggest your theme](https://github.com/Razdva122/clean-your-tv-lg-webo
 
 ## Included with 1.7.0
 
-Version 1.7.0 includes **Classic**, **Liquid Glass** and **Ribbon** in both editions, available offline. Classic remains the initial default and uses the header Inputs menu. Liquid Glass uses an input shelf; placement belongs to the selected theme, with no global placement switch. Live previews default on; an explicitly saved Off remains off. Disable **Settings → Appearance → Preview inputs on focus** to turn them off. They apply only to connected HDMI tiles in a shelf theme. HDMI previews may play sound or switch HDR on some TVs; silence is not guaranteed. Home does not automatically change global TV mute or HDR settings.
+Version 1.7.0 includes **Classic**, **Liquid Glass** and **Ribbon** in both editions, available offline. Classic remains the initial default and uses the header Inputs menu. Liquid Glass uses an input shelf; placement belongs to the selected theme, with no global placement switch. Live previews default on; an explicitly saved Off remains off. Disable **Settings → Tiles and grid → Preview inputs on focus** to turn them off. They apply only to connected HDMI tiles in a shelf theme. HDMI previews may play sound or switch HDR on some TVs; silence is not guaranteed. Home does not automatically change global TV mute or HDR settings.
 
 Version 1.6.0 instead includes Classic, Alpine and Ribbon. In 1.7.0, **Alpine 1.4.4** is available through Theme showcase. A saved `builtin:alpine` selection falls back to Classic with the visible recovery notice; it does not trigger a download or silently select Liquid Glass. Downloaded Alpine retains its mountain panorama, clock and fixed ribbon layout; its fixed layout hides Columns and preserves your adjustable-theme choice.
 
@@ -18,7 +18,7 @@ Channel and Itachi are retired from the active catalog. Existing installed copie
 
 ## Change to an included theme
 
-1. Open Home, select **Settings → Themes**. The Themes pane itself contains preview cards for built-in and all downloaded themes, alongside the settings categories. Personal themes use their saved package preview, including offline and without a showcase listing. The separate Theme showcase button opens the published catalogue.
+1. Open Home, select **Settings → Themes**. Press Right to focus the selected installed theme. Move between preview cards with the arrows and press OK to apply a built-in or downloaded theme. Personal themes use their saved package preview, including offline and without a showcase listing. The separate Theme showcase button opens the published catalogue.
 2. In 1.7.0, choose **Classic**, **Liquid Glass** or **Ribbon** in the installed list. The choice applies and saves immediately, without a confirmation timer. Downloaded themes in this list work the same way.
 3. Return with **Back**, then **Back to Home**.
 
@@ -26,7 +26,7 @@ The accepted choice is restored on the next launch. Only **Try theme** inside **
 
 ## Browse themes on TV
 
-Open **Settings → Themes → Theme showcase**. Choose a miniature preview to see the theme's details. Only themes not installed on this TV appear here. The 1.7.0 built-ins Classic, Liquid Glass and Ribbon, and installed personal themes are hidden by identity, including when the catalogue has a newer version. Available external themes offer **Download theme**, then **Try theme**. After removal, an active catalog entry returns to Showcase. Choose **Remove** on a downloaded theme and confirm. Removing the active theme restores Classic before deleting its files. Built-in themes cannot be removed. Use **Add by ID** or **Receive from computer** to update a hidden installed theme. Confirm **Keep theme** within 20 seconds. Downloading alone never changes Home.
+Open **Settings → Themes → Theme showcase**. Choose a miniature preview to see the theme's details. Only themes not installed on this TV appear here. The 1.7.0 built-ins Classic, Liquid Glass and Ribbon, and installed personal themes are hidden by identity, including when the catalogue has a newer version. Available external themes offer **Download theme**, then **Try theme**. After removal, an active catalog entry returns to Showcase. Choose **Remove** on a downloaded theme and confirm. Removing the active theme restores Classic before deleting its files. Built-in themes cannot be removed. Under **Add theme**, use **Add by ID** or **Receive from computer** to update a hidden installed theme. Confirm **Keep theme** within 20 seconds. Downloading alone never changes Home.
 
 Opening Theme showcase or choosing Refresh checks the main project repository for reviewed catalogue updates without updating Home or reloading the page. After a normal merge, new entries become available; an unmerged candidate may still show the bundled fallback. Offline or failed requests use bundled previews and entries. Online catalogue data and previews come from one exact project commit resolved through GitHub; downloading an external theme needs Internet access. A downloaded exact version is reused instead of fetched again. Theme files come from the recorded, commit-pinned source repository. Refreshing never installs a theme or changes the current selection. The scoped device check is recorded in [theme push acceptance](history/2026-10-29-theme-push-acceptance.md); complete release-package acceptance remains separate.
 
@@ -34,7 +34,7 @@ Opening Theme showcase or choosing Refresh checks the main project repository fo
 
 Use matching Home and service packages from a complete supported release (1.8.2 or later for the current wallpaper flow). On an existing Root installation, updating the Home UI alone does not update its preserved private service; see the [provisioning requirements](development/TV-THEMES.md#pc--tv-push-primary-author-transfer). No Showcase submission, public repository or source commit is required for a local development test. The primary direction is **PC → TV**: the TV temporarily accepts the compiled theme; the computer makes an outgoing connection.
 
-1. On TV open **Settings → Themes → Receive from computer**. Keep the pane open; it shows the **TV address**, six-digit PIN and expiry time.
+1. On TV open **Settings → Themes → Add theme → Receive from computer**. Keep the pane open; it shows the **TV address**, six-digit PIN and expiry time.
 2. On the computer run your theme in the author toolkit's **preview** or **showcase**, select it and press **Send to TV**.
 3. Enter the address and PIN **from the TV** into the computer dialog, then choose **Send theme**. Enter just the private IPv4 address, without a URL or port.
 4. After the TV verifies the received package, choose **Apply theme**. It saves immediately, without a 20-second timer. The computer's Sent status means transport completed; finish installation/application on TV.
@@ -54,7 +54,7 @@ PC → TV is the only computer transfer direction; the computer does not host a 
 
 ## Install a published theme by ID or link
 
-In **Settings → Themes → Add by ID**, enter an ID such as `102300a209`,
+In **Settings → Themes → Add theme → Add by ID**, enter an ID such as `102300a209`,
 `da.gd/102300a209`, `https://da.gd/102300a209`, or a supported full GitHub URL.
 The field shows the expanded da.gd address before Load. Home uses the bounded
 da.gd plain-text lookup API and then validates the returned GitHub destination; it does
@@ -68,7 +68,7 @@ If the service is unavailable, use the original full GitHub descriptor URL.
 ## Add another repository by URL
 
 1. Browse themes in the [main browser preview](https://razdva122.github.io/clean-your-tv-lg-webos/) using the cards above Home. To install on the TV, use the on-TV Theme showcase, or copy the exact commit-pinned descriptor URL from the reviewed theme repository and enter it with the TV keyboard. Computer transfer above is the easier path for unpublished local work.
-2. On TV, open **Settings → Themes → Add by ID**. Focus **Theme ID** and use OK/native keyboard to type or paste. Move to **Load** and select it.
+2. On TV, open **Settings → Themes → Add theme → Add by ID**. Focus **Theme ID** and use OK/native keyboard to type or paste. Move to **Load** and select it.
 3. Choose the returned theme. For a repository containing several themes, choose the specific entry; the installer does not select one silently. The download progress is shown. Cancel or Back stops the request.
 4. After validation/saving, choose the new **Downloaded** version in Themes. Review its author/license and select it to apply and save immediately, without a timer.
 
@@ -212,7 +212,7 @@ and [release notes](RELEASE-1.15.0.md).
 
 ## iPhone photos from the phone upload page
 
-Open Settings → Wallpapers → Upload from phone and scan the code. Choose a JPG, PNG or HEIC/HEIF photo, crop it, acknowledge the quality limit and send it. Choose Apply on the TV. Safari uses native HEIC support; Chrome, Firefox and other modern browsers use the bundled local decoder when needed. Conversion runs on your phone, without a conversion website. Cancel or choosing another file stops conversion. Input limit: 32 MiB and 50 million pixels; output: at most 1080p and 2 MiB. If conversion fails, try another photo or JPG/PNG. This support is for the phone page, not the Mac file picker.
+Open Settings → Wallpapers → Upload personal wallpaper → Upload from phone and scan the code. Choose a JPG, PNG or HEIC/HEIF photo, crop it, acknowledge the quality limit and send it. Choose Apply on the TV. Safari uses native HEIC support; Chrome, Firefox and other modern browsers use the bundled local decoder when needed. Conversion runs on your phone, without a conversion website. Cancel or choosing another file stops conversion. Input limit: 32 MiB and 50 million pixels; output: at most 1080p and 2 MiB. If conversion fails, try another photo or JPG/PNG. This support is for the phone page, not the Mac file picker.
 
 The fallback is the pinned libheif-js 1.23.5 WebAssembly bundle, served by the TV only when native decoding fails. It runs in a dedicated worker with a 60-second timeout, primary-image selection, input limits, and termination on cancel/file change/session expiry. The worker never executes on the TV. No conversion service, CDN or remote decoder is contacted. License texts and exact-byte provenance are in `theme-receiver/vendor/heic/`, and the phone page links the bundled license text.
 

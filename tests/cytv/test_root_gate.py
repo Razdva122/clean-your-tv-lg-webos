@@ -42,6 +42,7 @@ class RootGateTests(unittest.TestCase):
         self.progress=[];self.actions=[]
         self.installer=SimpleNamespace(payload=self.payload,manifest=self.manifest,tv_info={'graphics_resolution':'1920x1080'},store=self.store,profile=self.profile,remote=self.remote,progress=self.progress.append,outcome=SimpleNamespace(packages_verified=Mock()),root_action=self.action,activate_root=self.activate)
         self.installer.root_reinstall_payload = None
+        self.installer._product_digests = {'/tmp/cytv-product-' + 'a' * 32: {}}
         self.installer.product_action=Mock(side_effect=AssertionError('normal coordinator used'))
         self.installer.upload_product=Mock(side_effect=AssertionError('normal product uploaded'))
         self.installer.verify_root_updater=Mock(side_effect=AssertionError('normal updater used'))
@@ -287,7 +288,7 @@ class RootGateTests(unittest.TestCase):
         result = root_gate.install(self.installer, self.inventory, reinstall='installed')
         self.assertTrue(result['home_changed'])
         self.assertEqual(order, ['cleanup', 'preflight', 'install'])
-        self.installer.preflight.assert_called_once_with(install=True, home_interfaces=True)
+        self.installer.preflight.assert_called_once_with(install=True, home_interfaces=True, after_verified_removal=True)
 
     def test_corrupt_replacement_never_removes_retained_native_install(self):
         self.installer.prepare_root_reinstall = Mock()

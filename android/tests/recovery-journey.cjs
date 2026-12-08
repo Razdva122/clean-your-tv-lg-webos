@@ -58,6 +58,16 @@ let browser;
     const plan = journey.events
       .filter((e) => e.kind === 'recovery-plan')
       .at(-1);
+    if (name === 'legacy-unknown') {
+      const rows = journey.events
+        .filter((e) => e.kind === 'recovery-evidence')
+        .at(-1).rows;
+      assert.equal(rows.length, 5);
+      assert.deepEqual(
+        await page.locator('[data-recovery-evidence] p').allTextContents(),
+        rows
+      );
+    }
     const complete = journey.code === 0 && plan?.state === 'complete';
     assert.equal(
       await page.locator('.review-symbol').count(),
@@ -66,11 +76,13 @@ let browser;
     );
     assert.equal(
       await page.locator('h1').innerText(),
-      complete
-        ? plan.summary
-        : plan
-          ? 'Review recovery options'
-          : 'Operation cancelled',
+      journey.code === 130
+        ? 'Operation cancelled'
+        : complete
+          ? plan.summary
+          : plan
+            ? 'Review recovery options'
+            : 'Operation cancelled',
       name
     );
     assert.equal(
@@ -78,6 +90,21 @@ let browser;
       0,
       name
     );
+    if (journey.code === 130) {
+      assert(journey.pending, 'cancelled recovery keeps the pending operation');
+      assert(
+        (
+          await page
+            .locator('.recovery-info:not([data-recovery-evidence])')
+            .innerText()
+        ).includes(plan.nextStep),
+        'cancellation keeps the latest recovery advice visible'
+      );
+      assert.equal(
+        await page.locator('footer .primary').getAttribute('data-action'),
+        'recover'
+      );
+    }
     assert.equal(await page.locator('.gesture').count(), 0, name);
     if (journey.pending)
       assert(!complete, name + ' pending operation presented as completed');

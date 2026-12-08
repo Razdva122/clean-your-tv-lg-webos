@@ -100,13 +100,15 @@ button {
   text-align: left;
 }
 
-#languageChoices button[aria-pressed='true'],
-#settingsLanguageChoices button[aria-pressed='true'] {
+#languageChoices button[aria-pressed='true'] {
   border-color: #7f9ecb;
 }
 
-#languageChoices button:focus,
-#settingsLanguageChoices button:focus {
+#settingsLanguageChoices button[aria-pressed='true'] {
+  background: #354456;
+}
+
+#languageChoices button:focus {
   outline: 3px solid #b8d3ff;
   outline-offset: 3px;
   background: #46556c;

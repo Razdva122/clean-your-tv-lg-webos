@@ -128,9 +128,22 @@ class NativeGateTests(unittest.TestCase):
  def test_malformed_launches_are_rejected_and_restore(self):
   for envelope in ['[]','null','{"preload":"true"}','{"preload":true,"preload":false}','{"x":1e}','{"x":[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]}','{"x":"'+('a'*17000)+'"}']:
    self.setUp();s,rc=self.run_gate(envelope);self.assertNotEqual(rc,0);self.assertTrue(s['stock_verified']);self.assertTrue(s['stopped'])
+ def assert_guard_refused(self):
+  r,w=os.pipe()
+  ar,aw=os.pipe()
+  try:
+   # Supply READY before launch. A refusal may exit before reading the pipe.
+   os.write(w,b'READY\n')
+   child=subprocess.run([str(self.binary),'--guard',TOKEN,str(r),str(aw),'0'],
+                        pass_fds=(r,aw),capture_output=True,text=True,timeout=4)
+   self.assertFalse(json.loads(child.stdout)['returnValue'])
+   self.assertFalse((self.root/'home.original').exists())
+   self.assertFalse(select.select([ar],[],[],0)[0], 'refused guard acknowledged readiness')
+  finally:
+   for fd in (r,w,ar,aw): os.close(fd)
  def test_foreign_stacked_propagated_and_incomplete_mounts_refuse(self):
   for line in ['10 1 0:1 /other ROOT/home rw - fixture fixture rw\n','1 0 0:1 / / rw master:5 - fixture fixture rw\n','broken mount line\n','x'*17000]:
-   self.setUp();(self.root/'mountinfo').write_text(line.replace('ROOT',str(self.root)));r,w=os.pipe();ar,aw=os.pipe();p=subprocess.Popen([str(self.binary),'--guard',TOKEN,str(r),str(aw),'0'],pass_fds=(r,aw),stdout=subprocess.PIPE,text=True);os.close(r);os.close(aw);os.write(w,b'READY\n');os.close(w);out,_=p.communicate(timeout=4);os.close(ar);self.assertFalse(json.loads(out)['returnValue']);self.assertFalse((self.root/'home.original').exists())
+   self.setUp();(self.root/'mountinfo').write_text(line.replace('ROOT',str(self.root)));self.assert_guard_refused()
  def test_failed_inverse_preserves_journal(self):
   p,w=self.guard();(self.root/'fail-inverse').touch();s=self.finish(p,w);self.assertFalse(s['returnValue']);self.assertTrue((self.root/'state/active').exists());self.assertTrue(s['stopped'])
  def test_dead_guardian_next_invocation_restores(self):
@@ -204,7 +217,7 @@ class NativeGateTests(unittest.TestCase):
     p=self.root/'state/config';p.rename(self.root/'config-target');p.symlink_to(self.root/'config-target');self.assertNotEqual(self.run_gate('--status')[1],0);continue
    if name=='source':(self.root/'volatile').chmod(0o755)
    else:(self.root/'checkpoint1').symlink_to(self.root/'state')
-   r,w=os.pipe();ar,aw=os.pipe();p=subprocess.Popen([str(self.binary),'--guard',TOKEN,str(r),str(aw),'0'],pass_fds=(r,aw),stdout=subprocess.PIPE,text=True);os.close(r);os.close(aw);os.write(w,b'READY\n');os.close(w);out,_=p.communicate(timeout=4);os.close(ar);self.assertFalse(json.loads(out)['returnValue']);self.assertFalse((self.root/'home.original').exists())
+   self.assert_guard_refused()
  def test_c1_nonsticky_shared_checkpoint_ancestor_refuses_before_home_bind(self):
   # Model the reported C1 ancestry, not a writable checkpoint leaf.
   checkpoint=self.root/'cmn_data/checkpoint/com.webos.app.home'

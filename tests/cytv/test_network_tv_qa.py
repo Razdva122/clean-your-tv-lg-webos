@@ -340,7 +340,7 @@ class CaptureTests(unittest.TestCase):
                 raise OSError('lost cleanup reply')
             return result
 
-        def channel(text):
+        def channel(text, deadline):
             if 'luna-send' not in text:
                 return io.BytesIO(command(text))
             uri, request = shlex.split(text)[-2:]

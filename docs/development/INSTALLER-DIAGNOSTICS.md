@@ -6,6 +6,27 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
+## Power-off and standby observations
+
+With a trusted Root SSH connection, use **Installation status** or
+`cytv doctor --report`, then **Save diagnostic report** where available.
+The report field `tv.power_off` records a snapshot from the existing local
+tvpower service and up to eight recognized power event markers from a
+bounded suffix of the current TV system log. A marker can include a known
+previous state, target state, or `PowerOffReason` when the firmware logs it.
+An accessible log with no recognized events reports an empty list.
+
+`boot_identity: different-previous-boot` means the TV retained a journal
+entry whose boot identifier differs from the current kernel. It establishes
+that a different boot was retained, independently of the adjacent power
+events. An unavailable previous journal or unknown identifier leaves the
+field `unknown`. Neither result establishes the cause of an individual
+shutdown or proves standby, wake or Home routing.
+
+The probes reuse the active connection and omit raw logs, identifiers,
+timestamps and unknown values. They are read-only and optional. A failed
+probe leaves the operation result and recovery decisions intact.
+
 ## TV graphics capability (#897)
 
 The report field `tv.graphics_probe` records the result of the read-only
@@ -128,6 +149,13 @@ missing service, missing method and permission denied. A nonzero exit can
 include `exit_status`; a rejected service reply can include the numeric
 `error_code`. The first failure and a later recovery observation can describe
 different calls. Older reports may contain only the generic cleanup error.
+
+When Root removal reports `cleanup-check-failed` at `home-readback`, its Python
+coordinator can also identify `home-settings` or `home-profiles`. It records
+`invalid-reply` for an unusable reply, `destination-unverified` for a rejected
+route, or `stock-proof-ineligible` when the retained operation cannot use the
+alternate stock proof. These reasons describe the refusal and never authorize
+cleanup. The report excludes route values, raw replies and exception messages.
 
 ## Root removal journal inspection (#896)
 
@@ -328,6 +356,13 @@ or removal confirmation is bypassed. Existing old reports cannot gain a newly
 invented cause. These source changes require rebuilt installers.
 
 ## Report contents
+
+The result screen and issue draft use the operation, phase and reason from the
+selected report. A pending operation may supply the goal. Retained failures
+appear as history. Doctor records prerequisite checks under `preflight` and its
+subsequent status read under `status`. Its completion does not verify setup.
+`last_passed_check` identifies the most recent checklist pass still valid at
+export. Older reports with multiple passes have no evidence of completion order.
 
 The next recovery candidate adds a fixed semantic `frontend` field:
 `console`, `desktop` or `android`. It is separate from the existing Python
@@ -908,3 +943,20 @@ readback. The installer uses this evidence for diagnosis only. A previous
 verified cleanup and a later inspection failure can both be valid observations.
 The later inspection must still verify the retained receipt and current TV state
 before a new installation is allowed.
+
+## Review support outcomes across releases
+
+Use public issue evidence when comparing installer releases. Assign a report to
+the version that produced its first diagnostic. For recovery, also record the
+version used to resume the operation. Count each affected operation once across
+follow-up comments and linked duplicates. Keep project QA in its own sample.
+
+| Question | Count | Also report |
+| --- | --- | --- |
+| Could the installer finish a pending operation? | Of reported pending operations, count those that reached verified completion through the ordinary recovery workflow. | Separate confirmed unresolved operations, recovery through another method, and cases with no final evidence. A working LG Home alone does not establish complete removal. |
+| Did the first report identify the next step? | Of issues with a standard diagnostic attached at first contact, count those where that diagnostic identified the blocking check or a specific next action without another diagnostic request. | Give the number with no initial report separately. A later request to confirm a shipped fix does not invalidate an actionable first report. |
+
+For each count, include the numerator, denominator, release and evidence cutoff.
+Compare cohorts after the same follow-up interval. Record a Home confirmation
+against the model, firmware, edition and [transition actually tested](TV-DEVELOPMENT.md#select-device-checks-and-owner-actions).
+An issue's open state or support label alone cannot establish either outcome.

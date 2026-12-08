@@ -63,6 +63,9 @@ class CleanupConnectionWire(unittest.TestCase):
                 original=store.pending(profile)
                 diagnostics.create_report(store,'install',profile,'install-helper',TVCommandError(127))
                 if command=='recover':store.request_clean_removal(profile)
+                payload = Path(tmp) / 'payload'
+                payload.mkdir()
+                (payload / 'payload.json').write_text('{}')
                 write=Capture();connect=Mock(side_effect=AuthenticationException('PRIVATE CURRENT'))
                 with patch('cytv.cli.package.verify_payload',return_value={'files':{'fixture':'digest'}}) as verify:
                     code=cli.main([command,'--language','en','--yes','--host',profile['host'],'--edition',edition,'--data-dir',tmp],

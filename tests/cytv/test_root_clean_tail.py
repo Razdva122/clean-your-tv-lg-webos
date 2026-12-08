@@ -127,6 +127,7 @@ process.stdout.write(JSON.stringify({
 
         remote = SSH.__new__(SSH)
         remote.channel = Mock()
+        remote.channel.return_value.send.side_effect = len
         self.installer.remote = remote
         profile = state.target('fixture-tv', 'root')
         store = state.Store(self.installer.payload / 'state')
@@ -192,9 +193,11 @@ process.stdout.write(JSON.stringify({
         from cytv.operations import Installer
         detail = {'check':'activities-info', 'reason':'client-exit', 'exit_status':1}
         old = {'check':'apps', 'reason':'timeout'}
+        home = {'check':'home-settings', 'reason':'stock-proof-ineligible'}
         for reason, fields, expected in [
                 ('cleanup-readback-unavailable', {'cleanup_readback':dict(detail, stderr='PRIVATE')}, detail),
                 ('cleanup-check-failed', {'last_failure':{'cleanup_readback':detail}}, detail),
+                ('cleanup-check-failed', {'last_failure':{'cleanup_readback':dict(home, stderr='PRIVATE')}}, home),
                 ('cleanup-readback-unavailable', {'last_failure':{'cleanup_readback':old}}, None),
                 ('cleanup-readback-unavailable', {'cleanup_readback':dict(detail, check='PRIVATE')}, None)]:
             with self.subTest(fields=fields), tempfile.TemporaryDirectory() as directory:

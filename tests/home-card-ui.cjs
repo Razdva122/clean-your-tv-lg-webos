@@ -61,6 +61,11 @@ const { compile } = require('../scripts/compile-tv-web.cjs');
             'tvhome.theme.choice.v1',
             JSON.stringify({ id: 'builtin:ribbon', title: 'Ribbon' })
           );
+          // This case inspects the poster. A decoded video intentionally clears it.
+          localStorage.setItem(
+            'tvhome.wallpaper.preferences.v1',
+            JSON.stringify([{ id: 'builtin:ribbon', quality: 'image', dim: 0 }])
+          );
           window.closeCalls = 0;
           window.contextCalls = 0;
           window.activationCalls = 0;
@@ -96,11 +101,15 @@ const { compile } = require('../scripts/compile-tv-web.cjs');
           0,
           'CARD does not borrow an underlay context'
         );
-        assert.notEqual(
+        assert.equal(
+          await page.evaluate(() => ThemeManager.current().id),
+          'builtin:ribbon'
+        );
+        assert.match(
           await page
             .locator('#homeSurface')
             .evaluate((el) => getComputedStyle(el).backgroundImage),
-          'none',
+          /url\(/,
           'Ribbon retains its own poster'
         );
         await page.keyboard.press('Enter');

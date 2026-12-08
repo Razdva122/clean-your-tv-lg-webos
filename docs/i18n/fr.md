@@ -61,8 +61,8 @@ L’assistant utilise initialement la langue du système et mémorise votre choi
 
 ## 4. Installer sur le téléviseur
 
-1. Dans CYTV, choisissez **Configurer mon téléviseur**. Sur ordinateur, sélectionnez votre téléviseur dans la liste. S’il n’y figure pas, saisissez son adresse IP ou choisissez **Recherche étendue**, sélectionnez votre réseau domestique et cliquez sur **Rechercher sur ce réseau**. La recherche contacte d’autres appareils de ce réseau. Sur Android, saisissez l’adresse IP du téléviseur.
-2. Choisissez **No-root** ou **Root** et vérifiez le téléviseur sélectionné avant de continuer.
+1. Sur ordinateur, choisissez **Configurer mon téléviseur**, puis sélectionnez votre téléviseur dans la liste. S’il n’y figure pas, saisissez son adresse IP ou choisissez **Recherche étendue**, sélectionnez votre réseau domestique et cliquez sur **Rechercher sur ce réseau**. La recherche contacte d’autres appareils de ce réseau. Sur Android, recherchez votre téléviseur sur le réseau et sélectionnez-le, ou saisissez son adresse IP.
+2. Choisissez **No-root** ou **Root** et vérifiez le téléviseur sélectionné avant de continuer. Pour No-root, suivez le guide de Developer Mode étape par étape. Si le téléviseur est déjà prêt, vous pouvez passer cette étape.
 3. No-root: saisissez le code de Developer Mode et acceptez la demande sur la TV. Root: utilisez vos identifiants SSH. N’acceptez une nouvelle identité SSH que pour votre propre TV sur un réseau fiable. Si une clé enregistrée a changé, arrêtez-vous et recherchez la cause.
 4. Suivez l’assistant. Gardez la TV allumée, le même réseau et CYTV ouvert jusqu’à la fin. Ne forcez pas l’arrêt de l’application Android.
 
@@ -95,21 +95,25 @@ Pour désinstaller depuis le téléviseur, ouvrez **Paramètres → Avancé → 
 
 ## 6. Utilisation et récupération
 
+Pendant la récupération, consultez séparément la destination de la touche Accueil, l’état vérifié des paquets et l’étape en attente. Si une vérification manque, conservez la connexion enregistrée et suivez l’étape indiquée. Le rapport de diagnostic reprend ces informations.
+
 Dans la grille Home, tournez la molette de la Magic Remote pour vous déplacer par ligne. Une fois le défilement arrêté, pointez une tuile visible pour commencer le prochain mouvement de molette depuis sa ligne ; pointer seul ne fait pas défiler la grille. Dans Ribbon, la molette parcourt le ruban.
 
 Pour migrer l’environnement de démarrage de Root Beta existant, désactivez **Change Home** et exécutez `cytv migrate-root-beta --edition root --root-variant node012-beta` avec la connexion Root SSH enregistrée. L’application et les préférences sont conservées. La migration s’arrête si une désinstallation précédente a déjà modifié l’installation. Ensuite, activez Change Home et choisissez les sources de démarrage dans les paramètres Home.
 
 Pour épingler une entrée HDMI, sélectionnez-la dans **+ / Ajouter une application**. Appuyez sur OK pour basculer vers cette entrée. Maintenez OK pour déplacer ou masquer sa tuile.
 
+Dans l’édition Root, si le téléviseur détecte une source connectée qui n’envoie pas d’image, l’entrée affiche **Aucun signal**. Vous pouvez toujours l’ouvrir avec OK.
+
 Les flèches sélectionnent, OK ouvre ; maintenez OK pour réorganiser. Un appui bref sur Retour conserve la navigation et la confirmation de sortie de l’application. Home ouvre le lanceur si le contrôle est actif.
 
-Pour modifier les tuiles avec des appuis courts, ouvrez **Paramètres de Home → Apparence → Modifier les tuiles**. Appuyez sur OK pour sélectionner une tuile, déplacez-la avec les flèches puis appuyez sur OK pour la poser. Retour annule le déplacement ou quitte la modification.
+Pour modifier les tuiles avec des appuis courts, ouvrez **Paramètres de Home → Tuiles et grille → Modifier les tuiles**. Appuyez sur OK pour sélectionner une tuile, déplacez-la avec les flèches puis appuyez sur OK pour la poser. Retour annule le déplacement ou quitte la modification.
 
 Si la télécommande se déconnecte temporairement, laissez la commande de Home activée. Elle reprend dès que le téléviseur détecte à nouveau la télécommande.
 
 **Appuyez trois fois sur Home en deux secondes**, en relâchant entre les appuis. Cela rétablit LG Home et arrête le contrôle sans effacer vos préférences.
 
-No-root: Pour relancer le contrôle de Home, ouvrez Home Helper, choisissez Démarrer Helper et confirmez. Votre choix d’écran Home est conservé. Root: activez **Changer Home** dans les paramètres de Home pour reprendre. **Ouvrir LG Home** ouvre LG Home une fois sans modifier la destination de Home. Pour rétablir LG Home comme destination permanente, désactivez **Changer Home**. N’exécutez jamais les deux contrôleurs ensemble. Si la panne revient, laissez LG Home actif.
+No-root: Pour relancer le contrôle de Home, ouvrez Home Helper, choisissez Démarrer Helper et confirmez. Votre choix d’écran Home est conservé. Root: activez **Changer Home** dans les paramètres de Home pour reprendre. **Ouvrir LG Home une fois** ouvre LG Home une fois sans modifier la destination de Home. Pour rétablir LG Home comme destination permanente, désactivez **Changer Home**. N’exécutez jamais les deux contrôleurs ensemble. Si la panne revient, laissez LG Home actif. Si le téléviseur affiche **Restaurer LG Home**, cette action définit LG Home comme écran par défaut.
 
 Si Home Helper est arrêté, vous pouvez aussi choisir **Démarrer Helper** dans les paramètres de l’écran Home ou de l’économiseur d’écran. Le panneau vérifie si Helper est en cours d’exécution. L’état de la commande du bouton Home peut encore être indisponible.
 
@@ -129,9 +133,13 @@ Si le programme d’installation de No-root indique que le téléviseur est en v
 
 Si No-root propose **Relancer la vérification du stockage**, choisissez cette option pour vérifier le même téléviseur en lecture seule. Une fois la vérification réussie, confirmez l’installation séparément. Si une opération reste en cours, choisissez **Examiner les options de récupération**.
 
+Dans le diagnostic du bouton Home pour No-root sur ordinateur ou Android, choisissez l’appui habituel sur Home ou la situation à enregistrer : Home depuis la TV en direct, Retour en quittant une application, le premier appui sur Home après la veille ou le son lorsque Home est en plein écran. Préparez l’écran de départ et attendez la consigne avant d’utiliser la télécommande. Indiquez ce que vous avez vu et entendu, puis enregistrez le rapport.
+
 Si l’installateur de bureau a vérifié les paquets mais que la touche Home n’ouvre pas Clean Your TV, choisissez **Diagnostic du bouton Home** avec No-root ou **Vérifier l’état du téléviseur** avec Root sur l’écran des résultats. Avec No-root, le résultat déjà enregistré s’affiche. Utilisez **Enregistrer le rapport de diagnostic** pour en conserver une copie.
 
 Pour garder une copie sur ordinateur, choisissez **Enregistrer le rapport de diagnostic…** sur l’écran des résultats. Pour demander de l’aide, choisissez **Signaler un problème**, relisez le brouillon, puis choisissez **Copier le brouillon** et **Ouvrir le formulaire**. Collez le brouillon et joignez le rapport enregistré si vous en avez un.
+
+Pour demander de l’aide, indiquez l’opération, l’étape et la dernière vérification réussie affichées sur l’écran de résultat. Si vous avez lancé Doctor après un arrêt de l’installation, cet écran présente le résultat du diagnostic. Le brouillon mentionne séparément l’échec de l’installation.
 
 [Signaler un problème](../FEEDBACK.md) · [Récupération — anglais](../RECOVERY.md) · [Mettre à jour ou supprimer — anglais](../MAINTENANCE.md) · [Autres langues](../LANGUAGES.md)
 
@@ -159,7 +167,7 @@ Si l’assistant demande un redémarrage complet pendant le nettoyage, débranch
 
 ### Modifier les réglages LG et terminer la récupération Root
 
-Dans l’installateur de bureau, ouvrez **Action de maintenance → Ajuster les réglages LG (Debloat)** avec la connexion TV enregistrée. Sélectionnez les réglages à modifier, choisissez **Appliquer les réglages sélectionnés**, puis vérifiez les résultats. Si une opération reste en attente, choisissez d’abord **Examiner les options de récupération** avec sa connexion d’origine enregistrée.
+Dans l’installateur de bureau, ouvrez **Maintenance → Options avancées → Ajuster les réglages LG (Debloat)** avec la connexion TV enregistrée. Sélectionnez les réglages à modifier, choisissez **Appliquer les réglages sélectionnés**, puis vérifiez les résultats. Si une opération reste en attente, choisissez d’abord **Examiner les options de récupération** avec sa connexion d’origine enregistrée.
 
 - [Mise à jour Root interrompue](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
@@ -191,13 +199,15 @@ Références détaillées en anglais: [prérequis](../COMPATIBILITY.md) · [comm
 
 En l’absence de préférence enregistrée, l’économiseur d’écran est activé par défaut. Pour le désactiver, ouvrez **Réglages de Home → Économiseur d’écran**.
 
-Dans **Réglages → Apparence**, activez **Applications les plus utilisées en premier**. L’ordre du dock est conservé. Maintenez OK pour déplacer ou masquer une tuile dans l’ordre manuel. Désactivez l’option pour revenir à l’ordre manuel. L’option figure aussi à la fin des réglages du programme d’installation cytv.
+Dans **Réglages → Tuiles et grille**, activez **Applications les plus utilisées en premier**. L’ordre du dock est conservé. Maintenez OK pour déplacer ou masquer une tuile dans l’ordre manuel. Désactivez l’option pour revenir à l’ordre manuel. L’option figure aussi à la fin des réglages du programme d’installation cytv.
 
 Utilisez ↑ ↓ pour choisir une catégorie, puis → ou OK pour y entrer. ← revient aux catégories ; Retour y revient d’abord, puis ferme les réglages. En revenant dans une section, le dernier contrôle disponible reprend le focus. Dans Colonnes, les flèches suivent la grille de trois colonnes. Dans Langue, le focus se place sur la langue choisie.
 
-Dans **Réglages → Votre écran Home → Format de l’heure**, choisissez **Automatique (région du téléviseur)**, **12 heures** ou **24 heures**.
+Dans **Thèmes**, appuyez sur la flèche droite pour accéder aux thèmes installés. Appuyez sur OK sur une carte pour appliquer le thème. Choisissez **Ajouter un thème** pour recevoir un thème depuis un ordinateur ou saisir son identifiant.
 
-Dans l’édition No-root, ouvrez **Réglages → Votre écran Home → Rester sur HDMI ou la TV en direct à la sortie de veille**.
+Dans **Réglages → Touche Home → Format de l’heure**, choisissez **Automatique (région du téléviseur)**, **12 heures** ou **24 heures**.
+
+Dans l’édition No-root, ouvrez **Réglages → Touche Home → Rester sur HDMI ou la TV en direct à la sortie de veille**.
 
 Si le téléviseur affiche déjà une console, la TV en direct ou une autre entrée à la sortie de veille, cet écran reste affiché. Le bouton Home fonctionne comme d’habitude. L’option est désactivée par défaut.
 
@@ -215,7 +225,7 @@ Le bouton Sources des données dans l’en-tête Météo ouvre les informations 
 
 ## Photo iPhone comme fond d’écran
 
-Ouvrez Paramètres → Fonds d’écran → Envoyer depuis le téléphone et scannez le code. Choisissez JPG, PNG ou HEIC/HEIF, recadrez, acceptez la limite de qualité et envoyez. Choisissez Appliquer sur le TV. Safari utilise HEIC natif ; Chrome, Firefox et les autres navigateurs modernes utilisent le décodeur local inclus si nécessaire. La conversion reste sur le téléphone, sans service externe. Annuler ou changer de fichier arrête la conversion. Entrée : 32 Mio et 50 millions de pixels ; sortie : 1080p et 2 Mio maximum. En cas d’échec, essayez une autre photo ou JPG/PNG. Cela concerne la page du téléphone, pas l’app Mac.
+Ouvrez Paramètres → Fonds d’écran → Importer un fond d’écran personnel → Envoyer depuis le téléphone et scannez le code. Choisissez JPG, PNG ou HEIC/HEIF, recadrez, acceptez la limite de qualité et envoyez. Choisissez Appliquer sur le TV. Safari utilise HEIC natif ; Chrome, Firefox et les autres navigateurs modernes utilisent le décodeur local inclus si nécessaire. La conversion reste sur le téléphone, sans service externe. Annuler ou changer de fichier arrête la conversion. Entrée : 32 Mio et 50 millions de pixels ; sortie : 1080p et 2 Mio maximum. En cas d’échec, essayez une autre photo ou JPG/PNG. Cela concerne la page du téléphone, pas l’app Mac.
 
 ## Configurer votre Clean Your TV
 
@@ -241,4 +251,4 @@ Conserver les réglages actuels permet de passer la personnalisation. L’interr
 
 ## Mises à jour sur un téléviseur avec root
 
-Si un System Updater capable de se mettre à jour est configuré, utilisez **Mises à jour logicielles → Tout mettre à jour** pour Root ou No-root sur un téléviseur avec root. Gardez le téléviseur allumé jusqu’à la fin. Pour réparer uniquement l’outil de mise à jour, ouvrez Home puis **Mises à jour logicielles → Récupération → Réinstaller System Updater** ; Home et vos réglages sont conservés. No-root sans accès root utilise toujours l’installation depuis l’ordinateur. Pour mettre à jour No-root avec Ribbon, utilisez cette mise à jour complète ou le programme d’installation sur ordinateur. Un ancien Home Updater autonome peut indiquer que la mise à jour signée est indisponible.
+Si un System Updater capable de se mettre à jour est configuré, utilisez **Mises à jour logicielles → Ouvrir le centre de mises à jour → Tout mettre à jour** pour Root ou No-root sur un téléviseur avec root. Gardez le téléviseur allumé jusqu’à la fin. Pour réparer uniquement l’outil de mise à jour, ouvrez Home puis **Mises à jour logicielles → Ouvrir le centre de mises à jour → Récupération → Réinstaller System Updater** ; Home et vos réglages sont conservés. No-root sans accès root utilise toujours l’installation depuis l’ordinateur. Pour mettre à jour No-root avec Ribbon, utilisez cette mise à jour complète ou le programme d’installation sur ordinateur. Un ancien Home Updater autonome peut indiquer que la mise à jour signée est indisponible.

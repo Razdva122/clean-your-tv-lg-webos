@@ -164,6 +164,8 @@ class Installer:
         from .outcomes import SetupOutcome
         self.outcome = SetupOutcome(self.checks, self.tv_info)
         self._ordinary_payload = None
+        self._product_digests = {}
+        self._product_candidates = {}
         self.use_runtime_variant()
 
     def use_runtime_variant(self):
@@ -413,8 +415,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             if stage is None:
                 stage = root_staging.create(self.remote, 'system-updater', required=sum((bundle/name).stat().st_size for name in (*files, 'bundle.json')))
                 if not resume:self.store.checkpoint(self.profile, support_upload=stage)
-            for directory in sorted({str(PurePosixPath(name).parent) for name in files} - {'.'}):
-                self.remote.run('umask 077; mkdir -p ' + shlex.quote(stage + '/' + directory))
+            root_staging.create_parents(self.remote, stage, files)
             for name in [*files, 'bundle.json']:
                 self.remote.upload(stage + '/' + package.safe_name(name), (bundle / name).read_bytes(), mode=0o600)
             self.store.checkpoint(self.profile, stage='setup', support_upload=stage)
@@ -451,10 +452,10 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 raise UserError('Root Updater bundle is missing or invalid. Use a complete installer build.')
         stage='/tmp/cytv-coordinator-'+uuid.uuid4().hex
         self.remote.run('umask 077; mkdir '+stage)
-        for name in (*files,'bundle.json'):
-            if name.endswith('.ipk') and not recovery: continue
+        selected = [name for name in (*files, 'bundle.json') if recovery or not name.endswith('.ipk')]
+        root_staging.create_parents(self.remote, stage, selected)
+        for name in selected:
             target=stage+'/'+package.safe_name(name)
-            self.remote.run('umask 077; mkdir -p '+shlex.quote(str(PurePosixPath(target).parent)))
             self.remote.upload(target,(bundle/name).read_bytes(),mode=0o600)
         setattr(self,cache,stage)
         return stage
@@ -535,19 +536,25 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         return reply['result']
 
     def upload_product(self, root_bundle, clean_removal=False):
-        bundles=(('root',root_bundle),('root-updater',self.payload/'root-updater'))
-        manifests={};candidate={}
-        for component,bundle in bundles:
-            raw=(bundle/'bundle.json').read_bytes();manifest=json.loads(raw)
-            for name,digest in manifest['files'].items():
-                path=bundle/package.safe_name(name)
-                if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest()!=digest:
+        bundles = (('root', root_bundle), ('root-updater', self.payload / 'root-updater'))
+        files = {}
+        candidate = {}
+        required = 0
+        for component, bundle in bundles:
+            manifest_path = bundle / 'bundle.json'
+            raw = manifest_path.read_bytes()
+            candidate[component] = hashlib.sha256(raw).hexdigest()
+            for name, digest in json.loads(raw)['files'].items():
+                path = bundle / package.safe_name(name)
+                if path.is_symlink() or not path.is_file():
                     raise UserError('Root Updater bundle is missing or invalid. Use a complete installer build.')
-            manifests[component]=manifest
-            candidate[component]=hashlib.sha256(raw).hexdigest()
-        digest=hashlib.sha256(json.dumps(candidate,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-        required = sum((bundle/name).stat().st_size for component,bundle in bundles
-                       for name in (*manifests[component]['files'],'bundle.json'))
+                with path.open('rb') as stream:
+                    if package.stream_sha256(stream) != digest:
+                        raise UserError('Root Updater bundle is missing or invalid. Use a complete installer build.')
+                files[component + '/' + name] = (path, digest)
+                required += path.stat().st_size
+            files[component + '/bundle.json'] = (manifest_path, candidate[component])
+            required += len(raw)
         stage = root_staging.create(self.remote, 'product', required=required, clean_removal=clean_removal)
         if self.store.pending(self.profile):
             self.store.checkpoint(self.profile, support_upload=stage)
@@ -558,18 +565,12 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             if any(not isinstance(path,str) or not root_staging.product_path(path) for path in stages):
                 raise ValueError('Invalid cleanup support stage')
             self.store.checkpoint(self.profile,cleanup_stages=stages+[stage])
-        uploaded = {}
-        for component,bundle in bundles:
-            for name in (*manifests[component]['files'],'bundle.json'):
-                target=stage+'/'+component+'/'+package.safe_name(name)
-                self.remote.run('umask 077; mkdir -p '+shlex.quote(str(PurePosixPath(target).parent)))
-                raw = (bundle/name).read_bytes()
-                self.remote.upload(target,raw,mode=0o600)
-                uploaded[component+'/'+name] = raw
-        if not hasattr(self,'_product_files'): self._product_files={}
-        self._product_files[stage] = uploaded
-        if not hasattr(self,'_product_candidates'):self._product_candidates={}
-        self._product_candidates[stage]=digest
+        root_staging.create_parents(self.remote, stage, files)
+        for name, (path, digest) in files.items():
+            self.remote.upload_file(stage + '/' + name, path, mode=0o600, expected_digest=digest)
+        self._product_digests[stage] = {name: digest for name, (_, digest) in files.items()}
+        candidate_bytes = json.dumps(candidate, sort_keys=True, separators=(',', ':')).encode()
+        self._product_candidates[stage] = hashlib.sha256(candidate_bytes).hexdigest()
         return stage
 
     def root_installation(self, *, for_install=False):
@@ -699,7 +700,7 @@ with os.fdopen(f,'rb') as stream:
         return reply
 
     def preflight(self, install=False, home_interfaces=False, stop_running_helper=False, *, fresh_only=False,
-                  diagnose=False, defer_helper=False):
+                  diagnose=False, defer_helper=False, after_verified_removal=False):
         from .root_capabilities import CALLS, clear_home_observations, verify
         self.tv_info.pop('root_mrcu_probe', None)
         clear_home_observations(self.tv_info)
@@ -827,8 +828,11 @@ with os.fdopen(f,'rb') as stream:
                                   installation.get('can_install') is True)
                         self._native_clean_install=maintain and native
                     except UserError as error:
-                        if error.reason_code in ('restart-required','project-apps-remain'):raise
-                    except (OSError,ValueError,RuntimeError): pass
+                        if after_verified_removal or error.reason_code in ('restart-required', 'project-apps-remain'):
+                            raise
+                    except (OSError, ValueError, RuntimeError):
+                        if after_verified_removal:
+                            raise
                 if existing and not maintain:
                     raise ExistingRoot('Root is already installed or recovery state remains. Connect interactively to review reinstallation; existing state was left unchanged.')
         else:
@@ -1071,7 +1075,8 @@ printf '%s' "$cytv_state"
         self.outcome.begin()
         self.select_graphics()
         if self.profile['edition']=='root':
-            self.preflight(install=not reinstall, home_interfaces=True)
+            self.preflight(install=not reinstall, home_interfaces=True,
+                           after_verified_removal=not reinstall and self.root_reinstall_payload is not None)
         elif self.before_no_root_staging is None:
             self.preflight(install=True, defer_helper=True)
         if self.profile['edition'] == 'root':
@@ -1214,7 +1219,7 @@ printf '%s' "$cytv_state"
                             self.progress, root=True)
             if reinstall:
                 self.prepare_root_reinstall()
-                self.preflight(install=True, home_interfaces=True)
+                self.preflight(install=True, home_interfaces=True, after_verified_removal=True)
             continuation = self.store.root_reinstall_lineage(self.profile, self.root_reinstall_payload)
             operation=uuid.uuid4().hex
             self.store.begin(self.profile,'install',release_sha=release_sha,bundle_sha=bundle_sha,migrate=migrate,
@@ -1233,7 +1238,7 @@ printf '%s' "$cytv_state"
                 raise UserError('Root updater recovery verification failed. Keep recovery state and run cytv status.')
             self.store.checkpoint(self.profile,stage='verify',baseline_sha=baseline_sha)
             self.verify_root_updater(baseline_sha)
-            root_staging.retire(self.remote, stage, getattr(self, '_product_files', {}).get(stage, {}))
+            root_staging.retire(self.remote, stage, digests=self._product_digests[stage])
             self.outcome.packages_verified()
             updates_ready = self.profile.get('root_variant') != 'node012-beta'
             # This receipt proves recovery infrastructure readiness, not OTA eligibility.
@@ -1318,13 +1323,43 @@ else:
                     and isinstance(effective.get('token'), str) and effective['token'] == intent.get('token')
                     and re.fullmatch('[a-f0-9]{32}', effective['token']) is not None
                     and type(effective.get('guardian_pid')) is int and effective['guardian_pid'] > 1)
-        return (result.get('recovery', {}).get('integrity_verified') is True
-                and (result.get('intent') or {}).get('enabled') is True
-                and (result.get('intent') or {}).get('phase') == 'active'
-                and result.get('guardian_active') is True
-                and result.get('effective', {}).get('sam_home') == package.ROOT_APP
-                and (result.get('effective', {}).get('profiles') or {}).get('idleApp', {}).get('appId') == package.ROOT_APP
-                and (result.get('effective', {}).get('profiles') or {}).get('defaultApps', {}).get('categories', {}).get('home') == package.ROOT_APP)
+        return result.get('guardian_active') is True and Installer._root_profile_routing_verified(result)
+
+    @staticmethod
+    def _root_profile_routing_verified(result):
+        use_mapping = diagnostics.context.mapping
+        intent = use_mapping(result.get('intent'))
+        recovery = use_mapping(result.get('recovery'))
+        effective = use_mapping(result.get('effective'))
+        profiles = use_mapping(effective.get('profiles'))
+        idle = use_mapping(profiles.get('idleApp'))
+        defaults = use_mapping(profiles.get('defaultApps'))
+        return (recovery.get('integrity_verified') is True
+                and intent.get('enabled') is True and intent.get('phase') == 'active'
+                and effective.get('sam_home') == package.ROOT_APP
+                and idle.get('appId') == package.ROOT_APP
+                and use_mapping(defaults.get('categories')).get('home') == package.ROOT_APP)
+
+    def _root_activation_verified(self, activation):
+        use_mapping = diagnostics.context.mapping
+        result = use_mapping(self.root_action('status').get('result'))
+        if self.root_active(result):
+            return True
+        journal = use_mapping(result.get('journal'))
+        transaction = journal.get('transaction')
+        activated = use_mapping(activation)
+        if (result.get('backend') == 'c1-native-gate' or result.get('guardian_active') is not False
+                or not self._root_profile_routing_verified(result) or journal.get('state') != 'pending'
+                or not isinstance(transaction, str) or not transaction
+                or transaction != activated.get('transaction') or result['intent'] != activated.get('intent')):
+            return False
+        # Input may be rescanning even when the current route and recovery are valid.
+        # Require a fresh strict observation of the same activation before finishing.
+        time.sleep(0.25)
+        retry = use_mapping(self.root_action('status', timeout=10).get('result'))
+        return (retry.get('backend') == result.get('backend')
+                and retry.get('journal') == journal and retry.get('intent') == activated['intent']
+                and self.root_active(retry))
 
     def stop_root_helper_for_activation(self):
         self.progress('Stopping the old Home Helper…')
@@ -1463,7 +1498,7 @@ else:
         self.store.checkpoint(self.profile, stage='enable')
         self.progress('Turning on Root Home control…')
         try:
-            self.root_action('enable')
+            activation = self.root_action('enable').get('result')
             self.store.checkpoint(self.profile, stage='launch')
             self.progress('Opening Clean Your TV Home…')
             self.outcome.launch_submitted()
@@ -1471,7 +1506,7 @@ else:
             self.outcome.launch_accepted()
             self.store.checkpoint(self.profile, launch_requested=True)
             self.outcome.startup_checking()
-            if not self.root_active(self.root_action('status').get('result', {})):
+            if not self._root_activation_verified(activation):
                 raise UserError('Root activation or recovery readback was not confirmed. Run cytv status or cytv restore. Recovery data was kept.')
             self.outcome.startup_observed('root-state-verified')
         except (OSError, RuntimeError, ValueError) as error:

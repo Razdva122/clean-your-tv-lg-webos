@@ -1,92 +1,107 @@
 {
   "schema": 1,
-  "version": "1.33.2",
+  "version": "1.34.0",
   "changes": [
     {
-      "pr": 1017,
-      "issues": [
-        160
-      ],
-      "summary": "Fix owner-only executable uploads during Root Beta startup migration"
-    },
-    {
-      "pr": 1018,
-      "issues": [
-        985
-      ],
-      "summary": "Wait for remote input after a confirmed Helper restart; original webOS 2 removal and input report remains open."
-    },
-    {
-      "pr": 1020,
-      "issues": [
-        1002
-      ],
-      "summary": "Keep Root Home\u2019s first launch after hidden preload; the original post-rollback C3 path needs candidate verification."
-    },
-    {
-      "pr": 1021,
-      "issues": [
-        410
-      ],
-      "summary": "Use the actual normalized Python archive for the final host storage check; native cleanup remains unresolved."
-    },
-    {
-      "pr": 1022,
+      "pr": 1028,
       "issues": [],
-      "summary": "Document recent community TV installation results"
+      "summary": "Fix theme switching in the web preview"
     },
     {
-      "pr": 1023,
-      "issues": [
-        892
-      ],
-      "summary": "Persist matched standalone Root Updater terminals before cleanup; the retained rollback on the reporter TV remains unresolved."
-    },
-    {
-      "pr": 1024,
-      "issues": [
-        646
-      ],
-      "summary": "Keep tile clicks from interrupting an OK hold"
-    },
-    {
-      "pr": 1025,
-      "issues": [
-        946
-      ],
-      "summary": "Show verified active Root Updater failure without a host receipt; the original install remains unresolved."
-    },
-    {
-      "pr": 1026,
-      "issues": [
-        818
-      ],
-      "summary": "Preserve the first No-root launch after hidden preload; the original Live TV black screen remains unverified on hardware."
-    },
-    {
-      "pr": 1027,
-      "issues": [
-        143
-      ],
-      "summary": "Recover stock webOS 5 Home ribbon during guarded Root removal; original-TV confirmation remains needed."
-    },
-    {
-      "pr": 1037,
+      "pr": 1029,
       "issues": [],
-      "summary": "Allow fresh Root installation after verified clean removal."
+      "summary": "Show confirmed HDMI signal loss on Root Home"
     },
     {
-      "pr": 1038,
+      "pr": 1030,
+      "issues": [
+        983
+      ],
+      "summary": "Report read-only TV power-off diagnostics"
+    },
+    {
+      "pr": 1032,
+      "issues": [
+        1031
+      ],
+      "summary": "Report the Root removal Home readback refusal"
+    },
+    {
+      "pr": 1039,
+      "issues": [
+        1035
+      ],
+      "summary": "Preserve Root inspection failures after verified removal"
+    },
+    {
+      "pr": 1040,
+      "issues": [
+        1036
+      ],
+      "summary": "Match LG Dashboard HDMI status for direct EIM replies"
+    },
+    {
+      "pr": 1043,
+      "issues": [
+        1041
+      ],
+      "summary": "Recheck the acknowledged Root activation before recovery"
+    },
+    {
+      "pr": 1044,
       "issues": [],
-      "summary": "Keep an already-open full Root Home during an ambiguous boot relaunch."
+      "summary": "Select Home transition cases and measure installer support outcomes"
+    },
+    {
+      "pr": 1045,
+      "issues": [
+        878,
+        964
+      ],
+      "summary": "Show the current installer result and retain earlier failures in issue drafts"
+    },
+    {
+      "pr": 1046,
+      "issues": [],
+      "summary": "Capture symptom-specific Home Helper diagnostics"
+    },
+    {
+      "pr": 1047,
+      "issues": [],
+      "summary": "Redesign TV settings and remote navigation for Root and No-root"
+    },
+    {
+      "pr": 1048,
+      "issues": [],
+      "summary": "Show verified Home, package and pending recovery evidence"
+    },
+    {
+      "pr": 1049,
+      "issues": [],
+      "summary": "Bound SSH waits and reduce repeated installer and Home work"
+    },
+    {
+      "pr": 1050,
+      "issues": [],
+      "summary": "Simplify TV discovery, setup and maintenance across installers"
+    },
+    {
+      "pr": 1051,
+      "issues": [],
+      "summary": "Stabilize CI tests for Home, guardian and rollback"
+    },
+    {
+      "pr": 1052,
+      "issues": [],
+      "summary": "Honor the SSH deadline and fix the Windows RC1 fixture"
     }
   ],
   "excluded": [],
-  "acceptance": "RC2 accepted on LG OLED55C3RLA, firmware 43.21.71 / SDK 11.2.0, using verified macOS ARM64 FHD installer SHA-256 08b984cdba7c7d90afa8fbacc81962761e3edee775b0831369d375dbdc08d6c4 and authenticated System archive SHA-256 8a954b0636e50e41ea2d71cf6ce8bbb6ed07cebaa596fd96abfec5aaa0728b14. Signed update and rollback, focused Root after software restart, paired Home, and original-state recovery passed. No-root Home, physical OK hold and Helper Stop/Start reuse byte-identical packages. Fresh Root setup first needed supported Recovery continuation; a second verified-clean install passed automatically and paired Home worked. Maintainer explicitly accepted the intermittent first-activation risk for v1.33.2. [C3 results](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1019#issuecomment-7510647379) and [clean-install recheck](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1019#issuecomment-7510916838).",
+  "acceptance": "Project OLED55C3RLA, firmware 43.21.71 / webOS SDK 11.2.0, Magic Remote model unknown. The pinned macOS ARM64 payload matched the signed System bundle. Nine selected cases passed, including ordinary Root/No-root setup and removal, physical Settings, first No-root Home after power-on, retained signed Root update/rollback, fresh Root Engine startup and baseline restoration. The duplicate Root Home screen seen on v1.33.0 did not reproduce on two observed RC2 startups. The maintainer explicitly deferred real Android TV discovery (N01-A) and the remaining HDMI comparison and powered-without-signal conditions (R03-B) to post-release user testing. See the [C3 results, hashes and limitations](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1042#c3-qa-exit-reconciliation).",
   "build": {
-    "run_id": 48003293872,
-    "attempt": 2,
-    "source": "ba43b92503ccaaa4678427c9c01b41ea9903f44b"
+    "run_id": 48053375233,
+    "attempt": 1,
+    "source": "6f5116df25464a6842ccf7aef69f3c1b84f04b81"
   },
-  "acceptance_build": "48003293872:2"
+  "acceptance_build": "48053375233:1"
 }

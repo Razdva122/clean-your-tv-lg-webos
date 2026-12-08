@@ -89,8 +89,8 @@ also controls telemetry services and ad domains while its launcher is Home.
 
 ### Root domain blocking
 
-After installing a compatible Root edition, open **Maintenance → Adjust LG settings
-(Debloat) → Ad and tracking domain blocking** using its saved Root SSH profile.
+After installing a compatible Root edition, open **Maintenance → Advanced → Adjust LG
+settings (Debloat) → Ad and tracking domain blocking** using its saved Root SSH profile.
 If offered a saved LG setting to restore, choose **Adjust LG settings (Debloat)**
 to continue. The default choice keeps the current configuration. **On** applies
 the list below. **Off** removes the CYTV mount and its saved preference. The

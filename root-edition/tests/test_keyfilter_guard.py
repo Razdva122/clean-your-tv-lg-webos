@@ -23,9 +23,7 @@ class KeyfilterGuardTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='cytv-keyfilter-')
         self.root = Path(self.tmp.name).resolve()
         self.binary = self.root / 'guard'
-        subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror',
-                        '-DCYTV_KEYFILTER_FIXTURE', f'-DFIXTURE_ROOT="{self.root}"',
-                        str(SOURCE), '-o', str(self.binary)], check=True, capture_output=True)
+        self.compile_guard(SOURCE)
         for name in ('state', 'volatile'):
             (self.root / name).mkdir(mode=0o700)
         (self.root / 'home').write_bytes(b'LG Home executable'.ljust(52,b'\0'))
@@ -41,6 +39,22 @@ class KeyfilterGuardTests(unittest.TestCase):
             'if test -f "'+str(self.root/'luna-reply')+'"; then cat "'+str(self.root/'luna-reply')+'"; else echo "{\\\"returnValue\\\":true}"; fi\n')
         (self.root/'luna').write_text(self.luna_script); (self.root/'luna').chmod(0o700)
         self.guards = []
+    def compile_guard(self, source):
+        subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror',
+                        '-DCYTV_KEYFILTER_FIXTURE', f'-DFIXTURE_ROOT="{self.root}"',
+                        str(source), '-o', str(self.binary)], check=True, capture_output=True)
+
+    def use_test_clock(self):
+        self.compile_guard(Path(__file__).with_name('keyfilter_test_clock.c'))
+
+    def hold_test_clock(self):
+        # Publish one complete timestamp to both native processes.
+        stamp = time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1_000_000
+        pending = self.root/'clock.tmp'
+        pending.write_text(str(stamp))
+        pending.replace(self.root/'clock')
+        return stamp
+
     def tearDown(self):
         for p, writers in getattr(self, 'guards', []):
             for w in writers:
@@ -197,13 +211,22 @@ int main(void) {
         p.write_text(original); p.chmod(0o644)
         self.assertNotEqual(self.run_guard('--status')[1], 0)
     def test_both_observers_and_broker_required(self):
-        p, iw, cw, rr = self.spawn(ready=(True, False))
-        self.assertFalse(select.select([rr], [], [], .1)[0])
-        s, _ = self.run_guard('--lease'); self.assertFalse(s['healthy'])
-        self.assertEqual(s['state'],'stock'); self.assertFalse(s['stock_verified'])
-        self.assertGreater(s['guardian_pid'],1)
+        p, iw, cw, rr = self.spawn(ready=(True, False), broker=False)
+        self.addCleanup(os.close, rr)
+        deadline = time.monotonic() + 2
+        while True:
+            s, rc = self.run_guard('--lease')
+            self.assertEqual(rc, 0, s)
+            if s['guardian_pid'] == p.pid:
+                break
+            self.assertLess(time.monotonic(), deadline, s)
+        self.assertFalse(s['healthy'])
+        self.assertEqual(s['state'], 'stock')
+        self.assertFalse(s['stock_verified'])
+        self.assertFalse(select.select([rr], [], [], 0)[0])
         os.write(cw, b'READY\n')
-        self.assertTrue(select.select([rr], [], [], 1)[0]); self.assertTrue(os.read(rr,128).startswith(b'ARMED ')); os.close(rr)
+        self.assertTrue(select.select([rr], [], [], 1)[0])
+        self.assertEqual(os.read(rr, 128), f'ARMED {TOKEN}\n'.encode())
         s, _ = self.run_guard('--status'); self.assertTrue(s['healthy'])
         os.write(iw, b'ESCAPE\n'); s = self.finish(p)
         self.assertTrue(s['stopped']); self.assertTrue(s['stock_verified']); self.assertEqual(s['reason'], 'escape')
@@ -351,17 +374,29 @@ int main(void) {
             time.sleep(.15)
         self.fail('Guardian never suspended routing for input expiry')
 
+    def confirm_input_reconnected(self, proc, iw, cw):
+        # Issue a single fresh CHECK. Host scheduling between the reader,
+        # controller and guardian must not age that observation out of the case.
+        stamp = self.hold_test_clock()
+        os.write(iw, f'CHECK {stamp}\n'.encode())
+        os.write(cw, b'PING\n')
+        deadline = time.monotonic() + 3
+        while True:
+            status, rc = self.run_guard('--lease')
+            self.assertEqual(rc, 0, status)
+            self.assertEqual(status['guardian_pid'], proc.pid, status)
+            if status['healthy']:
+                return
+            self.assertLess(time.monotonic(), deadline, status)
+            time.sleep(.02)
+
     def test_input_expiry_resumes_only_with_fresh_revalidation(self):
-        proc, iw, _ = self.await_input_reconnect()
+        self.use_test_clock()
+        proc, iw, cw = self.await_input_reconnect()
         self.assertNotEqual(self.run_guard('--home', TOKEN)[1], 0)
         os.write(iw, b'PING\nCHECK 1\n')
         self.assertFalse(self.run_guard('--lease')[0]['healthy'])
-        os.write(iw, ('CHECK %d\n' % (time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1_000_000)).encode())
-        deadline = time.monotonic() + 1
-        while time.monotonic() < deadline:
-            if self.run_guard('--lease')[0]['healthy']: break
-            time.sleep(.02)
-        else: self.fail('Fresh input validation never restored the route')
+        self.confirm_input_reconnected(proc, iw, cw)
         os.write(iw, b'ESCAPE\n')
         self.assertEqual(self.finish(proc)['reason'], 'escape')
 
@@ -370,6 +405,7 @@ int main(void) {
         os.write(fd, f'WAIT {stamp}\n'.encode())
 
     def test_missing_input_keeps_guardian_without_authorizing_home(self):
+        self.use_test_clock()
         proc, iw, cw = self.armed(wait_input=True)
         deadline = time.monotonic() + 2.5
         while time.monotonic() < deadline:
@@ -387,19 +423,12 @@ int main(void) {
         # A queued ordinary heartbeat cannot re-arm a removed device.
         os.write(iw, b'PING\n')
         self.assertFalse(self.run_guard('--lease')[0]['healthy'])
-        stamp = time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1_000_000
-        os.write(iw, f'CHECK {stamp}\n'.encode())
-        deadline = time.monotonic() + 1
-        while time.monotonic() < deadline:
-            if self.run_guard('--lease')[0]['healthy']:
-                break
-            time.sleep(.02)
-        else:
-            self.fail('Validated replacement did not resume the original guardian')
+        self.confirm_input_reconnected(proc, iw, cw)
         os.write(iw, b'ESCAPE\n')
         self.assertEqual(self.finish(proc)['reason'], 'escape')
 
     def test_confirmed_boot_can_wait_before_first_remote(self):
+        self.use_test_clock()
         proc, iw, cw, rr = self.spawn(ready=(False, True), broker=False, boot_wait=True)
         try:
             self.report_missing_input(iw)
@@ -416,11 +445,7 @@ int main(void) {
         self.assertFalse(status['healthy'])
         self.assertEqual(status['guardian_pid'], proc.pid)
         self.assertFalse((self.root/'luna-calls').exists())
-        stamp = time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1_000_000
-        os.write(iw, f'CHECK {stamp}\n'.encode())
-        deadline = time.monotonic() + 1
-        while not self.run_guard('--lease')[0]['healthy']:
-            self.assertLess(time.monotonic(), deadline)
+        self.confirm_input_reconnected(proc, iw, cw)
         os.write(iw, b'ESCAPE\n')
         self.assertEqual(self.finish(proc)['reason'], 'escape')
 
@@ -810,6 +835,7 @@ int main(void) {
         self.shutdown_escape('initctl', 'shutdown start/running, process 42', 0)
 
     def shutdown_escape(self, command, response, status):
+        self.use_test_clock()
         systemctl = self.root/command
         probing = self.root/'shutdown-probing'
         released = self.root/'shutdown-probe-release'
@@ -817,14 +843,18 @@ int main(void) {
                              str(released)+'"; do sleep .01; done\nprintf "'+response+'\\n"\nexit '+str(status)+'\n')
         systemctl.chmod(0o700)
         p, iw, _ = self.armed(resumable=True)
+        # The probe replies only after the emergency frame is queued. Its
+        # separate bounded-time tests use the stock monotonic clock.
+        self.hold_test_clock()
         p.terminate()
         deadline = time.monotonic() + 1
         while not probing.exists():
             self.assertLess(time.monotonic(), deadline)
             time.sleep(.005)
+        # Queue the physical event during the probe, before starting more processes.
+        os.write(iw, b'ESCAPE\n')
         self.assertFalse(self.run_guard('--status')[0]['healthy'])
         self.assertNotEqual(self.run_guard('--home', TOKEN)[1], 0)
-        os.write(iw, b'ESCAPE\n')
         released.touch()
         self.finish(p)
         self.assertEqual((self.root/'state/stopped').read_text(), f'{TOKEN} escape\n')
@@ -925,7 +955,8 @@ int main(void) {
         self.assert_home_failure('sleep 4', 'launch-timeout')
 
     def test_home_failure_interrupted(self):
-        self.assert_home_failure('kill -TERM "$PPID"', 'interrupted')
+        # Keep the call pending until the interrupted parent terminates it.
+        self.assert_home_failure('kill -TERM "$PPID"; read -r unused', 'interrupted')
 
     def test_home_failure_after_ack(self):
         self.assert_home_failure(f': > "{self.root}/volatile/broker"; echo \'{{"returnValue":true}}\'',

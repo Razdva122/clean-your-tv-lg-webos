@@ -46,16 +46,19 @@ reaches the header; **Down** or **Back** returns to the dock. The shelf replaces
 the header Inputs menu when tiles are present. Empty ports remain selectable.
 A supplied device name is shown when firmware provides it; otherwise a connected
 source says **Connected**. Home does not invent a console name or guarantee CEC
-identification. Root uses its authenticated read-only service snapshot. No-root
-keeps direct EIM where allowed and uses the already paired Helper after a
-definitive permission refusal. Failed reads leave status unknown; no new setting
+identification. On Root, a connected HDMI source can show **No signal** when
+the TV reports that the source is powered without a video signal. The input
+remains selectable. Root reads this with its authenticated service snapshot.
+No-root keeps direct EIM where allowed and uses the already paired Helper after
+a definitive permission refusal. Failed reads leave status unknown; no new setting
 or pairing prompt is added. These 1.7.0 controls differ from version 1.6.0.
 
 Live previews are **on by default**; an explicitly saved Off stays off. Disable
-**Settings → Appearance → Preview inputs on focus** to turn them off. While
+**Settings → Tiles and grid → Preview inputs on focus** to turn them off. While
 enabled for a shelf theme, a connected HDMI source can preview after about
 0.8 seconds of focus. Moving away, opening another
-surface or leaving Home stops it. Live TV and empty ports keep static tiles.
+surface or leaving Home stops it. Live TV, empty ports and HDMI ports with a
+confirmed missing signal keep static tiles.
 Firmware can still play audio or switch HDR despite element mute; silence is not
 guaranteed. Home does not change global TV mute/HDR settings automatically.
 
@@ -89,11 +92,11 @@ video/HDMI underneath. Selecting an app uses normal TV app switching, without
 Home forcing its own window to close. See the [1.8.2 tested scope and known limits](RELEASE-1.8.2.md); new candidate artifacts need their own affected acceptance.
 
 The Back button follows the current app and LG firmware. To visit LG Home once,
-choose **Open LG Home** in Home settings. In No-root, Clean Your TV releases its
+choose **Open LG Home once** in Home settings. In No-root, Clean Your TV releases its
 popup after LG Home accepts the request. The next Home visit restores your saved
 card focus. Use triple Home to stop Home control.
 On the [experimental C1 native gate](development/C1-NATIVE-GATE.md),
-**Open LG Home** leaves CYTV routing off until you enable **Change Home** again.
+**Restore LG Home** leaves CYTV routing off until you enable **Change Home** again.
 
 The No-root Helper can return to the launcher after watched apps exit, and LG Home
 may briefly appear.
@@ -106,7 +109,7 @@ In Root, HDMI inputs are excluded from automatic Clean Your TV screensaver launc
 Startup can initially show a black screen or LG Home. Standby/wake success does
 not prove cold-boot reliability or a fixed startup time. See [device limits](COMPATIBILITY.md).
 
-On No-root, turn on **Settings → Your Home screen → Stay on HDMI or Live TV when the TV wakes**
+On No-root, turn on **Settings → Home button → Stay on HDMI or Live TV when the TV wakes**
 to keep the HDMI, Live TV or other input screen that the TV already shows when it wakes
 from standby. The setting is off by default and appears when the running Helper
 supports it. Waking on LG Home or an ordinary app still opens Home. The Home button

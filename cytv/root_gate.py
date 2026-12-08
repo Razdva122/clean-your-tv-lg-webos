@@ -119,12 +119,10 @@ def stage_recovery_support(installer):
     data = source_bundle(installer, resolution='1920x1080')
     stage = '/tmp/cytv-c1-root-'+uuid.uuid4().hex
     installer.remote.run('umask 077; mkdir '+shlex.quote(stage))
-    for name, raw in data.items():
-        if name.endswith('.ipk'):
-            continue
-        target = stage+'/'+name
-        installer.remote.run('umask 077; mkdir -p '+shlex.quote(str(PurePosixPath(target).parent)))
-        installer.remote.upload(target, raw, mode=0o600)
+    selected = [name for name in data if not name.endswith('.ipk')]
+    root_staging.create_parents(installer.remote, stage, selected)
+    for name in selected:
+        installer.remote.upload(stage+'/'+name, data[name], mode=0o600)
     return stage
 
 
@@ -254,7 +252,7 @@ def install(installer, inventory, migrate=False, reinstall=None):
         raise UserError('Experimental Home packages are missing or invalid. Use a complete installer build. Installation has not started.') from error
     if reinstall:
         installer.prepare_root_reinstall()
-        installer.preflight(install=True, home_interfaces=True)
+        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
         if not getattr(installer, '_native_clean_install', False):
             raise UserError('The previous cleanup could not be verified. Installation has not started.',
                             reason_code='clean-handoff-refused')
@@ -284,10 +282,9 @@ def install(installer, inventory, migrate=False, reinstall=None):
     else:
         stage = root_staging.create(installer.remote, 'c1-root', required=sum(map(len, prepared.values())))
         installer.store.checkpoint(installer.profile, native_payload=stage)
+        root_staging.create_parents(installer.remote, stage, prepared)
         for name, raw in prepared.items():
-            target = stage+'/'+name
-            installer.remote.run('umask 077; mkdir -p '+shlex.quote(str(PurePosixPath(target).parent)))
-            installer.remote.upload(target, raw, mode=0o600)
+            installer.remote.upload(stage+'/'+name, raw, mode=0o600)
         installer.store.checkpoint(installer.profile, stage='setup', native_payload=stage)
         result = installer.root_action('install', bundle=stage, experimental=True)
     if (not isinstance(result, dict) or result.get('returnValue') is not True
@@ -297,8 +294,10 @@ def install(installer, inventory, migrate=False, reinstall=None):
     device = status.get('result', {}) if isinstance(status, dict) else {}
     if not stock_proof(device) or not isinstance(device.get('recovery'), dict) or device['recovery'].get('integrity_verified') is not True:
         raise UserError('C1 recovery could not be verified. Run cytv status; activation has not started.')
-    files = getattr(installer, '_product_files', {}).get(stage, {}) if getattr(installer, '_native_clean_install', False) else prepared
-    root_staging.retire(installer.remote, stage, files)
+    if getattr(installer, '_native_clean_install', False):
+        root_staging.retire(installer.remote, stage, digests=installer._product_digests[stage])
+    else:
+        root_staging.retire(installer.remote, stage, prepared)
     installer.outcome.packages_verified()
     record_native_installation(installer)
     installer.store.checkpoint(installer.profile, action='activate-root', stage='stop-helper',

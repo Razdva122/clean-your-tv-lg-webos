@@ -1110,7 +1110,7 @@ class CLITests(unittest.TestCase):
                     self.assertEqual(code, 2, output)
                     report_path, = (data / 'reports').glob('*.json')
                     report = json.loads(report_path.read_text())
-                    self.assertEqual(report['phase'], 'doctor')
+                    self.assertEqual(report['phase'], 'preflight')
                     self.assertEqual(report['reason_code'], 'root-home-interfaces')
                     self.assertEqual(report['tv'].get('root_compositor_failure'), expected)
                     self.assertEqual(report['tv']['root_native_home_probe'], 'unavailable')
@@ -1392,6 +1392,26 @@ class CLITests(unittest.TestCase):
             self.assertIn('Living room (OLED C3)', output)
             self.assertIn('TV: 192.0.2.20', output)
             self.assertNotIn('Find the IP address', output)
+            self.assertFalse(calls)
+
+    def test_multiple_discovered_tvs_require_an_explicit_choice(self):
+        found = [{'host': '192.0.2.20', 'name': 'Living room'},
+                 {'host': '192.0.2.21', 'name': 'Bedroom'}]
+        with tempfile.TemporaryDirectory() as tmp:
+            code, output, calls = self.run_cli(['--data-dir', tmp], ['', '2', '1', 'n'], search=lambda: found)
+        self.assertEqual(code, 0, output)
+        self.assertIn('TV: 192.0.2.21', output)
+        self.assertNotIn('Enter = first TV', output)
+        self.assertFalse(calls)
+
+    def test_multiple_saved_tvs_require_an_explicit_choice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = state.Store(tmp)
+            for host in ('192.0.2.20', '192.0.2.21'):
+                store.save(state.target(host, 'no-root'))
+            code, output, calls = self.run_cli(['--data-dir', tmp], ['', 'q'])
+            self.assertIn('Enter a number from 0 to 2, or q to quit.', output)
+            self.assertEqual(code, 130, output)
             self.assertFalse(calls)
 
     def test_search_can_be_repeated_then_a_different_tv_selected(self):

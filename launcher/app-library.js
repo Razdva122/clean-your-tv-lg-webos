@@ -400,7 +400,7 @@
       }
     };
   }
-  function installed(callback, priorityIds) {
+  function installed(callback, priorityIds, catalogToken) {
     var bridge,
       timer,
       done = false,
@@ -413,11 +413,11 @@
           bridge.cancel();
         } catch (_) {}
     }
-    function finish(apps, installedIds) {
+    function finish(apps, installedIds, token) {
       if (done) return;
       done = true;
       cancel();
-      callback(apps, installedIds);
+      callback(apps, installedIds, token);
     }
     function read(fallback, retried) {
       var request = ++generation;
@@ -436,6 +436,17 @@
           try {
             var result = JSON.parse(raw);
             if (
+              root &&
+              catalogToken &&
+              result &&
+              result.returnValue === true &&
+              result.unchanged === true &&
+              result.catalogToken === catalogToken
+            ) {
+              finish(null, undefined, catalogToken);
+              return;
+            }
+            if (
               result &&
               result.returnValue === true &&
               Array.isArray(result.apps)
@@ -447,6 +458,11 @@
               apps,
               confirmed(result.installedIds, result.apps)
                 ? result.installedIds
+                : undefined,
+              root &&
+                typeof result.catalogToken === 'string' &&
+                /^[a-f0-9]{64}$/.test(result.catalogToken)
+                ? result.catalogToken
                 : undefined
             );
           else if (
@@ -468,12 +484,10 @@
           : fallback
             ? 'com.gathin.tvhome.renewal'
             : 'com.local.nativehome.service';
-        bridge.call(
-          'luna://' + service + '/listApps',
-          root && priorityIds
-            ? JSON.stringify({ priorityIds: priorityIds })
-            : '{}'
-        );
+        var payload = {};
+        if (root && priorityIds) payload.priorityIds = priorityIds;
+        if (root && catalogToken) payload.catalogToken = catalogToken;
+        bridge.call('luna://' + service + '/listApps', JSON.stringify(payload));
       } catch (_) {
         failed();
       }

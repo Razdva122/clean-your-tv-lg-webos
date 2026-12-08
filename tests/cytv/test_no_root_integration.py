@@ -626,7 +626,7 @@ class OriginalOperationIntegration(unittest.TestCase):
         launch_status = 0
         self.installer.reconnect = Mock(side_effect=AssertionError('Unexpected automatic reconnect'))
 
-        def channel(command):
+        def channel(command, deadline):
             binary, mode, count, uri, body = shlex.split(command)
             self.assertEqual((binary, mode, count), ('/usr/bin/luna-send-pub', '-n', '1'))
             commands.append((uri, json.loads(body)))

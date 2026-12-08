@@ -208,12 +208,14 @@ service.register('listApps', function (message) {
     message.respond({ returnValue: false, errorText: 'Invalid icon priority' });
     return;
   }
+  var knownToken = message.payload && message.payload.catalogToken;
   var priority = JSON.stringify(priorityIds);
   if (!inventoryPending || inventoryPriority !== priority) {
     inventoryPending = require('./app-inventory')(
       undefined,
       undefined,
       priorityIds,
+      true,
       true
     );
     inventoryPriority = priority;
@@ -222,13 +224,24 @@ service.register('listApps', function (message) {
   request.then(
     function (apps) {
       if (inventoryPending === request) inventoryPending = null;
+      // A conditional poll and a full caller can share the same live SAM read.
+      if (typeof apps === 'function') apps = apps(knownToken);
+      if (apps.unchanged) {
+        message.respond({
+          returnValue: true,
+          unchanged: true,
+          catalogToken: knownToken
+        });
+        return;
+      }
       message.respond(
         Array.isArray(apps)
           ? { returnValue: true, apps: apps }
           : {
               returnValue: true,
               apps: apps.apps,
-              installedIds: apps.installedIds
+              installedIds: apps.installedIds,
+              catalogToken: apps.catalogToken
             }
       );
     },

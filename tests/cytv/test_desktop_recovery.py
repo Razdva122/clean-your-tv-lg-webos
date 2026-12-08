@@ -261,6 +261,8 @@ class DesktopRecoveryTests(unittest.TestCase):
         def preflight(installer, install=False, **kwargs):
             if install and len(cleanup_calls) != 3:
                 raise ExistingRoot('Existing Root')
+            if install:
+                self.assertTrue(kwargs.get('after_verified_removal'))
 
         def install(installer, inventory, key, migrate, reinstall=None):
             if reinstall:
@@ -1158,6 +1160,9 @@ class DesktopRecoveryTests(unittest.TestCase):
         w.submit('y')
         self.pump(lambda: w.pending is not None)
         self.assertIn('Remove remaining', w.pending.label)
+        self.assertFalse(w.evidence_panel.isHidden())
+        self.assertIn('Home routing is unknown.', w.evidence_panel.text())
+        self.assertIn('Required check', w.evidence_panel.text())
         self.assertEqual(w.pending.default, 'n')
         w.submit('n')
         self.pump(lambda: not w.running)

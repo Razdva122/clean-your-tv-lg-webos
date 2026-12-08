@@ -141,6 +141,14 @@ class ContextTests(unittest.TestCase):
                              status={'device': {'product': {'last_failure': failure}}})
         self.assertNotIn('PRIVATE', json.dumps(report))
 
+    def test_inspection_attribute_error_keeps_only_the_exception_type(self):
+        report = self.report('install', 'inspect-installation', UserError('blocked'),
+                             status={'device': {'product': {'failure': {
+                                 'exception_type': 'AttributeError', 'message': 'PRIVATE',
+                             }}}})
+        self.assertEqual(report['status']['product']['failure'], {'exception_type': 'AttributeError'})
+        self.assertNotIn('PRIVATE', json.dumps(report))
+
     def test_inspect_check_is_allowlisted_in_product_report(self):
         product = {'state': 'recovery_required', 'stage': 'blocked',
                    'failure': {'exception_type': 'ValueError', 'inspect_check': 'restored_routes_changed'},
@@ -317,27 +325,27 @@ class ContextTests(unittest.TestCase):
         self.store = state.Store(self.tmp.name)
         doctor = self.report('doctor', 'ssh-connect', TVCommandError(255))
         draft = diagnostics.issue_draft(doctor)
-        self.assertIn('No-root install', draft['title'])
-        self.assertIn('storage preflight failed', draft['title'])
+        self.assertIn('No-root doctor: ssh connect (ssh command failed)', draft['title'])
         self.assertIn('Goal: install', draft['body'])
-        self.assertIn('Edition: No-root', draft['body'])
-        self.assertIn('Installer version: 0.13.0', draft['body'])
-        self.assertIn('Observed phase: install-packages', draft['body'])
-        self.assertIn('Reason: storage-preflight-failed', draft['body'])
-        self.assertIn('Later observation: doctor at ssh-connect (ssh-command-failed)', draft['body'])
+        self.assertIn('Observed operation: doctor', draft['body'])
+        self.assertIn('Installer version: ' + diagnostics.__version__, draft['body'])
+        self.assertIn('Observed phase: ssh-connect', draft['body'])
+        self.assertIn('Earlier failure: install at install-packages (storage-preflight-failed)', draft['body'])
 
         later = self.report('doctor', 'doctor-complete', checks={'ssh': {'status': 'pass'}})
         draft = diagnostics.issue_draft(later)
-        self.assertIn('Reason: storage-preflight-failed', draft['body'])
-        self.assertIn('Later observation: doctor at doctor-complete', draft['body'])
-        self.assertIn('Last verified outcome: SSH connection and sign-in verified', draft['body'])
+        self.assertIn('Reason: none', draft['body'])
+        self.assertIn('Earlier failure: install at install-packages (storage-preflight-failed)', draft['body'])
+        self.assertIn('Last passed check: ssh', draft['body'])
+        self.assertIn('Last verified outcome: Doctor completed', draft['body'])
+        self.assertNotIn('storage preflight failed', draft['title'])
 
     def test_issue_draft_identifies_previous_attempt_when_doctor_has_no_pending_operation(self):
         self.report('install', 'inspect-installation', TVCommandError(1))
         draft = diagnostics.issue_draft(self.report('doctor', 'doctor-complete'))
         self.assertIn('Goal: install', draft['body'])
-        self.assertIn('Previous attempt phase: inspect-installation', draft['body'])
-        self.assertIn('Later observation: doctor at doctor-complete', draft['body'])
+        self.assertIn('Earlier failure: install at inspect-installation (ssh-command-failed)', draft['body'])
+        self.assertIn('Observed phase: doctor-complete', draft['body'])
 
     def test_issue_draft_keeps_later_removal_and_original_install_distinct(self):
         self.profile = state.target('192.0.2.55', 'root')
@@ -358,7 +366,7 @@ class ContextTests(unittest.TestCase):
         draft = diagnostics.issue_draft(completed)
         self.assertIn('Last verified outcome: Clean Your TV removal verified', draft['body'])
         self.assertIn('Earlier failure: install at activate-root (ssh-command-failed)', draft['body'])
-        self.assertIn('Later observation: uninstall at uninstall', draft['body'])
+        self.assertIn('Earlier failure: uninstall at uninstall (controls-unverified)', draft['body'])
 
     def test_issue_draft_distinguishes_reinstall_from_install_before_removal(self):
         self.profile = state.target('192.0.2.55', 'root')

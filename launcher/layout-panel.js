@@ -22,10 +22,20 @@
     if (event && entry && document.activeElement === entry)
       event.homeColumnsFocus = entry;
     if (entry) {
-      if (window.HomeLayoutState)
-        entry.textContent = t('Columns: {count}', {
-          count: window.HomeLayoutState.state().columns
-        });
+      if (window.HomeLayoutState) {
+        if (!entry.children.length) {
+          entry.textContent = '';
+          var label = document.createElement('span'),
+            value = document.createElement('span');
+          label.textContent = t('Columns on screen');
+          value.className = 'settings-row-value';
+          entry.appendChild(label);
+          entry.appendChild(value);
+        }
+        entry.children[1].textContent = String(
+          window.HomeLayoutState.state().columns
+        );
+      }
       entry.parentNode.classList.add('home-columns-entry');
       entry.parentNode.setAttribute('aria-hidden', String(!available));
       entry.hidden = !available;
@@ -69,7 +79,7 @@
     panel.appendChild(card);
     var title = document.createElement('h2');
     title.id = 'homeLayoutTitle';
-    title.textContent = t('Columns');
+    title.textContent = t('Columns on screen');
     card.appendChild(title);
     var hint = document.createElement('p');
     hint.textContent = t(

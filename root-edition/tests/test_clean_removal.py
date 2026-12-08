@@ -330,6 +330,7 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         cases = (
             (ValueError('restored_routes_changed'), 'ValueError', 'restored_routes_changed', None),
             (ValueError('PRIVATE'), 'ValueError', None, None),
+            (AttributeError('PRIVATE'), 'AttributeError', None, None),
             (subprocess.CalledProcessError(1, ['/usr/bin/node', '/PRIVATE/cleanup_tail.js', 'stock-proof'],
                                            stderr=b'CYTV_CLEAN_TAIL: route-changed\n'),
              'CalledProcessError', 'route-changed', 1),
@@ -2287,6 +2288,8 @@ def luna(uri, payload):
                 released_retry = driver.clean_remove(identifier, failed['removal'], lease)
             self.assertEqual(released_retry['last_failure']['cleanup_step'], 'home-readback')
             self.assertEqual(released_retry['last_failure']['exception_type'], 'ValueError')
+            self.assertEqual(released_retry['last_failure'].get('cleanup_readback'),
+                             {'check': 'home-settings', 'reason': 'stock-proof-ineligible'})
             compositor.assert_not_called()
             store.write('no-root-'+successor, {**binding, 'completed': False})
             rejected = driver.clean_remove(identifier, failed['removal'], lease)

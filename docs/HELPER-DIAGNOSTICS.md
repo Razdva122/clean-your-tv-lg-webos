@@ -2,8 +2,9 @@
 
 ## User workflow
 
-In the desktop installer, open Maintenance and select **Home button diagnostics**.
-In the Android installer, open Tools and select **Home button diagnostics**.
+In the desktop installer, open **Maintenance → Advanced**, select **Home button
+diagnostics** and choose **Run selected maintenance action**.
+On Android, open **Maintenance → Home button diagnostics**.
 Choose the TV and No-root connection using the existing connection flow.
 
 1. Open an app on the TV and continue when ready to record.
@@ -189,7 +190,7 @@ When the TV wakes from standby with Home control on, Helper checks the current
 foreground and waits through the startup cover and transient LG Home. If webOS
 already restored Clean Your TV Home, Helper retains its window
 (`resume-already-foreground`).
-The opt-in **Settings → Your Home screen → Stay on HDMI or Live TV when the TV wakes** switch,
+The opt-in **Settings → Home button → Stay on HDMI or Live TV when the TV wakes** switch,
 off by default, also keeps an input source the TV woke on: an HDMI port, Live
 TV or an external analog input. The controller log then records
 `resume-preserved-source` with the foreground app ID instead of

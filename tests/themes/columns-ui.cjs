@@ -38,8 +38,15 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
         await page.locator('#btnSettings').click();
         await page.locator('[data-category=appearance]').click();
         assert.equal(
-          await page.locator('#homeColumns').innerText(),
-          'Columns: 5',
+          await page
+            .locator('#homeColumns')
+            .getByText('Columns on screen', { exact: true })
+            .count(),
+          1
+        );
+        assert.equal(
+          await page.locator('#homeColumns .settings-row-value').innerText(),
+          '5',
           'entry shows the effective count before opening'
         );
         await page.locator('#homeColumns').click();
@@ -92,8 +99,8 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
           await page.locator('[data-columns="' + count + '"]').click();
           assert.equal(await page.locator('#tiles .dock').count(), count);
           assert.equal(
-            await page.locator('#homeColumns').innerText(),
-            'Columns: ' + count
+            await page.locator('#homeColumns .settings-row-value').innerText(),
+            String(count)
           );
           assert.deepEqual(
             await page

@@ -1,6 +1,7 @@
 """Fixed internal Root staging on measurable disk; retained /tmp paths stay valid."""
 import hashlib
 import json
+from pathlib import PurePosixPath
 import re
 import shlex
 import uuid
@@ -105,12 +106,18 @@ def create(remote, kind, *, required=0, clean_removal=False):
     return stage
 
 
+def create_parents(remote, stage, names):
+    # The stage already exists. Its children always use the TV's POSIX paths.
+    for directory in sorted({str(PurePosixPath(name).parent) for name in names} - {'.'}):
+        remote.run('umask 077; mkdir -p ' + shlex.quote(stage + '/' + directory))
+
+
 def product_path(value):
     return isinstance(value, str) and re.fullmatch(
         r'(?:/tmp|'+re.escape(ROOT)+r')/cytv-product-[a-f0-9]{32}', value) is not None
 
 
-def retire(remote, stage, files):
+def retire(remote, stage, files=None, *, digests=None):
     """Terminal proof permits only an exact, host-authenticated source inventory."""
     match = re.fullmatch(re.escape(ROOT)+r'/(cytv-(?:product|coordinator|system-updater|c1-root|root-tail)-[a-f0-9]{32})', stage)
     if not match:
@@ -118,7 +125,11 @@ def retire(remote, stage, files):
             return
         raise ValueError('Invalid Root staging path')
     from .package import safe_name
-    payload = dict(root=ROOT, retire=match[1], files={safe_name(name): hashlib.sha256(raw).hexdigest() for name, raw in files.items()})
+    if digests is None:
+        digests = {name: hashlib.sha256(raw).hexdigest() for name, raw in files.items()}
+    if not all(isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value) for value in digests.values()):
+        raise ValueError('Invalid Root staging digest')
+    payload = dict(root=ROOT, retire=match[1], files={safe_name(name): digest for name, digest in digests.items()})
     reply = remote.run(shlex.join(['env', '-u', 'NODE_OPTIONS', '-u', 'NODE_PATH', '/usr/bin/node', '-e', PROGRAM, json.dumps(payload)]), timeout=30)
     if reply.strip() != 'CYTV_ROOT_STAGE_READY':
         raise UserError('Root staging retirement could not be verified. Recovery data was kept.', reason_code='pending-operation')

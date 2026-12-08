@@ -10,7 +10,7 @@ does not establish that private Python has enough space in `/var/lib`.
 
 ## Review and confirm
 
-Close TV apps. In the desktop installer, open **Maintenance → Clear
+Close TV apps. In the desktop installer, open **Maintenance → Advanced → Clear
 WAM caches (root required)**. In the console installer, run:
 
 ```sh

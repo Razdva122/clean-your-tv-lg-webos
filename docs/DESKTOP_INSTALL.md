@@ -173,6 +173,11 @@ See the [localized installation, use and recovery guides](LANGUAGES.md).
   control and opens Clean Your TV Home immediately. There is
   no trial countdown or Keep confirmation.
 
+For a TV you have already set up, open **Maintenance**. Choose **Check TV status**
+to see what is installed, **Return to LG Home** to restore the stock Home screen,
+or **Uninstall Clean Your TV** to review removal. Open **Advanced** for other
+maintenance actions. During setup, changing optional LG settings can be skipped.
+
 After **Check connection and create a diagnostic report** succeeds, the main
 action is **Continue setup**. It reuses the checked TV, edition and SSH connection;
 it does not repeat discovery or start installation automatically. The result
@@ -220,7 +225,7 @@ current setup and save the diagnostic report.
 In No-root, choose **Home button diagnostics** on the results screen to review
 what you already reported and save the existing report. If a recording of a
 physical press is still needed, open **Home button diagnostics** from the
-**Maintenance action** menu. In Root, choose **Check TV status** to read current
+**Maintenance → Advanced** menu. In Root, choose **Check TV status** to read current
 Home routing on the same TV connection.
 
 <a id="guided-no-root-recovery-and-reinstallation-in-130"></a>
@@ -239,7 +244,7 @@ Home routing on the same TV connection.
   The installer uses the verified packages already on the TV.
 - **LG Home is restored.** If you chose **Return to LG Home**
   during **Uninstall Clean Your TV**, choose **Continue removal** when it appears.
-  If you returned to LG Home from **Maintenance action**, the apps stay
+  If you returned to LG Home from **Maintenance**, the apps stay
   installed. Use **Uninstall Clean Your TV** in that menu to remove them.
 - **Clean Your TV removal is verified.** Choose **Close** to finish or
   **Set up my TV** to start a new setup on the same TV, using the same connection
@@ -286,7 +291,7 @@ local reports remain installed on your computer.
 
 ## Adjust LG settings with Debloat
 
-Choose **Maintenance → Adjust LG settings (Debloat)** and use your saved TV
+Choose **Maintenance → Advanced → Adjust LG settings (Debloat)** and use your saved TV
 connection. Select the settings you want to change and choose **Apply selected
 settings**. Approve the TV's pairing request if it appears. Review each result,
 then choose **Continue** to reach **Save diagnostic report…**. This action only
@@ -301,7 +306,7 @@ When this connection has saved original values, select a setting to restore it i
 ## Finish a Root rollback
 
 Use the saved Root connection and choose **Recover Root Updater rollback** or
-**Recover Root System Updater rollback** under **Maintenance**, matching the
+**Recover Root System Updater rollback** under **Maintenance → Advanced**, matching the
 updater that reported a rollback readiness failure. Confirm the action when
 prompted. For Root System Updater only, select **Start a new audited attempt
 after the previous deadline** if the previous recovery attempt expired and the
@@ -310,7 +315,7 @@ another attempt.
 
 ## Clear WAM caches on a rooted TV
 
-Choose **Maintenance → Clear WAM caches (root required)**. Review the estimated
+Choose **Maintenance → Advanced → Clear WAM caches (root required)**. Review the estimated
 size, available space and slower-next-launch warning before confirming; the
 default is No. This requests only native WAM `cache` and `codecache` cleanup.
 It does not clear Session Storage or other app data, reboot or resume setup.
