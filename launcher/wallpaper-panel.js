@@ -19,6 +19,7 @@
     plus,
     reset,
     preferences,
+    details,
     fullscreen,
     closePreview,
     clearFocusPreview;
@@ -171,16 +172,19 @@
     select(initial || 0);
     return select;
   }
-  function disclosure(parent, content, name) {
+  function disclosure(parent, content, name, onToggle) {
     var control = button(parent, null, function () {
       content.hidden = !content.hidden;
       control.setAttribute('aria-expanded', String(!content.hidden));
+      if (onToggle) onToggle(!content.hidden);
     });
     control.textContent = t(name);
     control.setAttribute('aria-expanded', 'false');
     control.setAttribute('data-background-upload', '');
+    if (content.id) control.setAttribute('aria-controls', content.id);
     content.hidden = true;
     parent.appendChild(content);
+    return control;
   }
   function focusPreview(gallery, summary) {
     var overlay = node('div', summary);
@@ -226,7 +230,12 @@
     pendingImage,
     applyButton,
     cancelButton,
+    phoneLabel,
+    cytvLabel,
     phoneWarning,
+    cytvHint,
+    uploadControl,
+    lastMethod,
     statusText,
     receiverCancel;
   var receiver = null,
@@ -298,6 +307,7 @@
   }
   function receive(fromPhone) {
     stopReceiver();
+    lastMethod = fromPhone ? phone : receiveCYTV;
     var token = receiverGeneration,
       signal = {
         cancelled: false
@@ -481,15 +491,52 @@
       refreshSharedMedia();
     }
     personalControls = node('div', destination, 'personalWallpaperControls');
-    var uploads = node('div', personalControls);
-    receiveCYTV = button(uploads, 'wallpaperCYTV', function () {
-      receive(false);
-    });
-    phone = button(uploads, 'wallpaperPhone', function () {
+    uploadControl = disclosure(
+      destination,
+      personalControls,
+      'Upload personal wallpaper',
+      function (open) {
+        if (open) {
+          phone.focus();
+          root.addEventListener('keydown', uploadBack, true);
+        } else {
+          root.removeEventListener('keydown', uploadBack, true);
+          if (requestSignal) {
+            stopReceiver();
+            statusText.textContent = '';
+          }
+        }
+      }
+    );
+    function uploadBack(event) {
+      if (
+        [8, 27, 461].indexOf(event.keyCode) < 0 ||
+        !(
+          personalControls.contains(document.activeElement) ||
+          document.activeElement === uploadControl
+        )
+      )
+        return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      uploadControl.click();
+      uploadControl.focus();
+    }
+    phone = button(personalControls, 'wallpaperPhone', function () {
       receive(true);
     });
-    phoneWarning = node('p', personalControls, 'wallpaperPhoneWarning');
-    statusText = node('p', personalControls, 'wallpaperStatus');
+    phoneLabel = node('strong', phone, 'wallpaperPhoneLabel');
+    phoneWarning = node('span', phone, 'wallpaperPhoneWarning');
+    phone.setAttribute('aria-labelledby', phoneLabel.id);
+    phone.setAttribute('aria-describedby', phoneWarning.id);
+    receiveCYTV = button(personalControls, 'wallpaperCYTV', function () {
+      receive(false);
+    });
+    cytvLabel = node('strong', receiveCYTV, 'wallpaperCYTVLabel');
+    cytvHint = node('span', receiveCYTV, 'wallpaperCYTVHint');
+    receiveCYTV.setAttribute('aria-labelledby', cytvLabel.id);
+    receiveCYTV.setAttribute('aria-describedby', cytvHint.id);
+    statusText = node('p', destination, 'wallpaperStatus');
     statusText.setAttribute('aria-live', 'polite');
     connection = node('div', personalControls, 'wallpaperConnection');
     connection.hidden = true;
@@ -502,6 +549,7 @@
       stopReceiver();
       statusText.textContent = '';
       refresh();
+      lastMethod.focus();
     });
     pendingBox = node('div', personalControls, 'wallpaperPending');
     pendingBox.hidden = true;
@@ -515,7 +563,7 @@
       stopReceiver();
       invoke('cancel');
     });
-    remove = button(personalControls, 'wallpaperRemove', function () {
+    remove = button(myPane, 'wallpaperRemove', function () {
       if (!root.HomeI18n || !root.HomeI18n.confirm) return;
       root.HomeI18n.confirm(
         {
@@ -531,11 +579,11 @@
         }
       );
     });
-    disclosure(destination, personalControls, 'Add a file');
   }
   function refreshPersonal() {
     if (!personalControls) return;
-    var value = personal();
+    var value = personal(),
+      focused = document.activeElement;
     if (value.error) {
       statusText.textContent = t(value.error);
       lastRestoreError = value.error;
@@ -552,12 +600,14 @@
     mySource.setAttribute('aria-pressed', String(value.source === 'personal'));
     mySource.disabled = !value.installed;
     mySource.hidden = !value.installed;
-    remove.disabled = !value.installed;
+    remove.hidden = !value.installed;
     remove.textContent = t('Remove personal wallpaper');
-    receiveCYTV.textContent = t('Receive from CYTV');
-    phone.textContent = t('Upload from phone');
-    phoneWarning.textContent = t(
-      'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.'
+    uploadControl.textContent = t('Upload personal wallpaper');
+    cytvLabel.textContent = t('Receive from CYTV');
+    phoneLabel.textContent = t('Upload from phone');
+    phoneWarning.textContent = t('Send a photo up to 1080p using the QR code.');
+    cytvHint.textContent = t(
+      'Send a photo or video up to 4K from your computer.'
     );
     builtinButtons.forEach(function (entry) {
       entry.button.setAttribute(
@@ -578,7 +628,13 @@
         );
       if (pendingImage.getAttribute('src') !== value.pending.posterURL)
         pendingImage.src = value.pending.posterURL;
-    } else pendingImage.removeAttribute('src');
+    } else {
+      pendingImage.removeAttribute('src');
+      if (focused === applyButton || focused === cancelButton)
+        (lastMethod || phone).focus();
+    }
+    if (focused === remove && remove.hidden)
+      panel.querySelector('[data-background-tab="my-files"]').focus();
   }
   function refresh() {
     if (!panel) return;
@@ -591,7 +647,7 @@
       cap = value.capabilities || {},
       dim = typeof value.dim === 'number' ? value.dim : 0;
     preferences.hidden = !hasPoster;
-    fullscreen.disabled = !hasPoster;
+    fullscreen.hidden = fullscreen.disabled = !hasPoster;
     fullscreen.textContent = t('Full screen');
     title.textContent =
       value.source === 'personal'
@@ -636,34 +692,33 @@
       value.posterWidth,
       value.posterHeight
     );
-    capability.textContent =
-      t('TV capability') +
-      ': ' +
-      t(
-        cap.uhd === true
-          ? '4K supported'
-          : cap.uhd === false
-            ? '4K not detected'
-            : 'Unknown'
-      );
-    actual.textContent =
-      t('Current mode') +
-      ': ' +
-      (hasPoster
-        ? value.paused
+    capability.hidden =
+      !hasPoster ||
+      available.indexOf('4k') < 0 ||
+      cap.uhd === true ||
+      (cap.uhd !== false && value.preferenceQuality !== '4k');
+    capability.textContent = t(
+      cap.uhd === false ? '4K not detected' : '4K support unknown'
+    );
+    if (capability.hidden)
+      qualityButtons[1].removeAttribute('aria-describedby');
+    else qualityButtons[1].setAttribute('aria-describedby', capability.id);
+    actual.textContent = !hasPoster
+      ? t('No wallpaper')
+      : t('Current mode') +
+        ': ' +
+        (value.paused
           ? t('Paused while settings are open')
-          : value.actualQuality
-            ? label(value.actualQuality)
-            : t('No wallpaper')
-        : t('No wallpaper'));
+          : label(value.actualQuality || 'image'));
     notice.textContent = !hasPoster
-      ? t('This theme has no wallpaper.')
+      ? ''
       : available.indexOf('4k') < 0 && available.indexOf('1080p') < 0
         ? t('This wallpaper has no video version.')
         : t(
             'Auto uses detected TV support. Playback may fall back to an image.'
           );
-    if (value.notice) notice.textContent += ' ' + t(value.notice);
+    if (value.notice)
+      notice.textContent += (notice.textContent ? ' ' : '') + t(value.notice);
     qualityButtons.forEach(function (button) {
       var q = button.getAttribute('data-wallpaper-quality');
       button.textContent =
@@ -698,6 +753,7 @@
     minus.textContent = t('Less dimming');
     plus.textContent = t('More dimming');
     reset.textContent = t('Reset to theme defaults');
+    details.hidden = !hasPoster;
     minus.disabled = !hasPoster || dim <= 0;
     plus.disabled = !hasPoster || dim >= 0.85;
     reset.disabled = !hasPoster;
@@ -794,12 +850,11 @@
     preview.className = 'wallpaper-preview-image';
     var info = node('div', summary);
     info.className = 'wallpaper-info';
-    title = node('h4', info, 'wallpaperTitle');
+    actual = node('h4', info, 'wallpaperActual');
+    title = node('p', info, 'wallpaperTitle');
     mediaBadges = node('div', info);
     mediaBadges.className = 'wallpaper-media-badges';
     sourceInfo = node('p', info, 'wallpaperSourceInfo');
-    capability = node('p', info, 'wallpaperCapability');
-    actual = node('p', info, 'wallpaperActual');
     notice = node('p', layout.left, 'wallpaperNotice');
     notice.setAttribute('aria-live', 'polite');
     preferences = node('div', layout.left, 'wallpaperPreferences');
@@ -814,9 +869,10 @@
       el.setAttribute('data-wallpaper-quality', q);
       qualityButtons.push(el);
     });
+    capability = node('p', preferences, 'wallpaperCapability');
     fullscreen = button(layout.left, 'wallpaperFullscreen', showFullscreen);
     layout.left.insertBefore(fullscreen, preferences);
-    var details = node('div', panel);
+    details = node('div', panel);
     details.className = 'background-options';
     inputWarning = node('div', details, 'wallpaperInputPreviewWarning');
     inputWarning.hidden = true;
@@ -863,7 +919,7 @@
     });
     var mediaDetails = node('div', panel);
     mediaDetails.className = 'background-media-details';
-    [sourceInfo, capability, actual, notice].forEach(function (line) {
+    [sourceInfo, notice].forEach(function (line) {
       mediaDetails.appendChild(line);
     });
     mountPersonal(layout.right);
@@ -876,6 +932,7 @@
   document.addEventListener('home-layout-change', refresh);
   function deactivate() {
     active = false;
+    if (uploadControl && !personalControls.hidden) uploadControl.click();
     if (closePreview) closePreview(false);
     if (clearFocusPreview) clearFocusPreview();
     releaseCard(sharedButtons.photo);

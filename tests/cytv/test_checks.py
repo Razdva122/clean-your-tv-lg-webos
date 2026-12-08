@@ -1,4 +1,5 @@
 """Visible checks must describe observed results, never inferred success."""
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -64,6 +65,9 @@ class CheckTests(unittest.TestCase):
             code = cli.main(['doctor', '--host', '192.0.2.10', '--edition', 'root', '--data-dir', tmp,
                              '--language', 'en', '--yes'], connect=lambda *args: Remote(),
                             write=DesktopConsole(lambda kind, value: events.append((kind, value))))
+            report = json.loads(next((Path(tmp) / 'reports').glob('*.json')).read_text())
+            self.assertEqual(report['phase'], 'preflight')
+            self.assertEqual(report['last_passed_check'], 'luna-services-directory')
         self.assertEqual(code, 2)
         checks = {e['id']: e for kind, e in events if kind == 'check'}
         self.assertIn('ssh', checks, 'SSH result must be visible')

@@ -64,11 +64,18 @@ const assert = require('node:assert/strict');
         null,
         'ordinary theme views are inline regions'
       );
-      await page.locator('#themeReceive').click();
+      await page.locator('#themeCatalog:focus').waitFor();
+      await page.keyboard.press('ArrowRight');
+      await page.locator('#themeAdd:focus').waitFor();
+      await page.keyboard.press('Enter');
+      await page.locator('#themeReceive:focus').waitFor();
+      await page.keyboard.press('Enter');
       assert.equal(await page.locator('#themeReceiveLegacy').count(), 0);
       await page.keyboard.press('Escape');
-      await page.locator('.theme-option').first().waitFor();
-      await page.locator('#themeAddUrl').click();
+      await page.locator('#themeReceive:focus').waitFor();
+      await page.keyboard.press('ArrowRight');
+      await page.locator('#themeAddUrl:focus').waitFor();
+      await page.keyboard.press('Enter');
       await page.locator('#themeUrl').fill('https://github.com/example/themes');
       for (const keyCode of [37, 13])
         assert.equal(
@@ -87,7 +94,9 @@ const assert = require('node:assert/strict');
           'URL entry preserves native IME keys'
         );
       await page.keyboard.press('Escape');
-      await page.locator('.theme-option').first().waitFor();
+      await page.locator('#themeAddUrl:focus').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('#themeAdd:focus').waitFor();
       await page.evaluate(() =>
         HomeLayoutState.setThemeLayout({
           preset: 'scenic-grid',

@@ -324,8 +324,10 @@ static ssize_t fake_write(int fd,const void*b,size_t size){
 static void reset(void){waiting=0;power_polls=0;now=0;stop=0;input_event=0;grabbed=held=released=ungrabbed=closed_input=closed_output=blocked_marker=watchdog_marker=cleanup_mode=release_checks=0;}
 /* Modes: healthy pipe, full READY, EPIPE, full P, full Back, full Home, full EXIT. */
 static void output_backpressure(int mode,int cleanup_fault){
- fflush(stdout);int channel[2];assert(pipe(channel)==0);pid_t child=fork();assert(child>=0);
+ fflush(stdout);pid_t child=fork();assert(child>=0);
  if(child==0){
+  /* Closing pipe_reader must remove the last reader in the EPIPE case. */
+  int channel[2];assert(pipe(channel)==0);
   assert(dup2(channel[1],1)==1);controller_close(channel[1]);pipe_reader=channel[0];
   reset();scenario=mode>=3&&mode<=5?2:0;fault=cleanup_fault;output_fault=mode;
   char*args[]={"relay",NULL};int reason=relay_main(1,args);
@@ -334,10 +336,8 @@ static void output_backpressure(int mode,int cleanup_fault){
   assert(release_checks==1&&ungrabbed==1&&closed_input==1&&closed_output==1);
   assert(blocked_marker==(mode!=0)&&watchdog_marker==(mode==0||mode==6));_exit(0);
  }
- controller_close(channel[1]);if(mode==2)controller_close(channel[0]);
  int status=0,done=0;for(int i=0;i<300;i++){if(waitpid(child,&status,WNOHANG)==child){done=1;break;}usleep(10000);}
  if(!done){kill(child,SIGKILL);waitpid(child,&status,0);fprintf(stderr,"FAIL: full controller stdout stranded relay beyond watchdog/cleanup bound\n");}
- if(mode!=2){controller_close(channel[0]);}
  assert(done&&WIFEXITED(status)&&WEXITSTATUS(status)==0);
 }
 static void closed_output_cleanup(int cleanup_fault){

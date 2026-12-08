@@ -14,6 +14,7 @@
     builtin,
     generation = 0,
     rollback = null,
+    browserPreview = null,
     confirmationQueue = Promise.resolve();
   function emit() {
     document.dispatchEvent(new CustomEvent('home-theme-change'));
@@ -45,6 +46,7 @@
     if (trial) clearTimeout(trial.timer);
     trial = null;
     rollback = null;
+    browserPreview = null;
     themeWallpaperPreview(false);
     classic();
     try {
@@ -288,6 +290,12 @@
       if (!entry) return Promise.reject(Error('Unknown built-in theme'));
       return data.load(entry, homeVersion, null, null, true, appearanceOnly);
     }
+    if (
+      browserPreview &&
+      browserPreview.choice.id === s.id &&
+      browserPreview.choice.digest === s.digest
+    )
+      return Promise.resolve(browserPreview.pack);
     return root.ThemeStore.get(s.digest).then(function (pack) {
       if (!pack) throw Error('Saved theme files are missing');
       var parsed = data.verify(pack, homeVersion, appearanceOnly);
@@ -435,7 +443,7 @@
       });
   }
 
-  function begin(s, immediate) {
+  function begin(s, immediate, browserPack) {
     if (s && s.unavailable)
       return Promise.reject(Error('Theme is not installed'));
     if (trial)
@@ -445,14 +453,17 @@
       .then(environment)
       .then(function () {
         if (token !== generation) throw Error('Cancelled');
-        var previous = selection();
-        localStorage.setItem(
-          trialKey,
-          JSON.stringify({ kind: 'trial', id: s.id, previous: previous })
-        );
+        var saved = selection();
+        if (!browserPack)
+          localStorage.setItem(
+            trialKey,
+            JSON.stringify({ kind: 'trial', id: s.id, previous: saved })
+          );
         trial = {
-          previous: previous,
+          previous: browserPreview ? browserPreview.choice : saved,
+          saved: saved,
           choice: s,
+          browserPack: browserPack,
           expires: Date.now() + 20000,
           timer: null
         };
@@ -460,9 +471,11 @@
         return (
           s.id === 'builtin:classic'
             ? Promise.resolve().then(classic)
-            : payload(s).then(function (pack) {
-                return apply(pack, s, token);
-              })
+            : (browserPack ? Promise.resolve(browserPack) : payload(s)).then(
+                function (pack) {
+                  return apply(pack, s, token);
+                }
+              )
         ).then(
           function () {
             if (token !== generation) throw Error('Cancelled');
@@ -554,12 +567,17 @@
       return switchWallpaper
         .then(function () {
           if (trial !== state) throw Error('Cancelled');
-          persist({
-            id: active.id,
-            title: active.title,
-            digest: active.digest || null
-          });
-          localStorage.removeItem(trialKey);
+          if (state.browserPack) {
+            browserPreview = { choice: state.choice, pack: state.browserPack };
+          } else {
+            persist({
+              id: active.id,
+              title: active.title,
+              digest: active.digest || null
+            });
+            localStorage.removeItem(trialKey);
+            browserPreview = null;
+          }
           clearTimeout(state.timer);
           trial = null;
           rollback = null;
@@ -577,7 +595,7 @@
             .then(function () {
               if (trial !== state) throw error;
               try {
-                persist(state.previous);
+                if (!state.browserPack) persist(state.saved);
               } catch (_) {
                 recover(error.message);
                 throw error;
@@ -803,7 +821,9 @@
     list: list,
     preview: preview,
     current: current,
-    begin: begin,
+    begin: function (item, immediate) {
+      return begin(item, immediate);
+    },
     selectInstalled: selectInstalled,
     cancel: cancel,
     confirm: confirm,
@@ -832,4 +852,19 @@
     choiceKey: choiceKey,
     trialKey: trialKey
   };
+  // The website keeps its gallery choice outside the installed theme library.
+  if (root.CYTV_BROWSER_PREVIEW === true)
+    root.ThemeManager.showBrowserPreview = function (item, envelope) {
+      return start()
+        .then(environment)
+        .then(function () {
+          var pack = data.unpackEnvelope(envelope, homeVersion);
+          if (
+            pack.digest !== item.digest ||
+            data.verify(pack, homeVersion).manifest.id !== item.id
+          )
+            throw Error('Reviewed theme identity does not match.');
+          return begin(item, true, pack).then(confirm);
+        });
+    };
 })(this);

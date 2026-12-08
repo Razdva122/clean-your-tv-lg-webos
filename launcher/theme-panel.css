@@ -331,11 +331,17 @@
   background: #384b65;
   color: #fff;
 }
+#homeThemePanel.theme-inline .theme-settings-card > h3 {
+  color: #b6c1cf;
+  font-size: 21px;
+  font-weight: 500;
+  margin: 0 8px 6px;
+}
 #homeThemePanel.theme-inline .theme-installed-grid {
   display: flex;
   flex-wrap: wrap;
-  padding: 8px;
-  margin: 0 0 16px;
+  padding: 0;
+  margin: 0 0 8px;
 }
 #homeThemePanel.theme-inline .theme-option {
   box-sizing: border-box;
@@ -345,32 +351,28 @@
   width: calc(33.333% - 16px);
   max-width: calc(100% - 16px);
   margin: 8px;
-  padding: 8px;
-  border: 2px solid #39434f;
+  padding: 0;
+  border: 0;
   border-radius: 12px;
-  background: #171e27;
+  background: #222b35;
   align-items: stretch;
 }
-@media (max-width: 1400px) {
-  #homeThemePanel.theme-inline .theme-option {
-    flex-basis: calc(50% - 16px);
-    width: calc(50% - 16px);
-  }
-}
 #homeThemePanel.theme-inline .theme-option[data-selected='true'] {
-  border-color: #bcd8f6;
-  background: #263e56;
-  box-shadow: inset 0 0 0 2px #bcd8f6;
+  background: #2b3744;
 }
 #homeThemePanel.theme-inline .theme-option .theme-choice {
   flex: none;
   display: block;
   width: 100%;
   min-width: 0;
-  padding: 0 0 8px;
+  padding: 8px;
   background: transparent;
   text-align: left;
-  border-radius: 6px;
+  border-radius: 12px;
+}
+#homeThemePanel.theme-inline .theme-choice:focus {
+  outline: 4px solid #bad8ff;
+  outline-offset: 1px;
 }
 #homeThemePanel.theme-inline .theme-choice img {
   display: block;
@@ -380,42 +382,31 @@
   border-radius: 4px;
 }
 #homeThemePanel.theme-inline .theme-choice strong {
-  display: inline-block;
+  display: block;
   font-size: 28px;
   line-height: 1.2;
   margin: 0 8px;
 }
 #homeThemePanel.theme-inline .theme-selected {
   display: inline-block;
-  color: #142439;
-  background: #cbe0ff;
-  border-radius: 4px;
-  padding: 3px 8px;
+  color: #d3e6fb;
   font-size: 19px;
-  font-weight: bold;
-  margin: 8px 8px 0;
+  font-weight: 600;
+  margin: 0 8px 4px;
 }
 #homeThemePanel.theme-inline .theme-option small,
 #homeThemePanel.theme-inline .theme-meta {
+  display: block;
   font-size: 19px;
   line-height: 1.3;
   color: #b9c4d2;
   margin: 4px 10px 10px;
   overflow-wrap: break-word;
 }
-#homeThemePanel.theme-inline .theme-card-actions {
-  display: flex;
-  margin-top: auto;
-}
-#homeThemePanel.theme-inline .theme-card-actions button {
-  flex: 1;
-  min-width: 0;
-  margin: 4px;
-}
-#homeThemePanel.theme-inline .theme-card-actions .theme-remove {
-  flex: 0 1 auto;
+#homeThemePanel.theme-inline .theme-option .theme-remove {
+  margin: auto 8px 8px;
+  align-self: flex-start;
   color: #f2b7b7;
-  background: transparent;
 }
 #homeThemePanel.theme-inline .theme-picker-actions {
   display: flex;
@@ -424,21 +415,12 @@
 #homeThemePanel.theme-inline .theme-entry-action {
   flex: 1;
   min-width: 0;
-  max-width: 400px;
   margin: 8px;
   padding: 18px;
   text-align: left;
-  background: #283b54;
-  border-color: #526d90;
-  font-weight: bold;
-}
-#homeThemePanel.theme-inline .theme-entry-action small {
-  display: block;
-  margin: 6px 0 0;
-  font-size: 19px;
-  line-height: 1.3;
-  font-weight: normal;
-  color: #c4d0df;
+  background: #29333e;
+  border-color: transparent;
+  font-weight: 500;
 }
 #homeThemePanel.theme-inline .theme-catalog-grid {
   margin: 0;

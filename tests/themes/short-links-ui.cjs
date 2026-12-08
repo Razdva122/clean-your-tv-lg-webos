@@ -56,6 +56,7 @@ const entry = require('../../scripts/check-theme-submissions.cjs')
       await p.locator('#tiles .focused').waitFor();
       await p.locator('#btnSettings').click();
       await p.locator('[data-category=themes]').click();
+      await p.locator('#themeAdd').click();
       await p.locator('#themeAddUrl').click();
       await p.locator('#themeUrl').fill('102300a209');
       assert.match(

@@ -16,7 +16,7 @@ from . import __version__, package, state, i18n
 from .errors import ExistingRoot, LocalRecoveryError, TVConnectionError, TVNotReady, UserError, is_storage_full
 from .operations import Installer, require_root_reinstall_cleanup
 from .terminal import Console, ResultConsole, supports_ansi
-from . import diagnostics, discovery, graphics, inspect_tv, prompts, install_settings, debloat
+from . import diagnostics, discovery, graphics, inspect_tv, prompts, install_settings, debloat, home_scenarios
 
 
 def payload_dir():
@@ -68,6 +68,8 @@ def parser(desktop=False):
     result.add_argument('--host', help=i18n.translate('TV IPv4 address or hostname'))
     result.add_argument('--no-discovery', action='store_true', help=i18n.translate('Skip local network discovery and enter a TV address manually'))
     result.add_argument('--edition', choices=('no-root', 'root'))
+    result.add_argument('--home-scenario', choices=tuple(home_scenarios.SCENARIOS),
+                        help=i18n.translate('Select a Home diagnostic scenario'))
     result.add_argument('--tv-name', type=home_screen_name_arg, help=i18n.translate('Home screen name (Root Edition only)'))
     result.add_argument('--connection', choices=('root-ssh',), help=i18n.translate('No-root: use existing root SSH without Developer Mode'))
     result.add_argument('--root-variant', choices=('node012-beta',), help=i18n.translate('Root: select the experimental Node.js 0.12.2 payload'))
@@ -101,7 +103,7 @@ def explain_failure(write, store, profile, phase, error, *, offer_actions=True):
         return True
 
     pending = store.diagnostic_pending if hasattr(store, 'diagnostic_pending') else store.pending(profile) if profile else None
-    if profile and phase in ('status', 'doctor', 'recover'):
+    if profile and phase in ('status', 'doctor', 'preflight', 'recover'):
         from .recovery import no_root_package_check_plan
         if no_root_package_check_plan(write, profile, pending, error=error):
             return None
@@ -389,6 +391,8 @@ def _validate_before_standalone_modes(args, write):
         raise UserError('Start a new No-root connection interactively with the saved TV address.')
     if args.tv_name is not None and args.command != 'install':
         raise UserError('--tv-name applies only to installation.')
+    if args.home_scenario and args.command != 'home-diagnostics':
+        raise UserError('--home-scenario requires home-diagnostics.')
     if args.new_recovery_attempt and (args.command != 'recover-system-rollback' or args.edition == 'no-root'):
         raise UserError('--new-recovery-attempt applies only to Root rollback recovery.')
     if args.repair_package_permissions and (args.command!='enable-firmware-access' or args.edition=='no-root'):
@@ -487,6 +491,20 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             return info
 
         profile, partial = choose_profile(args, store, ask, write, search or discovery.find_tvs, inspect_connection)
+        if args.command == 'home-diagnostics':
+            if args.non_interactive:
+                write.command_outcome('owner-input-required', 'run-interactively')
+                raise UserError('Open Home button diagnostics in the installer to record a Home press.')
+            if profile['edition'] != 'no-root':
+                raise UserError('Home Helper diagnostics is available for No-root installations.')
+            write.heading('Home button diagnostics')
+            scenario = args.home_scenario or 'usual-home'
+            if args.home_scenario is None and write.frontend in ('desktop', 'android'):
+                scenario = home_scenarios.select(ask, write)
+            write(home_scenarios.SCENARIOS[scenario].prepare)
+            write('Recording lasts up to three minutes and saves one report with application IDs and timing.')
+            if not prompts.confirm('Ready to record? Wait for the instructions before using the remote.', ask, write, default=True):
+                return 0
         if partial:
             tv_info['partial_profile_observation'] = True
             # Root status can stage support code and ordinary status may
@@ -824,7 +842,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write.status_result(diagnostics.context.tv_summary(tv_info))
                 if export_report:
                     diagnostics.save_result(write, store, args.command, profile, 'partial-tv-observation',
-                                            tv_info, checks=checks.results)
+                                            tv_info, checks=checks)
                 return 0
             if args.command == 'ssh-command':
                 phase = 'ssh-command'
@@ -859,7 +877,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 finally:
                     if events:
                         diagnostics.save_result(write, store, args.command, profile, phase, tv_info,
-                                                checks=checks.results)
+                                                checks=checks)
                 return 0
             installer = Installer(remote, store, profile, payload, manifest, write, tv_info=tv_info, checks=checks)
             if (write.frontend == 'console' and not args.non_interactive
@@ -887,7 +905,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 phase = 'migrate-root-beta'
                 migrated = migrate_beta_startup(installer, ask, write, rollback=args.rollback_beta_startup)
                 if migrated is not None:
-                    diagnostics.save_result(write, store, args.command, profile, phase, tv_info, checks=checks.results)
+                    diagnostics.save_result(write, store, args.command, profile, phase, tv_info, checks=checks)
                 return 0
             if args.command == 'install':
                 reinstall = None
@@ -932,7 +950,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     phase = args.command = 'recover'
                     recover(installer, ask, write, args.non_interactive)
                     diagnostics.save_result(write, store, 'recover', profile, phase, tv_info,
-                                            checks=checks.results, status=tv_info.get('status'))
+                                            checks=checks, status=tv_info.get('status'))
                     return 0
                 from .root_runtime import require_idle, BETA, NOTICE
                 require_idle(store, profile, replacing=pending if replacing_activation else None)
@@ -1302,16 +1320,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write('Root Home permissions were updated. Reopen Home and check LG firmware updates.')
             elif args.command == 'home-diagnostics':
                 phase = 'home-diagnostics'
-                if args.non_interactive:
-                    write.command_outcome('owner-input-required', 'run-interactively')
-                    raise UserError('Open Home button diagnostics in the installer to record a Home press.')
-                write.heading('Home button diagnostics')
-                from .outcomes import HOME_START
-                write(HOME_START)
-                write('Recording lasts up to three minutes and saves one report with application IDs and timing.')
-                if not prompts.confirm('Ready to record? Continue and wait for the Home prompt.', ask, write, default=True):
-                    return 0
-                report = diagnostics.collect_home_report(remote, store, profile, write, reconnect=reconnect_tv, ask=ask)
+                report = diagnostics.collect_home_report(remote, store, profile, write, reconnect=reconnect_tv,
+                                                         ask=ask, scenario=scenario)
                 write.report(report)
             elif args.command == 'clean-wam-cache':
                 from . import wam_cleanup
@@ -1331,18 +1341,19 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 wam_cleanup.clean(remote)
                 write('Cache cleanup request accepted. Recheck free space before retrying installation; no reboot or setup resume was requested.')
             elif args.command == 'doctor':
-                phase = 'doctor'
+                phase = 'preflight'
                 if profile['edition']=='root' and not store.pending(profile):
                     installer.preflight(home_interfaces=True, diagnose=True)
                 else:
                     installer.preflight()
                 write('Connection and basic requirements passed. This does not certify hardware compatibility.')
+                phase = 'status'
                 result = installer.status()
                 write.doctor_result(result)
                 if args.report:
                     diagnostics.observe_power_off(remote, profile, tv_info)
                     diagnostics.observe_root_python_inventory(remote, profile, tv_info)
-                    diagnostics.save_result(write, store, args.command, profile, 'doctor-complete', tv_info, checks=checks.results, status=result)
+                    diagnostics.save_result(write, store, args.command, profile, 'doctor-complete', tv_info, checks=checks, status=result)
             else:
                 phase = args.command
                 if read_only:
@@ -1397,7 +1408,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     diagnostics.observe_root_python_inventory(remote, profile, tv_info)
                 diagnostics.save_result(write, store, args.command, profile,
                     'install-complete' if args.command == 'install' else phase, tv_info,
-                    checks=checks.results, status=result if args.command in ('status', 'restore', 'uninstall') else tv_info.get('status'))
+                    checks=checks, status=result if args.command in ('status', 'restore', 'uninstall') else tv_info.get('status'))
             if args.command == 'install':
                 diagnostics.context.clear_previous_attempt(store, profile)
             if args.command in ('status', 'doctor', 'restore'):
@@ -1420,7 +1431,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             write('Cancelled')
             return 130
         from .recovery import cancelled
-        cancelled(write, store, profile, args.command, phase, tv_info, checks.results, save_report=not read_only)
+        cancelled(write, store, profile, args.command, phase, tv_info, checks, save_report=not read_only)
         return 130
     except UserError as exc:
         from .recovery import _RemovalRestartRequired, removal_plan
@@ -1430,7 +1441,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                          evidence=tv_info.get('removal_evidence'),
                          restart_instruction='Disconnect the TV from power, reconnect it, and turn it on. Standby is not a full restart.')
             diagnostics.save_result(write, store, args.command, profile, phase, tv_info,
-                                    checks=checks.results, status=tv_info.get('status'))
+                                    checks=checks, status=tv_info.get('status'))
             return 2
         checks.finish_running()
         if profile and exc.reason_code == 'operation-active':
@@ -1510,7 +1521,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
 
     if export_report:
         diagnostics.suggest_issue(write, store, args.command, profile, phase, failure, tv_info,
-                                  checks=checks.results, status=tv_info.get('status'),
+                                  checks=checks, status=tv_info.get('status'),
                                   ask=None if args.non_interactive else ask)
     return exit_code
 

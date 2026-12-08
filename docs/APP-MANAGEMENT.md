@@ -4,7 +4,7 @@ Hold OK on an app for 0.6 seconds to pick it up. Use the arrows to move it,
 press OK to place it, or Back to cancel. With a pointer, hold the tile,
 release, point at its new position and click to place it.
 
-With short presses, open **Home settings → Appearance → Edit tiles**. Press
+With short presses, open **Home settings → Tiles and grid → Edit tiles**. Press
 OK to pick up the focused tile. Move it with the arrows and press OK to
 place it, or select **Hide from Home** and press OK. Back cancels the current
 move. Press Back in tile selection to exit editing.
@@ -29,7 +29,7 @@ and Settings remain accessible.
 
 ## Hide the + tile (Home 1.6.0)
 
-In both editions, open **Home settings → Appearance** and turn off
+In both editions, open **Home settings → Tiles and grid** and turn off
 **Show Add app tile**. The default is on. This only hides +; it keeps your
 app selection, ordering and editing controls. Use **Add app** in the same
 settings section to add apps or restore hidden ones without showing + again.

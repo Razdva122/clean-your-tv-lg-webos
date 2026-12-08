@@ -1110,7 +1110,7 @@ class CLITests(unittest.TestCase):
                     self.assertEqual(code, 2, output)
                     report_path, = (data / 'reports').glob('*.json')
                     report = json.loads(report_path.read_text())
-                    self.assertEqual(report['phase'], 'doctor')
+                    self.assertEqual(report['phase'], 'preflight')
                     self.assertEqual(report['reason_code'], 'root-home-interfaces')
                     self.assertEqual(report['tv'].get('root_compositor_failure'), expected)
                     self.assertEqual(report['tv']['root_native_home_probe'], 'unavailable')

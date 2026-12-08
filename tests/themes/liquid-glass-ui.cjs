@@ -119,7 +119,7 @@ const types = {
           'the packaged catalog supplies the theme size'
         );
         assert.equal(
-          await glass.locator(':scope > small').textContent(),
+          await glass.locator('.theme-choice > small').textContent(),
           (metadata.packageSize / 1000000).toFixed(1) + ' MB',
           'installed metadata shows the packaged theme size'
         );

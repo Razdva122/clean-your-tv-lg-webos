@@ -416,6 +416,11 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             raise
         installer.tv_info.update(status=result)
         pending = installer.store.pending(installer.profile)
+        assessment = _assessment(installer.profile, pending, result)
+        if pending or result.get('active_operation'):
+            from .recovery_evidence import summary as evidence_summary
+            write.recovery_evidence(evidence_summary(installer.profile, pending, result, installer.tv_info,
+                                                      assessment, removal=result.get('removal')))
         if retained_retry_receipt(pending):
             token = installer.retained_activation_token(pending, result)
             if not token:
@@ -447,7 +452,6 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 installer.tv_info['status'] = {'deployment_stage': 'installed-recovery-only'}
                 write('Root Beta recovery service answered and its integrity was verified.')
             return
-        assessment = _assessment(installer.profile, pending, result)
         if assessment['reason'] == 'root-deployment-missing':
             write('This removes Root, Root Updater, their services and startup hooks, plus any installed No-root Home, Helper and Updater.')
             write('Removal may reset Home preferences. Reinstallation will not start automatically.')

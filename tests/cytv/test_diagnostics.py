@@ -85,6 +85,7 @@ class DiagnosticTests(unittest.TestCase):
                         store, 'install', profile, 'install-complete', checks=checks)
                     draft = diagnostics.load_issue_draft(path, 'install')
                     self.assertIn('Last verified outcome: Installation completed', draft['body'])
+                    self.assertEqual('Reason: home-button-check-failed' in draft['body'], home_status == 'fail')
                     self.assertEqual('Home button check: failed' in draft['body'], home_status == 'fail')
                     self.assertEqual('home button check failed' in draft['title'], home_status == 'fail')
 
@@ -94,41 +95,67 @@ class DiagnosticTests(unittest.TestCase):
                   'pending': {'action': 'install', 'stage': 'pending'},
                   'error_type': 'OSError', 'reason_code': 'ssh-timeout'}
         draft = diagnostics.issue_draft(report)
-        self.assertIn('Root install', draft['title'])
-        self.assertIn('Observed phase: unknown', draft['body'])
-        self.assertIn('Reason: unknown', draft['body'])
-        self.assertIn('Later observation: doctor at ssh-connect (ssh-timeout)', draft['body'])
-        self.assertIn('Last verified outcome: unknown', draft['body'])
+        self.assertEqual(draft['title'], '[cytv] Root doctor: ssh connect (ssh timeout)')
+        self.assertIn('Goal: install', draft['body'])
+        self.assertIn('Observed phase: ssh-connect', draft['body'])
+        self.assertIn('Reason: ssh-timeout', draft['body'])
+        self.assertNotIn('Earlier failure:', draft['body'])
+        self.assertIn('Last passed check: unknown', draft['body'])
 
-    def test_issue_draft_promotes_doctor_blocker_after_ssh_authentication_recovers(self):
-        report = {
-            'action': 'doctor', 'phase': 'doctor', 'edition': 'root',
-            'cytv_version': '0.26.3', 'reason_code': 'root-home-interfaces',
-            'checks': {'ssh': 'pass'},
-            'previous_attempt_failure': {
-                'action': 'install', 'phase': 'ssh-connect',
-                'reason_code': 'ssh-authentication', 'cytv_version': '0.26.2',
-            },
-        }
-        draft = diagnostics.issue_draft(report)
-        self.assertIn('Root install', draft['title'])
-        self.assertIn('root home interfaces', draft['title'])
-        self.assertNotIn('ssh authentication', draft['title'])
-        self.assertIn('Installer version: 0.26.3', draft['body'])
-        self.assertIn('Reason: root-home-interfaces', draft['body'])
-        self.assertIn('Last verified outcome: SSH connection and sign-in verified', draft['body'])
-        self.assertIn('Earlier failure: install at ssh-connect (ssh-authentication)', draft['body'])
+    def test_issue_draft_promotes_doctor_blocker_after_ssh_recovers(self):
+        for history in ('previous_attempt_failure', 'first_failure'):
+            for earlier in ('ssh-authentication', 'ssh-timeout'):
+                with self.subTest(history=history, earlier=earlier):
+                    report = {
+                        'action': 'doctor', 'phase': 'preflight', 'edition': 'root',
+                        'cytv_version': '0.26.3', 'reason_code': 'root-requirements',
+                        'checks': {'ssh': 'pass', 'python3': 'fail', 'root-user': 'pass'},
+                        'last_passed_check': 'root-user',
+                        history: {'action': 'install', 'phase': 'ssh-connect',
+                                  'reason_code': earlier, 'cytv_version': '0.26.2'},
+                    }
+                    draft = diagnostics.issue_draft(report)
+                    self.assertIn('Root doctor: preflight (root requirements)', draft['title'])
+                    self.assertIn('TV Python runtime check failed', draft['title'])
+                    for line in ('Goal: install', 'Observed operation: doctor', 'Installer version: 0.26.3',
+                                 'Reason: root-requirements', 'Failed checks: TV Python executable',
+                                 'Last passed check: root-user', 'Earlier failure: install at ssh-connect (' + earlier + ')'):
+                        self.assertIn(line, draft['body'])
 
-        for observation in (
-            dict(report, phase='ssh-connect', reason_code='ssh-authentication', checks={'ssh': 'fail'}),
-            dict(report, checks={}),
-            dict(report, phase='doctor-complete', reason_code=None),
-        ):
-            with self.subTest(observation=observation):
-                draft = diagnostics.issue_draft(observation)
-                self.assertIn('ssh authentication', draft['title'])
-                self.assertIn('Previous attempt phase: ssh-connect', draft['body'])
-                self.assertIn('Later observation: doctor', draft['body'])
+    def test_latest_check_uses_observations_instead_of_checklist_display_order(self):
+        from cytv.checks import CheckList
+        from cytv.diagnostic_context import failure_summary
+        checks = CheckList()
+        checks.prepare('root', 'doctor')
+        checks.update('node-version', 'pass')
+        checks.update('ssh', 'pass')
+        checks.update('node-version', 'pass')   # Independent recheck.
+        with tempfile.TemporaryDirectory() as tmp:
+            report = json.loads(diagnostics.create_report(state.Store(tmp), 'doctor', None,
+                                'preflight', checks=checks).read_text())
+            self.assertEqual(report['last_passed_check'], 'node-version')
+            checks.update('node-version', 'fail')   # Its earlier pass no longer applies.
+            report = json.loads(diagnostics.create_report(state.Store(tmp), 'doctor', None,
+                                'preflight', checks=checks).read_text())
+        self.assertEqual(report['last_passed_check'], 'ssh')
+        self.assertEqual(failure_summary(report)['last_passed_check'], 'ssh')
+        legacy = dict(report, checks={'node-version': 'pass', 'ssh': 'pass'})
+        del legacy['last_passed_check']
+        for value in (legacy, dict(legacy, last_passed_check='private-address'),
+                      dict(legacy, last_passed_check=['ssh']), dict(report, last_passed_check='node-version')):
+            self.assertIn('Last passed check: unknown', diagnostics.issue_draft(value)['body'])
+
+    def test_independent_status_and_incomplete_doctor_do_not_inherit_install_result(self):
+        previous = {'action': 'install', 'phase': 'ssh-connect', 'reason_code': 'ssh-authentication',
+                    'checks': {'ssh': 'pass'}, 'cytv_version': '1.2.3'}
+        for action, phase in (('status', 'status'), ('doctor', 'doctor-complete')):
+            draft = diagnostics.issue_draft({'action': action, 'phase': phase, 'previous_attempt_failure': previous})
+            self.assertIn('Observed operation: ' + action, draft['body'])
+            self.assertIn('Goal: ' + ('status' if action == 'status' else 'install'), draft['body'])
+            self.assertIn('Installer version: unknown', draft['body'])
+            self.assertIn('Last passed check: unknown', draft['body'])
+            self.assertIn('Last verified outcome: unknown', draft['body'])
+            self.assertIn('Earlier failure: install at ssh-connect (ssh-authentication)', draft['body'])
 
     def test_issue_draft_keeps_missing_legacy_failure_reason_unknown(self):
         legacy = {'action': 'install', 'edition': 'root', 'phase': 'activate-root',
@@ -174,11 +201,11 @@ class DiagnosticTests(unittest.TestCase):
         }
 
         draft = diagnostics.issue_draft(report)
-        self.assertEqual(draft['title'], '[cytv] No-root install: install packages (pending operation)')
-        self.assertIn('Failure detail: No-root observer start (observer-error, unexpected-reservation)',
+        self.assertEqual(draft['title'], '[cytv] No-root recover: pending operation')
+        self.assertIn('Earlier failure: install at install-packages (pending-operation). No-root observer start (observer-error, unexpected-reservation)',
                       draft['body'])
         self.assertIn('Last verified outcome: SSH connection and sign-in verified', draft['body'])
-        self.assertIn('Later observation: recover at recover (pending-operation). Local recovery (capsule-missing)',
+        self.assertIn('Failure detail: Local recovery (capsule-missing)',
                       draft['body'])
         self.assertNotIn('PRIVATE-', draft['body'])
 
@@ -186,7 +213,7 @@ class DiagnosticTests(unittest.TestCase):
             'command': 'PRIVATE-COMMAND', 'failure': 'transport-error',
         })
         draft = diagnostics.issue_draft(dict(report, first_failure=unknown))
-        self.assertNotIn('Failure detail:', draft['body'])
+        self.assertNotIn('No-root observer', draft['body'])
         self.assertNotIn('PRIVATE-', draft['body'])
 
     def test_issue_draft_uses_allowlisted_package_rejection_reason(self):

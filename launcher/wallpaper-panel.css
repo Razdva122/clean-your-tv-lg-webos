@@ -64,12 +64,21 @@
   border-radius: 8px;
   cursor: pointer;
 }
-#homeWallpaperPanel button[aria-pressed='true'],
+#homeWallpaperPanel button[aria-pressed='true'] {
+  border-color: transparent;
+  background: #35485c;
+}
 .wallpaper-quality button[aria-pressed='true'] {
   border-color: #bcd8f6;
   background: #263e56;
 }
-#homeWallpaperPanel button:focus,
+#homeWallpaperPanel button:focus {
+  outline: 4px solid #bad8ff;
+  outline-offset: 2px;
+  border-color: transparent;
+  background: #384b65;
+  color: #fff;
+}
 .wallpaper-quality button:focus {
   outline: 3px solid #dbe9ff;
   outline-offset: 3px;
@@ -110,9 +119,29 @@
   letter-spacing: 6px;
   color: #fff !important;
 }
-#wallpaperPhoneWarning {
-  border-left: 3px solid #bcd8f6;
-  padding-left: 12px;
+#homeWallpaperPanel #wallpaperPhone,
+#homeWallpaperPanel #wallpaperCYTV {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  text-align: left;
+}
+#wallpaperPhone strong,
+#wallpaperCYTV strong,
+#wallpaperPhoneWarning,
+#wallpaperCYTVHint {
+  display: block;
+}
+#wallpaperPhoneWarning,
+#wallpaperCYTVHint {
+  margin-top: 4px;
+  color: #c5d0dd;
+  font-size: 0.85em;
+  line-height: 1.35;
+}
+#wallpaperStatus:empty,
+#wallpaperNotice:empty {
+  display: none;
 }
 #wallpaperInputPreviewWarning {
   border-left: 3px solid #bcd8f6;
@@ -404,6 +433,9 @@ body.ctv-wallpaper-playing .wallpaper-fullscreen img {
   }
 }
 
+#homeWallpaperPanel #wallpaperFullscreen:focus {
+  border-color: transparent;
+}
 #homeWallpaperPanel #wallpaperFullscreen,
 #screensaverPreview {
   border-color: #a4bfdf;
@@ -422,4 +454,20 @@ body.ctv-wallpaper-playing .wallpaper-fullscreen img {
 }
 .background-preview-actions .background-formats {
   margin: 0;
+}
+
+#homeWallpaperPanel #wallpaperBuiltins button.wallpaper-media-card {
+  width: 100%;
+  margin-right: 0;
+  overflow-wrap: break-word;
+}
+#wallpaperBuiltins .wallpaper-media-card img {
+  float: left;
+  width: 40%;
+  height: auto;
+  margin: 0 12px 0 0;
+}
+#homeWallpaperPanel .background-library .wallpaper-media-card small {
+  margin-top: 3px;
+  font-size: 0.9em;
 }

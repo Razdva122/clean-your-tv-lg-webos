@@ -29,7 +29,7 @@ const doc = {
   addEventListener() {}
 };
 const ctx = {
-  window: {},
+  window: { addEventListener() {} },
   document: doc,
   Promise,
   setTimeout,

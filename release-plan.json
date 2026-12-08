@@ -1,7 +1,53 @@
 {
   "schema": 1,
   "version": null,
-  "changes": [],
+  "changes": [
+    {
+      "pr": 1028,
+      "issues": [],
+      "summary": "Fix theme switching in the web preview"
+    },
+    {
+      "pr": 1029,
+      "issues": [],
+      "summary": "Show confirmed HDMI signal loss on Root Home"
+    },
+    {
+      "pr": 1030,
+      "issues": [
+        983
+      ],
+      "summary": "Report read-only TV power-off diagnostics"
+    },
+    {
+      "pr": 1032,
+      "issues": [
+        1031
+      ],
+      "summary": "Report the Root removal Home readback refusal"
+    },
+    {
+      "pr": 1039,
+      "issues": [
+        1035
+      ],
+      "summary": "Preserve Root inspection failures after verified removal"
+    },
+    {
+      "pr": 1040,
+      "issues": [
+        1036
+      ],
+      "summary": "Match LG Dashboard HDMI status for direct EIM replies"
+    },
+    {
+      "pr": 1043,
+      "issues": [
+        1041
+      ],
+      "summary": "Recheck the acknowledged Root activation before recovery"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }

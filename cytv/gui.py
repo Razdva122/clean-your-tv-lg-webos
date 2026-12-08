@@ -185,6 +185,10 @@ class Wizard(QMainWindow):
         reading_layout.setSpacing(12)
         self.reading.setWidget(reading_body)
         layout.addWidget(self.reading, 1)
+        self.evidence_panel = WrappedLabel('')
+        self.evidence_panel.setTextFormat(Qt.TextFormat.PlainText)
+        self.evidence_panel.hide()
+        reading_layout.addWidget(self.evidence_panel)
         self.content = QTextBrowser()
         self.content.setOpenExternalLinks(False)
         self.content.setOpenLinks(False)
@@ -377,6 +381,7 @@ class Wizard(QMainWindow):
         self.install_settings_current = {}
         self.debloat_results = {}
         self.recovery_plan = None
+        self.evidence_panel.hide()
         self.failure_help = None
         self.preparation = []
         self.collect_preparation = False
@@ -683,6 +688,7 @@ class Wizard(QMainWindow):
         self.install_settings_current = {}
         self.debloat_results = {}
         self.recovery_plan = None
+        self.evidence_panel.hide()
         self.failure_help = None
         self.pending = None
         self.preparation = []
@@ -826,8 +832,14 @@ class Wizard(QMainWindow):
                 self.recovery_profile = dict(self.selected_profile)
         elif kind == 'failure-help':
             self.failure_help = dict(value)
+        elif kind == 'recovery-evidence':
+            from .recovery_evidence import display_rows
+            self.evidence_panel.setText('\n'.join(display_rows(value)))
+            self.evidence_panel.setVisible(bool(value))
         elif kind == 'recovery-plan':
             self.recovery_plan = dict(value)
+            if value.get('state') == 'complete':
+                self.evidence_panel.hide()
             self.steps.hide()
             if not self.reinstalling_root and self.removal_operation is None:
                 self.rail_title.setText(tr('Review recovery options'))
@@ -1109,6 +1121,11 @@ class Wizard(QMainWindow):
                 self.content.setHtml(''.join('<p>'+html.escape(tr(message))+'</p>' for message in messages))
                 self.content.moveCursor(self.content.textCursor().MoveOperation.Start)
                 self.check_panel.hide()
+
+            if self.report and (failed or home_failed or (value == 0 and self.command == 'doctor')):
+                report = diagnostics.load_report(self.report)
+                if report:
+                    self.subtitle.setText(self.subtitle.text() + '\n' + diagnostics.result_observation(report))
 
             if removal_reconnect and retry_button is not None:
                 self.watch_removal_tv(profile, removal_reconnect, retry_button)

@@ -74,6 +74,7 @@ class GuiTests(unittest.TestCase):
         previous_report = report.read_bytes()
         w.receive('report', report)
         w.receive('done', 2)
+        self.assertIn('install / install-packages', w.subtitle.text())
         issue = next(button for button in w.form.findChildren(QPushButton)
                      if button.text() == 'Open an issue')
 

@@ -8,6 +8,13 @@ const { words, languages } = vm.runInNewContext(
   fs.readFileSync(path.join(ui, 'translations.js'), 'utf8') +
     ';({words,languages})'
 );
+const wallpaperTranslations = vm.runInNewContext(
+  fs.readFileSync(
+    path.resolve(__dirname, '../../launcher/wallpaper-locales.js'),
+    'utf8'
+  ) + ';window.HomeWallpaperLocales',
+  { window: {} }
+);
 const expected = [
   'cs',
   'de',
@@ -170,6 +177,17 @@ let browser;
     );
     await page.locator('[data-action=wallpapers]').click();
     assert.equal(await page.locator('h1').innerText(), words[code].wallpapers);
+    const tvPath = [
+      'Wallpapers',
+      'Upload personal wallpaper',
+      'Upload from phone'
+    ]
+      .map((key) => (code === 'en' ? key : wallpaperTranslations[code][key]))
+      .join(' → ');
+    assert(
+      (await page.locator('.page-intro p').innerText()).includes(tvPath),
+      code + ' TV upload path'
+    );
     assert.match(await page.locator('[role=note]').innerText(), /1920×1080/);
     assert.equal(await page.locator('.steps').count(), 0);
     assert.equal(
