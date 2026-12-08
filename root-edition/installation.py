@@ -398,7 +398,9 @@ class Ownership:
                 flags |= os.O_CREAT
             fd = os.open('ownership.lock', flags, 0o600, dir_fd=directory)
             self.store._check(os.fstat(fd))
-            deadline = time.monotonic() + self.lock_wait if self.lock_wait else None
+            # Read-only callers bind a checked store without running __init__.
+            lock_wait = getattr(self, 'lock_wait', 0)
+            deadline = time.monotonic() + lock_wait if lock_wait else None
             while True:
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)

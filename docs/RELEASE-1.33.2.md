@@ -4,6 +4,7 @@
 - No-root Helper waits for the Magic Remote input while restarting from a confirmed **Start Helper** after triple Home. A new Stop still interrupts discovery.
 - The computer and Android installers check the expansion budget for optional TV Python before downloading it and recheck free space with the actual normalized archive size before uploading. The Root Beta migration preserves the owner-only executable mode of its support file.
 - The standalone Root Updater records a matching package completion before cleaning up its observer so recovery can use that result. **Check TV status** can report a verified active Root Updater failure even without a receipt on the computer. Existing unconfirmed operations still require the supported recovery procedure.
+- The Root installer recognizes a verified clean removal and allows a fresh installation.
 - Root removal on webOS 5 can use the factory Home ribbon route after a refused stock launch when the factory handler, foreground window and Home routing can all be verified. See the [recovery guide](RECOVERY.md).
 - The [device catalog](COMPATIBILITY.md) includes additional public reports, with the checks and limits recorded for each TV. The single-package Homebrew pilot remains deferred.
 
