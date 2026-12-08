@@ -57,6 +57,35 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
         1,
         'phone action present'
       );
+      const upload = page.locator(
+        '#homeWallpaperPanel [data-background-upload]'
+      );
+      assert.equal(await upload.innerText(), 'Upload personal wallpaper');
+      assert(await page.locator('#wallpaperPhone').isHidden());
+      assert(await page.locator('#wallpaperCYTV').isHidden());
+      assert(
+        await page.locator('#wallpaperBuiltin-black-hole img').isVisible()
+      );
+      assert.match(
+        await page.locator('.wallpaper-summary h4#wallpaperActual').innerText(),
+        /No wallpaper/
+      );
+      assert(await page.locator('#wallpaperCapability').isHidden());
+      await upload.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await upload.getAttribute('aria-expanded'), 'true');
+      assert.match(
+        await page.locator('#wallpaperPhoneWarning').innerText(),
+        /photo.*1080p/i
+      );
+      assert.match(await page.locator('#wallpaperCYTVHint').innerText(), /4K/);
+      assert.equal(
+        await page.evaluate(() => document.activeElement.id),
+        'wallpaperPhone'
+      );
+      await page.keyboard.press('Escape');
+      assert.equal(await upload.getAttribute('aria-expanded'), 'false');
+      assert(await upload.evaluate((el) => el === document.activeElement));
       await page.evaluate(async () => {
         const canvas = document.createElement('canvas');
         canvas.width = 1280;
@@ -474,7 +503,7 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
       });
       if (!(await page.locator('#wallpaperRemove').isVisible()))
         await page
-          .locator('#homeWallpaperPanel [data-background-upload]')
+          .locator('#homeWallpaperPanel [data-background-tab=my-files]')
           .click();
       await page.locator('#wallpaperRemove').click();
       assert(await page.locator('#homeConfirmation').isVisible());
@@ -483,7 +512,7 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
       assert(await page.evaluate(() => PersonalWallpaper.state().installed));
       if (!(await page.locator('#wallpaperRemove').isVisible()))
         await page
-          .locator('#homeWallpaperPanel [data-background-upload]')
+          .locator('#homeWallpaperPanel [data-background-tab=my-files]')
           .click();
       await page.locator('#wallpaperRemove').click();
       await page.locator('#homeConfirmation button').last().click();

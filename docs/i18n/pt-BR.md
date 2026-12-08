@@ -105,13 +105,13 @@ Na edição Root, se a TV detectar uma fonte conectada sem imagem, a entrada mos
 
 Setas selecionam; OK abre; segure OK para reorganizar. Um toque em Voltar mantém a navegação e a confirmação de saída do aplicativo. Home abre o lançador com o controle ativo.
 
-Para editar com toques curtos, abra **Configurações do Home → Aparência → Editar blocos**. Pressione OK para selecionar um bloco, mova-o com as setas e pressione OK para soltá-lo. Voltar cancela o movimento ou encerra a edição.
+Para editar com toques curtos, abra **Configurações do Home → Blocos e grade → Editar blocos**. Pressione OK para selecionar um bloco, mova-o com as setas e pressione OK para soltá-lo. Voltar cancela o movimento ou encerra a edição.
 
 Se o controle remoto se desconectar por um tempo, mantenha o controle da tecla Home ativado. Ele voltará a funcionar quando a TV reconhecer o controle remoto novamente.
 
 **Pressione Home três vezes em dois segundos**, soltando entre os toques. Isso restaura LG Home e interrompe o controle sem apagar preferências.
 
-No-root: Para reiniciar o controle de Home, abra Home Helper, escolha Iniciar Helper e confirme. Sua tela Home escolhida será mantida. Root: ative **Alterar Home** nas configurações do Home para retomar. **Abrir LG Home** abre LG Home uma vez sem mudar o destino de Home. Para restaurar LG Home como destino permanente, desative **Alterar Home**. Nunca execute os dois controladores juntos. Se a falha voltar, mantenha LG Home ativo.
+No-root: Para reiniciar o controle de Home, abra Home Helper, escolha Iniciar Helper e confirme. Sua tela Home escolhida será mantida. Root: ative **Alterar Home** nas configurações do Home para retomar. **Abrir o LG Home uma vez** abre LG Home uma vez sem mudar o destino de Home. Para restaurar LG Home como destino permanente, desative **Alterar Home**. Nunca execute os dois controladores juntos. Se a falha voltar, mantenha LG Home ativo. Se a TV mostrar **Restaurar o LG Home**, essa ação define o LG Home como tela padrão.
 
 Se o Home Helper estiver parado, você também pode selecionar **Iniciar Helper** nas configurações da tela Home ou da proteção de tela. O painel verifica se o Helper está em execução. O status do controle do botão Home ainda pode estar indisponível.
 
@@ -198,13 +198,15 @@ Referências detalhadas em inglês: [requisitos](../COMPATIBILITY.md) · [contro
 
 Quando não há uma preferência salva, o protetor de tela fica ativado por padrão. Para desativá-lo, abra **Configurações do Home → Protetor de tela**.
 
-Em **Configurações → Aparência**, ative **Ordenar por frequência de uso**. A ordem do dock é preservada. Segure OK para mover ou ocultar um bloco na ordem manual. Desative a opção para voltar à ordem manual. A opção também fica no fim das configurações do instalador cytv.
+Em **Configurações → Blocos e grade**, ative **Ordenar por frequência de uso**. A ordem do dock é preservada. Segure OK para mover ou ocultar um bloco na ordem manual. Desative a opção para voltar à ordem manual. A opção também fica no fim das configurações do instalador cytv.
 
 Use ↑ ↓ para escolher uma categoria e → ou OK para entrar. ← volta às categorias; Voltar retorna primeiro a elas e depois fecha as configurações. Ao retornar a uma seção, o foco volta ao último controle disponível. Em Colunas, as setas seguem a grade de três colunas. Em Idioma, o foco entra no idioma selecionado.
 
-Em **Configurações → Sua tela Home → Formato da hora**, escolha **Automático (região da TV)**, **12 horas** ou **24 horas**.
+Em **Temas**, pressione a seta para a direita para acessar os temas instalados. Pressione OK em um cartão para aplicar o tema. Em **Adicionar tema**, você pode receber um tema do computador ou inserir o ID.
 
-Na edição No-root, abra **Configurações → Sua tela Home → Manter HDMI ou TV ao vivo ao sair do modo de espera**.
+Em **Configurações → Botão Home → Formato da hora**, escolha **Automático (região da TV)**, **12 horas** ou **24 horas**.
+
+Na edição No-root, abra **Configurações → Botão Home → Manter HDMI ou TV ao vivo ao sair do modo de espera**.
 
 Se a TV sair do modo de espera exibindo um console, a TV ao vivo ou outra entrada, essa tela permanece aberta. O botão Home funciona como de costume. A opção vem desativada por padrão.
 
@@ -222,7 +224,7 @@ O botão Fontes de dados no título Clima abre informações sobre os serviços 
 
 ## Papel de parede do iPhone
 
-Abra Configurações → Papéis de parede → Enviar do telefone e leia o código. Escolha JPG, PNG ou HEIC/HEIF, recorte, confirme o limite de qualidade e envie. Escolha Aplicar na TV. Safari usa suporte HEIC nativo; Chrome, Firefox e outros navegadores modernos usam o decodificador local incluído quando necessário. A conversão ocorre no telefone, sem serviço externo. Cancelar ou escolher outro arquivo interrompe a conversão. Entrada: 32 MiB e 50 milhões de pixels; saída: até 1080p e 2 MiB. Se falhar, tente outra foto ou JPG/PNG. É para a página do telefone, não o app Mac.
+Abra Configurações → Papéis de parede → Enviar um papel de parede pessoal → Enviar do telefone e leia o código. Escolha JPG, PNG ou HEIC/HEIF, recorte, confirme o limite de qualidade e envie. Escolha Aplicar na TV. Safari usa suporte HEIC nativo; Chrome, Firefox e outros navegadores modernos usam o decodificador local incluído quando necessário. A conversão ocorre no telefone, sem serviço externo. Cancelar ou escolher outro arquivo interrompe a conversão. Entrada: 32 MiB e 50 milhões de pixels; saída: até 1080p e 2 MiB. Se falhar, tente outra foto ou JPG/PNG. É para a página do telefone, não o app Mac.
 
 ## Configure seu Clean Your TV
 
@@ -248,4 +250,4 @@ Manter configurações atuais pula a personalização. O interruptor mostra o es
 
 ## Atualizações em uma TV com root
 
-Se o System Updater com atualização própria estiver configurado, use **Atualizações de software → Atualizar tudo** para Root ou No-root em uma TV com root. Mantenha a TV ligada até terminar. Para reparar somente o atualizador, abra o Home e escolha **Atualizações de software → Recuperação → Reinstalar System Updater**; o Home e suas configurações serão preservados. No-root sem acesso root continua usando a instalação pelo computador. Para atualizar o No-root com o Ribbon, use essa atualização completa ou o instalador no computador. Uma versão antiga do Home Updater independente pode informar que a atualização assinada está indisponível.
+Se o System Updater com atualização própria estiver configurado, use **Atualizações de software → Abrir a central de atualizações → Atualizar tudo** para Root ou No-root em uma TV com root. Mantenha a TV ligada até terminar. Para reparar somente o atualizador, abra o Home e escolha **Atualizações de software → Abrir a central de atualizações → Recuperação → Reinstalar System Updater**; o Home e suas configurações serão preservados. No-root sem acesso root continua usando a instalação pelo computador. Para atualizar o No-root com o Ribbon, use essa atualização completa ou o instalador no computador. Uma versão antiga do Home Updater independente pode informar que a atualização assinada está indisponível.

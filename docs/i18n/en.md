@@ -107,13 +107,13 @@ In Root, a connected source without a picture can show **No signal** when the TV
 
 Arrows select tiles; OK opens them; hold OK to reorder. Short Back retains the app's navigation and exit confirmation. Short Home opens Clean Your TV while Home control is active.
 
-To edit with short presses, open **Home settings → Appearance → Edit tiles**. Press OK to pick up a tile, move it with the arrows, then press OK to place it. Back cancels the move or exits tile editing.
+To edit with short presses, open **Home settings → Tiles and grid → Edit tiles**. Press OK to pick up a tile, move it with the arrows, then press OK to place it. Back cancels the move or exits tile editing.
 
 If the remote temporarily disconnects, leave Home control on. It reconnects when the TV can read the remote again.
 
 **Press Home three times within two seconds**, releasing between presses, to return to LG Home and stop Home control. This preserves preferences.
 
-No-root: To restart Home control, open Home Helper, choose Start Helper and confirm. Your saved Home screen choice is kept. Root: turn **Change Home** on in Home settings to resume. **Open LG Home** opens LG Home once without changing routing. To restore LG Home as the persistent destination, turn **Change Home** off. Do not run both controllers together. If a failure repeats, leave LG Home active.
+No-root: To restart Home control, open Home Helper, choose Start Helper and confirm. Your saved Home screen choice is kept. Root: turn **Change Home** on in Home settings to resume. **Open LG Home once** opens LG Home once without changing routing. To restore LG Home as the persistent destination, turn **Change Home** off. Do not run both controllers together. If a failure repeats, leave LG Home active. On TVs that show **Restore LG Home**, this action makes LG Home the default.
 
 If Home Helper is stopped, you can also choose **Start Helper** in the Home screen or Screensaver settings. The panel checks whether Helper is running. It can show that Helper is running while Home control status is still unavailable.
 
@@ -201,13 +201,15 @@ In the desktop installer, open **Maintenance action → Adjust LG settings (Debl
 
 The screensaver is on by default when there is no saved preference. To turn it off, open **Home settings → Screensaver**.
 
-Under **Settings → Appearance**, turn on **Sort by most used** to bring apps you launch often to the top of the grid. The dock keeps its order. Hold OK to edit in manual order, including moving a tile to Hide. Turn the switch off to return to your manual order. You can also choose this at the end of the cytv installer’s Settings step.
+Under **Settings → Tiles and grid**, turn on **Sort by most used** to bring apps you launch often to the top of the grid. The dock keeps its order. Hold OK to edit in manual order, including moving a tile to Hide. Turn the switch off to return to your manual order. You can also choose this at the end of the cytv installer’s Settings step.
 
 Use ↑ ↓ to choose a category and → or OK to enter it. ← returns to categories; Back returns there first, then closes settings. Within a section, returning from categories restores the last available control. In Columns, arrows follow the three-column grid. In Language, entry focuses the selected language.
 
-In **Settings → Your Home screen → Clock format**, choose **Automatic (TV locale)**, **12-hour**, or **24-hour**.
+In **Themes**, press Right to enter the installed theme cards. Press OK on a card to apply it. Choose **Add theme** to receive a theme from your computer or enter its ID.
 
-In No-root, open **Settings → Your Home screen → Stay on HDMI or Live TV when the TV wakes**.
+In **Settings → Home button → Clock format**, choose **Automatic (TV locale)**, **12-hour**, or **24-hour**.
+
+In No-root, open **Settings → Home button → Stay on HDMI or Live TV when the TV wakes**.
 
 If your TV wakes from standby already showing a game console, Live TV, or another input, that screen stays open. The Home button works as usual. The setting is off by default.
 
@@ -225,7 +227,7 @@ The Data sources button in the Weather heading opens provider and license inform
 
 ## iPhone wallpaper upload
 
-Open Settings → Wallpapers → Upload from phone and scan the code. Choose a JPG, PNG or HEIC/HEIF photo, crop it, acknowledge the quality limit and send it. Choose Apply on the TV. Safari uses native HEIC support; Chrome, Firefox and other modern browsers use the bundled local decoder when needed. Conversion runs on your phone, without a conversion website. Cancel or choosing another file stops conversion. Input limit: 32 MiB and 50 million pixels; output: at most 1080p and 2 MiB. If conversion fails, try another photo or JPG/PNG. This support is for the phone page, not the Mac file picker.
+Open Settings → Wallpapers → Upload personal wallpaper → Upload from phone and scan the code. Choose a JPG, PNG or HEIC/HEIF photo, crop it, acknowledge the quality limit and send it. Choose Apply on the TV. Safari uses native HEIC support; Chrome, Firefox and other modern browsers use the bundled local decoder when needed. Conversion runs on your phone, without a conversion website. Cancel or choosing another file stops conversion. Input limit: 32 MiB and 50 million pixels; output: at most 1080p and 2 MiB. If conversion fails, try another photo or JPG/PNG. This support is for the phone page, not the Mac file picker.
 
 ## Set up your Clean Your TV
 
@@ -251,4 +253,4 @@ Choose Keep current settings to skip customization. The mode switch shows its cu
 
 ## Updates on a rooted TV
 
-If a self-updating System Updater has been set up, use **Software updates → Update all** for Root or No-root on a rooted TV. Keep the TV powered on until it finishes. To repair only the updater, open Home and choose **Software updates → Recovery → Reinstall System Updater**; Home and your settings stay unchanged. No-root without root still uses the computer installation method. For a No-root update that includes Ribbon, use this complete update or the computer installer. An older standalone Home Updater may report that the signed update is unavailable.
+If a self-updating System Updater has been set up, use **Software updates → Open update center → Update all** for Root or No-root on a rooted TV. Keep the TV powered on until it finishes. To repair only the updater, open Home and choose **Software updates → Open update center → Recovery → Reinstall System Updater**; Home and your settings stay unchanged. No-root without root still uses the computer installation method. For a No-root update that includes Ribbon, use this complete update or the computer installer. An older standalone Home Updater may report that the signed update is unavailable.

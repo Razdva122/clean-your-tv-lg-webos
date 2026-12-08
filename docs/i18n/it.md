@@ -105,13 +105,13 @@ Nell’edizione Root, se il TV rileva una sorgente collegata senza immagine, l�
 
 Le frecce selezionano, OK apre; tieni premuto OK per riordinare. Un breve Indietro conserva navigazione e conferma di uscita dell’app. Home apre il launcher quando il controllo è attivo.
 
-Per modificare con pressioni brevi, apri **Impostazioni Home → Aspetto → Modifica riquadri**. Premi OK per selezionare un riquadro, spostalo con le frecce e premi ancora OK per posizionarlo. Indietro annulla lo spostamento o esce dalla modifica.
+Per modificare con pressioni brevi, apri **Impostazioni Home → Riquadri e griglia → Modifica riquadri**. Premi OK per selezionare un riquadro, spostalo con le frecce e premi ancora OK per posizionarlo. Indietro annulla lo spostamento o esce dalla modifica.
 
 Se il telecomando si scollega per un momento, lascia attivo il controllo Home. Riprenderà a funzionare quando il televisore rileverà di nuovo il telecomando.
 
 **Premi Home tre volte entro due secondi**, rilasciandolo tra le pressioni. Ripristina LG Home e interrompe il controllo senza cancellare le preferenze.
 
-No-root: Per riavviare il controllo Home, apri Home Helper, scegli Avvia Helper e conferma. La tua scelta della schermata Home viene mantenuta. Root: attiva **Cambia Home** nelle impostazioni Home per riprendere. **Apri LG Home** apre LG Home una volta senza cambiare la destinazione di Home. Per ripristinare LG Home come destinazione permanente, disattiva **Cambia Home**. Non eseguire entrambi i controllori insieme. Se il problema ricompare, lascia attivo LG Home.
+No-root: Per riavviare il controllo Home, apri Home Helper, scegli Avvia Helper e conferma. La tua scelta della schermata Home viene mantenuta. Root: attiva **Cambia Home** nelle impostazioni Home per riprendere. **Apri LG Home una volta** apre LG Home una volta senza cambiare la destinazione di Home. Per ripristinare LG Home come destinazione permanente, disattiva **Cambia Home**. Non eseguire entrambi i controllori insieme. Se il problema ricompare, lascia attivo LG Home. Se il televisore mostra **Ripristina LG Home**, questa azione imposta LG Home come schermata predefinita.
 
 Se Home Helper è fermo, puoi anche scegliere **Avvia Helper** nelle impostazioni della schermata Home o del salvaschermo. Il pannello verifica se Helper è in esecuzione. Lo stato del controllo del tasto Home potrebbe essere ancora indisponibile.
 
@@ -199,13 +199,15 @@ Riferimenti dettagliati in inglese: [requisiti](../COMPATIBILITY.md) · [comandi
 
 Se non hai ancora salvato una preferenza, il salvaschermo è attivo per impostazione predefinita. Puoi disattivarlo da **Impostazioni di Home → Salvaschermo**.
 
-In **Impostazioni → Aspetto**, attiva **App più usate per prime**. Il dock mantiene il suo ordine. Tieni premuto OK per spostare o nascondere un riquadro nell’ordine manuale. Disattiva l’opzione per tornare all’ordine manuale. L’opzione è disponibile anche in fondo alle impostazioni del programma di installazione cytv.
+In **Impostazioni → Riquadri e griglia**, attiva **App più usate per prime**. Il dock mantiene il suo ordine. Tieni premuto OK per spostare o nascondere un riquadro nell’ordine manuale. Disattiva l’opzione per tornare all’ordine manuale. L’opzione è disponibile anche in fondo alle impostazioni del programma di installazione cytv.
 
 Usa ↑ ↓ per scegliere una categoria e → oppure OK per aprirla. ← torna alle categorie; Indietro torna prima alle categorie e poi chiude le impostazioni. Rientrando in una sezione, il focus torna all’ultimo controllo disponibile. In Colonne, le frecce seguono la griglia a tre colonne. In Lingua, il focus va alla lingua selezionata.
 
-In **Impostazioni → La tua schermata Home → Formato dell’ora**, scegli **Automatico (regione del TV)**, **12 ore** o **24 ore**.
+In **Temi**, premi la freccia destra per raggiungere i temi installati. Premi OK su una scheda per applicare il tema. Con **Aggiungi tema** puoi ricevere un tema dal computer o inserirne l’ID.
 
-Nell’edizione No-root, apri **Impostazioni → La tua schermata Home → Resta su HDMI o sulla TV in diretta all’uscita dallo standby**.
+In **Impostazioni → Tasto Home → Formato dell’ora**, scegli **Automatico (regione del TV)**, **12 ore** o **24 ore**.
+
+Nell’edizione No-root, apri **Impostazioni → Tasto Home → Resta su HDMI o sulla TV in diretta all’uscita dallo standby**.
 
 Se all’uscita dallo standby il televisore mostra già una console, la TV in diretta o un altro ingresso, quella schermata rimane aperta. Il tasto Home funziona come sempre. L’opzione è disattivata per impostazione predefinita.
 
@@ -223,7 +225,7 @@ Il pulsante Fonti dei dati nel titolo Meteo apre le informazioni su servizi e li
 
 ## Sfondo da iPhone
 
-Apri Impostazioni → Sfondi → Carica dal telefono e scansiona il codice. Scegli JPG, PNG o HEIC/HEIF, ritaglia, accetta il limite di qualità e invia. Sulla TV scegli Applica. Safari usa HEIC nativo; Chrome, Firefox e altri browser moderni usano il decoder locale incluso quando serve. La conversione avviene sul telefono, senza servizi esterni. Annulla o cambia file per interromperla. Ingresso: 32 MiB e 50 milioni di pixel; uscita: massimo 1080p e 2 MiB. Se fallisce, prova un’altra foto o JPG/PNG. Vale per la pagina del telefono, non per l’app Mac.
+Apri Impostazioni → Sfondi → Carica uno sfondo personale → Carica dal telefono e scansiona il codice. Scegli JPG, PNG o HEIC/HEIF, ritaglia, accetta il limite di qualità e invia. Sulla TV scegli Applica. Safari usa HEIC nativo; Chrome, Firefox e altri browser moderni usano il decoder locale incluso quando serve. La conversione avviene sul telefono, senza servizi esterni. Annulla o cambia file per interromperla. Ingresso: 32 MiB e 50 milioni di pixel; uscita: massimo 1080p e 2 MiB. Se fallisce, prova un’altra foto o JPG/PNG. Vale per la pagina del telefono, non per l’app Mac.
 
 ## Configura il tuo Clean Your TV
 
@@ -249,4 +251,4 @@ Mantieni le impostazioni attuali salta la personalizzazione. L’interruttore mo
 
 ## Aggiornamenti su un televisore con root
 
-Se è configurato System Updater con aggiornamento autonomo, usa **Aggiornamenti software → Aggiorna tutto** per Root o No-root su un televisore con root. Lascia il televisore acceso fino al termine. Per riparare solo l’aggiornatore, apri Home e scegli **Aggiornamenti software → Ripristino → Reinstalla System Updater**; Home e le impostazioni vengono conservati. No-root senza accesso root continua a usare l’installazione dal computer. Per aggiornare No-root con Ribbon, usa questo aggiornamento completo o il programma di installazione sul computer. Una vecchia versione autonoma di Home Updater potrebbe indicare che l’aggiornamento firmato non è disponibile.
+Se è configurato System Updater con aggiornamento autonomo, usa **Aggiornamenti software → Apri il centro aggiornamenti → Aggiorna tutto** per Root o No-root su un televisore con root. Lascia il televisore acceso fino al termine. Per riparare solo l’aggiornatore, apri Home e scegli **Aggiornamenti software → Apri il centro aggiornamenti → Ripristino → Reinstalla System Updater**; Home e le impostazioni vengono conservati. No-root senza accesso root continua a usare l’installazione dal computer. Per aggiornare No-root con Ribbon, usa questo aggiornamento completo o il programma di installazione sul computer. Una vecchia versione autonoma di Home Updater potrebbe indicare che l’aggiornamento firmato non è disponibile.

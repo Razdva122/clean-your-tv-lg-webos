@@ -38,7 +38,7 @@ class WallpaperDialog(QDialog):
         self.events.finished.connect(self.finished_work)
         layout = QVBoxLayout(self)
         title = QLabel(tr('Your photo or video on your TV')); title.setObjectName('title'); layout.addWidget(title)
-        instructions = QLabel(tr('On your TV, open Settings → Wallpapers → Receive from CYTV. Keep that screen open, then enter its private IPv4 address and six-digit PIN below.'))
+        instructions = QLabel(tr('On your TV, open Settings → Wallpapers → Upload personal wallpaper → Receive from CYTV. Keep that screen open, then enter its private IPv4 address and six-digit PIN below.'))
         instructions.setWordWrap(True); layout.addWidget(instructions)
         self.choose = QPushButton(tr('Choose photo or video')); self.choose.clicked.connect(self.choose_file); layout.addWidget(self.choose)
         self.preview = QLabel(); self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter); self.preview.setFixedHeight(170); layout.addWidget(self.preview)

@@ -39,7 +39,7 @@ const words = {
     'wallpapers': 'Tapety',
     'maintenance': 'Údržba',
     'wallpaperInstructions':
-      'Na televizoru otevřete nastavení Home → Tapety → Nahrát z telefonu. Fotoaparátem telefonu naskenujte QR kód, vyberte soubor JPG/PNG a použijte tapetu na televizoru.',
+      'Na televizoru otevřete nastavení Home → Tapety → Nahrát vlastní tapetu → Nahrát z telefonu. Fotoaparátem telefonu naskenujte QR kód, vyberte soubor JPG/PNG a použijte tapetu na televizoru.',
     'wallpaperLimit':
       'Nahrávání z telefonu: obrázky do 1920×1080, bez nativního videa ve 4K. Pro skutečné 4K použijte CYTV na počítači.',
     'detect': 'Ověřit připojení',
@@ -242,7 +242,7 @@ const words = {
     'wallpapers': 'Обои',
     'maintenance': 'Обслуживание',
     'wallpaperInstructions':
-      'На телевизоре откройте настройки Home → Обои → Загрузить с телефона. Отсканируйте QR-код камерой телефона, выберите JPG/PNG и примените обои на ТВ.',
+      'На телевизоре откройте настройки Home → Обои → Загрузить свои обои → Загрузить с телефона. Отсканируйте QR-код камерой телефона, выберите JPG/PNG и примените обои на ТВ.',
     'wallpaperLimit':
       'С телефона: изображение до 1920×1080, без нативного видео 4K. Для настоящего 4K используйте CYTV на компьютере.',
     'detect': 'Проверить подключение',
@@ -443,7 +443,7 @@ const words = {
     'wallpapers': 'Wallpapers',
     'maintenance': 'Maintenance',
     'wallpaperInstructions':
-      'On the TV, open Home settings → Wallpapers → Upload from phone. Scan the QR code with your phone camera, choose a JPG/PNG and apply it on the TV.',
+      'On the TV, open Home settings → Wallpapers → Upload personal wallpaper → Upload from phone. Scan the QR code with your phone camera, choose a JPG/PNG and apply it on the TV.',
     'wallpaperLimit':
       'Phone uploads: images up to 1920×1080, without native 4K video. For true 4K, use CYTV on a computer.',
     'detect': 'Check connection',
@@ -643,7 +643,7 @@ const words = {
     'wallpapers': 'Hintergrundbilder',
     'maintenance': 'Wartung',
     'wallpaperInstructions':
-      'Öffnen Sie am TV die Home-Einstellungen → Hintergrundbilder → Vom Telefon hochladen. Scannen Sie den QR-Code mit der Handykamera, wählen Sie JPG/PNG und übernehmen Sie das Bild am TV.',
+      'Öffnen Sie am TV die Home-Einstellungen → Hintergrundbilder → Eigenes Hintergrundbild hochladen → Vom Telefon hochladen. Scannen Sie den QR-Code mit der Handykamera, wählen Sie JPG/PNG und übernehmen Sie das Bild am TV.',
     'wallpaperLimit':
       'Vom Telefon: Bilder bis 1920×1080, ohne natives 4K-Video. Für echtes 4K verwenden Sie CYTV am Computer.',
     'detect': 'Verbindung prüfen',
@@ -852,7 +852,7 @@ const words = {
     'wallpapers': 'Fonds d’écran',
     'maintenance': 'Maintenance',
     'wallpaperInstructions':
-      'Sur la TV, ouvrez les paramètres Home → Fonds d’écran → Importer depuis le téléphone. Scannez le QR avec la caméra, choisissez JPG/PNG et appliquez le fond sur la TV.',
+      'Sur la TV, ouvrez les paramètres Home → Fonds d’écran → Importer un fond d’écran personnel → Envoyer depuis le téléphone. Scannez le QR avec la caméra, choisissez JPG/PNG et appliquez le fond sur la TV.',
     'wallpaperLimit':
       'Depuis le téléphone : images jusqu’à 1920×1080, sans vidéo 4K native. Pour la vraie 4K, utilisez CYTV sur ordinateur.',
     'detect': 'Vérifier la connexion',
@@ -1061,7 +1061,7 @@ const words = {
     'wallpapers': 'Sfondi',
     'maintenance': 'Manutenzione',
     'wallpaperInstructions':
-      'Sulla TV, apri le impostazioni Home → Sfondi → Carica dal telefono. Scansiona il QR con la fotocamera, scegli JPG/PNG e applica lo sfondo sulla TV.',
+      'Sulla TV, apri le impostazioni Home → Sfondi → Carica uno sfondo personale → Carica dal telefono. Scansiona il QR con la fotocamera, scegli JPG/PNG e applica lo sfondo sulla TV.',
     'wallpaperLimit':
       'Dal telefono: immagini fino a 1920×1080, senza video 4K nativo. Per il vero 4K, usa CYTV sul computer.',
     'detect': 'Verifica connessione',
@@ -1266,7 +1266,7 @@ const words = {
     'wallpapers': 'Fondos de pantalla',
     'maintenance': 'Mantenimiento',
     'wallpaperInstructions':
-      'En el TV, abra los ajustes de Home → Fondos de pantalla → Subir desde el teléfono. Escanee el QR con la cámara, elija JPG/PNG y aplique el fondo en el TV.',
+      'En el TV, abra los ajustes de Home → Fondos de pantalla → Subir un fondo personal → Subir desde el teléfono. Escanee el QR con la cámara, elija JPG/PNG y aplique el fondo en el TV.',
     'wallpaperLimit':
       'Desde el teléfono: imágenes de hasta 1920×1080, sin vídeo 4K nativo. Para 4K real, use CYTV en un ordenador.',
     'detect': 'Comprobar conexión',
@@ -1470,7 +1470,7 @@ const words = {
     'wallpapers': 'Papéis de parede',
     'maintenance': 'Manutenção',
     'wallpaperInstructions':
-      'Na TV, abra as configurações do Home → Papéis de parede → Enviar do celular. Leia o QR com a câmera, escolha JPG/PNG e aplique na TV.',
+      'Na TV, abra as configurações do Home → Papéis de parede → Enviar um papel de parede pessoal → Enviar do celular. Leia o QR com a câmera, escolha JPG/PNG e aplique na TV.',
     'wallpaperLimit':
       'Pelo celular: imagens até 1920×1080, sem vídeo 4K nativo. Para 4K real, use CYTV no computador.',
     'detect': 'Verificar conexão',
@@ -1676,7 +1676,7 @@ const words = {
     'wallpapers': 'Tapety',
     'maintenance': 'Konserwacja',
     'wallpaperInstructions':
-      'Na TV otwórz ustawienia Home → Tapety → Prześlij z telefonu. Zeskanuj QR aparatem, wybierz JPG/PNG i zastosuj tapetę na TV.',
+      'Na TV otwórz ustawienia Home → Tapety → Prześlij własną tapetę → Prześlij z telefonu. Zeskanuj QR aparatem, wybierz JPG/PNG i zastosuj tapetę na TV.',
     'wallpaperLimit':
       'Z telefonu: obrazy do 1920×1080, bez natywnego wideo 4K. Aby uzyskać prawdziwe 4K, użyj CYTV na komputerze.',
     'detect': 'Sprawdź połączenie',
@@ -1878,7 +1878,7 @@ const words = {
     'wallpapers': '배경화면',
     'maintenance': '유지 관리',
     'wallpaperInstructions':
-      'TV에서 Home 설정 → 배경화면 → 휴대전화에서 업로드를 여세요. 휴대전화 카메라로 QR 코드를 스캔하고 JPG/PNG를 선택한 후 TV에서 적용하세요.',
+      'TV에서 Home 설정 → 배경화면 → 개인 배경화면 업로드 → 휴대전화에서 업로드를 여세요. 휴대전화 카메라로 QR 코드를 스캔하고 JPG/PNG를 선택한 후 TV에서 적용하세요.',
     'wallpaperLimit':
       '휴대전화: 최대 1920×1080 이미지이며 네이티브 4K 동영상은 지원하지 않습니다. 실제 4K는 컴퓨터의 CYTV를 사용하세요.',
     'detect': '연결 확인',
@@ -2071,7 +2071,7 @@ const words = {
     'wallpapers': 'वॉलपेपर',
     'maintenance': 'रखरखाव',
     'wallpaperInstructions':
-      'टीवी पर Home सेटिंग → वॉलपेपर → फ़ोन से अपलोड खोलें। फ़ोन कैमरे से QR स्कैन करें, JPG/PNG चुनें और टीवी पर लागू करें।',
+      'टीवी पर “Home सेटिंग → वॉलपेपर → अपना वॉलपेपर अपलोड करें → फ़ोन से अपलोड करें” खोलें। फ़ोन कैमरे से QR स्कैन करें, JPG/PNG चुनें और टीवी पर लागू करें।',
     'wallpaperLimit':
       'फ़ोन से: 1920×1080 तक की तस्वीरें, नेटिव 4K वीडियो नहीं। असली 4K के लिए कंप्यूटर पर CYTV इस्तेमाल करें।',
     'detect': 'कनेक्शन जाँचें',
@@ -2258,7 +2258,7 @@ const words = {
     'wallpapers': '壁纸',
     'maintenance': '维护',
     'wallpaperInstructions':
-      '在电视上打开 Home 设置 → 壁纸 → 从手机上传。用手机相机扫描二维码，选择 JPG/PNG，然后在电视上应用。',
+      '在电视上打开 Home 设置 → 壁纸 → 上传个人壁纸 → 从手机上传。用手机相机扫描二维码，选择 JPG/PNG，然后在电视上应用。',
     'wallpaperLimit':
       '手机上传：最高 1920×1080 的图片，不支持原生 4K 视频。真正的 4K 请使用电脑版 CYTV。',
     'detect': '检查连接',
@@ -2432,7 +2432,7 @@ const words = {
     'wallpapers': '桌布',
     'maintenance': '維護',
     'wallpaperInstructions':
-      '在電視上開啟 Home 設定 → 桌布 → 從手機上傳。用手機相機掃描 QR 碼，選擇 JPG/PNG，然後在電視上套用。',
+      '在電視上開啟 Home 設定 → 桌布 → 上傳個人桌布 → 從手機上傳。用手機相機掃描 QR 碼，選擇 JPG/PNG，然後在電視上套用。',
     'wallpaperLimit':
       '手機上傳：最高 1920×1080 的圖片，不支援原生 4K 影片。真正的 4K 請使用電腦版 CYTV。',
     'detect': '檢查連線',

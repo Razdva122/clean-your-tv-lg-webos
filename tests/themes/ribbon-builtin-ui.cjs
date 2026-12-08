@@ -126,7 +126,7 @@ const { assert, fs, path, chromium, stage } = require('./browser.cjs'),
           'the packaged catalog supplies the theme size'
         );
         assert.equal(
-          await ribbon.locator(':scope > small').textContent(),
+          await ribbon.locator('.theme-choice > small').textContent(),
           (metadata.packageSize / 1000000).toFixed(1) + ' MB',
           'installed metadata shows the packaged theme size'
         );

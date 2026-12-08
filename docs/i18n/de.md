@@ -105,13 +105,13 @@ Meldet der Fernseher in der Root-Edition eine angeschlossene Quelle ohne Bild, e
 
 Pfeile wählen eine Kachel, OK öffnet sie; OK gedrückt halten zum Verschieben. Kurzes Zurück behält Navigation und Beendigungsdialog der App bei. Kurzes Home öffnet bei aktiver Home-Steuerung den Launcher.
 
-Öffnen Sie **Home-Einstellungen → Darstellung → Kacheln bearbeiten**, um Kacheln mit kurzen Tastendrücken zu bearbeiten. Nehmen Sie die Kachel mit OK auf, verschieben Sie sie mit den Pfeiltasten und legen Sie sie mit OK ab. Zurück bricht das Verschieben ab oder beendet die Bearbeitung.
+Öffnen Sie **Home-Einstellungen → Kacheln und Raster → Kacheln bearbeiten**, um Kacheln mit kurzen Tastendrücken zu bearbeiten. Nehmen Sie die Kachel mit OK auf, verschieben Sie sie mit den Pfeiltasten und legen Sie sie mit OK ab. Zurück bricht das Verschieben ab oder beendet die Bearbeitung.
 
 Wenn die Verbindung zur Fernbedienung kurzzeitig abbricht, lassen Sie die Home-Steuerung eingeschaltet. Sie wird fortgesetzt, sobald der Fernseher die Fernbedienung wieder erkennt.
 
 **Home innerhalb von zwei Sekunden dreimal kurz drücken**, dazwischen loslassen. Dies stellt LG Home wieder her und stoppt die Steuerung, ohne Einstellungen zurückzusetzen.
 
-No-root: Öffnen Sie zum Neustart der Home-Steuerung Home Helper, wählen Sie Helper starten und bestätigen Sie. Ihre gespeicherte Home-Auswahl bleibt erhalten. Root: **Home ändern** in den Home-Einstellungen einschalten, um fortzufahren. **LG Home öffnen** öffnet LG Home einmalig, ohne das Home-Ziel zu ändern. Für LG Home als dauerhaftes Ziel **Home ändern** ausschalten. Beide Steuerungen nie gleichzeitig betreiben. Bei wiederholtem Fehler LG Home aktiv lassen.
+No-root: Öffnen Sie zum Neustart der Home-Steuerung Home Helper, wählen Sie Helper starten und bestätigen Sie. Ihre gespeicherte Home-Auswahl bleibt erhalten. Root: **Home ändern** in den Home-Einstellungen einschalten, um fortzufahren. **LG Home einmal öffnen** öffnet LG Home einmalig, ohne das Home-Ziel zu ändern. Für LG Home als dauerhaftes Ziel **Home ändern** ausschalten. Beide Steuerungen nie gleichzeitig betreiben. Bei wiederholtem Fehler LG Home aktiv lassen. Zeigt der Fernseher **LG Home wiederherstellen**, legt diese Aktion LG Home als Standard fest.
 
 Wenn Home Helper angehalten ist, können Sie auch in den Einstellungen für den Home-Bildschirm oder den Bildschirmschoner **Helper starten** wählen. Das Fenster prüft, ob Helper läuft. Der Status der Home-Tastensteuerung kann noch fehlen.
 
@@ -197,13 +197,15 @@ Ausführliche Referenzen auf Englisch: [Voraussetzungen](../COMPATIBILITY.md) ·
 
 Ohne gespeicherte Einstellung ist der Bildschirmschoner standardmäßig eingeschaltet. Sie können ihn in den Home-Einstellungen unter **Bildschirmschoner** ausschalten.
 
-Aktiviere unter **Einstellungen → Darstellung** die Option **Häufig genutzte Apps zuerst**. Die Reihenfolge im Dock bleibt erhalten. Halte OK gedrückt, um Kacheln in der manuellen Reihenfolge zu verschieben oder auszublenden. Schalte die Option aus, um zur manuellen Reihenfolge zurückzukehren. Die Option gibt es auch am Ende der Einstellungen im cytv-Installationsprogramm.
+Aktiviere unter **Einstellungen → Kacheln und Raster** die Option **Häufig genutzte Apps zuerst**. Die Reihenfolge im Dock bleibt erhalten. Halte OK gedrückt, um Kacheln in der manuellen Reihenfolge zu verschieben oder auszublenden. Schalte die Option aus, um zur manuellen Reihenfolge zurückzukehren. Die Option gibt es auch am Ende der Einstellungen im cytv-Installationsprogramm.
 
 Wähle mit ↑ ↓ eine Kategorie und öffne sie mit → oder OK. ← führt zu den Kategorien zurück; Zurück führt zuerst dorthin und schließt danach die Einstellungen. Beim erneuten Betreten bleibt der Fokus auf dem letzten verfügbaren Element. Unter Spalten folgen die Pfeile dem dreispaltigen Raster. Unter Sprache wird die gewählte Sprache fokussiert.
 
-Wählen Sie unter **Einstellungen → Ihr Home-Bildschirm → Uhrzeitformat** zwischen **Automatisch (TV-Region)**, **12 Stunden** und **24 Stunden**.
+Im Bereich **Themen** gelangen Sie mit der rechten Pfeiltaste zu den installierten Themen. Mit OK wenden Sie ein Thema an. Über **Design hinzufügen** empfangen Sie ein Thema vom Computer oder geben seine ID ein.
 
-Öffnen Sie in der No-root-Edition **Einstellungen → Ihr Home-Bildschirm → Nach dem Aufwachen auf HDMI oder Live-TV bleiben**.
+Wählen Sie unter **Einstellungen → Home-Taste → Uhrzeitformat** zwischen **Automatisch (TV-Region)**, **12 Stunden** und **24 Stunden**.
+
+Öffnen Sie in der No-root-Edition **Einstellungen → Home-Taste → Nach dem Aufwachen auf HDMI oder Live-TV bleiben**.
 
 Wenn der Fernseher nach dem Standby bereits eine Spielkonsole, Live-TV oder einen anderen Eingang anzeigt, bleibt dieser Bildschirm geöffnet. Die Home-Taste funktioniert wie gewohnt. Die Funktion ist standardmäßig ausgeschaltet.
 
@@ -221,7 +223,7 @@ Die Schaltfläche Datenquellen in der Wetterüberschrift öffnet Informationen z
 
 ## iPhone-Foto als Hintergrund
 
-Einstellungen → Hintergrundbilder → Vom Telefon hochladen öffnen und den Code scannen. JPG, PNG oder HEIC/HEIF wählen, zuschneiden, Qualitätsgrenze bestätigen und senden. Am TV Anwenden wählen. Safari nutzt native HEIC-Unterstützung; Chrome, Firefox und andere moderne Browser bei Bedarf den mitgelieferten lokalen Decoder. Die Umwandlung erfolgt auf dem Telefon ohne externen Dienst. Abbrechen oder eine andere Datei beendet die Umwandlung. Eingabe: 32 MiB und 50 Millionen Pixel; Ausgabe: maximal 1080p und 2 MiB. Bei Fehlern ein anderes Foto oder JPG/PNG wählen. Gilt für die Telefonseite, nicht die Mac-App.
+Einstellungen → Hintergrundbilder → Eigenes Hintergrundbild hochladen → Vom Telefon hochladen öffnen und den Code scannen. JPG, PNG oder HEIC/HEIF wählen, zuschneiden, Qualitätsgrenze bestätigen und senden. Am TV Anwenden wählen. Safari nutzt native HEIC-Unterstützung; Chrome, Firefox und andere moderne Browser bei Bedarf den mitgelieferten lokalen Decoder. Die Umwandlung erfolgt auf dem Telefon ohne externen Dienst. Abbrechen oder eine andere Datei beendet die Umwandlung. Eingabe: 32 MiB und 50 Millionen Pixel; Ausgabe: maximal 1080p und 2 MiB. Bei Fehlern ein anderes Foto oder JPG/PNG wählen. Gilt für die Telefonseite, nicht die Mac-App.
 
 ## Clean Your TV einrichten
 
@@ -247,4 +249,4 @@ Mit Aktuelle Einstellungen beibehalten überspringst du die Anpassung. Der Schal
 
 ## Updates auf einem Fernseher mit Root
 
-Wenn ein selbstaktualisierender System Updater eingerichtet ist, nutzen Sie **Softwareupdates → Alles aktualisieren** für Root oder No-root auf einem Fernseher mit Root. Lassen Sie den Fernseher bis zum Abschluss eingeschaltet. Zur Reparatur nur des Updaters öffnen Sie Home und wählen **Softwareupdates → Wiederherstellung → System Updater neu installieren**; Home und Einstellungen bleiben erhalten. No-root ohne Root-Zugriff verwendet weiterhin die Installation über den Computer. Verwenden Sie für ein No-root-Update mit Ribbon diese vollständige Aktualisierung oder das Installationsprogramm auf dem Computer. Ein älterer eigenständiger Home Updater kann melden, dass das signierte Update nicht verfügbar ist.
+Wenn ein selbstaktualisierender System Updater eingerichtet ist, nutzen Sie **Softwareupdates → Update-Center öffnen → Alles aktualisieren** für Root oder No-root auf einem Fernseher mit Root. Lassen Sie den Fernseher bis zum Abschluss eingeschaltet. Zur Reparatur nur des Updaters öffnen Sie Home und wählen **Softwareupdates → Update-Center öffnen → Wiederherstellung → System Updater neu installieren**; Home und Einstellungen bleiben erhalten. No-root ohne Root-Zugriff verwendet weiterhin die Installation über den Computer. Verwenden Sie für ein No-root-Update mit Ribbon diese vollständige Aktualisierung oder das Installationsprogramm auf dem Computer. Ein älterer eigenständiger Home Updater kann melden, dass das signierte Update nicht verfügbar ist.

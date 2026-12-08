@@ -160,7 +160,7 @@ retain the horizontal top-menu navigation. These controls are available in
 theme-enabled Home versions; the selected theme determines the layout.
 
 The shared Columns control is available in 1.7.0 through
-**Home settings → Appearance → Columns** in both editions. Values are integer 1–8 or **By
+**Home settings → Tiles and grid → Columns on screen** in both editions. Values are integer 1–8 or **By
 theme**. Precedence is explicit saved user number, then accepted theme
 `layout.columns`, then Classic's 5. Selecting By theme clears the explicit
 number; it does not change app IDs, hidden apps, input choices or ordering.
@@ -427,7 +427,7 @@ Use the existing parts and states for appearance, without new CSS syntax:
 The engine owns geometry, hitboxes, source launch and video start/release. It
 requests muted playback, but the native external-input pipeline may ignore that
 request. Previews are on by default; an explicitly saved Off stays off. The user
-can disable **Preview inputs on focus** in Appearance.
+can disable **Preview inputs on focus** in Tiles and grid.
 On a shelf, Up from the dock reaches the shelf, Up again reaches the header,
 Down or Back returns to the dock, and OK launches the source. A connected HDMI
 source can preview after about 800 ms of focus while **Preview inputs on focus**

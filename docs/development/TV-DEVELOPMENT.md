@@ -424,7 +424,7 @@ redaction rules in [AGENTS.md](../../AGENTS.md#installation-results-and-user-con
 ## Theme-only changes
 
 For author CSS/assets, reuse the existing theme toolkit rather than rebuilding TV
-packages. On a matching theme-enabled TV, open Settings → Appearance → Receive from
+packages. On a matching theme-enabled TV, open Settings → Themes → Add theme → Receive from
 computer, then use the preview's **Send to TV** or the existing command:
 
 ```sh

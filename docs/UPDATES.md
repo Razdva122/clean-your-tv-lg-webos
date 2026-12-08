@@ -15,7 +15,7 @@ candidate artifacts still need their own affected update/rollback acceptance.
 | Installation | Method |
 | --- | --- |
 | No-root on an unrooted TV | Use cytv on your computer; keep Developer Mode active |
-| Root, or No-root on a rooted TV, with compatible System Updater | Open Software updates and use **Update all** |
+| Root, or No-root on a rooted TV, with compatible System Updater | Choose **Software updates → Open update center → Update all** |
 | Older Root installation with a standalone Root Updater | Use **Update Root from this computer** in cytv |
 | Other older installations without System Updater | Check existing state, then follow the preparation below |
 
