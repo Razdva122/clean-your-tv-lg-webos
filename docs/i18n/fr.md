@@ -135,6 +135,8 @@ Si l’installateur de bureau a vérifié les paquets mais que la touche Home n�
 
 Pour garder une copie sur ordinateur, choisissez **Enregistrer le rapport de diagnostic…** sur l’écran des résultats. Pour demander de l’aide, choisissez **Signaler un problème**, relisez le brouillon, puis choisissez **Copier le brouillon** et **Ouvrir le formulaire**. Collez le brouillon et joignez le rapport enregistré si vous en avez un.
 
+Pour demander de l’aide, indiquez l’opération, l’étape et la dernière vérification réussie affichées sur l’écran de résultat. Si vous avez lancé Doctor après un arrêt de l’installation, cet écran présente le résultat du diagnostic. Le brouillon mentionne séparément l’échec de l’installation.
+
 [Signaler un problème](../FEEDBACK.md) · [Récupération — anglais](../RECOVERY.md) · [Mettre à jour ou supprimer — anglais](../MAINTENANCE.md) · [Autres langues](../LANGUAGES.md)
 
 ### Suppression simple

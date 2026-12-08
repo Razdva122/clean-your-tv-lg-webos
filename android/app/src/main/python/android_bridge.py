@@ -51,7 +51,9 @@ class Callbacks:
                     with path.open('rb') as stream:
                         content = stream.read(limit + 1)
                     if len(content) <= limit:
-                        event['draft'] = diagnostics.issue_draft(json.loads(content))
+                        report = json.loads(content)
+                        event['draft'] = diagnostics.issue_draft(report)
+                        event['observation'] = diagnostics.result_observation(report)
                 except (OSError, ValueError, RecursionError):
                     pass  # Keep the existing export available if its draft cannot be read.
                 self.emit(**event)

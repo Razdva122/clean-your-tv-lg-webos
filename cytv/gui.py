@@ -1086,6 +1086,11 @@ class Wizard(QMainWindow):
                 self.content.moveCursor(self.content.textCursor().MoveOperation.Start)
                 self.check_panel.hide()
 
+            if self.report and (failed or home_failed or (value == 0 and self.command == 'doctor')):
+                report = diagnostics.load_report(self.report)
+                if report:
+                    self.subtitle.setText(self.subtitle.text() + '\n' + diagnostics.result_observation(report))
+
             if removal_reconnect and retry_button is not None:
                 self.watch_removal_tv(profile, removal_reconnect, retry_button)
             else:

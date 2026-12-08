@@ -21,6 +21,8 @@ ROOT_REQUIREMENTS = context.ROOT_REQUIREMENTS
 
 
 def create_report(store, action, profile, phase, error=None, tv_info=None, *, checks=None, status=None):
+    from .checks import CheckList
+    checklist = checks if isinstance(checks, CheckList) else None
     pending = store.diagnostic_pending if hasattr(store, 'diagnostic_pending') else store.pending(profile) if profile else None
     report = {
         'schema': 1, 'cytv_version': __version__,
@@ -35,9 +37,12 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
         'trace': [{'file': Path(frame.filename).name, 'function': frame.name, 'line': frame.lineno}
                   for frame in traceback.extract_tb(error.__traceback__)[-12:]] if error else [],
         'tv': context.tv_summary(tv_info),
-        'checks': context.checks_summary(checks),
+        'checks': context.checks_summary(checklist.results if checklist else checks),
         'privacy': 'No addresses, SSH identities, exception text, credentials, app inventory, environment or raw TV logs are collected.',
     }
+    if checklist:
+        report['last_passed_check'] = next((name for name in reversed(checklist.passed_checks)
+                                            if report['checks'].get(name) == 'pass'), 'unknown')
     if action in ('install', 'debloat'):
         events = context.mapping(context.mapping(tv_info).get('debloat'))
         results = {key: context.choice(events.get(key), debloat.DIAGNOSTIC_RESULTS, None)
@@ -198,48 +203,70 @@ def issue_draft(report):
     """Return a title and editable plain text from a local diagnostic export."""
     summary = context.issue_summary(report)
     edition = {'no-root': 'No-root', 'root': 'Root'}.get(summary['edition'], 'unknown')
-    goal, phase, reason = (summary[key] for key in ('goal', 'phase', 'reason'))
-    subject = goal.replace('-', ' ') if goal != 'unknown' else 'Installer'
+    action, phase, reason = (summary[key] for key in ('action', 'phase', 'reason'))
+    subject = action.replace('-', ' ') if action != 'unknown' else 'Installer'
     if edition != 'unknown':
         subject = edition + ' ' + subject
-    detail = phase if phase not in (goal, 'unknown') else reason
+    detail = phase if phase not in (action, 'unknown') else reason
     if detail != 'unknown':
         subject += ': ' + detail.replace('-', ' ').replace('_', ' ').lower()
-        if reason not in (detail, 'unknown'):
+        if reason not in (detail, 'unknown', 'none', 'home-button-check-failed'):
             subject += ' (' + reason.replace('-', ' ').replace('_', ' ').lower() + ')'
+    if reason == 'root-requirements' and summary['detail']:
+        subject += ' — ' + summary['detail']
 
-    phase_label = 'Previous attempt phase' if summary['previous_attempt'] else 'Observed phase'
     lines = [
-        'Goal: ' + goal,
+        'Goal: ' + summary['goal'],
+        'Observed operation: ' + action,
         'Edition: ' + edition,
         'Installer version: ' + (summary['version'] or 'unknown'),
-        phase_label + ': ' + phase,
+        'Observed phase: ' + phase,
         'Reason: ' + reason,
+        'Last passed check: ' + summary['last_passed_check'],
         'Last verified outcome: ' + summary['outcome'],
     ]
+    if summary['failed_checks']:
+        lines.append('Failed checks: ' + ', '.join(summary['failed_checks']))
     if summary['detail']:
         lines.append('Failure detail: ' + summary['detail'])
     if summary['home_check_failed']:
         subject += ' (home button check failed)'
         lines.append('Home button check: failed')
-    for label, item in (('Earlier failure', summary['earlier']), ('Later observation', summary['later'])):
-        if item:
-            observation = item['action'] + ' at ' + item['phase']
-            if item['reason'] != 'unknown':
-                observation += ' (' + item['reason'] + ')'
-            if item['detail']:
-                observation += '. ' + item['detail']
-            lines.append(label + ': ' + observation)
+    for item in summary['history']:
+        observation = item['action'] + ' at ' + item['phase']
+        if item['reason'] != 'unknown':
+            observation += ' (' + item['reason'] + ')'
+        if item['detail']:
+            observation += '. ' + item['detail']
+        lines.append('Earlier failure: ' + observation)
     return {'title': '[cytv] ' + subject, 'body': '\n'.join(lines)}
 
 
-def load_issue_draft(path, action):
+def result_observation(report):
+    from .checks import LABELS
+    from .i18n import translate as tr
+    summary = context.issue_summary(report)
+    check = LABELS.get(summary['last_passed_check'], 'Unknown')
+    if summary['last_passed_check'] == 'node-version' and context.mapping(report).get('root_variant') == 'node012-beta':
+        check = 'TV Node.js 0.12.2 — Beta'
+    reason = summary['reason']
+    if reason == 'root-requirements' and summary['detail']:
+        reason += ' (' + tr(summary['detail']) + ')'
+    return tr('Current operation: {action} / {phase}. Reason: {reason}. Last passed check: {check}.').format(
+        action=summary['action'], phase=summary['phase'], reason=reason, check=tr(check))
+
+
+def load_report(path):
     if path is not None:
         try:
-            return issue_draft(json.loads(path.read_text(encoding='utf-8')))
+            return context.mapping(json.loads(path.read_text(encoding='utf-8')))
         except (OSError, ValueError, RecursionError):
             pass
-    return issue_draft({'action': action})
+    return {}
+
+
+def load_issue_draft(path, action):
+    return issue_draft(load_report(path) or {'action': action})
 
 
 def issue_url(title):

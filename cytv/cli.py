@@ -101,7 +101,7 @@ def explain_failure(write, store, profile, phase, error, *, offer_actions=True):
         return True
 
     pending = store.diagnostic_pending if hasattr(store, 'diagnostic_pending') else store.pending(profile) if profile else None
-    if profile and phase in ('status', 'doctor', 'recover'):
+    if profile and phase in ('status', 'doctor', 'preflight', 'recover'):
         from .recovery import no_root_package_check_plan
         if no_root_package_check_plan(write, profile, pending, error=error):
             return None
@@ -822,7 +822,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write.status_result(diagnostics.context.tv_summary(tv_info))
                 if export_report:
                     diagnostics.save_result(write, store, args.command, profile, 'partial-tv-observation',
-                                            tv_info, checks=checks.results)
+                                            tv_info, checks=checks)
                 return 0
             if args.command == 'ssh-command':
                 phase = 'ssh-command'
@@ -857,7 +857,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 finally:
                     if events:
                         diagnostics.save_result(write, store, args.command, profile, phase, tv_info,
-                                                checks=checks.results)
+                                                checks=checks)
                 return 0
             installer = Installer(remote, store, profile, payload, manifest, write, tv_info=tv_info, checks=checks)
             if (write.frontend == 'console' and not args.non_interactive
@@ -885,7 +885,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 phase = 'migrate-root-beta'
                 migrated = migrate_beta_startup(installer, ask, write, rollback=args.rollback_beta_startup)
                 if migrated is not None:
-                    diagnostics.save_result(write, store, args.command, profile, phase, tv_info, checks=checks.results)
+                    diagnostics.save_result(write, store, args.command, profile, phase, tv_info, checks=checks)
                 return 0
             if args.command == 'install':
                 reinstall = None
@@ -930,7 +930,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     phase = args.command = 'recover'
                     recover(installer, ask, write, args.non_interactive)
                     diagnostics.save_result(write, store, 'recover', profile, phase, tv_info,
-                                            checks=checks.results, status=tv_info.get('status'))
+                                            checks=checks, status=tv_info.get('status'))
                     return 0
                 from .root_runtime import require_idle, BETA, NOTICE
                 require_idle(store, profile, replacing=pending if replacing_activation else None)
@@ -1329,18 +1329,19 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 wam_cleanup.clean(remote)
                 write('Cache cleanup request accepted. Recheck free space before retrying installation; no reboot or setup resume was requested.')
             elif args.command == 'doctor':
-                phase = 'doctor'
+                phase = 'preflight'
                 if profile['edition']=='root' and not store.pending(profile):
                     installer.preflight(home_interfaces=True, diagnose=True)
                 else:
                     installer.preflight()
                 write('Connection and basic requirements passed. This does not certify hardware compatibility.')
+                phase = 'status'
                 result = installer.status()
                 write.doctor_result(result)
                 if args.report:
                     diagnostics.observe_power_off(remote, profile, tv_info)
                     diagnostics.observe_root_python_inventory(remote, profile, tv_info)
-                    diagnostics.save_result(write, store, args.command, profile, 'doctor-complete', tv_info, checks=checks.results, status=result)
+                    diagnostics.save_result(write, store, args.command, profile, 'doctor-complete', tv_info, checks=checks, status=result)
             else:
                 phase = args.command
                 if read_only:
@@ -1395,7 +1396,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     diagnostics.observe_root_python_inventory(remote, profile, tv_info)
                 diagnostics.save_result(write, store, args.command, profile,
                     'install-complete' if args.command == 'install' else phase, tv_info,
-                    checks=checks.results, status=result if args.command in ('status', 'restore', 'uninstall') else tv_info.get('status'))
+                    checks=checks, status=result if args.command in ('status', 'restore', 'uninstall') else tv_info.get('status'))
             if args.command == 'install':
                 diagnostics.context.clear_previous_attempt(store, profile)
             if args.command in ('status', 'doctor', 'restore'):
@@ -1418,7 +1419,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             write('Cancelled')
             return 130
         from .recovery import cancelled
-        cancelled(write, store, profile, args.command, phase, tv_info, checks.results, save_report=not read_only)
+        cancelled(write, store, profile, args.command, phase, tv_info, checks, save_report=not read_only)
         return 130
     except UserError as exc:
         from .recovery import _RemovalRestartRequired, removal_plan
@@ -1428,7 +1429,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                          evidence=tv_info.get('removal_evidence'),
                          restart_instruction='Disconnect the TV from power, reconnect it, and turn it on. Standby is not a full restart.')
             diagnostics.save_result(write, store, args.command, profile, phase, tv_info,
-                                    checks=checks.results, status=tv_info.get('status'))
+                                    checks=checks, status=tv_info.get('status'))
             return 2
         checks.finish_running()
         if profile and exc.reason_code == 'operation-active':
@@ -1508,7 +1509,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
 
     if export_report:
         diagnostics.suggest_issue(write, store, args.command, profile, phase, failure, tv_info,
-                                  checks=checks.results, status=tv_info.get('status'),
+                                  checks=checks, status=tv_info.get('status'),
                                   ask=None if args.non_interactive else ask)
     return exit_code
 

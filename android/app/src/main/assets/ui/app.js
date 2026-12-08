@@ -436,11 +436,19 @@ function result() {
   // Cancellation keeps the current recovery or failure details visible.
   const heading = cancelled ? t('cancelled') : title;
   const installHelp = ok && !recoveryPlan && action === 'install';
-  const draft = !ok && !cancelled ? report?.draft : null;
+  const showObservation =
+    !cancelled &&
+    (!ok ||
+      action === 'doctor' ||
+      checks.get('home-button')?.status === 'fail');
+  const draft = showObservation ? report?.draft : null;
 
   return [
     `<div class="result-symbol ${complete ? '' : needsReview ? 'review-symbol' : 'error-symbol'}">${icon(complete ? 'check' : 'alert')}</div>`,
     `<section class="center progress-copy ${!ok && !cancelled && !waitingCleanup ? 'error-result' : ''}"><h1>${heading}</h1><p>${description}</p><div class="target">${editionName()}<span> / </span>${esc(host)}</div></section>`,
+    showObservation && report?.observation
+      ? `<p class="recovery-info">${esc(report.observation)}</p>`
+      : '',
     !ok && !waitingCleanup && errorLogs.size
       ? `<p class="error-summary error-text" role="alert">${esc([...errorLogs].at(-1))}</p>`
       : '',

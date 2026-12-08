@@ -357,6 +357,13 @@ invented cause. These source changes require rebuilt installers.
 
 ## Report contents
 
+The result screen and issue draft use the operation, phase and reason from the
+selected report. A pending operation may supply the goal. Retained failures
+appear as history. Doctor records prerequisite checks under `preflight` and its
+subsequent status read under `status`. Its completion does not verify setup.
+`last_passed_check` identifies the most recent checklist pass still valid at
+export. Older reports with multiple passes have no evidence of completion order.
+
 The next recovery candidate adds a fixed semantic `frontend` field:
 `console`, `desktop` or `android`. It is separate from the existing Python
 runtime/operating-system fields; an Android installer must not be inferred from

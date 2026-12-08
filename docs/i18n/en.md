@@ -139,6 +139,8 @@ If the desktop installer verifies the packages but Home doesn't open Clean Your 
 
 To keep a copy on desktop, select **Save diagnostic report…** on the result screen. For help, choose **Open an issue** to review the draft, then **Copy draft** and **Open issue form**. Paste the draft and attach the saved report if available.
 
+When asking for help, include the operation and phase shown on the result screen and the last check that passed. If you ran Doctor after setup stopped, its result describes that check. The draft lists the earlier setup failure separately.
+
 [Report a problem](../FEEDBACK.md) · [Detailed recovery](../RECOVERY.md) · [Update or remove](../MAINTENANCE.md) · [Other languages](../LANGUAGES.md)
 
 ### Straightforward removal
