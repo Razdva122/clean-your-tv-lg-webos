@@ -563,6 +563,15 @@ checks can create and remove temporary smoke-test files.
   failure: config object, entry list/count, entry object, file, path, handler,
   or missing/duplicate system filter. An explicit rejection can retain a
   bounded numeric Luna error code.
+  For `path-outside-contract`, `nonstandard_count` counts registrations outside
+  the LG path pattern, including duplicates. `entries` keeps their order.
+  Each `source` identifies an exact Luma or CYTV path and handler pair,
+  a path in the Home Chooser directory, or an unknown source. A directory
+  match alone does not establish ownership. One read-only metadata query
+  checks the paths without loading scripts. Each `file_state` is `present`,
+  `missing`, `not-file` or `unknown`. Only confirmed missing targets count
+  toward `stale_count`. Unsafe paths, access errors and unavailable probes
+  remain unknown. Reports omit paths and handler names.
 - `tv.root_native_home_probe` distinguishes a readable native executable,
   a failed request or unavailable path, and a specific validation failure
   (output, metadata, size, filesystem, mode, shell header, or Home header).

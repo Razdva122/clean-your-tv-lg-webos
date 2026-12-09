@@ -1,5 +1,7 @@
 """Read the existing Root Home contract before preparing new runtime/packages."""
+import json
 import re
+import shlex
 
 from .errors import UserError, TVCommandError, TVRejected
 
@@ -312,6 +314,70 @@ def probe_native_home(remote, info=None, *, read_headers=None, strict=False, ins
     return failure
 
 
+VENDOR_FILTER = re.compile(r'/usr/lib/(?:qt5/)?qml/KeyFilters/[A-Za-z0-9_-]+\.js')
+KEYFILTER_SOURCES = ('luma', 'cytv', 'home-chooser-directory', 'unknown')
+KEYFILTER_FILE_STATES = ('present', 'missing', 'not-file', 'unknown')
+KEYFILTER_STAT = """
+var fs = require('fs');
+var input = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', function (chunk) { input += chunk; });
+process.stdin.on('end', function () {
+  process.stdout.write(JSON.stringify(JSON.parse(input).map(fileState)));
+});
+function fileState(path) {
+  try {
+    return fs.statSync(path).isFile() ? 'present' : 'not-file';
+  } catch (error) {
+    return error.code === 'ENOENT' || error.code === 'ENOTDIR' ? 'missing' : 'unknown';
+  }
+}
+"""
+
+
+def keyfilter_source(path, handler):
+    if path == '/var/lib/luma-home/home-filter.js' and handler == 'lumaHomeKey':
+        return 'luma'
+    if handler == 'cytvC1HomeKey' and path in (
+            '/var/lib/clean-your-tv-root/runtime/c1-home-filter.js',
+            '/var/lib/clean-your-tv-root/runtime/c1-ribbon-filter.js'):
+        return 'cytv'
+    if path.startswith('/var/lib/webosbrew/homechooser/'):
+        return 'home-chooser-directory'
+    return 'unknown'
+
+
+def keyfilter_entries(remote, entries):
+    """Check all non-vendor registrations in one read-only call, preserving order."""
+    rows = []
+    paths = []
+    checked = []
+    for entry in entries:
+        path = entry.get('file') if isinstance(entry, dict) else None
+        if not isinstance(path, str) or VENDOR_FILTER.fullmatch(path):
+            continue
+        row = {'source': 'unknown', 'file_state': 'unknown'}
+        rows.append(row)
+        if (len(path) > 1024 or not path.startswith('/') or '\0' in path
+                or any(part in ('', '.', '..') for part in path[1:].split('/'))
+                or re.search(r'[\ud800-\udfff]', path)):
+            continue
+        row['source'] = keyfilter_source(path, entry.get('handler'))
+        paths.append(path)
+        checked.append(row)
+    if paths:
+        command = 'unset NODE_OPTIONS NODE_PATH && /usr/bin/node -e ' + shlex.quote(KEYFILTER_STAT)
+        try:
+            states = json.loads(remote.run(command, data=json.dumps(paths).encode(), timeout=5))
+        except Exception:
+            return rows
+        if isinstance(states, list) and len(states) == len(checked):
+            for row, state in zip(checked, states):
+                if state in KEYFILTER_FILE_STATES:
+                    row['file_state'] = state
+    return rows
+
+
 def keyfilters_structure_failure(configs, key):
     if not isinstance(configs, dict):
         return 'configs-not-object'
@@ -326,7 +392,7 @@ def keyfilters_structure_failure(configs, key):
         file, handler = entry.get('file'), entry.get('handler')
         if not isinstance(file, str):
             return 'file-invalid'
-        if not re.fullmatch(r'/usr/lib/(?:qt5/)?qml/KeyFilters/[A-Za-z0-9_-]+\.js', file):
+        if not VENDOR_FILTER.fullmatch(file):
             return 'path-outside-contract'
         if not isinstance(handler, str) or not re.fullmatch(r'[A-Za-z_$][A-Za-z0-9_$]{0,127}', handler):
             return 'handler-invalid'
@@ -387,6 +453,8 @@ def compositor_failure(remote, info=None, *, read_headers=None):
     predicate = keyfilters_structure_failure(configs, key)
     if predicate is not None:
         keyfilter_probe(info, 'incompatible', predicate=predicate)
+        if info is not None and predicate == 'path-outside-contract':
+            info['root_keyfilters_probe']['entries'] = keyfilter_entries(remote, entries)
         return 'keyfilters-incompatible'
     keyfilter_probe(info, 'readable')
     return probe_native_home(remote, info, read_headers=read_headers)

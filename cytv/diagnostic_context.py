@@ -221,6 +221,20 @@ def root_home_button_readback(value):
             'reason': choice(value.get('reason'), ('none', *COMPOSITOR_STOPS))}
 
 
+def keyfilter_details(entries):
+    from .root_capabilities import KEYFILTER_FILE_STATES, KEYFILTER_SOURCES
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 128:
+        return {}
+    rows = []
+    for entry in entries:
+        row = mapping(entry)
+        if row.get('source') not in KEYFILTER_SOURCES or row.get('file_state') not in KEYFILTER_FILE_STATES:
+            return {}
+        rows.append({'source': row['source'], 'file_state': row['file_state']})
+    return {'entries': rows, 'nonstandard_count': len(rows),
+            'stale_count': sum(row['file_state'] == 'missing' for row in rows)}
+
+
 def tv_summary(value):
     value = mapping(value)
     result = metadata(value)
@@ -336,6 +350,8 @@ def tv_summary(value):
             predicate = choice(probe.get('predicate'), KEYFILTER_PREDICATES, None)
             if probe_state == 'incompatible' and predicate is not None:
                 result['root_keyfilters_probe']['predicate'] = predicate
+                if predicate == 'path-outside-contract':
+                    result['root_keyfilters_probe'].update(keyfilter_details(probe.get('entries')))
             code = probe.get('error_code')
             if probe_state == 'rejected' and type(code) is int and -(2**31) <= code < 2**31:
                 result['root_keyfilters_probe']['error_code'] = code
