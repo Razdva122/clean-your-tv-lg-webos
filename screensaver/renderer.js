@@ -138,7 +138,7 @@
     );
   }
 
-  function setClock(session, visible, overlay, withDate) {
+  function setClock(session, visible, appearance) {
     if (!visible) {
       root.clearInterval(session.clockTimer);
       session.clockTimer = null;
@@ -146,11 +146,12 @@
       return;
     }
     if (session.clockTimer != null) return;
-    clock.className = overlay
-      ? 'clock-overlay'
-      : withDate
-        ? 'ambient-clock'
-        : '';
+    clock.className =
+      appearance === 'overlay'
+        ? 'clock-overlay'
+        : appearance === 'ambient'
+          ? 'ambient-clock'
+          : '';
     clockDate.hidden = true;
     var paintedDate = null;
     var formatKey = null;
@@ -160,28 +161,26 @@
       var presentation = session.clock;
       var locale = presentation ? presentation.locale : undefined;
       var key = presentation ? locale + ':' + presentation.hour12 : '';
-      // Intl setup is deferred until after the first ready frame.
-      if ((withDate || session.mediaState === 'ready') && formatKey !== key) {
+      if (formatKey !== key) {
         formatKey = key;
         formatter = timeFormatter(presentation);
       }
       clockTime.textContent = clockText(date, presentation, formatter);
-      if (withDate) {
-        var dateKey = date.toDateString() + ':' + locale;
-        if (paintedDate !== dateKey) {
-          paintedDate = dateKey;
-          try {
-            clockDate.textContent = date.toLocaleDateString(locale, {
-              weekday: 'long',
-              month: 'long',
-              day: 'numeric'
-            });
-          } catch (_) {
-            clockDate.textContent = date.toLocaleDateString();
-          }
-          clockDate.hidden = false;
+      var dateKey = date.toDateString() + ':' + locale;
+      if (paintedDate !== dateKey) {
+        paintedDate = dateKey;
+        try {
+          clockDate.textContent = date.toLocaleDateString(locale, {
+            weekday: 'long',
+            month: 'long',
+            day: 'numeric'
+          });
+        } catch (_) {
+          clockDate.textContent = date.toLocaleDateString();
         }
-      } else {
+        clockDate.hidden = false;
+      }
+      if (appearance !== 'ambient') {
         // Reposition once per minute without leaving a fixed bright mark.
         var minute = Math.floor(date.getTime() / 60000);
         moveClock(8 + ((minute * 17) % 58), 8 + ((minute * 23) % 72));
@@ -192,11 +191,12 @@
     session.clockTimer = root.setInterval(paint, 1000);
   }
 
-  function showClock(session, error) {
-    setClock(session, true, false);
+  function showClock(session) {
     var epoch = session.contentEpoch;
     root.requestAnimationFrame(function () {
-      if (live(session, epoch)) reportMedia(session, error ? 'error' : 'ready');
+      if (!live(session, epoch)) return;
+      reportMedia(session, 'ready');
+      setClock(session, true, 'clock');
     });
   }
 
@@ -237,7 +237,7 @@
     root.requestAnimationFrame(function () {
       if (!live(session, epoch)) return;
       reportMedia(session, error ? 'error' : 'ready');
-      setClock(session, session.clockOverlay, false, true);
+      setClock(session, session.clockOverlay, 'ambient');
     });
   }
 
@@ -311,8 +311,7 @@
         setClock(
           session,
           session.clockOverlay,
-          mode !== 'ambient',
-          mode === 'ambient'
+          mode === 'ambient' ? 'ambient' : 'overlay'
         );
       return;
     }
@@ -323,7 +322,7 @@
     if (mode === 'clock' || mode === 'ambient') {
       activate(session);
       return mode === 'clock'
-        ? showClock(session, false)
+        ? showClock(session)
         : showAmbient(session, false);
     }
     function failed() {
@@ -346,7 +345,7 @@
       if (!live(session, epoch)) return;
       root.clearTimeout(session.mediaTimer);
       reportMedia(session, 'ready');
-      setClock(session, session.clockOverlay, true);
+      setClock(session, session.clockOverlay, 'overlay');
       if (cached && !session.cacheTimer)
         session.cacheTimer = root.setInterval(function () {
           if (
