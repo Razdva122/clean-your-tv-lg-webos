@@ -708,7 +708,14 @@ its reply/failure. A validated same-file bounded overlap permits `since-enable`;
 rotation, truncation, changed/lost overlap or missing cursor falls back to
 `historical-tail`. Only complete lines are classified. `health_refusal` is
 `generic` for the old fixed ValueError or one of the seven existing reason codes;
-`supervisor_error` is a boolean. An absent refusal is not evidence of success.
+`supervisor_error` is a boolean. When its latest recovery event is followed by
+a matching `bound-exit-decision` for the same private routing transaction, the
+report includes `health_log.bound_exit_decision`. The summary contains the
+prior `phase`, `enabled`, `shutdown`, `home_present`, `failsafe_present` and
+`same_session`. The last two flags can be null when the check was unavailable.
+Both records must be in the same log window. Conflicting decisions are omitted.
+This records the recovery decision before the restore runs. It cannot establish
+that restore succeeded. An absent refusal is not evidence of success.
 Raw lines, timestamps, transaction IDs, PIDs, boot/session identities, token
 values, paths, cursor identity/hash and arbitrary exception text are not exported.
 Historical evidence cannot establish the current cause; concurrent TV writers
