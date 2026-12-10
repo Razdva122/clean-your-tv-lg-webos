@@ -121,6 +121,18 @@ def safe_json(path):
     raise StateFileReplaced('State file repeatedly replaced during read')
 
 
+def safe_json_pulse(path):
+    # A heartbeat is an atomic, complete snapshot whose caller checks its short
+    # lease. Keep the opened inode if its publisher replaces the path mid-read.
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd) as f:
+        st = os.fstat(f.fileno())
+        if (not stat.S_ISREG(st.st_mode) or st.st_uid != EXPECTED_UID
+                or st.st_mode & 0o022 or st.st_size > 65536 or st.st_nlink > 1):
+            raise ValueError('Unsafe state file')
+        return json.load(f)
+
+
 def sync(path):
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try: os.fsync(fd)
