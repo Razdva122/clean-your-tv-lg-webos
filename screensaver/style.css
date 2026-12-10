@@ -62,3 +62,74 @@ body {
 #clockDate {
   font-size: 0.33em;
 }
+
+/* Ambient clock styles. The renderer changes the style every 15 minutes, which also keeps a
+   bright shape from staying on one area of the panel. The digital clock comes first. */
+#clockDial,
+#clockStack {
+  display: none;
+}
+#clock.ambient-analog #clockDial {
+  display: block;
+  width: 26vh;
+  height: 26vh;
+  margin: 0 auto 0.12em;
+}
+#clock.ambient-analog #clockTime,
+#clock.ambient-stacked #clockTime {
+  display: none;
+}
+#clock.ambient-stacked #clockStack {
+  display: block;
+  font-size: 1.3em;
+  font-weight: 200;
+  line-height: 0.92;
+}
+#clock.ambient-minimal {
+  font-size: 3.6vw;
+  opacity: 0.7;
+}
+#clock.ambient-minimal #clockDate {
+  display: none;
+}
+#clockDial .dial-face {
+  fill: rgba(255, 255, 255, 0.04);
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 1.5;
+}
+#clockDial .dial-ticks line {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+#clockDial .dial-ticks .major {
+  stroke-width: 4;
+}
+#clockDial .dial-hour,
+#clockDial .dial-minute,
+#clockDial .dial-second {
+  stroke-linecap: round;
+}
+#clockDial .dial-hour {
+  stroke: #fff;
+  stroke-width: 7;
+}
+#clockDial .dial-minute {
+  stroke: #fff;
+  stroke-width: 4.5;
+}
+#clockDial .dial-second {
+  stroke: #ffb34d;
+  stroke-width: 1.6;
+}
+#clockDial .dial-hub {
+  fill: #fff;
+}
+
+/* From 23:00 to 06:00 the ambient glow and clock are dimmed. */
+#ambient.ambient-night {
+  opacity: 0.45;
+}
+#clock.ambient-clock.ambient-night {
+  opacity: 0.5;
+}

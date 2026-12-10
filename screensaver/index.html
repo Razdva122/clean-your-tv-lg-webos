@@ -18,6 +18,39 @@
       <div></div>
     </div>
     <div id="clock" hidden>
+      <svg id="clockDial" viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="dial-face" cx="100" cy="100" r="94" />
+        <g id="clockTicks" class="dial-ticks"></g>
+        <line
+          id="clockHour"
+          class="dial-hour"
+          x1="100"
+          y1="106"
+          x2="100"
+          y2="56"
+        />
+        <line
+          id="clockMinute"
+          class="dial-minute"
+          x1="100"
+          y1="108"
+          x2="100"
+          y2="26"
+        />
+        <line
+          id="clockSecond"
+          class="dial-second"
+          x1="100"
+          y1="118"
+          x2="100"
+          y2="20"
+        />
+        <circle class="dial-hub" cx="100" cy="100" r="4.5" />
+      </svg>
+      <div id="clockStack">
+        <div id="clockHours"></div>
+        <div id="clockMinutes"></div>
+      </div>
       <div id="clockTime"></div>
       <div id="clockDate" hidden></div>
     </div>

@@ -6,7 +6,15 @@
   var clock = doc.getElementById('clock');
   var clockTime = doc.getElementById('clockTime');
   var clockDate = doc.getElementById('clockDate');
+  var clockHour = doc.getElementById('clockHour');
+  var clockMinute = doc.getElementById('clockMinute');
+  var clockSecond = doc.getElementById('clockSecond');
+  var clockHours = doc.getElementById('clockHours');
+  var clockMinutes = doc.getElementById('clockMinutes');
   var ambient = doc.getElementById('ambient');
+  // The ambient clock starts digital and changes style every 15 minutes.
+  var ambientStyles = ['digital', 'analog', 'stacked', 'minimal'];
+  var ambientStyleMinutes = 15;
   var owner = null;
   var candidate = null;
   var retired = [];
@@ -53,6 +61,9 @@
     session.cacheTimer = null;
     root.clearInterval(session.ambientTimer);
     ambient.hidden = true;
+    ambient.className = '';
+    session.ambientStyle = null;
+    session.ambientNight = false;
     ambient.children[0].className = ambient.children[1].className = '';
     setClock(session, false);
     photo.onload = photo.onerror = null;
@@ -138,19 +149,73 @@
     );
   }
 
+  function nightTime(date) {
+    var hour = date.getHours();
+    return hour >= 23 || hour < 6;
+  }
+
+  function clockClass(session, overlay, withDate) {
+    if (overlay) return 'clock-overlay';
+    if (!withDate) return '';
+    return (
+      'ambient-clock ambient-' +
+      (session.ambientStyle || ambientStyles[0]) +
+      (session.ambientNight ? ' ambient-night' : '')
+    );
+  }
+
+  // Twelve hour marks; the four quarter marks are longer.
+  (function drawTicks() {
+    var ticks = doc.getElementById('clockTicks');
+    for (var hour = 0; hour < 12; hour++) {
+      var tick = doc.createElementNS('http://www.w3.org/2000/svg', 'line');
+      var quarter = hour % 3 === 0;
+      if (quarter) tick.setAttribute('class', 'major');
+      tick.setAttribute('x1', '100');
+      tick.setAttribute('y1', '12');
+      tick.setAttribute('x2', '100');
+      tick.setAttribute('y2', quarter ? '30' : '24');
+      tick.setAttribute('transform', 'rotate(' + hour * 30 + ' 100 100)');
+      ticks.appendChild(tick);
+    }
+  })();
+
+  function turnHands(date) {
+    var seconds = date.getSeconds();
+    var minutes = date.getMinutes() + seconds / 60;
+    var hours = (date.getHours() % 12) + minutes / 60;
+    clockHour.setAttribute('transform', 'rotate(' + hours * 30 + ' 100 100)');
+    clockMinute.setAttribute(
+      'transform',
+      'rotate(' + minutes * 6 + ' 100 100)'
+    );
+    clockSecond.setAttribute(
+      'transform',
+      'rotate(' + seconds * 6 + ' 100 100)'
+    );
+  }
+
+  function stackDigits(date, presentation) {
+    var hour = date.getHours();
+    clockHours.textContent =
+      presentation && presentation.hour12
+        ? String(hour % 12 || 12)
+        : ('0' + hour).slice(-2);
+    clockMinutes.textContent = ('0' + date.getMinutes()).slice(-2);
+  }
+
   function setClock(session, visible, overlay, withDate) {
     if (!visible) {
       root.clearInterval(session.clockTimer);
       session.clockTimer = null;
+      session.paintClock = null;
+      session.ambientClock = false;
       clock.hidden = true;
       return;
     }
     if (session.clockTimer != null) return;
-    clock.className = overlay
-      ? 'clock-overlay'
-      : withDate
-        ? 'ambient-clock'
-        : '';
+    session.ambientClock = !overlay && !!withDate;
+    clock.className = clockClass(session, overlay, withDate);
     clockDate.hidden = true;
     var paintedDate = null;
     var formatKey = null;
@@ -167,6 +232,9 @@
       }
       clockTime.textContent = clockText(date, presentation, formatter);
       if (withDate) {
+        if (session.ambientStyle === 'analog') turnHands(date);
+        else if (session.ambientStyle === 'stacked')
+          stackDigits(date, presentation);
         var dateKey = date.toDateString() + ':' + locale;
         if (paintedDate !== dateKey) {
           paintedDate = dateKey;
@@ -189,6 +257,7 @@
     }
     paint();
     clock.hidden = false;
+    session.paintClock = paint;
     session.clockTimer = root.setInterval(paint, 1000);
   }
 
@@ -228,6 +297,16 @@
       ambient.children[(frame + 1) % 2].className = '';
       layer.className = 'glow-visible';
       moveClock(left, top);
+      session.ambientStyle =
+        ambientStyles[
+          Math.floor(frame / ambientStyleMinutes) % ambientStyles.length
+        ];
+      session.ambientNight = nightTime(new Date());
+      ambient.className = session.ambientNight ? 'ambient-night' : '';
+      if (session.ambientClock) {
+        clock.className = clockClass(session, false, true);
+        if (session.paintClock) session.paintClock();
+      }
       frame++;
     }
     paint();
