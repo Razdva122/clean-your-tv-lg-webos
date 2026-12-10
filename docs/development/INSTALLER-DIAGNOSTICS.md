@@ -797,6 +797,12 @@ before execution and later asynchronous/detached-worker failures can still use
 `command-failed`, transport or existing terminal evidence; absence of a runtime
 category does not identify the cause. No TV compatibility is inferred.
 
+A measured pre-install `TVStorageShortfall` includes `storage_shortfalls` in the
+JSON report. Each failed filesystem group has an installer-defined `location`
+and integer `required_bytes`, `available_bytes` and `shortfall_bytes`. The
+required amount includes the reserve. Successful checks and unknown capacities
+produce no rows. Retained failures pass through the same field validation.
+
 <a id="filesystem-failure-context-next-candidate"></a>
 
 ### Filesystem failure context

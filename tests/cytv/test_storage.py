@@ -21,6 +21,20 @@ class StorageTests(unittest.TestCase):
         self.assertIn('Free space', guide['next_step'])
         remote.upload.assert_not_called()
 
+    def test_persisted_shortfalls_revalidate_location_and_volumes(self):
+        from cytv.diagnostic_context import failure_summary
+        row = dict(location='/tmp', required_bytes=20, available_bytes=7)
+        report = dict(error_type='TVStorageShortfall', reason_code='tv-storage-full')
+        for invalid in (dict(location='/private/path'), dict(available_bytes=True),
+                        dict(required_bytes=1 << 80), dict(required_bytes='20'),
+                        dict(available_bytes=-1), dict(available_bytes=20)):
+            with self.subTest(invalid=invalid):
+                result = failure_summary(dict(report, storage_shortfalls=[
+                    dict(row, **invalid), dict(row, stderr='PRIVATE', shortfall_bytes='PRIVATE')]))
+                self.assertEqual(result['storage_shortfalls'], [dict(row, shortfall_bytes=13)])
+        self.assertNotIn('storage_shortfalls', failure_summary(dict(
+            report, error_type='UserError', storage_shortfalls=[row])))
+
     def test_unknown_capacity_is_not_invented(self):
         remote = Mock(); remote.run.return_value = 'PRIVATE invalid result'
         messages = []

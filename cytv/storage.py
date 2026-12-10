@@ -16,7 +16,8 @@ UNKNOWN = 'Storage estimate ({location}): required {required} MiB; available and
 class TVStorageShortfall(UserError):
     """Measured shortfalls formatted from installer-owned locations and budgets."""
 
-    def __init__(self, estimates):
+    def __init__(self, estimates, measurements):
+        self.measurements = measurements
         super().__init__('\n'.join(estimates), reason_code='tv-storage-full')
 
 
@@ -71,6 +72,7 @@ def check(remote, requirements, progress, *, allow_tmp_ramfs=False):
         group['required'] += required
         group['available'] = min(group['available'], int(fields[3]) * 1024)
     failed = []
+    measurements = []
     for group in groups.values():
         needed, available = group['required'], group['available']
         message = SUMMARY.format(location=group['location'], required=mib(needed),
@@ -78,8 +80,9 @@ def check(remote, requirements, progress, *, allow_tmp_ramfs=False):
         progress(message)
         if needed > available:
             failed.append(message)
+            measurements.append(dict(location=group['location'], required_bytes=needed, available_bytes=available))
     if failed:
-        raise TVStorageShortfall(failed)
+        raise TVStorageShortfall(failed, measurements)
     if ramfs_tmp and not allow_tmp_ramfs:
         raise UserError(TV_STORAGE_RAMFS + ' Installation stopped before package submission.',
                         reason_code='tv-storage-ramfs')
@@ -108,7 +111,7 @@ def ramfs_budget(remote, required, progress, *, clean_removal=False):
         available=mib(available, False), shortfall=mib(max(0, needed-available)))
     progress(message)
     if needed > available:
-        raise TVStorageShortfall([message])
+        raise TVStorageShortfall([message], [dict(location='Temporary RAM', required_bytes=needed, available_bytes=available)])
 
 
 def install(remote, bundles, progress, root=False, *, no_root_root_ssh=False):
