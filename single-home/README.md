@@ -20,7 +20,7 @@ For physical acceptance, verify the actual packaged service's harmless storage c
 
 The desktop installer is the reference for the product files and setup. The pilot has a different application ID and controller. A successful pilot install does not qualify the desktop product for publication.
 
-For a private component comparison, run the following with the unpersonalized payload extracted from the verified desktop installer and the URL that will serve the feed. Select the TV's resolution. The feed carries the original Home, native Helper and Screensaver IPKs. Installing the cards individually does not perform the desktop setup steps.
+For a private component comparison, run the following with the unpersonalized payload extracted from the verified desktop installer and the URL that will serve the feed. Select the TV's resolution. The feed carries the original Home, native Helper and Screensaver IPKs, plus Ribbon when the selected payload includes it. Installing the cards individually does not perform the desktop setup steps.
 
 ```sh
 .venv-cytv/bin/python single-home/build.py desktop-catalog --desktop-payload /path/to/desktop/payload --resolution 1920x1080 --base-url https://example.org/private-home --output build/desktop-reference-feed
@@ -30,7 +30,7 @@ The [one-tile installer build](../homebrew/build.py) accepts `--desktop-payload`
 
 The public v1.30.0 desktop release uses visible Home and Helper packages. The one-tile installer expects the second-generation product and supervisor. Hiding the v1.30.0 apps would change their IPKs. A single installer entry that deploys those original packages and configures them on an unrooted TV remains an open requirement. Acceptance also requires matching installed files after the per-TV app catalog and connection type are applied, real pairing, Home control, startup and durable Stop.
 
-For a private single catalog entry, pass `--setup-version` with a new numeric version to `desktop-catalog`. Select **Open catalog in Homebrew Channel**, confirm the repository in Homebrew and choose Install or Update on each component card. Homebrew receives the IPK URL and SHA-256 from each card’s manifest. Return to Setup after installing the three components. Check the installed Helper version in Homebrew before opening Helper setup.
+For a private single catalog entry, pass `--setup-version` with a new numeric version to `desktop-catalog`. Select **Open catalog in Homebrew Channel**, confirm the repository in Homebrew and choose Install or Update on each component card. Homebrew receives the IPK URL and SHA-256 from each card’s manifest. Return to Setup after installing the components listed on the tile. Check the installed Helper version in Homebrew before opening Helper setup.
 
 The setup card opens the common native Helper's manual configuration window. Pressing OK on its focused pairing button starts the LG consent flow. Opening the window alone checks its private storage. A first approval can request the existing desktop activation using the current initial Stop generation. An explicit Stop is retained during later pairings. PC-provisioned credentials continue to take precedence. Ordinary boot and controller starts have no manual window. The [C3 hardware results](https://github.com/Razdva122/clean-your-tv-lg-webos/blob/694ec565187eb9b2e22550cd09f35475fff617c3/docs/history/2026-11-28-homebrew-desktop-parity-c3.md) list verified behavior and remaining checks.
 

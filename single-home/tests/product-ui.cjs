@@ -203,8 +203,13 @@ const apps = [
     await settings.click();
     await tab('themes').click();
     await page.locator(ribbon + '[aria-pressed="true"]').waitFor();
+    assert.equal(await page.locator('#themeCatalog, #themeAdd').count(), 0);
     await tab('wallpapers').click();
     await page.locator('button[data-wallpaper-id]').first().waitFor();
+    assert.equal(
+      await page.locator('[data-background-upload]:visible').count(),
+      0
+    );
 
     await tab('home').click();
     await page.locator('#pilotSetup').click();

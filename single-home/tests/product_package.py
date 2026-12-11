@@ -26,8 +26,9 @@ class ProductHome(unittest.TestCase):
         self.assertNotIn(b'PilotHome', (ROOT / 'launcher/app.js').read_bytes())
         for ref in re.findall(rb'(?:href|src)="([^"]+\.(?:css|js))"', app[manifest['main']]):
             self.assertIn(ref.decode(), app)
-        for name in ('native-bootstrap.js', 'helper-control.js', 'theme-receiver.js', 'system-updates.js'):
-            self.assertNotIn(name, app)
+        for name in ('native-bootstrap.js', 'helper-control.js', 'theme-receiver.js', 'system-updates.js',
+                     'no-root-profile-request.js', 'no-root-window.js'):
+            self.assertNotIn(name, app.keys())
         self.assertNotIn(b'com.gathin.tvhome.renewal', app['profile-bootstrap.js'])
 
 

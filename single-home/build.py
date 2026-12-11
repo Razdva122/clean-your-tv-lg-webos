@@ -58,6 +58,7 @@ def inspect(raw):
 # the product rendering and editing code and provides its own settings host.
 OTHER_EDITION_ASSETS = {
     'native-bootstrap.js', 'helper-control.js', 'install-settings.js',
+    'no-root-profile-request.js', 'no-root-window.js', 'home-presentation.js',
     'input-sources.js', 'input-preview.js', 'browser-profile.js',
     'theme-receiver.js', 'wallpaper-media-cache.js', 'release-notes.js',
     'system-updates.js', 'update-panel.js', 'screensaver-settings.css',
