@@ -274,6 +274,105 @@ def reconcile_firmware_access():
     return ready
 
 
+# Home Chooser mode (#997). Home Chooser (org.webosbrew.homechooser) can select
+# Root Home as the TV launcher. In that mode Clean Your TV never installs its own
+# Home routing: no guardian, broker lease or key filter. The record is created
+# once, after a verified installation, while Change Home is off, and is removed
+# with the Root state directory. It stays inside cli.py so retained runtime
+# inventories of earlier versions remain unchanged.
+EXTERNAL_HOME = 'external-home.json'
+EXTERNAL_HOME_MANAGERS = {'home-chooser': 'org.webosbrew.homechooser'}
+# Every mode that can start, confirm or trial Clean Your TV Home routing.
+EXTERNAL_HOME_LOCKED = ('enable', 'setup-enable', 'intent-trial', 'confirm', 'trial', 'emergency-trial')
+
+
+class ExternalHomeLocked(ValueError):
+    """Change Home cannot be turned on while an external manager owns Home."""
+
+
+def external_home_read(root=None):
+    """Return the manager, or None when Clean Your TV may control Home.
+
+    A damaged or unexpected record raises ValueError; callers that enable
+    routing treat that as locked (fail closed).
+    """
+    root = Path(d.STATE if root is None else root)
+    path = root/EXTERNAL_HOME
+    if not os.path.lexists(path):
+        return None
+    d.trusted_dir(root)
+    value = d.safe_json(path)
+    if (not isinstance(value, dict) or set(value) != {'schema', 'manager'}
+            or type(value['schema']) is not int or value['schema'] != 1
+            or value['manager'] not in EXTERNAL_HOME_MANAGERS):
+        raise ValueError('Invalid external Home record')
+    return value['manager']
+
+
+def external_home_refuse(mode, root=None):
+    """Defense in depth: no routing mode starts while the record exists."""
+    if mode not in EXTERNAL_HOME_LOCKED:
+        return
+    try:
+        manager = external_home_read(root)
+    except (OSError, ValueError) as error:
+        raise ExternalHomeLocked('External Home record is unreadable; Change Home stays off') from error
+    if manager is not None:
+        raise ExternalHomeLocked('Home button is managed by Home Chooser')
+
+
+def external_home_annotate(status, root=None):
+    """Add the read-only external_home field to a status reply."""
+    if not isinstance(status, dict):
+        return status
+    try:
+        manager = external_home_read(root)
+    except (OSError, ValueError):
+        manager = 'invalid'
+    result = dict(status, external_home=manager)
+    if manager is not None:
+        result['persistent_enable_available'] = False
+    return result
+
+
+def external_home_routing_off(status):
+    """Change Home is verifiably off and recovery is intact."""
+    if not isinstance(status, dict):
+        return False
+    intent, recovery = status.get('intent'), status.get('recovery')
+    return ((intent is None or (isinstance(intent, dict) and intent.get('phase') == 'disabled'
+                                and intent.get('enabled') is False))
+            and isinstance(recovery, dict) and recovery.get('integrity_verified') is True)
+
+
+def external_home_record(manager, status, root=None):
+    """Create the record once. The caller holds update_guard.control."""
+    if manager not in EXTERNAL_HOME_MANAGERS:
+        raise ValueError('Unknown external Home manager')
+    root = Path(d.STATE if root is None else root)
+    d.trusted_dir(root)
+    if external_home_read(root) == manager:
+        return {'external_home': manager, 'changed': False}
+    if not external_home_routing_off(status):
+        raise ValueError('Turn off Change Home before selecting Home Chooser')
+    fd, name = tempfile.mkstemp(dir=root, prefix='.external-home-')
+    try:
+        with os.fdopen(fd, 'w') as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            json.dump({'schema': 1, 'manager': manager}, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, root/EXTERNAL_HOME)
+        d.sync(root)
+    finally:
+        if os.path.lexists(name):
+            os.unlink(name)
+    info = (root/EXTERNAL_HOME).lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or external_home_read(root) != manager:
+        raise ValueError('External Home record readback failed')
+    return {'external_home': manager, 'changed': True}
+
+
 def _restore_home(cancel_resume):
     if cancel_resume:
         # An absent setup approval is the common case for existing installations.
@@ -413,6 +512,12 @@ def main(mode, transaction=None):
             if transaction == 'on' and os.path.lexists(d.FAILSAFE):
                 raise ValueError('Failsafe is active')
             return domain_blocking(transaction, d.STATE)
+    if mode == 'external-home':
+        from update_guard import control
+        if transaction not in EXTERNAL_HOME_MANAGERS:
+            raise ValueError('Unknown external Home manager')
+        with control(d.STATE,d.EXPECTED_UID):
+            return external_home_record(transaction, execute('status'))
     if mode in ('enable','setup-enable','intent-trial','confirm','trial','emergency-trial','boot'):
         from update_guard import control, ProductPending
         # Automatic recovery restores safely without cancelling the updater
@@ -421,6 +526,8 @@ def main(mode, transaction=None):
             return _restore_home(cancel_resume=False)
         try:
             with control(d.STATE,d.EXPECTED_UID):
+                # Home Chooser mode: Change Home can never be switched on.
+                external_home_refuse(mode)
                 if mode == 'setup-enable': return setup_enable(transaction)
                 result = execute(mode,transaction)
                 if mode == 'boot' and os.path.lexists(d.STATE/'domain-blocking.hosts'):
@@ -474,6 +581,8 @@ def execute(mode, transaction=None):
             try:firmware_access(lock_product=False,automatic=True,feature='weather')
             except Exception:pass  # Optional permission failure cannot block routing recovery.
         return result
+    if mode == 'status':
+        return external_home_annotate(_status(gate))
     if gate is not None:
         return gate.execute(mode, transaction, d.STATE, d.EXPECTED_UID)
     if mode == 'provision-firmware-access':
@@ -506,21 +615,25 @@ def execute(mode, transaction=None):
                 audio_main('boot')
             except Exception: pass
         return result
-    if mode == 'status':
-        from provision import verify
-        result = d.main('status')
-        try:
-            result['recovery'] = verify()
-        except (OSError, ValueError, TypeError) as exc:
-            result['recovery'] = {'integrity_verified':False,'error':str(exc)}
-        result['update_home_resume_available'] = True
-        result['candidate'] = d.CANDIDATE
-        result['persistent_enable_available'] = result['recovery'].get('integrity_verified',False)
-        from intent_runtime import coordinator
-        c = coordinator()
-        result['intent'] = c.store.read() if c is not None else None
-        return result
     raise ValueError('Expected status, trial, emergency-trial, restore, boot, enable, confirm, suspend-update, finish-update or abort-update')
+
+
+def _status(gate):
+    if gate is not None:
+        return gate.execute('status', None, d.STATE, d.EXPECTED_UID)
+    from provision import verify
+    result = d.main('status')
+    try:
+        result['recovery'] = verify()
+    except (OSError, ValueError, TypeError) as exc:
+        result['recovery'] = {'integrity_verified':False,'error':str(exc)}
+    result['update_home_resume_available'] = True
+    result['candidate'] = d.CANDIDATE
+    result['persistent_enable_available'] = result['recovery'].get('integrity_verified',False)
+    from intent_runtime import coordinator
+    c = coordinator()
+    result['intent'] = c.store.read() if c is not None else None
+    return result
 
 
 # Optional audio recovery uses the same pinned CLI destination as Home recovery.

@@ -130,7 +130,10 @@
       names = installation
         ? job.edition === 'no-root'
           ? progress.noRootInstallation
-          : progress.installation
+          : progress.installation.filter(function (key) {
+              // Home Chooser mode (#997) never activates Change Home.
+              return key !== 'activate-home' || !homeChooserJob(job);
+            })
         : progress.preflight,
       label = function (key) {
         if (key === 'activate-home' && job && job.edition === 'no-root')
@@ -181,7 +184,7 @@
       'confirm',
       action === 'no-root-install'
         ? 'noRootReview'
-        : action === 'install'
+        : action === 'install' || action === 'install-home-chooser'
           ? 'review'
           : action === 'clean-remove'
             ? 'remove'
@@ -195,7 +198,12 @@
     );
     content.setAttribute('data-confirm-action', action);
     paragraph(copy);
-    if (action === 'clean-remove') paragraph('cleanKeepInstaller');
+    if (action === 'clean-remove') {
+      // Home Chooser mode (#997): removal is unchanged; remind to select LG Home in Home Chooser first.
+      if (homeChooser(inspected).launcher_active === true)
+        paragraph('homeChooserRemoveFirst');
+      paragraph('cleanKeepInstaller');
+    }
     var actions = controls();
     button(actions, 'cancel', t('cancel'), cancel);
     button(actions, 'confirm', t('confirm'), submit, 'primary');
@@ -220,6 +228,18 @@
       result.installation.can_install === true &&
       result.installation.migrate_available === false
     );
+  }
+  // Home Chooser mode (#997): offered only when Home Chooser is installed.
+  function homeChooser(result) {
+    var value = result && result.home_chooser;
+    return value && typeof value === 'object' ? value : {};
+  }
+  function homeChooserReady(result) {
+    var value = homeChooser(result);
+    return value.installed === true && value.launcher_active === false;
+  }
+  function homeChooserJob(value) {
+    return !!value && value.home_manager === 'home-chooser';
   }
   function managedHome(result) {
     return (
@@ -668,17 +688,20 @@
     } else if (managedHome(inspected)) {
       begin('installed', 'installed');
       versions();
+      var external = homeChooser(inspected).external_home === true;
       paragraph(message || 'readyHome');
+      if (external) paragraph('homeChooserManaged');
       var maintenance = controls();
-      button(
-        maintenance,
-        'activate',
-        t('activate'),
-        function () {
-          ask('activate', 'activate', 'activateConfirm');
-        },
-        'primary'
-      );
+      if (!external)
+        button(
+          maintenance,
+          'activate',
+          t('activate'),
+          function () {
+            ask('activate', 'activate', 'activateConfirm');
+          },
+          'primary'
+        );
       button(maintenance, 'restore', t('restore'), function () {
         ask('restore', 'restore', 'restoreConfirm');
       });
@@ -726,6 +749,34 @@
           );
         },
         'primary'
+      );
+      // Always offered; installation continues only once Home Chooser is
+      // installed and LG Home is selected. Before runtime preparation the
+      // state is unknown, so the check runs after preparing.
+      var chooser = homeChooser(inspected);
+      if (!preparing)
+        paragraph(
+          chooser.installed !== true
+            ? 'homeChooserInstallFirst'
+            : chooser.launcher_active === false
+              ? 'homeChooserReviewBody'
+              : 'homeChooserSelectLgHome'
+        );
+      button(
+        actions,
+        'install-home-chooser',
+        t('installForHomeChooser'),
+        function () {
+          if (!preparing && !homeChooserReady(inspected)) {
+            refresh('install-home-chooser');
+            return;
+          }
+          ask(
+            'install-home-chooser',
+            'install-home-chooser',
+            'homeChooserConfirm'
+          );
+        }
       );
       button(actions, 'close', t('close'), close);
       addDiagnostics(transportFailure ? inspected : null, transportFailure);
@@ -1049,7 +1100,7 @@
       })
       .join('');
   }
-  function startInstall(noRoot) {
+  function startInstall(noRoot, forHomeChooser) {
     remember(uuid(), noRoot ? 'no-root' : 'root');
     job = {
       operation: operation,
@@ -1058,6 +1109,7 @@
       stage: 'submitting',
       edition: noRoot ? 'no-root' : 'root'
     };
+    if (forHomeChooser) job.home_manager = 'home-chooser';
     message = null;
     render();
     var options = {
@@ -1067,7 +1119,9 @@
     if (noRoot) return bridge.startNoRoot(options);
     options.prepareSupervisor = true;
     options.migrate = false;
-    options.activateAfterInstall = true;
+    // Home Chooser mode (#997): install without activating Change Home.
+    if (forHomeChooser) options.homeChooser = true;
+    else options.activateAfterInstall = true;
     return bridge.start(options);
   }
 
@@ -1084,7 +1138,7 @@
       return result;
     });
   }
-  function prepareAndInstall() {
+  function prepareAndInstall(forHomeChooser) {
     var reviewedPayload = inspected.payload_sha256;
     return prepareRuntime()
       .then(function () {
@@ -1102,7 +1156,8 @@
           return null;
         inspected = current;
         runtimePreparation = null;
-        return startInstall();
+        if (forHomeChooser && !homeChooserReady(current)) return null;
+        return startInstall(false, forHomeChooser);
       });
   }
   function submit() {
@@ -1141,6 +1196,12 @@
     try {
       if (action === 'install') {
         promise = canPrepareForSetup() ? prepareAndInstall() : startInstall();
+      } else if (action === 'install-home-chooser') {
+        if (!canPrepareForSetup() && !homeChooserReady(inspected))
+          throw new Error('home_chooser_not_ready');
+        promise = canPrepareForSetup()
+          ? prepareAndInstall(true)
+          : startInstall(false, true);
       } else if (action === 'no-root-install') {
         if (inspected.state !== 'no_root_ready')
           throw new Error('not_installable');
@@ -1181,13 +1242,20 @@
           render();
           return;
         }
-        if (action === 'install' || action === 'resume') {
+        if (
+          action === 'install' ||
+          action === 'install-home-chooser' ||
+          action === 'resume'
+        ) {
+          var requested = job;
           job = result.action
             ? result
             : Object.assign(
-                { action: action === 'resume' ? job.action : action },
+                { action: action === 'resume' ? job.action : 'install' },
                 result
               );
+          if (homeChooserJob(requested) && !job.home_manager)
+            job.home_manager = 'home-chooser';
           message = null;
           render();
           return;

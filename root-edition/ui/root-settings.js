@@ -13,10 +13,13 @@
           : '{' + key + '}';
       });
     }
+    var HOME_CHOOSER = 'org.webosbrew.homechooser';
     var panel,
       message,
       buttons,
       visitHint,
+      chooserHint,
+      managerHint,
       selected = 0,
       busy = false,
       okDown = false,
@@ -34,8 +37,24 @@
       sourceUnavailable = false,
       sourceKeys = ['tv', 'youtube'];
     var sources = { tv: true, youtube: false };
+    // Home Chooser mode (#997): Home Chooser owns the Home button and Change
+    // Home can never be switched on, so startup choices are hidden: shown
+    // disabled with "Available when Change Home is on." they would suggest a
+    // way to enable them that does not exist in this mode (maintainer review
+    // requested). The record only disappears with Root removal, so the last
+    // verified reading survives status refreshes without flicker.
+    var externalHome = null;
+    function homeChooserManaged() {
+      return externalHome === 'home-chooser';
+    }
     function renderSources() {
+      var managed = homeChooserManaged();
+      sourceGroup.hidden = managed;
+      sourceKeys.forEach(function (key, index) {
+        buttons[15 + index].hidden = managed;
+      });
       var enabled =
+        !managed &&
         !busy &&
         !!sourceStatus &&
         sourceStatus.active === true &&
@@ -220,14 +239,23 @@
         }
       });
     }
-    function launch(id) {
+    function launch(id, failure) {
       return request(
         'luna://com.webos.applicationManager/launch',
         { id: id },
         10000
       ).then(function (r) {
         if (r.returnValue !== true)
-          throw new Error('Could not open LG Home. Try again.');
+          throw new Error(failure || 'Could not open LG Home. Try again.');
+      });
+    }
+    function openHomeChooser() {
+      var ticket = windowGeneration;
+      return launch(
+        HOME_CHOOSER,
+        'Could not open Home Chooser. Try again.'
+      ).then(function () {
+        if (windowGeneration === ticket) window.close();
       });
     }
     function leaveHome() {
@@ -302,16 +330,26 @@
     }
     function setRoutingStatus(status) {
       rootStatus = status;
-      var restore = visitRestoresHome();
+      if (status) externalHome = status.external_home || null;
+      var managed = homeChooserManaged();
+      var restore = !managed && visitRestoresHome();
       buttons[1].textContent = t(
-        !status
-          ? 'Open LG Home'
-          : restore
-            ? 'Restore LG Home'
-            : 'Open LG Home once'
+        managed
+          ? 'LG Home via Home Chooser'
+          : !status
+            ? 'Open LG Home'
+            : restore
+              ? 'Restore LG Home'
+              : 'Open LG Home once'
       );
+      managerHint.hidden = !managed;
+      if (managed) buttons[3].setAttribute('aria-describedby', managerHint.id);
+      else buttons[3].removeAttribute('aria-describedby');
       visitHint.hidden = !restore;
+      chooserHint.hidden = !managed;
       if (restore) buttons[1].setAttribute('aria-describedby', visitHint.id);
+      else if (managed)
+        buttons[1].setAttribute('aria-describedby', chooserHint.id);
       else buttons[1].removeAttribute('aria-describedby');
     }
     function invalidateMode() {
@@ -390,13 +428,15 @@
               active || pendingResume
             );
             message.textContent = t(
-              active
-                ? 'Home and return from apps open Clean Your TV.'
-                : needsStockRestore
-                  ? 'Open LG Home to finish Home control recovery.'
-                  : buttons[3].disabled
-                    ? 'Changing Home control…'
-                    : 'Home and return from apps open LG Home.'
+              homeChooserManaged() && phase === 'disabled'
+                ? 'Home opens the launcher selected in Home Chooser.'
+                : active
+                  ? 'Home and return from apps open Clean Your TV.'
+                  : needsStockRestore
+                    ? 'Open LG Home to finish Home control recovery.'
+                    : buttons[3].disabled
+                      ? 'Changing Home control…'
+                      : 'Home and return from apps open LG Home.'
             );
             if (needsStockRestore) {
               buttons[12].hidden = false;
@@ -470,6 +510,11 @@
       var turnOff =
         (rootStatus.intent && rootStatus.intent.phase === 'active') ||
         standbyResumePending(rootStatus);
+      if (homeChooserManaged() && !turnOff) {
+        // Never request enable; the runtime refuses it as well.
+        message.textContent = t('Home button is managed by Home Chooser.');
+        return;
+      }
       stopModePoll();
       busy = true;
       buttons.forEach(function (b) {
@@ -650,8 +695,11 @@
       buttons.forEach(function (b) {
         b.disabled = true;
       });
-      message.textContent = t('Opening LG Home…');
-      (visitRestoresHome() ? exit() : leaveHome())
+      var managed = homeChooserManaged();
+      message.textContent = t(
+        managed ? 'Opening Home Chooser…' : 'Opening LG Home…'
+      );
+      (managed ? openHomeChooser() : visitRestoresHome() ? exit() : leaveHome())
         .then(function () {
           busy = false;
           close();
@@ -709,6 +757,22 @@
       );
       visitHint.id = 'rootHomeVisitHint';
       visitHint.hidden = true;
+      chooserHint = text(
+        home,
+        'p',
+        'Select LG Home in Home Chooser.',
+        'home-visit-hint'
+      );
+      chooserHint.id = 'rootHomeChooserHint';
+      chooserHint.hidden = true;
+      managerHint = text(
+        home,
+        'p',
+        'Home button is managed by Home Chooser.',
+        'home-visit-hint'
+      );
+      managerHint.id = 'rootHomeManagerHint';
+      managerHint.hidden = true;
       sourceGroup = document.createElement('section');
       sourceGroup.className = 'startup-sources';
       sourceGroup.setAttribute('aria-label', t('Open Clean Your TV first'));

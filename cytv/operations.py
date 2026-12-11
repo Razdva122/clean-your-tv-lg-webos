@@ -149,6 +149,9 @@ def require_root_reinstall_cleanup(result):
 
 
 class Installer:
+    home_manager = None  # Home Chooser mode (#997); see __init__
+    home_chooser_wait = None
+
     def __init__(self, remote, store, profile, payload, manifest, progress=print, tv_info=None, checks=None, *, homebrew_entry=False):
         self.remote, self.store, self.profile = remote, store, profile
         self.payload, self.manifest, self.progress = Path(payload), manifest, progress
@@ -158,6 +161,11 @@ class Installer:
         self.before_no_root_staging = None
         self.reconnect = None
         self.root_reinstall_payload = None
+        # Home Chooser mode (#997): None, or 'home-chooser' to install Root
+        # without ever turning on Change Home. home_chooser_wait is an optional
+        # interactive callback that returns True to check Home Chooser again.
+        self.home_manager = None
+        self.home_chooser_wait = None
         self.tv_info = tv_info if tv_info is not None else {}
         from .checks import CheckList
         self.checks = checks if checks is not None else CheckList()
@@ -763,6 +771,11 @@ with os.fdopen(f,'rb') as stream:
             observe_blocked_home = False
             if home_interfaces:
                 backend = self.manifest.get('root_backends', {}).get('c1-native-gate')
+                if other_requirements_pass and install and self.home_manager is not None:
+                    # Home Chooser mode: existing admission still follows, but only
+                    # while LG Home is selected in Home Chooser.
+                    from . import home_chooser
+                    home_chooser.require_lg_home(self, required=True, wait=self.home_chooser_wait)
                 if other_requirements_pass:
                     if not install and self.native_root_present():
                         device = self.root_action('status').get('result', {})
@@ -1066,6 +1079,8 @@ printf '%s' "$cytv_state"
                               and pending.get('home_backend') != 'c1-native-gate')
         if pending and not replace_activation:
             raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
+        if self.home_manager is not None and (self.home_manager != 'home-chooser' or self.profile['edition'] != 'root'):
+            raise UserError('Home Chooser mode applies only to Root installation.')
         if self.manifest.get('single_tile') and self.profile['edition'] == 'root':
             self.require_fresh_single_tile()
         if reinstall and migrate:
@@ -1186,6 +1201,22 @@ printf '%s' "$cytv_state"
         condition=' || '.join('[ -e '+p+' ] || [ -L '+p+' ]' for p in root_updater_paths())
         return bool(self.remote.run('if '+condition+'; then printf CYTV_EXISTING_UPDATER; fi').strip())
 
+    def home_manager_receipt(self):
+        """Persist Home Chooser mode in the host receipt so a resumed setup honors it."""
+        return {'home_manager': self.home_manager} if self.home_manager is not None else {}
+
+    def record_home_manager(self):
+        """Finish a verified Root setup in Home Chooser mode; Change Home stays off."""
+        from . import home_chooser
+        pending = self.store.pending(self.profile) or {}
+        if pending.get('home_manager') != home_chooser.MANAGER:
+            raise UserError('Home Chooser mode is not part of this setup. Recovery data was kept.',
+                            reason_code='pending-operation')
+        result = home_chooser.record(self)
+        self.outcome.external_home()
+        self.store.finish(self.profile)
+        return result
+
     def install_root(self, inventory, migrate, reinstall=None):
         if self.tv_info.get('home_backend') == 'c1-native-gate':
             from .root_gate import install
@@ -1228,7 +1259,7 @@ printf '%s' "$cytv_state"
             operation=uuid.uuid4().hex
             self.store.begin(self.profile,'install',release_sha=release_sha,bundle_sha=bundle_sha,migrate=migrate,
                              requires_updater=True,product_operation=operation,stage='coordinator-upload',
-                             recovery_protocol='root-final-readback-v1', **continuation)
+                             recovery_protocol='root-final-readback-v1', **continuation, **self.home_manager_receipt())
             self.progress('Uploading Root and recovery runtime…')
             stage=self.upload_product(bundle)
             self.store.checkpoint(self.profile,stage='coordinator-submitted',product_payload=stage)
@@ -1245,6 +1276,9 @@ printf '%s' "$cytv_state"
             root_staging.retire(self.remote, stage, digests=self._product_digests[stage])
             self.outcome.packages_verified()
             updates_ready = self.profile.get('root_variant') != 'node012-beta'
+            if self.home_manager is not None:
+                return dict(result, **self.record_home_manager(), updates_ready=updates_ready,
+                            beta=not updates_ready)
             # This receipt proves recovery infrastructure readiness, not OTA eligibility.
             self.store.checkpoint(self.profile, action='activate-root', stage='stop-helper', updates_ready=True)
             self.activate_root()
@@ -2279,6 +2313,14 @@ else:
             self._save_product_baseline(previous,observation)
             previous = self.store.pending(self.profile)
         self.outcome.packages_verified()
+        if (previous or {}).get('home_manager') is not None:
+            # Home Chooser mode never resumes into Change Home activation.
+            if previous.get('action') != 'install':
+                raise UserError('Root setup could not be verified for continuation. Recovery data was kept.')
+            backend = previous.get('home_backend')
+            return dict(self.record_home_manager(), updates_ready=False if backend else
+                        self.profile.get('root_variant') != 'node012-beta',
+                        **({'backend': backend, 'beta': True} if backend else {}))
         if (previous or {}).get('home_backend') == 'c1-native-gate':
             self.store.checkpoint(self.profile, action='activate-root', stage='stop-helper', updates_ready=False)
             launched = self.activate_root()

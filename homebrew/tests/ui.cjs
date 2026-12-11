@@ -322,7 +322,8 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
                 payload_sha256: window.model.pin,
                 superseded_no_root_operation: window.model.superseded,
                 active_operation: window.model.active || null,
-                runtime: window.model.runtime
+                runtime: window.model.runtime,
+                home_chooser: window.model.homeChooser
               };
             this.onservicecallback(
               JSON.stringify({
@@ -821,6 +822,92 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       }
       await prepared.context.close();
     }
+    // Home Chooser mode (#997): a second choice that never activates Change Home.
+    // Always offered; without Home Chooser it asks to install it first.
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      homeChooser: { installed: false, launcher_active: false }
+    });
+    await f.page.waitForSelector('#install-home-chooser');
+    assert(
+      (await f.page.textContent('main')).includes(
+        'Install it from Homebrew Channel, open it once'
+      )
+    );
+    await f.page.locator('#install-home-chooser').click();
+    await f.page.waitForSelector('[data-screen="review"]');
+    assert(
+      !(await f.page.evaluate(() => calls)).some((c) => c.includes(' install '))
+    );
+    await f.context.close();
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      homeChooser: { installed: true, launcher_active: true }
+    });
+    p = f.page;
+    await p.waitForSelector('#install-home-chooser');
+    assert((await p.textContent('main')).includes('select LG Home'));
+    await p.locator('#install-home-chooser').click();
+    await p.waitForSelector('[data-screen="review"]');
+    assert(
+      !(await p.evaluate(() => calls)).some((c) => c.includes(' install '))
+    );
+    await p.evaluate(() => {
+      window.model.homeChooser = { installed: true, launcher_active: false };
+    });
+    await p.locator('#refresh, #install-home-chooser').first().click();
+    await p.waitForFunction(() =>
+      document.body.textContent.includes('instead of Change Home')
+    );
+    await p.locator('#install-home-chooser').click();
+    await p.waitForSelector('[data-screen="confirm"]');
+    await p.locator('#confirm').click();
+    await p.waitForFunction(() =>
+      window.calls.some((c) => c.includes(' install '))
+    );
+    const chooserInstall = (await p.evaluate(() => calls)).find((c) =>
+      c.includes(' install ')
+    );
+    assert(chooserInstall.endsWith(' --prepare-supervisor --home-chooser'));
+    assert(!chooserInstall.includes('--activate-after-install'));
+    await f.context.close();
+    f = await fixture({
+      state: 'installed',
+      versions: { root: '1.2.3' },
+      homeChooser: {
+        installed: true,
+        launcher_active: false,
+        external_home: true
+      }
+    });
+    await f.page.waitForSelector('[data-screen="installed"]');
+    assert.equal(await f.page.locator('#activate').count(), 0);
+    assert(
+      (await f.page.textContent('main')).includes(
+        'Home Chooser manages the Home button'
+      )
+    );
+    await f.context.close();
+    f = await fixture({
+      state: 'installed',
+      versions: { root: '1.2.3' },
+      homeChooser: {
+        installed: true,
+        launcher_active: true,
+        external_home: true
+      }
+    });
+    await f.page.waitForSelector('[data-screen="installed"]');
+    await f.page.locator('#remove').click();
+    await f.page.waitForSelector('[data-screen="confirm"]');
+    assert(
+      (await f.page.textContent('main')).includes(
+        'Select LG Home in Home Chooser before removing Clean Your TV'
+      )
+    );
+    await f.context.close();
     f = await fixture({
       state: 'installed',
       versions: { root: '1.2.3', 'root-updater': '2.3.4' }

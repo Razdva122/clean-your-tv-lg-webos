@@ -69,3 +69,93 @@ use the [release flow](../docs/RELEASE-FLOW.md) for packaging.
 See [current runtime contract](runtime/README.md), [source bundles](package/README.md),
 [original-supervisor OTA compatibility](../docs/development/ROOT-OTA-13-COMPATIBILITY.md)
 and [Homebrew private DATA authority](../docs/development/HOMEBREW-INSTALL-ACCEPTANCE.md#cold-boot-data-authority-correction).
+
+
+## Home Chooser mode (#997)
+
+Optional Root mode in which the separate Homebrew app Home Chooser
+(`org.webosbrew.homechooser`) owns the Home button. Root installs as usual, but
+Change Home is never enabled: no Home guardian, broker lease or CYTV key filter.
+Root Home already declares `appCategory: ["home"]`, so Home Chooser can list it.
+
+Paths:
+
+- Desktop/console/Android: interactive fresh Root installs always offer the
+  mode (default yes only when Home Chooser is installed); `--home-manager
+  home-chooser` selects it without a prompt. If Home Chooser is missing, the
+  installer asks to install it from Homebrew Channel and open it once (Home
+  Chooser elevates its service on first open; this is not detected) and rechecks;
+  non-interactive runs stop before installation. Legacy and C1 native-gate installs skip `activate_root` and record the
+  mode instead (`cytv/home_chooser.py`).
+- Homebrew tile: **Install for Home Chooser** is always shown on the review
+  screen. Without Home Chooser, or while another launcher is selected, it shows
+  what to do first and only rechecks. Otherwise it submits
+  `install_driver.py install --home-chooser` (never with
+  `--activate-after-install`). The worker records the mode after a complete
+  install, also after an explicit resume.
+- Admission and removal are unchanged. Only in this mode, installation reads
+  Home Chooser state first (installed app directory, choice file
+  `/var/lib/webosbrew/homechooser/home`, bind mount over
+  `/usr/bin/com.webos.app.home`) and stops while another launcher is selected.
+  It never changes or removes Home Chooser.
+- Physical Home check: after a console/desktop install the installer first asks
+  the owner to select Clean Your TV Home in Home Chooser, then runs the normal
+  physical Home press check (`cytv/outcomes.py`); failure hints point to the
+  Home Chooser selection instead of Change Home. Non-interactive runs only print
+  the selection hint.
+- Removal: unchanged. Before `cytv uninstall` (Root) the installer reads Home
+  Chooser state and, while another launcher is selected, asks to select LG Home
+  first and offers a recheck; declining, a failed read or a non-interactive run
+  never blocks removal. The Homebrew tile shows the same reminder on its removal
+  confirmation screen.
+
+New persistent state:
+
+- TV: `/var/lib/clean-your-tv-root/external-home.json` (`0600`, root,
+  `{"schema":1,"manager":"home-chooser"}`), written by
+  `runtime/cli.py external-home home-chooser` only while routing is off and
+  recovery integrity is verified. It lives in the Root state directory and is
+  removed with it by normal removal.
+- Host: the pending install receipt carries `home_manager`, so a resumed setup
+  records the mode instead of activating. The Homebrew submission and request
+  records carry the same field.
+
+Runtime enforcement (defense in depth): while the record exists, `enable`,
+`setup-enable`, `intent-trial`, `confirm`, `trial` and `emergency-trial` are
+refused before any routing change; `boot`, `restore` and `status` still work.
+An unreadable or unsafe record fails closed. `status` reports `external_home`
+and `persistent_enable_available: false`.
+
+Root Home: **Open LG Home** becomes **LG Home via Home Chooser** with the hint
+"Select LG Home in Home Chooser."; it launches Home Chooser, where the owner
+selects LG Home. Back does not exit to LG Home because the CYTV key filter is
+not installed. Change Home stays focusable with the hint "Home button is
+managed by Home Chooser" and cannot be switched on.
+
+> [!IMPORTANT]
+> **Maintainer review requested: removal while Clean Your TV Home is selected.**
+> The plan in #997 says "Admission and removal stay unchanged", so the removal
+> check only reads Home Chooser state and warns; the owner can still remove
+> Clean Your TV while it is the selected launcher. Home Chooser documents that
+> its watcher puts LG Home back when the chosen app is missing (the stored
+> choice is kept), and its Home gate falls back to stock Home on the next Home
+> press. This is not device-tested, so removal only warns, as agreed. If you
+> prefer, removal could instead stop until LG Home is selected in Home Chooser
+> (a small change in `cytv/home_chooser.py` `before_removal` and the tile's
+> removal screen).
+
+> [!IMPORTANT]
+> **Maintainer review requested.** In Home Chooser mode the startup choices
+> (**Open Clean Your TV first**) are hidden. The plan agreed in #997 does not
+> cover them. Normally, with Change Home off they stay visible but disabled
+> ("Available when Change Home is on."). In this mode Change Home can never be
+> turned on, so that hint would point to a way to enable them that does not
+> exist. Please confirm hiding them, or ask for the disabled-with-explanation
+> variant instead.
+
+Verification: host tests only (`tests/cytv/test_home_chooser.py`,
+`root-edition/tests/test_external_home.py`,
+`root-edition/tests/test_install_home_chooser.py`,
+`root-edition/ui/test-settings-home-chooser.cjs`, Homebrew `bridge.cjs`/`ui.cjs`).
+Not device-tested; physical Home, standby/wake and cold boot with Home Chooser
+are unverified.

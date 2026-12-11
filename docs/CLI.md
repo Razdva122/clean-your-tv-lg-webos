@@ -334,6 +334,13 @@ profile/packaged inventory instead of reading a fresh SSAP inventory:
 ./cytv install --host 192.168.1.50 --edition root --identity ~/.ssh/tv_key --migrate-home
 ```
 
+`--home-manager home-chooser` installs Root for
+[Home Chooser](INSTALL.md#home-chooser): Change Home is never turned on, and
+installation stops until LG Home is selected in Home Chooser. Install Home Chooser
+from Homebrew Channel and open it once first. Interactive fresh Root installs always offer the same
+choice; if Home Chooser is missing, the installer asks you to install it first and
+checks again.
+
 Before daily use check arrows/OK, short Home, in-app Back and exit confirmation,
 volume/pointer, standby/wake and cold boot. Both editions use three short Home presses within two seconds for emergency exit.
 

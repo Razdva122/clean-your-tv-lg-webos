@@ -63,6 +63,9 @@ same approved goal. Actual permission denial asks for Root access; an actual bus
 operation asks you to wait. Success appears only after final cleanup is verified.
 Keep keys and reports; do not reinstall or clear app data just to retry removal.
 Returning to LG Home remains a separate action.
+If you installed Root for [Home Chooser](INSTALL.md#home-chooser), select LG Home
+in Home Chooser before removal; the installer reminds you while another launcher
+is selected, but never changes Home Chooser itself.
 See [removal](RECOVERY.md#next-candidate-original-operation-recovery-and-full-removal).
 
 <a id="unreleased-removal-and-reinstallation-continuation"></a>
