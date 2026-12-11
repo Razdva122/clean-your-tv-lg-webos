@@ -120,8 +120,9 @@ process.stdout.write(JSON.stringify(output));
         self.write(self.base+'/operation.json', json.dumps(lease).encode())
         app = 'com.cleanyourtv.root.preview'
         package = stage+'/root/'+app+'_1.2.3_all.ipk'
+        submitted = '/var/lib/clean-your-tv-installer/cytv-root-install-a1b2c3d4/package.ipk'
         event = dict(id=app, statusValue=37, details=dict(client='com.webos.lunasend-12',
-                     packageId=app, ipkFile=package))
+                     packageId=app, ipkFile=submitted))
         root = '/var/lib/clean-your-tv-root/'
         def write_record(path, value):
             self.write(path, json.dumps(value).encode())
@@ -165,11 +166,22 @@ process.stdout.write(JSON.stringify(output));
         write_record(root+'install-terminal.json', dict(completed=True, event=terminal))
         check(facts)
         del terminal['details']['client']
-        terminal['details']['ipkFile'] = package
+        terminal['details']['ipkFile'] = submitted
         write_record(root+'install-terminal.json', dict(completed=True, event=terminal))
         check(facts)
         write_record(root+'install-terminal.json', dict(completed=True, event=dict(event, statusValue=30)))
         check(dict(facts, terminal='observed'))
+        for field, foreign in (('client', 'com.webos.lunasend-99'),
+                               ('ipkFile', submitted.replace('a1b2c3d4', 'b2c3d4e5'))):
+            other = dict(event, statusValue=30, details=dict(event['details'], **{field:foreign}))
+            write_record(root+'install-terminal.json', dict(completed=True, event=other))
+            check(facts)
+        write_record(root+'install-terminal.json', dict(completed=True, event=dict(event, statusValue=30)))
+        write_record(root+'deploy.json', dict(version=1, app=app, stage='install-accepted',
+                     package=package.replace('c'*32, 'f'*32), evidence=event))
+        check({'current_app_manifest':'present'})
+        write_record(root+'deploy.json', dict(version=1, app=app, stage='install-observed'))
+        check({'current_app_manifest':'present'})
         self.request['operation'] = 'd' * 32
         self.records()
         check({}, 'inconsistent')

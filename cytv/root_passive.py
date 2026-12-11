@@ -83,19 +83,31 @@ PROGRAM = READERS + r'''
    samples.push([path,mask,raw&&sha(raw.bytes)]);
    return raw&&parse(raw);
   }
+  function sourceMatches(path){
+   var prefix=stage+'/root/';
+   return typeof path==='string'&&path.indexOf(prefix)===0&&
+    /^com\.cleanyourtv\.root\.preview_[0-9]+\.[0-9]+\.[0-9]+_all\.ipk$/.test(path.slice(prefix.length));
+  }
   function matches(event,status){
    var d=event&&event.details;
-   return stage&&d&&event.id===app&&event.statusValue===status&&event.returnValue!==false&&
-    !('errorCode' in event)&&typeof d==='object'&&!('errorCode' in d)&&d.packageId===app&&
+   return d&&typeof d==='object'&&event.id===app&&event.statusValue===status&&event.returnValue!==false&&
+    !('errorCode' in event)&&!('errorCode' in d)&&d.packageId===app&&
     typeof d.client==='string'&&/^com\.webos\.lunasend-[0-9]+$/.test(d.client)&&
-    typeof d.ipkFile==='string'&&d.ipkFile.indexOf(stage+'/root/')===0&&
-    /^com\.cleanyourtv\.root\.preview_[0-9]+\.[0-9]+\.[0-9]+_all\.ipk$/.test(d.ipkFile.slice(stage.length+6));
+    typeof d.ipkFile==='string'&&
+    /^\/var\/lib\/clean-your-tv-installer\/cytv-root-install-[a-z0-9_]{8}\/package\.ipk$/.test(d.ipkFile);
   }
   if(stage){
    var deploy=record(root+'deploy.json',63),terminal=record(root+'install-terminal.json',63);
+   // The acceptance checkpoint binds the original upload to the per-submission
+   // copy and client. A global terminal alone has no original operation ID.
    if(deploy&&deploy.version===1&&deploy.app===app&&deploy.stage==='install-accepted'&&
-      matches(deploy.evidence,37)&&deploy.package===deploy.evidence.details.ipkFile)facts.acceptance='observed';
-   if(terminal&&terminal.completed===true&&matches(terminal.event,30))facts.terminal='observed';
+      sourceMatches(deploy.package)&&matches(deploy.evidence,37)){
+    facts.acceptance='observed';
+    var accepted=deploy.evidence.details;
+    if(terminal&&terminal.completed===true&&matches(terminal.event,30)&&
+       terminal.event.details.client===accepted.client&&terminal.event.details.ipkFile===accepted.ipkFile)
+     facts.terminal='observed';
+   }
   }
   var manifest=record('/media/developer/apps/usr/palm/applications/'+app+'/appinfo.json',18);
   if(manifest&&manifest.id===app)facts.current_app_manifest='present';
