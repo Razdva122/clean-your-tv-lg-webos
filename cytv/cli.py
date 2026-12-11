@@ -644,6 +644,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             if args.command == 'uninstall' and profile['edition'] == 'root':
                 write('This removes Root, Root Updater, their services and startup hooks, plus any installed No-root Home, Helper and Updater.')
                 write('Recovery records are retained for diagnostics. Other TV apps stay installed.')
+                # Home Chooser mode (#997): removal is unchanged and sends no extra TV command.
+                from .home_chooser import REMOVE_FIRST
+                write(REMOVE_FIRST)
             verb = {'install': 'Connect to check installed versions', 'uninstall': 'Restore LG Home and remove this edition', 'restore': 'Restore LG Home', 'enable-system-updates': 'Prepare updates for all system components on this rooted TV','enable-firmware-access':'Change Root Home access to Homebrew configuration','disable-firmware-access':'Change Root Home access to Homebrew configuration','recover-system-rollback':'Recover verified Root rollback readiness','recover-root-rollback':'Recover verified Root rollback readiness',
                     'recover-root-update':'Recover interrupted Root update','replace-system-updater':'Replace only the System Updater and preserve Root settings'}[args.command]
             if args.command == 'uninstall' and profile['edition'] == 'root':
@@ -1394,10 +1397,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         if outcome := command_outcome(assess(profile, pending, result)):
                             write.command_outcome(*outcome)
                 elif args.command == 'uninstall':
-                    if profile['edition'] == 'root':
-                        # Home Chooser mode (#997): remind to select LG Home in Home Chooser first; never blocks.
-                        from . import home_chooser
-                        home_chooser.before_removal(installer, ask, write, interactive=not args.non_interactive)
                     if not args.non_interactive:
                         debloat.offer_restore(remote, store, profile, ask, write)
                     result = installer.uninstall(full_project=True)

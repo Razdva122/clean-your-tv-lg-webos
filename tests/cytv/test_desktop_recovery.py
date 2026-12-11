@@ -530,7 +530,8 @@ class DesktopRecoveryTests(unittest.TestCase):
                 patch.object(Installer, 'version_summary', return_value=[]):
             w = self.window()
             w.start('install', profile)
-            for prompt in ('Connect to check installed versions?', 'Install these versions?'):
+            for prompt in ('Connect to check installed versions?', 'Let Home Chooser manage the Home button?',
+                           'Install these versions?'):
                 self.pump(lambda: w.pending is not None or not w.running)
                 self.assertIsNotNone(w.pending, w.content.toPlainText())
                 self.assertEqual(w.pending.title, prompt)

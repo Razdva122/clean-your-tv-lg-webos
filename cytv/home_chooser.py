@@ -34,9 +34,8 @@ WAIT = 'Open Home Chooser on the TV and select LG Home. Then continue to check a
 # Home Chooser finishes its root setup (service elevation) when opened once.
 INSTALL_FIRST = ('Install Home Chooser from Homebrew Channel and open it once to finish its setup. '
                  'Then check again.')
-REMOVE_FIRST = ('Home Chooser is using another launcher. Select LG Home in Home Chooser before removing '
-                'Clean Your TV, then check again.')
-REMOVE_ANYWAY = 'Choose No to remove Clean Your TV anyway.'
+REMOVE_FIRST = ('If Home Chooser manages the Home button, first select LG Home in Home Chooser '
+                'before removing Clean Your TV.')
 OFFER = ('Clean Your TV can control the Home button itself (Change Home), or the Homebrew app '
          'Home Chooser can manage it. With Home Chooser, Clean Your TV never turns on Change Home. '
          'Home Chooser must be installed from Homebrew Channel and opened once before installation continues.')
@@ -103,30 +102,6 @@ def require_lg_home(installer, *, required=False, wait=None):
             return state
         if wait is None or not wait():
             raise UserError(LAUNCHER_ACTIVE, reason_code='home-chooser-launcher-active')
-
-
-def before_removal(installer, ask, write, *, interactive=True):
-    """Removal stays unchanged (#997); only remind the owner to select LG Home in Home Chooser first.
-
-    Read-only. A failed probe or a declined recheck never blocks removal.
-    """
-    from . import prompts
-    from .terminal import console
-    write = console(write)
-    while True:
-        try:
-            state = observe(installer.remote)
-        except UserError:
-            return
-        if not state['installed'] or not state['launcher_active']:
-            return
-        write.heading('First select LG Home in Home Chooser')
-        write(REMOVE_FIRST)
-        if not interactive:
-            return
-        write(REMOVE_ANYWAY)
-        if not prompts.confirm('Check Home Chooser again before removal?', ask, write, default=True):
-            return
 
 
 def record(installer):

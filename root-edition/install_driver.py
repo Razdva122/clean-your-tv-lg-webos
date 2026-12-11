@@ -1241,8 +1241,9 @@ def main():
                 match=re.fullmatch(r'product-([0-9a-f]{32})\.json',active['journal']) if active and active['owner']=='product' and not active['terminal'] else None
                 result['active_operation']=dict(request_status(match.group(1),ownership.store),**continuation_status(match.group(1),ownership.store)) if match else None
             except (OSError,ValueError):result['active_operation']=None
-            try:result['home_chooser']=device.home_chooser_state()  # #997, read-only
-            except OSError:result['home_chooser']=None
+            # #997: optional read-only observation; it never changes the inspected state.
+            try:result['home_chooser']=device.home_chooser_state()
+            except Exception:result['home_chooser']=None
             if args.payload:
                 # Maintenance reviews the removal closure. The optional supervisor
                 # bundle is an install input only; submit still verifies the digest.

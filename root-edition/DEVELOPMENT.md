@@ -103,11 +103,11 @@ Paths:
   physical Home press check (`cytv/outcomes.py`); failure hints point to the
   Home Chooser selection instead of Change Home. Non-interactive runs only print
   the selection hint.
-- Removal: unchanged. Before `cytv uninstall` (Root) the installer reads Home
-  Chooser state and, while another launcher is selected, asks to select LG Home
-  first and offers a recheck; declining, a failed read or a non-interactive run
-  never blocks removal. The Homebrew tile shows the same reminder on its removal
-  confirmation screen.
+- Removal: unchanged and sends no extra TV command. The Root removal
+  confirmation of `cytv uninstall` always shows a static reminder to select LG
+  Home in Home Chooser first. The Homebrew tile shows a reminder on its removal
+  confirmation screen while its earlier read-only inspection saw another
+  launcher selected.
 
 New persistent state:
 
@@ -124,7 +124,8 @@ Runtime enforcement (defense in depth): while the record exists, `enable`,
 `setup-enable`, `intent-trial`, `confirm`, `trial` and `emergency-trial` are
 refused before any routing change; `boot`, `restore` and `status` still work.
 An unreadable or unsafe record fails closed. `status` reports `external_home`
-and `persistent_enable_available: false`.
+and `persistent_enable_available: false` only while the record exists; without
+it the status reply is unchanged.
 
 Root Home: **Open LG Home** becomes **LG Home via Home Chooser** with the hint
 "Select LG Home in Home Chooser."; it launches Home Chooser, where the owner
@@ -134,15 +135,15 @@ managed by Home Chooser" and cannot be switched on.
 
 > [!IMPORTANT]
 > **Maintainer review requested: removal while Clean Your TV Home is selected.**
-> The plan in #997 says "Admission and removal stay unchanged", so the removal
-> check only reads Home Chooser state and warns; the owner can still remove
+> The plan in #997 says "Admission and removal stay unchanged", so removal only
+> shows a reminder and the owner can still remove
 > Clean Your TV while it is the selected launcher. Home Chooser documents that
 > its watcher puts LG Home back when the chosen app is missing (the stored
 > choice is kept), and its Home gate falls back to stock Home on the next Home
-> press. This is not device-tested, so removal only warns, as agreed. If you
-> prefer, removal could instead stop until LG Home is selected in Home Chooser
-> (a small change in `cytv/home_chooser.py` `before_removal` and the tile's
-> removal screen).
+> press. This is not device-tested, so removal only reminds, as agreed. If you
+> prefer, removal could instead read Home Chooser state and stop until LG Home
+> is selected (a small change in the Root removal confirmation in `cytv/cli.py`
+> and the tile's removal screen).
 
 > [!IMPORTANT]
 > **Maintainer review requested.** In Home Chooser mode the startup choices

@@ -1233,6 +1233,19 @@ class CLITests(unittest.TestCase):
             install.assert_not_called()
             ssap.assert_not_called()
 
+    def test_root_removal_confirmation_reminds_home_chooser_owners_without_tv_access(self):
+        from cytv.home_chooser import REMOVE_FIRST
+        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.package.verify_payload', return_value={}):
+            profile = state.target('192.0.2.10', 'root')
+            store = state.Store(tmp)
+            store.save(profile)
+            (store.device_dir(profile)/'known_hosts').write_bytes(b'original pin')
+            code, output, calls = self.run_cli(['uninstall', '--data-dir', tmp], ['n'])
+        self.assertEqual(code, 0, output)
+        self.assertIn(' '.join(REMOVE_FIRST.split()), ' '.join(output.split()))
+        self.assertIn('No TV changes were made.', output)
+        self.assertEqual(calls, [])
+
     def test_interrupted_removal_explains_how_to_continue_in_the_app(self):
         from unittest.mock import MagicMock
         from cytv.errors import UserError

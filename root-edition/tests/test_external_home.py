@@ -49,7 +49,7 @@ class ExternalHomeRecordTests(ExternalHomeCase):
     def test_absent_record_allows_change_home(self):
         self.assertIsNone(self.cli.external_home_read())
         self.cli.external_home_refuse('enable')
-        self.assertIsNone(self.cli.external_home_annotate({'intent': None})['external_home'])
+        self.assertEqual(self.cli.external_home_annotate({'intent': None}), {'intent': None})
 
     def test_record_is_private_exact_and_idempotent(self):
         self.assertEqual(self.cli.external_home_record('home-chooser', OFF),

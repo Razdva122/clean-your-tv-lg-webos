@@ -147,8 +147,9 @@ opens Home Chooser, where you select LG Home. The startup choices under
 
 > [!IMPORTANT]
 > **Before removing Clean Your TV, select LG Home in Home Chooser.** Removal
-> itself does not change Home Chooser. If another launcher is still selected,
-> the installer and the on-TV installer remind you before removal.
+> itself does not change Home Chooser. The installer reminds you in its removal
+> confirmation; the on-TV installer reminds you while another launcher is
+> still selected.
 
 <a id="7-verify-before-daily-use"></a>
 

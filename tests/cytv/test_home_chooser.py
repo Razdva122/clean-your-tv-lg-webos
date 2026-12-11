@@ -140,32 +140,6 @@ class OfferTests(unittest.TestCase):
         self.assertIn(home_chooser.WAIT, write.text())
 
 
-class RemovalTests(unittest.TestCase):
-    def test_no_hint_without_active_launcher_or_on_probe_failure(self):
-        for reply in ('CYTV_HOME_CHOOSER 0 0 0', 'CYTV_HOME_CHOOSER 1 0 0', OSError('ssh')):
-            with self.subTest(reply=reply):
-                write = Console()
-                home_chooser.before_removal(SimpleNamespace(remote=ProbeRemote(reply)),
-                                            Mock(side_effect=AssertionError('no prompt')), write)
-                self.assertEqual(write, [])
-
-    def test_hint_rechecks_until_lg_home_and_never_blocks(self):
-        installer = SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 1 1 1', 'CYTV_HOME_CHOOSER 1 0 0'))
-        write = Console()
-        home_chooser.before_removal(installer, lambda prompt: '', write)
-        self.assertIn(home_chooser.REMOVE_FIRST, write.text())
-        self.assertEqual(len(installer.remote.calls), 2)
-        declined = SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 1 1 0'))
-        home_chooser.before_removal(declined, lambda prompt: 'n', Console())
-        self.assertEqual(len(declined.remote.calls), 1)
-
-    def test_non_interactive_removal_only_shows_hint(self):
-        write = Console()
-        home_chooser.before_removal(SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 1 1 0')),
-                                    Mock(side_effect=AssertionError('no prompt')), write, interactive=False)
-        self.assertIn(home_chooser.REMOVE_FIRST, write.text())
-
-
 class RecordTests(unittest.TestCase):
     def installer(self, status):
         actions = []

@@ -322,17 +322,19 @@ def external_home_refuse(mode, root=None):
 
 
 def external_home_annotate(status, root=None):
-    """Add the read-only external_home field to a status reply."""
+    """Add the read-only external_home field to a status reply.
+
+    Without a record the reply stays exactly as before (no new field).
+    """
     if not isinstance(status, dict):
         return status
     try:
         manager = external_home_read(root)
     except (OSError, ValueError):
         manager = 'invalid'
-    result = dict(status, external_home=manager)
-    if manager is not None:
-        result['persistent_enable_available'] = False
-    return result
+    if manager is None:
+        return status
+    return dict(status, external_home=manager, persistent_enable_available=False)
 
 
 def external_home_routing_off(status):
