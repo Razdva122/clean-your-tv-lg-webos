@@ -350,7 +350,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4c0ac06
+          ref: 4c0ac06ceafa89fc9fc33e93038ad91f06e0f60a
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
