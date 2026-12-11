@@ -141,6 +141,16 @@ def root_diagnostics_summary(value):
         result['health_log']['health_refusal']=choice(log['health_refusal'],('generic','transaction-mismatch',
             'binding-restored','generation-mismatch','token-mismatch','boot-mismatch','phase-inactive','failsafe-present'))
     if type(log.get('supervisor_error')) is bool:result['health_log']['supervisor_error']=log['supervisor_error']
+    decision=mapping(log.get('bound_exit_decision'))
+    if log.get('status')=='read' and log.get('supervisor_error') is True and decision:
+        from .root_activation_diagnostics import BOUND_EXIT_FLAGS, BOUND_EXIT_NULLABLE_FLAGS, BOUND_EXIT_PHASES
+        phase=decision.get('phase')
+        if (phase in BOUND_EXIT_PHASES
+                and all(type(decision.get(k)) is bool for k in BOUND_EXIT_FLAGS)
+                and all(k in decision and (decision[k] is None or type(decision[k]) is bool)
+                        for k in BOUND_EXIT_NULLABLE_FLAGS)):
+            result['health_log']['bound_exit_decision'] = {
+                'phase':phase, **{k:decision[k] for k in (*BOUND_EXIT_FLAGS, *BOUND_EXIT_NULLABLE_FLAGS)}}
     compositor=mapping(value.get('compositor'))
     if compositor:
         from .root_activation_diagnostics import (
