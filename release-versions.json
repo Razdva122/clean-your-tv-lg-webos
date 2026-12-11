@@ -1,10 +1,10 @@
 {
-  "release": "1.34.0",
-  "cytv": "0.28.0",
-  "home": "1.25.0",
-  "helper": "0.11.13",
-  "root": "0.30.0",
+  "release": "1.34.1",
+  "cytv": "0.28.1",
+  "home": "1.25.1",
+  "helper": "0.11.14",
+  "root": "0.30.1",
   "updater": "0.6.16",
-  "android": "0.25.0",
-  "android_version_code": 64
+  "android": "0.25.0-preview",
+  "android_version_code": 65
 }
