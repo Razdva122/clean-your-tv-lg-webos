@@ -313,7 +313,8 @@ def refresh_policy(event):
             continue
         revision = policy_revision(pr)
         head = pr['head']['sha']
-        context = 'Integration policy' if pr['base']['ref'] == BRANCH else 'Release policy'
+        contexts = {BRANCH: 'Integration policy', 'main': 'Release policy'}
+        context = contexts.get(pr['base']['ref'], 'PR routing policy')
         url = os.environ.get('GITHUB_SERVER_URL', 'https://github.com') + '/' + REPO + '/actions/runs/' + os.environ['GITHUB_RUN_ID']
         api('statuses/' + head, method='POST', data={'context': context, 'state': 'pending',
             'description': 'Validating current candidate and build provenance', 'target_url': url})

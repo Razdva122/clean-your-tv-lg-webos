@@ -214,6 +214,30 @@ class CandidateReuse(unittest.TestCase):
                 flow.refresh_policy(dict(event, ref='refs/heads/feature'))
             api.assert_not_called()
 
+    def test_unsupported_target_cannot_overwrite_release_status_for_shared_sha(self):
+        head = {'sha': self.head, 'ref': 'release/next', 'repo': {'id': 42}}
+        candidate = {'number': 7, 'state': 'open', 'base': {'ref': 'main'}, 'head': head}
+        other = dict(candidate, number=8, base={'ref': 'other'})
+        signal = {'path': '.github/workflows/pr-policy-signal.yml', 'event': 'pull_request',
+                  'head_sha': self.head, 'head_branch': 'release/next', 'head_repository': {'id': 42}}
+        writes = []
+        def provider(path, **kwargs):
+            if path.startswith('pulls?'):
+                return [candidate, other]
+            if path.startswith('statuses/'):
+                writes.append(kwargs['data'])
+                return {}
+            return {'pulls/7': candidate, 'pulls/8': other}[path]
+        def check(event):
+            if event['pull_request']['number'] == 8:
+                raise ValueError('unsupported target')
+        with patch.object(flow, 'api', side_effect=provider), patch.object(flow, 'git'), \
+                patch.object(flow, 'check_pr', side_effect=check), patch.dict(flow.os.environ, GITHUB_RUN_ID='99'):
+            flow.refresh_policy({'workflow_run': signal})
+        self.assertEqual([(row['context'], row['state']) for row in writes], [
+            ('Release policy', 'pending'), ('Release policy', 'success'),
+            ('PR routing policy', 'pending'), ('PR routing policy', 'failure')])
+
     def test_policy_workflows_separate_signal_and_trusted_dispatch(self):
         policy = (ROOT / '.github/workflows/release-policy.yml').read_text()
         signal = (ROOT / '.github/workflows/pr-policy-signal.yml').read_text()
