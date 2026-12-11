@@ -47,6 +47,21 @@ They are preliminary and do not cover the enlarged source or identify the
 bytes of a final package. The reported tests' exact timestamps, firmware
 identifiers and package hashes were not supplied at handoff.
 
+## Integrated CI and offline follow-up
+
+The [first joint run](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48741025106)
+reached the screensaver browser fixture on Linux. A six-second virtual-clock
+advance let Home's deadline expire before regularly posted messages from the
+cross-origin renderer reached Home. The fixture now advances one second at a
+time and waits for each real heartbeat before continuing. The updated Chromium
+settings fixture passed locally. It still checks that a frozen renderer loses
+its subscription and Back returns focus to Preview.
+
+The compiled Helper passed on host Node 23.11.0 and exact Node 0.12.2, including
+the compiled controller watchdog/Stop checks. The passive Root and capabilities
+suites ran all 52 tests on the same host with Node 0.12.2 enabled. Companion
+package checks passed (three tests). These are host or fixture results.
+
 ## Timings
 
 | Stage | Started | Ended | Elapsed | Evidence |

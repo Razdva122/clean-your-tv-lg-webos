@@ -51,9 +51,11 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         window.started = false;
         window.popupUnavailable = false;
         window.dropInlineHeartbeats = false;
+        window.inlineHeartbeats = 0;
         window.addEventListener('message', (event) => {
-          if (dropInlineHeartbeats && event.data === 'cytv-screensaver-alive')
-            event.stopImmediatePropagation();
+          if (event.data !== 'cytv-screensaver-alive') return;
+          if (dropInlineHeartbeats) event.stopImmediatePropagation();
+          else inlineHeartbeats++;
         });
         window.denyScreensaverActivity = false;
         window.refuseRootActivityOnce = false;
@@ -1151,7 +1153,16 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
           [],
           'the iframe uses the existing renderer without a popup request'
         );
-        await page.clock.runFor(6000);
+        // Chromium can run the cross-origin frame separately. Let each posted
+        // heartbeat reach Home before advancing the next second on its clock.
+        for (let second = 0; second < 6; second++) {
+          const previous = await page.evaluate(() => inlineHeartbeats);
+          await page.clock.runFor(1000);
+          await page.waitForFunction(
+            (count) => inlineHeartbeats > count,
+            previous
+          );
+        }
         assert.equal(
           await page.evaluate(
             () =>
