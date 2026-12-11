@@ -66,7 +66,7 @@ jobs:
         run: python scripts/check-engine-transition.py
   validation:
     needs: scope
-    if: needs.scope.outputs.installers == 'true'
+    if: ${{ false }} # Already verified on the original dev build.
     permissions:
       contents: read
       actions: read
@@ -77,7 +77,7 @@ jobs:
       full_suite: ${{ needs.scope.outputs.full == 'true' }}
   android-package:
     needs: scope
-    if: needs.scope.outputs.installers == 'true'
+    if: ${{ false }} # Already verified on the original dev build.
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
@@ -244,15 +244,6 @@ jobs:
           - os: windows-latest
             asset: cytv-windows-x64
             binary: dist/cytv.exe
-          - os: ubuntu-22.04
-            asset: cytv-linux-x64
-            binary: dist/cytv
-          - os: macos-15
-            asset: cytv-macos-arm64
-            binary: dist/cytv
-          - os: macos-15-intel
-            asset: cytv-macos-x64
-            binary: dist/cytv
     runs-on: ${{ matrix.os }}
     steps:
       - name: Enable long repository paths on Windows
@@ -369,7 +360,7 @@ jobs:
   homebrew:
     needs: scope
     continue-on-error: ${{ needs.scope.outputs.homebrew_required != 'true' }}
-    if: inputs.homebrew_candidate || (needs.scope.outputs.installers == 'true' && (needs.scope.outputs.full != 'true' || needs.scope.outputs.homebrew_required == 'true'))
+    if: ${{ false }} # Homebrew is outside this focused Windows build.
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:

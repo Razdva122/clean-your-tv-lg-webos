@@ -99,7 +99,8 @@ class TransportTests(unittest.TestCase):
                     self.assertTrue(channel.closed)
                     client.close.assert_not_called()
                     transport.close.assert_not_called()
-                    self.assertLessEqual(transport.open_session.call_args.kwargs['timeout'], 0.05)
+                    # Subtracting two absolute monotonic times can round the interval up.
+                    self.assertLessEqual(transport.open_session.call_args.kwargs['timeout'], 0.05 + 1e-9)
                     messages = [call.args[0].asbytes()[0] for call in transport._send_user_message.call_args_list]
                     self.assertEqual(messages.count(paramiko.common.MSG_CHANNEL_REQUEST), 1)
                 finally:
