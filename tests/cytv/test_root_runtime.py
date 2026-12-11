@@ -11,6 +11,46 @@ from cytv.errors import UserError
 
 
 class RuntimeChoices(unittest.TestCase):
+    def test_w17p_beta_guard_precedes_setup_and_reinstall_cleanup(self):
+        from unittest.mock import Mock
+        from cytv.operations import Installer
+        path = '/usr/sbin/appinstalld'
+        digest = '72123c05e83549682c1e7b04527c7ee642eb35b88a7860bd764a8e95165c956c'
+        for action in ('install', 'reinstall'):
+            with self.subTest(action=action):
+                remote = Mock()
+                remote.run.side_effect = lambda command, **kw: digest + '  ' + path if path in command else ''
+                installer = Installer(remote, None, state.target('192.0.2.10', 'root'), '.', {})
+                installer.profile['root_variant'] = 'node012-beta'
+                with patch.object(installer, '_python') as python, patch.object(installer, 'uninstall_project') as remove:
+                    with self.assertRaisesRegex(UserError, 'cannot identify which Root Beta request'):
+                        if action == 'install':
+                            installer.preflight(install=True)
+                        else:
+                            installer.prepare_root_reinstall()
+                    python.assert_not_called()
+                    remove.assert_not_called()
+                    remote.upload.assert_not_called()
+
+    def test_beta_guard_only_matches_the_measured_file_during_installation(self):
+        from unittest.mock import Mock
+        from cytv.operations import Installer
+        path = '/usr/sbin/appinstalld'
+        for install, reply in ((False, None), (True, ''), (True, '0' * 64 + '  ' + path)):
+            with self.subTest(install=install, reply=reply):
+                remote = Mock()
+                def run(command, **kw):
+                    if path in command:
+                        self.assertTrue(install)
+                        return reply
+                    return ''
+                remote.run.side_effect = run
+                installer = Installer(remote, None, state.target('192.0.2.10', 'root'), '.', {})
+                installer.profile['root_variant'] = 'node012-beta'
+                with self.assertRaisesRegex(UserError, 'vendor modules'):
+                    installer.preflight(install=install)
+                self.assertEqual(any(path in call.args[0] for call in remote.run.call_args_list), install)
+
     def test_verified_clean_root_removal_can_enter_no_root_preflight_without_python(self):
         from cytv.operations import Installer
         from tests.cytv.test_operations import Remote as FixtureRemote

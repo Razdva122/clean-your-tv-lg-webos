@@ -722,7 +722,9 @@ with os.fdopen(f,'rb') as stream:
                       self._python_command(['/usr/bin/python3', '-I', '-B', '-c', SYSTEM_PROBE]),
                       '/usr/bin/node -e \'process.exit(Number(process.versions.node.split(".")[0]) >= 8 ? 0 : 1)\'')
             if self.profile.get('root_variant') == 'node012-beta':
-                from .root_runtime import NODE_BETA_PROBE, VENDOR_PROBE
+                from .root_runtime import NODE_BETA_PROBE, VENDOR_PROBE, require_beta_request_identity
+                if install:
+                    require_beta_request_identity(self.remote)
                 probes = (*probes[:-1], NODE_BETA_PROBE)
                 if self.remote.run(VENDOR_PROBE, timeout=10).strip() != 'CYTV_VENDOR_READY':
                     raise UserError('Root Beta vendor modules could not be loaded. Installation has not started. Save the diagnostic report.', reason_code='root-requirements')
@@ -2335,6 +2337,9 @@ print('CYTV_BOOTSTRAP_IDLE')
     def prepare_root_reinstall(self):
         if self.profile['edition'] != 'root':
             raise UserError('Reinstallation requires Root access.')
+        if self.profile.get('root_variant') == 'node012-beta':
+            from .root_runtime import require_beta_request_identity
+            require_beta_request_identity(self.remote)
         self.progress('Restoring LG Home and removing the previous Clean Your TV installation…')
         if self.root_reinstall_payload:
             pending = self.store.request_clean_removal(self.profile, root_reinstall_payload=self.root_reinstall_payload)
