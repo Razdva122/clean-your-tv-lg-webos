@@ -78,7 +78,7 @@ const apps = [
                 credentialsReady: true,
                 paired,
                 pairing: false,
-                startup: paired ? 'pending' : 'off',
+                startup: 'off',
                 bootObserved: false
               };
             } else if (uri === service + 'pair' && args.confirm === true) {
@@ -141,7 +141,9 @@ const apps = [
       ),
       'each tile must render its own catalog icon'
     );
-    await tiles.first().click();
+    // Artwork decodes before Home finishes presenting the restored layout and accepts remote input.
+    await page.waitForFunction(() => window.RootLauncherRendered === true);
+    await page.keyboard.press('Enter');
     await page.waitForFunction(
       (uri) =>
         JSON.parse(sessionStorage.getItem('fixture.calls')).some(
@@ -154,8 +156,13 @@ const apps = [
       apps[0].id
     );
 
-    await settings.click();
-    await tab('appearance').click();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await page.locator('#settings-tab-home:focus').waitFor();
+    await page.keyboard.press('ArrowDown');
+    await page.locator('#settings-tab-appearance:focus').waitFor();
+    await page.keyboard.press('ArrowRight');
     assert.equal(await showAdd.getAttribute('aria-checked'), 'true');
     await showAdd.click();
     assert.equal(await showAdd.getAttribute('aria-checked'), 'false');

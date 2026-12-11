@@ -19,6 +19,10 @@ from homebrew.component_catalog import add_catalog_card, desktop_entries, encode
 
 APP = 'io.github.razdva122.cytvhomepilot'
 SERVICE = APP + '.service'
+SETUP_APP = 'io.github.razdva122.cytvdesktopsetup'
+# Private QA targets for Keymanager3 and getAppLoadStatus respectively.
+CARD_RELEASES = {APP: '>=9.0', SETUP_APP: '>=4.0'}
+
 def version_number(value):
     if not isinstance(value, str) or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', value):
         raise ValueError('Use a numeric three-part pilot version')
@@ -129,24 +133,25 @@ def write_catalog(output, base, entries, *, setup_version=None, resolution=None)
         stage = Path(temp) / 'feed'
         cards = [add_catalog_card(stage, base, *entry) for entry in entries]
         if setup_version is not None:
-            # Stock Homebrew can still show each original card when its service
-            # is unavailable to other applications on the TV.
-            fallback = stage / 'components'
-            fallback.mkdir()
-            (fallback / 'apps.json').write_bytes(encode({'packages': cards}))
+            components = stage / 'components'
+            components.mkdir()
+            (components / 'apps.json').write_bytes(encode({'packages': cards}))
             entry = desktop_setup_entry(stage, base, cards, setup_version, resolution)
-            cards = [add_catalog_card(stage, base, *entry, root_required='optional')]
+            cards = [add_catalog_card(stage, base, *entry)]
+        for card in cards:
+            if card['id'] in CARD_RELEASES:
+                card['requirements'] = {'webosRelease': CARD_RELEASES[card['id']]}
         (stage / 'apps.json').write_bytes(encode({'packages': cards}))
         stage.rename(output)
 
 
 def catalog(ipk, output, base):
     raw = ipk.read_bytes()
-    write_catalog(output, base, [(raw, *inspect(raw), 'all', 'Private development build of the single-tile Home app.')])
+    write_catalog(output, base, [(raw, *inspect(raw), 'all', 'Private Home pilot. TV pairing requires Keymanager3 (webOS TV 24 or later).')])
 
 
 def desktop_setup_entry(stage, base, cards, version, resolution):
-    app = 'io.github.razdva122.cytvdesktopsetup'
+    app = SETUP_APP
     info = {'id': app, 'version': version_number(version), 'type': 'web', 'main': 'index.html',
             'title': 'Clean Your TV Setup', 'vendor': 'Clean Your TV', 'icon': 'icon.png',
             'resolution': resolution, 'requiredACG': ['application.query', 'application.launcher']}
@@ -154,11 +159,10 @@ def desktop_setup_entry(stage, base, cards, version, resolution):
     for card in cards:
         path = card['manifestUrl'][len(base) + 1:]
         manifest = json.loads((stage / path).read_bytes())
-        components.append({'id': manifest['id'], 'title': manifest['title'], 'version': manifest['version'],
-                           'hash': manifest['ipkHash']['sha256'], 'url': manifest['ipkUrl']})
+        components.append({'id': manifest['id'], 'title': manifest['title'], 'version': manifest['version']})
     source = ROOT / 'single-home'
     assets = {name: (source / 'desktop-setup' / name).read_bytes()
-              for name in ('index.html', 'install.js', 'ui.js')}
+              for name in ('index.html', 'ui.js')}
     for name in ('style.css', 'icon.png'):
         assets[name] = (source / 'app' / name).read_bytes()
     assets['components.js'] = (b'window.desktopComponents = ' + encode(components) + b';\n'
@@ -171,7 +175,7 @@ def desktop_setup_entry(stage, base, cards, version, resolution):
     raw = package.ipk(app, version, files)
     if package.data_files(raw) != files:
         raise ValueError('Desktop setup package readback differs')
-    return raw, info, assets['icon.png'], sum(map(len, files.values())), 'all', 'Install the desktop No-root components.'
+    return raw, info, assets['icon.png'], sum(map(len, files.values())), 'all', 'Open the desktop component catalog in Homebrew Channel and set up Helper.'
 
 
 if __name__ == '__main__':

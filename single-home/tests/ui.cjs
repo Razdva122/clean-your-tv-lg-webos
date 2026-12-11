@@ -61,30 +61,29 @@ const home = origin + '/index.html';
                   reply({ returnValue: true, paired: true });
                 return;
               }
-              if (!fixture.paired && fixture.startup === 'off')
-                window.patchState({
-                  startup: 'pending',
-                  startupNeedsRetry: !!window.failStartup
-                });
               window.patchState({ paired: true });
-              return reply({
-                returnValue: true,
-                paired: true,
-                startupNeedsRetry: fixture.startupNeedsRetry
-              });
+              return reply({ returnValue: true, paired: true });
             }
             if (method === 'enable') {
               window.patchState({
                 startup: 'pending',
-                startupNeedsRetry: false
+                startupNeedsRetry: !!window.failStartup
               });
+              if (window.failStartup)
+                return reply({
+                  returnValue: false,
+                  errorCode: 'activity-unavailable'
+                });
               if (window.holdEnable) {
                 window.lateEnable = () =>
                   reply({ returnValue: true, startup: 'pending' });
                 return;
               }
             } else if (method === 'disable')
-              window.patchState({ startup: 'stopped' });
+              window.patchState({
+                startup: 'stopped',
+                cancelNeedsRetry: false
+              });
             else if (method !== 'cancelPair')
               throw Error('Unexpected method ' + method);
             reply({ returnValue: true });
@@ -124,7 +123,10 @@ const home = origin + '/index.html';
     assert.match(await el('pair').textContent(), /телевизор|сопряж/i);
     assert.equal(await page.locator('#appGrid, #editLayout').count(), 0);
     assert.equal(await el('startupArea').isVisible(), false);
-    assert.match(await el('pairStatus').textContent(), /при включении ТВ/);
+    assert.doesNotMatch(
+      await el('pairStatus').textContent(),
+      /при включении ТВ/
+    );
     const preview = process.env.PILOT_PREVIEW_DIR;
     if (preview) {
       fs.mkdirSync(preview, { recursive: true });
@@ -187,6 +189,8 @@ const home = origin + '/index.html';
       (await calls('pair')).map((c) => c.args),
       Array(4).fill({ confirm: true })
     );
+    assert.match(await el('startupStatus').textContent(), /выключен/);
+    await el('enableStartup').click();
     assert.match(await el('startupStatus').textContent(), /подтверждения/);
     await el('stop').click();
     await el('pairAgain').click();
@@ -203,17 +207,28 @@ const home = origin + '/index.html';
     assert.match(await el('startupStatus').textContent(), /останов/i);
     assert.deepEqual(
       (await calls('enable')).map((c) => c.args),
-      [{ confirm: true }]
+      [{ confirm: true }, { confirm: true }]
     );
     assert.equal((await calls('disable')).length, 2);
     if (preview)
       await page.screenshot({ path: path.join(preview, 'settings.png') });
+    await page.evaluate(() => window.patchState({ cancelNeedsRetry: true }));
+    await page.reload();
+    await el('stop').waitFor();
+    assert.match(await el('startupStatus').textContent(), /отмену/);
+    await el('stop').click();
+    assert.equal(await el('stop').isVisible(), false);
     await page.keyboard.press('Escape');
     await page.waitForURL(home);
     await page.goto(setup);
     await page.waitForURL(home);
 
-    await page.evaluate(() => window.patchState({ credentialsReady: false }));
+    await page.evaluate(() =>
+      window.patchState({
+        credentialsReady: false,
+        storageIssue: 'storage-keymanager-generateKey-failed'
+      })
+    );
     await page.goto(setup);
     await el('probe').waitFor();
     assert.equal(
@@ -224,12 +239,13 @@ const home = origin + '/index.html';
     await page.evaluate(() => window.patchState({ paired: false }));
     await page.goto(setup + '?settings=1');
     assert(await el('pair').isDisabled());
+    assert.match(await el('storageStatus').textContent(), /Keymanager3/);
     await el('probe').click();
     assert.equal((await calls('pair')).length, 5);
     assert(await el('enableStartup').isEnabled());
     await el('enableStartup').click();
     await el('stop').click();
-    assert.equal((await calls('disable')).length, 3);
+    assert.equal((await calls('disable')).length, 4);
     await el('back').click();
     await page.waitForURL((url) => url.pathname === '/index.html');
     assert.equal((await calls('catalog')).length, 0);
@@ -241,11 +257,16 @@ const home = origin + '/index.html';
       })
     );
     await page.goto(setup);
+    await page.keyboard.press('Enter');
+    await page.waitForURL(home);
+    await page.goto(setup + '?settings=1');
     await page.evaluate(() => {
       window.failStartup = true;
     });
-    await el('pair').click();
-    await el('enableStartup').waitFor();
+    await el('enableStartup').click();
+    await page.evaluate(() => {
+      window.failStartup = false;
+    });
     assert.match(await el('startupStatus').textContent(), /ещё раз/);
     await el('enableStartup').click();
     assert.match(await el('startupStatus').textContent(), /подтверждения/);
@@ -274,7 +295,7 @@ const home = origin + '/index.html';
     await offlinePage.waitForURL(home + '?skipSetup=1');
     assert.deepEqual(errors, []);
     console.log(
-      'PASS single Home setup navigation, LG refusal and cancellation, explicit repair, first-pair startup and persistent Stop, private-storage gate and preserved layout'
+      'PASS single Home setup navigation, LG refusal and cancellation, explicit repair, independent startup consent and persistent Stop, private-storage gate and preserved layout'
     );
   } finally {
     await browser.close();

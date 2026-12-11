@@ -172,6 +172,8 @@ module.exports = function (service, storage, inventory, clock) {
           r.pairing = !!pairing;
           r.startup = s.startup;
           r.startupNeedsRetry = s.startup === 'pending' && !s.activityId;
+          r.cancelNeedsRetry =
+            s.startup === 'stopped' && (s.generation === '' || !!s.activityId);
           r.bootObserved = !!(
             s.startup === 'enabled' &&
             s.receipt &&
@@ -206,11 +208,7 @@ module.exports = function (service, storage, inventory, clock) {
         return serialized(function () {
           return storage.read().then(function (s) {
             if (!current()) reject('cancelled');
-            var expected = epoch;
-            var first = s.key === null && s.startup === 'off';
             var next = Object.assign({}, s, { key: profile.key });
-            if (first) prepareStartup(next);
-            // Commit the credential and the first-pair startup intent together.
             return storage.write(next).then(function () {
               if (!current()) {
                 return storage.write(s).then(function () {
@@ -218,19 +216,7 @@ module.exports = function (service, storage, inventory, clock) {
                 });
               }
               pairing = null;
-              if (!first) return { paired: true };
-              return registerStartup(next, expected).then(
-                function () {
-                  return { paired: true };
-                },
-                // The credential is usable even if the scheduler is unavailable.
-                function () {
-                  return {
-                    paired: true,
-                    startupNeedsRetry: expected === epoch
-                  };
-                }
-              );
+              return { paired: true };
             });
           });
         });
@@ -312,7 +298,9 @@ module.exports = function (service, storage, inventory, clock) {
       return storage.readBoot().then(function (s) {
         var old = s.activityId;
         s.startup = 'stopped';
-        s.generation = boot.generation();
+        // Invalidate deliveries now. An empty generation keeps a lost cancel
+        // acknowledgement retryable even when create never returned an ID.
+        s.generation = '';
         s.receipt = null;
         lastDelivery = null;
         return writeBoot(s)
@@ -322,6 +310,7 @@ module.exports = function (service, storage, inventory, clock) {
           .then(function (cancelled) {
             if (!cancelled) reject('activity-cancel-unconfirmed');
             s.activityId = null;
+            s.generation = boot.generation();
             return writeBoot(s).then(function () {
               return { startup: 'stopped' };
             });

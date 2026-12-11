@@ -12,10 +12,6 @@
       'Разрешите доступ к списку приложений этого телевизора. Телевизор запросит подтверждение.',
       'Allow access to this TV’s app list. The TV will ask you to confirm.'
     ],
-    firstStartup: [
-      'После подтверждения Home покажет приложения и будет запускать службу при включении ТВ. Автозапуск можно выключить в настройках Home.',
-      'After you approve, Home will show your apps and start its service when the TV turns on. You can turn this off in Home settings.'
-    ],
     retryStartup: [
       'ТВ не подтвердил регистрацию службы. Попробуйте включить фоновый запуск ещё раз.',
       'The TV did not confirm registration. Try starting the service again.'
@@ -41,6 +37,10 @@
     storageOff: [
       'Для сопряжения требуется доступное приватное хранилище службы.',
       'Pairing needs private storage in the service.'
+    ],
+    keyStorage: [
+      'Телевизор не подтвердил доступ к Keymanager3 для сохранения сопряжения. Можно открыть Home без сопряжения.',
+      'This TV could not verify Keymanager3 storage for pairing. You can open Home without pairing.'
     ],
     checking: ['Проверяем состояние службы…', 'Checking the service…'],
     startup: ['Фоновый запуск', 'Background startup'],
@@ -246,12 +246,7 @@
     show('back', settings && !active);
     el('notice').textContent = notice ? t(notice) : '';
     label('pairHeading', paired ? 'paired' : 'connect');
-    var firstPrompt =
-      state && state.startup === 'off' ? 'firstStartup' : 'first';
-    label(
-      'pairStatus',
-      active ? 'waiting' : paired ? 'pairedInfo' : firstPrompt
-    );
+    label('pairStatus', active ? 'waiting' : paired ? 'pairedInfo' : 'first');
     show('pair', !paired && !active && !retryPair);
     el('pair').disabled = !allowed() || checking;
     show('pairAgain', paired && !active && !retryPair);
@@ -267,7 +262,9 @@
               ? 'checking'
               : 'storageOff'
             : state.storageReady
-              ? 'storageWait'
+              ? state.keyStorageIssue
+                ? 'keyStorage'
+                : 'storageWait'
               : 'storageOff'
         );
     show('probe', !allowed() && !active);
@@ -275,8 +272,13 @@
     show('startupArea', settings && !!state);
     if (state) {
       el('startupStatus').textContent =
-        t(state.startupNeedsRetry ? 'retryStartup' : state.startup) +
-        (state.bootObserved === true ? ' ' + t('boot') : '');
+        t(
+          state.cancelNeedsRetry
+            ? 'activity-cancel-unconfirmed'
+            : state.startupNeedsRetry
+              ? 'retryStartup'
+              : state.startup
+        ) + (state.bootObserved === true ? ' ' + t('boot') : '');
       show(
         'enableStartup',
         !changingStartup &&
@@ -291,6 +293,7 @@
         !!changingStartup ||
           state.startup === 'pending' ||
           state.startup === 'enabled' ||
+          state.cancelNeedsRetry ||
           notice === 'activity-cancel-unconfirmed'
       );
       el('stop').disabled = changingStartup === 'disable';
@@ -353,8 +356,10 @@
         pairing: r.pairing,
         storageReady: r.storageReady,
         credentialsReady: r.credentialsReady,
+        keyStorageIssue: /^storage-keymanager-/.test(r.storageIssue || ''),
         startup: r.startup,
         startupNeedsRetry: r.startupNeedsRetry === true,
+        cancelNeedsRetry: r.cancelNeedsRetry === true,
         bootObserved: r.bootObserved === true
       };
       if (!settings && state.paired && !state.pairing && allowed()) {
@@ -420,12 +425,6 @@
           return;
         }
         notice = '';
-        if (r.startupNeedsRetry === true) {
-          settings = true;
-          repairRequested = false;
-          refresh(true);
-          return;
-        }
         goHome(false);
       },
       80000

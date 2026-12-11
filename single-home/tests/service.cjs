@@ -119,7 +119,8 @@ test('only the packaged UI can act; probe and status expose no secrets', async (
   );
   f.ready();
   assert.equal((await f.invoke('pair', { confirm: true })).paired, true);
-  assert.equal(f.state().startup, 'pending');
+  assert.equal(f.state().startup, 'off');
+  assert.equal(f.calls.length, 0);
   assert(!JSON.stringify(await f.invoke('status')).includes('private'));
 });
 test('decline and cancel preserve older verified pairing; catalog limited to same package', async () => {
@@ -181,6 +182,29 @@ test('owner opt-in, two actual callbacks, pre-UI proof, idempotence and persiste
   assert.equal(f.state().startup, 'stopped');
   assert.equal(f.state().activityId, null);
   assert(f.calls.every((c) => !c[0].includes('applicationManager')));
+});
+test('an unconfirmed cancellation remains actionable on the next status read, even without an activity ID', async () => {
+  const f = fixture();
+  f.svc.call = (_uri, _params, cb) => cb({ payload: { returnValue: false } });
+  assert.equal(
+    (await f.invoke('enable', { confirm: true })).errorCode,
+    'activity-unavailable'
+  );
+  assert.equal(
+    (await f.invoke('disable')).errorCode,
+    'activity-cancel-unconfirmed'
+  );
+  const stopped = await f.invoke('status');
+  assert.equal(stopped.startup, 'stopped');
+  assert.equal(stopped.cancelNeedsRetry, true);
+  let target;
+  f.svc.call = (_uri, params, cb) => {
+    target = params;
+    cb({ payload: { returnValue: false, errorCode: 2 } });
+  };
+  assert.equal((await f.invoke('disable')).startup, 'stopped');
+  assert.deepEqual(target, { activityName: serviceId + '.wake' });
+  assert.equal((await f.invoke('status')).cancelNeedsRetry, false);
 });
 test('Stop received before DB returns cancels already received pair and enable requests', async () => {
   const f = fixture();
@@ -259,7 +283,7 @@ test('an indeterminate pairing write retains its safe diagnostic during cancella
   assert.equal((await cancel).cancelled, true);
 });
 
-test('only the first confirmed and saved pairing registers startup', async () => {
+test('pairing preserves startup until the owner enables it separately', async () => {
   const f = fixture();
   f.ready();
   const pair = () => f.invoke('pair', { confirm: true });
@@ -271,6 +295,9 @@ test('only the first confirmed and saved pairing registers startup', async () =>
   assert.equal(f.calls.length, 0);
   f.pair(async () => ({ key: 'accepted' }));
   assert.equal((await pair()).paired, true);
+  assert.equal(f.state().startup, 'off');
+  assert.equal(f.calls.length, 0);
+  await f.invoke('enable', { confirm: true });
   const gen = f.state().generation;
   assert.equal(f.state().startup, 'pending');
   assert.equal(f.state().activityId, 31);
@@ -304,6 +331,10 @@ test('scheduler failure keeps pairing usable and exposes a retry without another
   const call = f.svc.call;
   f.svc.call = (_uri, _args, cb) => cb({ payload: { returnValue: false } });
   assert.equal((await f.invoke('pair', { confirm: true })).paired, true);
+  assert.equal(
+    (await f.invoke('enable', { confirm: true })).errorCode,
+    'activity-unavailable'
+  );
   assert.equal((await f.invoke('status')).startupNeedsRetry, true);
   assert.equal((await f.invoke('catalog')).returnValue, true);
   f.svc.call = call;
@@ -340,7 +371,7 @@ test('cancel during first credential commit restores both the credential and sta
   assert.equal(f.state().startup, 'off');
   assert.equal(f.calls.length, 0);
 });
-test('Stop wins while first-pair activity registration is in flight', async () => {
+test('Stop wins while explicit activity registration is in flight', async () => {
   const f = fixture();
   f.ready();
   let started, reply;
@@ -354,12 +385,13 @@ test('Stop wins while first-pair activity registration is in flight', async () =
       reply = cb;
     } else call(uri, args, cb);
   };
-  const pair = f.invoke('pair', { confirm: true });
+  await f.invoke('pair', { confirm: true });
+  const enable = f.invoke('enable', { confirm: true });
   await creating;
   const generation = f.state().generation;
   const stop = f.invoke('disable');
   reply({ payload: { returnValue: true, activityId: 31 } });
-  assert.equal((await pair).paired, true);
+  assert.equal((await enable).errorCode, 'cancelled');
   assert.equal((await stop).startup, 'stopped');
   assert.equal((await f.tick(generation)).returnValue, false);
   assert.equal(f.state().activityId, null);
