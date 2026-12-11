@@ -100,6 +100,109 @@ process.stdout.write(JSON.stringify(output));
         self.write(self.base+'/operation.json',json.dumps(lease).encode())
         self.assertEqual(self.collect(pending=pending)['status'],'inconsistent')
 
+    def test_beta_status_cli_retains_timeout_and_only_reports_bound_events(self):
+        from unittest.mock import Mock, patch
+        from cytv import cli, state
+
+        store = state.Store(self.root / 'host')
+        profile = state.target('192.0.2.1', 'root', root_variant='node012-beta')
+        store.save(profile)
+        (store.device_dir(profile) / 'known_hosts').write_bytes(b'fixture pin')
+        stage = '/tmp/cytv-product-' + 'c' * 32
+        store.begin(profile, 'install', stage='setup', home_backend='c1-native-gate',
+                    product_operation=self.identifier, product_payload=stage)
+        lease = dict(schema=1, id='b' * 32, owner='product', journal='product-'+self.identifier+'.json',
+                     stage='root-deploy', terminal=False)
+        self.request.update(lease=lease['id'], home_changed=False, failure={
+            'exception_type':'CalledProcessError', 'root_driver':{'exception_type':'RuntimeError',
+            'frames':[{'file':'observed_install.py', 'line':97}]}})
+        self.records()
+        self.write(self.base+'/operation.json', json.dumps(lease).encode())
+        app = 'com.cleanyourtv.root.preview'
+        package = stage+'/root/'+app+'_1.2.3_all.ipk'
+        event = dict(id=app, statusValue=37, details=dict(client='com.webos.lunasend-12',
+                     packageId=app, ipkFile=package))
+        root = '/var/lib/clean-your-tv-root/'
+        def write_record(path, value):
+            self.write(path, json.dumps(value).encode())
+        def check(expected, passive_status='read'):
+            snapshot = lambda: {p:p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+            before = snapshot()
+            remote = Mock()
+            def run(command, *, timeout, data=None):
+                if data is None:
+                    self.assertIn('/usr/bin/node --version', command)
+                    return 'CYTV_NODE_VERSION v0.12.2'
+                self.assertEqual(command, 'env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node')
+                return json.dumps(self.collect(source=data.decode()))
+            remote.run.side_effect = run
+            lines = []
+            with patch('cytv.package.verify_payload', side_effect=[
+                    {'legacy_root_beta':'legacy-root-beta','files':{}},
+                    {'runtime_variant':'node012-beta','files':{}}]):
+                code = cli.main(['status', '--result-json', '--data-dir', str(store.root)],
+                                connect=lambda *args: remote, write=lines.append)
+            self.assertEqual(code, 0, lines)
+            value, = map(json.loads, lines)
+            self.assertEqual(value['outcome'], {'state':'waiting-for-evidence','action':'check'})
+            product = value['device']['product']
+            self.assertFalse(product['can_resume'])
+            self.assertEqual(product['passive']['status'], passive_status)
+            if passive_status == 'read':
+                self.assertEqual(product['failure']['root_driver']['frames'][0]['line'], 97)
+            self.assertEqual(product['passive'].get('package_evidence', {}), expected)
+            self.assertEqual(snapshot(), before)
+            remote.upload.assert_not_called()
+        check({})
+        write_record('/media/developer/apps/usr/palm/applications/'+app+'/appinfo.json', {'id':app})
+        facts = {'current_app_manifest':'present'}
+        check(facts)
+        write_record(root+'deploy.json', dict(version=1, app=app, stage='install-accepted',
+                     package=package, evidence=event))
+        facts['acceptance'] = 'observed'
+        check(facts)
+        terminal = dict(event, statusValue=30, details=dict(event['details'], ipkFile='/foreign.ipk'))
+        write_record(root+'install-terminal.json', dict(completed=True, event=terminal))
+        check(facts)
+        del terminal['details']['client']
+        terminal['details']['ipkFile'] = package
+        write_record(root+'install-terminal.json', dict(completed=True, event=terminal))
+        check(facts)
+        write_record(root+'install-terminal.json', dict(completed=True, event=dict(event, statusValue=30)))
+        check(dict(facts, terminal='observed'))
+        self.request['operation'] = 'd' * 32
+        self.records()
+        check({}, 'inconsistent')
+        del self.request['operation']
+        self.records()
+        check({}, 'inconsistent')
+
+    def test_product_response_binding_survives_until_report_export(self):
+        from unittest.mock import Mock
+        from cytv import diagnostics, operations, state
+        store = state.Store(self.root / 'host')
+        profile = state.target('192.0.2.1', 'root')
+        store.begin(profile, 'install', stage='setup', home_backend='c1-native-gate',
+                    product_operation=self.identifier)
+        remote = Mock()
+        reply = dict(operation=self.identifier, state='recovery_required', stage='root-deploy',
+                     code='installation_requires_recovery', home_changed=False)
+        remote.run.return_value = json.dumps(reply)
+        installer = operations.Installer(remote, store, profile, self.root, {})
+        installer._select_python = lambda **kwargs: '/fixture/python'
+        installer.product_action('native-install', self.identifier, payload='/fixture')
+        status = installer.tv_info['status']
+        for identifier, reason in ((self.identifier, 'observation-unverified'),
+                                   ('b'*32, 'foreign-operation'), (None, 'observation-unverified')):
+            if identifier != self.identifier:
+                status['device']['product']['operation'] = identifier
+            report = json.loads(diagnostics.create_report(store, 'install', profile, 'install',
+                                                          status=status).read_text())
+            self.assertEqual(report['recovery']['category'], 'interrupted-install')
+            self.assertEqual(report['recovery']['reason'], reason)
+            self.assertEqual(report['recovery']['state'], 'blocked')
+            self.assertNotIn(self.identifier, json.dumps(report))
+
     def test_complete_first_worker_line_is_classified_but_tail_fragments_are_not(self):
         self.write(self.worker+'/worker.log',b'RuntimeError: PRIVATE PASSWORD\n')
         self.assertEqual(self.collect()['worker'],'exception-recorded')
