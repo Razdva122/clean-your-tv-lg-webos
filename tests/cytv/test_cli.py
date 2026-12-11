@@ -1,5 +1,6 @@
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,6 +10,58 @@ from cytv import cli, state
 
 
 class CLITests(unittest.TestCase):
+    def test_computer_root_update_uses_its_saved_connection_and_reviews_the_signed_release(self):
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.package.verify_payload', return_value={}), \
+                patch('cytv.root_pc_update.update') as update:
+            profile = state.target('192.0.2.10', 'root')
+            store = state.Store(tmp)
+            store.save(profile)
+            (store.device_dir(profile) / 'known_hosts').write_bytes(b'original pin')
+
+            def approve_update(installer, approve):
+                self.assertEqual(installer.profile, profile)
+                self.assertTrue(approve('v1.32.0'))
+                return {'phase': 'complete', 'release': 'v1.32.0'}
+
+            update.side_effect = approve_update
+            code, output, calls = self.run_cli(['update-root', '--language', 'en', '--data-dir', tmp],
+                                               ['y'], remote=Mock())
+            self.assertEqual((code, len(calls), update.call_count), (0, 1, 1), output)
+            self.assertIn('Root update and saved profile verified.', output)
+
+    def test_gen2_migration_requires_original_no_root_ssh_connection(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.package.verify_payload', return_value={}):
+            for extra in (['--edition', 'root'], ['--edition', 'no-root'],
+                          ['--edition', 'no-root', '--connection', 'root-ssh']):
+                with self.subTest(extra=extra):
+                    code, _, calls = self.run_cli(['migrate-gen2', '--host', '192.0.2.10',
+                                                   '--data-dir', tmp, '--yes', *extra])
+                    self.assertEqual(code, 2)
+                    self.assertFalse(calls)
+
+    def test_gen2_migration_confirms_once_after_preparation_and_reports_waiting(self):
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.package.verify_payload', return_value={}), \
+                patch('cytv.gen2_pc_migration.run') as migration:
+            profile = state.target('192.0.2.10', 'no-root', connection='root-ssh')
+            store = state.Store(tmp)
+            store.save(profile)
+            (store.device_dir(profile) / 'known_hosts').write_bytes(b'original pin')
+
+            def migrate(installer, *, confirm, reconnect):
+                self.assertEqual(installer.profile, profile)
+                self.assertIs(reconnect, installer.reconnect)
+                self.assertTrue(confirm())
+                return {'phase': 'restart-required'}
+
+            migration.side_effect = migrate
+            code, output, calls = self.run_cli(['migrate-gen2', '--language', 'en', '--data-dir', tmp],
+                                               ['y'], remote=Mock())
+            self.assertEqual((code, len(calls), migration.call_count), (2, 1, 1), output)
+            self.assertIn('After the TV restarts', output)
+            self.assertNotIn('Home, Ribbon and saved settings verified', output)
+
     def test_pending_install_cli_shows_separate_uninstall_command(self):
         from unittest.mock import MagicMock
         from cytv.terminal import Console
@@ -376,6 +429,117 @@ class CLITests(unittest.TestCase):
                         self.assertFalse(calls)
                         getattr(installer.return_value, method).assert_not_called()
 
+    def test_root_update_reports_unverified_restart_without_raw_tv_error(self):
+        from unittest.mock import Mock
+        from cytv.operations import Installer
+        from cytv.errors import UserError
+
+        installer = Mock(profile={'edition': 'root'})
+        installer.store.pending.return_value = None
+        self.enterContext(patch('cytv.gen2_pc_reboot._clock_session', return_value=None))
+        installer.remote.run.return_value = '{"returnValue":false,"reason":"restart-unverified"}'
+        with self.assertRaisesRegex(UserError, 'TV restart could not be verified') as error:
+            Installer.recover_root_update(installer)
+        self.assertEqual('restart-unverified', error.exception.reason_code)
+
+        installer.remote.run.return_value = '{"returnValue":false,"reason":"restart-required"}'
+        with self.assertRaisesRegex(UserError, 'Restart the TV completely') as error:
+            Installer.recover_root_update(installer)
+        self.assertEqual('restart-required', error.exception.reason_code)
+
+        installer.remote.run.return_value = '{"returnValue":false,"reason":"private TV details"}'
+        with self.assertRaisesRegex(UserError, 'Root update recovery could not continue'):
+            Installer.recover_root_update(installer)
+
+    def test_root_update_diagnostic_distinguishes_rollback_and_missing_ssh_exit(self):
+        from unittest.mock import Mock
+        from cytv import diagnostics
+        from cytv.errors import TVCommandError, UserError
+        from cytv.operations import Installer
+
+        installer = Mock(profile={'edition': 'root'})
+        installer.store.pending.return_value = None
+        self.enterContext(patch('cytv.gen2_pc_reboot._clock_session', return_value=None))
+        for reason in ('root-update-rollback-outcome-unknown', 'ssh-exit-status-missing', 'user-error'):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmp:
+                installer.remote.run.side_effect = TVCommandError(-1) if reason == 'ssh-exit-status-missing' else None
+                supplied = reason if reason != 'user-error' else 'PRIVATE ATTACHMENT'
+                installer.remote.run.return_value = json.dumps({'returnValue': False, 'reason': supplied})
+                with self.assertRaisesRegex(UserError, 'Root update recovery could not continue') as error:
+                    Installer.recover_root_update(installer)
+                report = json.loads(diagnostics.create_report(state.Store(tmp), 'recover-root-update',
+                                    state.target('192.0.2.10', 'root'), 'recover-root-update', error.exception).read_text())
+                self.assertEqual(reason, report['reason_code'])
+                self.assertNotIn('PRIVATE ATTACHMENT', json.dumps(report))
+
+    def test_root_update_carries_elapsed_time_across_invocations(self):
+        from unittest.mock import Mock
+        from cytv.operations import Installer
+        from cytv.errors import UserError
+
+        profile = state.target('192.0.2.10', 'root')
+        session = '11111111-1111-1111-1111-111111111111'
+        token = 'a' * 32
+        with tempfile.TemporaryDirectory() as tmp:
+            remote = Mock(root=True)
+            installer = Installer(remote, state.Store(tmp), profile, tmp, {})
+            remote.run.return_value = json.dumps({'returnValue': False, 'reason': 'restart-required', 'token': token})
+            with patch('cytv.gen2_pc_reboot._clock_session', return_value=session), \
+                    patch('time.monotonic_ns', side_effect=[10**9, 3 * 10**9]), \
+                    patch.object(installer, '_python', return_value='/usr/bin/python3'), \
+                    self.assertRaises(UserError) as error:
+                installer.recover_root_update()
+            self.assertEqual('restart-required', error.exception.reason_code)
+
+            installer = Installer(remote, state.Store(tmp), profile, tmp, {})
+            remote.run.return_value = '{"returnValue":false,"reason":"restart-unverified"}'
+            for current, value in (('22222222-2222-2222-2222-222222222222', 'None'),
+                                   (session, repr((token, 40_000)))):
+                with self.subTest(session=current), \
+                        patch('cytv.gen2_pc_reboot._clock_session', return_value=current), \
+                        patch('time.monotonic_ns', return_value=403 * 10**9), \
+                        patch.object(installer, '_python', return_value='/usr/bin/python3'), \
+                        self.assertRaises(UserError):
+                    installer.recover_root_update()
+                    self.assertIn(f'HOST_RESTART_ELAPSED = {value}\n\ntry:'.encode(),
+                                  remote.run.call_args.kwargs['data'])
+
+            if os.name != 'nt':
+                clock = installer.store.device_path(profile) / 'root-update-restart-clock.json'
+                clock.chmod(0o666)
+                with patch('cytv.gen2_pc_reboot._clock_session', return_value=session), \
+                        patch('time.monotonic_ns', return_value=403 * 10**9), \
+                        patch.object(installer, '_python', return_value='/usr/bin/python3'), \
+                        self.assertRaises(UserError):
+                    installer.recover_root_update()
+                self.assertIn(b'HOST_RESTART_ELAPSED = None\n\ntry:', remote.run.call_args.kwargs['data'])
+
+    def test_interrupted_root_update_uses_explicit_recovery(self):
+        from unittest.mock import MagicMock
+
+        command = ['recover-root-update', '--host', '192.0.2.10', '--edition', 'root']
+        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.Installer') as installer:
+            args = command + ['--data-dir', tmp]
+            code, _, calls = self.run_cli(args, [''])
+            self.assertEqual(code, 0)
+            self.assertFalse(calls)
+            installer.assert_not_called()
+
+            installer.return_value.recover_root_update.return_value = {'phase': 'complete'}
+            code, output, _ = self.run_cli(args + ['--yes'], remote=MagicMock())
+            self.assertEqual(code, 0, output)
+            self.assertIn('Root update and saved profile verified.', output)
+            installer.return_value.recover_root_update.assert_called_once_with()
+            installer.return_value.install.assert_not_called()
+            installer.return_value.uninstall.assert_not_called()
+
+            state.Store(tmp).begin(state.target('192.0.2.10', 'root'), 'install')
+            installer.reset_mock()
+            code, _, calls = self.run_cli(args + ['--yes'])
+            self.assertEqual(code, 2)
+            self.assertFalse(calls)
+            installer.assert_not_called()
+
     def test_debloat_uses_saved_profile_and_only_selected_settings(self):
         from unittest.mock import Mock
         from cytv.errors import UserError
@@ -708,6 +872,7 @@ class CLITests(unittest.TestCase):
         from unittest.mock import MagicMock
         for command in ('status', 'doctor', 'restore', 'uninstall'):
             with self.subTest(command=command), tempfile.TemporaryDirectory() as tmp, \
+                    patch('cytv.cli.payload_dir', return_value=Path(tmp) / 'source-payload'), \
                     patch('cytv.cli.Installer') as installer, \
                     patch('cytv.cli.package.verify_payload') as verify:
                 operation = installer.return_value
@@ -945,7 +1110,7 @@ class CLITests(unittest.TestCase):
                     self.assertEqual(code, 2, output)
                     report_path, = (data / 'reports').glob('*.json')
                     report = json.loads(report_path.read_text())
-                    self.assertEqual(report['phase'], 'doctor')
+                    self.assertEqual(report['phase'], 'preflight')
                     self.assertEqual(report['reason_code'], 'root-home-interfaces')
                     self.assertEqual(report['tv'].get('root_compositor_failure'), expected)
                     self.assertEqual(report['tv']['root_native_home_probe'], 'unavailable')
@@ -1229,6 +1394,26 @@ class CLITests(unittest.TestCase):
             self.assertNotIn('Find the IP address', output)
             self.assertFalse(calls)
 
+    def test_multiple_discovered_tvs_require_an_explicit_choice(self):
+        found = [{'host': '192.0.2.20', 'name': 'Living room'},
+                 {'host': '192.0.2.21', 'name': 'Bedroom'}]
+        with tempfile.TemporaryDirectory() as tmp:
+            code, output, calls = self.run_cli(['--data-dir', tmp], ['', '2', '1', 'n'], search=lambda: found)
+        self.assertEqual(code, 0, output)
+        self.assertIn('TV: 192.0.2.21', output)
+        self.assertNotIn('Enter = first TV', output)
+        self.assertFalse(calls)
+
+    def test_multiple_saved_tvs_require_an_explicit_choice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = state.Store(tmp)
+            for host in ('192.0.2.20', '192.0.2.21'):
+                store.save(state.target(host, 'no-root'))
+            code, output, calls = self.run_cli(['--data-dir', tmp], ['', 'q'])
+            self.assertIn('Enter a number from 0 to 2, or q to quit.', output)
+            self.assertEqual(code, 130, output)
+            self.assertFalse(calls)
+
     def test_search_can_be_repeated_then_a_different_tv_selected(self):
         with tempfile.TemporaryDirectory() as tmp:
             results = iter([[], [{'host': '192.0.2.21', 'name': 'Bedroom'}]])
@@ -1388,6 +1573,28 @@ class CLITests(unittest.TestCase):
             self.assertEqual(report['tv'].get('icon_inventory'), session.icon_diagnostics)
             self.assertNotRegex(output.lower(), r'trial|countdown|keep using|preview release')
 
+    def test_no_root_root_ssh_inventory_uses_existing_connection_for_live_tv(self):
+        from unittest.mock import MagicMock
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch('cytv.cli.package.verify_payload', return_value={}), \
+                patch('cytv.cli.payload_dir', return_value=Path(tmp)), \
+                patch('cytv.tv.SSAP') as ssap, patch('cytv.cli.Installer') as installer:
+            (Path(tmp) / 'fallback.png').write_bytes(b'fallback')
+            session = ssap.return_value.__enter__.return_value
+            session.inventory.return_value = {'apps': [], 'inputs': []}
+            remote = MagicMock()
+            code, output, _ = self.run_cli([
+                'install', '--host', '192.0.2.10', '--edition', 'no-root', '--connection', 'root-ssh',
+                '--data-dir', tmp, '--yes', '--non-interactive',
+            ], remote=remote)
+            self.assertEqual(code, 0, output)
+            session.inventory.assert_called_once_with(
+                b'fallback', allow_missing_inputs=installer.return_value.may_omit_no_root_inputs,
+                live_tv_remote=remote)
+            installer.return_value.install.assert_called_once_with(
+                session.inventory.return_value, session.key, False)
+
     def test_pairing_refusal_only_retries_with_confirmation_on_the_same_tv(self):
         from unittest.mock import Mock
         from cytv.errors import TVConnectionError
@@ -1506,6 +1713,153 @@ class CLITests(unittest.TestCase):
                     self.assertFalse(migrate)
                 else:
                     install.assert_not_called()
+
+    def test_no_root_update_prefers_stock_tuner_png_over_root_ssh(self):
+        from base64 import b64encode
+        from unittest.mock import Mock
+        from cytv import package
+        from cytv.errors import TVCommandError
+        from cytv.operations import HELPER, HOME, Installer
+        from PIL import Image
+
+        tuner = 'com.webos.app.livetv'
+        image = io.BytesIO()
+        Image.new('RGB', (130, 130), 'blue').save(image, 'PNG')
+        png = b64encode(image.getvalue()).decode()
+        truncated = b64encode(image.getvalue()[:-12]).decode()
+        missing_pixels = b64encode(image.getvalue()[:33] + image.getvalue()[-12:]).decode()
+        fallback = 'data:image/png;base64,' + b64encode(b'test-fallback').decode()
+        metadata = {'id': tuner, 'visible': False, 'title': 'Live TV',
+                    'largeIcon': 'assets/icon_livetv_130.png', 'icon': 'assets/icon_livetv_80.png'}
+        cases = (
+            ('root-ssh', [metadata], {'appInfo': metadata}, [png], ('130',), png),
+            ('root-ssh', [metadata], metadata, [truncated, png], ('130', '80'), png),
+            ('root-ssh', [metadata], {'appInfo': metadata}, [missing_pixels, png], ('130', '80'), png),
+            ('root-ssh', [metadata], {'appInfo': metadata}, ['dHJ1bmNhdGVk', TVCommandError(1)], ('130', '80'), None),
+            ('root-ssh', [metadata], {'appInfo': {**metadata, 'largeIcon': '../outside.png',
+                                                 'icon': '/etc/icon.png'}}, [], (), None),
+            ('root-ssh', [metadata], {'appInfo': {**metadata, 'id': 'other'}}, [], (), None),
+            ('root-ssh', [metadata], {'returnValue': False}, [], (), None),
+            ('root-ssh', [], {}, [], (), None),
+            (None, [metadata], {}, [], (), None),
+        )
+        for connection, installed, reply, reads, sizes, expected in cases:
+            with (self.subTest(connection=connection, reply=reply, sizes=sizes),
+                  tempfile.TemporaryDirectory() as tmp,
+                  patch('cytv.cli.package.verify_payload', return_value={}),
+                  patch('cytv.cli.payload_dir', return_value=Path(tmp)),
+                  patch.object(Installer, 'version_summary', return_value=[]),
+                  patch.object(Installer, 'preflight'),
+                  patch.object(Installer, 'select_graphics'),
+                  patch.object(Installer, 'installed_apps', return_value=[{'id': HOME}, {'id': HELPER}]),
+                  patch.object(Installer, 'install', return_value={}) as install,
+                  patch('websockets.sync.client.connect') as connect):
+                (Path(tmp) / 'fallback.png').write_bytes(b'test-fallback')
+                profile = state.target('192.0.2.10', 'no-root', connection=connection)
+                (state.Store(tmp).device_dir(profile) / 'ssap.json').write_text(json.dumps({'key': 'test-key'}))
+                connect.return_value.recv.side_effect = list(map(json.dumps, [
+                    {'id': 'register_0', 'type': 'registered', 'payload': {'client-key': 'test-key'}},
+                    {'id': 'cytv_1', 'payload': {'launchPoints': [{'id': 'video', 'title': 'Video'}]}},
+                    {'id': 'cytv_2', 'payload': {'devices': []}},
+                    {'id': 'cytv_3', 'payload': {'apps': installed}},
+                ]))
+                root = Mock()
+                root.luna.side_effect = lambda uri, *_args, **_kwargs: (
+                    {'returnValue': True, **reply} if uri.endswith('/getAppInfo') else {'returnValue': True}
+                )
+                root.run.side_effect = reads
+                args = ['install', '--host', profile['host'], '--edition', 'no-root',
+                        '--data-dir', tmp, '--non-interactive', '--yes', '--language', 'en']
+                if connection:
+                    args += ['--connection', connection]
+                code, output, _ = self.run_cli(args, remote=root)
+                self.assertEqual(code, 0, output)
+                install.assert_called_once()
+                inventory, key, migrate = install.call_args.args
+                self.assertEqual((key, migrate), ('test-key', False))
+                apps = {app['id']: app['icon'] for app in inventory['apps']}
+                self.assertEqual(apps, ({tuner: 'data:image/png;base64,' + expected if expected else fallback}
+                                        if installed else {}) | {'video': fallback})
+                self.assertEqual(inventory.get('fallbackIcon'), fallback if expected else None)
+                path = f'usr/palm/applications/{HOME}/apps.js'
+                original = package.ipk(HOME, '1.0.0', {path: b'window.TV_APPS = {apps:[],inputs:[]};'})
+                personalized, _ = package.personalize(original, HOME, inventory)
+                installed_script = package.data_files(personalized)[path]
+                marker = b'window.CYTVPackagedIconFallback = '
+                if expected:
+                    self.assertIn(marker + json.dumps(fallback).encode() + b';', installed_script)
+                    self.assertIn(('data:image/png;base64,' + expected).encode(), installed_script)
+                else:
+                    self.assertNotIn(marker, installed_script)
+                icon_calls = [call for call in root.luna.call_args_list if call.args[0].endswith('/getAppInfo')]
+                if connection and installed:
+                    self.assertEqual(len(icon_calls), 1)
+                    self.assertEqual(icon_calls[0].args, ('com.webos.applicationManager/getAppInfo', {'id': tuner}))
+                    self.assertEqual(icon_calls[0].kwargs, {'timeout': 5})
+                else:
+                    self.assertEqual(icon_calls, [])
+                self.assertTrue(all(call.args[0].endswith(('/getAppInfo', '/getSystemInfo'))
+                                    for call in root.luna.call_args_list))
+                self.assertEqual(root.run.call_count, len(sizes))
+                for size, call in zip(sizes, root.run.call_args_list):
+                    self.assertIn(f'/usr/palm/applications/{tuner}/assets/icon_livetv_{size}.png', call.args[0])
+
+    def test_root_install_exports_only_measured_storage_failures(self):
+        from tests.cytv.test_operations import OperationTests, Remote
+        from cytv import storage
+
+        class StorageTV(Remote):
+            def channel(self, command, deadline):
+                key = 'apps' if '/listApps' in command else 'devices'
+                return io.BytesIO(json.dumps({'returnValue': True, key: []}).encode())
+
+            def chunks(self, channel, timeout):
+                return [channel.read()]
+
+            def close(self):
+                pass
+
+            def run(self, command, data=None, timeout=30):
+                if command == '/usr/bin/node' and b'app-inventory.js' in (data or b''):
+                    return json.dumps([fixture.inventory['apps'], {'returnValue': True, 'devices': []}, {}])
+                if self.full and command == 'LC_ALL=C df -Pk /var/lib':
+                    return 'PRIVATE-device 100 99 1 99% /PRIVATE-mount'
+                return super().run(command, data, timeout)
+
+        fixture = OperationTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        fixture.root_bundle()
+        (fixture.payload / 'fallback.png').write_bytes(b'fallback')
+        for full in (True, False):
+            with self.subTest(full=full), patch('cytv.cli.package.verify_payload', return_value=fixture.manifest):
+                remote = StorageTV()
+                remote.full = full
+                directory = fixture.root / str(full)
+                output = []
+                code = cli.main(['install', '--host', '192.0.2.10', '--edition', 'root', '--yes',
+                                 '--non-interactive', '--language', 'en', '--data-dir', str(directory)],
+                                connect=lambda *_: remote, write=output.append, payload_root=fixture.payload)
+                self.assertEqual(code, 2 if full else 0, '\n'.join(output))
+                path, = (directory / 'reports').glob('diagnostic-*.json')
+                raw = path.read_text()
+                report = json.loads(raw)
+                self.assertNotIn('PRIVATE', raw)
+                if full:
+                    self.assertEqual(report['phase'], 'install-packages')
+                    self.assertEqual(report['error_type'], 'TVStorageShortfall')
+                    row, = report['storage_shortfalls']
+                    required = row['required_bytes']
+                    self.assertGreater(required, storage.RESERVE)
+                    self.assertEqual(row, dict(location='/var/lib', required_bytes=required,
+                                               available_bytes=1024, shortfall_bytes=required - 1024))
+                    self.assertIn(storage.SUMMARY.format(location='/var/lib', required=storage.mib(required),
+                                  available=storage.mib(1024, False), shortfall=storage.mib(required - 1024)),
+                                  ' '.join(' '.join(output).split()))
+                    self.assertEqual(report['previous_attempt_failure']['storage_shortfalls'], [row])
+                    self.assertFalse(any(path.endswith('.ipk') for path in remote.uploads))
+                else:
+                    self.assertNotIn('storage_shortfalls', raw)
 
     def test_installation_failure_is_never_caught_as_inventory_retry(self):
         from cytv.errors import TVNotReady

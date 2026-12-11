@@ -16,6 +16,34 @@ PROFILES={'returnValue':True,'profiles':{'defaultApps':{'categories':{'home':'co
 
 
 class CapabilityTests(unittest.TestCase):
+    def test_w18h_volatile_keyfilter_uses_exact_compositor_without_private_ribbon_rpc(self):
+        from cytv.diagnostic_context import tv_summary
+        from cytv.errors import TVCommandError
+        from cytv.root_capabilities import NoRootAlternativeError, verify
+
+        identity = dict(returnValue=True, modelName='65SK8000PLB',
+                        firmwareVersion='05.50.70', sdkVersion='4.4.0')
+        missing = dict(returnValue=False, errorCode=-1,
+                       errorText='Service does not exist: com.webos.service.systemprofile.')
+        chain = {'returnValue': True, 'configs': {'com.webos.surfacemanager.keyFilters': [
+            {'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]}}
+        fingerprint = ('5b1ff581d4d3ed82630b8eed784739fbc23bbc68eaf71e219fcdd4b49e0e0d07'
+                       '  /usr/bin/surface-manager-starfish\n')
+        def verify_stock(digest):
+            remote = Mock()
+            remote.luna.side_effect = [missing, identity, chain]
+            remote.run.side_effect = [TVCommandError(42), TVCommandError(1), digest]
+            info = {}
+            backend = verify(remote, CheckList(), info, allow_compositor=True)
+            self.assertEqual(remote.luna.call_count, 3)
+            return backend, tv_summary(info)
+
+        backend, observed = verify_stock(fingerprint)
+        self.assertEqual(backend, 'c1-native-gate')
+        self.assertEqual(observed['home_backend_schema'], 5)
+        with self.assertRaises(NoRootAlternativeError):
+            verify_stock(fingerprint.replace('5b1ff', 'aaaaa'))
+
     def test_embedded_compositor_requires_positive_marker_and_native_elf(self):
         import struct
         from cytv.root_capabilities import EMBEDDED_HEADERS, embedded_compositor
@@ -46,11 +74,11 @@ class CapabilityTests(unittest.TestCase):
                                       ('unlisted-compositor','12.0.0','99.00.01')):
             identity = dict(returnValue=True, modelName=model, firmwareVersion=firmware, sdkVersion=sdk)
             remote = Mock()
-            remote.luna.side_effect = [missing, identity, identity, {'returnValue':True,'configs':{}}]
+            remote.luna.side_effect = [missing, identity, {'returnValue':True,'configs':{}}]
             remote.run.return_value = observed
             info = {}
             with self.subTest(model=model):
-                self.assertEqual(verify(remote, CheckList(), info, allow_c1=True, allow_compositor=True),
+                self.assertEqual(verify(remote, CheckList(), info, allow_compositor=True),
                                  'c1-native-gate')
                 self.assertEqual(info['home_backend_schema'], 4)
                 self.assertEqual(tv_summary(info)['home_backend_schema'], 4)
@@ -68,73 +96,117 @@ class CapabilityTests(unittest.TestCase):
         chain = {'returnValue': True, 'configs': {'com.webos.surfacemanager.keyFilters': [
             {'file': '/private/config.js', 'handler': 'handleSystemKeys'}]}}
         remote = Mock()
-        remote.luna.side_effect = [missing, identity, identity, chain, SETTINGS]
+        remote.luna.side_effect = [missing, identity, chain, SETTINGS]
         remote.run.return_value = '0 1 775 4096\n'
         info = {}
         with self.assertRaises(RootCapabilityError):
-            verify(remote, CheckList(), info, allow_c1=True, allow_compositor=True, diagnose=True)
+            verify(remote, CheckList(), info, allow_compositor=True, diagnose=True)
 
-        remote.run.assert_called_once_with(NATIVE_HEADERS, timeout=5)
+        self.assertEqual(remote.run.call_count, 2)
+        self.assertEqual(remote.run.call_args_list[-1], call(NATIVE_HEADERS, timeout=5))
         tv = tv_summary(info)
         self.assertEqual(tv['root_compositor_failure'], 'keyfilters-incompatible')
-        self.assertEqual(tv['root_c1_probe'], 'native-home-rejected')
         self.assertEqual(tv['root_native_home_probe'], 'mode-invalid')
         self.assertEqual(tv['root_native_home_mode'], '0775')
         self.assertEqual(tv['root_keyfilters_probe'],
-                         {'state': 'incompatible', 'predicate': 'path-outside-contract'})
+                         {'state': 'incompatible', 'predicate': 'path-outside-contract',
+                          'nonstandard_count': 1, 'stale_count': 0,
+                          'entries': [{'source': 'unknown', 'file_state': 'unknown'}]})
         self.assertEqual(tv['root_capabilities']['home-settings'], 'readable')
         self.assertNotIn('/private/config.js', json.dumps(tv))
 
-    def test_c1_exception_keeps_original_failure_but_doctor_observes_fallback(self):
-        from cytv.errors import TVCommandError, TVRejected
-        from cytv.root_capabilities import NATIVE_HEADERS, RootCapabilityError, verify
+    def test_install_report_identifies_nonstandard_filters_and_stale_entries(self):
+        from cytv.diagnostics import create_report
+        from cytv.root_capabilities import RootCapabilityError, verify
 
-        missing = {'returnValue': False, 'errorCode': -1,
-                   'errorText': 'Service does not exist: com.webos.service.systemprofile.'}
-        identity = {'returnValue': True, 'modelName': 'OLED55C1PUB',
-                    'firmwareVersion': '03.50.25', 'sdkVersion': '6.3.0'}
-        key = 'com.webos.surfacemanager.keyFilters'
-        chain = {'returnValue': True, 'configs': {key: [
-            {'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]}}
-        elf = ('127 69 76 70 1 1 1 0 0 0 0 0 0 0 0 0 3 0 40 0 1 0 0 0 217 218 '
-               '0 0 52 0 0 0 164 98 10 0 0 2 0 5 52 0 32 0 9 0 40 0 29 0 28 0')
-        stock = f'0 1 755 7582\n{elf}\nCYTV_HOME_ELF\n{elf}\n'
-        cases = (
-            (TVRejected('private'), stock, 'request-failed', 'readable'),
-            (identity, TVCommandError(42), 'native-home-rejected', 'unavailable'),
-            (identity, '0 1 775 7582\n', 'native-home-rejected', 'mode-invalid'),
-            ({'returnValue': False}, stock, 'identity-rejected', 'readable'),
-            (identity, stock, 'admitted', 'readable'),
-        )
-        for first, headers, c1, native in cases:
-            for diagnose in (False, True):
-                with self.subTest(c1=c1, native=native, diagnose=diagnose):
-                    remote = Mock()
-                    remote.luna.side_effect = [missing, first, identity, chain, SETTINGS]
-                    remote.run.side_effect = [headers, stock]
-                    info = {}
-                    threw = isinstance(first, Exception) or isinstance(headers, Exception)
-                    if threw or diagnose and c1 == 'native-home-rejected':
-                        with self.assertRaises(RootCapabilityError):
-                            verify(remote, CheckList(), info, allow_c1=True, allow_compositor=True, diagnose=diagnose)
-                    else:
-                        self.assertEqual(verify(remote, CheckList(), info, allow_c1=True, allow_compositor=True,
-                                                diagnose=diagnose), 'c1-native-gate')
-                        self.assertEqual(info['home_backend_schema'], 2 if c1 == 'admitted' else 3)
-                    self.assertEqual(info['root_c1_probe'], c1)
-                    if not diagnose and threw:
-                        self.assertEqual(remote.luna.call_count, 2)
-                    elif diagnose and (threw or c1 == 'native-home-rejected'):
-                        self.assertEqual(info['root_keyfilters_probe']['state'], 'readable')
-                        self.assertEqual(info['root_native_home_probe'], native)
-                        self.assertEqual(info['root_capabilities']['home-settings'], 'readable')
-                        remote.run.assert_called_once_with(NATIVE_HEADERS, timeout=5)
-                    if threw:
-                        self.assertEqual(info['root_compositor_failure'], 'c1-probe-failed')
-                        if diagnose and native == 'unavailable':
-                            self.assertEqual(info['root_compositor_observation'], 'native-home-unavailable')
-                    if c1 == 'admitted':
-                        self.assertEqual(remote.luna.call_count, 2)
+        missing = dict(returnValue=False, errorCode=-1,
+                       errorText='Service does not exist: com.webos.service.systemprofile.')
+        identity = dict(returnValue=True, modelName='55UP8100PCB', firmwareVersion='03.60.96', sdkVersion='6.6.0')
+        entries = [
+            {'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'},
+            {'file': '/var/lib/luma-home/home-filter.js', 'handler': 'lumaHomeKey'},
+            {'file': '/var/lib/clean-your-tv-root/runtime/c1-home-filter.js', 'handler': 'cytvC1HomeKey'},
+            {'file': '/var/lib/webosbrew/homechooser/private.js', 'handler': 'privateHandler'},
+            {'file': '/private/other.js', 'handler': 'lumaHomeKey'},
+            {'file': '/var/lib/luma-home/home-filter.js', 'handler': 'other'},
+            {'file': '/var/lib/clean-your-tv-root/runtime/c1-ribbon-filter.js', 'handler': 'cytvC1HomeKey'},
+        ]
+        remote = Mock()
+        remote.luna.side_effect = [missing, identity, {'returnValue': True, 'configs': {
+            'com.webos.surfacemanager.keyFilters': entries}}]
+        remote.run.return_value = json.dumps(['missing', 'present', 'unknown', 'present', 'missing', 'not-file'])
+        info = {'frontend': 'android'}
+        with self.assertRaises(RootCapabilityError) as failure:
+            verify(remote, CheckList(), info, allow_compositor=True)
+        remote.run.assert_called_once()
+        self.assertNotIn('private.js', remote.run.call_args.args[0])
+        self.assertEqual(json.loads(remote.run.call_args.kwargs['data']), [e['file'] for e in entries[1:]])
+        with tempfile.TemporaryDirectory() as folder:
+            report = create_report(state.Store(folder), 'install', state.target('192.0.2.10', 'root'),
+                                   'inspect-installation', failure.exception, info)
+            raw = report.read_text()
+        saved = json.loads(raw)
+        self.assertEqual(saved['reason_code'], 'root-home-interfaces')
+        from cytv.diagnostic_context import failure_summary
+        self.assertEqual(failure_summary(saved)['tv']['root_keyfilters_probe'], saved['tv']['root_keyfilters_probe'])
+        self.assertEqual(saved['tv']['root_keyfilters_probe'], {
+            'state': 'incompatible', 'predicate': 'path-outside-contract',
+            'nonstandard_count': 6, 'stale_count': 2,
+            'entries': [
+                {'source': 'luma', 'file_state': 'missing'},
+                {'source': 'cytv', 'file_state': 'present'},
+                {'source': 'home-chooser-directory', 'file_state': 'unknown'},
+                {'source': 'unknown', 'file_state': 'present'},
+                {'source': 'unknown', 'file_state': 'missing'},
+                {'source': 'cytv', 'file_state': 'not-file'},
+            ]})
+        for entry in entries:
+            self.assertNotIn(entry['file'], raw)
+            self.assertNotIn(entry['handler'], raw)
+
+    def test_keyfilter_stat_failures_do_not_claim_missing_files(self):
+        from cytv.root_capabilities import keyfilter_entries
+        remote = Mock()
+        entries = [{'file': '/private/example.js'}, {'file': 'relative.js'},
+                   {'file': '/var/lib/webosbrew/homechooser/../private.js'}, {'file': '/bad\0.js'}]
+        for reply in (TimeoutError('private'), 'private', '[]', '["missing", "extra"]', '["private"]'):
+            remote.run.side_effect = [reply]
+            self.assertEqual(keyfilter_entries(remote, entries), [{'source': 'unknown', 'file_state': 'unknown'}]*4)
+            self.assertEqual(json.loads(remote.run.call_args.kwargs['data']), ['/private/example.js'])
+
+    def test_keyfilter_file_probe_reads_metadata_only(self):
+        import shutil
+        import subprocess
+        from cytv.root_capabilities import KEYFILTER_STAT
+
+        if not shutil.which('node'):
+            self.skipTest('Node is required')
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "private '$(exit 1).js"
+            script.write_text('throw Error("must not execute")')
+            directory = Path(folder) / 'directory.js'
+            directory.mkdir()
+            paths = [str(script), str(directory), str(Path(folder) / 'missing.js')]
+            for node in filter(None, ('node', os.environ.get('NODE012'))):
+                with self.subTest(node=node):
+                    raw = subprocess.check_output([node, '-e', KEYFILTER_STAT],
+                                                  input=json.dumps(paths).encode(), timeout=5)
+                    self.assertEqual(json.loads(raw), ['present', 'not-file', 'missing'])
+
+    def test_keyfilter_projection_bounds_and_recomputes_counts(self):
+        from cytv.diagnostic_context import tv_summary
+        def project(entries):
+            probe = {'state': 'incompatible', 'predicate': 'path-outside-contract', 'entries': entries,
+                     'nonstandard_count': 999, 'stale_count': 999}
+            return tv_summary({'root_keyfilters_probe': probe})['root_keyfilters_probe']
+        row = {'source': 'unknown', 'file_state': 'missing', 'file': 'PRIVATE'}
+        self.assertNotIn('PRIVATE', json.dumps(project([row])))
+        for state, predicate in (('readable', 'path-outside-contract'), ('incompatible', 'handler-invalid')):
+            probe = {'state': state, 'predicate': predicate, 'entries': [row]}
+            self.assertNotIn('entries', tv_summary({'root_keyfilters_probe': probe})['root_keyfilters_probe'])
+        self.assertEqual(project([row]*128)['stale_count'], 128)
+        for entries in ([row]*129, [None], [dict(row, source='PRIVATE')], [dict(row, file_state='PRIVATE')]):
+            self.assertEqual(project(entries), {'state': 'incompatible', 'predicate': 'path-outside-contract'})
 
     def test_projection_omits_injected_predicates_and_stale_details(self):
         from cytv.diagnostic_context import tv_summary
@@ -173,7 +245,7 @@ class CapabilityTests(unittest.TestCase):
                 self.assertNotIn('private', json.dumps(tv_summary(info)))
 
         remote.luna.side_effect = [PROFILES, SETTINGS]
-        verify(remote, CheckList(), info, allow_c1=True, allow_compositor=True)
+        verify(remote, CheckList(), info, allow_compositor=True)
         self.assertNotIn('root_keyfilters_probe', tv_summary(info))
 
     def test_compositor_preflight_exports_only_fixed_failure_reasons(self):
@@ -190,21 +262,20 @@ class CapabilityTests(unittest.TestCase):
             {'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]}}
         private = 'private-remote-data'
         cases = (
-            ([TimeoutError(private)], '', 'c1-probe-failed'),
-            ([identity, TimeoutError(private)], '', 'system-info-request-failed'),
-            ([identity, dict(identity, sdkVersion=private)], '', 'system-info-invalid'),
-            ([identity, identity, TimeoutError(private)], '', 'keyfilters-request-failed'),
-            ([identity, identity, TVRejected(private)], '', 'keyfilters-request-failed'),
-            ([identity, identity, {'returnValue': False, 'errorText': private}], '', 'keyfilters-request-failed'),
-            ([identity, identity, {'returnValue': True, 'configs': {}}], '', 'keyfilters-not-configured'),
-            ([identity, identity, {'returnValue': True, 'configs': {key: []}}], '', 'keyfilters-not-configured'),
-            ([identity, identity, {'returnValue': True, 'configs': None}], '', 'keyfilters-incompatible'),
-            ([identity, identity, {'returnValue': True, 'configs': {key: None}}], '', 'keyfilters-incompatible'),
-            ([identity, identity, {'returnValue': True, 'configs': {key: [private]}}], '', 'keyfilters-incompatible'),
-            ([identity, identity, chain], TVCommandError(42), 'native-home-unavailable'),
-            ([identity, identity, chain], TVCommandError(127), 'native-home-request-failed'),
-            ([identity, identity, chain], TimeoutError(private), 'native-home-request-failed'),
-            ([identity, identity, chain], private, 'native-home-incompatible'),
+            ([TimeoutError(private)], '', 'system-info-request-failed'),
+            ([dict(identity, sdkVersion=private)], '', 'system-info-invalid'),
+            ([identity, TimeoutError(private)], '', 'keyfilters-request-failed'),
+            ([identity, TVRejected(private)], '', 'keyfilters-request-failed'),
+            ([identity, {'returnValue': False, 'errorText': private}], '', 'keyfilters-request-failed'),
+            ([identity, {'returnValue': True, 'configs': {}}], '', 'keyfilters-not-configured'),
+            ([identity, {'returnValue': True, 'configs': {key: []}}], '', 'keyfilters-not-configured'),
+            ([identity, {'returnValue': True, 'configs': None}], '', 'keyfilters-incompatible'),
+            ([identity, {'returnValue': True, 'configs': {key: None}}], '', 'keyfilters-incompatible'),
+            ([identity, {'returnValue': True, 'configs': {key: [private]}}], '', 'keyfilters-incompatible'),
+            ([identity, chain], TVCommandError(42), 'native-home-unavailable'),
+            ([identity, chain], TVCommandError(127), 'native-home-request-failed'),
+            ([identity, chain], TimeoutError(private), 'native-home-request-failed'),
+            ([identity, chain], private, 'native-home-incompatible'),
         )
         for replies, native, expected in cases:
             with self.subTest(expected=expected), tempfile.TemporaryDirectory() as folder:
@@ -217,7 +288,7 @@ class CapabilityTests(unittest.TestCase):
                 info = {}
                 checks = CheckList()
                 with self.assertRaises(RootCapabilityError) as failure:
-                    verify(remote, checks, info, allow_c1=True, allow_compositor=True)
+                    verify(remote, checks, info, allow_compositor=True)
                 store = state.Store(folder)
                 profile = state.target('192.0.2.10', 'root')
                 report = create_report(store, 'install', profile, 'inspect-installation', failure.exception, info)
@@ -229,7 +300,7 @@ class CapabilityTests(unittest.TestCase):
                 self.assertNotIn(private, data)
 
                 remote.luna.side_effect = [PROFILES, SETTINGS]
-                verify(remote, checks, info, allow_c1=True, allow_compositor=True)
+                verify(remote, checks, info, allow_compositor=True)
                 report = create_report(store, 'install', profile, 'inspect-installation', tv_info=info)
                 self.assertNotIn('root_compositor_failure', json.loads(report.read_text())['tv'])
 
@@ -278,12 +349,12 @@ class CapabilityTests(unittest.TestCase):
                 '110 32 102 111 114 32 76 71 39 115 32 72 111 109 101 32 112 114 111 '
                 '103 114 97 109 32 111 110 32 84 86 115 32 119')
         remote = Mock()
-        remote.luna.side_effect = [missing, identity, identity, chain]
+        remote.luna.side_effect = [missing, identity, chain]
         remote.run.side_effect = [f'0 1 755 7582\n{shell}\nCYTV_HOME_ELF\n{home}\nCYTV_HOME_FS\nef53\n',
                                   'file-mount\n']
         info = {}
         with self.assertRaises(RootCapabilityError) as caught:
-            verify(remote, CheckList(), info, allow_c1=True, allow_compositor=True)
+            verify(remote, CheckList(), info, allow_compositor=True)
         self.assertNotIsInstance(caught.exception, NoRootAlternativeError)
         self.assertEqual(info['root_compositor_failure'], 'native-home-script')
         from cytv.diagnostic_context import tv_summary
@@ -314,14 +385,14 @@ class CapabilityTests(unittest.TestCase):
         dump = ' '.join(map(str, header))
         observed = '1001 1 {mode} 5242880\n' + dump + '\nCYTV_HOME_ELF\n' + dump + '\nCYTV_HOME_FS\n73717368'
 
-        for identity, extra, schema in ((c1, [], 2), (other, [other, chain], 3)):
+        for identity, schema in ((c1, 3), (other, 3)):
             with self.subTest(schema=schema), tempfile.TemporaryDirectory() as folder:
                 remote = Mock()
-                remote.luna.side_effect = [missing, identity, *extra]
+                remote.luna.side_effect = [missing, identity, chain]
                 remote.run.return_value = observed.format(mode='775')
                 info = {}
                 with self.assertRaises(RootCapabilityError) as failure:
-                    verify(remote, CheckList(), info, allow_c1=True, allow_compositor=bool(extra))
+                    verify(remote, CheckList(), info, allow_compositor=True)
                 store = state.Store(folder)
                 profile = state.target('192.0.2.10', 'root')
                 report = create_report(store, 'install', profile, 'inspect-installation', failure.exception, info)
@@ -329,9 +400,9 @@ class CapabilityTests(unittest.TestCase):
                 self.assertEqual(tv.get('root_native_home_mode'), '0775')
                 self.assertNotIn('home_backend', tv)
 
-                remote.luna.side_effect = [missing, identity, *extra]
+                remote.luna.side_effect = [missing, identity, chain]
                 remote.run.return_value = observed.format(mode='755')
-                self.assertEqual(verify(remote, CheckList(), info, allow_c1=True, allow_compositor=bool(extra)),
+                self.assertEqual(verify(remote, CheckList(), info, allow_compositor=True),
                                  'c1-native-gate')
                 self.assertEqual(info['home_backend_schema'], schema)
                 self.assertNotIn('root_native_home_mode', tv_summary(info))
@@ -400,7 +471,7 @@ class CapabilityTests(unittest.TestCase):
         observed = '0 1 755 50684\n'+dump+'\nCYTV_HOME_ELF\n'+dump
         chain = [{'file':'/usr/lib/qt5/qml/KeyFilters/systemUi.js','handler':'handleSystemKeys'}]
         for beta in (False, True):
-            for case in ('profiles', 'keyfilters', 'sdk3', 'sdk5', 'denied', 'unknown-chain', 'missing-native'):
+            for case in ('profiles', 'keyfilters', 'sdk3', 'sdk5', 'denied', 'unknown-chain', 'c1-no-chain', 'missing-native'):
                 with self.subTest(beta=beta,case=case), tempfile.TemporaryDirectory() as folder:
                     class TV(Remote):
                         prepared = False
@@ -414,9 +485,12 @@ class CapabilityTests(unittest.TestCase):
                             if 'systemprofile' in uri:
                                 return copy.deepcopy(PROFILES if case=='profiles' else dict(missing,errorText='Access denied') if case=='denied' else missing)
                             if 'getSystemInfo' in uri:
+                                if case == 'c1-no-chain':
+                                    return dict(returnValue=True, modelName='OLED55C16LA',
+                                                firmwareVersion='03.53.45', sdkVersion='6.5.3')
                                 return dict(returnValue=True,modelName='55NANO77SRA',firmwareVersion='23.25.55',sdkVersion={'sdk3':'3.9.0','sdk5':'5.6.2'}.get(case,'9.2.2'))
                             if 'getConfigs' in uri:
-                                return {'returnValue':True,'configs':{'com.webos.surfacemanager.keyFilters':[] if case=='unknown-chain' else chain}}
+                                return {'returnValue':True,'configs':{'com.webos.surfacemanager.keyFilters':[] if case in ('unknown-chain', 'c1-no-chain') else chain}}
                             if 'getSystemSettings' in uri: return copy.deepcopy(SETTINGS)
                             return super().luna(uri,payload,**kwargs)
                     remote=TV();root=Path(folder)
@@ -457,7 +531,7 @@ class CapabilityTests(unittest.TestCase):
                 raise AssertionError(uri)
             remote=Mock();remote.luna.side_effect=luna;remote.run.return_value=observed
             info={}
-            self.assertEqual(verify(remote,CheckList(),info,allow_c1=True,allow_compositor=True),'c1-native-gate')
+            self.assertEqual(verify(remote,CheckList(),info,allow_compositor=True),'c1-native-gate')
             self.assertEqual(info['home_backend_schema'],3)
             self.assertNotIn('home-profiles',info['root_requirements'])
 
@@ -502,11 +576,11 @@ class CapabilityTests(unittest.TestCase):
             with self.subTest(config=config, reply=reply):
                 from cytv.diagnostic_context import tv_summary
                 remote = Mock()
-                remote.luna.side_effect = [missing, identity, identity, config, reply]
+                remote.luna.side_effect = [missing, identity, config, reply]
                 remote.run.return_value = ''  # No positive embedded-compositor capability.
                 info = {}
                 with self.assertRaises(RootCapabilityError) as raised:
-                    verify(remote, CheckList(), info, allow_c1=True, allow_compositor=True)
+                    verify(remote, CheckList(), info, allow_compositor=True)
                 self.assertEqual(type(raised.exception).__name__, expected)
                 report = tv_summary(info)
                 self.assertEqual(report.get('root_ribbon_probe'), probe)
@@ -520,7 +594,7 @@ class CapabilityTests(unittest.TestCase):
     def test_generic_permission_denial_never_enters_native_admission(self):
         from cytv.root_capabilities import verify,RootCapabilityError
         remote=Mock();remote.luna.return_value={'returnValue':False,'errorCode':-1,'errorText':'Access denied'}
-        with self.assertRaises(RootCapabilityError): verify(remote,CheckList(),{},allow_c1=True,allow_compositor=True)
+        with self.assertRaises(RootCapabilityError): verify(remote,CheckList(),{},allow_compositor=True)
         remote.run.assert_not_called()
 
     def verify(self, settings=SETTINGS, profiles=PROFILES):
@@ -661,7 +735,7 @@ class CapabilityTests(unittest.TestCase):
             self.assertIsNone(store.pending(profile))
             self.assertFalse(any(c[0]=='upload' for c in remote.calls))
 
-    def test_common_beta_selects_only_confirmed_native_c1(self):
+    def test_compositor_selection_requires_absence_and_capabilities(self):
         import struct
         from cytv.root_capabilities import verify
         from cytv.root_capabilities import RootCapabilityError
@@ -671,27 +745,29 @@ class CapabilityTests(unittest.TestCase):
         dump = ' '.join(str(n) for n in header)
         observed = '0 1 755 50684\n' + dump + '\nCYTV_HOME_ELF\n' + dump
         remote = Mock()
+        key = 'com.webos.surfacemanager.keyFilters'
+        chain = {'returnValue':True, 'configs':{key:[{'file':'/usr/lib/qml/KeyFilters/systemUi.js','handler':'handleSystemKeys'}]}}
         for reply, device, observed_elf, accepted in (
-                (missing, info, observed, True), (missing, dict(info,modelName='55UP7000PUA'),observed,False),
-                (missing, dict(info,sdkVersion='7.0.0'),observed,False), (missing,info,observed.replace('127','128'),False),
+                (missing, info, observed, True), (missing, dict(info,modelName='55UP7000PUA'),observed,True),
+                (missing, dict(info,sdkVersion='7.0.0'),observed,True), (missing,info,observed.replace('127','128'),False),
                 (missing,info,observed.replace('0 1 755','0 1 777'),False),
                 (dict(missing,errorText='Access denied'),info,observed,False),
                 (dict(missing,errorText='Service does not exist: com.example.other.'),info,observed,False),
                 (TimeoutError(),info,observed,False)):
             with self.subTest(reply=reply,device=device):
                 remote.reset_mock()
-                remote.luna.side_effect = [reply,device]
+                remote.luna.side_effect = [reply,device,chain]
                 remote.run.return_value = observed_elf
                 summary = {'home_backend':'stale'}
                 if accepted:
-                    self.assertEqual(verify(remote,CheckList(),summary,allow_c1=True),'c1-native-gate')
+                    self.assertEqual(verify(remote,CheckList(),summary,allow_compositor=True),'c1-native-gate')
                     self.assertEqual(summary['root_capabilities']['home-profiles'],'service-absent')
                     self.assertNotIn('home-profiles',summary['root_requirements'])
                     self.assertEqual(summary['home_backend'],'c1-native-gate')
                     self.assertFalse(any('getSystemSettings' in str(c) for c in remote.luna.call_args_list))
                 else:
                     with self.assertRaises(RootCapabilityError):
-                        verify(remote,CheckList(),summary,allow_c1=True)
+                        verify(remote,CheckList(),summary,allow_compositor=True)
                     self.assertNotIn('home_backend',summary)
 
     def test_real_ssh_transport_preserves_only_the_exact_missing_profile_flag(self):
@@ -709,15 +785,15 @@ class CapabilityTests(unittest.TestCase):
             if expected:
                 remote=Mock()
                 remote.luna.side_effect=rejected.exception
-                with patch('cytv.root_capabilities.c1_device', return_value=True):
-                    self.assertEqual(verify(remote,CheckList(),{},allow_c1=True),'c1-native-gate')
+                with patch('cytv.root_capabilities.compositor_failure', return_value=None):
+                    self.assertEqual(verify(remote,CheckList(),{},allow_compositor=True),'c1-native-gate')
 
     def test_detected_profile_prefers_normal_product_without_native_probe(self):
         from cytv.root_capabilities import verify
         remote=Mock()
         remote.luna.side_effect=[PROFILES, SETTINGS]
         info={}
-        self.assertEqual(verify(remote,CheckList(),info,allow_c1=True), 'system-profile')
+        self.assertEqual(verify(remote,CheckList(),info,allow_compositor=True), 'system-profile')
         remote.run.assert_not_called()
         self.assertEqual(info['home_backend'],'system-profile')
 

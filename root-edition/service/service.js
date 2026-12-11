@@ -37,7 +37,7 @@ try {
 
 // Independent subscription lane: a serialized recovery operation cannot delay
 // lease revocation, and normal Root never spawns this C1-only helper.
-require('./c1-lease')(service, {
+require('./compositor-home-lease')(service, {
   createService: function (id, activityManager, options) {
     return new Service(id, activityManager, options);
   }
@@ -92,12 +92,7 @@ var handlers = require('./handlers')(
           : [runtime, command];
       if (command === 'confirm' || command === 'domain-blocking')
         args.push(transaction);
-      // This selects a deadline only; Python authenticates the backend descriptor.
-      var gateEnable =
-        command === 'enable' &&
-        require('fs').existsSync(
-          '/var/lib/clean-your-tv-root/home-backend.json'
-        );
+      // Allow the guarded trial and its recovery to report a final result.
       execFile(
         executable,
         args,
@@ -107,7 +102,7 @@ var handlers = require('./handlers')(
               ? 600000
               : command === 'boot'
                 ? 120000
-                : gateEnable
+                : command === 'enable'
                   ? 90000
                   : 30000,
           maxBuffer: 65536
@@ -150,13 +145,37 @@ var handlers = require('./handlers')(
       child.stdin.end(command === 'configure' ? JSON.stringify(sources) : '');
     });
   },
-  require('./presentation-context')(execFile, function () {
-    return process.getuid();
-  })
+  require('./presentation-context')(
+    execFile,
+    function () {
+      return process.getuid();
+    },
+    pythonCommand,
+    runtime
+  )
 );
 Object.keys(handlers).forEach(function (method) {
   var status = method === 'status';
   service.register(method, function (message) {
+    var payload = message.payload;
+    if (
+      payload &&
+      payload.presentation &&
+      (payload.epoch !== undefined || method === 'enable')
+    ) {
+      var caller;
+      try {
+        caller = message.ls2Message.applicationID();
+      } catch (_) {}
+      if (
+        typeof caller !== 'string' ||
+        caller.split(' ')[0] !== 'com.cleanyourtv.root.preview'
+      )
+        return message.respond({
+          returnValue: false,
+          errorCode: 'caller-not-authorized'
+        });
+    }
     if (status) recordStartup('status-requested');
     handlers[method](message.payload).then(function (result) {
       result.root = process.getuid() === 0;
@@ -189,12 +208,14 @@ service.register('listApps', function (message) {
     message.respond({ returnValue: false, errorText: 'Invalid icon priority' });
     return;
   }
+  var knownToken = message.payload && message.payload.catalogToken;
   var priority = JSON.stringify(priorityIds);
   if (!inventoryPending || inventoryPriority !== priority) {
     inventoryPending = require('./app-inventory')(
       undefined,
       undefined,
       priorityIds,
+      true,
       true
     );
     inventoryPriority = priority;
@@ -203,13 +224,24 @@ service.register('listApps', function (message) {
   request.then(
     function (apps) {
       if (inventoryPending === request) inventoryPending = null;
+      // A conditional poll and a full caller can share the same live SAM read.
+      if (typeof apps === 'function') apps = apps(knownToken);
+      if (apps.unchanged) {
+        message.respond({
+          returnValue: true,
+          unchanged: true,
+          catalogToken: knownToken
+        });
+        return;
+      }
       message.respond(
         Array.isArray(apps)
           ? { returnValue: true, apps: apps }
           : {
               returnValue: true,
               apps: apps.apps,
-              installedIds: apps.installedIds
+              installedIds: apps.installedIds,
+              catalogToken: apps.catalogToken
             }
       );
     },

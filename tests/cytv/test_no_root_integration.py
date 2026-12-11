@@ -83,6 +83,8 @@ sys.stdin.read()
             boot_id = self.root_path / 'boot'
             boot_id.write_text(self.boot)
             source = source.replace('/proc/sys/kernel/random/boot_id', str(boot_id))
+            source = source.replace('/proc/uptime', str(self.root_path / 'proc' / 'uptime'))
+            source = source.replace('/proc/self/timens_offsets', str(self.root_path / 'proc' / 'timens_offsets'))
             tmp_root = self.root_path / 'volatile'
             tmp_root.mkdir(exist_ok=True)
             tmp_root.chmod(0o111)
@@ -102,12 +104,9 @@ sys.stdin.read()
 
             code=words[words.index('-e')+1]
             argument=words[-1]
-            sources = (observer.PROGRAM, observer.ROOT_PROGRAM, observer.PACKAGED_STATE_PROGRAM)
-            is_observer = any(source in code or any(
-                observer.companion_source(source, screensaver=screensaver, tile=tile) in code
-                for screensaver, tile in ((True, False), (True, True), (False, True))) for source in sources)
-            if not is_observer and 'var configSteps=[];' in code and 'plan.source_sha256' in code:
-                is_observer = True
+            # Route all component combinations to the fixture vendor. The real
+            # observer still authenticates its plan, source, and package bytes.
+            is_observer = "var protocol='no-root-original-stream-v1', apps=" in code
             if is_observer or observer.STORAGE_SELECT in code:
                 request=json.loads(argument)
                 request['sender']=str(self.sender)
@@ -469,6 +468,77 @@ class OriginalOperationIntegration(unittest.TestCase):
         self.assertIsNone(self.store.pending(self.profile))
         self.assertFalse((self.root / 'requests').exists())
 
+    def include_ribbon_companion(self):
+        app = 'com.gathin.tvhome.ribbon'
+        prefix = 'usr/palm/applications/' + app + '/'
+        version = self.installer.manifest['home_version']
+        variant = {'1920x1080': 'ribbon.ipk', '1280x720': 'ribbon-720p.ipk'}
+        for resolution, name in variant.items():
+            info = dict(id=app, type='web', version=version, main='index.html', visible=False,
+                        resolution=resolution, defaultWindowType='popup', transparent=True,
+                        handlesRelaunch=True, keepAlive=True, requiredACG=['application.launcher', 'network.query'])
+            raw = package.ipk(app, version, {
+                prefix + 'appinfo.json': json.dumps(info).encode(),
+                prefix + 'index.html': b'<html></html>',
+                prefix + 'apps.js': b'window.TV_APPS={apps:[]};',
+                prefix + 'no-root-entry.js': b'window.NoRootRibbon={};',
+                prefix + 'ribbon-popup.js': b'window.RibbonPopup={};',
+                'usr/palm/packages/' + app + '/packageinfo.json': json.dumps(
+                    dict(id=app, version=version, app=app, services=[])).encode()})
+            (self.installer.payload / name).write_bytes(raw)
+            self.installer.manifest['files'][name] = hashlib.sha256(raw).hexdigest()
+        self.installer.manifest['ribbon'] = variant
+        return app
+
+    def test_matching_single_tile_repairs_missing_ribbon_with_original_inventory(self):
+        from cytv import single_tile_maintenance
+        tile = self.include_tile()
+        popup = self.include_ribbon_companion()
+        self.installer.install(self.inventory, 'original-pairing')
+        self.remote.verified_app_paths = (tile, operations.HOME, operations.HELPER)
+        for app in (operations.HOME, operations.HELPER):
+            path = Path(self.base) / 'applications' / app / 'appinfo.json'
+            info = json.loads(path.read_bytes())
+            info.update(id=app, cytvProductGeneration=2, visible=False)
+            path.write_text(json.dumps(info))
+        self.remote.luna('com.webos.appInstallService/dev/remove', {'id': popup})
+        requests = (self.root / 'requests').read_text().splitlines()
+        single_tile_maintenance.run(self.installer, self.installer.single_tile_source())
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), requests + [popup])
+        script = Path(self.base) / 'applications' / popup / 'apps.js'
+        self.assertEqual(script.read_bytes(), package.inventory_script(self.inventory))
+        single_tile_maintenance.run(self.installer, self.installer.single_tile_source())
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), requests + [popup])
+
+    def test_ribbon_is_installed_once_with_the_same_catalog_as_home(self):
+        tile = self.include_tile()
+        saver = self.include_screensaver_companion()
+        app = self.include_ribbon_companion()
+        self.installer.install(self.inventory, 'paired')
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), [tile, *observer.APPS, saver, app])
+        installed = Path(self.base) / 'applications' / app
+        self.assertEqual((installed / 'apps.js').read_bytes(), package.inventory_script(self.inventory))
+        self.assertEqual(json.loads((installed / 'appinfo.json').read_text())['resolution'],
+                         self.installer.tv_info['graphics_resolution'])
+        self.assertIsNone(self.store.pending(self.profile))
+
+    def test_lost_capsule_recovers_and_removes_the_interrupted_ribbon_slot(self):
+        app = self.include_ribbon_companion()
+        (self.root / 'proc').mkdir()
+        self.remote.cut_slot = 2
+        self.remote.cut = True
+        with self.assertRaises(RuntimeError):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        self.store._capsule_path(self.profile, pending['observer_operation']).unlink()
+        self.store.request_clean_removal(self.profile)
+        self.assertTrue(self.installer.uninstall_project()['verified_clean'])
+        requests = (self.root / 'requests').read_text().splitlines()
+        self.assertEqual(requests, [*observer.APPS, app])
+        removals = [call[2]['id'] for call in self.remote.calls if call[1].endswith('/dev/remove')]
+        self.assertCountEqual(removals, requests)
+        self.assertIsNone(self.store.pending(self.profile))
+
     def test_screensaver_install_resumes_without_submitting_the_companion_twice(self):
         app = self.include_screensaver_companion()
 
@@ -556,7 +626,7 @@ class OriginalOperationIntegration(unittest.TestCase):
         launch_status = 0
         self.installer.reconnect = Mock(side_effect=AssertionError('Unexpected automatic reconnect'))
 
-        def channel(command):
+        def channel(command, deadline):
             binary, mode, count, uri, body = shlex.split(command)
             self.assertEqual((binary, mode, count), ('/usr/bin/luna-send-pub', '-n', '1'))
             commands.append((uri, json.loads(body)))
@@ -1524,6 +1594,27 @@ class OriginalOperationIntegration(unittest.TestCase):
         with patch.object(self.installer,'enable_system_updates',side_effect=bootstrap) as call:
             self.assertTrue(self.installer.install(self.inventory,'original-secret')['system_updates'])
             call.assert_called_once_with()
+
+    def test_root_ssh_ribbon_retry_requires_bound_receipt_and_submits_once(self):
+        self.use_root_ssh_observer()
+        popup = self.include_ribbon_companion()
+        self.remote.cut_slot = 2
+        self.remote.cut = True
+        with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
+            self.installer.install(self.inventory, 'paired')
+        pending = self.store.pending(self.profile)
+        requests = (self.root / 'requests').read_text().splitlines()
+        self.assertEqual(requests, [*observer.APPS, popup])
+        saved = observer.capsule(self.installer, pending)
+        digest = saved['plan']['source_sha256']
+        self.assertEqual(pending['observer_source_sha256'], digest)
+        self.store.checkpoint(self.profile, observer_source_sha256='0' * 64)
+        with self.assertRaises(observer.UserError):
+            self.installer.continue_no_root(self.store.pending(self.profile))
+        self.store.checkpoint(self.profile, observer_source_sha256=digest)
+        self.installer.continue_no_root(self.store.pending(self.profile))
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), requests)
 
     def test_failed_auto_bootstrap_preserves_verified_home_and_pairing(self):
         self.use_root_ssh_observer()

@@ -7,6 +7,7 @@
   var KEY = 'tvhome.layout';
   var internal = [
     'com.gathin.tvhome',
+    'com.gathin.tvhome.ribbon',
     'com.local.nativehome',
     'com.cleanyourtv.root.preview',
     'com.cleanyourtv.updater',
@@ -121,6 +122,18 @@
       )
     );
   }
+  function parseLayout(raw) {
+    var saved = JSON.parse(raw);
+    if (
+      !saved ||
+      saved.version !== 1 ||
+      !Array.isArray(saved.ids) ||
+      !Array.isArray(saved.hidden) ||
+      !Array.isArray(saved.catalog)
+    )
+      throw Error('Invalid saved layout');
+    return saved;
+  }
   function create(storage, inventory, config, readInputs, packaged) {
     var catalog = clean(inventory),
       hidden = unique(config.hiddenApps || []),
@@ -132,15 +145,8 @@
       usageSorted = usage.enabled,
       counts = Object.create(null);
     try {
-      saved = JSON.parse(storage.getItem(KEY));
-      if (
-        !saved ||
-        saved.version !== 1 ||
-        !Array.isArray(saved.ids) ||
-        !Array.isArray(saved.hidden) ||
-        !Array.isArray(saved.catalog)
-      )
-        saved = null;
+      var raw = storage.getItem(KEY);
+      saved = raw === null ? null : parseLayout(raw);
     } catch (_) {
       saved = null;
     }
@@ -261,7 +267,12 @@
         showAddApp: nextShowAddApp === undefined ? showAddApp : nextShowAddApp
       };
       if (catalogConfirmed) state.catalogConfirmed = true;
-      storage.setItem(KEY, JSON.stringify(state)); // Commit memory only after durable storage succeeds.
+      // Keep damaged data available for recovery, including if it changed after startup.
+      var raw = storage.getItem(KEY);
+      if (raw !== null) parseLayout(raw);
+      var serialized = JSON.stringify(state);
+      if (serialized !== raw) storage.setItem(KEY, serialized);
+      // Commit memory only after the layout is confirmed in storage.
       awaitingFirstCatalog = false;
       ids = state.ids;
       hidden = state.hidden;
@@ -389,7 +400,7 @@
       }
     };
   }
-  function installed(callback, priorityIds) {
+  function installed(callback, priorityIds, catalogToken) {
     var bridge,
       timer,
       done = false,
@@ -402,11 +413,11 @@
           bridge.cancel();
         } catch (_) {}
     }
-    function finish(apps, installedIds) {
+    function finish(apps, installedIds, token) {
       if (done) return;
       done = true;
       cancel();
-      callback(apps, installedIds);
+      callback(apps, installedIds, token);
     }
     function read(fallback, retried) {
       var request = ++generation;
@@ -425,6 +436,17 @@
           try {
             var result = JSON.parse(raw);
             if (
+              root &&
+              catalogToken &&
+              result &&
+              result.returnValue === true &&
+              result.unchanged === true &&
+              result.catalogToken === catalogToken
+            ) {
+              finish(null, undefined, catalogToken);
+              return;
+            }
+            if (
               result &&
               result.returnValue === true &&
               Array.isArray(result.apps)
@@ -436,6 +458,11 @@
               apps,
               confirmed(result.installedIds, result.apps)
                 ? result.installedIds
+                : undefined,
+              root &&
+                typeof result.catalogToken === 'string' &&
+                /^[a-f0-9]{64}$/.test(result.catalogToken)
+                ? result.catalogToken
                 : undefined
             );
           else if (
@@ -457,12 +484,10 @@
           : fallback
             ? 'com.gathin.tvhome.renewal'
             : 'com.local.nativehome.service';
-        bridge.call(
-          'luna://' + service + '/listApps',
-          root && priorityIds
-            ? JSON.stringify({ priorityIds: priorityIds })
-            : '{}'
-        );
+        var payload = {};
+        if (root && priorityIds) payload.priorityIds = priorityIds;
+        if (root && catalogToken) payload.catalogToken = catalogToken;
+        bridge.call('luna://' + service + '/listApps', JSON.stringify(payload));
       } catch (_) {
         failed();
       }

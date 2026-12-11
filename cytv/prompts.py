@@ -9,6 +9,8 @@ from .terminal import console
 NETWORK_GUIDE = 'https://www.lg.com/us/support/help-library/lg-tv-how-to-manually-change-the-dns-server-settings--20150576570174'
 SSH_COMMAND_PROMPT = 'Run SSH command'
 EXPLICIT_TV_CHOICE = 'TV number: '
+EXTENDED_SEARCH = 'Extended search'
+EXTENDED_ACTION = '/extended'
 RETRY_STORAGE_CHECK = 'Retry storage check'
 RETRY_STORAGE_PROMPT = 'Retry storage check?'
 
@@ -37,18 +39,44 @@ def address_help(write, link=False):
         write(NETWORK_GUIDE)
 
 
+def _extended_search(ask, write, found):
+    # The on-TV Homebrew installer ships prompts without desktop discovery.
+    from . import discovery
+
+    networks = list(discovery.extended_networks())
+    if not networks:
+        write.error('No private local network available. Enter the TV address manually.')
+        return found
+    for index, interface in enumerate(networks, 1):
+        write.option(index, str(interface.network), str(interface.ip))
+    choice = answer(ask, EXTENDED_SEARCH)
+    if not choice.isdecimal() or not 1 <= int(choice) <= len(networks):
+        return found
+    write.step(1, 'Connect to your TV')
+    write('Searching for LG webOS TVs…')
+    existing = {tv['host'] for tv in found}
+    return found + [tv for tv in discovery.extended_search(networks[int(choice) - 1])
+                    if tv['host'] not in existing]
+
+
 def tv_address(ask, write, search=None):
     write = console(write)
     write.step(1, 'Connect to your TV')
-    scan = search is not None
+    desktop = write.frontend == 'desktop'
+    actions = ('r', EXTENDED_ACTION) if desktop else ('r',)
+    scan = 'r' if search is not None else None
+    found = []
     while True:
         if scan:
-            write('Searching for LG webOS TVs…')
-            write('Keep the TV on, on the same network as this computer.')
             try:
-                found = search()
+                if scan == EXTENDED_ACTION:
+                    found = _extended_search(ask, write, found)
+                else:
+                    write('Searching for LG webOS TVs…')
+                    write('Keep the TV on, on the same network as this computer.')
+                    found = []
+                    found = search()
             except OSError:
-                found = []
                 write.error('! Allow Local Network access for cytv or your terminal.')
             if found:
                 write.heading('Found TVs — choose yours')
@@ -56,33 +84,38 @@ def tv_address(ask, write, search=None):
                     write.option(index, tv['name'], tv['host'])
                 write.option(0, 'Enter an IP address manually')
                 write('')
-                write('Enter = first TV   |   r = search again   |   q = quit')
+                single = len(found) == 1
+                choice_hint = f'Enter a number from 0 to {len(found)}, r to search again, or q to quit.'
+                if not desktop:
+                    write('Enter = first TV   |   r = search again   |   q = quit' if single else choice_hint)
                 while True:
-                    choice = answer(ask, 'TV number [1]: ').lower()
-                    if choice == 'r':
+                    choice = answer(ask, 'TV number [1]: ' if single else EXPLICIT_TV_CHOICE).lower()
+                    if choice in actions:
+                        scan = choice
                         break
-                    if not choice:
+                    if not choice and single:
                         choice = '1'
                     if choice.isdecimal() and 0 <= int(choice) <= len(found):
                         if int(choice):
                             return found[int(choice) - 1]['host']
-                        scan = False
+                        scan = None
                         break
-                    write.error(f'Enter a number from 0 to {len(found)}, r to search again, or q to quit.')
+                    write.error(choice_hint)
                 if scan:
                     continue
             else:
                 write('')
                 write.error('! No LG webOS TV found. Retry, or enter its IP below.')
                 write('Check VPN and Local Network/firewall access if needed.')
-            scan = False
+            scan = None
         address_help(write)
         write('')
         write('? = more help   |   ' + ('r = search again   |   ' if search else '') + 'q = quit')
         while True:
-            value = answer(ask, 'TV IP address: ')
-            if search and value.lower() == 'r':
-                scan = True
+            label = 'Enter an IP address manually' if desktop and search is None else 'TV IP address: '
+            value = answer(ask, label)
+            if search and value.lower() in actions:
+                scan = value.lower()
                 break
             if value in ('?', 'help'):
                 write.step(1, 'TV address help')

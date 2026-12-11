@@ -57,6 +57,35 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
         1,
         'phone action present'
       );
+      const upload = page.locator(
+        '#homeWallpaperPanel [data-background-upload]'
+      );
+      assert.equal(await upload.innerText(), 'Upload personal wallpaper');
+      assert(await page.locator('#wallpaperPhone').isHidden());
+      assert(await page.locator('#wallpaperCYTV').isHidden());
+      assert(
+        await page.locator('#wallpaperBuiltin-black-hole img').isVisible()
+      );
+      assert.match(
+        await page.locator('.wallpaper-summary h4#wallpaperActual').innerText(),
+        /No wallpaper/
+      );
+      assert(await page.locator('#wallpaperCapability').isHidden());
+      await upload.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await upload.getAttribute('aria-expanded'), 'true');
+      assert.match(
+        await page.locator('#wallpaperPhoneWarning').innerText(),
+        /photo.*1080p/i
+      );
+      assert.match(await page.locator('#wallpaperCYTVHint').innerText(), /4K/);
+      assert.equal(
+        await page.evaluate(() => document.activeElement.id),
+        'wallpaperPhone'
+      );
+      await page.keyboard.press('Escape');
+      assert.equal(await upload.getAttribute('aria-expanded'), 'false');
+      assert(await upload.evaluate((el) => el === document.activeElement));
       await page.evaluate(async () => {
         const canvas = document.createElement('canvas');
         canvas.width = 1280;
@@ -274,17 +303,29 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
       await page.waitForFunction(
         () => HomeWallpaper.state().source === 'personal'
       );
+      const sessionStartedAt = await page.evaluate(() => Date.now());
+      await page.clock.setFixedTime(sessionStartedAt);
       await page.evaluate(() => {
+        let starts = 0;
         window.stops = [];
+        document.addEventListener(
+          'load',
+          (event) => {
+            if (event.target.src?.endsWith('/wallpaper-qr.js'))
+              setTimeout(() => (window.qrLoadHandled = true), 0);
+          },
+          true
+        );
         window.ThemeReceiver = {
           start: () =>
             Promise.resolve({
-              sessionId: 'test',
+              sessionId: starts++ === 0 ? 'expiring' : 'test',
               addresses: ['192.168.1.2'],
               pin: '123456',
               expiresAt: Date.now() + 100000
             }),
-          status: () => Promise.resolve({ state: 'waiting' }),
+          status: () =>
+            new Promise((resolve) => (window.finishStatus = resolve)),
           stop: (id) => {
             stops.push(id);
             return Promise.resolve();
@@ -295,6 +336,32 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
         await page
           .locator('#homeWallpaperPanel [data-background-upload]')
           .click();
+      assert.equal(await page.evaluate(() => typeof WallpaperQR), 'undefined');
+      let releaseQr;
+      const qrResponse = new Promise((resolve) => (releaseQr = resolve));
+      await page.route(
+        '**/wallpaper-qr.js',
+        async (route) => {
+          await qrResponse;
+          await route.continue();
+        },
+        { times: 1 }
+      );
+      const qrRequested = page.waitForRequest('**/wallpaper-qr.js');
+      await page.locator('#wallpaperPhone').click();
+      await qrRequested;
+      await page.clock.setFixedTime(sessionStartedAt + 100001);
+      releaseQr();
+      await page.waitForFunction(() => window.qrLoadHandled);
+      assert(
+        await page.locator('#wallpaperQR').isHidden(),
+        'delayed QR for an expired session stays hidden'
+      );
+      await page.evaluate(() => {
+        ThemeReceiver.status = () => Promise.resolve({ state: 'waiting' });
+        finishStatus({ state: 'waiting' });
+      });
+      await page.waitForFunction(() => stops.includes('expiring'));
       await page.locator('#wallpaperPhone').click();
       await page.waitForFunction(
         () => !document.getElementById('wallpaperConnection').hidden
@@ -303,6 +370,7 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
         await page.locator('#wallpaperAddress').textContent(),
         /http:\/\/192\.168\.1\.2:8879\/wallpaper/
       );
+      await page.locator('#wallpaperQR').waitFor({ state: 'visible' });
       const decoded = await page.locator('#wallpaperQR').evaluate((canvas) => ({
         data: Array.from(
           canvas
@@ -321,7 +389,7 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
         'http://192.168.1.2:8879/wallpaper#pin=123456'
       );
       await page.locator('[data-category=home]').click();
-      await page.waitForFunction(() => stops.length === 1);
+      await page.waitForFunction(() => stops.includes('test'));
       await page.locator('[data-category=wallpapers]').click();
       await page.evaluate(() => {
         ThemeReceiver.start = () =>
@@ -435,7 +503,7 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
       });
       if (!(await page.locator('#wallpaperRemove').isVisible()))
         await page
-          .locator('#homeWallpaperPanel [data-background-upload]')
+          .locator('#homeWallpaperPanel [data-background-tab=my-files]')
           .click();
       await page.locator('#wallpaperRemove').click();
       assert(await page.locator('#homeConfirmation').isVisible());
@@ -444,7 +512,7 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
       assert(await page.evaluate(() => PersonalWallpaper.state().installed));
       if (!(await page.locator('#wallpaperRemove').isVisible()))
         await page
-          .locator('#homeWallpaperPanel [data-background-upload]')
+          .locator('#homeWallpaperPanel [data-background-tab=my-files]')
           .click();
       await page.locator('#wallpaperRemove').click();
       await page.locator('#homeConfirmation button').last().click();

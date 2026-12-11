@@ -231,6 +231,8 @@ process.stdout.write(JSON.stringify({publicKey:key.publicKey.export({type:'spki'
             root=Path(tmp)
             (root/'system-updater').mkdir(); (root/'updater-service').mkdir()
             (root/'system-updater/policy.js').write_bytes((ROOT/'system-updater/policy.js').read_bytes())
+            (root/'scripts').mkdir()
+            (root/'scripts/sign-root-candidate.cjs').write_bytes((ROOT/'scripts/sign-root-candidate.cjs').read_bytes())
             folder=root/'bundle'; folder.mkdir()
             meta={'schema':1,'direct_tv':True,'preliminary':True,'workflow':'.github/workflows/tv-candidate.yml','release':'v1.4.2','source':'a'*40,'run_id':42,'attempt':1,'artifact':{'sha256':'b'*64},'package_job':{'id':3},'versions':{'root':'1.2.3','updater':'0.1.6'},'files':{}}
             notes='Bound preliminary QA source and artifact'
@@ -260,6 +262,68 @@ process.stdout.write(JSON.stringify({publicKey:key.publicKey.export({type:'spki'
                 self.assertEqual(dev.verify_bundle(folder,meta),manifest)
                 (folder/'root.ipk').write_bytes(b'tampered bytes')
                 with self.assertRaisesRegex(ValueError,'digest'): dev.verify_bundle(folder,meta)
+
+    def test_wire3_signed_archive_round_trip_rejects_one_changed_root_byte(self):
+        import shutil
+        import zipfile
+        import test_direct_tv_candidate as direct
+
+        dev = module()
+        with tempfile.TemporaryDirectory() as tmp:
+            host = Path(tmp).resolve()
+            # Run the actual archive reader, signer and download/device verifier
+            # with their normal paths, using this test's own trust root.
+            for name in (
+                'scripts/root-candidate-feeds.py', 'scripts/root_qa_companion.py',
+                'scripts/sign-root-candidate.cjs', 'scripts/prepare-release.py',
+                'scripts/release-flow.py', 'scripts/release-inputs.py',
+                'system-updater/build.py', 'system-updater/policy.js',
+                'root-edition/build_updater.py', 'root-edition/deploy.py',
+                'root-edition/provision.py', 'root-edition/updater/package.py',
+                'screensaver/appinfo.json', 'release-versions.json',
+            ):
+                target = host / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, target)
+            (host / 'updater-service').mkdir()
+            subprocess.run(['node', '-e', """
+const fs = require('node:fs'), crypto = require('node:crypto');
+const key = crypto.generateKeyPairSync('rsa', {modulusLength: 2048});
+fs.writeFileSync('qa-private.pem', key.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600});
+fs.writeFileSync('updater-service/release-public.pem', key.publicKey.export({type: 'spki', format: 'pem'}));
+"""], cwd=host, check=True)
+
+            archive = host / 'raw-candidate.zip'
+            bundle = host / 'admitted'
+            # The shared direct-build fixture uses complete IPKs and both companion recipes.
+            with (patch.object(direct, 'ROOT', host), patch.object(direct.m, 'ROOT', host),
+                  patch.object(sys, 'path', list(sys.path))):
+                fixture = direct.DirectAdmission()
+                fixture.setUp()
+                files, meta = fixture.companion_bundle(3)
+                with zipfile.ZipFile(archive, 'w') as stream:
+                    for name, content in files.items():
+                        stream.writestr(name, content)
+                digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+                meta['artifact'].update(size=archive.stat().st_size, sha256=digest)
+                direct.m.read_tv_archive(archive, digest, meta, bundle)
+            subprocess.run(['node', '-e', """
+const fs = require('node:fs'), signer = require('./scripts/sign-root-candidate.cjs');
+signer.signRootCandidate('admitted', fs.readFileSync('qa-private.pem'), fs.readFileSync('updater-service/release-public.pem'));
+"""], cwd=host, check=True)
+
+            metadata = json.loads((bundle / 'PROVENANCE.json').read_bytes())
+            with patch.object(dev, 'ROOT', host):
+                manifest = dev.verify_bundle(bundle, metadata)
+                self.assertEqual(manifest['supervisor'], 3)
+                self.assertEqual(manifest['notes'], direct.m.notes_for(meta))
+                root = next(c for c in manifest['components'] if c['name'] == 'root')
+                ipk = bundle / root['url'].rsplit('/', 1)[1]
+                raw = bytearray(ipk.read_bytes())
+                raw[-1] ^= 1
+                ipk.write_bytes(raw)
+                with self.assertRaisesRegex(ValueError, 'Candidate package digest mismatch'):
+                    dev.verify_bundle(bundle, metadata)
 
     def test_signed_artifact_rejects_missing_digest_attempt_and_source_changes(self):
         dev=module()

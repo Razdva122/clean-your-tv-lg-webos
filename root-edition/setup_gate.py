@@ -12,7 +12,7 @@ import uuid
 def execute(action, alias, bundle=None, identity=None, python='/usr/bin/python3', run=subprocess.run):
     from setup import ssh_options
     from python_binding import launcher_bytes
-    from deploy import checked_file, verify_bundle
+    from deploy import checked_file, require_compositor_bundle, verify_bundle
     if action not in ('install', 'status', 'enable', 'trial', 'restore', 'uninstall'):
         raise ValueError('Unsupported experimental C1 operation')
     launcher_bytes(python)
@@ -23,8 +23,7 @@ def execute(action, alias, bundle=None, identity=None, python='/usr/bin/python3'
         bundle = Path(bundle).resolve()
         manifest = verify_bundle(bundle, allow_experimental=True)
         release = json.loads(checked_file(bundle, 'release.json'))
-        if release.get('home_backend') != 'c1-native-gate' or release.get('experimental') is not True:
-            raise ValueError('This entry point only accepts explicit experimental C1 bundles')
+        require_compositor_bundle(release)
         staging = '/tmp/cytv-c1-gate-' + uuid.uuid4().hex
         run(['ssh', *options, 'umask 077; test "$(id -u)" = 0 && mkdir ' + shlex.quote(staging)],
             check=True, stdin=subprocess.DEVNULL)
@@ -59,10 +58,9 @@ def main():
     ssh_options(args.ssh, args.identity); launcher_bytes(args.python)
     if args.command == 'install':
         if args.bundle is None: parser.error('install requires --bundle')
-        from deploy import verify_bundle, checked_file
+        from deploy import verify_bundle, checked_file, require_compositor_bundle
         verify_bundle(args.bundle, allow_experimental=True)
-        if json.loads(checked_file(args.bundle, 'release.json')).get('home_backend') != 'c1-native-gate':
-            parser.error('install requires an experimental C1 bundle')
+        require_compositor_bundle(json.loads(checked_file(args.bundle, 'release.json')))
     print(json.dumps(dict(operation=args.command, backend='c1-native-gate', experimental=True,
                          hardware_validated=False, automatic_profile_fallback=False,
                          installs_updater=False, home_changed_by_install=False), sort_keys=True), flush=True)

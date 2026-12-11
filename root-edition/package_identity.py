@@ -285,7 +285,7 @@ def _metadata(owner,appraw,pkgraw,version=None):
     return app
 
 
-def bootstrap_inventory(root,*,uid=0):
+def bootstrap_inventory(root,*,uid=0, fenced_deploy=None):
     """Explicit provisioning only; never a fallback for ordinary observations."""
     root=Path(root)
     from installation import terminal_install
@@ -294,6 +294,10 @@ def bootstrap_inventory(root,*,uid=0):
     except ModuleNotFoundError:
         from system_updater.support.package import safe_bytes
     deploy=_record(root,'deploy',uid);bundle=_record(root,'bundle',uid)
+    if fenced_deploy is not None:
+        if deploy != {'version': 1, 'app': ROOT, 'stage': 'cancellation-admitted'}:
+            raise ValueError('Original Root deployment fence required')
+        deploy = fenced_deploy
     stage=deploy.get('stage') if isinstance(deploy,dict) else None
     stages={'install-observed','payload-verified','installed-recovery-only'}|{'provision-'+step+'-'+phase for step in ('apply','resume_pending','refresh','finalize') for phase in ('starting','complete')}
     if (not isinstance(deploy,dict) or deploy.get('app')!=ROOT or stage not in stages
@@ -305,6 +309,37 @@ def bootstrap_inventory(root,*,uid=0):
     release=json.loads(raw)
     if (release.get('application_id')!=ROOT or not isinstance(release.get('version'),str) or not re.fullmatch(r'\d{1,4}\.\d{1,4}\.\d{1,4}',release['version']) or bundle.get('package')!=ROOT+'_'+release['version']+'_all.ipk'):raise ValueError('Foreign original Root release')
     return dict(_inventory(ROOT,release.get('files')))
+
+
+def verify_standalone_beta_boot(states, installation, installed, *, uid=0):
+    """Use the original terminal install only for a completed private Beta migration."""
+    from updater.package import safe_bytes
+    root = Path(states[ROOT])
+    if any(os.path.lexists(path) for path in (states[UPDATER], states[SYSTEM], root/SINGLE_TILE_ORIGINAL)):
+        raise ValueError('Standalone Root Beta boot required')
+    migration = _record(root, 'beta-startup-migration', uid)
+    if (not isinstance(migration, dict) or migration.get('schema') != 1
+            or migration.get('phase') != 'complete' or not isinstance(migration.get('lease'), str)
+            or not re.fullmatch('[a-f0-9]{32}', migration['lease'])):
+        raise ValueError('Completed Root Beta migration required')
+    lease = {'schema': 1, 'id': migration['lease'], 'owner': 'beta-startup', 'journal': 'beta-startup-migration.json',
+             'stage': 'complete', 'terminal': True}
+    if _record(installation, 'operation', uid) != lease:
+        raise ValueError('Root Beta boot ownership changed')
+    if _record(root, 'deploy', uid) != {'version': 1, 'app': ROOT, 'stage': 'installed-recovery-only'}:
+        raise ValueError('Completed Root Beta deployment required')
+    files = bootstrap_inventory(root, uid=uid)
+    release = _record(root, 'release', uid)
+    if (release.get('runtime_variant'), release.get('routing')) != ('node012-beta', 'compositor-keyfilter-v1'):
+        raise ValueError('Standalone Root Beta runtime required')
+    for name, sha256 in files.items():
+        read_verified(Path(installed)/name, sha256=sha256, installed=installed, uid=uid, limit=32*1024*1024)
+    os.close(store(root/'service', uid)._directory())
+    if digest(safe_bytes(root/'service/boot-recover.sh', uid=uid)) != files.get(
+            'usr/palm/services/'+ROOT+'.service/boot-recover.sh'):
+        raise ValueError('Root Beta private boot callback changed')
+    if _record(installation, 'operation', uid) != lease:
+        raise ValueError('Root Beta boot ownership changed')
 
 
 SINGLE_TILE_ORIGINAL = 'single-tile-original.ipk'

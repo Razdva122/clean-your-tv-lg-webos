@@ -196,6 +196,17 @@ does not select a physical case.
 | Power handling, active Helper startup or behavior after loss of mains | Check startup status, actual processes, file modes and Home routing. Use a verified software restart for cleanup and permission checks when it preserves the case preconditions. Use standby for same-boot power behavior. | Request an AC cycle only for a selected case that requires loss of mains and lacks applicable evidence. Ask the owner to unplug for 10 seconds, reconnect, turn on the TV and report when the screen returns. Leave Helper controls untouched until the agent reads its automatic state. For a physical standby case, use the remote with mains connected. |
 | Audio routing, input restoration or a physical display state | Use available readback for the expected app, input and settings. | Ask for the smallest observation the agent cannot measure. For audio, name the app/input and the expected result, such as audible video and one volume change. A volume indicator alone does not establish audible playback. |
 
+For a Home transition regression, select the row matching the report. Record the
+edition, model, firmware, remote type, starting screen and expected destination.
+Use the normal release ledger for each selected case.
+
+| Reported symptom | Reproduce the transition | What establishes the outcome |
+| --- | --- | --- |
+| First Home from Live TV fails | Start on the internal tuner. Preserve any reported idle interval, then send one short Home press through the affected input path. | Record the destination, time to visible Home and whether it stays visible. A second press could hide a first-press failure. |
+| Back exits to LG Home | Launch the named app from its CYTV tile. Use separate short Back taps to exit, including the app's exit confirmation if it appears. | Record the foreground after exit and whether CYTV returns without another key. Preserve any observed intermediate LG Home screen. |
+| First Home after standby fails | Start with Home control active. Reproduce the reported standby trigger and Quick Start+ setting. After waking, use the first short Home press. | Record the wake screen, destination after the press and available Helper/controller state. A later successful press is a separate observation. |
+| Audio continues beneath full-screen Home | Play audible content in the named app. Open Home using the reported theme and presentation mode. | Record the visible surface and whether playback remains audible. Ribbon can deliberately keep underlay media playing. Record a continuing network stream separately from audible playback. |
+
 Do not unplug the TV as part of the default release pass. Select an AC cycle
 only when a changed startup hook, boot-state reader, permission repair used
 during automatic startup, or power-loss recovery path could affect the result,
@@ -240,6 +251,118 @@ has no specified press duration. Three network messages opened LG Home
 briefly on this C3 without triggering native emergency Stop. The relay
 simulation covers valid timed down/up pairs and release behavior.
 [Recorded C3 comparison](../history/2026-11-11-release-1.17.1-candidate.md#c3-software-restart-versus-ac-power-cycle)
+
+## Network readiness and Home routing
+
+Run these checks only on a maintainer-owned or project-owned test TV within an
+authorized QA session. On the maintainer Mac, use the existing owner-only
+`~/.config/clean-your-tv/webos-qa/` profile with its `host`, `mac` and
+`client-key` files. The directory needs owner-only access and the files need
+owner-only read access. Keep the profile outside Git. Use a local Python 3.12+
+virtual environment with the existing source-checkout dependencies and install
+the [maintainer-only SSAP client](https://pypi.org/project/aiowebostv/2.0.1/).
+
+```sh
+.venv-cytv/bin/python -m pip install aiowebostv==2.0.1
+.venv-cytv/bin/python scripts/tv-qa.py
+.venv-cytv/bin/python scripts/tv-qa.py readiness --hdmi 1
+```
+
+The default reads the current foreground app without changing it. The paired
+SSAP client also opens its remote socket during connection setup. Readiness
+sends no button or launch command. Check the specific HDMI port as soon as the
+plan selects it, before scheduling the device case. `connected` is the TV's
+SSAP connection flag. It tells you whether to proceed to the next HDMI check.
+Physical picture and audible playback require their own evidence.
+`disconnected` means the TV explicitly reported the port disconnected.
+`unknown` means the CLI could not obtain a usable flag for that port.
+Both give a blocked result. Continue independent
+cases while resolving the input. If the required source is disconnected, ask
+the owner to power on the named source connected to that port and report when
+it is on. Then rerun the readback yourself. Resolve `unknown` against the
+saved connection and available readback first. Ask for local confirmation
+only if the selected case still requires it.
+
+The CLI checks the saved IPv4 address against the local MAC neighbor table.
+If the address cannot be verified or the connection fails, it uses bounded
+SSDP discovery. A discovered address is usable only when its MAC uniquely
+matches the saved identity. The CLI leaves the profile as saved, never
+requests pairing and stops if the TV rejects the saved registration or
+asks for a prompt. Resolve any pairing blocker through the usual authorized
+pairing workflow before rerunning.
+
+Use `home` when the selected case calls for a network HOME action. The case
+must name the expected destination. `--stock` selects LG Home
+(`com.webos.app.home`). For a custom Home, pass its exact app ID with
+`--expect-app`. The default start is Media Player
+(`com.webos.app.mediadiscovery`). Use `--start-app` for the case's specific
+starting app or HDMI ID. An HDMI start requires a connected readback before
+the launch.
+
+```sh
+.venv-cytv/bin/python scripts/tv-qa.py home --stock
+.venv-cytv/bin/python scripts/tv-qa.py home --stock --start-app com.webos.app.hdmi1
+```
+
+The CLI launches the starting app and confirms it in the foreground before
+sending one network HOME. It polls the foreground every 250 ms, allows up to
+12 seconds for each of the start and destination phases, and requires another
+matching foreground sample at least one second after the first match. Copy
+the start, expected and last observed foreground, ordered transitions, and
+network HOME path into the verification ledger for the selected artifact.
+Custom IDs appear as requested roles, and other apps appear as numbered
+foreground values. Record any unresolved case from the reported blocker.
+For a case about overlay focus, visible picture, audible sound or physical
+remote input, collect that specific observation separately.
+
+For a Home performance comparison, use the same test TV, starting app, edition,
+theme, visible tile set and input path. Keep cold launch and return from another
+app in separate groups and record the firmware and package hashes. The CLI
+reports `first_expected_foreground_ms` from sending network HOME to the first
+matching SSAP sample, and `stable_foreground_ms` after the one-second stability
+check. The nominal polling interval is 250 ms. Slow SSAP replies can increase
+the interval and their response time is included in the observed latency.
+For visual performance, record from HOME input to the first visible frame and
+then to the first visible focus move after a directional key. Keep those
+observations separate from the SSAP timings and retain individual samples
+alongside any summary.
+
+### Inspect Home or Ribbon on a rooted test TV
+
+If the selected case needs a visual check and screen capture is authorized,
+use `capture` immediately after the network HOME check. An overlay may leave
+the foreground ID unchanged. This separate command samples the current screen
+once. It never launches an app, presses Home, pairs or changes TV settings.
+It uses the same MAC check and requires exactly one saved Root installer
+profile for the matched address, its original SSH host pin and unattended
+authentication. Capture is blocked if any profile at that address has a
+pending installer operation or an operation has lost its saved profile.
+
+```sh
+qa_dir=$(mktemp -d)
+.venv-cytv/bin/python scripts/tv-qa.py capture --output "$qa_dir/home.png"
+```
+
+The default `GRAPHIC` request targets the UI layer. Use `--display` only
+when the case requires the composed display and the owner authorizes capturing
+video too. Either image may reveal private information. Protected content or
+some layers may be absent. The [capture API reference](https://github.com/Scoty/lg-dev-manager/blob/fdff4744c782861dd1c628206b5db717d2be0c1e/apps/bridge/src/devices/info.ts#L94-L116)
+describes the legacy service used when the modern service is missing and the
+1920 × 1080 retry for a legacy size error.
+
+The output must be a new PNG in an owner-only directory outside Git. The tool
+checks the image (up to 8 MiB and 4096 × 2160) and removes its private TV
+temporary directory. If cleanup is unconfirmed or the process is killed,
+check the TV's `/tmp/cytv-qa-*` directories privately. Remove only the
+`frame.png` and empty directory belonging to the interrupted run.
+
+`captured` means the image was saved. Inspect it locally for the expected
+surface and focus indicator, then delete it. Keep screenshots out of diagnostic
+exports, issues, PRs and the verification ledger. Record only the redacted
+observation alongside the foreground result. A still image cannot verify
+key handling, stability, sound or the physical panel. If the surface is missing
+or the command is blocked, leave that observation unverified and obtain the
+necessary local evidence.
 
 ## Explicit device preflight and installation
 
@@ -301,7 +424,7 @@ redaction rules in [AGENTS.md](../../AGENTS.md#installation-results-and-user-con
 ## Theme-only changes
 
 For author CSS/assets, reuse the existing theme toolkit rather than rebuilding TV
-packages. On a matching theme-enabled TV, open Settings → Appearance → Receive from
+packages. On a matching theme-enabled TV, open Settings → Themes → Add theme → Receive from
 computer, then use the preview's **Send to TV** or the existing command:
 
 ```sh

@@ -1,5 +1,7 @@
 """Host-only compositor routing and ownership tests; no TV acceptance."""
+import contextlib
 import hashlib
+import io
 import importlib
 import json
 import os
@@ -163,7 +165,7 @@ class RuntimeTests(unittest.TestCase):
                 observed=self.k.probe()
                 self.assertEqual(observed['target']['size'],4530960)
                 self.assertEqual(observed['target_sha256'],hashlib.sha256(content).hexdigest())
-                environment.assert_called_once_with(removed_apps=(self.k.APP,))
+                environment.assert_called_once_with()
             # Root-owned stock files retain admission without a filesystem exception.
             def root_attributes(fd):
                 value=attributes(fd); value.st_uid=0; return value
@@ -184,14 +186,13 @@ class RuntimeTests(unittest.TestCase):
         target=self.root/'native-home'
         header=struct.pack('<16sHHIIIIIHHHHHH',b'\x7fELF\x01\x01\x01',3,40,1,64,52,0,0,52,32,2,0,0,0)
         target.write_bytes(header);target.chmod(0o700)
-        for sdk in ('3.9.0','4.4.3','5.6.2','12.0.0'):
-            with self.subTest(sdk=sdk),patch.object(self.k.legacy,'TARGET',target),patch.object(self.k.os,'geteuid',return_value=0),patch.object(self.k.sys,'platform','linux'),patch.object(self.k.legacy,'native_home',return_value=header),patch('struct.calcsize',return_value=4),patch.object(self.k,'luna',return_value=dict(returnValue=True,modelName='capability-admitted',firmwareVersion='06.10.55',sdkVersion=sdk)),patch.object(self.k,'require_generic_environment') as environment,patch.object(self.k,'read_chain',return_value=[]):
+        for model,sdk in (('OLED55C16LA','6.5.3'), *(('capability-admitted',sdk) for sdk in ('3.9.0','4.4.3','5.6.2','12.0.0'))):
+            with self.subTest(model=model,sdk=sdk),patch.object(self.k.legacy,'TARGET',target),patch.object(self.k.os,'geteuid',return_value=0),patch.object(self.k.sys,'platform','linux'),patch.object(self.k.legacy,'native_home',return_value=header),patch('struct.calcsize',return_value=4),patch.object(self.k,'luna',return_value=dict(returnValue=True,modelName=model,firmwareVersion='06.10.55',sdkVersion=sdk)),patch.object(self.k,'require_generic_environment') as environment,patch.object(self.k,'read_chain',return_value=[]):
                 observed=self.k.probe()
                 self.assertEqual(observed['webos'],sdk)
                 self.assertTrue(self.k.admission_valid(observed))
                 environment.assert_called_once_with()
-                self.admission=observed
-                marker=self.prepare()
+                marker=self.k.prepare(self.root, 'a'*64, observed, self.uid)
                 self.assertEqual(marker['schema'],3)
                 self.assertEqual(self.k.legacy.selection(self.root,self.uid),marker)
                 (self.root/'home-backend.json').unlink()
@@ -249,6 +250,15 @@ class RuntimeTests(unittest.TestCase):
             return real_secure(path,self.uid,*args,**kw)
         with patch.object(self.k,'STOCK_APPINFO',appinfo),patch.object(self.k,'MOUNTINFO',mountinfo),patch.object(self.k,'OTHER_HOME_STATE',(other,)),patch.object(self.k,'INPUT_BINDINGS',bindings),patch.object(self.k,'secure',side_effect=secure),patch.object(self.k,'vendor_script',side_effect=lambda path:secure(Path(path))),patch.object(self.k,'luna',return_value=missing),patch.object(self.k,'read_chain',return_value=[vendor]),patch.object(emergency_reader,'open_remote',side_effect=reader),patch.object(emergency_reader,'query',return_value=keys):
             self.k.require_generic_environment()
+            for names in ((b'LGE RCU',), (b'LGE M-RCU - Builtin [0]', b'LGE RCU')):
+                with self.subTest(input_channels=names):
+                    def channels():
+                        return emergency_reader.InputChannels({name: reader() for name in names})
+                    with patch.object(emergency_reader, 'open_remote', side_effect=channels):
+                        self.k.require_generic_environment()
+                        with patch.object(emergency_reader, 'query', return_value=bytearray(128)):
+                            with self.assertRaisesRegex(ValueError, 'Emergency Home/Back'):
+                                self.k.require_generic_environment()
             glasshouse = {'file': '/var/lib/tvweb/remotekeys-filter.js', 'handler': 'handleGlasshouseKeys'}
             other_launcher = {'file': '/media/developer/other/systemUi.js', 'handler': 'handleSystemKeys'}
             mixed = [glasshouse, vendor, other_launcher]
@@ -955,7 +965,12 @@ class RuntimeTests(unittest.TestCase):
                               target_sha256='b'*64, target=dict(dev=1, ino=2, size=52, mtime_ns=3))
 
     def prepare(self):
-        return self.k.prepare(self.root, 'a'*64, self.admission, self.uid)
+        marker = self.k.prepare(self.root, 'a'*64, self.admission, self.uid)
+        if self.k.legacy.admission_valid(self.admission):
+            # A retained schema 2 installation predates capability-only setup.
+            marker['schema'] = 2
+            self.k.atomic(self.root/'home-backend.json', marker, self.uid)
+        return marker
 
     def prepare_schema3(self):
         self.admission = dict(self.generic(), model='OLED65B9PLA', firmware='05.50.00', webos='4.10.0')
@@ -1556,6 +1571,75 @@ class RuntimeTests(unittest.TestCase):
                             self.assertEqual(caught.exception.restore_check, 'stock-routing-unverified')
                         self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'recovering')
 
+    def test_webos5_removal_retries_failed_sam_with_stock_home_key_and_alias(self):
+        self.admission = dict(self.generic(), model='55UN8060PVB', firmware='04.50.52', webos='5.5.0')
+        work = self.root
+        vendor = {'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}
+        sam = 'luna://com.webos.applicationManager/getForegroundAppInfo'
+        alias = 'luna://com.webos.service.applicationmanager/getForegroundAppInfo'
+        launch = 'luna://com.webos.service.applicationmanager/launch'
+        surfaces = 'luna://com.webos.surfacemanager/getForegroundAppInfo'
+        settings = 'luna://com.webos.settingsservice/getSystemSettings'
+        stock = {'appId': self.k.STOCK, 'windowType': self.k.HOME}
+        stopped = self.proof()
+        failure = dict(stopped, returnValue=False, reason='ui_release_failed')
+        factory = b'factory-webos5-system-ui'
+        for case in ('restored', 'foreign-home', 'foreign-handler', 'changed-guardian',
+                     'no-sam', 'no-stock-surface', 'stock-card', 'screensaver', 'chain-drift'):
+            with self.subTest(case=case):
+                self.root = work/case; self.root.mkdir(mode=0o700)
+                self.prepare()
+                chain = [vendor]
+                calls = []
+                def native(args, *_args, **_kwargs):
+                    if args == ['--restore']:
+                        return failure
+                    native.reads += 1
+                    return dict(stopped, token='2'*32) if case == 'changed-guardian' and native.reads > 1 else stopped
+                native.reads = 0
+
+                def luna(uri, payload, **_kwargs):
+                    calls.append(uri)
+                    if uri == sam or (uri == alias and case == 'no-sam'):
+                        raise RuntimeError('client-error')
+                    if uri == settings:
+                        return {'returnValue': True, 'settings': {'defaultApps': {
+                            'home': 'other.home' if case == 'foreign-home' else self.k.STOCK}}}
+                    if uri == launch:
+                        self.assertEqual(payload, {'id': self.k.STOCK, 'params': {'launchType': 'homeKey'}})
+                        return {'returnValue': True}
+                    if uri == alias:
+                        self.assertIn(launch, calls)
+                        if case == 'chain-drift':
+                            chain.append({'file': '/foreign/home.js', 'handler': 'otherHome'})
+                        return {'returnValue': True, 'appId': self.k.STOCK}
+                    if uri == surfaces:
+                        rows = {
+                            'no-stock-surface': [],
+                            'stock-card': [dict(stock, windowType=self.k.CARD)],
+                            'screensaver': [stock, dict(appId=self.k.SCREENSAVER[0], windowType=self.k.SCREENSAVER[1])],
+                        }.get(case, [stock])
+                        if case == 'restored' and calls.count(surfaces) == 1:
+                            rows = []
+                        return {'returnValue': True, 'foregroundAppInfo': rows}
+                    self.fail(uri)
+
+                with patch.object(self.k, 'native', side_effect=native), \
+                        patch.object(self.k, 'read_chain', side_effect=lambda: list(chain)), \
+                        patch.object(self.k, 'luna', side_effect=luna), \
+                        patch.object(self.k, 'vendor_script',
+                                     return_value=b'unverified' if case == 'foreign-handler' else factory), \
+                        patch.object(self.k, 'WEBOS5_RIBBON_SYSTEM_UI_SHA256', hashlib.sha256(factory).hexdigest()):
+                    if case == 'restored':
+                        self.assertEqual(self.k.restore_for_removal(self.root, self.uid), 'restored')
+                        self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
+                    else:
+                        with self.assertRaises((ValueError, RuntimeError)):
+                            self.k.restore_for_removal(self.root, self.uid)
+                        self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'recovering')
+                    should_launch = case not in ('foreign-home', 'foreign-handler', 'changed-guardian')
+                    self.assertEqual(calls.count(launch), int(should_launch))
+
     def test_review_recovery_reconciles_ui_failure_on_reported_c1(self):
         self.admission.update(model='OLED65C1PSA', firmware='03.53.45', webos='6.5.3')
         self.check_ui_failure_recovery(lambda: self.k.execute('restore', root=self.root, uid=self.uid))
@@ -1900,12 +1984,18 @@ class RuntimeTests(unittest.TestCase):
             write.assert_not_called()
 
     def test_probe_is_independent_of_legacy_checkpoint_probe(self):
-        target=self.root/'home'; target.write_bytes(b'ELF')
-        with patch.object(self.k.legacy,'TARGET',target), patch.object(self.k.os,'geteuid',return_value=0), patch.object(self.k.sys,'platform','linux'), patch.object(self.k.legacy,'probe',side_effect=AssertionError('legacy checkpoint probe')), patch.object(self.k.legacy,'native_home',return_value=b'ELF'), patch.object(self.k.legacy,'admit',return_value={k:self.admission[k] for k in ('model','firmware','webos')}), patch.object(self.k,'luna',return_value={'returnValue':True}), patch.object(self.k,'read_chain',return_value=[]),patch.object(self.k,'require_generic_environment') as environment:
+        target=self.root/'home'
+        header=bytearray(52)
+        header[:7]=b'\x7fELF\x01\x01\x01'
+        header[18:20]=b'\x28\0'
+        target.write_bytes(header)
+        info=dict(returnValue=True,modelName=self.admission['model'],
+                  firmwareVersion=self.admission['firmware'],sdkVersion=self.admission['webos'])
+        with patch.object(self.k.legacy,'TARGET',target), patch.object(self.k.os,'geteuid',return_value=0), patch.object(self.k.sys,'platform','linux'), patch.object(self.k.legacy,'probe',side_effect=AssertionError('legacy checkpoint probe')), patch.object(self.k.legacy,'native_home',return_value=header), patch.object(self.k.legacy,'admit',side_effect=AssertionError('legacy model admission')), patch('struct.calcsize',return_value=4), patch.object(self.k,'luna',return_value=info), patch.object(self.k,'read_chain',return_value=[]),patch.object(self.k,'require_generic_environment') as environment:
             target.chmod(0o700)
             observed=self.k.probe()
-        self.assertEqual(observed['target']['size'],3)
-        environment.assert_called_once_with(removed_apps=(self.k.APP,))
+        self.assertEqual(observed['target']['size'],52)
+        environment.assert_called_once_with()
         self.assertEqual(observed['model'],self.admission['model'])
 
     def test_restore_clears_interrupted_prewrite_intent_after_absence_readback(self):
@@ -1948,6 +2038,38 @@ class RuntimeTests(unittest.TestCase):
                 changes=iter([False]*stage+[True])
                 self.assertFalse(self.k.return_ready(self.root,self.uid,'1'*32,lambda:next(changes)))
 
+    def test_controller_configd_timeout_retries_once_before_renewal(self):
+        self.prepare()
+        token = '1' * 32
+        key = self.k.KEY
+        reply = {'returnValue': True, 'configs': {key: [self.k.filter_entry(self.root)]}}
+        with patch.object(self.k, 'embedded_adapter', return_value=None), \
+                patch.object(self.k, 'luna', side_effect=[TimeoutError(), reply]) as luna:
+            self.assertTrue(self.k.controller_filter_present(self.root, self.uid, token))
+        self.assertEqual([call.kwargs['timeout'] for call in luna.call_args_list], [.15, .35])
+
+        output = io.StringIO()
+        with patch.object(self.k, 'embedded_adapter', return_value=None), \
+                patch.object(self.k, 'luna', side_effect=TimeoutError('private')) as luna, \
+                contextlib.redirect_stdout(output):
+            with self.assertRaises(TimeoutError):
+                self.k.controller_filter_present(self.root, self.uid, token)
+        self.assertEqual(luna.call_count, 2)
+        self.assertEqual(json.loads(output.getvalue()),
+                         {'event': 'controller-configd-timeout', 'token': token})
+
+    def test_optional_configd_check_skips_when_shared_budget_is_exhausted(self):
+        self.prepare()
+        token = '1' * 32
+        self.k.write_intent(self.root, True, token, 'active', self.uid)
+        with patch.object(self.k, 'selection', return_value={'schema': 3}), \
+                patch.object(self.k.time, 'monotonic', side_effect=[0, 0, .1, .2, .3, .4]), \
+                patch.object(self.k, 'luna', return_value={}), \
+                patch.object(self.k, 'native', return_value=self.proof()), \
+                patch.object(self.k, 'filter_present') as filter_present:
+            self.assertFalse(self.k.return_ready(self.root, self.uid, token, lambda: False))
+        filter_present.assert_not_called()
+
     def test_optional_return_timeout_preserves_controller_heartbeat(self):
         self.prepare()
         token = '1' * 32
@@ -1961,7 +2083,7 @@ class RuntimeTests(unittest.TestCase):
         ]
         subscription = b'{"returnValue":true,"subscribed":true}\n'
 
-        for stage in ('power', 'surfaces', 'foreground', 'native'):
+        for stage in ('power', 'surfaces', 'foreground', 'native', 'configd'):
             with self.subTest(stage=stage):
                 child = Mock()
                 child.poll.side_effect = [None, None, 0, 0]
@@ -1971,13 +2093,15 @@ class RuntimeTests(unittest.TestCase):
                 native_replies = [proof, proof]
                 if stage == 'native':
                     native_replies = [proof, self.k.subprocess.TimeoutExpired('guard', .3), proof]
+                elif stage == 'configd':
+                    native_replies = [proof, proof, proof]
                 else:
                     index = ('power', 'surfaces', 'foreground').index(stage)
                     luna_replies = replies[:index] + [TimeoutError(stage)]
 
                 with patch.object(self.k.subprocess, 'Popen', return_value=child), \
                      patch.object(self.k, 'ReturnPolicy', return_value=policy), \
-                     patch.object(self.k.select, 'select', side_effect=[([child.stdout], [], [])] + [([], [], [])] * 4), \
+                     patch.object(self.k.select, 'select', side_effect=[([child.stdout], [], [])] + [([], [], [])] * 5), \
                      patch.object(self.k.os, 'read', return_value=subscription), \
                      patch.object(self.k.os, 'set_blocking'), \
                      patch.object(self.k.os, 'close'), \
@@ -1985,7 +2109,17 @@ class RuntimeTests(unittest.TestCase):
                      patch.object(self.k, 'luna', side_effect=luna_replies) as luna, \
                      patch.object(self.k, 'native', side_effect=native_replies) as native, \
                      patch.object(self.k, 'launch_return') as launch:
-                    self.k.watch(token, 10, 11, self.root, self.uid)
+                    if stage == 'configd':
+                        with patch.object(self.k, 'selection', return_value={'schema': 3}), \
+                                patch.object(self.k, 'filter_present',
+                                             side_effect=[True, TimeoutError(), True]) as filter_present:
+                            self.k.watch(token, 10, 11, self.root, self.uid)
+                        first, optional, last = (call.kwargs['timeout'] for call in filter_present.call_args_list)
+                        self.assertEqual((first, last), (.15, .15))
+                        self.assertGreater(optional, 0)
+                        self.assertLessEqual(optional, .2)
+                    else:
+                        self.k.watch(token, 10, 11, self.root, self.uid)
 
                 self.assertEqual([data for fd, data in (call.args for call in write.call_args_list)
                                   if fd == 10], [b'READY\n', b'PING\n', b'PING\n', b'LOST\n'])
@@ -2032,6 +2166,22 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(chain.call_count,1)
         restore.assert_called_once()
 
+
+    def test_controller_watch_failure_records_attempt_without_changing_error(self):
+        self.prepare()
+        (self.root/'runtime').mkdir()
+        (self.root/'runtime/c1_keyfilter.py').write_text('raise SystemExit(0)\n')
+        control_read, control_write = os.pipe()
+        self.addCleanup(os.close, control_read)
+        self.addCleanup(os.close, control_write)
+        token = '1'*32
+        with (self.root/'c1-keyfilter/native.log').open('a+b') as log, \
+                patch('python_binding.command', return_value=sys.executable), \
+                patch.object(self.k, 'process_start', return_value=1):
+            with self.assertRaisesRegex(ValueError, 'Independent compositor protection startup unverified'):
+                self.k.start_controller(self.root, self.uid, token, control_write, log.fileno())
+            log.seek(0)
+            self.assertEqual(json.loads(log.read()), {'event':'controller-watch-unacknowledged', 'token':token})
 
     def test_enable_controller_failure_restores_without_native_guard_launch(self):
         self.prepare()

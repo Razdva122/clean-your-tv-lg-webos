@@ -56,7 +56,38 @@ assert.equal(
   policy.validate({ ...manifest('root'), supervisor: 2 }).supervisor,
   2
 );
+assert.equal(
+  policy.validate({
+    ...manifest('root'),
+    supervisor: 3,
+    minimumSupervisorVersion: '1.2.12'
+  }).supervisor,
+  3
+);
 assert.throws(() => policy.validate({ ...manifest('root'), supervisor: 3 }));
+assert.throws(() =>
+  policy.validate({
+    ...manifest('root'),
+    supervisor: 3,
+    minimumSupervisorVersion: '1.2.10'
+  })
+);
+assert.throws(() => policy.validate({ ...manifest('root'), supervisor: 4 }));
+assert.equal(
+  policy.validate({
+    ...manifest(),
+    supervisor: 3,
+    minimumSupervisorVersion: '1.2.12'
+  }).supervisor,
+  3
+);
+assert.throws(() =>
+  policy.validate({
+    ...manifest(),
+    supervisor: 3,
+    minimumSupervisorVersion: '1.2.11'
+  })
+);
 for (const change of [
   (m) => (m.components[0].application = 'org.foreign'),
   (m) => (m.components[0].url = base + '../evil.ipk'),
@@ -268,7 +299,12 @@ assert.equal(
     .minimumSupervisorVersion,
   '1.2.10'
 );
-for (const value of ['1.2.12', '2.0.0', 'bad', null, 111])
+assert.equal(
+  policy.validate({ ...gated, minimumSupervisorVersion: '1.2.13' })
+    .minimumSupervisorVersion,
+  '1.2.13'
+);
+for (const value of ['1.2.14', '2.0.0', 'bad', null, 111])
   assert.throws(() =>
     policy.validate({ ...gated, minimumSupervisorVersion: value })
   );

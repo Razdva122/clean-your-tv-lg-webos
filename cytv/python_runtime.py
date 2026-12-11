@@ -23,6 +23,7 @@ import urllib.parse
 import urllib.error
 import urllib.request
 
+from .package import stream_sha256
 from .errors import UserError, TVCommandError, PythonPreflightError, PythonCacheError
 
 SHA256 = '4a71641c8d5536175e404a961624e8656eba30e97b5026f6bd7dc31e4bbeaaea'
@@ -31,6 +32,7 @@ URL = ('https://github.com/astral-sh/python-build-standalone/releases/download/2
        'cpython-3.13.17%2B20261021-armv7-unknown-linux-gnueabi-install_only_stripped.tar.gz')
 RUNTIME_ROOT = '/var/lib/clean-your-tv-python'
 MAX_UNPACKED = 160 * 1024 * 1024
+STAGING_RESERVE = 32 * 1024 * 1024
 MAX_FILES = 12000
 _HOST_POSIX = os.name == 'posix'
 
@@ -83,12 +85,6 @@ class _ReleaseRedirect(urllib.request.HTTPRedirectHandler):
         if self.count > 3 or not _asset_url(newurl):
             raise PythonCacheError('response-policy')
         return super().redirect_request(request, fp, code, msg, headers, newurl)
-
-
-def _stream_hash(stream):
-    digest = hashlib.sha256()
-    for chunk in iter(lambda: stream.read(256 * 1024), b''): digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _host_private(info):
@@ -478,7 +474,9 @@ abi || { printf 'CYTV_TARGET_ERROR abi'; exit 0; }
 if [ ! -e "$base" ] && [ ! -L "$base" ]; then mkdir -m 755 "$base" || { printf 'CYTV_TARGET_ERROR ownership'; exit 0; }; fi
 ancestors "$base" || { printf 'CYTV_TARGET_ERROR ownership'; exit 0; }
 '''
-    try: _target_result(_run(remote, script + _space_script(327680)))
+    # The transfer size is known only after normalization. Reject an
+    # obvious shortfall here, then check the full budget before uploading.
+    try: _target_result(_run(remote, script + _space_script((MAX_UNPACKED + STAGING_RESERVE) // 1024)))
     except TVCommandError: raise PythonPreflightError('tools') from None
 
 
@@ -654,7 +652,7 @@ def select_python(remote, cache_dir, progress, provision=False, *, repair_cache=
         inventory = normalize_to_file(raw, payload)
         del raw
         with payload.open('rb') as stream:
-            payload_hash = hashlib.file_digest(stream, 'sha256').hexdigest() if hasattr(hashlib, 'file_digest') else _stream_hash(stream)
+            payload_hash = stream_sha256(stream)
         slot = RUNTIME_ROOT + '/' + SHA256
         executable = slot + '/bin/python3.13'
         exists = _run(remote, 'slot='+shlex.quote(slot)+'\nif [ -e "$slot" ] || [ -L "$slot" ]; then printf CYTV_SLOT_EXISTS; else printf CYTV_SLOT_MISSING; fi\n')
@@ -665,7 +663,7 @@ def select_python(remote, cache_dir, progress, provision=False, *, repair_cache=
             progress('Using the verified private Python runtime…')
             return executable
         if exists != 'CYTV_SLOT_MISSING': raise UserError(INSTALL_ERROR)
-        _check_space(remote, (MAX_UNPACKED+payload.stat().st_size+32*1024*1024+1023)//1024)
+        _check_space(remote, (MAX_UNPACKED + payload.stat().st_size + STAGING_RESERVE + 1023) // 1024)
         script = 'base='+shlex.quote(RUNTIME_ROOT)+'\nancestors "$base"\n'
         script += 'stage=$(mktemp -d "$base/.stage-XXXXXXXXXXXX")\nprintf \'%s\\n\' "$stage"\n# CYTV_STAGE_READY\n'
         stage = _run(remote, script)

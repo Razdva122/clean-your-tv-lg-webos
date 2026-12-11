@@ -231,6 +231,13 @@ def write_outer_archives(payload, staging, output, versions, commit):
         'com.local.nativehome_' + versions['helper'] + '_arm.ipk': payload / 'helper.ipk',
         'com.cleanyourtv.updater_' + versions['updater'] + '_all.ipk': payload / 'updater.ipk',
     }
+    manifest = json.loads((payload / 'payload.json').read_bytes())
+    if 'ribbon' in manifest:
+        if manifest['ribbon'] != package.RIBBON_FILES:
+            raise ValueError('Unexpected No-root Ribbon variants')
+        for resolution, filename in package.RIBBON_FILES.items():
+            suffix = '_720p_all.ipk' if resolution == '1280x720' else '_all.ipk'
+            entries[package.RIBBON_APP + '_' + versions['home'] + suffix] = payload / filename
     entries.update({name: ROOT / name for name in (
         'docs/MANUAL_INSTALL.md', 'docs/INSTALL.md', 'docs/CLI.md', note, 'LICENSE',
         'THIRD_PARTY_NOTICES.md', 'scripts/update-permissions.cjs',

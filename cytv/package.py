@@ -9,12 +9,24 @@ from pathlib import Path, PurePosixPath
 import tarfile
 
 ROOT_APP = 'com.cleanyourtv.root.preview'
+RIBBON_APP = 'com.gathin.tvhome.ribbon'
+RIBBON_IPK = 'ribbon.ipk'
+RIBBON_FILES = {'1920x1080': RIBBON_IPK, '1280x720': 'ribbon-720p.ipk'}
 SCREENSAVER_APP = 'com.cleanyourtv.screensaver'
 SCREENSAVER_IPK = 'screensaver.ipk'
 TILE_APP = 'io.github.razdva122.cytvinstaller'
 TILE_FILES = {'root': 'tile-root.ipk', 'no-root': 'tile-no-root.ipk'}
 # webOS pkgverifier rejects epoch-zero tar dates. Fixed 2024-01-01 keeps builds reproducible.
 IPK_MTIME = 1704067200
+
+
+def stream_sha256(stream):
+    if hasattr(hashlib, 'file_digest'):
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(256 * 1024), b''):
+        digest.update(chunk)
+    return digest.hexdigest()
 
 
 def safe_name(name):
@@ -95,6 +107,15 @@ def ipk(app, version, files, executable=(), helper_state=False, architecture='al
                'data.tar.gz': tgz(files, executable, helper_state, shared_directories=shared_directories)})
 
 
+def companion_protocol(files, app):
+    prefix = 'usr/palm/applications/' + app + '/'
+    if app in (ROOT_APP, 'com.gathin.tvhome') and prefix + 'ribbon-companion/manifest.json' in files:
+        return 3
+    if app == 'com.gathin.tvhome' and (prefix + 'no-root-entry.js' in files or prefix + 'ribbon-card.js' in files):
+        raise ValueError('Routed Home has no signed Ribbon companion recipe')
+    return 2 if prefix + 'screensaver-companion/manifest.json' in files else 1
+
+
 def data_files(data):
     with tarfile.open(fileobj=io.BytesIO(read_ar(data)['data.tar.gz']), mode='r:gz') as archive:
         result = {}
@@ -160,6 +181,10 @@ def personalize(data, app, inventory, *, no_root_connection=None):
     with tarfile.open(fileobj=io.BytesIO(parts['data.tar.gz']), mode='r:gz') as archive:
         executable = {member.name for member in archive if member.isfile() and member.mode & 0o111}
     script = inventory_script(inventory)
+    if app == 'com.gathin.tvhome':
+        popup_inventory = 'usr/palm/applications/' + app + '/ribbon-companion/files/apps.js'
+        if popup_inventory in files:
+            files[popup_inventory] = script
     if no_root_connection is not None:
         script += ('window.CYTVNoRootConnection = ' + json.dumps(no_root_connection) + ';\n').encode()
     files['usr/palm/applications/' + app + '/apps.js'] = script
@@ -213,6 +238,72 @@ def screensaver_payload(root, manifest):
             or metadata != {'id': SCREENSAVER_APP, 'app': SCREENSAVER_APP, 'version': version, 'services': []}):
         raise ValueError('Embedded screensaver identity or version mismatch')
     return raw, version
+
+
+def ribbon_payload(root, manifest, resolution):
+    """Select the service-free window paired with this No-root Home."""
+    if 'ribbon' not in manifest:
+        return None
+    version = manifest.get('home_version')
+    if (manifest['ribbon'] != RIBBON_FILES or resolution not in RIBBON_FILES
+            or not isinstance(version, str) or not re.fullmatch(r'[0-9]{1,4}(?:\.[0-9]{1,4}){2}', version)):
+        raise ValueError('Invalid embedded Ribbon declaration')
+    name = RIBBON_FILES[resolution]
+    raw = _payload_file(Path(root), name).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != manifest['files'].get(name):
+        raise ValueError('Embedded Ribbon integrity mismatch')
+    verify_ribbon_archive(raw, version, resolution)
+    return raw, version
+
+
+def verify_ribbon_archive(raw, version, resolution):
+    parts = read_ar(raw)
+    if set(parts) != {'debian-binary', 'control.tar.gz', 'data.tar.gz'} or parts['debian-binary'] != b'2.0\n':
+        raise ValueError('Invalid embedded Ribbon archive')
+    with tarfile.open(fileobj=io.BytesIO(parts['control.tar.gz']), mode='r:gz') as archive:
+        member = archive.next()
+        if not member or member.name != 'control' or not member.isfile() or member.size > 65536:
+            raise ValueError('Invalid embedded Ribbon control')
+        lines = archive.extractfile(member).read().decode().splitlines()
+        if archive.next() is not None:
+            raise ValueError('Unexpected embedded Ribbon control entry')
+        for key, expected in (('Package', RIBBON_APP), ('Version', version), ('Architecture', 'all')):
+            if [line for line in lines if line.startswith(key + ':')] != [key + ': ' + expected]:
+                raise ValueError('Embedded Ribbon control mismatch')
+    prefix = 'usr/palm/applications/' + RIBBON_APP + '/'
+    meta = 'usr/palm/packages/' + RIBBON_APP + '/packageinfo.json'
+    required = {prefix + asset for asset in ('index.html', 'no-root-entry.js', 'ribbon-popup.js')}
+    info, metadata = {}, {}
+    seen = set()
+    with tarfile.open(fileobj=io.BytesIO(parts['data.tar.gz']), mode='r:gz') as archive:
+        for member in archive:
+            path = safe_name(member.name)
+            if path in seen or member.uid or member.gid:
+                raise ValueError('Invalid embedded Ribbon archive entry')
+            seen.add(path)
+            if member.isdir():
+                if member.mode != 0o755 or not (path.startswith(prefix) or prefix.startswith(path + '/')
+                                                or meta.startswith(path + '/')):
+                    raise ValueError('Unexpected embedded Ribbon directory')
+                continue
+            if (not member.isfile() or member.mode != 0o644 or member.size > 16 * 1024 * 1024
+                    or not (path.startswith(prefix) or path == meta)):
+                raise ValueError('Unexpected embedded Ribbon file')
+            if member.size:
+                required.discard(path)
+            if path == prefix + 'appinfo.json':
+                info = json.load(archive.extractfile(member))
+            elif path == meta:
+                metadata = json.load(archive.extractfile(member))
+    if (required or not isinstance(info, dict) or info.get('id') != RIBBON_APP
+            or info.get('version') != version or info.get('resolution') != resolution
+            or info.get('type') != 'web' or info.get('main') != 'index.html'
+            or info.get('defaultWindowType') != 'popup' or info.get('transparent') is not True
+            or info.get('visible') is not False or info.get('handlesRelaunch') is not True
+            or info.get('keepAlive') is not True or info.get('privilegedJail')
+            or info.get('requiredACG') != ['application.launcher', 'network.query']
+            or metadata != {'id': RIBBON_APP, 'app': RIBBON_APP, 'version': version, 'services': []}):
+        raise ValueError('Embedded Ribbon identity, version or permissions mismatch')
 
 
 def tile_payload(root, manifest, edition):
@@ -277,6 +368,7 @@ def check_payload_files(root):
 def verify_payload(root):
     root = Path(root)
     manifest = _payload_manifest(root)
+    paired_homes = set()
     for name, digest in manifest['files'].items():
         path = _payload_file(root, name)
         raw = path.read_bytes()
@@ -284,10 +376,31 @@ def verify_payload(root):
             raise ValueError('Embedded payload integrity mismatch')
         # Integrity alone cannot detect CRLF introduced before the build hashes.
         files = data_files(raw) if name.endswith('.ipk') else {name: raw}
+        if name in ('launcher.ipk', 'launcher-720p.ipk'):
+            prefix = 'usr/palm/applications/com.gathin.tvhome/'
+            if prefix + 'no-root-entry.js' in files or prefix + 'ribbon-card.js' in files:
+                if 'ribbon' not in manifest:
+                    raise ValueError('No-root Ribbon Home requires its companion')
+                info = json.loads(files[prefix + 'appinfo.json'])
+                resolution = '1920x1080' if name == 'launcher.ipk' else '1280x720'
+                variant = manifest.get('graphics', {}).get(resolution)
+                if (not isinstance(variant, dict) or variant.get('launcher') != name
+                        or info.get('id') != 'com.gathin.tvhome' or info.get('version') != manifest.get('home_version')
+                        or info.get('resolution') != resolution
+                        or not all(files.get(prefix + asset) for asset in ('no-root-entry.js', 'ribbon-card.js'))):
+                    raise ValueError('Mismatched No-root Ribbon Home')
+                paired_homes.add(resolution)
         for script, data in files.items():
             if script.endswith('.sh') and b'\r' in data:
                 raise ValueError('POSIX script must use LF line endings: ' + name + ': ' + script)
     screensaver_payload(root, manifest)
+    if 'ribbon' in manifest:
+        if paired_homes != set(RIBBON_FILES):
+            raise ValueError('Incomplete No-root Ribbon Home variants')
+        for resolution in RIBBON_FILES:
+            ribbon_payload(root, manifest, resolution)
+    elif set(RIBBON_FILES.values()).intersection(manifest['files']):
+        raise ValueError('Undeclared No-root Ribbon companion')
     if 'single_tile' in manifest:
         for edition in TILE_FILES:
             tile_payload(root, manifest, edition)

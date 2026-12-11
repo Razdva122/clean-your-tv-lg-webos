@@ -124,6 +124,7 @@
     },
     stage = getElement('stage'),
     tilesContainer = getElement('tiles'),
+    header = document.querySelector('header'),
     focusGlass = getElement('glass'),
     heroTitle = getElement('hero'),
     ambientLayers = [getElement('ambientA'), getElement('ambientB')],
@@ -144,6 +145,7 @@
     ],
     inputsPanel = getElement('inputsPanel'),
     tiles = [],
+    tileIconsReady = false,
     focusZone = 'grid',
     focusedTile = 0,
     focusedTopButton = 0,
@@ -192,11 +194,11 @@
     focusedShelf = 0,
     shelfOffset = 0,
     shelfLayout = null,
-    // The input launched last from the shelf or dropdown, until focus moves elsewhere.
+    // An input launch can select its shelf tile on the next Home return.
     returnInput = null,
-    restoring = false,
     // Cleared while a system overlay or another app holds window focus.
     windowFocused = true,
+    homeWasHidden = HomePageVisibility.isHidden(),
     inputPreview = window.InputPreview
       ? InputPreview.create({
           onclaim: function () {
@@ -214,7 +216,7 @@
           enabled: function () {
             return (
               layoutPreset === 'dock-grid' &&
-              !document.hidden &&
+              !HomePageVisibility.isHidden() &&
               windowFocused &&
               !previewDialogOpen() &&
               window.HomeInputShelf.enabled() &&
@@ -294,6 +296,8 @@
     }
   }
   function launchApp(appId, title, params, fromTile) {
+    var homeWindow = window.NoRootHomeWindow;
+    var launchToken = homeWindow && homeWindow.token();
     callLuna(
       'luna://com.webos.applicationManager/launch',
       {
@@ -301,7 +305,11 @@
         params: params || {}
       },
       function (n) {
+        if (window.RibbonPopup && n.returnValue === true)
+          window.RibbonPopup.hide();
         if (fromTile && n.returnValue === true) recordTileLaunch(appId);
+        if (homeWindow && n.returnValue === true)
+          homeWindow.dismiss(launchToken);
         false === n.returnValue &&
           showToast(
             tr("Can't open {app}", {
@@ -377,6 +385,7 @@
     pickerClose;
   var pickerOpen = false,
     pickerGeneration = 0,
+    inventoryRefreshPending = false,
     inputTilesDirty = false,
     initialInputFocus = null,
     pickerAppsFresh = false,
@@ -389,6 +398,8 @@
     undoButton,
     pointerTimer = null,
     pointerNavigation = true,
+    pointerX,
+    pointerY,
     suppressClick = false,
     // Held arrows repeat; taps glide the rows, held runs stay immediate.
     lastKeyRepeat = false,
@@ -398,10 +409,42 @@
     // of the same arrow this close together count as held.
     REPEAT_GAP = 150,
     scrollGlideTimer = null,
+    gridWheelScrollTimer = null,
+    gridWheelFrame = null,
+    gridWheelTarget = null,
+    gridWheelDelta = 0,
+    gridWheelAt = -Infinity,
+    gridWheelPointer = null,
+    gridWheelMotionUntil = 0,
+    gridWheelReducedMotion =
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)'),
+    gridWheelHandoffPoint = null,
+    gridWheelHandoffTile = null,
+    gridScrollTile = 0,
     edgeBumpTimer = null;
   // A scrolling list can cross a stationary cursor and generate mouseover.
   // Remote input owns focus until the pointer actually moves or is clicked.
-  function pointerInput() {
+  function pointerInput(event) {
+    if (event.type === 'mousemove') {
+      if (
+        HomePageVisibility.isHidden() ||
+        (!pointerNavigation &&
+          event.clientX === pointerX &&
+          event.clientY === pointerY)
+      )
+        return;
+      updateGridWheelHandoff(event);
+      if (
+        gridWheelPointer &&
+        Math.abs(event.clientX - gridWheelPointer.x) < 8 &&
+        Math.abs(event.clientY - gridWheelPointer.y) < 8
+      )
+        return;
+      gridWheelPointer = null;
+    } else cancelGridWheel();
+    pointerX = event.clientX;
+    pointerY = event.clientY;
     initialInputFocus = null;
     pointerNavigation = true;
     lastKeyRepeat = false;
@@ -412,6 +455,7 @@
     'keydown',
     function (event) {
       if ([13, 27, 37, 38, 39, 40, 461].indexOf(event.keyCode) >= 0) {
+        cancelGridWheel();
         initialInputFocus = null;
         pointerNavigation = false;
       }
@@ -446,7 +490,7 @@
   }
   // Remote scrolling: a tap glides to the new row; a held arrow (or a repeat during a
   // glide) jumps straight there, so the list never chases an unfinished scroll.
-  function setScroll(offset) {
+  function setScroll(offset, fromGridWheel) {
     var surface = getElement('homeSurface'),
       target = 'translateY(' + -offset + 'px)';
     if (
@@ -454,7 +498,7 @@
       surface.classList.contains('ctv-remote-navigation')
     ) {
       clearTimeout(scrollGlideTimer);
-      if (lastKeyRepeat || !classicMotion())
+      if (fromGridWheel || lastKeyRepeat || !classicMotion())
         surface.classList.remove('ctv-scroll-glide');
       else {
         surface.classList.add('ctv-scroll-glide');
@@ -463,9 +507,11 @@
         }, 320);
       }
     }
-    stage.style.webkitTransform = stage.style.transform = target;
-    if (window.HomeWeather)
-      HomeWeather.setScroll(offset, DOCK_TOP, layoutPreset);
+    if (!fromGridWheel || stage.style.transform !== target) {
+      stage.style.webkitTransform = stage.style.transform = target;
+      if (window.HomeWeather)
+        HomeWeather.setScroll(offset, DOCK_TOP, layoutPreset);
+    }
   }
   // A fresh press that cannot move nudges the grid or shelf toward that direction.
   function edgeBump(direction) {
@@ -492,8 +538,14 @@
   }
   document.addEventListener('mousedown', pointerInput, true);
   function bindPointerFocus(element, action) {
-    function hover() {
-      if (pointerNavigation) action();
+    function hover(event) {
+      // A moving stage can dispatch mouseover without movement from the user.
+      if (
+        pointerNavigation &&
+        (event.type === 'mousemove' ||
+          (gridWheelFrame === null && Date.now() >= gridWheelMotionUntil))
+      )
+        action();
     }
     element.addEventListener('mouseover', hover);
     element.addEventListener('mousemove', hover);
@@ -520,6 +572,73 @@
     editHint.hidden = !tileEditMode;
     if (tileEditMode) editHint.textContent = tr('OK Pick up   ·   Back Exit');
   }
+  // The canonical Home owns the layout. The service-free popup gets only the
+  // visible tiles for this presentation, never the updater profile.
+  function ribbonSnapshot() {
+    return {
+      cards: orderedApps().map(function (app) {
+        return app.input
+          ? [app.id, app.title, app.input.source]
+          : [app.id, app.title];
+      }),
+      showAddApp: library.showAddApp()
+    };
+  }
+  function saveRibbonOrder(ids, hidden) {
+    if (moveState || pickerOpen || undoState) return false;
+    try {
+      library.save(ids, hidden || library.hidden());
+    } catch (_) {
+      return false;
+    }
+    rebuild(tiles[focusedTile] && tiles[focusedTile].app.id);
+    return true;
+  }
+  function hideRibbonTile(id) {
+    var order = library.visible().map(function (app) {
+      return app.id;
+    });
+    var index = order.indexOf(id);
+    if (index < 0) return null;
+    order.splice(index, 1);
+    if (!saveRibbonOrder(order, library.hidden().concat(id))) return null;
+    // Undo belongs only to the next popup session. Preserve all other hidden
+    // cards and reject a restore if another editor changed the manual order.
+    return function () {
+      var hidden = library.hidden();
+      var current = library.visible().map(function (app) {
+        return app.id;
+      });
+      if (
+        hidden.indexOf(id) < 0 ||
+        JSON.stringify(current) !== JSON.stringify(order)
+      )
+        return false;
+      current.splice(index, 0, id);
+      return saveRibbonOrder(
+        current,
+        hidden.filter(function (appId) {
+          return appId !== id;
+        })
+      );
+    };
+  }
+  function focusRibbonTile(id, slot) {
+    for (var i = 0; i < tiles.length; i++) {
+      if (!tiles[i].add && tiles[i].app.id === id) {
+        pointerNavigation = false;
+        if (slot >= 0 && slot < Math.min(tiles.length, columnCount))
+          ribbonStart = (i - slot + tiles.length) % tiles.length;
+        focusTile(i, true);
+        return tiles[i];
+      }
+    }
+  }
+  function editRibbonTile(id, slot) {
+    if (id === null) return openPicker();
+    var tile = focusRibbonTile(id, slot);
+    if (tile) beginMoving(tile);
+  }
   function screenIds() {
     return tiles
       .filter(function (item) {
@@ -539,6 +658,8 @@
     }
   }
   function orderedApps() {
+    if (window.RibbonPopup && window.RibbonPopup.layout)
+      return window.RibbonPopup.cards(library);
     return tileEditMode
       ? library.visible()
       : library.ordered(layoutGeometry.dock ? columnCount : 0);
@@ -565,11 +686,20 @@
     });
   }
   function rebuild(focusId) {
+    cancelGridWheel();
+    inventoryRefreshPending = false;
     inputTilesDirty = false;
-    tilesContainer.innerHTML = '';
+    var fragment = document.createDocumentFragment();
     tiles = orderedApps().map(createTile);
+    tiles.forEach(function (tile) {
+      fragment.appendChild(tile.el);
+    });
     if (tileEditMode && !tiles.length) setTileEditMode(false);
-    if (library.showAddApp()) {
+    if (
+      window.RibbonPopup && window.RibbonPopup.layout
+        ? window.RibbonPopup.layout.showAddApp
+        : library.showAddApp()
+    ) {
       var el = document.createElement('div');
       el.className = 'item add-app ctv-tile';
       el.setAttribute('role', 'button');
@@ -583,6 +713,7 @@
           title: tr('Add app')
         },
         el: el,
+        card: el.firstElementChild,
         color: [100, 110, 125]
       };
       bindPointerFocus(el, function () {
@@ -593,7 +724,7 @@
           !undoState &&
           (focusZone !== 'grid' || tiles[focusedTile] !== item)
         ) {
-          focusTile(tiles.length - 1);
+          focusHoveredTile(tiles.length - 1);
         }
       });
       el.addEventListener('click', function () {
@@ -601,9 +732,11 @@
           openPicker();
         }
       });
-      tilesContainer.appendChild(el);
+      fragment.appendChild(el);
       tiles.push(item);
     }
+    tilesContainer.innerHTML = '';
+    tilesContainer.appendChild(fragment);
     layoutTiles();
     tiles.forEach(function (tile) {
       tile.el.classList.add('shown');
@@ -611,7 +744,7 @@
     focusZone = 'none';
     var nextFocus = 0;
     for (var i = 0; i < tiles.length; i++) {
-      if (tiles[i].app.id === focusId) {
+      if (focusId && tiles[i].app.id === focusId) {
         nextFocus = i;
         break;
       }
@@ -622,7 +755,8 @@
     if (item.add) {
       openPicker();
     } else if (item.app.input) {
-      var input = library.input(item.app.id);
+      var input =
+        library.input(item.app.id) || (window.RibbonPopup && item.app.input);
       if (input) launchApp(input.appId, input.label);
     } else if (item.app.id === 'airplay') {
       callLuna(
@@ -700,7 +834,11 @@
     if (!item || item.add || moveState || pickerOpen || undoState) {
       return;
     }
-    if (library.usageSorted() && orderTiles(library.visible())) {
+    if (
+      !window.RibbonPopup &&
+      library.usageSorted() &&
+      orderTiles(library.visible())
+    ) {
       layoutTiles();
     }
     moveState = {
@@ -721,7 +859,7 @@
     focusTile(tiles.indexOf(item));
   }
   function pointerMove(item) {
-    if (!moveState || item.add) {
+    if (!moveState || moveState.saving || item.add) {
       return;
     }
     hideSelected = false;
@@ -739,7 +877,7 @@
       ) {
         return;
       }
-      focusTile(tiles.indexOf(item));
+      focusHoveredTile(tiles.indexOf(item));
       setPressed(item.el, true);
       clearTimeout(pointerTimer);
       suppressClick = false;
@@ -768,6 +906,10 @@
       pressed[index].classList.remove('pressed');
   }
   function tileClick(item) {
+    // A click from the same OK press must not bypass or finish its hold.
+    if (okPressed && focusZone === 'grid' && tiles[focusedTile] === item) {
+      return;
+    }
     if (suppressClick) {
       suppressClick = false;
       return;
@@ -785,7 +927,7 @@
     }
   }
   function selectHide() {
-    if (!moveState) {
+    if (!moveState || moveState.saving) {
       return;
     }
     hideSelected = true;
@@ -793,13 +935,36 @@
     hideButton.focus();
   }
   function hideApp() {
-    if (!moveState) {
+    if (!moveState || moveState.saving) {
       return;
     }
     var item = moveState.item,
       snapshot = moveState.snapshot.slice(),
-      oldHidden = library.hidden(),
       resumeEdit = tileEditMode;
+    if (window.RibbonPopup) {
+      var state = moveState;
+      var neighbors = snapshot.filter(function (tile) {
+        return !tile.add;
+      });
+      var index = neighbors.indexOf(item);
+      var neighbor = neighbors[index + 1] || neighbors[index - 1];
+      state.saving = true;
+      window.RibbonPopup.saveLayout(
+        callLuna,
+        { hide: item.app.id },
+        function (accepted) {
+          if (moveState !== state) return;
+          endMoving(false);
+          window.RibbonPopup.refresh(
+            accepted && neighbor ? neighbor.app.id : item.app.id
+          );
+          if (accepted) offerUndo({ id: item.app.id });
+          else showToast(tr("Couldn't save changes. Please try again."));
+        }
+      );
+      return;
+    }
+    var oldHidden = library.hidden();
     var previous = tiles.slice();
     tiles = tiles.filter(function (tile) {
       return tile !== item;
@@ -821,7 +986,7 @@
     layoutTiles();
     focusZone = 'none';
     focusTile(tiles.indexOf(next));
-    undoState = {
+    offerUndo({
       ids: snapshot
         .filter(function (tile) {
           return !tile.add;
@@ -832,7 +997,10 @@
       hidden: oldHidden,
       id: item.app.id,
       resumeEdit: resumeEdit
-    };
+    });
+  }
+  function offerUndo(state) {
+    undoState = state;
     undoBar.hidden = false;
     undoButton.focus();
   }
@@ -840,18 +1008,31 @@
     if (!undoState) {
       return;
     }
-    var resumeEdit = undoState.resumeEdit;
+    var resumeEdit = !!undoState.resumeEdit;
     undoState = null;
     undoBar.hidden = true;
     setTileEditMode(resumeEdit);
     focusTile(focusedTile);
   }
   function undoHide() {
-    if (!undoState) {
+    if (!undoState || undoState.saving) return;
+    var undo = undoState;
+    if (window.RibbonPopup) {
+      undo.saving = true;
+      window.RibbonPopup.saveLayout(
+        callLuna,
+        { undo: true },
+        function (accepted) {
+          if (undoState !== undo) return;
+          dismissUndo();
+          window.RibbonPopup.refresh(undo.id);
+          if (!accepted)
+            showToast(tr("Couldn't restore app. Please try again."));
+        }
+      );
       return;
     }
     try {
-      var undo = undoState;
       library.save(undo.ids, undo.hidden);
       dismissUndo();
       rebuild(undo.id);
@@ -938,6 +1119,10 @@
     focusPicker(next);
   }
   function openPicker() {
+    if (window.RibbonPopup) {
+      window.RibbonPopup.openHome(callLuna, { ribbonEdit: null });
+      return;
+    }
     if (moveState || pickerOpen) {
       return;
     }
@@ -953,17 +1138,13 @@
     focusPicker(0);
     setFocusZone('picker');
     refreshInputStatus();
-    AppLibrary.installed(function (apps, installedIds) {
+    AppLibrary.installed(function (apps, installedIds, token) {
       if (!pickerOpen || generation !== pickerGeneration) {
         return;
       }
       if (apps !== null) {
         try {
-          library.refresh(
-            apps,
-            installedIds,
-            !document.querySelector('script[src="root-settings.js"]')
-          );
+          applyInstalledApps(apps, installedIds, token);
         } catch (_) {
           pickerStatus.textContent = tr(
             "Couldn't save changes. Please try again."
@@ -997,34 +1178,104 @@
         )
       : ids;
   }
-  function refreshInstalledApps(first) {
-    AppLibrary.installed(function (apps, installedIds) {
-      if (apps !== null) {
-        try {
-          library.refresh(
-            apps,
-            installedIds,
-            !document.querySelector('script[src="root-settings.js"]')
-          );
-        } catch (_) {
-          return;
-        }
-        // Keep inventory updates, but let the next normal rebuild render them
-        // when a menu, edit or button hold already owns the interaction.
+  var inventoryRequests = 0,
+    appliedCatalogToken;
+  function applyInstalledApps(apps, installedIds, token) {
+    library.refresh(
+      apps,
+      installedIds,
+      !document.querySelector('script[src="root-settings.js"]')
+    );
+    appliedCatalogToken = token;
+  }
+  function canRefreshVisibleCatalog() {
+    var homeWindow = window.NoRootHomeWindow;
+    return (
+      window.RootLauncherRendered === true &&
+      windowFocused &&
+      !HomePageVisibility.isHidden() &&
+      (!homeWindow || homeWindow.acceptsInput()) &&
+      focusZone === 'grid' &&
+      !tileEditMode &&
+      canRefreshInputGrid()
+    );
+  }
+  function refreshVisibleCatalog() {
+    if (!inventoryRequests && canRefreshVisibleCatalog())
+      refreshInstalledApps(null, true);
+  }
+  function refreshInstalledApps(first, passive) {
+    var generation = pickerGeneration,
+      knownToken = passive ? appliedCatalogToken : undefined;
+    inventoryRequests++;
+    AppLibrary.installed(
+      function (apps, installedIds, token) {
+        inventoryRequests--;
+        if (apps === null && !token && appliedCatalogToken === knownToken)
+          appliedCatalogToken = undefined;
         if (
-          focusZone === 'grid' &&
-          !moveState &&
-          !pickerOpen &&
-          !undoState &&
-          !okHoldTimer &&
-          !pointerTimer &&
-          !document.hidden &&
-          !(window.RenewalPanel && window.RenewalPanel.isOpen())
+          apps !== null &&
+          (!passive ||
+            (inventoryRequests === 0 &&
+              generation === pickerGeneration &&
+              canRefreshVisibleCatalog()))
         ) {
-          rebuild(tiles[focusedTile] && tiles[focusedTile].app.id);
+          try {
+            applyInstalledApps(apps, installedIds, token);
+          } catch (_) {
+            return;
+          }
+          inventoryRefreshPending = true;
+          // Keep inventory updates, but let the next normal rebuild render them
+          // when a menu, edit or button hold already owns the interaction.
+          if (
+            focusZone === 'grid' &&
+            !moveState &&
+            !pickerOpen &&
+            !undoState &&
+            !okHoldTimer &&
+            !pointerTimer &&
+            !HomePageVisibility.isHidden() &&
+            !(window.RenewalPanel && window.RenewalPanel.isOpen())
+          ) {
+            refreshInventoryGrid(focusedTile);
+          }
         }
-      }
-    }, visibleAppIds(first));
+      },
+      visibleAppIds(first),
+      knownToken
+    );
+  }
+  function refreshInventoryGrid(index) {
+    if (
+      !inventoryRefreshPending ||
+      tileEditMode ||
+      (window.HomePageVisibility
+        ? window.HomePageVisibility.isHidden()
+        : document.hidden) ||
+      !canRefreshInputGrid() ||
+      (window.RenewalPanel && window.RenewalPanel.isOpen())
+    )
+      return false;
+    inventoryRefreshPending = false;
+    var apps = orderedApps();
+    if (
+      apps.length === editableTileCount() &&
+      apps.every(function (app, position) {
+        var displayed = tiles[position].app;
+        // Input status and labels already have their own refresh path.
+        return (
+          app.id === displayed.id &&
+          (!!app.input ||
+            (app.title === displayed.title &&
+              app.icon === displayed.icon &&
+              app.iconColor === displayed.iconColor))
+        );
+      })
+    )
+      return false;
+    rebuild(tiles[index] && tiles[index].app.id);
+    return true;
   }
   function initializeApps() {
     library = AppLibrary.create(
@@ -1131,8 +1382,8 @@
       }, 0);
     });
     window.addEventListener('blur', cancelHold);
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) {
+    HomePageVisibility.onChange(function () {
+      if (HomePageVisibility.isHidden()) {
         cancelHold();
         if (tileEditMode) setTileEditMode(false);
         if (moveState) {
@@ -1164,6 +1415,7 @@
         } else if (undoState) {
           event.preventDefault();
           event.stopImmediatePropagation();
+          if (undoState.saving) return;
           if (key === 13 && !event.repeat) {
             undoHide();
           } else if (key === 27 || key === 461 || (key >= 37 && key <= 40)) {
@@ -1198,6 +1450,8 @@
     );
     rebuild();
     refreshInstalledApps();
+    // External installs and removals can happen without relaunching Home.
+    setInterval(refreshVisibleCatalog, 60000);
   }
   // Tile rendering, icon colors and grid geometry.
   function createTile(app) {
@@ -1213,6 +1467,7 @@
         app: app,
         el: element,
         card: card,
+        image: image,
         color: null
       };
     image.className = 'ctv-icon';
@@ -1230,19 +1485,14 @@
           var o = i.getContext('2d');
           o.drawImage(t, 0, 0, 12, 12);
           n = o.getImageData(0, 0, 12, 12).data;
-          a = (function (e) {
-            var t = e.naturalWidth,
-              n = e.naturalHeight,
-              a = document.createElement('canvas');
-            a.width = t;
-            a.height = n;
-            var i = a.getContext('2d');
-            i.drawImage(e, 0, 0);
-            var o = i.getImageData(2, 2, 1, 1).data;
-            return o[3] > 200
-              ? o
-              : i.getImageData(2, Math.floor(n / 2), 1, 1).data;
-          })(t);
+          var sample = function (y) {
+            o.clearRect(0, 0, 1, 1);
+            if (t.naturalWidth > 2 && t.naturalHeight > y)
+              o.drawImage(t, 2, y, 1, 1, 0, 0, 1, 1);
+            return o.getImageData(0, 0, 1, 1).data;
+          };
+          a = sample(2);
+          if (a[3] <= 200) a = sample(Math.floor(t.naturalHeight / 2));
         } catch (e) {}
         var r = null;
         a && a[3] > 200
@@ -1320,9 +1570,7 @@
       card.classList.add('missing-icon');
       card.setAttribute('data-initial', app.title.charAt(0));
     };
-    image.src = app.input
-      ? inputIcon(app.input)
-      : appIcon(app) || 'missing-icon';
+    if (app.input) image.src = inputIcon(app.input);
     card.appendChild(image);
     element.appendChild(card);
     var label = document.createElement('div');
@@ -1348,13 +1596,12 @@
           (moveState
             ? pointerMove(tile)
             : (focusZone !== 'grid' || tiles[focusedTile] !== tile) &&
-              focusTile(tiles.indexOf(tile)));
+              focusHoveredTile(tiles.indexOf(tile)));
       }),
       element.addEventListener('click', function () {
         tileClick(tile);
       }),
       bindHold(tile),
-      tilesContainer.appendChild(element),
       tile
     );
   }
@@ -1405,22 +1652,33 @@
       (row > 0 ? layoutGeometry.rowExtra : 0)
     );
   }
-  function layoutTiles() {
+  function loadTileIcon(tile) {
+    if (tile.image && !tile.image.hasAttribute('src'))
+      tile.image.src = appIcon(tile.app) || 'missing-icon';
+  }
+  function layoutTiles(instant, ribbonShift) {
     tiles.forEach(function (e, t) {
-      if (layoutPreset !== 'scenic-grid') tilesContainer.appendChild(e.el);
-      else if (tilesContainer.children[t] !== e.el)
-        tilesContainer.insertBefore(e.el, tilesContainer.children[t] || null);
-      e.el.style.width = CARD_WIDTH + 'px';
-      e.el.querySelector('.card').style.height = CARD_HEIGHT + 'px';
-      if (e.card && typeof e.brandBackground === 'string')
-        e.card.style.background =
-          layoutPreset === 'channel-list' ? '' : e.brandBackground;
+      if (!ribbonShift) {
+        if (tilesContainer.children[t] !== e.el)
+          tilesContainer.insertBefore(e.el, tilesContainer.children[t] || null);
+        e.el.style.width = CARD_WIDTH + 'px';
+        e.card.style.height = CARD_HEIGHT + 'px';
+        if (e.card && typeof e.brandBackground === 'string')
+          e.card.style.background =
+            layoutPreset === 'channel-list' ? '' : e.brandBackground;
+      }
       var slot = layoutPreset === 'scenic-grid' ? ribbonSlot(t) : null;
-      var previousSlot = Number(e.el.getAttribute('data-ribbon-slot'));
+      if (
+        slot === null ? tileIconsReady || t <= columnCount : slot <= columnCount
+      )
+        loadTileIcon(e);
+      var previous = e.el.getAttribute('data-ribbon-slot');
+      var previousSlot = Number(previous);
       e.el.style.webkitTransition = e.el.style.transition =
         slot === null
           ? ''
-          : e.el.hasAttribute('data-ribbon-slot') &&
+          : !instant &&
+              previous !== null &&
               Math.abs(previousSlot - slot) === 1 &&
               previousSlot <= columnCount &&
               slot <= columnCount
@@ -1432,15 +1690,30 @@
         slot !== null && slot >= columnCount + (layoutGeometry.ribbon ? 1 : 0)
           ? 'hidden'
           : '';
-      if (slot === null) e.el.removeAttribute('data-ribbon-slot');
-      else e.el.setAttribute('data-ribbon-slot', slot);
+      if (slot === null && previous !== null)
+        e.el.removeAttribute('data-ribbon-slot');
+      else if (slot !== null && String(slot) !== previous)
+        e.el.setAttribute('data-ribbon-slot', slot);
       e.el.style.left = tileLeft(t) + 'px';
-      e.el.style.top = tileTop(t) + 'px';
-      e.el.classList.toggle('dock', layoutGeometry.dock && 0 === rowFor(t));
-      e.el.setAttribute('data-channel', t < 9 ? '0' + (t + 1) : String(t + 1));
+      if (!ribbonShift) {
+        e.el.style.top = tileTop(t) + 'px';
+        e.el.classList.toggle('dock', layoutGeometry.dock && 0 === rowFor(t));
+        var channel = t < 9 ? '0' + (t + 1) : String(t + 1);
+        if (e.el.getAttribute('data-channel') !== channel)
+          e.el.setAttribute('data-channel', channel);
+      }
     });
+    if (ribbonShift) return;
+    focusGlass.style.width =
+      FOCUS_SCALE * CARD_WIDTH + FOCUS_PADDING * 2 + 'px';
+    focusGlass.style.height =
+      FOCUS_SCALE * CARD_HEIGHT + FOCUS_PADDING * 2 + 'px';
     var dockBand = getElement('dockBand'),
       dockCount = Math.min(columnCount, tiles.length);
+    // Keep the title in the same scrolling stage as the dock.
+    var heroAnchor = layoutGeometry.dock ? dockBand : header;
+    if (heroTitle.parentNode !== heroAnchor.parentNode)
+      heroAnchor.parentNode.insertBefore(heroTitle, heroAnchor);
     dockBand.style.display =
       dockCount && layoutGeometry.dock ? 'block' : 'none';
     dockBand.style.left = tileLeft(0) - DOCK_PADDING + 'px';
@@ -1451,6 +1724,7 @@
   }
   if (layoutState)
     layoutState.onchange = function (state) {
+      cancelGridWheel();
       updateGeometry(state.columns, state.preset, state.ribbon);
       scrollOffset = 0;
       if (library && library.usageSorted() && !moveState)
@@ -1534,8 +1808,25 @@
     var card = element.querySelector('.ctv-card');
     if (card) card.classList.toggle('is-' + state, enabled);
   }
-  function focusTile(index) {
-    if (inputTilesDirty && canRefreshInputGrid()) {
+  function hideHeroTitle() {
+    clearTimeout(heroTitle.swap);
+    if (!heroVisible) return;
+    heroVisible = false;
+    heroTitle.style.opacity = '0';
+  }
+  function focusHoveredTile(index) {
+    // Pointing can preview any visible tile without scrolling the grid under it.
+    focusTile(
+      index,
+      false,
+      layoutPreset !== 'scenic-grid' && !tileEditMode ? 'hover' : undefined
+    );
+  }
+  function focusTile(index, instant, source) {
+    var fromPointerHover = source === 'hover',
+      fromGridWheel = source === 'wheel';
+    if (!fromPointerHover && refreshInventoryGrid(index)) return;
+    if (!fromPointerHover && inputTilesDirty && canRefreshInputGrid()) {
       rebuild(tiles[index] && tiles[index].app.id);
       return;
     }
@@ -1543,10 +1834,9 @@
       focusGlassVisible = false;
       focusGlass.style.opacity = '0';
       scrollOffset = 0;
+      gridScrollTile = 0;
       stage.style.webkitTransform = stage.style.transform = 'translateY(0px)';
-      clearTimeout(heroTitle.swap);
-      heroVisible = false;
-      heroTitle.style.opacity = '0';
+      hideHeroTitle();
       if (channelArtwork) channelArtwork.style.visibility = 'hidden';
       getElement('viewport').removeAttribute('data-position');
       heroTitle.removeAttribute('data-position');
@@ -1555,6 +1845,11 @@
     }
     if (tiles.length) {
       var count = tileEditMode ? editableTileCount() : tiles.length;
+      // Read once before writing focus and scroll styles.
+      var headerBottom =
+        shelf || (!fromPointerHover && layoutGeometry.dock)
+          ? header.offsetTop + header.offsetHeight
+          : 0;
       index = Math.max(0, Math.min(index, count - 1));
       setFocusZone('grid');
       tiles[focusedTile] &&
@@ -1564,7 +1859,10 @@
         ribbonStart = ribbonStart % tiles.length;
         if (ribbonSlot(index) >= Math.min(columnCount, tiles.length))
           ribbonStart = (index - columnCount + 1 + tiles.length) % tiles.length;
-        layoutTiles();
+        // A window shift changes slots, while rebuilds and geometry changes
+        // have already laid out the tile order, card sizes and dock.
+        if (tiles[ribbonStart].el.getAttribute('data-ribbon-slot') !== '0')
+          layoutTiles(instant, true);
       }
       setPartState(tiles[index].el, 'focused', true);
       var top = tileTop(index),
@@ -1576,36 +1874,36 @@
       }
       var ceiling = layoutGeometry.scrollTop;
       var floor = moveState ? 850 : layoutGeometry.scrollBottom;
-      if (layoutPreset === 'scenic-grid')
-        scrollOffset = layoutGeometry.ribbon
-          ? 0
-          : top - (moveState ? 640 : TILE_BASE);
-      else if (row === 0 && !moveState) scrollOffset = 0;
-      else {
-        if (top - scrollOffset + CARD_HEIGHT + 70 > floor)
-          scrollOffset = top + CARD_HEIGHT + 70 - floor;
-        if (top - scrollOffset - 24 < ceiling)
-          scrollOffset = Math.max(0, top - 24 - ceiling);
+      if (!fromPointerHover) {
+        gridScrollTile = index;
+        if (layoutPreset === 'scenic-grid')
+          scrollOffset = layoutGeometry.ribbon
+            ? 0
+            : top - (moveState ? 640 : TILE_BASE);
+        else if (row === 0 && !moveState) scrollOffset = 0;
+        else {
+          if (top - scrollOffset + CARD_HEIGHT + 70 > floor)
+            scrollOffset = top + CARD_HEIGHT + 70 - floor;
+          if (top - scrollOffset - 24 < ceiling)
+            scrollOffset = Math.max(0, top - 24 - ceiling);
+        }
+        setScroll(scrollOffset, fromGridWheel);
+        document.body.classList.toggle(
+          'scrolled',
+          layoutPreset === 'dock-grid' &&
+            DOCK_TOP - scrollOffset < headerBottom + 24
+        );
       }
-      setScroll(scrollOffset);
-      var header = document.querySelector('header'),
-        headerBottom = header.offsetTop + header.offsetHeight;
-      document.body.classList.toggle(
-        'scrolled',
-        layoutPreset === 'dock-grid' &&
-          DOCK_TOP - scrollOffset < headerBottom + 24
-      );
-      coverShelf(false);
+      coverShelf(false, headerBottom);
       var glassWidth = FOCUS_SCALE * CARD_WIDTH + FOCUS_PADDING * 2,
         glassHeight = FOCUS_SCALE * CARD_HEIGHT + FOCUS_PADDING * 2,
         glassLeft = tileLeft(index) + CARD_WIDTH / 2 - glassWidth / 2,
         glassTop = top + CARD_HEIGHT / 2 - glassHeight / 2;
-      focusGlass.style.width = glassWidth + 'px';
-      focusGlass.style.height = glassHeight + 'px';
       var glassAt = 'translate(' + glassLeft + 'px,' + glassTop + 'px)';
       // Remote focus is immediate: the glass lands on the new card at card size, then
       // grows with it, so it never trails the card. A pointer keeps the glide.
       if (
+        !fromGridWheel &&
         focusGlassVisible &&
         glassAt !== focusGlass.glassAt &&
         getElement('homeSurface').classList.contains('ctv-remote-navigation')
@@ -1625,13 +1923,16 @@
       focusGlass.glassAt = glassAt;
       focusGlass.style.webkitTransform = focusGlass.style.transform =
         glassAt + ' scale(1,1)';
-      focusGlassVisible ||
-        ((focusGlass.style.webkitTransition = focusGlass.style.transition =
-          'none'),
-        focusGlass.offsetWidth,
-        (focusGlass.style.webkitTransition = focusGlass.style.transition = ''),
-        (focusGlass.style.opacity = '1'),
-        (focusGlassVisible = true));
+      if (!focusGlassVisible) {
+        if (!fromGridWheel) {
+          focusGlass.style.webkitTransition = focusGlass.style.transition =
+            'none';
+          focusGlass.offsetWidth;
+          focusGlass.style.webkitTransition = focusGlass.style.transition = '';
+        }
+        focusGlass.style.opacity = '1';
+        focusGlassVisible = true;
+      }
       if (layoutPreset === 'channel-list') {
         if (!channelArtwork) {
           channelArtwork = document.createElement('img');
@@ -1672,7 +1973,10 @@
       (layoutPreset === 'dock-grid' && 0 === row)
         ? (function (e) {
             var t = e.app.title,
-              weatherRegion = window.HomeWeather && HomeWeather.reservation();
+              weatherRegion =
+                layoutPreset === 'channel-list' &&
+                window.HomeWeather &&
+                HomeWeather.reservation();
             heroTitle.style.fontSize =
               layoutPreset === 'scenic-grid' && t.length > 100
                 ? t.length > 160
@@ -1691,53 +1995,43 @@
                   ? TILE_BASE - 142
                   : TILE_BASE - HERO_OFFSET) + 'px';
             if (
-              layoutPreset === 'channel-list' ||
-              layoutPreset === 'scenic-grid'
+              fromGridWheel ||
+              layoutPreset !== 'dock-grid' ||
+              !heroVisible ||
+              heroTitle.textContent === t
             ) {
               clearTimeout(heroTitle.swap);
               heroTitle.style.webkitTransition = heroTitle.style.transition =
                 '';
-              heroTitle.textContent = t;
+              if (heroTitle.textContent !== t) heroTitle.textContent = t;
               heroTitle.style.webkitTransform = heroTitle.style.transform =
                 'none';
               heroTitle.style.opacity = '1';
               heroVisible = true;
-            } else
-              heroVisible
-                ? heroTitle.textContent !== t &&
-                  (clearTimeout(heroTitle.swap),
-                  // Quick fade out, then the new title glides in with the focus motion.
-                  (heroTitle.style.webkitTransition =
-                    heroTitle.style.transition =
-                      'opacity 100ms linear, transform 100ms linear'),
-                  (heroTitle.style.opacity = '0'),
-                  (heroTitle.style.webkitTransform = heroTitle.style.transform =
-                    'translateX(-12px)'),
-                  (heroTitle.swap = setTimeout(function () {
-                    heroTitle.textContent = t;
-                    heroTitle.style.webkitTransition =
-                      heroTitle.style.transition = 'none';
-                    heroTitle.style.webkitTransform =
-                      heroTitle.style.transform = 'translateX(12px)';
-                    heroTitle.offsetWidth;
-                    heroTitle.style.webkitTransition =
-                      heroTitle.style.transition = '';
-                    heroTitle.style.webkitTransform =
-                      heroTitle.style.transform = 'none';
-                    heroTitle.style.opacity = '1';
-                  }, 100)))
-                : ((heroTitle.style.webkitTransition =
-                    heroTitle.style.transition =
-                      ''),
-                  (heroTitle.textContent = t),
-                  (heroTitle.style.webkitTransform = heroTitle.style.transform =
-                    'none'),
-                  (heroTitle.style.opacity = '1'),
-                  (heroVisible = true));
-            updateAmbient(e.color);
+            } else {
+              clearTimeout(heroTitle.swap);
+              // Quick fade out, then the new title glides in with the focus motion.
+              heroTitle.style.webkitTransition = heroTitle.style.transition =
+                'opacity 100ms linear, transform 100ms linear';
+              heroTitle.style.opacity = '0';
+              heroTitle.style.webkitTransform = heroTitle.style.transform =
+                'translateX(-12px)';
+              heroTitle.swap = setTimeout(function () {
+                heroTitle.textContent = t;
+                heroTitle.style.webkitTransition = heroTitle.style.transition =
+                  'none';
+                heroTitle.style.webkitTransform = heroTitle.style.transform =
+                  'translateX(12px)';
+                heroTitle.offsetWidth;
+                heroTitle.style.webkitTransition = heroTitle.style.transition =
+                  '';
+                heroTitle.style.webkitTransform = heroTitle.style.transform =
+                  'none';
+                heroTitle.style.opacity = '1';
+              }, 100);
+            }
           })(tiles[index])
-        : heroVisible &&
-          ((heroVisible = false), (heroTitle.style.opacity = '0'));
+        : hideHeroTitle();
       updateAmbient(tiles[index].color);
       positionRibbonEditor();
     }
@@ -1820,9 +2114,9 @@
       getElement('ambientBase').classList.add('baked');
     }, AMBIENT_FADE);
   }
-  function focusTopButton(index) {
+  function focusTopButton(index, fromPointerHover) {
     setFocusZone('top');
-    document.body.classList.remove('scrolled');
+    if (!fromPointerHover) document.body.classList.remove('scrolled');
     setPartState(topButtons[focusedTopButton], 'focused', false);
     focusedTopButton = Math.max(
       topButtons[0].hidden ? 1 : 0,
@@ -1840,7 +2134,7 @@
         false
       );
       stopPreview();
-      if (!restoring) returnInput = null;
+      returnInput = null;
     }
     focusZone !== zone &&
       ('top' === focusZone &&
@@ -1982,10 +2276,20 @@
   var previewDialogVisible = previewDialogOpen();
   new MutationObserver(function () {
     var open = previewDialogOpen();
+    if (window.NoRootHomeWindow && window.RenewalPanel)
+      window.NoRootHomeWindow.settings(window.RenewalPanel.isOpen());
     if (open === previewDialogVisible) return;
     previewDialogVisible = open;
-    if (open) stopPreview();
-    else if ('shelf' === focusZone && shelfTiles[focusedShelf] && inputPreview)
+    if (open) {
+      cancelGridWheel();
+      stopPreview();
+    } else if (focusZone === 'grid') {
+      refreshInventoryGrid(focusedTile);
+    } else if (
+      'shelf' === focusZone &&
+      shelfTiles[focusedShelf] &&
+      inputPreview
+    )
       inputPreview.focus(shelfTiles[focusedShelf].input);
   }).observe(document.body, {
     subtree: true,
@@ -2007,6 +2311,7 @@
     returnInput = input.appId;
   }
   function inputDetail(input) {
+    if (input.noSignal) return tr('No signal');
     return input.connected === false
       ? tr('Not connected')
       : input.deviceName || (input.connected === true ? tr('Connected') : '');
@@ -2095,7 +2400,7 @@
         'inputs' !== focusZone &&
         ('shelf' !== focusZone || focusedShelf !== index)
       )
-        focusShelf(index);
+        focusShelf(index, false, true);
     });
     element.addEventListener('click', function () {
       if (!moveState && !pickerOpen && !undoState) {
@@ -2245,9 +2550,10 @@
   }
   // Lower rows scroll the shelf beneath the header, and the translucent Inputs
   // dropdown overlaps it; fade it in both cases rather than stack content.
-  function coverShelf(covered) {
+  function coverShelf(covered, headerBottom) {
     if (!shelf) return;
-    var header = document.querySelector('header');
+    if (!covered && headerBottom === undefined)
+      headerBottom = header.offsetTop + header.offsetHeight;
     shelf.classList.toggle(
       'covered',
       covered ||
@@ -2255,7 +2561,7 @@
           SHELF_WINDOW_TOP -
           scrollOffset <
           Math.max(
-            header.offsetTop + header.offsetHeight,
+            headerBottom,
             window.HomeWeather ? HomeWeather.bottom() : 0
           ) +
             16
@@ -2279,10 +2585,29 @@
     );
   }
   function refreshInputStatus() {
-    if (inputSources && !document.hidden && windowFocused)
+    if (inputSources && !HomePageVisibility.isHidden() && windowFocused)
       inputSources.refresh();
   }
-  function focusShelf(index, remount) {
+  function pollVisibleInputs() {
+    // Older brokers may lack input status. Retry a failed read on the usual
+    // foreground interactions before resuming idle polling.
+    var homeWindow = window.NoRootHomeWindow;
+    if (
+      !inputSources.live() ||
+      !window.RootLauncherRendered ||
+      HomePageVisibility.isHidden() ||
+      !windowFocused ||
+      (homeWindow && !homeWindow.acceptsInput()) ||
+      previewDialogOpen()
+    )
+      return;
+    if (
+      focusZone === 'inputs' ||
+      (shelfVisible() && !shelf.classList.contains('covered'))
+    )
+      inputSources.refresh();
+  }
+  function focusShelf(index, remount, fromPointerHover) {
     if (!shelfTiles.length) return;
     var changed = !remount && (focusZone !== 'shelf' || focusedShelf !== index);
     setFocusZone('shelf');
@@ -2294,15 +2619,19 @@
     focusedShelf = Math.max(0, Math.min(index, shelfTiles.length - 1));
     setPartState(shelfTiles[focusedShelf].el, 'focused', true);
     layoutShelf();
-    scrollOffset = 0;
-    setScroll(0);
-    document.body.classList.remove('scrolled');
+    if (!fromPointerHover) {
+      gridScrollTile %= columnCount;
+      scrollOffset = 0;
+      setScroll(0);
+      document.body.classList.remove('scrolled');
+    }
     coverShelf(false);
-    clearTimeout(heroTitle.swap);
-    heroVisible = false;
-    heroTitle.style.opacity = '0';
+    hideHeroTitle();
     inputPreview && inputPreview.focus(shelfTiles[focusedShelf].input);
-    if (changed) refreshInputStatus();
+    if (changed) {
+      returnInput = null;
+      refreshInputStatus();
+    }
   }
   window.HomeInputShelf = {
     enabled: function () {
@@ -2394,16 +2723,15 @@
     inputRows = [];
     inputEntries().forEach(function (input) {
       if (input.kind === 'tv' && inputRows.length) addInputSeparator();
-      addInputRow(
-        INPUT_ICONS[input.kind] || INPUT_ICONS.hdmi,
-        input.label,
-        input.appId,
-        input.connected
-      );
+      addInputRow(input);
     });
     return inputRows.length;
   }
   function activateTopButton(index, okHeld) {
+    if (window.RibbonPopup && index === 2) {
+      window.RibbonPopup.openHome(callLuna, { ribbonSettings: true });
+      return;
+    }
     if (tileEditMode) setTileEditMode(false);
     0 === index
       ? (function () {
@@ -2441,12 +2769,20 @@
     separator.className = 'separator';
     inputsPanel.appendChild(separator);
   }
-  function addInputRow(iconPath, label, appId, connected) {
-    var element = document.createElement('div');
+  function addInputRow(input) {
+    var iconPath = INPUT_ICONS[input.kind] || INPUT_ICONS.hdmi,
+      label = input.label,
+      appId = input.appId,
+      connected = input.connected,
+      element = document.createElement('div');
     element.className = 'inputRow ctv-input-row';
     element.innerHTML =
       ht('<svg viewBox="0 0 24 24"><path d="') + iconPath + '"/></svg>';
-    element.appendChild(document.createTextNode(label));
+    element.appendChild(
+      document.createTextNode(
+        input.noSignal ? label + ' · ' + inputDetail(input) : label
+      )
+    );
     if (typeof connected === 'boolean') {
       var dot = document.createElement('span');
       dot.className = 'input-dot';
@@ -2496,7 +2832,8 @@
     focusTopButton(0);
   }
   function moveTile(index) {
-    index < 0 ||
+    moveState.saving ||
+      index < 0 ||
       index >= screenIds().length ||
       index === focusedTile ||
       (tiles.splice(index, 0, tiles.splice(focusedTile, 1)[0]),
@@ -2505,10 +2842,37 @@
       focusTile(index));
   }
   function finishMoving(commit) {
-    var item = moveState.item;
-    if (commit && !saveScreen()) {
+    if (commit && window.RibbonPopup) {
+      if (moveState.saving) return;
+      var state = moveState;
+      state.saving = true;
+      window.RibbonPopup.saveLayout(
+        callLuna,
+        { ids: screenIds() },
+        function (accepted) {
+          if (moveState !== state) return;
+          state.saving = false;
+          if (!accepted)
+            showToast(tr("Couldn't save changes. Please try again."));
+          endMoving(accepted);
+          if (
+            JSON.stringify(screenIds()) !==
+            JSON.stringify(
+              orderedApps().map(function (app) {
+                return app.id;
+              })
+            )
+          )
+            window.RibbonPopup.refresh(state.item.app.id);
+        }
+      );
       return;
     }
+    if (commit && !saveScreen()) return;
+    endMoving(commit);
+  }
+  function endMoving(commit) {
+    var item = moveState.item;
     if (!commit) {
       tiles = moveState.snapshot;
     }
@@ -2527,32 +2891,57 @@
   var okPressed = false,
     okHoldTimer = null;
   function restoreFocus() {
+    // Foreground restoration can dispatch hover for a new target at the old coordinates.
+    pointerNavigation = false;
+    if (HomePageVisibility.isHidden()) {
+      homeWasHidden = true;
+      return;
+    }
+    var returning = homeWasHidden || !windowFocused;
+    homeWasHidden = false;
     refreshInputStatus();
+    updateClock();
+    // webOS may relaunch an already-visible Home while it owns a transient UI.
+    if (
+      !returning &&
+      (pickerOpen ||
+        undoState ||
+        moveState ||
+        tileEditMode ||
+        focusZone === 'inputs')
+    )
+      return;
     cancelHold();
     closePicker();
     dismissUndo();
+    var wasEditing = tileEditMode;
     if (tileEditMode) setTileEditMode(false);
-    moveState && finishMoving(false);
-    if (library.usageSorted() && orderTiles(orderedApps())) layoutTiles();
-    updateClock();
-    'inputs' === focusZone && inputsPanel.classList.add('hidden');
-    topButtons.forEach(function (e) {
-      setPartState(e, 'focused', false);
-    });
-    focusZone = 'none';
-    var shelfIndex = -1;
-    shelfTiles.forEach(function (tile, index) {
-      if (returnInput && tile.input.appId === returnInput) shelfIndex = index;
-    });
-    restoring = true;
-    try {
-      shelfVisible() && shelfIndex >= 0
-        ? focusShelf(shelfIndex)
-        : focusTile(focusedTile);
-      syncInputTiles();
-    } finally {
-      restoring = false;
+    if (moveState) finishMoving(false);
+    var reordered = library.usageSorted() && orderTiles(orderedApps());
+    if (reordered) layoutTiles();
+    var returnTile = -1;
+    if (returnInput && shelfVisible())
+      returnTile = shelfTiles.findIndex(function (tile) {
+        return tile.input.appId === returnInput;
+      });
+    returnInput = null;
+    if (focusZone === 'inputs') {
+      closeInputs();
+      focusTile(focusedTile);
     }
+    if (
+      returnTile >= 0 &&
+      (focusZone !== 'shelf' || focusedShelf !== returnTile)
+    )
+      focusShelf(returnTile);
+    else if (focusZone === 'shelf' && inputPreview && shelfTiles[focusedShelf])
+      inputPreview.focus(shelfTiles[focusedShelf].input);
+    else if (
+      focusZone === 'none' ||
+      (focusZone === 'grid' && (wasEditing || reordered))
+    )
+      focusTile(focusedTile);
+    syncInputTiles();
   }
   document.addEventListener('keyup', function (event) {
     if (window.RootLauncherRendered !== true) return;
@@ -2575,10 +2964,27 @@
     if (key !== KEY_OK && okHoldTimer) {
       cancelHold();
     }
+    if (
+      window.NoRootHomeWindow &&
+      (key === KEY_BACK || key === 27) &&
+      (focusZone === 'grid' || focusZone === 'top') &&
+      !tileEditMode &&
+      !moveState &&
+      !pickerOpen &&
+      !undoState &&
+      !previewDialogOpen()
+    ) {
+      if (!event.repeat) window.NoRootHomeWindow.dismiss();
+      event.preventDefault();
+      return;
+    }
     if (tileEditMode && (key === KEY_BACK || key === 27)) {
       if (!event.repeat) {
         if (moveState) finishMoving(false);
-        else setTileEditMode(false);
+        else {
+          setTileEditMode(false);
+          refreshInventoryGrid(focusedTile);
+        }
       }
       event.preventDefault();
       return;
@@ -2737,7 +3143,7 @@
         !pickerOpen &&
         !undoState &&
         (focusZone !== 'top' || focusedTopButton !== t) &&
-        focusTopButton(t);
+        focusTopButton(t, true);
     });
     e.addEventListener('click', function () {
       if (!moveState && !pickerOpen && !undoState) {
@@ -2745,6 +3151,157 @@
       }
     });
   });
+  function canWheelGrid() {
+    return (
+      window.RootLauncherRendered === true &&
+      tiles.length > 0 &&
+      !HomePageVisibility.isHidden() &&
+      windowFocused &&
+      !previewDialogVisible &&
+      layoutPreset !== 'scenic-grid' &&
+      (focusZone === 'grid' || focusZone === 'top' || focusZone === 'shelf') &&
+      !tileEditMode &&
+      !moveState &&
+      !pickerOpen &&
+      !undoState &&
+      !okHoldTimer &&
+      !pointerTimer &&
+      !(
+        window.ThemeRuntime &&
+        ThemeRuntime.isSuspended &&
+        ThemeRuntime.isSuspended()
+      )
+    );
+  }
+  function updateGridWheelHandoff(event) {
+    if (!canWheelGrid()) {
+      gridWheelHandoffTile = null;
+      return;
+    }
+    if (gridWheelHandoffTile && !gridWheelHandoffTile.contains(event.target))
+      gridWheelHandoffTile = null;
+    var point = { x: event.clientX, y: event.clientY };
+    if (
+      gridWheelFrame !== null ||
+      (Date.now() < gridWheelMotionUntil &&
+        !(gridWheelReducedMotion && gridWheelReducedMotion.matches))
+    ) {
+      // Movement during a scroll may highlight a tile, but can't choose its anchor.
+      gridWheelHandoffPoint = point;
+      return;
+    }
+    if (
+      gridWheelHandoffPoint &&
+      Math.abs(point.x - gridWheelHandoffPoint.x) < 8 &&
+      Math.abs(point.y - gridWheelHandoffPoint.y) < 8
+    )
+      return;
+    gridWheelHandoffPoint = point;
+    var tile = event.target;
+    while (tile && tile.parentNode !== tilesContainer) tile = tile.parentNode;
+    gridWheelHandoffTile = tile;
+  }
+  function takeGridWheelHandoff() {
+    if (gridWheelHandoffTile) {
+      for (var index = 0; index < tiles.length; index++) {
+        if (tiles[index].el === gridWheelHandoffTile) {
+          gridScrollTile = index;
+          gridWheelDelta = 0;
+          break;
+        }
+      }
+      gridWheelHandoffTile = null;
+    }
+  }
+  function cancelGridWheel() {
+    if (gridWheelFrame !== null) window.cancelAnimationFrame(gridWheelFrame);
+    clearTimeout(gridWheelScrollTimer);
+    gridWheelScrollTimer = null;
+    gridWheelFrame = gridWheelTarget = null;
+    gridWheelDelta = 0;
+    gridWheelAt = -Infinity;
+    gridWheelPointer = null;
+    gridWheelMotionUntil = 0;
+    gridWheelHandoffPoint = null;
+    gridWheelHandoffTile = null;
+    getElement('homeSurface').classList.remove('ctv-wheel-scroll');
+  }
+  function flushGridWheel() {
+    var target = gridWheelTarget;
+    gridWheelFrame = gridWheelTarget = null;
+    if (
+      !canWheelGrid() ||
+      (target === gridScrollTile &&
+        focusZone === 'grid' &&
+        target === focusedTile &&
+        (rowFor(target) !== 0 || !scrollOffset))
+    )
+      return;
+    initialInputFocus = null;
+    pointerNavigation = false;
+    lastKeyRepeat = false;
+    var surface = getElement('homeSurface');
+    clearTimeout(gridWheelScrollTimer);
+    surface.classList.add('ctv-remote-navigation');
+    surface.classList.add('ctv-wheel-scroll');
+    gridWheelScrollTimer = setTimeout(function () {
+      surface.classList.remove('ctv-wheel-scroll');
+      gridWheelScrollTimer = null;
+    }, 240);
+    gridWheelMotionUntil = Date.now() + 220;
+    focusTile(target, false, 'wheel');
+  }
+  getElement('homeSurface').addEventListener(
+    'wheel',
+    function (event) {
+      if (
+        !canWheelGrid() ||
+        inputsPanel.contains(event.target) ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        !event.deltaY ||
+        Math.abs(event.deltaY) < Math.abs(event.deltaX)
+      )
+        return;
+      takeGridWheelHandoff();
+      var index =
+          gridWheelTarget === null
+            ? Math.min(gridScrollTile, tiles.length - 1)
+            : gridWheelTarget,
+        direction = event.deltaY > 0 ? 1 : -1,
+        lastIndex = tiles.length - 1,
+        next = Math.min(index + direction * columnCount, lastIndex),
+        restoreTop = next < 0 && scrollOffset > 0;
+      // The pointer can select the first row while the viewport is still scrolled.
+      if (!restoreTop && (next < 0 || rowFor(next) === rowFor(index))) {
+        gridWheelDelta = 0;
+        return;
+      }
+
+      event.preventDefault();
+      var point = { x: event.clientX, y: event.clientY },
+        at = event.timeStamp || Date.now();
+      gridWheelPointer = point;
+      gridWheelHandoffPoint = point;
+      gridWheelMotionUntil = Date.now() + 220;
+      pointerNavigation = false;
+      // One detent can arrive as a large pixel delta or several small events.
+      // Limit each event to one row and apply the accumulated focus once per frame.
+      var threshold = 40,
+        unit = event.deltaMode ? threshold : 1;
+      if (at - gridWheelAt > 200 || gridWheelDelta * direction < 0)
+        gridWheelDelta = 0;
+      gridWheelAt = at;
+      gridWheelDelta +=
+        direction * Math.min(Math.abs(event.deltaY) * unit, threshold);
+      if (Math.abs(gridWheelDelta) < threshold) return;
+      gridWheelDelta -= direction * threshold;
+      gridWheelTarget = restoreTop ? index : next;
+      if (gridWheelFrame === null)
+        gridWheelFrame = window.requestAnimationFrame(flushGridWheel);
+    },
+    false
+  );
   getElement('viewport').addEventListener(
     'wheel',
     function (event) {
@@ -2773,17 +3330,26 @@
     },
     false
   );
-  document.addEventListener('webOSRelaunch', restoreFocus);
-  document.addEventListener('visibilitychange', function () {
+  document.addEventListener('webOSRelaunch', function () {
+    cancelGridWheel();
+    restoreFocus();
+  });
+  HomePageVisibility.onChange(function () {
+    if (HomePageVisibility.isHidden()) {
+      homeWasHidden = true;
+      pointerNavigation = false;
+      cancelGridWheel();
+    }
     if (window.ThemeRuntime) {
       // Retain validated styles/assets while hidden: the compositor may expose Home
       // before delivering the next visible/relaunch event. Dialog owners stay separate.
-      if (!document.hidden) ThemeRuntime.resume('visibility');
+      if (!HomePageVisibility.isHidden()) ThemeRuntime.resume('visibility');
     }
-    document.hidden ? stopPreview() : restoreFocus();
+    HomePageVisibility.isHidden() ? stopPreview() : restoreFocus();
   });
   // A system overlay can take window focus without hiding Home; resume the preview after it.
   window.addEventListener('blur', function () {
+    cancelGridWheel();
     windowFocused = false;
     stopPreview();
   });
@@ -2793,8 +3359,14 @@
     if ('shelf' === focusZone && shelfTiles[focusedShelf] && inputPreview)
       inputPreview.focus(shelfTiles[focusedShelf].input);
   });
+  if (window.RibbonPopup) {
+    if (window.RibbonPopup.bindSession)
+      window.RibbonPopup.bindSession(callLuna);
+    window.RibbonPopup.refresh = function (id) {
+      rebuild(id || (tiles[focusedTile] && tiles[focusedTile].app.id));
+    };
+  }
   initializeApps();
-  layoutTiles();
   renderShelf();
   if (inputSources) {
     inputSources.onchange(function () {
@@ -2814,6 +3386,8 @@
       }
     });
     inputSources.start();
+    // Broker reads can start a luna-send process. Limit idle reads to twice a minute.
+    setInterval(pollVisibleInputs, 30000);
   }
   updateClock();
   setInterval(updateClock, 1e4);
@@ -2845,7 +3419,9 @@
   function presentHome() {
     // The platform owns CARD foreground activation; expose only restored appearance.
     return personalAppearance.then(function () {
+      tileIconsReady = true;
       tiles.forEach(function (tile) {
+        if (layoutPreset !== 'scenic-grid') loadTileIcon(tile);
         tile.el.classList.add('shown');
       });
       getElement('homeSurface').classList.remove('ctv-starting');

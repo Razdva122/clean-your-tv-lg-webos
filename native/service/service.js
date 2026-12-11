@@ -107,13 +107,38 @@ service.register('tick', function (m) {
       complete(m, { blocked: true });
       return;
     }
-    var next = claim(read(), boot(), blocked());
+    var state = read(),
+      next = claim(state, boot(), blocked()),
+      activity = m.payload && m.payload.$activity,
+      verifiedInterval =
+        m.activity &&
+        activity &&
+        typeof activity.activityId === 'number' &&
+        activity.activityId > 0 &&
+        m.activity.activityId === activity.activityId &&
+        (activity.name === undefined || activity.name === name) &&
+        (m.sender === 'com.palm.activitymanager' ||
+          m.sender === 'com.webos.service.activitymanager' ||
+          m.sender === 'com.local.nativehome') &&
+        m.payload.intervalSeconds === 30;
     if (!next) {
+      // The first real callback confirms the replacement without rearming boot.
+      if (
+        verifiedInterval &&
+        state.enabled === true &&
+        state.schema === 3 &&
+        state.intervalSeconds !== 30
+      ) {
+        state.intervalSeconds = 30;
+        save(state);
+      }
       complete(m, { skipped: true });
       return;
     }
     // Persist before launching: a crash or watchdog exit must never create a restart loop.
     next.schema = 3;
+    if (verifiedInterval || state.intervalSeconds === 30)
+      next.intervalSeconds = 30;
     next.claimedAt = Date.now();
     save(next);
     call(
@@ -123,8 +148,17 @@ service.register('tick', function (m) {
         params: { nativeHomeAuto: true, nativeHomeBoot: true }
       },
       function (r) {
-        next.launch = r;
-        save(next);
+        var current = read();
+        // Keep a schedule update or Stop that arrived during the launch.
+        if (
+          current.enabled === true &&
+          current.schema === next.schema &&
+          current.boot === next.boot &&
+          current.claimedAt === next.claimedAt
+        ) {
+          current.launch = r;
+          save(current);
+        }
         complete(m, r);
       }
     );

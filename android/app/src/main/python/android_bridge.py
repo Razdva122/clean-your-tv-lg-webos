@@ -51,7 +51,9 @@ class Callbacks:
                     with path.open('rb') as stream:
                         content = stream.read(limit + 1)
                     if len(content) <= limit:
-                        event['draft'] = diagnostics.issue_draft(json.loads(content))
+                        report = json.loads(content)
+                        event['draft'] = diagnostics.issue_draft(report)
+                        event['observation'] = diagnostics.result_observation(report)
                 except (OSError, ValueError, RecursionError):
                     pass  # Keep the existing export available if its draft cannot be read.
                 self.emit(**event)
@@ -135,6 +137,14 @@ class AndroidConsole(Console):
         self.callbacks.emit(kind='failure-help', code=value['code'], title=i18n.translate(value['title']),
                             detail=i18n.translate(value['detail']), nextStep=i18n.translate(value['next_step']),
                             pending=value['pending'], canEditConnection=value['can_edit_connection'])
+
+    def recovery_evidence(self, facts):
+        from cytv.recovery_evidence import display_rows
+        rows = display_rows(facts)
+        self.callbacks.emit(kind='recovery-evidence', rows=rows)
+        # Native confirmation dialogs carry their own text context.
+        self.callbacks.context.extend(rows)
+        self.callbacks.context = self.callbacks.context[-60:]
 
     def recovery(self, profile):
         self.recovery_plan({'state': 'review', 'summary': 'Review recovery options',
@@ -270,6 +280,14 @@ def run(config_json, directory, payload, identity, native):
         code = 2
     callbacks.emit(kind='finished', code=code)
     return code
+
+
+def discover_tvs(interfaces_json):
+    from cytv import discovery
+    interfaces = [ip for ip in json.loads(interfaces_json) if discovery.local_address(ip)][:16]
+    if not interfaces:
+        raise OSError('No local IPv4 network')
+    return json.dumps(discovery.find_tvs(interfaces=interfaces))
 
 
 def inspect_connection(config_json):

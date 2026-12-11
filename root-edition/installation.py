@@ -8,6 +8,7 @@ import fcntl
 import os
 from pathlib import Path
 import re
+import time
 import uuid
 
 try:
@@ -30,7 +31,10 @@ def cleanup_readback_details(value):
                      'activities-list', 'activities-info', 'inputs-list', 'installer-remove'):
         return {}
     rejected = ('negative-reply', 'permission-denied', 'service-missing', 'method-missing')
-    if reason not in (*rejected, 'timeout', 'client-start-failed', 'client-stdin-error', 'client-exit', 'client-signal'):
+    home_reasons = {'home-settings': ('invalid-reply', 'destination-unverified', 'stock-proof-ineligible'),
+                    'home-profiles': ('invalid-reply', 'destination-unverified')}
+    if reason not in (*rejected, 'timeout', 'client-start-failed', 'client-stdin-error', 'client-exit', 'client-signal',
+                      *home_reasons.get(check, ())):
         return {}
     detail = {'check': check, 'reason': reason}
     status = value.get('exit_status')
@@ -372,7 +376,8 @@ def completed_no_root_fence(store, lease):
 
 
 class Ownership:
-    def __init__(self, store=None):
+    def __init__(self, store=None, *, lock_wait=0):
+        self.lock_wait = lock_wait
         self.store = store if store is not None else Store(STATE)
 
     def status(self):
@@ -396,8 +401,20 @@ class Ownership:
                 flags |= os.O_CREAT
             fd = os.open('ownership.lock', flags, 0o600, dir_fd=directory)
             self.store._check(os.fstat(fd))
-            try: fcntl.flock(fd, fcntl.LOCK_EX|fcntl.LOCK_NB)
-            except BlockingIOError: raise Busy() from None
+            # Read-only callers bind a checked store without running __init__.
+            lock_wait = getattr(self, 'lock_wait', 0)
+            deadline = time.monotonic() + lock_wait if lock_wait else None
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if deadline is None:
+                        raise Busy() from None
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise Busy() from None
+                    time.sleep(min(0.05, remaining))
             yield fd
         finally:
             if fd is not None: os.close(fd)

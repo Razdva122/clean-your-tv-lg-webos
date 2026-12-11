@@ -24,6 +24,8 @@
   var LIMIT = 4 * 1024 * 1024,
     KEY = 'tvhome.root.profile.v1';
   function bytes(value) {
+    if (typeof value === 'string' && /^[\x00-\x7f]*$/.test(value))
+      return value.length;
     return unescape(encodeURIComponent(value)).length;
   }
   function fields(value, required, optional) {
@@ -58,8 +60,8 @@
     });
   }
   function validate(value) {
-    if (bytes(JSON.stringify(value)) > LIMIT)
-      throw Error('Profile exceeds 4 MiB');
+    var serialized = JSON.stringify(value);
+    if (bytes(serialized) > LIMIT) throw Error('Profile exceeds 4 MiB');
     fields(value, ['schema', 'inventory', 'config', 'settings']);
     if (value.schema !== 1) throw Error('Invalid profile schema');
     fields(value.inventory, ['apps', 'inputs']);
@@ -83,11 +85,11 @@
           var icon = entry.icon;
           if (
             typeof icon !== 'string' ||
-            bytes(icon) > 256 * 1024 ||
+            icon.length > 256 * 1024 ||
             !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(
               icon
             ) ||
-            icon.split(',')[1].length % 4 !== 0
+            (icon.length - icon.indexOf(',') - 1) % 4 !== 0
           )
             throw Error('Invalid embedded icon');
           if (
@@ -164,7 +166,7 @@
         seen.push(app.id);
       });
     }
-    return JSON.parse(JSON.stringify(value));
+    return JSON.parse(serialized);
   }
   return { key: KEY, validate: validate };
 });

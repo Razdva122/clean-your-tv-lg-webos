@@ -15,21 +15,31 @@ class GuardianTests(unittest.TestCase):
     def test_detached_process_writes_ready_and_runs_recovery(self):
         with tempfile.TemporaryDirectory() as tmp:
             script='''
-import json, os, sys, time
+import json, os, sys
 from pathlib import Path
+from types import SimpleNamespace
 import guardian_device as g
 g.d.STATE=Path(sys.argv[1]); g.d.EXPECTED_UID=os.geteuid()
-j={'transaction':'fixture','state':'pending','deadline':time.monotonic()+0.2}
+# Only the guardian's deadline clock advances with the simulated sleep.
+now = 100.0
+def sleep(seconds):
+    global now
+    now += seconds
+g.time = SimpleNamespace(monotonic=lambda: now, sleep=sleep)
+j={'transaction':'fixture','state':'pending','deadline':now+0.25}
 g.d.save(j)
 def restore(tx):
+    ready = json.loads((g.d.STATE/'profile-guardian-ready.json').read_text())
+    assert (ready['pid'], ready['transaction'], ready['deadline']) == (os.getpid(), tx, j['deadline'])
+    assert now == j['deadline']
     (g.d.STATE/'recovered').write_text(tx)
     return 'restored'
 g.restore=restore
 assert g.run('fixture')=='restored'
 '''
-            child=subprocess.Popen([sys.executable,'-c',script,tmp],cwd=Path(__file__).resolve().parents[1]/"runtime",
-                                   stdin=subprocess.DEVNULL,start_new_session=True)
-            self.assertEqual(child.wait(timeout=5),0)
+            child=subprocess.run([sys.executable,'-c',script,tmp],cwd=Path(__file__).resolve().parents[1]/"runtime",
+                                   stdin=subprocess.DEVNULL,start_new_session=True,timeout=5)
+            self.assertEqual(child.returncode,0)
             self.assertTrue((Path(tmp)/'profile-guardian-ready.json').exists())
             self.assertEqual((Path(tmp)/'recovered').read_text(),'fixture')
 
@@ -44,6 +54,29 @@ assert g.run('fixture')=='restored'
         self.assertEqual(result,'restored'); self.assertEqual(end,145)
         ready.assert_called_once_with('trial',145)
         restore.assert_called_once_with('trial')
+
+    def test_deadline_passes_during_continuation(self):
+        for transaction, expected in [('trial', 'restored'), ('new', 'superseded')]:
+            with self.subTest(transaction=transaction):
+                journal = dict(transaction='trial', state='pending', deadline=101)
+                now = [100]
+                restore = Mock(return_value='restored')
+
+                def continuation():
+                    now[0] = 102
+                    journal['transaction'] = transaction
+
+                def sleep(seconds):
+                    if seconds < 0:
+                        raise ValueError('sleep length must be non-negative')
+
+                result = watch('trial', lambda: journal, Mock(), restore,
+                               lambda: now[0], sleep, continuation)
+                self.assertEqual(result, expected)
+                if transaction == 'trial':
+                    restore.assert_called_once_with('trial')
+                else:
+                    restore.assert_not_called()
 
     def test_old_timer_never_recovers_new_trial(self):
         result,ready,restore,_=self.run_watch({'transaction':'new','state':'pending','deadline':145})

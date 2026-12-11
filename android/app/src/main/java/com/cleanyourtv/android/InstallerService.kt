@@ -3,8 +3,6 @@ package com.cleanyourtv.android
 import android.app.*
 import android.content.Intent
 import android.os.*
-import com.chaquo.python.Python
-import com.chaquo.python.android.AndroidPlatform
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -83,26 +81,31 @@ object Operation {
 
     @Synchronized fun emit(event: String) {
         val parsed = JSONObject(event)
-        val checkIndex = if (parsed.optString("kind") == "check") {
-            // Check IDs come from the fixed Python catalogue. Retain their
-            // latest result when Activity recreation replays a long operation.
-            events.indexOfFirst {
+        val kind = parsed.optString("kind")
+        val previousIndex = when (kind) {
+            "stage" -> events.indexOfFirst { JSONObject(it).optString("kind") == "stage" }
+            "check" -> events.indexOfFirst {
                 val previous = JSONObject(it)
                 previous.optString("kind") == "check" && previous.optString("checkId") == parsed.optString("checkId")
             }
-        } else -1
-        if (parsed.optString("kind") == "finished") {
+            else -> -1
+        }
+        if (kind == "finished") {
             active = false
             promptId = null
         }
-        if (checkIndex >= 0) events[checkIndex] = event else events.add(event)
-        // Retain the first started event for Activity replay.
+        if (previousIndex < 0) {
+            events.add(event)
+        } else if (kind != "stage" || parsed.getInt("stage") >= JSONObject(events[previousIndex]).getInt("stage")) {
+            // The UI shows the furthest observed install stage, including after recreation.
+            events[previousIndex] = event
+        }
         if (events.size > 450) {
-            // Keep the started event and any unanswered prompt available to a
-            // recreated Activity, even when background logs fill the replay.
+            // Keep started, stage, per-check results and the unanswered prompt during log overflow.
             val disposable = (1 until events.size).first {
                 val saved = JSONObject(events[it])
-                saved.optString("id") != promptId && saved.optString("kind") != "check"
+                val savedKind = saved.optString("kind")
+                saved.optString("id") != promptId && savedKind != "check" && savedKind != "stage"
             }
             events.removeAt(disposable)
         }
@@ -169,13 +172,13 @@ class InstallerService : Service() {
 
     private fun execute(config: String) {
         try {
-            if (!Python.isStarted()) Python.start(AndroidPlatform(this))
+            val python = androidPython(this)
             val manifest = assets.open("payload/payload.json").use { it.readBytes() }
             val payload = preparePayload(filesDir, manifest) { copyAsset("payload", it) }
             val request = JSONObject(config)
             val savedKey = getSharedPreferences("private", MODE_PRIVATE).getString("identity", "") ?: ""
             val identity = if (request.optBoolean("useImportedKey") && File(savedKey).isFile) savedKey else ""
-            Python.getInstance().getModule("android_bridge").callAttr("run", config,
+            python.getModule("android_bridge").callAttr("run", config,
                 File(filesDir, "profiles").absolutePath, payload.absolutePath, identity, Callbacks())
         } catch (error: Exception) {
             Operation.emit(JSONObject().put("kind", "error").put("text", error.javaClass.simpleName).toString())

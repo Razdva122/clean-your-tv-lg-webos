@@ -4,6 +4,7 @@ const fs = require('fs'),
   path = require('path'),
   crypto = require('crypto');
 const policy = require('../system-updater/policy');
+const { isDeepStrictEqual } = require('node:util');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 function notesFor(m) {
   return (
@@ -29,11 +30,69 @@ function read(file, limit) {
     throw Error('Unsafe signing input');
   return fs.readFileSync(file);
 }
-function signRootCandidate(folder, privateKey, publicKey) {
-  const output = path.join(folder, 'system-update-root.json');
-  if (fs.existsSync(output)) throw Error('Signed candidate already exists');
-  const meta = JSON.parse(read(path.join(folder, 'PROVENANCE.json'), 65536));
-  const manifest = JSON.parse(read(path.join(folder, 'manifest.json'), 65536));
+// The protected host can review a direct QA offer for a newer supervisor.
+// The deployed supervisor keeps its own admission policy and version ceiling.
+function validateDirectRibbon(manifest, meta) {
+  if (meta.direct_tv !== true || meta.preliminary !== true)
+    throw Error('Ribbon requires a preliminary direct TV build');
+  const expected = {
+    schema: 1,
+    edition: 'root',
+    supervisor: 3,
+    minimumSupervisorVersion: '1.2.12',
+    release: meta.release,
+    notes: notesFor(meta),
+    components: []
+  };
+  policy.compare(meta.versions.release, '0.0.0');
+  const identities = new Map([
+    ['root', 'com.cleanyourtv.root.preview'],
+    ['root-updater', 'com.cleanyourtv.root.updater'],
+    ['root-infrastructure', null]
+  ]);
+  if (
+    !Array.isArray(manifest.components) ||
+    manifest.components.length !== identities.size
+  )
+    throw Error('Incomplete direct Ribbon components');
+  for (const component of manifest.components) {
+    const name = component.name;
+    if (!identities.has(name))
+      throw Error('Unexpected direct Ribbon component');
+    const app = identities.get(name);
+    identities.delete(name);
+    const version = meta.versions[name === 'root-updater' ? 'updater' : 'root'];
+    policy.compare(version, '0.0.0');
+    const filename = app
+      ? app + '_' + version + '_all.ipk'
+      : name + '_' + version + '.tar.gz';
+    const sha256 = meta.files && meta.files[filename];
+    if (
+      typeof sha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(sha256) ||
+      !Number.isSafeInteger(component.size) ||
+      component.size < 1 ||
+      component.size > 64 * 1024 * 1024
+    )
+      throw Error('Invalid direct Ribbon asset');
+    expected.components.push({
+      name,
+      version,
+      kind: app ? 'ipk' : 'infrastructure',
+      ...(app ? { application: app } : {}),
+      url:
+        'https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/' +
+        meta.release +
+        '/' +
+        filename,
+      size: component.size,
+      sha256
+    });
+  }
+  if (!isDeepStrictEqual(manifest, expected))
+    throw Error('Invalid direct Ribbon manifest');
+}
+function validateProvenance(meta, publicKey) {
   if (
     Object.prototype.hasOwnProperty.call(meta, 'preliminary') &&
     (meta.preliminary !== true ||
@@ -87,9 +146,15 @@ function signRootCandidate(folder, privateKey, publicKey) {
     !/^[a-f0-9]{64}$/.test(meta.artifact.sha256)
   )
     throw Error('Invalid candidate provenance');
+}
+function readCandidate(folder, publicKey) {
+  const meta = JSON.parse(read(path.join(folder, 'PROVENANCE.json'), 65536));
+  const manifest = JSON.parse(read(path.join(folder, 'manifest.json'), 65536));
+  validateProvenance(meta, publicKey);
   if (manifest.edition !== 'root')
     throw Error('Only Root QA signing is permitted');
-  policy.validate(manifest);
+  if (manifest.supervisor === 3) validateDirectRibbon(manifest, meta);
+  else policy.validate(manifest);
   if (manifest.release !== meta.release || manifest.notes !== notesFor(meta))
     throw Error('Candidate provenance differs from manifest');
   const files = manifest.components.map((c) => {
@@ -119,19 +184,64 @@ function signRootCandidate(folder, privateKey, publicKey) {
       files.concat(['manifest.json', 'PROVENANCE.json']).sort().join('\n')
   )
     throw Error('Unexpected candidate inventory');
+  return { manifest, meta };
+}
+function verifyCandidateEnvelope(envelope, publicKey, meta) {
+  if (!meta || meta.direct_tv !== true) {
+    const manifest = policy.verify(envelope, publicKey);
+    if (manifest.supervisor === 3)
+      throw Error('Ribbon requires a preliminary direct TV build');
+    return manifest;
+  }
+  if (
+    !envelope ||
+    !isDeepStrictEqual(Object.keys(envelope).sort(), [
+      'payload',
+      'signature'
+    ]) ||
+    typeof envelope.payload !== 'string' ||
+    envelope.payload.length > 65536 ||
+    typeof envelope.signature !== 'string' ||
+    envelope.signature.length > 2048
+  )
+    throw Error('invalid-envelope');
+  const bytes = Buffer.from(envelope.payload, 'base64');
+  const signature = Buffer.from(envelope.signature, 'base64');
+  if (
+    bytes.toString('base64') !== envelope.payload ||
+    signature.toString('base64') !== envelope.signature
+  )
+    throw Error('invalid-envelope');
+  if (!crypto.verify('RSA-SHA256', bytes, publicKey, signature))
+    throw Error('invalid-signature');
+  const manifest = JSON.parse(bytes.toString('utf8'));
+  if (manifest.supervisor !== 3) return policy.validate(manifest);
+  validateProvenance(meta, publicKey);
+  validateDirectRibbon(manifest, meta);
+  return manifest;
+}
+function signRootCandidate(folder, privateKey, publicKey) {
+  const output = path.join(folder, 'system-update-root.json');
+  if (fs.existsSync(output)) throw Error('Signed candidate already exists');
+  const { manifest, meta } = readCandidate(folder, publicKey);
   const bytes = Buffer.from(JSON.stringify(manifest)),
     envelope = {
       payload: bytes.toString('base64'),
       signature: crypto.sign('RSA-SHA256', bytes, privateKey).toString('base64')
     };
-  policy.verify(envelope, publicKey);
+  verifyCandidateEnvelope(envelope, publicKey, meta);
   fs.writeFileSync(output, JSON.stringify(envelope, null, 2) + '\n', {
     flag: 'wx',
     mode: 0o600
   });
   return envelope;
 }
-module.exports = { signRootCandidate, notesFor };
+module.exports = {
+  signRootCandidate,
+  notesFor,
+  readCandidate,
+  verifyCandidateEnvelope
+};
 if (require.main === module) {
   const key = process.env.UPDATE_SIGNING_PRIVATE_KEY;
   delete process.env.UPDATE_SIGNING_PRIVATE_KEY;

@@ -158,8 +158,8 @@
           'aria-label',
           t(
             available
-              ? 'Software updates. Update available.'
-              : 'Software updates'
+              ? 'Open update center. Update available.'
+              : 'Open update center'
           )
         );
       }
@@ -245,15 +245,10 @@
       );
     }, leaveHome);
     function control(method, payload) {
-      var gateEnable =
-        method === 'enable' &&
-        rootStatus &&
-        rootStatus.effective &&
-        rootStatus.effective.backend === 'c1-native-gate';
       return request(
         'luna://com.cleanyourtv.root.preview.service/' + method,
         payload || {},
-        gateEnable ? 100000 : 30000
+        method === 'enable' ? 100000 : 30000
       ).then(function (reply) {
         if (
           !reply ||
@@ -298,10 +293,31 @@
         button.removeAttribute('aria-checked');
       }
     }
+    function visitRestoresHome() {
+      return !!(
+        rootStatus &&
+        rootStatus.effective &&
+        rootStatus.effective.backend === 'c1-native-gate'
+      );
+    }
+    function setRoutingStatus(status) {
+      rootStatus = status;
+      var restore = visitRestoresHome();
+      buttons[1].textContent = t(
+        !status
+          ? 'Open LG Home'
+          : restore
+            ? 'Restore LG Home'
+            : 'Open LG Home once'
+      );
+      visitHint.hidden = !restore;
+      if (restore) buttons[1].setAttribute('aria-describedby', visitHint.id);
+      else buttons[1].removeAttribute('aria-describedby');
+    }
     function invalidateMode() {
       stopModePoll();
       statusGeneration++;
-      rootStatus = null;
+      setRoutingStatus(null);
       sourceStatus = null;
       sourceUnavailable = false;
       renderSources();
@@ -351,11 +367,8 @@
                 (!status.intent || typeof status.intent.phase !== 'string'))
             )
               throw new Error('Invalid service response');
-            rootStatus = status;
+            setRoutingStatus(status);
             renderSources();
-            visitHint.hidden = !!(
-              status.effective && status.effective.backend === 'c1-native-gate'
-            );
             var phase = status.intent && status.intent.phase,
               active = phase === 'active',
               pendingResume = standbyResumePending(status),
@@ -423,7 +436,7 @@
               busy
             )
               return;
-            rootStatus = null;
+            setRoutingStatus(null);
             sourceStatus = null;
             renderSources();
             buttons[3].disabled = true;
@@ -499,9 +512,14 @@
       okDown = true;
       return true;
     }
-    document.addEventListener('keyup', function (event) {
-      if (event.keyCode === 13) okDown = false;
-    });
+    // A subview opened by OK can consume its release during document capture.
+    window.addEventListener(
+      'keyup',
+      function (event) {
+        if (event.keyCode === 13) okDown = false;
+      },
+      true
+    );
     function move(direction) {
       var index = order.indexOf(selected);
       for (var count = 0; count < order.length; count++) {
@@ -633,11 +651,7 @@
         b.disabled = true;
       });
       message.textContent = t('Opening LG Home…');
-      var gateVisit =
-        rootStatus &&
-        rootStatus.effective &&
-        rootStatus.effective.backend === 'c1-native-gate';
-      (gateVisit ? exit() : leaveHome())
+      (visitRestoresHome() ? exit() : leaveHome())
         .then(function () {
           busy = false;
           close();
@@ -681,7 +695,7 @@
       var home = document.createElement('section');
       home.className = 'settings-home';
       card.appendChild(home);
-      text(home, 'h2', 'Your Home screen');
+      text(home, 'h2', 'Home button');
       message = text(home, 'p', '', 'settings-status');
       message.setAttribute('aria-live', 'polite');
       var homeActions = document.createElement('div');
@@ -690,10 +704,11 @@
       visitHint = text(
         home,
         'p',
-        'Open LG Home once, keeping your Home choice.',
+        'After recovery, pressing Home or exiting an app opens LG Home.',
         'home-visit-hint'
       );
       visitHint.id = 'rootHomeVisitHint';
+      visitHint.hidden = true;
       sourceGroup = document.createElement('section');
       sourceGroup.className = 'startup-sources';
       sourceGroup.setAttribute('aria-label', t('Open Clean Your TV first'));
@@ -719,6 +734,7 @@
       layout.className = 'renewal-actions settings-layout';
       more.appendChild(layout);
       var apps = document.createElement('div');
+      apps.id = 'homeAppSettings';
       apps.className = 'renewal-actions settings-layout';
       more.appendChild(apps);
       var links = document.createElement('div');
@@ -727,6 +743,12 @@
       var firmware = document.createElement('div');
       firmware.className = 'renewal-actions settings-firmware';
       more.appendChild(firmware);
+      var firmwareHeading = text(
+        firmware,
+        'h4',
+        'LG firmware',
+        'settings-subheading'
+      );
       var footer = document.createElement('div');
       footer.className = 'settings-footer';
       card.appendChild(footer);
@@ -742,11 +764,11 @@
           'Open LG Home',
           'Back to Home',
           'Change Home',
-          'Software updates',
+          'Open update center',
           'Language',
-          'LG firmware updates',
+          'Block LG firmware updates',
           'HDMI sound',
-          'Columns',
+          'Columns on screen',
           'Themes',
           'Show Add app tile',
           'Add app',
@@ -762,7 +784,7 @@
           'Clean Your TV recovery'
         ];
         var b = document.createElement('button');
-        b.textContent = t(i === 6 ? 'Block LG firmware updates' : labels[i]);
+        b.textContent = t(labels[i]);
         if (i === 20) {
           b.id = 'rootPostInstallSettings';
           b.hidden =
@@ -825,10 +847,7 @@
           b.disabled = true;
         }
         if (i === 8) b.id = 'homeColumns';
-        if (i === 1) {
-          b.className = 'home-visit-button';
-          b.setAttribute('aria-describedby', 'rootHomeVisitHint');
-        }
+        if (i === 1) b.className = 'home-visit-button';
         b.onclick = function () {
           selected = i;
           activate(i);
@@ -863,15 +882,19 @@
           panel,
           card,
           [
-            { id: 'home', label: 'Your Home screen', elements: [home] },
-            { id: 'appearance', label: 'Appearance', elements: [layout, apps] },
+            { id: 'home', label: 'Home button', elements: [home] },
+            {
+              id: 'appearance',
+              label: 'Tiles and grid',
+              elements: [layout, apps]
+            },
             { id: 'themes', label: 'Themes', elements: [themes] },
             { id: 'wallpapers', label: 'Wallpapers', elements: [wallpapers] },
             { id: 'language', label: 'Language', elements: [buttons[5]] },
             {
               id: 'updates',
               label: 'Software updates',
-              elements: [buttons[4], buttons[6]]
+              elements: [buttons[4], firmwareHeading, buttons[6]]
             },
             {
               id: 'advanced',

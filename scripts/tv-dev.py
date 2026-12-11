@@ -300,9 +300,13 @@ def verify_bundle(folder, metadata):
     folder = Path(folder)
     if json.loads(read_file(folder / 'PROVENANCE.json', 65536)) != metadata:
         raise ValueError('Signed provenance differs from selected build')
-    raw = read_file(folder / 'system-update-root.json', 131072)
-    program = "const fs=require('fs'),p=require('./system-updater/policy');process.stdout.write(JSON.stringify(p.verify(JSON.parse(fs.readFileSync(0,'utf8')),fs.readFileSync('updater-service/release-public.pem'))));"
-    manifest = json.loads(subprocess.check_output(['node', '-e', program], input=raw, cwd=ROOT))
+    envelope = json.loads(read_file(folder / 'system-update-root.json', 131072))
+    program = """const fs=require('fs'), signer=require('./scripts/sign-root-candidate.cjs');
+const [envelope,meta]=JSON.parse(fs.readFileSync(0,'utf8'));
+const key=fs.readFileSync('updater-service/release-public.pem');
+process.stdout.write(JSON.stringify(signer.verifyCandidateEnvelope(envelope,key,meta)));"""
+    manifest = json.loads(subprocess.check_output(['node', '-e', program],
+                          input=json.dumps([envelope, metadata]).encode(), cwd=ROOT))
     if manifest != json.loads(read_file(folder / 'manifest.json', 65536)):
         raise ValueError('Signed manifest differs from build')
     if (metadata.get('direct_tv') is not True or metadata.get('preliminary') is not True

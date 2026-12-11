@@ -39,6 +39,8 @@ class Remote:
         code=code.replace('/var/palm/ls2-dev',str(self.root/'legacy-bus'))
         code=code.replace('/var/lib',str(self.root/'varlib')).replace('/var/webos-profile',str(self.root/'profiles'))
         code=code.replace('/proc/sys/kernel/random/boot_id',str(self.root/'boot'))
+        code=code.replace('/proc/uptime',str(self.root/'proc/uptime'))
+        code=code.replace('/proc/self/timens_offsets',str(self.root/'proc/timens_offsets'))
         code=code.replace("'/proc/'",json.dumps(str(self.root/'proc')+'/'))
         # Adapt only the fixed volatile root and its root UID for this host fixture.
         volatile=self.root/'volatile';volatile.mkdir(exist_ok=True);volatile.chmod(getattr(self,'volatile_mode',0o1777))
@@ -405,6 +407,194 @@ class SimpleRemoval(unittest.TestCase):
                              for uri, _ in self.remote.calls))
         self.assertFalse(popup.exists())
         self.assertIsNone(self.store.pending(self.profile))
+
+    def test_ribbon_runtime_must_exit_after_the_vendor_removal(self):
+        app = package.RIBBON_APP
+        self.remote.apps = {app}
+        popup = self.own_file('apps/usr/palm/applications/' + app + '/appinfo.json', json.dumps({'id': app}))
+        unrelated = self.own_file('apps/usr/palm/services/' + app + '.service/keep')
+        web = self.root / 'proc/987650'
+        web.mkdir(parents=True)
+        (web / 'cmdline').write_bytes(b'/usr/bin/WebProcess\0' + app.encode() + b'\0')
+        with self.assertRaises(UserError):
+            self.remove()
+        self.assertEqual(self.vendor_removals(), [app])
+        self.assertTrue(popup.exists())
+        evidence = self.store.pending(self.profile)['cleanup_restart_evidence']
+        self.assertEqual(evidence['phase'], 'after-packages')
+        self.assertEqual(evidence['process_matches'], ['ribbon'])
+        shutil.rmtree(web)
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertFalse(popup.exists())
+        self.assertTrue(unrelated.exists())
+        self.assertEqual(self.vendor_removals(), [app])
+
+    def test_remove_ribbon_before_home_can_erase_its_opkg_file_list(self):
+        (self.root / 'proc').mkdir()
+        ribbon, home = package.RIBBON_APP, operations.HOME
+        self.remote.apps = {ribbon, home, operations.HELPER, package.SCREENSAVER_APP}
+        original = self.remote.luna
+
+        def luna(uri, payload, **options):
+            reply = original(uri, payload, **options)
+            if uri.endswith('/dev/remove') and payload['id'] == ribbon and home in self.vendor_removals():
+                # Stock opkg 0.1.8 returns success but leaves Ribbon's appinfo.json.
+                self.remote.apps.add(ribbon)
+            return reply
+
+        self.remote.luna = luna
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(self.vendor_removals(), [operations.HELPER, ribbon, home, package.SCREENSAVER_APP])
+
+    def test_terminal_ribbon_still_in_catalog_blocks_sweep(self):
+        from cytv import recovery_state
+        (self.root / 'proc').mkdir()
+        app = package.RIBBON_APP
+        other = 'org.example.other'
+        self.remote.apps = {app, other, operations.HOME}
+        popup = self.own_file('apps/usr/palm/applications/' + app + '/appinfo.json', json.dumps({'id': app}))
+        metadata = self.own_file('apps/usr/palm/packages/' + app + '/packageinfo.json')
+        original = self.remote.luna
+
+        def luna(uri, payload, **options):
+            reply = original(uri, payload, **options)
+            if uri.endswith('/dev/remove') and payload['id'] == app:
+                self.remote.apps.add(app)
+            return reply
+
+        self.remote.luna = luna
+        for stage in ('package-removal', 'controls-restored'):
+            with self.assertRaises(UserError) as caught:
+                self.remove()
+            self.assertTrue(popup.exists())
+            self.assertTrue(metadata.exists())
+            self.assertEqual(caught.exception.reason_code, 'removal-failed')
+            pending = self.store.pending(self.profile)
+            self.assertEqual(pending['stage'], stage)
+            self.assertEqual(pending['removals'], {app: 'terminal'})
+            self.assertEqual(pending['removal_failure_phase'], 'removal-terminal-unknown')
+            evidence = recovery_state.removal_summary(pending)['restart_evidence']
+            self.assertEqual(evidence['catalog_conflicts'], ['ribbon'])
+            self.assertEqual(recovery_state.summary(self.profile, pending)['removals'], {'ribbon': 'terminal'})
+            self.assertEqual(self.vendor_removals(), [app])
+
+        self.remote.apps.remove(app)
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertFalse(popup.exists())
+        self.assertFalse(metadata.exists())
+        self.assertEqual(self.remote.apps, {other})
+        self.assertEqual(self.vendor_removals(), [app, operations.HOME])
+
+    def test_old_home_and_ribbon_terminals_resume_only_when_catalog_clears(self):
+        from cytv.diagnostic_context import status_summary
+        (self.root / 'proc').mkdir()
+        app = package.RIBBON_APP
+        self.remote.apps = {app}
+        self.store.request_clean_removal(self.profile)
+        receipts = {operations.HELPER: 'terminal', operations.HOME: 'terminal',
+                    package.SCREENSAVER_APP: 'terminal', app: 'terminal'}
+        self.store.checkpoint(self.profile, stage='controls-restored', removals=receipts,
+                              removal_reason='removal-failed')
+        before = self.store.pending(self.profile)
+        self.installer.tv_info = {}
+        status = self.installer.observe_clean_removal(before)
+        self.assertEqual(status_summary(status)['removal']['catalog_conflicts'], ['ribbon'])
+        with patch.object(self.installer, 'installed_apps', side_effect=UserError('unavailable')):
+            self.assertNotIn('catalog_conflicts', self.installer.observe_clean_removal(before)['removal'])
+        self.assertEqual(self.store.pending(self.profile), before)
+        self.assertEqual(self.vendor_removals(), [])
+        with self.assertRaises(UserError):
+            self.remove()
+        pending = self.store.pending(self.profile)
+        self.assertEqual(pending['removals'], receipts)
+        self.assertEqual(pending['cleanup_restart_evidence']['catalog_conflicts'], ['ribbon'])
+        self.remote.apps.remove(app)
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(self.vendor_removals(), [])
+
+    def test_terminal_ribbon_catalog_lag_can_clear_before_sweep(self):
+        (self.root / 'proc').mkdir()
+        app = package.RIBBON_APP
+        self.remote.apps = {app}
+        popup = self.own_file('apps/usr/palm/applications/' + app + '/appinfo.json', json.dumps({'id': app}))
+        original = self.remote.luna
+        post_terminal_reads = []
+
+        def luna(uri, payload, **options):
+            if uri.endswith('/dev/listApps') and self.vendor_removals() and app in self.remote.apps:
+                self.assertTrue(popup.exists())
+                post_terminal_reads.append(options['timeout'])
+                if len(post_terminal_reads) == 2:
+                    self.remote.apps.remove(app)
+            reply = original(uri, payload, **options)
+            if uri.endswith('/dev/remove') and payload['id'] == app:
+                self.remote.apps.add(app)
+            return reply
+
+        self.remote.luna = luna
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(post_terminal_reads, [30, 5])
+        self.assertFalse(popup.exists())
+        self.assertEqual(self.vendor_removals(), [app])
+
+    def test_root_ssh_closes_only_the_running_no_root_ribbon_before_vendor_removal(self):
+        self.check_ribbon_close('accepted')
+
+    def test_root_ssh_accepts_racing_helper_close_after_confirmed_idle(self):
+        self.check_ribbon_close('already-stopped')
+
+    def test_root_ssh_rejects_not_running_when_the_popup_process_remains(self):
+        self.check_ribbon_close('still-running')
+
+    def test_root_ssh_uses_dev_close_when_standard_close_is_unavailable(self):
+        self.check_ribbon_close('dev')
+
+    def check_ribbon_close(self, mode):
+        from cytv.errors import TVRejected, UserError
+        from cytv.root_runtime import FRESH_PROBE
+        app = package.RIBBON_APP
+        self.profile.update(connection='root-ssh', port=22)
+        run = self.remote.run
+        self.remote.run = lambda command, **kw: 'CYTV_FRESH_ROOT' if command == FRESH_PROBE else run(command, **kw)
+        self.remote.apps = {app}
+        web = self.root / 'proc/987650'
+        web.mkdir(parents=True)
+        (web / 'cmdline').write_bytes(b'/usr/bin/WebProcess\0' + app.encode() + b'\0')
+        original = self.remote.luna
+        closes = []
+        def lifecycle(uri, payload, **options):
+            if uri.endswith('/running'):
+                rows = [{'id': 'org.example.other'}]
+                if web.exists():
+                    rows.append({'id': app})
+                return {'returnValue': True, 'running': rows}
+            if uri.endswith('/closeByAppId'):
+                closes.append(uri)
+                self.assertEqual(payload, {'id': app})
+                if mode == 'dev' and '/dev/' not in uri:
+                    raise TVRejected('Method unavailable', {'returnValue': False, 'errorCode': -1,
+                                     'errorText': 'Unknown method "closeByAppId" for category "/"'}, uri)
+                if mode != 'still-running':
+                    shutil.rmtree(web)
+                if mode in ('already-stopped', 'still-running'):
+                    raise TVRejected('Closed concurrently', {'returnValue': False, 'errorCode': 40,
+                                     'errorText': app + ' is not running'}, uri)
+                return {'returnValue': True}
+            if uri.endswith('/dev/remove'):
+                self.assertFalse(web.exists())
+            return original(uri, payload, **options)
+        self.remote.luna = lifecycle
+        if mode == 'still-running':
+            with self.assertRaises(UserError):
+                self.remove()
+            self.assertEqual(self.vendor_removals(), [])
+            return
+        self.assertTrue(self.remove()['verified_clean'])
+        expected = ['com.webos.applicationManager/closeByAppId']
+        if mode == 'dev':
+            expected.append('com.webos.applicationManager/dev/closeByAppId')
+        self.assertEqual(closes, expected)
+        self.assertEqual(self.vendor_removals(), [app])
 
     def test_broken_optional_startup_does_not_block_registered_package_removal(self):
         (self.root / 'proc').mkdir()
@@ -1185,6 +1375,108 @@ fs.readFileSync=function(file){
         self.assertTrue(plan['verified_clean'])
         self.assertIsNone(self.store.pending(self.profile))
 
+    def seed_unresolved_install_with_uptime(self):
+        self.remote.volatile_mode = 0o111
+        (self.root / 'proc').mkdir()
+        uptime = self.root / 'proc/uptime'
+        uptime.write_text('257.20 0.00\n')
+        self.store.begin(self.profile, 'install', stage='submitted')
+        luna = self.remote.luna
+
+        def denied(uri, payload, **kwargs):
+            if uri == 'com.webos.appInstallService/status':
+                raise TVRejected('Denied', {'returnValue': False, 'errorCode': -1}, uri)
+            return luna(uri, payload, **kwargs)
+
+        self.remote.luna = denied
+        self.assertTrue(self.remove()['restart_required'])
+        return uptime
+
+    def test_unresolved_install_accepts_lower_uptime_with_the_same_kernel_id(self):
+        uptime = self.seed_unresolved_install_with_uptime()
+        pending = self.store.pending(self.profile)
+        boot = self.remote.boot
+        for observation in ('257.20 0.00\n', '290.12 0.00\n', 'invalid'):
+            with self.subTest(observation=observation):
+                uptime.write_text(observation)
+                with self.assertRaises(UserError) as error:
+                    self.remove()
+                self.assertEqual(error.exception.reason_code, 'restart-unverified')
+                self.assertEqual(self.store.pending(self.profile)['cleanup_boot_proof'], pending['cleanup_boot_proof'])
+        uptime.write_text('85.60 0.00\n')
+        offsets = self.root / 'proc/timens_offsets'
+        offsets.write_text('monotonic 0 0\nboottime -150 0\n')
+        with self.assertRaises(UserError) as error:
+            self.remove()
+        self.assertEqual(error.exception.reason_code, 'restart-unverified')
+        offsets.write_text('monotonic 0 0\nboottime 0 0\n')
+
+        device = self.cleanup._device
+        def interrupted_cleanup(installer, action, *args, **kwargs):
+            if action == 'stop':
+                # The TV uptime can surpass the baseline before the installer
+                # reconnects after an interruption in the remaining cleanup.
+                uptime.write_text('300.00 0.00\n')
+                raise UserError('Simulated interruption after restart verification')
+            return device(installer, action, *args, **kwargs)
+
+        with patch.object(self.cleanup, '_device', side_effect=interrupted_cleanup):
+            with self.assertRaisesRegex(UserError, 'Simulated interruption'):
+                self.remove()
+        saved = self.store.pending(self.profile)
+        self.assertTrue(saved['cleanup_boot_uptime_reset'])
+        self.assertIsNot(saved.get('cleanup_boot_verified'), True)
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(self.remote.boot, boot)
+        self.assertIsNone(self.store.pending(self.profile))
+        receipt = json.loads((self.store.device_dir(self.profile) / 'clean-removal.json').read_text())
+        self.assertEqual(receipt['removal_operation'], pending['removal_operation'])
+        evidence = receipt['cleanup_restart_evidence']
+        self.assertTrue(evidence['uptime_reset'])
+        self.assertFalse(evidence['kernel_changed'])
+
+    def test_lower_uptime_does_not_replace_pre_package_process_checks(self):
+        uptime = self.seed_unresolved_install_with_uptime()
+        uptime.write_text('85.60 0.00\n')
+        self.remote.apps = {self.cleanup.APPS[0]}
+        self.remote.os_cleanup = True
+        device = self.cleanup._device
+        stopped = False
+
+        def missing_processes(installer, action, *args, **kwargs):
+            nonlocal stopped
+            result = device(installer, action, *args, **kwargs)
+            if action == 'stop':
+                stopped = True
+            if stopped and action == 'idle':
+                return dict(result, idle=False, proc_enumerated=False, active_project_running=False)
+            return result
+
+        with patch.object(self.cleanup, '_device', side_effect=missing_processes):
+            self.assertTrue(self.remove()['restart_required'])
+        self.assertTrue(stopped)
+        self.assertFalse(self.vendor_removals())
+        self.assertEqual(self.remote.apps, {self.cleanup.APPS[0]})
+        self.assertEqual(self.store.pending(self.profile)['cleanup_restart_triggers'], ['process-idle-unverified'])
+        uptime.write_text('290.12 0.00\n')
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(len(self.vendor_removals()), 1)
+
+    def test_existing_kernel_only_receipt_captures_first_uptime_for_a_future_restart(self):
+        uptime = self.seed_unresolved_install_with_uptime()
+        pending = self.store.pending(self.profile)
+        self.store.checkpoint(self.profile, cleanup_boot_proof={
+            'schema': 2, 'kind': 'kernel-only', 'goal': pending['removal_operation'], 'kernel': self.remote.boot,
+        })
+        uptime.write_text('85.60 0.00\n')
+        self.assertTrue(self.remove()['restart_required'])
+        self.assertEqual(self.store.pending(self.profile)['removal_operation'], pending['removal_operation'])
+        with self.assertRaises(UserError) as error:
+            self.remove()
+        self.assertEqual(error.exception.reason_code, 'restart-unverified')
+        uptime.write_text('69.88 0.00\n')
+        self.assertTrue(self.remove()['verified_clean'])
+
     def test_kernel_only_proof_never_uses_marker_absence_or_retires_same_boot(self):
         self.remote.volatile_mode=0o111
         self.store.request_clean_removal(self.profile)
@@ -1211,6 +1503,56 @@ fs.readFileSync=function(file){
         self.remote.boot = '22222222-2222-2222-2222-222222222222'
         self.assertTrue(self.cleanup._device(self.installer, 'boot-retire', proof=proof)['boot_restarted'])
         self.assertFalse(list((self.root / 'volatile').iterdir()))
+
+    def test_root_ssh_recovers_legacy_marker_after_factory_tmp_mode_changes(self):
+        from cytv.root_runtime import FRESH_PROBE
+
+        self.installer.profile = self.profile = target('tv.local', 'no-root', connection='root-ssh')
+        (self.root / 'proc').mkdir()
+        app = 'com.local.nativehome'
+        state = self.own_file('apps/usr/palm/applications/' + app + '/state/apps.json', '[]').parent
+        self.store.request_clean_removal(self.profile)
+        marker = self.boot_marker()
+        owners = {directory: (0, 0) for directory in (self.root, *self.root.parents)}
+        owners[marker] = (0, 0)
+        owners[state.parents[2]] = (4242, 4242)
+        self.model_owners(owners)
+        self.remote.apps.add(app)
+        self.remote.os_cleanup = True
+        run = self.remote.run
+        self.remote.run = lambda command, **kw: 'CYTV_FRESH_ROOT' if command == FRESH_PROBE else run(command, **kw)
+
+        self.assertTrue(self.remove()['restart_required'])
+        proof = self.store.pending(self.profile)['cleanup_boot_proof']
+        self.assertEqual(proof['schema'], 1)
+        self.assertTrue(marker.exists())
+        self.remote.volatile_mode = 0o777
+        marker.unlink()
+        self.assertFalse(self.cleanup._device(self.installer, 'boot-release', proof=proof)['boot_restarted'])
+        with self.assertRaises(UserError):
+            self.cleanup._device(self.installer, 'boot-retire', proof=proof)
+        with self.assertRaises(UserError) as same_boot:
+            self.remove()
+        self.assertEqual(same_boot.exception.reason_code, 'restart-unverified')
+        self.assertEqual(self.store.pending(self.profile)['cleanup_boot_proof'], proof)
+        self.assertFalse(self.vendor_removals())
+
+        self.reboot()
+        foreign = self.root / 'foreign'
+        foreign.write_text('keep')
+        marker.symlink_to(foreign)
+        for action in ('boot-probe', 'boot-retire', 'boot-release'):
+            with self.subTest(action=action), self.assertRaises(UserError):
+                self.cleanup._device(self.installer, action, proof=proof)
+        self.assertTrue(marker.is_symlink())
+        self.assertEqual(foreign.read_text(), 'keep')
+        self.assertFalse(self.vendor_removals())
+        marker.unlink()
+
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertEqual(self.vendor_removals(), [app])
+        self.assertEqual(marker.parent.stat().st_mode & 0o7777, 0o777)
 
     def test_captured_marker_proof_cannot_switch_to_kernel_only_when_tmp_changes(self):
         self.store.request_clean_removal(self.profile)
@@ -2234,9 +2576,12 @@ fs.readFileSync=function(file){
         foreign=self.root/'developer/temp'/('cytv-'+'b'*32);foreign.mkdir()
         (own/'helper.ipk').write_bytes(package.ipk('com.local.nativehome','0.7.4',{},architecture='arm'))
         (foreign/'helper.ipk').write_bytes(package.ipk('org.foreign.app','1.0.0',{},architecture='arm'))
+        (own/'ribbon.ipk').write_bytes(package.ipk(package.RIBBON_APP, '1.0.0', {}))
+        (foreign/'ribbon.ipk').write_bytes(package.ipk('com.cleanyourtv.root.ribbon.popup', '1.0.0', {}))
         (foreign/'notes.txt').write_text('owner file')
         self.remove();self.assertFalse(own.exists());self.assertTrue((foreign/'helper.ipk').exists())
         self.reboot();self.assertTrue(self.remove()['verified_clean']);self.assertEqual((foreign/'notes.txt').read_text(),'owner file')
+        self.assertTrue((foreign/'ribbon.ipk').exists())
 
     @unittest.skipIf(getattr(os, 'getuid', lambda: -1)() == 0, 'unprivileged SDK model')
     def test_removal_finishes_when_only_temporary_ipks_cannot_be_deleted(self):

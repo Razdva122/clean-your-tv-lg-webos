@@ -210,3 +210,13 @@ class LegacyOTA:
         self.assert_disk(self.old,self.prior)
         current=self.up_store.read('current');assert current['version']=='1.0.0';assert current['writer']['id']==tx['id']
         return tx
+
+
+class ReusingLegacyOTA(LegacyOTA):
+    """Share verified build bytes only within one offline scenario process."""
+    candidate_files = None
+
+    def build_candidate(self):
+        if ReusingLegacyOTA.candidate_files is None:
+            ReusingLegacyOTA.candidate_files = tuple(super().build_candidate().items())
+        return dict(ReusingLegacyOTA.candidate_files)

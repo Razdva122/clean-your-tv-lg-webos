@@ -12,7 +12,16 @@ COMPOSITOR_STOPS = ('broker_expired', 'controller_expired', 'controller_lost', '
                     'lg_home', 'malformed_input', 'normal_shutdown', 'ready_failed',
                     'shutdown_input_unverified', 'signal',
                     'state_busy', 'trial_expired')
-INPUT_TIMEOUT_PHASES = ('waiting-for-ready', 'waiting-for-ping')
+HOME_FAILURE_REASONS = ('launch-command-failed', 'launch-timeout', 'launch-invalid-reply',
+                        'launch-rejected', 'interrupted', 'post-launch-unhealthy')
+INPUT_TIMEOUT_PHASES = ('waiting-for-ready', 'waiting-for-ping', 'waiting-for-input-rescan')
+ACTIVATION_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASES + (
+    'waiting-for-controller', 'waiting-for-broker', 'activation-deadline')
+
+BOUND_EXIT_PHASES = ('disabled', 'trial', 'active', 'stopping', 'recovering', 'starting')
+BOUND_EXIT_FLAGS = ('enabled', 'shutdown', 'home_present')
+BOUND_EXIT_NULLABLE_FLAGS = ('failsafe_present', 'same_session')
+
 
 PROGRAM = r'''
 import hashlib
@@ -29,7 +38,12 @@ BOOT = '/proc/sys/kernel/random/boot_id'
 TOKEN = rb'[a-f0-9]{32}'
 BOOT_ID = rb'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
 COMPOSITOR_STOPS = COMPOSITOR_STOP_VALUES
+HOME_FAILURE_REASONS = HOME_FAILURE_VALUES
 INPUT_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASE_VALUES
+ACTIVATION_TIMEOUT_PHASES = ACTIVATION_TIMEOUT_PHASE_VALUES
+BOUND_EXIT_PHASES = BOUND_EXIT_PHASE_VALUES
+BOUND_EXIT_FLAGS = BOUND_EXIT_FLAG_VALUES
+BOUND_EXIT_NULLABLE_FLAGS = BOUND_EXIT_NULLABLE_FLAG_VALUES
 COMPONENTS = {'root':'com.cleanyourtv.root.preview',
               'root_updater':'com.cleanyourtv.root.updater',
               'system_updater':'com.cleanyourtv.system.updater'}
@@ -113,6 +127,9 @@ def guardian_diagnostics(directory, uid, token, stop):
     lines = raw.split(b'\n')[bool(offset):-1]
     keys = {'returnValue', 'backend', 'routing', 'state', 'mounted', 'healthy',
             'stock_verified', 'stopped', 'token', 'guardian_pid', 'reason', 'profiles'}
+    stop_diagnostics = {}
+    controller_timeout = {}
+    controller_stopped = stop in ('controller_lost', 'controller_expired')
     for line in reversed(lines):
         if len(line) > 1024 or not line.startswith(b'{'):
             continue
@@ -122,7 +139,17 @@ def guardian_diagnostics(directory, uid, token, stop):
             continue
         if type(value) is not dict:
             continue
+        if stop in (None, 'explicit_off') and value == {'event':'controller-watch-unacknowledged', 'token':token}:
+            return {'controller_startup':'watch-unacknowledged'}
+        if controller_stopped and value == {'event':'controller-configd-timeout', 'token':token}:
+            controller_timeout = {'controller_timeout_phase':'configd-read'}
+            if stop_diagnostics:
+                break
+            continue
+        if stop is None or stop_diagnostics:
+            continue
         phase = value.pop('input_timeout_phase', None)
+        activation_phase = value.pop('activation_timeout_phase', None)
         if (set(value) == keys and type(value['returnValue']) is bool
                 and value['backend'] == 'c1-native-gate' and value['routing'] == 'compositor-keyfilter-v1'
                 and value['state'] == 'stopped' and value['mounted'] is False and value['healthy'] is False
@@ -134,11 +161,18 @@ def guardian_diagnostics(directory, uid, token, stop):
             release_failed = reason == 'ui_release_failed' and value['returnValue'] is False
             if release_failed:
                 result['guardian_release'] = reason
-            if stop == 'input_expired' and (reason == stop or release_failed) and phase in INPUT_TIMEOUT_PHASES:
-                result['input_timeout_phase'] = phase
+            if stop == 'input_expired' and (reason == stop or release_failed):
+                if activation_phase in ACTIVATION_TIMEOUT_PHASES and phase is None:
+                    result['activation_timeout_phase'] = activation_phase
+                elif phase in INPUT_TIMEOUT_PHASES and activation_phase is None:
+                    result['input_timeout_phase'] = phase
             if result:
-                return result
-    return {}
+                if not controller_stopped:
+                    return result
+                stop_diagnostics = result
+                if controller_timeout:
+                    break
+    return {**stop_diagnostics, **controller_timeout}
 
 
 def stop_records(directory, uid):
@@ -152,6 +186,18 @@ def stop_records(directory, uid):
             records.append((raw, info.st_dev, info.st_ino, info.st_mode, info.st_uid,
                             info.st_nlink, info.st_mtime_ns, info.st_ctime_ns))
     return records
+
+
+def home_failure_reason(directory, uid, identity):
+    try:
+        raw, _, _ = read(directory/'home-failure', uid, private=True, limit=160)
+    except (OSError, ValueError):
+        return None
+    token, boot = identity
+    for reason in HOME_FAILURE_REASONS:
+        if raw == ('%s %s %s\n' % (token, boot, reason)).encode('ascii'):
+            return reason
+    return None
 
 
 def compositor(directory, uid, cursor):
@@ -183,7 +229,11 @@ def compositor(directory, uid, cursor):
                     raise ValueError('unknown stop reason')
                 reasons.add(reason)
         stop = next(iter(reasons)) if len(reasons) == 1 else None
-        guardian = guardian_diagnostics(directory, uid, token, stop) if stop else {}
+        guardian = guardian_diagnostics(directory, uid, token, stop)
+        if stop == 'home_failed':
+            detail = home_failure_reason(directory, uid, identity)
+            if detail:
+                guardian['home_failure_reason'] = detail
         try:
             after_stops = stop_records(directory, uid)
             after = compositor_identity(directory, uid)[2]
@@ -191,13 +241,14 @@ def compositor(directory, uid, cursor):
             return {'status':'inconsistent'}, None
         if before != after or stops != after_stops or len(reasons) > 1:
             return {'status':'inconsistent'}, None
-        if not reasons:
+        if not stop and not guardian:
             return {'status':'stale' if stale else 'missing'}, list(identity)
         previous = cursor.get('compositor') if type(cursor) is dict else None
         started = (type(previous) is list and len(previous) == 2
                    and previous[0] != token and previous[1] == identity[1])
-        result = {'status':'read', 'scope':'since-enable' if started else 'retained',
-                  'original_stop':stop, **guardian}
+        result = {'status':'read', 'scope':'since-enable' if started else 'retained', **guardian}
+        if stop:
+            result['original_stop'] = stop
         return result, list(identity)
     except FileNotFoundError:
         return {'status':'missing'}, None
@@ -243,15 +294,41 @@ def snapshot(root=ROOT, installed=INSTALLED, uid=0, cursor=None):
             lines=lines[1:]
         lines=lines[:-1]  # Only complete terminated records.
         health={'status':'read','scope':scope}
+        # Only the latest supervisor recovery in this log window can supply a
+        # decision. Keep its transaction private and decline conflicting retries.
+        supervisor_transaction = None
+        decision = None
+        ambiguous = False
         for line in lines:
             if line==b'ValueError: Inactive or stale health context':health['health_refusal']='generic'
-            try:value=json.loads(line)
-            except (ValueError,UnicodeError):continue
+            try:value=unique_json(line)
+            except (ValueError,UnicodeError,RecursionError):continue
             if type(value) is not dict:continue
-            reason=value.get('reason')
-            if value.get('event')=='health-context-rejected' and type(reason) is str and reason in REASONS:
+            event, reason = value.get('event'), value.get('reason')
+            transaction = value.get('transaction')
+            if event=='health-context-rejected' and type(reason) is str and reason in REASONS:
                 health['health_refusal']=reason
-            if value.get('event')=='emergency-recovery' and reason=='supervisor_error':health['supervisor_error']=True
+            if event=='emergency-recovery':
+                if reason=='supervisor_error':
+                    health['supervisor_error']=True
+                    supervisor_transaction = transaction if type(transaction) is str and 0 < len(transaction) <= 128 else None
+                    decision, ambiguous = None, False
+                elif transaction == supervisor_transaction:
+                    supervisor_transaction = None
+            if (event=='bound-exit-decision' and reason=='supervisor_error'
+                    and supervisor_transaction is not None and transaction == supervisor_transaction):
+                phase = value.get('phase')
+                if (phase not in BOUND_EXIT_PHASES
+                        or any(type(value.get(k)) is not bool for k in BOUND_EXIT_FLAGS)
+                        or any(k not in value or (value[k] is not None and type(value[k]) is not bool)
+                               for k in BOUND_EXIT_NULLABLE_FLAGS)):
+                    continue
+                candidate = {k:value[k] for k in (*BOUND_EXIT_FLAGS, *BOUND_EXIT_NULLABLE_FLAGS)}
+                candidate['phase'] = phase
+                ambiguous = ambiguous or (decision is not None and decision != candidate)
+                decision = candidate
+        if decision is not None and not ambiguous:
+            health['bound_exit_decision'] = decision
         out['health_log']=health
         out['cursor']={'device':info.st_dev,'inode':info.st_ino,'size':end,'start':end-min(4096,len(raw)),'digest':hashlib.sha256(raw[-4096:]).hexdigest(),'line_boundary':not end or raw.endswith(b'\n'),'mtime_ns':info.st_mtime_ns,'ctime_ns':info.st_ctime_ns}
     except FileNotFoundError:out['health_log']={'status':'missing'}
@@ -266,7 +343,41 @@ if __name__=='__main__':
         raise ValueError('Unsupported observation interpreter')
     print(json.dumps(snapshot(cursor=json.loads(sys.argv[1]))))
 '''.replace('COMPOSITOR_STOP_VALUES', repr(COMPOSITOR_STOPS)).replace(
-    'INPUT_TIMEOUT_PHASE_VALUES', repr(INPUT_TIMEOUT_PHASES))
+    'HOME_FAILURE_VALUES', repr(HOME_FAILURE_REASONS)).replace(
+    'INPUT_TIMEOUT_PHASE_VALUES', repr(INPUT_TIMEOUT_PHASES)).replace(
+    'ACTIVATION_TIMEOUT_PHASE_VALUES', repr(ACTIVATION_TIMEOUT_PHASES)).replace(
+    'BOUND_EXIT_PHASE_VALUES', repr(BOUND_EXIT_PHASES)).replace(
+    'BOUND_EXIT_FLAG_VALUES', repr(BOUND_EXIT_FLAGS)).replace(
+    'BOUND_EXIT_NULLABLE_FLAG_VALUES', repr(BOUND_EXIT_NULLABLE_FLAGS))
+
+
+ROOT_LAUNCHER = 'com.cleanyourtv.root.preview'
+LAUNCHER_READS = (
+    ('sam_running', 'com.webos.applicationManager/running', 'running', 'id', 'running', 'not-running'),
+    ('compositor_foreground', 'com.webos.surfacemanager/getForegroundAppInfo',
+     'foregroundAppInfo', 'appId', 'root', 'other'),
+)
+
+
+def launcher_lifetime(remote):
+    """Sample SAM and compositor separately, retaining only Root's presence."""
+    result = {}
+    for key, uri, field, id_field, present, absent in LAUNCHER_READS:
+        try:
+            reply = remote.luna(uri, {}, timeout=2)
+        except Exception:
+            result[key] = 'unavailable'
+            continue
+        rows = reply.get(field) if isinstance(reply, dict) and reply.get('returnValue') is True else None
+        if not isinstance(rows, list) or not all(
+                isinstance(row, dict) and isinstance(row.get(id_field), str) and row[id_field]
+                for row in rows):
+            result[key] = 'invalid-reply'
+        elif key == 'compositor_foreground' and not rows:
+            result[key] = 'empty'
+        else:
+            result[key] = present if any(row[id_field] == ROOT_LAUNCHER for row in rows) else absent
+    return result
 
 
 def collect(remote, python, cursor=None):

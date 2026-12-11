@@ -27,6 +27,24 @@ class CleanReinstallTests(unittest.TestCase):
         with self.assertRaises(UserError) as caught:inst.root_installation()
         self.assertEqual(caught.exception.reason_code,'root-operation-unconfirmed')
 
+    def test_preflight_after_verified_removal_preserves_inspection_failure(self):
+        inst, _ = self.fixture()
+        del inst.root_installation
+        inst.product_action = Mock(return_value={
+            'state': 'recovery_required', 'stage': 'blocked',
+            'code': 'operation_requires_recovery',
+        })
+        from cytv.errors import UserError
+
+        with self.assertRaises(UserError) as caught:
+            inst.preflight(install=True, home_interfaces=True, after_verified_removal=True)
+
+        self.assertNotIsInstance(caught.exception, ExistingRoot)
+        self.assertEqual(caught.exception.reason_code, 'root-operation-unconfirmed')
+        self.assertIsNone(self.store.pending(inst.profile))
+        with self.assertRaises(ExistingRoot):
+            inst.preflight(install=True, home_interfaces=True)
+
     def test_reinstalled_project_apps_explain_cleanup_without_retired_execution(self):
         inst,remote=self.fixture();del inst.root_installation
         inst.product_action=Mock(return_value={'state':'recovery_required','stage':'blocked','reason':'project-apps-remain'})
@@ -72,6 +90,10 @@ class CleanReinstallTests(unittest.TestCase):
             if uri.endswith('/getSystemInfo') and 'modelName' in payload.get('keys', []):
                 return {'returnValue': True, 'modelName': 'OLED55C1PUB',
                         'firmwareVersion': '03.50.25', 'sdkVersion': '6.3.0'}
+            if uri == 'com.webos.service.config/getConfigs':
+                return {'returnValue': True, 'configs': {'com.webos.surfacemanager.keyFilters': [
+                    {'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}
+                ]}}
             return luna(uri, payload, **kwargs)
 
         remote.luna = read
@@ -279,7 +301,7 @@ class RootInventoryTests(unittest.TestCase):
         t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup)
         remote=Mock();remote.run.return_value=json.dumps(result+[{}] if isinstance(result,list) and len(result)==2 else result)
         from types import SimpleNamespace
-        remote.channel.side_effect=lambda command:SimpleNamespace(command=command,close=lambda:None)
+        remote.channel.side_effect=lambda command, deadline:SimpleNamespace(command=command,close=lambda:None)
         remote.chunks.side_effect=lambda channel,timeout:[json.dumps({'returnValue':True,
             'apps':[{'id':'video','title':'Video'}]} if 'listApps' in channel.command else
             {'returnValue':True,'devices':[]}).encode()]
@@ -331,7 +353,7 @@ class RootInventoryRuntimeTests(unittest.TestCase):
         replies={'luna://com.webos.applicationManager/listApps':apps,
                  'luna://com.webos.service.eim/getAllInputStatus':inputs}
         channels=[]
-        def channel(command):
+        def channel(command, deadline):
             args=shlex.split(command)
             self.assertEqual(args[:5],['/usr/bin/luna-send','-n','1','-w','8000'])
             self.assertEqual(args[6:],[ '{}'])
@@ -342,7 +364,8 @@ class RootInventoryRuntimeTests(unittest.TestCase):
             channels.append(current)
             return current
         def chunks(current,timeout):
-            self.assertEqual(timeout,8)
+            self.assertGreater(timeout, 0)
+            self.assertLessEqual(timeout, 8)
             reply=replies[current.uri]
             if reply=='timeout':raise UserError('PRIVATE TIMEOUT',reason_code='operation-timeout')
             if reply=='disconnect':raise UserError('PRIVATE CONNECTION',reason_code='connection-interrupted')

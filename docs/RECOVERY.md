@@ -38,6 +38,18 @@ If controls fail again, leave LG Home active and save diagnostics. Do not repeat
 clear stop flags after a fault. A Quick Access assignment to Home offers another
 way to open it, but does not restart Helper.
 
+### Apps error on startup after Developer Mode turns off
+
+If the TV opens the LG Apps error A2.46.SA on power-on after its sideloaded
+apps disappear, choose **Exit app** to return to LG Home. If the error returns
+on the next power-on, sign in to LG's Developer Mode app and enable the
+Key Server so the installer can connect. Choose **Check TV status** and save
+the diagnostic report, then run **Return to LG Home** with the same TV
+connection. You can run this action even when Clean Your TV is missing.
+In the console, use `cytv status --edition no-root` and
+`cytv restore --edition no-root`. After restoring, turn the TV off and on with
+the remote to see whether it opens directly to LG Home.
+
 <a id="no-root-watchdog-recovery-unpublished-candidate"></a>
 
 ## No-root watchdog recovery (Helper 0.6.20)
@@ -127,12 +139,14 @@ the receipt. No repeat uninstall or reset is needed to report that result.
 
 ## Interrupted setup or removal
 
+During recovery, read the Home destination, package evidence and unfinished step separately. If a check is missing, keep the saved connection and follow the next step shown. The diagnostic report includes the same details. A catalog entry confirms that the TV listed a package at that version. A missing terminal result leaves the original package request unresolved even when the package appears in the catalog.
+
 Keep the original TV connection and recovery data. On desktop, start from the
-current result screen. To return later, open **Maintenance action**, select the
-action you need, and choose **Run selected maintenance action**. Select the same
-saved TV when asked. On Android, open **Maintenance** to find
-**Review recovery options**, **Installation status**, **Restore LG Home** and
-**Uninstall Clean Your TV**.
+current result screen. To review an interrupted operation later, open
+**Maintenance → Advanced**, select **Review recovery options** and choose
+**Run selected maintenance action**. Select the same saved TV when asked.
+On Android, open **Maintenance** to find **Review recovery options**,
+**Installation status**, **Restore LG Home** and **Uninstall Clean Your TV**.
 
 <a id="interrupted-setup-or-removal-in-110"></a>
 <a id="interrupted-no-root-installation-in-the-unpublished-140-candidate"></a>
@@ -175,7 +189,7 @@ change.
 ### Continue removal after restoring Home
 
 To remove the apps, select **Uninstall Clean Your TV** under
-**Maintenance action** and confirm on the saved TV. This removes project apps
+**Maintenance** and confirm on the saved TV. This removes project apps
 and files that are present, including after a partial setup.
 
 - If the removal result offers **Return to LG Home**, choose it and confirm.
@@ -183,7 +197,7 @@ and files that are present, including after a partial setup.
   Choose **Continue removal** to resume that already approved removal.
   On some older No-root TVs the installer may observe Live TV or an HDMI input
   as the stock screen. Follow the offered action.
-- If you chose **Return to LG Home** directly from **Maintenance action**, the
+- If you chose **Return to LG Home** directly from **Maintenance**, the
   apps stay installed. Open that menu and choose **Uninstall Clean Your TV**
   only if you want to remove them. On Android after **Restore LG Home**, choose
   **Back to start**, then open **Maintenance** to uninstall the apps separately.
@@ -199,7 +213,7 @@ and files that are present, including after a partial setup.
   separately. If No-root cleanup specifically requires Root, choose
   **Connect using Root** when offered for the same TV. If you already have Root
   access but no saved connection, use it through **Uninstall Clean Your TV**
-  in **Maintenance action**. Without existing Root access, keep the recovery
+  in **Maintenance**. Without existing Root access, keep the recovery
   data for the unfinished cleanup.
 
 ### Finish after verified removal
@@ -405,12 +419,41 @@ Status, restore and removal do not download Python; referenced recovery runtimes
 are retained. For Root routing recovery, use the
 [Root restore commands](../root-edition/ROLLOUT.md#controls-and-recovery).
 
+## Interrupted standalone Root update
+
+Use **Maintenance → Advanced → Recover interrupted Root update** in the computer
+installer with the same trusted Root connection when an on-TV Root update
+was interrupted by a restart and Recovery reports an unknown installer outcome.
+Keep the TV on LG Home and retain the saved update profile and journal.
+
+The command requires a verified restart since Home control was suspended, an
+idle webOS installer, the saved update and rollback packages, enough free space
+and a verified LG Home route. On TVs that reuse the kernel boot ID, recovery can
+verify the restart from Root's saved session and the current startup record. If
+those records are unavailable and the installer asks for a full restart,
+disconnect the TV from power, reconnect it and run the same recovery again from
+the same computer. Recovery can verify a longer delay using the computer's
+monotonic clock when the computer has stayed in the same boot session. If the
+stock Home setting is absent, it can restore the explicit LG Home value after
+verifying both stock profiles and a retained Root intent to keep Home control off.
+
+The installer keeps the original journal and makes one observed installation of
+the same cached update. Home Root opens, restores the saved profile and
+automatically confirms readiness. Wait for the installer to report the result.
+If the new version fails its checks, the Updater can restore the previous
+version with the same profile. After recovery, use **Change Home** when you
+are ready to select Root again.
+
+If recovery stops, choose **Save diagnostic report**. Keep the retained records
+and packages. If the recovery installation itself loses its result, another
+invocation keeps it blocked for investigation.
+
 ## Standalone Root Updater rollback readiness
 
 Use the same trusted Root SSH connection if Root Updater reports
 `recovery-required` with `restored profile readiness unconfirmed` after a
-successful automatic rollback. In the desktop installer, choose **Maintenance →
-Recover Root Updater rollback**, or run:
+successful automatic rollback. In the desktop installer, choose
+**Maintenance → Advanced → Recover Root Updater rollback**, or run:
 
 ```sh
 cytv recover-root-rollback --edition root
@@ -437,7 +480,8 @@ readiness before the deadline, the command finishes that attempt.
 Root System rollback completed every package installer, but the restored launcher
 missed its readiness deadline. First check status using the same trusted TV
 connection and retain the failed attempt's diagnostic report. In the desktop
-installer, choose **Maintenance → Recover Root System Updater rollback**, or run:
+installer, choose **Maintenance → Advanced → Recover Root System Updater rollback**,
+or run:
 
 ```sh
 cytv recover-system-rollback --edition root
@@ -476,8 +520,17 @@ controls, audio, standby or cold boot; check actual behavior separately. [Connec
 
 ## Replace the Root System Updater
 
-For a Root installation with System Updater 1.2.10, use the complete installer
-containing System Updater 1.2.11 to prepare the self-updating supervisor.
+The v1.32.0 installer can replace a verified ordinary Root System Updater
+1.2.12 with 1.2.13 when the original bundled engine is still in use. Finish
+any pending recovery and return to LG Home first. The installer preserves
+the current Root Home and archives the previous updater state. Use the
+separate migration procedure for a single-tile installation.
+
+For a Root installation with System Updater 1.2.10, use the complete
+[v1.31.0 desktop installer](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.31.0)
+with the command below. It installs System Updater 1.2.11. Once you verify the
+replacement, open System Updater on the TV and choose **Update all** to receive
+the next signed engine and its product update.
 For the earlier transition from 1.2.9 to 1.2.10, use the matching v1.22.0
 installer. Its replacement also supports source versions 1.1.0 and 1.1.1.
 Use the matching installer when resuming an interrupted replacement.
@@ -560,9 +613,10 @@ keep the existing recovery records.
 ## Private Python and low /var space
 
 Root Python preparation checks ABI, directory safety and free space separately.
-The initial threshold is **320 MiB**; later staging can require more. Reusing an
-existing runtime still requires verification. Freeing space cannot fix ABI or
-ownership failures; do not lower thresholds or change ownership broadly.
+The computer and Android installer checks for **192 MiB** initially, then
+includes the normalized archive size in its free-space check before upload.
+Reusing an existing runtime still requires verification. Freeing space cannot
+fix ABI or ownership failures.
 
 On an already rooted TV, these SSH commands inspect space without deleting data:
 

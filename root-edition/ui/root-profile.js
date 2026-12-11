@@ -20,13 +20,21 @@
       relaunchPending = false,
       relaunchReading = false;
     var marker = 'tvhome.root.restored.v1';
+    function abortAppearance() {
+      if (window.ThemeManager && window.ThemeManager.abortBundledAppearance)
+        window.ThemeManager.abortBundledAppearance();
+      if (window.PersonalWallpaper && window.PersonalWallpaper.abortPrefetch)
+        window.PersonalWallpaper.abortPrefetch();
+    }
     function recovery(error) {
       failed = true;
+      abortAppearance();
       window.RootUpdates.open({
         recovery: true,
         error:
           t('Launcher profile could not be restored.') + ' ' + t(error.message)
       });
+      if (window.showRootRecovery) window.showRootRecovery();
     }
     function save(profile) {
       profile = data.validate(profile);
@@ -253,19 +261,66 @@
         setTimeout(resolve, 1000);
       }).then(systemProfile);
     }
-    function systemProfile() {
-      return window.SystemUpdates.rpc('restoreProfile', {
-        edition: 'root'
-      })
+    function canUseAppliedProfile(value) {
+      if (
+        !saved ||
+        localError ||
+        value.version !== window.ROOT_VERSION ||
+        ['complete', 'rolled-back'].indexOf(value.phase) < 0
+      )
+        return false;
+      var prefix = window.CYTVProductGeneration === 2 ? 'browser1:' : '';
+      var leg = value.phase === 'rolled-back' ? 'rollback' : 'install';
+      var expected =
+        prefix +
+        'system:' +
+        value.transaction +
+        ':' +
+        value.version +
+        ':' +
+        leg;
+      return (
+        value.applied === expected && localStorage.getItem(marker) === expected
+      );
+    }
+    function systemProfile(startLegacy) {
+      var initial = window.RootInitialSystemProfile;
+      delete window.RootInitialSystemProfile;
+      return (
+        initial ||
+        (window.SystemUpdates.restoreStartupProfile
+          ? window.SystemUpdates.restoreStartupProfile('root', true)
+          : window.SystemUpdates.rpc('restoreProfile', { edition: 'root' }))
+      )
         .then(function (value) {
-          if (value) {
+          if (value && value.applied && !canUseAppliedProfile(value))
+            return window.SystemUpdates.rpc('restoreProfile', {
+              edition: 'root'
+            });
+          return value;
+        })
+        .then(function (value) {
+          var combined =
+            value &&
+            Object.prototype.hasOwnProperty.call(value, 'startupState');
+          if (value && !combined) {
             if (pendingTransaction && value.transaction !== pendingTransaction)
               throw Error('System update transaction changed during startup');
             return value;
           }
           // CARDs can start before the worker enters verification. Do not consume
           // startup with a generic/legacy profile while this System update owns it.
-          return window.SystemUpdates.rpc('status', {}).then(function (state) {
+          var status = combined
+            ? Promise.resolve(value.startupState)
+            : window.SystemUpdates.rpc('status', {});
+          if (
+            !combined &&
+            startLegacy &&
+            !pendingTransaction &&
+            !systemPermissionRefused
+          )
+            startLegacy();
+          return status.then(function (state) {
             if (
               pendingTransaction &&
               (!state ||
@@ -315,13 +370,27 @@
     }
     function restore() {
       if (!window.SystemUpdates) return editionProfile();
-      return systemProfile().then(
+      var legacy;
+      function startLegacy() {
+        legacy = editionProfile();
+        legacy.catch(function () {});
+      }
+      function ordinary() {
+        return legacy && !pendingTransaction && !systemPermissionRefused
+          ? legacy
+          : editionProfile();
+      }
+      // An empty backup response still needs a System status check. Read the
+      // standalone backup in parallel, but let System decide whether it can be used.
+      return systemProfile(
+        window.CYTVProductGeneration === 2 ? null : startLegacy
+      ).then(
         function (value) {
           if (value) {
             systemRestore = true;
             return value;
           }
-          return editionProfile();
+          return ordinary();
         },
         function (error) {
           if (
@@ -329,7 +398,7 @@
             !systemPermissionRefused &&
             error.unavailable === true
           )
-            return editionProfile();
+            return ordinary();
           throw error;
         }
       );
@@ -340,6 +409,14 @@
         if (restored) {
           if (!restored.transaction || restored.version !== window.ROOT_VERSION)
             throw Error('Backup version does not match this Root package');
+          if (restored.applied) {
+            if (!systemRestore || !canUseAppliedProfile(restored))
+              throw Error('Stored profile is unreadable. Open Recovery.');
+            window.TV_APPS = saved.inventory;
+            window.CONFIG = saved.config;
+            boot(restored);
+            return;
+          }
           var identity =
             (systemRestore ? 'system:' : '') +
             restored.transaction +
@@ -361,7 +438,10 @@
               data,
               saved
             ).then(function (profile) {
-              if (!profile) return;
+              if (!profile) {
+                abortAppearance();
+                return;
+              }
               window.TV_APPS = profile.inventory;
               window.CONFIG = profile.config;
               boot(restored);
@@ -417,6 +497,7 @@
                 window.location &&
                 window.location.reload
               ) {
+                abortAppearance();
                 window.location.reload();
                 return;
               }

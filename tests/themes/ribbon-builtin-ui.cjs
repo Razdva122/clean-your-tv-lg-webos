@@ -43,6 +43,15 @@ const { assert, fs, path, chromium, stage } = require('./browser.cjs'),
         errors = [];
       page.setDefaultTimeout(10000);
       page.on('pageerror', (e) => errors.push(e.message));
+      await page.addInitScript(() => {
+        const getImageData = CanvasRenderingContext2D.prototype.getImageData;
+        window.fullSizeIconReads = 0;
+        CanvasRenderingContext2D.prototype.getImageData = function () {
+          if (this.canvas.width * this.canvas.height > 144)
+            window.fullSizeIconReads++;
+          return getImageData.apply(this, arguments);
+        };
+      });
       let remote = 0;
       await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => {
         remote++;
@@ -117,7 +126,7 @@ const { assert, fs, path, chromium, stage } = require('./browser.cjs'),
           'the packaged catalog supplies the theme size'
         );
         assert.equal(
-          await ribbon.locator(':scope > small').textContent(),
+          await ribbon.locator('.theme-choice > small').textContent(),
           (metadata.packageSize / 1000000).toFixed(1) + ' MB',
           'installed metadata shows the packaged theme size'
         );
@@ -188,6 +197,20 @@ const { assert, fs, path, chromium, stage } = require('./browser.cjs'),
           'builtin:ribbon',
           'Ribbon survives an offline reload'
         );
+        await page.waitForFunction(() => {
+          const icon = document.querySelector('#tiles .focused img');
+          return icon && icon.naturalWidth > 0;
+        });
+        assert.equal(await page.evaluate(() => window.fullSizeIconReads), 0);
+        const unloadedIcon = page.locator('#tiles img:not([src])').first();
+        await unloadedIcon.waitFor({ state: 'attached' });
+        const tileId = await unloadedIcon.evaluate((image) =>
+          image.closest('[data-app-id]').getAttribute('data-app-id')
+        );
+        for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowRight');
+        await page
+          .locator('#tiles [data-app-id="' + tileId + '"] img[src]')
+          .waitFor({ state: 'attached' });
         assert.equal(
           remote,
           0,

@@ -43,8 +43,9 @@ def cleanup_probe_details(value):
     if reason in ('effect_busy','ui_release_failed'):
         result['native_reason']=reason
         check=value.get('restore_check')
-        if reason=='ui_release_failed' and check in ('native-stop-unverified','stock-foreground-unverified',
-                'stock-surface-unverified','stock-routing-unverified'):
+        if reason=='ui_release_failed' and check in ('native-stop-unverified','stock-foreground-unavailable',
+                'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
+                'stock-routing-unverified'):
             result['restore_check']=check
     return result
 
@@ -55,7 +56,7 @@ def failure_summary(error):
     name=type(error).__name__
     if name=='InstallerRuntimeMismatch':name='ValueError'
     allowed=('CalledProcessError','TimeoutExpired','ValueError','RuntimeError','OSError',
-             'PermissionError','FileNotFoundError','TypeError','KeyError','TimeoutError')
+             'PermissionError','FileNotFoundError','TypeError','KeyError','TimeoutError','AttributeError')
     result={'exception_type':name if name in allowed else 'unknown'}
     if isinstance(error,subprocess.CalledProcessError) and type(error.returncode) is int and -255<=error.returncode<=255:
         result['exit_status']=error.returncode
@@ -315,7 +316,7 @@ class Coordinator:
         if previous['state']!='unknown':
             if previous['action']!='install':raise ValueError('operation_action_conflict')
             return previous
-        self.device.preflight(payload,dict(migrate=False,prepare_supervisor=False),product=False)
+        self.device.preflight(payload,dict(migrate=False,prepare_supervisor=False),product=False,compositor=True)
         def perform(checkpoint):
             checkpoint('root-deploy')
             return self.device.native_deploy(payload)

@@ -37,6 +37,37 @@ def require_home(*,purpose='current'):
     if not home_present(purpose=purpose):raise ValueError('Root Home package is unavailable')
 
 
+def close_root_ribbon(*, confirm=None):
+    """Close only the popup identified by the current Root package's recipe."""
+    from package_data import read_verified
+    from package_identity import digest, inventory
+    from updater.package import RIBBON
+    if not os.path.lexists(APPLICATIONS/RIBBON/'appinfo.json'):
+        return False
+    installed = APPLICATIONS.parents[2]
+    files = inventory(CANDIDATE, uid=EXPECTED_UID)
+    prefix = 'usr/palm/applications/' + CANDIDATE + '/'
+    recipe = prefix + 'ribbon-companion/manifest.json'
+    if recipe not in files:
+        return False
+    def verified(name, expected):
+        return read_verified(installed/name, sha256=expected, uid=EXPECTED_UID, installed=installed)
+    spec = json.loads(verified(recipe, files[recipe]))
+    source = spec['files']['appinfo.json']
+    if spec['schema'] != 1 or not source.startswith(prefix):
+        raise ValueError('Unexpected Root Ribbon recipe')
+    app = json.loads(verified('usr/palm/applications/' + RIBBON + '/appinfo.json', files[source]))
+    if (app.get('id') != RIBBON or app.get('type') != 'web' or app.get('defaultWindowType') != 'popup'
+            or app.get('visible') is not False or app.get('version') != spec['version']):
+        raise ValueError('Unexpected Root Ribbon identity')
+    metadata = {'id': RIBBON, 'version': spec['version'], 'app': RIBBON, 'services': []}
+    verified('usr/palm/packages/' + RIBBON + '/packageinfo.json', digest(json.dumps(metadata).encode()))
+    if confirm is not None and confirm() is not True:
+        return False
+    sam_transport().call('luna://com.webos.applicationManager/closeByAppId', {'id': RIBBON}, timeout=.5)
+    return True
+
+
 def process_start(pid):
     fields=(PROC/str(pid)/'stat').read_text().rsplit(')',1)[1].split()
     if fields[0]=='Z': raise ValueError('Exited guardian')
@@ -70,6 +101,10 @@ def trusted_dir(path):
         raise ValueError('Unsafe directory: '+str(path))
 
 
+class StateFileReplaced(ValueError):
+    """The atomically published state changed during every read attempt."""
+
+
 def safe_json(path):
     # An atomic publisher may unlink the opened inode before fstat. Never
     # accept that detached snapshot: reopen the current path, boundedly.
@@ -83,7 +118,19 @@ def safe_json(path):
             if st.st_nlink == 0:
                 continue
             return json.load(f)
-    raise ValueError('State file repeatedly replaced during read')
+    raise StateFileReplaced('State file repeatedly replaced during read')
+
+
+def safe_json_pulse(path):
+    # A heartbeat is an atomic, complete snapshot whose caller checks its short
+    # lease. Keep the opened inode if its publisher replaces the path mid-read.
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd) as f:
+        st = os.fstat(f.fileno())
+        if (not stat.S_ISREG(st.st_mode) or st.st_uid != EXPECTED_UID
+                or st.st_mode & 0o022 or st.st_size > 65536 or st.st_nlink > 1):
+            raise ValueError('Unsafe state file')
+        return json.load(f)
 
 
 def sync(path):

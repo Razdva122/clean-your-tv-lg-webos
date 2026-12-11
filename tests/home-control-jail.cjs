@@ -29,38 +29,45 @@ const jailed = {
   chmodSync: (p, m) => fs.chmodSync(local(p), m),
   renameSync(a, b) {
     fs.renameSync(local(a), local(b));
-    if (/\/(home|input|catalog)-request[.]json$/.test(b)) {
+    if (/\/(home|input|catalog|ribbon)-request[.]json$/.test(b)) {
       const request = JSON.parse(fs.readFileSync(local(b), 'utf8'));
       const response =
-        request.method === 'listApps'
+        request.method === 'ribbonSession'
           ? {
               id: request.id,
               returnValue: true,
-              apps: [{ id: 'org.example', title: 'Example' }]
+              session: 'a'.repeat(32),
+              privateField: true
             }
-          : request.method === 'inputStatus'
+          : request.method === 'listApps'
             ? {
                 id: request.id,
                 returnValue: true,
-                devices: [{ appId: 'com.webos.app.hdmi3', connected: true }]
+                apps: [{ id: 'org.example', title: 'Example' }]
               }
-            : request.method === 'presentationContext'
+            : request.method === 'inputStatus'
               ? {
                   id: request.id,
                   returnValue: true,
-                  eligible: false,
-                  content: false,
-                  generation: 7,
-                  observedAgeMs: 0
+                  devices: [{ appId: 'com.webos.app.hdmi3', connected: true }]
                 }
-              : request.method === 'presentationDismissed'
+              : request.method === 'presentationContext'
                 ? {
                     id: request.id,
                     returnValue: true,
-                    dismissed: true,
-                    generation: request.generation
+                    eligible: false,
+                    content: false,
+                    generation: 7,
+                    observedAgeMs: 0
                   }
-                : { id: request.id, returnValue: true, enabled: true };
+                : request.method === 'presentationDismissed'
+                  ? {
+                      id: request.id,
+                      returnValue: true,
+                      dismissed: true,
+                      generation: request.generation
+                    }
+                  : { id: request.id, returnValue: true, enabled: true };
       fs.writeFileSync(
         local(b.replace('-request', '-response')),
         JSON.stringify(response)
@@ -124,7 +131,11 @@ function call(app, method = 'homeStatus', payload = {}) {
       false
     );
     assert.equal(writes.length, 0);
-    for (const method of ['presentationContext', 'presentationDismissed']) {
+    for (const method of [
+      'presentationContext',
+      'ribbonPresentationContext',
+      'presentationDismissed'
+    ]) {
       assert.equal(
         typeof methods[method],
         'function',
@@ -212,6 +223,47 @@ function call(app, method = 'homeStatus', payload = {}) {
     );
     const inputs = await call('com.gathin.tvhome', 'inputStatus');
     assert.equal(inputs.devices[0].connected, true);
+    const concurrent = await Promise.all([
+      call('com.gathin.tvhome', 'homeStatus'),
+      call('com.gathin.tvhome', 'ribbonPresentationContext')
+    ]);
+    assert.equal(concurrent[0].returnValue, true);
+    assert.equal(concurrent[1].generation, 7);
+    const beforeSession = writes.length;
+    for (const id of [
+      'com.gathin.tvhome',
+      'org.example',
+      'com.gathin.tvhome.ribbon.other'
+    ]) {
+      assert.equal((await call(id, 'ribbonSession')).returnValue, false);
+    }
+    assert.equal(
+      (await call('com.gathin.tvhome.ribbon', 'ribbonPresentationContext'))
+        .returnValue,
+      false
+    );
+    assert.equal(
+      (await call('com.gathin.tvhome.ribbon', 'ribbonSession', { extra: true }))
+        .returnValue,
+      false
+    );
+    assert.equal(writes.length, beforeSession);
+    const session = await call('com.gathin.tvhome.ribbon', 'ribbonSession');
+    assert.deepEqual(Object.keys(session).sort(), ['returnValue', 'session']);
+    assert.equal(session.session, 'a'.repeat(32));
+    const ribbonRequest = root + '/state/home-control/ribbon-request.json';
+    assert.equal(
+      JSON.parse(fs.readFileSync(ribbonRequest)).method,
+      'ribbonSession'
+    );
+    assert.equal(
+      (
+        await call('com.gathin.tvhome', 'ribbonPresentationContext', {
+          extra: true
+        })
+      ).returnValue,
+      false
+    );
     const context = await call('com.gathin.tvhome', 'presentationContext', {});
     assert.equal(context.returnValue, true);
     assert.equal(context.content, false);

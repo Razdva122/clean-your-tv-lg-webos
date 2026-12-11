@@ -10,7 +10,7 @@ class SystemRollbackAnchorTests(unittest.TestCase):
     def scenario(self,body):
         project=Path(__file__).resolve().parents[2]
         setup='''
-from legacy_ota_fixture import LegacyOTA
+from legacy_ota_fixture import ReusingLegacyOTA as LegacyOTA
 from pathlib import Path
 from unittest.mock import patch
 import importlib.util,json,os,shutil,subprocess,sys

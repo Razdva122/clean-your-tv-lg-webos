@@ -1,5 +1,7 @@
 """Read the existing Root Home contract before preparing new runtime/packages."""
+import json
 import re
+import shlex
 
 from .errors import UserError, TVCommandError, TVRejected
 
@@ -206,6 +208,22 @@ def embedded_compositor(remote):
     return native_headers_valid(response.removesuffix("\nCYTV_EMBEDDED_READY\n"))
 
 
+W18H_COMPOSITOR_SHA256 = '5b1ff581d4d3ed82630b8eed784739fbc23bbc68eaf71e219fcdd4b49e0e0d07'
+W18H_COMPOSITOR = '/usr/bin/surface-manager-starfish'
+
+
+def embedded_keyfilter(remote):
+    # This firmware's volatile loader and embedded ribbon were exercised
+    # offline. The device independently validates the rest of that closure.
+    try:
+        fingerprint = remote.run(
+            'test ! -e /usr/bin/com.webos.app.home && test ! -L /usr/bin/com.webos.app.home'
+            f' && test ! -L {W18H_COMPOSITOR} && sha256sum {W18H_COMPOSITOR}', timeout=5)
+    except Exception:
+        return False
+    return isinstance(fingerprint, str) and fingerprint.split() == [W18H_COMPOSITOR_SHA256, W18H_COMPOSITOR]
+
+
 def arm32_elf(dump):
     fields = dump.split()
     if len(fields) != 52 or any(not re.fullmatch(r'[0-9]{1,3}', value) or int(value) > 255 for value in fields):
@@ -222,46 +240,6 @@ def clear_home_observations(info):
                  'root_ribbon_probe', 'root_native_home_probe', 'root_native_home_mode',
                  'root_native_home_mount', 'home_backend', 'home_backend_schema'):
         info.pop(name, None)
-
-
-def c1_identity(remote):
-    reply = remote.luna('com.webos.service.tv.systemproperty/getSystemInfo',
-                        {'keys':['modelName','firmwareVersion','sdkVersion']}, timeout=5)
-    if not isinstance(reply, dict) or reply.get('returnValue') is not True:
-        return 'identity-rejected'
-    version = r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(?:-[A-Za-z0-9.]+)?'
-    model, firmware, sdk = (reply.get(k) for k in ('modelName','firmwareVersion','sdkVersion'))
-    if (not all(isinstance(v,str) for v in (model,firmware,sdk))
-            or not re.fullmatch(r'OLED(?:48|55|65|77|83)C1[A-Z0-9]{2,12}', model)
-            or not re.fullmatch(version,firmware) or not re.fullmatch(version,sdk) or not sdk.startswith('6.')):
-        return 'identity-outside-contract'
-    return 'match'
-
-
-def c1_device(remote, info=None, *, read_headers=None):
-    if info is not None:
-        info.pop('root_c1_probe', None)
-        clear_native_probe(info)
-    try:
-        identity = c1_identity(remote)
-    except Exception:
-        if info is not None:
-            info['root_c1_probe'] = 'request-failed'
-        raise
-    if identity != 'match':
-        if info is not None:
-            info['root_c1_probe'] = identity
-        return False
-    try:
-        supported = probe_native_home(remote, info, read_headers=read_headers, strict=True,
-                                      inspect_mount=False) is None
-    except Exception:
-        if info is not None:
-            info['root_c1_probe'] = 'native-home-rejected'
-        raise
-    if info is not None:
-        info['root_c1_probe'] = 'admitted' if supported else 'native-home-rejected'
-    return supported
 
 
 def clear_native_probe(info):
@@ -336,6 +314,70 @@ def probe_native_home(remote, info=None, *, read_headers=None, strict=False, ins
     return failure
 
 
+VENDOR_FILTER = re.compile(r'/usr/lib/(?:qt5/)?qml/KeyFilters/[A-Za-z0-9_-]+\.js')
+KEYFILTER_SOURCES = ('luma', 'cytv', 'home-chooser-directory', 'unknown')
+KEYFILTER_FILE_STATES = ('present', 'missing', 'not-file', 'unknown')
+KEYFILTER_STAT = """
+var fs = require('fs');
+var input = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', function (chunk) { input += chunk; });
+process.stdin.on('end', function () {
+  process.stdout.write(JSON.stringify(JSON.parse(input).map(fileState)));
+});
+function fileState(path) {
+  try {
+    return fs.statSync(path).isFile() ? 'present' : 'not-file';
+  } catch (error) {
+    return error.code === 'ENOENT' || error.code === 'ENOTDIR' ? 'missing' : 'unknown';
+  }
+}
+"""
+
+
+def keyfilter_source(path, handler):
+    if path == '/var/lib/luma-home/home-filter.js' and handler == 'lumaHomeKey':
+        return 'luma'
+    if handler == 'cytvC1HomeKey' and path in (
+            '/var/lib/clean-your-tv-root/runtime/c1-home-filter.js',
+            '/var/lib/clean-your-tv-root/runtime/c1-ribbon-filter.js'):
+        return 'cytv'
+    if path.startswith('/var/lib/webosbrew/homechooser/'):
+        return 'home-chooser-directory'
+    return 'unknown'
+
+
+def keyfilter_entries(remote, entries):
+    """Check all non-vendor registrations in one read-only call, preserving order."""
+    rows = []
+    paths = []
+    checked = []
+    for entry in entries:
+        path = entry.get('file') if isinstance(entry, dict) else None
+        if not isinstance(path, str) or VENDOR_FILTER.fullmatch(path):
+            continue
+        row = {'source': 'unknown', 'file_state': 'unknown'}
+        rows.append(row)
+        if (len(path) > 1024 or not path.startswith('/') or '\0' in path
+                or any(part in ('', '.', '..') for part in path[1:].split('/'))
+                or re.search(r'[\ud800-\udfff]', path)):
+            continue
+        row['source'] = keyfilter_source(path, entry.get('handler'))
+        paths.append(path)
+        checked.append(row)
+    if paths:
+        command = 'unset NODE_OPTIONS NODE_PATH && /usr/bin/node -e ' + shlex.quote(KEYFILTER_STAT)
+        try:
+            states = json.loads(remote.run(command, data=json.dumps(paths).encode(), timeout=5))
+        except Exception:
+            return rows
+        if isinstance(states, list) and len(states) == len(checked):
+            for row, state in zip(checked, states):
+                if state in KEYFILTER_FILE_STATES:
+                    row['file_state'] = state
+    return rows
+
+
 def keyfilters_structure_failure(configs, key):
     if not isinstance(configs, dict):
         return 'configs-not-object'
@@ -350,7 +392,7 @@ def keyfilters_structure_failure(configs, key):
         file, handler = entry.get('file'), entry.get('handler')
         if not isinstance(file, str):
             return 'file-invalid'
-        if not re.fullmatch(r'/usr/lib/(?:qt5/)?qml/KeyFilters/[A-Za-z0-9_-]+\.js', file):
+        if not VENDOR_FILTER.fullmatch(file):
             return 'path-outside-contract'
         if not isinstance(handler, str) or not re.fullmatch(r'[A-Za-z_$][A-Za-z0-9_$]{0,127}', handler):
             return 'handler-invalid'
@@ -411,12 +453,14 @@ def compositor_failure(remote, info=None, *, read_headers=None):
     predicate = keyfilters_structure_failure(configs, key)
     if predicate is not None:
         keyfilter_probe(info, 'incompatible', predicate=predicate)
+        if info is not None and predicate == 'path-outside-contract':
+            info['root_keyfilters_probe']['entries'] = keyfilter_entries(remote, entries)
         return 'keyfilters-incompatible'
     keyfilter_probe(info, 'readable')
     return probe_native_home(remote, info, read_headers=read_headers)
 
 
-def verify(remote, checklist, info, allow_c1=False, allow_compositor=False, *, diagnose=False, absent_profile_only=False):
+def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, absent_profile_only=False):
     clear_home_observations(info)
     for name in CALLS:
         if name in checklist.results:
@@ -425,7 +469,7 @@ def verify(remote, checklist, info, allow_c1=False, allow_compositor=False, *, d
     reasons = info['root_capabilities'] = dict.fromkeys(CALLS, 'not-checked')
     requirements = info.setdefault('root_requirements', {})
     codes = info['root_capability_codes'] = {}
-    for name in (('home-profiles','home-settings') if allow_c1 else CALLS):
+    for name in (('home-profiles','home-settings') if allow_compositor else CALLS):
         uri, payload = CALLS[name]
         rejection = None
         checklist.update(name, 'running')
@@ -450,11 +494,8 @@ def verify(remote, checklist, info, allow_c1=False, allow_compositor=False, *, d
                 reason = 'rejected'
         if type(code) is int and -(2**31)<=code<2**31:
             codes[name] = code
-        if allow_c1 and reason == 'service-absent':
-            failure = None
-            schema = 2
-            # Doctor can reuse the C1 header observation; setup retains its
-            # separate schema-3 read and its C1 exception short circuit.
+        if allow_compositor and reason == 'service-absent':
+            schema = 3
             header_reads = []
 
             def read_headers():
@@ -468,21 +509,8 @@ def verify(remote, checklist, info, allow_c1=False, allow_compositor=False, *, d
                 return header_reads[0]
 
             read = read_headers if diagnose else None
-            try:
-                supported = c1_device(remote, info, read_headers=read) if diagnose else c1_device(remote, info)
-            except Exception:
-                supported = False
-                if allow_compositor:
-                    failure = 'c1-probe-failed'
-                    if diagnose:
-                        observed = compositor_failure(remote, info, read_headers=read)
-                        if observed is not None:
-                            info['root_compositor_observation'] = observed
-            else:
-                if not supported and allow_compositor:
-                    failure = compositor_failure(remote, info, read_headers=read)
-                    supported = failure is None
-                    schema = 3
+            failure = compositor_failure(remote, info, read_headers=read)
+            supported = failure is None
             if (diagnose and not supported and
                     ('root_native_home_probe' not in info or
                      (info['root_native_home_probe'] == 'home-script' and 'root_native_home_mount' not in info))):
@@ -494,6 +522,9 @@ def verify(remote, checklist, info, allow_c1=False, allow_compositor=False, *, d
                     and embedded_compositor(remote)):
                 supported = True
                 schema = 4
+            if not supported and allow_compositor and failure == 'native-home-unavailable' and embedded_keyfilter(remote):
+                supported = True
+                schema = 5
             reasons[name] = reason
             if supported:
                 info.pop('root_native_home_mode', None)
@@ -528,10 +559,7 @@ def verify(remote, checklist, info, allow_c1=False, allow_compositor=False, *, d
                     admission_error = LegacyRibbonError()
                 else:
                     detail = 'System Profile is absent and a supported experimental Home backend was not verified.'
-                    failed_check = failure or 'c1-probe-failed'
-                    if failed_check == 'c1-probe-failed' and info.get('root_c1_probe') == 'native-home-rejected':
-                        failed_check = 'native-home-incompatible'
-                    admission_error = RootCapabilityError(experimental_failure=failed_check)
+                    admission_error = RootCapabilityError(experimental_failure=failure)
             status = ('fail' if failure == 'native-home-script' or
                       admission_error.experimental_failure in UNSUPPORTED_EXPERIMENTAL_HOME else 'unknown')
             requirements[name] = status

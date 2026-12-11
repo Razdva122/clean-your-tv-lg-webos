@@ -1,6 +1,7 @@
 """Portable SSH, bounded Luna replies and verified atomic file transfer."""
 import base64
 import codecs
+from contextlib import contextmanager
 import hashlib
 import http.client
 import io
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Optional
 import shlex
 import stat
+import threading
 import time
 import urllib.request
 
@@ -25,6 +27,49 @@ class AgentLoginFailed(UserError):
 
 class LunaReplyUnconfirmed(UserError):
     """The command exited normally without an accepted Luna reply."""
+
+    def __init__(self, message, *, received_output=False):
+        super().__init__(message)
+        self.received_output = received_output
+
+
+class _OperationTimeout(UserError):
+    def __init__(self):
+        super().__init__('TV operation timed out. Run cytv status before retrying.', reason_code='operation-timeout')
+
+
+def _remaining(deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise _OperationTimeout()
+    return remaining
+
+
+def _send_input(channel, data, deadline):
+    # Paramiko sendall applies its timeout to each packet and repeatedly
+    # copies the unsent suffix. Keep one deadline even for a slow reader.
+    pending = memoryview(data)
+    while pending:
+        channel.settimeout(min(30, _remaining(deadline)))
+        try:
+            sent = channel.send(pending[:65536])
+        except TimeoutError:
+            _remaining(deadline)
+            raise
+        if not sent:
+            raise ConnectionError('SSH channel closed during write')
+        pending = pending[sent:]
+
+
+@contextmanager
+def command_output(remote, command, timeout):
+    """Read a command with stdin open and a shared startup/response deadline."""
+    deadline = time.monotonic() + timeout
+    channel = remote.channel(command, deadline)
+    try:
+        yield remote.chunks(channel, _remaining(deadline))
+    finally:
+        channel.close()
 
 
 class CredentialPrompt(str):
@@ -50,8 +95,10 @@ class JsonReplies:
     def __init__(self):
         self.text = ''
         self.utf8 = codecs.getincrementaldecoder('utf-8')()
+        self.received_output = False
 
     def feed(self, data):
+        self.received_output = self.received_output or bool(data.strip())
         self.text += self.utf8.decode(data)
         if len(self.text) > 1024 * 1024:
             raise ValueError('Oversized TV response')
@@ -334,14 +381,50 @@ class SSH:
     def close(self):
         self.client.close()
 
-    def channel(self, command):
+    def channel(self, command, deadline=None):
+        if deadline is None:
+            deadline = time.monotonic() + 30
         transport = self.client.get_transport()
         if transport is None or not transport.is_active():
             raise UserError('TV SSH connection closed. Run cytv status before retrying.',reason_code='connection-interrupted')
-        channel = transport.open_session(timeout=10)
-        channel.settimeout(30)
-        channel.exec_command(command)
-        return channel
+        try:
+            channel = transport.open_session(timeout=min(10, _remaining(deadline)))
+        except Exception:
+            _remaining(deadline)
+            raise
+        try:
+            remaining = _remaining(deadline)
+            channel.settimeout(min(30, remaining))
+            # Paramiko's exec acknowledgement waits on an Event independently
+            # of settimeout. Closing this channel wakes the waiter while keeping
+            # other sessions and their recovery/readback paths available.
+            finished = threading.Event()
+
+            def expire():
+                # Timer waits can finish before the monotonic deadline.
+                while (delay := deadline - time.monotonic()) > 0:
+                    if finished.wait(delay):
+                        return
+                if not finished.is_set():
+                    channel.close()
+
+            watchdog = threading.Timer(remaining, expire)
+            watchdog.start()
+            try:
+                channel.exec_command(command)
+            except Exception:
+                _remaining(deadline)
+                raise
+            else:
+                _remaining(deadline)
+            finally:
+                finished.set()
+                watchdog.cancel()
+                watchdog.join()
+            return channel
+        except BaseException:
+            channel.close()
+            raise
 
     def chunks(self, channel, timeout):
         deadline, total = time.monotonic() + timeout, 0
@@ -369,9 +452,9 @@ class SSH:
                 return
             else:
                 time.sleep(0.02)
-        raise UserError('TV operation timed out. Run cytv status before retrying.', reason_code='operation-timeout')
+        raise _OperationTimeout()
 
-    def _command_channel(self, command, data):
+    def _command_channel(self, command, data, deadline):
         # Some TV SSH servers disconnect on large exec requests. A builtin read
         # consumes only the command header; binary stdin stays on the channel.
         if len(command.encode('utf-8')) > 4096:
@@ -379,10 +462,11 @@ class SSH:
             command = ('IFS= read -r cytv_ssh_source || exit 1; '
                        'cytv_ssh_source=$(printf %s "$cytv_ssh_source" | base64 -d && printf .) || exit 1; '
                        'exec /bin/sh -c "${cytv_ssh_source%.}"')
-        channel = self.channel(command)
+        channel = self.channel(command, deadline)
         try:
             if data is not None:
-                channel.sendall(data)
+                _send_input(channel, data, deadline)
+            _remaining(deadline)
             channel.shutdown_write()
         except BaseException:
             channel.close()
@@ -391,13 +475,17 @@ class SSH:
 
     def run_command(self, command, timeout=30):
         """Capture both streams for the desktop SSH command runner."""
-        channel = self._command_channel(command, None)
         stdout, stderr = bytearray(), bytearray()
         limit = 256 * 1024
         deadline = time.monotonic() + timeout
         truncated = False
         status = None
         error = ''
+        timeout_message = 'Timed out waiting for the SSH command. It may still be running on the TV.'
+        try:
+            channel = self._command_channel(command, None, deadline)
+        except _OperationTimeout:
+            return CommandResult('', '', None, False, timeout_message)
         try:
             while time.monotonic() < deadline:
                 # Once EOF/close is visible, all buffered bytes can be drained.
@@ -421,28 +509,43 @@ class SSH:
                     break
                 time.sleep(0.02)
             else:
-                error = 'Timed out waiting for the SSH command. It may still be running on the TV.'
+                error = timeout_message
             return CommandResult(stdout.decode('utf-8', errors='replace'),
                                  stderr.decode('utf-8', errors='replace'), status, truncated, error)
         finally:
             channel.close()
 
-    def run(self, command, data=None, timeout=30, *, cleanup_tail=None):
-        channel = self._command_channel(command, data)
+    def run(self, command, data=None, timeout=30, *, cleanup_tail=None, cleanup_inspect=None):
+        deadline = time.monotonic() + timeout
+        channel = self._command_channel(command, data, deadline)
         try:
             output=[]
             try:
-                for chunk in self.chunks(channel,timeout):output.append(chunk)
+                for chunk in self.chunks(channel, _remaining(deadline)):
+                    output.append(chunk)
             except TVCommandError as error:
                 # Keep only the fixed envelope, never raw failed stdout/stderr.
                 if sum(map(len,output))<=4096:
                     try:
                         from .errors import root_driver_details, root_restore_failure_details, root_beta_repair_details
                         reply=json.loads(b''.join(output))
+                        if (cleanup_inspect is not None and error.exit_status == 1 and isinstance(reply, dict)
+                                and (reply.get('operation'), reply.get('removal')) == cleanup_inspect
+                                and reply.get('state') == 'recovery_required'
+                                and reply.get('reason') == 'private-cleanup-incomplete'):
+                            from .errors import cleanup_inspect_failure_details
+                            detail = cleanup_inspect_failure_details(reply.get('cleanup_error'))
+                            if detail:
+                                error.cleanup_inspect_failure = detail['cleanup_inspect_failure']
                         if (cleanup_tail is not None and error.exit_status == 1 and isinstance(reply, dict)
                                 and (reply.get('operation'), reply.get('removal')) == cleanup_tail):
                             from .errors import cleanup_readback_details, home_conflict_details
-                            if reply.get('cleanup_error') == 'cleanup-readback-unavailable':
+                            if reply.get('cleanup_error') == 'owned-process-still-used':
+                                from .errors import process_guard_details
+                                detail = process_guard_details(reply.get('process_guard'))
+                                if detail:
+                                    error.process_guard = detail['process_guard']
+                            elif reply.get('cleanup_error') == 'cleanup-readback-unavailable':
                                 detail = cleanup_readback_details(reply.get('cleanup_readback'))
                                 if detail:
                                     error.cleanup_readback = detail['cleanup_readback']
@@ -490,10 +593,12 @@ class SSH:
 
     @staticmethod
     def _upload_command(path, digest, mode):
-        if mode not in (0o600, 0o640, 0o644, 0o755):
+        permissions_by_mode = {0o600: '-rw-------', 0o640: '-rw-r-----', 0o644: '-rw-r--r--',
+                               0o700: '-rwx------', 0o755: '-rwxr-xr-x'}
+        if mode not in permissions_by_mode:
             raise ValueError('Unsupported TV file mode')
         path = str(path)
-        permissions = {0o600: '-rw-------', 0o640: '-rw-r-----', 0o644: '-rw-r--r--', 0o755: '-rwxr-xr-x'}[mode]
+        permissions = permissions_by_mode[mode]
         parent = path.rsplit('/', 1)[0]
         return (
             'set -e; umask 077; tmp=$(mktemp ' + shlex.quote(parent + '/.cytv.XXXXXX') + '); '
@@ -507,8 +612,11 @@ class SSH:
         if self.run(command, data=data, timeout=90).strip() != 'CYTV_UPLOAD_OK':
             raise UserError('TV upload could not be verified. Existing destination was not confirmed.')
 
-    def upload_file(self, path, source, mode=0o600, timeout=600):
+    def upload_file(self, path, source, mode=0o600, timeout=600, *, expected_digest=None):
         """Transfer a large verified asset without keeping another copy in memory."""
+        if expected_digest is not None and not (
+                isinstance(expected_digest, str) and re.fullmatch('[a-f0-9]{64}', expected_digest)):
+            raise ValueError('Invalid expected upload digest')
         source = Path(source)
         info = source.lstat()
         if not stat.S_ISREG(info.st_mode):
@@ -518,23 +626,19 @@ class SSH:
             opened = os.fstat(stream.fileno())
             if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
                 raise ValueError('Upload source changed')
-            digest = hashlib.sha256()
-            for chunk in iter(lambda: stream.read(256 * 1024), b''):
-                digest.update(chunk)
-            command = self._upload_command(path, digest.hexdigest(), mode)
-            stream.seek(0)
+            if expected_digest is None:
+                from .package import stream_sha256
+                expected_digest = stream_sha256(stream)
+                stream.seek(0)
+            command = self._upload_command(path, expected_digest, mode)
             deadline = time.monotonic() + timeout
-            channel = self.channel(command)
+            channel = self.channel(command, deadline)
             try:
                 for chunk in iter(lambda: stream.read(256 * 1024), b''):
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise UserError('TV operation timed out. Run cytv status before retrying.')
-                    channel.settimeout(min(30, remaining))
-                    channel.sendall(chunk)
+                    _send_input(channel, chunk, deadline)
+                _remaining(deadline)
                 channel.shutdown_write()
-                remaining = max(0, deadline - time.monotonic())
-                reply = b''.join(self.chunks(channel, remaining)).decode('utf-8').strip()
+                reply = b''.join(self.chunks(channel, _remaining(deadline))).decode('utf-8').strip()
                 if reply != 'CYTV_UPLOAD_OK':
                     raise UserError('TV upload could not be verified. Existing destination was not confirmed.')
             finally:
@@ -544,13 +648,12 @@ class SSH:
         args = ['/usr/bin/luna-send' if self.root else '/usr/bin/luna-send-pub', '-i' if terminal else '-n', *([] if terminal else ['1']),
                 *(['-a', app_id, '-m', app_id + '-cytv'] if app_id else []),
                 'luna://' + uri, json.dumps(payload, separators=(',', ':'))]
-        channel, parser = self.channel(shlex.join(args)), JsonReplies()
-        try:
-            # On the tested TV luna-send exits before replying if stdin receives EOF.
-            for chunk in self.chunks(channel, timeout):
+        parser = JsonReplies()
+        # On the tested TV luna-send exits before replying if stdin receives EOF.
+        with command_output(self, shlex.join(args), timeout) as chunks:
+            for chunk in chunks:
                 for reply in parser.feed(chunk):
                     if terminal_reply(reply, terminal, uri, allow_missing_return=allow_missing_return):
                         return reply
-            raise LunaReplyUnconfirmed('TV command ended without a confirmed result. Run cytv status.')
-        finally:
-            channel.close()
+            raise LunaReplyUnconfirmed('TV command ended without a confirmed result. Run cytv status.',
+                                       received_output=parser.received_output)

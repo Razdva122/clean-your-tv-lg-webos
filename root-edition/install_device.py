@@ -176,10 +176,10 @@ def current_root(root=ROOT, updater=UPDATER, installed=INSTALLED, uid=0):
     raw=safe_bytes(device.cached(descriptor),uid=uid)
     verify_payload(installed,inspect_package(raw,descriptor),uid=uid)
     verify_package_modes(raw,installed)
-    from updater.package import root_companion, installed_companion
-    companion = root_companion(raw, descriptor)
-    if companion and not installed_companion(installed, companion, uid):
-        raise ValueError('Installed Root screensaver does not match its package')
+    from updater.package import root_companions, installed_companion
+    for app_id, companion in root_companions(raw, descriptor).items():
+        if companion and not installed_companion(installed, companion, uid, app_id):
+            raise ValueError('Installed companion does not match its package: ' + app_id)
     tx=store.read('transaction')
     if tx is not None:
         if tx.get('phase') not in ('complete','rolled-back','aborted') or tx.get('homeResumePhase')!=tx.get('phase'):
@@ -258,7 +258,7 @@ class LocalDevice:
     def __init__(self):
         self.payload=None
 
-    def preflight(self, payload, options, product=True):
+    def preflight(self, payload, options, product=True, *, compositor=False):
         import deploy
         from updater.bootstrap import verify_bundle
         deploy.require_device();deploy.require_node()
@@ -268,8 +268,10 @@ class LocalDevice:
             require_home_interfaces()
         self.payload=Path(payload)
         deploy.verify_bundle(self.payload/'root',allow_experimental=not product)
-        verify_bundle(self.payload/'root-updater')
         release = json.loads(safe_bytes(self.payload/'root/release.json'))
+        if compositor:
+            deploy.require_compositor_bundle(release)
+        verify_bundle(self.payload/'root-updater')
         self.single_tile = release.get('product_generation') == 2
         if options['prepare_supervisor']:
             supervisor = self.system_setup().verify_bundle(self.payload/'supervisor')
@@ -587,14 +589,23 @@ class LocalDevice:
     def readback(self):
         if single_tile_installed():
             from package_identity import identity
+            from updater.package import root_companions, installed_companion
             baseline = self.verify_supervisor()
-            if baseline.get('schema') != 2 or os.path.lexists(UPDATER) or TV_INSTALLER not in self.apps():
+            if baseline.get('schema') != 2 or os.path.lexists(UPDATER):
+                raise ValueError('Incomplete single-tile installation')
+            registered = self.apps()
+            if TV_INSTALLER not in registered:
                 raise ValueError('Incomplete single-tile installation')
             home = next(item for item in baseline['components'] if item['name'] == 'root')
             actual = identity(APP, installed=INSTALLED, full=True)
             if (actual.get('version') != home['version'] or actual.get('visible') is not False
                     or actual.get('cytvProductGeneration') != 2):
                 raise ValueError('Installed single-tile Home does not match the committed release')
+            raw = safe_bytes(SUPERVISOR/'cache'/home['sha256'], limit=64*1024*1024, uid=0)
+            for app_id, companion in root_companions(raw, home).items():
+                if companion is not None and (app_id not in registered or
+                        not installed_companion(INSTALLED, companion, app_id=app_id)):
+                    raise ValueError('Installed companion does not match its package: ' + app_id)
             return dict(verified=True, installed=APP, home_changed=False, baseline_sha=home['sha256'],
                         root_version=home['version'], tile_protocol=1)
         if os.path.lexists(SUPERVISOR): self.verify_supervisor()
@@ -757,7 +768,7 @@ class LocalDevice:
     def package_paths(app):
         service=app+'.renewal' if app=='com.gathin.tvhome' else app+'.service'
         paths = [('applications', app), ('packages', app)]
-        if app != 'com.cleanyourtv.screensaver':
+        if app not in ('com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup', 'com.gathin.tvhome.ribbon'):
             paths.append(('services', service))
         return [INSTALLED/'usr/palm'/folder/name for folder,name in paths]
 
@@ -829,6 +840,45 @@ class LocalDevice:
         result=self.shared_cleanup('root-package',record,app=app)
         if result['present']:raise ValueError('package_remains')
 
+    def close_running_ribbons(self, present):
+        targets = {'com.gathin.tvhome.ribbon', 'com.cleanyourtv.root.ribbon.popup'} & present
+        if not targets:
+            return
+        sam = 'com.webos.applicationManager/'
+        def running():
+            reply = self.rpc(sam + 'running', {})
+            rows = reply.get('running') if isinstance(reply, dict) and reply.get('returnValue') is True else None
+            if not isinstance(rows, list) or any(not isinstance(row, dict) or not isinstance(row.get('id'), str)
+                                                 or not row['id'] for row in rows):
+                raise ValueError('ribbon_lifecycle_unverified')
+            return targets.intersection(row['id'] for row in rows)
+
+        active = running()
+        if not active:
+            return
+        for app in sorted(active):
+            reply = self.rpc(sam + 'closeByAppId', {'id': app})
+            if not isinstance(reply, dict) or reply.get('returnValue') is not True:
+                raise ValueError('ribbon_close_unconfirmed')
+        deadline = monotonic() + 5
+        while running():
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise ValueError('ribbon_still_running')
+            sleep(min(.25, remaining))
+
+    def disable_no_root_startup(self, service):
+        try:
+            disabled=self.rpc(service+'/disable',{})
+        except (RuntimeError,TimeoutError) as error:
+            if str(error) not in ('Bus operation rejected','Bus response timed out'):raise
+            return False
+        if service=='com.local.nativehome.service':
+            cancel=disabled.get('cancel',{})
+            return disabled.get('returnValue') is True and (cancel.get('returnValue') is True or cancel.get('errorCode')==2)
+        state=disabled.get('state',{})
+        return disabled.get('returnValue') is True and state.get('enabled') is False and not state.get('error')
+
     def clean_remove(self, record, save):
         """Full removal using current support, old snapshots and original locks."""
         from clean_removal import locks, routes, remove_packages, restore_registrations, validate_restored_root_api, boot_format, verified_restart, cleanup_step
@@ -884,6 +934,7 @@ class LocalDevice:
                         store.write('deploy',{'version':1,'app':APP,'stage':'cancellation-admitted'})
                     else:store.write('bootstrap',{'phase':'cancellation-admitted'})
                 record['done'].append('original-writers-fenced');save('original-writers-fenced')
+            self.close_running_ribbons(self.apps())
             startup_failed=bool(record.get('cleanup_startup_unavailable')) and not restarted
             checked_routes = None
             if 'controls-restored' not in record['done']:
@@ -927,7 +978,27 @@ class LocalDevice:
                                 os.close(checked_store(directory,uid)._directory())
                                 if any(path.name.startswith(APP+'.') for path in directory.iterdir()):
                                     raise ValueError('unprepared_native_registration_present')
-                            self.clean_quiescent(record,all_processes=True)
+                            # A working No-root controller can coexist with this
+                            # rejected Root payload. Stop it through the current
+                            # trusted contract before requiring process absence.
+                            if ('com.local.nativehome' in self.apps() and not (restarted
+                                    and 'com.local.nativehome.service' in record.get('cleanup_startup_unavailable',[]))):
+                                # Unavailable legacy startup services retain the
+                                # existing verified-restart fallback below. Stop
+                                # and actual process absence are still mandatory.
+                                self.disable_no_root_startup('com.local.nativehome.service')
+                            stopped=self.shared_cleanup('stop',record)
+                            if stopped.get('controller_running'):
+                                raise ValueError('live_original_worker')
+                            # LS2 may retain the disabled service briefly. Wait
+                            # for actual absence; never whitelist its process.
+                            deadline=monotonic()+5
+                            while True:
+                                try:self.clean_quiescent(record,all_processes=True)
+                                except ValueError as error:
+                                    if error.args!=('live_original_worker',) or monotonic()>=deadline:raise
+                                    sleep(.25)
+                                else:break
                             restored={'returnValue':True,'result':'absent'}
                         else:
                             restored=self.cleanup_child(program)
@@ -981,17 +1052,7 @@ class LocalDevice:
                 for app,service in (('com.local.nativehome','com.local.nativehome.service'),
                                     ('com.gathin.tvhome','com.gathin.tvhome.renewal')):
                     if app not in self.apps() or restarted and service in unavailable:continue
-                    try:
-                        disabled=self.rpc(service+'/disable',{})
-                    except (RuntimeError,TimeoutError) as error:
-                        if str(error) not in ('Bus operation rejected','Bus response timed out'):raise
-                        disabled={}
-                    if service=='com.local.nativehome.service':
-                        cancel=disabled.get('cancel',{})
-                        confirmed=disabled.get('returnValue') is True and (cancel.get('returnValue') is True or cancel.get('errorCode')==2)
-                    else:
-                        state=disabled.get('state',{})
-                        confirmed=disabled.get('returnValue') is True and state.get('enabled') is False and not state.get('error')
+                    confirmed=self.disable_no_root_startup(service)
                     if not confirmed:
                         # Broken optional old services cannot gate known-owned
                         # cleanup forever. Cancel fixed jobs below, then boot first.
@@ -1052,7 +1113,11 @@ class LocalDevice:
                 if APP in present:
                     with cleanup_step('provision-rollback'):
                         snapshot = read_journal(ROOT/'ls2-provision-snapshot.json')
-                        provision.verify_beta_removal_registration(self.rpc, snapshot)
+                        if snapshot is None:
+                            provision.verify_beta_removal_registration(
+                                self.rpc, fenced_deploy=(record.get('fenced_components') or {}).get('deploy'))
+                        else:
+                            provision.verify_beta_removal_registration(self.rpc, snapshot)
             packages_complete = 'package-removal' in record['done']
             if not packages_complete:
                 save('package-removal')
@@ -1684,6 +1749,7 @@ class LocalDevice:
             if not isinstance(status,dict) or 'transaction' not in status:raise ValueError('legacy_updater_unknown')
             tx=status['transaction']
             if tx is not None and (not isinstance(tx,dict) or tx.get('status') not in ('complete','rolled-back')):raise ValueError('legacy_update_pending')
+        self.close_running_ribbons(current)
         def system_disable():
             if not os.path.lexists(SUPERVISOR) and self.archive_proof(record['system_updater_archive']):return
             self.cleanup('system_updater','status',record['system_updater_archive'])
@@ -1717,7 +1783,8 @@ class LocalDevice:
                 if not isinstance(devices,list) or any(d.get('id')==home or d.get('appId')==home for d in devices):raise ValueError('legacy_input_registration_remains')
             self.rpc('com.webos.applicationManager/launch',{'id':'com.webos.app.home'})
         step('restore-home',restore_home);step('legacy-permissions',lambda:self.cleanup('legacy_permissions'))
-        for app in ('com.cleanyourtv.root.updater',legacy,helper,home,supervisor,'com.cleanyourtv.screensaver'):
+        for app in ('com.cleanyourtv.root.updater',legacy,helper,home,supervisor,'com.cleanyourtv.screensaver',
+                    'com.cleanyourtv.root.ribbon.popup','com.gathin.tvhome.ribbon'):
             previous=record['removals'].get(app)
             if previous is not None:
                 if previous.get('state')=='submitted':raise ValueError('package_removal_terminal_unknown')
@@ -1753,7 +1820,7 @@ class LocalDevice:
         return {'removed':True,'applications_services_startup_removed':True,'recovery_retained':str(ROOT),'updater_archive':record.get('updater_archive'),'system_updater_archive':record['system_updater_archive'] if record['system_needed'] else None}
 
     def verify_removed(self):
-        apps=(APP,'com.cleanyourtv.root.updater','com.cleanyourtv.updater','com.gathin.tvhome','com.local.nativehome','com.cleanyourtv.system.updater','com.cleanyourtv.screensaver')
+        from clean_removal import APPS as apps
         if self.apps().intersection(apps): raise ValueError('project_apps_remain')
         for app in apps: self.absent(app)
         paths=['/var/lib/webosbrew/init.d/'+n for n in ('50-clean-your-tv-root','51-clean-your-tv-root-updater','52-clean-your-tv-system-updater')]

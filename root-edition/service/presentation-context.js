@@ -15,26 +15,44 @@ var excluded = [
   'com.webos.app.inputpicker',
   'com.webos.app.boot'
 ];
-function content(response) {
+function ribbonPopup(surface) {
+  return (
+    surface &&
+    (surface.displayId === undefined || surface.displayId === 0) &&
+    surface.appId === 'com.cleanyourtv.root.ribbon.popup' &&
+    surface.windowType === '_WEBOS_WINDOW_TYPE_POPUP'
+  );
+}
+function frameInfo(response, observation) {
   if (
     !response ||
     response.returnValue !== true ||
     !Array.isArray(response.foregroundAppInfo) ||
-    response.foregroundAppInfo.length > 128
-  )
-    return null;
-  var surfaces = response.foregroundAppInfo;
-  if (
-    surfaces.some(function (surface) {
+    response.foregroundAppInfo.length > 128 ||
+    response.foregroundAppInfo.some(function (s) {
       return (
-        !surface ||
-        typeof surface.appId !== 'string' ||
-        !surface.appId ||
-        typeof surface.windowType !== 'string'
+        !s ||
+        typeof s.appId !== 'string' ||
+        !s.appId ||
+        typeof s.windowType !== 'string'
       );
     })
   )
-    return null;
+    return { content: null };
+  var surfaces = response.foregroundAppInfo.filter(function (surface) {
+    return surface.visible !== false;
+  });
+  var result = { content: null, ribbonVisible: surfaces.some(ribbonPopup) };
+  if (
+    surfaces.some(function (s) {
+      return (
+        (s.displayId === undefined || s.displayId === 0) &&
+        s.appId === 'com.cleanyourtv.root.preview' &&
+        s.windowType === '_WEBOS_WINDOW_TYPE_CARD'
+      );
+    })
+  )
+    result.homeCard = true;
   if (
     surfaces.some(function (surface) {
       if (surface.displayId !== undefined && surface.displayId !== 0)
@@ -44,26 +62,55 @@ function content(response) {
         surface.multiview === true ||
         (surface.viewType !== undefined && surface.viewType !== 'normal') ||
         (surface.windowType !== '_WEBOS_WINDOW_TYPE_CARD' &&
-          surface.appId !== 'com.cleanyourtv.root.preview')
+          surface.appId !== 'com.cleanyourtv.root.preview' &&
+          !ribbonPopup(surface))
       );
     })
   )
-    return null;
-  return surfaces.some(function (surface) {
+    return result;
+  var cards = surfaces.filter(function (surface) {
     return (
       (surface.displayId === undefined || surface.displayId === 0) &&
-      surface.windowType === '_WEBOS_WINDOW_TYPE_CARD' &&
-      excluded.indexOf(surface.appId) < 0
+      surface.windowType === '_WEBOS_WINDOW_TYPE_CARD'
     );
   });
+  if (cards.length > 1) return result;
+  result.content = cards.length === 1 && excluded.indexOf(cards[0].appId) < 0;
+  if (observation && cards.length === 1) {
+    var card = cards[0];
+    // On firmware that reports it, a new process for the same app is a new underlay.
+    observation.card =
+      typeof card.processId === 'string' &&
+      card.processId.length > 0 &&
+      card.processId.length <= 64
+        ? JSON.stringify([card.appId, card.processId])
+        : card.appId;
+  }
+  return result;
 }
 // The service's LS2 role deliberately does not grant compositor access.
 // Use the existing Root broker pattern with a fixed command and bounded reply.
-module.exports = function (execFile, uid) {
-  return function () {
+module.exports = function (execFile, uid, pythonCommand, runtime) {
+  var lastContent = null,
+    source = null,
+    epoch = 0,
+    owner = null,
+    pending = null,
+    retirementRevision = 0,
+    awaitingHidden = false,
+    startedRead = 0,
+    acceptedRead = 0;
+  function read(timeout) {
     return new Promise(function (resolve) {
+      // Only frame is returned to the caller. The underlying CARD stays private.
+      var observation = {
+        frame: { content: null },
+        card: null,
+        sequence: ++startedRead,
+        sampledAt: Date.now()
+      };
       if (uid() !== 0) {
-        resolve({ content: null });
+        resolve(observation);
         return;
       }
       try {
@@ -75,22 +122,193 @@ module.exports = function (execFile, uid) {
             'luna://com.webos.surfacemanager/getForegroundAppInfo',
             '{}'
           ],
-          { timeout: 1500, maxBuffer: 65536 },
+          { timeout: timeout || 1500, maxBuffer: 65536 },
           function (error, stdout) {
             if (error || typeof stdout !== 'string' || stdout.length > 65536) {
-              resolve({ content: null });
+              resolve(observation);
               return;
             }
             try {
-              resolve({ content: content(JSON.parse(stdout)) });
-            } catch (_) {
-              resolve({ content: null });
-            }
+              observation.frame = frameInfo(JSON.parse(stdout), observation);
+            } catch (_) {}
+            resolve(observation);
           }
         );
       } catch (_) {
-        resolve({ content: null });
+        resolve(observation);
       }
     });
+  }
+  async function context(requested) {
+    // Supersede before the first await. A stale call cannot reclaim an epoch.
+    if (requested > epoch) {
+      epoch = requested;
+      owner = { source: null, card: null };
+    }
+    var session = owner;
+    // Keep a Home pressed during an accepted close bound to the app it came from.
+    var beforeClose =
+      requested === epoch && awaitingHidden && pending ? read(400) : null;
+    if (pending) await pending.catch(function () {});
+    if (
+      requested !== undefined &&
+      (requested !== epoch || !session || session !== owner)
+    )
+      throw Error('presentation-owner-lost');
+    if (pending) throw Error('presentation-retiring');
+    var revision = retirementRevision,
+      needsHidden = awaitingHidden;
+    var observation = await read();
+    if (beforeClose) {
+      var first = await beforeClose;
+      if (!first.card || first.card !== observation.card)
+        throw Error('presentation-retiring');
+    }
+    if (pending || revision !== retirementRevision)
+      throw Error('presentation-retiring');
+    if (
+      (requested !== undefined && session !== owner) ||
+      observation.sequence < acceptedRead
+    )
+      throw Error('presentation-owner-lost');
+    if (needsHidden) {
+      if (observation.frame.ribbonVisible !== false)
+        throw Error('presentation-retiring');
+      awaitingHidden = false;
+    }
+    acceptedRead = observation.sequence;
+    if (observation.frame.content === true) {
+      if (observation.card !== lastContent)
+        source = require('crypto').randomBytes(16).toString('hex');
+      lastContent = observation.card;
+      observation.frame.source = source;
+    } else if (observation.frame.content === false) lastContent = null;
+    if (requested !== undefined) {
+      observation.frame.sampledAt = observation.sampledAt;
+      if (!session.source && observation.frame.content === true) {
+        session.source = observation.frame.source;
+        session.card = observation.card;
+      }
+    }
+    return observation.frame;
+  }
+  function changed(observation, session) {
+    return (
+      observation.frame.ribbonVisible === true &&
+      observation.card !== null &&
+      observation.card !== session.card
+    );
+  }
+  function closeVerified(session, original) {
+    return new Promise(function (resolve, reject) {
+      var started = process.hrtime(),
+        ready = '',
+        checking = false,
+        authorized = false,
+        finished = false;
+      var child = execFile(
+        pythonCommand(),
+        [runtime, 'ribbon-retire'],
+        { timeout: 6000, maxBuffer: 4096, killSignal: 'SIGKILL' },
+        function (error, stdout) {
+          finished = true;
+          try {
+            if (error) throw error;
+            var terminal = JSON.parse(
+              checking ? stdout.slice('ready\n'.length) : stdout
+            );
+            if (
+              terminal.returnValue !== true ||
+              typeof terminal.result !== 'boolean' ||
+              (terminal.result && !authorized)
+            )
+              throw Error();
+            resolve(terminal.result);
+          } catch (_) {
+            reject(Error('Ribbon retirement unavailable'));
+          }
+        }
+      );
+      // The child can exit before the second compositor read returns.
+      child.stdin.on('error', function () {});
+      child.stdout.on('data', function (chunk) {
+        if (checking || finished) return;
+        ready += chunk.toString();
+        if (ready !== 'ready\n') {
+          if (!'ready\n'.startsWith(ready)) child.stdin.end();
+          return;
+        }
+        checking = true;
+        read().then(function (observation) {
+          if (finished || child.killed) return;
+          authorized =
+            owner === session &&
+            session.source === original &&
+            // Leave room inside the worker deadline for SAM's bounded close and cleanup.
+            process.hrtime(started)[0] < 4 &&
+            changed(observation, session);
+          if (authorized) {
+            // Consume the authority even if the vendor reply is subsequently lost.
+            owner = null;
+            awaitingHidden = true;
+          }
+          child.stdin.end(authorized ? 'close\n' : '');
+        });
+      });
+    });
+  }
+  // SAM can acknowledge close before the old popup leaves the compositor.
+  // A later Home must never claim that retiring surface as its own.
+  async function waitHidden() {
+    var started = process.hrtime();
+    while (process.hrtime(started)[0] < 2) {
+      if ((await read(400)).frame.ribbonVisible === false) {
+        awaitingHidden = false;
+        return;
+      }
+      await new Promise(function (resolve) {
+        setTimeout(resolve, 125);
+      });
+    }
+    throw Error('presentation-retiring');
+  }
+  context.retire = async function (requested, original) {
+    var session = owner;
+    if (
+      uid() !== 0 ||
+      !session ||
+      requested !== epoch ||
+      session.source !== original
+    )
+      throw Error('presentation-owner-lost');
+    if (awaitingHidden) throw Error('presentation-retiring');
+    if (pending) return false;
+    retirementRevision++;
+    pending = (async function () {
+      var observation = await read();
+      if (owner !== session) throw Error('presentation-owner-lost');
+      if (!changed(observation, session)) return false;
+      try {
+        var retired = await closeVerified(session, original);
+      } finally {
+        if (awaitingHidden) await waitHidden();
+      }
+      if (!retired && owner !== session) throw Error('presentation-owner-lost');
+      return retired;
+    })();
+    try {
+      return await pending;
+    } finally {
+      pending = null;
+    }
   };
+  context.stop = function () {
+    owner = null;
+  };
+  return context;
+};
+
+// Shared by the experimental Ribbon dispatcher before it launches a window.
+module.exports.content = function (response) {
+  return frameInfo(response).content;
 };

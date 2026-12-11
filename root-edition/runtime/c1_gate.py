@@ -127,7 +127,7 @@ def selection(root=STATE, uid=0):
             raise ValueError('Missing experimental Home backend selection; retain recovery evidence')
         return None
     value = json.loads(secure(path, uid, 8192))
-    if isinstance(value, dict) and type(value.get('schema')) is int and value['schema'] in (2,3,4):
+    if isinstance(value, dict) and type(value.get('schema')) is int and value['schema'] in (2,3,4,5):
         if __package__:
             from . import c1_keyfilter
         else:

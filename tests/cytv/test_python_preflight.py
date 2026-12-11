@@ -1,6 +1,7 @@
 """Preflight errors retain safe facts, including the failing space boundary."""
 import json
 import os
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -79,6 +80,31 @@ class PreflightTests(unittest.TestCase):
             result = subprocess.run(['/bin/sh', '-c', prefix + runtime._space_script(327680)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(expected, result.stdout)
+
+    @unittest.skipUnless(os.name == 'posix', 'Requires POSIX shell')
+    def test_computer_preflight_allows_reported_free_space_with_preupload_recheck(self):
+        class Remote:
+            def __init__(self):
+                self.available = 308452
+
+            def run(self, command, **kwargs):
+                script = shlex.split(command)[-1]
+                storage_check = script[script.index('space=$(df'):]
+                fixture = (
+                    'set -eu\nbase=/var/lib\nslot=\n'
+                    f'df() {{ printf "filesystem 1 1 {self.available} 1 /var\\n"; }}\n'
+                    'ancestors() { return 1; }\n'
+                )
+                return subprocess.check_output(['/bin/sh', '-c', fixture + storage_check], text=True)
+
+        remote = Remote()
+        runtime._preflight(remote)
+        required = (160 + 32) * 1024 + 50300
+        runtime._check_space(remote, required)
+        remote.available = required - 1
+        with self.assertRaises(UserError) as caught:
+            runtime._check_space(remote, required)
+        self.assertEqual(caught.exception.required_kib, required)
 
     def test_staging_recheck_reports_changed_space_before_upload(self):
         with patch.object(runtime, '_run', return_value='CYTV_TARGET_ERROR space 1024 250000 -1'):

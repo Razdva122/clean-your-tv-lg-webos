@@ -13,6 +13,7 @@ function controller({
   watchdog = false,
   automatic = true,
   bootCallback = false,
+  recoverySpawnMs = 0,
   explicitStart = false,
   panelStart = explicitStart,
   setupGeneration,
@@ -21,10 +22,13 @@ function controller({
   deferStart = false,
   inputQuery,
   appsConfig = '[]',
+  tvNode,
   luna,
-  foreground
+  foreground,
+  ssap
 } = {}) {
   let now = 1000,
+    synchronousMs = 0,
     seq = 0,
     watch,
     exit,
@@ -36,7 +40,8 @@ function controller({
     cleanups = [],
     logs = [],
     launches = [],
-    methods = {};
+    methods = {},
+    processHandlers = {};
   files.set(dir + 'apps.json', appsConfig);
   files.set(dir + 'ssap-key.json', JSON.stringify({ key: 'fixture' }));
   if (blocked) files.set(dir + 'blocked', 'stopped');
@@ -95,6 +100,8 @@ function controller({
   const cp = {
     spawn(file, args) {
       assert(file.endsWith('/relay'));
+      if (args[0] !== 'cleanup' && workers.length)
+        synchronousMs += recoverySpawnMs;
       const c = new E();
       c.stdout = new E();
       c.stderr = new E();
@@ -123,6 +130,7 @@ function controller({
     console,
     Date: { now: () => now },
     require(n) {
+      if (n === 'crypto') return require(n);
       if (n === 'fs') return fakefs;
       if (n === 'child_process') return cp;
       if (n === '/usr/lib/node_modules/webos-service') return Service;
@@ -149,6 +157,29 @@ function controller({
             throw Error('unexpected inventory query');
           })
         );
+      if (n === './screen-watch' && ssap) {
+        const mod = { exports: {} };
+        vm.runInNewContext(
+          fs.readFileSync(path.join(source, 'screen-watch.js'), 'utf8'),
+          {
+            ...context,
+            module: mod,
+            require(name) {
+              if (name === './websocket') return ssap.Socket;
+              if (name === 'os')
+                return {
+                  networkInterfaces: () => ({
+                    tv: [
+                      { internal: false, family: 'IPv4', address: '192.0.2.1' }
+                    ]
+                  })
+                };
+              return context.require(name);
+            }
+          }
+        );
+        return mod.exports;
+      }
       if (n === './screen-watch')
         return (d, l, fg, reset, power) => {
           watch = { fg, reset, power };
@@ -166,6 +197,7 @@ function controller({
       return require(path.join(source, n));
     },
     process: {
+      versions: { node: tvNode },
       argv: [
         'node',
         'native.js',
@@ -179,8 +211,13 @@ function controller({
       ],
       pid: 1,
       getuid: () => 5431,
-      hrtime: () => [Math.floor(now / 1000), (now % 1000) * 1e6],
-      on() {},
+      hrtime() {
+        const elapsed = now + synchronousMs;
+        return [Math.floor(elapsed / 1000), (elapsed % 1000) * 1e6];
+      },
+      on(name, handler) {
+        processHandlers[name] = handler;
+      },
       exit(c) {
         exit = c;
         if (loading) throw exitSignal;
@@ -237,9 +274,22 @@ function controller({
     close,
     cleanup,
     command,
+    ribbonContext() {
+      let result;
+      context.handleHomeRequest(
+        { ribbonOnly: true, directory: 'service' },
+        {
+          method: 'presentationContext',
+          expires: Date.now() + 5000
+        },
+        (reply) => (result = reply)
+      );
+      return result;
+    },
     foreground: (id) => watch.fg(id),
     reset: () => watch.reset(),
     power: (p) => watch.power(p),
+    crash: (error) => processHandlers.uncaughtException(error),
     get exit() {
       return exit;
     },
@@ -259,6 +309,40 @@ test('explicit Start after triple Home does not depend on relaunching Home', () 
   assert.equal(blocked(c), false);
   assert.deepEqual(c.launches, []);
 });
+test('confirmed panel restart after Stop waits for the Magic Remote to return', () => {
+  const generation = 'S' + '1'.repeat(32);
+  const c = controller({
+    automatic: false,
+    explicitStart: true,
+    blocked: true,
+    retainedGeneration: generation,
+    deferStart: true
+  });
+  c.advance(1000);
+  const worker = c.workers[0];
+  assert.deepEqual(Array.from(worker.args), ['boot', generation]);
+  worker.stdout.emit('data', Buffer.from('INPUT_WAIT\n'));
+  c.advance(12000);
+  assert.equal(worker.kills.length, 0);
+  assert.equal(blocked(c), false);
+  worker.stdout.emit('data', Buffer.from('READY\n'));
+  assert(worker.writes.includes('E'));
+  assert.deepEqual(c.launches, []);
+});
+
+test('first Start, installer setup and a cleared Stop retain ordinary input discovery', () => {
+  const stopped = 'S' + '1'.repeat(32);
+  for (const options of [
+    { retainedGeneration: 'I' + '2'.repeat(32), blocked: true },
+    { retainedGeneration: stopped, blocked: false },
+    { retainedGeneration: stopped, blocked: true, panelStart: false },
+    { setupGeneration: stopped, blocked: true }
+  ]) {
+    const c = controller({ automatic: false, explicitStart: true, ...options });
+    assert.equal(c.workers[0].args[0], 'setup');
+  }
+});
+
 test('legacy explicit installer launch opens the configured Home', () => {
   const c = controller({
     automatic: false,
@@ -745,6 +829,18 @@ test('explicit Stop waits for LG acknowledgement with the latch retained', () =>
   assert.equal(c.exit, 0);
   assert.equal(c.launches.at(-1), 'com.webos.app.home');
 });
+test('explicit Stop launches the observed Full Home and keeps the latch', () => {
+  const c = controller();
+  c.foreground('com.webos.app.fullhome');
+  c.command('stop');
+  c.advance(400);
+  c.close(0);
+  c.cleanup();
+  c.advance(300);
+  assert.equal(c.exit, 0);
+  assert(blocked(c));
+  assert.equal(c.launches.at(-1), 'com.webos.app.fullhome');
+});
 test('relay Stop code 22 cleans input then backgrounds CARD via normal LG activation', () => {
   let closes = 0;
   const c = controller({
@@ -830,6 +926,83 @@ test('watchdog timeout cleans input, waits, restarts and routes Home without cle
   w.stdout.emit('data', Buffer.from('HOME\n'));
   assert.equal(c.launches.at(-1), 'com.gathin.tvhome');
 });
+test('a recovered relay can reach READY after the reported 2.5–2.6 s startup', () => {
+  for (const startupMs of [2500, 2600]) {
+    const c = controller();
+    c.advance(100); // Put a watchdog tick at the 2.6 s boundary.
+    c.advance(3600);
+    c.close(20);
+    c.advance(1400);
+    c.advance(400); // Cleanup completion is separate from its log entry.
+    c.cleanup();
+    c.advance(1500);
+    const w = c.workers[1];
+    w.ack = false;
+    c.advance(startupMs);
+    assert.deepEqual(w.kills, []);
+    w.stdout.emit('data', Buffer.from('READY\n'));
+    assert(!c.files.has(dir + 'watchdog'), 'live READY clears the old latch');
+    const launches = c.launches.length;
+    w.stdout.emit('data', Buffer.from('HOME\n'));
+    assert.equal(c.launches.length, launches + 1);
+    c.advance(2400);
+    assert.deepEqual(w.kills, []);
+    c.advance(500);
+    assert.deepEqual(
+      w.kills,
+      ['SIGKILL'],
+      'the 2.5 s heartbeat watchdog resumes'
+    );
+  }
+});
+
+test('recovered relay gets its readiness window after synchronous spawn', () => {
+  const c = controller({ recoverySpawnMs: 1600 });
+  c.power({ state: 'Suspend' });
+  c.close(20);
+  c.cleanup();
+  c.advance(1500);
+  const w = c.workers[1];
+  w.ack = false;
+  c.advance(6900);
+  w.stdout.emit('data', Buffer.from('DEVICE /dev/input/event1 LGE RCU\n'));
+  assert.deepEqual(w.kills, []);
+  assert(c.files.has(dir + 'watchdog'));
+  w.stdout.emit('data', Buffer.from('READY\n'));
+  assert(!c.files.has(dir + 'watchdog'));
+  c.advance(2800);
+  assert.deepEqual(w.kills, ['SIGKILL']);
+});
+
+test('late device discovery followed by a destination keystate failure is terminal', () => {
+  const c = controller();
+  c.close(20);
+  c.cleanup();
+  c.advance(1500);
+  c.advance(6900);
+  c.workers[1].stdout.emit(
+    'data',
+    Buffer.from('DEVICE /dev/input/event1 LGE RCU\n')
+  );
+  c.close(15);
+  c.advance(600000);
+  assert.equal(c.exit, 15);
+  assert(c.files.has(dir + 'watchdog'));
+  assert.equal(c.workers.length, 2);
+});
+
+test('startup without READY is bounded even when the relay answers heartbeats', () => {
+  const c = controller({ automatic: false, deferStart: true });
+  c.advance(1000);
+  const w = c.workers[0];
+  c.advance(7999);
+  assert.deepEqual(w.kills, []);
+  c.advance(400);
+  assert.deepEqual(w.kills, ['SIGKILL']);
+  assert(c.logs.some((event) => event.event === 'worker-startup-timeout'));
+  assert(c.files.has(dir + 'watchdog'));
+});
+
 test('Stop during cleanup cancels recovery and latches stop', () => {
   const c = controller();
   c.close();
@@ -903,6 +1076,89 @@ test('watchdog SIGKILL is retried only after the actual child closes', () => {
   c.advance(1500);
   assert.equal(c.workers.length, 2);
 });
+test('Stop waits for a pending Ribbon close before the final LG launch', () => {
+  let finishClose;
+  const c = controller({
+    luna(uri, args, callback) {
+      if (
+        uri.endsWith('/closeByAppId') &&
+        args.id === 'com.gathin.tvhome.ribbon'
+      ) {
+        finishClose = callback;
+        return true;
+      }
+    }
+  });
+  assert.match(c.ribbonContext().session, /^[a-f0-9]{32}$/);
+  c.command('stop');
+  c.close(27);
+  c.cleanup();
+  assert.equal(typeof finishClose, 'function');
+  c.advance(200);
+  assert.equal(c.exit, undefined);
+  assert.ok(!c.launches.includes('com.webos.app.home'));
+  finishClose({ payload: { returnValue: true } });
+  c.advance(400);
+  assert.ok(c.launches.includes('com.webos.app.home'));
+  assert.equal(c.exit, 27);
+});
+for (const outcome of ['refusal', 'timeout']) {
+  test(
+    'Ribbon close ' + outcome + ' retains Stop and records unverified close',
+    () => {
+      const closes = [];
+      const c = controller({
+        luna(uri, args, callback) {
+          if (
+            uri.endsWith('/closeByAppId') &&
+            args.id === 'com.gathin.tvhome.ribbon'
+          ) {
+            closes.push(uri);
+            if (outcome === 'refusal')
+              callback({ payload: { returnValue: false } });
+            return true;
+          }
+        }
+      });
+      assert.match(c.ribbonContext().session, /^[a-f0-9]{32}$/);
+      c.command('stop');
+      c.close(27);
+      c.cleanup();
+      c.advance(5000);
+      assert.ok(blocked(c));
+      assert.ok(!c.ribbonContext()?.session);
+      assert.equal(closes.length, outcome === 'refusal' ? 2 : 1);
+      assert.ok(
+        c.logs.some((entry) => entry.event === 'ribbon-popup-close-unverified')
+      );
+      assert.equal(c.exit, 27);
+    }
+  );
+}
+for (const reason of ['stop', 'watchdog']) {
+  test(
+    reason + ' retires the issued Ribbon session and closes only the popup',
+    () => {
+      const closes = [];
+      const c = controller({
+        luna(uri, args) {
+          if (uri.endsWith('/closeByAppId')) closes.push(args.id);
+        }
+      });
+      assert.match(c.ribbonContext().session, /^[a-f0-9]{32}$/);
+      if (reason === 'stop') {
+        c.command('stop');
+        c.close(27);
+        c.cleanup();
+      } else {
+        c.workers[0].ack = false;
+        c.advance(2800);
+      }
+      assert.deepEqual(closes, ['com.gathin.tvhome.ribbon']);
+      assert.ok(!c.ribbonContext()?.session);
+    }
+  );
+}
 for (const [code, signal] of [
   [0, null],
   [23, null],
@@ -1111,8 +1367,10 @@ for (const phase of ['kill', 'exit'])
       c.advance(1500);
       const w = c.workers.at(-1);
       w.ack = false;
-      if (phase === 'kill') c.advance(3200);
-      else w.emit('exit', 20, null);
+      if (phase === 'kill') {
+        c.advance(8400);
+        assert.deepEqual(w.kills, ['SIGKILL']);
+      } else w.emit('exit', 20, null);
       const n = c.launches.length;
       w.stdout.emit('data', Buffer.from('READY\nHOME\n'));
       assert(c.files.has(dir + 'watchdog'));
@@ -1130,7 +1388,8 @@ test('Stop after killing a relay before READY still releases its potentially hel
   c.advance(1500);
   const w = c.workers.at(-1);
   w.ack = false;
-  c.advance(3200);
+  c.advance(8400);
+  assert.deepEqual(w.kills, ['SIGKILL']);
   c.command('stop');
   c.close(null, 'SIGKILL', w, null);
   assert.equal(
@@ -1157,7 +1416,7 @@ test('exhausted retries still clean a killed replacement before READY', () => {
   }
   const w = c.workers.at(-1);
   w.ack = false;
-  c.advance(3200);
+  c.advance(8400);
   assert.deepEqual(w.kills, ['SIGKILL']);
   c.close(null, 'SIGKILL', w, null);
   assert.equal(c.cleanups.length, 6);
@@ -1173,6 +1432,7 @@ test('paired metadata channel coalesces reads, leaves Home independent and ignor
     reads = 0;
   const c = controller({
     inputQuery: (options) => {
+      if (options.details) return Promise.resolve({ apps: [] });
       reads++;
       assert.deepEqual(JSON.parse(JSON.stringify(options)), {
         inputs: true,
@@ -1241,7 +1501,8 @@ test('paired metadata channel coalesces reads, leaves Home independent and ignor
 test('input read rejection returns a generic failure and releases the read slot', async () => {
   let reads = 0;
   const c = controller({
-    inputQuery: () => {
+    inputQuery: (options) => {
+      if (options.details) return Promise.resolve({ apps: [] });
       reads++;
       return Promise.reject(Error('PRIVATE pairing path'));
     }
@@ -1577,4 +1838,351 @@ test('failed diagnostic emitter cannot prevent terminal input cleanup', () => {
   c.cleanup();
   assert(blocked(c));
   assert.equal(c.workers.length, 1);
+});
+
+test('legacy boot activity upgrades without resetting its boot claim', () => {
+  let schedule;
+  let enables = 0;
+  controller({
+    tvNode: '8.12.0',
+    luna(uri, params, respond) {
+      if (uri.endsWith('/enable')) enables++;
+      if (uri.endsWith('/create')) {
+        schedule = params.activity.schedule;
+        respond({ payload: { returnValue: true } });
+        return true;
+      }
+    }
+  });
+  assert.equal(enables, 0);
+  assert.equal(schedule && schedule.interval, '30s');
+});
+
+function modeledTV() {
+  const sent = [];
+  let socket;
+  return {
+    Socket: class extends E {
+      constructor() {
+        super();
+        socket = this;
+      }
+      send(raw) {
+        sent.push(JSON.parse(raw));
+      }
+      ping() {}
+    },
+    sent,
+    reply(id, payload) {
+      socket.emit('message', JSON.stringify({ type: 'response', id, payload }));
+    },
+    register() {
+      socket.emit('open');
+      assert.equal(sent[0].payload['client-key'], 'fixture');
+      socket.emit('message', JSON.stringify({ type: 'registered' }));
+    }
+  };
+}
+const app = 'fixture.player',
+  stock = 'com.webos.app.home',
+  full = 'com.webos.app.fullhome';
+const homeWindow = (id) => ({
+  appId: id,
+  windowType: '_WEBOS_WINDOW_TYPE_HOME'
+});
+const card = { appId: app, windowType: '_WEBOS_WINDOW_TYPE_CARD' };
+for (const id of [stock, full]) {
+  test('scalar watched exit to ' + id, () => {
+    const tv = modeledTV();
+    const c = controller({
+      ssap: tv,
+      automatic: false,
+      explicitStart: true,
+      appsConfig: JSON.stringify([app])
+    });
+    tv.register();
+    tv.reply('foreground', { appId: app });
+    tv.reply('foreground', { appId: id });
+    tv.reply('foreground', { appId: id });
+    assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  });
+}
+test('a Full Home transition completes the pending IR Home from an unwatched app', () => {
+  const tv = modeledTV();
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    appsConfig: '["fixture.old"]'
+  });
+  tv.register();
+  const probe = tv.sent.find(
+    (m) => m.type === 'request' && m.payload.extraInfo
+  );
+  const resident = { foregroundAppInfo: [card, homeWindow(full)] };
+  tv.reply(probe.id, resident);
+  const stream = tv.sent.find(
+    (m) => m.type === 'subscribe' && m.payload.extraInfo
+  );
+  tv.reply(stream.id, resident);
+  c.workers[0].stdout.emit('data', Buffer.from('IRHOME\n'));
+  c.advance(300);
+  tv.reply(stream.id, { foregroundAppInfo: [homeWindow(full)] });
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  assert(c.logs.some((entry) => entry.event === 'ir-home-on-lg'));
+});
+test('a resident fullhome stays behind the CARD until the extended stream reports Home alone', () => {
+  const tv = modeledTV();
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    appsConfig: JSON.stringify([app])
+  });
+  tv.register();
+  const probe = tv.sent.find(
+    (m) => m.type === 'request' && m.payload.extraInfo
+  );
+  assert.ok(probe);
+  const resident = { foregroundAppInfo: [card, homeWindow(full)] };
+  tv.reply(probe.id, resident);
+  tv.reply(probe.id, resident);
+  const streams = tv.sent.filter(
+    (m) => m.type === 'subscribe' && m.payload.extraInfo
+  );
+  assert.equal(streams.length, 1);
+  const stream = streams[0].id;
+  tv.reply('foreground', { appId: app });
+  tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
+  assert.deepEqual(c.launches, [], 'a new subscription starts with a snapshot');
+  tv.reply(stream, resident);
+  tv.reply(stream, { foregroundAppInfo: [card, card] });
+  tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
+  assert.deepEqual(
+    c.launches,
+    [],
+    'an ambiguous layout breaks the exit origin'
+  );
+  tv.reply(stream, resident);
+  c.workers[0].stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+  c.advance(800);
+  c.workers[0].stdout.emit('data', Buffer.from('BACK_UP\n'));
+  tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
+  assert.deepEqual(c.launches, [], 'held Back intentionally stays on LG Home');
+  tv.reply(stream, resident);
+  tv.reply('foreground', { appId: stock });
+  assert.deepEqual(c.launches, []);
+  tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
+  tv.reply(stream, { foregroundAppInfo: [homeWindow(full)] });
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+});
+test('a valid stale saved list refreshes once and recognizes a later-installed player', async () => {
+  const tv = modeledTV();
+  let reads = 0;
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    appsConfig: '["fixture.old"]',
+    inputQuery: () => {
+      reads++;
+      return Promise.resolve({ apps: [{ id: app }], installedIds: [app] });
+    }
+  });
+  tv.register();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(reads, 0, 'saved routing hints do not need a startup read');
+  tv.reply('foreground', { appId: app });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(reads, 1, 'a newly seen app can refresh the catalog');
+  tv.reply('foreground', { appId: stock });
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  assert.equal(c.files.get(dir + 'apps.json'), '["fixture.old"]');
+});
+
+test('routing inventory does not fetch icons or discard saved input hints', async () => {
+  const tv = modeledTV();
+  const queries = [];
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    appsConfig: JSON.stringify([app]),
+    inputQuery: (opts) => {
+      queries.push(opts.details);
+      return Promise.resolve({ apps: [], installedIds: [] });
+    }
+  });
+  tv.register();
+  tv.reply('foreground', { appId: 'fixture.unlisted' });
+  await new Promise((resolve) => setImmediate(resolve));
+  tv.reply('foreground', { appId: app });
+  tv.reply('foreground', { appId: full });
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  assert.ok(queries.length);
+  assert.ok(queries.every((details) => details !== true));
+});
+
+test('a fast Back can wait for positive catalog confirmation of a new app', async () => {
+  const tv = modeledTV();
+  let confirm;
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    appsConfig: '["fixture.old"]',
+    inputQuery: () => new Promise((resolve) => (confirm = resolve))
+  });
+  tv.register();
+  tv.reply('foreground', { appId: app });
+  await new Promise((resolve) => setImmediate(resolve));
+  c.workers[0].stdout.emit('data', Buffer.from('BACK_DOWN\nBACK_UP\n'));
+  tv.reply('foreground', { appId: full });
+  assert.deepEqual(c.launches, []);
+  confirm([{ id: app }]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+});
+
+test('accepted IR launches with no visible Home report one bounded outcome', () => {
+  for (const observation of ['none', 'context', 'visible', 'navigation']) {
+    const replies = [];
+    const c = controller({
+      automatic: false,
+      explicitStart: true,
+      luna(uri, params, reply) {
+        if (uri.endsWith('/launch') && params.id === 'com.gathin.tvhome') {
+          replies.push(reply);
+          return true;
+        }
+      }
+    });
+    c.foreground('com.webos.app.livetv');
+    c.workers[0].stdout.emit('data', Buffer.from('IRHOME\n'));
+    c.advance(1100);
+    c.foreground('com.webos.app.home');
+    c.advance(2000);
+    replies[0]({ payload: { returnValue: true } });
+    if (observation === 'context') c.ribbonContext();
+    if (observation === 'visible') c.foreground('com.gathin.tvhome');
+    if (observation === 'navigation') c.foreground('fixture.other');
+    c.advance(4400);
+    if (replies[1]) replies[1]({ payload: { returnValue: true } });
+    c.advance(31300);
+    const outcomes = c.logs.filter(
+      ({ event }) => event === 'ir-home-unconfirmed'
+    );
+    if (observation === 'visible' || observation === 'navigation') {
+      assert.equal(outcomes.length, 0);
+      continue;
+    }
+    assert.equal(
+      c.launches.length,
+      2,
+      'the existing bounded retry is unchanged'
+    );
+    assert.equal(outcomes.length, 1);
+    assert.equal(outcomes[0].acceptedLaunches, 2);
+    assert.equal(
+      outcomes[0].presentationContextRequested,
+      observation === 'context'
+    );
+    assert.equal(outcomes[0].surface, 'lg-home');
+  }
+});
+
+// A stop must also turn off the power-on start. On some TVs the service cannot
+// stat the Helper state directory (ENOENT), so its tick cannot see the Stop latch
+// and would still launch a stopped Helper at every power-on.
+const DISABLE = 'luna://com.local.nativehome.service/disable';
+function stopRecorder(reply = 'now') {
+  const calls = [];
+  let pending = null;
+  return {
+    calls,
+    answer() {
+      pending({ payload: { returnValue: true } });
+    },
+    luna(uri, p, cb) {
+      if (uri !== DISABLE) return;
+      calls.push(uri);
+      if (reply === 'now') cb({ payload: { returnValue: true } });
+      else pending = cb;
+      return true;
+    }
+  };
+}
+test('triple Home Stop also turns off the power-on start', () => {
+  const r = stopRecorder();
+  const c = controller({ luna: r.luna });
+  c.close(22);
+  c.cleanup();
+  c.advance(300);
+  assert.equal(c.exit, 0);
+  assert(blocked(c));
+  assert.equal(r.calls.length, 1);
+  assert(c.logs.some((x) => x.event === 'boot-start-disabled' && x.result));
+});
+test('Stop waits up to 10 s for a cold service to turn off the power-on start', () => {
+  const r = stopRecorder('never');
+  const c = controller({ luna: r.luna });
+  c.close(22);
+  c.cleanup();
+  c.advance(9500);
+  assert.equal(c.exit, undefined, 'still waiting for the service');
+  c.advance(600);
+  assert.equal(c.exit, 0);
+  assert(c.logs.some((x) => x.event === 'boot-start-disable-timeout'));
+});
+test('Stop exits as soon as a slow service confirms the power-on start is off', () => {
+  const r = stopRecorder('later');
+  const c = controller({ luna: r.luna });
+  c.close(22);
+  c.cleanup();
+  c.advance(3000);
+  assert.equal(c.exit, undefined);
+  r.answer();
+  c.advance(50);
+  assert.equal(c.exit, 0);
+});
+test('a recovered watchdog exit keeps the power-on start', () => {
+  const r = stopRecorder();
+  const c = controller({ luna: r.luna });
+  c.close();
+  c.cleanup();
+  c.advance(1500);
+  c.workers.at(-1).stdout.emit('data', Buffer.from('READY\n'));
+  assert.equal(c.workers.length, 2);
+  assert.equal(r.calls.length, 0);
+});
+test('watchdog retry exhaustion turns off the power-on start', () => {
+  const r = stopRecorder();
+  const c = controller({ luna: r.luna });
+  for (let i = 0; i < 5; i++) {
+    c.close();
+    c.cleanup();
+    c.advance(1500);
+    c.workers.at(-1).stdout.emit('data', Buffer.from('READY\n'));
+  }
+  c.close();
+  if (c.cleanups.length > 5) c.cleanup();
+  c.advance(3000);
+  assert(blocked(c));
+  assert.equal(r.calls.length, 1);
+});
+test('a controller crash turns off the power-on start before exiting', () => {
+  const r = stopRecorder('later');
+  const c = controller({ luna: r.luna });
+  c.crash(Error('fixture'));
+  assert(blocked(c));
+  assert.equal(r.calls.length, 1);
+  c.advance(3000);
+  assert.equal(
+    c.exit,
+    undefined,
+    'waits for the service after the 2.5 s relay grace'
+  );
+  r.answer();
+  c.advance(10);
+  assert.equal(c.exit, 2);
 });

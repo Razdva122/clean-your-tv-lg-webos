@@ -84,6 +84,9 @@ function harness(options = {}) {
     }
   };
   const window = {
+    localStorage: {
+      getItem: () => options.appliedProfile || null
+    },
     HomeI18n: i18n,
     HomeReleaseNotes: {
       render: (el, value) => {
@@ -124,6 +127,19 @@ function harness(options = {}) {
         const method = uri.split('/').pop(),
           payload = JSON.parse(raw);
         calls.push({ uri, method, payload });
+        if (
+          method === 'restoreProfile' &&
+          (payload.applied || payload.startup) &&
+          options.appliedProfileError
+        ) {
+          this.onservicecallback(
+            JSON.stringify({
+              returnValue: false,
+              errorText: options.appliedProfileError
+            })
+          );
+          return;
+        }
         let result = method === 'check' ? offer : state;
         if (method === 'install')
           state = result = {
@@ -228,6 +244,37 @@ async function settle() {
   for (let i = 0; i < 15; i++) await Promise.resolve();
 }
 (async () => {
+  const marker = 'system:' + 'a'.repeat(32) + ':1.2.3:install';
+  const legacyStartup = harness({
+    appliedProfile: marker,
+    appliedProfileError: 'invalid-request'
+  });
+  await legacyStartup.window.SystemUpdates.restoreStartupProfile('root', true);
+  assert.deepStrictEqual(
+    legacyStartup.calls.map((call) => call.payload),
+    [
+      { edition: 'root', applied: marker, startup: true },
+      { edition: 'root', applied: marker },
+      { edition: 'root' }
+    ]
+  );
+  const corruptStartup = harness({
+    appliedProfile: marker,
+    appliedProfileError: 'Profile digest mismatch'
+  });
+  await assert.rejects(
+    () =>
+      corruptStartup.window.SystemUpdates.restoreStartupProfile(
+        'no-root',
+        true
+      ),
+    /digest mismatch/
+  );
+  assert.equal(
+    corruptStartup.calls.length,
+    1,
+    'real recovery errors are not retried as compatibility errors'
+  );
   assert(
     fs.existsSync('launcher/system-updates.js'),
     'shared system update UI must exist'

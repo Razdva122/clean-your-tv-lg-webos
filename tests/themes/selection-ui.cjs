@@ -150,7 +150,7 @@ const builtinCount =
         await page.locator('#btnSettings').click();
         await page.locator('[data-category=themes]').click();
         await page.locator('[data-category=themes]').click();
-        await page.locator('#themeAddUrl').waitFor();
+        await page.locator('#themeAdd').waitFor();
       };
       const row = (title) =>
         page
@@ -217,12 +217,9 @@ const builtinCount =
         'every packaged built-in is installed'
       );
       assert.equal(
-        await page
-          .locator('.theme-option')
-          .getByRole('button', { name: 'Apply theme', exact: true })
-          .count(),
+        await page.locator('.theme-option button').count(),
         builtinCount,
-        'builtins expose Apply'
+        'each built-in has a single focusable card'
       );
       assert.equal(
         await page
@@ -358,7 +355,7 @@ const builtinCount =
       await page.locator('[data-columns="auto"]').click();
       await page.keyboard.press('Escape');
       await page.locator('[data-category=themes]').click();
-      await page.locator('#themeAddUrl').waitFor();
+      await page.locator('#themeAdd').waitFor();
       assert.equal(
         await page.evaluate(() => HomeLayoutState.state().override),
         null
@@ -465,7 +462,7 @@ const builtinCount =
       await page.locator('[data-columns="4"]').click();
       await page.keyboard.press('Escape');
       await page.locator('[data-category=themes]').click();
-      await page.locator('#themeAddUrl').waitFor();
+      await page.locator('#themeAdd').waitFor();
       await page.evaluate(() => {
         window.finishInstalledPrepare = null;
         ThemeData.prepare = function () {
@@ -514,7 +511,7 @@ const builtinCount =
       );
       await page.locator('#btnSettings').click();
       await page.locator('[data-category=themes]').click();
-      await page.locator('#themeAddUrl').waitFor();
+      await page.locator('#themeAdd').waitFor();
       await row('Ribbon').click();
       await page.waitForFunction(
         () =>
@@ -536,7 +533,7 @@ const builtinCount =
           ThemeManager.current().id === 'builtin:ribbon' &&
           !ThemeManager.current().trial
       );
-      await page.locator('#themeAddUrl').waitFor();
+      await page.locator('#themeAdd').waitFor();
       await close();
       await page.locator('#btnInputs').click();
       const inputStyle = await page.locator('#inputsPanel').evaluate((el) => ({
@@ -583,6 +580,7 @@ const builtinCount =
         true,
         'Appearance keeps settings standard'
       );
+      await page.locator('#themeAdd').click();
       await page.locator('#themeAddUrl').click();
       await page.locator('#themeUrl').fill(entry.record.descriptorUrl);
       assert.equal(
@@ -623,15 +621,13 @@ const builtinCount =
           .count(),
         1
       );
-      await downloaded
-        .getByRole('button', { name: 'Apply theme', exact: true })
-        .click();
+      await downloaded.locator('button.theme-choice').click();
       await page.waitForFunction(
         () =>
           ThemeManager.current().title === 'Channel' &&
           !ThemeManager.current().trial
       );
-      await page.locator('#themeAddUrl').waitFor();
+      await page.locator('#themeAdd').waitFor();
       await close();
       assert.equal(
         await page.evaluate(() => HomeLayoutState.state().columns),
@@ -704,7 +700,7 @@ const builtinCount =
       await settings();
       await beginBuiltinTrial();
       await page.evaluate(() => ThemeManager.cancel());
-      await page.locator('#themeAddUrl').waitFor();
+      await page.locator('#themeAdd').waitFor();
       assert.equal(
         await page.evaluate(() => ThemeManager.current().id),
         entry.record.id,
@@ -735,7 +731,7 @@ const builtinCount =
           ThemeManager.current().title === 'Channel' &&
           !ThemeManager.current().trial
       );
-      await page.locator('#themeAddUrl').waitFor();
+      await page.locator('#themeAdd').waitFor();
       await page.clock.install();
       await beginBuiltinTrial();
       await page.clock.fastForward(21000);
@@ -743,7 +739,7 @@ const builtinCount =
         (id) => ThemeManager.current().id === id,
         entry.record.id
       );
-      await page.locator('#themeAddUrl').waitFor();
+      await page.locator('#themeAdd').waitFor();
       assert.equal(
         await page.evaluate(() => ThemeManager.current().id),
         entry.record.id,
@@ -791,7 +787,7 @@ const builtinCount =
       await page.locator('[data-columns="auto"]').click();
       await page.keyboard.press('Escape');
       await page.locator('[data-category=themes]').click();
-      await page.locator('#themeAddUrl').waitFor();
+      await page.locator('#themeAdd').waitFor();
       assert.equal(
         await page.evaluate(() => HomeLayoutState.state().override),
         null,

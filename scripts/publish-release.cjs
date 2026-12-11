@@ -9,6 +9,11 @@ const { execFileSync } = require('node:child_process');
 const policy = require('../root-edition/updater/fetch'),
   homePolicy = require('../updater-service/policy'),
   systemPolicy = require('../system-updater/policy');
+const {
+  readPublishedAsset,
+  requiresLegacyNotices,
+  verifyLegacyNoticeFeeds
+} = require('./legacy-update-notice.cjs');
 // v1.5.4 is the immutable last published release before dual graphics packaging.
 function verifyGraphicsInventory(build) {
   const required = systemPolicy.compare(build.tag.slice(1), '1.5.4') > 0;
@@ -144,13 +149,14 @@ function verifySystemRelease(
     manifest.edition === 'root' &&
     systemPolicy.compare(manifest.release.slice(1), '1.4.1') >= 0 &&
     manifest.minimumSupervisorVersion !==
-      (manifest.supervisor === 2 ? '1.2.10' : '1.1.1')
+      { 1: '1.1.1', 2: '1.2.10', 3: '1.2.12' }[manifest.supervisor]
   )
     throw Error('root-minimum-supervisor-required');
   if (
     manifest.edition === 'no-root' &&
-    manifest.supervisor === 2 &&
-    manifest.minimumSupervisorVersion !== '1.2.11'
+    [2, 3].includes(manifest.supervisor) &&
+    manifest.minimumSupervisorVersion !==
+      (manifest.supervisor === 3 ? '1.2.12' : '1.2.11')
   )
     throw Error('no-root-minimum-supervisor-required');
   if (manifest.release !== build.tag)
@@ -273,6 +279,214 @@ function verifyEngineRelease(envelope, build, raw, releases, key) {
     throw Error('engine-package-mismatch');
   return catalog;
 }
+function verifyLegacyUpdateFeeds(
+  folder,
+  tag,
+  build,
+  dualGraphics,
+  releaseAssets,
+  gh,
+  feed
+) {
+  const candidate = policy.verify(
+    feed,
+    fs.readFileSync(
+      path.join(__dirname, '../updater-service/release-public.pem')
+    )
+  );
+  const filename = path.basename(new URL(candidate.url).pathname);
+  gh([
+    'release',
+    'download',
+    candidate.release,
+    '--pattern',
+    filename,
+    '--dir',
+    folder
+  ]);
+  verifyRootRelease(feed, build, fs.readFileSync(path.join(folder, filename)));
+  const homeFeed = JSON.parse(
+    fs.readFileSync(path.join(folder, 'update.json'))
+  );
+  const previous = JSON.parse(
+    fs.readFileSync(path.join(folder, 'previous-update.json'))
+  );
+  const key = fs.readFileSync(
+    path.join(__dirname, '../updater-service/release-public.pem')
+  );
+  const home = homePolicy.verify(homeFeed, key),
+    prior = homePolicy.verify(homeFeed.previous, key);
+  if (
+    previous.payload !== homeFeed.previous.payload ||
+    previous.signature !== homeFeed.previous.signature
+  )
+    throw Error('home-rollback-feed-mismatch');
+  for (const item of [home, prior]) {
+    const file = path.basename(new URL(item.url).pathname);
+    gh([
+      'release',
+      'download',
+      item.release,
+      '--pattern',
+      file,
+      '--dir',
+      folder
+    ]);
+    const raw = fs.readFileSync(path.join(folder, file));
+    if (crypto.createHash('sha256').update(raw).digest('hex') !== item.sha256)
+      throw Error('home-package-mismatch');
+    if (item === home) verifyHomeRelease(homeFeed, build, raw, key);
+  }
+  require('./sign-release-feeds.cjs').verifyLegacyPackages(folder, [
+    home,
+    prior
+  ]);
+  if (dualGraphics) {
+    const expected = {
+      '1920x1080': { launcher: 'launcher.ipk', root: 'root' },
+      '1280x720': { launcher: 'launcher-720p.ipk', root: 'root-720p' }
+    };
+    if (!require('node:util').isDeepStrictEqual(build.graphics, expected))
+      throw Error('release-graphics-inventory-mismatch');
+    gh([
+      'release',
+      'download',
+      tag,
+      '--pattern',
+      'root-update-720p.json',
+      '--dir',
+      folder
+    ]);
+    const hdFeed = JSON.parse(
+        fs.readFileSync(path.join(folder, 'root-update-720p.json'))
+      ),
+      hd = policy.verify(hdFeed, key),
+      name = path.basename(new URL(hd.url).pathname);
+    if (
+      hd.release !== tag ||
+      name !==
+        'com.cleanyourtv.root.preview_' + build.versions.root + '_720p_all.ipk'
+    )
+      throw Error('root-graphics-mismatch');
+    gh(['release', 'download', tag, '--pattern', name, '--dir', folder]);
+    verifyRootRelease(
+      hdFeed,
+      build,
+      fs.readFileSync(path.join(folder, name)),
+      key,
+      '1280x720'
+    );
+    const hdHomePresent = verifyHdHomeInventory(build, releaseAssets);
+    if (hdHomePresent) {
+      gh([
+        'release',
+        'download',
+        tag,
+        '--pattern',
+        'update-720p.json',
+        '--pattern',
+        'previous-update-720p.json',
+        '--dir',
+        folder
+      ]);
+      const feed = JSON.parse(
+          fs.readFileSync(path.join(folder, 'update-720p.json'))
+        ),
+        previous = JSON.parse(
+          fs.readFileSync(path.join(folder, 'previous-update-720p.json'))
+        );
+      if (!require('node:util').isDeepStrictEqual(feed.previous, previous))
+        throw Error('home-rollback-feed-mismatch');
+      const candidate = homePolicy.verify(feed, key),
+        prior = homePolicy.verify(previous, key),
+        record = build.no_root_ota_720p;
+      if (
+        candidate.home !== record.version ||
+        candidate.helper !== record.helper ||
+        candidate.sha256 !== record.sha256 ||
+        prior.home !== record.previous_version ||
+        prior.sha256 !== record.previous_sha256 ||
+        crypto
+          .createHash('sha256')
+          .update(fs.readFileSync(path.join(folder, 'update-720p.json')))
+          .digest('hex') !== record.feed_sha256
+      )
+        throw Error('home-hd-lineage-proof-mismatch');
+      for (const m of [candidate, prior]) {
+        const name = path.basename(new URL(m.url).pathname);
+        if (
+          m.release !== tag ||
+          name !== 'com.gathin.tvhome_' + m.home + '_720p_all.ipk'
+        )
+          throw Error('home-graphics-mismatch');
+        gh(['release', 'download', tag, '--pattern', name, '--dir', folder]);
+        const raw = fs.readFileSync(path.join(folder, name));
+        if (crypto.createHash('sha256').update(raw).digest('hex') !== m.sha256)
+          throw Error('home-package-mismatch');
+        if (m === candidate)
+          verifyHomeRelease(feed, build, raw, key, '1280x720');
+      }
+      require('./sign-release-feeds.cjs').verifyLegacyPackages(folder, [
+        candidate,
+        prior
+      ]);
+    }
+  }
+}
+function verifyLegacyNoticePublication(
+  folder,
+  tag,
+  build,
+  releaseAssets,
+  gh,
+  key
+) {
+  if (
+    build.root_ota !== null ||
+    build.no_root_ota !== null ||
+    build.no_root_ota_720p !== null ||
+    releaseAssets.some((asset) => asset.name === 'previous-update-720p.json')
+  )
+    throw Error('legacy-update-notice-metadata-mismatch');
+  gh([
+    'release',
+    'download',
+    tag,
+    '--pattern',
+    'root-update-720p.json',
+    '--pattern',
+    'update-720p.json',
+    '--dir',
+    folder
+  ]);
+  const readFeed = (name) =>
+    JSON.parse(fs.readFileSync(path.join(folder, name)));
+  const feeds = Object.fromEntries(
+    [
+      'root-update.json',
+      'root-update-720p.json',
+      'update.json',
+      'update-720p.json'
+    ].map((file) => [file, readFeed(file)])
+  );
+  verifyLegacyNoticeFeeds(feeds, readPublishedAsset, key);
+
+  // The standalone No-root offers do not include a rollback. Release
+  // preparation still consumes the separately signed FHD rollback descriptor.
+  const prior = homePolicy.graphics(
+    homePolicy.verify(readFeed('previous-update.json'), key),
+    '1920x1080'
+  );
+  if (
+    prior.release !== tag ||
+    prior.helper !== build.versions.helper ||
+    homePolicy.compare(prior.home, build.versions.home) >= 0
+  )
+    throw Error('legacy-update-notice-rollback-mismatch');
+  const name = path.basename(new URL(prior.url).pathname);
+  gh(['release', 'download', tag, '--pattern', name, '--dir', folder]);
+  require('./sign-release-feeds.cjs').verifyLegacyPackages(folder, [prior]);
+}
 function main(args) {
   const [tag, option] = args;
   if (
@@ -379,69 +593,11 @@ function main(args) {
       verifyHomebrewOrigin(installer, folder, gh);
     }
 
-    const candidate = policy.verify(
-      feed,
-      fs.readFileSync(
-        path.join(__dirname, '../updater-service/release-public.pem')
-      )
-    );
-    const filename = path.basename(new URL(candidate.url).pathname);
-    gh([
-      'release',
-      'download',
-      candidate.release,
-      '--pattern',
-      filename,
-      '--dir',
-      folder
-    ]);
-    verifyRootRelease(
-      feed,
-      build,
-      fs.readFileSync(path.join(folder, filename))
-    );
-    const homeFeed = JSON.parse(
-      fs.readFileSync(path.join(folder, 'update.json'))
-    );
-    const previous = JSON.parse(
-      fs.readFileSync(path.join(folder, 'previous-update.json'))
-    );
-    const key = fs.readFileSync(
-      path.join(__dirname, '../updater-service/release-public.pem')
-    );
-    const home = homePolicy.verify(homeFeed, key),
-      prior = homePolicy.verify(homeFeed.previous, key);
-    if (
-      previous.payload !== homeFeed.previous.payload ||
-      previous.signature !== homeFeed.previous.signature
-    )
-      throw Error('home-rollback-feed-mismatch');
-    for (const item of [home, prior]) {
-      const file = path.basename(new URL(item.url).pathname);
-      gh([
-        'release',
-        'download',
-        item.release,
-        '--pattern',
-        file,
-        '--dir',
-        folder
-      ]);
-      const raw = fs.readFileSync(path.join(folder, file));
-      if (crypto.createHash('sha256').update(raw).digest('hex') !== item.sha256)
-        throw Error('home-package-mismatch');
-      if (item === home) verifyHomeRelease(homeFeed, build, raw, key);
-    }
+    const legacyNotice = build.legacy_update_notice === true;
     const variants = dualGraphics
       ? ['root', 'no-root', 'root-720p', 'no-root-720p']
       : ['root', 'no-root'];
-    if (dualGraphics) {
-      const expected = {
-        '1920x1080': { launcher: 'launcher.ipk', root: 'root' },
-        '1280x720': { launcher: 'launcher-720p.ipk', root: 'root-720p' }
-      };
-      if (!require('node:util').isDeepStrictEqual(build.graphics, expected))
-        throw Error('release-graphics-inventory-mismatch');
+    if (dualGraphics)
       gh([
         'release',
         'download',
@@ -450,85 +606,25 @@ function main(args) {
         'system-update-root-720p.json',
         '--pattern',
         'system-update-no-root-720p.json',
-        '--pattern',
-        'root-update-720p.json',
         '--dir',
         folder
       ]);
-      const hdFeed = JSON.parse(
-          fs.readFileSync(path.join(folder, 'root-update-720p.json'))
-        ),
-        hd = policy.verify(hdFeed, key),
-        name = path.basename(new URL(hd.url).pathname);
-      if (
-        hd.release !== tag ||
-        name !==
-          'com.cleanyourtv.root.preview_' +
-            build.versions.root +
-            '_720p_all.ipk'
-      )
-        throw Error('root-graphics-mismatch');
-      gh(['release', 'download', tag, '--pattern', name, '--dir', folder]);
-      verifyRootRelease(
-        hdFeed,
+    const key = fs.readFileSync(
+      path.join(__dirname, '../updater-service/release-public.pem')
+    );
+    if (legacyNotice) {
+      if (!dualGraphics) throw Error('legacy-update-notice-graphics-required');
+      verifyLegacyNoticePublication(folder, tag, build, releaseAssets, gh, key);
+    } else {
+      verifyLegacyUpdateFeeds(
+        folder,
+        tag,
         build,
-        fs.readFileSync(path.join(folder, name)),
-        key,
-        '1280x720'
+        dualGraphics,
+        releaseAssets,
+        gh,
+        feed
       );
-      const hdHomePresent = verifyHdHomeInventory(build, releaseAssets);
-      if (hdHomePresent) {
-        gh([
-          'release',
-          'download',
-          tag,
-          '--pattern',
-          'update-720p.json',
-          '--pattern',
-          'previous-update-720p.json',
-          '--dir',
-          folder
-        ]);
-        const feed = JSON.parse(
-            fs.readFileSync(path.join(folder, 'update-720p.json'))
-          ),
-          previous = JSON.parse(
-            fs.readFileSync(path.join(folder, 'previous-update-720p.json'))
-          );
-        if (!require('node:util').isDeepStrictEqual(feed.previous, previous))
-          throw Error('home-rollback-feed-mismatch');
-        const candidate = homePolicy.verify(feed, key),
-          prior = homePolicy.verify(previous, key),
-          record = build.no_root_ota_720p;
-        if (
-          candidate.home !== record.version ||
-          candidate.helper !== record.helper ||
-          candidate.sha256 !== record.sha256 ||
-          prior.home !== record.previous_version ||
-          prior.sha256 !== record.previous_sha256 ||
-          crypto
-            .createHash('sha256')
-            .update(fs.readFileSync(path.join(folder, 'update-720p.json')))
-            .digest('hex') !== record.feed_sha256
-        )
-          throw Error('home-hd-lineage-proof-mismatch');
-        for (const m of [candidate, prior]) {
-          const name = path.basename(new URL(m.url).pathname);
-          if (
-            m.release !== tag ||
-            name !== 'com.gathin.tvhome_' + m.home + '_720p_all.ipk'
-          )
-            throw Error('home-graphics-mismatch');
-          gh(['release', 'download', tag, '--pattern', name, '--dir', folder]);
-          const raw = fs.readFileSync(path.join(folder, name));
-          if (
-            crypto.createHash('sha256').update(raw).digest('hex') !== m.sha256
-          )
-            throw Error('home-package-mismatch');
-          if (m === candidate)
-            verifyHomeRelease(feed, build, raw, key, '1280x720');
-        }
-      }
     }
     const verifiedSystem = {};
     for (const variant of variants) {
@@ -561,6 +657,8 @@ function main(args) {
         variant.endsWith('-720p') ? '1280x720' : '1920x1080'
       );
     }
+    if (legacyNotice !== requiresLegacyNotices(verifiedSystem))
+      throw Error('legacy-update-notice-mode-mismatch');
     const hasBootstrap = releaseAssets.some(
       (a) => a.name === 'system-bootstrap-v1.json'
     );
@@ -595,14 +693,12 @@ function main(args) {
       'Verified ' +
         tag +
         ': Root ' +
-        candidate.version +
+        build.versions.root +
         ', Home ' +
-        home.home +
+        build.versions.home +
         ', Helper ' +
-        home.helper +
-        ' and signed rollback ' +
-        prior.home +
-        ' match release metadata and packages.\n'
+        build.versions.helper +
+        ' and signed update feeds match release metadata and packages.\n'
     );
     if (option !== '--check-only')
       process.stdout.write(
@@ -618,6 +714,7 @@ module.exports = {
   verifyGraphicsInventory,
   verifyRootRelease,
   verifyHomeRelease,
+  verifyLegacyNoticeFeeds,
   verifySystemRelease,
   verifyHomebrewRelease,
   verifyHomebrewOrigin,

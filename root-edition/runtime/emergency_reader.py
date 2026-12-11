@@ -1,4 +1,4 @@
-"""Read-only observer for the validated ARM32 Magic Remote channel.
+"""Read-only observer for validated ARM32 LG Magic Remote and IR channels.
 
 No EVIOCGRAB, input writes, reinjection, system library patches or key filtering.
 """
@@ -16,6 +16,7 @@ try: from .emergency_gesture import TripleHome
 except ImportError: from emergency_gesture import TripleHome
 EVENT = struct.Struct('<IIHHi')
 NAME = b'LGE M-RCU - Builtin [0]'
+NAMES = (NAME, b'LGE RCU')
 DISCONNECTED = (errno.ENODEV, errno.ENXIO, errno.ENOENT)
 
 
@@ -29,10 +30,65 @@ def query(fd, nr, size):
     return value
 
 
+class InputChannels:
+    """Own a validated set of independent event streams across rescans."""
+    def __init__(self, devices):
+        self.devices = devices
+        self.cursor = 0
+
+    def read(self):
+        names = tuple(self.devices)
+        for _ in names:
+            name = names[self.cursor % len(names)]
+            self.cursor += 1
+            try:
+                return name, os.read(self.devices[name], EVENT.size * 64)
+            except BlockingIOError:
+                continue
+        raise BlockingIOError
+
+    def close(self):
+        devices, self.devices = self.devices, {}
+        for source in devices.values():
+            os.close(source)
+
+
+def input_fds(remote):
+    return tuple(remote.devices.values()) if isinstance(remote, InputChannels) else (remote,)
+
+
+def close_remote(remote):
+    if isinstance(remote, InputChannels):
+        remote.close()
+    else:
+        os.close(remote)
+
+
+def read_remote(remote):
+    if isinstance(remote, InputChannels):
+        return remote.read()
+    return remote, os.read(remote, EVENT.size * 64)
+
+
+def pressed_keys(remote):
+    result = bytearray(256)
+    for source in input_fds(remote):
+        for index, value in enumerate(query(source, 0x18, 256)):
+            result[index] |= value
+    return result
+
+
+def require_emergency_keys(remote):
+    for source in input_fds(remote):
+        keys = query(source, 0x21, 128)
+        if any(not keys[code // 8] & (1 << (code % 8)) for code in (773, 412)):
+            raise ValueError('Emergency Home/Back input capabilities not verified')
+
+
 def open_remote():
     if sys.byteorder != 'little' or struct.calcsize('@llHHi') != 16 or struct.calcsize('P') != 4:
         raise ValueError('Only the validated ARM32 input ABI is supported')
-    found = []
+    found = {}
     try:
         # pathlib.glob can hide permission and I/O errors as an empty result.
         for path in sorted(path for path in Path('/dev/input').iterdir() if path.name.startswith('event')):
@@ -48,15 +104,19 @@ def open_remote():
                 except OSError as exc:
                     if exc.errno == errno.ENODEV: continue
                     raise
-                if name != NAME: continue
-                found.append(fd); fd = None
+                if name not in NAMES: continue
+                if name in found: raise ValueError('Validated input channel ambiguous')
+                require_emergency_keys(fd)
+                found[name] = fd
+                fd = None
             finally:
                 if fd is not None: os.close(fd)
         if not found: raise InputUnavailable('Validated input channel missing')
-        if len(found) != 1: raise ValueError('Validated input channel ambiguous')
-        return found.pop()
+        remote = InputChannels(found)
+        found = {}
+        return remote
     finally:
-        for fd in found: os.close(fd)
+        for fd in found.values(): os.close(fd)
 
 
 def recheck_acknowledged(stamp):
@@ -118,11 +178,6 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
             last_wait = now
 
     validation_stamp = None
-    def require_emergency_keys(source):
-        keys = query(source, 0x21, 128)
-        if any(not keys[code // 8] & (1 << (code % 8)) for code in (773, 412)):
-            raise ValueError('Emergency Home/Back input capabilities not verified')
-
     def reconnect(deadline):
         nonlocal fd, validation_stamp
         while deadline is None or time.monotonic() < deadline:
@@ -132,7 +187,10 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
             try:
                 replacement = open_remote()
                 require_emergency_keys(replacement)
-                pressed = query(replacement, 0x18, 256)
+                if (isinstance(fd, InputChannels) and
+                        not fd.devices.keys() <= replacement.devices.keys()):
+                    raise InputUnavailable('Previously validated input channel missing')
+                pressed = pressed_keys(replacement)
                 while not persistent and guardian is not None and any(pressed) and time.monotonic() < deadline:
                     if guardian.poll(0):
                         return None
@@ -144,7 +202,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                     if not drain(False, source=replacement, phase='reconnect'):
                         return None
                     time.sleep(min(.02, max(0, deadline - time.monotonic())))
-                    pressed = query(replacement, 0x18, 256)
+                    pressed = pressed_keys(replacement)
                 if persistent or not any(pressed) and time.monotonic() < deadline:
                     if guardian is not None and guardian.poll(0):
                         return None
@@ -152,6 +210,10 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                         validation_stamp = None if any(pressed) else stamp()
                     if fd is None:
                         fd, replacement = replacement, None
+                    elif isinstance(fd, InputChannels):
+                        fd.close()
+                        fd.devices, replacement.devices = replacement.devices, {}
+                        fd.cursor = 0
                     else:
                         os.dup2(replacement, fd, inheritable=False)
                     return True
@@ -160,7 +222,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
             except OSError as exc:
                 if exc.errno not in DISCONNECTED: raise
             finally:
-                if replacement is not None: os.close(replacement)
+                if replacement is not None: close_remote(replacement)
             if persistent:
                 waiting()  # A completed scan found no usable remote.
                 time.sleep(.5)
@@ -181,7 +243,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
 
     def drain(history, *, source=fd, phase='startup'):
         for _ in range(64):
-            try: data = os.read(source, EVENT.size * 64)
+            try: _, data = read_remote(source)
             except BlockingIOError: return True
             except OSError as exc:
                 report(phase, 'read_error', exc)
@@ -205,7 +267,8 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                     if value: lost(phase, 'home_activity'); return False
         lost(phase, 'drain_limit'); return False
     def startup():
-        os.set_blocking(fd, False)
+        for source in input_fds(fd):
+            os.set_blocking(source, False)
         if persistent:
             require_emergency_keys(fd)
         # Only the initial queue is historical. Input arriving while waiting is new.
@@ -225,7 +288,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
 
     def monitor(awaiting_recheck):
         nonlocal last_wait, validation_stamp
-        policy = TripleHome()
+        policies = {}
         last_heartbeat = time.monotonic() if recheck_input else None
         last_recovery_home = None
         offered_at = None
@@ -237,14 +300,14 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                 reconnect_deadline = time.monotonic() + 60
                 if not replace(reconnect_deadline):
                     return
-                policy = TripleHome()
+                policies = {}
                 awaiting_recheck = True
                 last_recovery_home = None
                 offered_at = None
             reopened = False
-            select.select([fd], [], [], .1)
+            select.select(input_fds(fd), [], [], .1)
             for _ in range(64):
-                try: data = os.read(fd, EVENT.size * 64)
+                try: source, data = read_remote(fd)
                 except BlockingIOError: break
                 except OSError as exc:
                     if report_device_gone and exc.errno == errno.ENODEV:
@@ -277,7 +340,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                         return
                     # No gesture may span two kernel input-device instances. Process
                     # fresh events before publishing the first replacement heartbeat.
-                    policy = TripleHome()
+                    policies = {}
                     awaiting_recheck = recheck_input
                     last_recovery_home = None
                     offered_at = None
@@ -286,6 +349,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                         break
                     continue
                 if len(data) % EVENT.size: lost('active', 'partial_event'); return
+                policy = policies.setdefault(source, TripleHome())
                 for offset in range(0, len(data), EVENT.size):
                     sec, usec, kind, code, value = EVENT.unpack_from(data, offset)
                     if usec >= 1000000: lost('active', 'invalid_timestamp'); return
@@ -306,7 +370,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                 if not replace(None):
                     return
                 waiting()
-                policy = TripleHome()
+                policies = {}
                 awaiting_recheck = True
                 last_recovery_home = None
                 offered_at = None
@@ -329,7 +393,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                     if persistent or validation_stamp is None or stamp() - validation_stamp >= 250:
                         try:
                             require_emergency_keys(fd)
-                            if any(query(fd, 0x18, 256)):
+                            if any(pressed_keys(fd)):
                                 if persistent: waiting()
                                 continue
                         except OSError as exc:
@@ -337,7 +401,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                             if persistent: waiting()
                             if not replace(None if persistent else time.monotonic() + 60):
                                 return
-                            policy = TripleHome()
+                            policies = {}
                             last_recovery_home = None
                             offered_at = None
                             continue
@@ -380,7 +444,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
             monitor(True)
     finally:
         if missing_at_start and fd is not None:
-            os.close(fd)
+            close_remote(fd)
 
 
 if __name__ == '__main__':
@@ -402,11 +466,11 @@ if __name__ == '__main__':
         if not (profile or boot_wait) or exc.errno not in DISCONNECTED: raise
         fd = None
     try:
-        observe(fd, health, lambda: not any(query(fd, 0x18, 256)),
+        observe(fd, health, lambda: not any(pressed_keys(fd)),
                 report_device_gone=mode == '--report-device-gone',
                 reconnect_on_disconnect=mode == '--reconnect-on-disconnect',
                 recover_input=mode == '--recover-input', wait_input=mode == '--wait-input',
                 recover_profile_input=profile, boot_wait=boot_wait)
     finally:
-        if fd is not None: os.close(fd)
+        if fd is not None: close_remote(fd)
         os.close(health)

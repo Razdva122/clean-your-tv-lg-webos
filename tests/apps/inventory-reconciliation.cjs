@@ -6,7 +6,7 @@ const query = require('../../native/service/app-inventory');
 function model(fail = false) {
   const values = new Map();
   const storage = {
-    getItem: (k) => values.get(k) || null,
+    getItem: (k) => values.get(k) ?? null,
     setItem(k, v) {
       if (fail) throw Error('quota');
       values.set(k, v);
@@ -49,6 +49,26 @@ test('confirmed installed IDs prune removed apps and persist without adding disc
   );
   assert(!restarted.available().some((a) => a.id === 'gone'));
 });
+test('identical confirmed refreshes skip the layout write, including after reload', () => {
+  const { storage, library } = model();
+  const write = storage.setItem;
+  let writes = 0;
+  storage.setItem = (key, value) => {
+    writes++;
+    write(key, value);
+  };
+  const ids = ['kept', 'hidden'];
+  const apps = [{ id: 'kept', title: 'Kept' }];
+  library.refresh(apps, ids);
+  assert.equal(writes, 1);
+  library.refresh(apps, ids);
+  create(storage, [], {}).refresh(apps, ids);
+  assert.equal(writes, 1);
+
+  library.refresh([{ id: 'kept', title: 'Updated' }], ids);
+  assert.equal(writes, 2);
+  assert.equal(create(storage, [], {}).visible()[0].title, 'Updated');
+});
 test('first live inventory initializes fresh Home in desktop order only once', () => {
   const { storage } = model();
   const config = { dockApps: ['video'], hiddenApps: ['hidden'] };
@@ -83,6 +103,39 @@ test('first live inventory initializes fresh Home in desktop order only once', (
       ids
     );
   }
+});
+
+test('catalog refresh and layout edits preserve an unreadable saved layout', () => {
+  const apps = [
+    { id: 'a', title: 'A' },
+    { id: 'b', title: 'B' }
+  ];
+  const valid = JSON.stringify({
+    version: 1,
+    ids: ['b'],
+    hidden: ['a'],
+    catalog: apps
+  });
+  const { storage } = model();
+  for (const damaged of [valid + ',', '{}', '']) {
+    storage.setItem('tvhome.layout', damaged);
+    const library = create(storage, apps, { dockApps: ['a'] });
+    assert.throws(() => library.refresh(apps, ['a', 'b']));
+    assert.throws(() => library.setShowAddApp(false));
+    assert.equal(storage.getItem('tvhome.layout'), damaged);
+    storage.setItem('tvhome.layout', valid);
+    const recovered = create(storage, apps, {});
+    recovered.refresh(apps, ['a', 'b']);
+    assert.deepEqual(
+      recovered.visible().map((app) => app.id),
+      ['b']
+    );
+    assert.deepEqual(recovered.hidden(), ['a']);
+  }
+  const open = create(storage, apps, {});
+  storage.setItem('tvhome.layout', valid + ',');
+  assert.throws(() => open.refresh(apps, ['a', 'b']));
+  assert.equal(storage.getItem('tvhome.layout'), valid + ',');
 });
 
 test('legacy, partial, malformed and contradictory authority never erase saved apps', () => {
@@ -370,14 +423,20 @@ test('icon refresh enforces a total byte budget and cancels stalled requests at 
   assert(catalog.every((a) => a.icon === ''));
 });
 
-test('a silent optional confirmation leaves time to fetch a new icon', async () => {
+test('a silent optional confirmation leaves time to fetch a new icon', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const calls = [];
-  const result = await read('silent', {
+  const pending = read('silent', {
     app: { largeIcon: 'https://192.0.2.1/good' },
     get: get({ '/good': { chunks: [png] } }, calls)
   });
-  assert.equal(result.installedIds, undefined);
+  // Deliver the queued WebSocket replies before advancing the inventory clock.
+  await new Promise(setImmediate);
+  assert.equal(calls.length, 0);
+  t.mock.timers.tick(50);
   assert.equal(calls.length, 1);
+  const result = await pending;
+  assert.equal(result.installedIds, undefined);
   assert.equal(
     result.apps.find((a) => a.id === 'kept').icon,
     'data:image/png;base64,' + png.toString('base64')

@@ -50,6 +50,17 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         window.available = true;
         window.started = false;
         window.popupUnavailable = false;
+        window.dropInlineHeartbeats = false;
+        window.inlineHeartbeats = 0;
+        window.addEventListener('message', (event) => {
+          if (event.data !== 'cytv-screensaver-alive') return;
+          if (dropInlineHeartbeats) event.stopImmediatePropagation();
+          else inlineHeartbeats++;
+        });
+        window.denyScreensaverActivity = false;
+        window.refuseRootActivityOnce = false;
+        window.holdNextActivity = false;
+        window.pendingActivity = null;
         window.personal = { photo: false, video: false };
         window.mediaCalls = [];
         window.ScreensaverPersonal = {
@@ -132,7 +143,12 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
             if (savingBusy) busyConfigure--;
             else if (method === 'screensaverConfigure') backend = payload;
             const channelBusy = statusBusy || savingBusy;
-            const denied = popupUnavailable;
+            const activityDenied =
+              method === 'screensaverActivity' &&
+              (denyScreensaverActivity || refuseRootActivityOnce);
+            if (method === 'screensaverActivity')
+              refuseRootActivityOnce = false;
+            const denied = popupUnavailable || activityDenied;
             const response = JSON.stringify(
               channelBusy
                 ? {
@@ -140,7 +156,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
                     errorText: 'Home control busy'
                   }
                 : {
-                    returnValue: true,
+                    returnValue: !activityDenied,
                     available: available && !denied,
                     state: backend,
                     started: started && !denied,
@@ -152,7 +168,10 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
               pendingStatus.push(send);
             else if (delayPreview && method === 'screensaverPreview')
               pendingPreview = send;
-            else send();
+            else if (holdNextActivity && method === 'screensaverActivity') {
+              holdNextActivity = false;
+              pendingActivity = send;
+            } else send();
           };
         };
       }, edition === 'root');
@@ -161,6 +180,9 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
       });
       await page.addScriptTag({
         path: path.join(root, 'launcher/screensaver-idle.js')
+      });
+      await page.addScriptTag({
+        path: path.join(root, 'launcher/page-visibility.js')
       });
       await page.addScriptTag({
         path: path.join(root, 'launcher/wallpaper-panel.js')
@@ -305,7 +327,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         assert.deepEqual(await page.evaluate(() => receiverCalls), []);
       };
       await assertLocked(true);
-      assert.match(await status.textContent(), /Turn on the screensaver/);
+      assert.match(await status.textContent(), /Automatic start is off/);
       assert.equal(
         await page.evaluate(() => backend.clock),
         undefined,
@@ -337,6 +359,40 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
       assert.equal(await date.isVisible(), true);
       assert.equal(await date.textContent(), 'понедельник');
       assert.equal(await previewTime.textContent(), '12:00');
+      assert.match(
+        await status.textContent(),
+        /Starts on Home after 30 seconds of inactivity/
+      );
+      assert.match(
+        await status.textContent(),
+        /In supported apps, webOS decides when it starts/
+      );
+      assert.equal(/HDMI/.test(await status.textContent()), edition === 'root');
+
+      const overlay = page.locator('#screensaverClockOverlay');
+      await overlay.click();
+      const clockCard = page.getByRole('button', { name: 'Clock only' });
+      await clockCard.focus({ timeout: 1500 });
+      await page.keyboard.press('Enter');
+      assert.equal(await clockCard.getAttribute('aria-pressed'), 'true');
+      assert.equal(
+        await clockCard.evaluate((button) => button === document.activeElement),
+        true
+      );
+      assert.equal(await page.evaluate(() => backend.mode), 'clock');
+      assert.equal(await date.isVisible(), true);
+      assert.equal(
+        await page.locator('#screensaverClockOverlay').isVisible(),
+        false
+      );
+      await page.locator('#screensaverAmbientCard').click();
+      assert.equal(await clockCard.getAttribute('aria-pressed'), 'false');
+      assert.equal(
+        await date.isVisible(),
+        false,
+        'Clock only preserves the overlay preference'
+      );
+      await overlay.click();
       await page.evaluate(() => {
         clockAppearance = { locale: 'en', hour12: true };
         document.dispatchEvent(new CustomEvent('home-clock-format-change'));
@@ -353,9 +409,13 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         await page.waitForFunction(() =>
           document
             .querySelector('.screensaver-status')
-            .textContent.includes('only in Clean Your TV')
+            .textContent.includes('Other apps use the LG screensaver')
         );
         assert.equal(await toggle.isDisabled(), false);
+        assert.match(
+          await status.textContent(),
+          /Other apps use the LG screensaver/
+        );
         assert.equal(
           await page.locator('#screensaverPreview').isDisabled(),
           false
@@ -412,8 +472,15 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
             );
             await page.evaluate(() => {
               delayStatus = true;
+              window.dispatchEvent(new Event('blur'));
+              document.activeElement.blur();
               window.dispatchEvent(new Event('focus'));
             });
+            assert.equal(
+              await page.evaluate(() => document.activeElement.id),
+              'screensaverPreview',
+              'returning from the popup restores the Preview button'
+            );
             await page.clock.runFor(1000);
             assert.deepEqual(
               await relevantCalls(),
@@ -436,7 +503,6 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
           });
         }
       }
-      const overlay = page.locator('#screensaverClockOverlay');
       await overlay.focus();
       await page.evaluate(() => {
         available = false;
@@ -458,8 +524,11 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
       assert.equal(await page.evaluate(() => backend.clockOverlay), false);
       assert.equal(await date.isVisible(), false);
       assert.equal(
-        await page.locator('.screensaver-clock-preview').isVisible(),
-        true
+        await page
+          .locator('.screensaver-preview-frame.screensaver-glow')
+          .isVisible(),
+        true,
+        'the glow remains visible after hiding time and date'
       );
       await page.keyboard.press('Enter');
       assert.equal(await overlay.getAttribute('aria-checked'), 'true');
@@ -468,8 +537,15 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
       await page.keyboard.press('Enter');
       assert.equal(await fiveMinutes.getAttribute('aria-pressed'), 'true');
       assert.equal(await page.evaluate(() => backend.idleTimeoutMs), 300000);
+      assert.match(await status.textContent(), /after 5 minutes of inactivity/);
       await page.locator('#screensaverDelay-30000').click();
       await page.locator('#screensaverScene-ribbon').click();
+      assert.equal(
+        await date.isVisible(),
+        true,
+        'the video thumbnail includes the date'
+      );
+      assert.equal(await previewTime.textContent(), '12:00 PM');
       assert.deepEqual(
         await page
           .locator('.wallpaper-summary .wallpaper-media-badges span')
@@ -487,6 +563,15 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
       await page.locator('#screensaverBackground-photo').click();
       await page.locator('#screensaverScene-ribbon').click();
       assert.equal(await page.evaluate(() => backend.assetId), 'ribbon-photo');
+      assert.equal(
+        await date.isVisible(),
+        true,
+        'the photo thumbnail includes the date'
+      );
+      await overlay.click();
+      assert.equal(await date.isVisible(), false);
+      await overlay.click();
+      assert.equal(await date.isVisible(), true);
       await page
         .locator('.screensaver-settings [data-background-upload]')
         .click();
@@ -501,6 +586,10 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         /192\.168\.1\.2/
       );
       await page.locator('#screensaverReceiverCancel').click();
+      assert.match(
+        await status.textContent(),
+        /Starts on Home after 30 seconds/
+      );
       assert.deepEqual(await page.evaluate(() => receiverCalls), [
         'start:wallpaper',
         'stop'
@@ -511,6 +600,10 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
       });
       await page.locator('#screensaverImport-photo').click();
       await page.waitForFunction(() => backend.assetId === 'personal-photo');
+      assert.match(
+        await status.textContent(),
+        /Personal backgrounds appear only on CYTV Home/
+      );
       assert.match(
         await page.locator('#screensaverImport-photo').textContent(),
         /Replace/
@@ -672,8 +765,14 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
       );
       // Let the regular observer notice the newly eligible Home surface.
       await page.clock.runFor(1000);
+      if (edition === 'root') {
+        await page.evaluate(() => {
+          calls = [];
+          refuseRootActivityOnce = true;
+        });
+      }
       await page.keyboard.press('ArrowRight');
-      await page.clock.runFor(31000);
+      await page.clock.runFor(edition === 'root' ? 33000 : 31000);
       assert.ok(
         (await page.evaluate(() => calls)).some(
           (r) => r.method === 'screensaverActivity'
@@ -683,7 +782,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         (await page.evaluate(() => calls)).some(
           (r) => r.method === 'screensaverEligible'
         ),
-        'fresh real input followed by local idle offers eligibility'
+        'local idle offers eligibility even after one temporary Root activity refusal'
       );
       const refusedAttempts = (await page.evaluate(() => calls)).filter(
         (r) => r.method === 'screensaverEligible'
@@ -696,6 +795,48 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         refusedAttempts,
         'refused activation requires new input instead of retrying old idle'
       );
+      if (edition === 'root') {
+        for (const inFlight of [true, false]) {
+          await page.evaluate((holdReply) => {
+            calls = [];
+            holdNextActivity = holdReply;
+            refuseRootActivityOnce = !holdReply;
+          }, inFlight);
+          await page.keyboard.press('ArrowRight');
+          await page.clock.runFor(250);
+          assert.equal(
+            await page.evaluate(() => pendingActivity !== null),
+            inFlight
+          );
+          assert.ok(
+            await page.evaluate(() =>
+              calls.some((r) => r.method === 'screensaverActivity')
+            )
+          );
+          await page.evaluate(() => {
+            backend.idleTimeoutMs = 60000;
+            HomeScreensaver.activate(true);
+            HomeScreensaver.activate(false);
+            if (pendingActivity) pendingActivity();
+            pendingActivity = null;
+          });
+          await page.clock.runFor(65000);
+          assert.ok(
+            (await page.evaluate(() => calls)).some(
+              (r) => r.method === 'screensaverEligible'
+            ),
+            inFlight
+              ? 'replacing the idle timer during an activity RPC arms the new timer'
+              : 'replacing the idle timer before an activity retry arms the new timer'
+          );
+          await page.evaluate(() => {
+            backend.idleTimeoutMs = 30000;
+            HomeScreensaver.activate(true);
+            HomeScreensaver.activate(false);
+          });
+          await page.clock.runFor(1000);
+        }
+      }
       await page.evaluate(() => {
         calls = [];
         document.body.classList.add('editing');
@@ -973,7 +1114,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         });
         await page
           .locator('.screensaver-status')
-          .filter({ hasText: 'only in Clean Your TV' })
+          .filter({ hasText: 'Other apps use the LG screensaver' })
           .waitFor();
         const inlineOrigin = 'http://cytv-screensaver.invalid/';
         await page.route(
@@ -993,9 +1134,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
           document.head.appendChild(base);
           calls = [];
         }, inlineOrigin);
-        const preview = page.getByRole('button', {
-          name: 'Preview screensaver'
-        });
+        const preview = page.locator('#screensaverPreview');
         await preview.focus();
         await page.keyboard.down('Enter');
         const inline = page.locator('.screensaver-inline.visible');
@@ -1014,7 +1153,16 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
           [],
           'the iframe uses the existing renderer without a popup request'
         );
-        await page.clock.runFor(6000);
+        // Chromium can run the cross-origin frame separately. Let each posted
+        // heartbeat reach Home before advancing the next second on its clock.
+        for (let second = 0; second < 6; second++) {
+          const previous = await page.evaluate(() => inlineHeartbeats);
+          await page.clock.runFor(1000);
+          await page.waitForFunction(
+            (count) => inlineHeartbeats > count,
+            previous
+          );
+        }
         assert.equal(
           await page.evaluate(
             () =>
@@ -1048,8 +1196,19 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
           ],
           'visible inline saver defers successive Active requests and yields on other states'
         );
-        await page.keyboard.press('ArrowLeft');
+        await page.evaluate(() => {
+          document.activeElement.blur();
+          for (const type of ['keydown', 'keyup'])
+            document.activeElement.dispatchEvent(
+              new KeyboardEvent(type, { bubbles: true, keyCode: 461 })
+            );
+        });
         await inline.waitFor({ state: 'detached' });
+        assert.equal(
+          await page.evaluate(() => document.activeElement.id),
+          'screensaverPreview',
+          'LG Back restores the Preview button without leaving settings'
+        );
         assert.equal(
           await page.evaluate(() => window.lgRequests),
           null,
@@ -1115,17 +1274,8 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
           ),
           false
         );
-        // Drop actual heartbeats without touching Home's own timers.
-        await page.evaluate(() => {
-          window.addEventListener(
-            'message',
-            (e) => {
-              if (e.data === 'cytv-screensaver-alive')
-                e.stopImmediatePropagation();
-            },
-            true
-          );
-        });
+        // The listener must be registered before Home's on the same window.
+        await page.evaluate(() => (dropInlineHeartbeats = true));
         await page.clock.runFor(4500);
         assert.equal(
           await page.evaluate(() => window.lgRequests),
@@ -1136,6 +1286,32 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
           document.dispatchEvent(new Event('webOSRelaunch'))
         );
         await inline.waitFor({ state: 'detached' });
+        await page.evaluate(() => {
+          dropInlineHeartbeats = false;
+          popupUnavailable = false;
+          denyScreensaverActivity = true;
+          calls = [];
+          HomeScreensaver.activate(true);
+          HomeScreensaver.activate(false);
+        });
+        await page.keyboard.press('ArrowRight');
+        await page.clock.runFor(29000);
+        assert.equal(await inline.count(), 0, 'honor the 30-second idle delay');
+        assert.ok(
+          await page.evaluate(() =>
+            calls.some(({ method }) => method === 'screensaverActivity')
+          ),
+          'Home received the denied activity reply'
+        );
+        await page.clock.runFor(2000);
+        await inline.waitFor({ timeout: 5000 });
+        assert.equal(
+          await page.evaluate(() =>
+            calls.some(({ method }) => method === 'screensaverEligible')
+          ),
+          false,
+          'a denied activity reply falls back directly to the inline renderer'
+        );
       }
       assert.deepEqual(errors, []);
       await page.close();

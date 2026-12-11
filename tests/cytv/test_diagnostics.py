@@ -14,15 +14,19 @@ class DiagnosticTests(unittest.TestCase):
             store = state.Store(tmp)
             profile = state.target('tv.local', 'no-root')
             store.request_clean_removal(profile)
-            sample = {'kernel_changed': True, 'proc_enumerated': False, 'opaque_interpreter': True,
+            sample = {'kernel_changed': False, 'uptime_reset': True, 'proof_kind': 'kernel-uptime',
+                      'uptime_cs': 25720, 'proc_enumerated': False, 'opaque_interpreter': True,
                       'decision': 'observation-blocked', 'phase': 'final-readback',
+                      'catalog_conflicts': ['ribbon', 'PRIVATE-APP', 'helper-service', {}],
                       'process_matches': ['renewal-service', 'PRIVATE-PATH', 'helper-service', 'renewal-service', {}],
                       'pid': 12345, 'cmdline': 'PRIVATE-COMMAND', 'boot_id': 'PRIVATE-BOOT',
                       'previous_present': 1, 'unknown': 'PRIVATE-VALUE'}
             store.checkpoint(profile, stage='restart-required', cleanup_restart_evidence=sample)
             pending = store.pending(profile)
-            expected = {'kernel_changed': True, 'proc_enumerated': False, 'opaque_interpreter': True,
+            expected = {'kernel_changed': False, 'uptime_reset': True, 'proof_kind': 'kernel-uptime',
+                        'proc_enumerated': False, 'opaque_interpreter': True,
                         'decision': 'observation-blocked', 'phase': 'final-readback',
+                        'catalog_conflicts': ['ribbon'],
                         'process_matches': ['helper-service', 'renewal-service']}
             report = json.loads(diagnostics.create_report(store, 'uninstall', profile, 'uninstall',
                 status={'removal': dict(removal_summary(pending), restart_evidence=sample)}).read_text())
@@ -81,6 +85,7 @@ class DiagnosticTests(unittest.TestCase):
                         store, 'install', profile, 'install-complete', checks=checks)
                     draft = diagnostics.load_issue_draft(path, 'install')
                     self.assertIn('Last verified outcome: Installation completed', draft['body'])
+                    self.assertEqual('Reason: home-button-check-failed' in draft['body'], home_status == 'fail')
                     self.assertEqual('Home button check: failed' in draft['body'], home_status == 'fail')
                     self.assertEqual('home button check failed' in draft['title'], home_status == 'fail')
 
@@ -90,11 +95,67 @@ class DiagnosticTests(unittest.TestCase):
                   'pending': {'action': 'install', 'stage': 'pending'},
                   'error_type': 'OSError', 'reason_code': 'ssh-timeout'}
         draft = diagnostics.issue_draft(report)
-        self.assertIn('Root install', draft['title'])
-        self.assertIn('Observed phase: unknown', draft['body'])
-        self.assertIn('Reason: unknown', draft['body'])
-        self.assertIn('Later observation: doctor at ssh-connect (ssh-timeout)', draft['body'])
-        self.assertIn('Last verified outcome: unknown', draft['body'])
+        self.assertEqual(draft['title'], '[cytv] Root doctor: ssh connect (ssh timeout)')
+        self.assertIn('Goal: install', draft['body'])
+        self.assertIn('Observed phase: ssh-connect', draft['body'])
+        self.assertIn('Reason: ssh-timeout', draft['body'])
+        self.assertNotIn('Earlier failure:', draft['body'])
+        self.assertIn('Last passed check: unknown', draft['body'])
+
+    def test_issue_draft_promotes_doctor_blocker_after_ssh_recovers(self):
+        for history in ('previous_attempt_failure', 'first_failure'):
+            for earlier in ('ssh-authentication', 'ssh-timeout'):
+                with self.subTest(history=history, earlier=earlier):
+                    report = {
+                        'action': 'doctor', 'phase': 'preflight', 'edition': 'root',
+                        'cytv_version': '0.26.3', 'reason_code': 'root-requirements',
+                        'checks': {'ssh': 'pass', 'python3': 'fail', 'root-user': 'pass'},
+                        'last_passed_check': 'root-user',
+                        history: {'action': 'install', 'phase': 'ssh-connect',
+                                  'reason_code': earlier, 'cytv_version': '0.26.2'},
+                    }
+                    draft = diagnostics.issue_draft(report)
+                    self.assertIn('Root doctor: preflight (root requirements)', draft['title'])
+                    self.assertIn('TV Python runtime check failed', draft['title'])
+                    for line in ('Goal: install', 'Observed operation: doctor', 'Installer version: 0.26.3',
+                                 'Reason: root-requirements', 'Failed checks: TV Python executable',
+                                 'Last passed check: root-user', 'Earlier failure: install at ssh-connect (' + earlier + ')'):
+                        self.assertIn(line, draft['body'])
+
+    def test_latest_check_uses_observations_instead_of_checklist_display_order(self):
+        from cytv.checks import CheckList
+        from cytv.diagnostic_context import failure_summary
+        checks = CheckList()
+        checks.prepare('root', 'doctor')
+        checks.update('node-version', 'pass')
+        checks.update('ssh', 'pass')
+        checks.update('node-version', 'pass')   # Independent recheck.
+        with tempfile.TemporaryDirectory() as tmp:
+            report = json.loads(diagnostics.create_report(state.Store(tmp), 'doctor', None,
+                                'preflight', checks=checks).read_text())
+            self.assertEqual(report['last_passed_check'], 'node-version')
+            checks.update('node-version', 'fail')   # Its earlier pass no longer applies.
+            report = json.loads(diagnostics.create_report(state.Store(tmp), 'doctor', None,
+                                'preflight', checks=checks).read_text())
+        self.assertEqual(report['last_passed_check'], 'ssh')
+        self.assertEqual(failure_summary(report)['last_passed_check'], 'ssh')
+        legacy = dict(report, checks={'node-version': 'pass', 'ssh': 'pass'})
+        del legacy['last_passed_check']
+        for value in (legacy, dict(legacy, last_passed_check='private-address'),
+                      dict(legacy, last_passed_check=['ssh']), dict(report, last_passed_check='node-version')):
+            self.assertIn('Last passed check: unknown', diagnostics.issue_draft(value)['body'])
+
+    def test_independent_status_and_incomplete_doctor_do_not_inherit_install_result(self):
+        previous = {'action': 'install', 'phase': 'ssh-connect', 'reason_code': 'ssh-authentication',
+                    'checks': {'ssh': 'pass'}, 'cytv_version': '1.2.3'}
+        for action, phase in (('status', 'status'), ('doctor', 'doctor-complete')):
+            draft = diagnostics.issue_draft({'action': action, 'phase': phase, 'previous_attempt_failure': previous})
+            self.assertIn('Observed operation: ' + action, draft['body'])
+            self.assertIn('Goal: ' + ('status' if action == 'status' else 'install'), draft['body'])
+            self.assertIn('Installer version: unknown', draft['body'])
+            self.assertIn('Last passed check: unknown', draft['body'])
+            self.assertIn('Last verified outcome: unknown', draft['body'])
+            self.assertIn('Earlier failure: install at ssh-connect (ssh-authentication)', draft['body'])
 
     def test_issue_draft_keeps_missing_legacy_failure_reason_unknown(self):
         legacy = {'action': 'install', 'edition': 'root', 'phase': 'activate-root',
@@ -122,6 +183,38 @@ class DiagnosticTests(unittest.TestCase):
         for value in private:
             self.assertNotIn(value, draft['title'])
             self.assertNotIn(value, draft['body'])
+
+    def test_issue_draft_keeps_pending_details_with_their_own_observation(self):
+        report = {
+            'edition': 'no-root', 'action': 'recover', 'phase': 'recover',
+            'reason_code': 'pending-operation', 'pending': {'action': 'install'},
+            'checks': {'ssh': 'pass'},
+            'first_failure': {
+                'action': 'install', 'phase': 'install-packages', 'cytv_version': '0.26.0',
+                'reason_code': 'pending-operation',
+                'no_root_observer': {
+                    'command': 'start', 'failure': 'observer-error',
+                    'observer_reason': 'unexpected-reservation', 'exception_code': 'PRIVATE-CODE',
+                },
+            },
+            'local_recovery': {'reason': 'capsule-missing', 'location': 'PRIVATE-PATH'},
+        }
+
+        draft = diagnostics.issue_draft(report)
+        self.assertEqual(draft['title'], '[cytv] No-root recover: pending operation')
+        self.assertIn('Earlier failure: install at install-packages (pending-operation). No-root observer start (observer-error, unexpected-reservation)',
+                      draft['body'])
+        self.assertIn('Last verified outcome: SSH connection and sign-in verified', draft['body'])
+        self.assertIn('Failure detail: Local recovery (capsule-missing)',
+                      draft['body'])
+        self.assertNotIn('PRIVATE-', draft['body'])
+
+        unknown = dict(report['first_failure'], no_root_observer={
+            'command': 'PRIVATE-COMMAND', 'failure': 'transport-error',
+        })
+        draft = diagnostics.issue_draft(dict(report, first_failure=unknown))
+        self.assertNotIn('No-root observer', draft['body'])
+        self.assertNotIn('PRIVATE-', draft['body'])
 
     def test_issue_draft_uses_allowlisted_package_rejection_reason(self):
         report = {'action': 'install', 'edition': 'no-root', 'phase': 'install-packages',
@@ -333,7 +426,7 @@ class DiagnosticTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ssh=object.__new__(SSH);ssh.root=False
             channel=SimpleNamespace(close=lambda:None)
-            ssh.channel=lambda command:channel
+            ssh.channel=lambda command, deadline:channel
             ssh.chunks=lambda connection,timeout:[json.dumps({
                 'returnValue':False,'errorCode':-1,'errorText':'PRIVATE-KEY 192.0.2.55',
                 'statusValue':30,'details':{'errorCode':'-17','state':'FAILED',

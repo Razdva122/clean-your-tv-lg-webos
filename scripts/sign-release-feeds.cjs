@@ -6,6 +6,11 @@ const fs = require('node:fs'),
 const rootPolicy = require('../root-edition/updater/fetch'),
   homePolicy = require('../updater-service/policy'),
   systemPolicy = require('../system-updater/policy');
+const {
+  legacyNoticeDescriptors,
+  readPublishedAsset,
+  requiresLegacyNotices
+} = require('./legacy-update-notice.cjs');
 function signBootstrap(
   catalog,
   releases,
@@ -37,7 +42,8 @@ function signFeeds(
   publicKey = fs.readFileSync(
     path.join(__dirname, '../updater-service/release-public.pem')
   ),
-  bootstrap = {}
+  bootstrap = {},
+  readAsset = readPublishedAsset
 ) {
   function sign(manifest, policy, generation = 1) {
     const bytes = Buffer.from(JSON.stringify(manifest, null, 2) + '\n');
@@ -156,9 +162,21 @@ function signFeeds(
       if (
         edition === 'root' &&
         manifests.system[key].minimumSupervisorVersion !==
-          (manifests.system[key].supervisor === 2 ? '1.2.10' : '1.1.1')
+          { 1: '1.1.1', 2: '1.2.10', 3: '1.2.12' }[
+            manifests.system[key].supervisor
+          ]
       )
         throw Error('root-minimum-supervisor-required');
+      if (edition === 'no-root' && manifests.system[key].supervisor === 3) {
+        if (manifests.system[key].minimumSupervisorVersion !== '1.2.12')
+          throw Error('no-root-minimum-supervisor-required');
+        const legacy = manifests[key.endsWith('-720p') ? 'home-720p' : 'home'];
+        if (
+          legacy &&
+          (legacy.schema !== 2 || legacy.requires !== 'system-updater')
+        )
+          throw Error('ribbon-home-on-legacy-channel');
+      }
       const launcher = manifests.system[key].components.find(
         (c) => c.name === (edition === 'root' ? 'root' : 'home')
       );
@@ -184,9 +202,30 @@ function signFeeds(
       bootstrap.publicKey || publicKey,
       bootstrap.keyChain || []
     );
+  if (requiresLegacyNotices(manifests.system)) {
+    const notices = legacyNoticeDescriptors(readAsset, publicKey);
+    for (const [file, descriptor] of Object.entries(notices))
+      result[file] = sign(
+        descriptor,
+        file.startsWith('root-') ? rootPolicy : homePolicy
+      );
+    // The FHD rollback descriptor remains a preparation input. Standalone
+    // legacy No-root clients cannot install a notice without a nested rollback.
+    delete result['previous-update-720p.json'];
+  }
   return result;
 }
-module.exports = { signFeeds, signBootstrap };
+function verifyLegacyPackages(folder, descriptors) {
+  require('node:child_process').execFileSync(
+    process.env.PYTHON || 'python3',
+    [path.join(__dirname, 'legacy_home_feed.py'), folder],
+    {
+      input: JSON.stringify(descriptors),
+      stdio: ['pipe', 'inherit', 'inherit']
+    }
+  );
+}
+module.exports = { signFeeds, signBootstrap, verifyLegacyPackages };
 if (require.main === module) {
   try {
     const [input, output] = process.argv.slice(2);
@@ -207,6 +246,13 @@ if (require.main === module) {
       process.env.BOOTSTRAP_SIGNING_KEY_CHAIN || '[]'
     );
     delete process.env.BOOTSTRAP_SIGNING_KEY_CHAIN;
+    if (manifests.productSchema !== 2)
+      verifyLegacyPackages(
+        output,
+        ['home', 'previous', 'home-720p', 'previous-720p']
+          .filter((name) => manifests[name])
+          .map((name) => manifests[name])
+      );
     const feeds = signFeeds(manifests, key, undefined, {
       privateKey: bootstrapKey,
       keyChain,

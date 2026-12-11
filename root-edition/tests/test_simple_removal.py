@@ -31,8 +31,37 @@ class SimpleRemoval(unittest.TestCase):
         (payload/'root-updater/bundle.json').write_text('{"files":{"install_driver.py":"fixture","package.json":"fixture","services.json":"fixture"}}')
         driver.device.payload=payload
 
+    def test_full_removal_closes_both_catalogued_ribbons_before_vendor_requests(self):
+        driver, identifier, root, _, _, calls, present = self.prepare()
+        from observed_install import remove as vendor_remove
+        request = driver.store.read('request-' + identifier)
+        driver.store.write('request-' + identifier, dict(request, state='complete'))
+        popups = {'com.gathin.tvhome.ribbon', 'com.cleanyourtv.root.ribbon.popup'}
+        present.update(popups)
+        running = popups | {'org.example.other'}
+        original = driver.device.rpc
+        def rpc(method, payload):
+            if method.endswith('/running'):
+                return {'returnValue': True, 'running': [{'id': app} for app in running]}
+            if method.endswith('/closeByAppId'):
+                self.assertIn(payload['id'], popups)
+                running.remove(payload['id'])
+                return {'returnValue': True}
+            return original(method, payload)
+        def remove(app, timeout):
+            self.assertNotIn(app, running)
+            return vendor_remove(app, timeout=timeout)
+        driver.device.rpc = rpc
+        with patch('observed_install.remove', side_effect=remove):
+            result = driver.clean_remove(identifier)
+        self.assertEqual(result['stage'], 'verified-clean', result)
+        self.assertEqual(running, {'org.example.other'})
+        for app in popups:
+            self.assertEqual(calls.count('remove-' + app), 1)
+
     def test_quiescent_removal_completes_without_restart(self):
         driver,identifier,root,updater,payload,calls,present=self.prepare()
+        present.add('com.gathin.tvhome.ribbon')
         original=driver.store.read('request-'+identifier)
         original['state']='complete'
         driver.store.write('request-'+identifier,original)
@@ -40,6 +69,7 @@ class SimpleRemoval(unittest.TestCase):
         self.assertEqual(result['stage'],'verified-clean',result)
         self.assertTrue(result['result']['verified_clean'])
         self.assertFalse(present)
+        self.assertEqual(calls.count('remove-com.gathin.tvhome.ribbon'), 1)
         self.assertFalse((root/'state/ssap.json').exists())
         self.assertTrue(driver.device.verify_clean(result))
 
@@ -384,7 +414,8 @@ class SimpleRemoval(unittest.TestCase):
         developer = base/'developer'
         sdk = developer/'apps/usr/palm'
         apps = ('com.cleanyourtv.root.preview', 'com.gathin.tvhome',
-                'com.local.nativehome', 'com.cleanyourtv.screensaver')
+                'com.local.nativehome', 'com.cleanyourtv.screensaver', 'com.cleanyourtv.root.ribbon.popup',
+                'com.gathin.tvhome.ribbon')
         for app in apps:
             package = sdk/'packages'/app
             package.mkdir(parents=True)

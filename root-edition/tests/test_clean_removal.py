@@ -41,6 +41,22 @@ class CoordinatorCleanRemoval(unittest.TestCase):
             self.owner.store.write('request-'+self.id, original)
         return original
 
+    def test_gen2_terminal_bootstrap_transfers_only_its_original_lease(self):
+        with self.owner.operation('system-bootstrap', 'bootstrap.json') as lease:
+            self.owner.stage(lease, 'complete', terminal=True)
+            original = dict(lease)
+        target = self.driver.removal_target(self.id)
+        self.assertEqual((target['target_operation'], target['target_lease']), (self.id, original['id']))
+        with self.assertRaises(Busy):
+            self.driver.clean_remove(self.id, self.id, '1'*32)
+        self.assertEqual(self.device.calls, [])
+        result = self.driver.clean_remove(self.id, self.id, original['id'])
+        self.assertEqual(result['original']['lease'], original)
+        self.assertEqual(result['final_original_lease'], original['id'])
+        self.assertEqual(result['final_fence'], self.owner.status()['id'])
+        self.assertEqual((result['stage'], result['operation'], result['removal']),
+                         ('verified-clean', self.id, self.id))
+
     def test_partial_install_uses_original_lease_and_preserves_first_failure(self):
         original = self.original()
         result = self.driver.clean_remove(self.id)
@@ -114,7 +130,7 @@ class CoordinatorCleanRemoval(unittest.TestCase):
     def test_clean_native_install_handoff_uses_new_lease_and_never_replays(self):
         first=self.driver.clean_remove(self.id)
         calls=[]
-        self.device.preflight=lambda payload,options,product:calls.append(('preflight',product))
+        self.device.preflight=lambda payload,options,product,compositor:calls.append(('preflight',product,compositor))
         self.device.prepare_clean_install=lambda record:calls.append(('handoff',record['operation']))
         self.device.native_deploy=lambda payload:{'returnValue':True,'installed':'com.cleanyourtv.root.preview','home_changed':False}
         identifier='b'*32
@@ -122,7 +138,7 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         self.assertEqual(result['state'],'complete')
         self.assertEqual(result['clean_predecessor'],first['operation'])
         self.assertNotEqual(result['lease'],first['lease'])
-        self.assertEqual(calls,[('preflight',False),('handoff',self.id)])
+        self.assertEqual(calls,[('preflight',False,True),('handoff',self.id)])
         self.assertEqual(self.driver.native_install(identifier,'/verified'),result)
         self.assertEqual(len(calls),2)
 
@@ -237,6 +253,29 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         self.assertEqual(self.owner.status(),before)
         self.assertEqual(self.owner.store.read('request-'+self.id),original)
 
+    def test_inspect_cli_admits_fresh_install_after_verified_removal(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        import install_driver
+        import install_device
+
+        self.driver.clean_remove(self.id)
+        lease = self.owner.status()
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['install_driver', 'inspect', '--for-install']), patch.object(
+            install_device, 'checked_store', return_value=self.owner.store
+        ), patch.object(install_device, 'LocalDevice', return_value=self.device), patch.object(
+            self.device, 'log', create=True
+        ), redirect_stdout(output):
+            install_driver.main()
+
+        reply = json.loads(output.getvalue())
+        self.assertEqual(reply['state'], 'fresh')
+        self.assertTrue(reply['installation']['can_install'])
+        self.assertTrue(reply['installation']['clean_removal_verified'])
+        self.assertEqual(self.owner.status(), lease)
+
     def test_clean_inspection_refuses_incomplete_or_drifted_proof(self):
         self.driver.clean_remove(self.id)
         self.device.inspect=lambda:{'state':'recovery_required','can_install':False,'can_maintain':False}
@@ -291,6 +330,7 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         cases = (
             (ValueError('restored_routes_changed'), 'ValueError', 'restored_routes_changed', None),
             (ValueError('PRIVATE'), 'ValueError', None, None),
+            (AttributeError('PRIVATE'), 'AttributeError', None, None),
             (subprocess.CalledProcessError(1, ['/usr/bin/node', '/PRIVATE/cleanup_tail.js', 'stock-proof'],
                                            stderr=b'CYTV_CLEAN_TAIL: route-changed\n'),
              'CalledProcessError', 'route-changed', 1),
@@ -396,7 +436,7 @@ class HomebrewRemoval(unittest.TestCase):
         self.payload.mkdir(mode=0o700)
         (self.payload/'root').mkdir(parents=True)
         (self.payload/'root-updater').mkdir()
-        self.device.preflight = lambda payload, options, product: None
+        self.device.preflight = lambda payload, options, product, **kwargs: None
         private_temp = patch('install_device.PRIVATE_TEMP', directory)
         private_temp.start()
         self.addCleanup(private_temp.stop)
@@ -1015,6 +1055,8 @@ class PartialDeviceRemoval(unittest.TestCase):
                          target_sha256='b'*64, target=dict(dev=1, ino=2, size=52, mtime_ns=3))
         if content_home:
             admission.update(model='65NANO926PB', firmware='03.34.55', webos='6.3.2')
+        else:
+            admission.update(model='55UN8060PVB', firmware='04.50.52', webos='5.5.0')
         uid = os.getuid()
         with patch.object(backend, 'boot_identity', return_value=BOOT):
             backend.prepare(root, 'a'*64, admission, uid)
@@ -1030,6 +1072,8 @@ class PartialDeviceRemoval(unittest.TestCase):
         chain = root.parent/'fixture-chain.json'
         chain.write_text(json.dumps([own, vendor]))
         rows = root.parent/'fixture-surfaces.json'
+        sam_refusal = root.parent/'sam-refusal'
+        surface_refusal = root.parent/'surface-refusal'
         fixture_runtime = payload/'root/runtime'
         source = Path(deploy.__file__).parent
         support = payload/'root-updater'
@@ -1039,6 +1083,8 @@ class PartialDeviceRemoval(unittest.TestCase):
         shutil.copytree(source/'updater', support/'updater', ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copytree(source/'runtime', fixture_runtime, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns('__pycache__'))
+        (fixture_runtime/'compositor_home.py').replace(fixture_runtime/'c1_keyfilter.py')
+        (fixture_runtime/'compositor-home-filter.js').replace(fixture_runtime/'c1-home-filter.js')
         native = fixture_runtime/'c1-keyfilter-guard'
         shutil.copyfile(guard.binary, native)
 
@@ -1056,8 +1102,12 @@ def read_chain(): return json.loads(Path({str(chain)!r}).read_text())
 def write_chain(value, **kwargs): Path({str(chain)!r}).write_text(json.dumps(value))
 def luna(uri, payload):
     if uri == 'luna://com.webos.applicationManager/getForegroundAppInfo':
+        if Path({str(sam_refusal)!r}).exists():
+            raise RuntimeError('PRIVATE SAM client error')
         return dict(returnValue=True, appId={'content.youtube' if content_home else backend.STOCK!r})
     if uri == 'luna://com.webos.surfacemanager/getForegroundAppInfo':
+        if Path({str(surface_refusal)!r}).exists():
+            raise TimeoutError('PRIVATE compositor client error')
         return dict(returnValue=True, foregroundAppInfo=json.loads(Path({str(rows)!r}).read_text()))
     raise AssertionError(uri)
 """)
@@ -1099,6 +1149,20 @@ def luna(uri, payload):
             self.assertEqual(blocked['stage'], 'original-writers-fenced', blocked.get('last_failure'))
             self.assertEqual(blocked['last_failure']['cleanup_probe']['native_reason'], 'effect_busy')
             effect_lock.unlink()
+            for refusal, expected in ((sam_refusal, 'stock-foreground-unavailable'),
+                                      (surface_refusal, 'stock-surface-unavailable')):
+                with self.subTest(unavailable=expected):
+                    refusal.touch()
+                    rows.write_text('[]')
+                    blocked = driver.clean_remove(identifier)
+                    self.assertEqual('original-writers-fenced', blocked['stage'])
+                    probe = blocked['last_failure']['cleanup_probe']
+                    self.assertEqual('ui_release_failed', probe['native_reason'])
+                    self.assertEqual(expected, probe['restore_check'])
+                    self.assertNotIn('PRIVATE', str(probe))
+                    self.assertTrue(present)
+                    self.assertFalse(any(call.startswith('remove-') for call in calls))
+                    refusal.unlink()
             for surfaces in ([dict(stock, displayId=False)], [dict(stock, displayId=0.0)],
                              [dict(stock, visible=False)], [], [stock, dict(stock, appId=backend.APP)],
                              [screensaver], [dict(stock, visible=False), screensaver],
@@ -1495,6 +1559,7 @@ def luna(uri, payload):
         class Model(install_device.LocalDevice):
             def rpc(self,method,data):
                 calls.append(method)
+                if method.endswith('/running'):return {'returnValue':True,'running':[]}
                 if method.endswith('/status'):return {'returnValue':True,'status':{'apps':[]}}
                 if method=='com.palm.activitymanager/list':return {'returnValue':True,'activities':[]}
                 if method.endswith('/getAllInputStatus'):return {'returnValue':True,'devices':[]}
@@ -2223,6 +2288,8 @@ def luna(uri, payload):
                 released_retry = driver.clean_remove(identifier, failed['removal'], lease)
             self.assertEqual(released_retry['last_failure']['cleanup_step'], 'home-readback')
             self.assertEqual(released_retry['last_failure']['exception_type'], 'ValueError')
+            self.assertEqual(released_retry['last_failure'].get('cleanup_readback'),
+                             {'check': 'home-settings', 'reason': 'stock-proof-ineligible'})
             compositor.assert_not_called()
             store.write('no-root-'+successor, {**binding, 'completed': False})
             rejected = driver.clean_remove(identifier, failed['removal'], lease)
@@ -2810,8 +2877,9 @@ def luna(uri, payload):
         device.current_boot = '22222222-2222-2222-2222-222222222222'
         self.assertEqual(driver.clean_remove(first)['stage'], 'verified-clean')
 
-        def preflight(candidate, options, product):
+        def preflight(candidate, options, product, *, compositor):
             self.assertFalse(product)
+            self.assertTrue(compositor)
             device.payload = Path(candidate)
         device.preflight = preflight
         device.log = lambda error: None

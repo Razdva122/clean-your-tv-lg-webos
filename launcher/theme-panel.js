@@ -8,6 +8,7 @@
     signal = null,
     busy = false,
     mode = 'list',
+    addMethod = null,
     tick,
     view = 0,
     settingsOwner = false,
@@ -161,7 +162,7 @@
       root.ThemeManager.reset();
       render();
     });
-    button('Back', close);
+    button('Back', addMethod ? backFromSource : close);
     if (ownsFocus) focusFirst();
   }
   function trial(item) {
@@ -230,7 +231,8 @@
       }
     );
   }
-  function render() {
+  function render(focusId) {
+    addMethod = null;
     stopReceiver();
     if (!openNow()) return;
     var ownsFocus = panel.contains(document.activeElement);
@@ -280,6 +282,7 @@
             return !isSelected(item);
           })
         );
+        card.appendChild(node('h3', 'Installed themes'));
         var installed = node('div');
         installed.className = 'theme-installed-grid';
         card.appendChild(installed);
@@ -318,7 +321,7 @@
             label.className = 'theme-choice';
             label.appendChild(node('strong', unavailableLabel(item)));
             row.appendChild(label);
-            row.appendChild(installedActions(item));
+            appendRemove(item, row);
             return;
           }
           var b = node('button');
@@ -356,18 +359,19 @@
             installedPreview(item, slot);
           }
           b.appendChild(node('strong', item.title));
-          var badge = node('span', 'Selected');
-          badge.className = 'theme-selected';
-          badge.setAttribute('aria-hidden', String(!selected));
-          b.appendChild(badge);
-          row.appendChild(b);
-          row.appendChild(
+          b.appendChild(
             node(
               'small',
               themeSize(preview || item) ||
                 (item.builtin ? 'Built-in' : 'Downloaded')
             )
           );
+          var badge = node('span');
+          badge.className = 'theme-selected';
+          badge.textContent = '✓ ' + t('Selected');
+          badge.setAttribute('aria-hidden', String(!selected));
+          b.appendChild(badge);
+          row.appendChild(b);
           if (!item.builtin) {
             var meta = node(
               'p',
@@ -376,31 +380,18 @@
             meta.className = 'theme-meta';
             row.appendChild(meta);
           }
-          row.appendChild(installedActions(item));
+          appendRemove(item, row);
         });
         var actions = node('div');
         actions.className = 'theme-picker-actions';
-        card.insertBefore(actions, installed);
-        function entryAction(label, description, fn, id) {
+        card.appendChild(actions);
+        function entryAction(label, fn, id) {
           var b = button(label, fn, id);
           b.className = 'theme-entry-action';
-          var detail = node('small', description);
-          b.appendChild(detail);
           actions.appendChild(b);
         }
-        entryAction(
-          'Theme showcase',
-          'Community themes',
-          catalog,
-          'themeCatalog'
-        );
-        entryAction(
-          'Receive from computer',
-          'Send a theme from your computer',
-          receivePush,
-          'themeReceive'
-        );
-        entryAction('Add by ID', 'Theme ID', urlForm, 'themeAddUrl');
+        entryAction('Theme showcase', catalog, 'themeCatalog');
+        entryAction('Add theme', addMethods, 'themeAdd');
         if (!inlineHost) button('Back', close);
         var selected = Array.prototype.slice
           .call(installed.querySelectorAll('button[data-theme-id]'))
@@ -408,7 +399,9 @@
             return b.getAttribute('aria-pressed') === 'true';
           })[0];
         if (restoreSelected) {
-          if (selected) selected.focus();
+          var target =
+            typeof focusId === 'string' && document.getElementById(focusId);
+          if (target || selected) (target || selected).focus();
           else focusFirst();
         } else if (inlineHost) {
           var appearance = document.getElementById('settings-pane-themes');
@@ -426,27 +419,36 @@
   function unavailableLabel(item) {
     return t(item.title) + ' · ' + item.reference;
   }
-  function installedActions(item) {
-    var actions = node('div');
-    actions.className = 'theme-card-actions';
-    if (!item.unavailable) {
-      var apply = node('button', 'Apply theme');
-      apply.type = 'button';
-      apply.onclick = function () {
-        selectInstalled(item);
-      };
-      actions.appendChild(apply);
-    }
-    if (!item.builtin) {
-      var remove = node('button', 'Remove');
-      remove.type = 'button';
-      remove.className = 'theme-remove';
-      remove.onclick = function () {
-        removeInstalled(item);
-      };
-      actions.appendChild(remove);
-    }
-    return actions;
+  function appendRemove(item, row) {
+    if (item.builtin) return;
+    var remove = node('button', 'Remove');
+    remove.type = 'button';
+    remove.className = 'theme-remove';
+    remove.onclick = function () {
+      removeInstalled(item);
+    };
+    row.appendChild(remove);
+  }
+  function addMethods(focusId) {
+    stopReceiver();
+    standard();
+    view++;
+    busy = false;
+    mode = 'add';
+    addMethod = null;
+    heading('Add theme');
+    var receive = button('Receive from computer', receivePush, 'themeReceive');
+    var byId = button('Add by ID', urlForm, 'themeAddUrl');
+    button('Back', backToList);
+    (focusId === byId.id ? byId : receive).focus();
+  }
+  function backToList() {
+    render(mode === 'add' ? 'themeAdd' : 'themeCatalog');
+  }
+  function backFromSource() {
+    if (addMethod) addMethods(addMethod);
+    else if (mode === 'detail') catalog();
+    else backToList();
   }
   function installedPreview(item, parent) {
     root.ThemeManager.preview(item).then(
@@ -507,7 +509,7 @@
     }
     parent.appendChild(badges);
   }
-  function previewImage(entry, parent) {
+  function previewImage(entry, parent, deferLoad) {
     if (!entry.preview) return;
     var frame = parent.classList.contains('theme-preview-slot')
       ? parent
@@ -517,13 +519,15 @@
       parent.insertBefore(frame, parent.firstChild);
     }
     var image = node('img');
-    image.src = entry.preview;
+    // Older TV engines load the same images eagerly when native deferral is unavailable.
+    if (deferLoad && 'loading' in image) image.loading = 'lazy';
     image.alt = '';
     image.width = 480;
     image.height = 270;
     image.onerror = function () {
       image.hidden = true;
     };
+    image.src = entry.preview;
     frame.insertBefore(image, frame.firstChild);
     mediaBadges(entry, frame);
     return image;
@@ -543,7 +547,7 @@
       version = ++view;
     heading('Theme showcase', 'Choose a preview to see details.');
     message('Loading themes…');
-    button('Back', render);
+    button('Back', backFromSource);
     focusFirst();
     function display(entries) {
       if (version !== view) return;
@@ -562,12 +566,13 @@
       var grid = node('div');
       grid.className = 'theme-catalog-grid';
       card.appendChild(grid);
-      entries.forEach(function (entry) {
+      entries.forEach(function (entry, index) {
         var b = node('button');
         b.type = 'button';
         b.className = 'theme-catalog-card';
         b.setAttribute('data-theme-id', entry.id);
-        previewImage(entry, b);
+        // The leading cards render immediately; defer the rest when supported.
+        previewImage(entry, b, index >= 3);
         b.appendChild(node('strong', entry.title));
         b.appendChild(
           node(
@@ -586,7 +591,7 @@
         grid.appendChild(b);
       });
       button('Refresh', catalog, 'themeCatalogRefresh');
-      button('Back', render, 'themeCatalogBack');
+      button('Back', backFromSource, 'themeCatalogBack');
       var target =
         key &&
         Array.prototype.slice.call(grid.children).filter(function (b) {
@@ -770,7 +775,7 @@
           },
           'themeDownload'
         );
-      button('Back', catalog);
+      button('Back', backFromSource);
       focusFirst();
     }
     if (entry.builtin || installed) actions(installed || entry);
@@ -806,6 +811,7 @@
     }
   }
   function receivePush() {
+    addMethod = 'themeReceive';
     stopReceiver();
     standard();
     if (root.CYTV_BROWSER_PREVIEW === true) {
@@ -819,10 +825,10 @@
       card.appendChild(
         node(
           'p',
-          'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.'
+          'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.'
         )
       );
-      button('Back', render);
+      button('Back', backFromSource);
       focusFirst();
       return;
     }
@@ -835,14 +841,7 @@
     receiverSignal = requestSignal;
     heading('Receive from computer', 'Send a theme from your computer');
     message('Starting TV receiver…');
-    button(
-      'Cancel',
-      function () {
-        stopReceiver();
-        render();
-      },
-      'themeReceiverCancel'
-    );
+    button('Cancel', backFromSource, 'themeReceiverCancel');
     focusFirst();
     function live() {
       return version === view && !requestSignal.cancelled && openNow();
@@ -854,7 +853,7 @@
       heading('Receive from computer');
       message(e.message);
       button('Try again', receivePush, 'themeReceiverRetry');
-      button('Back', render);
+      button('Back', backFromSource);
       focusFirst();
     }
     function poll() {
@@ -937,19 +936,13 @@
         )
       );
       message('Waiting for computer…');
-      button(
-        'Cancel',
-        function () {
-          stopReceiver();
-          render();
-        },
-        'themeReceiverCancel'
-      );
+      button('Cancel', backFromSource, 'themeReceiverCancel');
       focusFirst();
       poll();
     }, error);
   }
   function urlForm() {
+    addMethod = 'themeAddUrl';
     standard();
     view++;
     mode = 'url';
@@ -982,7 +975,7 @@
       },
       'themeLoad'
     );
-    button('Back', render);
+    button('Back', backFromSource);
     input.focus();
   }
   function loadUrl(url) {
@@ -1001,7 +994,7 @@
       }
       view++;
       busy = false;
-      render();
+      backFromSource();
     });
     focusFirst();
     root.ThemeManager.resolve(url, signal).then(
@@ -1016,7 +1009,7 @@
             download(entry);
           });
         });
-        button('Back', render);
+        button('Back', backFromSource);
         focusFirst();
       },
       function (e) {
@@ -1038,7 +1031,7 @@
       if (signal.cancel) signal.cancel();
       view++;
       busy = false;
-      render();
+      backFromSource();
     });
     focusFirst();
     root.ThemeManager.install(entry, signal, function (i, total) {
@@ -1100,7 +1093,7 @@
         if (mode === 'trial' || mode === 'preparing') revert();
         else if (mode === 'rollback') close();
         else if (mode === 'list' || mode === 'applying-installed') close();
-        else if (mode === 'detail') catalog();
+        else if (mode === 'add') backToList();
         else {
           stopReceiver();
           if (signal) {
@@ -1108,7 +1101,10 @@
             if (signal.cancel) signal.cancel();
           }
           view++;
-          render();
+          busy = false;
+          if (addMethod || mode === 'detail' || mode === 'catalog')
+            backFromSource();
+          else render();
         }
         return;
       }
@@ -1210,7 +1206,7 @@
       heading('Receive from computer');
       message('Theme receiver stopped. Try again.');
       button('Try again', receivePush, 'themeReceiverRetry');
-      button('Back', render);
+      button('Back', backFromSource);
       focusFirst();
     }
     if (document.hidden && root.ThemeManager.current().trial)

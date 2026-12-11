@@ -17,8 +17,11 @@ class LocalChannel:
             raise EOFError('SSH server rejected oversized exec request')
         self.command, self.input, self.closed = command, b'', False
 
-    def sendall(self, data):
+    def settimeout(self, timeout): pass
+
+    def send(self, data):
         self.input += data
+        return len(data)
 
     def shutdown_write(self):
         shell = Path('/bin/sh')
@@ -49,7 +52,7 @@ class LocalChannel:
 class LongSSHCommands(unittest.TestCase):
     def remote(self):
         remote = SSH(None)
-        def channel(command):
+        def channel(command, deadline):
             remote.last_channel = LocalChannel(command)
             return remote.last_channel
         remote.channel = channel

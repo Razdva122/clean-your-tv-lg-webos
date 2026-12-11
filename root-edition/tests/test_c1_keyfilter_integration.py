@@ -1,4 +1,5 @@
 """Build and LS2 boundaries of the mount-free C1 routing mode."""
+import hashlib
 import json
 import os
 import subprocess
@@ -9,6 +10,8 @@ from pathlib import Path
 import tempfile
 import unittest
 from test_c1_gate_bundle import load, static_arm
+
+APPINFO = 'usr/palm/applications/com.cleanyourtv.root.preview/appinfo.json'
 
 
 class KeyfilterIntegrationTests(unittest.TestCase):
@@ -31,7 +34,10 @@ class KeyfilterIntegrationTests(unittest.TestCase):
             helper = root / 'guardian'
             helper.write_bytes(static_arm() + b'CYTV-QML-KEYFILTER-1\0')
             bundle = root / 'bundle'
-            load('build').build(bundle, experimental_c1_keyfilter=helper, legacy_node_beta=True)
+            package = load('build').build(bundle, experimental_c1_keyfilter=helper, legacy_node_beta=True)
+            from cytv.package import data_files
+            metadata = json.loads(data_files(package.read_bytes())[APPINFO])
+            self.assertNotIn('supportQuickStart', metadata)
             subprocess.run([sys.executable, '-c',
                             "from deploy import verify_bundle; verify_bundle('.', allow_experimental=True)"],
                            cwd=bundle, check=True, capture_output=True)
@@ -43,20 +49,23 @@ from pathlib import Path
 from unittest.mock import patch
 from runtime import c1_keyfilter as backend, embedded_home as embedded
 root = Path(sys.argv[1]); root.mkdir(mode=0o700)
+schema = int(sys.argv[2])
 (root/'runtime').mkdir(mode=0o700)
-for name in (*embedded.ASSETS, 'c1-keyfilter-guard'):
+for name in (*embedded.ASSETS, embedded.RIBBON_ASSET, 'c1-keyfilter-guard'):
     target = root/'runtime'/name
     shutil.copyfile(Path('runtime')/name, target)
     target.chmod(0o700 if name == 'c1-keyfilter-guard' else 0o600)
 guard = root/'runtime/c1-keyfilter-guard'
 info = guard.stat()
 admission = dict(model='capability-fixture', firmware='99.0.1', webos='88.7.6',
-    target_sha256='b'*64, target=dict(dev=info.st_dev,ino=info.st_ino,
+    target_sha256=embedded.W18H_COMPOSITOR_SHA256 if schema == 5 else 'b'*64,
+    target=dict(dev=info.st_dev,ino=info.st_ino,
     size=info.st_size,mtime_ns=info.st_mtime_ns))
 with patch.object(embedded, 'COMPOSITOR', guard), patch.object(embedded, 'matches', return_value=True), patch.object(backend, 'boot_identity', return_value='12345678-1234-1234-1234-123456789abc'):
     result = backend.prepare(root, hashlib.sha256(guard.read_bytes()).hexdigest(), admission, uid=os.getuid())
-    assert result['schema'] == 4
+    assert result['schema'] == schema
     assert json.loads((root/'home-backend.json').read_text()) == result
+    assert (root/'c1-keyfilter/config').read_bytes().startswith(b'CYTV-QML-KEYFILTER-1\n')
     # Existing size and metadata guards remain effective after packaging fix.
     asset = root/'runtime/embedded-home.js'
     for bad, mode in ((b'x'*(256*1024+1), 0o600), (b'unsafe writable source', 0o622)):
@@ -69,9 +78,13 @@ with patch.object(embedded, 'COMPOSITOR', guard), patch.object(embedded, 'matche
         else:
             raise AssertionError('Unsafe QML asset admitted')
 """
-            prepared = subprocess.run([sys.executable, '-c', program, str(root/'prepared')],
-                                      cwd=bundle, capture_output=True, text=True)
-            self.assertEqual(prepared.returncode, 0, prepared.stderr)
+            for schema in (4, 5):
+                prepared = subprocess.run(
+                    [sys.executable, '-c', program, str(root/f'prepared-{schema}'), str(schema)],
+                    cwd=bundle, capture_output=True, text=True)
+                self.assertEqual(prepared.returncode, 0, prepared.stderr)
+            self.assertEqual((bundle/'runtime/c1-ribbon-filter.js').read_bytes(),
+                             b'var cytvC1Ribbon = true;\n' + (bundle/'runtime/c1-home-filter.js').read_bytes())
             release = json.loads((bundle/'release.json').read_bytes())
             deploy = load('deploy')
             self.assertTrue((bundle/deploy.BETA_MIGRATION_SCRIPT).is_file())
@@ -102,12 +115,19 @@ with patch.object(embedded, 'COMPOSITOR', guard), patch.object(embedded, 'matche
             self.assertIn('c1-keyfilter-v1', release['capabilities'])
             for name in ('c1-keyfilter-guard', 'c1_keyfilter.py', 'c1-home-filter.js', 'c1_gate.py'):
                 self.assertIn('runtime/' + name, manifest['files'])
+            source = Path(__file__).resolve().parents[1] / 'runtime'
+            for installed, filename in (('c1_keyfilter.py', 'compositor_home.py'),
+                                        ('c1-home-filter.js', 'compositor-home-filter.js')):
+                self.assertEqual((root / 'bundle/runtime' / installed).read_bytes(),
+                                 (source / filename).read_bytes())
             self.assertNotIn('runtime/c1-home-gate', manifest['files'])
             from cytv.package import data_files
             package = next((root/'bundle').glob('*.ipk'))
             contents=data_files(package.read_bytes())
-            self.assertFalse('usr/palm/services/com.cleanyourtv.root.preview.service/c1-lease.js' in contents,'private service inventory remains compatible with retained OTA workers')
-            self.assertNotIn(b"require('./c1-lease')",contents['usr/palm/services/com.cleanyourtv.root.preview.service/service.js'])
+            self.assertIs(json.loads(contents[APPINFO]).get('supportQuickStart'), True)
+            self.assertEqual(release['files'][APPINFO], hashlib.sha256(contents[APPINFO]).hexdigest())
+            self.assertFalse('usr/palm/services/com.cleanyourtv.root.preview.service/compositor-home-lease.js' in contents,'private service inventory remains compatible with retained OTA workers')
+            self.assertNotIn(b"require('./compositor-home-lease')",contents['usr/palm/services/com.cleanyourtv.root.preview.service/service.js'])
             services = json.loads(contents['usr/palm/services/com.cleanyourtv.root.preview.service/services.json'])
             self.assertEqual(services['services'], [{'name':'com.cleanyourtv.root.preview.service'}], 'developer IPK must only advertise application-prefixed services')
             with self.assertRaises(ValueError):

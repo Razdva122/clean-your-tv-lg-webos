@@ -6,6 +6,50 @@ The shared desktop, console and Android installer now exports diagnostic context
 without treating it as recovery authority. Use current released installers; older releases such as v1.5.4 lack this context. No TV compatibility or completed recovery follows
 from a diagnostic report.
 
+## Power-off and standby observations
+
+With a trusted Root SSH connection, use **Installation status** or
+`cytv doctor --report`, then **Save diagnostic report** where available.
+The report field `tv.power_off` records a snapshot from the existing local
+tvpower service and up to eight recognized power event markers from a
+bounded suffix of the current TV system log. A marker can include a known
+previous state, target state, or `PowerOffReason` when the firmware logs it.
+An accessible log with no recognized events reports an empty list.
+
+`boot_identity: different-previous-boot` means the TV retained a journal
+entry whose boot identifier differs from the current kernel. It establishes
+that a different boot was retained, independently of the adjacent power
+events. An unavailable previous journal or unknown identifier leaves the
+field `unknown`. Neither result establishes the cause of an individual
+shutdown or proves standby, wake or Home routing.
+
+The probes reuse the active connection and omit raw logs, identifiers,
+timestamps and unknown values. They are read-only and optional. A failed
+probe leaves the operation result and recovery decisions intact.
+
+## TV graphics capability (#897)
+
+The report field `tv.graphics_probe` records the result of the read-only
+`getSystemInfo` request for `UHD`. A fresh install records the request it
+already makes to select the Home package. To collect a new observation without
+installing, use **Installation status** on Android or run `cytv doctor --report`,
+then use **Save diagnostic report** where available.
+
+| Outcome | Meaning |
+| --- | --- |
+| `verified` | The service returned a supported Boolean or string value. |
+| `missing-field` | A successful reply omitted `UHD`. |
+| `invalid-format` | The reply or its `UHD` value had an unsupported format. |
+| `service-rejected` | Luna reported a rejection. |
+| `no-response` | The request returned no reply or timed out. |
+| `request-failed` | Another failure prevented the request from completing. |
+
+The field contains only a fixed outcome. Raw replies and remote error text are
+excluded. The diagnostic observation is independent of the result of the status
+or Doctor command. An earlier install attempt remains in failure history when
+available. Reports saved before this field was introduced cannot recover the
+outcome of their original request.
+
 <a id="no-root-icon-inventory-next-candidate-311"></a>
 
 ## No-root icon inventory (v1.13.0, #311)
@@ -105,6 +149,28 @@ missing service, missing method and permission denied. A nonzero exit can
 include `exit_status`; a rejected service reply can include the numeric
 `error_code`. The first failure and a later recovery observation can describe
 different calls. Older reports may contain only the generic cleanup error.
+
+When Root removal reports `cleanup-check-failed` at `home-readback`, its Python
+coordinator can also identify `home-settings` or `home-profiles`. It records
+`invalid-reply` for an unusable reply, `destination-unverified` for a rejected
+route, or `stock-proof-ineligible` when the retained operation cannot use the
+alternate stock proof. These reasons describe the refusal and never authorize
+cleanup. The report excludes route values, raw replies and exception messages.
+
+## Root removal journal inspection (#896)
+
+The optional `cleanup_inspect_failure` field identifies why the initial
+read-only `inspect` command refused to read Root removal state. It can report
+a different removal intent, malformed JSON, unsafe path or permissions,
+an oversized record or a record that changed during the read. The report
+keeps the original SSH failure code. The first failure and a later
+observation can hold different reasons.
+
+The installer accepts only a fixed reason from a bounded reply matching
+the current operation and removal intent. It exports the reason code alone.
+If the command exits before returning a diagnostic, only the SSH failure is
+available. Missing journals still use the ordinary removal continuation.
+Previously saved reports cannot recover reasons that were discarded.
 
 ## Root driver install failures (source preparation, #397)
 
@@ -291,6 +357,13 @@ invented cause. These source changes require rebuilt installers.
 
 ## Report contents
 
+The result screen and issue draft use the operation, phase and reason from the
+selected report. A pending operation may supply the goal. Retained failures
+appear as history. Doctor records prerequisite checks under `preflight` and its
+subsequent status read under `status`. Its completion does not verify setup.
+`last_passed_check` identifies the most recent checklist pass still valid at
+export. Older reports with multiple passes have no evidence of completion order.
+
 The next recovery candidate adds a fixed semantic `frontend` field:
 `console`, `desktop` or `android`. It is separate from the existing Python
 runtime/operating-system fields; an Android installer must not be inferred from
@@ -329,6 +402,14 @@ No new TV call, state file, recovery admission, timeout or cleanup ordering is
 introduced. Saved backups, original receipts and failure-before-package-removal
 behavior are preserved. An old exit status cannot identify its historical step;
 these fields neither authorize a retry nor prove recovery or physical Home.
+
+When the Root finalizer returns `owned-process-still-used`, its optional
+`process_guard` identifies the check that stopped cleanup. Values are
+`cmdline-unavailable`, `app-identity`, `interpreter-script-unverified`,
+`shell-reference` and `owned-path`. The current coordinator reply carries
+the field under `status.product`. A failed resumed finalizer can carry it on
+the operation-matched SSH error. The field contains no process identifiers,
+command lines or paths. Earlier reports cannot identify the check retroactively.
 
 New package rejection reports preserve the fixed `install failed` and
 `remove failed` Luna states. When the original reply includes `details.reason`,
@@ -482,6 +563,15 @@ checks can create and remove temporary smoke-test files.
   failure: config object, entry list/count, entry object, file, path, handler,
   or missing/duplicate system filter. An explicit rejection can retain a
   bounded numeric Luna error code.
+  For `path-outside-contract`, `nonstandard_count` counts registrations outside
+  the LG path pattern, including duplicates. `entries` keeps their order.
+  Each `source` identifies an exact Luma or CYTV path and handler pair,
+  a path in the Home Chooser directory, or an unknown source. A directory
+  match alone does not establish ownership. One read-only metadata query
+  checks the paths without loading scripts. Each `file_state` is `present`,
+  `missing`, `not-file` or `unknown`. Only confirmed missing targets count
+  toward `stale_count`. Unsafe paths, access errors and unavailable probes
+  remain unknown. Reports omit paths and handler names.
 - `tv.root_native_home_probe` distinguishes a readable native executable,
   a failed request or unavailable path, and a specific validation failure
   (output, metadata, size, filesystem, mode, shell header, or Home header).
@@ -627,7 +717,14 @@ its reply/failure. A validated same-file bounded overlap permits `since-enable`;
 rotation, truncation, changed/lost overlap or missing cursor falls back to
 `historical-tail`. Only complete lines are classified. `health_refusal` is
 `generic` for the old fixed ValueError or one of the seven existing reason codes;
-`supervisor_error` is a boolean. An absent refusal is not evidence of success.
+`supervisor_error` is a boolean. When its latest recovery event is followed by
+a matching `bound-exit-decision` for the same private routing transaction, the
+report includes `health_log.bound_exit_decision`. The summary contains the
+prior `phase`, `enabled`, `shutdown`, `home_present`, `failsafe_present` and
+`same_session`. The last two flags can be null when the check was unavailable.
+Both records must be in the same log window. Conflicting decisions are omitted.
+This records the recovery decision before the restore runs. It cannot establish
+that restore succeeded. An absent refusal is not evidence of success.
 Raw lines, timestamps, transaction IDs, PIDs, boot/session identities, token
 values, paths, cursor identity/hash and arbitrary exception text are not exported.
 Historical evidence cannot establish the current cause; concurrent TV writers
@@ -715,6 +812,12 @@ including `prepare` and `status`. Shell/Node startup failures, parse failures
 before execution and later asynchronous/detached-worker failures can still use
 `command-failed`, transport or existing terminal evidence; absence of a runtime
 category does not identify the cause. No TV compatibility is inferred.
+
+A measured pre-install `TVStorageShortfall` includes `storage_shortfalls` in the
+JSON report. Each failed filesystem group has an installer-defined `location`
+and integer `required_bytes`, `available_bytes` and `shortfall_bytes`. The
+required amount includes the reserve. Successful checks and unknown capacities
+produce no rows. Retained failures pass through the same field validation.
 
 <a id="filesystem-failure-context-next-candidate"></a>
 
@@ -862,3 +965,20 @@ readback. The installer uses this evidence for diagnosis only. A previous
 verified cleanup and a later inspection failure can both be valid observations.
 The later inspection must still verify the retained receipt and current TV state
 before a new installation is allowed.
+
+## Review support outcomes across releases
+
+Use public issue evidence when comparing installer releases. Assign a report to
+the version that produced its first diagnostic. For recovery, also record the
+version used to resume the operation. Count each affected operation once across
+follow-up comments and linked duplicates. Keep project QA in its own sample.
+
+| Question | Count | Also report |
+| --- | --- | --- |
+| Could the installer finish a pending operation? | Of reported pending operations, count those that reached verified completion through the ordinary recovery workflow. | Separate confirmed unresolved operations, recovery through another method, and cases with no final evidence. A working LG Home alone does not establish complete removal. |
+| Did the first report identify the next step? | Of issues with a standard diagnostic attached at first contact, count those where that diagnostic identified the blocking check or a specific next action without another diagnostic request. | Give the number with no initial report separately. A later request to confirm a shipped fix does not invalidate an actionable first report. |
+
+For each count, include the numerator, denominator, release and evidence cutoff.
+Compare cohorts after the same follow-up interval. Record a Home confirmation
+against the model, firmware, edition and [transition actually tested](TV-DEVELOPMENT.md#select-device-checks-and-owner-actions).
+An issue's open state or support label alone cannot establish either outcome.

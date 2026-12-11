@@ -35,7 +35,7 @@ THEME_FILES = WEATHER_FILES + [
 # Root Home's explicit source inventory doubles as the common portion of the
 # launcher inventory when building a source export without a Git index.
 ROOT_HOME_FILES = (
-    'appinfo.json', 'home-presentation.js', 'viewport.js', 'release-notes.js',
+    'appinfo.json', 'home-presentation.js', 'page-visibility.js', 'viewport.js', 'release-notes.js',
     'system-updates.js', 'index.html', 'app.js', 'app-library.js', 'input-sources.js',
     'input-preview.js', 'i18n.js', 'catalogs.js', 'i18n.css', 'style.css',
     'theme-defaults.css', 'theme-policy.js', 'theme-runtime.js', 'home-layout.js',
@@ -52,6 +52,7 @@ ROOT_HOME_FILES = (
     'screensaver-settings.css',
 )
 LAUNCHER_FILES = ROOT_HOME_FILES + (
+    'no-root-window.js', 'no-root-profile-request.js',
     'config.js', 'fonts/outfit.ttf', 'helper-control.js', 'icon.png', 'largeIcon.png',
     'native-bootstrap.js', 'profile-bootstrap.js', 'renewal-panel.css', 'renewal-panel.js',
     'update-panel.js', 'user-data.js',

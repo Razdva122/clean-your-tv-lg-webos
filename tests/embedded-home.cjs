@@ -23,8 +23,11 @@ function setup(change, stockEnums) {
           );
           return { status: 0 };
         }
+        // The build ships the compositor source under its existing TV filename.
+        const source =
+          name === 'c1-home-filter.js' ? 'compositor-home-filter.js' : name;
         vm.runInContext(
-          fs.readFileSync(path.join(runtime, name), 'utf8'),
+          fs.readFileSync(path.join(runtime, source), 'utf8'),
           context
         );
         return { status: 0 };

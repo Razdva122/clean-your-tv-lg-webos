@@ -103,6 +103,185 @@ class DirectAdmission(unittest.TestCase):
    raw=package.tgz(infra,directories=False);files[name]=raw;c['size']=len(raw);c['sha256']=m.digest(raw);files['manifest.json']=json.dumps(manifest).encode()
    with self.subTest(damage=damage),self.assertRaises(ValueError):m.validate_tv_bundle(files,meta)
 
+ def companion_bundle(self, wire, mutate=None):
+  from cytv import package
+  from scripts.home_assets import ROOT_HOME_FILES, ROOT_UI_FILES
+  files,meta=self.bundle()
+  manifest=json.loads(files['manifest.json'])
+  manifest.update(supervisor=wire,minimumSupervisorVersion={1:'1.1.1',2:'1.2.10',3:'1.2.12'}[wire])
+  component=next(c for c in manifest['components'] if c['name']=='root')
+  archive=component['url'].rsplit('/',1)[1]
+  data=package.data_files(files[archive])
+  prefix='usr/palm/applications/'+component['application']+'/'
+  parent=json.loads(data[prefix+'appinfo.json'])
+  parent.update(resolution='1920x1080',defaultWindowType='card',handlesRelaunch=True)
+  data[prefix+'appinfo.json']=json.dumps(parent).encode()
+  def companion(slug,names,info,overrides):
+   directory=prefix+slug+'-companion/'
+   sources={n:(directory+'files/'+n if n in overrides else prefix+n) for n in names}
+   for n,source in sources.items():
+    data.setdefault(source,b'fixture')
+   data[sources['appinfo.json']]=json.dumps(info).encode()
+   data[directory+'manifest.json']=json.dumps({'schema':1,'version':info['version'],'files':sources}).encode()
+  if wire>=2:
+   saver=json.loads((ROOT/'screensaver/appinfo.json').read_text())
+   companion('screensaver',m.bounded_package_module().SCREENSAVER_FILES,saver,{'appinfo.json','index.html','icon.png'})
+  if wire==3:
+   names={n for n in (*ROOT_HOME_FILES,*ROOT_UI_FILES) if n!='root-profile.js' and not n.startswith('themes/ribbon/videos/')}
+   names.update(('apps.js','config.js','compat-LICENSE.txt','compat-polyfills.js','ribbon-popup.js',
+                 'screensaver-config.js','home-root-icon.png','home-root-largeIcon.png'))
+   info=dict(parent,id='com.cleanyourtv.root.ribbon.popup',visible=False,defaultWindowType='popup',transparent=True,
+             keepAlive=True,icon='home-root-icon.png',largeIcon='home-root-largeIcon.png',requiredACG=['application.launcher','network.query'])
+   companion('ribbon',names,info,{'appinfo.json','index.html','app.js','ribbon-popup.js','builtin-themes.json',
+                                 'builtin-theme-files.json','themes/ribbon/cytv-theme.json'})
+   for n in ('ribbon-card.js','ribbon-home-entry.js'):
+    data[prefix+n]=b'fixture'
+  if mutate:mutate(manifest,data,prefix)
+  raw=package.ipk(component['application'],component['version'],data)
+  files[archive]=raw;component.update(size=len(raw),sha256=m.digest(raw));files['manifest.json']=json.dumps(manifest).encode()
+  return files,meta
+
+ def test_direct_root_all_three_wire_versions(self):
+  for wire in (1,2,3):
+   with self.subTest(wire=wire):
+    files,meta=self.companion_bundle(wire)
+    self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],wire)
+
+ def test_older_wire3_ribbon_inventory_remains_supported(self):
+  def remove_visibility(_manifest, data, prefix):
+   recipe=prefix+'ribbon-companion/manifest.json'
+   spec=json.loads(data[recipe])
+   source=spec['files'].pop('page-visibility.js')
+   del data[source]
+   data[recipe]=json.dumps(spec).encode()
+  files,meta=self.companion_bundle(3,remove_visibility)
+  self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],3)
+
+ def test_direct_single_window_root_requires_a_closed_compatibility_popup(self):
+  def single_window(active, extra=False):
+   def change(manifest,data,prefix):
+    parent=json.loads(data[prefix+'appinfo.json'])
+    parent.update(defaultWindowType='popup',transparent=True,keepAlive=True)
+    data[prefix+'appinfo.json']=json.dumps(parent).encode()
+    for filename in ('ribbon-card.js','ribbon-home-entry.js'):
+     del data[prefix+filename]
+    data[prefix+'root-window.js']=b'fixture'
+    data[prefix+'index.html']=b'<script src="root-window.js"></script>'
+    companion=prefix+'ribbon-companion/files/'
+    page=(b'<!DOCTYPE html><html><head>'
+          b'<meta charset="utf-8"><title>Ribbon</title>'
+          b'<script src="ribbon-popup.js"></script></head><body>\n</body></html>')
+    data[companion+'index.html']=page.replace(b'</body>',b'<script src="app.js"></script></body>') if extra else page
+    data[companion+'ribbon-popup.js']=b'window.activate();\n' if active else b'window.close();\n'
+   return change
+  files,meta=self.companion_bundle(3,single_window(False))
+  self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],3)
+  for change in (single_window(True),single_window(False,extra=True)):
+   files,meta=self.companion_bundle(3,change)
+   with self.assertRaisesRegex(ValueError,'inert Ribbon companion'):
+    m.validate_tv_bundle(files,meta)
+
+ def test_wire3_requires_both_explicit_direct_and_preliminary(self):
+  files,meta=self.companion_bundle(3)
+  for key,val in [('direct_tv',False),('preliminary',False),('workflow','.github/workflows/cytv.yml'),('schema',True)]:
+   with self.subTest(key=key),self.assertRaises(ValueError):m.validate_tv_bundle(files,dict(meta,**{key:val}))
+
+ def test_wire3_rejects_relabelled_incomplete_or_foreign_companions(self):
+  def damage(case):
+   def change(manifest,data,p):
+    slug='screensaver' if case.startswith('saver') else 'ribbon'
+    key=p+slug+'-companion/manifest.json';spec=json.loads(data[key]);mapping=spec['files']
+    if case=='floor':manifest['minimumSupervisorVersion']='1.2.11'
+    elif case=='downgrade':manifest.update(supervisor=2,minimumSupervisorVersion='1.2.10')
+    elif case=='saver-missing':del data[key];return
+    elif case=='saver-partial':del mapping['renderer.js']
+    elif case=='saver-script-redirect':
+     mapping['settings.js']=p+'apps.js'
+    elif case=='incomplete':del mapping['apps.js']
+    elif case=='shared-replaced':
+     mapping['apps.js']=p+'ribbon-companion/files/apps.js';data[mapping['apps.js']]=b'unreviewed override'
+    elif case=='private-redirected':
+     del data[mapping['app.js']];mapping['app.js']=p+'app.js';data[p+'app.js']=b'foreign role'
+    elif case=='incorrect-name':
+     mapping['new-runtime.js']=mapping.pop('apps.js')
+    elif case=='wrong-parent-generation':
+     parent=json.loads(data[p+'appinfo.json']);parent['cytvProductGeneration']=2;data[p+'appinfo.json']=json.dumps(parent).encode()
+    elif case=='stray-alias':
+     data[p+'other/ribbon-companion/manifest.json']=data[key]
+    elif case=='old-wire':manifest.update(supervisor=1,minimumSupervisorVersion='1.1.1')
+    elif case=='stale-routes':
+     manifest.update(supervisor=2,minimumSupervisorVersion='1.2.10')
+     for path in list(data):
+      if path.startswith(p+'ribbon-companion/'):del data[path]
+     return
+    elif case=='duplicate-json':
+     data[key]=data[key].replace(b'"schema": 1',b'"schema": 999, "schema": 1');return
+    elif case=='missing-data':del data[mapping['ribbon-popup.js']]
+    elif case=='foreign-source':mapping['ribbon-popup.js']=next(n for n in data if n.startswith('usr/palm/services/'))
+    elif case=='extra-file':data[p+'ribbon-companion/files/unmapped.js']=b'orphan'
+    elif case=='service-file':mapping['services.json']=p+'apps.js'
+    elif case=='traversal':mapping['../app.js']=mapping.pop('app.js')
+    elif case=='version':spec['version']='9.9.9'
+    else:
+     info=json.loads(data[mapping['appinfo.json']])
+     field,value={'wrong-id':('id','com.gathin.tvhome.ribbon'),'hd':('resolution','1280x720'),
+                  'permissions':('requiredACG',['application.launcher','network.query','extra']),
+                  'privileged':('privilegedJail',True),'services':('services',['unexpected']),
+                  'saver-services':('services',['unexpected']), 'saver-acg-type':('requiredACG',False)}[case]
+     info[field]=value;data[mapping['appinfo.json']]=json.dumps(info).encode()
+    data[key]=json.dumps(spec).encode()
+   return change
+  for case in ('floor','downgrade','saver-missing','saver-partial','incomplete','missing-data','foreign-source',
+               'extra-file','service-file','traversal','version','wrong-id','hd','permissions','privileged','services','saver-services',
+               'shared-replaced','private-redirected','incorrect-name','wrong-parent-generation','stray-alias','old-wire',
+               'stale-routes','duplicate-json','saver-acg-type','saver-script-redirect'):
+   with self.subTest(case=case),self.assertRaises(ValueError):
+    m.validate_tv_bundle(*self.companion_bundle(3,damage(case)))
+
+ def test_direct_wire3_binds_icons_added_by_runtime_projection(self):
+  def add_icon(manifest,data,prefix):
+   data[prefix+'icons/ordinary.png']=(ROOT/'launcher/brand-v2-icon.png').read_bytes()
+
+  with self.assertRaisesRegex(ValueError,'Unapproved projected Ribbon icon'):
+   m.validate_tv_bundle(*self.companion_bundle(3,add_icon))
+  for wire in (1,2):
+   with self.subTest(wire=wire):
+    self.assertEqual(m.validate_tv_bundle(*self.companion_bundle(wire,add_icon))['supervisor'],wire)
+
+ def test_direct_provenance_matches_integer_types_and_rejects_duplicate_fields(self):
+  files,meta=self.companion_bundle(3)
+  meta=dict(meta,attempt=1)
+  proof=json.loads(files['PROVENANCE.json']);proof['attempt']=1
+  files['PROVENANCE.json']=json.dumps(proof).encode()
+  self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],3)
+  for key,val in (('schema',True),('schema',1.0),('attempt',True),('attempt',1.0),
+                  ('run_id',float(proof['run_id'])),('versions',dict(proof['versions'],
+                   android_version_code=float(proof['versions']['android_version_code'])))):
+   changed=dict(files);changed['PROVENANCE.json']=json.dumps(dict(proof,**{key:val})).encode()
+   with self.subTest(key=key,value=val),self.assertRaises(ValueError):m.validate_tv_bundle(changed,meta)
+  for name in ('PROVENANCE.json','manifest.json'):
+   changed=dict(files);changed[name]=b'{"schema":999,'+files[name][1:]
+   with self.subTest(name=name),self.assertRaises(ValueError):m.validate_tv_bundle(changed,meta)
+
+ def test_previous_wire_rejects_orphan_companion_resources(self):
+  for wire,slug in ((1,'screensaver'),(1,'ribbon'),(2,'ribbon'),(2,'screensaver')):
+   def orphan(manifest,data,p):
+    data[p+slug+'-companion/files/unused.js']=b'orphan'
+   with self.subTest(wire=wire,slug=slug),self.assertRaises(ValueError):
+    m.validate_tv_bundle(*self.companion_bundle(wire,orphan))
+
+ def test_updater_cannot_carry_another_companion_recipe(self):
+  from cytv import package
+  files,meta=self.companion_bundle(3)
+  manifest=json.loads(files['manifest.json'])
+  component=next(c for c in manifest['components'] if c['name']=='root-updater')
+  name=component['url'].rsplit('/',1)[1]
+  data=package.data_files(files[name])
+  data['usr/palm/applications/'+component['application']+'/ribbon-companion/manifest.json']=b'{}'
+  raw=package.ipk(component['application'],component['version'],data)
+  files[name]=raw;component.update(size=len(raw),sha256=m.digest(raw));files['manifest.json']=json.dumps(manifest).encode()
+  with self.assertRaisesRegex(ValueError,'outside the direct Root'):m.validate_tv_bundle(files,meta)
+
  def test_nested_gzip_expansion_is_bounded_before_tar_parsing(self):
   import gzip
   with patch.object(m,'MAX_TAR',1024):

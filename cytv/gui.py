@@ -19,20 +19,29 @@ from cytv import __version__, cli, debloat, diagnostics, i18n, package
 from cytv.i18n import translate as tr
 from cytv.desktop import EXPLICIT_TV_CHOICE, Channel, SSH_COMMAND_PROMPT, RETRY_STORAGE_CHECK, RETRY_STORAGE_PROMPT
 from cytv.errors import LocalRecoveryError
+from cytv.outcomes import HOME_RESULT_PROMPT
+from cytv.prompts import EXTENDED_ACTION, EXTENDED_SEARCH
 from cytv.root_runtime import BETA_TITLE
 from cytv.state import Store
 from cytv.gui_style import STYLE, TVPreview, Select, EditionOption, BrandSignature, WrappedLabel, ThemeCard, ToggleSwitch
 
-MAINTENANCE_ACTIONS = (
+PRIMARY_MAINTENANCE_ACTIONS = (
+    ('Check TV status', 'status', 'See which Clean Your TV components are installed.'),
+    ('Return to LG Home', 'restore', 'Restore the standard Home screen and keep the apps installed.'),
+    ('Uninstall Clean Your TV', 'uninstall', 'Remove the Clean Your TV apps from this TV.'),
+)
+
+
+ADVANCED_MAINTENANCE_ACTIONS = (
     ('Review recovery options', 'recover'),
-    ('Check TV status', 'status'),
     ('Check connection and create a diagnostic report', 'doctor'),
-    ('Return to LG Home', 'restore'),
-    ('Uninstall Clean Your TV', 'uninstall'),
     ('Home button diagnostics', 'home-diagnostics'),
     ('Enable updates for all TV components (root required)', 'enable-system-updates'),
+    ('Update Root from this computer', 'update-root'),
+    ('Migrate test gen2 to Home with Ribbon', 'migrate-gen2'),
     ('Clear WAM caches (root required)', 'clean-wam-cache'),
     ('Adjust LG settings (Debloat)', 'debloat'),
+    ('Recover interrupted Root update', 'recover-root-update'),
     ('Recover Root Updater rollback', 'recover-root-rollback'),
     ('Recover Root System Updater rollback', 'recover-system-rollback'),
 )
@@ -176,6 +185,10 @@ class Wizard(QMainWindow):
         reading_layout.setSpacing(12)
         self.reading.setWidget(reading_body)
         layout.addWidget(self.reading, 1)
+        self.evidence_panel = WrappedLabel('')
+        self.evidence_panel.setTextFormat(Qt.TextFormat.PlainText)
+        self.evidence_panel.hide()
+        reading_layout.addWidget(self.evidence_panel)
         self.content = QTextBrowser()
         self.content.setOpenExternalLinks(False)
         self.content.setOpenLinks(False)
@@ -190,6 +203,9 @@ class Wizard(QMainWindow):
         self.check_panel.setOpenLinks(False)
         self.check_panel.hide()
         reading_layout.addWidget(self.check_panel)
+        self.progress_message = WrappedLabel('')
+        self.progress_message.hide()
+        layout.addWidget(self.progress_message)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setTextVisible(False)
@@ -202,6 +218,9 @@ class Wizard(QMainWindow):
         self.form_layout.setContentsMargins(16, 16, 16, 16)
         self.form_layout.setSpacing(10)
         layout.addWidget(self.form)
+        self.maintenance_space = QWidget()
+        layout.addWidget(self.maintenance_space, 1)
+        self.maintenance_space.hide()
         self.details_toggle = QPushButton()
         self.details_toggle.setCheckable(True)
         self.details_toggle.setObjectName('detailsToggle')
@@ -287,6 +306,8 @@ class Wizard(QMainWindow):
         self.home()
 
     def clear_form(self):
+        self.maintenance_space.hide()
+
         def clear(layout):
             while layout.count():
                 item = layout.takeAt(0)
@@ -338,6 +359,7 @@ class Wizard(QMainWindow):
         dialog.exec()
 
     def reset_checks(self):
+        self.progress_message.hide()
         self.check_results.clear()
         self.check_panel.clear()
         self.check_panel.hide()
@@ -359,6 +381,7 @@ class Wizard(QMainWindow):
         self.install_settings_current = {}
         self.debloat_results = {}
         self.recovery_plan = None
+        self.evidence_panel.hide()
         self.failure_help = None
         self.preparation = []
         self.collect_preparation = False
@@ -371,9 +394,10 @@ class Wizard(QMainWindow):
         self.progress.hide()
         self.update_steps()
         self.set_error_state(False)
+        self.badge.show()
         self.badge.setText(tr('Before you begin'))
         self.rail_title.setText(tr('Set up my TV'))
-        for label, title in zip(self.step_names, ('Connect to your TV', 'Choose your edition', 'Prepare the TV connection', 'Review and install', debloat.TITLE, 'Set up your Clean Your TV')):
+        for label, title in zip(self.step_names, ('Connect to your TV', 'Choose your edition', 'Prepare the TV connection', 'Review and install', 'Optional LG settings', 'Set up your Clean Your TV')):
             label.setText(tr(title))
         payload_ready = True
         try:
@@ -416,43 +440,13 @@ class Wizard(QMainWindow):
         secondary_layout.setContentsMargins(0, 0, 0, 0)
         secondary_layout.setSpacing(12)
         self.wallpapers_button = self.button('Wallpapers', self.open_wallpapers, layout=secondary_layout)
-        self.maintenance_toggle = self.button('Maintenance action', self.toggle_maintenance, layout=secondary_layout)
+        self.maintenance_toggle = self.button('Maintenance', self.show_maintenance, layout=secondary_layout)
         self.maintenance_toggle.setObjectName('maintenanceToggle')
-        self.maintenance_toggle.setCheckable(True)
-        self.maintenance_toggle.setText(tr('Maintenance action') + '  ▸')
         self.diagnostics_toggle = self.button('Diagnostics', self.toggle_diagnostics, layout=secondary_layout)
         self.diagnostics_toggle.setObjectName('diagnosticsToggle')
         self.diagnostics_toggle.setCheckable(True)
         self.diagnostics_toggle.setText(tr('Diagnostics') + '  ▸')
         self.form_layout.addWidget(secondary)
-        self.maintenance = QWidget()
-        self.maintenance.setObjectName('maintenanceActions')
-        maintenance_layout = QVBoxLayout(self.maintenance)
-        maintenance_layout.setContentsMargins(16, 16, 16, 16)
-        maintenance_layout.setSpacing(10)
-        actions = Select()
-        actions.setAccessibleName(tr('Maintenance action'))
-        for label, command in MAINTENANCE_ACTIONS:
-            actions.addItem(tr(label), command)
-        help_text = QLabel(tr('Check TV status shows what is installed. Return to LG Home restores the standard screen. Uninstall Clean Your TV removes the CYTV apps.'))
-        help_text.setWordWrap(True)
-        maintenance_layout.addWidget(help_text)
-        maintenance_layout.addWidget(actions)
-        new_attempt = QCheckBox(tr('Start a new audited attempt after the previous deadline'))
-        new_attempt.hide()
-
-        def update_recovery_option():
-            new_attempt.setChecked(False)
-            new_attempt.setVisible(actions.currentData() == 'recover-system-rollback')
-
-        actions.currentIndexChanged.connect(update_recovery_option)
-        maintenance_layout.addWidget(new_attempt)
-        execute = QPushButton(tr('Run selected maintenance action'))
-        execute.setMinimumHeight(44)
-        execute.clicked.connect(lambda: self.start(actions.currentData(), new_recovery_attempt=new_attempt.isChecked()))
-        maintenance_layout.addWidget(execute)
-        self.form_layout.addWidget(self.maintenance)
-        self.maintenance.hide()
         self.diagnostics_actions = QWidget()
         self.diagnostics_actions.setObjectName('maintenanceActions')
         actions_layout = QVBoxLayout(self.diagnostics_actions)
@@ -474,24 +468,66 @@ class Wizard(QMainWindow):
         self.wallpaper_dialog = WallpaperDialog(self)
         self.wallpaper_dialog.open()
 
-    def toggle_maintenance(self):
-        if self.maintenance_toggle.isChecked():
-            self.diagnostics_toggle.setChecked(False)
-        self.show_home_actions()
+    def show_maintenance(self):
+        self.clear_form()
+        self.maintenance_space.show()
+        self.preview.hide()
+        self.content.hide()
+        self.steps.hide()
+        self.rail_title.clear()
+        self.badge.hide()
+        self.title.setText(tr('Maintenance'))
+        self.subtitle.hide()
+        self.rail_note.setText(tr('Keep your TV on and watch for a pairing request.'))
+
+        for label, command, outcome in PRIMARY_MAINTENANCE_ACTIONS:
+            row = QHBoxLayout()
+            row.setSpacing(12)
+            self.form_layout.addLayout(row)
+            button = self.button(label, lambda checked=False, selected=command: self.start(selected), layout=row)
+            hint = WrappedLabel(tr(outcome))
+            hint.setObjectName('settingHint')
+            button.setAccessibleDescription(hint.text())
+            row.setStretch(0, 1)
+            row.addWidget(hint, 1)
+            if command == 'status':
+                button.setFocus()
+
+        navigation = QHBoxLayout()
+        self.form_layout.addLayout(navigation)
+        panel = QWidget()
+        panel.setObjectName('maintenanceActions')
+        advanced = self.button('Advanced', lambda: panel.setVisible(advanced.isChecked()), layout=navigation)
+        advanced.setObjectName('advancedMaintenance')
+        advanced.setCheckable(True)
+        navigation.addStretch()
+        controls = QVBoxLayout(panel)
+        actions = Select()
+        actions.setAccessibleName(tr('Advanced'))
+        actions.setSizeAdjustPolicy(Select.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        for label, command in ADVANCED_MAINTENANCE_ACTIONS:
+            actions.addItem(tr(label), command)
+        controls.addWidget(actions)
+        new_attempt = QCheckBox(tr('Start a new audited attempt after the previous deadline'))
+        new_attempt.hide()
+
+        def update_recovery_option():
+            new_attempt.setChecked(False)
+            new_attempt.setVisible(actions.currentData() == 'recover-system-rollback')
+
+        actions.currentIndexChanged.connect(update_recovery_option)
+        controls.addWidget(new_attempt)
+        self.button('Run selected maintenance action', lambda: self.start(
+            actions.currentData(), new_recovery_attempt=new_attempt.isChecked()), layout=controls)
+        self.form_layout.addWidget(panel)
+        panel.hide()
+        self.button('Back to start', self.home, layout=navigation)
 
     def toggle_diagnostics(self):
-        if self.diagnostics_toggle.isChecked():
-            self.maintenance_toggle.setChecked(False)
-        self.show_home_actions()
-
-    def show_home_actions(self):
-        maintenance = self.maintenance_toggle.isChecked()
         diagnostics = self.diagnostics_toggle.isChecked()
-        self.preview.setVisible(not (maintenance or diagnostics))
-        self.content.setVisible(not (maintenance or diagnostics))
-        self.maintenance.setVisible(maintenance)
+        self.preview.setVisible(not diagnostics)
+        self.content.setVisible(not diagnostics)
         self.diagnostics_actions.setVisible(diagnostics)
-        self.maintenance_toggle.setText(tr('Maintenance action') + ('  ▾' if maintenance else '  ▸'))
         self.diagnostics_toggle.setText(tr('Diagnostics') + ('  ▾' if diagnostics else '  ▸'))
 
     def toggle_details(self, expanded):
@@ -629,12 +665,14 @@ class Wizard(QMainWindow):
         self.reset_checks()
         self.set_error_state(False)
         self.command = command
-        self.operation_title = next((label for label, key in MAINTENANCE_ACTIONS + DIAGNOSTIC_ACTIONS
+        self.operation_title = next((label for label, key, *_ in
+                                     PRIMARY_MAINTENANCE_ACTIONS + ADVANCED_MAINTENANCE_ACTIONS + DIAGNOSTIC_ACTIONS
                                      if key == command), 'Set up my TV')
         self.preview.hide()
         self.subtitle.show()
         self.steps.setVisible(command == 'install')
         self.update_steps(1)
+        self.badge.show()
         self.badge.setText(tr('Connecting to your TV' if command == 'install' else 'Diagnostics' if command == 'ssh-command' else 'Maintenance action'))
         self.rail_title.setText(tr('Uninstall Clean Your TV' if removal_operation else self.operation_title))
         self.language.setEnabled(False)
@@ -650,6 +688,7 @@ class Wizard(QMainWindow):
         self.install_settings_current = {}
         self.debloat_results = {}
         self.recovery_plan = None
+        self.evidence_panel.hide()
         self.failure_help = None
         self.pending = None
         self.preparation = []
@@ -726,6 +765,11 @@ class Wizard(QMainWindow):
             self.check_panel.setAccessibleName(tr('TV checks'))
             self.check_results[value['id']] = dict(value)
             from .checks import STATUS
+            if value['id'] == 'startup':
+                checking = value['status'] == 'running'
+                if checking:
+                    self.progress_message.setText(f"{tr(value['label'])} · {tr(STATUS['running'])}")
+                self.progress_message.setVisible(checking)
             colors = {'pass': '#90cfad', 'fail': '#ff8580', 'unknown': '#e8c17d',
                       'running': '#eddbc2', 'pending': '#c0b5a5'}
             rows = []
@@ -788,8 +832,14 @@ class Wizard(QMainWindow):
                 self.recovery_profile = dict(self.selected_profile)
         elif kind == 'failure-help':
             self.failure_help = dict(value)
+        elif kind == 'recovery-evidence':
+            from .recovery_evidence import display_rows
+            self.evidence_panel.setText('\n'.join(display_rows(value)))
+            self.evidence_panel.setVisible(bool(value))
         elif kind == 'recovery-plan':
             self.recovery_plan = dict(value)
+            if value.get('state') == 'complete':
+                self.evidence_panel.hide()
             self.steps.hide()
             if not self.reinstalling_root and self.removal_operation is None:
                 self.rail_title.setText(tr('Review recovery options'))
@@ -819,6 +869,7 @@ class Wizard(QMainWindow):
                                       'next_step':'Read the result below before continuing.'}
             self.language.setEnabled(True)
             self.pending = None
+            self.progress_message.hide()
             self.progress.hide()
             self.cancel.setText(tr('Close'))
             self.cancel.setEnabled(True)
@@ -883,7 +934,7 @@ class Wizard(QMainWindow):
                 self.badge.setText(self.title.text())
             retry_removal = cleanup and not completed and self.recovery_profile is not None
             removal_reconnect = ((self.recovery_plan or {}).get('removal_reconnect')
-                                 if value != 130 and retry_removal and self.command in ('uninstall', 'recover') else None)
+                                 if value != 130 and retry_removal and self.command != 'restore' else None)
             retry_button = None
             missing_root_connection = False
             continue_removal = (self.removal_operation if self.command == 'restore' and completed
@@ -891,7 +942,7 @@ class Wizard(QMainWindow):
                                 and self.recovery_plan.get('continue_removal') == self.removal_operation else None)
             restore_for_removal = (self.recovery_plan.get('restore_for_removal')
                                    if retry_removal and value not in (0, 130)
-                                   and self.command in ('uninstall', 'recover') else None)
+                                   and self.command != 'restore' else None)
             doctor_ready = (value == 0 and self.command == 'doctor' and self.doctor_result is not None
                             and self.selected_profile is not None and not self.recovery_plan and not recover)
             home_failed = self.check_results.get('home-button', {}).get('status') == 'fail'
@@ -1070,6 +1121,11 @@ class Wizard(QMainWindow):
                 self.content.setHtml(''.join('<p>'+html.escape(tr(message))+'</p>' for message in messages))
                 self.content.moveCursor(self.content.textCursor().MoveOperation.Start)
                 self.check_panel.hide()
+
+            if self.report and (failed or home_failed or (value == 0 and self.command == 'doctor')):
+                report = diagnostics.load_report(self.report)
+                if report:
+                    self.subtitle.setText(self.subtitle.text() + '\n' + diagnostics.result_observation(report))
 
             if removal_reconnect and retry_button is not None:
                 self.watch_removal_tv(profile, removal_reconnect, retry_button)
@@ -1478,14 +1534,24 @@ class Wizard(QMainWindow):
         packaged = cli.payload_dir() / 'setup-themes' / filename
         return packaged if packaged.is_file() else Path(__file__).resolve().parents[1] / sources[key]
 
+    def search_buttons(self):
+        row = QHBoxLayout()
+        self.button('Search again', lambda: self.submit('r'), layout=row)
+        self.button(EXTENDED_SEARCH, lambda: self.submit(EXTENDED_ACTION), layout=row)
+        self.form_layout.addLayout(row)
+
     def show_prompt(self, prompt):
         self.check_panel.hide()
         self.reading.verticalScrollBar().setValue(0)
         self.pending = prompt
+        self.progress_message.hide()
         self.progress.hide()
         self.cancel.setEnabled(True)
         self.clear_form()
         self.details_toggle.setChecked(False)
+        if prompt.label == HOME_RESULT_PROMPT:
+            self.subtitle.setText(tr('Waiting for your Home button result'))
+            self.subtitle.show()
         from .install_settings import PROMPT as SETTINGS_PROMPT
         if (self.preparation and self.preparation[0][0] == '1. Developer Mode'
                 and (prompt.label in (debloat.SELECT, SETTINGS_PROMPT) or prompt.label.startswith('Connect to check installed versions?'))):
@@ -1624,17 +1690,31 @@ class Wizard(QMainWindow):
                 if key == prompt.default:
                     choices.setCurrentIndex(choices.count() - 1)
             self.form_layout.addWidget(choices)
-            proceed = self.button('Continue', lambda: self.submit(choices.currentData()), True)
-            if prompt.label == EXPLICIT_TV_CHOICE:
-                choices.setPlaceholderText(tr('Choose a saved TV'))
+            network_choice = prompt.label == EXTENDED_SEARCH
+            if network_choice:
+                hint = WrappedLabel(tr('Choose the local network your TV uses. This search contacts other devices on that network without pairing or sending credentials.'))
+                self.form_layout.addWidget(hint)
+                choices.setAccessibleDescription(hint.text())
+            proceed = self.button('Search this network' if network_choice else 'Continue',
+                                  lambda: self.submit(choices.currentData()), True)
+            if network_choice:
+                self.button('Back', lambda: self.submit('0'))
+            if network_choice or prompt.label == EXPLICIT_TV_CHOICE:
+                if network_choice:
+                    placeholder = 'Choose a network'
+                elif ('0', 'Enter an IP address manually', '') in prompt.options:
+                    placeholder = 'Found TVs — choose yours'
+                else:
+                    placeholder = 'Choose a saved TV'
+                choices.setPlaceholderText(tr(placeholder))
                 choices.setCurrentIndex(-1)
                 proceed.setEnabled(False)
                 choices.currentIndexChanged.connect(lambda index: proceed.setEnabled(index >= 0))
             choices.setFocus()
             if prompt.label.startswith('TV number'):
                 # Saved-TV menus also use this label; retry is offered only for discovery.
-                if any(name == 'Enter an IP address manually' for _, name, _ in prompt.options):
-                    self.button('Search again', lambda: self.submit('r'))
+                if ('0', 'Enter an IP address manually', '') in prompt.options:
+                    self.search_buttons()
         elif prompt.kind == 'ready':
             self.button('TV is on — check again', lambda: self.submit(''), True).setFocus()
         else:
@@ -1658,8 +1738,9 @@ class Wizard(QMainWindow):
                     if filename:
                         entry.setText(filename)
                 self.button('Choose key file…', choose_file)
+            if prompt.label == 'TV IP address: ':
+                self.search_buttons()
             if 'IP address' in prompt.label:
-                self.button('Search again', lambda: self.submit('r'))
                 self.button('Help finding my TV', lambda: self.submit('?'))
             entry.setFocus()
 
@@ -1730,6 +1811,8 @@ class Wizard(QMainWindow):
             self.title.setText(tr('Connecting to your TV'))
         elif self.pending.title == RETRY_STORAGE_PROMPT:
             self.title.setText(tr('Review and install'))
+        elif self.pending.label == HOME_RESULT_PROMPT:
+            self.subtitle.hide()
         self.pending = None
         if self.check_results and not ssh_command:
             self.check_panel.show()

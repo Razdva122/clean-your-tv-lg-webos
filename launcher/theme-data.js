@@ -957,6 +957,8 @@
             appearanceOnly === true
               ? [m.rules].concat(m.assets, m.documents)
               : filesFor(m),
+          parallel =
+            local === true && appearanceOnly === true && !signal && !progress,
           chain = Promise.resolve();
         // Only startup uses a partial package. Its optional media remains unverified
         // until the lease fetches and verifies the complete package before use.
@@ -984,24 +986,33 @@
             });
             return chain;
           };
-        files.forEach(function (f, index) {
-          chain = chain.then(function () {
-            if (Date.now() - started > 60000) fail('Theme download timed out');
-            if (progress) progress(index + 1, files.length);
-            var base = entry.url.slice(0, entry.url.lastIndexOf('/') + 1);
-            return request(
-              base + path(f.path),
-              f.size,
-              local,
-              signal,
-              started + 60000
-            ).then(function (bytes) {
-              if (bytes.length !== f.size || hash(bytes) !== f.sha256)
-                fail('Theme file hash mismatch');
-              pack.files[f.path] = bytes;
+        function readFile(f, index) {
+          if (Date.now() - started > 60000) fail('Theme download timed out');
+          if (progress) progress(index + 1, files.length);
+          var base = entry.url.slice(0, entry.url.lastIndexOf('/') + 1);
+          return request(
+            base + path(f.path),
+            f.size,
+            local,
+            signal,
+            started + 60000
+          ).then(function (bytes) {
+            // Packaged startup files are all hashed together before the pack leaves load().
+            if (
+              bytes.length !== f.size ||
+              (!parallel && hash(bytes) !== f.sha256)
+            )
+              fail('Theme file hash mismatch');
+            pack.files[f.path] = bytes;
+          });
+        }
+        if (parallel) chain = Promise.all(files.map(readFile));
+        else
+          files.forEach(function (f, index) {
+            chain = chain.then(function () {
+              return readFile(f, index);
             });
           });
-        });
         return chain.then(function () {
           verify(pack, homeVersion, appearanceOnly);
           return pack;

@@ -13,7 +13,7 @@ from cytv.errors import UserError
 from cytv import root_gate
 
 BACKEND='c1-native-gate'
-NOTICE='C1 Beta: native Home control selected automatically. Power recovery and TV controls are still being tested.'
+NOTICE='Experimental compositor Home: physical controls and power recovery are unverified.'
 
 class Remote:
     def __init__(self):self.calls=[];self.uploads={}
@@ -34,14 +34,15 @@ class RootGateTests(unittest.TestCase):
         files={app+'appinfo.json':json.dumps({'id':package.ROOT_APP,'version':'1.2.3','resolution':'1920x1080'}).encode(),app+'index.html':b'<html>Home</html>'}
         raw=package.ipk(package.ROOT_APP,'1.2.3',files)
         binary=b'fixture: host checks bytes/hash, deployment owns ELF admission'
-        release={'application_id':package.ROOT_APP,'version':'1.2.3','home_backend':BACKEND,'experimental':True,'native_sha256':hashlib.sha256(binary).hexdigest(),'files':{n:hashlib.sha256(b).hexdigest() for n,b in files.items()}}
-        data={self.ipk:raw,'release.json':json.dumps(release).encode(),'SHA256SUMS':(hashlib.sha256(raw).hexdigest()+'  '+self.ipk+'\n').encode(),'runtime/c1-home-gate':binary,'runtime/c1_gate.py':b'"""fixture"""\n','deploy.py':b'"""fixture"""\n'}
+        release={'application_id':package.ROOT_APP,'version':'1.2.3','home_backend':BACKEND,'experimental':True,'routing':'compositor-keyfilter-v1','compositor_admission':3,'native_sha256':hashlib.sha256(binary).hexdigest(),'files':{n:hashlib.sha256(b).hexdigest() for n,b in files.items()}}
+        data={self.ipk:raw,'release.json':json.dumps(release).encode(),'SHA256SUMS':(hashlib.sha256(raw).hexdigest()+'  '+self.ipk+'\n').encode(),'runtime/c1-keyfilter-guard':binary,'runtime/c1_keyfilter.py':b'fixture','runtime/c1-home-filter.js':b'fixture','runtime/c1_gate.py':b'"""fixture"""\n','deploy.py':b'"""fixture"""\n'}
         for name,raw in data.items():p=self.folder/name;p.parent.mkdir(exist_ok=True);p.write_bytes(raw)
         self.refresh()
         self.remote=Remote();self.store=state.Store(self.root/'host');self.profile=state.target('fixture.local','root')
         self.progress=[];self.actions=[]
         self.installer=SimpleNamespace(payload=self.payload,manifest=self.manifest,tv_info={'graphics_resolution':'1920x1080'},store=self.store,profile=self.profile,remote=self.remote,progress=self.progress.append,outcome=SimpleNamespace(packages_verified=Mock()),root_action=self.action,activate_root=self.activate)
         self.installer.root_reinstall_payload = None
+        self.installer._product_digests = {'/tmp/cytv-product-' + 'a' * 32: {}}
         self.installer.product_action=Mock(side_effect=AssertionError('normal coordinator used'))
         self.installer.upload_product=Mock(side_effect=AssertionError('normal product uploaded'))
         self.installer.verify_root_updater=Mock(side_effect=AssertionError('normal updater used'))
@@ -53,7 +54,13 @@ class RootGateTests(unittest.TestCase):
         if hasattr(self,'installer'):self.installer.manifest=self.manifest
 
     def test_generic_admission_cannot_install_legacy_mount_payload(self):
-        self.installer.tv_info['home_backend_schema']=3
+        release_path = self.folder/'release.json'
+        release = json.loads(release_path.read_text())
+        for field in ('routing', 'compositor_admission'):
+            release.pop(field)
+        release_path.write_text(json.dumps(release))
+        (self.folder/'runtime/c1-keyfilter-guard').rename(self.folder/'runtime/c1-home-gate')
+        self.refresh()
         with self.assertRaises(UserError):
             root_gate.install(self.installer,self.inventory)
         self.assertIsNone(self.store.pending(self.profile))
@@ -95,6 +102,24 @@ class RootGateTests(unittest.TestCase):
             root_gate.source_bundle(self.installer)
         self.assertEqual(self.remote.calls, [])
         self.assertIsNone(self.store.pending(self.profile))
+
+    def test_beta_storage_shortfall_reaches_report_before_upload(self):
+        from cytv import diagnostics, storage
+        self.profile['root_variant'] = 'node012-beta'
+        path = self.folder / 'release.json'
+        path.write_text(json.dumps(dict(json.loads(path.read_bytes()), runtime_variant='node012-beta')))
+        self.refresh()
+        self.remote.run = Mock(return_value='PRIVATE-device 100 100 0 100% /PRIVATE-mount')
+        with self.assertRaises(storage.TVStorageShortfall) as caught:
+            root_gate.install(self.installer, self.inventory)
+        self.assertFalse(self.remote.uploads)
+        report = json.loads(diagnostics.create_report(self.store, 'install', self.profile,
+                            'install-packages', caught.exception).read_text())
+        row, = report['storage_shortfalls']
+        self.assertEqual(row['location'], '/tmp')
+        self.assertEqual(row['required_bytes'], row['shortfall_bytes'])
+        self.assertEqual(row['available_bytes'], 0)
+        self.assertNotIn('PRIVATE', json.dumps(report))
 
     def test_runtime_variant_cannot_cross_normal_and_beta_payloads(self):
         path = self.folder/'release.json'
@@ -174,39 +199,6 @@ class RootGateTests(unittest.TestCase):
             root_gate.install(self.installer,self.inventory)
         self.assertIsNone(self.store.pending(self.profile))
         self.assertEqual(self.actions,[])
-
-    def test_c1_restores_foreign_home_before_creating_install_receipt(self):
-        self.installer.tv_info['home_backend_schema']=2
-        run=self.remote.run
-        def remote(command, **kwargs):
-            if 'restore-glasshouse-home' in command:
-                self.assertIsNone(self.store.pending(self.profile))
-            return run(command)
-        self.remote.run=Mock(side_effect=remote)
-        self.installer._python=Mock(return_value='/usr/bin/python3')
-        self.installer._python_command=shlex.join
-        root_gate.install(self.installer,self.inventory)
-        self.assertTrue(any('restore-glasshouse-home' in call.args[0] for call in self.remote.run.call_args_list))
-
-    def test_glasshouse_restore_runs_only_for_active_or_pending_home(self):
-        tvweb=self.root/'tvweb';tvweb.mkdir(mode=0o700)
-        launcher=tvweb/'tvwebctl';launcher.touch(mode=0o700)
-        script=root_gate.RESTORE_GLASSHOUSE_HOME.replace("'/var/lib/tvweb'",repr(str(tvweb)))
-        # The script runs on webOS, where these are POSIX owner-only modes.
-        device_modes = {tvweb: stat.S_IFDIR | 0o700, launcher: stat.S_IFREG | 0o700}
-        def owner(path):
-            return SimpleNamespace(st_uid=0, st_mode=device_modes[path])
-        for settings, keys, restore in (({}, {}, False), ({'enabled':True}, {}, True),
-                                        ({'restorePending':True}, {}, True), ({}, {'home':'com.tvweb.home'}, True)):
-            with self.subTest(settings=settings, keys=keys):
-                (tvweb/'home.json').write_text(json.dumps(settings))
-                (tvweb/'remotekeys.json').write_text(json.dumps(keys))
-                with patch.object(Path,'lstat',owner),patch('os.execv') as run:
-                    exec(script,{})
-                if restore:
-                    run.assert_called_once_with(str(launcher),[str(launcher),'restore-glasshouse-home'])
-                else:
-                    run.assert_not_called()
 
     def action(self,action,**kwargs):
         self.actions.append((action,kwargs))
@@ -314,11 +306,11 @@ class RootGateTests(unittest.TestCase):
         result = root_gate.install(self.installer, self.inventory, reinstall='installed')
         self.assertTrue(result['home_changed'])
         self.assertEqual(order, ['cleanup', 'preflight', 'install'])
-        self.installer.preflight.assert_called_once_with(install=True, home_interfaces=True)
+        self.installer.preflight.assert_called_once_with(install=True, home_interfaces=True, after_verified_removal=True)
 
     def test_corrupt_replacement_never_removes_retained_native_install(self):
         self.installer.prepare_root_reinstall = Mock()
-        (self.folder/'runtime/c1-home-gate').write_bytes(b'changed')
+        (self.folder/'runtime/c1-keyfilter-guard').write_bytes(b'changed')
         with self.assertRaises(UserError):
             root_gate.install(self.installer, self.inventory, reinstall='installed')
         self.installer.prepare_root_reinstall.assert_not_called()
@@ -341,7 +333,7 @@ class RootGateTests(unittest.TestCase):
         self.assertEqual(self.remote.calls, [])
         self.assertIsNone(self.store.pending(self.profile))
     def test_corrupt_payload_refuses_before_upload_or_pending(self):
-        (self.folder/'runtime/c1-home-gate').write_bytes(b'changed')
+        (self.folder/'runtime/c1-keyfilter-guard').write_bytes(b'changed')
         with self.assertRaises(UserError):root_gate.install(self.installer,self.inventory,False,None)
         self.assertEqual(self.remote.calls,[]);self.assertIsNone(self.store.pending(self.profile))
     def test_backend_flags_native_hash_and_graphics_are_strict(self):

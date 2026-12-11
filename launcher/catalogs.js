@@ -271,6 +271,10 @@ HomeI18n.add({
     'Home button settings': 'Home button settings',
     'Start Helper': 'Start Helper',
     'Start Helper?': 'Start Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper is running. Home control status is unavailable.',
+    'Start request accepted. Helper status could not be verified.':
+      'Start request accepted. Helper status could not be verified.',
     'Starting Helper…': 'Starting Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper opens Home with your remote and helps you return to Home after turning on the TV.',
@@ -497,6 +501,10 @@ HomeI18n.add({
     'Home button settings': 'Home-Taste einrichten',
     'Start Helper': 'Helper starten',
     'Start Helper?': 'Helper starten?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper läuft. Der Status der Home-Steuerung ist nicht verfügbar.',
+    'Start request accepted. Helper status could not be verified.':
+      'Startanfrage angenommen. Der Helper-Status konnte nicht geprüft werden.',
     'Starting Helper…': 'Helper wird gestartet…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper öffnet Home mit der Fernbedienung und hilft nach dem Einschalten des Fernsehers zu Home zurückzukehren.',
@@ -724,6 +732,10 @@ HomeI18n.add({
     'Home button settings': 'Configurar botón Home',
     'Start Helper': 'Iniciar Helper',
     'Start Helper?': '¿Iniciar Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper está en ejecución. El estado del control de Home no está disponible.',
+    'Start request accepted. Helper status could not be verified.':
+      'Se aceptó la solicitud de inicio. No se pudo verificar el estado de Helper.',
     'Starting Helper…': 'Iniciando Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper abre Home con el mando y ayuda a volver a Home al encender el televisor.',
@@ -950,6 +962,10 @@ HomeI18n.add({
     'Home button settings': 'Configurar botão Home',
     'Start Helper': 'Iniciar Helper',
     'Start Helper?': 'Iniciar Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'O Helper está em execução. O estado do controle do Home não está disponível.',
+    'Start request accepted. Helper status could not be verified.':
+      'A solicitação de início foi aceita. Não foi possível verificar o estado do Helper.',
     'Starting Helper…': 'Iniciando Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'O Helper abre o Home pelo controle remoto e ajuda a voltar ao Home ao ligar a TV.',
@@ -1178,6 +1194,10 @@ HomeI18n.add({
     'Home button settings': 'Configurer le bouton Home',
     'Start Helper': 'Démarrer Helper',
     'Start Helper?': 'Démarrer Helper ?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper est en cours d’exécution. L’état du contrôle de Home est indisponible.',
+    'Start request accepted. Helper status could not be verified.':
+      'La demande de démarrage a été acceptée. Impossible de vérifier l’état de Helper.',
     'Starting Helper…': 'Démarrage de Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper ouvre Home avec la télécommande et aide à y revenir à l’allumage du téléviseur.',
@@ -1404,6 +1424,10 @@ HomeI18n.add({
     'Home button settings': 'Configura il tasto Home',
     'Start Helper': 'Avvia Helper',
     'Start Helper?': 'Avviare Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper è in esecuzione. Lo stato del controllo Home non è disponibile.',
+    'Start request accepted. Helper status could not be verified.':
+      'Richiesta di avvio accettata. Impossibile verificare lo stato di Helper.',
     'Starting Helper…': 'Avvio di Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper apre Home con il telecomando e aiuta a tornare a Home all’accensione della TV.',
@@ -1625,6 +1649,10 @@ HomeI18n.add({
     'Home button settings': 'Home 버튼 설정',
     'Start Helper': 'Helper 시작',
     'Start Helper?': 'Helper를 시작할까요?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper가 실행 중입니다. Home 제어 상태를 확인할 수 없습니다.',
+    'Start request accepted. Helper status could not be verified.':
+      '시작 요청이 접수되었습니다. Helper 상태를 확인할 수 없습니다.',
     'Starting Helper…': 'Helper 시작 중…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper는 리모컨으로 Home을 열고 TV를 켠 후 Home으로 돌아가도록 도와줍니다.',
@@ -1847,6 +1875,10 @@ HomeI18n.add({
     'Home button settings': 'Home बटन सेटिंग',
     'Start Helper': 'Helper शुरू करें',
     'Start Helper?': 'Helper शुरू करें?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper चल रहा है। Home नियंत्रण की स्थिति उपलब्ध नहीं है।',
+    'Start request accepted. Helper status could not be verified.':
+      'शुरू करने का अनुरोध स्वीकार हुआ। Helper की स्थिति की पुष्टि नहीं हो सकी।',
     'Starting Helper…': 'Helper शुरू हो रहा है…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper रिमोट से Home खोलता है और टीवी चालू होने के बाद Home पर लौटने में मदद करता है।',
@@ -2074,6 +2106,10 @@ HomeI18n.add({
     'Home button settings': 'Ustawienia przycisku Home',
     'Start Helper': 'Uruchom Helper',
     'Start Helper?': 'Uruchomić Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper działa. Stan sterowania Home jest niedostępny.',
+    'Start request accepted. Helper status could not be verified.':
+      'Przyjęto żądanie uruchomienia. Nie można zweryfikować stanu Helpera.',
     'Starting Helper…': 'Uruchamianie Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper otwiera Home pilotem i pomaga wrócić do Home po włączeniu telewizora.',
@@ -2300,6 +2336,10 @@ HomeI18n.add({
     'Home button settings': 'Настроить кнопку Home',
     'Start Helper': 'Запустить Helper',
     'Start Helper?': 'Запустить Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper запущен. Состояние управления Home недоступно.',
+    'Start request accepted. Helper status could not be verified.':
+      'Запрос на запуск принят. Не удалось проверить состояние Helper.',
     'Starting Helper…': 'Запуск Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper открывает Home кнопкой пульта и помогает вернуться в Home после включения телевизора.',
@@ -3190,6 +3230,10 @@ HomeI18n.add({
     'Home button settings': 'Home 键设置',
     'Start Helper': '启动 Helper',
     'Start Helper?': '启动 Helper？',
+    'Helper is running. Home control status is unavailable.':
+      'Helper 正在运行，无法检查 Home 控制状态。',
+    'Start request accepted. Helper status could not be verified.':
+      '已接受启动请求，无法验证 Helper 状态。',
     'Starting Helper…': '正在启动 Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper 可让您用遥控器打开 Home，并帮助您在电视开机后返回 Home。',
@@ -3462,6 +3506,10 @@ HomeI18n.add({
     'Home button settings': 'Home 鍵設定',
     'Start Helper': '啟動 Helper',
     'Start Helper?': '啟動 Helper？',
+    'Helper is running. Home control status is unavailable.':
+      'Helper 正在執行，無法檢查 Home 控制狀態。',
+    'Start request accepted. Helper status could not be verified.':
+      '已接受啟動要求，無法驗證 Helper 狀態。',
     'Starting Helper…': '正在啟動 Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper 可讓您用遙控器開啟 Home，並協助您在電視開機後返回 Home。',
@@ -4051,6 +4099,10 @@ HomeI18n.add({
     'Home button settings': 'Nastavení tlačítka Home',
     'Start Helper': 'Spustit Helper',
     'Start Helper?': 'Spustit Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper běží. Stav ovládání Home není dostupný.',
+    'Start request accepted. Helper status could not be verified.':
+      'Požadavek na spuštění byl přijat. Stav Helperu se nepodařilo ověřit.',
     'Starting Helper…': 'Spouští se Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper otevírá Home pomocí dálkového ovladače a pomáhá s návratem na Home po zapnutí televizoru.',
@@ -4172,79 +4224,92 @@ HomeI18n.add({
     'Show inputs on Home': 'Show inputs on Home',
     'Preview inputs on focus': 'Preview inputs on focus',
     'Not connected': 'Not connected',
-    'Connected': 'Connected'
+    'Connected': 'Connected',
+    'No signal': 'No signal'
   },
   'cs': {
     'Show inputs on Home': 'Zobrazit vstupy na Home',
     'Preview inputs on focus': 'Náhled vybraného vstupu',
     'Not connected': 'Nepřipojeno',
-    'Connected': 'Připojeno'
+    'Connected': 'Připojeno',
+    'No signal': 'Bez signálu'
   },
   'de': {
     'Show inputs on Home': 'Eingänge auf Home anzeigen',
     'Preview inputs on focus': 'Vorschau des ausgewählten Eingangs',
     'Not connected': 'Nicht verbunden',
-    'Connected': 'Verbunden'
+    'Connected': 'Verbunden',
+    'No signal': 'Kein Signal'
   },
   'es': {
     'Show inputs on Home': 'Mostrar entradas en Home',
     'Preview inputs on focus': 'Vista previa de la entrada seleccionada',
     'Not connected': 'No conectado',
-    'Connected': 'Conectado'
+    'Connected': 'Conectado',
+    'No signal': 'Sin señal'
   },
   'pt-BR': {
     'Show inputs on Home': 'Mostrar entradas no Home',
     'Preview inputs on focus': 'Pré-visualizar a entrada selecionada',
     'Not connected': 'Não conectado',
-    'Connected': 'Conectado'
+    'Connected': 'Conectado',
+    'No signal': 'Sem sinal'
   },
   'fr': {
     'Show inputs on Home': 'Afficher les entrées sur Home',
     'Preview inputs on focus': 'Aperçu de l’entrée sélectionnée',
     'Not connected': 'Non connecté',
-    'Connected': 'Connecté'
+    'Connected': 'Connecté',
+    'No signal': 'Aucun signal'
   },
   'it': {
     'Show inputs on Home': 'Mostra ingressi su Home',
     'Preview inputs on focus': 'Anteprima dell’ingresso selezionato',
     'Not connected': 'Non collegato',
-    'Connected': 'Collegato'
+    'Connected': 'Collegato',
+    'No signal': 'Nessun segnale'
   },
   'ko': {
     'Show inputs on Home': 'Home에 입력 표시',
     'Preview inputs on focus': '선택한 입력 미리보기',
     'Not connected': '연결되지 않음',
-    'Connected': '연결됨'
+    'Connected': '연결됨',
+    'No signal': '신호 없음'
   },
   'hi': {
     'Show inputs on Home': 'Home पर इनपुट दिखाएँ',
     'Preview inputs on focus': 'चुने गए इनपुट का पूर्वावलोकन',
     'Not connected': 'कनेक्ट नहीं है',
-    'Connected': 'कनेक्ट है'
+    'Connected': 'कनेक्ट है',
+    'No signal': 'कोई सिग्नल नहीं'
   },
   'pl': {
     'Show inputs on Home': 'Pokaż wejścia na Home',
     'Preview inputs on focus': 'Podgląd wybranego wejścia',
     'Not connected': 'Nie podłączono',
-    'Connected': 'Podłączono'
+    'Connected': 'Podłączono',
+    'No signal': 'Brak sygnału'
   },
   'ru': {
     'Show inputs on Home': 'Показывать входы на Home',
     'Preview inputs on focus': 'Предпросмотр выбранного входа',
     'Not connected': 'Не подключено',
-    'Connected': 'Подключено'
+    'Connected': 'Подключено',
+    'No signal': 'Нет сигнала'
   },
   'zh-Hans': {
     'Show inputs on Home': '在 Home 上显示输入源',
     'Preview inputs on focus': '预览所选输入源',
     'Not connected': '未连接',
-    'Connected': '已连接'
+    'Connected': '已连接',
+    'No signal': '无信号'
   },
   'zh-Hant': {
     'Show inputs on Home': '在 Home 顯示輸入來源',
     'Preview inputs on focus': '預覽所選輸入來源',
     'Not connected': '未連接',
-    'Connected': '已連接'
+    'Connected': '已連接',
+    'No signal': '無訊號'
   }
 });
 
@@ -4711,6 +4776,10 @@ HomeI18n.add({
     'Home button settings': 'Setări pentru butonul Home',
     'Start Helper': 'Pornește Helper',
     'Start Helper?': 'Pornești Helper?',
+    'Helper is running. Home control status is unavailable.':
+      'Helper rulează. Starea controlului Home nu este disponibilă.',
+    'Start request accepted. Helper status could not be verified.':
+      'Solicitarea de pornire a fost acceptată. Starea Helper nu a putut fi verificată.',
     'Starting Helper…': 'Se pornește Helper…',
     'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
       'Helper deschide Home cu telecomanda și te ajută să revii la Home după pornirea televizorului.',
@@ -4827,6 +4896,7 @@ HomeI18n.add({
     'Preview inputs on focus': 'Previzualizează intrările la selectare',
     'Not connected': 'Neconectat',
     'Connected': 'Conectat',
+    'No signal': 'Fără semnal',
     'Applications': 'Aplicații',
     'Edit tiles': 'Editează dalele',
     'OK Pick up   ·   Back Exit': 'OK Ridică   ·   Înapoi Ieși',
@@ -5019,74 +5089,313 @@ HomeI18n.add({
 });
 
 HomeI18n.add({
-  "en": {
-    "Repair updates": "Repair updates",
-    "Update Clean Your TV": "Update Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continue in Clean Your TV on your computer or Android phone."
+  'en': {
+    'Repair updates': 'Repair updates',
+    'Update Clean Your TV': 'Update Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continue in Clean Your TV on your computer or Android phone.'
   },
-  "ru": {
-    "Repair updates": "Восстановить обновления",
-    "Update Clean Your TV": "Обновить Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Продолжите в Clean Your TV на компьютере или телефоне Android."
+  'ru': {
+    'Repair updates': 'Восстановить обновления',
+    'Update Clean Your TV': 'Обновить Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Продолжите в Clean Your TV на компьютере или телефоне Android.'
   },
-  "de": {
-    "Repair updates": "Updates reparieren",
-    "Update Clean Your TV": "Clean Your TV aktualisieren",
-    "Continue in Clean Your TV on your computer or Android phone.": "Fahre in Clean Your TV auf deinem Computer oder Android-Smartphone fort."
+  'de': {
+    'Repair updates': 'Updates reparieren',
+    'Update Clean Your TV': 'Clean Your TV aktualisieren',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Fahre in Clean Your TV auf deinem Computer oder Android-Smartphone fort.'
   },
-  "es": {
-    "Repair updates": "Reparar las actualizaciones",
-    "Update Clean Your TV": "Actualizar Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continúa en Clean Your TV desde tu ordenador o teléfono Android."
+  'es': {
+    'Repair updates': 'Reparar las actualizaciones',
+    'Update Clean Your TV': 'Actualizar Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continúa en Clean Your TV desde tu ordenador o teléfono Android.'
   },
-  "fr": {
-    "Repair updates": "Réparer les mises à jour",
-    "Update Clean Your TV": "Mettre à jour Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continuez dans Clean Your TV sur votre ordinateur ou votre téléphone Android."
+  'fr': {
+    'Repair updates': 'Réparer les mises à jour',
+    'Update Clean Your TV': 'Mettre à jour Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continuez dans Clean Your TV sur votre ordinateur ou votre téléphone Android.'
   },
-  "it": {
-    "Repair updates": "Ripara gli aggiornamenti",
-    "Update Clean Your TV": "Aggiorna Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continua in Clean Your TV sul computer o sul telefono Android."
+  'it': {
+    'Repair updates': 'Ripara gli aggiornamenti',
+    'Update Clean Your TV': 'Aggiorna Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continua in Clean Your TV sul computer o sul telefono Android.'
   },
-  "pt-BR": {
-    "Repair updates": "Reparar as atualizações",
-    "Update Clean Your TV": "Atualizar o Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continue no Clean Your TV pelo computador ou celular Android."
+  'pt-BR': {
+    'Repair updates': 'Reparar as atualizações',
+    'Update Clean Your TV': 'Atualizar o Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continue no Clean Your TV pelo computador ou celular Android.'
   },
-  "ko": {
-    "Repair updates": "업데이트 복구",
-    "Update Clean Your TV": "Clean Your TV 업데이트",
-    "Continue in Clean Your TV on your computer or Android phone.": "컴퓨터나 Android 휴대전화에서 Clean Your TV를 열고 계속하세요."
+  'ko': {
+    'Repair updates': '업데이트 복구',
+    'Update Clean Your TV': 'Clean Your TV 업데이트',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      '컴퓨터나 Android 휴대전화에서 Clean Your TV를 열고 계속하세요.'
   },
-  "hi": {
-    "Repair updates": "अपडेट ठीक करें",
-    "Update Clean Your TV": "Clean Your TV अपडेट करें",
-    "Continue in Clean Your TV on your computer or Android phone.": "अपने कंप्यूटर या Android फ़ोन पर Clean Your TV में आगे बढ़ें।"
+  'hi': {
+    'Repair updates': 'अपडेट ठीक करें',
+    'Update Clean Your TV': 'Clean Your TV अपडेट करें',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'अपने कंप्यूटर या Android फ़ोन पर Clean Your TV में आगे बढ़ें।'
   },
-  "pl": {
-    "Repair updates": "Napraw aktualizacje",
-    "Update Clean Your TV": "Zaktualizuj Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Kontynuuj w Clean Your TV na komputerze lub telefonie z Androidem."
+  'pl': {
+    'Repair updates': 'Napraw aktualizacje',
+    'Update Clean Your TV': 'Zaktualizuj Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Kontynuuj w Clean Your TV na komputerze lub telefonie z Androidem.'
   },
-  "cs": {
-    "Repair updates": "Opravit aktualizace",
-    "Update Clean Your TV": "Aktualizovat Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Pokračujte v aplikaci Clean Your TV na počítači nebo telefonu s Androidem."
+  'cs': {
+    'Repair updates': 'Opravit aktualizace',
+    'Update Clean Your TV': 'Aktualizovat Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Pokračujte v aplikaci Clean Your TV na počítači nebo telefonu s Androidem.'
   },
-  "ro": {
-    "Repair updates": "Repară actualizările",
-    "Update Clean Your TV": "Actualizează Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "Continuă în Clean Your TV pe computer sau pe telefonul Android."
+  'ro': {
+    'Repair updates': 'Repară actualizările',
+    'Update Clean Your TV': 'Actualizează Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Continuă în Clean Your TV pe computer sau pe telefonul Android.'
   },
-  "zh-Hans": {
-    "Repair updates": "修复更新",
-    "Update Clean Your TV": "更新 Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "请在电脑或安卓手机上打开 Clean Your TV 并继续。"
+  'zh-Hans': {
+    'Repair updates': '修复更新',
+    'Update Clean Your TV': '更新 Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      '请在电脑或安卓手机上打开 Clean Your TV 并继续。'
   },
-  "zh-Hant": {
-    "Repair updates": "修復更新",
-    "Update Clean Your TV": "更新 Clean Your TV",
-    "Continue in Clean Your TV on your computer or Android phone.": "請在電腦或 Android 手機上開啟 Clean Your TV 並繼續。"
+  'zh-Hant': {
+    'Repair updates': '修復更新',
+    'Update Clean Your TV': '更新 Clean Your TV',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      '請在電腦或 Android 手機上開啟 Clean Your TV 並繼續。'
+  }
+});
+
+HomeI18n.add({
+  'en': {
+    'Home button': 'Home button',
+    'Tiles and grid': 'Tiles and grid',
+    'Columns on screen': 'Columns on screen',
+    'Open LG Home once': 'Open LG Home once',
+    'Restore LG Home': 'Restore LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'After recovery, pressing Home or exiting an app opens LG Home.',
+    'Open update center': 'Open update center',
+    'Open update center. Update available.':
+      'Open update center. Update available.',
+    'LG firmware': 'LG firmware',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper lets you choose which screen the Home button opens.',
+    'Advanced': 'Advanced'
+  },
+  'cs': {
+    'Home button': 'Tlačítko Home',
+    'Tiles and grid': 'Dlaždice a mřížka',
+    'Columns on screen': 'Sloupce na obrazovce',
+    'Open LG Home once': 'Jednou otevřít LG Home',
+    'Restore LG Home': 'Obnovit LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Po obnovení se po stisknutí tlačítka Home nebo ukončení aplikace otevře LG Home.',
+    'Open update center': 'Otevřít centrum aktualizací',
+    'Open update center. Update available.':
+      'Otevřít centrum aktualizací. Je dostupná aktualizace.',
+    'LG firmware': 'Firmware LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper umožňuje zvolit, kterou obrazovku otevře tlačítko Home.',
+    'Advanced': 'Pokročilé'
+  },
+  'de': {
+    'Home button': 'Home-Taste',
+    'Tiles and grid': 'Kacheln und Raster',
+    'Columns on screen': 'Spalten auf dem Bildschirm',
+    'Open LG Home once': 'LG Home einmal öffnen',
+    'Restore LG Home': 'LG Home wiederherstellen',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Nach der Wiederherstellung öffnet sich LG Home, wenn du die Home-Taste drückst oder eine App verlässt.',
+    'Open update center': 'Update-Center öffnen',
+    'Open update center. Update available.':
+      'Update-Center öffnen. Ein Update ist verfügbar.',
+    'LG firmware': 'LG-Firmware',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Mit Home Helper kannst du festlegen, welchen Bildschirm die Home-Taste öffnet.',
+    'Advanced': 'Erweitert'
+  },
+  'es': {
+    'Home button': 'Botón Home',
+    'Tiles and grid': 'Mosaicos y cuadrícula',
+    'Columns on screen': 'Columnas en pantalla',
+    'Open LG Home once': 'Abrir LG Home una vez',
+    'Restore LG Home': 'Restaurar LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Tras la restauración, al pulsar Home o salir de una aplicación se abrirá LG Home.',
+    'Open update center': 'Abrir el centro de actualizaciones',
+    'Open update center. Update available.':
+      'Abrir el centro de actualizaciones. Hay una actualización disponible.',
+    'LG firmware': 'Firmware de LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper permite elegir qué pantalla abre el botón Home.',
+    'Advanced': 'Avanzado'
+  },
+  'pt-BR': {
+    'Home button': 'Botão Home',
+    'Tiles and grid': 'Blocos e grade',
+    'Columns on screen': 'Colunas na tela',
+    'Open LG Home once': 'Abrir o LG Home uma vez',
+    'Restore LG Home': 'Restaurar o LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Após a restauração, pressionar Home ou sair de um aplicativo abrirá o LG Home.',
+    'Open update center': 'Abrir a central de atualizações',
+    'Open update center. Update available.':
+      'Abrir a central de atualizações. Há uma atualização disponível.',
+    'LG firmware': 'Firmware da LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'O Home Helper permite escolher qual tela o botão Home abre.',
+    'Advanced': 'Avançado'
+  },
+  'fr': {
+    'Home button': 'Touche Home',
+    'Tiles and grid': 'Tuiles et grille',
+    'Columns on screen': 'Colonnes à l’écran',
+    'Open LG Home once': 'Ouvrir LG Home une fois',
+    'Restore LG Home': 'Restaurer LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Après la restauration, appuyer sur Home ou quitter une application ouvrira LG Home.',
+    'Open update center': 'Ouvrir le centre de mises à jour',
+    'Open update center. Update available.':
+      'Ouvrir le centre de mises à jour. Une mise à jour est disponible.',
+    'LG firmware': 'Micrologiciel LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper permet de choisir l’écran qui s’ouvre avec la touche Home.',
+    'Advanced': 'Avancé'
+  },
+  'it': {
+    'Home button': 'Tasto Home',
+    'Tiles and grid': 'Riquadri e griglia',
+    'Columns on screen': 'Colonne sullo schermo',
+    'Open LG Home once': 'Apri LG Home una volta',
+    'Restore LG Home': 'Ripristina LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Dopo il ripristino, premendo Home o uscendo da un’app si aprirà LG Home.',
+    'Open update center': 'Apri il centro aggiornamenti',
+    'Open update center. Update available.':
+      'Apri il centro aggiornamenti. È disponibile un aggiornamento.',
+    'LG firmware': 'Firmware LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper consente di scegliere quale schermata apre il tasto Home.',
+    'Advanced': 'Avanzate'
+  },
+  'ko': {
+    'Home button': '홈 버튼',
+    'Tiles and grid': '타일 및 그리드',
+    'Columns on screen': '화면에 표시할 열 수',
+    'Open LG Home once': 'LG Home 한 번 열기',
+    'Restore LG Home': 'LG Home 복원',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      '복원 후에는 홈 버튼을 누르거나 앱을 종료하면 LG Home이 열립니다.',
+    'Open update center': '업데이트 센터 열기',
+    'Open update center. Update available.':
+      '업데이트 센터 열기. 업데이트가 있습니다.',
+    'LG firmware': 'LG 펌웨어',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper에서 홈 버튼을 눌렀을 때 열리는 화면을 선택할 수 있습니다.',
+    'Advanced': '고급'
+  },
+  'hi': {
+    'Home button': 'होम बटन',
+    'Tiles and grid': 'टाइलें और ग्रिड',
+    'Columns on screen': 'स्क्रीन पर कॉलम',
+    'Open LG Home once': 'LG Home एक बार खोलें',
+    'Restore LG Home': 'LG Home बहाल करें',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'बहाली के बाद होम बटन दबाने या किसी ऐप से बाहर निकलने पर LG Home खुलेगा।',
+    'Open update center': 'अपडेट केंद्र खोलें',
+    'Open update center. Update available.':
+      'अपडेट केंद्र खोलें। अपडेट उपलब्ध है।',
+    'LG firmware': 'LG फ़र्मवेयर',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper से आप चुन सकते हैं कि होम बटन दबाने पर कौन सी स्क्रीन खुले।',
+    'Advanced': 'उन्नत'
+  },
+  'pl': {
+    'Home button': 'Przycisk Home',
+    'Tiles and grid': 'Kafelki i siatka',
+    'Columns on screen': 'Kolumny na ekranie',
+    'Open LG Home once': 'Otwórz LG Home jednorazowo',
+    'Restore LG Home': 'Przywróć LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Po przywróceniu naciśnięcie przycisku Home lub wyjście z aplikacji otworzy LG Home.',
+    'Open update center': 'Otwórz centrum aktualizacji',
+    'Open update center. Update available.':
+      'Otwórz centrum aktualizacji. Dostępna jest aktualizacja.',
+    'LG firmware': 'Oprogramowanie sprzętowe LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper pozwala wybrać ekran otwierany przyciskiem Home.',
+    'Advanced': 'Zaawansowane'
+  },
+  'ro': {
+    'Home button': 'Butonul Home',
+    'Tiles and grid': 'Dale și grilă',
+    'Columns on screen': 'Coloane pe ecran',
+    'Open LG Home once': 'Deschide LG Home o singură dată',
+    'Restore LG Home': 'Restabilește LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'După restabilire, apăsarea butonului Home sau ieșirea dintr-o aplicație va deschide LG Home.',
+    'Open update center': 'Deschide centrul de actualizări',
+    'Open update center. Update available.':
+      'Deschide centrul de actualizări. Este disponibilă o actualizare.',
+    'LG firmware': 'Firmware LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper îți permite să alegi ecranul care se deschide la apăsarea butonului Home.',
+    'Advanced': 'Avansat'
+  },
+  'ru': {
+    'Home button': 'Кнопка Home',
+    'Tiles and grid': 'Плитки и сетка',
+    'Columns on screen': 'Столбцов на экране',
+    'Open LG Home once': 'Открыть LG Home один раз',
+    'Restore LG Home': 'Восстановить LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'После восстановления кнопка Home и выход из приложений будут открывать LG Home.',
+    'Open update center': 'Открыть центр обновлений',
+    'Open update center. Update available.':
+      'Открыть центр обновлений. Доступно обновление.',
+    'LG firmware': 'Прошивка LG',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'Home Helper позволяет выбрать, какой экран открывает кнопка Home.',
+    'Advanced': 'Дополнительно'
+  },
+  'zh-Hans': {
+    'Home button': '主页键',
+    'Tiles and grid': '磁贴与网格',
+    'Columns on screen': '屏幕列数',
+    'Open LG Home once': '仅打开一次 LG Home',
+    'Restore LG Home': '恢复 LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      '恢复后，按主页键或退出应用时将打开 LG Home。',
+    'Open update center': '打开更新中心',
+    'Open update center. Update available.': '打开更新中心。有可用更新。',
+    'LG firmware': 'LG 固件',
+    'Home Helper lets you choose which screen the Home button opens.':
+      '通过 Home Helper，您可以选择按主页键时打开的界面。',
+    'Advanced': '高级'
+  },
+  'zh-Hant': {
+    'Home button': '首頁鍵',
+    'Tiles and grid': '動態磚與格線',
+    'Columns on screen': '畫面欄數',
+    'Open LG Home once': '僅開啟一次 LG Home',
+    'Restore LG Home': '還原 LG Home',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      '還原後，按下首頁鍵或離開應用程式時會開啟 LG Home。',
+    'Open update center': '開啟更新中心',
+    'Open update center. Update available.': '開啟更新中心。有可用更新。',
+    'LG firmware': 'LG 韌體',
+    'Home Helper lets you choose which screen the Home button opens.':
+      '您可以透過 Home Helper 選擇按下首頁鍵時開啟的畫面。',
+    'Advanced': '進階'
   }
 });

@@ -1,0 +1,36 @@
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  font-family: sans-serif;
+}
+body[data-mode='full'] {
+  background: #161719 url('wallpaper.jpg') center / cover no-repeat;
+}
+body[data-mode='hidden'] nav {
+  display: none;
+}
+nav {
+  display: flex;
+  position: absolute;
+  left: 5%;
+  bottom: 5%;
+  padding: 1vw;
+  background: #171a21;
+  border-radius: 1vw;
+}
+button {
+  margin: 0 0.4vw;
+  padding: 1.2vw 2vw;
+  color: white;
+  background: #343a47;
+  border: 0.2vw solid transparent;
+  font: 1.6vw sans-serif;
+  border-radius: 0.5vw;
+}
+button:focus {
+  border-color: white;
+}

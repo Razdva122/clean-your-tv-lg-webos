@@ -56,6 +56,8 @@ function generationCurrent() {
 if (!generationCurrent()) process.exit(0);
 function block(close) {
   stopScreensaver();
+  retirePreparedHome();
+  retireRibbon();
   try {
     if (generationCurrent()) storage.publishStopGeneration(data);
   } catch (ignore) {}
@@ -63,6 +65,47 @@ function block(close) {
     storage.retainStop(data);
   } catch (ignore) {}
   invalidatePresentation(close !== false);
+  disableBoot();
+}
+// Some TVs deny the service a stat of this state directory (ENOENT), so its boot
+// tick cannot see the Stop latch and would launch a stopped Helper at power-on.
+// Every Stop therefore also turns the power-on start off; an explicit Start
+// enables it again. Exits wait up to 10 s, because the service may start cold.
+var bootOff = null;
+function disableBoot() {
+  if (bootOff) return;
+  var state = (bootOff = { done: false, waiters: [] }),
+    deadline = setTimeout(function () {
+      log({ event: 'boot-start-disable-timeout' });
+      settle();
+    }, 10000);
+  function settle() {
+    if (state.done) return;
+    state.done = true;
+    clearTimeout(deadline);
+    state.waiters.splice(0).forEach(function (f) {
+      f();
+    });
+  }
+  try {
+    service.call(
+      'luna://com.local.nativehome.service/disable',
+      {},
+      function (m) {
+        log({
+          event: 'boot-start-disabled',
+          result: !!(m && m.payload && m.payload.returnValue)
+        });
+        settle();
+      }
+    );
+  } catch (e) {
+    settle();
+  }
+}
+function afterBootOff(f) {
+  if (!bootOff || bootOff.done) f();
+  else bootOff.waiters.push(f);
 }
 if (
   (automatic &&
@@ -111,12 +154,17 @@ process.on('uncaughtException', function (e) {
   try {
     block();
   } catch (ignore) {}
+  try {
+    disableBoot();
+  } catch (ignore) {}
   stopping = true;
   clearTimeout(restartTimer);
   clearInterval(timer);
   log({ error: String(e), stack: e && e.stack });
   setTimeout(function () {
-    process.exit(2);
+    afterBootOff(function () {
+      process.exit(2);
+    });
   }, 2500);
   try {
     if (child) child.stdin.end();
@@ -126,6 +174,15 @@ var Service = require('/usr/lib/node_modules/webos-service');
 var service = new Service('com.local.nativehome');
 var enrollment = require('./tv-enrollment')(service, root);
 service.activityManager.create('native-home-controller', function () {});
+// A confirmed restart can precede enumeration of the Magic Remote after wake.
+var resumeStoppedInput =
+  !automatic &&
+  launchParams.nativeHomeStart === true &&
+  launchParams.nativeHomePanel === true &&
+  setupGeneration === undefined &&
+  startGeneration &&
+  startGeneration.charAt(0) === 'S' &&
+  fs.existsSync(data + '/blocked');
 if (!automatic) {
   if (!generationCurrent()) process.exit(0);
   var clearedLatches =
@@ -148,7 +205,10 @@ var foregroundSequence = 0,
   lastForegroundAt = null,
   monitor = 'starting',
   monitorReason = null,
-  shouldResumeLaunch = require('./resume-policy');
+  shouldResumeLaunch = require('./resume-policy'),
+  createScreenPolicy = require('./screen-policy'),
+  isStockHome = createScreenPolicy.isStockHome,
+  stockHome = 'com.webos.app.home';
 var child,
   ready = false,
   stopping = false,
@@ -172,6 +232,8 @@ var restarts = [],
 var IR_HOME_DELAY = 700;
 // Live TV can report LG Home after the usual fallback has fired (#818).
 var IR_LIVE_TV_HOME_DELAY = 3000;
+// Input discovery can take 2.6 s (#818), before the relay's key-release wait.
+var RELAY_STARTUP_TIMEOUT = 8000;
 var homeCloseState = 'idle',
   homeCloseWaiters = [],
   terminalUI = false,
@@ -182,13 +244,197 @@ var presentation = require('./presentation-context')({
   content: function (id) {
     return (
       id !== 'com.gathin.tvhome' &&
-      id !== 'com.webos.app.home' &&
+      !isStockHome(id) &&
       id !== 'com.webos.app.cpcover' &&
       ((watchedApps || []).indexOf(id) !== -1 ||
         /^com\.webos\.app\.hdmi[1-4]$/.test(id))
     );
   }
 });
+var startupPrepare = null,
+  preparedHome = null,
+  ribbonSession = null,
+  ribbonClosing = false;
+function ribbonOwnerLive() {
+  return !(
+    ribbonClosing ||
+    stopping ||
+    stopRequested ||
+    !ready ||
+    !child ||
+    child.exited ||
+    child.watchdogKill ||
+    child.reason !== undefined ||
+    !homeControl.enabled() ||
+    fs.existsSync(data + '/blocked') ||
+    fs.existsSync(data + '/watchdog') ||
+    (startGeneration && storage.stopGeneration(data) !== startGeneration)
+  );
+}
+function liveRibbonSession(issue) {
+  if (!ribbonOwnerLive()) return null;
+  if (issue && !ribbonSession)
+    ribbonSession = require('crypto').randomBytes(16).toString('hex');
+  return ribbonSession;
+}
+function prepareOwnerCurrent() {
+  try {
+    return storage.readRecord(data, 'pid') === String(process.pid);
+  } catch (ignore) {
+    return false;
+  }
+}
+function retirePreparedHome() {
+  startupPrepare = null;
+  if (!preparedHome || !preparedHome.session) return;
+  if (presentation.generation() === preparedHome.generation)
+    presentation.invalidate();
+  // Late passive queries cannot acquire the legacy companion session.
+  preparedHome.session = null;
+  log({ event: 'home-prepare-retired' });
+}
+// Only the canonical opt-in popup treats this marker as inert on an existing
+// document. On a cold document its private Home context must prove ownership.
+function preparePreservedHome(worker) {
+  var intent = startupPrepare;
+  startupPrepare = null;
+  if (!intent) return;
+  function current() {
+    try {
+      return (
+        startGeneration &&
+        prepareOwnerCurrent() &&
+        !readStop() &&
+        ribbonOwnerLive() &&
+        worker === child &&
+        !visitingLG &&
+        !launching &&
+        !irHomeGuard &&
+        homeCloseState === 'idle' &&
+        intent.generation === presentation.generation() &&
+        (intent.sequence === foregroundSequence ||
+          lastForeground === intent.source)
+      );
+    } catch (ignore) {
+      return false;
+    }
+  }
+  function skip(reason) {
+    log({ event: 'home-prepare-skipped', reason: reason });
+  }
+  if (!current()) return skip('lifecycle');
+  try {
+    var info = JSON.parse(
+      fs.readFileSync(
+        '/media/developer/apps/usr/palm/applications/com.gathin.tvhome/appinfo.json',
+        'utf8'
+      )
+    );
+    if (
+      info.id !== 'com.gathin.tvhome' ||
+      info.type !== 'web' ||
+      info.defaultWindowType !== 'popup' ||
+      info.transparent !== true ||
+      info.handlesRelaunch !== true ||
+      info.cytvPreparesHome !== true
+    )
+      return skip('capability');
+  } catch (ignore) {
+    return skip('capability');
+  }
+  // Input discovery may take seconds. The ordinary foreground query is bounded
+  // by screen-watch and never delays relay readiness or a real Home press.
+  var expires = monotonic() + 2000,
+    checked = false;
+  screenWatch.foreground(function (source) {
+    if (checked) return;
+    checked = true;
+    if (source !== intent.source || monotonic() > expires || !current())
+      return skip('lifecycle');
+    preparedHome = {
+      generation: intent.generation,
+      session: require('crypto').randomBytes(16).toString('hex')
+    };
+    var receipt = preparedHome;
+    log({ event: 'home-prepare-requested' });
+    var timer = setTimeout(function () {
+      timer = null;
+      if (preparedHome === receipt) retirePreparedHome();
+      log({ event: 'home-prepare-result', result: 'unknown' });
+    }, 3000);
+    function result(message) {
+      // Neither transport acceptance nor a late reply can grant or renew the lease.
+      if (timer === null) return;
+      clearTimeout(timer);
+      timer = null;
+      var accepted = message && message.payload && message.payload.returnValue;
+      if (accepted !== true && preparedHome === receipt) retirePreparedHome();
+      log({
+        event: 'home-prepare-result',
+        result:
+          accepted === true
+            ? 'accepted'
+            : accepted === false
+              ? 'rejected'
+              : 'unknown'
+      });
+    }
+    try {
+      service.call(
+        'luna://com.webos.applicationManager/launch',
+        {
+          id: 'com.gathin.tvhome',
+          preload: 'full',
+          params: {
+            cytvPrepareHome: true,
+            cytvPrepareGeneration: intent.generation
+          }
+        },
+        result
+      );
+    } catch (ignore) {
+      result(null);
+    }
+  }, true);
+}
+function retireRibbon() {
+  if (!ribbonSession) return;
+  ribbonSession = null;
+  ribbonClosing = true;
+  var timer = setTimeout(function () {
+    finish(false);
+  }, 3000);
+  function finish(closed) {
+    if (timer === null) return;
+    clearTimeout(timer);
+    timer = null;
+    ribbonClosing = false;
+    if (!closed) log({ event: 'ribbon-popup-close-unverified' });
+  }
+  function close(method) {
+    try {
+      service.call(
+        'luna://com.webos.applicationManager/' + method,
+        { id: 'com.gathin.tvhome.ribbon' },
+        function (m) {
+          if (timer === null) return;
+          var reply = m && m.payload;
+          var closed =
+            reply &&
+            (reply.returnValue === true ||
+              (reply.returnValue === false &&
+                reply.errorCode === 40 &&
+                reply.errorText === 'com.gathin.tvhome.ribbon is not running'));
+          if (method === 'closeByAppId' && !closed) close('dev/closeByAppId');
+          else finish(closed);
+        }
+      );
+    } catch (_) {
+      finish(false);
+    }
+  }
+  close('closeByAppId');
+}
 function closeOwnedHome() {
   if (homeCloseState !== 'idle' || !service) return;
   homeCloseState = 'pending';
@@ -236,13 +482,15 @@ function invalidatePresentation(close) {
   if (close) closeOwnedHome();
 }
 function refreshPresentation(generation, done) {
+  var sequence = foregroundSequence;
   function finish(id) {
     if (presentation.generation() !== generation) {
       done(false);
       return;
     }
+    if (sequence !== foregroundSequence) id = lastForeground;
     presentation.observe(generation, id);
-    done(true);
+    done(true, id);
   }
   if (!screenWatch || typeof screenWatch.foreground !== 'function') {
     finish(null);
@@ -251,6 +499,10 @@ function refreshPresentation(generation, done) {
   screenWatch.foreground(finish);
 }
 function launchHome(reason, done) {
+  if (reason !== 'startup') {
+    retirePreparedHome();
+    preparedHome = null;
+  }
   // A deferred close reply cannot transfer an old activation to a new relay.
   var worker = child;
   var retained =
@@ -258,6 +510,7 @@ function launchHome(reason, done) {
     lastForeground === 'com.gathin.tvhome' &&
     presentation.active();
   var generation = presentation.begin(reason, retained);
+  var ir = reason === 'home' && irHomeGuard;
   function open(current) {
     if (
       !current ||
@@ -313,10 +566,12 @@ function launchHome(reason, done) {
           reason === 'home'
             ? { cytvHome: { reason: 'home', generation: generation } }
             : { reason: reason };
+        if (ir && ir === irHomeGuard) accelerateIrContext(ir, generation);
         homeLaunchPending = true;
         launch(
           'com.gathin.tvhome',
           function (ok, known) {
+            if (ir && ok) ir.acceptedLaunches++;
             // A later accepted launch cannot settle an older timed-out SAM request.
             homeLaunchPending = false;
             homeLaunchUnknown = homeLaunchUnknown || !known;
@@ -364,7 +619,7 @@ function launchHome(reason, done) {
           if (
             foregroundSequence !== sequence &&
             lastForeground &&
-            lastForeground !== 'com.webos.app.home' &&
+            !isStockHome(lastForeground) &&
             lastForeground !== 'com.webos.app.cpcover'
           )
             id = lastForeground;
@@ -375,14 +630,23 @@ function launchHome(reason, done) {
               return;
             }
             log({ event: 'startup-foreground-unavailable' });
-          } else if (
-            id === 'com.webos.app.home' ||
-            id === 'com.webos.app.cpcover'
-          ) {
+          } else if (isStockHome(id) || id === 'com.webos.app.cpcover') {
             dispatch();
             return;
           } else {
             log({ event: 'startup-preserved-foreground', id: id });
+            if (
+              typeof id === 'string' &&
+              /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}$/.test(id) &&
+              !/^(?:com\.gathin\.tvhome(?:\.|$)|com\.local\.nativehome(?:\.|$)|com\.cleanyourtv\.|io\.github\.razdva122\.cytv)/.test(
+                id
+              )
+            )
+              startupPrepare = {
+                generation: generation,
+                sequence: foregroundSequence,
+                source: id
+              };
           }
           if (done) done(true);
         }
@@ -393,12 +657,12 @@ function launchHome(reason, done) {
       checkForeground();
     });
   }
-  // The canonical Home is a CARD. Its activation must not wait for an overlay
-  // underlay observation; retained legacy context RPCs remain independently fenced.
+  // Ordinary Home activation never waits for a background preparation probe.
   open(true);
 }
 var resumeGuardUntil = 0,
   resumeRetries = 0,
+  appReturnHomeSeen = null,
   lgHomeSince = null,
   lastLaunchSettledAt = 0;
 // Opt-in, bounded observation only; never changes routing or starts another watcher.
@@ -558,6 +822,7 @@ function cancelResume() {
   resumePendingUntil = 0;
   resumeProbe = null;
   resumeGuardUntil = 0;
+  appReturnHomeSeen = null;
   lgHomeSince = null;
 }
 log({
@@ -612,6 +877,7 @@ function visitLG(done) {
     return;
   }
   visitingLG = true;
+  retirePreparedHome();
   invalidatePresentation(true);
   cancelResume();
   suppressReturnUntil = monotonic() + 7000;
@@ -627,7 +893,7 @@ function visitLG(done) {
       return;
     }
     if (screenPolicy) screenPolicy.reset();
-    launch('com.webos.app.home', function (ok) {
+    launch(stockHome, function (ok) {
       visitingLG = false;
       if (done) done(ok);
     });
@@ -643,7 +909,9 @@ var homeControl = require('./home-control')(
     if (screenPolicy) screenPolicy.reset();
     if (child) child.stdin.write(enabled ? 'E' : 'D');
     if (!enabled) {
+      retirePreparedHome();
       stopScreensaver();
+      retireRibbon();
       invalidatePresentation(true);
     }
   },
@@ -674,6 +942,12 @@ var homeChannels = [
       '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control',
     last: '',
     catalogOnly: true
+  },
+  {
+    directory:
+      '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control',
+    last: '',
+    ribbonOnly: true
   }
 ];
 var inputStatusPending = null,
@@ -832,11 +1106,13 @@ function screensaverRequest(request, current, respond) {
 }
 function readHomeRequest(channel) {
   var directory = channel.directory,
-    prefix = channel.catalogOnly
-      ? 'catalog'
-      : channel.inputOnly
-        ? 'input'
-        : 'home';
+    prefix = channel.ribbonOnly
+      ? 'ribbon'
+      : channel.catalogOnly
+        ? 'catalog'
+        : channel.inputOnly
+          ? 'input'
+          : 'home';
   var request;
   try {
     request = JSON.parse(
@@ -889,12 +1165,18 @@ function readHomeRequest(channel) {
 function handleHomeRequest(channel, request, respond) {
   var directory = channel.directory;
   if (
+    (channel.ribbonOnly &&
+      request.method !== 'presentationContext' &&
+      request.method !== 'ribbonSession') ||
     (channel.inputOnly && request.method !== 'inputStatus') ||
     (channel.catalogOnly && request.method !== 'listApps')
   )
     return respond({ returnValue: false });
   try {
-    if (
+    if (channel.ribbonOnly && request.method === 'ribbonSession') {
+      var session = liveRibbonSession();
+      respond({ returnValue: !!session, session: session });
+    } else if (
       !channel.inputOnly &&
       !channel.catalogOnly &&
       directory !== data &&
@@ -926,7 +1208,15 @@ function handleHomeRequest(channel, request, respond) {
       request.method === 'presentationContext'
     ) {
       var generation = presentation.generation();
-      refreshPresentation(generation, function (current) {
+      if (
+        channel.ribbonOnly &&
+        irHomeGuard &&
+        irHomeGuard.generation === generation
+      ) {
+        irHomeGuard.presentationContextRequested = true;
+        stopIrContext(irHomeGuard);
+      }
+      refreshPresentation(generation, function (current, foreground) {
         if (
           !current ||
           stopping ||
@@ -935,7 +1225,21 @@ function handleHomeRequest(channel, request, respond) {
           request.expires <= Date.now()
         )
           return;
-        respond(presentation.context());
+        var context = presentation.context();
+        if (channel.ribbonOnly) {
+          // A passive canonical window never acquires the old companion's
+          // session. Retiring this lease needs no cross-app close or new launch.
+          if (preparedHome)
+            context.session =
+              prepareOwnerCurrent() && !readStop() && ribbonOwnerLive()
+                ? preparedHome.session
+                : null;
+          else context.session = liveRibbonSession(true);
+          context.sourceRevision = presentation.sourceRevision();
+          context.ribbonForeground =
+            foreground === 'com.gathin.tvhome' || context.eligible;
+        }
+        respond(context);
       });
     } else if (
       !channel.inputOnly &&
@@ -1044,10 +1348,13 @@ function watchdogLatch() {
   // This controller owns the bounded recovery attempt. A terminal decision
   // advances the Stop generation through block(), not this temporary fence.
   fs.writeFileSync(data + '/watchdog', 'stopped', { mode: 420 });
+  retirePreparedHome();
+  retireRibbon();
 }
 function readStop() {
   if (!generationCurrent()) {
     stopRequested = true;
+    retirePreparedHome();
     return true;
   }
   try {
@@ -1127,6 +1434,8 @@ function finish(decision) {
   var code = decision.code,
     signal = decision.signal;
   stopping = true;
+  retirePreparedHome();
+  retireRibbon();
   stopScreensaver();
   terminalUI = decision.terminalUI;
   invalidatePresentation(!terminalUI);
@@ -1159,17 +1468,26 @@ function finish(decision) {
   // A signal can replace the OS exit code after the relay reported emergency.
   // Keep the real code/signal above for cleanup policy and diagnostics.
   function end() {
-    if (screensaverOwner && screensaverOwner.closePending()) {
+    if (
+      ribbonClosing ||
+      (screensaverOwner && screensaverOwner.closePending())
+    ) {
       if (monotonic() < finishDeadline) {
         setTimeout(end, 50);
         return;
       }
-      log({ event: 'screensaver-popup-close-pending-on-exit' });
+      log({
+        event: ribbonClosing
+          ? 'ribbon-popup-close-pending-on-exit'
+          : 'screensaver-popup-close-pending-on-exit'
+      });
     }
     try {
       fs.unlinkSync(pidPath);
     } catch (e) {}
-    process.exit(decision.exitCode);
+    afterBootOff(function () {
+      process.exit(decision.exitCode);
+    });
   }
   // Let an already-issued custom-Home request settle before the final LG launch.
   var finishDeadline = monotonic() + 3200,
@@ -1183,7 +1501,10 @@ function finish(decision) {
       end();
       return;
     }
-    if ((launching || homeLaunchPending) && monotonic() < finishDeadline) {
+    if (
+      (launching || homeLaunchPending || ribbonClosing) &&
+      monotonic() < finishDeadline
+    ) {
       setTimeout(cleaned, 50);
       return;
     }
@@ -1201,7 +1522,7 @@ function finish(decision) {
       failed('home-launch-unknown');
       return;
     }
-    launch('com.webos.app.home', function (ok) {
+    launch(stockHome, function (ok) {
       if (!ok) {
         failed('lg-launch-unconfirmed');
         return;
@@ -1224,6 +1545,7 @@ function finish(decision) {
 }
 function workerClosed(worker, code, signal) {
   if (child !== worker || stopping) return;
+  startupPrepare = null;
   cancelIrHome();
   readStop();
   var now = monotonic();
@@ -1287,18 +1609,20 @@ function start(recovering) {
     if (!stopping) finish(0);
     return;
   }
-  lastAck = monotonic();
   buffer = '';
   ready = false;
-  var boot = automatic && launchParams.nativeHomeBoot === true;
-  waitingForInput = boot;
-  var args = boot ? ['boot'] : startGeneration ? ['setup'] : [];
+  waitingForInput =
+    (automatic && launchParams.nativeHomeBoot === true) || !!resumeStoppedInput;
+  var args = waitingForInput ? ['boot'] : startGeneration ? ['setup'] : [];
   if (startGeneration) args.push(startGeneration);
   if (!homeControl.enabled()) args.push('--home-off');
   var worker = cp.spawn(root + '/relay', args, {
     stdio: ['pipe', 'pipe', 'pipe']
   });
+  // Synchronous setup and spawn can stall during a power transition.
+  lastAck = monotonic();
   worker.recovering = recovering;
+  worker.startupDeadline = lastAck + RELAY_STARTUP_TIMEOUT;
   child = worker;
   log({ event: 'worker-start', pid: worker.pid });
   worker.stderr.on('data', function (b) {
@@ -1336,6 +1660,8 @@ function start(recovering) {
       if (worker.reason !== undefined || worker.watchdogKill || worker.exited)
         continue;
       if (line === 'INPUT_WAIT') {
+        if (worker.startupDeadline) lastAck = monotonic();
+        worker.startupDeadline = 0;
         powerPolicy.inputLost();
         ready = false;
         waitingForInput = true;
@@ -1352,7 +1678,17 @@ function start(recovering) {
         cancelResume();
         screenPolicy.back(true, monotonic());
       }
-      if (line === 'BACK_UP') screenPolicy.back(false, monotonic());
+      if (
+        line === 'BACK_UP' &&
+        screenPolicy.back(false, monotonic()) &&
+        ready &&
+        !stopping &&
+        !stopRequested &&
+        homeControl.enabled() &&
+        screenWatch &&
+        typeof screenWatch.probeHomeLayout === 'function'
+      )
+        screenWatch.probeHomeLayout();
       if (line === 'HOME' || line === 'IRHOME') {
         screenPolicy.clearBack();
         homeSequence++;
@@ -1365,6 +1701,7 @@ function start(recovering) {
           continue;
         }
         waitingForInput = false;
+        worker.startupDeadline = 0;
         ready = true;
         try {
           screensaverRequest(
@@ -1386,6 +1723,7 @@ function start(recovering) {
         }
         worker.stdin.write(homeControl.enabled() ? 'E' : 'D');
         log({ event: 'worker-ready', homeEnabled: homeControl.enabled() });
+        preparePreservedHome(worker);
       }
       if (line === 'HOME') {
         cancelIrHome();
@@ -1397,10 +1735,14 @@ function start(recovering) {
         cancelResume();
         irHomeGuard = {
           worker: worker,
+          source: lastForeground,
           until: monotonic() + 10000,
           retries: 0,
           lastLaunch: monotonic(),
-          homeSeen: false
+          homeSeen: false,
+          homeObserved: lastForeground === 'com.gathin.tvhome',
+          acceptedLaunches: 0,
+          presentationContextRequested: false
         };
         irHomeTimer = setTimeout(
           function () {
@@ -1416,10 +1758,85 @@ function start(recovering) {
   });
   worker.stdin.on('error', function () {});
 }
+function stopIrContext(guard) {
+  clearTimeout(guard.contextTimer);
+  guard.contextTimer = null;
+}
+// The warm popup stays transparent until this one channel replies. Leave
+// the worker heartbeat, all other channels and cold-launch fallback alone.
+function accelerateIrContext(guard, generation) {
+  stopIrContext(guard);
+  guard.generation = generation;
+  var deadline = monotonic() + 400;
+  function read() {
+    if (
+      irHomeGuard !== guard ||
+      presentation.generation() !== generation ||
+      monotonic() > deadline ||
+      !ribbonOwnerLive() ||
+      readStop()
+    )
+      return;
+    homeChannels.forEach(function (channel) {
+      if (channel.ribbonOnly) readHomeRequest(channel);
+    });
+    if (guard.contextTimer !== null && monotonic() < deadline)
+      guard.contextTimer = setTimeout(read, 40);
+  }
+  guard.contextTimer = setTimeout(read, 40);
+}
 function cancelIrHome() {
+  if (irHomeGuard) stopIrContext(irHomeGuard);
   clearTimeout(irHomeTimer);
   irHomeTimer = null;
   irHomeGuard = null;
+}
+function irRetryDue(guard, now) {
+  return (
+    irHomeGuard === guard &&
+    now < guard.until &&
+    guard.retries < 2 &&
+    !irHomeTimer &&
+    !launching &&
+    isStockHome(lastForeground) &&
+    lgHomeSince !== null &&
+    now - lgHomeSince >= 600 &&
+    now - guard.lastLaunch >= (guard.homeSeen ? 600 : 6000)
+  );
+}
+function checkIrRetry(guard) {
+  var sequence = foregroundSequence;
+  guard.checking = true;
+  function decide(visible) {
+    guard.checking = false;
+    var now = monotonic();
+    if (sequence !== foregroundSequence || !irRetryDue(guard, now)) return;
+    if (visible === 'other') return cancelIrHome();
+    // A popup can be foreground over an unchanged LG card (#970).
+    // Never set homeSeen here: that shortens the retry cooldown.
+    if (visible === true) {
+      guard.homeObserved = true;
+      guard.popup = true;
+      guard.lostAt = null;
+      return;
+    }
+    if (guard.popup) {
+      // An optional transport error does not prove that the popup went away.
+      if (visible !== false) {
+        guard.lostAt = null;
+        return;
+      }
+      if (guard.lostAt === null) guard.lostAt = now;
+      if (now - guard.lostAt < 600) return;
+    }
+    guard.popup = false;
+    guard.retries++;
+    log({ event: 'ir-home-retry', attempt: guard.retries });
+    openHome(guard.worker);
+  }
+  if (screenWatch && screenWatch.homePopup)
+    screenWatch.homePopup(decide, guard.generation);
+  else decide(null);
 }
 function openHome(worker) {
   if (
@@ -1437,7 +1854,7 @@ function openHome(worker) {
   )
     return;
   suppressReturnUntil = 0;
-  if (resumePendingUntil) cancelResume();
+  if (resumePendingUntil || appReturnHomeSeen !== null) cancelResume();
   if (irHomeGuard) {
     irHomeGuard.lastLaunch = monotonic();
     irHomeGuard.homeSeen = false;
@@ -1506,7 +1923,7 @@ function checkResumeForeground() {
       log({ event: 'resume-preserved-source', id: id });
       return;
     }
-    if (id === 'com.webos.app.home') {
+    if (isStockHome(id)) {
       // LG Home can flash while firmware is still restoring the input.
       var now = monotonic();
       if (lgHomeSince === null) lgHomeSince = now;
@@ -1563,21 +1980,27 @@ var timer = setInterval(function () {
     diagnostic('sample');
     diagnosticNext = now + 1000;
   }
-  if (irHomeGuard && now >= irHomeGuard.until) cancelIrHome();
-  if (
-    irHomeGuard &&
-    irHomeGuard.retries < 2 &&
-    !irHomeTimer &&
-    !launching &&
-    lastForeground === 'com.webos.app.home' &&
-    lgHomeSince !== null &&
-    now - lgHomeSince >= 600 &&
-    now - irHomeGuard.lastLaunch >= (irHomeGuard.homeSeen ? 600 : 6000)
-  ) {
-    irHomeGuard.retries++;
-    log({ event: 'ir-home-retry', attempt: irHomeGuard.retries });
-    openHome(irHomeGuard.worker);
+  if (irHomeGuard && now >= irHomeGuard.until) {
+    if (irHomeGuard.acceptedLaunches && !irHomeGuard.homeObserved) {
+      var surface = !lastForeground
+        ? 'unknown'
+        : isStockHome(lastForeground)
+          ? 'lg-home'
+          : lastForeground === 'com.webos.app.cpcover'
+            ? 'transition'
+            : 'other';
+      var handoff = {
+        acceptedLaunches: irHomeGuard.acceptedLaunches,
+        presentationContextRequested: irHomeGuard.presentationContextRequested,
+        surface: surface
+      };
+      log(Object.assign({ event: 'ir-home-unconfirmed' }, handoff));
+      diagnostic('ir-home-unconfirmed', handoff);
+    }
+    cancelIrHome();
   }
+  if (irHomeGuard && !irHomeGuard.checking && irRetryDue(irHomeGuard, now))
+    checkIrRetry(irHomeGuard);
   if (resumeGuardUntil && now >= resumeGuardUntil) cancelResume();
   if (
     resumeGuardUntil &&
@@ -1587,11 +2010,14 @@ var timer = setInterval(function () {
     !launching &&
     !visitingLG &&
     homeControl.enabled() &&
-    lastForeground === 'com.webos.app.home' &&
+    isStockHome(lastForeground) &&
     lgHomeSince !== null &&
-    now - lgHomeSince >= 1500 &&
-    now - lastLaunchSettledAt >= 5000
+    now - lgHomeSince >= (appReturnHomeSeen ? 600 : 1500) &&
+    now - lastLaunchSettledAt >= (appReturnHomeSeen ? 600 : 5000)
   ) {
+    // One fast retry for an observed app return that LG Home took back.
+    // Once used, give an unconfirmed retry the usual cold-start window.
+    appReturnHomeSeen = null;
     resumeRetries++;
     launching = true;
     log({ event: 'resume-retry', attempt: resumeRetries });
@@ -1606,8 +2032,16 @@ var timer = setInterval(function () {
     !child.watchdogKill &&
     !child.exited
   ) {
-    if (policy.expired(lastAck, monotonic())) {
-      log({ event: 'worker-watchdog' });
+    var startupDeadline = child.startupDeadline,
+      watchdogNow = monotonic();
+    if (
+      startupDeadline
+        ? watchdogNow >= startupDeadline
+        : policy.expired(lastAck, watchdogNow)
+    ) {
+      log({
+        event: startupDeadline ? 'worker-startup-timeout' : 'worker-watchdog'
+      });
       watchdogLatch();
       child.watchdogKill = true;
       cancelIrHome();
@@ -1639,7 +2073,9 @@ setTimeout(
       if (ok) start();
       else {
         block();
-        process.exit(3);
+        afterBootOff(function () {
+          process.exit(3);
+        });
       }
     });
   },
@@ -1652,45 +2088,52 @@ process.on('exit', function (code) {
 
 service.call('luna://com.local.nativehome.service/status', {}, function (m) {
   log({ event: 'startup-status', result: m.payload });
-  if (
-    !m.payload ||
-    !m.payload.returnValue ||
-    (m.payload.state.enabled && m.payload.state.schema === 3)
-  )
+  if (!m.payload || !m.payload.returnValue || stopping || stopRequested) return;
+  var state = m.payload.state,
+    // These firmware builds cold-start the service for each activity tick.
+    // Keep the faster startup interval on runtimes without that evidence.
+    legacyNode = process.versions && process.versions.node === '8.12.0';
+  if (state && state.enabled === true && state.schema === 3) {
+    if (legacyNode && state.intervalSeconds !== 30) scheduleBootWatch(30);
     return;
+  }
   service.call('luna://com.local.nativehome.service/enable', {}, function (a) {
     if (!a.payload || !a.payload.returnValue) {
       log({ event: 'startup-arm-error', result: a.payload });
       return;
     }
-    service.call(
-      'luna://com.palm.activitymanager/create',
-      {
-        activity: {
-          name: 'com.local.nativehome.boot',
-          description: 'Bounded Native Home once per boot',
-          type: { foreground: true, persist: true },
-          schedule: { interval: '10s', precise: true },
-          callback: {
-            method: 'luna://com.local.nativehome.service/tick',
-            params: {}
-          }
-        },
-        start: true,
-        replace: true,
-        subscribe: false
-      },
-      function (r) {
-        log({ event: 'startup-create', result: r.payload });
-      }
-    );
+    if (!stopping && !stopRequested) scheduleBootWatch(legacyNode ? 30 : 10);
   });
 });
+function scheduleBootWatch(seconds) {
+  service.call(
+    'luna://com.palm.activitymanager/create',
+    {
+      activity: {
+        name: 'com.local.nativehome.boot',
+        description: 'Bounded Native Home once per boot',
+        type: { foreground: true, persist: true },
+        schedule: { interval: seconds + 's', precise: true },
+        callback: {
+          method: 'luna://com.local.nativehome.service/tick',
+          params: seconds === 30 ? { intervalSeconds: 30 } : {}
+        }
+      },
+      start: true,
+      replace: true,
+      subscribe: false
+    },
+    function (r) {
+      log({ event: 'startup-create', result: r.payload });
+    }
+  );
+}
 
 var powerPolicy = require('./power-policy')();
 var watchedApps = [],
   needsWatchCatalog = false,
-  watchCatalogPending = false,
+  retryWatchCatalog = false,
+  watchCatalogPending = null,
   nextWatchCatalog = 0;
 try {
   watchedApps = JSON.parse(
@@ -1699,9 +2142,20 @@ try {
   if (!Array.isArray(watchedApps)) throw Error('Invalid apps configuration');
 } catch (e) {
   watchedApps = [];
-  needsWatchCatalog = true;
+  needsWatchCatalog = retryWatchCatalog = true;
 }
-var screenPolicy = require('./screen-policy')(watchedApps);
+var screenPolicy = createScreenPolicy(watchedApps);
+function canWatchApp(id) {
+  return (
+    typeof id === 'string' &&
+    /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}$/.test(id) &&
+    !isStockHome(id) &&
+    id !== 'com.webos.app.cpcover' &&
+    id !== 'com.gathin.tvhome' &&
+    id !== 'com.local.nativehome' &&
+    id !== 'com.cleanyourtv.root.preview'
+  );
+}
 function refreshWatchCatalog() {
   if (
     !needsWatchCatalog ||
@@ -1711,36 +2165,63 @@ function refreshWatchCatalog() {
     monotonic() < nextWatchCatalog
   )
     return;
-  watchCatalogPending = true;
+  // A valid saved list remains usable if its single startup refresh fails.
+  // Only missing/invalid configuration needs the existing boot retry.
+  needsWatchCatalog = retryWatchCatalog;
   nextWatchCatalog = monotonic() + 10000;
-  // Recover routing hints from the existing authenticated TV inventory. Never
-  // adopt installer-owned files or make a transient boot/network failure final.
-  readCatalog().then(
-    function (catalog) {
-      watchCatalogPending = false;
-      var apps = Array.isArray(catalog) ? catalog : catalog && catalog.apps;
+  // Routing needs IDs only. Keep installer hints for inputs and for firmware
+  // which can return a partial app catalog.
+  var catalog =
+    catalogPending ||
+    Promise.resolve().then(function () {
+      return enrollment.inventory({ timeout: 3000 });
+    });
+  watchCatalogPending = catalog.then(
+    function (reply) {
+      watchCatalogPending = null;
+      var apps = Array.isArray(reply) ? reply : reply && reply.apps;
       if (!Array.isArray(apps) || stopping || stopRequested) return;
-      watchedApps.length = 0;
-      apps.forEach(function (app) {
-        if (
-          app &&
-          typeof app.id === 'string' &&
-          [
-            'com.gathin.tvhome',
-            'com.local.nativehome',
-            'com.webos.app.home',
-            'com.cleanyourtv.root.preview'
-          ].indexOf(app.id) < 0
-        )
-          watchedApps.push(app.id);
+      var ids =
+        reply && Array.isArray(reply.installedIds)
+          ? reply.installedIds
+          : apps.map(function (app) {
+              return app && app.id;
+            });
+      ids.forEach(function (id) {
+        if (canWatchApp(id) && watchedApps.indexOf(id) === -1)
+          watchedApps.push(id);
       });
       needsWatchCatalog = false;
     },
     function () {
-      watchCatalogPending = false;
+      watchCatalogPending = null;
       log({ event: 'app-watch-catalog-unavailable' });
     }
   );
+}
+function returnAfterExit() {
+  if (
+    irHomeGuard ||
+    (resumeWaitingForActive && homeControl.keepSource()) ||
+    resumePendingUntil ||
+    !homeControl.enabled() ||
+    visitingLG ||
+    monotonic() <= suppressReturnUntil ||
+    !ready ||
+    stopping ||
+    stopRequested ||
+    launching
+  )
+    return;
+  resumeGuardUntil = monotonic() + 30000;
+  resumeRetries = 0;
+  appReturnHomeSeen = false;
+  launching = true;
+  log({ event: 'return-after-exit' });
+  launchHome('return', function (ok) {
+    launching = false;
+    if (!ok) log({ event: 'return-after-exit-failed' });
+  });
 }
 var screenWatch = require('./screen-watch')(
   data,
@@ -1759,8 +2240,18 @@ var screenWatch = require('./screen-watch')(
         monotonic() +
         Math.max(0, Math.min(60000, diagnosticExpires - Date.now()));
     }
+    if (
+      id !== lastForeground &&
+      canWatchApp(id) &&
+      !shouldResumeLaunch.source(id) &&
+      watchedApps.indexOf(id) === -1
+    ) {
+      needsWatchCatalog = true;
+      refreshWatchCatalog();
+    }
     if (screensaverOwner) screensaverOwner.foreground(id);
-    if (id === 'com.webos.app.home') {
+    if (isStockHome(id)) {
+      stockHome = id;
       if (lgHomeSince === null) lgHomeSince = monotonic();
     } else {
       lgHomeSince = null;
@@ -1781,19 +2272,35 @@ var screenWatch = require('./screen-watch')(
       id !== lastForeground
     )
       invalidatePresentation(false);
+    // An embedded LG Home can keep Live TV as the fullscreen app. Its first
+    // subscription reply or return from a transition cover is not an app exit.
+    var pendingLiveTV =
+      irHomeTimer &&
+      id === 'com.webos.app.livetv' &&
+      (!lastForeground || lastForeground === 'com.webos.app.cpcover') &&
+      (!irHomeGuard.source || irHomeGuard.source === id);
     if (
       irHomeGuard &&
+      !pendingLiveTV &&
       id &&
       id !== lastForeground &&
       id !== 'com.gathin.tvhome' &&
-      id !== 'com.webos.app.home' &&
+      !isStockHome(id) &&
       id !== 'com.webos.app.cpcover'
     )
       cancelIrHome();
     lastForeground = id;
     lastForegroundAt = monotonic();
-    if (irHomeGuard && id === 'com.gathin.tvhome') irHomeGuard.homeSeen = true;
-    if (irHomeTimer && id === 'com.webos.app.home' && !launching) {
+    if (id === 'com.gathin.tvhome') {
+      if (irHomeGuard) {
+        irHomeGuard.homeSeen = true;
+        irHomeGuard.homeObserved = true;
+        // A subsequent primary CYTV -> LG transition has its own evidence.
+        irHomeGuard.popup = false;
+      }
+      if (appReturnHomeSeen === false) appReturnHomeSeen = true;
+    }
+    if (irHomeTimer && isStockHome(id) && !launching) {
       clearTimeout(irHomeTimer);
       irHomeTimer = null;
       log({ event: 'ir-home-on-lg' });
@@ -1801,28 +2308,21 @@ var screenWatch = require('./screen-watch')(
     }
     log({ event: 'foreground', id: id });
     diagnostic('foreground');
-    var exited = screenPolicy.next(id, monotonic());
-    if (
-      exited &&
-      !irHomeGuard &&
-      !(resumeWaitingForActive && homeControl.keepSource()) &&
-      !resumePendingUntil &&
-      homeControl.enabled() &&
-      !visitingLG &&
-      monotonic() > suppressReturnUntil &&
-      ready &&
-      !stopping &&
-      !launching
-    ) {
-      resumeGuardUntil = monotonic() + 30000;
-      resumeRetries = 0;
-      launching = true;
-      log({ event: 'return-after-exit' });
-      launchHome('return', function (ok) {
-        launching = false;
-        if (!ok) log({ event: 'return-after-exit-failed' });
+    var exited = screenPolicy.next(id, monotonic(), function (source) {
+      if (!watchCatalogPending || !canWatchApp(source)) return;
+      var generation = presentation.generation(),
+        until = monotonic() + 2500;
+      watchCatalogPending.then(function () {
+        if (
+          monotonic() <= until &&
+          lastForeground === id &&
+          generation === presentation.generation() &&
+          watchedApps.indexOf(source) !== -1
+        )
+          returnAfterExit();
       });
-    }
+    });
+    if (exited) returnAfterExit();
   },
   function () {
     screensaverPowerActive = false;
@@ -1834,6 +2334,7 @@ var screenWatch = require('./screen-watch')(
     monitor = 'reset';
     monitorReason = null;
     cancelIrHome();
+    appReturnHomeSeen = null;
     lgHomeSince = null;
     screenPolicy.reset();
     refreshWatchCatalog();
@@ -1885,7 +2386,7 @@ var screenWatch = require('./screen-watch')(
       resumePendingUntil = now + 10000;
       resumeGuardUntil = now + 30000;
       resumeRetries = 0;
-      lgHomeSince = lastForeground === 'com.webos.app.home' ? now : null;
+      lgHomeSince = isStockHome(lastForeground) ? now : null;
     }
   },
   enrollment.savedKey

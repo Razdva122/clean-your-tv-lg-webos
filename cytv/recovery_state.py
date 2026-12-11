@@ -59,16 +59,26 @@ def restart_triggers(value):
     return [item for item in RESTART_TRIGGERS if item in known]
 
 
-REMOVAL_PROCESS_MATCHES = ('helper', 'home', 'updater', 'screensaver', 'helper-service',
+REMOVAL_COMPONENTS = {'com.local.nativehome': 'helper', 'com.gathin.tvhome': 'home',
+                      'com.cleanyourtv.updater': 'updater', 'com.cleanyourtv.screensaver': 'screensaver',
+                      'com.gathin.tvhome.ribbon': 'ribbon'}
+REMOVAL_PROCESS_MATCHES = (*REMOVAL_COMPONENTS.values(), 'helper-service',
                            'renewal-service', 'updater-service', 'project-path', 'shell-command',
                            'installer', 'homebrew')
+
+
+def catalog_summary(value):
+    matches = value.get('catalog_conflicts')
+    if type(matches) is not list:
+        return {}
+    return {'catalog_conflicts': [name for name in REMOVAL_COMPONENTS.values() if name in matches]}
 
 
 def restart_evidence(value):
     """Bounded diagnostic observations, never authority to continue removal."""
     value = value if type(value) is dict else {}
     result = {key: value[key] for key in (
-        'proof_present', 'boot_probe_returned', 'restart_observed', 'kernel_changed', 'reused_proof',
+        'proof_present', 'boot_probe_returned', 'restart_observed', 'kernel_changed', 'reused_proof', 'uptime_reset',
         'idle', 'proc_enumerated', 'project_running', 'installer_running', 'homebrew_observed',
         'active_project_running', 'package_runtime_running', 'helper_controller_running',
         'helper_relay_running', 'helper_service_host_running', 'home_service_host_running', 'home_app_running', 'project_path_reference_running',
@@ -78,12 +88,13 @@ def restart_evidence(value):
         'older_pending', 'allow_opaque', 'empty_helper_dirs_retained', 'empty_service_dirs_retained')
         if type(value.get(key)) is bool}
     for key, allowed in (
-            ('proof_kind', ('none', 'volatile-marker', 'kernel-only', 'unknown')),
+            ('proof_kind', ('none', 'volatile-marker', 'kernel-only', 'kernel-uptime', 'unknown')),
             ('phase', ('boot-probe', 'writers', 'before-stop', 'before-packages', 'after-packages', 'final-readback', 'finish-readback')),
             ('decision', ('observing', 'restart-requested', 'awaiting-restart', 'observation-blocked',
                           'process-blocked', 'continuing', 'completed'))):
         if type(value.get(key)) is str and value[key] in allowed:
             result[key] = value[key]
+    result.update(catalog_summary(value))
     matches = value.get('process_matches')
     if type(matches) is list:
         observed = {match for match in matches if type(match) is str}
@@ -177,7 +188,9 @@ def assess(profile, pending, observation=None):
         reason=observation.get('no_root_reason')
         return result('blocked',reason if reason in REASONS else 'observation-unverified','check','retain-evidence')
     if pending.get('product_operation') and product:
-        if product.get('operation') != pending['product_operation']:
+        if not product.get('operation'):
+            return result('blocked', 'observation-unverified', 'check', 'retain-evidence')
+        if product['operation'] != pending['product_operation']:
             return result('blocked', 'foreign-operation', 'check', 'retain-evidence')
         if product.get('state') == 'pending':
             return result('waiting', 'operation-live', 'check', 'retain-evidence')
@@ -275,7 +288,7 @@ def unsubmitted_removal(profile, pending):
 def summary(profile, pending):
     category = 'unknown-journal'
     removals = pending.get('removals', {}) if isinstance(pending, dict) else {}
-    known = {'com.gathin.tvhome': 'home', 'com.local.nativehome': 'helper'}
+    known = REMOVAL_COMPONENTS
     valid_removals = (type(removals) is dict and all(
         key in known and value in ('submitted', 'terminal', 'done') for key, value in removals.items()))
     if not pending:
@@ -284,6 +297,10 @@ def summary(profile, pending):
           and pending.get('action') == 'activate-root'
           and pending.get('stage') in ('stop-helper', 'enable', 'launch')):
         category = 'root-activation-pending'
+    elif (profile.get('edition') == 'root' and isinstance(pending, dict)
+          and pending.get('action') == 'install' and pending.get('stage') == 'setup'
+          and pending.get('home_backend') == 'c1-native-gate'):
+        category = 'interrupted-install'
     elif profile.get('edition') != 'no-root':
         category = 'other-edition'
     elif isinstance(pending, dict):

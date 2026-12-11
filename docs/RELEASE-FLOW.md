@@ -191,10 +191,11 @@ outside those sections keeps its original versions. Run:
 python3 -m unittest discover -s tests/setup -p test_readme_release.py
 ```
 
-Required Linux/macOS setup tests validate the actual README; README-only changes
-now select these checks. The trusted release policy also reads and validates the
-candidate README as data. Policy-source changes take effect when integrated into
-`main`; required candidate tests enforce this check during the initial rollout.
+Required Linux/macOS setup tests validate the actual README. README-only changes
+select these checks. Before starting platform builds, the full candidate workflow
+also runs the validator from the fetched `origin/main` against the frozen
+candidate's `README.md` and `release-versions.json`. The protected Release policy
+validates those files again when checking the release PR.
 This detects metadata drift, not whether all explanatory prose is accurate:
 keep the manual documentation pass.
 
@@ -317,6 +318,9 @@ check. The coordinator must verify all of the following against actual packages:
    Homebrew Installer record. Mandatory evidence must already exist; explicitly
    deferred product limitations must be documented rather than marked passed.
 5. Confirm the intended frozen commit is clean and contains all required inputs.
+   Check the candidate README against the `validate_readme` implementation on
+   the current `main` as well as against the candidate’s own setup test. The
+   protected Release policy runs the validator from `main`.
    Keep untracked private QA data out of Git. Record the preflight results in the
    release PR, then dispatch one full candidate from that commit.
 
@@ -441,10 +445,15 @@ release version. A final plan looks like:
 }
 ```
 
-The required **Release policy** status is produced by a trusted
-`pull_request_target` workflow executing policy from `main`. Feature PRs receive a separate **Integration policy** status, so their checks
-cannot satisfy the release gate on another PR with the same SHA. Candidate commits
-are fetched and read as data; their scripts are never executed by this workflow.
+The required **Release policy** status is produced by the trusted workflow on
+`main`. PR changes trigger an unprivileged signal workflow. The policy runs on
+`workflow_run` and resolves the current PR through the GitHub API using the
+signal's source repository, branch and head SHA. Feature PRs receive a separate
+**Integration policy** status so it cannot satisfy the release gate on another
+PR with the same SHA. The policy reads candidate commits as data and executes
+only the validator from `main`. For an existing PR, manually run **Release PR
+policy** from `main` with its `pr_number`. This refreshes the status without
+rebuilding artifacts.
 It rejects:
 
 - A PR to `main` from any branch other than this repository's `release/next`.
@@ -622,6 +631,15 @@ publication-neutral before freeze: put transient candidate progress and
 authorization boundaries in the release PR or dated ledger instead. Review these
 copied surfaces before merge; do not rewrite published assets to correct prose.
 
+When a release requires Ribbon update protocol 3, its standalone Root and
+No-root channels display a computer-update notice in the existing **Release
+notes** panel. This covers HD and FHD. The signer builds these notices from
+signed v1.31.1 system manifests and verifies the referenced packages at their
+original release URLs. The No-root notice carries no installable rollback pair.
+The publication check authenticates all four notices and verifies their package
+bytes independently of the current System Updater feeds. The System Updater
+feeds and bootstrap continue to carry the complete current release.
+
 Merge the release PR using a merge commit. The existing publication pipeline
 reuses the successful candidate installers after verifying that the exact second
 parent and Git tree match the resulting `main` commit. It revalidates the complete candidate test/build record,
@@ -681,7 +699,10 @@ release PR, included implementation PRs, their issues and delivered summaries.
 The asset is included in checksums. Notification scope comes from this frozen
 inventory, not from later edits to PR descriptions.
 
-After successful publication and final verification, automation comments on
+After successful publication and final verification, a separate follow-up job
+starts the next cycle and sends shipping notices. GitHub’s `release-signing`
+environment reports the signing and publication job. Follow-up failures appear
+in the follow-up job. The automation comments on
 every included implementation PR, every listed issue and the release PR. A
 shared issue receives one comment listing all of its delivered changes.
 Excluded PRs receive no shipping notice. Notices describe the delivered portion

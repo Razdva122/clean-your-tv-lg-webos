@@ -61,8 +61,8 @@ O assistente usa inicialmente o idioma do sistema e salva sua escolha explícita
 
 ## 4. Instale na TV
 
-1. No CYTV, escolha **Configurar minha TV**. No computador, selecione uma TV encontrada; no Android, digite o endereço IP. Se a busca não encontrar a TV, digite o endereço manualmente.
-2. Escolha **No-root** ou **Root** e confira a TV selecionada antes de continuar.
+1. No computador, escolha **Configurar minha TV** e selecione a TV na lista. Se ela não aparecer, digite o endereço IP dela ou escolha **Busca ampliada**, selecione sua rede doméstica e clique em **Buscar nesta rede**. A busca entra em contato com outros dispositivos dessa rede. No Android, procure a TV na sua rede e selecione-a, ou digite o endereço IP.
+2. Escolha **No-root** ou **Root** e confira a TV selecionada antes de continuar. Para No-root, siga o guia do Developer Mode passo a passo. Se a TV já estiver preparada, você pode pular o guia.
 3. No-root: digite o código do Developer Mode e aceite a solicitação na TV. Root: use suas credenciais SSH. Aceite uma nova identidade SSH apenas para sua própria TV em uma rede confiável. Se uma chave salva mudou, pare e investigue.
 4. Siga o assistente. Mantenha a TV ligada, a mesma rede e o CYTV aberto até terminar. Não force a parada do app Android.
 
@@ -77,6 +77,8 @@ Na instalação Root, o instalador usa automaticamente armazenamento temporário
 ### Se o CYTV Installer já estiver aberto na TV
 
 Escolha **Instalar e ativar** e confirme uma vez. O instalador configura o Root Home, o Root Updater e o System Updater juntos. O botão Home abrirá o Root Home, a menos que a parada de emergência esteja ativa. Se o instalador indicar um computador para configurar o Root, continue nele. Se oferecer No-root, use o instalador para computador ou Android.
+
+Ao escolher Ribbon no No-root ou na edição padrão do Root Home, você verá seu papel de parede e os cartões na inicialização. Em um aplicativo de tela cheia ou em uma entrada HDMI, pressione Home para mostrar os cartões sobre a imagem. Voltar oculta a faixa e retorna à mesma tela. Para mover um cartão na própria faixa, mantenha OK pressionado sobre ele até que as setas apareçam. Solte OK e mova o cartão com a seta para a esquerda ou para a direita. Pressione OK para salvar ou Voltar para cancelar.
 
 Após a instalação, o Root Home abre **Configurar a TV**. Escolha um tema integrado em **Temas**. Abra **Alterar as configurações da LG**, marque as opções de anúncios e recomendações e selecione **Aplicar as configurações selecionadas**. Confira o resultado de cada opção. Para recuperar os valores originais salvos, marque as opções e selecione **Restaurar as configurações selecionadas**. Selecione **Abrir Home** para entrar na tela inicial. Para voltar mais tarde, abra **Configurações → Avançado → Configurar a TV**.
 
@@ -93,21 +95,27 @@ Para desinstalar na TV, abra **Configurações → Avançado → Recuperação d
 
 ## 6. Uso e recuperação
 
+Durante a recuperação, confira separadamente o destino do botão Home, o estado verificado dos pacotes e a etapa pendente. Se faltar uma verificação, mantenha a conexão salva e siga a próxima etapa indicada. O relatório de diagnóstico inclui os mesmos dados.
+
+Na grade do Home, gire a roda do Magic Remote para navegar por linhas. Quando a rolagem parar, aponte para um bloco visível para iniciar o próximo giro a partir da linha dele; apenas apontar não rola a grade. No Ribbon, a roda percorre a faixa.
+
 Para migrar o ambiente de inicialização da Root Beta existente, desative **Change Home** e execute `cytv migrate-root-beta --edition root --root-variant node012-beta` usando a conexão Root SSH salva. O aplicativo e as preferências são preservados. A migração para se uma remoção anterior já alterou a instalação. Ao concluir, ative Change Home e escolha as fontes de inicialização nas configurações Home.
 
 Para fixar uma entrada HDMI, selecione-a em **+ / Adicionar aplicativo**. Pressione OK para mudar para a entrada. Mantenha OK pressionado para mover ou ocultar o bloco.
 
+Na edição Root, se a TV detectar uma fonte conectada sem imagem, a entrada mostra **Sem sinal**. Você ainda pode abrir a entrada com OK.
+
 Setas selecionam; OK abre; segure OK para reorganizar. Um toque em Voltar mantém a navegação e a confirmação de saída do aplicativo. Home abre o lançador com o controle ativo.
 
-Para editar com toques curtos, abra **Configurações do Home → Aparência → Editar blocos**. Pressione OK para selecionar um bloco, mova-o com as setas e pressione OK para soltá-lo. Voltar cancela o movimento ou encerra a edição.
+Para editar com toques curtos, abra **Configurações do Home → Blocos e grade → Editar blocos**. Pressione OK para selecionar um bloco, mova-o com as setas e pressione OK para soltá-lo. Voltar cancela o movimento ou encerra a edição.
 
 Se o controle remoto se desconectar por um tempo, mantenha o controle da tecla Home ativado. Ele voltará a funcionar quando a TV reconhecer o controle remoto novamente.
 
 **Pressione Home três vezes em dois segundos**, soltando entre os toques. Isso restaura LG Home e interrompe o controle sem apagar preferências.
 
-No-root: Para reiniciar o controle de Home, abra Home Helper, escolha Iniciar Helper e confirme. Sua tela Home escolhida será mantida. Root: ative **Alterar Home** nas configurações do Home para retomar. **Abrir LG Home** abre LG Home uma vez sem mudar o destino de Home. Para restaurar LG Home como destino permanente, desative **Alterar Home**. Nunca execute os dois controladores juntos. Se a falha voltar, mantenha LG Home ativo.
+No-root: Para reiniciar o controle de Home, abra Home Helper, escolha Iniciar Helper e confirme. Sua tela Home escolhida será mantida. Root: ative **Alterar Home** nas configurações do Home para retomar. **Abrir o LG Home uma vez** abre LG Home uma vez sem mudar o destino de Home. Para restaurar LG Home como destino permanente, desative **Alterar Home**. Nunca execute os dois controladores juntos. Se a falha voltar, mantenha LG Home ativo. Se a TV mostrar **Restaurar o LG Home**, essa ação define o LG Home como tela padrão.
 
-Se o Home Helper estiver parado, você também pode selecionar **Iniciar Helper** nas configurações da tela Home ou da proteção de tela. O status é atualizado automaticamente após a inicialização.
+Se o Home Helper estiver parado, você também pode selecionar **Iniciar Helper** nas configurações da tela Home ou da proteção de tela. O painel verifica se o Helper está em execução. O status do controle do botão Home ainda pode estar indisponível.
 
 Nas TVs em que o LG Home abre como um painel, ativar ou desativar **Change Home** no Root pode reiniciar brevemente a interface da TV. Após uma reinicialização ou falha, abra o Clean Your TV e ative **Change Home** novamente para retomar o controle. O LG Home continua disponível.
 
@@ -121,17 +129,25 @@ Após redefinir sua TV No-root para os padrões de fábrica, escolha **Reconecta
 
 Se a instalação no computador ficar incompleta, selecione **Revisar opções de recuperação** na tela de resultados. Na pergunta **Verificar opções de recuperação?**, escolha **Continuar**. O assistente usa a mesma conexão salva com a TV. No No-root, se o resultado dos pacotes ainda for desconhecido e **Verificar status da TV** estiver disponível, use esse botão primeiro. Confirme a alteração oferecida separadamente. Se a instalação continuar bloqueada, preserve a conexão salva e os dados de recuperação.
 
+Se o instalador do No-root indicar que a TV está em espera, ligue-a com o controle remoto e aguarde a tela inicial. Selecione **Revisar opções de recuperação** e confirme **Concluir a configuração do No-root?** se essa opção aparecer. Os pacotes já instalados serão reutilizados.
+
 Se o No-root oferecer **Repetir a verificação de armazenamento**, selecione essa opção para repetir a verificação de somente leitura na mesma TV. Confirme a instalação separadamente após uma verificação bem-sucedida. Se houver uma operação pendente, escolha **Revisar opções de recuperação**.
+
+No diagnóstico do botão Home para No-root no computador ou no Android, escolha o toque normal em Home ou a situação que deseja registrar: Home durante a TV ao vivo, Voltar ao sair de um app, o primeiro toque em Home após o modo de espera ou áudio com Home em tela cheia. Prepare a tela inicial e aguarde a instrução antes de usar o controle. Indique o que viu e ouviu e salve o relatório.
 
 Se o instalador de desktop verificar os pacotes, mas o botão Home não abrir o Clean Your TV, escolha **Diagnóstico do botão Home** para No-root ou **Verificar status da TV** para Root na tela de resultados. O No-root mostra o resultado já registrado. Use **Salvar relatório de diagnóstico** para guardar uma cópia.
 
 Para guardar uma cópia no computador, escolha **Salvar relatório de diagnóstico…** na tela de resultados. Se precisar de ajuda, selecione **Relatar um problema**, revise o rascunho e escolha **Copiar rascunho** e **Abrir formulário**. Cole o rascunho e anexe o relatório salvo, se disponível.
+
+Ao pedir ajuda, informe a operação, a etapa e a última verificação bem-sucedida que aparecem na tela de resultados. Se você executou o Doctor depois que a instalação parou, a tela mostra o resultado desse diagnóstico. O rascunho lista a falha anterior da instalação separadamente.
 
 [Relatar problema](../FEEDBACK.md) · [Recuperação — inglês](../RECOVERY.md) · [Atualizar ou remover — inglês](../MAINTENANCE.md) · [Outros idiomas](../LANGUAGES.md)
 
 ### Remoção simples
 
 Escolha **Desinstalar Clean Your TV** em Manutenção usando a mesma conexão salva. Confirme uma vez. Os apps e arquivos conhecidos do projeto presentes são removidos; os ausentes são ignorados, inclusive após instalação parcial.
+
+Se a instalação Root oferecer a recuperação de uma remoção anterior do No-root e o SSH do Developer Mode estiver indisponível, escolha **Desinstalar Clean Your TV** com a conexão Root salva e confirme a remoção completa. Depois da verificação, inicie a instalação Root separadamente.
 
 Quando solicitado, desconecte a TV da tomada, reconecte, aguarde a rede voltar. Espera ou Quick Start não é reinicialização completa; CYTV não reinicia a TV automaticamente. Se a limpeza exigir acesso Root, use a conexão Root existente com a mesma TV. Sem esse acesso, a limpeza fica incompleta. Se a TV estiver ocupada, aguarde e tente novamente. O sucesso só aparece após verificar a limpeza final. Preserve as chaves e os relatórios originais. Continuam válidos os controles de emergência e o consentimento para compartilhar.
 
@@ -151,8 +167,9 @@ Se o assistente pedir uma reinicialização completa durante a limpeza, tire a T
 
 ### Alterar configurações da LG e concluir a recuperação do Root
 
-No instalador para computador, abra **Ação de manutenção → Ajustar as configurações da LG (Debloat)** com a conexão salva da TV. Selecione as configurações que quer alterar, escolha **Aplicar configurações selecionadas** e confira os resultados. Se houver uma operação pendente, escolha primeiro **Revisar opções de recuperação** com a conexão original salva.
+No instalador para computador, abra **Manutenção → Avançado → Ajustar as configurações da LG (Debloat)** com a conexão salva da TV. Selecione as configurações que quer alterar, escolha **Aplicar configurações selecionadas** e confira os resultados. Se houver uma operação pendente, escolha primeiro **Revisar opções de recuperação** com a conexão original salva.
 
+- [Atualização do Root interrompida](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -183,13 +200,15 @@ Referências detalhadas em inglês: [requisitos](../COMPATIBILITY.md) · [contro
 
 Quando não há uma preferência salva, o protetor de tela fica ativado por padrão. Para desativá-lo, abra **Configurações do Home → Protetor de tela**.
 
-Em **Configurações → Aparência**, ative **Ordenar por frequência de uso**. A ordem do dock é preservada. Segure OK para mover ou ocultar um bloco na ordem manual. Desative a opção para voltar à ordem manual. A opção também fica no fim das configurações do instalador cytv.
+Em **Configurações → Blocos e grade**, ative **Ordenar por frequência de uso**. A ordem do dock é preservada. Segure OK para mover ou ocultar um bloco na ordem manual. Desative a opção para voltar à ordem manual. A opção também fica no fim das configurações do instalador cytv.
 
 Use ↑ ↓ para escolher uma categoria e → ou OK para entrar. ← volta às categorias; Voltar retorna primeiro a elas e depois fecha as configurações. Ao retornar a uma seção, o foco volta ao último controle disponível. Em Colunas, as setas seguem a grade de três colunas. Em Idioma, o foco entra no idioma selecionado.
 
-Em **Configurações → Sua tela Home → Formato da hora**, escolha **Automático (região da TV)**, **12 horas** ou **24 horas**.
+Em **Temas**, pressione a seta para a direita para acessar os temas instalados. Pressione OK em um cartão para aplicar o tema. Em **Adicionar tema**, você pode receber um tema do computador ou inserir o ID.
 
-Na edição No-root, abra **Configurações → Sua tela Home → Manter HDMI ou TV ao vivo ao sair do modo de espera**.
+Em **Configurações → Botão Home → Formato da hora**, escolha **Automático (região da TV)**, **12 horas** ou **24 horas**.
+
+Na edição No-root, abra **Configurações → Botão Home → Manter HDMI ou TV ao vivo ao sair do modo de espera**.
 
 Se a TV sair do modo de espera exibindo um console, a TV ao vivo ou outra entrada, essa tela permanece aberta. O botão Home funciona como de costume. A opção vem desativada por padrão.
 
@@ -207,7 +226,7 @@ O botão Fontes de dados no título Clima abre informações sobre os serviços 
 
 ## Papel de parede do iPhone
 
-Abra Configurações → Papéis de parede → Enviar do telefone e leia o código. Escolha JPG, PNG ou HEIC/HEIF, recorte, confirme o limite de qualidade e envie. Escolha Aplicar na TV. Safari usa suporte HEIC nativo; Chrome, Firefox e outros navegadores modernos usam o decodificador local incluído quando necessário. A conversão ocorre no telefone, sem serviço externo. Cancelar ou escolher outro arquivo interrompe a conversão. Entrada: 32 MiB e 50 milhões de pixels; saída: até 1080p e 2 MiB. Se falhar, tente outra foto ou JPG/PNG. É para a página do telefone, não o app Mac.
+Abra Configurações → Papéis de parede → Enviar um papel de parede pessoal → Enviar do telefone e leia o código. Escolha JPG, PNG ou HEIC/HEIF, recorte, confirme o limite de qualidade e envie. Escolha Aplicar na TV. Safari usa suporte HEIC nativo; Chrome, Firefox e outros navegadores modernos usam o decodificador local incluído quando necessário. A conversão ocorre no telefone, sem serviço externo. Cancelar ou escolher outro arquivo interrompe a conversão. Entrada: 32 MiB e 50 milhões de pixels; saída: até 1080p e 2 MiB. Se falhar, tente outra foto ou JPG/PNG. É para a página do telefone, não o app Mac.
 
 ## Configure seu Clean Your TV
 
@@ -233,4 +252,4 @@ Manter configurações atuais pula a personalização. O interruptor mostra o es
 
 ## Atualizações em uma TV com root
 
-Se o System Updater com atualização própria estiver configurado, use **Atualizações de software → Atualizar tudo** para Root ou No-root em uma TV com root. Mantenha a TV ligada até terminar. Para reparar somente o atualizador, abra o Home e escolha **Atualizações de software → Recuperação → Reinstalar System Updater**; o Home e suas configurações serão preservados. No-root sem acesso root continua usando a instalação pelo computador.
+Se o System Updater com atualização própria estiver configurado, use **Atualizações de software → Abrir a central de atualizações → Atualizar tudo** para Root ou No-root em uma TV com root. Mantenha a TV ligada até terminar. Para reparar somente o atualizador, abra o Home e escolha **Atualizações de software → Abrir a central de atualizações → Recuperação → Reinstalar System Updater**; o Home e suas configurações serão preservados. No-root sem acesso root continua usando a instalação pelo computador. Para atualizar o No-root com o Ribbon, use essa atualização completa ou o instalador no computador. Uma versão antiga do Home Updater independente pode informar que a atualização assinada está indisponível.

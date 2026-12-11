@@ -501,7 +501,8 @@ static int pending(void) {
          (!i || fresh(i)) && (!c || fresh(c)) &&
          ((pulse_read("broker",&b,&u,&unused) && fresh(b)) || absent(VOLATILE "/broker"));
 }
-static int reply_with_input_timeout(int success, int valid, const char *reason, const char *phase) {
+static int reply_with_timeout(int success, int valid, const char *reason,
+                              const char *timeout_key, const char *phase) {
   char why[64];
   int jr=valid ? active_read() : -1;
   int stopped=valid ? latch_read(why) : -1;
@@ -512,14 +513,14 @@ static int reply_with_input_timeout(int success, int valid, const char *reason, 
   if (stopped>0 && !strcmp(reason,"none")) reason=why;
   printf("{\"returnValue\":%s,\"backend\":\"c1-native-gate\",\"routing\":\"compositor-keyfilter-v1\","
          "\"state\":\"%s\",\"mounted\":false,\"healthy\":%s,\"stock_verified\":%s,"
-         "\"stopped\":%s,\"token\":\"%s\",\"guardian_pid\":%ld,\"reason\":\"%s\",\"profiles\":null%s%s%s}\n",
+         "\"stopped\":%s,\"token\":\"%s\",\"guardian_pid\":%ld,\"reason\":\"%s\",\"profiles\":null%s%s%s%s%s}\n",
          success&&valid ? "true":"false",state,healthy ? "true":"false",stock ? "true":"false",
          stopped!=0 ? "true":"false",cfg.token,jr>0 ? active.pid:0,reason,
-         phase ? ",\"input_timeout_phase\":\"":"", phase ? phase:"", phase ? "\"":"");
+         phase ? ",\"":"", phase ? timeout_key:"", phase ? "\":\"":"", phase ? phase:"", phase ? "\"":"");
   return success&&valid ? 0:1;
 }
 static int reply(int success, int valid, const char *reason) {
-  return reply_with_input_timeout(success, valid, reason, NULL);
+  return reply_with_timeout(success, valid, reason, NULL, NULL);
 }
 static int channel_fd(int fd, int output) {
   struct stat s; int flags=fcntl(fd,F_GETFL);
@@ -575,15 +576,18 @@ static const char *consume(int fd,struct channel *c,int controller) {
   c->line[c->len++]=ch;
   return NULL;
 }
+static const char *input_timeout_phase(const struct channel *c) {
+  if (c->waiting) return "waiting-for-input-rescan";
+  return c->ready ? "waiting-for-ping":"waiting-for-ready";
+}
 static int input_expired(const struct channel *c, long long born, int armed, long long now) {
-  if (!armed && now-born>=2000) return 1;
   if (c->waiting) return now-c->waiting>=2000;
   /* Legacy readers can revalidate a short silent gap within their original deadline. */
   return now-(c->ready ? c->last : born)>=(armed && c->recheck ? 62000 : 2000);
 }
 /* Child has a new process group, fixed argv/env, capped output and deadline. */
 static int child_output(char *const args[], char *b, size_t limit, int *exit_status,
-                        int timeout, int honor_interrupt) {
+                        int timeout, int honor_interrupt, const char **failure) {
   int out[2], in[2];
   if (!secure(args[0], 0) || !trusted_parents(args[0]) || access(args[0], X_OK))
     return 0;
@@ -636,6 +640,7 @@ static int child_output(char *const args[], char *b, size_t limit, int *exit_sta
   for (;;) {
     if (!done) {
       if (now_ms() >= deadline || (honor_interrupt && interrupted)) {
+        if (failure) *failure = interrupted ? "interrupted" : "launch-timeout";
         ok = 0;
         break;
       }
@@ -651,6 +656,7 @@ static int child_output(char *const args[], char *b, size_t limit, int *exit_sta
       if (r > 0) {
         n += (size_t)r;
         if (n >= limit) {
+          if (failure) *failure = "launch-invalid-reply";
           ok = 0;
           break;
         }
@@ -687,8 +693,12 @@ static int child_output(char *const args[], char *b, size_t limit, int *exit_sta
   }
   close(in[1]);
   close(out[0]);
-  if (!ok || memchr(b, 0, n) || !WIFEXITED(status))
+  if (!ok || !WIFEXITED(status))
     return 0;
+  if (memchr(b, 0, n)) {
+    if (failure) *failure = "launch-invalid-reply";
+    return 0;
+  }
   b[n] = 0;
   *exit_status = WEXITSTATUS(status);
   return 1;
@@ -700,7 +710,7 @@ static int upstart_shutdown_job(const char *job) {
   char output[128], expected[64];
   int status;
   char *args[] = {INITCTL, "status", (char *)job, NULL};
-  if (!child_output(args,output,sizeof(output)-1,&status,500,0) || status)
+  if (!child_output(args,output,sizeof(output)-1,&status,500,0,NULL) || status)
     return -1;
   snprintf(expected,sizeof(expected),"%s stop/waiting\n",job);
   if (!strcmp(output,expected)) return 0;
@@ -720,7 +730,7 @@ static int normal_shutdown(void) {
    * turn its timeout/error into permission through another init adapter. */
   if (!lstat(SYSTEMCTL,&s)) {
     char *args[] = {SYSTEMCTL, "is-system-running", NULL};
-    return child_output(args,output,sizeof(output)-1,&status,500,0) &&
+    return child_output(args,output,sizeof(output)-1,&status,500,0,NULL) &&
            status==1 && !strcmp(output,"stopping\n");
   }
   if (errno!=ENOENT || !trusted_parents(INITCTL) || !secure(INITCTL,0) ||
@@ -728,16 +738,20 @@ static int normal_shutdown(void) {
   int shutdown=upstart_shutdown_job("shutdown");
   return shutdown==1 || (shutdown==0 && upstart_shutdown_job("reboot")==1);
 }
-static int luna(const char *method, const char *app) {
+static int luna(const char *method, const char *app, const char **failure) {
   char payload[160], b[CYTV_JSON_LIMIT + 1];
   int status;
   snprintf(payload, sizeof(payload), "{\"id\":\"%s\"}", app);
   char *args[] = {LUNA, "-n", "1", (char *)method, payload, NULL};
-  if (!child_output(args,b,CYTV_JSON_LIMIT,&status,2000,1) || status)
+  if (failure) *failure = "launch-command-failed";
+  if (!child_output(args,b,CYTV_JSON_LIMIT,&status,2000,1,failure) || status)
     return 0;
   struct json j;
+  if (failure) *failure = "launch-invalid-reply";
   if (!parse(&j,b)) return 0;
   if (literal(&j,field(&j,0,"returnValue"),"true")) return 1;
+  if (failure && literal(&j,field(&j,0,"returnValue"),"false"))
+    *failure = "launch-rejected";
   /* Only this owned close is idempotent, and only when SAM reports that this
    * exact app already has no running instance. */
   if (strcmp(method,"luna://com.webos.applicationManager/closeByAppId") ||
@@ -760,12 +774,12 @@ static int luna(const char *method, const char *app) {
 static int release_ui(void) {
   interrupted=0;
   int closed=luna("luna://com.webos.applicationManager/closeByAppId",
-                  "com.cleanyourtv.root.preview");
+                  "com.cleanyourtv.root.preview",NULL);
   /* Embedded LG Home lives in the compositor. Revoking its QML lease leaves
    * the next Home pair with LG; launching a separate Home app is inapplicable. */
   if (cfg.embedded) return closed;
   int launched=luna("luna://com.webos.applicationManager/launch",
-                    "com.webos.app.home");
+                    "com.webos.app.home",NULL);
   return closed && launched;
 }
 static int guard(const char *token,int input,int control,int ready,int seconds,int lock,int resumable,int reconnect,int wait_input,int boot_wait) {
@@ -799,7 +813,7 @@ static int guard(const char *token,int input,int control,int ready,int seconds,i
   channels[0].wait_input=wait_input && !seconds;
   channels[0].boot_wait=boot_wait && !seconds;
   const char *reason=NULL;
-  const char *input_timeout_phase=NULL;
+  const char *timeout_key=NULL, *timeout_phase=NULL;
   while (!reason) {
     struct pollfd fds[2]={{input,POLLIN|POLLHUP,0},{control,POLLIN|POLLHUP,0}};
     int z=poll(fds,2,20);
@@ -831,9 +845,21 @@ static int guard(const char *token,int input,int control,int ready,int seconds,i
     else if (latch_read(why)!=0) reason="external_stop";
     else if (!stock_identity()) reason="home_changed";
     else if (seconds && now-born>=seconds*1000LL) reason="trial_expired";
+    else if (!armed && now-born>=2000) {
+      /* Keep the durable stop used by retained activation recovery. The log
+       * records which evidence was missing when the startup deadline elapsed. */
+      reason="input_expired";
+      timeout_key="activation_timeout_phase";
+      if (!channels[0].ready || !fresh(channels[0].waiting ? channels[0].waiting : channels[0].last))
+        timeout_phase=input_timeout_phase(&channels[0]);
+      else if (!channels[1].ready || !fresh(channels[1].last)) timeout_phase="waiting-for-controller";
+      else if (!broker || !fresh(b)) timeout_phase="waiting-for-broker";
+      else timeout_phase="activation-deadline";
+    }
     else if (input_expired(&channels[0], born, armed, now)) {
       reason="input_expired";
-      input_timeout_phase=channels[0].ready ? "waiting-for-ping":"waiting-for-ready";
+      timeout_key="input_timeout_phase";
+      timeout_phase=input_timeout_phase(&channels[0]);
     }
     else if (now-(channels[1].ready ? channels[1].last:born)>=2000) reason="controller_expired";
     else if ((broker && !fresh(b) &&
@@ -919,7 +945,7 @@ static int guard(const char *token,int input,int control,int ready,int seconds,i
     lock=lock_state();
     if (lock<0) return reply(0,0,"recovery_busy");
   }
-  int rc=reply_with_input_timeout(ok,1,reason,input_timeout_phase); close(lock); return rc;
+  int rc=reply_with_timeout(ok,1,reason,timeout_key,timeout_phase); close(lock); return rc;
 }
 static int restore(int lock, int routing_only) {
   int latched=stop("explicit_off"); /* Guardian observes this under its state lock. */
@@ -995,8 +1021,9 @@ int main(int argc,char **argv) {
     /* effect.lock serializes UI effects; state stays available to leases and
      * status while this bounded launch runs. Stops latch before waiting here. */
     close(lock);
+    const char *failure="interrupted";
     int launched=!interrupted && luna("luna://com.webos.applicationManager/launch",
-                                     "com.cleanyourtv.root.preview");
+                                     "com.cleanyourtv.root.preview",&failure);
     lock=lock_state();
     if (lock<0) { close(effect_fd); effect_fd=-1; return reply(0,0,"recovery_busy"); }
     int stopped=latch_read(why);
@@ -1008,6 +1035,12 @@ int main(int argc,char **argv) {
     }
     int release=!ok && stopped==0 && same_config() && stop("home_failed");
     if (release) {
+      /* The stop already won. This optional private observation never
+       * authorizes routing or changes the latch or UI release result. */
+      char detail[160];
+      if (launched) failure=current ? "post-launch-unhealthy":"interrupted";
+      snprintf(detail,sizeof(detail),"%s %s %s\n",cfg.token,cfg.boot,failure);
+      (void)save("home-failure",detail);
       close(lock); release_ui(); lock=lock_state();
       if (lock<0) { close(effect_fd); effect_fd=-1; return reply(0,0,"recovery_busy"); }
     }

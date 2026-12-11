@@ -50,8 +50,8 @@ Jazyk vyberte v instalátoru; na Androidu je volba vpravo nahoře. Jazyk TV se n
 
 ## 4. Nainstalujte na TV
 
-1. V CYTV zvolte nastavení TV (**Set up my TV**). Na počítači vyberte nalezenou TV; na Androidu zadejte její IP adresu. Pokud hledání nic nenajde, zadejte adresu ručně.
-2. Vyberte **No-root** nebo **Root** a před pokračováním zkontrolujte televizor.
+1. Na počítači zvolte **Nastavit televizor** a vyberte svou TV ze seznamu. Pokud chybí, zadejte její IP adresu nebo zvolte **Rozšířené hledání**, vyberte domácí síť a klikněte na **Prohledat tuto síť**. Hledání osloví i další zařízení ve vybrané síti. Na Androidu vyhledejte televizor v domácí síti a vyberte jej, nebo zadejte jeho IP adresu.
+2. Vyberte **No-root** nebo **Root** a před pokračováním zkontrolujte televizor. Pro No-root vás průvodce provede nastavením Developer Mode. Pokud už máte televizor připravený, můžete průvodce přeskočit.
 3. No-root: zadejte kód z Developer Mode a potvrďte žádost na TV. Root: použijte svůj stávající SSH přístup. Novou SSH identitu potvrďte pouze pro vlastní TV v důvěryhodné síti. Pokud se uložený klíč změnil, zastavte se a zjistěte příčinu.
 4. Postupujte podle průvodce. Nechte TV zapnutou, neměňte síť a nezavírejte CYTV do dokončení. Na Androidu nevynucujte ukončení aplikace.
 
@@ -64,6 +64,8 @@ Při instalaci Root instalátor podle potřeby automaticky použije ověřené i
 ### Pokud už je na televizoru otevřený CYTV Installer
 
 Zvolte **Nainstalovat a aktivovat** a jednou potvrďte. Instalátor společně nainstaluje Root Home, Root Updater a System Updater. Tlačítko Home pak otevře Root Home, pokud není aktivní nouzové vypnutí. Pokud vás instalátor při nastavování Root odkáže na počítač, pokračujte tam. Nabídne-li No-root, použijte instalátor na počítači nebo zařízení se systémem Android.
+
+Pokud v No-root nebo ve standardní verzi Root Home vyberete motiv Ribbon, při spuštění se zobrazí vaše tapeta a karty. V aplikaci na celou obrazovku nebo na vstupu HDMI stiskněte Home a karty se zobrazí přes obraz. Tlačítkem Zpět lištu skryjete a vrátíte se na stejnou obrazovku. Chcete-li kartu přesunout přímo na liště, podržte na ní OK, dokud se nezobrazí šipky. Uvolněte OK a přesuňte kartu šipkou doleva nebo doprava. Stisknutím OK změnu uložíte, tlačítkem Zpět ji zrušíte.
 
 Po instalaci se v Root Home otevře **Nastavit televizor**. V nabídce **Motivy** vyberte vestavěný motiv. V nabídce **Upravit nastavení LG** označte reklamy a doporučení, které chcete změnit, zvolte **Použít vybraná nastavení** a zkontrolujte výsledek každé změny. Chcete-li vrátit uložené původní hodnoty, označte položky a zvolte **Obnovit vybraná nastavení**. Chcete-li přejít na domovskou obrazovku, zvolte **Otevřít Home**. Později můžete panel otevřít přes **Nastavení → Pokročilé → Nastavit televizor**.
 
@@ -78,21 +80,27 @@ Pro odinstalaci na televizoru otevřete v Root Home **Nastavení → Pokročilé
 
 ## 6. Každodenní ovládání
 
+Při obnově zkontrolujte zvlášť cíl tlačítka Home, ověřený stav balíčků a nedokončený krok. Pokud chybí výsledek kontroly, zachovejte uložené připojení a pokračujte podle zobrazeného pokynu. Stejné údaje obsahuje diagnostická zpráva.
+
+V mřížce Home posouvá kolečko ovladače Magic Remote výběr po řádcích. Po zastavení posouvání namiřte na viditelnou dlaždici, aby další otočení kolečka začalo z jejího řádku; samotné namíření mřížku neposouvá. V motivu Ribbon kolečko posouvá výběr podél pásu.
+
 Chcete-li aktualizovat prostředí automatického spuštění stávající Root Beta, vypněte **Change Home** a spusťte `cytv migrate-root-beta --edition root --root-variant node012-beta` přes uložené připojení Root SSH. Aplikace a nastavení zůstanou zachovány. Pokud předchozí odinstalace již změnila instalaci, migrace se zastaví. Po dokončení zapněte Change Home a vyberte zdroje automatického spuštění v nastavení Home.
 
 Chcete-li připnout vstup HDMI, vyberte ho v nabídce **+ / Přidat aplikaci**. Tlačítkem OK přepnete na tento vstup. Podržením OK můžete dlaždici přesunout nebo skrýt.
 
+Pokud v edici Root televizor hlásí připojený zdroj bez obrazu, vstup zobrazí **Bez signálu**. Vstup stále můžete otevřít tlačítkem OK.
+
 Šipky vybírají aplikaci, **OK** ji otevře. Podržením OK můžete měnit pořadí. Krátké **Zpět** zachová navigaci aplikace. Krátké **Home** otevře Clean Your TV při zapnutém ovládání Home.
 
-Pro úpravy krátkými stisky otevřete **Nastavení Home → Vzhled → Upravit dlaždice**. Stiskněte OK, přesuňte dlaždici šipkami a znovu stiskněte OK pro umístění. Zpět zruší přesun nebo ukončí úpravy.
+Pro úpravy krátkými stisky otevřete **Nastavení Home → Dlaždice a mřížka → Upravit dlaždice**. Stiskněte OK, přesuňte dlaždici šipkami a znovu stiskněte OK pro umístění. Zpět zruší přesun nebo ukončí úpravy.
 
 Pokud se dálkový ovladač dočasně odpojí, nechte ovládání Home zapnuté. Jakmile televizor ovladač znovu rozpozná, ovládání Home se obnoví.
 
 **Stiskněte Home třikrát během dvou sekund**, mezi stisky tlačítko pusťte. Otevře se LG Home a ovládání Home se zastaví. Nastavení zůstanou zachována.
 
-Pro opětovné zapnutí No-root otevřete **Home Helper**, zvolte spuštění Helperu a potvrďte. Pro Root zapněte **Změnit Home** v nastavení Home. **Otevřít LG Home** otevře původní prostředí jen jednou; pro trvalé používání LG Home vypněte Změnit Home. Nespouštějte oba ovladače Home současně. Při opakované chybě nechte LG Home aktivní.
+Pro opětovné zapnutí No-root otevřete **Home Helper**, zvolte spuštění Helperu a potvrďte. Pro Root zapněte **Změnit Home** v nastavení Home. **Jednou otevřít LG Home** otevře původní prostředí jen jednou; pro trvalé používání LG Home vypněte Změnit Home. Nespouštějte oba ovladače Home současně. Při opakované chybě nechte LG Home aktivní. Pokud televizor nabízí **Obnovit LG Home**, tato volba nastaví LG Home jako výchozí.
 
-Pokud je Home Helper zastavený, můžete také zvolit **Spustit Helper** v nastavení obrazovky Home nebo spořiče. Stav se po spuštění automaticky aktualizuje.
+Pokud je Home Helper zastavený, můžete také zvolit **Spustit Helper** v nastavení obrazovky Home nebo spořiče. Panel ověří, zda Helper běží. Stav ovládání tlačítka Home může být ještě nedostupný.
 
 Na televizorech, kde se LG Home otevírá jako panel, může zapnutí nebo vypnutí **Change Home** v Root krátce restartovat rozhraní televizoru. Po restartu nebo chybě otevřete Clean Your TV a znovu zapněte **Change Home**, aby se ovládání obnovilo. LG Home zůstává dostupný.
 
@@ -106,17 +114,25 @@ Po obnovení továrního nastavení vlastní TV s No-root vyberte při změně k
 
 Pokud instalace na počítači zůstala nedokončená, na obrazovce s výsledkem vyberte **Prověřit možnosti obnovy** a u otázky **Prověřit možnosti obnovy?** zvolte **Pokračovat**. Průvodce použije stejné uložené připojení k TV. Pokud výsledek operace s balíčky No-root není známý a instalátor nabízí tlačítko **Zkontrolovat stav televizoru**, použijte ho nejdřív. Nabídnutou změnu potvrďte zvlášť. Pokud instalaci stále nelze dokončit, zachovejte uložené připojení i data obnovy.
 
+Pokud instalátor No-root hlásí, že je televizor v pohotovostním režimu, zapněte ho ovladačem a počkejte na domovskou obrazovku. Zvolte **Prověřit možnosti obnovy** a potvrďte **Dokončit nastavení No-root?**, pokud se tato otázka zobrazí. Instalátor použije již nainstalované balíčky.
+
 Pokud No-root nabídne **Zopakovat kontrolu úložiště**, zvolte tuto možnost a zopakujte kontrolu pouze pro čtení na stejném televizoru. Po úspěšné kontrole potvrďte instalaci zvlášť. Pokud instalátor zjistí nedokončenou operaci, zvolte **Prověřit možnosti obnovy**.
+
+V diagnostice tlačítka Home pro No-root na počítači nebo Androidu zvolte běžný stisk Home nebo konkrétní situaci: Home při sledování živé TV, Zpět při ukončení aplikace, první Home po probuzení nebo zvuk při celoobrazovkovém Home. Připravte výchozí obrazovku a po výzvě použijte ovladač podle pokynů. Vyberte, co jste viděli a slyšeli, a uložte zprávu.
 
 Pokud ověřená instalace neotevře Clean Your TV tlačítkem Home, zvolte na obrazovce výsledků v No-root **Diagnostika tlačítka Home** nebo v Root **Zkontrolovat stav televizoru**. No-root zobrazí již zaznamenaný výsledek. Zprávu můžete uložit tlačítkem **Uložit diagnostickou zprávu**.
 
 Chcete-li si zprávu ponechat, na obrazovce s výsledkem na počítači zvolte **Uložit diagnostickou zprávu…**. Pokud potřebujete pomoc, otevřete **Nahlásit problém**, prohlédněte návrh a použijte **Zkopírovat návrh** a **Otevřít formulář**. Vložte návrh a přiložte uloženou zprávu, pokud ji máte.
+
+Při žádosti o pomoc uveďte operaci, fázi a poslední úspěšnou kontrolu z obrazovky s výsledkem. Pokud jste po zastavení instalace spustili Doctor, obrazovka ukazuje výsledek diagnostiky. Předchozí chyba instalace je v návrhu hlášení uvedena samostatně.
 
 [Nahlásit problém — anglicky](../FEEDBACK.md) · [Obnovení — anglicky](../RECOVERY.md) · [Aktualizace a odstranění — anglicky](../MAINTENANCE.md) · [Další jazyky](../LANGUAGES.md)
 
 ### Jednoduché odebrání
 
 Vyberte v Údržbě **Odinstalovat Clean Your TV** se stejným uloženým připojením TV. Potvrďte jednou. Přítomné známé aplikace a soubory projektu se odeberou, chybějící se přeskočí, i po částečné instalaci.
+
+Pokud instalace Root nabídne obnovu dřívějšího odebrání No-root a připojení SSH v Developer Mode už není dostupné, zvolte **Odinstalovat Clean Your TV** s uloženým připojením Root a potvrďte úplné odebrání. Po ověření odebrání spusťte instalaci Root samostatně.
 
 Na výzvu odpojte TV od napájení, znovu připojte, počkejte na síť. Pohotovost nebo Quick Start není úplný restart; CYTV TV automaticky nerestartuje. Pokud uklízení vyžaduje Root, použijte stávající přístup Root ke stejnému televizoru. Bez něj zůstane úklid nedokončený. Pokud je TV zaneprázdněný, počkejte a zkuste to znovu. Úspěch se zobrazí až po ověření závěrečného úklidu. Zachovejte klíče a původní zprávy. Nouzové ovládání a souhlas se sdílením výše platí dál.
 
@@ -136,8 +152,9 @@ Pokud průvodce během čištění požádá o úplný restart, odpojte televizo
 
 ### Úprava nastavení LG a dokončení obnovy Root
 
-V desktopovém instalátoru otevřete **Údržba → Upravit nastavení LG (Debloat)** a použijte uložené připojení k TV. Vyberte nastavení, která chcete změnit, klikněte na **Použít vybraná nastavení** a zkontrolujte výsledky. Pokud je předchozí operace nedokončená, zvolte nejprve **Prověřit možnosti obnovy** s původním uloženým připojením.
+V desktopovém instalátoru otevřete **Údržba → Pokročilé → Upravit nastavení LG (Debloat)** a použijte uložené připojení k TV. Vyberte nastavení, která chcete změnit, klikněte na **Použít vybraná nastavení** a zkontrolujte výsledky. Pokud je předchozí operace nedokončená, zvolte nejprve **Prověřit možnosti obnovy** s původním uloženým připojením.
 
+- [Přerušená aktualizace Root](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
@@ -157,13 +174,15 @@ V desktopovém instalátoru otevřete **Údržba → Upravit nastavení LG (Debl
 
 Pokud jste spořič obrazovky ještě nenastavili, je ve výchozím nastavení zapnutý. V nastavení obrazovky Home v části **Spořič obrazovky** jej můžete vypnout.
 
-V nabídce **Nastavení → Vzhled** zapněte **Nejčastěji používané aplikace první**. Pořadí v doku se zachová. Podržením OK upravíte ruční pořadí nebo skryjete dlaždici. Vypnutím volby se vrátíte k ručnímu pořadí. Volbu najdete také na konci nastavení v instalátoru cytv.
+V nabídce **Nastavení → Dlaždice a mřížka** zapněte **Nejčastěji používané aplikace první**. Pořadí v doku se zachová. Podržením OK upravíte ruční pořadí nebo skryjete dlaždici. Vypnutím volby se vrátíte k ručnímu pořadí. Volbu najdete také na konci nastavení v instalátoru cytv.
 
 Pomocí ↑ ↓ vyberte kategorii a pomocí → nebo OK do ní vstupte. ← se vrací ke kategoriím; Zpět se nejprve vrátí k nim a poté zavře nastavení. Při návratu do sekce se obnoví poslední dostupný ovládací prvek. Ve Sloupcích šipky odpovídají mřížce se třemi sloupci. V Jazyku se zaměří vybraný jazyk.
 
-V **Nastavení → Vaše obrazovka Home → Formát času** vyberte **Automaticky (podle nastavení TV)**, **12hodinový** nebo **24hodinový** formát.
+V části **Motivy** přejděte šipkou doprava na nainstalované motivy. Vybraný motiv použijete tlačítkem OK. Přes **Přidat motiv** můžete přijmout motiv z počítače nebo zadat jeho ID.
 
-V edici No-root otevřete **Nastavení → Vaše obrazovka Home → Po probuzení zůstat na HDMI nebo živém vysílání**.
+V **Nastavení → Tlačítko Home → Formát času** vyberte **Automaticky (podle nastavení TV)**, **12hodinový** nebo **24hodinový** formát.
+
+V edici No-root otevřete **Nastavení → Tlačítko Home → Po probuzení zůstat na HDMI nebo živém vysílání**.
 
 Pokud televizor po probuzení z pohotovostního režimu už zobrazuje herní konzoli, živé vysílání nebo jiný vstup, zůstane na této obrazovce. Tlačítko Home funguje jako obvykle. Tato volba je ve výchozím nastavení vypnutá.
 
@@ -181,7 +200,7 @@ Tlačítko Zdroje dat v záhlaví Počasí otevře informace o službách a lice
 
 ## Nahrání tapety z iPhonu
 
-Otevřete Nastavení → Tapety → Nahrát z telefonu a naskenujte kód. Vyberte JPG, PNG nebo HEIC/HEIF, upravte výřez, potvrďte omezení kvality a odešlete. Na TV zvolte Použít. Safari používá vlastní podporu HEIC; Chrome, Firefox a další moderní prohlížeče podle potřeby přibalený místní dekodér. Převod probíhá v telefonu bez externí služby. Zrušení nebo výběr jiného souboru převod zastaví. Vstup: 32 MiB a 50 milionů pixelů; výstup: nejvýše 1080p a 2 MiB. Při chybě zkuste jinou fotku nebo JPG/PNG. Platí pro stránku v telefonu, ne aplikaci pro Mac.
+Otevřete Nastavení → Tapety → Nahrát vlastní tapetu → Nahrát z telefonu a naskenujte kód. Vyberte JPG, PNG nebo HEIC/HEIF, upravte výřez, potvrďte omezení kvality a odešlete. Na TV zvolte Použít. Safari používá vlastní podporu HEIC; Chrome, Firefox a další moderní prohlížeče podle potřeby přibalený místní dekodér. Převod probíhá v telefonu bez externí služby. Zrušení nebo výběr jiného souboru převod zastaví. Vstup: 32 MiB a 50 milionů pixelů; výstup: nejvýše 1080p a 2 MiB. Při chybě zkuste jinou fotku nebo JPG/PNG. Platí pro stránku v telefonu, ne aplikaci pro Mac.
 
 ## Nastavte si Clean Your TV
 
@@ -207,4 +226,4 @@ Ponechat aktuální nastavení přeskočí přizpůsobení. Přepínač zobrazuj
 
 ## Aktualizace na televizoru s rootem
 
-Pokud je nastaven System Updater s vlastní aktualizací, použijte **Aktualizace softwaru → Aktualizovat vše** pro Root nebo No-root na televizoru s rootem. Nechte televizor zapnutý až do dokončení. Chcete-li opravit pouze aktualizátor, otevřete Home a vyberte **Aktualizace softwaru → Obnovení → Přeinstalovat System Updater**; Home a nastavení zůstanou zachovány. No-root bez rootu nadále používá instalaci z počítače.
+Pokud je nastaven System Updater s vlastní aktualizací, použijte **Aktualizace softwaru → Otevřít centrum aktualizací → Aktualizovat vše** pro Root nebo No-root na televizoru s rootem. Nechte televizor zapnutý až do dokončení. Chcete-li opravit pouze aktualizátor, otevřete Home a vyberte **Aktualizace softwaru → Otevřít centrum aktualizací → Obnovení → Přeinstalovat System Updater**; Home a nastavení zůstanou zachovány. No-root bez rootu nadále používá instalaci z počítače. Pro aktualizaci No-root s motivem Ribbon použijte tuto úplnou aktualizaci nebo instalační program v počítači. Starší samostatný Home Updater může oznámit, že podepsaná aktualizace není dostupná.

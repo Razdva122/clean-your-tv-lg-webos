@@ -1,6 +1,12 @@
 /* Shared wallpaper settings translations. */
 window.HomeWallpaperLocales = {
   'ru': {
+    'Upload personal wallpaper': 'Загрузить свои обои',
+    'Send a photo up to 1080p using the QR code.':
+      'Отсканируйте QR-код, чтобы отправить фото до 1080p.',
+    'Send a photo or video up to 4K from your computer.':
+      'Отправьте с компьютера фото или видео в разрешении до 4K.',
+    '4K support unknown': 'Поддержка 4K неизвестна',
     'Built-in': 'Встроенные',
     'My files': 'Мои файлы',
     'Background source': 'Источник фона',
@@ -61,8 +67,6 @@ window.HomeWallpaperLocales = {
     'Waiting for upload…': 'Ожидание загрузки…',
     'Wallpaper receiver stopped. Try again.':
       'Приём обоев остановлен. Попробуйте снова.',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      'С телефона: обычное изображение до 1080p. Чёткость ограничена разрешением интерфейса ТВ. Для настоящего видеослоя 4K используйте CYTV.',
     'Theme': 'Тема',
     'Apply': 'Применить',
     'Cancel': 'Отмена',
@@ -73,6 +77,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Некоммерческое использование',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Оценка места ({location}): требуется {required} МиБ; свободно {available} МиБ; не хватает {shortfall} МиБ.',
+    'Could not save the theme.': 'Не удалось сохранить тему.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Требуется около {required} МиБ. Доступную квоту приложения определить не удалось.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Оценка места ({location}): требуется {required} МиБ; свободное место и нехватку определить не удалось.',
     'Not enough space on the TV': 'Недостаточно места на телевизоре',
@@ -96,6 +103,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': 'Отключить предпросмотр HDMI'
   },
   'cs': {
+    'Upload personal wallpaper': 'Nahrát vlastní tapetu',
+    'Send a photo up to 1080p using the QR code.':
+      'Pomocí QR kódu odešlete fotku v rozlišení až 1080p.',
+    'Send a photo or video up to 4K from your computer.':
+      'Z počítače odešlete fotku nebo video v rozlišení až 4K.',
+    '4K support unknown': 'Podpora 4K není známa',
     'Remove the saved wallpaper? Upload it again to use it later.':
       'Odstranit uloženou tapetu? Pro další použití ji bude nutné znovu nahrát.',
     'Wallpapers': 'Tapety',
@@ -139,8 +152,6 @@ window.HomeWallpaperLocales = {
     'Waiting for upload…': 'Čekání na nahrání…',
     'Wallpaper receiver stopped. Try again.':
       'Příjem tapety zastaven. Zkuste to znovu.',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      'Z telefonu: běžný obrázek do 1080p. Ostrost omezuje rozlišení rozhraní TV. Pro nativní video ve 4K použijte CYTV.',
     'Theme': 'Motiv',
     'Apply': 'Použít',
     'Cancel': 'Zrušit',
@@ -151,6 +162,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Nekomerční použití',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Odhad místa ({location}): potřeba {required} MiB; volné {available} MiB; chybí {shortfall} MiB.',
+    'Could not save the theme.': 'Motiv se nepodařilo uložit.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Odhad potřebného místa je {required} MiB. Dostupnou kvótu úložiště aplikace se nepodařilo zjistit.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Odhad místa ({location}): potřeba {required} MiB; volné a chybějící místo nelze určit.',
     'Not enough space on the TV': 'Nedostatek místa v TV',
@@ -174,6 +188,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': 'Vypnout náhledy HDMI'
   },
   'de': {
+    'Upload personal wallpaper': 'Eigenes Hintergrundbild hochladen',
+    'Send a photo up to 1080p using the QR code.':
+      'Sende über den QR-Code ein Foto mit bis zu 1080p.',
+    'Send a photo or video up to 4K from your computer.':
+      'Sende ein Foto oder Video mit bis zu 4K von deinem Computer.',
+    '4K support unknown': '4K-Unterstützung unbekannt',
     'Remove the saved wallpaper? Upload it again to use it later.':
       'Gespeicherten Hintergrund entfernen? Zur erneuten Verwendung muss er wieder hochgeladen werden.',
     'Wallpapers': 'Hintergrundbilder',
@@ -218,8 +238,6 @@ window.HomeWallpaperLocales = {
     'Waiting for upload…': 'Warten auf Upload…',
     'Wallpaper receiver stopped. Try again.':
       'Empfang beendet. Erneut versuchen.',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      'Telefon: normales Bild bis 1080p. Die Schärfe ist durch die TV-Oberfläche begrenzt. Für natives 4K-Video CYTV verwenden.',
     'Theme': 'Design',
     'Apply': 'Anwenden',
     'Cancel': 'Abbrechen',
@@ -230,6 +248,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Nichtkommerzielle Nutzung',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Speicherbedarf ({location}): benötigt {required} MiB; frei {available} MiB; fehlen {shortfall} MiB.',
+    'Could not save the theme.': 'Das Design konnte nicht gespeichert werden.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Benötigt werden etwa {required} MiB. Das verfügbare Speicherkontingent der App konnte nicht ermittelt werden.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Speicherbedarf ({location}): benötigt {required} MiB; freier und fehlender Platz nicht ermittelbar.',
     'Not enough space on the TV': 'Nicht genug Speicher auf dem TV',
@@ -254,6 +275,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': 'HDMI-Vorschau deaktivieren'
   },
   'es': {
+    'Upload personal wallpaper': 'Subir un fondo personal',
+    'Send a photo up to 1080p using the QR code.':
+      'Escanea el código QR para enviar una foto de hasta 1080p.',
+    'Send a photo or video up to 4K from your computer.':
+      'Envía una foto o un vídeo de hasta 4K desde el ordenador.',
+    '4K support unknown': 'Se desconoce si el televisor admite 4K',
     'Remove the saved wallpaper? Upload it again to use it later.':
       '¿Eliminar el fondo guardado? Tendrás que volver a subirlo para usarlo de nuevo.',
     'Wallpapers': 'Fondos de pantalla',
@@ -299,8 +326,6 @@ window.HomeWallpaperLocales = {
     'Waiting for upload…': 'Esperando la carga…',
     'Wallpaper receiver stopped. Try again.':
       'Recepción detenida. Inténtalo de nuevo.',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      'Teléfono: imagen normal de hasta 1080p. La nitidez está limitada por la interfaz del TV. Usa CYTV para vídeo 4K nativo.',
     'Theme': 'Tema',
     'Apply': 'Aplicar',
     'Cancel': 'Cancelar',
@@ -311,6 +336,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Uso no comercial',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Espacio estimado ({location}): necesario {required} MiB; libre {available} MiB; faltan {shortfall} MiB.',
+    'Could not save the theme.': 'No se pudo guardar el tema.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Se necesitan unos {required} MiB. No se pudo determinar la cuota de almacenamiento disponible para la aplicación.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Espacio estimado ({location}): necesario {required} MiB; no se pudo determinar el espacio libre ni el faltante.',
     'Not enough space on the TV': 'Espacio insuficiente en el TV',
@@ -335,6 +363,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': 'Desactivar vista previa HDMI'
   },
   'pt-BR': {
+    'Upload personal wallpaper': 'Enviar um papel de parede pessoal',
+    'Send a photo up to 1080p using the QR code.':
+      'Escaneie o código QR para enviar uma foto de até 1080p.',
+    'Send a photo or video up to 4K from your computer.':
+      'Envie uma foto ou um vídeo de até 4K pelo computador.',
+    '4K support unknown': 'O suporte a 4K é desconhecido',
     'Remove the saved wallpaper? Upload it again to use it later.':
       'Remover o papel de parede salvo? Será necessário enviá-lo novamente para reutilizá-lo.',
     'Wallpapers': 'Papéis de parede',
@@ -380,8 +414,6 @@ window.HomeWallpaperLocales = {
     'Waiting for upload…': 'Aguardando envio…',
     'Wallpaper receiver stopped. Try again.':
       'Recepção interrompida. Tente novamente.',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      'Celular: imagem comum de até 1080p. A nitidez é limitada pela interface da TV. Use CYTV para vídeo 4K nativo.',
     'Theme': 'Tema',
     'Apply': 'Aplicar',
     'Cancel': 'Cancelar',
@@ -392,6 +424,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Uso não comercial',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Espaço estimado ({location}): necessário {required} MiB; livre {available} MiB; faltam {shortfall} MiB.',
+    'Could not save the theme.': 'Não foi possível salvar o tema.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'São necessários cerca de {required} MiB. Não foi possível determinar a cota de armazenamento disponível para o aplicativo.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Espaço estimado ({location}): necessário {required} MiB; espaço livre e faltante indisponíveis.',
     'Not enough space on the TV': 'Espaço insuficiente na TV',
@@ -415,6 +450,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': 'Desativar prévia HDMI'
   },
   'fr': {
+    'Upload personal wallpaper': 'Importer un fond d’écran personnel',
+    'Send a photo up to 1080p using the QR code.':
+      'Scannez le code QR pour envoyer une photo jusqu’en 1080p.',
+    'Send a photo or video up to 4K from your computer.':
+      'Envoyez une photo ou une vidéo jusqu’en 4K depuis votre ordinateur.',
+    '4K support unknown': 'Prise en charge de la 4K inconnue',
     'Remove the saved wallpaper? Upload it again to use it later.':
       'Supprimer le fond enregistré ? Vous devrez le transférer à nouveau pour le réutiliser.',
     'Wallpapers': 'Fonds d’écran',
@@ -459,8 +500,6 @@ window.HomeWallpaperLocales = {
     'Upload from phone': 'Envoyer depuis le téléphone',
     'Waiting for upload…': 'En attente de l’envoi…',
     'Wallpaper receiver stopped. Try again.': 'Réception arrêtée. Réessayez.',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      'Téléphone : image ordinaire jusqu’à 1080p. La netteté est limitée par l’interface du téléviseur. Utilisez CYTV pour la vidéo 4K native.',
     'Theme': 'Thème',
     'Apply': 'Appliquer',
     'Cancel': 'Annuler',
@@ -471,6 +510,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Utilisation non commerciale',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Espace estimé ({location}) : requis {required} Mio ; libre {available} Mio ; manque {shortfall} Mio.',
+    'Could not save the theme.': 'Impossible d’enregistrer le thème.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Environ {required} Mio sont nécessaires. Le quota de stockage disponible pour l’application n’a pas pu être déterminé.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Espace estimé ({location}) : requis {required} Mio ; espace libre et manquant indéterminés.',
     'Not enough space on the TV': 'Espace insuffisant sur le TV',
@@ -495,6 +537,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': 'Désactiver l’aperçu HDMI'
   },
   'it': {
+    'Upload personal wallpaper': 'Carica uno sfondo personale',
+    'Send a photo up to 1080p using the QR code.':
+      'Scansiona il codice QR per inviare una foto fino a 1080p.',
+    'Send a photo or video up to 4K from your computer.':
+      'Invia dal computer una foto o un video fino a 4K.',
+    '4K support unknown': 'Supporto 4K sconosciuto',
     'Remove the saved wallpaper? Upload it again to use it later.':
       'Rimuovere lo sfondo salvato? Per riutilizzarlo dovrai caricarlo di nuovo.',
     'Wallpapers': 'Sfondi',
@@ -539,8 +587,6 @@ window.HomeWallpaperLocales = {
     'Upload from phone': 'Carica dal telefono',
     'Waiting for upload…': 'In attesa del caricamento…',
     'Wallpaper receiver stopped. Try again.': 'Ricezione interrotta. Riprova.',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      'Telefono: immagine normale fino a 1080p. La nitidezza è limitata dall’interfaccia TV. Usa CYTV per video 4K nativo.',
     'Theme': 'Tema',
     'Apply': 'Applica',
     'Cancel': 'Annulla',
@@ -551,6 +597,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Uso non commerciale',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Spazio stimato ({location}): richiesti {required} MiB; liberi {available} MiB; mancanti {shortfall} MiB.',
+    'Could not save the theme.': 'Impossibile salvare il tema.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Servono circa {required} MiB. Non è stato possibile determinare la quota di spazio disponibile per l’app.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Spazio stimato ({location}): richiesti {required} MiB; spazio libero e mancante non determinabile.',
     'Not enough space on the TV': 'Spazio insufficiente sulla TV',
@@ -575,6 +624,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': 'Disattiva anteprima HDMI'
   },
   'ko': {
+    'Upload personal wallpaper': '개인 배경화면 업로드',
+    'Send a photo up to 1080p using the QR code.':
+      'QR 코드를 스캔해 최대 1080p 사진을 전송하세요.',
+    'Send a photo or video up to 4K from your computer.':
+      '컴퓨터에서 최대 4K 사진이나 동영상을 전송하세요.',
+    '4K support unknown': '4K 지원 여부를 알 수 없음',
     'Remove the saved wallpaper? Upload it again to use it later.':
       '저장된 배경화면을 삭제할까요? 다시 사용하려면 다시 업로드해야 합니다.',
     'Wallpapers': '배경화면',
@@ -618,8 +673,6 @@ window.HomeWallpaperLocales = {
     'Waiting for upload…': '업로드 대기 중…',
     'Wallpaper receiver stopped. Try again.':
       '배경화면 수신이 중지되었습니다. 다시 시도하세요.',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      '휴대전화 업로드: 최대 1080p 일반 이미지입니다. 선명도는 TV 인터페이스 해상도로 제한됩니다. 기본 4K 동영상에는 CYTV를 사용하세요.',
     'Theme': '테마',
     'Apply': '적용',
     'Cancel': '취소',
@@ -630,6 +683,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': '비상업적 이용',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       '공간 예상 ({location}): 필요 {required} MiB; 여유 {available} MiB; 부족 {shortfall} MiB.',
+    'Could not save the theme.': '테마를 저장할 수 없습니다.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      '약 {required} MiB가 필요합니다. 앱에서 사용할 수 있는 저장 공간 할당량을 확인할 수 없습니다.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       '공간 예상 ({location}): 필요 {required} MiB; 여유 및 부족 공간을 확인할 수 없습니다.',
     'Not enough space on the TV': 'TV 저장 공간 부족',
@@ -653,6 +709,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': 'HDMI 미리보기 끄기'
   },
   'hi': {
+    'Upload personal wallpaper': 'अपना वॉलपेपर अपलोड करें',
+    'Send a photo up to 1080p using the QR code.':
+      'QR कोड स्कैन करके 1080p तक की फ़ोटो भेजें।',
+    'Send a photo or video up to 4K from your computer.':
+      'अपने कंप्यूटर से 4K तक की फ़ोटो या वीडियो भेजें।',
+    '4K support unknown': '4K सपोर्ट की जानकारी उपलब्ध नहीं है',
     'Remove the saved wallpaper? Upload it again to use it later.':
       'सहेजा गया वॉलपेपर हटाएँ? दोबारा उपयोग करने के लिए इसे फिर अपलोड करना होगा.',
     'Wallpapers': 'वॉलपेपर',
@@ -696,8 +758,6 @@ window.HomeWallpaperLocales = {
     'Waiting for upload…': 'अपलोड की प्रतीक्षा…',
     'Wallpaper receiver stopped. Try again.':
       'वॉलपेपर प्राप्ति रुकी। फिर प्रयास करें।',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      'फ़ोन अपलोड: 1080p तक सामान्य चित्र। स्पष्टता टीवी इंटरफ़ेस के रिज़ॉल्यूशन तक सीमित है। मूल 4K वीडियो के लिए CYTV का उपयोग करें।',
     'Theme': 'थीम',
     'Apply': 'लागू करें',
     'Cancel': 'रद्द करें',
@@ -708,6 +768,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'गैर-व्यावसायिक उपयोग',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'स्थान का अनुमान ({location}): आवश्यक {required} MiB; खाली {available} MiB; कमी {shortfall} MiB।',
+    'Could not save the theme.': 'थीम सहेजी नहीं जा सकी।',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'लगभग {required} MiB जगह चाहिए। ऐप के लिए उपलब्ध स्टोरेज कोटा पता नहीं चल सका।',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'स्थान का अनुमान ({location}): आवश्यक {required} MiB; खाली स्थान और कमी पता नहीं चली।',
     'Not enough space on the TV': 'टीवी पर स्थान कम है',
@@ -731,6 +794,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': 'HDMI पूर्वावलोकन बंद करें'
   },
   'pl': {
+    'Upload personal wallpaper': 'Prześlij własną tapetę',
+    'Send a photo up to 1080p using the QR code.':
+      'Zeskanuj kod QR, aby przesłać zdjęcie w rozdzielczości do 1080p.',
+    'Send a photo or video up to 4K from your computer.':
+      'Prześlij z komputera zdjęcie lub film w rozdzielczości do 4K.',
+    '4K support unknown': 'Nie wiadomo, czy telewizor obsługuje 4K',
     'Remove the saved wallpaper? Upload it again to use it later.':
       'Usunąć zapisaną tapetę? Aby użyć jej ponownie, trzeba będzie przesłać ją jeszcze raz.',
     'Wallpapers': 'Tapety',
@@ -774,8 +843,6 @@ window.HomeWallpaperLocales = {
     'Waiting for upload…': 'Oczekiwanie na przesyłanie…',
     'Wallpaper receiver stopped. Try again.':
       'Odbieranie zatrzymane. Spróbuj ponownie.',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      'Telefon: zwykły obraz do 1080p. Ostrość jest ograniczona rozdzielczością interfejsu TV. Do natywnego wideo 4K użyj CYTV.',
     'Theme': 'Motyw',
     'Apply': 'Zastosuj',
     'Cancel': 'Anuluj',
@@ -786,6 +853,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Użytek niekomercyjny',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Szacowane miejsce ({location}): wymagane {required} MiB; wolne {available} MiB; brakuje {shortfall} MiB.',
+    'Could not save the theme.': 'Nie udało się zapisać motywu.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Potrzeba około {required} MiB. Nie udało się ustalić dostępnego limitu miejsca dla aplikacji.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Szacowane miejsce ({location}): wymagane {required} MiB; wolne i brakujące miejsce nieustalone.',
     'Not enough space on the TV': 'Za mało miejsca na telewizorze',
@@ -809,6 +879,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': 'Wyłącz podgląd HDMI'
   },
   'zh-Hans': {
+    'Upload personal wallpaper': '上传个人壁纸',
+    'Send a photo up to 1080p using the QR code.':
+      '扫描二维码，发送最高 1080p 的照片。',
+    'Send a photo or video up to 4K from your computer.':
+      '从电脑发送最高 4K 的照片或视频。',
+    '4K support unknown': '尚不清楚电视是否支持 4K',
     'Remove the saved wallpaper? Upload it again to use it later.':
       '删除已保存的壁纸？再次使用时需要重新上传。',
     'Wallpapers': '壁纸',
@@ -845,8 +921,6 @@ window.HomeWallpaperLocales = {
     'Upload from phone': '从手机上传',
     'Waiting for upload…': '等待上传…',
     'Wallpaper receiver stopped. Try again.': '壁纸接收已停止，请重试。',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      '手机上传：最高 1080p 的普通图片。清晰度受电视界面分辨率限制。原生 4K 视频请使用 CYTV。',
     'Theme': '主题',
     'Apply': '应用',
     'Cancel': '取消',
@@ -857,6 +931,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': '仅限非商业使用',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       '空间估算（{location}）：需要 {required} MiB；可用 {available} MiB；还缺 {shortfall} MiB。',
+    'Could not save the theme.': '无法保存主题。',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      '预计需要 {required} MiB。无法确定应用可用的存储配额。',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       '空间估算（{location}）：需要 {required} MiB；无法确定可用及缺少的空间。',
     'Not enough space on the TV': '电视空间不足',
@@ -879,6 +956,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': '关闭 HDMI 预览'
   },
   'zh-Hant': {
+    'Upload personal wallpaper': '上傳個人桌布',
+    'Send a photo up to 1080p using the QR code.':
+      '掃描 QR 碼，傳送最高 1080p 的相片。',
+    'Send a photo or video up to 4K from your computer.':
+      '從電腦傳送最高 4K 的相片或影片。',
+    '4K support unknown': '尚不清楚電視是否支援 4K',
     'Remove the saved wallpaper? Upload it again to use it later.':
       '刪除已儲存的桌布？再次使用時需要重新上傳。',
     'Wallpapers': '桌布',
@@ -915,8 +998,6 @@ window.HomeWallpaperLocales = {
     'Upload from phone': '從手機上傳',
     'Waiting for upload…': '等待上傳…',
     'Wallpaper receiver stopped. Try again.': '桌布接收已停止，請重試。',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      '手機上傳：最高 1080p 的普通圖片。清晰度受電視介面解析度限制。原生 4K 影片請使用 CYTV。',
     'Theme': '主題',
     'Apply': '套用',
     'Cancel': '取消',
@@ -927,6 +1008,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': '僅限非商業使用',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       '空間估算（{location}）：需要 {required} MiB；可用 {available} MiB；還缺 {shortfall} MiB。',
+    'Could not save the theme.': '無法儲存主題。',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      '預計需要 {required} MiB。無法確定應用程式可用的儲存配額。',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       '空間估算（{location}）：需要 {required} MiB；無法確定可用及不足的空間。',
     'Not enough space on the TV': '電視空間不足',
@@ -949,6 +1033,12 @@ window.HomeWallpaperLocales = {
     'Disable HDMI previews': '關閉 HDMI 預覽'
   },
   'ro': {
+    'Upload personal wallpaper': 'Încarcă un fundal personal',
+    'Send a photo up to 1080p using the QR code.':
+      'Scanează codul QR pentru a trimite o fotografie de până la 1080p.',
+    'Send a photo or video up to 4K from your computer.':
+      'Trimite de pe computer o fotografie sau un videoclip de până la 4K.',
+    '4K support unknown': 'Nu se știe dacă televizorul acceptă 4K',
     'Built-in': 'Incluse',
     'My files': 'Fișierele mele',
     'Background source': 'Sursa fundalului',
@@ -1010,8 +1100,6 @@ window.HomeWallpaperLocales = {
     'Waiting for upload…': 'Se așteaptă încărcarea…',
     'Wallpaper receiver stopped. Try again.':
       'Receptorul de fundaluri s-a oprit. Încearcă din nou.',
-    'Phone upload: ordinary image up to 1080p. Sharpness is limited by the TV interface. Use CYTV for native 4K video.':
-      'Încărcare de pe telefon: imagine obișnuită până la 1080p. Claritatea este limitată de interfața televizorului. Folosește CYTV pentru video 4K nativ.',
     'Theme': 'Temă',
     'Apply': 'Aplică',
     'Cancel': 'Anulează',
@@ -1022,6 +1110,9 @@ window.HomeWallpaperLocales = {
     'Non-commercial use': 'Utilizare necomercială',
     'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
       'Estimare spațiu ({location}): necesar {required} MiB; disponibil {available} MiB; lipsă {shortfall} MiB.',
+    'Could not save the theme.': 'Tema nu a putut fi salvată.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Sunt necesari aproximativ {required} MiB. Nu s-a putut determina cota de stocare disponibilă pentru aplicație.',
     'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
       'Estimare spațiu ({location}): necesar {required} MiB; spațiul disponibil și cel lipsă nu au putut fi determinate.',
     'Not enough space on the TV': 'Spațiu insuficient pe televizor',

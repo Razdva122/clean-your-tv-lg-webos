@@ -15,12 +15,25 @@ candidate artifacts still need their own affected update/rollback acceptance.
 | Installation | Method |
 | --- | --- |
 | No-root on an unrooted TV | Use cytv on your computer; keep Developer Mode active |
-| Root, or No-root on a rooted TV, with compatible System Updater | Open Software updates and use **Update all** |
-| Older installation without System Updater | Check existing state, then follow the preparation below |
+| Root, or No-root on a rooted TV, with compatible System Updater | Choose **Software updates → Open update center → Update all** |
+| Older Root installation with a standalone Root Updater | Use **Update Root from this computer** in cytv |
+| Other older installations without System Updater | Check existing state, then follow the preparation below |
 
 Read the release notes and keep a working recovery path before changing packages.
 A signed complete edition update needs compatible installed infrastructure;
 a launcher IPK or legacy Home-only update cannot install that infrastructure.
+
+## Update an older Root installation from a computer
+
+In cytv, open **Maintenance → Advanced → Update Root from this computer** and
+select your saved Root connection. If System Updater is absent, first use
+**Enable updates for all TV components (root required)** in the same list.
+Then confirm the verified Root release on the computer. On the command line,
+use `cytv update-root --edition root` after preparation.
+
+Keep the TV powered on. If the connection drops, run the same action with the
+same saved connection to check the original update. Follow the recovery status
+before attempting another installation.
 
 ## One-time computer preparation
 
@@ -38,8 +51,8 @@ a launcher IPK or legacy Home-only update cannot install that infrastructure.
    with `--yes`, a standalone IPK or an old updater.
 4. Ensure the matching Home interface and edition recovery Updater are installed.
    Use a compatible complete release and review the [Root update requirements](../root-edition/UPDATES.md).
-5. For a saved Root connection, choose **Enable updates for all TV components
-   (root required)**, or run:
+5. For a saved Root connection, open **Maintenance → Advanced**, choose
+   **Enable updates for all TV components (root required)**, or run:
 
 ```sh
 cytv enable-system-updates --edition root --host TV_ADDRESS

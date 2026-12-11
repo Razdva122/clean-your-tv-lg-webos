@@ -21,6 +21,15 @@ function envelope(m) {
   };
 }
 const pub = keys.publicKey.export({ type: 'spki', format: 'pem' });
+const pairedHome = policy.verify(
+  envelope({ ...manifest, schema: 2, requires: 'system-updater' }),
+  pub
+);
+assert.equal(pairedHome.schema, 2);
+assert.equal(
+  policy.offer(pairedHome, '1.1.0', '0.6.13'),
+  'system-update-required'
+);
 assert.equal(policy.verify(envelope(manifest), pub).home, '1.2.0');
 assert.throws(() =>
   policy.verify({ ...envelope(manifest), signature: 'AAAA' }, pub)

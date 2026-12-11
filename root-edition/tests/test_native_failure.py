@@ -25,7 +25,7 @@ class NativeFailureTests(unittest.TestCase):
             names=set(deploy.SUPPORT_FILES)|{'runtime/c1_gate.py','runtime/c1_keyfilter.py'}
             for name in names:
                 target=bundle/name;target.parent.mkdir(parents=True,exist_ok=True)
-                shutil.copyfile(ROOT/name,target)
+                shutil.copyfile(ROOT/('runtime/compositor_home.py' if name == 'runtime/c1_keyfilter.py' else name),target)
             (bundle/'release.json').write_text(json.dumps({'routing':'compositor-keyfilter-v1'}))
             # Exercise real deploy.experimental_admission and its packaged import
             # closure. Only the device snapshot and hardware probe are adapters.

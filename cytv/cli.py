@@ -16,7 +16,7 @@ from . import __version__, package, state, i18n
 from .errors import ExistingRoot, LocalRecoveryError, TVConnectionError, TVNotReady, UserError, is_storage_full
 from .operations import Installer, require_root_reinstall_cleanup
 from .terminal import Console, ResultConsole, supports_ansi
-from . import diagnostics, discovery, inspect_tv, prompts, install_settings, debloat
+from . import diagnostics, discovery, graphics, inspect_tv, prompts, install_settings, debloat, home_scenarios
 
 
 def payload_dir():
@@ -55,7 +55,7 @@ def parser(desktop=False):
     result._positionals.title = i18n.translate('positional arguments')
     result._optionals.title = i18n.translate('options')
     result.add_argument('-h', '--help', action='help', help=i18n.translate('Show this help message and exit'))
-    commands = ('install', 'status', 'doctor', 'home-diagnostics', 'migrate-root-beta', 'recover', 'trust-root-ssh', 'restore', 'uninstall', 'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'repair-root-recovery', 'replace-system-updater', 'clean-wam-cache', 'debloat')
+    commands = ('install', 'status', 'doctor', 'home-diagnostics', 'migrate-root-beta', 'migrate-gen2', 'recover', 'trust-root-ssh', 'restore', 'uninstall', 'enable-system-updates', 'update-root', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'clean-wam-cache', 'debloat')
     if desktop:
         commands += ('ssh-command',)
         result.add_argument('--resume-root-reinstall', action='store_true', help=argparse.SUPPRESS)
@@ -68,6 +68,8 @@ def parser(desktop=False):
     result.add_argument('--host', help=i18n.translate('TV IPv4 address or hostname'))
     result.add_argument('--no-discovery', action='store_true', help=i18n.translate('Skip local network discovery and enter a TV address manually'))
     result.add_argument('--edition', choices=('no-root', 'root'))
+    result.add_argument('--home-scenario', choices=tuple(home_scenarios.SCENARIOS),
+                        help=i18n.translate('Select a Home diagnostic scenario'))
     result.add_argument('--tv-name', type=home_screen_name_arg, help=i18n.translate('Home screen name (Root Edition only)'))
     result.add_argument('--connection', choices=('root-ssh',), help=i18n.translate('No-root: use existing root SSH without Developer Mode'))
     result.add_argument('--root-variant', choices=('node012-beta',), help=i18n.translate('Root: select the experimental Node.js 0.12.2 payload'))
@@ -101,7 +103,7 @@ def explain_failure(write, store, profile, phase, error, *, offer_actions=True):
         return True
 
     pending = store.diagnostic_pending if hasattr(store, 'diagnostic_pending') else store.pending(profile) if profile else None
-    if profile and phase in ('status', 'doctor', 'recover'):
+    if profile and phase in ('status', 'doctor', 'preflight', 'recover'):
         from .recovery import no_root_package_check_plan
         if no_root_package_check_plan(write, profile, pending, error=error):
             return None
@@ -212,6 +214,27 @@ def choose_profile(args, store, ask, write, search, inspect):
     saved = store.profiles(on_profile_error=record_profile_error if observing else None,
                            already_read=(exact_directory, exact_profile) if selector and exact_profile else None)
     profiles = [p for p in saved if not args.edition or p['edition'] == args.edition]
+    if args.command in ('migrate-gen2', 'update-root'):
+        root_update = args.command == 'update-root'
+        kind = 'Root (SSH)' if root_update else 'No-root (Root SSH)'
+        profiles = [p for p in profiles if (not host or p['host'] == host) and (not args.port or p['port'] == args.port)]
+        if root_update:
+            profiles = [p for p in profiles if p['edition'] == 'root' and not p.get('root_variant')]
+        else:
+            profiles = [p for p in profiles if p['edition'] == 'no-root' and p.get('connection') == 'root-ssh']
+        if not profiles:
+            if root_update:
+                raise UserError('Use the saved connection for this Clean Your TV installation.')
+            raise UserError('Use the saved No-root connection with root SSH for this migration.')
+        if len(profiles) == 1:
+            return profiles[0], False
+        if root_update and args.non_interactive:
+            raise UserError('Non-interactive mode needs --host and --edition or one saved profile; pairing and SSH trust must already be completed.')
+        write.step(1, 'Choose a saved TV')
+        for index, item in enumerate(profiles, 1):
+            write.option(index, f"{item['host']}:{item['port']}", kind)
+        choice = prompts.number(ask, write, prompts.EXPLICIT_TV_CHOICE, 1, len(profiles))
+        return profiles[choice - 1], False
     profile = None
     if profile_errors:
         # Omitted connection is a wildcard for No-root, which can also use
@@ -255,7 +278,9 @@ def choose_profile(args, store, ask, write, search, inspect):
             for index, p in enumerate(profiles, 1):
                 write.option(index, p['host'], 'Root' if p['edition'] == 'root' else 'No-root')
             write.option(0, 'Add another TV')
-            selected = prompts.number(ask, write, 'TV number [1]: ', 0, len(profiles), default=1)
+            single = len(profiles) == 1
+            selected = prompts.number(ask, write, 'TV number [1]: ' if single else prompts.EXPLICIT_TV_CHOICE,
+                                      0, len(profiles), default=1 if single else None)
             profile = dict(profiles[selected - 1]) if selected else None
     if profile is None:
         host = args.host or prompts.tv_address(ask, write, search=None if args.no_discovery or args.non_interactive else search)
@@ -346,6 +371,37 @@ def main(argv=None, ask=input, write=print, connect=None, secret=getpass.getpass
     return write.finish(code) if args.result_json else code
 
 
+def _validate_before_standalone_modes(args, write):
+    removal_operation = getattr(args, 'removal_operation', None)
+    removal_pin = getattr(args, 'removal_pin', None)
+    pinned_root_removal = (removal_pin is not None and removal_operation is None
+                           and args.edition == 'root' and args.host and args.port is not None
+                           and not (args.non_interactive or args.yes))
+    if removal_pin is not None and (args.command != 'uninstall'
+                                   or removal_operation is None and not pinned_root_removal):
+        raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
+    if removal_operation is not None and (args.command not in ('restore', 'uninstall')
+            or not args.host or not args.edition or args.port is None or args.non_interactive):
+        raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
+    if args.non_interactive and args.reconnect_after_reset:
+        write.command_outcome('owner-input-required', 'run-interactively')
+    if args.reconnect_after_reset and (
+            args.command != 'install' or args.edition != 'no-root' or not args.host
+            or args.connection or args.identity or args.non_interactive or args.yes):
+        raise UserError('Start a new No-root connection interactively with the saved TV address.')
+    if args.tv_name is not None and args.command != 'install':
+        raise UserError('--tv-name applies only to installation.')
+    if args.home_scenario and args.command != 'home-diagnostics':
+        raise UserError('--home-scenario requires home-diagnostics.')
+    if args.new_recovery_attempt and (args.command != 'recover-system-rollback' or args.edition == 'no-root'):
+        raise UserError('--new-recovery-attempt applies only to Root rollback recovery.')
+    if args.repair_package_permissions and (args.command!='enable-firmware-access' or args.edition=='no-root'):
+        raise UserError('--repair-package-permissions applies only to Root enable-firmware-access.')
+    if args.command == 'repair-root-recovery' and (args.edition != 'root' or args.non_interactive):
+        raise UserError('Run repair-root-recovery interactively with --edition root.')
+    return removal_operation, removal_pin, pinned_root_removal
+
+
 def _run(args, ask, write, connect, secret, search, inspect, payload_root, check_updates):
     read_only = args.non_interactive and args.command == 'status'
     export_report = not (read_only and args.result_json)
@@ -382,31 +438,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
         from .ssh_identity_review import run
         return run(args, store, ask, write)
     try:
-        removal_operation = getattr(args, 'removal_operation', None)
-        removal_pin = getattr(args, 'removal_pin', None)
-        pinned_root_removal = (removal_pin is not None and removal_operation is None
-                               and args.edition == 'root' and args.host and args.port is not None
-                               and not (args.non_interactive or args.yes))
-        if removal_pin is not None and (args.command != 'uninstall'
-                                       or removal_operation is None and not pinned_root_removal):
-            raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
-        if removal_operation is not None and (args.command not in ('restore', 'uninstall')
-                or not args.host or not args.edition or args.port is None or args.non_interactive):
-            raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
-        if args.non_interactive and args.reconnect_after_reset:
-            write.command_outcome('owner-input-required', 'run-interactively')
-        if args.reconnect_after_reset and (
-                args.command != 'install' or args.edition != 'no-root' or not args.host
-                or args.connection or args.identity or args.non_interactive or args.yes):
-            raise UserError('Start a new No-root connection interactively with the saved TV address.')
-        if args.tv_name is not None and args.command != 'install':
-            raise UserError('--tv-name applies only to installation.')
-        if args.new_recovery_attempt and (args.command != 'recover-system-rollback' or args.edition == 'no-root'):
-            raise UserError('--new-recovery-attempt applies only to Root rollback recovery.')
-        if args.repair_package_permissions and (args.command!='enable-firmware-access' or args.edition=='no-root'):
-            raise UserError('--repair-package-permissions applies only to Root enable-firmware-access.')
-        if args.command == 'repair-root-recovery' and (args.edition != 'root' or args.non_interactive):
-            raise UserError('Run repair-root-recovery interactively with --edition root.')
+        removal_operation, removal_pin, pinned_root_removal = _validate_before_standalone_modes(args, write)
         if args.prepare_python_runtime:
             phase = 'prepare-python-runtime'
             from .python_runtime import prime_cache
@@ -459,6 +491,20 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             return info
 
         profile, partial = choose_profile(args, store, ask, write, search or discovery.find_tvs, inspect_connection)
+        if args.command == 'home-diagnostics':
+            if args.non_interactive:
+                write.command_outcome('owner-input-required', 'run-interactively')
+                raise UserError('Open Home button diagnostics in the installer to record a Home press.')
+            if profile['edition'] != 'no-root':
+                raise UserError('Home Helper diagnostics is available for No-root installations.')
+            write.heading('Home button diagnostics')
+            scenario = args.home_scenario or 'usual-home'
+            if args.home_scenario is None and write.frontend in ('desktop', 'android'):
+                scenario = home_scenarios.select(ask, write)
+            write(home_scenarios.SCENARIOS[scenario].prepare)
+            write('Recording lasts up to three minutes and saves one report with application IDs and timing.')
+            if not prompts.confirm('Ready to record? Wait for the instructions before using the remote.', ask, write, default=True):
+                return 0
         if partial:
             tv_info['partial_profile_observation'] = True
             # Root status can stage support code and ordinary status may
@@ -493,10 +539,36 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write(i18n.translate('SSH port: {port}').format(port=original['port']))
                 write('Checking recovery does not reinstall or remove packages. Root checks may run verified support code.')
                 from .recovery import SAVED_CONNECTION_PROMPT
-                if not prompts.confirm(SAVED_CONNECTION_PROMPT, ask, write):
+                from .recovery_ui import root_removal_profile
+                saved_root = None
+                original_pending = store.pending(original)
+                if (selected['edition'] == 'root' and original['edition'] == 'no-root'
+                        and original.get('connection') != 'root-ssh'
+                        and (original_pending or {}).get('recovery_protocol') == 'clean-removal-v1'
+                        and original_pending.get('stage') == 'restart-required'):
+                    saved_root = root_removal_profile(store, original)
+                    if saved_root and saved_root[0]['port'] != selected['port']:
+                        saved_root = None
+                if saved_root:
+                    write.option(1, 'Review recovery options')
+                    write.option(2, 'Uninstall Clean Your TV', 'Root (SSH)')
+                    write.option(0, 'Cancel')
+                    choice = prompts.number(ask, write, 'Recovery action [0]: ', 0, 2, default=0)
+                    if choice == 0:
+                        return 130
+                elif prompts.confirm(SAVED_CONNECTION_PROMPT, ask, write):
+                    choice = 1
+                else:
                     return 130
-                profile = original
-                args.command = 'recover'
+                if choice == 2:
+                    profile, removal_pin = saved_root
+                    pinned_root_removal = True
+                    args.command = 'uninstall'
+                    args.yes = False
+                    saved_review = None
+                else:
+                    profile = original
+                    args.command = 'recover'
                 desktop_install = False
                 reinstall_step = None
         write.selected_profile(profile)
@@ -505,11 +577,20 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             if not resume_reinstall and not prompts.confirm('Continue Root reinstallation?', ask, write):
                 return 130
         setup = {}
+        if args.command == 'migrate-gen2' and (
+                profile['edition'] != 'no-root' or profile.get('connection') != 'root-ssh'):
+            raise UserError('Use the saved No-root connection with root SSH for this migration.')
+        if args.command == 'update-root' and args.non_interactive and not args.yes:
+            raise UserError('A non-interactive Root update requires --yes.')
         if args.command == 'replace-system-updater':
             if profile['edition'] != 'root': raise UserError('System Updater replacement requires an existing Root connection.')
             if store.pending(profile): raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
-        if args.command in ('recover-system-rollback', 'recover-root-rollback'):
-            if profile['edition'] != 'root': raise UserError('Rollback readiness recovery requires an existing Root connection.')
+        if args.command in ('recover-system-rollback', 'recover-root-rollback', 'recover-root-update'):
+            if profile['edition'] != 'root':
+                message = ('Root update recovery requires an existing Root connection.'
+                           if args.command == 'recover-root-update'
+                           else 'Rollback readiness recovery requires an existing Root connection.')
+                raise UserError(message)
             if store.pending(profile): raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
         if args.command in ('enable-firmware-access','disable-firmware-access'):
             if profile['edition']!='root':raise UserError('Homebrew API access requires an existing Root installation.')
@@ -554,13 +635,14 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             write('Check controls on the TV after installation.')
         retry_removal = args.command == 'uninstall' and not pinned_root_removal and (removal_operation is not None or
             (store.pending(profile) or {}).get('recovery_protocol') == 'clean-removal-v1')
-        if args.command in ('install', 'uninstall', 'restore', 'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'replace-system-updater') and not (args.yes or retry_removal or args.reconnect_after_reset or reinstall_step):
+        if args.command in ('install', 'uninstall', 'restore', 'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'replace-system-updater') and not (args.yes or retry_removal or args.reconnect_after_reset or reinstall_step):
             if args.command == 'uninstall':
                 write('LG Home will be restored. Clean Your TV, its updaters, Home Helper and saved preferences will be removed.')
             if args.command == 'uninstall' and profile['edition'] == 'root':
                 write('This removes Root, Root Updater, their services and startup hooks, plus any installed No-root Home, Helper and Updater.')
                 write('Recovery records are retained for diagnostics. Other TV apps stay installed.')
-            verb = {'install': 'Connect to check installed versions', 'uninstall': 'Restore LG Home and remove this edition', 'restore': 'Restore LG Home', 'enable-system-updates': 'Prepare updates for all system components on this rooted TV','enable-firmware-access':'Change Root Home access to Homebrew configuration','disable-firmware-access':'Change Root Home access to Homebrew configuration','recover-system-rollback':'Recover verified Root rollback readiness','recover-root-rollback':'Recover verified Root rollback readiness','replace-system-updater':'Replace only the System Updater and preserve Root settings'}[args.command]
+            verb = {'install': 'Connect to check installed versions', 'uninstall': 'Restore LG Home and remove this edition', 'restore': 'Restore LG Home', 'enable-system-updates': 'Prepare updates for all system components on this rooted TV','enable-firmware-access':'Change Root Home access to Homebrew configuration','disable-firmware-access':'Change Root Home access to Homebrew configuration','recover-system-rollback':'Recover verified Root rollback readiness','recover-root-rollback':'Recover verified Root rollback readiness',
+                    'recover-root-update':'Recover interrupted Root update','replace-system-updater':'Replace only the System Updater and preserve Root settings'}[args.command]
             if args.command == 'uninstall' and profile['edition'] == 'root':
                 pending = store.pending(profile)
                 if pending and pending.get('action') == 'uninstall' and pending.get('full_project') is True:
@@ -569,7 +651,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write('Start a new audited attempt after the previous deadline')
             if not prompts.confirm(verb + '?', ask, write, default=args.command == 'install'):
                 write('Cancelled. No TV changes were made.')
-                return 130 if desktop_install else 0
+                return 130 if desktop_install or (desktop and pinned_root_removal) else 0
         # Canonicalize the selected local build root (macOS /var is an OS
         # alias); authenticated support members still reject indirect children.
         payload, manifest = (Path(payload_root) if payload_root is not None else payload_dir()).resolve(), {}
@@ -581,7 +663,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
         check_removal_payload = (args.command == 'uninstall' and (payload / 'payload.json').is_file())
         if not partial and (check_doctor_payload or check_removal_payload or (profile.get('root_variant') and args.command not in ('ssh-command', 'debloat')) or args.command in (
                 'install', 'enable-system-updates', 'enable-firmware-access',
-                'disable-firmware-access', 'repair-root-recovery', 'replace-system-updater')):
+                'disable-firmware-access', 'repair-root-recovery', 'replace-system-updater', 'migrate-gen2', 'update-root')):
             if root_doctor:
                 phase = 'prepare-payload'
             try:
@@ -663,6 +745,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     raise UserError('An earlier operation is unresolved. Choose Review recovery options or run cytv recover with the original TV connection.',
                                     reason_code='pending-operation') from None
             recovering = False
+            if args.command in ('migrate-gen2', 'update-root') and store.saved_profile(profile) != profile:
+                raise UserError('Use the saved connection for this Clean Your TV installation.')
             if args.command == 'install' and profile['edition'] == 'no-root' and not store.pending(profile):
                 # Check again before staging as pairing can take time.
                 store.check_capsule_storage(profile)
@@ -684,7 +768,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             else:
                 profile, recovering = store.connection_profile(
                     profile, expected_pin=reinstall_step.pin if reinstall_step else removal_pin,
-                    **({'create': False} if read_only else {}))
+                    **({'create': False} if read_only or args.command in ('migrate-gen2', 'update-root') else {}))
                 if reinstall_step:
                     profile = state.target(**dict(profile, root_variant=reinstall_step.variant))
             # An explicit sign-in key may change; the saved TV identity and pin
@@ -703,13 +787,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 and args.command in ('status', 'doctor', 'recover'))
             if args.command in ('uninstall','recover') and cleanup and not saved_review:
                 removal_plan(write,store,profile,state='waiting',connecting=True)
-            if (args.command in ('uninstall','recover') and cleanup) or observer_support:
+            if not manifest and ((args.command in ('uninstall', 'recover') and cleanup) or observer_support):
                 try:manifest=package.verify_payload(payload)
                 except FileNotFoundError:
                     raise UserError('Release payload is missing. Download a built cytv executable or run python scripts/build-cytv.py --payload-only from source.') from None
             if args.command == 'replace-system-updater':
                 if store.pending(profile): raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
-            if args.command in ('enable-firmware-access','disable-firmware-access','recover-system-rollback','recover-root-rollback') and store.pending(profile):raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
+            if args.command in ('enable-firmware-access','disable-firmware-access','recover-system-rollback','recover-root-rollback','recover-root-update') and store.pending(profile):raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
             if args.command == 'clean-wam-cache' and store.pending(profile):
                 raise UserError('Resolve the pending installation or removal before clearing WAM data. Keep recovery records.')
             phase = 'ssh-connect'
@@ -743,7 +827,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         remote = reconnect(store, profile, lambda directory, confirm: connect_tv(False, directory, confirm),
                                            trust, old_pins)
                     else:
-                        remote = connect_tv(recovering or partial or read_only)
+                        remote = connect_tv(recovering or partial or read_only or args.command in ('migrate-gen2', 'update-root'))
                     break
                 except Exception as error:
                     if not cleanup or attempt == 2 or not connection_interrupted(error):
@@ -758,7 +842,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write.status_result(diagnostics.context.tv_summary(tv_info))
                 if export_report:
                     diagnostics.save_result(write, store, args.command, profile, 'partial-tv-observation',
-                                            tv_info, checks=checks.results)
+                                            tv_info, checks=checks)
                 return 0
             if args.command == 'ssh-command':
                 phase = 'ssh-command'
@@ -774,7 +858,12 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
 
             if not recovering and args.command in ('install', 'status', 'doctor', 'recover', 'debloat'):
                 diagnostics.context.collect_metadata(remote, tv_info)
-            if not recovering and not read_only:
+            if (args.command == 'status' and not read_only) or (args.command == 'doctor' and args.report):
+                try:
+                    graphics.probe(remote, tv_info)
+                except Exception:
+                    pass  # An optional diagnostic must not gate status or Doctor.
+            if not recovering and not read_only and args.command not in ('migrate-gen2', 'update-root'):
                 store.save(profile)
                 pending=store.pending(profile)
                 if pending and pending.get('recovery_protocol')=='clean-removal-v1' and pending.get('connection_pending') is True:
@@ -788,7 +877,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 finally:
                     if events:
                         diagnostics.save_result(write, store, args.command, profile, phase, tv_info,
-                                                checks=checks.results)
+                                                checks=checks)
                 return 0
             installer = Installer(remote, store, profile, payload, manifest, write, tv_info=tv_info, checks=checks)
             if (write.frontend == 'console' and not args.non_interactive
@@ -816,7 +905,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 phase = 'migrate-root-beta'
                 migrated = migrate_beta_startup(installer, ask, write, rollback=args.rollback_beta_startup)
                 if migrated is not None:
-                    diagnostics.save_result(write, store, args.command, profile, phase, tv_info, checks=checks.results)
+                    diagnostics.save_result(write, store, args.command, profile, phase, tv_info, checks=checks)
                 return 0
             if args.command == 'install':
                 reinstall = None
@@ -861,7 +950,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     phase = args.command = 'recover'
                     recover(installer, ask, write, args.non_interactive)
                     diagnostics.save_result(write, store, 'recover', profile, phase, tv_info,
-                                            checks=checks.results, status=tv_info.get('status'))
+                                            checks=checks, status=tv_info.get('status'))
                     return 0
                 from .root_runtime import require_idle, BETA, NOTICE
                 require_idle(store, profile, replacing=pending if replacing_activation else None)
@@ -876,9 +965,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         return 130
                     installer.select_graphics()
                     try:
-                        installer.preflight(install=True, home_interfaces=True)
+                        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
                     except ExistingRoot:
-                        raise UserError('A Root installation was found after removal. Check the TV status before continuing.') from None
+                        raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.',
+                                        reason_code='root-operation-unconfirmed') from None
                     installer.root_reinstall_payload = reinstall_payload
                 elif profile['edition'] == 'root' and not resume:
                     installer.select_graphics()
@@ -1022,6 +1112,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             checks.update('inventory','pass')
                     else:
                         from .tv import SSAP
+                        live_tv = {'live_tv_remote': remote} if profile.get('connection') == 'root-ssh' else {}
                         while True:
                             try:
                                 phase = 'pair-tv'
@@ -1035,6 +1126,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                         inventory = tv.inventory(
                                             (payload / 'fallback.png').read_bytes(),
                                             allow_missing_inputs=installer.may_omit_no_root_inputs,
+                                            **live_tv,
                                         )
                                     finally:
                                         icon_counts = getattr(tv, 'icon_diagnostics', None)
@@ -1125,7 +1217,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     if profile.get('root_variant') == 'node012-beta':
                         write(NOTICE)
                     if result.get('backend') == 'c1-native-gate':
-                        write('C1 Beta is installed. Automatic updates are unavailable; after a stop, turn Home control on again in TV settings.')
+                        write('Root is installed. Automatic updates are unavailable; after a stop, turn Home control on again in TV settings.')
                     else:
                         write('Home control stays on until you turn it off. The computer can now be switched off.')
                     write('To restore LG Home, use Return to LG Home in settings or run cytv restore.')
@@ -1151,10 +1243,39 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 from .root_gate import repair_retained_root
                 phase = args.command
                 repair_retained_root(installer, ask, write)
+            elif args.command == 'migrate-gen2':
+                from .gen2_pc_migration import run as migrate_gen2
+                phase = args.command
+
+                def confirm_migration():
+                    write('Your settings are backed up. The installer will remove the old installation, restart the TV and restore your settings in Home with Ribbon.')
+                    return args.yes or prompts.confirm('Start the one-way gen2 migration?', ask, write)
+
+                result = migrate_gen2(installer, confirm=confirm_migration, reconnect=reconnect_tv)
+                if isinstance(write, ResultConsole):
+                    write.status_result(result)
+                if result['phase'] == 'declined':
+                    return 130
+                if result['phase'] == 'restart-required':
+                    write('After the TV restarts, run the same migration again from this computer.')
+                    return 2
+                if result['phase'] != 'complete':
+                    raise UserError('The Clean Your TV installation changed.')
+                if result.get('previously_verified'):
+                    write('This migration already completed. Home and Ribbon are installed.')
+                else:
+                    write('Home, Ribbon and saved settings verified.')
             elif args.command == 'replace-system-updater':
                 phase = args.command
                 installer.replace_system_updater()
                 write('System updates are ready. Open Home Settings → Software updates on the TV.')
+            elif args.command == 'recover-root-update':
+                phase = args.command
+                result = installer.recover_root_update()
+                if result['phase'] == 'complete':
+                    write('Root update and saved profile verified.')
+                else:
+                    write('Previous Root version and saved profile restored.')
             elif args.command == 'recover-root-rollback':
                 phase = args.command
                 installer.recover_root_rollback()
@@ -1166,6 +1287,26 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 else:
                     installer.recover_system_rollback()
                 write('Previous Root components and profile verified. Rollback recovery is complete.')
+            elif args.command == 'update-root':
+                phase = args.command
+                from .root_pc_update import update
+
+                def approve_root(release):
+                    if args.yes:
+                        return True
+                    question = i18n.translate('Install signed Root update {version}?').format(version=release)
+                    return prompts.confirm(question, ask, write, default=False)
+
+                result = update(installer, approve_root)
+                write.status_result({k: result[k] for k in ('phase', 'release') if k in result})
+                if result['phase'] == 'cancelled':
+                    return 130
+                if result['phase'] == 'current':
+                    write('Root is up to date.')
+                elif result['phase'] == 'complete':
+                    write('Root update and saved profile verified.')
+                else:
+                    raise UserError('Root update recovery could not continue. Keep recovery data and save a diagnostic report.')
             elif args.command == 'enable-system-updates':
                 phase = 'enable-system-updates'
                 result = installer.enable_system_updates()
@@ -1179,16 +1320,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write('Root Home permissions were updated. Reopen Home and check LG firmware updates.')
             elif args.command == 'home-diagnostics':
                 phase = 'home-diagnostics'
-                if args.non_interactive:
-                    write.command_outcome('owner-input-required', 'run-interactively')
-                    raise UserError('Open Home button diagnostics in the installer to record a Home press.')
-                write.heading('Home button diagnostics')
-                from .outcomes import HOME_START
-                write(HOME_START)
-                write('Recording lasts up to three minutes and saves one report with application IDs and timing.')
-                if not prompts.confirm('Ready to record? Continue and wait for the Home prompt.', ask, write, default=True):
-                    return 0
-                report = diagnostics.collect_home_report(remote, store, profile, write, reconnect=reconnect_tv, ask=ask)
+                report = diagnostics.collect_home_report(remote, store, profile, write, reconnect=reconnect_tv,
+                                                         ask=ask, scenario=scenario)
                 write.report(report)
             elif args.command == 'clean-wam-cache':
                 from . import wam_cleanup
@@ -1208,17 +1341,19 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 wam_cleanup.clean(remote)
                 write('Cache cleanup request accepted. Recheck free space before retrying installation; no reboot or setup resume was requested.')
             elif args.command == 'doctor':
-                phase = 'doctor'
+                phase = 'preflight'
                 if profile['edition']=='root' and not store.pending(profile):
                     installer.preflight(home_interfaces=True, diagnose=True)
                 else:
                     installer.preflight()
                 write('Connection and basic requirements passed. This does not certify hardware compatibility.')
+                phase = 'status'
                 result = installer.status()
                 write.doctor_result(result)
                 if args.report:
+                    diagnostics.observe_power_off(remote, profile, tv_info)
                     diagnostics.observe_root_python_inventory(remote, profile, tv_info)
-                    diagnostics.save_result(write, store, args.command, profile, 'doctor-complete', tv_info, checks=checks.results, status=result)
+                    diagnostics.save_result(write, store, args.command, profile, 'doctor-complete', tv_info, checks=checks, status=result)
             else:
                 phase = args.command
                 if read_only:
@@ -1264,6 +1399,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 else:
                     write.status_result(result)
             if not read_only and args.command in ('install', 'status', 'restore', 'recover', 'uninstall'):
+                if args.command == 'status':
+                    diagnostics.observe_power_off(remote, profile, tv_info)
                 # Recovery can end before the owner agrees to inspect the TV.
                 # A removal waiting for restart needs only the boot check.
                 if (args.command != 'recover' and
@@ -1271,7 +1408,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     diagnostics.observe_root_python_inventory(remote, profile, tv_info)
                 diagnostics.save_result(write, store, args.command, profile,
                     'install-complete' if args.command == 'install' else phase, tv_info,
-                    checks=checks.results, status=result if args.command in ('status', 'restore', 'uninstall') else tv_info.get('status'))
+                    checks=checks, status=result if args.command in ('status', 'restore', 'uninstall') else tv_info.get('status'))
             if args.command == 'install':
                 diagnostics.context.clear_previous_attempt(store, profile)
             if args.command in ('status', 'doctor', 'restore'):
@@ -1294,7 +1431,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             write('Cancelled')
             return 130
         from .recovery import cancelled
-        cancelled(write, store, profile, args.command, phase, tv_info, checks.results, save_report=not read_only)
+        cancelled(write, store, profile, args.command, phase, tv_info, checks, save_report=not read_only)
         return 130
     except UserError as exc:
         from .recovery import _RemovalRestartRequired, removal_plan
@@ -1304,7 +1441,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                          evidence=tv_info.get('removal_evidence'),
                          restart_instruction='Disconnect the TV from power, reconnect it, and turn it on. Standby is not a full restart.')
             diagnostics.save_result(write, store, args.command, profile, phase, tv_info,
-                                    checks=checks.results, status=tv_info.get('status'))
+                                    checks=checks, status=tv_info.get('status'))
             return 2
         checks.finish_running()
         if profile and exc.reason_code == 'operation-active':
@@ -1377,12 +1514,14 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
         if remote is not None:
             if (failure is not None and not partial and not read_only
                     and args.command in ('install', 'status', 'doctor', 'restore', 'uninstall')):
+                if args.command == 'status' or (args.command == 'doctor' and args.report):
+                    diagnostics.observe_power_off(remote, profile, tv_info)
                 diagnostics.observe_root_python_inventory(remote, profile, tv_info)
             remote.close()
 
     if export_report:
         diagnostics.suggest_issue(write, store, args.command, profile, phase, failure, tv_info,
-                                  checks=checks.results, status=tv_info.get('status'),
+                                  checks=checks, status=tv_info.get('status'),
                                   ask=None if args.non_interactive else ask)
     return exit_code
 

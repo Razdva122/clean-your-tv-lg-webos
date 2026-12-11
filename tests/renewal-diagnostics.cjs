@@ -32,7 +32,7 @@ function manager(overrides) {
     )
   );
 }
-function service(overrides) {
+function service(overrides, options = {}) {
   const methods = {},
     adapter = Object.assign(
       {
@@ -50,25 +50,35 @@ function service(overrides) {
     this.register = (name, fn) => {
       methods[name] = fn;
     };
-    this.call = (uri, payload, done) =>
-      done({ payload: { returnValue: true } });
+    this.call =
+      options.call ||
+      ((uri, payload, done) => done({ payload: { returnValue: true } }));
   }
   vm.runInNewContext(fs.readFileSync('renewal-service/service.js', 'utf8'), {
     __dirname: '/unused',
-    setTimeout,
-    clearTimeout,
+    setTimeout: options.call
+      ? (fn, delay) => {
+          assert.equal(delay, 10000);
+          return setImmediate(fn);
+        }
+      : setTimeout,
+    clearTimeout: options.call ? clearImmediate : clearTimeout,
     require(name) {
       if (name === 'fs') return adapter;
       if (name === 'webos-service') return Service;
-      if (name === './transport')
+      if (name === './transport') {
+        if (options.transportLoaded) options.transportLoaded();
         return {
           createRequest: () => () => {
             throw Error('network forbidden');
           }
         };
+      }
       if (name === './renewal')
         return {
-          createRenewal: () => ({ run: async () => ({ status: 'healthy' }) })
+          createRenewal: () => ({
+            run: options.run || (async () => ({ status: 'healthy' }))
+          })
         };
       return require('../renewal-service/' + name.slice(2));
     }
@@ -82,6 +92,10 @@ function service(overrides) {
     );
 }
 (async () => {
+  let transportLoads = 0;
+  const statusOnly = service({}, { transportLoaded: () => transportLoads++ });
+  assert.equal((await statusOnly('status')).returnValue, true);
+  assert.equal(transportLoads, 0, 'Home and status do not load renewal TLS');
   for (const operation of ['mkdir', 'write', 'rename']) {
     const name = {
       mkdir: 'mkdirSync',
@@ -109,6 +123,118 @@ function service(overrides) {
     assert.equal(result.state.error, 'storage-error');
     assert.equal(result.state.diagnostic.operation, 'parse');
   }
+  const homeGrants = require('../launcher/appinfo.json').requiredACG;
+  for (const [grants, expected] of [
+    [homeGrants.filter((grant) => grant !== 'activity.operation'), false],
+    [homeGrants, true]
+  ]) {
+    const calls = [];
+    const call = service(
+      {},
+      {
+        call(uri, _payload, done) {
+          calls.push(uri);
+          // Model TV 26 checking the parent app's declared Activity Manager ACG.
+          const reply = grants.includes('activity.operation')
+            ? { returnValue: true }
+            : { returnValue: false, errorCode: -1 };
+          queueMicrotask(() => done({ payload: reply }));
+        }
+      }
+    );
+    const enabled = (await call('enable')).state;
+    assert.equal(enabled.enabled, expected, JSON.stringify(enabled));
+    if (expected) {
+      const disabled = (await call('disable')).state;
+      assert.equal(disabled.enabled, false);
+      assert.equal(disabled.error, null);
+      assert.equal(disabled.diagnostic, undefined);
+    } else {
+      assert.equal(enabled.error, 'schedule-unavailable');
+      assert.deepEqual(enabled.diagnostic, {
+        component: 'renewal',
+        operation: 'schedule',
+        code: 'REJECTED',
+        errorCode: -1
+      });
+    }
+    assert.deepEqual(calls, [
+      'luna://com.palm.activitymanager/create',
+      ...(expected ? ['luna://com.palm.activitymanager/cancel'] : [])
+    ]);
+  }
+  for (const [result, expected] of [
+    [
+      { returnValue: false, errorCode: -13, errorText: 'PRIVATE' },
+      {
+        code: 'REJECTED',
+        errorCode: -13
+      }
+    ],
+    [{ returnValue: false, errorCode: 'PRIVATE' }, { code: 'REJECTED' }],
+    [{ returnValue: false, errorCode: 2147483648 }, { code: 'REJECTED' }],
+    ['timeout', { code: 'TIMEOUT' }],
+    ['exception', { code: 'CALL_EXCEPTION' }]
+  ]) {
+    let response = result;
+    let saved;
+    let checks = 0;
+    const call = service(
+      { writeFileSync: (_file, value) => (saved = JSON.parse(value)) },
+      {
+        call(uri, _payload, done) {
+          assert.equal(uri, 'luna://com.palm.activitymanager/create');
+          if (response === 'exception') throw failure('EACCES');
+          if (response !== 'timeout') {
+            queueMicrotask(() => done({ payload: response }));
+          }
+          return { cancel() {} };
+        },
+        async run() {
+          checks++;
+          return { status: 'healthy' };
+        }
+      }
+    );
+    const denied = (await call('enable')).state;
+    assert.equal(denied.enabled, false);
+    assert.equal(denied.error, 'schedule-unavailable');
+    assert.equal(checks, 0);
+    const diagnostic = {
+      component: 'renewal',
+      operation: 'schedule',
+      ...expected
+    };
+    assert.deepEqual(denied.diagnostic, diagnostic);
+    assert.deepEqual((await call('status')).state.diagnostic, diagnostic);
+    assert.equal(saved.diagnostic, undefined);
+    assert(!JSON.stringify(denied).includes('PRIVATE'));
+
+    response = { returnValue: true };
+    const retry = (await call('enable')).state;
+    assert.equal(retry.enabled, true);
+    assert.equal(retry.diagnostic, undefined);
+    assert.equal(checks, 1);
+  }
+  const scheduleDiagnostic = {
+    component: 'renewal',
+    operation: 'schedule',
+    code: 'REJECTED',
+    errorCode: 22
+  };
+  const updateManager = manager({
+    load: () => ({
+      enabled: false,
+      updatePause: { id: 'job-1', wasEnabled: true, confirmed: true }
+    }),
+    schedule: async () => ({
+      returnValue: false,
+      diagnostic: scheduleDiagnostic
+    })
+  });
+  const resumed = await updateManager.resumeAfterUpdate('job-1');
+  assert.equal(resumed.error, 'schedule-unavailable');
+  assert.deepEqual(resumed.diagnostic, scheduleDiagnostic);
   let m = manager({
     load() {
       throw failure('EACCES');
@@ -263,7 +389,7 @@ function service(overrides) {
   ])
     assert.equal(diagnostics.sanitize(value), null);
   console.log(
-    'PASS bounded storage/Home diagnostics, error classification, recovery, persistence and privacy'
+    'PASS bounded storage, renewal scheduling and Home diagnostics, recovery, persistence and privacy'
   );
 })().catch((error) => {
   console.error(error);

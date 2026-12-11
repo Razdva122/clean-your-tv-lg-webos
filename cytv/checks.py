@@ -26,6 +26,7 @@ class CheckList:
     def __init__(self, emit=lambda event: None):
         self.emit = emit
         self.results = {}
+        self.passed_checks = {}
 
     def prepare(self, edition, action):
         from .diagnostics import ROOT_REQUIREMENTS
@@ -48,6 +49,10 @@ class CheckList:
         event = {'id': name, 'label': LABELS[name], 'status': status, 'detail': detail}
         if name == 'node-version' and getattr(self, 'root_variant', None) == 'node012-beta':
             event['label'] = 'TV Node.js 0.12.2 — Beta'
+        # Keep completion order separately from the checklist's display order.
+        self.passed_checks.pop(name, None)
+        if status == 'pass' and name != 'python-runtime':
+            self.passed_checks[name] = None
         if event != previous:
             self.results[name] = event
             if name not in PYTHON_REQUIREMENTS:
@@ -59,7 +64,7 @@ class CheckList:
                 if name == 'python-runtime':
                     self.update(name, 'unknown')
                 else:
-                    self.update(name, 'unknown' if cancelled else 'fail', FAILED_HINT)
+                    self.update(name, 'unknown' if cancelled or name == 'startup' else 'fail', FAILED_HINT)
 
     def probe(self, name, run):
         self.update(name, 'running')

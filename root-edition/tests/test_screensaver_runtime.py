@@ -12,6 +12,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
 import intent_runtime as s
 
 class ScreensaverRuntimeTests(unittest.TestCase):
+    def test_single_window_home_is_recognized_with_at_most_one_underlying_card(self):
+        home = {'appId': 'com.cleanyourtv.root.preview', 'windowType': '_WEBOS_WINDOW_TYPE_POPUP'}
+        youtube = {'appId': 'youtube.leanback.v4', 'windowType': '_WEBOS_WINDOW_TYPE_CARD'}
+        saver = {'appId': 'com.cleanyourtv.screensaver', 'windowType': '_WEBOS_WINDOW_TYPE_POPUP'}
+        state = {'returnValue': True, 'foregroundAppInfo': [home, youtube]}
+        self.assertTrue(s.screensaver_foreground_own(state))
+        self.assertFalse(s.screensaver_foreground_own(state, foreign=True))
+        state['foregroundAppInfo'].append(saver)
+        self.assertTrue(s.screensaver_foreground_own(state, popup=True))
+        state['foregroundAppInfo'].append({'appId': 'media', 'windowType': '_WEBOS_WINDOW_TYPE_CARD'})
+        self.assertFalse(s.screensaver_foreground_own(state, popup=True))
+
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name);self.root.chmod(0o700)
@@ -81,6 +93,19 @@ class ScreensaverRuntimeTests(unittest.TestCase):
                 result = s.screensaver_status()
                 self.assertEqual(result['foregroundForeign'], expected)
                 self.assertEqual(result['popupOwn'], surfaces == [youtube, popup])
+    def test_hdmi_cards_do_not_qualify_for_a_global_screensaver(self):
+        popup = {'appId': 'com.cleanyourtv.screensaver', 'windowType': '_WEBOS_WINDOW_TYPE_POPUP'}
+        for port in range(1, 5):
+            hdmi = {'appId': f'com.webos.app.hdmi{port}', 'windowType': '_WEBOS_WINDOW_TYPE_CARD'}
+            with self.subTest(port=port):
+                self.surfaces = [hdmi]
+                result = s.screensaver_status()
+                self.assertFalse(result['foregroundOwn'])
+                self.assertFalse(result['foregroundForeign'])
+                self.assertFalse(result['popupOwn'])
+                self.surfaces = [hdmi, popup]
+                self.assertTrue(s.screensaver_status()['popupOwn'])
+
     def test_standby_unknown_power_and_owner_change_during_read_fail_closed(self):
         for state in ('Suspend','Screen Off','Screen Saver','Unknown'):
             self.power=state;self.assertIsNone(s.screensaver_status()['owner'])

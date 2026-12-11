@@ -10,7 +10,7 @@ does not establish that private Python has enough space in `/var/lib`.
 
 ## Review and confirm
 
-Close TV apps. In the desktop installer, open **Maintenance → Clear
+Close TV apps. In the desktop installer, open **Maintenance → Advanced → Clear
 WAM caches (root required)**. In the console installer, run:
 
 ```sh
@@ -23,7 +23,9 @@ or removals are refused. Preserve recovery records and resolve those operations
 first. `--yes` cannot authorize this action; the cleanup prompt defaults to **No**.
 
 The review shows approximate disk usage of `Cache` and `Code Cache`, available
-space in `/var/lib`, the manual alternative and these limits:
+space in `/var/lib`, and the manual alternative. The estimate reads
+`/var/lib/wam/Default` when that profile directory exists and checks
+`/var/lib/wam` directly when it is absent. These limits apply:
 
 - The only requested WAM types are `cache` and `codecache`.
 - Session Storage, cookies, Local Storage, Service Worker and databases
@@ -48,8 +50,9 @@ df -Pk /var/lib
 If the connection fails, some cache may already have been cleared. Inspect space
 before deciding to retry; cytv does not retry automatically. No reboot, service
 restart or installation resume is requested. Start setup again explicitly after
-checking space. Initial private-Python provisioning still needs **320 MiB** free;
-cache cleanup does not resolve ABI, ownership or interrupted-operation failures.
+checking space. In the computer and Android installer, private-Python
+provisioning checks for **192 MiB** initially and adds the normalized archive
+size before upload.
 
 ## Free space yourself instead
 

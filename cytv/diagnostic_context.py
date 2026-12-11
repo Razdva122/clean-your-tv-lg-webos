@@ -6,7 +6,7 @@ import re
 import stat
 
 from .state import private_write, sync_directory
-from .errors import LUNA_STATES, PACKAGE_FAILURE_REASONS
+from .errors import LUNA_STATES, PACKAGE_FAILURE_REASONS, ROOT_UPDATE_RECOVERY_REASONS
 from .root_action_failure import ACTIVATION_CODES
 
 KERNEL_ARCHES = ('armv7l', 'armv7', 'armv8l', 'aarch64', 'arm64', 'x86_64', 'i686', 'unknown')
@@ -51,19 +51,19 @@ REASONS = ('unknown', 'user-error', 'ssh-command-failed', 'ssh-exit-status-missi
            'cleanup-check-failed', 'controls-unverified', 'ownership-conflict', 'connection-interrupted',
            'operation-timeout', 'tv-storage-full', 'tv-storage-ramfs', 'tv-storage-unavailable', 'storage-preflight-failed',
            'computer-storage-full', 'computer-storage-unavailable')
-REASONS += ACTIVATION_CODES
+REASONS += ACTIVATION_CODES + ROOT_UPDATE_RECOVERY_REASONS
 REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',
-            'pairing-rejected', 'pairing-connection-refused')
+            'pairing-rejected', 'pairing-connection-refused', 'tv-not-ready')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
            'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access',
-           'recover-system-rollback', 'recover-root-rollback', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'clean-wam-cache', 'debloat')
+           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'migrate-gen2', 'clean-wam-cache', 'debloat')
 PENDING_ACTIONS = (*ACTIONS, 'activate-root', 'setup-root-updater', 'archive-root-state')
 PHASES = ('launch-helper', 'verify-home-button', 'select-tv', 'inspect-tv', 'select-edition', 'prepare-payload', 'ssh-connect',
           'inspect-installation', 'pair-tv', 'read-inventory', 'install-packages',
           'install-helper', 'install-home', 'configure-helper', 'configure-home', 'install-root',
           'install-root-updater', 'verify-root-updater', 'verify-root-recovery',
           'stop-old-helper', 'activate-root', 'launch-root', 'remove-existing-root',
-          'archive-root-state', 'doctor-complete', 'partial-tv-observation', 'install-complete', 'preflight',
+          'archive-root-state', 'review-saved-operation', 'ssh-command', 'home-diagnostics-complete', 'doctor-complete', 'partial-tv-observation', 'install-complete', 'preflight',
           'prepare-python-runtime', *ACTIONS)
 STATES = ('pending', 'complete', 'recovery_required', 'unknown', 'fresh', 'installed',
           'unsupported', 'conflict', 'migration_required')
@@ -76,6 +76,7 @@ CODES = ('unknown_operation', 'operation_pending', 'verified', 'installation_req
          'operation_requires_recovery', 'recovery_evidence_required', 'continuation_requires_recovery',
          'historical_completion_is_not_current', 'installer-runtime-mismatch', 'clean-handoff-refused')
 COMPONENTS = {'com.gathin.tvhome': 'home', 'com.local.nativehome': 'helper',
+              'com.gathin.tvhome.ribbon': 'ribbon',
               'com.cleanyourtv.root.preview': 'root', 'com.cleanyourtv.root.updater': 'root_updater',
               'com.cleanyourtv.system.updater': 'system_updater'}
 HELPER_STATES = ('running', 'stopped', 'stale', 'uncertain', 'unknown')
@@ -140,22 +141,48 @@ def root_diagnostics_summary(value):
         result['health_log']['health_refusal']=choice(log['health_refusal'],('generic','transaction-mismatch',
             'binding-restored','generation-mismatch','token-mismatch','boot-mismatch','phase-inactive','failsafe-present'))
     if type(log.get('supervisor_error')) is bool:result['health_log']['supervisor_error']=log['supervisor_error']
+    decision=mapping(log.get('bound_exit_decision'))
+    if log.get('status')=='read' and log.get('supervisor_error') is True and decision:
+        from .root_activation_diagnostics import BOUND_EXIT_FLAGS, BOUND_EXIT_NULLABLE_FLAGS, BOUND_EXIT_PHASES
+        phase=decision.get('phase')
+        if (phase in BOUND_EXIT_PHASES
+                and all(type(decision.get(k)) is bool for k in BOUND_EXIT_FLAGS)
+                and all(k in decision and (decision[k] is None or type(decision[k]) is bool)
+                        for k in BOUND_EXIT_NULLABLE_FLAGS)):
+            result['health_log']['bound_exit_decision'] = {
+                'phase':phase, **{k:decision[k] for k in (*BOUND_EXIT_FLAGS, *BOUND_EXIT_NULLABLE_FLAGS)}}
     compositor=mapping(value.get('compositor'))
     if compositor:
-        from .root_activation_diagnostics import COMPOSITOR_STOPS, INPUT_TIMEOUT_PHASES
+        from .root_activation_diagnostics import (
+            ACTIVATION_TIMEOUT_PHASES, COMPOSITOR_STOPS, HOME_FAILURE_REASONS, INPUT_TIMEOUT_PHASES)
         observed={'status':choice(compositor.get('status'),
             ('read','missing','unsafe','unavailable','stale','inconsistent'))}
         if observed['status']=='read':
-            stop=choice(compositor.get('original_stop'), COMPOSITOR_STOPS, None)
+            original_stop=compositor.get('original_stop')
+            stop=choice(original_stop, COMPOSITOR_STOPS, None)
+            if original_stop in (None, 'explicit_off') and compositor.get('controller_startup')=='watch-unacknowledged':
+                observed['controller_startup']='watch-unacknowledged'
+            if stop is not None or 'controller_startup' in observed:
+                observed['scope']=choice(compositor.get('scope'), ('retained','since-enable'))
             if stop is not None:
                 observed['original_stop']=stop
-                observed['scope']=choice(compositor.get('scope'), ('retained','since-enable'))
+                if stop == 'home_failed':
+                    detail = choice(compositor.get('home_failure_reason'), HOME_FAILURE_REASONS, None)
+                    if detail is not None:
+                        observed['home_failure_reason'] = detail
+                if (stop in ('controller_lost', 'controller_expired')
+                        and compositor.get('controller_timeout_phase') == 'configd-read'):
+                    observed['controller_timeout_phase']='configd-read'
                 if compositor.get('guardian_release')=='ui_release_failed':
                     observed['guardian_release']='ui_release_failed'
                 phase=compositor.get('input_timeout_phase')
-                if stop=='input_expired' and phase in INPUT_TIMEOUT_PHASES:
-                    observed['input_timeout_phase']=phase
-            else:
+                activation_phase=compositor.get('activation_timeout_phase')
+                if stop=='input_expired':
+                    if activation_phase in ACTIVATION_TIMEOUT_PHASES and phase is None:
+                        observed['activation_timeout_phase']=activation_phase
+                    elif phase in INPUT_TIMEOUT_PHASES and activation_phase is None:
+                        observed['input_timeout_phase']=phase
+            elif 'controller_startup' not in observed:
                 observed['status']='unknown'
         result['compositor']=observed
     return result
@@ -204,9 +231,29 @@ def root_home_button_readback(value):
             'reason': choice(value.get('reason'), ('none', *COMPOSITOR_STOPS))}
 
 
+def keyfilter_details(entries):
+    from .root_capabilities import KEYFILTER_FILE_STATES, KEYFILTER_SOURCES
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 128:
+        return {}
+    rows = []
+    for entry in entries:
+        row = mapping(entry)
+        if row.get('source') not in KEYFILTER_SOURCES or row.get('file_state') not in KEYFILTER_FILE_STATES:
+            return {}
+        rows.append({'source': row['source'], 'file_state': row['file_state']})
+    return {'entries': rows, 'nonstandard_count': len(rows),
+            'stale_count': sum(row['file_state'] == 'missing' for row in rows)}
+
+
 def tv_summary(value):
     value = mapping(value)
     result = metadata(value)
+    if 'graphics_probe' in value:
+        from .graphics import PROBE_OUTCOMES
+        result['graphics_probe'] = choice(value['graphics_probe'], PROBE_OUTCOMES)
+    if 'power_off' in value:
+        from .power_off import summary
+        result['power_off'] = summary(value['power_off'])
     if 'root_mrcu_probe' in value:
         from .doctor_mrcu import summary
         result['root_mrcu_probe'] = summary(value['root_mrcu_probe'])
@@ -265,6 +312,14 @@ def tv_summary(value):
     if 'setup_outcome' in value:
         from .outcomes import summary
         result['setup_outcome'] = summary(value['setup_outcome'])
+    if 'root_launcher_lifetime' in value:
+        observed = mapping(value['root_launcher_lifetime'])
+        result['root_launcher_lifetime'] = {
+            'sam_running': choice(observed.get('sam_running'),
+                                  ('running', 'not-running', 'unavailable', 'invalid-reply')),
+            'compositor_foreground': choice(observed.get('compositor_foreground'),
+                                            ('root', 'other', 'empty', 'unavailable', 'invalid-reply')),
+        }
     if 'root_home_button_readback' in value:
         result['root_home_button_readback'] = root_home_button_readback(value['root_home_button_readback'])
     if 'installation_settings' in value:
@@ -281,7 +336,7 @@ def tv_summary(value):
         result['arm32_supported'] = value['arm32_supported']
     if value.get('home_backend') in ('system-profile', 'c1-native-gate'):
         result['home_backend'] = value['home_backend']
-    if type(value.get('home_backend_schema')) is int and value['home_backend_schema'] in (2,3,4):
+    if type(value.get('home_backend_schema')) is int and value['home_backend_schema'] in (2,3,4,5):
         result['home_backend_schema'] = value['home_backend_schema']
     from .root_capabilities import (COMPOSITOR_FAILURES, C1_PROBE_STATES, KEYFILTER_PREDICATES,
                                     KEYFILTER_PROBE_STATES, NATIVE_HOME_PREDICATES)
@@ -305,6 +360,8 @@ def tv_summary(value):
             predicate = choice(probe.get('predicate'), KEYFILTER_PREDICATES, None)
             if probe_state == 'incompatible' and predicate is not None:
                 result['root_keyfilters_probe']['predicate'] = predicate
+                if predicate == 'path-outside-contract':
+                    result['root_keyfilters_probe'].update(keyfilter_details(probe.get('entries')))
             code = probe.get('error_code')
             if probe_state == 'rejected' and type(code) is int and -(2**31) <= code < 2**31:
                 result['root_keyfilters_probe']['error_code'] = code
@@ -387,7 +444,7 @@ def worker_summary(value):
     value = mapping(value)
     result = {'exception_type': choice(value.get('exception_type'),
               ('CalledProcessError', 'TimeoutExpired', 'ValueError', 'RuntimeError', 'OSError',
-               'PermissionError', 'FileNotFoundError', 'TypeError', 'KeyError', 'TimeoutError'))}
+               'PermissionError', 'FileNotFoundError', 'TypeError', 'KeyError', 'TimeoutError', 'AttributeError'))}
     for key, low, high in (('exit_status', -255, 255), ('errno', 0, 4095)):
         item = value.get(key)
         if type(item) is int and low <= item <= high:
@@ -402,8 +459,9 @@ def worker_summary(value):
         reason=choice(raw_probe.get('native_reason'),('effect_busy','ui_release_failed'),None)
         if reason is not None:probe['native_reason']=reason
         if reason=='ui_release_failed':
-            check=choice(raw_probe.get('restore_check'),('native-stop-unverified','stock-foreground-unverified',
-                'stock-surface-unverified','stock-routing-unverified'),None)
+            check=choice(raw_probe.get('restore_check'),('native-stop-unverified','stock-foreground-unavailable',
+                'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
+                'stock-routing-unverified'),None)
             if check is not None:probe['restore_check']=check
     if probe:result['cleanup_probe']=probe
     inspect_check=choice(value.get('inspect_check'), ('restart_required', 'support_stage_remains', 'live_original_worker',
@@ -433,6 +491,21 @@ def worker_summary(value):
     return result
 
 
+def updater_failure_summary(value):
+    failure = mapping(value)
+    result = {'journal': choice(failure.get('journal'), (
+        'missing', 'unavailable', 'prepared', 'installing-updater', 'submitting-updater',
+        'accepted-updater', 'provisioning', 'complete'), 'unavailable')}
+    for field, allowed in (
+            ('boundary', ('preflight', 'apply', 'finish_registration')),
+            ('check', ('stock-home-routing', 'recovery-infrastructure', 'baseline-package-bytes',
+                       'package-path-metadata', 'install-terminal', 'service-registration'))):
+        item = choice(failure.get(field), allowed, None)
+        if item is not None:
+            result[field] = item
+    return result
+
+
 def product_summary(value):
     value = mapping(value)
     result = {key: choice(value[key], allowed) for key, allowed in
@@ -441,6 +514,9 @@ def product_summary(value):
         if key in value:result[key] = worker_summary(value[key])
     if 'cleanup_error' in value:
         result['cleanup_error'] = choice(value['cleanup_error'], CLEANUP_ERRORS)
+        if result['cleanup_error'] == 'owned-process-still-used':
+            from .errors import process_guard_details
+            result.update(process_guard_details(value.get('process_guard')))
         if result['cleanup_error'] == 'cleanup-readback-unavailable':
             from .errors import cleanup_readback_details
             result.update(cleanup_readback_details(value.get('cleanup_readback')))
@@ -466,12 +542,17 @@ def product_summary(value):
         result['resume_reason']=choice(value['resume_reason'],RECOVERY_REASONS)
     if 'setup_reason' in value:
         result['setup_reason']=choice(value['setup_reason'],RECOVERY_REASONS)
+    if 'updater_failure' in value:
+        result['updater_failure'] = updater_failure_summary(value['updater_failure'])
     if 'passive' in value:
         passive=mapping(value['passive'])
         result['passive']={'schema':1,**{key:choice(passive[key],allowed) for key,allowed in (
             ('status',('read','missing','unsafe','inconsistent','unavailable')),
             ('operation',('consistent-not-admission',)),('worker',('unclassified','exception-recorded','not-applicable')),
             ('python',('system-default-unverified','private-bytes-match-unexecuted'))) if key in passive}}
+        from .root_passive import package_evidence
+        if facts := package_evidence(passive.get('package_evidence')):
+            result['passive']['package_evidence'] = facts
     for key in ('home_changed', 'current', 'can_resume', 'verified'):
         if type(value.get(key)) is bool:
             result[key] = value[key]
@@ -521,9 +602,10 @@ def status_summary(value):
                            'stage':choice(removal.get('stage'),REMOVAL_STAGES),
                            'reason':choice(removal.get('reason'),REMOVAL_REASONS),
                            'original_outcome':choice(removal.get('original_outcome'),('unknown','complete','recovery_required'))}
-        from .recovery_state import restart_evidence
+        from .recovery_state import catalog_summary, restart_evidence
         if evidence := restart_evidence(removal.get('restart_evidence')):
             result['removal']['restart_evidence'] = evidence
+        result['removal'].update(catalog_summary(removal))
     if 'removal_binding' in value:
         result['removal_binding'] = removal_binding_summary(value['removal_binding'])
     if 'observer' in device:
@@ -537,7 +619,7 @@ def status_summary(value):
                       'readback':choice(mapping(slot).get('readback'),('not-checked','matches')),
                       'reason':choice(mapping(slot).get('reason'),('malformed-reply','malformed-utf8','oversized-stream',
                           'oversized-reply','too-many-replies','oversized-stderr','observation-timeout','sender-unavailable',
-                          'sender-stdin-lost','stream-ended','terminal-persistence-unverified'))} for slot in slots[:3]]}
+                          'sender-stdin-lost','stream-ended','terminal-persistence-unverified'))} for slot in slots[:5]]}
     if 'cancellation' in value:
         cancellation=mapping(value['cancellation'])
         result['cancellation']={'state':choice(cancellation.get('state'),('blocked','admissible','admitted',
@@ -562,6 +644,8 @@ def status_summary(value):
         result['observation_phase']=choice(value['observation_phase'],('before-enable',))
     if 'helper_state' in device:
         result['helper_state'] = choice(device['helper_state'], HELPER_STATES)
+    if 'home_input' in device:
+        result['home_input'] = choice(device['home_input'], ('orphaned', 'absent', 'unknown'))
     if 'product' in device:
         result['product'] = product_summary(device['product'])
     if 'deployment_stage' in value or 'deployment_stage' in device:
@@ -590,6 +674,22 @@ def status_summary(value):
     return result
 
 
+def storage_shortfalls(value):
+    locations = ('/tmp', '/var/lib', '/media/developer/apps', '/media/developer', 'Temporary RAM')
+    if not isinstance(value, list) or len(value) > len(locations):
+        return {}
+    rows = []
+    for row in value:
+        row = mapping(row)
+        location = row.get('location')
+        required, available = row.get('required_bytes'), row.get('available_bytes')
+        if (location in locations and type(required) is int and type(available) is int
+                and 0 <= available < required < 2**63):
+            rows.append(dict(location=location, required_bytes=required, available_bytes=available,
+                             shortfall_bytes=required - available))
+    return {'storage_shortfalls': rows} if rows else {}
+
+
 def failure_summary(value):
     """Revalidate persisted evidence too; no free-text fields cross this boundary."""
     value = mapping(value)
@@ -602,10 +702,15 @@ def failure_summary(value):
                    'AuthenticationException', 'BadHostKeyException', 'NoValidConnectionsError',
                    'OSError', 'RuntimeError', 'ValueError', 'TimeoutError', 'Exception')
     result['error_type'] = choice(value.get('error_type'), error_types, 'Exception')
+    if result['error_type'] == 'TVStorageShortfall' and result['reason_code'] == 'tv-storage-full':
+        result.update(storage_shortfalls(value.get('storage_shortfalls')))
     if 'guidance' in value:
         from .failure_help import report_summary
         result['guidance'] = report_summary(value['guidance'])
-    from .errors import cleanup_readback_details, home_conflict_details
+    from .errors import cleanup_inspect_failure_details, cleanup_readback_details, home_conflict_details
+    from .errors import process_guard_details
+    result.update(process_guard_details(value.get('process_guard')))
+    result.update(cleanup_inspect_failure_details(value.get('cleanup_inspect_failure')))
     result.update(cleanup_readback_details(value.get('cleanup_readback')))
     result.update(home_conflict_details(value.get('home_conflict_paths')))
     command = mapping(value.get('ssh_command'))
@@ -682,6 +787,8 @@ def failure_summary(value):
     if 'checks' in value:
         # Stored projections are id -> status, not UI events.
         result['checks'] = checks_summary({key: {'status': item} for key, item in mapping(value['checks']).items()})
+    if 'last_passed_check' in value:
+        result['last_passed_check'] = last_passed_check(value)
     if 'status' in value:
         result['status'] = status_summary(value['status'])
     from .contract_events import export_events
@@ -714,6 +821,23 @@ def _issue_report_version(value):
     return version(value.get('cytv_version'))
 
 
+def _issue_pending_detail(value):
+    from .errors import local_recovery_details, no_root_observer_details
+
+    observer = no_root_observer_details(value.get('no_root_observer'))
+    if observer and 'unknown' not in (observer['command'], observer['failure']):
+        detail = observer['failure']
+        category = observer.get('observer_reason', 'unknown')
+        if category != 'unknown':
+            detail += ', ' + category
+        return f"No-root observer {observer['command']} ({detail})"
+
+    local_reason = local_recovery_details(value.get('local_recovery'))['reason']
+    if local_reason != 'unknown':
+        return f'Local recovery ({local_reason})'
+    return None
+
+
 def _issue_observation(value):
     from .failure_help import report_summary
 
@@ -729,19 +853,31 @@ def _issue_observation(value):
             reason = package_reason
         else:
             reason = 'unknown' if guidance in ('pending-operation', 'no-root-recovery') else guidance
+    if (reason == 'unknown' and value.get('error_type', '') is None and
+            (value.get('action'), value.get('phase')) in
+            (('doctor', 'doctor-complete'), ('install', 'install-complete'))):
+        reason = ('home-button-check-failed' if value['action'] == 'install'
+                  and mapping(value.get('checks')).get('home-button') == 'fail' else 'none')
     exit_status = mapping(value.get('ssh_command')).get('exit_status')
     if reason == 'ssh-command-failed' and type(exit_status) is int and exit_status == -1:
         reason = 'ssh-exit-status-missing'
+    detail = _issue_pending_detail(value) if reason == 'pending-operation' else None
+    if reason == 'root-requirements':
+        from .checks import PYTHON_REQUIREMENTS
+        if any(mapping(value.get('checks')).get(name) == 'fail' for name in PYTHON_REQUIREMENTS):
+            detail = 'TV Python runtime check failed'
     return {'action': choice(value.get('action'), PENDING_ACTIONS),
             'phase': choice(value.get('phase'), phases),
-            'reason': reason}
+            'reason': reason,
+            'detail': detail}
 
 
-def _issue_verified_outcome(value):
+def _issue_verified_outcome(value, current, last_check):
     status = mapping(value.get('status'))
     if status.get('verified_clean') is True and status.get('removed') is True:
         return 'Clean Your TV removal verified'
-    if value.get('action') == 'install' and value.get('phase') == 'install-complete' and value.get('error_type') is None:
+    if (current['action'] == 'install' and current['phase'] == 'install-complete'
+            and current['reason'] in ('none', 'home-button-check-failed')):
         return 'Installation completed'
     if mapping(value.get('activation_recovery')).get('lg_home') == 'verified':
         return 'LG Home restoration verified'
@@ -755,67 +891,65 @@ def _issue_verified_outcome(value):
             return 'Installation readback verified'
         if state == 'setup-ready' and reason == 'packages-verified':
             return 'Installed packages verified'
-    if mapping(value.get('checks')).get('ssh') == 'pass':
+    if current['action'] == 'doctor' and current['phase'] == 'doctor-complete' and current['reason'] == 'none':
+        return 'Doctor completed'
+    if last_check == 'ssh':
         return 'SSH connection and sign-in verified'
+    if last_check != 'unknown':
+        return last_check + ' check passed'
     return None
 
 
+def last_passed_check(value):
+    from .checks import LABELS
+    checks = mapping(value.get('checks'))
+    passed = [name for name in LABELS if name != 'python-runtime' and checks.get(name) == 'pass']
+    if 'last_passed_check' in value:
+        return choice(value['last_passed_check'], passed)
+    # Older reports have statuses in display order. Only one pass is unambiguous.
+    return passed[0] if len(passed) == 1 else 'unknown'
+
+
 def issue_summary(value):
-    """Select the operation's evidence from a saved report without reading the TV."""
+    """Describe the selected report. Retained failures explain its history only."""
+    from .checks import LABELS
     value = mapping(value)
     current = _issue_observation(value)
-    original = mapping(value.get('first_failure'))
-    original_observation = _issue_observation(original)
     pending = mapping(value.get('pending'))
-    removal = mapping(value.get('removal'))
+    first = mapping(value.get('first_failure'))
+    previous = mapping(value.get('previous_attempt_failure'))
     goal = current['action']
-    previous_attempt = False
     if goal in ('doctor', 'recover', 'status'):
         if pending:
             goal = choice(pending.get('action'), PENDING_ACTIONS)
-        elif removal:
+        elif mapping(value.get('removal')):
             goal = 'uninstall'
-        elif original:
-            goal = original_observation['action']
-        else:
-            previous = mapping(value.get('previous_attempt_failure'))
-            if previous.get('action') == 'install':
-                original = previous
-                original_observation = _issue_observation(original)
-                goal = 'install'
-                previous_attempt = True
+        elif first:
+            goal = _issue_observation(first)['action']
+        elif goal == 'doctor' and previous.get('action') == 'install':
+            goal = 'install'
 
-    primary = {}
-    # During a reinstall, clean removal can retain an unrelated install failure.
-    if original and original_observation['action'] == goal and (not removal or goal == 'uninstall'):
-        primary = original
-    else:
-        # Clean removal inherits the original install record. Its own first
-        # failure can be in the intermediate history for that same removal.
-        intermediate = value.get('intermediate_failures')
-        if removal and goal == 'uninstall' and type(intermediate) is list:
-            primary = next((failure for failure in intermediate
-                            if mapping(failure).get('action') == goal), {})
-        if not primary and current['action'] == goal and current['reason'] != 'pending-operation':
-            primary = value
-
-    observed = _issue_observation(primary)
-    later = (current if primary is not value and
-             (current != observed or value.get('timestamp_utc') != primary.get('timestamp_utc')) else None)
+    intermediate = value.get('intermediate_failures')
+    history = []
+    for failure in [first, *(intermediate[:16] if type(intermediate) is list else []), previous]:
+        if not mapping(failure):
+            continue
+        observed = _issue_observation(failure)
+        if observed == current and failure.get('timestamp_utc') == value.get('timestamp_utc'):
+            continue
+        if observed not in history:
+            history.append(observed)
+    checks = mapping(value.get('checks'))
+    last_check = last_passed_check(value)
     return {
-        'goal': goal,
+        **current, 'goal': goal,
         'edition': choice(value.get('edition'), ('no-root', 'root')),
-        'version': _issue_report_version(primary or value),
-        'phase': observed['phase'],
-        'reason': observed['reason'],
-        'outcome': _issue_verified_outcome(value) or _issue_verified_outcome(primary) or 'unknown',
-        'home_check_failed': (
-            current['action'] == 'install' and current['phase'] == 'install-complete'
-            and value.get('error_type') is None and mapping(value.get('checks')).get('home-button') == 'fail'
-        ),
-        'previous_attempt': previous_attempt,
-        'earlier': original_observation if original and original is not primary else None,
-        'later': later,
+        'version': _issue_report_version(value),
+        'outcome': _issue_verified_outcome(value, current, last_check) or 'unknown',
+        'last_passed_check': last_check,
+        'failed_checks': [name for name in LABELS if checks.get(name) == 'fail'],
+        'home_check_failed': current['reason'] == 'home-button-check-failed',
+        'history': history,
     }
 
 

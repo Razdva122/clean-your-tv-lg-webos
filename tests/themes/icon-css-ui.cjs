@@ -3,8 +3,7 @@
 const { assert, fs, path, chromium, stage } = require('./browser.cjs'),
   http = require('node:http');
 const sourceRoot = path.resolve('themes/itachi'),
-  source = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'theme.json'))),
-  version = JSON.parse(fs.readFileSync('launcher/appinfo.json')).version;
+  source = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'theme.json')));
 (async () => {
   const compiled = await require('../../theme-api/compile.cjs').compileSource({
     manifest: source,
@@ -13,7 +12,8 @@ const sourceRoot = path.resolve('themes/itachi'),
       repository: 'https://github.com/razdva122/clean-your-tv-lg-webos',
       commit: '0'.repeat(40)
     },
-    minimumHomeVersion: version,
+    // This shared fixture uses the common theme API on both editions.
+    minimumHomeVersion: '1.23.5',
     assets: source.assets.map((a) => ({
       ...a,
       data: fs.readFileSync(path.join(sourceRoot, a.path))
@@ -80,9 +80,7 @@ const sourceRoot = path.resolve('themes/itachi'),
         errors = [];
       await page.clock.setFixedTime(new Date('2026-10-29T16:42:00Z'));
       page.on('pageerror', (e) => errors.push(e.message));
-      await context.route(/^https:\/\//, (r) =>
-        r.abort()
-      ); /* Read the real staged appinfo, including the independent Root package version. */
+      await context.route(/^https:\/\//, (r) => r.abort());
       await context.route('**/config.js', (r) =>
         r.fulfill({
           body:
@@ -123,29 +121,29 @@ const sourceRoot = path.resolve('themes/itachi'),
           height: i.naturalHeight
         }))
       );
-      const installed = await page.evaluate(
-        async ({ envelope, version }) => {
-          const decode = (s) =>
-              Uint8Array.from(atob(s), (c) => c.charCodeAt(0)),
-            descriptor = decode(envelope.descriptor),
-            pack = {
-              descriptor,
-              digest: ThemeData.hash(descriptor),
-              files: {}
-            };
-          for (const name in envelope.files)
-            pack.files[name] = decode(envelope.files[name]);
-          const before = JSON.stringify(TV_APPS),
-            verified = ThemeData.verify(pack, version);
-          await ThemeStore.put(pack, verified.size);
-          const item = (await ThemeManager.list()).find(
-            (i) => i.id === verified.manifest.id && i.digest === pack.digest
+      const installed = await page.evaluate(async (envelope) => {
+        const info = await fetch('appinfo.json').then((r) => r.json());
+        const decode = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)),
+          descriptor = decode(envelope.descriptor),
+          pack = {
+            descriptor,
+            digest: ThemeData.hash(descriptor),
+            files: {}
+          };
+        for (const name in envelope.files)
+          pack.files[name] = decode(envelope.files[name]);
+        const before = JSON.stringify(TV_APPS),
+          verified = ThemeData.verify(
+            pack,
+            info.themeEngineVersion || info.version
           );
-          await ThemeManager.selectInstalled(item);
-          return { id: item.id, inventory: before };
-        },
-        { envelope, version }
-      );
+        await ThemeStore.put(pack, verified.size);
+        const item = (await ThemeManager.list()).find(
+          (i) => i.id === verified.manifest.id && i.digest === pack.digest
+        );
+        await ThemeManager.selectInstalled(item);
+        return { id: item.id, inventory: before };
+      }, envelope);
       assert.deepEqual(
         await page.locator('#tiles img').evaluateAll((images) =>
           images.map((i) => ({

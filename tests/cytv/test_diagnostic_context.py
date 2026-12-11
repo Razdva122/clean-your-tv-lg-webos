@@ -126,15 +126,27 @@ class ContextTests(unittest.TestCase):
                    'cleanup_probe': {'exception_type': 'ValueError', 'frames': [],
                        'native_reason': 'ui_release_failed', 'restore_check': 'stock-surface-unverified',
                        'message': 'PRIVATE'}}
-        report = self.report('uninstall', 'uninstall', UserError('blocked'),
-                             status={'device': {'product': {'last_failure': failure}}})
-        detail = report['status']['product']['last_failure']['cleanup_probe']
-        self.assertEqual(detail.get('native_reason'), 'ui_release_failed')
-        self.assertEqual(detail.get('restore_check'), 'stock-surface-unverified')
-        self.assertEqual(report['first_failure'], first['first_failure'])
+        for check in ('stock-surface-unverified', 'stock-foreground-unavailable', 'stock-surface-unavailable'):
+            with self.subTest(check=check):
+                failure['cleanup_probe']['restore_check'] = check
+                report = self.report('uninstall', 'uninstall', UserError('blocked'),
+                                     status={'device': {'product': {'last_failure': failure}}})
+                detail = report['status']['product']['last_failure']['cleanup_probe']
+                self.assertEqual(detail.get('native_reason'), 'ui_release_failed')
+                self.assertEqual(detail.get('restore_check'), check)
+                self.assertEqual(report['first_failure'], first['first_failure'])
+                self.assertNotIn('PRIVATE', json.dumps(report))
         failure['cleanup_probe'].update(native_reason='PRIVATE', restore_check='PRIVATE')
         report = self.report('uninstall', 'uninstall', UserError('blocked'),
                              status={'device': {'product': {'last_failure': failure}}})
+        self.assertNotIn('PRIVATE', json.dumps(report))
+
+    def test_inspection_attribute_error_keeps_only_the_exception_type(self):
+        report = self.report('install', 'inspect-installation', UserError('blocked'),
+                             status={'device': {'product': {'failure': {
+                                 'exception_type': 'AttributeError', 'message': 'PRIVATE',
+                             }}}})
+        self.assertEqual(report['status']['product']['failure'], {'exception_type': 'AttributeError'})
         self.assertNotIn('PRIVATE', json.dumps(report))
 
     def test_inspect_check_is_allowlisted_in_product_report(self):
@@ -313,27 +325,27 @@ class ContextTests(unittest.TestCase):
         self.store = state.Store(self.tmp.name)
         doctor = self.report('doctor', 'ssh-connect', TVCommandError(255))
         draft = diagnostics.issue_draft(doctor)
-        self.assertIn('No-root install', draft['title'])
-        self.assertIn('storage preflight failed', draft['title'])
+        self.assertIn('No-root doctor: ssh connect (ssh command failed)', draft['title'])
         self.assertIn('Goal: install', draft['body'])
-        self.assertIn('Edition: No-root', draft['body'])
-        self.assertIn('Installer version: 0.13.0', draft['body'])
-        self.assertIn('Observed phase: install-packages', draft['body'])
-        self.assertIn('Reason: storage-preflight-failed', draft['body'])
-        self.assertIn('Later observation: doctor at ssh-connect (ssh-command-failed)', draft['body'])
+        self.assertIn('Observed operation: doctor', draft['body'])
+        self.assertIn('Installer version: ' + diagnostics.__version__, draft['body'])
+        self.assertIn('Observed phase: ssh-connect', draft['body'])
+        self.assertIn('Earlier failure: install at install-packages (storage-preflight-failed)', draft['body'])
 
         later = self.report('doctor', 'doctor-complete', checks={'ssh': {'status': 'pass'}})
         draft = diagnostics.issue_draft(later)
-        self.assertIn('Reason: storage-preflight-failed', draft['body'])
-        self.assertIn('Later observation: doctor at doctor-complete', draft['body'])
-        self.assertIn('Last verified outcome: SSH connection and sign-in verified', draft['body'])
+        self.assertIn('Reason: none', draft['body'])
+        self.assertIn('Earlier failure: install at install-packages (storage-preflight-failed)', draft['body'])
+        self.assertIn('Last passed check: ssh', draft['body'])
+        self.assertIn('Last verified outcome: Doctor completed', draft['body'])
+        self.assertNotIn('storage preflight failed', draft['title'])
 
     def test_issue_draft_identifies_previous_attempt_when_doctor_has_no_pending_operation(self):
         self.report('install', 'inspect-installation', TVCommandError(1))
         draft = diagnostics.issue_draft(self.report('doctor', 'doctor-complete'))
         self.assertIn('Goal: install', draft['body'])
-        self.assertIn('Previous attempt phase: inspect-installation', draft['body'])
-        self.assertIn('Later observation: doctor at doctor-complete', draft['body'])
+        self.assertIn('Earlier failure: install at inspect-installation (ssh-command-failed)', draft['body'])
+        self.assertIn('Observed phase: doctor-complete', draft['body'])
 
     def test_issue_draft_keeps_later_removal_and_original_install_distinct(self):
         self.profile = state.target('192.0.2.55', 'root')
@@ -354,7 +366,7 @@ class ContextTests(unittest.TestCase):
         draft = diagnostics.issue_draft(completed)
         self.assertIn('Last verified outcome: Clean Your TV removal verified', draft['body'])
         self.assertIn('Earlier failure: install at activate-root (ssh-command-failed)', draft['body'])
-        self.assertIn('Later observation: uninstall at uninstall', draft['body'])
+        self.assertIn('Earlier failure: uninstall at uninstall (controls-unverified)', draft['body'])
 
     def test_issue_draft_distinguishes_reinstall_from_install_before_removal(self):
         self.profile = state.target('192.0.2.55', 'root')
@@ -412,6 +424,23 @@ class ContextTests(unittest.TestCase):
         error = UserError('PRIVATE-MESSAGE', reason_code='helper-running')
         self.assertEqual(self.report('install', 'preflight', error)['reason_code'], 'helper-running')
 
+    def test_report_keeps_five_observer_slots_and_only_known_popup_version(self):
+        slots = [{'submission': 'claimed-possibly-submitted', 'terminal': 'success',
+                  'readback': 'matches'} for _ in range(4)]
+        slots.append({'submission': 'claimed-possibly-submitted', 'terminal': 'failure',
+                      'readback': 'not-checked', 'reason': 'PRIVATE',
+                      'reply': {'errorText': 'PRIVATE'}})
+        slots.append({'terminal': 'none'})
+        status = {'device': {'observer': {'slots': slots}, 'apps': [
+            {'id': 'com.gathin.tvhome.ribbon', 'version': '1.2.3', 'title': 'PRIVATE'},
+            {'id': 'PRIVATE', 'version': '9.9.9'}]}}
+        value = self.report('status', 'status', status=status)
+        observed = value['status']['observer']['slots']
+        self.assertEqual([s['terminal'] for s in observed], ['success'] * 4 + ['failure'])
+        self.assertEqual(observed[-1]['reason'], 'unknown')
+        self.assertEqual(value['status']['components'], {'ribbon': '1.2.3'})
+        self.assertNotIn('PRIVATE', json.dumps(value))
+
     def test_doctor_report_includes_existing_status_result_and_checks(self):
         with patch('cytv.cli.Installer') as cls:
             cls.return_value.status.return_value = {'device': {'helper_state': 'running', 'apps': [
@@ -424,6 +453,53 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(value['checks']['ssh'], 'pass')
         self.assertEqual(value['status']['components'], {'helper': '0.6.21'})
         self.assertEqual(value['status']['helper_state'], 'running')
+
+    def test_graphics_failure_and_later_readback_use_separate_report_evidence(self):
+        from cytv.graphics import URI
+        from cytv.operations import Installer
+        from cytv.terminal import Console
+
+        remote = MagicMock(root=False)
+        response = {'returnValue': True}
+
+        def luna(uri, payload, **kwargs):
+            self.assertEqual(uri, URI)
+            return response if payload == {'keys': ['UHD']} else {'returnValue': True}
+
+        remote.luna.side_effect = luna
+        output = []
+        write = Console(output.append, interactive=False)
+        write.frontend = 'android'
+        args = ['--host', '192.0.2.55', '--edition', 'no-root', '--data-dir', self.tmp.name]
+        with patch('cytv.cli.package.verify_payload', return_value={}), \
+                patch.object(Installer, 'preflight'), \
+                patch.object(Installer, 'version_summary', return_value=[]), \
+                patch.object(Installer, 'status', return_value={'device': {}}), \
+                patch.object(Installer, 'install') as install, patch('cytv.tv.SSAP') as pair:
+            code = cli.main(['install', '--yes', *args], write=write, connect=lambda *a: remote)
+            self.assertEqual(code, 2, '\n'.join(output))
+            report_path, = Path(self.tmp.name).glob('reports/*.json')
+            failure = json.loads(report_path.read_text())
+            self.assertEqual(failure['reason_code'], 'graphics-unverified')
+            self.assertEqual(failure['tv']['graphics_probe'], 'missing-field')
+            response['UHD'] = 'PRIVATE-UNEXPECTED-UHD'
+            for command in (['status'], ['doctor', '--report']):
+                with self.subTest(command=command):
+                    known_reports = set(Path(self.tmp.name).glob('reports/*.json'))
+                    code = cli.main([*command, *args], write=write, connect=lambda *a: remote)
+                    self.assertEqual(code, 0)
+                    report_path, = set(Path(self.tmp.name).glob('reports/*.json')) - known_reports
+                    report = json.loads(report_path.read_text())
+                    self.assertEqual(report['tv']['graphics_probe'], 'invalid-format')
+                    self.assertEqual(report['previous_attempt_failure']['tv']['graphics_probe'], 'missing-field')
+                    self.assertNotIn('PRIVATE-UNEXPECTED-UHD', json.dumps(report))
+            install.assert_not_called()
+            pair.assert_not_called()
+            remote.upload.assert_not_called()
+
+    def test_graphics_probe_revalidates_untrusted_history(self):
+        history = diagnostics.context.failure_summary({'tv': {'graphics_probe': 'PRIVATE-UHD'}})
+        self.assertEqual(history['tv']['graphics_probe'], 'unknown')
 
     def test_new_receipt_has_private_correlation_and_cannot_override_it(self):
         self.store.begin(self.profile, 'install', diagnostic_id='PRIVATE')

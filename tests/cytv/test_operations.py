@@ -1,5 +1,6 @@
 """Exercise real orchestration; only the remote SSH boundary is simulated."""
 from functools import cache, lru_cache
+import hashlib
 import json
 import os
 import re
@@ -222,6 +223,12 @@ class Remote:
                 return json.dumps({'returnValue': True, 'result': self.active})
             return json.dumps({'returnValue': True, 'installed': package.ROOT_APP, 'home_changed': False})
         return ''
+
+    def upload_file(self, path, source, mode, *, expected_digest):
+        data = source.read_bytes()
+        if hashlib.sha256(data).hexdigest() != expected_digest:
+            raise AssertionError('Uploaded bytes differ from the verified manifest')
+        self.upload(path, data, mode)
 
     def upload(self, path, data, mode=0o600):
         self.calls.append(('upload', path, mode))
@@ -847,6 +854,93 @@ class OperationTests(unittest.TestCase):
         installer.restore()
         self.assertEqual(len([c for c in remote.calls if c[0] == 'luna' and c[1].endswith('/deleteDevice')]), 1)
 
+    def test_status_reports_an_orphaned_home_input_without_changing_it(self):
+        from cytv.diagnostic_context import status_summary
+
+        remote = Remote()
+        installer = self.installer(remote)
+        original = remote.luna
+
+        def luna(uri, payload, **kwargs):
+            if uri == 'com.webos.service.eim/getAllInputStatus':
+                return {'returnValue': True, 'devices': [{'appId': operations.HOME},
+                                                         {'id': 'private.input', 'label': 'PRIVATE'}]}
+            if uri.endswith(('/deleteDevice', '/launch')):
+                self.fail('Status changed the TV')
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        result = installer.status()
+        self.assertEqual(result['device']['apps'], [])
+        self.assertEqual(result['device'].get('home_input'), 'orphaned')
+        sanitized = status_summary(result)
+        self.assertEqual(sanitized.get('home_input'), 'orphaned')
+        self.assertNotIn('private.input', json.dumps(result))
+        self.assertNotIn('PRIVATE', json.dumps(sanitized))
+
+    def test_status_distinguishes_an_absent_home_input_from_unavailable_readback(self):
+        for reply, expected in (
+                ({'returnValue': True, 'devices': [{'id': 'hdmi1'}]}, 'absent'),
+                ({'returnValue': False, 'devices': []}, 'unknown'),
+                ({'returnValue': True, 'devices': [{'label': 'PRIVATE'}]}, 'unknown')):
+            with self.subTest(expected=expected):
+                remote = Remote()
+                installer = self.installer(remote)
+                original = remote.luna
+
+                def luna(uri, payload, **kwargs):
+                    if uri == 'com.webos.service.eim/getAllInputStatus':
+                        return reply
+                    return original(uri, payload, **kwargs)
+
+                remote.luna = luna
+                result = installer.status(read_only=True)
+                self.assertEqual(result['device'].get('home_input'), expected)
+
+    def test_restore_cleans_orphaned_home_input_despite_stale_local_receipt(self):
+        from cytv.state import private_write
+
+        remote = Remote()
+        installer = self.installer(remote)
+        receipt = self.store.device_dir(installer.profile) / 'installation.json'
+        private_write(receipt, b'{"eim_registered":false}')
+        other_input = {'id': 'other.input'}
+        devices = [{'id': operations.HOME}, other_input]
+        original = remote.luna
+
+        def luna(uri, payload, **kwargs):
+            if uri == 'com.webos.service.eim/getAllInputStatus':
+                return {'returnValue': True, 'devices': list(devices)}
+            if uri == 'com.webos.service.eim/deleteDevice':
+                devices[:] = [device for device in devices if device['id'] != payload['appId']]
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        self.assertTrue(installer.restore()['restored'])
+        self.assertEqual(devices, [other_input])
+        self.assertTrue(installer.restore()['restored'])
+        deletes = [call for call in remote.calls if call[0] == 'luna' and call[1].endswith('/deleteDevice')]
+        self.assertEqual(len(deletes), 1)
+        self.assertTrue(any(call[0] == 'luna' and call[2].get('id') == 'com.webos.app.home'
+                            for call in remote.calls))
+
+    def test_restore_keeps_recovery_unconfirmed_if_home_input_remains_after_delete(self):
+        remote = Remote()
+        installer = self.installer(remote)
+        original = remote.luna
+
+        def luna(uri, payload, **kwargs):
+            if uri == 'com.webos.service.eim/getAllInputStatus':
+                return {'returnValue': True, 'devices': [{'id': operations.HOME}]}
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        with self.assertRaisesRegex(RuntimeError, 'input restoration removal is unconfirmed'):
+            installer.restore()
+        self.assertFalse((self.store.device_dir(installer.profile) / 'installation.json').exists())
+        self.assertTrue(any(call[0] == 'luna' and call[2].get('id') == 'com.webos.app.home'
+                            for call in remote.calls))
+
     def test_home_removal_checks_actual_renewal_service_path(self):
         remote = Remote()
         installer = self.installer(remote)
@@ -1295,6 +1389,97 @@ class OperationTests(unittest.TestCase):
         outcome = installer.tv_info['setup_outcome']
         self.assertEqual(outcome, {'packages':'verified','launch_request':'accepted',
                                   'startup':'not-observed','home_button':'not-tested'})
+        self.assertIsNone(self.store.pending(installer.profile))
+
+    def test_standby_after_install_waits_for_owner_and_resumes_without_reinstall(self):
+        from unittest.mock import patch
+        from cytv import cli
+
+        class SleepyTV(Remote):
+            power = 'Active'
+
+            def close(self):
+                pass
+
+            def luna(self, uri, payload, **kwargs):
+                reply = super().luna(uri, payload, **kwargs)
+                if uri.endswith('/install') and len(self.installed) == 2:
+                    self.power = 'Active Standby'
+                if uri == 'com.webos.service.tvpower/power/getPowerState':
+                    return dict(reply, state=self.power)
+                return reply
+
+        remote = SleepyTV()
+        profile = self.installer(remote).profile
+        args = ['--language', 'en', '--host', profile['host'], '--edition', 'no-root', '--data-dir', str(self.root / 'state')]
+        (self.store.device_dir(profile) / 'known_hosts').write_bytes(b'original pin')
+        output = []
+        (self.payload / 'fallback.png').write_bytes(b'fallback')
+        with patch('cytv.cli.package.verify_payload', return_value=self.manifest), \
+             patch('cytv.cli.payload_dir', return_value=self.payload), patch('cytv.tv.SSAP') as ssap:
+            session = ssap.return_value.__enter__.return_value
+            session.inventory.return_value = self.inventory
+            session.key = 'test-key'
+            code = cli.main(['install', '--yes', *args], ask=lambda _: '', write=output.append,
+                            connect=lambda *_: remote)
+            self.assertEqual(code, 2, output)
+            text = ' '.join(' '.join(output).split())
+            self.assertIn('Turn it on with the remote', text)
+            self.assertIn('Turn on your TV', text)
+            self.assertIn('Review recovery options', text)
+            self.assertNotIn('Packages installed. Home Helper launch requested.', text)
+            report = json.loads(next((self.root / 'state' / 'reports').glob('*.json')).read_text())
+            self.assertEqual(report['reason_code'], 'tv-not-ready')
+            self.assertEqual(report['tv']['setup_outcome'],
+                             {'packages': 'verified', 'launch_request': 'not-requested',
+                              'startup': 'not-checked', 'home_button': 'not-tested'})
+            self.assertEqual(len(remote.installed), 2)
+            self.assertEqual(self.store.pending(profile)['configuration_stage'], 'launch-ready')
+            self.assertFalse(any(c[0] == 'luna' and c[1].endswith('/launch') for c in remote.calls))
+
+            remote.power = 'Active'
+            questions = []
+            def confirm(question):
+                questions.append(str(question))
+                return 'y'
+            code = cli.main(['recover', *args], ask=confirm, write=output.append,
+                            connect=lambda *_: remote)
+            self.assertEqual(code, 0, output)
+            self.assertIn('Finish No-root configuration?', ' '.join(questions + output))
+        self.assertIsNone(self.store.pending(profile))
+        actions = [uri.split('/')[-1] for kind, uri, *_ in remote.calls if kind == 'luna']
+        self.assertEqual(actions.count('install'), 2)
+        self.assertEqual(actions.count('launch'), 1)
+        self.assertNotIn('remove', actions)
+        self.assertEqual([uri for kind, uri, *_ in remote.calls if kind == 'luna' and 'tvpower/' in uri],
+                         ['com.webos.service.tvpower/power/getPowerState'] * 2)
+
+    def test_launch_power_requires_explicit_off_state(self):
+        from cytv.no_root_observer import power_blocks_launch
+        from unittest.mock import Mock
+
+        remote = Mock()
+        for fields, blocked in (
+                ({'state': 'Active', 'processing': 'Request Power Off'}, True),
+                ({'state': 'Prepare Active Standby'}, True),
+                ({'onOff': 'off'}, True),
+                ({'state': 'Screen Off'}, False),
+                ({'state': ['unknown']}, False),
+                ({'state': 'Suspend', 'returnValue': False}, False)):
+            with self.subTest(fields=fields):
+                remote.luna.return_value = {'returnValue': True, **fields}
+                self.assertIs(power_blocks_launch(remote), blocked)
+
+    def test_unavailable_power_probe_does_not_block_helper_launch(self):
+        class NoPowerAPI(Remote):
+            def luna(self, uri, payload, **kwargs):
+                if uri.endswith('/getPowerState'):
+                    raise TimeoutError('power unavailable')
+                return super().luna(uri, payload, **kwargs)
+
+        installer = self.installer(NoPowerAPI())
+        installer.install(self.inventory, 'test-key')
+        self.assertEqual(installer.outcome.values['launch_request'], 'accepted')
         self.assertIsNone(self.store.pending(installer.profile))
 
     def test_resuming_legacy_install_plan_cannot_confirm_startup_from_a_running_process(self):
@@ -1836,6 +2021,72 @@ class OperationTests(unittest.TestCase):
                 self.assertEqual(sum(c[0] == 'run' and c[1].endswith(' enable') for c in remote.calls), 1)
                 self.assertEqual(sum(c[0] == 'luna' and c[1].endswith('/launch') for c in remote.calls),
                                  0 if step == 'enable' else 1)
+
+    def test_root_first_activation_rereads_guardian_for_same_operation(self):
+        from unittest.mock import patch
+
+        self.root_bundle()
+        for followup, expected_reads in (
+            ('same-operation', 2), ('different-operation', 2), ('still-unverified', 2),
+            ('changed-intent', 2), ('invalid-recovery', 2), ('invalid-result', 2),
+            ('superseded-before-readback', 1), ('foreign-route', 1),
+        ):
+            with self.subTest(followup=followup):
+                remote = Remote()
+                activation = {'intent': remote.active['intent'], 'transaction': 'activation-attempt'}
+                journal = {'state': 'pending', 'transaction': activation['transaction']}
+                if followup == 'superseded-before-readback':
+                    journal['transaction'] = 'other-attempt'
+                first = dict(remote.active, guardian_active=False, journal=journal)
+                if followup == 'foreign-route':
+                    first['effective'] = dict(first['effective'], sam_home='com.webos.app.home')
+                second = dict(first, guardian_active=followup != 'still-unverified')
+                if followup == 'different-operation':
+                    second['journal'] = dict(first['journal'], transaction='other-attempt')
+                elif followup == 'changed-intent':
+                    second['intent'] = dict(first['intent'], generation=2)
+                elif followup == 'invalid-recovery':
+                    second['recovery'] = None
+                elif followup == 'invalid-result':
+                    second = None
+                results = [first, second]
+                readbacks = []
+                run = remote.run
+
+                def observe(command, **kwargs):
+                    output = run(command, **kwargs)
+                    if command.endswith('/deploy.py enable'):
+                        return json.dumps({'returnValue': True, 'result': activation})
+                    if (command.endswith('/deploy.py status')
+                            and any(call[0] == 'luna' and call[1].endswith('/launch')
+                                    for call in remote.calls)):
+                        readbacks.append(command)
+                        return json.dumps({'returnValue': True, 'result': results.pop(0)})
+                    return output
+
+                remote.run = observe
+                installer = self.installer(remote, 'root')
+                with patch.object(installer, 'recover_failed_activation') as recover:
+                    try:
+                        if followup == 'same-operation':
+                            installer.install(self.inventory)
+                            self.assertIsNone(self.store.pending(installer.profile))
+                            recover.assert_not_called()
+                        else:
+                            with self.assertRaisesRegex(UserError, 'activation or recovery readback'):
+                                installer.install(self.inventory)
+                            self.assertEqual(self.store.pending(installer.profile)['stage'], 'launch')
+                            recover.assert_called_once_with()
+                    finally:
+                        if self.store.pending(installer.profile):
+                            self.store.finish(installer.profile)
+                self.assertEqual(len(readbacks), expected_reads)
+                self.assertEqual(sum(call[0] == 'run' and '/install_driver.py install --operation' in call[1]
+                                     for call in remote.calls), 1)
+                self.assertEqual(sum(call[0] == 'run' and call[1].endswith(' enable')
+                                     for call in remote.calls), 1)
+                self.assertEqual(sum(call[0] == 'luna' and call[1].endswith('/launch')
+                                     for call in remote.calls), 1)
 
     def test_root_failed_readback_does_not_report_success(self):
         self.root_bundle()

@@ -100,7 +100,7 @@ catalog groups the result by the SDK and records the other name in the report.
 - OLED55G36LA — No-root — firmware 23.25.40 — webOS SDK 9.2.2
 - OLED55B36LA — No-root — firmware 33.31.75 — webOS SDK 10.3.2
 - OLED83G36LA — No-root — firmware 43.21.71 — webOS SDK 11.2.0 — v1.13.0
-- 55SK8100PLA — No-root — firmware 05.50.70 — webOS 4; SDK 4.4.0
+- 55SK8100PLA — No-root — firmware 05.50.70 — webOS 4; SDK 4.4.0 — a later No-root reinstall restored app tiles and theme downloads. [Owner follow-up #917](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/917#issuecomment-7340524786)
 - 50NANO80ASA — No-root — firmware 33.31.80 — webOS 25; SDK10.3.2
 - UN70006LA — No-root — firmware 04.64.00 — v1.2.0
 - OLED65C3PUA — No-root — firmware 43.21.96
@@ -154,13 +154,16 @@ catalog groups the result by the SDK and records the other name in the report.
 - OLED65C3LA — No-root — [owner reported operation (#279)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/279)
 - OLED65C57LA — No-root — firmware 43.21.77 — webOS SDK 11.2.0 — [partial result (#96)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/96)
 - OLED65C5PUA — No-root — webOS 26; SDK 11.2.0-3706 — [partial result (#12)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/12#issuecomment-6401658552)
-- OLED65G39LA — Root — firmware 43.21.71 — webOS 26 / SDK 11.2.0 — v1.21.0 — [partial result (#702)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/702)
+- OLED65G39LA — Root — firmware 43.21.71 — webOS 26 / SDK 11.2.0 — v1.32.0 — on-TV update succeeded and physical Home opened Clean Your TV after one inactivity standby/wake cycle. [Owner report #702](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/702#issuecomment-7418207336)
 - OLED77C12LA — No-root — firmware 03.53.45 — webOS SDK 6.5.3 — v1.24.0 — [Home button verified (#720)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/720)
 - OLED77C34LA — No-root — firmware 43.21.96 — webOS SDK 11.2.0 — v1.21.0 — [Home button verified (#495)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/495)
 - OLED77G5RLA — Root — firmware 43.21.77 — webOS SDK 11.2.0 — [owner reported operation (#588)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/588)
 - QNED75URA — No-root — firmware 33.31.75 — webOS 25 / SDK 10.3.2 — v1.20.4 — [Home button verified (#627)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/627)
 - UK6400PLF — No-root — firmware 05.50.7 — webOS 4.x — [Home button verified (#599)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/599)
 - UM7450PLA — No-root — firmware 05.40.97 — webOS 4.5 — v1.14.0 — [Home button verified (#473)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/473)
+- 55EF950V-ZA — No-root — firmware 04.26.35 — webOS 2.2.3; SDK 2.2.0 — v1.31.0 — installation, physical Home from Live TV and removal passed. [Owner report #152](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/152#issuecomment-7256862864) The v1.31.1 icon fix was confirmed, and a later uninstall remained incomplete. [Icon follow-up #902](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/902#issuecomment-7394204319) · [Removal issue #950](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/950)
+- OLED65BX6LB — No-root — webOS 5.6.2-21 — v1.31.0 — macOS setup, app launch, Home, Back, triple-Home, standby/wake and cold boot passed. [Owner report #922](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/922)
+- OLED48A19LA — No-root — firmware 03.53.45 — webOS SDK 6.5.3 — v1.31.1 — the in-place update over Root SSH kept Live TV launch working and restored its stock icon. Physical Home worked after restarting Helper. [Owner report #829](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/829#issuecomment-7336424689)
 <!-- compatibility-reports:end -->
 
 These are reports for the listed configurations, not a guarantee for every firmware or test case. Unreported versions are omitted. Earlier failures and untested paths remain in the evidence below.
@@ -169,6 +172,7 @@ These are reports for the listed configurations, not a guarantee for every firmw
 
 | Configuration | Evidence and limits |
 | --- | --- |
+| OLED65G39LA (G3) / firmware 43.21.71 / SDK 11.2.0, Root | Earlier releases could lose Home routing after inactivity standby. After updating to v1.32.0, leaving the existing Quick Start+ setting and enabling Change Home, the owner observed one normal inactivity standby/wake cycle where the first physical Home press opened Clean Your TV. AC cold boot and rollback were untested. [Earlier failure and v1.32.0 result (#702)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/702#issuecomment-7418207336) |
 | OLED65C11LB (C1) / firmware 03.53.45 / SDK 6.5.3, Root | On v1.29.1, LG Home was visible on wake and the first physical Home press opened CYTV. The diagnostic confirmed Home control enabled and routing armed and healthy. On v1.24.0, Home still opened LG Home after fresh setup and the Home control switch reverted to Off. [v1.29.1 standby/wake (#741)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/741#issuecomment-7225725297), [earlier v1.24.0 result (#389)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/389#issuecomment-6971032548) |
 | OLED65C27LA (C2) / firmware 23.20.74 / webOS 9.2.1-2617, Root | On v1.29.1, LG Home Auto Launch showed LG Home on wake. In each of three cycles, the first physical Home press from YouTube opened CYTV and Home control stayed On. Review recovery options and enabling Home control from the TV app resolved the initial activation failure. Cold boot was used for old-install removal. The owner did not test routing after cold boot or reboot. [Owner confirmation (#741)](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/741#issuecomment-7218117520) |
 | OLED65C1PSA (C1) / firmware 03.53.45 / SDK 6.5.3, Root | v1.24.0 Windows desktop installer using the same saved Root SSH connection. Restore returned LG Home and physical Home opened it. Removal subsequently lost its SSH result and the TV restarted; Review recovery options completed the existing removal, then Root setup completed. Physical short Home from another app opened CYTV Home. Exact remote and newly installed Root component version were not reported. Emergency Stop, audio, standby/wake, AC cold boot and OTA/rollback were not confirmed. [Owner confirmation #418](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/418#issuecomment-6987290015) |
@@ -190,7 +194,7 @@ their original scope. It is not a list of universally supported TVs.
 - Startup is not instant. Check standby/wake and a true cold boot separately; either can initially show a black screen or LG Home.
 - App-specific Back and exit dialogs remain the app's behavior. A return to the launcher can briefly show LG Home. Test emergency exit before daily use.
 - No-root Helper needs its SSAP pairing and local network. Some firmware returns no reply to Developer Mode service calls; this does not by itself prove success or rejection.
-- Hiding tiles does not uninstall apps or remove system advertisements. Wheel events pass through; wheel-to-tile navigation is not implemented.
+- Hiding tiles does not uninstall apps or remove system advertisements. See [Remote controls](CONTROLS.md#use-home) for Magic Remote wheel behavior.
 - Experimental HDMI sound recovery is off by default. A restored setting does not prove audible sound. Firmware blocking requires its own restart/effective-blocking checks and can block security updates.
 
 If a check fails, stop at [recovery](RECOVERY.md). Share only an approved,

@@ -9,42 +9,11 @@ import tarfile
 import uuid
 
 from . import package, root_staging
-from .errors import TVCommandError, UserError
+from .errors import UserError
 from .state import private_write
 
 BACKEND = 'c1-native-gate'
-NOTICE = 'C1 Beta: native Home control selected automatically. Power recovery and TV controls are still being tested.'
 GRAPHICS = {'1920x1080': 'root-c1', '1280x720': 'root-c1-720p'}
-
-RESTORE_GLASSHOUSE_HOME = '''
-import json
-import os
-from pathlib import Path
-import stat
-
-root = Path('/var/lib/tvweb')
-stage = root / 'home-takeover'
-home = Path('/usr/palm/applications/com.webos.app.home')
-
-def settings(name):
-    try:
-        return json.loads((root / name).read_text())
-    except FileNotFoundError:
-        return {}
-
-configuration = settings('home.json')
-keys = settings('remotekeys.json')
-if (configuration.get('enabled') or configuration.get('restorePending') or keys.get('home')
-        or keys.get('starting') or (stage.exists() and home.samefile(stage))):
-    command = root / 'tvwebctl'
-    for path in (root, command):
-        info = path.lstat()
-        kind = stat.S_ISDIR if path == root else stat.S_ISREG
-        if not kind(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
-            raise ValueError('Unsafe GlassHouse installation')
-    os.execv(str(command), [str(command), 'restore-glasshouse-home'])
-'''
-
 
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
@@ -114,12 +83,13 @@ def source_bundle(installer, resolution=None):
     _, release = validate_bundle(data, resolution)
     if release.get('runtime_variant') != installer.profile.get('root_variant'):
         raise ValueError('Home backend runtime does not match the selected Root variant')
-    if installer.tv_info.get('home_backend_schema') in (3, 4) and (
-            release.get('routing') != 'compositor-keyfilter-v1' or release.get('compositor_admission') != 3):
+    schema = installer.tv_info.get('home_backend_schema')
+    if release.get('routing') != 'compositor-keyfilter-v1' or release.get('compositor_admission') != 3:
         raise ValueError('Generic compositor admission requires a matching mount-free payload')
-    if installer.tv_info.get('home_backend_schema') == 4:
-        required = {'runtime/embedded_home.py', 'runtime/embedded-home.qml',
-                    'runtime/embedded-home.js'}
+    if schema in (4, 5):
+        required = {'runtime/embedded_home.py'}
+        required.update(('runtime/embedded-home.qml', 'runtime/embedded-home.js') if schema == 4
+                        else ('runtime/c1-ribbon-filter.js',))
         if (not required.issubset(data)
                 or b'CYTV-QML-KEYFILTER-1' not in data['runtime/c1-keyfilter-guard']):
             raise ValueError('Embedded Home requires matching adapter and guardian capabilities')
@@ -149,12 +119,10 @@ def stage_recovery_support(installer):
     data = source_bundle(installer, resolution='1920x1080')
     stage = '/tmp/cytv-c1-root-'+uuid.uuid4().hex
     installer.remote.run('umask 077; mkdir '+shlex.quote(stage))
-    for name, raw in data.items():
-        if name.endswith('.ipk'):
-            continue
-        target = stage+'/'+name
-        installer.remote.run('umask 077; mkdir -p '+shlex.quote(str(PurePosixPath(target).parent)))
-        installer.remote.upload(target, raw, mode=0o600)
+    selected = [name for name in data if not name.endswith('.ipk')]
+    root_staging.create_parents(installer.remote, stage, selected)
+    for name in selected:
+        installer.remote.upload(stage+'/'+name, data[name], mode=0o600)
     return stage
 
 
@@ -284,22 +252,14 @@ def install(installer, inventory, migrate=False, reinstall=None):
         raise UserError('Experimental Home packages are missing or invalid. Use a complete installer build. Installation has not started.') from error
     if reinstall:
         installer.prepare_root_reinstall()
-        installer.preflight(install=True, home_interfaces=True)
+        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
         if not getattr(installer, '_native_clean_install', False):
             raise UserError('The previous cleanup could not be verified. Installation has not started.',
                             reason_code='clean-handoff-refused')
     continuation = installer.store.root_reinstall_lineage(installer.profile, installer.root_reinstall_payload)
     from . import storage
     storage.install(installer.remote, prepared, installer.progress, root=True)
-    if installer.tv_info.get('home_backend_schema') == 2:
-        command = installer._python_command([installer._python(), '-I', '-B', '-c', RESTORE_GLASSHOUSE_HOME])
-        try:
-            installer.remote.run(command, timeout=90)
-        except TVCommandError as error:
-            raise UserError('GlassHouse Home could not be restored to LG Home. Installation has not started.',
-                            reason_code='foreign-home-restore-failed') from error
-    installer.progress('Experimental compositor Home: physical controls and power recovery are unverified.'
-                       if installer.tv_info.get('home_backend_schema') in (3, 4) else NOTICE)
+    installer.progress('Experimental compositor Home: physical controls and power recovery are unverified.')
     installer.store.begin(installer.profile, 'install', release_sha=digest(prepared['release.json']),
                           bundle_sha=digest(prepared['bundle.json']), migrate=False, requires_updater=False,
                           home_backend=BACKEND, stage='upload', **continuation)
@@ -322,10 +282,9 @@ def install(installer, inventory, migrate=False, reinstall=None):
     else:
         stage = root_staging.create(installer.remote, 'c1-root', required=sum(map(len, prepared.values())))
         installer.store.checkpoint(installer.profile, native_payload=stage)
+        root_staging.create_parents(installer.remote, stage, prepared)
         for name, raw in prepared.items():
-            target = stage+'/'+name
-            installer.remote.run('umask 077; mkdir -p '+shlex.quote(str(PurePosixPath(target).parent)))
-            installer.remote.upload(target, raw, mode=0o600)
+            installer.remote.upload(stage+'/'+name, raw, mode=0o600)
         installer.store.checkpoint(installer.profile, stage='setup', native_payload=stage)
         result = installer.root_action('install', bundle=stage, experimental=True)
     if (not isinstance(result, dict) or result.get('returnValue') is not True
@@ -335,8 +294,10 @@ def install(installer, inventory, migrate=False, reinstall=None):
     device = status.get('result', {}) if isinstance(status, dict) else {}
     if not stock_proof(device) or not isinstance(device.get('recovery'), dict) or device['recovery'].get('integrity_verified') is not True:
         raise UserError('C1 recovery could not be verified. Run cytv status; activation has not started.')
-    files = getattr(installer, '_product_files', {}).get(stage, {}) if getattr(installer, '_native_clean_install', False) else prepared
-    root_staging.retire(installer.remote, stage, files)
+    if getattr(installer, '_native_clean_install', False):
+        root_staging.retire(installer.remote, stage, digests=installer._product_digests[stage])
+    else:
+        root_staging.retire(installer.remote, stage, prepared)
     installer.outcome.packages_verified()
     record_native_installation(installer)
     installer.store.checkpoint(installer.profile, action='activate-root', stage='stop-helper',
@@ -347,7 +308,7 @@ def install(installer, inventory, migrate=False, reinstall=None):
 
 PROJECT_APPS = {package.ROOT_APP, 'com.gathin.tvhome', 'com.local.nativehome',
                 'com.cleanyourtv.updater', 'com.cleanyourtv.root.updater',
-                'com.cleanyourtv.system.updater'}
+                'com.cleanyourtv.system.updater', package.RIBBON_APP}
 ROOT_STATE = '/var/lib/clean-your-tv-root'
 
 

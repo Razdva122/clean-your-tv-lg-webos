@@ -14,7 +14,7 @@ class Fake:
  def communicate(self,timeout):return b'',b''
  def close(self):self.stdout.close();os.close(self.writer)
 class Tests(unittest.TestCase):
- def run_case(self,final=True,mismatch=False,active=False,callback=None,accepted_event=False,accept_error=False,ready_callback=None,check_stage=False):
+ def run_case(self,final=True,mismatch=False,active=False,callback=None,accepted_event=False,accept_error=False,ready_callback=None,check_stage=False,completed_callback=None):
   tmp=tempfile.TemporaryDirectory();root=Path(tmp.name);source=root/'private';source.mkdir(mode=0o700)
   package=source/'test.ipk';package.write_bytes(b'verified package');package.chmod(0o600)
   public=root/'public'
@@ -39,7 +39,8 @@ class Tests(unittest.TestCase):
    p.uri=args[2];return p
   try:
    with patch('observed_install.subprocess.Popen',popen),patch('observed_install.STAGING_ROOT',public,create=True),patch('observed_install.TRUST_ANCHOR',root,create=True):
-    result=install('test.app',str(package),timeout=.03,on_accepted=callback,on_ready=ready_callback)
+    options={'on_completed':completed_callback} if completed_callback is not None else {}
+    result=install('test.app',str(package),timeout=.03,on_accepted=callback,on_ready=ready_callback,**options)
     if check_stage:self.assertEqual(list(public.iterdir()),[])
     return result,procs
   finally:
@@ -70,6 +71,22 @@ class Tests(unittest.TestCase):
   def accepted(event):events.append(event);raise OutcomeUnknown('Injected')
   with self.assertRaises(OutcomeUnknown):self.run_case(callback=accepted,accepted_event=True)
   self.assertEqual(len(events),1);self.assertEqual(events[0]['statusValue'],37)
+ def test_completion_saved_before_observer_shutdown(self):
+  receipts=[]
+  with patch('observed_install.stop',side_effect=KeyboardInterrupt('lost during cleanup')):
+   with self.assertRaises(KeyboardInterrupt):
+    self.run_case(completed_callback=receipts.append)
+  self.assertEqual(len(receipts),1)
+  self.assertTrue(receipts[0]['completed'])
+  self.assertEqual(receipts[0]['event']['statusValue'],30)
+
+ def test_missing_or_foreign_terminal_is_never_saved(self):
+  for scenario in ({'final':False},{'mismatch':True}):
+   receipts=[]
+   with self.subTest(scenario=scenario), self.assertRaises(OutcomeUnknown):
+    self.run_case(completed_callback=receipts.append,**scenario)
+   self.assertEqual(receipts,[])
+
  def test_foreign_acceptance_not_reported(self):
   events=[]
   with self.assertRaises(OutcomeUnknown):self.run_case(mismatch=True,callback=events.append,accepted_event=True)

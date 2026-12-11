@@ -13,7 +13,7 @@ class RecoveryTests(unittest.TestCase):
   class Observer:
    pid=12
    def poll(self):return 0
-   def wait(self):pass
+   def wait(self,timeout=None):pass
   def observe(args,**kwargs):
    os.write(kwargs['pass_fds'][0],b'READY\nPING\n');return Observer()
   log=StringIO()

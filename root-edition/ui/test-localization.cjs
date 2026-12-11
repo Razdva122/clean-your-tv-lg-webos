@@ -41,6 +41,7 @@ const document = {
 };
 const context = {
   window: {
+    addEventListener() {},
     close() {},
     HomeI18n: {
       t: (s) => 'translated:' + s,

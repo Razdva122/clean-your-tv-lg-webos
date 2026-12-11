@@ -245,6 +245,7 @@ def confirm(transaction=None):
 startup_DEFAULTS = {'tv':True, 'youtube':False}
 startup_ROOT_INPUT = {'type':'MVPD_IP', 'appId':d.CANDIDATE}
 startup_CHANNEL = 'mgg4.5.channelplus'
+_HDMI_APP_ID = re.compile(r'com\.webos\.app\.hdmi[1-4]')
 startup_YOUTUBE = 'youtube.leanback.v4'
 
 
@@ -308,7 +309,7 @@ def startup_source(app,deadline):
     if app in (d.CANDIDATE,'com.webos.app.home'):return 'home'
     if app=='com.webos.app.livetv':return 'tv'
     if app==startup_YOUTUBE:return 'youtube'
-    if re.fullmatch(r'com\.webos\.app\.hdmi[1-4]',app):return 'hdmi'
+    if _HDMI_APP_ID.fullmatch(app):return 'hdmi'
     if app=='com.webos.app.cpcover':return None
     info=startup_call('com.webos.applicationManager/getAppInfo',{'id':app},deadline).get('appInfo')
     if not isinstance(info,dict) or info.get('id')!=app:return None
@@ -329,7 +330,8 @@ def startup_presentation(deadline,event):
     if any(not isinstance(s,dict) or not isinstance(s.get('appId'),str) or not s['appId']
            or not isinstance(s.get('windowType'),str) for s in surfaces):return 'unknown-presentation'
     primary=[s for s in surfaces if s.get('displayId',0)==0]
-    overlay=any(s['appId']==d.CANDIDATE and s['windowType']=='_WEBOS_WINDOW_TYPE_OVERLAY' for s in primary)
+    overlay=any(s['appId']==d.CANDIDATE and s['windowType'] in
+                ('_WEBOS_WINDOW_TYPE_OVERLAY', '_WEBOS_WINDOW_TYPE_POPUP') for s in primary)
     content=any(s['appId']!=d.CANDIDATE and s['windowType']=='_WEBOS_WINDOW_TYPE_CARD' for s in primary)
     if overlay and (content or event!='activation'):return 'overlay-visible'
     return None
@@ -338,7 +340,7 @@ def startup_presentation(deadline,event):
 def startup_matching_input(app,pair):
     if app==startup_CHANNEL:return pair=={'type':'MVPD_IP','appId':startup_CHANNEL}
     if app=='com.webos.app.livetv':return pair=={'type':'DTV','appId':app}
-    if re.fullmatch(r'com\.webos\.app\.hdmi[1-4]',app):
+    if _HDMI_APP_ID.fullmatch(app):
         return pair=={'type':'HDMI_'+app[-1],'appId':app}
     return pair.get('appId')==app
 
@@ -580,6 +582,8 @@ def screensaver_foreground_own(response, popup=False, foreign=False):
         return False
     found = False
     found_popup = False
+    own_popup = False
+    content_cards = 0
     for item in items:
         if (not isinstance(item, dict) or item.get('displayId', 0) != 0
                 or item.get('pip') is True or item.get('multiview') is True
@@ -590,16 +594,24 @@ def screensaver_foreground_own(response, popup=False, foreign=False):
             if foreign or found:
                 return False
             found = True
+        elif pair == (_SCREENSAVER_HOME, '_WEBOS_WINDOW_TYPE_POPUP'):
+            if foreign or found:
+                return False
+            found = own_popup = True
         elif pair == (_SCREENSAVER_POPUP, '_WEBOS_WINDOW_TYPE_POPUP'):
             if found_popup:
                 return False
             found_popup = True
-        elif (foreign and not found and isinstance(pair[0], str) and pair[0]
+        elif (isinstance(pair[0], str) and pair[0]
               and pair[0] not in (_SCREENSAVER_POPUP, 'com.webos.app.screensaver', 'com.webos.app.cpcover')
-              and pair[1] == '_WEBOS_WINDOW_TYPE_CARD'):
-            found = True
+              and pair[1] == '_WEBOS_WINDOW_TYPE_CARD' and content_cards == 0):
+            content_cards = 1
+            if foreign and (popup or not _HDMI_APP_ID.fullmatch(pair[0])):
+                found = True
         else:
             return False
+    if not foreign and content_cards and not own_popup:
+        return False
     return found_popup if popup else found and (not foreign or not found_popup)
 
 

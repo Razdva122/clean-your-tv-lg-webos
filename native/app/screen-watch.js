@@ -3,7 +3,105 @@ var fs = require('fs'),
   os = require('os'),
   WebSocket = require('./websocket'),
   foregroundUri = 'ssap://com.webos.applicationManager/getForegroundAppInfo',
+  popupPrefix = 'cytv-ir-popup-',
   diagnosticPrefix = 'cytv-foreground-windows-';
+var fullHome = 'com.webos.app.fullhome',
+  stockHome = 'com.webos.app.home';
+// Only the reported CARD/HOME layout establishes an app or Home transition.
+// An overlay, multiple cards, or an unknown HOME cannot establish an origin.
+function windowForeground(windows) {
+  if (!Array.isArray(windows) || !windows.length || windows.length > 2)
+    return null;
+  var card = null,
+    home = null;
+  for (var i = 0; i < windows.length; i++) {
+    var item = windows[i];
+    if (
+      !item ||
+      typeof item.appId !== 'string' ||
+      !item.appId ||
+      item.hidden === true ||
+      item.visible === false ||
+      item.obscured === true
+    )
+      return null;
+    if (item.windowType === '_WEBOS_WINDOW_TYPE_CARD' && !card) card = item;
+    else if (
+      item.windowType === '_WEBOS_WINDOW_TYPE_HOME' &&
+      !home &&
+      (item.appId === stockHome || item.appId === fullHome)
+    )
+      home = item;
+    else return null;
+  }
+  if (card && home && card.displayId !== home.displayId) return null;
+  return (card || home).appId;
+}
+// Return only a routing fact. Do not retain the list or log other apps.
+function currentHomePopup(payload, generation) {
+  if (
+    !payload ||
+    (payload.returnValue !== undefined && payload.returnValue !== true)
+  )
+    return null;
+  if (
+    typeof payload.appId === 'string' &&
+    payload.appId &&
+    payload.appId !== stockHome &&
+    payload.appId !== fullHome
+  )
+    return payload.appId === 'com.gathin.tvhome' ? true : 'other';
+  var windows = payload.foregroundAppInfo,
+    card,
+    popup;
+  if (!Array.isArray(windows) || !windows.length || windows.length > 16)
+    return null;
+  for (var i = 0; i < windows.length; i++) {
+    var item = windows[i];
+    if (
+      !item ||
+      typeof item.appId !== 'string' ||
+      typeof item.windowType !== 'string'
+    )
+      return null;
+    if (
+      item.hidden === true ||
+      item.visible === false ||
+      item.obscured === true
+    )
+      continue;
+    if (
+      !payload.appId &&
+      windows.length === 1 &&
+      item.appId &&
+      item.appId !== stockHome &&
+      item.windowType === '_WEBOS_WINDOW_TYPE_CARD'
+    )
+      return item.appId === 'com.gathin.tvhome' ? true : 'other';
+    if (
+      (payload.appId !== fullHome &&
+        item.appId === stockHome &&
+        item.windowType === '_WEBOS_WINDOW_TYPE_CARD') ||
+      (payload.appId !== stockHome &&
+        item.appId === fullHome &&
+        item.windowType === '_WEBOS_WINDOW_TYPE_HOME')
+    ) {
+      if (card) return null;
+      card = item;
+    }
+    if (
+      item.appId === 'com.gathin.tvhome' &&
+      item.windowType === '_WEBOS_WINDOW_TYPE_POPUP'
+    ) {
+      var hint = item.params && item.params.cytvHome;
+      if (popup || (hint && hint.generation !== generation)) return null;
+      popup = item;
+    }
+  }
+  if (!card)
+    return popup && windows.length === 1 && !payload.appId ? true : null;
+  return !!popup && popup.displayId === card.displayId;
+}
 // Local self-connection: the TV rejects loopback, but accepts its own LAN address.
 // Never accepts a remote endpoint or launches anything itself.
 module.exports = function (
@@ -22,9 +120,13 @@ module.exports = function (
     backoff = 10000,
     registered = false,
     pending = null,
+    popupRequest = null,
+    displacedId = null,
     diagnosticId = null,
     onDiagnosticWindows = null,
-    requestSequence = 0;
+    requestSequence = 0,
+    retryHomeLayout = null,
+    windowStreamRejected = false;
   function settle(value) {
     var request = pending;
     if (!request) return;
@@ -32,8 +134,12 @@ module.exports = function (
     clearTimeout(request.timer);
     request.done(value);
   }
-  function foreground(done) {
+  function foreground(done, background) {
     if (typeof done !== 'function') return;
+    if (pending && pending.background && !background) {
+      displacedId = pending.id;
+      settle(null);
+    }
     if (
       closed ||
       !registered ||
@@ -47,6 +153,7 @@ module.exports = function (
     var s = socket,
       request = {
         socket: s,
+        background: background === true,
         id: 'cytv-foreground-' + ++requestSequence,
         done: done,
         timer: null
@@ -66,6 +173,46 @@ module.exports = function (
       );
     } catch (ignore) {
       if (pending === request) settle(null);
+    }
+  }
+  // Optional, one-shot SSAP read. Never compete for the foreground slot
+  // used by the renderer.
+  function settlePopup(value) {
+    var request = popupRequest;
+    if (!request) return;
+    popupRequest = null;
+    clearTimeout(request.timer);
+    request.done(value);
+  }
+  function homePopup(done, generation) {
+    if (
+      !registered ||
+      !socket ||
+      closed ||
+      popupRequest ||
+      requestSequence >= 9007199254740991
+    )
+      return done(null);
+    var request = {
+      id: popupPrefix + ++requestSequence,
+      done: done,
+      generation: generation
+    };
+    popupRequest = request;
+    request.timer = setTimeout(function () {
+      if (popupRequest === request) settlePopup(null);
+    }, 400);
+    try {
+      socket.send(
+        JSON.stringify({
+          type: 'request',
+          id: request.id,
+          uri: foregroundUri,
+          payload: { extraInfo: true }
+        })
+      );
+    } catch (ignore) {
+      if (popupRequest === request) settlePopup(null);
     }
   }
   function subscribeDiagnosticWindows() {
@@ -168,10 +315,58 @@ module.exports = function (
         s.terminate();
       }, 10000),
       pulse = null,
-      alive = true;
+      alive = true,
+      probeId = null,
+      probeTimer = null,
+      scalarForeground = null,
+      backProbeCanRoute = false,
+      windowStream = false,
+      usingWindows = false;
+    function clearHomeLayoutProbe() {
+      clearTimeout(probeTimer);
+      probeId = null;
+    }
+    function requestHomeLayout(id) {
+      clearHomeLayoutProbe();
+      probeId = id;
+      probeTimer = setTimeout(function () {
+        if (probeId === id) clearHomeLayoutProbe();
+      }, 1000);
+      try {
+        s.send(
+          JSON.stringify({
+            type: 'request',
+            id: id,
+            uri: foregroundUri,
+            payload: { extraInfo: true }
+          })
+        );
+      } catch (ignore) {
+        clearHomeLayoutProbe();
+      }
+    }
+    retryHomeLayout = function () {
+      if (
+        closed ||
+        socket !== s ||
+        !registered ||
+        windowStreamRejected ||
+        windowStream
+      )
+        return;
+      retryHomeLayout = null;
+      backProbeCanRoute =
+        !!scalarForeground &&
+        scalarForeground !== stockHome &&
+        scalarForeground !== fullHome &&
+        scalarForeground !== 'com.gathin.tvhome' &&
+        scalarForeground !== 'com.webos.app.cpcover';
+      requestHomeLayout('home-layout-after-back');
+    };
     cleanup = function () {
       clearTimeout(deadline);
       clearInterval(pulse);
+      clearHomeLayoutProbe();
     };
     s.on('open', function () {
       if (closed || socket !== s) return;
@@ -217,6 +412,19 @@ module.exports = function (
         settle(null);
         return;
       }
+      if (
+        typeof m.id === 'string' &&
+        m.id.indexOf(popupPrefix) === 0 &&
+        !(m.payload && m.payload.pairingType)
+      ) {
+        if (registered && popupRequest && m.id === popupRequest.id)
+          settlePopup(
+            m.type === 'response'
+              ? currentHomePopup(m.payload, popupRequest.generation)
+              : null
+          );
+        return;
+      }
       if (typeof m.id === 'string' && m.id.indexOf(diagnosticPrefix) === 0) {
         if (m.id === diagnosticId) {
           if (m.type === 'error') diagnosticId = null;
@@ -230,6 +438,12 @@ module.exports = function (
         }
         return;
       }
+      if (
+        displacedId &&
+        m.id === displacedId &&
+        !(m.payload && m.payload.pairingType)
+      )
+        return;
       if (pending && pending.socket === s && m.id === pending.id) {
         var payload = m.payload,
           value =
@@ -245,10 +459,89 @@ module.exports = function (
             payload.appId.indexOf('\x00') < 0
               ? payload.appId
               : null;
+        if (value !== null) {
+          backProbeCanRoute = false;
+          if (value !== scalarForeground) scalarForeground = null;
+        }
         settle(value);
         if (!(payload && payload.pairingType)) return;
       }
+      if (
+        (m.id === 'home-layout' || m.id === 'home-layout-after-back') &&
+        !(m.payload && m.payload.pairingType)
+      ) {
+        if (m.id !== probeId) return;
+        clearHomeLayoutProbe();
+        var layout = m.payload && m.payload.foregroundAppInfo,
+          layoutForeground = windowForeground(layout);
+        if (
+          registered &&
+          m.type === 'response' &&
+          m.payload &&
+          m.payload.returnValue !== false &&
+          layoutForeground &&
+          layout.some(function (item) {
+            return (
+              item.appId === fullHome &&
+              item.windowType === '_WEBOS_WINDOW_TYPE_HOME'
+            );
+          })
+        ) {
+          windowStream = true;
+          s.send(
+            JSON.stringify({
+              type: 'subscribe',
+              id: 'home-windows',
+              uri: foregroundUri,
+              payload: { extraInfo: true }
+            })
+          );
+          // A fresh Home-only read after short Back can fill the missing scalar
+          // observation. Startup and later subscription snapshots reset origin.
+          if (
+            m.id === 'home-layout-after-back' &&
+            backProbeCanRoute &&
+            layout.length === 1 &&
+            layoutForeground === fullHome &&
+            (!m.payload.appId || m.payload.appId === fullHome)
+          )
+            onForeground(fullHome);
+        }
+        return;
+      }
+      if (m.id === 'home-windows' && !(m.payload && m.payload.pairingType)) {
+        if (!registered || !windowStream) return;
+        if (
+          m.type === 'error' ||
+          (m.payload &&
+            (m.payload.returnValue === false || m.payload.subscribed === false))
+        ) {
+          windowStream = false;
+          if (usingWindows) {
+            // The scalar subscription was canceled. Reconnect once in scalar mode.
+            windowStreamRejected = true;
+            s.terminate();
+          }
+          return;
+        }
+        if (m.type !== 'response' || !m.payload) return;
+        var active = windowForeground(m.payload.foregroundAppInfo);
+        if (m.payload.appId && m.payload.appId !== active) active = null;
+        if (!usingWindows) {
+          if (!active) return;
+          usingWindows = true;
+          s.send(JSON.stringify({ type: 'unsubscribe', id: 'foreground' }));
+          onForeground(null); // Do not join transitions across subscription snapshots.
+        }
+        m = { id: 'foreground', type: 'response', payload: { appId: active } };
+      } else if (
+        m.id === 'foreground' &&
+        usingWindows &&
+        !(m.payload && m.payload.pairingType)
+      )
+        return;
       if (m.type === 'registered') {
+        if (registered) return;
         registered = true;
         s.send(
           JSON.stringify({
@@ -267,6 +560,9 @@ module.exports = function (
               payload: {}
             })
           );
+        // Some TVs omit Home from the scalar stream. Try the extended stream
+        // only after observing the reported fullhome HOME layout.
+        if (!windowStreamRejected) requestHomeLayout('home-layout');
         subscribeDiagnosticWindows();
       } else if (m.id === 'power') {
         if (m.type === 'error')
@@ -280,9 +576,13 @@ module.exports = function (
           onPower(m.payload);
       } else if (
         m.id === 'foreground' &&
+        registered &&
         m.type !== 'error' &&
         m.payload &&
-        typeof m.payload.appId === 'string'
+        !m.payload.pairingType &&
+        m.payload.returnValue !== false &&
+        (typeof m.payload.appId === 'string' ||
+          (usingWindows && m.payload.appId === null))
       ) {
         if (!pulse) {
           backoff = 10000;
@@ -299,6 +599,10 @@ module.exports = function (
             // takes that error instead, and the next tick terminates.
             s.ping(function () {});
           }, 5000);
+        }
+        if (!usingWindows) {
+          scalarForeground = m.payload.appId;
+          backProbeCanRoute = false;
         }
         onForeground(m.payload.appId);
       } else if (m.type === 'error') {
@@ -325,11 +629,14 @@ module.exports = function (
     s.on('close', function (code) {
       clearTimeout(deadline);
       clearInterval(pulse);
+      clearHomeLayoutProbe();
       if (socket !== s) return;
+      retryHomeLayout = null;
       registered = false;
       socket = null;
       settle(null);
       onReset();
+      settlePopup(null);
       log({ event: 'screen-watch-disconnected', code: code });
       later();
     });
@@ -337,6 +644,10 @@ module.exports = function (
   connect();
   return {
     foreground: foreground,
+    homePopup: homePopup,
+    probeHomeLayout: function () {
+      if (retryHomeLayout) retryHomeLayout();
+    },
     setForegroundDiagnostics: setForegroundDiagnostics,
     close: function () {
       closed = true;
@@ -345,6 +656,7 @@ module.exports = function (
       clearTimeout(retry);
       if (cleanup) cleanup();
       onReset();
+      settlePopup(null);
       if (socket) socket.terminate();
     }
   };

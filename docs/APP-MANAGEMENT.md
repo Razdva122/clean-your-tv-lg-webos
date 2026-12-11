@@ -4,7 +4,7 @@ Hold OK on an app for 0.6 seconds to pick it up. Use the arrows to move it,
 press OK to place it, or Back to cancel. With a pointer, hold the tile,
 release, point at its new position and click to place it.
 
-With short presses, open **Home settings → Appearance → Edit tiles**. Press
+With short presses, open **Home settings → Tiles and grid → Edit tiles**. Press
 OK to pick up the focused tile. Move it with the arrows and press OK to
 place it, or select **Hide from Home** and press OK. Back cancels the current
 move. Press Back in tile selection to exit editing.
@@ -29,7 +29,7 @@ and Settings remain accessible.
 
 ## Hide the + tile (Home 1.6.0)
 
-In both editions, open **Home settings → Appearance** and turn off
+In both editions, open **Home settings → Tiles and grid** and turn off
 **Show Add app tile**. The default is on. This only hides +; it keeps your
 app selection, ordering and editing controls. Use **Add app** in the same
 settings section to add apps or restore hidden ones without showing + again.
@@ -51,13 +51,17 @@ channels; tuner launch and firmware-specific compatibility still need TV accepta
 
 ## Inventory and persistence
 
-### Confirmed removals and live No-root icons (unreleased)
+<a id="confirmed-removals-and-live-no-root-icons-unreleased"></a>
 
-The next implementation updates Home and the picker after Application Manager
+### Confirmed removals and live No-root icons
+
+Home updates the grid and the picker after Application Manager
 confirms that an app is no longer installed. It removes the app from the saved
 catalog, order and hidden IDs, and saves the change immediately. Newly discovered
 apps remain in the picker until selected. Closing the picker rebuilds Home so a
-removed tile cannot remain visible behind it.
+removed tile cannot remain visible behind it. While the app grid is visible and
+idle, Home checks for changes once a minute and keeps the selected tile when it
+is still installed.
 
 A successful launch-point read alone is not removal evidence. No-root makes a
 bounded supplementary installed-app query; Root supplies IDs from its complete
@@ -80,11 +84,12 @@ Root snapshots use the packaged Home icon for inventory entries with no image,
 so an unavailable icon cannot block the update. After restoring a snapshot, a
 fresh confirmation re-establishes the flag.
 No-root profile backups preserve the layout. Storage failures keep the previous
-in-memory model and report that changes could not be saved.
+in-memory model and report that changes could not be saved. If the stored layout
+cannot be read, Home displays its fallback layout and preserves the stored data
+for recovery. Normal catalog refresh and layout edits cannot overwrite it.
 
-These changes require rebuilt Home and Helper packages, Root Home/service, and
-embedding installers. They are outside the current frozen release. See the
-[source verification ledger](history/2026-11-11-issue505-inventory.md).
+See the [catalog verification notes](history/2026-11-11-issue505-inventory.md)
+for the tested scenarios and device limitations.
 
 ### Root store apps and picker utilities (published in v1.12.1)
 

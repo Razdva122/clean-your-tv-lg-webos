@@ -25,8 +25,8 @@ def path(transaction):
     return ROOT/(hashlib.sha256(transaction.encode()).hexdigest()+'.json')
 
 
-def context(transaction):
-    d.require_home(purpose='live')
+def context(transaction, *, check_home=True):
+    if check_home: d.require_home(purpose='live')
     from intent_runtime import boot_identity
     c = Coordinator(Store(d.STATE)); intent = c.store.read(); binding = c.read_binding()
     if binding['transaction'] != transaction: reason = 'transaction-mismatch'
@@ -47,20 +47,25 @@ def authorized(transaction):
     except (OSError,ValueError,KeyError): return False
 
 
-def publish(transaction, sequence, *, waiting_since=None):
-    intent = context(transaction)
+def publish(transaction, sequence, *, waiting_since=None, observed_at=None):
+    # The input supervisor already has an independent package validator. Keep
+    # package identity I/O out of that pipe's deadline, but still read current
+    # transaction authority and require a fresh pulse from the validator.
+    intent = context(transaction, check_home=False) if observed_at is not None else context(transaction)
+    if observed_at is not None: require_guardian(transaction)
     if type(sequence) is not int or sequence <= 0: raise ValueError('Invalid sequence')
     try: ROOT.mkdir(mode=0o700)
     except FileExistsError: pass
     d.trusted_dir(ROOT)
     now = time.monotonic()
-    state='active';expires=now+2
-    if waiting_since is not None:
-        if (not intent['enabled'] or not 0 <= now-waiting_since < 2):
-            raise ValueError('Unconfirmed or stale input scan')
-        # Proves only that the supervised rescanner is making progress.
-        # All consumers of input authority continue to require an active lease.
-        expires=waiting_since+2;state='waiting-input'
+    state = 'waiting-input' if waiting_since is not None else 'active'
+    evidence_at = waiting_since if waiting_since is not None else observed_at
+    if evidence_at is None: evidence_at = now
+    if not 0 <= now - evidence_at < 2:
+        raise RuntimeError('Input heartbeat validation exceeded watchdog deadline')
+    # A rescan during an unconfirmed trial can report liveness. It cannot
+    # authorize publication or promotion, which both require checked input.
+    expires = evidence_at + 2
     value = dict(transaction=transaction,boot=intent['boot'],sequence=sequence,
                  state=state,issued=now,expires=expires)
     fd, name = tempfile.mkstemp(dir=ROOT,prefix='.health-')
@@ -91,7 +96,7 @@ def require_fresh(transaction, *, allow_wait=False):
 
 
 def run(transaction, restore):
-    from persistent_lease import watch
+    from persistent_lease import TransientLeaseRead, watch
     from intent_runtime import boot_identity
     def read():
         j=d.safe_json(d.STATE/'profile-trial.json')
@@ -99,7 +104,10 @@ def run(transaction, restore):
         if j['state'] in ('restored','conflict'):return dict(transaction=transaction,state=j['state'])
         if not authorized(transaction):raise ValueError('Persistent authority revoked')
         guardian_ping(transaction)
-        return load(transaction)
+        try:
+            return load(transaction)
+        except (BlockingIOError, InterruptedError, d.StateFileReplaced) as exc:
+            raise TransientLeaseRead('Live heartbeat read interrupted') from exc
     return watch(transaction,boot_identity(),read,lambda reason:restore(transaction),time.monotonic,time.sleep)
 
 
@@ -117,7 +125,7 @@ def guardian_ping(transaction):
 
 def require_guardian(transaction):
     d.trusted_dir(ROOT)
-    value=d.safe_json(path(transaction).with_suffix('.guard'))
+    value=d.safe_json_pulse(path(transaction).with_suffix('.guard'))
     from persistent_lease import finite
     if (value.get('transaction') != transaction or not finite(value.get('issued'))
             or not 0 <= time.monotonic()-value['issued'] < 2):

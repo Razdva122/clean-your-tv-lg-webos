@@ -13,7 +13,7 @@ def stop(p):
  try:p.communicate(timeout=1)
  except subprocess.TimeoutExpired:p.kill();p.communicate()
 
-def install(app,path,disconnect_at=None,timeout=15,on_accepted=None,on_ready=None):
+def install(app,path,disconnect_at=None,timeout=15,on_accepted=None,on_ready=None,on_completed=None):
  # appinstalld on newer webOS cannot see /tmp. Expose only the verified IPK,
  # never the private bundle, runtime or rollback cache containing it.
  # A shared /media/developer/temp parent can allow package substitution by rename.
@@ -42,13 +42,13 @@ def install(app,path,disconnect_at=None,timeout=15,on_accepted=None,on_ready=Non
  except BaseException:
   shutil.rmtree(stage)
   raise
- result=_install(app,str(target),disconnect_at,timeout,on_accepted,on_ready)
+ result=_install(app,str(target),disconnect_at,timeout,on_accepted,on_ready,on_completed)
  # An unknown outcome leaves the package available to an installer still running.
  try:shutil.rmtree(stage)
  except OSError:result['staging_retained']=str(stage)
  return result
 
-def _install(app,path,disconnect_at=None,timeout=15,on_accepted=None,on_ready=None):
+def _install(app,path,disconnect_at=None,timeout=15,on_accepted=None,on_ready=None,on_completed=None):
  def start(uri,payload):
   return subprocess.Popen(['/usr/bin/luna-send','-i',uri,json.dumps(payload)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
  monitor=start('luna://com.webos.appInstallService/status',{'subscribe':True})
@@ -88,7 +88,10 @@ def _install(app,path,disconnect_at=None,timeout=15,on_accepted=None,on_ready=No
         accepted=True
         if on_accepted is not None:on_accepted(event)
        if matcher.feed(event):
-        return {'completed':True,'disconnected':cut,'elapsed':round(time.monotonic()-began,3),'event':event}
+        result={'completed':True,'disconnected':cut,'elapsed':round(time.monotonic()-began,3),'event':event}
+        # Persist an observed terminal before observer and staging teardown.
+        if on_completed is not None:on_completed(result)
+        return result
      elif disconnect_at is not None and event.get('statusValue')==disconnect_at and not cut:
       client.terminate();cut=True
   raise OutcomeUnknown('No matching backend completion; do not start another install')

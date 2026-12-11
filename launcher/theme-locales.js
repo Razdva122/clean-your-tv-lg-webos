@@ -1,6 +1,8 @@
 /* Shared theme settings translations. */
 HomeI18n.add({
   'ru': {
+    'Add theme': 'Добавить тему',
+    'Installed themes': 'Установленные темы',
     '{size} MB': '{size} МБ',
     'Video wallpaper': 'Видеофон',
     'Remove theme?': 'Удалить тему?',
@@ -13,8 +15,8 @@ HomeI18n.add({
       'Перед удалением этой версии выберите другую тему',
     'This is a browser preview. The receiver runs on your TV.':
       'Это браузерное превью. Приёмник работает на вашем телевизоре.',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'На телевизоре откройте Настройки → Темы → Получить с компьютера. Затем нажмите Send to TV на компьютере.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'На телевизоре откройте Настройки → Темы → Добавить тему → Получить с компьютера. Затем нажмите Send to TV на компьютере.',
     'Community themes': 'Темы сообщества',
     'Send a theme from your computer': 'Отправьте тему с компьютера',
     'More options': 'Дополнительные параметры',
@@ -88,6 +90,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Некорректный фрагмент полученной темы'
   },
   'de': {
+    'Add theme': 'Design hinzufügen',
+    'Installed themes': 'Installierte Designs',
     '{size} MB': '{size} MB',
     'Video wallpaper': 'Videohintergrund',
     'Remove theme?': 'Theme entfernen?',
@@ -101,8 +105,8 @@ HomeI18n.add({
       'Wählen Sie ein anderes Theme, bevor Sie diese Version entfernen',
     'This is a browser preview. The receiver runs on your TV.':
       'Dies ist eine Browser-Vorschau. Der Empfänger läuft auf Ihrem Fernseher.',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'Öffnen Sie am Fernseher Einstellungen → Themes → Vom Computer empfangen. Nutzen Sie dann Send to TV auf diesem Computer.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'Öffnen Sie am Fernseher Einstellungen → Themes → Design hinzufügen → Vom Computer empfangen. Nutzen Sie dann Send to TV auf diesem Computer.',
     'Community themes': 'Themes der Community',
     'Send a theme from your computer': 'Ein Theme vom Computer senden',
     'More options': 'Weitere Optionen',
@@ -177,6 +181,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Ungültiger empfangener Designabschnitt'
   },
   'es': {
+    'Add theme': 'Añadir tema',
+    'Installed themes': 'Temas instalados',
     '{size} MB': '{size} MB',
     'Video wallpaper': 'Fondo de vídeo',
     'Remove theme?': '¿Eliminar el tema?',
@@ -189,8 +195,8 @@ HomeI18n.add({
       'Cambia a otro tema antes de eliminar esta versión',
     'This is a browser preview. The receiver runs on your TV.':
       'Esta es una vista previa del navegador. El receptor funciona en tu televisor.',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'En el televisor abre Ajustes → Temas → Recibir del ordenador. Después usa Send to TV en este ordenador.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'En el televisor abre Ajustes → Temas → Añadir tema → Recibir del ordenador. Después usa Send to TV en este ordenador.',
     'Community themes': 'Temas de la comunidad',
     'Send a theme from your computer': 'Envía un tema desde el ordenador',
     'More options': 'Más opciones',
@@ -266,6 +272,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Fragmento del tema recibido no válido'
   },
   'pt-BR': {
+    'Add theme': 'Adicionar tema',
+    'Installed themes': 'Temas instalados',
     '{size} MB': '{size} MB',
     'Video wallpaper': 'Papel de parede em vídeo',
     'Remove theme?': 'Remover tema?',
@@ -278,8 +286,8 @@ HomeI18n.add({
       'Selecione outro tema antes de remover esta versão',
     'This is a browser preview. The receiver runs on your TV.':
       'Esta é uma prévia no navegador. O receptor funciona na sua TV.',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'Na TV, abra Configurações → Temas → Receber do computador. Depois use Send to TV neste computador.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'Na TV, abra Configurações → Temas → Adicionar tema → Receber do computador. Depois use Send to TV neste computador.',
     'Community themes': 'Temas da comunidade',
     'Send a theme from your computer': 'Envie um tema do computador',
     'More options': 'Mais opções',
@@ -353,6 +361,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Fragmento inválido do tema recebido'
   },
   'fr': {
+    'Add theme': 'Ajouter un thème',
+    'Installed themes': 'Thèmes installés',
     '{size} MB': '{size} Mo',
     'Video wallpaper': 'Fond d’écran vidéo',
     'Remove theme?': 'Supprimer le thème ?',
@@ -365,8 +375,8 @@ HomeI18n.add({
       'Choisissez un autre thème avant de supprimer cette version',
     'This is a browser preview. The receiver runs on your TV.':
       'Ceci est un aperçu dans le navigateur. Le récepteur fonctionne sur votre téléviseur.',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'Sur le téléviseur, ouvrez Paramètres → Thèmes → Recevoir depuis un ordinateur. Utilisez ensuite Send to TV sur cet ordinateur.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'Sur le téléviseur, ouvrez Paramètres → Thèmes → Ajouter un thème → Recevoir depuis un ordinateur. Utilisez ensuite Send to TV sur cet ordinateur.',
     'Community themes': 'Thèmes de la communauté',
     'Send a theme from your computer':
       'Envoyez un thème depuis votre ordinateur',
@@ -443,6 +453,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Fragment du thème reçu invalide'
   },
   'it': {
+    'Add theme': 'Aggiungi tema',
+    'Installed themes': 'Temi installati',
     '{size} MB': '{size} MB',
     'Video wallpaper': 'Sfondo video',
     'Remove theme?': 'Rimuovere il tema?',
@@ -455,8 +467,8 @@ HomeI18n.add({
       'Scegli un altro tema prima di rimuovere questa versione',
     'This is a browser preview. The receiver runs on your TV.':
       'Questa è un’anteprima nel browser. Il ricevitore funziona sul televisore.',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'Sul televisore apri Impostazioni → Temi → Ricevi dal computer. Poi usa Send to TV su questo computer.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'Sul televisore apri Impostazioni → Temi → Aggiungi tema → Ricevi dal computer. Poi usa Send to TV su questo computer.',
     'Community themes': 'Temi della community',
     'Send a theme from your computer': 'Invia un tema dal computer',
     'More options': 'Altre opzioni',
@@ -530,6 +542,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Frammento del tema ricevuto non valido'
   },
   'ko': {
+    'Add theme': '테마 추가',
+    'Installed themes': '설치된 테마',
     '{size} MB': '{size} MB',
     'Video wallpaper': '동영상 배경화면',
     'Remove theme?': '테마를 삭제할까요?',
@@ -542,8 +556,8 @@ HomeI18n.add({
       '이 버전을 삭제하기 전에 다른 테마를 선택하세요',
     'This is a browser preview. The receiver runs on your TV.':
       '브라우저 미리보기입니다. 수신기는 TV에서 실행됩니다.',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'TV에서 설정 → 모양 → 컴퓨터에서 받기를 여세요. 그런 다음 이 컴퓨터에서 Send to TV를 사용하세요.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'TV에서 설정 → 테마 → 테마 추가 → 컴퓨터에서 받기를 여세요. 그런 다음 이 컴퓨터에서 Send to TV를 사용하세요.',
     'Community themes': '커뮤니티 테마',
     'Send a theme from your computer': '컴퓨터에서 테마 보내기',
     'More options': '추가 옵션',
@@ -616,6 +630,8 @@ HomeI18n.add({
     'Invalid received theme chunk': '받은 테마 조각이 올바르지 않습니다'
   },
   'hi': {
+    'Add theme': 'थीम जोड़ें',
+    'Installed themes': 'इंस्टॉल की गई थीम',
     '{size} MB': '{size} MB',
     'Video wallpaper': 'वीडियो वॉलपेपर',
     'Remove theme?': 'थीम हटाएँ?',
@@ -628,8 +644,8 @@ HomeI18n.add({
       'यह संस्करण हटाने से पहले दूसरी थीम चुनें',
     'This is a browser preview. The receiver runs on your TV.':
       'यह ब्राउज़र पूर्वावलोकन है। रिसीवर आपके टीवी पर चलता है।',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'टीवी पर सेटिंग → थीम → कंप्यूटर से प्राप्त करें खोलें। फिर इस कंप्यूटर पर Send to TV का उपयोग करें।',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'टीवी पर सेटिंग → थीम → थीम जोड़ें → कंप्यूटर से प्राप्त करें खोलें। फिर इस कंप्यूटर पर Send to TV का उपयोग करें।',
     'Community themes': 'समुदाय की थीम',
     'Send a theme from your computer': 'कंप्यूटर से थीम भेजें',
     'More options': 'अन्य विकल्प',
@@ -703,6 +719,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'प्राप्त थीम का अंश अमान्य है'
   },
   'pl': {
+    'Add theme': 'Dodaj motyw',
+    'Installed themes': 'Zainstalowane motywy',
     '{size} MB': '{size} MB',
     'Video wallpaper': 'Tapeta wideo',
     'Remove theme?': 'Usunąć motyw?',
@@ -715,8 +733,8 @@ HomeI18n.add({
       'Wybierz inny motyw przed usunięciem tej wersji',
     'This is a browser preview. The receiver runs on your TV.':
       'To jest podgląd w przeglądarce. Odbiornik działa na telewizorze.',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'Na telewizorze otwórz Ustawienia → Motywy → Odbierz z komputera. Następnie użyj Send to TV na tym komputerze.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'Na telewizorze otwórz Ustawienia → Motywy → Dodaj motyw → Odbierz z komputera. Następnie użyj Send to TV na tym komputerze.',
     'Community themes': 'Motywy społeczności',
     'Send a theme from your computer': 'Wyślij motyw z komputera',
     'More options': 'Więcej opcji',
@@ -791,6 +809,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Nieprawidłowy fragment odebranego motywu'
   },
   'zh-Hans': {
+    'Add theme': '添加主题',
+    'Installed themes': '已安装的主题',
     '{size} MB': '{size} MB',
     'Video wallpaper': '视频壁纸',
     'Remove theme?': '删除主题？',
@@ -803,8 +823,8 @@ HomeI18n.add({
       '删除此版本前请先选择其他主题',
     'This is a browser preview. The receiver runs on your TV.':
       '这是浏览器预览。接收器在电视上运行。',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      '在电视上打开设置 → 主题 → 从电脑接收，然后在这台电脑上使用 Send to TV。',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      '在电视上打开设置 → 主题 → 添加主题 → 从电脑接收，然后在这台电脑上使用 Send to TV。',
     'Community themes': '社区主题',
     'Send a theme from your computer': '从电脑发送主题',
     'More options': '更多选项',
@@ -874,6 +894,8 @@ HomeI18n.add({
     'Invalid received theme chunk': '收到的主题分块无效'
   },
   'zh-Hant': {
+    'Add theme': '新增主題',
+    'Installed themes': '已安裝的主題',
     '{size} MB': '{size} MB',
     'Video wallpaper': '影片桌布',
     'Remove theme?': '刪除主題？',
@@ -886,8 +908,8 @@ HomeI18n.add({
       '刪除此版本前請先選擇其他主題',
     'This is a browser preview. The receiver runs on your TV.':
       '這是瀏覽器預覽。接收器在電視上執行。',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      '在電視上開啟設定 → 主題 → 從電腦接收，然後在這台電腦上使用 Send to TV。',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      '在電視上開啟設定 → 主題 → 新增主題 → 從電腦接收，然後在這台電腦上使用 Send to TV。',
     'Community themes': '社群主題',
     'Send a theme from your computer': '從電腦傳送主題',
     'More options': '更多選項',
@@ -958,6 +980,8 @@ HomeI18n.add({
     'Invalid received theme chunk': '收到的主題區塊無效'
   },
   'en': {
+    'Add theme': 'Add theme',
+    'Installed themes': 'Installed themes',
     '{size} MB': '{size} MB',
     'Video wallpaper': 'Video wallpaper',
     'Remove theme?': 'Remove theme?',
@@ -970,8 +994,8 @@ HomeI18n.add({
       'Switch to another theme before removing this version',
     'This is a browser preview. The receiver runs on your TV.':
       'This is a browser preview. The receiver runs on your TV.',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.',
     'Community themes': 'Community themes',
     'Send a theme from your computer': 'Send a theme from your computer',
     'More options': 'More options',
@@ -1048,6 +1072,8 @@ HomeI18n.add({
 /* Czech TV interface (#211). */
 HomeI18n.add({
   'cs': {
+    'Add theme': 'Přidat motiv',
+    'Installed themes': 'Nainstalované motivy',
     '{size} MB': '{size} MB',
     'Video wallpaper': 'Video na pozadí',
     'Remove theme?': 'Odstranit motiv?',
@@ -1060,8 +1086,8 @@ HomeI18n.add({
       'Před odstraněním této verze přepněte na jiný motiv',
     'This is a browser preview. The receiver runs on your TV.':
       'Toto je náhled v prohlížeči. Přijímač běží na televizoru.',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'Na televizoru otevřete Nastavení → Motivy → Přijmout z počítače. Poté v počítači použijte Send to TV.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'Na televizoru otevřete Nastavení → Motivy → Přidat motiv → Přijmout z počítače. Poté v počítači použijte Send to TV.',
     'Community themes': 'Komunitní motivy',
     'Send a theme from your computer': 'Odeslat motiv z počítače',
     'More options': 'Další možnosti',
@@ -1140,6 +1166,8 @@ HomeI18n.add({
 /* Romanian TV interface. */
 HomeI18n.add({
   'ro': {
+    'Add theme': 'Adaugă o temă',
+    'Installed themes': 'Teme instalate',
     '{size} MB': '{size} MB',
     'Video wallpaper': 'Fundal video',
     'Remove theme?': 'Elimini tema?',
@@ -1152,8 +1180,8 @@ HomeI18n.add({
       'Treci la altă temă înainte de a elimina această versiune',
     'This is a browser preview. The receiver runs on your TV.':
       'Aceasta este o previzualizare în browser. Receptorul rulează pe televizor.',
-    'On your TV, open Settings → Themes → Receive from computer. Then use Send to TV on this computer.':
-      'Pe televizor, deschide Setări → Teme → Primește de pe computer. Apoi folosește Send to TV pe acest computer.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'Pe televizor, deschide Setări → Teme → Adaugă o temă → Primește de pe computer. Apoi folosește Send to TV pe acest computer.',
     'Community themes': 'Teme din comunitate',
     'Send a theme from your computer': 'Trimite o temă de pe computer',
     'More options': 'Mai multe opțiuni',

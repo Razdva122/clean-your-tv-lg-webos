@@ -39,6 +39,9 @@ for (const mutate of [
   (p) => (p.inventory.inputs[0].path = '/tmp'),
   (p) => (p.inventory.apps[0].title = 'я'.repeat(129)),
   (p) => (p.inventory.apps[0].icon = 'data:image/png;base64,YQ='),
+  (p) => (p.inventory.apps[0].icon = 'data:image/png;base64,YWJ\n'),
+  (p) =>
+    (p.inventory.apps[0].icon = 'data:image/png;base64,' + 'A'.repeat(262144)),
   (p) => (p.settings['tvhome.order'] = 'broken'),
   (p) => (p.settings['tvhome.order'] = '{"dock":"","ids":["same","same"]}'),
   (p) => (p.inventory.apps[0].iconColor = ''),
@@ -61,6 +64,7 @@ function harness({
   iconPath = 'icons/one.png',
   i18n = false,
   systemRpc,
+  initialSystemProfile,
   schedule = setTimeout
 } = {}) {
   const calls = [],
@@ -112,6 +116,8 @@ function harness({
         return systemRpc(method, payload);
       }
     };
+  if (initialSystemProfile)
+    window.RootInitialSystemProfile = initialSystemProfile;
   const document = {
     addEventListener: (name, handler) => events.set(name, handler),
     removeEventListener: (name) => events.delete(name),
@@ -158,6 +164,115 @@ function harness({
   return { window, calls, scripts, errors, memory, events };
 }
 (async () => {
+  let finishInitialProfile;
+  const initialSystemProfile = new Promise((resolve) => {
+    finishInitialProfile = resolve;
+  });
+  const prefetched = harness({
+    initialSystemProfile,
+    systemRpc: async () => null
+  });
+  await tick();
+  assert.deepStrictEqual(
+    prefetched.calls,
+    [],
+    'startup must reuse the pending early request'
+  );
+  assert.strictEqual(
+    prefetched.scripts.length,
+    0,
+    'Root must wait for the real profile'
+  );
+  finishInitialProfile(null);
+  await tick();
+  assert.deepStrictEqual(
+    prefetched.calls.map(([method]) => method),
+    ['system:status', 'restoreProfile']
+  );
+  assert.strictEqual(prefetched.window.RootInitialSystemProfile, undefined);
+  assert.strictEqual(prefetched.scripts.length, 1);
+  let finishStatus;
+  const pendingStatus = new Promise((resolve) => (finishStatus = resolve));
+  const concurrent = harness({
+    initialSystemProfile: Promise.resolve(null),
+    systemRpc: (method) => {
+      assert.equal(method, 'status');
+      return pendingStatus;
+    }
+  });
+  await tick();
+  assert.deepStrictEqual(
+    concurrent.calls.map(([method]) => method),
+    ['system:status', 'restoreProfile']
+  );
+  assert.equal(
+    concurrent.scripts.length,
+    0,
+    'legacy reply cannot decide if System owns startup'
+  );
+  finishStatus(null);
+  await tick();
+  assert.equal(concurrent.scripts.length, 1);
+
+  const scheduled = [];
+  const installing = harness({
+    initialSystemProfile: Promise.resolve(null),
+    systemRpc: async () => ({
+      id: 'a'.repeat(32),
+      edition: 'root',
+      phase: 'installing'
+    }),
+    schedule: (callback) => scheduled.push(callback)
+  });
+  await tick();
+  assert.equal(installing.scripts.length, 0);
+  assert.equal(
+    scheduled.length,
+    1,
+    'System still owns an incomplete installation'
+  );
+  const idle = harness({
+    initialSystemProfile: Promise.resolve({ startupState: null }),
+    systemRpc: () => {
+      throw Error('A combined read never needs a second System request');
+    }
+  });
+  await tick();
+  assert.deepStrictEqual(
+    idle.calls.map(([method]) => method),
+    ['restoreProfile']
+  );
+  assert.equal(idle.scripts.length, 1);
+  const completed = {
+    transaction: 'a'.repeat(32),
+    version: '0.0.1',
+    phase: 'complete'
+  };
+  completed.applied = 'system:' + completed.transaction + ':0.0.1:install';
+  const persisted = () =>
+    new Map([['tvhome.root.restored.v1', completed.applied]]);
+  const compact = harness({
+    memory: persisted(),
+    saved: profile,
+    systemRpc: async () => completed
+  });
+  await tick();
+  assert.equal(compact.scripts.length, 1);
+  assert.deepStrictEqual(compact.window.TV_APPS, profile.inventory);
+  assert.equal(compact.calls.length, 1);
+  let requests = 0;
+  const missing = harness({
+    memory: persisted(),
+    saved: 'corrupted',
+    systemRpc: async () =>
+      ++requests === 1
+        ? completed
+        : { ...completed, applied: undefined, profile }
+  });
+  await tick();
+  assert.equal(requests, 2);
+  assert.equal(missing.scripts.length, 1);
+  assert.deepStrictEqual(missing.window.TV_APPS, profile.inventory);
   let systemRestore;
   const reopened = harness({
     saved: profile,

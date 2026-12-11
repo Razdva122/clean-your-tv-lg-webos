@@ -21,6 +21,37 @@ class HealthTests(IntegrationFixture, unittest.TestCase):
   self.assertFalse(h.authorized('route-a'))
   h.run('route-a',lambda tx:self.c.exit(self.store.read()))
   self.assertEqual(self.store.read()['phase'],'disabled');self.assertEqual(self.read(),self.baseline)
+ def test_guardian_rereads_an_interrupted_live_lease_without_recovering(self):
+  with patch.object(h.time,'monotonic',return_value=10):h.publish('route-a',1)
+  lease=h.load('route-a')
+  results=iter([lease, BlockingIOError('concurrent heartbeat replacement'), lease,
+                {'transaction':'route-a','state':'restored'}])
+  def read(_):
+   value=next(results)
+   if isinstance(value,Exception):raise value
+   return value
+  restored=[]
+  with patch.object(h,'load',side_effect=read),patch.object(h.time,'monotonic',return_value=10.5),patch.object(h.time,'sleep'):
+   self.assertEqual(h.run('route-a',restored.append),'restored')
+  self.assertEqual(restored,[])
+  self.assertTrue(h.authorized('route-a'))
+
+ def test_guardian_recovers_if_retry_would_cross_the_original_expiry(self):
+  with patch.object(h.time,'monotonic',return_value=10):h.publish('route-a',1)
+  lease=h.load('route-a')
+  results=iter([lease, BlockingIOError('concurrent heartbeat replacement'),
+                dict(lease,sequence=2,issued=12,expires=14)])
+  def read(_):
+   value=next(results)
+   if isinstance(value,Exception):raise value
+   if value['sequence']==2:now[0]=12
+   return value
+  now=[11.74];restored=[]
+  def sleep(seconds):now[0]+=seconds+.001
+  with patch.object(h,'load',side_effect=read),patch.object(h.time,'monotonic',side_effect=lambda:now[0]),patch.object(h.time,'sleep',side_effect=sleep):
+   self.assertEqual(h.run('route-a',restored.append),'lease-expired')
+  self.assertEqual(restored,['route-a'])
+
  def test_only_current_binding_can_publish(self):
   h.publish('route-a',1)
   with self.assertRaises(ValueError):h.publish('old',2)
@@ -50,6 +81,17 @@ class HealthTests(IntegrationFixture, unittest.TestCase):
   with patch.object(h.time,'monotonic',return_value=10):h.publish('route-a',1)
   with patch.object(h.time,'monotonic',return_value=13):
    with self.assertRaises(ValueError):h.require_fresh('route-a')
+ def test_supervisor_evidence_expires_from_observation_and_requires_a_fresh_guardian(self):
+  with patch.object(h.time,'monotonic',return_value=10.5):
+   with self.assertRaises(FileNotFoundError):h.publish('route-a',1,observed_at=10)
+   h.guardian_ping('route-a')
+   h.publish('route-a',1,observed_at=10)
+  with patch.object(h.time,'monotonic',return_value=12):
+   with self.assertRaises(ValueError):h.require_fresh('route-a')
+   with self.assertRaisesRegex(RuntimeError,'watchdog deadline'):
+    h.publish('route-a',2,observed_at=10)
+  self.assertEqual(h.load('route-a')['sequence'],1)
+
  def test_exit_revokes_persistent_authority(self):
   h.publish('route-a',1);self.assertTrue(h.authorized('route-a'))
   self.c.exit(self.intent)
@@ -123,6 +165,38 @@ class HealthTests(IntegrationFixture, unittest.TestCase):
 if __name__=='__main__':unittest.main()
 
 class GuardianPulseTests(unittest.TestCase):
+ def test_guardian_reads_open_snapshot_during_three_atomic_replacements(self):
+  with tempfile.TemporaryDirectory() as tmp,patch.object(h,'ROOT',Path(tmp)),patch.object(d,'EXPECTED_UID',os.getuid()):
+   h.guardian_ping('tx')
+   pulse=h.path('tx').with_suffix('.guard')
+   real_open=os.open
+   replacements=[]
+   def open_and_replace(path,flags,*args,**kwargs):
+    fd=real_open(path,flags,*args,**kwargs)
+    if path == pulse and not replacements:
+     for _ in range(3):
+      h.guardian_ping('tx')
+      replacements.append(os.fstat(fd).st_nlink)
+    return fd
+   with patch.object(d.os,'open',side_effect=open_and_replace):
+    h.require_guardian('tx')
+   self.assertEqual(replacements,[0,0,0])
+
+ def test_guardian_snapshot_still_requires_a_fresh_matching_pulse(self):
+  with patch.object(d,'trusted_dir'),patch.object(h.time,'monotonic',return_value=10):
+   for pulse in (dict(transaction='tx',issued=8),dict(transaction='other',issued=9)):
+    with self.subTest(pulse=pulse),patch.object(d,'safe_json_pulse',return_value=pulse) as read:
+     with self.assertRaisesRegex(ValueError,'heartbeat expired'):h.require_guardian('tx')
+     self.assertEqual(read.call_count,1)
+
+ def test_guardian_read_errors_are_not_retried(self):
+  with patch.object(d,'trusted_dir'):
+   for error in (OSError('missing pulse'),ValueError('unsafe pulse')):
+    with self.subTest(error=error),patch.object(d,'safe_json_pulse',side_effect=error) as read:
+     with self.assertRaises(type(error)) as raised:h.require_guardian('tx')
+     self.assertIs(raised.exception,error)
+     self.assertEqual(read.call_count,1)
+
  def test_missing_or_stalled_guardian_pulse_is_not_healthy(self):
   with tempfile.TemporaryDirectory() as tmp,patch.object(h,'ROOT',Path(tmp)),patch.object(d,'EXPECTED_UID',os.getuid()):
    with self.assertRaises(OSError):h.require_guardian('tx')

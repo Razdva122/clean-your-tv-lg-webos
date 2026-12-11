@@ -31,6 +31,7 @@ class PreviewTests(unittest.TestCase):
             self.assertIs(info['noSplashOnLaunch'], True)
             self.assertIs(info['spinnerOnLaunch'], False)
             self.assertNotIn('splashBackground', info)
+            self.assertEqual(info['requiredACG'], ['application.launcher', 'network.query'])
             self.assertEqual(info['icon'], 'home-root-icon.png')
             self.assertEqual((app / info['icon']).read_bytes(), (ROOT / 'root-edition/assets/home.png').read_bytes())
             self.assertFalse(info['needNetworkToLaunchOnBoot'])

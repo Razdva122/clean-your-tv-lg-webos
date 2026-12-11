@@ -153,6 +153,24 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
     await page.waitForFunction(() =>
       document.querySelector('.ctv-input-tile.is-previewing .ctv-input-preview')
     );
+    await page.evaluate(() => {
+      inputSnapshot.devices[0].noSignal = true;
+      HomeInputShelf.refresh();
+      pendingInputs.shift()();
+    });
+    assert.equal(
+      await page
+        .locator('.ctv-input-tile.is-focused .ctv-input-status')
+        .textContent(),
+      'No signal',
+      'positive no-signal evidence overrides the CEC label'
+    );
+    await page.waitForTimeout(1000);
+    assert.equal(
+      await page.locator('.ctv-input-preview').count(),
+      0,
+      'confirmed signal loss releases media and suppresses another preview'
+    );
     await page.keyboard.press('ArrowRight');
     assert.equal(
       await page.locator('.ctv-input-preview').count(),
@@ -182,7 +200,7 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
     );
     assert.equal(
       (await reads()).length,
-      4,
+      5,
       'failure has no retry or render feedback'
     );
     await page.locator('.ctv-input-tile').first().hover();
@@ -197,7 +215,7 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
     );
     assert.equal(
       (await reads()).length,
-      5,
+      6,
       'selecting the unknown real HDMI port reads once without retries'
     );
     await page.locator('#btnSettings').click();
@@ -234,7 +252,7 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
     );
     assert.equal(
       (await reads()).length,
-      6,
+      7,
       'Settings snapshot rendering makes no feedback read'
     );
     await page.evaluate(() => (holdInputs = false));
@@ -249,6 +267,13 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
       0,
       'blur stops real HDMI media'
     );
+    const beforeBlurredTick = (await reads()).length;
+    await page.clock.fastForward(30000);
+    assert.equal(
+      (await reads()).length,
+      beforeBlurredTick,
+      'blur skips polling'
+    );
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForFunction(() =>
       document.querySelector('.ctv-input-tile.is-previewing .ctv-input-preview')
@@ -262,6 +287,7 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new Event('focus'));
     });
+    await page.clock.fastForward(30000);
     assert.equal(
       await page.locator('.ctv-input-preview').count(),
       0,
@@ -272,6 +298,49 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
       beforeHidden,
       'hidden Home makes no interaction refresh'
     );
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: false });
+      holdInputs = true;
+      inputSnapshot.devices[0].connected = false;
+    });
+    await page.clock.fastForward(30000);
+    assert.equal(
+      await page.evaluate(() => pendingInputs.length),
+      1,
+      'idle visible shelf polls without a foreground interaction'
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    assert.equal(
+      await page.evaluate(() => pendingInputs.length),
+      1,
+      'an interaction coalesces with the pending idle snapshot'
+    );
+    await page.evaluate(() => pendingInputs.shift()());
+    assert.equal(
+      await page
+        .locator('.ctv-input-tile.is-focused .ctv-input-status')
+        .textContent(),
+      'Not connected',
+      'idle polling updates the selected shelf port'
+    );
+    await page.evaluate(() => {
+      holdInputs = false;
+      inputSnapshot.devices[0].connected = true;
+      inputSnapshot.devices[0].noSignal = true;
+      HomeLayoutState.setThemeLayout({
+        preset: 'dock-grid',
+        columns: 5,
+        spacingScale: 1,
+        textScale: 1,
+        focusScale: 1.1,
+        inputs: 'menu'
+      });
+    });
+    await page.locator('#btnInputs').click();
+    await page
+      .locator('#inputsPanel .ctv-input-row')
+      .filter({ hasText: 'HDMI 1 · No signal' })
+      .waitFor();
     assert.deepEqual(errors, []);
     await context.close();
   } finally {

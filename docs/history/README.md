@@ -1,5 +1,11 @@
 # Release history and device evidence
 
+- [LG 49UF8507-ZB No-root removal and Home, 2026-12-06](2026-12-06-issue985-no-root.md) records the stock opkg failure, recovery test and Home replay.
+- [No-root IR Home timing and window recovery, 2026-12-05](2026-12-05-issue970-ir-home.md) records the C6 report, offline verification and remaining device checks.
+- [LG 65SK8000PLB Root Home preflight, 2026-12-05](2026-12-05-issue964-root-home.md) records the exact firmware replay and installer draft correction.
+- [v1.31.0 RC1 verification on C3](2026-11-29-release-1.31.0-rc1-c3.md): final No-root and Root packages, ordinary recovery, routing, signed System evidence and remaining physical checks.
+- [Issue 410 Helper shutdown order, 2026-11-28](2026-11-28-issue410-helper-stop-order.md): stop No-root before prepared Root process admission while retaining live-worker guards and restart recovery.
+
 - [Issue 152 first post-restart cleanup, 2026-11-28](2026-11-28-issue152-first-cleanup.md): refresh terminal eligibility after same-attempt package removal; exact SDK ownership red/green replay.
 
 - [v1.30.0 Helper compatibility preflight](2026-11-27-release-1.30.0-helper-preflight.md) records the verified published Home and candidate Helper pairing on C3.

@@ -40,7 +40,7 @@ Manage them in **Settings → Themes** on your TV.
 
 Ribbon wallpaper video: **Xecutioner** · non-commercial use with attribution.
 
-Ribbon stays inside the single full-screen Home app, with its own wallpaper in both editions. It does not show another app or HDMI behind the cards. See [compatibility](docs/COMPATIBILITY.md) for the tested scope.
+Select and confirm **Ribbon** in **Settings → Themes**. On supported TVs, press Home in a compatible app or on a compatible HDMI input to show the strip over the current picture. Press Back to return to that screen. Opening Home normally shows the cards over your saved wallpaper. Legacy Root backends open Home full-screen. See [Ribbon over applications](docs/THEMES.md#ribbon-over-applications) and [compatibility](docs/COMPATIBILITY.md).
 
 **[Try the themes in the main browser preview →](https://razdva122.github.io/clean-your-tv-lg-webos/demo/)**
 
@@ -55,7 +55,7 @@ and creating your own theme.
 ## Download and install
 
 <!-- release:downloads -->
-Current stable release: **[v1.30.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.30.0)** — [release notes](docs/RELEASE-1.30.0.md).
+Current stable release: **[v1.34.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.34.0)** — [release notes](docs/RELEASE-1.34.0.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
@@ -138,20 +138,17 @@ For contributors: [build and technical references](docs/development/README.md),
 <a id="current-components-and-hardware-evidence"></a>
 
 <details>
-<summary>Component versions</summary>
-
-The published v1.30.0 download contains Home 1.23.0 and Home Helper 0.11.1.
-The table tracks the versions selected for builds from this branch.
+<summary>Component versions in this source tree</summary>
 
 <!-- release:components -->
 | Component | Stable version |
 | --- | --- |
-| cytv installer | 0.25.0 |
-| Home | 1.23.1 |
-| Home Helper | 0.11.8 |
-| Root edition | 0.26.0 |
-| Both edition Updaters | 0.6.9 |
-| Android installer / versionCode | 0.23.4 / 57 |
+| cytv installer | 0.28.0 |
+| Home | 1.25.0 |
+| Home Helper | 0.11.13 |
+| Root edition | 0.30.0 |
+| Both edition Updaters | 0.6.16 |
+| Android installer / versionCode | 0.25.0 / 64 |
 <!-- /release:components -->
 
 v1.15.0 fresh System Updater: 1.2.8 / protocol 1. v1.14.0 used 1.2.7. Existing supervisors stay pinned; installed 1.1.2 has no general replacement path. See the [delivery limits](docs/RELEASE-1.13.0.md).
@@ -175,6 +172,15 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | :---: | --- | --- |
 | ❔ | 32LB650V-ZN · No-root | 1.4.0 |
 | ❔ | 55LB652V-ZA · No-root | 1.4.0-2536 |
+
+</details>
+
+<details>
+<summary>✅ webOS 2</summary>
+
+| Home | TV · Edition | Reported webOS |
+| :---: | --- | --- |
+| ✅ | 55EF950V-ZA · No-root | 2.2.3; SDK 2.2.0 |
 
 </details>
 
@@ -205,6 +211,7 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 
 | Home | TV · Edition | Reported webOS |
 | :---: | --- | --- |
+| ✅ | OLED65BX6LB · No-root | 5.6.2-21 |
 | ✅ | UM7450PLA · No-root | 4.5 |
 | ❔ | 43UM7600PLB · No-root | 4.5 |
 | ❔ | 49NANO80PNA · No-root | SDK 5.6.2 |
@@ -222,6 +229,7 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | Home | TV · Edition | Reported webOS |
 | :---: | --- | --- |
 | ✅ | 50NANO756PA · No-root | 6; SDK 6.5.3 |
+| ✅ | OLED48A19LA · No-root | SDK 6.5.3 |
 | ✅ | OLED55B19LA · No-root | 6; SDK 6.5.3 |
 | ✅ | OLED65C1PSA · Root | SDK 6.5.3 |
 | ✅ | OLED65C11LB · Root | SDK 6.5.3 |
@@ -285,6 +293,7 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | :---: | --- | --- |
 | ✅ | OLED42C24LA · No-root | SDK 11.2.0 |
 | ✅ | OLED55C3RLA · Root | SDK11.2.0 |
+| ✅ | OLED65G39LA · Root | 26 / SDK 11.2.0 |
 | ✅ | OLED77C34LA · No-root | SDK 11.2.0 |
 | ✅ | OLED83G36LA · No-root | SDK 11.2.0 |
 | ❔ | LG C3 · No-root | 26 |
@@ -293,7 +302,6 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | ❔ | OLED55C35LA · No-root | 26 (build 11.2.0-3711) |
 | ❔ | OLED65C5PUA · No-root | 26; SDK 11.2.0-3706 |
 | ❔ | OLED65C57LA · No-root | SDK 11.2.0 |
-| ❔ | OLED65G39LA · Root | 26 / SDK 11.2.0 |
 | ❔ | OLED77G5RLA · Root | SDK 11.2.0 |
 
 </details>

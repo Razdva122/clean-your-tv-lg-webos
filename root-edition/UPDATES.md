@@ -15,6 +15,16 @@ general migration is provided. Fresh physical System 1.2.0 remains untested.
 Root updates use an independent **System Updater supervisor** for signed complete
 edition sets: Root Home, Root Updater and compatible recovery infrastructure.
 Third-party apps, TV firmware and No-root packages are outside that set.
+
+The Ribbon build pairs Root Home with a popup and specifies update protocol 3.
+With the standalone updater, find the computer-update instructions in
+**Root Home → Settings → Software updates → Release notes**. On a TV with a
+compatible self-updating
+System Updater, use **Software updates → Update all** for the complete Root
+edition. For an older standalone Root Updater, use
+[Update Root from this computer](../docs/UPDATES.md#update-an-older-root-installation-from-a-computer)
+in the installer.
+
 Historical [1.4.0 acceptance](../docs/RELEASE-1.4.0-ACCEPTANCE.md) includes manual physical
 whole-product rollback on the C3; it does not validate automatic signed rollback.
 
@@ -109,6 +119,11 @@ Run `cytv status` after an interruption. Unknown package outcomes remain blocked
 installed-version readback or an idle installer does not reconstruct a missing
 terminal receipt. Automatic recovery is bounded; an uncertain activation is not
 replayed. Preserve journals, baselines and interpreter slots for investigation.
+The explicit [interrupted standalone update recovery](../docs/RECOVERY.md#interrupted-standalone-root-update)
+retains the original unconfirmed journal. After checking for a restart, a quiet
+installer, stock routing and complete package identity, it observes one new
+installation of the same verified IPK. The original worker applies its ordinary
+readiness and confirmation checks to the unchanged saved profile.
 Use `cytv doctor --report` for issue-ready diagnostics and `cytv restore` to
 request routing recovery. These commands do not provision a missing runtime.
 For removal, use cytv's verified uninstall flow; an ambiguous removal is not

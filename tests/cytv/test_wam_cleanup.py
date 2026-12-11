@@ -1,5 +1,6 @@
 import inspect
 import os
+import shlex
 import subprocess
 import tempfile
 from pathlib import Path
@@ -45,24 +46,55 @@ class CleanupTests(unittest.TestCase):
                 with self.assertRaises(UserError): wam.inspect(remote)
 
     @unittest.skipUnless(os.name == 'posix', 'Requires POSIX shell fixture')
-    def test_real_inspection_is_read_only_and_missing_caches_are_zero(self):
-        self.assertTrue(hasattr(wam, 'INSPECT'), 'Native cache inspection is missing')
+    def test_inspect_selects_one_profile_and_rejects_unsafe_paths(self):
         with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory).resolve() / 'Default'
-            base.mkdir()
-            protected = base / 'Session Storage'
-            protected.mkdir(); (protected / 'data').write_bytes(b'keep')
-            script = wam.INSPECT.replace('/var/lib/wam/Default', str(base)).replace('/usr/bin/luna-send', '/bin/sh')
-            prefix = "set -eu\nsafe_mode() { return 0; }\nancestors() { return 0; }\ndf() { printf 'header\\nfixture 1 1 511948 1 /var\\n'; }\n"
-            result = subprocess.run(['/bin/sh', '-c', prefix + script], capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout, 'CYTV_WAM_CACHE 0 511948')
-            self.assertEqual((protected / 'data').read_bytes(), b'keep')
-            cache = base / 'Cache'; cache.mkdir(); (cache / 'data').write_bytes(b'x' * 8192)
-            result = subprocess.run(['/bin/sh', '-c', prefix + script], capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertGreater(int(result.stdout.split()[1]), 0)
-            self.assertEqual((cache / 'data').read_bytes(), b'x' * 8192)
+            root = Path(directory).resolve() / 'wam'
+            remote = MagicMock()
+
+            def run(command, data, timeout):
+                # Model the TV's trusted system tools and ownership. Exercise the
+                # actual shell payload, directory and symlink checks, and parser.
+                script = shlex.split(command)[2]
+                payload = script[script.index(wam.INSPECT):]
+                payload = payload.replace('/var/lib/wam', str(root))
+                payload = payload.replace('/usr/bin/luna-send', '/bin/sh')
+                command = ("set -eu\nsafe_mode() { return 0; }\nancestors() { return 0; }\n"
+                           "df() { echo 'dev 1 1 511948'; }\n" + payload)
+                result = subprocess.run(['/bin/sh', '-c', command], capture_output=True, text=True)
+                if result.returncode:
+                    raise UserError('inspection failed')
+                return result.stdout
+
+            remote.run.side_effect = run
+
+            def check(*folders):
+                kib = sum(int(subprocess.check_output(['du', '-skx', folder]).split()[0])
+                          for folder in folders)
+                self.assertEqual(wam.inspect(remote), {'bytes': kib * 1024, 'available_kib': 511948})
+
+            check()
+            flat = root / 'Cache'
+            flat.mkdir(parents=True)
+            (flat / 'data').write_bytes(b'x' * 8192)
+            check(flat)
+            default = root / 'Default'
+            default.mkdir()
+            check()
+            cache = default / 'Cache'
+            code = default / 'Code Cache'
+            cache.mkdir()
+            code.mkdir()
+            (default / 'Session Storage').mkdir()
+            check(cache, code)
+            cache.rename(default / 'real-cache')
+            cache.symlink_to(flat)
+            with self.assertRaises(UserError):
+                wam.inspect(remote)
+            default.rename(root / 'other')
+            default.symlink_to(root / 'missing')
+            with self.assertRaises(UserError):
+                wam.inspect(remote)
+            remote.luna.assert_not_called()
 
 
 if __name__ == '__main__': unittest.main()

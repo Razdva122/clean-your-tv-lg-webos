@@ -160,7 +160,7 @@ def for_error(error, phase, profile=None, pending=None, *, has_reset_source=None
     names = {cls.__name__ for cls in type(error).__mro__}
     reason = getattr(error, 'reason_code', None)
     home_failure = (error.experimental_failure if edition == 'root'
-                    and phase in ('inspect-installation', 'doctor') and isinstance(error, RootCapabilityError) else None)
+                    and phase in ('inspect-installation', 'doctor', 'preflight') and isinstance(error, RootCapabilityError) else None)
     local_write = isinstance(error, LocalRecoveryError) and error.write_precheck
     if getattr(error, 'local_recovery', {}).get('reason') == 'operation-access' and reason != 'computer-storage-full':
         return None  # The installer already explains the local storage failure.
@@ -230,6 +230,8 @@ def for_error(error, phase, profile=None, pending=None, *, has_reset_source=None
     if code is None:
         return None
     title, detail, next_step, edit = GUIDES[code]
+    if code == 'no-root-recovery' and reason == 'tv-not-ready':
+        next_step = 'Turn on your TV\n' + next_step
     if code in ('root-home-unsupported', 'root-home-unconfirmed'):
         detail = EXPERIMENTAL_HOME_DETAILS[home_failure]
         if pending:

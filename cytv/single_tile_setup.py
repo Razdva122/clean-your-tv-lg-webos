@@ -37,17 +37,19 @@ def select_source(installer, write, ask, *, non_interactive):
     return prompts.confirm('Install Clean Your TV with one tile now?', ask, write, default=False)
 
 
-def read_app_file(installer, app, name):
-    """Read fixed SDK metadata or just the transport marker from Home's inventory."""
+def read_app_file(installer, app, name, *, inventory=False):
+    """Read fixed SDK metadata, the transport marker or the installed Home catalog."""
     from .operations import BASE
     from .operations import HOME, HELPER
     marker = (app, name) == (HOME, 'apps.js')
+    if inventory and not marker:
+        raise ValueError('Inventory must come from the installed Home')
     if not marker and (app not in (HOME, HELPER, package.TILE_APP) or name != 'appinfo.json'):
         raise ValueError('Unexpected application file')
     path = BASE + '/applications/' + app + '/' + name
     script = r"""
 var fs=require('fs'),p=require('path'),c=require('constants');
-var file=process.argv[1],marker=p.basename(file)==='apps.js',limit=marker?16*1024*1024:65536;
+var file=process.argv[1],catalog=p.basename(file)==='apps.js',marker=catalog&&process.argv[2]!=='inventory',limit=catalog?16*1024*1024+128:65536;
 for(var parent=p.dirname(file);;parent=p.dirname(parent)){
   if(!fs.lstatSync(parent).isDirectory())throw Error('indirect directory');
   if(parent===p.dirname(parent))break;
@@ -67,7 +69,7 @@ try {
 } finally {fs.closeSync(opened);}
 """
     return installer.remote.run('/usr/bin/node -e ' + shlex.quote(script) + ' ' +
-                                shlex.quote(path))
+                                shlex.quote(path) + (' inventory' if inventory else ''))
 
 
 def app_metadata(installer, app):

@@ -121,11 +121,12 @@ def _removal_reconnect(store, profile, pending):
     proof = pending.get('cleanup_boot_proof')
     boot = pending.get('cleanup_boot_id') or (proof.get('kernel') if isinstance(proof, dict) else None)
     return {'operation':operation, 'pin':hashlib.sha256(key).hexdigest(),
-            'boot':boot if isinstance(boot, str) and _BOOT_ID.fullmatch(boot) else None}
+            'boot':boot if isinstance(boot, str) and _BOOT_ID.fullmatch(boot) else None,
+            'after_disconnect':isinstance(proof, dict) and proof.get('schema') == 3}
 
 
 def wait_for_removal_tv(store, profile, reconnect, stop, deadline):
-    """Observe only the pinned SSH connection and, when available, the boot ID."""
+    """Detect readiness on the pinned SSH connection for a separate cleanup check."""
     from paramiko import BadHostKeyException
     from .errors import connection_interrupted
     from .transport import SSH
@@ -143,7 +144,11 @@ def wait_for_removal_tv(store, profile, reconnect, stop, deadline):
             try:
                 if stop.is_set() or monotonic() >= deadline:
                     return 'timeout'
-                if reconnect['boot']:
+                if reconnect.get('after_disconnect') and offline:
+                    # An SSH outage only offers the separate, authoritative
+                    # cleanup check. A restart can leave the UUID unchanged.
+                    ready = True
+                elif reconnect['boot']:
                     boot = remote.run('cat /proc/sys/kernel/random/boot_id', timeout=5).strip()
                     ready = bool(_BOOT_ID.fullmatch(boot) and boot != reconnect['boot'])
                 else:
@@ -411,6 +416,11 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             raise
         installer.tv_info.update(status=result)
         pending = installer.store.pending(installer.profile)
+        assessment = _assessment(installer.profile, pending, result)
+        if pending or result.get('active_operation'):
+            from .recovery_evidence import summary as evidence_summary
+            write.recovery_evidence(evidence_summary(installer.profile, pending, result, installer.tv_info,
+                                                      assessment, removal=result.get('removal')))
         if retained_retry_receipt(pending):
             token = installer.retained_activation_token(pending, result)
             if not token:
@@ -442,7 +452,6 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 installer.tv_info['status'] = {'deployment_stage': 'installed-recovery-only'}
                 write('Root Beta recovery service answered and its integrity was verified.')
             return
-        assessment = _assessment(installer.profile, pending, result)
         if assessment['reason'] == 'root-deployment-missing':
             write('This removes Root, Root Updater, their services and startup hooks, plus any installed No-root Home, Helper and Updater.')
             write('Removal may reset Home preferences. Reinstallation will not start automatically.')

@@ -5,8 +5,8 @@ In Root Edition, set the **Home screen name** on the final installer page alongs
 > **Shared experimental compositor backend:** the installer selects this
 > backend for ordinary Root and Root Beta by verified capabilities, without an
 > SDK/model allowlist. It requires fresh setup, confirmed absence of System Profile,
-> stock ARM32 native LG Home, vendor Qt filters and compatible emergency input and
-> recovery. On C1, setup turns off GlassHouse Home when detected and replaces
+> a supported stock ARM32 Home implementation, vendor Qt filters, compatible
+> emergency input and recovery. On C1, setup turns off GlassHouse Home when detected and replaces
 > third-party compositor filters with LG's filters and CYTV. Experimental OTA is
 > disabled; physical compatibility remains unconfirmed. See [scope and recovery](development/C1-NATIVE-GATE.md#unpublished-capability-based-compositor-admission-364).
 
@@ -29,9 +29,10 @@ Normal profile-based Root also requires working Settings Service and System Prof
 Home interfaces (`com.webos.service.systemprofile`). The installer's
 shared [compositor backend](development/C1-NATIVE-GATE.md) supports ordinary Root
 and exact-Node-0.12.2 Root Beta only when System Profile absence and all native
-Home/input/recovery requirements are verified. A KeyFilters field alone is
-insufficient; old in-compositor LG panels remain unsupported. This fresh-install
-experimental path still has no target-TV physical acceptance or normal OTA support.
+Home, input and recovery requirements are verified. Embedded LG Home requires
+a compositor adapter and checks specific to its factory implementation. This
+fresh-install experimental path still has no target-TV physical acceptance or
+normal OTA support.
 Root access alone does not establish compatibility.
 
 If the TV runs an older Node.js version than ordinary Root requires, or the

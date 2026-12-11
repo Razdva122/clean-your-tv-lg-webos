@@ -2,10 +2,16 @@ import errno
 import re
 
 
+TV_NOT_READY = 'TV is asleep or still starting. Turn it on with the remote and wait for the Home screen.'
 TV_STORAGE_FULL = 'The TV reported insufficient storage space. Free space on the affected TV partition; deleting apps may free a different partition.'
 TV_STORAGE_RAMFS = 'The TV uses ramfs for /tmp, so available temporary storage could not be measured.'
 COMPUTER_STORAGE_FULL = 'Not enough space on this computer. Free space on the system or temporary drive.'
 ROOT_CLEANUP_ACCESS_REQUIRED = 'Some project files require Root access to finish removal.'
+
+ROOT_UPDATE_RECOVERY_REASONS = (
+    'root-update-install-outcome-unknown',
+    'root-update-rollback-outcome-unknown',
+)
 
 
 def is_storage_full(error):
@@ -137,6 +143,14 @@ class TVRejected(UserError):
     def __init__(self, message, reply=None, uri=None):
         super().__init__(message)
         reply = reply if isinstance(reply, dict) else {}
+        closing_ribbon = (uri in ('com.webos.applicationManager/closeByAppId',
+                                  'com.webos.applicationManager/dev/closeByAppId')
+                          and reply.get('returnValue') is False and type(reply.get('errorCode')) is int)
+        self.ribbon_not_running = (closing_ribbon and reply['errorCode'] == 40
+                                   and reply.get('errorText') == 'com.gathin.tvhome.ribbon is not running')
+        self.close_method_missing = (closing_ribbon and reply['errorCode'] == -1
+                                     and reply.get('errorText') in ('Unknown method closeByAppId',
+                                                                   'Unknown method "closeByAppId" for category "/"'))
         self.systemprofile_missing = (
             uri == 'com.webos.service.systemprofile/getProfiles'
             and reply.get('returnValue') is False
@@ -160,6 +174,8 @@ class TVRejected(UserError):
             and reply.get('details', {}) == {})
         details = reply.get('details', {})
         well_formed_details = isinstance(details, dict)
+        self.malformed_reply = (not well_formed_details and reply.get('returnValue') is not False
+                                and 'errorCode' not in reply)
         details = details if well_formed_details else {}
         def number(value):
             if isinstance(value, str) and re.fullmatch(r'-?[0-9]{1,10}', value):
@@ -248,7 +264,7 @@ class TVConnectionError(UserError):
 
 class TVNotReady(TVConnectionError):
     def __init__(self):
-        super().__init__('TV is asleep or still starting. Turn it on with the remote and wait for the Home screen.',
+        super().__init__(TV_NOT_READY,
                          close_code=1008, reason_code='tv-not-ready')
 
 
@@ -260,7 +276,8 @@ def root_restore_failure_details(value):
     check = value.get('restore_check')
     if check in ('native-restore-unverified', 'native-stop-unverified', 'stock-home-unverified',
                  'controller-stop-unverified', 'stock-routing-unverified', 'intent-write-failed',
-                 'stock-foreground-unverified', 'stock-surface-unverified',
+                 'stock-foreground-unavailable', 'stock-foreground-unverified',
+                 'stock-surface-unavailable', 'stock-surface-unverified',
                  'python-select', 'python-binding', 'support-start', 'support-no-diagnostic',
                  'updater-bundle-unverified', 'root-bundle-unverified', 'backend-unverified',
                  'routing-lock-unavailable', 'native-status-unverified', 'retained-attempt-unverified',
@@ -281,6 +298,23 @@ def root_restore_failure_details(value):
 HOME_CONFLICT_PATHS = ('/media/developer/cleanyourtv', '/var/lib/luma-home', '/var/lib/webosbrew/homechooser')
 
 
+def cleanup_inspect_failure_details(value):
+    """Export fixed journal inspection refusals without the remote output."""
+    if value in ('invalid-cleanup-selector', 'unsafe-cleanup-directory', 'unsafe-cleanup-member',
+                 'oversized-cleanup-record', 'cleanup-member-changed', 'different-removal-intent',
+                 'malformed-cleanup-record', 'cleanup-read-permission-denied', 'unsafe-cleanup-path',
+                 'cleanup-guard-failed'):
+        return {'cleanup_inspect_failure': value}
+    return {}
+
+
+def process_guard_details(value):
+    if value in ('cmdline-unavailable', 'app-identity', 'interpreter-script-unverified',
+                 'shell-reference', 'owned-path'):
+        return {'process_guard': value}
+    return {}
+
+
 def cleanup_readback_details(value):
     """Allow only fixed cleanup checks, causes and their bounded numeric codes."""
     if not isinstance(value, dict):
@@ -290,7 +324,10 @@ def cleanup_readback_details(value):
                      'activities-list', 'activities-info', 'inputs-list', 'installer-remove'):
         return {}
     rejected = ('negative-reply', 'permission-denied', 'service-missing', 'method-missing')
-    if reason not in (*rejected, 'timeout', 'client-start-failed', 'client-stdin-error', 'client-exit', 'client-signal'):
+    home_reasons = {'home-settings': ('invalid-reply', 'destination-unverified', 'stock-proof-ineligible'),
+                    'home-profiles': ('invalid-reply', 'destination-unverified')}
+    if reason not in (*rejected, 'timeout', 'client-start-failed', 'client-stdin-error', 'client-exit', 'client-signal',
+                      *home_reasons.get(check, ())):
         return {}
     detail = {'check': check, 'reason': reason}
     status = value.get('exit_status')
@@ -419,7 +456,7 @@ def no_root_cleanup_details(value):
                   if type(blocked) is list else []}
         apps = value.get('blocked_apps')
         if action == 'sweep' and 'app' in result['blocked_areas'] and type(apps) is list:
-            components = [component for component in ('helper', 'home', 'updater', 'screensaver') if component in apps]
+            components = [component for component in ('helper', 'home', 'updater', 'screensaver', 'ribbon') if component in apps]
             if components:
                 result['blocked_apps'] = components
         if value.get('reason') == 'unsafe-path':

@@ -155,7 +155,8 @@ h.calls[0].reply({
       id: 'COMP_1',
       appId: 'com.webos.app.externalinput.component',
       label: 'Component',
-      connected: false
+      connected: false,
+      activate: true
     },
     { id: 'broken' },
     null
@@ -235,6 +236,22 @@ assert.equal(
   'identical subscription replies are not republished'
 );
 assert.equal(h.model.list()[0].connected, false);
+
+// LG Home Dashboard displays EIM's activate field when the two flags disagree.
+const c1Status = harness();
+c1Status.model.start();
+c1Status.calls[0].reply({
+  returnValue: true,
+  devices: [
+    { appId: 'com.webos.app.hdmi1', connected: true, activate: false },
+    { appId: 'com.webos.app.hdmi2', connected: false, activate: true },
+    { appId: 'com.webos.app.hdmi3', connected: true, activate: 'false' }
+  ]
+});
+assert.deepEqual(
+  c1Status.model.list().map((input) => input.connected),
+  [false, true, true]
+);
 
 // A later failure returns to the captured inventory instead of keeping stale status.
 h.calls[0].reply({ returnValue: false, errorText: 'Denied method call' });

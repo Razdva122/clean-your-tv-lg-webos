@@ -44,7 +44,7 @@ test('Root service keeps different icon priorities independent and releases fail
           return require('../../renewal-service/weather');
         if (name === './theme-receiver')
           return require('../../theme-receiver/register');
-        if (name === './c1-lease') return () => {};
+        if (name === './compositor-home-lease') return () => {};
         if (name === './startup-diagnostics') return () => {};
         throw Error('Unexpected module ' + name);
       }
@@ -77,6 +77,9 @@ test('Root service keeps different icon priorities independent and releases fail
   const legacy = request(null);
   const pinned = request({ priorityIds: ['late'] });
   const same = request({ priorityIds: ['late'] });
+  const token = 'a'.repeat(64);
+  const conditional = request({ priorityIds: ['late'], catalogToken: token });
+  const stale = request({ priorityIds: ['late'], catalogToken: 'stale' });
   assert.equal(
     calls.length,
     2,
@@ -94,15 +97,24 @@ test('Root service keeps different icon priorities independent and releases fail
     2,
     'an older completion cannot clear the newer pending slot'
   );
-  calls[1].resolve({
-    apps: [{ id: 'late', icon: 'data:image/png;base64,aWNvbg==' }],
-    installedIds: ['late']
-  });
+  calls[1].resolve((knownToken) =>
+    knownToken === token
+      ? { unchanged: true, catalogToken: token }
+      : {
+          apps: [{ id: 'late', icon: 'data:image/png;base64,aWNvbg==' }],
+          installedIds: ['late'],
+          catalogToken: token
+        }
+  );
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(legacy[0].apps[0].icon, '');
   assert(pinned[0].apps[0].icon);
   assert.deepEqual(pinned[0].installedIds, ['late']);
   assert.deepEqual(pinned, same);
+  assert.deepEqual(stale, pinned);
+  assert.deepEqual(conditional, [
+    { returnValue: true, unchanged: true, catalogToken: token }
+  ]);
   const failed = request({ priorityIds: ['other'] });
   calls[2].reject(Error('unavailable'));
   await new Promise((resolve) => setImmediate(resolve));

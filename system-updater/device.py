@@ -337,9 +337,10 @@ class Device:
             if appinfo.get('resolution','1920x1080')!=expected:raise ValueError('Package graphics variant mismatch')
         main=appinfo.get('main')
         if not isinstance(main,str) or prefix+main not in files:raise ValueError('Missing package entry point')
-        if c['name'] == 'root':
-            from .support.package import companion_files
-            companion_files(files)
+        if c['name'] in ('root', 'home'):
+            from .support.package import COMPANIONS, NO_ROOT_COMPANIONS, companion_files
+            for app_id in (COMPANIONS if c['name'] == 'root' else NO_ROOT_COMPANIONS):
+                companion_files(files, prefix, app_id)
         return {name:digest(value) for name,value in files.items()}
 
     def prepare(self,candidate,prior):
@@ -359,7 +360,11 @@ class Device:
         if candidate['edition']=='no-root':
             tx=self.store.read('transaction')
             if tx is not None:
-                self.screensaver_components(tx,False,capture_legacy=True)
+                from .support.package import NO_ROOT_RIBBON, installed_companion
+                targets, priors = self.companion_targets(tx, False, capture_legacy=True)
+                if ((targets[NO_ROOT_RIBBON] or priors[NO_ROOT_RIBBON])
+                        and not installed_companion(self.installed_root, priors[NO_ROOT_RIBBON], self.uid, NO_ROOT_RIBBON)):
+                    raise ValueError('Installed No-root Ribbon differs from the rollback baseline')
 
     @staticmethod
     def sync(path):
@@ -470,8 +475,10 @@ class Device:
         screensaver = None
         if c['kind']=='infrastructure':
             self.validate_infrastructure_transition()
-            if tx['candidate'].get('supervisor') == 2:
-                target, _ = self.screensaver_components(tx, rollback)
+            if tx['candidate'].get('supervisor') in (2, 3):
+                from .support.package import SCREENSAVER
+                targets, _ = self.companion_targets(tx, rollback)
+                target = targets[SCREENSAVER]
                 if not rollback and target is None:
                     raise ValueError('Root screensaver release is missing its companion')
                 screensaver = target is not None
@@ -580,40 +587,42 @@ class Device:
         saved.write(name,present)
         return '0.0.5',files
 
-    def screensaver_components(self, tx, rollback, *, capture_legacy=False):
-        from .support.package import root_companion, companion_files
+    def companion_targets(self, tx, rollback, *, capture_legacy=False):
+        from .support.package import (NO_ROOT_COMPANIONS, NO_ROOT_RIBBON, SCREENSAVER,
+                                      companion_files, root_companions)
+        edition = tx['edition']
+        name = 'root' if edition == 'root' else 'home'
 
-        def companion(release):
-            self._verify_release(release, tx['edition'])
-            name = 'root' if tx['edition'] == 'root' else 'home'
+        def read(release):
+            self._verify_release(release, edition)
             component = next(item for item in release['components'] if item['name'] == name)
             raw = self.cache_bytes(component)
-            if name == 'root': return root_companion(raw, component)
+            if edition == 'root':
+                return root_companions(raw, component)
             self.inspect(raw, component)
-            return companion_files(package_archive(members(raw)['data.tar.gz']),
-                                   'usr/palm/applications/com.gathin.tvhome/')
+            files = package_archive(members(raw)['data.tar.gz'])
+            prefix = 'usr/palm/applications/com.gathin.tvhome/'
+            selected = {app: companion_files(files, prefix, app) for app in NO_ROOT_COMPANIONS}
+            if not component.get('local') and (release.get('supervisor') == 3) != (selected[NO_ROOT_RIBBON] is not None):
+                raise ValueError('Signed No-root Ribbon protocol differs from its Home package')
+            return selected
 
-        candidate, prior = companion(tx['candidate']), companion(tx['prior'])
-        if tx['edition']=='no-root' and candidate is not None and prior is None:
-            prior=self.legacy_no_root_companion(tx,capture=capture_legacy)
+        candidate, prior = read(tx['candidate']), read(tx['prior'])
+        if edition == 'no-root' and candidate[SCREENSAVER] is not None and prior[SCREENSAVER] is None:
+            prior[SCREENSAVER] = self.legacy_no_root_companion(tx, capture=capture_legacy)
         return (prior, candidate) if rollback else (candidate, prior)
 
     def sync_screensaver(self, tx, rollback):
-        from .support.package import companion_journal_name, sync_companion
-        target, prior = self.screensaver_components(tx, rollback)
-        name = companion_journal_name(tx, rollback)
-
-        def journal(value=None):
-            if value is None:
-                return self.store.read(name)
-            self.store.write(name, value)
-
-        sync_companion(self.installed_root, target, prior, journal, self.state, uid=self.uid)
+        from .support.package import sync_root_companions
+        targets, priors = self.companion_targets(tx, rollback)
+        sync_root_companions(self.installed_root, targets, priors, self.store, self.state, tx, rollback)
 
     def verify_screensaver(self, tx, rollback):
         from .support.package import installed_companion
-        target, prior = self.screensaver_components(tx, rollback)
-        return (target is None and prior is None) or installed_companion(self.installed_root, target, self.uid)
+        targets, priors = self.companion_targets(tx, rollback)
+        return all((target is None and priors[app_id] is None)
+                   or installed_companion(self.installed_root, target, self.uid, app_id)
+                   for app_id, target in targets.items())
 
     def verify_installed(self,c):
         hashes=self.inspect(self.cache_bytes(c),c)

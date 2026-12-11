@@ -21,7 +21,8 @@ STOCK_HOME = 'com.webos.app.home'
 
 APPS = ('com.cleanyourtv.root.preview', 'com.cleanyourtv.root.updater',
         'com.cleanyourtv.system.updater', 'com.cleanyourtv.updater',
-        'com.local.nativehome', 'com.gathin.tvhome', 'com.cleanyourtv.screensaver')
+        'com.local.nativehome', 'com.gathin.tvhome', 'com.cleanyourtv.screensaver',
+        'com.cleanyourtv.root.ribbon.popup', 'com.gathin.tvhome.ribbon')
 # Presence (including dangling links) requires the original routing backend.
 ROUTING_EVIDENCE=('profile-trial.json','persistent-intent.json','persistent-binding.json','boot-continuation.json',
                   'profile-candidate.stage','home-backend.json','c1-gate','c1-keyfilter')
@@ -58,6 +59,8 @@ def unprepared_native_payload(root, original, uid):
     retained|={'release.json'}|{'runtime/'+n for n in ('c1_gate.py','c1_keyfilter.py','c1-keyfilter-guard',
         'c1-home-filter.js','embedded_home.py','embedded-home.qml','embedded-home.js')}
     files=manifest.get('files')
+    if isinstance(files, dict) and 'runtime/c1-ribbon-filter.js' in files:
+        retained.add('runtime/c1-ribbon-filter.js')
     # Deploy never copies these build/recovery-only members into private state.
     manifest_only={package,'SHA256SUMS','runtime/c1-home-gate',deploy.BETA_MIGRATION_SCRIPT}
     if (not isinstance(files,dict) or not retained|{package,'SHA256SUMS'}<=set(files)
@@ -222,7 +225,7 @@ def restored_native_schema(record, backup):
     try:selection=json.loads(raw)
     except ValueError:return None
     if (not isinstance(selection,dict) or type(selection.get('schema')) is not int
-            or selection['schema'] not in (1,2,3) or selection.get('backend')!='c1-native-gate'
+            or selection['schema'] not in (1,2,3,5) or selection.get('backend')!='c1-native-gate'
             or selection.get('experimental') is not True):return None
     allowed={'home-backend.json'}|({'c1-gate/active'} if selection['schema']==1 else
         {'c1-keyfilter/ownership.json','c1-keyfilter/pending.json'})
@@ -390,6 +393,12 @@ def retire_tree(path, allowed, keep=(), uid=0, parent_uid=None, *, expected_iden
     return len(plan)
 
 
+def home_readback_error(check, reason, message='route_readback_unverified'):
+    error = ValueError(message)
+    error.cleanup_readback = {'check': check, 'reason': reason}
+    return error
+
+
 def routes(device, record=None, *, retire_orphan=False):
     if record is not None and device.routing_untouched(record):
         return {'mode':'never-applied'}
@@ -411,17 +420,18 @@ def routes(device, record=None, *, retire_orphan=False):
     else:
         default_apps = settings.get('settings', {}).get('defaultApps')
         if settings.get('returnValue') is not True or not isinstance(default_apps, dict):
-            raise ValueError('route_readback_unverified')
+            raise home_readback_error('home-settings', 'invalid-reply')
     home = default_apps.get('home')
     previous = (record or {}).get('routes')
     stock_proof = {'mode': 'stock-profiles'}
     stock_profiles = previous == stock_proof or 'home' not in default_apps
     if stock_profiles:
-        if (previous not in (None, stock_proof) or ('home' in default_apps and home != STOCK_HOME)
-                or record is None or not device.stock_profiles_eligible(record)):
-            raise ValueError('route_readback_unverified')
+        if previous not in (None, stock_proof) or ('home' in default_apps and home != STOCK_HOME):
+            raise home_readback_error('home-settings', 'destination-unverified')
+        if record is None or not device.stock_profiles_eligible(record):
+            raise home_readback_error('home-settings', 'stock-proof-ineligible')
     elif not isinstance(home, str) or not home or home in APPS:
-        raise ValueError('route_readback_unverified')
+        raise home_readback_error('home-settings', 'destination-unverified')
     never=not stock_profiles and (record or {}).get('routing_never_applied') is True
     try:reply=device.rpc('com.webos.service.systemprofile/getProfiles',{'names':['defaultApps','idleApp'],'subscribe':False})
     except (OSError,RuntimeError,ValueError,KeyError,subprocess.SubprocessError) as error:
@@ -439,15 +449,15 @@ def routes(device, record=None, *, retire_orphan=False):
         raise
     if reply.get('returnValue') is not True:
         if never:return {'mode':'never-applied','home':home}
-        raise ValueError('route_readback_unverified')
+        raise home_readback_error('home-profiles', 'invalid-reply')
     profiles=reply['profiles']
     result=[home,profiles['defaultApps']['categories']['home'],profiles['idleApp']['appId']]
     if stock_profiles:
         if result[1:] != [STOCK_HOME, STOCK_HOME]:
-            raise ValueError('route_readback_unverified')
+            raise home_readback_error('home-profiles', 'destination-unverified')
         return stock_proof
     if any(not isinstance(item,str) or not item or item in APPS for item in result):
-        raise ValueError('owned_route_remains')
+        raise home_readback_error('home-profiles', 'destination-unverified', 'owned_route_remains')
     if never and isinstance((record or {}).get('routes'),dict):return {'mode':'never-applied','home':home}
     return result
 
@@ -554,7 +564,7 @@ def validate_package_receipts(record):
     packages=record.get('packages')
     # Older receipts lack the companion. The caller still checks the current
     # catalogue and filesystem for every known app, including the companion.
-    compatible = (set(APPS), set(APPS[:-1]))
+    compatible = (set(APPS), set(APPS[:-1]), set(APPS[:-2]), set(APPS[:-3]))
     if not isinstance(packages,dict) or set(packages) not in compatible:
         raise ValueError('incomplete_removal_receipts')
     for app,item in packages.items():
@@ -649,7 +659,7 @@ def compact_audit(record, store):
     def safe_failure(value):
         result={k:v for k,v in value.items() if (k=='exception_type' and v in ('CalledProcessError',
             'TimeoutExpired','ValueError','RuntimeError','OSError','PermissionError','FileNotFoundError',
-            'TypeError','KeyError','TimeoutError','unknown'))
+            'TypeError','KeyError','TimeoutError','AttributeError','unknown'))
             or (k in ('exit_status','errno') and type(v) is int and -255<=v<=4095)}
         if type(value.get('stage')) is str and value['stage'] in phases:
             result['stage']=value['stage']

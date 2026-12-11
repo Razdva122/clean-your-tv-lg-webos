@@ -19,10 +19,15 @@ const envelope = {
   payload: bytes.toString('base64'),
   signature: crypto.sign('RSA-SHA256', bytes, key).toString('base64')
 };
-policy.verify(envelope, publicKey);
+const descriptor = policy.verify(envelope, publicKey);
+const verifyPackages = require('./sign-release-feeds.cjs').verifyLegacyPackages;
+const path = require('node:path');
+verifyPackages(path.dirname(manifest), [descriptor]);
 if (previous) {
   envelope.previous = JSON.parse(fs.readFileSync(previous));
-  policy.verify(envelope.previous, publicKey);
+  verifyPackages(path.dirname(previous), [
+    policy.verify(envelope.previous, publicKey)
+  ]);
   delete envelope.previous.previous;
 }
 fs.writeFileSync(output, JSON.stringify(envelope, null, 2) + '\n', {

@@ -18,6 +18,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
     await page.addInitScript((versions) => {
       window.calls = [];
       window.renewEnabled = false;
+      window.renewalFailure = null;
       window.helperStopped = false;
       window.helperStarting = false;
       window.helperStatusAvailable = true;
@@ -110,7 +111,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
                   state: { enabled: false }
                 });
             } else if (uri.startsWith('luna://com.gathin.tvhome.renewal/')) {
-              if (uri.endsWith('/enable')) renewEnabled = true;
+              if (uri.endsWith('/enable')) renewEnabled = !renewalFailure;
               if (uri.endsWith('/disable')) renewEnabled = false;
               r.state = {
                 enabled: renewEnabled,
@@ -122,6 +123,10 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
                     }
                   : null
               };
+              if (renewalFailure && !renewEnabled) {
+                r.state.error = 'schedule-unavailable';
+                r.state.diagnostic = renewalFailure;
+              }
             } else if (uri.endsWith('registerServerStatus')) r.connected = true;
             this.onservicecallback(JSON.stringify(r));
           }, 10);
@@ -397,6 +402,29 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
       .locator('#renewalStatus')
       .filter({ hasText: 'Auto-renewal off' })
       .waitFor();
+    await page.evaluate(() => {
+      renewalFailure = {
+        component: 'renewal',
+        operation: 'schedule',
+        code: 'REJECTED',
+        errorCode: -13,
+        errorText: 'PRIVATE LS2 reply'
+      };
+    });
+    await page.locator('#renewalToggle').click();
+    await page
+      .locator('#renewalStatus')
+      .filter({ hasText: 'schedule-unavailable' })
+      .waitFor();
+    await page.locator('#developerBack').click();
+    await page.locator('#developerOpen').click();
+    await page.locator('#renewalDiagnostics').click();
+    const report = await page.locator('#renewalDetails').innerText();
+    assert.match(
+      report,
+      /"diagnostic": \{"component":"renewal","operation":"schedule","code":"REJECTED","errorCode":-13\}/
+    );
+    assert.doesNotMatch(report, /PRIVATE LS2 reply|errorText/);
     await page.locator('#developerBack').click();
     await page.locator('[data-category=updates]').click();
     await page.locator('#renewalUpdates').click();

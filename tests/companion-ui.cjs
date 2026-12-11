@@ -42,6 +42,8 @@ for package,folder,app in ((root,'root','com.cleanyourtv.root.updater'),(work/'u
     let file;
     if (name.startsWith('/root/') || name.startsWith('/updater-app/'))
       file = path.join(tmp, name);
+    else if (name === '/launcher/screensaver-config.js')
+      file = path.join(root, 'screensaver/settings.js');
     else file = path.join(root, name);
     if (!file.startsWith(root + path.sep) && !file.startsWith(tmp + path.sep)) {
       res.writeHead(403);
@@ -104,6 +106,7 @@ for package,folder,app in ((root,'root','com.cleanyourtv.root.updater'),(work/'u
       window.update = null;
       window.systemUpdate = null;
       window.failStatus = false;
+      window.failHomeStatus = false;
       window.supervisorAbsent =
         new URL(location.href).searchParams.get('supervisor') === 'absent';
       window.PalmSystem = {
@@ -119,7 +122,10 @@ for package,folder,app in ((root,'root','com.cleanyourtv.root.updater'),(work/'u
           let reply = { returnValue: true };
           if (uri.endsWith('/getSystemSettings'))
             reply.settings = { localeInfo: { locales: { UI: 'ru-RU' } } };
-          else if (uri.endsWith('/homeStatus')) reply.enabled = true;
+          else if (uri.endsWith('/homeStatus'))
+            reply = window.failHomeStatus
+              ? { returnValue: false, errorCode: -1 }
+              : { returnValue: true, enabled: true };
           else if (uri === 'luna://com.local.nativehome.service/status')
             Object.assign(reply, {
               running: window.helperRunning,
@@ -226,6 +232,7 @@ for package,folder,app in ((root,'root','com.cleanyourtv.root.updater'),(work/'u
     await helper
       .getByRole('button', { name: 'Запустить Helper', exact: true })
       .click();
+    await page.evaluate(() => (failHomeStatus = true));
     await page
       .locator('#homeConfirmation')
       .getByRole('button', { name: 'Запустить Helper', exact: true })
@@ -250,6 +257,15 @@ for package,folder,app in ((root,'root','com.cleanyourtv.root.updater'),(work/'u
       'Открыть Home',
       'focus leaves the hidden restart action'
     );
+    await helper
+      .getByText('Helper запущен. Состояние управления Home недоступно.')
+      .waitFor();
+    assert(
+      await helper
+        .getByRole('button', { name: 'Настроить кнопку Home' })
+        .isDisabled()
+    );
+    await page.evaluate(() => (failHomeStatus = false));
     await helper
       .getByRole('button', { name: 'Обновить состояние', exact: true })
       .click();

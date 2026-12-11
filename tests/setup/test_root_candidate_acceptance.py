@@ -25,7 +25,7 @@ class RootCandidateAcceptanceTests(unittest.TestCase):
 
     def scenario(self, body):
         setup = '''
-from legacy_ota_fixture import LegacyOTA,sha
+from legacy_ota_fixture import ReusingLegacyOTA,sha
 from pathlib import Path
 from unittest.mock import patch
 import base64,importlib.util,json,os,shutil,subprocess,sys
@@ -33,8 +33,7 @@ spec=importlib.util.spec_from_file_location('acceptance',Path('scripts/root-cand
 a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
 # The retained fixture omits CLI/launcher. Restore exact public-tag CLI and
 # deterministic build launcher solely in the temporary offline tree.
-OriginalFixture=LegacyOTA
-class LegacyOTA(OriginalFixture):
+class LegacyOTA(ReusingLegacyOTA):
  def __enter__(self):
   f=super().__enter__()
   cli_path=Path('tests/system_updates/fixtures/public-1.3.0-system-cli.py')

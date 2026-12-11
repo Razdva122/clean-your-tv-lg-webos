@@ -12,7 +12,8 @@ import subprocess
 import sys
 import uuid
 from .activation import Slots
-from .core import version, FINISHED, RECOVERY_FIELDS, tile_product, check_tile_transaction
+from .core import (version, FINISHED, RECOVERY_FIELDS, tile_product, check_tile_transaction,
+                   profile_read_request, compact_applied_profile)
 from .support.store import Store, encode
 from .support.package import safe_bytes
 
@@ -361,7 +362,10 @@ class Bootstrap:
         return self.summary(tx)
 
     def handle(self, method, payload):
-        if method not in FIELDS or not isinstance(payload,dict) or set(payload) not in (FIELDS[method], RECOVERY_FIELDS.get(method)): raise ValueError('Invalid bootstrap request')
+        if (method not in FIELDS or not isinstance(payload, dict) or
+                (set(payload) not in (FIELDS[method], RECOVERY_FIELDS.get(method)) and
+                 not (method == 'restoreProfile' and profile_read_request(payload)))):
+            raise ValueError('Invalid bootstrap request')
         if 'edition' in payload and payload['edition'] not in ('root','no-root'): raise ValueError('Invalid edition')
         tx = self.active_transition()
         scope = payload if method in RECOVERY_FIELDS and 'edition' in payload else None
@@ -380,7 +384,29 @@ class Bootstrap:
             return self.handle('status', {'edition': scope['edition']} if scope else {})
         if method == 'rollback' and tx: return self.recover(abort=True, scope=scope)
         if tx and method not in ('restoreProfile',): raise ValueError('System updater replacement is pending')
-        result=self.call(self.slots.active(), method, payload)
+        code = self.slots.active()
+        if method == 'restoreProfile' and tx is None and code == self.code:
+            # The bundled engine is already in the verified bootstrap inventory.
+            # Use its ordinary read handler without another interpreter and JSON hop.
+            from .cli import handle
+            from .device import Device
+            device = Device(self.product, code=code, uid=self.product.uid)
+            return handle(method, payload, self.product, device)
+        if method == 'restoreProfile' and 'startup' in payload:
+            # Only the verified bundled engine supplies combined startup state.
+            payload = {key: value for key, value in payload.items() if key != 'startup'}
+        if method == 'restoreProfile' and 'applied' in payload:
+            # Independently signed engines may predate the optional startup hint.
+            edition = payload['edition']
+            result = self.call(code, method, {'edition': edition})
+            if not tx and isinstance(result, dict) and {'profile', 'transaction', 'version', 'phase'} <= result.keys():
+                try:
+                    product = self.product.read('transaction')
+                except ValueError:
+                    return result
+                return compact_applied_profile(product, result, edition, payload['applied']) or result
+            return result
+        result=self.call(code, method, payload)
         if method=='status':
             if result is None and last and last.get('engineOnly'):return self.summary(last)
             if isinstance(result,dict):

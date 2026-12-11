@@ -12,9 +12,14 @@ def finite(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
+class TransientLeaseRead(OSError):
+    """An interrupted read of the volatile heartbeat. Authority was checked."""
+
+
 def watch(transaction, boot, load, restore, clock, sleep):
     previous = None
     previous_clock = None
+    retry_deadline = None
     def fail(reason):
         restore(reason)  # Adapter verifies restoration or retains recovery state.
         return reason
@@ -23,13 +28,24 @@ def watch(transaction, boot, load, restore, clock, sleep):
         if not finite(now) or (previous_clock is not None and now < previous_clock):
             return fail('clock-reset')
         previous_clock = now
+        if retry_deadline is not None and now >= retry_deadline:
+            return fail('lease-expired')
         try: lease = load()
+        except TransientLeaseRead:
+            # Reread authority and heartbeat only inside the last valid lease.
+            if previous is None or retry_deadline is not None:
+                return fail('unreadable-lease')
+            retry_deadline = previous['expires']
+            continue
         except (OSError, ValueError): return fail('unreadable-lease')
         # A heartbeat can be published while load() is reading. Validate against
         # a time sampled after that read, not a stale pre-read timestamp.
         now = clock()
         if not finite(now) or now < previous_clock: return fail('clock-reset')
         previous_clock = now
+        if retry_deadline is not None and now >= retry_deadline:
+            return fail('lease-expired')
+        retry_deadline = None
         if not isinstance(lease, dict): return fail('invalid-lease')
         if not isinstance(lease.get('transaction'), str): return fail('invalid-lease')
         if lease['transaction'] != transaction: return 'superseded'

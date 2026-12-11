@@ -25,7 +25,7 @@ used. A failed action remains distinguishable from its subsequent successful
 status refresh. Boolean `enabled` and `keepSource` (Stay on HDMI or Live TV when the TV wakes)
 values are copied when the Helper reports them.
 
-Each diagnostic has three allowlisted fields:
+Each diagnostic has three required, allowlisted fields:
 
 ```json
 {"component":"settings","operation":"mkdir","code":"EACCES"}
@@ -40,6 +40,18 @@ Each diagnostic has three allowlisted fields:
   invalid JSON/state and timeouts. Unrecognized exceptions become `UNKNOWN`.
 - A bounded numeric `errorCode` may accompany a bus failure. Its presence alone
   does not prove why the bus rejected the request. Raw `errorText` is omitted.
+
+For [#918](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/918),
+`schedule-unavailable` means that Activity Manager did not confirm registering
+the hourly activity. The `renewal` diagnostic with operation `schedule` records
+`REJECTED` for an unsuccessful reply, `TIMEOUT` after 10 seconds without a reply,
+or `CALL_EXCEPTION` if initiating the bus call throws. A rejected reply may include
+its signed 32-bit `errorCode`. This diagnostic appears before any renewal check
+and is distinct from a `homeStatus` timeout.
+
+Home declares `activity.operation` in its app manifest for the renewal service's
+Activity Manager calls. LG lists this group for `create` and `cancel` on
+webOS TV 26 with ACG enforcement. See the [LG ACG guide](https://webostv.developer.lge.com/develop/guides/acg-guide).
 
 Paths, credentials, arbitrary exception text, raw service replies and unrecognized
 status strings are not copied into the displayed report. Diagnostics are held

@@ -52,9 +52,9 @@ class UpdateGuardTests(unittest.TestCase):
                    pending=False, retained=False, complete=False, migration_supported=False)
         with tempfile.TemporaryDirectory() as folder:
             owner=Ownership(Store(Path(folder).resolve()/'ownership',uid=os.getuid()))
-            with patch('installation.device_snapshot',return_value=fresh), patch('runtime.c1_gate.probe',side_effect=ValueError('unsupported C1')):
-                with self.assertRaisesRegex(ValueError,'unsupported C1'):
-                    with device_operation('deploy',ownership=owner,read=lambda path:None,check=deploy.experimental_admission):
+            with patch('installation.device_snapshot',return_value=fresh), patch('runtime.c1_keyfilter.probe',side_effect=ValueError('unsupported compositor')):
+                with self.assertRaisesRegex(ValueError,'unsupported compositor'):
+                    with device_operation('deploy',ownership=owner,read=lambda path:None,check=lambda: deploy.experimental_admission('compositor-keyfilter-v1')):
                         self.fail('admission allowed device mutation')
             self.assertIsNone(owner.status())
             self.assertFalse((Path(folder)/'ownership/operation.json').exists())
@@ -64,8 +64,8 @@ class UpdateGuardTests(unittest.TestCase):
         import deploy
         retained=dict(supported=True, packages_match=False, receipts_match=False,
                       pending=False, retained=True, complete=False, migration_supported=False)
-        with patch('installation.device_snapshot',return_value=retained), patch('runtime.c1_gate.probe') as probe:
-            with self.assertRaisesRegex(ValueError,'completely fresh'):deploy.experimental_admission()
+        with patch('installation.device_snapshot',return_value=retained), patch('runtime.c1_keyfilter.probe') as probe:
+            with self.assertRaisesRegex(ValueError,'completely fresh'):deploy.experimental_admission('compositor-keyfilter-v1')
             probe.assert_not_called()
 
     def test_experimental_runtime_refuses_ota_before_reservation_or_profiles(self):

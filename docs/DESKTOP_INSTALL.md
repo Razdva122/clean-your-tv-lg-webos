@@ -150,6 +150,12 @@ See the [localized installation, use and recovery guides](LANGUAGES.md).
 
 - Turn on the TV and connect it to the same home network as your computer.
 - Select a discovered TV, or use the address field and **Help finding my TV**.
+- If your TV is missing, choose **Extended search**, select your home network
+  and click **Search this network**. Use this only on a network you have
+  permission to search. This contacts devices in the displayed address range
+  on webOS ports 3001 and 3000 without requesting pairing or sending credentials.
+  Check the address against the IP shown on your TV before connecting.
+  If your TV is outside the range or doesn't respond, enter its IP manually.
 - Choose **No-root** for LG Developer Mode, or **Root** for an already rooted TV.
   Connection detection sets the current choice to match the detected connection; you can select either edition. Root privileges are verified after sign-in.
 - Review the TV and edition, then click **Continue**. No-root requests control
@@ -166,6 +172,11 @@ See the [localized installation, use and recovery guides](LANGUAGES.md).
   over SSH; this does not certify older-TV compatibility. Root activates Home
   control and opens Clean Your TV Home immediately. There is
   no trial countdown or Keep confirmation.
+
+For a TV you have already set up, open **Maintenance**. Choose **Check TV status**
+to see what is installed, **Return to LG Home** to restore the stock Home screen,
+or **Uninstall Clean Your TV** to review removal. Open **Advanced** for other
+maintenance actions. During setup, changing optional LG settings can be skipped.
 
 After **Check connection and create a diagnostic report** succeeds, the main
 action is **Continue setup**. It reuses the checked TV, edition and SSH connection;
@@ -214,7 +225,7 @@ current setup and save the diagnostic report.
 In No-root, choose **Home button diagnostics** on the results screen to review
 what you already reported and save the existing report. If a recording of a
 physical press is still needed, open **Home button diagnostics** from the
-**Maintenance action** menu. In Root, choose **Check TV status** to read current
+**Maintenance → Advanced** menu. In Root, choose **Check TV status** to read current
 Home routing on the same TV connection.
 
 <a id="guided-no-root-recovery-and-reinstallation-in-130"></a>
@@ -227,9 +238,13 @@ Home routing on the same TV connection.
   another edition. If a No-root package result is unknown and the wizard offers
   **Check TV status**, use it first. Confirm any offered change separately.
   See [the No-root and Root setup choices](RECOVERY.md#finish-an-interrupted-installation).
+- **TV asleep during No-root setup.** Turn the TV on with the remote and
+  wait for its Home screen. Choose **Review recovery options** with the same
+  saved connection and confirm **Finish No-root configuration?** if offered.
+  The installer uses the verified packages already on the TV.
 - **LG Home is restored.** If you chose **Return to LG Home**
   during **Uninstall Clean Your TV**, choose **Continue removal** when it appears.
-  If you returned to LG Home from **Maintenance action**, the apps stay
+  If you returned to LG Home from **Maintenance**, the apps stay
   installed. Use **Uninstall Clean Your TV** in that menu to remove them.
 - **Clean Your TV removal is verified.** Choose **Close** to finish or
   **Set up my TV** to start a new setup on the same TV, using the same connection
@@ -255,6 +270,11 @@ any installed No-root Home, Helper and Home Updater packages. It also removes
 owned updater bus permissions and the System Updater supervisor when present.
 Other TV applications stay installed.
 
+If Root setup shows recovery for an earlier No-root removal and Developer Mode
+SSH is unavailable, choose **Uninstall Clean Your TV** with the saved **Root**
+connection when offered and confirm full removal. After removal is verified,
+start Root setup separately.
+
 This also works if an older cytv already removed Root but left Root Updater behind.
 The wizard checks that the updater is idle before stopping it and verifies that
 project apps, service registrations and startup hooks are gone. If a removal was
@@ -271,7 +291,7 @@ local reports remain installed on your computer.
 
 ## Adjust LG settings with Debloat
 
-Choose **Maintenance → Adjust LG settings (Debloat)** and use your saved TV
+Choose **Maintenance → Advanced → Adjust LG settings (Debloat)** and use your saved TV
 connection. Select the settings you want to change and choose **Apply selected
 settings**. Approve the TV's pairing request if it appears. Review each result,
 then choose **Continue** to reach **Save diagnostic report…**. This action only
@@ -286,7 +306,7 @@ When this connection has saved original values, select a setting to restore it i
 ## Finish a Root rollback
 
 Use the saved Root connection and choose **Recover Root Updater rollback** or
-**Recover Root System Updater rollback** under **Maintenance**, matching the
+**Recover Root System Updater rollback** under **Maintenance → Advanced**, matching the
 updater that reported a rollback readiness failure. Confirm the action when
 prompted. For Root System Updater only, select **Start a new audited attempt
 after the previous deadline** if the previous recovery attempt expired and the
@@ -295,7 +315,7 @@ another attempt.
 
 ## Clear WAM caches on a rooted TV
 
-Choose **Maintenance → Clear WAM caches (root required)**. Review the estimated
+Choose **Maintenance → Advanced → Clear WAM caches (root required)**. Review the estimated
 size, available space and slower-next-launch warning before confirming; the
 default is No. This requests only native WAM `cache` and `codecache` cleanup.
 It does not clear Session Storage or other app data, reboot or resume setup.
@@ -346,6 +366,18 @@ These changes require rebuilt candidate Home/services and desktop CYTV packages.
 They do not change published downloads. Host/browser tests are not physical-TV
 acceptance; model/firmware-specific storage and installer behavior remain untested.
 
-Root Beta startup migration uses `cytv migrate-root-beta --edition root --root-variant node012-beta` with the saved Root SSH connection and **Change Home** off. It keeps the application and preferences. A saved removal can be superseded only when its original device evidence proves cleanup has not started. Interrupted migration continues with the same installer payload. To restore the saved private runtime, keep Change Home off and add `--rollback-beta-startup` to that command. Recovery records and the inverse remain on the TV.
+Run `cytv migrate-root-beta --edition root --root-variant node012-beta` with the
+saved Root SSH connection and **Change Home** off. Confirm the migration once.
+If an earlier removal stopped before package removal, the installer checks the
+TV's saved records and restores the Root Beta service as needed. It verifies
+that the service responds and keeps the existing app and preferences.
 
-If migration cannot verify a submitted LG Home selection, keep the diagnostic and migration records. With Change Home off, use the same command with `--rollback-beta-startup` to restore the prior private runtime. An uncertain Home-setting submission is resolved by readback and is never sent again automatically. A previously absent LG Home override may become explicit during migration; appearance and startup-source preferences are preserved.
+If the connection drops during migration, run the same command with the same
+installer build. The installer uses the saved progress. For a migration that
+started with a working recovery service, `--rollback-beta-startup` restores
+the prior private runtime with **Change Home** off. Recovery records remain
+on the TV.
+
+If a submitted LG Home selection cannot be verified, keep the diagnostic and
+migration records. The installer checks the result before continuing. A
+previously absent LG Home override may become explicit during migration.
