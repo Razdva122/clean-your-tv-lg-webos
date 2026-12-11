@@ -2,6 +2,11 @@ name: cytv standalone builds
 on:
   workflow_dispatch:
     inputs:
+      verify_issue410:
+        description: 'Verify the existing Linux CLI archive for issue 410 without rebuilding'
+        type: boolean
+        required: false
+        default: false
       full_candidate:
         description: 'Freeze this release/next source and build all release artifacts with complete validation'
         type: boolean
@@ -25,6 +30,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   scope:
+    if: inputs.verify_issue410 != true
     runs-on: ubuntu-latest
     outputs:
       candidate: ${{ steps.scope.outputs.candidate }}
@@ -336,3 +342,57 @@ jobs:
           name: homebrew-candidate
           path: dist/homebrew-candidate/
           if-no-files-found: error
+
+  verify-issue410:
+    if: inputs.verify_issue410 == true
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9881f53c41cf7898d351024b5dbd7b94aa3ec75d
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyInstaller
+      - name: Verify the uploaded ZIP, ELF and Root Beta contents
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          gh api repos/Razdva122/clean-your-tv-lg-webos/actions/artifacts/16559205895/zip > "$RUNNER_TEMP/cytv-linux-x64.zip"
+          python - "$RUNNER_TEMP/cytv-linux-x64.zip" 'sha256:fe805d6635932561ec8c91a6ea1844c4a3bc0c09581edda4e08c33fed32fc8df' '381293787' <<'VERIFY'
+          import hashlib
+          import json
+          from pathlib import Path
+          import runpy
+          import sys
+          import zipfile
+
+          from PyInstaller.archive.readers import CArchiveReader
+
+          zip_path, expected_sha, expected_size = sys.argv[1:]
+          zip_path = Path(zip_path)
+          with zip_path.open('rb') as stream:
+              assert hashlib.file_digest(stream, 'sha256').hexdigest() == expected_sha.removeprefix('sha256:')
+          assert zip_path.stat().st_size == int(expected_size)
+          with zipfile.ZipFile(zip_path) as bundle:
+              assert bundle.namelist() == ['cytv']
+              binary = Path(bundle.extract('cytv', zip_path.parent))
+          with binary.open('rb') as stream:
+              elf = stream.read(20)
+          assert elf[:6] == b'\x7fELF\x02\x01' and int.from_bytes(elf[18:20], 'little') == 62
+
+          archive = CArchiveReader(str(binary))
+          versions = json.loads(Path('release-versions.json').read_text())
+          assert versions['cytv'] == '0.28.2'
+          verify_embedded = runpy.run_path('scripts/assemble-release.py')['verify_embedded']
+          count = verify_embedded(lambda name: archive.extract('payload/' + name), versions)
+          for filename in ('observed_install.py', 'deploy.py'):
+              expected = Path('root-edition', filename).read_bytes()
+              names = [name for name in archive.toc if name.startswith('payload/') and name.endswith('/' + filename)]
+              assert any(name.startswith('payload/legacy-root-beta/') for name in names), names
+              assert all(archive.extract(name) == expected for name in names), names
+              print(f'{filename} matches the source in {len(names)} bundled copies, including Root Beta')
+          print(f'GitHub ZIP SHA-256, Linux x86-64 ELF and all {count} payload hashes verified')
+          VERIFY
