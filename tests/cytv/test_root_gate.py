@@ -103,6 +103,24 @@ class RootGateTests(unittest.TestCase):
         self.assertEqual(self.remote.calls, [])
         self.assertIsNone(self.store.pending(self.profile))
 
+    def test_beta_storage_shortfall_reaches_report_before_upload(self):
+        from cytv import diagnostics, storage
+        self.profile['root_variant'] = 'node012-beta'
+        path = self.folder / 'release.json'
+        path.write_text(json.dumps(dict(json.loads(path.read_bytes()), runtime_variant='node012-beta')))
+        self.refresh()
+        self.remote.run = Mock(return_value='PRIVATE-device 100 100 0 100% /PRIVATE-mount')
+        with self.assertRaises(storage.TVStorageShortfall) as caught:
+            root_gate.install(self.installer, self.inventory)
+        self.assertFalse(self.remote.uploads)
+        report = json.loads(diagnostics.create_report(self.store, 'install', self.profile,
+                            'install-packages', caught.exception).read_text())
+        row, = report['storage_shortfalls']
+        self.assertEqual(row['location'], '/tmp')
+        self.assertEqual(row['required_bytes'], row['shortfall_bytes'])
+        self.assertEqual(row['available_bytes'], 0)
+        self.assertNotIn('PRIVATE', json.dumps(report))
+
     def test_runtime_variant_cannot_cross_normal_and_beta_payloads(self):
         path = self.folder/'release.json'
         original = json.loads(path.read_bytes())

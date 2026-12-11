@@ -674,6 +674,22 @@ def status_summary(value):
     return result
 
 
+def storage_shortfalls(value):
+    locations = ('/tmp', '/var/lib', '/media/developer/apps', '/media/developer', 'Temporary RAM')
+    if not isinstance(value, list) or len(value) > len(locations):
+        return {}
+    rows = []
+    for row in value:
+        row = mapping(row)
+        location = row.get('location')
+        required, available = row.get('required_bytes'), row.get('available_bytes')
+        if (location in locations and type(required) is int and type(available) is int
+                and 0 <= available < required < 2**63):
+            rows.append(dict(location=location, required_bytes=required, available_bytes=available,
+                             shortfall_bytes=required - available))
+    return {'storage_shortfalls': rows} if rows else {}
+
+
 def failure_summary(value):
     """Revalidate persisted evidence too; no free-text fields cross this boundary."""
     value = mapping(value)
@@ -686,6 +702,8 @@ def failure_summary(value):
                    'AuthenticationException', 'BadHostKeyException', 'NoValidConnectionsError',
                    'OSError', 'RuntimeError', 'ValueError', 'TimeoutError', 'Exception')
     result['error_type'] = choice(value.get('error_type'), error_types, 'Exception')
+    if result['error_type'] == 'TVStorageShortfall' and result['reason_code'] == 'tv-storage-full':
+        result.update(storage_shortfalls(value.get('storage_shortfalls')))
     if 'guidance' in value:
         from .failure_help import report_summary
         result['guidance'] = report_summary(value['guidance'])
