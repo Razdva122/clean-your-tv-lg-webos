@@ -193,7 +193,8 @@ class GuardianPulseTests(unittest.TestCase):
   with patch.object(d,'trusted_dir'):
    for error in (OSError('missing pulse'),ValueError('unsafe pulse')):
     with self.subTest(error=error),patch.object(d,'safe_json_pulse',side_effect=error) as read:
-     with self.assertRaises(error):h.require_guardian('tx')
+     with self.assertRaises(type(error)) as raised:h.require_guardian('tx')
+     self.assertIs(raised.exception,error)
      self.assertEqual(read.call_count,1)
 
  def test_missing_or_stalled_guardian_pulse_is_not_healthy(self):

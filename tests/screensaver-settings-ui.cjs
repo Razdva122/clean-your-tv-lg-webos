@@ -1132,9 +1132,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
           document.head.appendChild(base);
           calls = [];
         }, inlineOrigin);
-        const preview = page.getByRole('button', {
-          name: 'Preview screensaver'
-        });
+        const preview = page.locator('#screensaverPreview');
         await preview.focus();
         await page.keyboard.down('Enter');
         const inline = page.locator('.screensaver-inline.visible');

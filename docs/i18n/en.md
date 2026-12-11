@@ -201,7 +201,7 @@ In the desktop installer, open **Maintenance → Advanced → Adjust LG settings
 
 ## Settings
 
-Open **Home settings → Screensaver** to see where and when it starts automatically. Pick **Clock only** for time and date on a dark background, or choose another background and use **Show clock and date**. Select **Preview screensaver** to see it full screen. Press **Back** on the remote to return to the preview button. The screensaver is on by default when there is no saved preference.
+Open **Home settings → Screensaver** to see where and when it starts automatically. Pick **Clock only** for time and date on a dark background, or choose another background and use **Show clock and date**. In **Ambient glow**, the clock changes style every 15 minutes. The glow and clock dim from 23:00 to 06:00 TV time. Select **Preview screensaver** to see it full screen. Press **Back** on the remote to return to the preview button. The screensaver is on by default when there is no saved preference.
 
 Under **Settings → Tiles and grid**, turn on **Sort by most used** to bring apps you launch often to the top of the grid. The dock keeps its order. Hold OK to edit in manual order, including moving a tile to Hide. Turn the switch off to return to your manual order. You can also choose this at the end of the cytv installer’s Settings step.
 
