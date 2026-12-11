@@ -66,7 +66,7 @@ jobs:
         run: python scripts/check-engine-transition.py
   validation:
     needs: scope
-    if: needs.scope.outputs.installers == 'true'
+    if: ${{ false }} # Outside this focused Linux CLI feedback build.
     permissions:
       contents: read
       actions: read
@@ -77,7 +77,7 @@ jobs:
       full_suite: ${{ needs.scope.outputs.full == 'true' }}
   android-package:
     needs: scope
-    if: needs.scope.outputs.installers == 'true'
+    if: ${{ false }} # Outside this focused Linux CLI feedback build.
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
@@ -241,17 +241,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            asset: cytv-windows-x64
-            binary: dist/cytv.exe
           - os: ubuntu-22.04
             asset: cytv-linux-x64
-            binary: dist/cytv
-          - os: macos-15
-            asset: cytv-macos-arm64
-            binary: dist/cytv
-          - os: macos-15-intel
-            asset: cytv-macos-x64
             binary: dist/cytv
     runs-on: ${{ matrix.os }}
     steps:
@@ -321,33 +312,7 @@ jobs:
           path: ${{ runner.temp }}/ci-evidence/receipt.json
           retention-days: 2
           if-no-files-found: error
-      - run: python scripts/build-cytv.py --desktop
-      - name: Verify installed Linux desktop package
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y ./dist/cytv-linux-x64.deb
-          /opt/clean-your-tv/cytv-desktop --check-runtime
-          xvfb-run -a env QT_QPA_PLATFORM=xcb /opt/clean-your-tv/cytv-desktop --smoke-test
-      - name: Verify redirected Windows console output
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $env:CYTV_CONSOLE_EXECUTABLE = (Resolve-Path dist/cytv.exe).Path
-          python -m unittest discover -s tests/cytv -p test_console_encoding.py -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verify extracted Windows desktop package
-        if: runner.os == 'Windows'
-        shell: pwsh
-        timeout-minutes: 3
-        run: |
-          $destination = Join-Path $env:RUNNER_TEMP 'cytv-desktop-smoke'
-          Expand-Archive -LiteralPath dist/cytv-windows-x64-desktop.zip -DestinationPath $destination
-          $exe = Join-Path $destination 'cytv-desktop/cytv-desktop.exe'
-          $env:QT_QPA_PLATFORM = 'offscreen'
-          foreach ($argument in @('--check-payload', '--check-runtime', '--smoke-test')) {
-            $process = Start-Process -FilePath $exe -ArgumentList $argument -Wait -PassThru
-            if ($process.ExitCode -ne 0) { throw "Windows desktop $argument failed: $($process.ExitCode)" }
-          }
+      - run: python scripts/build-cytv.py
       - uses: actions/upload-artifact@v4
         with:
           overwrite: true
@@ -355,21 +320,11 @@ jobs:
           name: ${{ matrix.asset }}
           path: ${{ matrix.binary }}
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          overwrite: true
-          retention-days: ${{ inputs.full_candidate && 90 || 14 }}
-          name: ${{ matrix.asset }}-desktop
-          path: |
-            dist/cytv-macos-*.zip
-            dist/cytv-linux-x64.deb
-            dist/cytv-windows-x64-desktop.zip
-          if-no-files-found: error
 
   homebrew:
     needs: scope
     continue-on-error: ${{ needs.scope.outputs.homebrew_required != 'true' }}
-    if: inputs.homebrew_candidate || (needs.scope.outputs.installers == 'true' && (needs.scope.outputs.full != 'true' || needs.scope.outputs.homebrew_required == 'true'))
+    if: ${{ false }} # Outside this focused Linux CLI feedback build.
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:

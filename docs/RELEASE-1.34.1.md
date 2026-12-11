@@ -2,6 +2,7 @@
 
 This opt-in build contains the integrated changes for #1053. The current public stable release remains v1.34.0. Download development installers from the associated GitHub Actions run. They are intended for focused feedback on reported problems.
 
+- The Linux CLI retains an explicit webOS install rejection and its numeric code if independent completion is unavailable (#410). No hardware result is available for this change.
 - Root diagnostics identify nonstandard KeyFilters and missing scripts, report the matched supervisor recovery decision, retain operation identity and expose storage and passive package evidence (#1056, #1057, #1061, #1065).
 - Root Home opens in full on ordinary launch and the guardian reads a consistent heartbeat snapshot during replacement (#1058, #1060).
 - Both editions improve screensaver selection and preview. Ambient glow rotates clock styles and dims at night (#1059, #1062).
@@ -13,7 +14,7 @@ The single-package Homebrew pilot remains outside this build. Physical TV accept
 
 | Component | Development package |
 | --- | --- |
-| cytv installer | 0.28.1 |
+| cytv installer | 0.28.2 (Linux CLI only) |
 | Home FHD/HD | 1.25.1 |
 | Home Helper | 0.11.14 |
 | Root edition | 0.30.1 |
