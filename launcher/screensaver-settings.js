@@ -28,6 +28,7 @@
   var contextActive = false;
   var stopped = false;
   var handoff = null;
+  var previewFocusPending = false;
   var actionPending = null;
   var activityTimer = null;
   var activityBusy = false;
@@ -55,6 +56,13 @@
   var clockPreferencesReady = false;
   var clockSyncQueued = false;
   var delays = [30000, 60000, 300000, 900000, 1800000];
+  var delayLabels = [
+    '30 seconds',
+    '1 minute',
+    '5 minutes',
+    '15 minutes',
+    '30 minutes'
+  ];
 
   if (root.HomeI18n && root.HomeI18n.add)
     root.HomeI18n.add({
@@ -70,15 +78,25 @@
         'Off': 'Выкл.',
         'Personal backgrounds appear only on CYTV Home.':
           'Личные фоны показываются только на главном экране CYTV.',
-        'Turn on the screensaver to edit its settings.':
-          'Включите заставку, чтобы изменить её настройки.',
-        'Show clock': 'Показывать часы',
+        'Automatic start is off. Turn on the screensaver to edit its settings.':
+          'Автозапуск выключен. Включите заставку, чтобы изменить настройки.',
+        'Starts on Home after {delay} of inactivity.':
+          'На главном экране заставка запускается по таймеру бездействия ({delay}).',
+        '{seconds} seconds': '{seconds} сек.',
+        'In supported apps, webOS decides when it starts.':
+          'В совместимых приложениях время запуска определяет webOS.',
+        'Auto-start is off on HDMI.': 'На HDMI автозапуск отключён.',
+        'Other apps use the LG screensaver.':
+          'В других приложениях работает заставка LG.',
+        'Choose an available background to start the screensaver.':
+          'Выберите доступный фон, чтобы заставка могла запуститься.',
         'Show clock and date': 'Показывать часы и дату',
         'Use the standard screensaver': 'Выбрать стандартную заставку',
         'Preview screensaver': 'Предпросмотр заставки',
-        'Start on Home after': 'Запуск на Home через',
+        'Home idle time': 'Задержка на главном экране',
         'Background': 'Фон',
-        'Clock': 'Часы',
+        'Clock only': 'Только часы',
+        'Press Back to return here.': 'Нажмите «Назад» на пульте для выхода.',
         'Ambient glow': 'Мягкое свечение',
         'Photo': 'Фото',
         '4K video': 'Видео 4K',
@@ -111,8 +129,6 @@
         'Checking screensaver availability…': 'Проверка доступности заставки…',
         'Screensaver is unavailable on this TV.':
           'Заставка недоступна на этом телевизоре.',
-        'Screensaver runs only in Clean Your TV.':
-          'Заставка работает только внутри Clean Your TV.',
         'Could not save screensaver settings.':
           'Не удалось сохранить настройки заставки.',
         'Screensaver preview is unavailable right now.':
@@ -285,30 +301,34 @@
     } else portrait.removeAttribute('src');
     portrait.hidden = !url;
     var ambient = state.mode === 'ambient';
-    qualitySummary.clock.hidden = !ambient && state.mode !== 'clock';
-    qualitySummary.clock.classList.toggle('screensaver-glow', ambient);
-    var showClock = state.mode === 'clock' || (ambient && state.clockOverlay);
-    qualitySummary.time.hidden = !showClock;
-    qualitySummary.date.hidden = !showClock || !ambient;
-    if (showClock) {
-      var time = new Date();
-      var locale = root.HomeI18n;
-      qualitySummary.time.textContent =
-        locale && locale.formatTime
-          ? locale.formatTime(time)
-          : ('0' + time.getHours()).slice(-2) +
-            ':' +
-            ('0' + time.getMinutes()).slice(-2);
-      if (ambient)
-        qualitySummary.date.textContent =
-          locale && locale.formatDate
-            ? locale.formatDate(time)
-            : time.toLocaleDateString(doc.documentElement.lang || undefined, {
-                weekday: 'long',
-                month: 'long',
-                day: 'numeric'
-              });
-    }
+    var clockOnly = state.mode === 'clock';
+    qualitySummary.frame.hidden = !url && !ambient && !clockOnly;
+    qualitySummary.frame.classList.toggle('screensaver-glow', ambient);
+    qualitySummary.clock.classList.toggle(
+      'screensaver-clock-over-media',
+      !!url
+    );
+    var showClock = clockOnly || state.clockOverlay;
+    qualitySummary.clock.hidden = !showClock;
+    var time = new Date();
+    var locale = root.HomeI18n;
+    var timeText =
+      locale && locale.formatTime
+        ? locale.formatTime(time)
+        : ('0' + time.getHours()).slice(-2) +
+          ':' +
+          ('0' + time.getMinutes()).slice(-2);
+    qualitySummary.time.textContent = timeText;
+    host.querySelector('#screensaverClockFace').textContent = timeText;
+    if (showClock)
+      qualitySummary.date.textContent =
+        locale && locale.formatDate
+          ? locale.formatDate(time)
+          : time.toLocaleDateString(doc.documentElement.lang || undefined, {
+              weekday: 'long',
+              month: 'long',
+              day: 'numeric'
+            });
     qualitySummary.heading.textContent = t(
       asset
         ? asset.label
@@ -318,7 +338,7 @@
             : 'My photo'
           : ambient
             ? 'Ambient glow'
-            : 'Clock'
+            : 'Clock only'
     );
     if (root.HomeWallpaperPanel) {
       root.HomeWallpaperPanel.renderBadges(
@@ -431,8 +451,40 @@
     return canEdit() && supportedChoice();
   }
   function status(message) {
-    if (host)
-      host.querySelector('.screensaver-status').textContent = t(message);
+    if (!host) return;
+    var output = host.querySelector('.screensaver-status');
+    var translated = t(message);
+    if (output.textContent !== translated) output.textContent = translated;
+  }
+  function automaticStartStatus() {
+    if (!state.enabled)
+      return t(
+        'Automatic start is off. Turn on the screensaver to edit its settings.'
+      );
+    if (!supportedChoice())
+      return t('Choose an available background to start the screensaver.');
+    var delayIndex = delays.indexOf(state.idleTimeoutMs);
+    var delay =
+      delayIndex >= 0
+        ? t(delayLabels[delayIndex])
+        : t('{seconds} seconds').replace(
+            '{seconds}',
+            Math.round(state.idleTimeoutMs / 1000)
+          );
+    var home = t('Starts on Home after {delay} of inactivity.').replace(
+      '{delay}',
+      delay
+    );
+    if (popupUnavailable)
+      return home + ' ' + t('Other apps use the LG screensaver.');
+    if (config.personal(state.mode, state.assetId))
+      return home + ' ' + t('Personal backgrounds appear only on CYTV Home.');
+    return (
+      home +
+      ' ' +
+      t('In supported apps, webOS decides when it starts.') +
+      (rootEdition() ? ' ' + t('Auto-start is off on HDMI.') : '')
+    );
   }
   function render() {
     if (!host) return;
@@ -462,9 +514,6 @@
     enabled.setAttribute('aria-checked', String(state.enabled));
     enabled.textContent =
       t('Screensaver') + ': ' + t(state.enabled ? 'On' : 'Off');
-    var ownMedia = config.personal(state.mode, state.assetId);
-    host.querySelector('#screensaverPersonalHint').hidden =
-      !editable || !ownMedia;
     if (!editable && receiverSignal) stopReceiver();
     var libraryControls = host.querySelectorAll(
       '[data-background-tab],[data-background-upload],#screensaverReceiverCancel'
@@ -472,14 +521,9 @@
     for (var b = 0; b < libraryControls.length; b++)
       libraryControls[b].disabled = !editable;
     var overlay = host.querySelector('#screensaverClockOverlay');
-    overlay.textContent = t(
-      state.mode === 'ambient' ? 'Show clock and date' : 'Show clock'
-    );
-    overlay.setAttribute(
-      'aria-checked',
-      String(state.mode === 'clock' || state.clockOverlay)
-    );
-    overlay.disabled = !editable;
+    overlay.hidden = state.mode === 'clock';
+    overlay.disabled = !editable || overlay.hidden;
+    overlay.setAttribute('aria-checked', String(state.clockOverlay));
     var defaults = host.querySelector('#screensaverLocal');
     defaults.hidden = supportedChoice();
     defaults.disabled = !editable;
@@ -508,6 +552,9 @@
     host
       .querySelector('#screensaverAmbientCard')
       .setAttribute('aria-pressed', String(state.mode === 'ambient'));
+    var clockCard = host.querySelector('#screensaverClockCard');
+    clockCard.disabled = !editable;
+    clockCard.setAttribute('aria-pressed', String(state.mode === 'clock'));
     host.querySelector('#screensaverSavedEmpty').hidden = !!(
       personal().photo || personal().video
     );
@@ -524,11 +571,6 @@
       add.disabled =
         !editable || !root.ScreensaverPersonal || !root.ThemeReceiver;
     });
-    host.querySelector('#screensaverDelay').textContent =
-      t('Start on Home after') +
-      (delays.indexOf(state.idleTimeoutMs) < 0
-        ? ' · ' + Math.round(state.idleTimeoutMs / 1000) + ' s'
-        : '');
     var choices = host.querySelectorAll('[data-screensaver-delay]');
     for (var i = 0; i < choices.length; i++) {
       choices[i].setAttribute(
@@ -538,7 +580,9 @@
       choices[i].disabled = !editable;
     }
     renderQuality();
-    host.querySelector('#screensaverPreview').disabled = busy || !running();
+    var preview = host.querySelector('#screensaverPreview');
+    preview.disabled = busy || !running();
+    host.querySelector('#screensaverPreviewHint').hidden = !running();
     host.setAttribute('aria-busy', String(busy));
     status(
       !known
@@ -555,11 +599,9 @@
                 : statusUnconfirmed && !rootEdition()
                   ? 'Could not check screensaver availability.'
                   : popupUnavailable
-                    ? 'Screensaver runs only in Clean Your TV.'
+                    ? automaticStartStatus()
                     : 'Screensaver is unavailable on this TV.'
-          : !state.enabled
-            ? 'Turn on the screensaver to edit its settings.'
-            : ''
+          : automaticStartStatus()
     );
     if (
       settingsActive &&
@@ -916,13 +958,24 @@
     }
     return { pulse: pulse, stop: stop };
   }
-  function dismissInline() {
+  function restorePreviewFocus() {
+    if (!previewFocusPending || !localFocused || doc.hidden || !doc.hasFocus())
+      return;
+    previewFocusPending = false;
+    var preview =
+      settingsActive && host && host.querySelector('#screensaverPreview');
+    if (visible(preview) && !preview.disabled) preview.focus();
+  }
+  function dismissInline(returnFocus) {
     if (!inlineFrame) return;
+    if (returnFocus === true && handoff && handoff.preview)
+      previewFocusPending = true;
     handoff = actionPending = null;
     root.clearTimeout(handoffTimer);
     releaseMedia();
     contextActive = false;
     if (idle) idle.refresh();
+    restorePreviewFocus();
   }
   function openInline(content, canMount, failed) {
     function mount(assets) {
@@ -1165,12 +1218,15 @@
   }
   function focus() {
     localFocused = true;
+    if (handoff && handoff.preview && !handoff.preparing && !inlineFrame)
+      previewFocusPending = true;
     releaseMedia();
     handoff = null;
     actionPending = null;
     root.clearTimeout(handoffTimer);
     contextActive = false;
     if (idle) idle.refresh();
+    restorePreviewFocus();
     refresh();
   }
   function cancelPreparing() {
@@ -1216,7 +1272,7 @@
         // Settings activates Preview on OK-down, before the frame exists.
         if (!inlineKeys[code]) return;
       }
-      dismissInline();
+      dismissInline(navigation);
     }
     function inlinePointer(event) {
       var move = event.type === 'pointermove' || event.type === 'mousemove';
@@ -1285,6 +1341,7 @@
         doc.removeEventListener(type, inlinePointer, true);
       });
       handoff = null;
+      previewFocusPending = false;
       clearMediaPreview();
       stopReceiver();
       releaseMedia();
@@ -1438,12 +1495,14 @@
     toggle.onclick = function () {
       configure({ enabled: !state.enabled });
     };
-    var overlay = button(header, 'screensaverClockOverlay', 'Show clock');
+    var overlay = button(
+      header,
+      'screensaverClockOverlay',
+      'Show clock and date'
+    );
     overlay.setAttribute('role', 'switch');
     overlay.onclick = function () {
-      if (state.mode === 'clock')
-        configure({ mode: 'ambient', assetId: '', clockOverlay: false });
-      else configure({ clockOverlay: !state.clockOverlay });
+      configure({ clockOverlay: !state.clockOverlay });
     };
 
     var fallback = button(
@@ -1496,20 +1555,23 @@
 
     var summary = doc.createElement('div');
     summary.className = 'wallpaper-summary';
+    var frame = doc.createElement('div');
+    frame.className = 'wallpaper-preview-image screensaver-preview-frame';
+    summary.appendChild(frame);
     var picture = doc.createElement('img');
-    picture.className = 'wallpaper-preview-image';
+    picture.className = 'wallpaper-preview-image screensaver-preview-photo';
     picture.alt = '';
     picture.hidden = true;
-    summary.appendChild(picture);
+    frame.appendChild(picture);
     var clock = doc.createElement('div');
-    clock.className = 'wallpaper-preview-image screensaver-clock-preview';
+    clock.className = 'screensaver-clock-preview';
     clock.hidden = true;
     var time = doc.createElement('span');
     var date = doc.createElement('span');
     date.className = 'screensaver-preview-date';
     clock.appendChild(time);
     clock.appendChild(date);
-    summary.appendChild(clock);
+    frame.appendChild(clock);
     var info = doc.createElement('div');
     info.className = 'wallpaper-info';
     var heading = doc.createElement('h4');
@@ -1525,6 +1587,7 @@
     qualityControls.setAttribute('aria-label', t('Background quality'));
     var qualityLabels = ['Auto', '4K', '1080p', 'Image'];
     qualitySummary = {
+      frame: frame,
       image: picture,
       clock: clock,
       time: time,
@@ -1585,6 +1648,16 @@
     ambientCard.insertBefore(glow, ambientCard.firstChild);
     ambientCard.onclick = function () {
       configure({ mode: 'ambient', assetId: '' });
+    };
+    var clockCard = button(scenes, 'screensaverClockCard', 'Clock only');
+    panelUi.mediaCard(clockCard, t('Clock only'), '');
+    var clockFace = doc.createElement('span');
+    clockFace.id = 'screensaverClockFace';
+    clockFace.className = 'background-clock-face screensaver-clock-face';
+    clockFace.setAttribute('aria-hidden', 'true');
+    clockCard.insertBefore(clockFace, clockCard.firstChild);
+    clockCard.onclick = function () {
+      if (state.mode !== 'clock') configure({ mode: 'clock', assetId: '' });
     };
     config.backgrounds.forEach(function (asset) {
       if (asset.mode !== 'photo') return;
@@ -1650,7 +1723,7 @@
     button(connection, 'screensaverReceiverCancel', 'Cancel import').onclick =
       function () {
         stopReceiver();
-        status('');
+        render();
       };
     imports.appendChild(connection);
     panelUi.disclosure(layout.right, imports, 'Add a file');
@@ -1659,32 +1732,23 @@
     timing.className = 'screensaver-timing';
     var label = doc.createElement('p');
     label.id = 'screensaverDelay';
-    label.textContent = t('Start on Home after');
+    label.textContent = t('Home idle time');
     timing.appendChild(label);
     var choices = doc.createElement('div');
     choices.className = 'screensaver-choices screensaver-delay-choices';
     choices.setAttribute('role', 'group');
     choices.setAttribute('aria-labelledby', label.id);
-    ['30 seconds', '1 minute', '5 minutes', '15 minutes', '30 minutes'].forEach(
-      function (name, i) {
-        var short = ['30 sec', '1 min', '5 min', '15 min', '30 min'][i];
-        var choice = button(choices, 'screensaverDelay-' + delays[i], short);
-        choice.setAttribute('aria-label', t(name));
-        choice.setAttribute('data-screensaver-delay', '');
-        choice.onclick = function () {
-          if (state.idleTimeoutMs !== delays[i])
-            configure({ idleTimeoutMs: delays[i] });
-        };
-      }
-    );
+    delayLabels.forEach(function (name, i) {
+      var short = ['30 sec', '1 min', '5 min', '15 min', '30 min'][i];
+      var choice = button(choices, 'screensaverDelay-' + delays[i], short);
+      choice.setAttribute('aria-label', t(name));
+      choice.setAttribute('data-screensaver-delay', '');
+      choice.onclick = function () {
+        if (state.idleTimeoutMs !== delays[i])
+          configure({ idleTimeoutMs: delays[i] });
+      };
+    });
     timing.appendChild(choices);
-    var personalHint = doc.createElement('p');
-    personalHint.id = 'screensaverPersonalHint';
-    personalHint.className = 'screensaver-personal-hint';
-    personalHint.textContent = t(
-      'Personal backgrounds appear only on CYTV Home.'
-    );
-    timing.appendChild(personalHint);
     options.appendChild(timing);
 
     var previewAction = button(
@@ -1700,6 +1764,12 @@
     layout.left.insertBefore(previewActions, formats);
     previewActions.appendChild(previewAction);
     previewActions.appendChild(formats);
+    var previewHint = doc.createElement('p');
+    previewHint.id = 'screensaverPreviewHint';
+    previewHint.className = 'screensaver-preview-hint';
+    previewHint.textContent = t('Press Back to return here.');
+    previewAction.setAttribute('aria-describedby', previewHint.id);
+    layout.left.insertBefore(previewHint, qualityControls);
     layout.left.appendChild(options);
     var wallpapers = groups.findIndex(function (group) {
       return group.id === 'wallpapers';
@@ -1724,6 +1794,7 @@
         if (statusRetry !== null) root.clearTimeout(statusRetry);
         statusRetry = null;
         helperStarting = false;
+        previewFocusPending = false;
         clearMediaPreview();
         if (clearGalleryFocus) clearGalleryFocus();
         if (host && root.HomeWallpaperPanel) {
