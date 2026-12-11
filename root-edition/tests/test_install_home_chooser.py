@@ -1,4 +1,5 @@
 """Home Chooser mode (#997) in the Homebrew TV install driver: never enables Change Home."""
+import hashlib
 import os
 from pathlib import Path
 import sys
@@ -22,9 +23,23 @@ class ChooserDevice(Device):
         self.recorded = []
 
     def record_external_home(self, payload):
+        # Like require_selected_runtime: the staged runtime binding must still exist.
+        staged = Path(payload) / 'root/bundle.json'
+        self.recorded.append(staged.is_file())
         self.call('external-home')
-        self.recorded.append(payload)
+        if not staged.is_file():
+            raise ValueError('staged runtime binding was retired')
         return 'home-chooser'
+
+    # Ordinary final-readback continuation.
+    def verify_resume(self, payload, submission):
+        return dict(migrate=False, prepare_supervisor=False)
+
+    def continuation_quiescent(self, payload):
+        self.call('quiescent')
+
+    def continuation_ready(self, record, submission, store):
+        return True
 
     def prepare_setup_activation(self, identifier, payload):
         raise AssertionError('Home Chooser mode never prepares activation')
@@ -39,41 +54,65 @@ class CoordinatorTests(unittest.TestCase):
         self.identifier = 'a' * 32
 
     def driver(self, device, home_manager='home-chooser'):
-        submission = dict(operation=self.identifier, stage='submitted', action='install', candidate_sha256='b' * 64)
+        # A populated staging inventory, as written by submit(): cleanup retires it.
+        data = b'{"files": {}}'
+        self.snapshot = Path(self.store.root) / ('request-' + self.identifier)
+        (self.snapshot / 'root').mkdir(parents=True, mode=0o700)
+        os.chmod(self.snapshot, 0o700)
+        (self.snapshot / 'root/bundle.json').write_bytes(data)
+        submission = dict(operation=self.identifier, stage='submitted', action='install', candidate_sha256='b' * 64,
+                          staging={'root/bundle.json': hashlib.sha256(data).hexdigest()})
         if home_manager:
             submission['home_manager'] = home_manager
         self.store.write('submission-' + self.identifier, submission)
         return install_driver.Coordinator(device, self.owner, read=lambda path: None)
 
-    def test_install_records_mode_after_completion_without_activation(self):
+    def test_install_records_mode_before_completion_and_cleanup(self):
         device = ChooserDevice()
-        record = self.driver(device).install(self.identifier, '/verified', prepare_supervisor=True,
+        record = self.driver(device).install(self.identifier, str(self.snapshot), prepare_supervisor=True,
                                              activate_after_install=True)
         self.assertEqual(record['state'], 'complete')
-        self.assertEqual(record['external_home'], 'home-chooser')
+        self.assertEqual(record['result']['external_home'], 'home-chooser')
         self.assertEqual(device.calls[-2:], ['readback', 'external-home'])
-        self.assertEqual(device.recorded, ['/verified'])
+        # Recorded while the staged payload existed; cleanup retired it afterwards.
+        self.assertEqual(device.recorded, [True])
+        self.assertFalse((self.snapshot / 'root/bundle.json').exists())
+        self.assertTrue(self.owner.status()['terminal'])
         stored = self.store.read('request-' + self.identifier)
         self.assertEqual(stored['home_manager'], 'home-chooser')
+        self.assertEqual(stored['result']['external_home'], 'home-chooser')
         self.assertNotIn('tv_activation', stored)
+
+    def test_interrupted_recording_keeps_staging_and_resumes(self):
+        device = ChooserDevice(fail='external-home')
+        driver = self.driver(device)
+        record = driver.install(self.identifier, str(self.snapshot))
+        # Completion depends on the durable mode readback.
+        self.assertEqual(record['state'], 'recovery_required')
+        self.assertEqual(record['stage'], 'readback')
+        self.assertFalse(self.owner.status()['terminal'])
+        self.assertTrue((self.snapshot / 'root/bundle.json').is_file())
+        device.fail = None
+        with patch('install_driver.reviewed_candidate', return_value='b' * 64), \
+                patch('install_driver._verified_payload', return_value={}):
+            resumed = driver.resume(self.identifier, str(self.snapshot), final_readback_only=True)
+        self.assertEqual(resumed['state'], 'complete')
+        self.assertEqual(resumed['result']['external_home'], 'home-chooser')
+        self.assertEqual(device.recorded, [True, True])
+        self.assertTrue(self.owner.status()['terminal'])
+        self.assertFalse((self.snapshot / 'root/bundle.json').exists())
 
     def test_plain_install_never_records_mode(self):
         device = ChooserDevice()
-        record = self.driver(device, home_manager=None).install(self.identifier, '/verified')
-        self.assertNotIn('external_home', record)
+        record = self.driver(device, home_manager=None).install(self.identifier, str(self.snapshot))
+        self.assertNotIn('external_home', record['result'])
         self.assertNotIn('external-home', device.calls)
 
     def test_failed_install_never_records_mode(self):
         device = ChooserDevice(fail='deploy')
-        record = self.driver(device).install(self.identifier, '/verified')
+        record = self.driver(device).install(self.identifier, str(self.snapshot))
         self.assertEqual(record['state'], 'recovery_required')
         self.assertNotIn('external-home', device.calls)
-
-    def test_record_failure_keeps_installation_and_reports_unconfirmed(self):
-        device = ChooserDevice(fail='external-home')
-        record = self.driver(device).install(self.identifier, '/verified')
-        self.assertEqual(record['state'], 'complete')
-        self.assertEqual(record['external_home'], 'unconfirmed')
 
     def test_public_result_is_bounded_for_home_chooser_records(self):
         record = dict(operation=self.identifier, state='pending', home_manager='home-chooser',
@@ -170,9 +209,23 @@ class DeviceTests(unittest.TestCase):
         with patch.object(deploy, 'command', return_value={'returnValue': True,
                           'result': {'external_home': 'home-chooser', 'changed': True}}) as command, \
              patch.object(deploy, 'python_command', return_value='/python'):
+            command.side_effect = [
+                {'returnValue': True, 'result': {'external_home': 'home-chooser', 'changed': True}},
+                {'returnValue': True, 'result': {'external_home': 'home-chooser', 'intent': None,
+                                                 'persistent_enable_available': False}}]
             self.assertEqual(device.record_external_home('/payload'), 'home-chooser')
-        self.assertEqual(command.call_args.args[0][-2:], ['external-home', 'home-chooser'])
-        self.assertNotIn('enable', command.call_args.args[0])
+        device.require_selected_runtime.assert_called_once_with('/payload')
+        self.assertEqual(command.call_args_list[0].args[0][-2:], ['external-home', 'home-chooser'])
+        self.assertEqual(command.call_args_list[1].args[0][-1], 'status')
+        self.assertFalse(any('enable' in call.args[0] for call in command.call_args_list))
+        for status in ({}, {'external_home': 'home-chooser'},
+                       {'external_home': 'home-chooser', 'persistent_enable_available': False,
+                        'intent': {'enabled': True}}):
+            with self.subTest(status=status), patch.object(deploy, 'command', side_effect=[
+                    {'result': {'external_home': 'home-chooser'}}, {'result': status}]), \
+                    patch.object(deploy, 'python_command', return_value='/python'), \
+                    self.assertRaisesRegex(ValueError, 'external_home_readback_unconfirmed'):
+                device.record_external_home('/payload')
         with patch.object(deploy, 'command', return_value={'returnValue': True, 'result': {}}), \
              patch.object(deploy, 'python_command', return_value='/python'), \
              self.assertRaisesRegex(ValueError, 'external_home_unconfirmed'):

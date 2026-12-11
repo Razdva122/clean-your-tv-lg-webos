@@ -736,11 +736,23 @@
       drawChecks();
       paragraph('reviewBody');
       if (preparing) paragraph('runtimeBody');
+      // Home Chooser mode (#997): a separate Home button step, only while
+      // Home Chooser is installed. Without it the standard setup is unchanged.
+      // Before runtime preparation the state is unknown; preparation stops at
+      // this step when Home Chooser is found.
+      var chooser = preparing ? {} : homeChooser(inspected),
+        choice = chooser.installed === true;
+      if (choice) {
+        content.appendChild(element('h3', t('homeButtonChoice')));
+        paragraph('homeChooserReviewBody');
+        if (chooser.launcher_active !== false)
+          paragraph('homeChooserSelectLgHome');
+      }
       var actions = controls();
       button(
         actions,
         'install',
-        t('installAndActivate'),
+        t(choice ? 'cytvHomeReplace' : 'installAndActivate'),
         function () {
           ask(
             'install',
@@ -750,34 +762,23 @@
         },
         'primary'
       );
-      // Always offered; installation continues only once Home Chooser is
-      // installed and LG Home is selected. Before runtime preparation the
-      // state is unknown, so the check runs after preparing.
-      var chooser = homeChooser(inspected);
-      if (!preparing)
-        paragraph(
-          chooser.installed !== true
-            ? 'homeChooserInstallFirst'
-            : chooser.launcher_active === false
-              ? 'homeChooserReviewBody'
-              : 'homeChooserSelectLgHome'
-        );
-      button(
-        actions,
-        'install-home-chooser',
-        t('installForHomeChooser'),
-        function () {
-          if (!preparing && !homeChooserReady(inspected)) {
-            refresh('install-home-chooser');
-            return;
+      if (choice)
+        button(
+          actions,
+          'install-home-chooser',
+          t('installForHomeChooser'),
+          function () {
+            if (!homeChooserReady(inspected)) {
+              refresh('install-home-chooser');
+              return;
+            }
+            ask(
+              'install-home-chooser',
+              'install-home-chooser',
+              'homeChooserConfirm'
+            );
           }
-          ask(
-            'install-home-chooser',
-            'install-home-chooser',
-            'homeChooserConfirm'
-          );
-        }
-      );
+        );
       button(actions, 'close', t('close'), close);
       addDiagnostics(transportFailure ? inspected : null, transportFailure);
     } else if (
@@ -1138,7 +1139,7 @@
       return result;
     });
   }
-  function prepareAndInstall(forHomeChooser) {
+  function prepareAndInstall() {
     var reviewedPayload = inspected.payload_sha256;
     return prepareRuntime()
       .then(function () {
@@ -1156,8 +1157,9 @@
           return null;
         inspected = current;
         runtimePreparation = null;
-        if (forHomeChooser && !homeChooserReady(current)) return null;
-        return startInstall(false, forHomeChooser);
+        // Home Chooser found: show the Home button step before any change.
+        if (homeChooser(current).installed === true) return null;
+        return startInstall();
       });
   }
   function submit() {
@@ -1197,11 +1199,9 @@
       if (action === 'install') {
         promise = canPrepareForSetup() ? prepareAndInstall() : startInstall();
       } else if (action === 'install-home-chooser') {
-        if (!canPrepareForSetup() && !homeChooserReady(inspected))
+        if (canPrepareForSetup() || !homeChooserReady(inspected))
           throw new Error('home_chooser_not_ready');
-        promise = canPrepareForSetup()
-          ? prepareAndInstall(true)
-          : startInstall(false, true);
+        promise = startInstall(false, true);
       } else if (action === 'no-root-install') {
         if (inspected.state !== 'no_root_ready')
           throw new Error('not_installable');

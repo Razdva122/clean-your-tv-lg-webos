@@ -1385,121 +1385,134 @@
   // Home Chooser mode (#997).
   var homeChooserCopy = {
     en: [
-      'Install for Home Chooser',
-      'Home Chooser is installed. It can manage the Home button instead of Change Home; Clean Your TV then never turns on Change Home.',
+      'Home Chooser Home Replace',
+      'CYTV Home Replace: Clean Your TV controls the Home button itself with Change Home. Home Chooser Home Replace: Home Chooser manages the Home button and Clean Your TV never turns on Change Home.',
       'Home Chooser is using another launcher. Open Home Chooser, select LG Home, then choose this option again.',
       'Install Clean Your TV for Home Chooser? Change Home stays off. Afterwards open Home Chooser and select Clean Your TV Home.',
       'Home Chooser manages the Home button. To use Clean Your TV Home, select it in Home Chooser. Before removing Clean Your TV, select LG Home in Home Chooser.',
-      'Install for Home Chooser needs Home Chooser. Install it from Homebrew Channel, open it once, then choose this option again.',
-      'Home Chooser is using another launcher. Select LG Home in Home Chooser before removing Clean Your TV.'
+      'Home Chooser is using another launcher. Select LG Home in Home Chooser before removing Clean Your TV.',
+      'How should the Home button work?',
+      'CYTV Home Replace'
     ],
     de: [
-      'Für Home Chooser installieren',
-      'Home Chooser ist installiert. Er kann statt „Home ändern“ die Home-Taste verwalten; Clean Your TV schaltet „Home ändern“ dann nie ein.',
+      'Home Chooser ersetzt Home',
+      'CYTV ersetzt Home: Clean Your TV steuert die Home-Taste selbst mit „Home ändern“. Home Chooser ersetzt Home: Home Chooser verwaltet die Home-Taste, und Clean Your TV schaltet „Home ändern“ nie ein.',
       'Home Chooser verwendet einen anderen Launcher. Öffnen Sie Home Chooser, wählen Sie LG Home und wählen Sie dann diese Option erneut.',
       'Clean Your TV für Home Chooser installieren? „Home ändern“ bleibt aus. Öffnen Sie danach Home Chooser und wählen Sie Clean Your TV Home.',
       'Home Chooser verwaltet die Home-Taste. Wählen Sie Clean Your TV Home in Home Chooser, um es zu verwenden. Wählen Sie vor dem Entfernen von Clean Your TV in Home Chooser LG Home.',
-      '„Für Home Chooser installieren“ benötigt Home Chooser. Installieren Sie ihn über Homebrew Channel, öffnen Sie ihn einmal und wählen Sie dann diese Option erneut.',
-      'Home Chooser verwendet einen anderen Launcher. Wählen Sie vor dem Entfernen von Clean Your TV in Home Chooser LG Home aus.'
+      'Home Chooser verwendet einen anderen Launcher. Wählen Sie vor dem Entfernen von Clean Your TV in Home Chooser LG Home aus.',
+      'Wie soll die Home-Taste funktionieren?',
+      'CYTV ersetzt Home'
     ],
     es: [
-      'Instalar para Home Chooser',
-      'Home Chooser está instalado. Puede gestionar el botón Home en lugar de «Cambiar Home»; Clean Your TV nunca activará «Cambiar Home».',
+      'Home Chooser reemplaza Home',
+      'CYTV reemplaza Home: Clean Your TV controla el botón Home con «Cambiar Home». Home Chooser reemplaza Home: Home Chooser gestiona el botón Home y Clean Your TV nunca activa «Cambiar Home».',
       'Home Chooser está usando otro launcher. Abre Home Chooser, selecciona LG Home y vuelve a elegir esta opción.',
       '¿Instalar Clean Your TV para Home Chooser? «Cambiar Home» permanece desactivado. Después abre Home Chooser y selecciona Clean Your TV Home.',
       'Home Chooser gestiona el botón Home. Para usar Clean Your TV Home, selecciónalo en Home Chooser. Antes de quitar Clean Your TV, selecciona LG Home en Home Chooser.',
-      '«Instalar para Home Chooser» necesita Home Chooser. Instálalo desde Homebrew Channel, ábrelo una vez y vuelve a elegir esta opción.',
-      'Home Chooser está usando otro launcher. Selecciona LG Home en Home Chooser antes de quitar Clean Your TV.'
+      'Home Chooser está usando otro launcher. Selecciona LG Home en Home Chooser antes de quitar Clean Your TV.',
+      '¿Cómo debe funcionar el botón Home?',
+      'CYTV reemplaza Home'
     ],
     'pt-BR': [
-      'Instalar para o Home Chooser',
-      'O Home Chooser está instalado. Ele pode gerenciar o botão Home em vez de “Alterar Home”; o Clean Your TV nunca ativará “Alterar Home”.',
+      'Home Chooser substitui o Home',
+      'CYTV substitui o Home: o Clean Your TV controla o botão Home com “Alterar Home”. Home Chooser substitui o Home: o Home Chooser gerencia o botão Home e o Clean Your TV nunca ativa “Alterar Home”.',
       'O Home Chooser está usando outro launcher. Abra o Home Chooser, selecione o LG Home e escolha esta opção novamente.',
       'Instalar o Clean Your TV para o Home Chooser? “Alterar Home” permanece desativado. Depois abra o Home Chooser e selecione o Clean Your TV Home.',
       'O Home Chooser gerencia o botão Home. Para usar o Clean Your TV Home, selecione-o no Home Chooser. Antes de remover o Clean Your TV, selecione o LG Home no Home Chooser.',
-      '“Instalar para o Home Chooser” precisa do Home Chooser. Instale-o pelo Homebrew Channel, abra-o uma vez e escolha esta opção novamente.',
-      'O Home Chooser está usando outro launcher. Selecione o LG Home no Home Chooser antes de remover o Clean Your TV.'
+      'O Home Chooser está usando outro launcher. Selecione o LG Home no Home Chooser antes de remover o Clean Your TV.',
+      'Como o botão Home deve funcionar?',
+      'CYTV substitui o Home'
     ],
     fr: [
-      'Installer pour Home Chooser',
-      'Home Chooser est installé. Il peut gérer le bouton Home à la place de « Modifier Home » ; Clean Your TV n’active alors jamais « Modifier Home ».',
+      'Home Chooser remplace Home',
+      'CYTV remplace Home : Clean Your TV contrôle le bouton Home avec « Modifier Home ». Home Chooser remplace Home : Home Chooser gère le bouton Home et Clean Your TV n’active jamais « Modifier Home ».',
       'Home Chooser utilise un autre lanceur. Ouvrez Home Chooser, sélectionnez LG Home, puis choisissez à nouveau cette option.',
       'Installer Clean Your TV pour Home Chooser ? « Modifier Home » reste désactivé. Ouvrez ensuite Home Chooser et sélectionnez Clean Your TV Home.',
       'Home Chooser gère le bouton Home. Pour utiliser Clean Your TV Home, sélectionnez-le dans Home Chooser. Avant de supprimer Clean Your TV, sélectionnez LG Home dans Home Chooser.',
-      '« Installer pour Home Chooser » nécessite Home Chooser. Installez-le depuis Homebrew Channel, ouvrez-le une fois, puis choisissez à nouveau cette option.',
-      'Home Chooser utilise un autre lanceur. Sélectionnez LG Home dans Home Chooser avant de supprimer Clean Your TV.'
+      'Home Chooser utilise un autre lanceur. Sélectionnez LG Home dans Home Chooser avant de supprimer Clean Your TV.',
+      'Comment le bouton Home doit-il fonctionner ?',
+      'CYTV remplace Home'
     ],
     it: [
-      'Installa per Home Chooser',
-      'Home Chooser è installato. Può gestire il tasto Home al posto di «Cambia Home»; Clean Your TV non attiverà mai «Cambia Home».',
+      'Home Chooser sostituisce Home',
+      'CYTV sostituisce Home: Clean Your TV controlla il tasto Home con «Cambia Home». Home Chooser sostituisce Home: Home Chooser gestisce il tasto Home e Clean Your TV non attiva mai «Cambia Home».',
       'Home Chooser sta usando un altro launcher. Apri Home Chooser, seleziona LG Home e scegli di nuovo questa opzione.',
       'Installare Clean Your TV per Home Chooser? «Cambia Home» resta disattivato. Poi apri Home Chooser e seleziona Clean Your TV Home.',
       'Home Chooser gestisce il tasto Home. Per usare Clean Your TV Home, selezionalo in Home Chooser. Prima di rimuovere Clean Your TV, seleziona LG Home in Home Chooser.',
-      '«Installa per Home Chooser» richiede Home Chooser. Installalo da Homebrew Channel, aprilo una volta, quindi scegli di nuovo questa opzione.',
-      'Home Chooser sta usando un altro launcher. Seleziona LG Home in Home Chooser prima di rimuovere Clean Your TV.'
+      'Home Chooser sta usando un altro launcher. Seleziona LG Home in Home Chooser prima di rimuovere Clean Your TV.',
+      'Come deve funzionare il tasto Home?',
+      'CYTV sostituisce Home'
     ],
     ko: [
-      'Home Chooser용으로 설치',
-      'Home Chooser가 설치되어 있습니다. 홈 변경 대신 Home Chooser가 홈 버튼을 관리할 수 있으며, 이 경우 Clean Your TV는 홈 변경을 켜지 않습니다.',
+      'Home Chooser로 홈 대체',
+      'CYTV로 홈 대체: Clean Your TV가 홈 변경으로 홈 버튼을 직접 제어합니다. Home Chooser로 홈 대체: Home Chooser가 홈 버튼을 관리하며 Clean Your TV는 홈 변경을 켜지 않습니다.',
       'Home Chooser가 다른 런처를 사용 중입니다. Home Chooser를 열고 LG Home을 선택한 다음 이 옵션을 다시 선택하세요.',
       'Home Chooser용으로 Clean Your TV를 설치할까요? 홈 변경은 꺼진 상태로 유지됩니다. 설치 후 Home Chooser를 열고 Clean Your TV Home을 선택하세요.',
       'Home Chooser가 홈 버튼을 관리합니다. Clean Your TV Home을 사용하려면 Home Chooser에서 선택하세요. Clean Your TV를 제거하기 전에 Home Chooser에서 LG Home을 선택하세요.',
-      'Home Chooser용 설치에는 Home Chooser가 필요합니다. Homebrew Channel에서 설치하고 한 번 연 다음 이 옵션을 다시 선택하세요.',
-      'Home Chooser가 다른 런처를 사용 중입니다. Clean Your TV를 제거하기 전에 Home Chooser에서 LG Home을 선택하세요.'
+      'Home Chooser가 다른 런처를 사용 중입니다. Clean Your TV를 제거하기 전에 Home Chooser에서 LG Home을 선택하세요.',
+      '홈 버튼을 어떻게 사용할까요?',
+      'CYTV로 홈 대체'
     ],
     hi: [
-      'Home Chooser के लिए इंस्टॉल करें',
-      'Home Chooser इंस्टॉल है। यह “Home बदलें” की जगह Home बटन संभाल सकता है; तब Clean Your TV कभी “Home बदलें” चालू नहीं करता।',
+      'Home Chooser से Home बदलें',
+      'CYTV से Home बदलें: Clean Your TV “Home बदलें” से Home बटन खुद संभालता है। Home Chooser से Home बदलें: Home बटन Home Chooser संभालता है और Clean Your TV कभी “Home बदलें” चालू नहीं करता।',
       'Home Chooser किसी दूसरे लॉन्चर का इस्तेमाल कर रहा है। Home Chooser खोलें, LG Home चुनें, फिर यह विकल्प दोबारा चुनें।',
       'Home Chooser के लिए Clean Your TV इंस्टॉल करें? “Home बदलें” बंद रहेगा। इसके बाद Home Chooser खोलें और Clean Your TV Home चुनें।',
       'Home बटन को Home Chooser संभालता है। Clean Your TV Home इस्तेमाल करने के लिए उसे Home Chooser में चुनें। Clean Your TV हटाने से पहले Home Chooser में LG Home चुनें।',
-      '“Home Chooser के लिए इंस्टॉल करें” के लिए Home Chooser ज़रूरी है। इसे Homebrew Channel से इंस्टॉल करें, एक बार खोलें, फिर यह विकल्प दोबारा चुनें।',
-      'Home Chooser किसी दूसरे लॉन्चर का इस्तेमाल कर रहा है। Clean Your TV हटाने से पहले Home Chooser में LG Home चुनें।'
+      'Home Chooser किसी दूसरे लॉन्चर का इस्तेमाल कर रहा है। Clean Your TV हटाने से पहले Home Chooser में LG Home चुनें।',
+      'Home बटन कैसे काम करे?',
+      'CYTV से Home बदलें'
     ],
     pl: [
-      'Zainstaluj dla Home Chooser',
-      'Home Chooser jest zainstalowany. Może zarządzać przyciskiem Home zamiast opcji „Zmień Home”; Clean Your TV nigdy wtedy nie włączy „Zmień Home”.',
+      'Home Chooser zastępuje Home',
+      'CYTV zastępuje Home: Clean Your TV sam steruje przyciskiem Home za pomocą „Zmień Home”. Home Chooser zastępuje Home: przyciskiem Home zarządza Home Chooser, a Clean Your TV nigdy nie włącza „Zmień Home”.',
       'Home Chooser używa innego launchera. Otwórz Home Chooser, wybierz LG Home, a potem ponownie wybierz tę opcję.',
       'Zainstalować Clean Your TV dla Home Chooser? Opcja „Zmień Home” pozostanie wyłączona. Następnie otwórz Home Chooser i wybierz Clean Your TV Home.',
       'Przyciskiem Home zarządza Home Chooser. Aby używać Clean Your TV Home, wybierz go w Home Chooser. Przed usunięciem Clean Your TV wybierz LG Home w Home Chooser.',
-      '„Zainstaluj dla Home Chooser” wymaga Home Chooser. Zainstaluj go z Homebrew Channel, otwórz raz, a potem ponownie wybierz tę opcję.',
-      'Home Chooser używa innego launchera. Przed usunięciem Clean Your TV wybierz LG Home w Home Chooser.'
+      'Home Chooser używa innego launchera. Przed usunięciem Clean Your TV wybierz LG Home w Home Chooser.',
+      'Jak ma działać przycisk Home?',
+      'CYTV zastępuje Home'
     ],
     ru: [
-      'Установить для Home Chooser',
-      'Home Chooser установлен. Он может управлять кнопкой Home вместо функции «Изменить Home»; тогда Clean Your TV никогда не включает «Изменить Home».',
+      'Home Chooser заменяет Home',
+      'CYTV заменяет Home: Clean Your TV сам управляет кнопкой Home через «Изменить Home». Home Chooser заменяет Home: кнопкой Home управляет Home Chooser, а Clean Your TV никогда не включает «Изменить Home».',
       'Home Chooser использует другой лаунчер. Откройте Home Chooser, выберите LG Home и снова выберите этот вариант.',
       'Установить Clean Your TV для Home Chooser? «Изменить Home» останется выключенной. Затем откройте Home Chooser и выберите Clean Your TV Home.',
       'Кнопкой Home управляет Home Chooser. Чтобы пользоваться Clean Your TV Home, выберите его в Home Chooser. Перед удалением Clean Your TV выберите LG Home в Home Chooser.',
-      'Для «Установить для Home Chooser» нужен Home Chooser. Установите его из Homebrew Channel, откройте один раз, затем снова выберите этот вариант.',
-      'Home Chooser использует другой лаунчер. Перед удалением Clean Your TV выберите LG Home в Home Chooser.'
+      'Home Chooser использует другой лаунчер. Перед удалением Clean Your TV выберите LG Home в Home Chooser.',
+      'Как должна работать кнопка Home?',
+      'CYTV заменяет Home'
     ],
     cs: [
-      'Nainstalovat pro Home Chooser',
-      'Home Chooser je nainstalován. Může spravovat tlačítko Home místo „Změnit Home“; Clean Your TV pak „Změnit Home“ nikdy nezapne.',
+      'Home Chooser nahradí Home',
+      'CYTV nahradí Home: Clean Your TV ovládá tlačítko Home sám pomocí „Změnit Home“. Home Chooser nahradí Home: tlačítko Home spravuje Home Chooser a Clean Your TV „Změnit Home“ nikdy nezapne.',
       'Home Chooser používá jiný spouštěč. Otevřete Home Chooser, vyberte LG Home a pak tuto možnost zvolte znovu.',
       'Nainstalovat Clean Your TV pro Home Chooser? „Změnit Home“ zůstane vypnuté. Potom otevřete Home Chooser a vyberte Clean Your TV Home.',
       'Tlačítko Home spravuje Home Chooser. Chcete-li používat Clean Your TV Home, vyberte jej v Home Chooser. Před odebráním Clean Your TV vyberte v Home Chooser LG Home.',
-      '„Nainstalovat pro Home Chooser“ vyžaduje Home Chooser. Nainstalujte jej z Homebrew Channel, jednou jej otevřete a pak tuto možnost zvolte znovu.',
-      'Home Chooser používá jiný spouštěč. Před odebráním Clean Your TV vyberte v Home Chooser LG Home.'
+      'Home Chooser používá jiný spouštěč. Před odebráním Clean Your TV vyberte v Home Chooser LG Home.',
+      'Jak má tlačítko Home fungovat?',
+      'CYTV nahradí Home'
     ],
     'zh-Hans': [
-      '为 Home Chooser 安装',
-      '已安装 Home Chooser。它可以代替“更改 Home”管理 Home 键；此时 Clean Your TV 绝不会开启“更改 Home”。',
+      '由 Home Chooser 替换 Home',
+      '由 CYTV 替换 Home：Clean Your TV 通过“更改 Home”自行控制 Home 键。由 Home Chooser 替换 Home：Home Chooser 管理 Home 键，Clean Your TV 绝不会开启“更改 Home”。',
       'Home Chooser 正在使用其他启动器。请打开 Home Chooser，选择 LG Home，然后再次选择此选项。',
       '为 Home Chooser 安装 Clean Your TV？“更改 Home”将保持关闭。安装后请打开 Home Chooser 并选择 Clean Your TV Home。',
       '由 Home Chooser 管理 Home 键。要使用 Clean Your TV Home，请在 Home Chooser 中选择它。移除 Clean Your TV 前，请先在 Home Chooser 中选择 LG Home。',
-      '“为 Home Chooser 安装”需要 Home Chooser。请从 Homebrew Channel 安装它并打开一次，然后再次选择此选项。',
-      'Home Chooser 正在使用其他启动器。移除 Clean Your TV 前，请在 Home Chooser 中选择 LG Home。'
+      'Home Chooser 正在使用其他启动器。移除 Clean Your TV 前，请在 Home Chooser 中选择 LG Home。',
+      'Home 键应如何工作？',
+      '由 CYTV 替换 Home'
     ],
     'zh-Hant': [
-      '為 Home Chooser 安裝',
-      '已安裝 Home Chooser。它可以取代「變更 Home」管理 Home 鍵；此時 Clean Your TV 絕不會開啟「變更 Home」。',
+      '由 Home Chooser 取代 Home',
+      '由 CYTV 取代 Home：Clean Your TV 透過「變更 Home」自行控制 Home 鍵。由 Home Chooser 取代 Home：Home Chooser 管理 Home 鍵，Clean Your TV 絕不會開啟「變更 Home」。',
       'Home Chooser 正在使用其他啟動器。請開啟 Home Chooser，選擇 LG Home，然後再次選擇此選項。',
       '為 Home Chooser 安裝 Clean Your TV？「變更 Home」將保持關閉。安裝後請開啟 Home Chooser 並選擇 Clean Your TV Home。',
       '由 Home Chooser 管理 Home 鍵。要使用 Clean Your TV Home，請在 Home Chooser 中選擇它。移除 Clean Your TV 前，請先在 Home Chooser 中選擇 LG Home。',
-      '「為 Home Chooser 安裝」需要 Home Chooser。請從 Homebrew Channel 安裝它並開啟一次，然後再次選擇此選項。',
-      'Home Chooser 正在使用其他啟動器。移除 Clean Your TV 前，請在 Home Chooser 中選擇 LG Home。'
+      'Home Chooser 正在使用其他啟動器。移除 Clean Your TV 前，請在 Home Chooser 中選擇 LG Home。',
+      'Home 鍵應如何運作？',
+      '由 CYTV 取代 Home'
     ]
   };
   keys.push(
@@ -1508,8 +1521,9 @@
     'homeChooserSelectLgHome',
     'homeChooserConfirm',
     'homeChooserManaged',
-    'homeChooserInstallFirst',
-    'homeChooserRemoveFirst'
+    'homeChooserRemoveFirst',
+    'homeButtonChoice',
+    'cytvHomeReplace'
   );
   Object.keys(rows).forEach(function (code) {
     rows[code] = rows[code].concat(homeChooserCopy[code]);

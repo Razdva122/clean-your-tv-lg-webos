@@ -1212,6 +1212,10 @@ printf '%s' "$cytv_state"
         if pending.get('home_manager') != home_chooser.MANAGER:
             raise UserError('Home Chooser mode is not part of this setup. Recovery data was kept.',
                             reason_code='pending-operation')
+        # A No-root Home Helper from a migrated or resumed setup must not keep the
+        # Home button. Stop it and verify it idle before the handoff; this never
+        # turns on Change Home. Without a Helper this is a read-only check.
+        self.stop_root_helper_for_activation(failure=home_chooser.HELPER_RUNNING)
         result = home_chooser.record(self)
         self.outcome.external_home()
         self.store.finish(self.profile)
@@ -1399,7 +1403,7 @@ else:
                 and retry.get('journal') == journal and retry.get('intent') == activated['intent']
                 and self.root_active(retry))
 
-    def stop_root_helper_for_activation(self):
+    def stop_root_helper_for_activation(self, failure=None):
         self.progress('Stopping the old Home Helper…')
         while True:
             try:
@@ -1410,7 +1414,7 @@ else:
                 break
             except RuntimeError:
                 if not self.helper_retry():
-                    raise UserError('Root is installed, but Home Helper has not stopped. Press Home three times within two seconds (older Helper: hold Home for two seconds), release all buttons, then use Home settings > Turn on Home control. Run cytv status or cytv restore before reinstalling.') from None
+                    raise UserError(failure or 'Root is installed, but Home Helper has not stopped. Press Home three times within two seconds (older Helper: hold Home for two seconds), release all buttons, then use Home settings > Turn on Home control. Run cytv status or cytv restore before reinstalling.') from None
 
     def recover_failed_activation(self, *, verified_support=False, expected_token=None, stock_only=False,
                                   routing_only=False):

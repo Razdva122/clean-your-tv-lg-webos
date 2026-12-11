@@ -93,49 +93,45 @@ class AdmissionTests(unittest.TestCase):
             home_chooser.require_lg_home(self.installer('CYTV_HOME_CHOOSER 1 1 0'), wait=Mock(return_value=False))
         self.assertEqual(caught.exception.reason_code, 'home-chooser-launcher-active')
 
-    def test_interactive_wait_until_home_chooser_is_installed(self):
-        installer = self.installer('CYTV_HOME_CHOOSER 0 0 0', 'CYTV_HOME_CHOOSER 1 1 0', 'CYTV_HOME_CHOOSER 1 0 0')
-        reasons = []
-
-        def wait(missing=False):
-            reasons.append(missing)
-            return True
-        home_chooser.require_lg_home(installer, required=True, wait=wait)
-        self.assertEqual(reasons, [True, False])
-
-    def test_declined_install_first_stops_with_hint(self):
-        with self.assertRaises(UserError) as caught:
-            home_chooser.require_lg_home(self.installer('CYTV_HOME_CHOOSER 0 0 0'), required=True,
-                                         wait=lambda missing=False: False)
-        self.assertEqual(caught.exception.reason_code, 'home-chooser-missing')
-
-    def test_missing_home_chooser_is_required_for_the_mode(self):
-        with self.assertRaises(UserError) as caught:
-            home_chooser.require_lg_home(self.installer('CYTV_HOME_CHOOSER 0 0 0'), required=True)
-        self.assertEqual(caught.exception.reason_code, 'home-chooser-missing')
-        self.assertIn('Homebrew Channel', str(caught.exception))
+    def test_missing_home_chooser_is_an_unmet_prerequisite_without_fallback(self):
+        # Also interactively: no waiting, no silent fallback to Change Home.
+        for wait in (None, Mock(return_value=True)):
+            with self.subTest(wait=wait), self.assertRaises(UserError) as caught:
+                home_chooser.require_lg_home(self.installer('CYTV_HOME_CHOOSER 0 0 0'), required=True, wait=wait)
+            self.assertEqual(caught.exception.reason_code, 'home-chooser-missing')
+            self.assertIn('Homebrew Channel', str(caught.exception))
+            if wait is not None:
+                wait.assert_not_called()
 
 
 class OfferTests(unittest.TestCase):
-    def test_offer_is_always_shown_and_defaults_to_no_without_home_chooser(self):
+    def console(self):
+        write = Console()
+        write.option = lambda index, label, detail='': write.extend([label, detail])
+        return write
+
+    def test_without_home_chooser_there_is_no_step(self):
         for reply in ('CYTV_HOME_CHOOSER 0 0 0', 'garbage', OSError('ssh')):
             with self.subTest(reply=reply):
-                write = Console()
+                write = self.console()
                 installer = SimpleNamespace(remote=ProbeRemote(reply))
-                self.assertIsNone(home_chooser.offer(installer, lambda prompt: '', write))
-                self.assertIn(home_chooser.OFFER, write.text())
-                self.assertEqual(home_chooser.offer(installer, lambda prompt: 'y', Console()), 'home-chooser')
+                ask = Mock(side_effect=AssertionError('no prompt'))
+                self.assertIsNone(home_chooser.offer(installer, ask, write))
+                self.assertEqual(write, [])
 
-    def test_offer_defaults_to_home_chooser_when_installed_and_can_be_declined(self):
+    def test_installed_home_chooser_gets_a_separate_step_defaulting_to_cytv(self):
         installer = SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 1 1 0'))
-        self.assertEqual(home_chooser.offer(installer, lambda prompt: '', Console()), 'home-chooser')
-        self.assertIsNone(home_chooser.offer(installer, lambda prompt: 'n', Console()))
+        write = self.console()
+        self.assertIsNone(home_chooser.offer(installer, lambda prompt: '', write))
+        text = write.text()
+        for item in (home_chooser.HEADING, '[1] ' + home_chooser.CYTV_TITLE, '[2] ' + home_chooser.CHOOSER_TITLE):
+            self.assertIn(item, text)
+        self.assertIsNone(home_chooser.offer(installer, lambda prompt: '1', self.console()))
+        self.assertEqual(home_chooser.offer(installer, lambda prompt: '2', self.console()), 'home-chooser')
 
-    def test_waiter_asks_to_install_home_chooser_first(self):
+    def test_waiter_asks_to_select_lg_home(self):
         write = Console()
         wait = home_chooser.waiter(lambda prompt: '', write)
-        self.assertTrue(wait(missing=True))
-        self.assertIn(home_chooser.INSTALL_FIRST, write.text())
         self.assertTrue(wait())
         self.assertIn(home_chooser.WAIT, write.text())
 
@@ -233,10 +229,41 @@ class InstallerReceiptTests(unittest.TestCase):
         installer.activate_root = Mock(side_effect=AssertionError('never activates'))
         installer.root_action = RecordTests().installer({'external_home': 'home-chooser', 'intent': None})[0].root_action
         installer.progress = Mock()
+        order = []
+        installer.stop_root_helper_for_activation = Mock(side_effect=lambda **kwargs: order.append('helper'))
+        installer.outcome.external_home.side_effect = lambda: order.append('recorded')
         result = installer.record_home_manager()
         self.assertEqual(result['external_home'], 'home-chooser')
         self.assertIsNone(self.store.pending(self.profile))
         installer.outcome.external_home.assert_called_once()
+        # An existing Home Helper is stopped and verified idle before the handoff.
+        self.assertEqual(order, ['helper', 'recorded'])
+        installer.stop_root_helper_for_activation.assert_called_once_with(failure=home_chooser.HELPER_RUNNING)
+
+    def test_running_helper_keeps_the_receipt_and_never_records(self):
+        installer = self.installer()
+        installer.home_manager = 'home-chooser'
+        self.store.begin(self.profile, 'install', stage='verify', **installer.home_manager_receipt())
+        installer.root_action = Mock(side_effect=AssertionError('never records'))
+        installer.stop_root_helper_for_activation = Mock(side_effect=UserError(home_chooser.HELPER_RUNNING))
+        with self.assertRaisesRegex(UserError, 'Change Home stays off'):
+            installer.record_home_manager()
+        self.assertEqual(self.store.pending(self.profile)['home_manager'], 'home-chooser')
+
+    def test_helper_stop_never_enables_routing(self):
+        from cytv.operations import Installer
+        installer = self.installer()
+        installer.progress = Mock()
+        installer.stop_helper = Mock()
+        installer.helper_retry = Mock(return_value=False)
+        installer._python = Mock(return_value='/usr/bin/python3')
+        installer._python_command = lambda command: ' '.join(command)
+        installer.remote = Mock()
+        installer.remote.run.return_value = 'busy'
+        with self.assertRaisesRegex(UserError, 'Change Home stays off'):
+            Installer.stop_root_helper_for_activation(installer, failure=home_chooser.HELPER_RUNNING)
+        installer.remote.luna.assert_not_called()
+        self.assertNotIn('enable', installer.remote.run.call_args.args[0])
 
     def test_mode_is_root_only(self):
         from cytv.operations import Installer

@@ -284,6 +284,10 @@ EXTERNAL_HOME = 'external-home.json'
 EXTERNAL_HOME_MANAGERS = {'home-chooser': 'org.webosbrew.homechooser'}
 # Every mode that can start, confirm or trial Clean Your TV Home routing.
 EXTERNAL_HOME_LOCKED = ('enable', 'setup-enable', 'intent-trial', 'confirm', 'trial', 'emergency-trial')
+STOCK_HOME = 'com.webos.app.home'
+# On webOS 6-9 Home Chooser bind-mounts its own gate here while a launcher is selected.
+EXTERNAL_HOME_GATE = '/usr/bin/com.webos.app.home'
+MOUNTINFO = '/proc/self/mountinfo'
 
 
 class ExternalHomeLocked(ValueError):
@@ -334,17 +338,77 @@ def external_home_annotate(status, root=None):
         manager = 'invalid'
     if manager is None:
         return status
+    if manager in EXTERNAL_HOME_MANAGERS:
+        status = external_home_project(status)
     return dict(status, external_home=manager, persistent_enable_available=False)
 
 
-def external_home_routing_off(status):
-    """Change Home is verifiably off and recovery is intact."""
-    if not isinstance(status, dict):
+def external_home_gate_mounted(path=None):
+    """Read-only: is a bind mount over the stock Home executable present?"""
+    try:
+        with open(MOUNTINFO if path is None else path) as stream:
+            return any(len(fields) > 4 and fields[4] == EXTERNAL_HOME_GATE
+                       for fields in (line.split() for line in stream))
+    except OSError:
         return False
-    intent, recovery = status.get('intent'), status.get('recovery')
-    return ((intent is None or (isinstance(intent, dict) and intent.get('phase') == 'disabled'
-                                and intent.get('enabled') is False))
-            and isinstance(recovery, dict) and recovery.get('integrity_verified') is True)
+
+
+def external_home_project(status):
+    """C1: the external manager's own gate over stock Home is expected ownership.
+
+    With a launcher selected in Home Chooser, the native stock identity check
+    fails and the backend derives `recovering`. That is not a Clean Your TV
+    recovery failure while none of its routing is active: no own mount, no
+    healthy filter, no guardian and no enabled intent. Any of those keeps the
+    original recovery reporting.
+    """
+    intent, effective = status.get('intent'), status.get('effective')
+    if (status.get('backend') == 'c1-native-gate' and isinstance(intent, dict)
+            and intent.get('phase') == 'recovering' and intent.get('enabled') is False
+            and isinstance(effective, dict) and effective.get('mounted') is False
+            and effective.get('healthy') is False and effective.get('guardian_pid') == 0
+            and effective.get('stock_verified') is False and external_home_gate_mounted()):
+        return dict(status, intent=dict(intent, phase='disabled'), external_home_active=True)
+    return status
+
+
+def external_home_routing_off(status):
+    """Clean Your TV routes nothing, stock Home is effective and recovery is intact.
+
+    Mirrors the host's root_setup_inactive(): a never-activated installation or
+    an explicit Off. A pending bounded trial journal or a live guardian is not
+    off, even while the intent is None.
+    """
+    try:
+        if not isinstance(status, dict) or status['recovery'].get('integrity_verified') is not True:
+            return False
+        intent, effective = status.get('intent'), status['effective']
+        if status.get('backend') == 'c1-native-gate':
+            return (effective.get('backend') == 'c1-native-gate' and effective.get('profiles') is None
+                    and effective.get('stock_verified') is True and effective.get('mounted') is False
+                    and effective.get('healthy') is False and effective.get('guardian_pid') == 0
+                    and isinstance(intent, dict) and intent.get('phase') == 'disabled'
+                    and intent.get('enabled') is False)
+        never_activated = (status.get('journal_exists') is False and 'guardian_active' not in status
+                           and 'intent' in status and intent is None)
+        disabled = (status.get('guardian_active') is False and isinstance(intent, dict)
+                    and intent.get('enabled') is False and intent.get('phase', 'disabled') == 'disabled')
+        profiles = effective.get('profiles') or {}
+        return ((never_activated or disabled) and effective.get('sam_home') == STOCK_HOME
+                and profiles.get('defaultApps', {}).get('categories', {}).get('home') == STOCK_HOME
+                and profiles.get('idleApp', {}).get('appId') == STOCK_HOME)
+    except (AttributeError, KeyError, TypeError):
+        return False
+
+
+def external_home_setup_lease(root):
+    """Only an unfinished product install at its final readback may record the mode."""
+    from update_guard import read
+    value = read(Path(root).parent/'clean-your-tv-installation'/'operation.json', d.EXPECTED_UID)
+    if (not isinstance(value, dict) or value.get('owner') != 'product' or value.get('terminal') is not False
+            or value.get('stage') != 'readback'):
+        raise ValueError('Product setup or removal is running; Home Chooser mode was not recorded')
+    return value
 
 
 def external_home_record(manager, status, root=None):
@@ -515,11 +579,20 @@ def main(mode, transaction=None):
                 raise ValueError('Failsafe is active')
             return domain_blocking(transaction, d.STATE)
     if mode == 'external-home':
-        from update_guard import control
+        from update_guard import control, locked, ProductPending
         if transaction not in EXTERNAL_HOME_MANAGERS:
             raise ValueError('Unknown external Home manager')
-        with control(d.STATE,d.EXPECTED_UID):
-            return external_home_record(transaction, execute('status'))
+        try:
+            with control(d.STATE,d.EXPECTED_UID):
+                return external_home_record(transaction, execute('status'))
+        except ProductPending:
+            # The install driver records the mode inside its own product lease,
+            # at the final readback before completion (#997).
+            external_home_setup_lease(d.STATE)
+            with locked(d.STATE,d.EXPECTED_UID):
+                if os.path.lexists(d.STATE/'update-block.json'):
+                    raise RuntimeError('Software update pending; use Root Updater Recovery before enabling Root')
+                return external_home_record(transaction, execute('status'))
     if mode in ('enable','setup-enable','intent-trial','confirm','trial','emergency-trial','boot'):
         from update_guard import control, ProductPending
         # Automatic recovery restores safely without cancelling the updater

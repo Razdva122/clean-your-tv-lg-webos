@@ -86,6 +86,17 @@ If the installer reports a problem, follow the step shown on the screen. Choose 
 
 To uninstall from the TV, open **Settings → Advanced → Clean Your TV recovery** in Root Home, then choose **Remove complete product** and confirm. If asked for a full restart, restart the TV, reopen Clean Your TV and continue the same removal. After removal is verified, you can remove the Installer tile from the result screen.
 
+### Home Chooser (optional, Root)
+
+If [Home Chooser](https://github.com/webosbrew/home-chooser) is installed from Homebrew Channel, Root setup shows an extra step, **How should the Home button work?** Without Home Chooser this step is not shown.
+
+- **CYTV Home Replace** (default): Clean Your TV controls the Home button with **Change Home**.
+- **Home Chooser Home Replace**: Home Chooser manages the Home button and **Change Home** stays off.
+
+After installing Home Chooser, open it once. **LG Home** must be selected in Home Chooser before installation; otherwise setup stops until you select it. After installation, open Home Chooser and select **Clean Your TV Home**.
+
+**Before removing Clean Your TV, select LG Home in Home Chooser.**
+
 ## 5. Check your remote
 
 1. Open another TV app and briefly press **Home**. Clean Your TV should open. Tell the wizard what you saw; leave the check skipped if you did not test it.

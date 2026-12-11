@@ -356,7 +356,7 @@ class Coordinator:
                 checkpoint('supervisor')
                 self.device.supervisor(payload,options)
             checkpoint('readback')
-            verified = self.device.readback()
+            verified = self._external_home(identifier, payload, self.device.readback())
             if (activate_after_install and state == 'fresh' and verified.get('verified') is True
                     and self.status(identifier).get('tv_activation') is True):
                 try:
@@ -369,7 +369,6 @@ class Coordinator:
                     log_failure(self.device, error)
             return verified
         record = self._run(identifier,'install',perform)
-        record = self._external_home(identifier, payload, record)
         # The public enable command must take the shared mutex itself. Its fixed
         # interpreter and retained runtime entry were verified before retiring staging.
         if dispatch and record.get('state') == 'complete' and record.get('tv_activation') is True:
@@ -379,21 +378,18 @@ class Coordinator:
                 log_failure(self.device, error)
         return record
 
-    def _external_home(self, identifier, payload, record):
-        """Home Chooser mode (#997): after a complete install, record that Change Home stays off.
+    def _external_home(self, identifier, payload, verified):
+        """Home Chooser mode (#997): record that Change Home stays off, inside the product lease.
 
-        Like setup activation this runs after the product lease; the runtime command takes
-        the shared update mutex itself. It never enables routing.
+        Runs at the readback stage, before completion and before staging is
+        retired: the staged runtime binding is still present, completion depends
+        on the durable record readback, and an interrupted recording resumes
+        through the ordinary final-readback continuation. It never enables routing.
         """
-        submission = _optional_record(self.store, 'submission-' + identifier)
-        if (not isinstance(submission, dict) or submission.get('home_manager') != 'home-chooser'
-                or not isinstance(record, dict) or record.get('state') != 'complete' or record.get('action') != 'install'):
-            return record
-        try:
-            return dict(record, external_home=self.device.record_external_home(payload))
-        except Exception as error:
-            log_failure(self.device, error)
-            return dict(record, external_home='unconfirmed')
+        if (self.status(identifier).get('home_manager') != 'home-chooser'
+                or not isinstance(verified, dict) or verified.get('verified') is not True):
+            return verified
+        return dict(verified, external_home=self.device.record_external_home(payload))
 
     def remove(self, identifier):
         def perform(checkpoint):
@@ -830,13 +826,14 @@ class Coordinator:
                 self.store.write('request-'+identifier,record);self.ownership.stage(lease,stage)
             try:
                 if final_readback_only:
-                    result=self.device.readback()
+                    result=self._external_home(identifier,payload,self.device.readback())
                 elif record['action']=='install':
                     if record.get('clean_predecessor') and record['stage']=='reserved':
                         clean=_optional_record(self.store,'clean-removal-'+operation_id(record['clean_predecessor']))
                         if not isinstance(clean,dict) or clean.get('stage')!='verified-clean':raise ValueError('clean_predecessor_required')
                         self.device.prepare_clean_install(clean)
                     result=self.device.resume_install(payload,options,record['stage'],checkpoint)
+                    result=self._external_home(identifier,payload,result)
                 else:
                     result=self.device.remove(checkpoint,resume=True)
                 record.update(stage='complete',state='complete',code='verified',result=result)
@@ -849,7 +846,7 @@ class Coordinator:
                 record.setdefault('failure',failure_summary(error))
                 record.update(state='recovery_required',code='continuation_requires_recovery')
                 self.store.write('request-'+identifier,record)
-        return self._external_home(identifier, payload, record)
+            return record
 
 
 def _verified_payload(payload, prepare_supervisor):

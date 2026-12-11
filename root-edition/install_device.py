@@ -724,13 +724,24 @@ class LocalDevice:
             raise ValueError('home_chooser_launcher_active')
 
     def record_external_home(self, payload):
-        """Home Chooser mode: record that Change Home stays off; never enables routing."""
+        """Home Chooser mode: record that Change Home stays off; never enables routing.
+
+        Runs inside the product lease while the staged payload still binds the
+        installed runtime. Completion requires the durable record readback.
+        """
         import deploy
         self.require_selected_runtime(payload)
         self.validate_root_driver()
-        reply = deploy.command([deploy.python_command(ROOT), str(ROOT/'runtime/cli.py'), 'external-home', 'home-chooser'])
+        runtime = [deploy.python_command(ROOT), str(ROOT/'runtime/cli.py')]
+        reply = deploy.command(runtime + ['external-home', 'home-chooser'])
         if reply.get('result', {}).get('external_home') != 'home-chooser':
             raise ValueError('external_home_unconfirmed')
+        status = deploy.command(runtime + ['status']).get('result', {})
+        intent = status.get('intent') if isinstance(status, dict) else None
+        if (not isinstance(status, dict) or status.get('external_home') != 'home-chooser'
+                or status.get('persistent_enable_available') is not False
+                or intent is not None and (not isinstance(intent, dict) or intent.get('enabled') is not False)):
+            raise ValueError('external_home_readback_unconfirmed')
         return 'home-chooser'
 
     def setup_worker_live(self, store, identifier, pid):

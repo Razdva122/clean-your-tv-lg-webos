@@ -939,6 +939,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 continue_after_cleanup = bool(reinstall_step and reinstall_step.stage == 'removed')
                 if manifest.get('single_tile') and not pending and not reinstall_step:
                     if profile['edition'] == 'root':
+                        if args.home_manager:
+                            # Home Chooser mode (#997): the TV review screen owns this choice.
+                            raise UserError('With the single-tile setup, choose Home Chooser Home Replace on the TV '
+                                            'review screen. Installation has not started.')
                         from .single_tile_root import handoff
                         return handoff(installer, write, ask, non_interactive=args.non_interactive)
                     # Both Android and desktop pass through this admission before
@@ -966,6 +970,18 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write(NOTICE)
                     if args.non_interactive or not prompts.confirm('Install experimental Root Beta?', ask, write):
                         raise EOFError
+                if args.home_manager and profile['edition'] == 'root':
+                    # Home Chooser mode (#997) requested by option: bound before every
+                    # install path, including reinstallation and its continuation after
+                    # verified cleanup. Admission checks it; a missing Home Chooser is
+                    # an unmet prerequisite, never a fallback to Change Home.
+                    from . import home_chooser
+                    installer.home_manager = args.home_manager
+                    if not args.non_interactive:
+                        installer.home_chooser_wait = home_chooser.waiter(ask, write)
+                    if replacing_activation:
+                        # No fresh admission runs before replacing the unfinished activation.
+                        home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
                 if continue_after_cleanup:
                     phase = 'inspect-installation'
                     write('Clean Your TV removal is verified.')
@@ -981,12 +997,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 elif profile['edition'] == 'root' and not resume:
                     installer.select_graphics()
                     phase = 'inspect-installation'
-                    if not replacing_activation and args.home_manager:
-                        # Home Chooser mode (#997) requested by option: admission checks it.
-                        from . import home_chooser
-                        installer.home_manager = args.home_manager
-                        if not args.non_interactive:
-                            installer.home_chooser_wait = home_chooser.waiter(ask, write)
                     from .root_capabilities import NativeHomeScriptError, NoRootAlternativeError, RootCapabilityError
                     from .root_runtime import offer
                     try:
@@ -1031,16 +1041,22 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             if home_conflict is not None:
                                 raise home_conflict from error
                             raise
-                if (profile['edition'] == 'root' and not resume and not reinstall and not continue_after_cleanup
+                if (profile['edition'] == 'root' and not resume and not reinstall
                         and installer.home_manager is None and not args.non_interactive and not args.yes):
-                    # Home Chooser mode (#997): offered for every fresh interactive Root install,
-                    # after admission has ruled out an existing Root. If Home Chooser is missing,
-                    # the installer asks to install it first and checks again.
+                    # Home Chooser mode (#997): a separate Home button step for a fresh
+                    # interactive Root install, including after verified cleanup, once
+                    # admission has ruled out an existing Root. Shown only while Home
+                    # Chooser is installed; otherwise the standard setup is unchanged.
                     from . import home_chooser
                     if home_chooser.offer(installer, ask, write):
                         installer.home_manager = home_chooser.MANAGER
                         installer.home_chooser_wait = home_chooser.waiter(ask, write)
                         home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
+                        if home_conflict is not None:
+                            # The owner cleared the launcher conflict during the recheck:
+                            # admit again instead of keeping the stale conflict.
+                            installer.preflight(install=True, home_interfaces=True)
+                            home_conflict = None
                 if reinstall:
                     if args.migrate_home:
                         raise UserError('For Root reinstallation, omit --migrate-home. The installer reads a fresh TV inventory before replacing Root.')

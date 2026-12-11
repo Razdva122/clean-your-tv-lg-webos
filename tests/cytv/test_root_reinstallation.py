@@ -11,9 +11,10 @@ from cytv import cli, state
 
 
 class RootReinstallationFlowTests(unittest.TestCase):
-    def run_install(self, pending=False, approve=True, non_interactive=False, native=False):
+    def run_install(self, pending=False, approve=True, non_interactive=False, native=False, extra=(), manifest=None,
+                    preflight=None, yes=True, answer=None):
         with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.Installer') as cls, \
-                patch('cytv.cli.package.verify_payload', return_value={}):
+                patch('cytv.cli.package.verify_payload', return_value=manifest or {}):
             (Path(tmp) / 'fallback.png').write_bytes(b'fallback')
             profile = state.target('192.0.2.10', 'root')
             store = state.Store(tmp)
@@ -22,11 +23,15 @@ class RootReinstallationFlowTests(unittest.TestCase):
                 (store.device_dir(profile) / 'known_hosts').write_bytes(b'original pin')
                 store.begin(profile, 'activate-root', stage='enable')
             inst = cls.return_value
+            inst.home_manager = None  # Installer default; a Mock attribute would read as a mode.
+            inst.manifest = manifest or {}
             if native:
                 def retained_native(**_):
                     cls.call_args.kwargs['tv_info']['home_backend'] = 'c1-native-gate'
                     raise ExistingRoot('existing')
                 inst.preflight.side_effect = retained_native
+            elif preflight is not None:
+                inst.preflight.side_effect = lambda **kw: preflight(cls.call_args.kwargs['tv_info'], **kw)
             else:
                 inst.preflight.side_effect = ExistingRoot('existing')
             inst.status.return_value = {'deployment_stage': 'installed-recovery-only',
@@ -38,10 +43,12 @@ class RootReinstallationFlowTests(unittest.TestCase):
             questions, output = [], []
             def ask(question):
                 questions.append(str(question))
+                if answer is not None:
+                    return answer(str(question))
                 return ('y' if approve else 'n') if 'Reinstall Root?' in question else 'n'
             code = cli.main(['install', '--host', profile['host'], '--edition', 'root',
-                             '--data-dir', tmp, '--yes', '--language', 'en'] +
-                            (['--non-interactive'] if non_interactive else []),
+                             '--data-dir', tmp, '--language', 'en'] + (['--yes'] if yes else []) +
+                            (['--non-interactive'] if non_interactive else []) + list(extra),
                             ask=ask, write=output.append, connect=lambda *_: MagicMock(), payload_root=Path(tmp))
             return code, inst, questions, output
 
@@ -65,6 +72,66 @@ class RootReinstallationFlowTests(unittest.TestCase):
         self.assertEqual(inst.install.call_args.kwargs, {'reinstall': 'installed'})
         inst.observe_recovery.assert_not_called()
         inst.resume_root_setup.assert_not_called()
+
+    def test_home_chooser_option_is_honored_when_replacing_an_unfinished_activation(self):
+        # Home Chooser mode (#997): bound before branching; checked before replacement.
+        checked = []
+        with patch('cytv.home_chooser.require_lg_home',
+                   side_effect=lambda installer, **kw: checked.append((installer.home_manager, kw['required']))):
+            code, inst, questions, output = self.run_install(pending=True, extra=['--home-manager', 'home-chooser'])
+        self.assertEqual(code, 0, str(output))
+        self.assertEqual(checked, [('home-chooser', True)])
+        self.assertEqual(inst.home_manager, 'home-chooser')
+        self.assertEqual(inst.install.call_args.kwargs, {'reinstall': 'installed'})
+
+    def test_replacing_an_activation_without_the_option_never_checks_home_chooser(self):
+        with patch('cytv.home_chooser.require_lg_home', side_effect=AssertionError('not requested')):
+            code, inst, _, output = self.run_install(pending=True)
+        self.assertEqual(code, 0, str(output))
+        self.assertEqual(inst.install.call_args.kwargs, {'reinstall': 'installed'})
+
+    def test_home_chooser_option_with_missing_home_chooser_stops_before_replacement(self):
+        from cytv.errors import UserError as Error
+        from cytv import home_chooser
+        with patch('cytv.home_chooser.require_lg_home',
+                   side_effect=Error(home_chooser.NOT_INSTALLED, reason_code='home-chooser-missing')):
+            code, inst, _, output = self.run_install(pending=True, extra=['--home-manager', 'home-chooser'])
+        self.assertNotEqual(code, 0)
+        inst.install.assert_not_called()
+        self.assertIn(home_chooser.NOT_INSTALLED, ' '.join(' '.join(map(str, output)).split()))
+
+    def test_single_tile_setup_rejects_the_option_before_the_tv_handoff(self):
+        with patch('cytv.single_tile_root.handoff', side_effect=AssertionError('no handoff')):
+            code, inst, _, output = self.run_install(extra=['--home-manager', 'home-chooser'],
+                                                     manifest={'single_tile': True})
+        self.assertNotEqual(code, 0)
+        inst.install.assert_not_called()
+        self.assertIn('TV review screen', ' '.join(' '.join(map(str, output)).split()))
+
+    def test_launcher_conflict_cleared_in_home_chooser_reruns_admission(self):
+        # The first admission saw Home Chooser's launcher as a Home conflict. After
+        # choosing Home Chooser mode and selecting LG Home, admission runs again
+        # instead of keeping the stale conflict (#997).
+        from cytv.root_capabilities import NativeHomeScriptError
+        from cytv import home_chooser
+        calls = []
+
+        def preflight(tv_info, **kw):
+            calls.append(kw)
+            if len(calls) == 1:
+                tv_info['root_compositor_failure'] = 'native-home-incompatible'
+                raise NativeHomeScriptError()
+
+        with patch('cytv.home_chooser.offer', return_value=home_chooser.MANAGER), \
+                patch('cytv.home_chooser.require_lg_home') as selected, \
+                patch('cytv.home_handoff.takeover', side_effect=AssertionError('stale conflict')):
+            code, inst, _, output = self.run_install(preflight=preflight, yes=False,
+                                                     answer=lambda q: 'y' if 'Install these versions?' in q else '')
+        self.assertEqual(code, 0, str(output))
+        selected.assert_called_once()
+        self.assertEqual(calls, [dict(install=True, home_interfaces=True)] * 2)
+        self.assertEqual(inst.home_manager, home_chooser.MANAGER)
+        inst.install.assert_called_once()
 
     def test_declining_reinstallation_leaves_the_tv_unchanged(self):
         code, inst, _, output = self.run_install(approve=False)

@@ -774,6 +774,25 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     for (const [afterPrepare, screen, submits] of [
       [{ state: 'fresh', pin: SHA }, 'progress', 1],
       [
+        {
+          state: 'fresh',
+          pin: SHA,
+          homeChooser: { installed: false, launcher_active: false }
+        },
+        'progress',
+        1
+      ],
+      // Home Chooser found after preparation: stop at the Home button step.
+      [
+        {
+          state: 'fresh',
+          pin: SHA,
+          homeChooser: { installed: true, launcher_active: false }
+        },
+        'review',
+        0
+      ],
+      [
         { state: 'fresh', pin: SHA, migrateAvailable: true },
         'existing-installation',
         0
@@ -822,25 +841,22 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       }
       await prepared.context.close();
     }
-    // Home Chooser mode (#997): a second choice that never activates Change Home.
-    // Always offered; without Home Chooser it asks to install it first.
+    // Home Chooser mode (#997): without Home Chooser the standard setup is
+    // unchanged; there is no Home button step and no install-first prompt.
     f = await fixture({
       state: 'fresh',
       pin: SHA,
       homeChooser: { installed: false, launcher_active: false }
     });
-    await f.page.waitForSelector('#install-home-chooser');
-    assert(
-      (await f.page.textContent('main')).includes(
-        'Install it from Homebrew Channel, open it once'
-      )
-    );
-    await f.page.locator('#install-home-chooser').click();
-    await f.page.waitForSelector('[data-screen="review"]');
-    assert(
-      !(await f.page.evaluate(() => calls)).some((c) => c.includes(' install '))
+    await f.page.waitForSelector('#install');
+    assert.equal(await f.page.locator('#install-home-chooser').count(), 0);
+    assert(!(await f.page.textContent('main')).includes('Home Chooser'));
+    assert.equal(
+      (await f.page.textContent('#install')).trim(),
+      'Install and activate'
     );
     await f.context.close();
+    // With Home Chooser installed, a separate step offers both modes.
     f = await fixture({
       state: 'fresh',
       pin: SHA,
@@ -848,6 +864,14 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     });
     p = f.page;
     await p.waitForSelector('#install-home-chooser');
+    assert(
+      (await p.textContent('main')).includes('How should the Home button work?')
+    );
+    assert.equal((await p.textContent('#install')).trim(), 'CYTV Home Replace');
+    assert.equal(
+      (await p.textContent('#install-home-chooser')).trim(),
+      'Home Chooser Home Replace'
+    );
     assert((await p.textContent('main')).includes('select LG Home'));
     await p.locator('#install-home-chooser').click();
     await p.waitForSelector('[data-screen="review"]');
@@ -858,8 +882,8 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       window.model.homeChooser = { installed: true, launcher_active: false };
     });
     await p.locator('#refresh, #install-home-chooser').first().click();
-    await p.waitForFunction(() =>
-      document.body.textContent.includes('instead of Change Home')
+    await p.waitForFunction(
+      () => !document.body.textContent.includes('select LG Home')
     );
     await p.locator('#install-home-chooser').click();
     await p.waitForSelector('[data-screen="confirm"]');

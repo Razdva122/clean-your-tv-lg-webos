@@ -27,18 +27,23 @@ PROBE = ('a=0; c=0; g=0; '
 
 LAUNCHER_ACTIVE = ('Home Chooser is using another launcher. Select LG Home in Home Chooser first, '
                    'then check again. Installation has not started.')
-NOT_INSTALLED = ('Home Chooser is not installed. Install it from Homebrew Channel and open it once first, '
-                 'or choose the normal Root setup. Installation has not started.')
+NOT_INSTALLED = ('Home Chooser Home Replace needs Home Chooser, which is not installed. Install it from '
+                 'Homebrew Channel and open it once. Installation has not started.')
 UNVERIFIED = 'Home Chooser state could not be verified. Installation has not started.'
+HELPER_RUNNING = ('Root is installed, but Home Helper has not stopped. Press Home three times within two seconds '
+                  '(older Helper: hold Home for two seconds), release all buttons, then run the installer again '
+                  'to continue. Change Home stays off.')
 WAIT = 'Open Home Chooser on the TV and select LG Home. Then continue to check again.'
-# Home Chooser finishes its root setup (service elevation) when opened once.
-INSTALL_FIRST = ('Install Home Chooser from Homebrew Channel and open it once to finish its setup. '
-                 'Then check again.')
 REMOVE_FIRST = ('If Home Chooser manages the Home button, first select LG Home in Home Chooser '
                 'before removing Clean Your TV.')
-OFFER = ('Clean Your TV can control the Home button itself (Change Home), or the Homebrew app '
-         'Home Chooser can manage it. With Home Chooser, Clean Your TV never turns on Change Home. '
-         'Home Chooser must be installed from Homebrew Channel and opened once before installation continues.')
+# The Home button step, shown only while Home Chooser is installed.
+HEADING = 'How should the Home button work?'
+CYTV_TITLE = 'CYTV Home Replace'
+CYTV_DETAIL = 'Clean Your TV controls the Home button itself with Change Home.'
+CHOOSER_TITLE = 'Home Chooser Home Replace'
+CHOOSER_DETAIL = ('Home Chooser manages the Home button and Clean Your TV never turns on Change Home. '
+                  'Afterwards select Clean Your TV Home in Home Chooser.')
+PROMPT = 'Home button [1]: '
 
 
 def observe(remote):
@@ -55,49 +60,49 @@ def observe(remote):
 
 
 def offer(installer, ask, write):
-    """Interactive fresh Root install: always offer the mode.
+    """Interactive fresh Root install: a separate Home button step.
 
-    Home Chooser need not be installed yet; admission then asks to install it
-    first. The read-only probe only chooses the default answer and never blocks
-    the ordinary setup.
+    Shown only while Home Chooser is installed. Without it, or when the
+    read-only probe cannot tell, the standard Root setup continues unchanged.
     """
     from . import prompts
     from .terminal import console
     try:
-        installed = observe(installer.remote)['installed']
+        if not observe(installer.remote)['installed']:
+            return None
     except UserError:
-        installed = False
+        return None
     write = console(write)
-    write.heading('Home button: Change Home or Home Chooser')
-    write(OFFER)
-    return MANAGER if prompts.confirm('Let Home Chooser manage the Home button?', ask, write,
-                                      default=installed) else None
+    write.heading(HEADING)
+    write.option(1, CYTV_TITLE, CYTV_DETAIL)
+    write.option(2, CHOOSER_TITLE, CHOOSER_DETAIL)
+    return MANAGER if prompts.number(ask, write, PROMPT, 1, 2, default=1) == 2 else None
 
 
 def waiter(ask, write):
-    """Interactive recheck until Home Chooser is installed and LG Home is selected."""
+    """Interactive recheck until LG Home is selected in Home Chooser."""
     from . import prompts
     from .terminal import console
     write = console(write)
 
-    def wait(missing=False):
-        write.heading('Install Home Chooser first' if missing else 'Select LG Home in Home Chooser')
-        write(INSTALL_FIRST if missing else WAIT)
+    def wait():
+        write.heading('Select LG Home in Home Chooser')
+        write(WAIT)
         return prompts.confirm('Check Home Chooser again?', ask, write, default=True)
     return wait
 
 
 def require_lg_home(installer, *, required=False, wait=None):
-    """Stop until Home Chooser is installed (when required) and no launcher is active.
+    """Stop until no Home Chooser launcher is active.
 
-    `wait` is an interactive callback that returns True to check again.
+    With `required`, a missing Home Chooser is an unmet prerequisite: never a
+    silent fallback to Change Home. `wait` is an interactive callback that
+    returns True to check again.
     """
     while True:
         state = observe(installer.remote)
         if required and not state['installed']:
-            if wait is None or not wait(missing=True):
-                raise UserError(NOT_INSTALLED, reason_code='home-chooser-missing')
-            continue
+            raise UserError(NOT_INSTALLED, reason_code='home-chooser-missing')
         if not state['launcher_active']:
             return state
         if wait is None or not wait():
