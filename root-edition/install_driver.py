@@ -389,7 +389,7 @@ class Coordinator:
         if (self.status(identifier).get('home_manager') != 'home-chooser'
                 or not isinstance(verified, dict) or verified.get('verified') is not True):
             return verified
-        return dict(verified, external_home=self.device.record_external_home(payload))
+        return dict(verified, external_home=self.device.record_external_home(payload, identifier))
 
     def remove(self, identifier):
         def perform(checkpoint):

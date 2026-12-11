@@ -1,6 +1,7 @@
 """Home Chooser mode (#997): Change Home can never be switched on."""
 from pathlib import Path
 import importlib.util
+from contextlib import ExitStack
 import json
 import os
 import stat
@@ -22,6 +23,8 @@ C1_NATIVE = {'backend': 'c1-native-gate', 'profiles': None, 'stock_verified': Tr
 C1_OFF = {'backend': 'c1-native-gate', 'intent': {'phase': 'disabled', 'enabled': False},
           'recovery': {'integrity_verified': True}, 'effective': C1_NATIVE}
 ROUTING_MODES = ('enable', 'setup-enable', 'intent-trial', 'confirm', 'trial', 'emergency-trial')
+OPERATION = 'c' * 32
+GATE = '/usr/bin/com.webos.app.home'
 
 
 def load_cli():
@@ -52,6 +55,19 @@ class ExternalHomeCase(unittest.TestCase):
     @property
     def record_path(self):
         return self.root/self.cli.EXTERNAL_HOME
+
+    def home_chooser_gate(self, stack, *, lines=None):
+        """Mountinfo with Home Chooser's staged gate bound over stock Home."""
+        runtime = self.root/'homechooser-runtime'
+        runtime.mkdir(mode=0o700, exist_ok=True)
+        info = runtime.stat()
+        device = '%d:%d' % (os.major(info.st_dev), os.minor(info.st_dev))
+        mountinfo = self.root/'mountinfo'
+        own = '36 25 %s /homechooser-runtime/home-gate %s rw - tmpfs tmpfs rw\n' % (device, GATE)
+        mountinfo.write_text(own if lines is None else ''.join(line.format(device=device) + '\n' for line in lines))
+        stack.enter_context(patch.object(self.cli, 'EXTERNAL_HOME_RUNTIME', str(runtime)))
+        stack.enter_context(patch.object(self.cli, 'MOUNTINFO', str(mountinfo)))
+        return device
 
 
 class ExternalHomeRecordTests(ExternalHomeCase):
@@ -152,29 +168,60 @@ class ExternalHomeCliTests(ExternalHomeCase):
         execute.assert_not_called()
         self.assertFalse(self.record_path.exists())
 
-    def write_lease(self, stage, terminal=False, owner='product'):
+    def write_lease(self, stage, terminal=False, owner='product', *, record=None):
+        """The held product lease and the install's request record (#997)."""
         state = self.root.parent/'clean-your-tv-installation'
         state.mkdir(mode=0o700, exist_ok=True)
-        (state/'operation.json').write_text(json.dumps(dict(
-            schema=1, id='b'*32, owner=owner, journal='product-' + 'c'*32 + '.json',
-            stage=stage, terminal=terminal)))
-        os.chmod(state/'operation.json', 0o600)
-        self.addCleanup(lambda: (state/'operation.json').unlink(missing_ok=True))
+        request = dict(operation=OPERATION, lease='b'*32, action='install', stage=stage, state='pending',
+                       code='operation_pending', home_changed=False, home_manager='home-chooser')
+        request.update(record or {})
+        request = {key: value for key, value in request.items() if value is not None}
+        for name, value in (('operation.json', dict(schema=1, id='b'*32, owner=owner,
+                                                    journal='product-' + OPERATION + '.json',
+                                                    stage=stage, terminal=terminal)),
+                            ('request-' + OPERATION + '.json', request)):
+            (state/name).write_text(json.dumps(value))
+            os.chmod(state/name, 0o600)
+            self.addCleanup(lambda path=state/name: path.unlink(missing_ok=True))
 
     def test_cli_records_inside_the_setup_lease_at_final_readback(self):
         self.write_lease('readback')
         with patch.object(self.cli, '_status', return_value=dict(NEVER)), \
                 patch.object(self.cli, 'gate_backend', return_value=None):
-            self.assertEqual(self.cli.main('external-home', 'home-chooser'),
+            self.assertEqual(self.cli.main('external-home', 'home-chooser', OPERATION),
                              {'external_home': 'home-chooser', 'changed': True})
+            # The matching install's retry after an interrupted readback keeps working.
+            self.assertEqual(self.cli.main('external-home', 'home-chooser', OPERATION),
+                             {'external_home': 'home-chooser', 'changed': False})
         self.assertEqual(self.cli.external_home_read(), 'home-chooser')
+
+    def test_cli_lease_recording_is_bound_to_the_requesting_install(self):
+        # A standard install at the same stage, or another request, never writes the record.
+        for operation, record in ((None, None), ('d'*32, None), (OPERATION, {'home_manager': None}),
+                                  (OPERATION, {'lease': 'e'*32}), (OPERATION, {'operation': 'd'*32}),
+                                  (OPERATION, {'action': 'remove'}), (OPERATION, {'state': 'complete'}),
+                                  (OPERATION, {'stage': 'root-deploy'})):
+            with self.subTest(operation=operation, record=record):
+                self.write_lease('readback', record=record)
+                with patch.object(self.cli, 'execute') as execute, self.assertRaises(ValueError):
+                    self.cli.main('external-home', 'home-chooser', operation)
+                execute.assert_not_called()
+                self.assertFalse(self.record_path.exists())
+
+    def test_cli_operation_requires_a_running_setup(self):
+        with patch.object(self.cli, '_status', return_value=dict(NEVER)), \
+                patch.object(self.cli, 'gate_backend', return_value=None), self.assertRaises(ValueError):
+            self.cli.main('external-home', 'home-chooser', OPERATION)
+        with self.assertRaises(ValueError):
+            self.cli.main('status', None, OPERATION)
+        self.assertFalse(self.record_path.exists())
 
     def test_cli_refuses_other_product_operations(self):
         for stage, terminal, owner in (('root-deploy', False, 'product'), ('readback', False, 'clean-removal')):
             with self.subTest(stage=stage, owner=owner):
                 self.write_lease(stage, terminal, owner)
                 with patch.object(self.cli, 'execute') as execute, self.assertRaises(ValueError):
-                    self.cli.main('external-home', 'home-chooser')
+                    self.cli.main('external-home', 'home-chooser', OPERATION)
                 execute.assert_not_called()
                 self.assertFalse(self.record_path.exists())
 
@@ -202,26 +249,36 @@ class ExternalHomeCliTests(ExternalHomeCase):
 
     def test_native_gate_external_launcher_is_not_a_recovery_state(self):
         self.cli.external_home_record('home-chooser', OFF)
-        mountinfo = self.root/'mountinfo'
-        mountinfo.write_text('36 25 0:5 /tmp/hc-gate /usr/bin/com.webos.app.home rw - tmpfs tmpfs rw\n')
         external = dict(C1_OFF, intent={'phase': 'recovering', 'enabled': False},
                         effective=dict(C1_NATIVE, stock_verified=False, state='blocked'))
         gate = type('Gate', (), {})()
         gate.execute = lambda mode, transaction, root, uid: dict(external)
-        with patch.object(self.cli, 'gate_backend', return_value=gate), \
-                patch.object(self.cli, 'MOUNTINFO', str(mountinfo)):
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(self.cli, 'gate_backend', return_value=gate))
+            device = self.home_chooser_gate(stack)
             result = self.cli.execute('status')
             self.assertEqual(result['intent']['phase'], 'disabled')
             self.assertIs(result['external_home_active'], True)
-            # Clean Your TV's own routing keeps the original recovery reporting.
+            # Clean Your TV's own routing keeps the original recovery reporting,
+            # including a leftover filter whose guardian already exited.
             for effective in (dict(external['effective'], mounted=True), dict(external['effective'], guardian_pid=9),
-                              dict(external['effective'], healthy=True)):
+                              dict(external['effective'], healthy=True),
+                              dict(external['effective'], filter_installed=True),
+                              dict(external['effective'], routing_active=True)):
                 with self.subTest(effective=effective):
                     gate.execute = lambda mode, transaction, root, uid, e=effective: dict(external, effective=e)
                     self.assertEqual(self.cli.execute('status')['intent']['phase'], 'recovering')
             gate.execute = lambda mode, transaction, root, uid: dict(external)
-            mountinfo.write_text('36 25 0:5 / /tmp rw - tmpfs tmpfs rw\n')
-            self.assertEqual(self.cli.execute('status')['intent']['phase'], 'recovering')
+            # Only Home Chooser's own staged gate counts, never another mount at that path.
+            for lines in (['36 25 {device} / /tmp rw - tmpfs tmpfs rw'],
+                          ['36 25 {device} /other/home-gate ' + GATE + ' rw - tmpfs tmpfs rw'],
+                          ['36 25 0:9999 /homechooser-runtime/home-gate ' + GATE + ' rw - tmpfs tmpfs rw'],
+                          ['36 25 {device} /homechooser-runtime/home-gate ' + GATE + ' rw - tmpfs tmpfs rw',
+                           '37 36 0:9999 /third-party ' + GATE + ' rw - tmpfs tmpfs rw']):
+                with self.subTest(lines=lines):
+                    self.home_chooser_gate(stack, lines=lines)
+                    self.assertEqual(self.cli.execute('status')['intent']['phase'], 'recovering')
+            self.assertTrue(device)
 
     def test_native_gate_status_is_annotated(self):
         self.cli.external_home_record('home-chooser', OFF)
@@ -232,6 +289,77 @@ class ExternalHomeCliTests(ExternalHomeCase):
         self.assertEqual((result['backend'], result['mode'], result['external_home']),
                          ('c1-native-gate', 'status', 'home-chooser'))
 
+
+
+class ExternalHomeCompositorBootTests(ExternalHomeCase):
+    """C1 boot through the runtime dispatcher and the real compositor backend (#997)."""
+
+    def setUp(self):
+        super().setUp()
+        import c1_keyfilter
+        self.k = c1_keyfilter
+        self.uid = os.getuid()
+        boot = patch.object(self.k, 'boot_identity', return_value='12345678-1234-1234-1234-123456789abc')
+        boot.start()
+        self.addCleanup(boot.stop)
+        admission = dict(model='OLED65C14LB', firmware='03.51.15', webos='6.5.0',
+                         target_sha256='b'*64, target=dict(dev=1, ino=2, size=52, mtime_ns=3))
+        marker = self.k.prepare(self.root, 'a'*64, admission, self.uid)
+        if self.k.legacy.admission_valid(admission):
+            marker['schema'] = 2
+            self.k.atomic(self.root/'home-backend.json', marker, self.uid)
+        # An earlier boot already left the recovery phase behind.
+        self.k.write_intent(self.root, False, '1'*32, 'recovering', self.uid)
+        self.cli.external_home_record('home-chooser', OFF)
+        self.vendor = [{'file': '/usr/palm/applications/com.webos.app.home/qml/systemUi.js',
+                        'handler': 'handleSystemKeys'}]
+
+    def proof(self, **kw):
+        # With a launcher selected in Home Chooser, native stock identity is not verified.
+        value = dict(returnValue=True, backend='c1-native-gate', routing='compositor-keyfilter-v1',
+                     state='stopped', mounted=False, healthy=False, stock_verified=False,
+                     stopped=True, token='1'*32, guardian_pid=0, reason='', profiles=None)
+        value.update(kw)
+        return value
+
+    def boot(self, stack, chain, proof=None):
+        native = stack.enter_context(patch.object(
+            self.k, 'native', side_effect=lambda args, *a, **kw: self.proof(**(proof or {}))))
+        restore = stack.enter_context(patch.object(self.k, 'restore_locked', return_value='restored'))
+        stack.enter_context(patch.object(self.k, 'read_chain', side_effect=lambda **kw: list(chain)))
+        stack.enter_context(patch.object(self.k, 'verify_ready', return_value={'integrity_verified': True}))
+        stack.enter_context(patch.object(self.k, 'reboot_resume_supported', return_value=False))
+        result = self.cli.main('boot')
+        return result, native, restore
+
+    def test_verified_home_chooser_gate_is_kept_at_boot(self):
+        with ExitStack() as stack:
+            self.home_chooser_gate(stack)
+            result, native, restore = self.boot(stack, self.vendor)
+        restore.assert_not_called()
+        self.assertEqual([call.args[0] for call in native.call_args_list], [['--status']])
+        self.assertEqual((result['intent']['phase'], result['external_home_active']), ('disabled', True))
+        self.assertEqual(result['external_home'], 'home-chooser')
+
+    def test_residual_clean_your_tv_routing_still_recovers_at_boot(self):
+        own = self.k.filter_entry(self.root)
+        for name, chain, proof, gate in (('leftover filter', [own] + self.vendor, None, None),
+                                         ('live guardian', self.vendor, {'guardian_pid': 9}, None),
+                                         ('unrelated mount', self.vendor, None,
+                                          ['36 25 0:9999 /third-party ' + GATE + ' rw - tmpfs tmpfs rw'])):
+            with self.subTest(name=name), ExitStack() as stack:
+                self.home_chooser_gate(stack, lines=gate)
+                result, _, restore = self.boot(stack, chain, proof)
+                self.assertEqual(result, 'restored')
+                restore.assert_called_once()
+
+    def test_boot_without_the_record_keeps_ordinary_recovery(self):
+        self.record_path.unlink()
+        with ExitStack() as stack:
+            self.home_chooser_gate(stack)
+            result, _, restore = self.boot(stack, self.vendor)
+        self.assertEqual(result, 'restored')
+        restore.assert_called_once()
 
 if __name__ == '__main__':
     unittest.main()

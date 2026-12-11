@@ -122,11 +122,11 @@ class OfferTests(unittest.TestCase):
     def test_installed_home_chooser_gets_a_separate_step_defaulting_to_cytv(self):
         installer = SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 1 1 0'))
         write = self.console()
-        self.assertIsNone(home_chooser.offer(installer, lambda prompt: '', write))
+        self.assertEqual(home_chooser.offer(installer, lambda prompt: '', write), home_chooser.STANDARD)
         text = write.text()
         for item in (home_chooser.HEADING, '[1] ' + home_chooser.CYTV_TITLE, '[2] ' + home_chooser.CHOOSER_TITLE):
             self.assertIn(item, text)
-        self.assertIsNone(home_chooser.offer(installer, lambda prompt: '1', self.console()))
+        self.assertEqual(home_chooser.offer(installer, lambda prompt: '1', self.console()), home_chooser.STANDARD)
         self.assertEqual(home_chooser.offer(installer, lambda prompt: '2', self.console()), 'home-chooser')
 
     def test_waiter_asks_to_select_lg_home(self):

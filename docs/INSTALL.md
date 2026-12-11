@@ -123,8 +123,9 @@ diagnostic report and keep recovery files. [Recovery](RECOVERY.md).
 
 [Home Chooser](https://github.com/webosbrew/home-chooser) is a separate Homebrew
 Channel app that decides which launcher the Home button opens. When it is
-installed, Root setup shows a separate step, **How should the Home button
-work?**, with two choices:
+installed, Root setup and Root reinstallation show a separate step, **How should
+the Home button work?**, with two choices. A reinstallation asks before
+anything is removed and keeps the answer if you continue it later:
 
 - **CYTV Home Replace** (default): Clean Your TV controls the Home button itself
   with Change Home, as in the standard Root setup.

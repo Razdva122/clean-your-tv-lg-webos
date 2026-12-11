@@ -841,6 +841,18 @@
         : 'activationUnverified';
     return true;
   }
+  // Home Chooser mode (#997): the install has no activation to finish. Its
+  // verified completion retires the saved request like a finished activation.
+  function homeChooserInstalled(status) {
+    return (
+      status.operation === operation &&
+      status.action === 'install' &&
+      status.state === 'complete' &&
+      status.home_manager === 'home-chooser' &&
+      !!status.result &&
+      status.result.external_home === 'home-chooser'
+    );
+  }
   function needsSetupInspection(status) {
     return (
       status.operation === operation &&
@@ -991,6 +1003,13 @@
         )
           return bridge.status(operation).then(function (status) {
             if (activationStatus(status)) return;
+            if (homeChooserInstalled(status)) {
+              job = null;
+              message = null;
+              forgetOperation();
+              dailyHome('root');
+              return;
+            }
             if (
               status.state === 'complete' &&
               (status.current === true ||

@@ -161,6 +161,7 @@ class Installer:
         self.before_no_root_staging = None
         self.reconnect = None
         self.root_reinstall_payload = None
+        self.root_reinstall_home = None  # Home button choice saved with the removal receipt (#997)
         # Home Chooser mode (#997): None, or 'home-chooser' to install Root
         # without ever turning on Change Home. home_chooser_wait is an optional
         # interactive callback that returns True to check Home Chooser again.
@@ -781,7 +782,11 @@ with os.fdopen(f,'rb') as stream:
                         device = self.root_action('status').get('result', {})
                         status = self.tv_info.setdefault('status', {})
                         status.setdefault('device', {})['native_root'] = diagnostics.context.native_root_summary(device)
-                        if device.get('backend') != 'c1-native-gate' or not (self.root_active(device) or self.root_setup_inactive(device)):
+                        # Diagnostics also accept verified Home Chooser ownership (#997);
+                        # operations that need LG Home keep requiring the stock proof.
+                        if device.get('backend') != 'c1-native-gate' or not (
+                                self.root_active(device) or self.root_setup_inactive(device)
+                                or self.root_external_home_owned(device)):
                             raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.', reason_code='root-operation-unconfirmed')
                         self.tv_info['home_backend'] = 'c1-native-gate'
                         for name in CALLS:
@@ -2137,6 +2142,33 @@ else:
         except (AttributeError, TypeError):
             return False
 
+    @staticmethod
+    def root_external_home_owned(device):
+        """Diagnostic only (#997): Home Chooser owns Home on C1 and Clean Your TV routes nothing.
+
+        The runtime reports this with the Home Chooser record, its verified gate
+        and none of Clean Your TV's own mount, filter, guardian or enabled intent.
+        It is not stock proof: anything that needs LG Home still requires
+        root_setup_inactive().
+        """
+        try:
+            from .root_gate import native_proof
+            effective = device.get('effective', {})
+            intent = device.get('intent') or {}
+            return (device.get('backend') == 'c1-native-gate'
+                    and device.get('external_home') == 'home-chooser'
+                    and device.get('external_home_active') is True
+                    and device.get('recovery', {}).get('integrity_verified') is True
+                    and native_proof(device) is not None
+                    and effective.get('backend') == 'c1-native-gate' and effective.get('profiles') is None
+                    and effective.get('stock_verified') is False and effective.get('mounted') is False
+                    and effective.get('healthy') is False and effective.get('guardian_pid') == 0
+                    and effective.get('filter_installed', False) is False
+                    and effective.get('routing_active', False) is False
+                    and intent.get('enabled') is False and intent.get('phase') == 'disabled')
+        except (AttributeError, TypeError):
+            return False
+
     def can_resume_root_setup(self, pending, device):
         if pending and pending.get('activation_restore_pending') is True:
             if self.profile['edition'] == 'root' and pending.get('action') == 'activate-root':
@@ -2383,7 +2415,8 @@ print('CYTV_BOOTSTRAP_IDLE')
             raise UserError('Reinstallation requires Root access.')
         self.progress('Restoring LG Home and removing the previous Clean Your TV installation…')
         if self.root_reinstall_payload:
-            pending = self.store.request_clean_removal(self.profile, root_reinstall_payload=self.root_reinstall_payload)
+            pending = self.store.request_clean_removal(self.profile, root_reinstall_payload=self.root_reinstall_payload,
+                                                       root_reinstall_home=self.root_reinstall_home)
             result = self.continue_clean_removal(pending)
             require_root_reinstall_cleanup(result)
         else:

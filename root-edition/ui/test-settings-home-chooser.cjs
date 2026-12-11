@@ -189,6 +189,17 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   assert.equal(closed, 1, 'Root Home window closes after the launch');
   assert(!panel.isOpen());
   assert.equal(enables(), 0);
+  // A never-activated legacy Root install reports no intent at all (#997).
+  status.intent = null;
+  panel.open();
+  await tick();
+  assert.equal(
+    message.textContent,
+    'Home opens the launcher selected in Home Chooser.'
+  );
+  assert(!hint.hidden, 'manager hint stays shown without an intent');
+  assert(!change.disabled);
+  assert.equal(change.attrs['aria-checked'], 'false');
   console.log(
     'PASS Home Chooser mode: locked Change Home, Home Chooser visit and hidden startup choices'
   );

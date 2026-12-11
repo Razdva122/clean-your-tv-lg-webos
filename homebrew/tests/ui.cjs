@@ -185,7 +185,11 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         window.model = state;
         if (state.candidate) window.InstallerCandidate = state.candidate;
         window.saved = ID;
-        if (state.savedOperation) {
+        if (
+          state.savedOperation &&
+          !(state.seedOnce && localStorage.getItem('cytv.test.seeded'))
+        ) {
+          if (state.seedOnce) localStorage.setItem('cytv.test.seeded', '1');
           localStorage.setItem('cytv.installer.operation', ID);
           if (state.edition === 'no-root' || state.savedEdition === 'no-root')
             localStorage.setItem(
@@ -896,6 +900,50 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     );
     assert(chooserInstall.endsWith(' --prepare-supervisor --home-chooser'));
     assert(!chooserInstall.includes('--activate-after-install'));
+    await f.context.close();
+    // A verified Home Chooser install has no activation to finish: its
+    // completion retires the saved request and remembers Root (#997).
+    f = await fixture({
+      state: 'installed',
+      versions: { root: '1.2.3' },
+      savedOperation: true,
+      seedOnce: true,
+      homeChooser: {
+        installed: true,
+        launcher_active: false,
+        external_home: true
+      },
+      status: {
+        operation: ID,
+        action: 'install',
+        stage: 'complete',
+        state: 'complete',
+        code: 'verified',
+        home_manager: 'home-chooser',
+        result: { external_home: 'home-chooser', home_changed: false }
+      }
+    });
+    p = f.page;
+    await p.waitForSelector('[data-screen="installed"]');
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem('cytv.installer.operation')),
+      null
+    );
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem('cytv.tile.home')),
+      'root'
+    );
+    // Reopening with the same local storage stays on the installed Root tile.
+    await p.reload();
+    await p.waitForSelector('[data-screen="installed"]');
+    assert(
+      !(await p.evaluate(() => calls)).some((c) => c.includes(' status ')),
+      'no saved request is read again'
+    );
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem('cytv.tile.home')),
+      'root'
+    );
     await f.context.close();
     f = await fixture({
       state: 'installed',

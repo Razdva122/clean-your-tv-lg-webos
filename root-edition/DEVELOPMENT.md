@@ -80,12 +80,16 @@ Root Home already declares `appCategory: ["home"]`, so Home Chooser can list it.
 
 Paths:
 
-- Desktop/console/Android: an interactive fresh Root install (also after a
-  verified reinstall cleanup) reads whether Home Chooser is installed. Only
-  then it shows a separate step, **How should the Home button work?**, with
-  **CYTV Home Replace** (default, standard Change Home setup) and **Home Chooser
-  Home Replace**. Without Home Chooser, or when the read-only probe cannot tell,
-  there is no step and no install prompt. `--home-manager home-chooser` selects
+- Desktop/console/Android: an interactive Root install or reinstallation reads
+  whether Home Chooser is installed. Only then it shows a separate step, **How
+  should the Home button work?**, with **CYTV Home Replace** (default, standard
+  Change Home setup) and **Home Chooser Home Replace**. A reinstallation asks
+  before anything is removed and saves the answer in the host removal receipt
+  (`root_reinstall_home`: `cytv` or `home-chooser`); continuing after verified
+  removal uses the saved answer without asking again and refuses a different
+  `--home-manager`. A continuation without a saved answer shows the step.
+  Without Home Chooser, or when the read-only probe cannot tell, there is no
+  step and no install prompt. `--home-manager home-chooser` selects
   the mode without a prompt; it is bound before the install paths branch, so it
   also applies to replacing an unfinished `activate-root` receipt and to the
   continuation after verified cleanup. With the option a missing Home Chooser is
@@ -107,8 +111,12 @@ Paths:
   Only then is the request `complete`. A failure leaves the request at
   `readback` with a non-terminal lease and the staging retained; the ordinary
   final-readback continuation (`--resume --final-readback-only`) records again.
-  The runtime accepts this one call while the product mutex is held only if
-  `operation.json` names an unfinished `product` operation at stage `readback`.
+  The driver passes its operation ID (`external-home home-chooser <id>`). While
+  the product mutex is held the runtime accepts the call only if
+  `operation.json` is that operation's unfinished `product` journal at stage
+  `readback` and its `request-<id>.json` carries the same lease, stage
+  `readback` and `home_manager: home-chooser`. A matching retry stays
+  idempotent; a different request or one without an ID is refused.
 - Recording (host): after packages are verified, an existing No-root Home Helper
   is stopped and verified idle (`stop_root_helper_for_activation`, never
   `enable`); then the mode is recorded and read back, and only then is the
@@ -146,7 +154,8 @@ New persistent state:
   It lives in the Root state directory and is removed with it by normal
   removal.
 - Host: the pending install receipt carries `home_manager`, so a resumed setup
-  records the mode instead of activating. The Homebrew submission and request
+  records the mode instead of activating. A Root reinstall's removal receipt
+  carries `root_reinstall_home` with the choice made before removal. The Homebrew submission and request
   records carry the same field; the request result carries `external_home`.
 
 Runtime enforcement (defense in depth): while the record exists, `enable`,
@@ -159,12 +168,33 @@ it the status reply is unchanged.
 C1 status: on webOS 6-9 Home Chooser bind-mounts its own gate over
 `/usr/bin/com.webos.app.home` while a launcher is selected. The native stock
 proof then fails and the backend derives `intent.phase = recovering`. With the
-record present, no own mount, no healthy filter, no guardian, intent not
-enabled and that gate mount present, `status` reports `phase: disabled` with
-`external_home_active: true`, so Settings does not poll a CYTV recovery. Any
-own routing keeps the original recovery reporting.
+record present, no own mount, no installed or active CYTV filter, no healthy
+routing, no guardian, intent not enabled and Home Chooser's own gate verified,
+`status` reports `phase: disabled` with `external_home_active: true`, so
+Settings does not poll a CYTV recovery. The gate counts only if every mount at
+that path has Home Chooser's staged copy (`.../homechooser-runtime/home-gate`)
+as its bind root on the device of the root-owned `/tmp/homechooser-runtime`,
+the same match Home Chooser uses; an unrelated mount there does not. Any own
+routing keeps the original recovery reporting.
 
-Root Home: **Open LG Home** becomes **LG Home via Home Chooser** with the hint
+C1 boot: `runtime/cli.py boot` checks the same projection first. With the
+record present, no interrupted CYTV activation (`c1-keyfilter/pending.json`)
+and the verified gate, it returns that status and does not run the backend's
+restore, which would otherwise record `recovering` and fail with "Home identity
+changed". Residual CYTV routing (leftover filter, guardian) or an unverified
+gate still runs the ordinary boot recovery.
+
+`cytv doctor`: `Installer.root_external_home_owned()` accepts this verified
+external ownership as a diagnostic state on C1. It is not stock proof; host
+operations that need LG Home still require `root_setup_inactive()`.
+
+Homebrew tile: a verified completed Home Chooser install (`home_manager` and
+`result.external_home`) retires the saved request and remembers the Root
+edition, as a finished activation does.
+
+Root Home (also with `intent: null` on a never-activated legacy install, where
+the status line reads "Home opens the launcher selected in Home Chooser."):
+**Open LG Home** becomes **LG Home via Home Chooser** with the hint
 "Select LG Home in Home Chooser."; it launches Home Chooser, where the owner
 selects LG Home. Back does not exit to LG Home because the CYTV key filter is
 not installed. Change Home stays visible and focusable with the hint "Home

@@ -22,10 +22,12 @@ class ChooserDevice(Device):
         super().__init__(fail)
         self.recorded = []
 
-    def record_external_home(self, payload):
+    def record_external_home(self, payload, identifier):
         # Like require_selected_runtime: the staged runtime binding must still exist.
         staged = Path(payload) / 'root/bundle.json'
         self.recorded.append(staged.is_file())
+        # The runtime binds the record to the requesting operation (#997).
+        self.operations = getattr(self, 'operations', []) + [identifier]
         self.call('external-home')
         if not staged.is_file():
             raise ValueError('staged runtime binding was retired')
@@ -76,6 +78,7 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(device.calls[-2:], ['readback', 'external-home'])
         # Recorded while the staged payload existed; cleanup retired it afterwards.
         self.assertEqual(device.recorded, [True])
+        self.assertEqual(device.operations, [self.identifier])
         self.assertFalse((self.snapshot / 'root/bundle.json').exists())
         self.assertTrue(self.owner.status()['terminal'])
         stored = self.store.read('request-' + self.identifier)
@@ -213,9 +216,9 @@ class DeviceTests(unittest.TestCase):
                 {'returnValue': True, 'result': {'external_home': 'home-chooser', 'changed': True}},
                 {'returnValue': True, 'result': {'external_home': 'home-chooser', 'intent': None,
                                                  'persistent_enable_available': False}}]
-            self.assertEqual(device.record_external_home('/payload'), 'home-chooser')
+            self.assertEqual(device.record_external_home('/payload', 'a' * 32), 'home-chooser')
         device.require_selected_runtime.assert_called_once_with('/payload')
-        self.assertEqual(command.call_args_list[0].args[0][-2:], ['external-home', 'home-chooser'])
+        self.assertEqual(command.call_args_list[0].args[0][-3:], ['external-home', 'home-chooser', 'a' * 32])
         self.assertEqual(command.call_args_list[1].args[0][-1], 'status')
         self.assertFalse(any('enable' in call.args[0] for call in command.call_args_list))
         for status in ({}, {'external_home': 'home-chooser'},
@@ -225,11 +228,11 @@ class DeviceTests(unittest.TestCase):
                     {'result': {'external_home': 'home-chooser'}}, {'result': status}]), \
                     patch.object(deploy, 'python_command', return_value='/python'), \
                     self.assertRaisesRegex(ValueError, 'external_home_readback_unconfirmed'):
-                device.record_external_home('/payload')
+                device.record_external_home('/payload', 'a' * 32)
         with patch.object(deploy, 'command', return_value={'returnValue': True, 'result': {}}), \
              patch.object(deploy, 'python_command', return_value='/python'), \
              self.assertRaisesRegex(ValueError, 'external_home_unconfirmed'):
-            device.record_external_home('/payload')
+            device.record_external_home('/payload', 'a' * 32)
 
 
 if __name__ == '__main__':

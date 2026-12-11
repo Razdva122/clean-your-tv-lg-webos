@@ -287,6 +287,11 @@ EXTERNAL_HOME_LOCKED = ('enable', 'setup-enable', 'intent-trial', 'confirm', 'tr
 STOCK_HOME = 'com.webos.app.home'
 # On webOS 6-9 Home Chooser bind-mounts its own gate here while a launcher is selected.
 EXTERNAL_HOME_GATE = '/usr/bin/com.webos.app.home'
+# The bind source is Home Chooser's staged copy <runtime>/home-gate on the runtime
+# directory's filesystem; Home Chooser itself matches its mounts by that root name
+# and device, not by path alone.
+EXTERNAL_HOME_RUNTIME = '/tmp/homechooser-runtime'
+EXTERNAL_HOME_GATE_ROOT = '/homechooser-runtime/home-gate'
 MOUNTINFO = '/proc/self/mountinfo'
 
 
@@ -343,13 +348,28 @@ def external_home_annotate(status, root=None):
     return dict(status, external_home=manager, persistent_enable_available=False)
 
 
-def external_home_gate_mounted(path=None):
-    """Read-only: is a bind mount over the stock Home executable present?"""
+def external_home_gate_verified(path=None, runtime=None):
+    """Read-only: Home Chooser's own gate, and nothing else, is mounted over stock Home.
+
+    Every mount at the stock Home path must have Home Chooser's staged gate as its
+    bind root on the device of Home Chooser's root-owned runtime directory. An
+    unrelated mount at the same path is not Home Chooser ownership.
+    """
     try:
+        info = os.lstat(EXTERNAL_HOME_RUNTIME if runtime is None else runtime)
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != d.EXPECTED_UID:
+            return False
+        device = '%d:%d' % (os.major(info.st_dev), os.minor(info.st_dev))
+        found = False
         with open(MOUNTINFO if path is None else path) as stream:
-            return any(len(fields) > 4 and fields[4] == EXTERNAL_HOME_GATE
-                       for fields in (line.split() for line in stream))
-    except OSError:
+            for line in stream:
+                fields = line.split()
+                if len(fields) > 4 and fields[4] == EXTERNAL_HOME_GATE:
+                    if fields[2] != device or not fields[3].endswith(EXTERNAL_HOME_GATE_ROOT):
+                        return False
+                    found = True
+        return found
+    except (OSError, ValueError):
         return False
 
 
@@ -359,15 +379,19 @@ def external_home_project(status):
     With a launcher selected in Home Chooser, the native stock identity check
     fails and the backend derives `recovering`. That is not a Clean Your TV
     recovery failure while none of its routing is active: no own mount, no
-    healthy filter, no guardian and no enabled intent. Any of those keeps the
-    original recovery reporting.
+    healthy filter, no guardian and no enabled intent. A leftover Clean Your TV
+    filter (`filter_installed`) also needs recovery, even after its guardian
+    exited. Any of those, or a mount that is not Home Chooser's own gate, keeps
+    the original recovery reporting.
     """
     intent, effective = status.get('intent'), status.get('effective')
     if (status.get('backend') == 'c1-native-gate' and isinstance(intent, dict)
             and intent.get('phase') == 'recovering' and intent.get('enabled') is False
             and isinstance(effective, dict) and effective.get('mounted') is False
             and effective.get('healthy') is False and effective.get('guardian_pid') == 0
-            and effective.get('stock_verified') is False and external_home_gate_mounted()):
+            and effective.get('filter_installed', False) is False
+            and effective.get('routing_active', False) is False
+            and effective.get('stock_verified') is False and external_home_gate_verified()):
         return dict(status, intent=dict(intent, phase='disabled'), external_home_active=True)
     return status
 
@@ -401,14 +425,48 @@ def external_home_routing_off(status):
         return False
 
 
-def external_home_setup_lease(root):
-    """Only an unfinished product install at its final readback may record the mode."""
+def external_home_setup_lease(root, operation, manager):
+    """Only the unfinished install that requested this mode, at its final readback.
+
+    The install driver passes its operation ID. The held product lease must be
+    that operation's journal, and the operation's request record must carry the
+    same lease and the saved Home Chooser selection. A different request at the
+    same stage, or one without an operation ID, is refused.
+    """
     from update_guard import read
-    value = read(Path(root).parent/'clean-your-tv-installation'/'operation.json', d.EXPECTED_UID)
+    refused = ValueError('Product setup or removal is running; Home Chooser mode was not recorded')
+    if not isinstance(operation, str) or not re.fullmatch('[a-f0-9]{32}', operation):
+        raise refused
+    state = Path(root).parent/'clean-your-tv-installation'
+    value = read(state/'operation.json', d.EXPECTED_UID)
     if (not isinstance(value, dict) or value.get('owner') != 'product' or value.get('terminal') is not False
-            or value.get('stage') != 'readback'):
-        raise ValueError('Product setup or removal is running; Home Chooser mode was not recorded')
+            or value.get('stage') != 'readback' or value.get('journal') != 'product-' + operation + '.json'):
+        raise refused
+    record = read(state/('request-' + operation + '.json'), d.EXPECTED_UID, limit=1 << 16)
+    if (not isinstance(record, dict) or record.get('operation') != operation or record.get('action') != 'install'
+            or record.get('state') != 'pending' or record.get('stage') != 'readback'
+            or record.get('lease') != value.get('id') or record.get('home_manager') != manager):
+        raise refused
     return value
+
+
+def external_home_boot():
+    """C1 boot: a verified Home Chooser gate is not Clean Your TV recovery (#997).
+
+    Only while the record exists, no interrupted Clean Your TV activation is
+    pending, and status shows none of Clean Your TV's own routing (mount,
+    filter, guardian, enabled intent) with Home Chooser's own gate mounted.
+    Otherwise None: the ordinary boot recovery runs unchanged.
+    """
+    try:
+        if external_home_read() not in EXTERNAL_HOME_MANAGERS:
+            return None
+        if gate_backend() is None or os.path.lexists(d.STATE/'c1-keyfilter/pending.json'):
+            return None
+        status = execute('status')
+    except Exception:
+        return None
+    return status if isinstance(status, dict) and status.get('external_home_active') is True else None
 
 
 def external_home_record(manager, status, root=None):
@@ -558,9 +616,11 @@ def confirm_ribbon_retirement():
     return time.monotonic() < deadline
 
 
-def main(mode, transaction=None):
+def main(mode, transaction=None, operation=None):
     if os.geteuid() != 0:
         raise PermissionError('Root required')
+    if operation is not None and mode != 'external-home':
+        raise ValueError('Only Home Chooser recording takes an operation')
     if mode == 'ribbon-retire':
         if transaction is not None:
             raise ValueError('Ribbon retirement takes no arguments')
@@ -584,11 +644,13 @@ def main(mode, transaction=None):
             raise ValueError('Unknown external Home manager')
         try:
             with control(d.STATE,d.EXPECTED_UID):
+                if operation is not None:
+                    raise ValueError('Product setup is not running; Home Chooser mode was not recorded')
                 return external_home_record(transaction, execute('status'))
         except ProductPending:
             # The install driver records the mode inside its own product lease,
-            # at the final readback before completion (#997).
-            external_home_setup_lease(d.STATE)
+            # at the final readback before completion, bound to its operation (#997).
+            external_home_setup_lease(d.STATE, operation, transaction)
             with locked(d.STATE,d.EXPECTED_UID):
                 if os.path.lexists(d.STATE/'update-block.json'):
                     raise RuntimeError('Software update pending; use Root Updater Recovery before enabling Root')
@@ -603,6 +665,10 @@ def main(mode, transaction=None):
             with control(d.STATE,d.EXPECTED_UID):
                 # Home Chooser mode: Change Home can never be switched on.
                 external_home_refuse(mode)
+                if mode == 'boot':
+                    owned = external_home_boot()
+                    if owned is not None:
+                        return owned
                 if mode == 'setup-enable': return setup_enable(transaction)
                 result = execute(mode,transaction)
                 if mode == 'boot' and os.path.lexists(d.STATE/'domain-blocking.hosts'):
@@ -1284,9 +1350,11 @@ if __name__ == '__main__':
             print(json.dumps({'returnValue':False,'error':'Startup choices unavailable'}),flush=True)
             sys.exit(1)
     else:
-        mode = sys.argv[1] if len(sys.argv) in (2,3) else ''
+        recording = len(sys.argv) == 4 and sys.argv[1] == 'external-home'
+        mode = sys.argv[1] if len(sys.argv) in (2,3) or recording else ''
         try:
-            result = main(mode, sys.argv[2] if len(sys.argv) == 3 else None)
+            result = main(mode, sys.argv[2] if len(sys.argv) >= 3 else None,
+                          sys.argv[3] if recording else None)
             print(json.dumps({'returnValue':True,'result':result}), flush=True)
             if isinstance(result, str) and result in ('recovering', 'conflict'):
                 sys.exit(2)

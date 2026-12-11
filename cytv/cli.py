@@ -982,6 +982,19 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     if replacing_activation:
                         # No fresh admission runs before replacing the unfinished activation.
                         home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
+                saved_home = reinstall_step.home if continue_after_cleanup and profile['edition'] == 'root' else None
+                if saved_home is not None:
+                    # Home Chooser mode (#997): the Home button choice saved with the
+                    # removal receipt stays binding when the reinstall continues.
+                    from . import home_chooser
+                    if args.home_manager and args.home_manager != saved_home:
+                        raise UserError('Continue Root reinstallation with the Home button choice made before removal. '
+                                        'Omit --home-manager. Installation has not started.')
+                    if saved_home == home_chooser.MANAGER and installer.home_manager is None:
+                        installer.home_manager = saved_home
+                        if not args.non_interactive:
+                            installer.home_chooser_wait = home_chooser.waiter(ask, write)
+                    installer.root_reinstall_home = saved_home
                 if continue_after_cleanup:
                     phase = 'inspect-installation'
                     write('Clean Your TV removal is verified.')
@@ -1041,14 +1054,18 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             if home_conflict is not None:
                                 raise home_conflict from error
                             raise
-                if (profile['edition'] == 'root' and not resume and not reinstall
+                if (profile['edition'] == 'root' and not resume and saved_home is None
                         and installer.home_manager is None and not args.non_interactive and not args.yes):
-                    # Home Chooser mode (#997): a separate Home button step for a fresh
-                    # interactive Root install, including after verified cleanup, once
-                    # admission has ruled out an existing Root. Shown only while Home
-                    # Chooser is installed; otherwise the standard setup is unchanged.
+                    # Home Chooser mode (#997): a separate Home button step for an
+                    # interactive Root install or reinstallation (before anything is
+                    # removed), including after verified cleanup without a saved
+                    # choice. Shown only while Home Chooser is installed; otherwise
+                    # the standard setup is unchanged.
                     from . import home_chooser
-                    if home_chooser.offer(installer, ask, write):
+                    choice = home_chooser.offer(installer, ask, write)
+                    if reinstall:
+                        installer.root_reinstall_home = choice
+                    if choice == home_chooser.MANAGER:
                         installer.home_manager = home_chooser.MANAGER
                         installer.home_chooser_wait = home_chooser.waiter(ask, write)
                         home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
@@ -1057,6 +1074,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             # admit again instead of keeping the stale conflict.
                             installer.preflight(install=True, home_interfaces=True)
                             home_conflict = None
+                if reinstall and installer.home_manager is not None:
+                    installer.root_reinstall_home = installer.home_manager
                 if reinstall:
                     if args.migrate_home:
                         raise UserError('For Root reinstallation, omit --migrate-home. The installer reads a fresh TV inventory before replacing Root.')

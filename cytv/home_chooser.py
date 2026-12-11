@@ -11,6 +11,7 @@ import re
 from .errors import UserError
 
 MANAGER = 'home-chooser'
+STANDARD = 'cytv'  # CYTV Home Replace chosen in the Home button step
 APP = 'org.webosbrew.homechooser'
 CHOICE = '/var/lib/webosbrew/homechooser/home'
 GATE_TARGET = '/usr/bin/com.webos.app.home'
@@ -76,7 +77,7 @@ def offer(installer, ask, write):
     write.heading(HEADING)
     write.option(1, CYTV_TITLE, CYTV_DETAIL)
     write.option(2, CHOOSER_TITLE, CHOOSER_DETAIL)
-    return MANAGER if prompts.number(ask, write, PROMPT, 1, 2, default=1) == 2 else None
+    return MANAGER if prompts.number(ask, write, PROMPT, 1, 2, default=1) == 2 else STANDARD
 
 
 def waiter(ask, write):

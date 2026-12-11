@@ -340,8 +340,10 @@ Home is never turned on, and installation stops until LG Home is selected in
 Home Chooser. Install Home Chooser from Homebrew Channel and open it once first;
 without it the option is an unmet prerequisite and installation does not start.
 The option also applies to Root reinstallation and to continuing it after
-verified removal. Interactive fresh Root installs show the same choice as a
-separate step only while Home Chooser is installed. With the single-tile setup,
+verified removal. Interactive Root installs and reinstallations show the same
+choice as a separate step only while Home Chooser is installed; a
+reinstallation asks before removal, saves the answer and keeps it when you
+continue after verified removal (a different `--home-manager` is refused). With the single-tile setup,
 choose it on the TV review screen instead.
 
 Before daily use check arrows/OK, short Home, in-app Back and exit confirmation,

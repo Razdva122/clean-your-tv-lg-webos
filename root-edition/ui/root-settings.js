@@ -428,7 +428,7 @@
               active || pendingResume
             );
             message.textContent = t(
-              homeChooserManaged() && phase === 'disabled'
+              homeChooserManaged() && (!phase || phase === 'disabled')
                 ? 'Home opens the launcher selected in Home Chooser.'
                 : active
                   ? 'Home and return from apps open Clean Your TV.'

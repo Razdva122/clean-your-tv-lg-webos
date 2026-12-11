@@ -723,7 +723,7 @@ class LocalDevice:
         if state['launcher_active'] is not False:
             raise ValueError('home_chooser_launcher_active')
 
-    def record_external_home(self, payload):
+    def record_external_home(self, payload, identifier):
         """Home Chooser mode: record that Change Home stays off; never enables routing.
 
         Runs inside the product lease while the staged payload still binds the
@@ -733,7 +733,8 @@ class LocalDevice:
         self.require_selected_runtime(payload)
         self.validate_root_driver()
         runtime = [deploy.python_command(ROOT), str(ROOT/'runtime/cli.py')]
-        reply = deploy.command(runtime + ['external-home', 'home-chooser'])
+        # The runtime binds the record to this operation's lease and saved selection.
+        reply = deploy.command(runtime + ['external-home', 'home-chooser', identifier])
         if reply.get('result', {}).get('external_home') != 'home-chooser':
             raise ValueError('external_home_unconfirmed')
         status = deploy.command(runtime + ['status']).get('result', {})

@@ -24,6 +24,7 @@ class RootReinstallationFlowTests(unittest.TestCase):
                 store.begin(profile, 'activate-root', stage='enable')
             inst = cls.return_value
             inst.home_manager = None  # Installer default; a Mock attribute would read as a mode.
+            inst.root_reinstall_home = None
             inst.manifest = manifest or {}
             if native:
                 def retained_native(**_):
@@ -133,6 +134,108 @@ class RootReinstallationFlowTests(unittest.TestCase):
         self.assertEqual(inst.home_manager, home_chooser.MANAGER)
         inst.install.assert_called_once()
 
+    def test_reinstall_offers_the_home_button_step_before_removal(self):
+        # Home Chooser mode (#997): a reinstall asks before anything is removed
+        # and saves the choice for the removal receipt.
+        from cytv import home_chooser
+        for choice, manager in ((home_chooser.MANAGER, home_chooser.MANAGER), (home_chooser.STANDARD, None)):
+            with self.subTest(choice=choice):
+                order = []
+                def offer(installer, ask, write):
+                    order.append('offer')
+                    return choice
+                def answer(question):
+                    order.append(question)
+                    return 'y' if 'Reinstall Root?' in question else ''
+                with patch('cytv.home_chooser.offer', side_effect=offer), \
+                        patch('cytv.home_chooser.require_lg_home') as selected:
+                    code, inst, _, output = self.run_install(yes=False, answer=answer)
+                self.assertEqual(code, 0, str(output))
+                reinstall = next(i for i, q in enumerate(order) if 'Reinstall Root?' in q)
+                self.assertLess(order.index('offer'), reinstall, order)
+                self.assertEqual(inst.home_manager, manager)
+                self.assertEqual(inst.root_reinstall_home, choice)
+                self.assertEqual(selected.call_count, 1 if manager else 0)
+                self.assertEqual(inst.install.call_args.kwargs, {'reinstall': 'installed'})
+
+    def test_reinstall_without_home_chooser_records_no_choice(self):
+        with patch('cytv.home_chooser.offer', return_value=None) as offered:
+            code, inst, _, output = self.run_install(yes=False, answer=lambda q: 'y' if 'Reinstall Root?' in q else '')
+        self.assertEqual(code, 0, str(output))
+        offered.assert_called_once()
+        self.assertIsNone(inst.home_manager)
+        self.assertIsNone(inst.root_reinstall_home)
+
+    def test_home_chooser_option_is_saved_for_the_reinstall(self):
+        with patch('cytv.home_chooser.require_lg_home'), \
+                patch('cytv.home_chooser.offer', side_effect=AssertionError('option already chose')):
+            code, inst, _, output = self.run_install(yes=False, extra=['--home-manager', 'home-chooser'],
+                                                     answer=lambda q: 'y' if 'Reinstall Root?' in q else '')
+        self.assertEqual(code, 0, str(output))
+        self.assertEqual(inst.root_reinstall_home, 'home-chooser')
+
+    def run_continuation(self, home, extra=()):
+        """Reopen the desktop installer after verified removal of a reinstall."""
+        import hashlib, json
+        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.Installer') as cls, \
+                patch('cytv.cli.package.verify_payload', return_value={}):
+            (Path(tmp) / 'fallback.png').write_bytes(b'fallback')
+            profile = state.target('192.0.2.10', 'root')
+            store = state.Store(tmp)
+            store.save(profile)
+            (store.device_dir(profile) / 'known_hosts').write_bytes(b'original pin')
+            payload = hashlib.sha256(json.dumps([None, {}], sort_keys=True).encode()).hexdigest()
+            store.request_clean_removal(profile, root_reinstall_payload=payload, root_reinstall_home=home)
+            store.checkpoint(profile, stage='verified-clean', result={'removed': True, 'verified_clean': True})
+            store.finish_clean_removal(profile)
+            self.assertEqual(store.root_reinstall(profile).home, home)
+            inst = cls.return_value
+            inst.home_manager = None
+            inst.root_reinstall_home = None
+            inst.manifest = {}
+            inst.preflight.side_effect = None
+            inst.status.return_value = {'deployment_stage': 'installed-recovery-only',
+                                       'device': {'result': {'recovery': {'integrity_verified': True}}}}
+            inst.version_summary.return_value = []
+            inst.root_inventory.return_value = {'apps': [{'id': 'video', 'title': 'Video'}], 'inputs': []}
+            inst.install.return_value = {'home_changed': True, 'updates_ready': True}
+            inst.has_root_updater.return_value = True
+            from cytv.desktop import DesktopConsole
+            output = []
+            write = DesktopConsole(lambda kind, value=None: output.append(value))
+            code = cli.main(['install', '--host', profile['host'], '--edition', 'root', '--data-dir', tmp,
+                             '--language', 'en', '--resume-root-reinstall'] + list(extra),
+                            ask=lambda question: 'y', write=write, connect=lambda *_: MagicMock(),
+                            payload_root=Path(tmp))
+            return code, inst, output
+
+    def test_resumed_reinstall_keeps_the_saved_home_button_choice(self):
+        from cytv import home_chooser
+        for home, manager in ((home_chooser.MANAGER, home_chooser.MANAGER), (home_chooser.STANDARD, None)):
+            with self.subTest(home=home), \
+                    patch('cytv.home_chooser.offer', side_effect=AssertionError('choice was saved')):
+                # The mocked installer delivers nothing, so only the bound choice is checked.
+                _, inst, output = self.run_continuation(home)
+                self.assertIn('Continue Root installation?', output)
+                self.assertEqual(inst.home_manager, manager)
+                self.assertEqual(inst.root_reinstall_home, home)
+                inst.install.assert_called_once()
+
+    def test_resumed_reinstall_rejects_a_different_home_option(self):
+        with patch('cytv.home_chooser.offer', side_effect=AssertionError('choice was saved')):
+            code, inst, output = self.run_continuation('cytv', extra=['--home-manager', 'home-chooser'])
+        self.assertNotEqual(code, 0)
+        inst.install.assert_not_called()
+        self.assertIn('Home button choice made before removal', ' '.join(' '.join(map(str, output)).split()))
+
+    def test_resumed_reinstall_without_a_saved_choice_offers_the_step(self):
+        from cytv import home_chooser
+        with patch('cytv.home_chooser.offer', return_value=home_chooser.STANDARD) as offered:
+            _, inst, output = self.run_continuation(None)
+        offered.assert_called_once()
+        inst.install.assert_called_once()
+        self.assertIsNone(inst.home_manager)
+
     def test_declining_reinstallation_leaves_the_tv_unchanged(self):
         code, inst, _, output = self.run_install(approve=False)
         self.assertEqual(code, 0, str(output))
@@ -174,6 +277,33 @@ class RootReinstallationTests(unittest.TestCase):
 
         inst.await_product = deliver
         self.assertTrue(inst.install(self.inventory)['home_changed'])
+        self.assertIsNone(self.store.root_reinstall(inst.profile))
+
+    def test_removal_receipt_keeps_the_home_button_choice(self):
+        # Home Chooser mode (#997): saved before removal, readable after verified
+        # cleanup and carried into the install receipt's lineage.
+        inst = self.installer(fixture.Remote(), 'root')
+        digest = 'a' * 64
+        (self.store.device_dir(inst.profile) / 'known_hosts').write_bytes(b'original pin')
+        with self.assertRaises(ValueError):
+            self.store.request_clean_removal(inst.profile, root_reinstall_payload=digest, root_reinstall_home='other')
+        with self.assertRaises(ValueError):
+            self.store.request_clean_removal(inst.profile, root_reinstall_home='home-chooser')
+        self.assertIsNone(self.store.pending(inst.profile))
+        self.store.request_clean_removal(inst.profile, root_reinstall_payload=digest, root_reinstall_home='home-chooser')
+        self.assertEqual(self.store.root_reinstall(inst.profile).home, 'home-chooser')
+        self.store.checkpoint(inst.profile, stage='verified-clean', result={'removed': True, 'verified_clean': True})
+        self.store.finish_clean_removal(inst.profile)
+        saved = self.store.root_reinstall(inst.profile)
+        self.assertEqual((saved.stage, saved.home), ('removed', 'home-chooser'))
+        self.assertEqual(self.store.root_reinstall_lineage(inst.profile, digest)['root_reinstall_home'], 'home-chooser')
+
+    def test_receipt_with_an_unknown_home_choice_is_not_a_reinstall(self):
+        inst = self.installer(fixture.Remote(), 'root')
+        (self.store.device_dir(inst.profile) / 'known_hosts').write_bytes(b'original pin')
+        self.store.request_clean_removal(inst.profile, root_reinstall_payload='a' * 64)
+        self.assertIsNone(self.store.root_reinstall(inst.profile).home)
+        self.store.checkpoint(inst.profile, root_reinstall_home='change-home')
         self.assertIsNone(self.store.root_reinstall(inst.profile))
 
     def test_reinstall_submission_preserves_blocked_inspection_after_inventory(self):
