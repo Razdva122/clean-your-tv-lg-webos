@@ -353,7 +353,7 @@ def root_driver_details(value, *, keep_attempt=False):
     """Fixed driver callsites only; no remote prose, paths or attempt in reports."""
     if not isinstance(value,dict) or type(value.get('schema',1)) is not int or value.get('schema',1)!=1:return {}
     names=('ValueError','RuntimeError','OSError','PermissionError','FileNotFoundError',
-           'FileExistsError','CalledProcessError','TimeoutExpired','TimeoutError','TypeError','KeyError','unknown')
+           'FileExistsError','CalledProcessError','TimeoutExpired','TimeoutError','TypeError','KeyError','InstallReplyRejected','unknown')
     if value.get('exception_type') not in names:return {}
     result={'exception_type':value['exception_type']}
     files=('deploy.py','installation.py','c1_gate.py','c1_keyfilter.py','package_data.py',
@@ -366,6 +366,9 @@ def root_driver_details(value, *, keep_attempt=False):
     for key,low,high in (('errno',0,4095),('exit_status',-255,255)):
         number=value.get(key)
         if type(number) is int and low<=number<=high:result[key]=number
+    code=value.get('luna_error_code')
+    if result['exception_type']=='InstallReplyRejected' and type(code) is int and -(2**31)<=code<2**31:
+        result['luna_error_code']=code
     result.update(home_conflict_details(value.get('home_conflict_paths')))
     if keep_attempt:
         attempt=value.get('attempt')
