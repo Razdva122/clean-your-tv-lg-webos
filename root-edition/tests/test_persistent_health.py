@@ -165,7 +165,7 @@ class HealthTests(IntegrationFixture, unittest.TestCase):
 if __name__=='__main__':unittest.main()
 
 class GuardianPulseTests(unittest.TestCase):
- def test_guardian_rereads_after_three_atomic_replacements(self):
+ def test_guardian_reads_open_snapshot_during_three_atomic_replacements(self):
   with tempfile.TemporaryDirectory() as tmp,patch.object(h,'ROOT',Path(tmp)),patch.object(d,'EXPECTED_UID',os.getuid()):
    h.guardian_ping('tx')
    pulse=h.path('tx').with_suffix('.guard')
@@ -173,27 +173,28 @@ class GuardianPulseTests(unittest.TestCase):
    replacements=[]
    def open_and_replace(path,flags,*args,**kwargs):
     fd=real_open(path,flags,*args,**kwargs)
-    if path == pulse and len(replacements) < 3:
-     h.guardian_ping('tx')
-     replacements.append(os.fstat(fd).st_nlink)
+    if path == pulse and not replacements:
+     for _ in range(3):
+      h.guardian_ping('tx')
+      replacements.append(os.fstat(fd).st_nlink)
     return fd
    with patch.object(d.os,'open',side_effect=open_and_replace):
     h.require_guardian('tx')
    self.assertEqual(replacements,[0,0,0])
 
- def test_guardian_replacement_retry_still_requires_a_fresh_matching_pulse(self):
+ def test_guardian_snapshot_still_requires_a_fresh_matching_pulse(self):
   with patch.object(d,'trusted_dir'),patch.object(h.time,'monotonic',return_value=10):
    for pulse in (dict(transaction='tx',issued=8),dict(transaction='other',issued=9)):
-    with self.subTest(pulse=pulse),patch.object(d,'safe_json',side_effect=[d.StateFileReplaced(),pulse]) as read:
+    with self.subTest(pulse=pulse),patch.object(d,'safe_json_pulse',return_value=pulse) as read:
      with self.assertRaisesRegex(ValueError,'heartbeat expired'):h.require_guardian('tx')
-     self.assertEqual(read.call_count,2)
+     self.assertEqual(read.call_count,1)
 
- def test_guardian_retry_does_not_loop_or_retry_invalid_state(self):
+ def test_guardian_read_errors_are_not_retried(self):
   with patch.object(d,'trusted_dir'):
-   for error,reads in ((d.StateFileReplaced,2),(ValueError,1)):
-    with self.subTest(error=error),patch.object(d,'safe_json',side_effect=error) as read:
+   for error in (OSError('missing pulse'),ValueError('unsafe pulse')):
+    with self.subTest(error=error),patch.object(d,'safe_json_pulse',side_effect=error) as read:
      with self.assertRaises(error):h.require_guardian('tx')
-     self.assertEqual(read.call_count,reads)
+     self.assertEqual(read.call_count,1)
 
  def test_missing_or_stalled_guardian_pulse_is_not_healthy(self):
   with tempfile.TemporaryDirectory() as tmp,patch.object(h,'ROOT',Path(tmp)),patch.object(d,'EXPECTED_UID',os.getuid()):
