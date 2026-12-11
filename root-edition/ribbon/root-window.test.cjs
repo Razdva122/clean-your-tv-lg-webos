@@ -130,6 +130,22 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   assert.equal(f.requested(), 0);
 }
 {
+  const f = fixture(key);
+  f.reply(youtube);
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.mode(), 'overlay');
+  f.home.dismiss();
+  assert.equal(f.mode(), 'closed');
+  // On the C3, an explicit launch from the same underlay arrives without params.
+  f.doc.emit('webOSRelaunch', { detail: {} });
+  if (f.requested()) f.reply(youtube);
+  assert.equal(f.mode(), 'full', 'ordinary relaunch must open full Home');
+  assert.equal(f.activations(), 2);
+  f.doc.emit('webOSRelaunch', { detail: key });
+  f.reply(youtube);
+  assert.equal(f.mode(), 'overlay', 'Home key still opens Ribbon');
+}
+{
   const f = fixture({ preload: true });
   f.doc.hidden = true;
   f.doc.emit('visibilitychange');
@@ -161,7 +177,7 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   f.doc.emit('ribbon-rendered');
   assert.equal(f.mode(), 'full');
   f.doc.emit('webOSRelaunch', { detail: {} });
-  f.reply({ content: null, ribbonVisible: false });
+  assert.equal(f.requested(), 0);
   assert.equal(
     f.mode(),
     'full',
@@ -170,10 +186,10 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   assert.equal(f.hides(), 0);
   assert.equal(f.activations(), 1);
 }
-for (const detail of [key, {}]) {
+{
   const f = fixture({ preload: true });
   f.doc.emit('ribbon-rendered');
-  f.doc.emit('webOSRelaunch', { detail });
+  f.doc.emit('webOSRelaunch', { detail: key });
   f.reply({ content: null, ribbonVisible: false });
   assert.equal(f.mode(), 'full', 'an unclassified underlay still opens Home');
   assert.equal(f.activations(), 1);

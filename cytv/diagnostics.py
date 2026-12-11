@@ -11,6 +11,7 @@ import uuid
 from urllib.parse import urlencode
 
 from . import __version__, debloat, diagnostic_context as context
+from .storage import TVStorageShortfall
 from .state import private_write
 from .terminal import console
 from .errors import TVConnectionError, DeveloperKeyError, UserError, TVCommandError, TVRejected, PythonPreflightError, PythonCacheError, connection_interrupted, root_recovery_details
@@ -40,6 +41,8 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
         'checks': context.checks_summary(checklist.results if checklist else checks),
         'privacy': 'No addresses, SSH identities, exception text, credentials, app inventory, environment or raw TV logs are collected.',
     }
+    if isinstance(error, TVStorageShortfall):
+        report.update(context.storage_shortfalls(error.measurements))
     if checklist:
         report['last_passed_check'] = next((name for name in reversed(checklist.passed_checks)
                                             if report['checks'].get(name) == 'pass'), 'unknown')

@@ -188,7 +188,9 @@ def assess(profile, pending, observation=None):
         reason=observation.get('no_root_reason')
         return result('blocked',reason if reason in REASONS else 'observation-unverified','check','retain-evidence')
     if pending.get('product_operation') and product:
-        if product.get('operation') != pending['product_operation']:
+        if not product.get('operation'):
+            return result('blocked', 'observation-unverified', 'check', 'retain-evidence')
+        if product['operation'] != pending['product_operation']:
             return result('blocked', 'foreign-operation', 'check', 'retain-evidence')
         if product.get('state') == 'pending':
             return result('waiting', 'operation-live', 'check', 'retain-evidence')
@@ -295,6 +297,10 @@ def summary(profile, pending):
           and pending.get('action') == 'activate-root'
           and pending.get('stage') in ('stop-helper', 'enable', 'launch')):
         category = 'root-activation-pending'
+    elif (profile.get('edition') == 'root' and isinstance(pending, dict)
+          and pending.get('action') == 'install' and pending.get('stage') == 'setup'
+          and pending.get('home_backend') == 'c1-native-gate'):
+        category = 'interrupted-install'
     elif profile.get('edition') != 'no-root':
         category = 'other-edition'
     elif isinstance(pending, dict):

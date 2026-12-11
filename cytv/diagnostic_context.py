@@ -141,6 +141,16 @@ def root_diagnostics_summary(value):
         result['health_log']['health_refusal']=choice(log['health_refusal'],('generic','transaction-mismatch',
             'binding-restored','generation-mismatch','token-mismatch','boot-mismatch','phase-inactive','failsafe-present'))
     if type(log.get('supervisor_error')) is bool:result['health_log']['supervisor_error']=log['supervisor_error']
+    decision=mapping(log.get('bound_exit_decision'))
+    if log.get('status')=='read' and log.get('supervisor_error') is True and decision:
+        from .root_activation_diagnostics import BOUND_EXIT_FLAGS, BOUND_EXIT_NULLABLE_FLAGS, BOUND_EXIT_PHASES
+        phase=decision.get('phase')
+        if (phase in BOUND_EXIT_PHASES
+                and all(type(decision.get(k)) is bool for k in BOUND_EXIT_FLAGS)
+                and all(k in decision and (decision[k] is None or type(decision[k]) is bool)
+                        for k in BOUND_EXIT_NULLABLE_FLAGS)):
+            result['health_log']['bound_exit_decision'] = {
+                'phase':phase, **{k:decision[k] for k in (*BOUND_EXIT_FLAGS, *BOUND_EXIT_NULLABLE_FLAGS)}}
     compositor=mapping(value.get('compositor'))
     if compositor:
         from .root_activation_diagnostics import (
@@ -219,6 +229,20 @@ def root_home_button_readback(value):
     flags = ('healthy', 'stopped', 'stock_verified', 'routing_active', 'filter_installed', 'intent_enabled')
     return {'status': 'read', **{key: value[key] for key in flags if type(value.get(key)) is bool},
             'reason': choice(value.get('reason'), ('none', *COMPOSITOR_STOPS))}
+
+
+def keyfilter_details(entries):
+    from .root_capabilities import KEYFILTER_FILE_STATES, KEYFILTER_SOURCES
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 128:
+        return {}
+    rows = []
+    for entry in entries:
+        row = mapping(entry)
+        if row.get('source') not in KEYFILTER_SOURCES or row.get('file_state') not in KEYFILTER_FILE_STATES:
+            return {}
+        rows.append({'source': row['source'], 'file_state': row['file_state']})
+    return {'entries': rows, 'nonstandard_count': len(rows),
+            'stale_count': sum(row['file_state'] == 'missing' for row in rows)}
 
 
 def tv_summary(value):
@@ -336,6 +360,8 @@ def tv_summary(value):
             predicate = choice(probe.get('predicate'), KEYFILTER_PREDICATES, None)
             if probe_state == 'incompatible' and predicate is not None:
                 result['root_keyfilters_probe']['predicate'] = predicate
+                if predicate == 'path-outside-contract':
+                    result['root_keyfilters_probe'].update(keyfilter_details(probe.get('entries')))
             code = probe.get('error_code')
             if probe_state == 'rejected' and type(code) is int and -(2**31) <= code < 2**31:
                 result['root_keyfilters_probe']['error_code'] = code
@@ -524,6 +550,9 @@ def product_summary(value):
             ('status',('read','missing','unsafe','inconsistent','unavailable')),
             ('operation',('consistent-not-admission',)),('worker',('unclassified','exception-recorded','not-applicable')),
             ('python',('system-default-unverified','private-bytes-match-unexecuted'))) if key in passive}}
+        from .root_passive import package_evidence
+        if facts := package_evidence(passive.get('package_evidence')):
+            result['passive']['package_evidence'] = facts
     for key in ('home_changed', 'current', 'can_resume', 'verified'):
         if type(value.get(key)) is bool:
             result[key] = value[key]
@@ -645,6 +674,22 @@ def status_summary(value):
     return result
 
 
+def storage_shortfalls(value):
+    locations = ('/tmp', '/var/lib', '/media/developer/apps', '/media/developer', 'Temporary RAM')
+    if not isinstance(value, list) or len(value) > len(locations):
+        return {}
+    rows = []
+    for row in value:
+        row = mapping(row)
+        location = row.get('location')
+        required, available = row.get('required_bytes'), row.get('available_bytes')
+        if (location in locations and type(required) is int and type(available) is int
+                and 0 <= available < required < 2**63):
+            rows.append(dict(location=location, required_bytes=required, available_bytes=available,
+                             shortfall_bytes=required - available))
+    return {'storage_shortfalls': rows} if rows else {}
+
+
 def failure_summary(value):
     """Revalidate persisted evidence too; no free-text fields cross this boundary."""
     value = mapping(value)
@@ -657,6 +702,8 @@ def failure_summary(value):
                    'AuthenticationException', 'BadHostKeyException', 'NoValidConnectionsError',
                    'OSError', 'RuntimeError', 'ValueError', 'TimeoutError', 'Exception')
     result['error_type'] = choice(value.get('error_type'), error_types, 'Exception')
+    if result['error_type'] == 'TVStorageShortfall' and result['reason_code'] == 'tv-storage-full':
+        result.update(storage_shortfalls(value.get('storage_shortfalls')))
     if 'guidance' in value:
         from .failure_help import report_summary
         result['guidance'] = report_summary(value['guidance'])

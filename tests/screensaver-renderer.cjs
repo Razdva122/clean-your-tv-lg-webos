@@ -307,12 +307,16 @@ const root = path.resolve(__dirname, '../screensaver');
       1,
       'authorized photo decodes before presentation'
     );
-    await page.locator('#clock').waitFor({ state: 'visible', timeout: 2500 });
+    await page
+      .locator('#clockDate')
+      .waitFor({ state: 'visible', timeout: 2500 });
     content = { ...content, clockOverlay: false };
     await page.locator('#clock').waitFor({ state: 'hidden', timeout: 2500 });
     assert.equal(await page.locator('#photo').isVisible(), true);
     content = { mode: 'clock' };
-    await page.locator('#clock').waitFor({ state: 'visible' });
+    await page
+      .locator('#clockDate')
+      .waitFor({ state: 'visible', timeout: 2500 });
     assert.equal(
       await page.locator('#photo').getAttribute('src'),
       null,
@@ -333,7 +337,9 @@ const root = path.resolve(__dirname, '../screensaver');
       await page.locator('video').evaluate((v) => v.muted && v.loop),
       true
     );
-    await page.locator('#clock').waitFor({ state: 'visible', timeout: 2500 });
+    await page
+      .locator('#clockDate')
+      .waitFor({ state: 'visible', timeout: 2500 });
     content = { ...content, clockOverlay: false };
     await page.locator('#clock').waitFor({ state: 'hidden', timeout: 2500 });
     assert.equal(await page.locator('video').isVisible(), true);

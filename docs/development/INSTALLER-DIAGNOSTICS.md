@@ -563,6 +563,15 @@ checks can create and remove temporary smoke-test files.
   failure: config object, entry list/count, entry object, file, path, handler,
   or missing/duplicate system filter. An explicit rejection can retain a
   bounded numeric Luna error code.
+  For `path-outside-contract`, `nonstandard_count` counts registrations outside
+  the LG path pattern, including duplicates. `entries` keeps their order.
+  Each `source` identifies an exact Luma or CYTV path and handler pair,
+  a path in the Home Chooser directory, or an unknown source. A directory
+  match alone does not establish ownership. One read-only metadata query
+  checks the paths without loading scripts. Each `file_state` is `present`,
+  `missing`, `not-file` or `unknown`. Only confirmed missing targets count
+  toward `stale_count`. Unsafe paths, access errors and unavailable probes
+  remain unknown. Reports omit paths and handler names.
 - `tv.root_native_home_probe` distinguishes a readable native executable,
   a failed request or unavailable path, and a specific validation failure
   (output, metadata, size, filesystem, mode, shell header, or Home header).
@@ -708,7 +717,14 @@ its reply/failure. A validated same-file bounded overlap permits `since-enable`;
 rotation, truncation, changed/lost overlap or missing cursor falls back to
 `historical-tail`. Only complete lines are classified. `health_refusal` is
 `generic` for the old fixed ValueError or one of the seven existing reason codes;
-`supervisor_error` is a boolean. An absent refusal is not evidence of success.
+`supervisor_error` is a boolean. When its latest recovery event is followed by
+a matching `bound-exit-decision` for the same private routing transaction, the
+report includes `health_log.bound_exit_decision`. The summary contains the
+prior `phase`, `enabled`, `shutdown`, `home_present`, `failsafe_present` and
+`same_session`. The last two flags can be null when the check was unavailable.
+Both records must be in the same log window. Conflicting decisions are omitted.
+This records the recovery decision before the restore runs. It cannot establish
+that restore succeeded. An absent refusal is not evidence of success.
 Raw lines, timestamps, transaction IDs, PIDs, boot/session identities, token
 values, paths, cursor identity/hash and arbitrary exception text are not exported.
 Historical evidence cannot establish the current cause; concurrent TV writers
@@ -796,6 +812,12 @@ including `prepare` and `status`. Shell/Node startup failures, parse failures
 before execution and later asynchronous/detached-worker failures can still use
 `command-failed`, transport or existing terminal evidence; absence of a runtime
 category does not identify the cause. No TV compatibility is inferred.
+
+A measured pre-install `TVStorageShortfall` includes `storage_shortfalls` in the
+JSON report. Each failed filesystem group has an installer-defined `location`
+and integer `required_bytes`, `available_bytes` and `shortfall_bytes`. The
+required amount includes the reserve. Successful checks and unknown capacities
+produce no rows. Retained failures pass through the same field validation.
 
 <a id="filesystem-failure-context-next-candidate"></a>
 

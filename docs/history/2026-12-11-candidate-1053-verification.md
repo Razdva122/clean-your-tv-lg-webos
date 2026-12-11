@@ -1,0 +1,71 @@
+# Candidate #1053 verification, 2026-12-11
+
+[Release PR](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1053).
+Times use UTC+05:00. The exact original handoff time is unknown. The first
+observed continuation check began at 12:49:31. The maintainer expanded the
+candidate scope at about 12:49:41 and confirmed that a physical TV is unavailable.
+
+The published base is v1.34.0 at `676869aa`. The open draft was at `4aef4276`,
+including #1054 (publication/notification separation) and #1064 (PR policy
+trigger changes). Joint integration at `bb9fa26c` preserves the implementation
+heads below. It excludes #890 and leaves version selection for freeze, including
+the early version edits in #1060.
+
+| PR | Head | Delivered behavior in the integration snapshot |
+| --- | --- | --- |
+| #1056 | `128d2b76` | Report nonstandard Root KeyFilters and missing targets. #875 remains unresolved. |
+| #1057 | `526be9bb` | Include the matching Root supervisor recovery decision. The cause of #859 remains unresolved. |
+| #1058 | `27ca7ed0` | Open full Root Home on ordinary relaunch and keep Home-key Ribbon routing. |
+| #1059 | `d0756255` | Add Clock only and improve clock overlays, preview and remote focus. |
+| #1060 | `2b074371` | Read a stable guardian heartbeat snapshot during atomic replacement. |
+| #1061 | `3c3cbe09` | Export measured storage shortfalls. #410 remains open. |
+| #1062 | `833fd6d8` | Rotate Ambient glow clock styles and dim them at night. |
+| #1063 | `361f5578` | Disable power-on start when Home Helper stops and re-enable on an explicit start. The foreground redirect in #686 remains separate. |
+| #1065 | `323f7fb9` | Preserve Root operation identity and report passive package evidence. The outcome of the reported #410 attempt remains unknown. |
+
+## Selected verification and acceptance
+
+| Case | Expected behavior | Observed result or dependency |
+| --- | --- | --- |
+| RC1053-DIAG | Shared installer diagnostics preserve operation identity and export fixed, redacted summaries. | Host checks passed on the integration snapshot. The Root installer suite ran 313 tests with three skips. Diagnostic context, export and storage suites ran 96 tests successfully. |
+| RC1053-UI | Both editions show the selected screensaver, retain preview focus and render the four ambient clock styles and night dimming. | Chrome passed settings, renderer lifecycle, personal media and clock styles. Chromium passed settings and clock styles. On the #1059-only renderer the clock styles test failed at its initial digital style assertion, then passed after the conflict resolution. |
+| RC1053-ROUTING | A plain Root relaunch opens full Home and Home-key parameters still open Ribbon. Helper stops keep their latch and stop power-on starts. | Combined Root window and Helper watchdog checks passed (116 tests). |
+| RC1053-PULSE | A checked guardian snapshot survives concurrent rename. Missing, stale, unsafe or foreign pulses fail closed. | The original test passed an exception instance to `assertRaises`, causing two fixture errors. After correcting that assertion, all 18 persistent-health tests passed. |
+| RC1053-ENGINE | The candidate Engine has matching bytes at the published version or a valid version bump. | `scripts/check-engine-transition.py` verified both archives at 1.2.25 with SHA-256 `78a16247296840b03d9ec2a8a58c43746910a6607b6400690da4d3e92230372b`. |
+| RC1053-TV-HOME | With an app in front, ordinary relaunch opens full Root Home and a physical Home input opens the expected Ribbon. | Blocked by lack of a physical TV. #1058 records the earlier failure on an OLED55C3RLA, firmware 43.21.71 / SDK 11.2.0, with Root 0.30.0. It is not acceptance of these artifacts. |
+| RC1053-TV-SAVER | Remote OK and Back work on actual popup and inline screensavers and restore preview focus. | Blocked by lack of a physical TV. Browser results cover the simulated paths. TV model, firmware, remote and final artifact are unselected. |
+| RC1053-TV-PULSE | Root deployment or recovery with a busy guardian reaches healthy state without losing control. | Blocked by lack of a physical TV. The snapshot race harness does not observe a real deployment or recovery. |
+| RC1053-TV-BOOT | After triple-Home Stop the Helper stays off on power-on; explicit Start restores the saved start path. | Blocked by lack of a physical TV. The predecessor package observation in #1063 does not cover this Helper archive. Standby and AC cold boot remain unverified. |
+| RC1053-TV-ROLLBACK | Published Home works with the exact changed Helper package during rollback. | Blocked by lack of a physical TV and a final versioned Helper archive. This device evidence is a pre-dispatch requirement when Helper changes. |
+
+The five host/browser/Engine cases above passed. Five physical cases are
+blocked, with zero approved deferrals. The exact final packaging, full
+candidate CI, signing and delivery checks are still future release gates.
+No final build is pinned. The Linux CLI, four Root packages and two
+factory ARM Node/QEMU passes reported at handoff belong to `1f656fa3`.
+They are preliminary and do not cover the enlarged source or identify the
+bytes of a final package. The reported tests' exact timestamps, firmware
+identifiers and package hashes were not supplied at handoff.
+
+## Integrated CI and offline follow-up
+
+The [first joint run](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48741025106)
+reached the screensaver browser fixture on Linux. A six-second virtual-clock
+advance let Home's deadline expire before regularly posted messages from the
+cross-origin renderer reached Home. The fixture now advances one second at a
+time and waits for each real heartbeat before continuing. The updated Chromium
+settings fixture passed locally. It still checks that a frozen renderer loses
+its subscription and Back returns focus to Preview.
+
+The compiled Helper passed on host Node 23.11.0 and exact Node 0.12.2, including
+the compiled controller watchdog/Stop checks. The passive Root and capabilities
+suites ran all 52 tests on the same host with Node 0.12.2 enabled. Companion
+package checks passed (three tests). These are host or fixture results.
+
+## Timings
+
+| Stage | Started | Ended | Elapsed | Evidence |
+| --- | --- | --- | --- | --- |
+| Candidate and scope reconciliation | 12:49:31 | 12:52:07 | 2m 36s | GitHub inventory and fetched PR heads, scope expanded at about 12:49:41 |
+| Joint merge and renderer conflict | 12:52:07 | 12:53:49 | 1m 42s | `bb9fa26c` and the existing clock regression |
+| Local acceptance | 12:53:49 | 12:59:07 | 5m 18s | Host diagnostics, watchdog, guardian, Chromium/Chrome and signed Engine checks |
