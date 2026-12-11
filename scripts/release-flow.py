@@ -265,29 +265,60 @@ def check_pr(event):
     print('Final release candidate and complete trusted build/tests verified')
 
 
-def refresh_policy(event):
-    """Trusted main code only: fetch candidate objects as data, then post its status."""
-    if 'workflow_run' in event:
-        run = event['workflow_run']
-        if (run['head_branch'] != BRANCH or run['head_repository']['full_name'] != REPO
-                or run['event'] not in ('push', 'workflow_dispatch')
-                or run['path'] != '.github/workflows/cytv.yml'):
-            return
+def policy_targets(event):
+    if 'inputs' in event:
+        pr_number = event['inputs'].get('pr_number')
+        if event.get('ref') != 'refs/heads/main' or not re.fullmatch(r'[1-9][0-9]{0,9}', str(pr_number)):
+            raise ValueError('Dispatch policy from main with a positive PR number')
+        return [int(pr_number)], None
+    if 'workflow_run' not in event:
+        return [number(event['pull_request']['number'])], None
+    run = event['workflow_run']
+    if run.get('path') == '.github/workflows/pr-policy-signal.yml' and run.get('event') == 'pull_request':
+        repository = run.get('head_repository') or {}
+        identity = (repository.get('id'), run.get('head_branch'), run.get('head_sha'))
+        if (type(identity[0]) is not int or identity[0] <= 0
+                or not isinstance(identity[1], str) or not identity[1]
+                or not isinstance(identity[2], str) or not re.fullmatch('[a-f0-9]{40}', identity[2])):
+            return [], None
+        # The workflow_run PR association may be empty for forks. Resolve the
+        # current PR from GitHub metadata without reading artifacts from the run.
+        targets = api('pulls?state=open&per_page=100', pages=True)
+        return [number(pr['number']) for pr in targets if policy_head(pr) == identity], identity
+    if (run.get('path') == '.github/workflows/cytv.yml' and run.get('head_branch') == BRANCH
+            and (run.get('head_repository') or {}).get('full_name') == REPO
+            and run.get('event') in ('push', 'workflow_dispatch')):
         owner = REPO.split('/')[0]
         targets = api(f'pulls?state=open&base=main&head={owner}:release%2Fnext&per_page=100')
-    else:
-        targets = [event['pull_request']]
-    for target in targets:
-        pr = api('pulls/' + str(number(target['number'])))
-        head = pr['head']['sha']
-        if pr['state'] != 'open':
+        return [number(pr['number']) for pr in targets], None
+    return [], None
+
+
+def policy_head(pr):
+    head = pr['head']
+    return (head.get('repo') or {}).get('id'), head.get('ref'), head['sha']
+
+
+def policy_revision(pr):
+    base = pr['base']
+    return pr['state'], base['ref'], base.get('sha'), policy_head(pr), pr.get('title'), pr.get('body')
+
+
+def refresh_policy(event):
+    """Trusted main code only: fetch candidate objects as data, then post its status."""
+    targets, signal_head = policy_targets(event)
+    for pr_number in targets:
+        pr = api('pulls/' + str(pr_number))
+        if pr['state'] != 'open' or (signal_head is not None and policy_head(pr) != signal_head):
             continue
+        revision = policy_revision(pr)
+        head = pr['head']['sha']
         context = 'Integration policy' if pr['base']['ref'] == BRANCH else 'Release policy'
         url = os.environ.get('GITHUB_SERVER_URL', 'https://github.com') + '/' + REPO + '/actions/runs/' + os.environ['GITHUB_RUN_ID']
         api('statuses/' + head, method='POST', data={'context': context, 'state': 'pending',
             'description': 'Validating current candidate and build provenance', 'target_url': url})
         try:
-            git('fetch', '--no-tags', 'origin', 'refs/pull/' + str(pr['number']) + '/head')
+            git('fetch', '--no-tags', 'origin', 'refs/pull/' + str(pr_number) + '/head')
             check_pr({'pull_request': pr})
             state, description = 'success', 'Release routing and required validation verified'
         except PendingBuild as error:
@@ -295,9 +326,8 @@ def refresh_policy(event):
         except (ValueError, subprocess.CalledProcessError) as error:
             state, description = 'failure', str(error)
         print(context + ': ' + state + ': ' + description)
-        if api('pulls/' + str(pr['number']))['head']['sha'] != head:
-            continue  # Never overwrite the status of a newer candidate revision.
-        url = os.environ.get('GITHUB_SERVER_URL', 'https://github.com') + '/' + REPO + '/actions/runs/' + os.environ['GITHUB_RUN_ID']
+        if policy_revision(api('pulls/' + str(pr_number))) != revision:
+            continue  # The head or policy-relevant PR metadata changed during validation.
         api('statuses/' + head, method='POST', data={'context': context, 'state': state,
             'description': description[:140], 'target_url': url})
 
