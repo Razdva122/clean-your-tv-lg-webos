@@ -519,7 +519,11 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 or reply.get('state') not in ('pending','complete','recovery_required','unknown','fresh','installed','unsupported','conflict','migration_required')):
             raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.', reason_code='root-operation-unconfirmed')
         status = self.tv_info.setdefault('status', {})
-        status.setdefault('device', {})['product'] = diagnostics.context.product_summary(reply)
+        product = diagnostics.context.product_summary(reply)
+        if action == 'native-install' and reply['state'] == 'recovery_required':
+            # Keep the validated binding in memory until the report projection.
+            product['operation'] = operation
+        status.setdefault('device', {})['product'] = product
         return reply
 
     def await_product(self, action, operation, payload, migrate=False):

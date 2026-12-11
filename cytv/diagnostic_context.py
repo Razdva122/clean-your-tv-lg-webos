@@ -550,6 +550,9 @@ def product_summary(value):
             ('status',('read','missing','unsafe','inconsistent','unavailable')),
             ('operation',('consistent-not-admission',)),('worker',('unclassified','exception-recorded','not-applicable')),
             ('python',('system-default-unverified','private-bytes-match-unexecuted'))) if key in passive}}
+        from .root_passive import package_evidence
+        if facts := package_evidence(passive.get('package_evidence')):
+            result['passive']['package_evidence'] = facts
     for key in ('home_changed', 'current', 'can_resume', 'verified'):
         if type(value.get(key)) is bool:
             result[key] = value[key]
