@@ -392,7 +392,15 @@ jobs:
               expected = Path('root-edition', filename).read_bytes()
               names = [name for name in archive.toc if name.startswith('payload/') and name.endswith('/' + filename)]
               assert any(name.startswith('payload/legacy-root-beta/') for name in names), names
-              assert all(archive.extract(name) == expected for name in names), names
-              print(f'{filename} matches the source in {len(names)} bundled copies, including Root Beta')
+              beta = expected.replace(b'LEGACY_NODE_BETA = False', b'LEGACY_NODE_BETA = True')
+              for name in names:
+                  assert archive.extract(name) == (beta if name.startswith('payload/legacy-root-beta/') else expected), name
+              print(f'{filename} matches the expected source in {len(names)} bundled copies, including Root Beta')
+          import marshal
+          modules = archive.open_embedded_archive('PYZ.pyz')
+          for module in ('cytv.errors', 'cytv.root_passive'):
+              code = marshal.dumps(modules.extract(module))
+              assert b'InstallReplyRejected' in code and b'luna_error_code' in code, module
+              print(f'{module} contains the install rejection diagnostics')
           print(f'GitHub ZIP SHA-256, Linux x86-64 ELF and all {count} payload hashes verified')
           VERIFY
