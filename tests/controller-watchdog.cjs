@@ -40,7 +40,8 @@ function controller({
     cleanups = [],
     logs = [],
     launches = [],
-    methods = {};
+    methods = {},
+    processHandlers = {};
   files.set(dir + 'apps.json', appsConfig);
   files.set(dir + 'ssap-key.json', JSON.stringify({ key: 'fixture' }));
   if (blocked) files.set(dir + 'blocked', 'stopped');
@@ -214,7 +215,9 @@ function controller({
         const elapsed = now + synchronousMs;
         return [Math.floor(elapsed / 1000), (elapsed % 1000) * 1e6];
       },
-      on() {},
+      on(name, handler) {
+        processHandlers[name] = handler;
+      },
       exit(c) {
         exit = c;
         if (loading) throw exitSignal;
@@ -286,6 +289,7 @@ function controller({
     foreground: (id) => watch.fg(id),
     reset: () => watch.reset(),
     power: (p) => watch.power(p),
+    crash: (error) => processHandlers.uncaughtException(error),
     get exit() {
       return exit;
     },
@@ -2085,4 +2089,100 @@ test('accepted IR launches with no visible Home report one bounded outcome', () 
     );
     assert.equal(outcomes[0].surface, 'lg-home');
   }
+});
+
+// A stop must also turn off the power-on start. On some TVs the service cannot
+// stat the Helper state directory (ENOENT), so its tick cannot see the Stop latch
+// and would still launch a stopped Helper at every power-on.
+const DISABLE = 'luna://com.local.nativehome.service/disable';
+function stopRecorder(reply = 'now') {
+  const calls = [];
+  let pending = null;
+  return {
+    calls,
+    answer() {
+      pending({ payload: { returnValue: true } });
+    },
+    luna(uri, p, cb) {
+      if (uri !== DISABLE) return;
+      calls.push(uri);
+      if (reply === 'now') cb({ payload: { returnValue: true } });
+      else pending = cb;
+      return true;
+    }
+  };
+}
+test('triple Home Stop also turns off the power-on start', () => {
+  const r = stopRecorder();
+  const c = controller({ luna: r.luna });
+  c.close(22);
+  c.cleanup();
+  c.advance(300);
+  assert.equal(c.exit, 0);
+  assert(blocked(c));
+  assert.equal(r.calls.length, 1);
+  assert(c.logs.some((x) => x.event === 'boot-start-disabled' && x.result));
+});
+test('Stop waits up to 10 s for a cold service to turn off the power-on start', () => {
+  const r = stopRecorder('never');
+  const c = controller({ luna: r.luna });
+  c.close(22);
+  c.cleanup();
+  c.advance(9500);
+  assert.equal(c.exit, undefined, 'still waiting for the service');
+  c.advance(600);
+  assert.equal(c.exit, 0);
+  assert(c.logs.some((x) => x.event === 'boot-start-disable-timeout'));
+});
+test('Stop exits as soon as a slow service confirms the power-on start is off', () => {
+  const r = stopRecorder('later');
+  const c = controller({ luna: r.luna });
+  c.close(22);
+  c.cleanup();
+  c.advance(3000);
+  assert.equal(c.exit, undefined);
+  r.answer();
+  c.advance(50);
+  assert.equal(c.exit, 0);
+});
+test('a recovered watchdog exit keeps the power-on start', () => {
+  const r = stopRecorder();
+  const c = controller({ luna: r.luna });
+  c.close();
+  c.cleanup();
+  c.advance(1500);
+  c.workers.at(-1).stdout.emit('data', Buffer.from('READY\n'));
+  assert.equal(c.workers.length, 2);
+  assert.equal(r.calls.length, 0);
+});
+test('watchdog retry exhaustion turns off the power-on start', () => {
+  const r = stopRecorder();
+  const c = controller({ luna: r.luna });
+  for (let i = 0; i < 5; i++) {
+    c.close();
+    c.cleanup();
+    c.advance(1500);
+    c.workers.at(-1).stdout.emit('data', Buffer.from('READY\n'));
+  }
+  c.close();
+  if (c.cleanups.length > 5) c.cleanup();
+  c.advance(3000);
+  assert(blocked(c));
+  assert.equal(r.calls.length, 1);
+});
+test('a controller crash turns off the power-on start before exiting', () => {
+  const r = stopRecorder('later');
+  const c = controller({ luna: r.luna });
+  c.crash(Error('fixture'));
+  assert(blocked(c));
+  assert.equal(r.calls.length, 1);
+  c.advance(3000);
+  assert.equal(
+    c.exit,
+    undefined,
+    'waits for the service after the 2.5 s relay grace'
+  );
+  r.answer();
+  c.advance(10);
+  assert.equal(c.exit, 2);
 });

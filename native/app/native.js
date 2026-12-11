@@ -65,6 +65,47 @@ function block(close) {
     storage.retainStop(data);
   } catch (ignore) {}
   invalidatePresentation(close !== false);
+  disableBoot();
+}
+// Some TVs deny the service a stat of this state directory (ENOENT), so its boot
+// tick cannot see the Stop latch and would launch a stopped Helper at power-on.
+// Every Stop therefore also turns the power-on start off; an explicit Start
+// enables it again. Exits wait up to 10 s, because the service may start cold.
+var bootOff = null;
+function disableBoot() {
+  if (bootOff) return;
+  var state = (bootOff = { done: false, waiters: [] }),
+    deadline = setTimeout(function () {
+      log({ event: 'boot-start-disable-timeout' });
+      settle();
+    }, 10000);
+  function settle() {
+    if (state.done) return;
+    state.done = true;
+    clearTimeout(deadline);
+    state.waiters.splice(0).forEach(function (f) {
+      f();
+    });
+  }
+  try {
+    service.call(
+      'luna://com.local.nativehome.service/disable',
+      {},
+      function (m) {
+        log({
+          event: 'boot-start-disabled',
+          result: !!(m && m.payload && m.payload.returnValue)
+        });
+        settle();
+      }
+    );
+  } catch (e) {
+    settle();
+  }
+}
+function afterBootOff(f) {
+  if (!bootOff || bootOff.done) f();
+  else bootOff.waiters.push(f);
 }
 if (
   (automatic &&
@@ -113,12 +154,17 @@ process.on('uncaughtException', function (e) {
   try {
     block();
   } catch (ignore) {}
+  try {
+    disableBoot();
+  } catch (ignore) {}
   stopping = true;
   clearTimeout(restartTimer);
   clearInterval(timer);
   log({ error: String(e), stack: e && e.stack });
   setTimeout(function () {
-    process.exit(2);
+    afterBootOff(function () {
+      process.exit(2);
+    });
   }, 2500);
   try {
     if (child) child.stdin.end();
@@ -1439,7 +1485,9 @@ function finish(decision) {
     try {
       fs.unlinkSync(pidPath);
     } catch (e) {}
-    process.exit(decision.exitCode);
+    afterBootOff(function () {
+      process.exit(decision.exitCode);
+    });
   }
   // Let an already-issued custom-Home request settle before the final LG launch.
   var finishDeadline = monotonic() + 3200,
@@ -2025,7 +2073,9 @@ setTimeout(
       if (ok) start();
       else {
         block();
-        process.exit(3);
+        afterBootOff(function () {
+          process.exit(3);
+        });
       }
     });
   },
