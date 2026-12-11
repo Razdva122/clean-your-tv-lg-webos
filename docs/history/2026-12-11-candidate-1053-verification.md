@@ -62,6 +62,17 @@ the compiled controller watchdog/Stop checks. The passive Root and capabilities
 suites ran all 52 tests on the same host with Node 0.12.2 enabled. Companion
 package checks passed (three tests). These are host or fixture results.
 
+## Source integration
+
+Joint [Tests run 48741935559, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48741935559)
+passed the selected Linux, macOS and browser checks at source `2a6956e4`.
+The [frozen desktop runtime workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48741935674)
+passed on Windows and macOS. GitHub merged the nine original PRs through
+[#1066](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1066) into
+`release/next` at `2c4a626b`. The merge tree exactly matches the tested
+source. #890 remains open and outside the release. Physical acceptance,
+the versioned full candidate and publication remain pending.
+
 ## Timings
 
 | Stage | Started | Ended | Elapsed | Evidence |
@@ -69,3 +80,5 @@ package checks passed (three tests). These are host or fixture results.
 | Candidate and scope reconciliation | 12:49:31 | 12:52:07 | 2m 36s | GitHub inventory and fetched PR heads, scope expanded at about 12:49:41 |
 | Joint merge and renderer conflict | 12:52:07 | 12:53:49 | 1m 42s | `bb9fa26c` and the existing clock regression |
 | Local acceptance | 12:53:49 | 12:59:07 | 5m 18s | Host diagnostics, watchdog, guardian, Chromium/Chrome and signed Engine checks |
+| Integrated Tests, attempt 1 | 13:06:45 | 13:25:56 | 19m 11s | Passed all selected Linux/macOS jobs and browser checks |
+| Source integration | 13:25:56 | 13:26:54 | 58s | Merge #1066, all nine original PRs verified as merged |

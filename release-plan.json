@@ -1,7 +1,82 @@
 {
   "schema": 1,
   "version": null,
-  "changes": [],
+  "changes": [
+    {
+      "pr": 1054,
+      "issues": [],
+      "summary": "Separate release signing from post-publication notifications"
+    },
+    {
+      "pr": 1056,
+      "issues": [
+        875
+      ],
+      "summary": "Identify nonstandard Root KeyFilters and missing script files in installer reports"
+    },
+    {
+      "pr": 1057,
+      "issues": [
+        859
+      ],
+      "summary": "Include the matching Root supervisor recovery decision in diagnostics"
+    },
+    {
+      "pr": 1058,
+      "issues": [],
+      "summary": "Open full Root Home on ordinary relaunch"
+    },
+    {
+      "pr": 1059,
+      "issues": [],
+      "summary": "Improve screensaver selection and preview controls"
+    },
+    {
+      "pr": 1060,
+      "issues": [],
+      "summary": "Fix Root guardian pulse snapshot races"
+    },
+    {
+      "pr": 1061,
+      "issues": [
+        410
+      ],
+      "summary": "Include measured storage shortfalls in installer diagnostic exports"
+    },
+    {
+      "pr": 1062,
+      "issues": [],
+      "summary": "Rotate ambient glow clock styles and dim them at night"
+    },
+    {
+      "pr": 1063,
+      "issues": [
+        686
+      ],
+      "summary": "Turn off the power-on start when Home Helper stops"
+    },
+    {
+      "pr": 1064,
+      "issues": [],
+      "summary": "Restore Integration policy without pull_request_target"
+    },
+    {
+      "pr": 1065,
+      "issues": [
+        410
+      ],
+      "summary": "Preserve Root install identity and report passive package evidence"
+    },
+    {
+      "pr": 1066,
+      "issues": [
+        410,
+        859,
+        875
+      ],
+      "summary": "Integrate and verify the combined screensaver and Root changes"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }
