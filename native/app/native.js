@@ -435,7 +435,7 @@ function retireRibbon() {
   }
   close('closeByAppId');
 }
-function closeOwnedHome() {
+function closeOwnedHome(terminal) {
   if (homeCloseState !== 'idle' || !service) return;
   homeCloseState = 'pending';
   var settled = false,
@@ -455,23 +455,29 @@ function closeOwnedHome() {
       done(state !== 'unknown');
     });
   }
-  try {
-    service.call(
-      'luna://com.webos.applicationManager/closeByAppId',
-      { id: 'com.gathin.tvhome' },
-      function (m) {
-        finish(
-          m.payload && m.payload.returnValue === true
-            ? 'closed'
-            : m.payload && m.payload.returnValue === false
-              ? 'idle'
-              : 'unknown'
-        );
-      }
-    );
-  } catch (e) {
-    finish('unknown');
+  function close(method) {
+    try {
+      service.call(
+        'luna://com.webos.applicationManager/' + method,
+        { id: 'com.gathin.tvhome' },
+        function (m) {
+          if (settled) return;
+          var reply = m && m.payload;
+          if (!reply || typeof reply.returnValue !== 'boolean')
+            return finish('unknown');
+          if (reply.returnValue) return finish('closed');
+          // Developer Mode may expose a separate close route. Both attempts
+          // share the deadline and only target the canonical Home popup.
+          if (terminal && method === 'closeByAppId')
+            return close('dev/closeByAppId');
+          finish('idle');
+        }
+      );
+    } catch (e) {
+      finish('unknown');
+    }
   }
+  close('closeByAppId');
 }
 function afterHomeClose(done) {
   if (homeCloseState === 'pending') homeCloseWaiters.push(done);
@@ -1512,8 +1518,6 @@ function finish(decision) {
       failed('home-launch-pending');
       return;
     }
-    // Normal LG activation backgrounds the single CARD. Cross-app close permission
-    // is unnecessary; unknown owned launches still must never race this request.
     if (!relayClean) {
       failed('input-cleanup-failed');
       return;
@@ -1522,17 +1526,23 @@ function finish(decision) {
       failed('home-launch-unknown');
       return;
     }
-    launch(stockHome, function (ok) {
-      if (!ok) {
-        failed('lg-launch-unconfirmed');
-        return;
-      }
-      log({
-        event: 'terminal-ui-requested',
-        homeClosed: false,
-        lgLaunchAccepted: true
+    // A surviving popup can outrank LG Home for input focus. Wait for its
+    // bounded close attempt, but never require close permission to request LG.
+    closeOwnedHome(true);
+    afterHomeClose(function () {
+      var closed = homeCloseState === 'closed';
+      launch(stockHome, function (ok) {
+        if (!ok) {
+          failed('lg-launch-unconfirmed');
+          return;
+        }
+        log({
+          event: 'terminal-ui-requested',
+          homeClosed: closed,
+          lgLaunchAccepted: true
+        });
+        setTimeout(end, 300);
       });
-      setTimeout(end, 300);
     });
   }
   if (decision.cleanup)
