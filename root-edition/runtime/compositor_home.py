@@ -758,7 +758,7 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
             error.native_reason = reason
             error.restore_check = 'native-stop-unverified'
             raise error
-        if isinstance(close_result, str) and re.fullmatch(r'command-failed|invalid-reply|rejected(?:--?[0-9]{1,4})?', close_result):
+        if isinstance(close_result, str) and re.fullmatch(r'command-failed|invalid-reply|legacy-not-running-no-code|rejected(?:--?[0-9]{1,4})?', close_result):
             value['close_result'] = close_result
         return value
     value=json.loads(reply.stdout)

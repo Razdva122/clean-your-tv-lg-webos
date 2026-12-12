@@ -881,6 +881,22 @@ int main(void) {
         s,rc=self.run_guard('--restore'); self.assertEqual(rc,0)
         self.assertTrue(s['stopped']); self.assertTrue((self.root/'luna-calls').is_file(),'standalone native restore must release UI')
         self.assertEqual(len((self.root/'luna-calls').read_text().splitlines()),2)
+    def test_legacy_no_code_close_is_classified_but_still_refused(self):
+        for extra, text, expected in (
+            ({}, 'app is not running', 'legacy-not-running-no-code'),
+            ({}, 'another rejection', 'rejected'),
+            ({'errorCode': None}, 'app is not running', 'rejected'),
+            ({'other': True}, 'app is not running', 'rejected'),
+        ):
+            with self.subTest(extra=extra, text=text):
+                (self.root/'luna-close-reply').write_text(json.dumps(
+                    dict(returnValue=False, errorText=text, **extra)))
+                result, rc = self.run_guard('--restore')
+                self.assertEqual(rc, 1)
+                self.assertFalse(result['returnValue'])
+                self.assertEqual(result['reason'], 'ui_release_failed')
+                self.assertEqual(result['close_result'], expected)
+
     def test_restore_separates_ls2_failure_from_an_unverified_effect_lock(self):
         rejection = '{"returnValue":false,"errorCode":41}'
         for name in ('luna-close-reply', 'luna-reply'):

@@ -765,6 +765,9 @@ static int luna(const char *method, const char *app, const char **failure) {
     return 0;
   strcpy(close_result,"rejected");
   int id=field(&j,0,"errorCode");
+  if (id<0 && j.t[0].children==2 &&
+      literal(&j,field(&j,0,"errorText"),"\"app is not running\""))
+    strcpy(close_result,"legacy-not-running-no-code");
   if (id>=0) {
     const char *start=j.s+j.t[id].start;
     size_t len=(size_t)(j.t[id].end-j.t[id].start);
