@@ -477,7 +477,7 @@ def experimental_admission(routing, owned_operation=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('install', 'inspect', 'status', 'trial', 'emergency-trial', 'intent-trial', 'enable', 'confirm', 'restore', 'uninstall'))
+    parser.add_argument('command', choices=('install', 'inspect', 'status', 'trial', 'emergency-trial', 'intent-trial', 'enable', 'confirm', 'restore', 'uninstall', 'external-home'))
     parser.add_argument('--transaction')
     parser.add_argument('--bundle', type=Path)
     parser.add_argument('--migrate-packaged-home', action='store_true', help='Copy fixed installed Home packaged preferences; excludes browser storage')
@@ -522,6 +522,9 @@ def main():
             import re
             if not args.transaction or not re.fullmatch(r'[0-9a-f-]{36}',args.transaction): parser.error('confirm requires --transaction')
             result = command([python_command(STATE),str(STATE/'runtime/cli.py'),'confirm',args.transaction])
+        elif args.command == 'external-home':
+            # Home Chooser mode (#997): record that Change Home stays off.
+            result = command([python_command(STATE),str(STATE/'runtime/cli.py'),'external-home','home-chooser'])
         else: result = runtime(args.command)
     print(json.dumps(result), flush=True)
 

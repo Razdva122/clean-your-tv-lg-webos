@@ -86,6 +86,17 @@ No-root 또는 표준 Root Home에서 Ribbon 테마를 선택하면 시작할 �
 
 TV에서 제거하려면 Root Home의 **설정 → 고급 → Clean Your TV 복구**에서 전체 제거를 확인하세요. 완전히 다시 시작하라는 메시지가 나오면 TV를 재시작하고 Clean Your TV를 다시 열어 제거를 계속하세요. 제거가 확인되면 결과 화면에서 설치 프로그램 타일도 제거할 수 있습니다.
 
+### Home Chooser (선택 사항, Root)
+
+Homebrew Channel에서 [Home Chooser](https://github.com/webosbrew/home-chooser)를 설치했다면 Root 설정에 **홈 버튼을 어떻게 사용할까요?** 단계가 추가로 표시됩니다. Home Chooser가 없으면 이 단계는 표시되지 않습니다.
+
+- **CYTV로 홈 대체**(기본값): Clean Your TV가 **홈 변경**으로 홈 버튼을 제어합니다.
+- **Home Chooser로 홈 대체**: Home Chooser가 홈 버튼을 관리하며 **홈 변경**은 꺼진 상태로 유지됩니다.
+
+Home Chooser를 설치한 뒤 한 번 여세요. 설치 전에 Home Chooser에서 **LG Home**이 선택되어 있어야 하며, 그렇지 않으면 선택할 때까지 설정이 멈춥니다. 설치 후 Home Chooser를 열고 **Clean Your TV Home**을 선택하세요.
+
+**Clean Your TV를 제거하기 전에 Home Chooser에서 LG Home을 선택하세요.**
+
 ## 5. 리모컨 확인
 
 1. TV에서 다른 앱을 열고 **Home**을 짧게 누르세요. Clean Your TV가 열려야 합니다. 마법사에서 실제로 본 결과를 선택하고, 확인하지 않았다면 건너뛰세요.

@@ -86,6 +86,17 @@ Se il programma di installazione segnala un problema, segui le istruzioni sullo 
 
 Per disinstallare dal televisore, in Root Home apri **Impostazioni → Avanzate → Ripristino di Clean Your TV** e conferma la rimozione completa. Se viene richiesto un riavvio completo, riavvia il televisore, riapri Clean Your TV e prosegui. Dopo la verifica puoi rimuovere anche il riquadro del programma di installazione dalla schermata dei risultati.
 
+### Home Chooser (facoltativo, Root)
+
+Se [Home Chooser](https://github.com/webosbrew/home-chooser) è installato da Homebrew Channel, la configurazione Root mostra un passaggio in più: **Come deve funzionare il tasto Home?** Senza Home Chooser questo passaggio non compare.
+
+- **CYTV sostituisce Home** (predefinito): Clean Your TV controlla il tasto Home con **Cambia Home**.
+- **Home Chooser sostituisce Home**: Home Chooser gestisce il tasto Home e **Cambia Home** resta disattivato.
+
+Dopo aver installato Home Chooser, aprilo una volta. Prima dell’installazione in Home Chooser deve essere selezionato **LG Home**; altrimenti la configurazione si ferma finché non lo selezioni. Dopo l’installazione apri Home Chooser e seleziona **Clean Your TV Home**.
+
+**Prima di rimuovere Clean Your TV, seleziona LG Home in Home Chooser.**
+
 ## 5. Controlla il telecomando
 
 1. Apri un’altra app sulla TV e premi brevemente **Home**. Deve aprirsi Clean Your TV. Indica nella procedura guidata ciò che hai visto; salta la verifica se non l’hai eseguita.

@@ -73,6 +73,17 @@ Pokud instalátor ohlásí problém, postupujte podle pokynu na obrazovce. Volba
 
 Pro odinstalaci na televizoru otevřete v Root Home **Nastavení → Pokročilé → Obnovení Clean Your TV** a potvrďte úplné odebrání. Pokud je vyžadován úplný restart, restartujte televizor, znovu otevřete Clean Your TV a pokračujte v odebrání. Po ověření můžete na obrazovce výsledku odstranit i dlaždici instalátoru.
 
+### Home Chooser (volitelné, Root)
+
+Pokud je [Home Chooser](https://github.com/webosbrew/home-chooser) nainstalován z Homebrew Channel, nastavení Root zobrazí další krok: **Jak má tlačítko Home fungovat?** Bez Home Chooser se tento krok nezobrazí.
+
+- **CYTV nahradí Home** (výchozí): Clean Your TV ovládá tlačítko Home pomocí **Změnit Home**.
+- **Home Chooser nahradí Home**: tlačítko Home spravuje Home Chooser a **Změnit Home** zůstává vypnuté.
+
+Po instalaci Home Chooser jej jednou otevřete. Před instalací musí být v Home Chooser vybrán **LG Home**; jinak se nastavení zastaví, dokud jej nevyberete. Po instalaci otevřete Home Chooser a vyberte **Clean Your TV Home**.
+
+**Před odebráním Clean Your TV vyberte v Home Chooser LG Home.**
+
 ## 5. Vyzkoušejte ovladač
 
 1. Otevřete jinou aplikaci na TV a krátce stiskněte **Home**. Má se otevřít Clean Your TV. V průvodci uveďte, co jste viděli; pokud jste test neprovedli, přeskočte ho.
@@ -163,6 +174,7 @@ V desktopovém instalátoru otevřete **Údržba → Pokročilé → Upravit nas
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
 
 <!-- Legacy anchors retained for existing links. -->
+
 <a id="automatické-rozlišení-grafiky-kandidát"></a>
 <a id="čeština--rozhraní-televizoru"></a>
 <a id="jazyk-a-ovládání"></a>

@@ -86,6 +86,17 @@ Wenn der Installer ein Problem meldet, folge der Anweisung auf dem Bildschirm. �
 
 Zum Entfernen am Fernseher öffnen Sie in Root Home **Einstellungen → Erweitert → Clean Your TV wiederherstellen** und bestätigen Sie die vollständige Deinstallation. Wenn ein vollständiger Neustart erforderlich ist, starten Sie den Fernseher neu, öffnen Sie Clean Your TV erneut und setzen Sie den Vorgang fort. Nach der Prüfung können Sie auch die Installer-Kachel vom Ergebnisbildschirm aus entfernen.
 
+### Home Chooser (optional, Root)
+
+Ist [Home Chooser](https://github.com/webosbrew/home-chooser) über Homebrew Channel installiert, zeigt die Root-Einrichtung einen zusätzlichen Schritt: **Wie soll die Home-Taste funktionieren?** Ohne Home Chooser erscheint dieser Schritt nicht.
+
+- **CYTV ersetzt Home** (Standard): Clean Your TV steuert die Home-Taste mit **Home ändern**.
+- **Home Chooser ersetzt Home**: Home Chooser verwaltet die Home-Taste, und **Home ändern** bleibt aus.
+
+Öffnen Sie Home Chooser nach dessen Installation einmal. Vor der Installation von Clean Your TV muss in Home Chooser **LG Home** ausgewählt sein; sonst wartet die Einrichtung, bis Sie es auswählen. Öffnen Sie nach der Installation Home Chooser und wählen Sie **Clean Your TV Home**.
+
+**Wählen Sie vor dem Entfernen von Clean Your TV zuerst LG Home in Home Chooser aus.**
+
 ## 5. Fernbedienung prüfen
 
 1. Öffnen Sie eine andere TV-App und drücken Sie kurz **Home**. Clean Your TV sollte erscheinen. Geben Sie im Assistenten Ihre Beobachtung an; überspringen Sie den Test, wenn Sie ihn nicht durchgeführt haben.

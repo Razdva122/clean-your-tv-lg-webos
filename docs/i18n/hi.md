@@ -86,6 +86,17 @@ No-root या Root Home के मानक संस्करण में Rib
 
 टीवी से हटाने के लिए Root Home में **सेटिंग → उन्नत → Clean Your TV रिकवरी** खोलें और पूरी तरह हटाने की पुष्टि करें। अगर पूरा रीस्टार्ट माँगा जाए, टीवी रीस्टार्ट करें, Clean Your TV फिर खोलें और उसी प्रक्रिया को जारी रखें। हटाने की पुष्टि के बाद परिणाम स्क्रीन से इंस्टॉलर की टाइल भी हटा सकते हैं।
 
+### Home Chooser (वैकल्पिक, Root)
+
+अगर [Home Chooser](https://github.com/webosbrew/home-chooser) Homebrew Channel से इंस्टॉल है, तो Root सेटअप एक अतिरिक्त चरण दिखाता है: **Home बटन कैसे काम करे?** Home Chooser के बिना यह चरण नहीं दिखता।
+
+- **CYTV से Home बदलें** (डिफ़ॉल्ट): Clean Your TV **Home बदलें** से Home बटन संभालता है।
+- **Home Chooser से Home बदलें**: Home बटन Home Chooser संभालता है और **Home बदलें** बंद रहता है।
+
+Home Chooser इंस्टॉल करने के बाद उसे एक बार खोलें। इंस्टॉलेशन से पहले Home Chooser में **LG Home** चुना होना चाहिए; वरना सेटअप तब तक रुका रहता है जब तक आप उसे नहीं चुनते। इंस्टॉलेशन के बाद Home Chooser खोलें और **Clean Your TV Home** चुनें।
+
+**Clean Your TV हटाने से पहले Home Chooser में LG Home चुनें।**
+
 ## 5. रिमोट जाँचें
 
 1. TV पर कोई दूसरा ऐप खोलें और **Home** को एक बार थोड़ी देर दबाएँ। Clean Your TV खुलना चाहिए। सहायक में वही परिणाम बताएँ जो देखा; जाँच नहीं की तो उसे छोड़ दें।
@@ -197,6 +208,7 @@ Home को पिछले संस्करण पर लौटाने क�
 विस्तृत अंग्रेज़ी संदर्भ: [आवश्यकताएँ](../COMPATIBILITY.md) · [रिमोट](../CONTROLS.md) · [थीम](../THEMES.md) · [अपडेट](../UPDATES.md)।
 
 <!-- Additional upstream anchors retained for existing links. -->
+
 <a id="संस्करण-चुनें"></a>
 <a id="स्थापना-से-पहले"></a>
 <a id="स्थापना-और-भाषा"></a>

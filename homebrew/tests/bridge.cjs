@@ -103,6 +103,13 @@ async function rejects(fn, expectedMessage) {
     { operation: ID, candidate: 'A'.repeat(64) },
     { operation: ID, candidate: SHA, prepareSupervisor: 'true' },
     { operation: ID, candidate: SHA, activateAfterInstall: 'true' },
+    { operation: ID, candidate: SHA, homeChooser: 'true' },
+    {
+      operation: ID,
+      candidate: SHA,
+      homeChooser: true,
+      activateAfterInstall: true
+    },
     { operation: ID, candidate: SHA, url: 'https://example.com' }
   ])
     await rejects(function () {
@@ -124,6 +131,21 @@ async function rejects(fn, expectedMessage) {
       ' --candidate ' +
       SHA +
       ' --prepare-supervisor --activate-after-install'
+  );
+  // Home Chooser mode (#997): its own fixed flag, never with activation.
+  await bridge.start({
+    operation: ID,
+    candidate: SHA,
+    prepareSupervisor: true,
+    migrate: false,
+    homeChooser: true
+  });
+  assert(
+    calls
+      .pop()
+      .body.command.endsWith(
+        ' --candidate ' + SHA + ' --prepare-supervisor --home-chooser'
+      )
   );
   await bridge.status(ID);
   assert(
@@ -353,6 +375,17 @@ async function rejects(fn, expectedMessage) {
       '--activate-after-install'
     ],
     ['install', '--operation', ID, '--resume', '--activate-after-install'],
+    ['install', '--operation', ID, '--resume', '--home-chooser'],
+    ['remove', '--operation', ID, '--candidate', SHA, '--home-chooser'],
+    [
+      'install',
+      '--operation',
+      ID,
+      '--candidate',
+      SHA,
+      '--activate-after-install',
+      '--home-chooser'
+    ],
     [
       'install',
       '--operation',
@@ -419,6 +452,14 @@ async function rejects(fn, expectedMessage) {
   assert(
     executed[executed.length - 1].args.includes('--activate-after-install')
   );
+  await bootstrap.run(
+    ['install', '--operation', ID, '--candidate', SHA, '--home-chooser'],
+    deps
+  );
+  var chooserArgs = executed[executed.length - 1].args;
+  assert(chooserArgs.includes('--home-chooser'));
+  assert(chooserArgs.includes('--homebrew-setup'));
+  assert(!chooserArgs.includes('--activate-after-install'));
   var recoverySelections = [];
   deps.runtime.inspect = function (root, recovery) {
     recoverySelections.push(recovery);

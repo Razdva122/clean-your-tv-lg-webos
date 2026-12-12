@@ -86,6 +86,17 @@ Root 安裝程式會在需要時自動使用經過驗證的內部暫存空間，
 
 要在電視上解除安裝，請在 Root Home 開啟**設定 → 進階 → Clean Your TV 還原**，並確認完整移除。如果提示完整重新啟動，請重新啟動電視，再開啟 Clean Your TV 並繼續移除。驗證完成後，也可在結果畫面移除安裝程式圖塊。
 
+### Home Chooser（選用，Root）
+
+如果已透過 Homebrew Channel 安裝 [Home Chooser](https://github.com/webosbrew/home-chooser)，Root 設定會顯示一個額外步驟：**Home 鍵應如何運作？** 未安裝 Home Chooser 時不會顯示此步驟。
+
+- **由 CYTV 取代 Home**（預設）：Clean Your TV 透過**變更 Home**控制 Home 鍵。
+- **由 Home Chooser 取代 Home**：Home Chooser 管理 Home 鍵，**變更 Home**保持關閉。
+
+安裝 Home Chooser 後請開啟一次。安裝前 Home Chooser 中必須選擇 **LG Home**；否則設定會暫停，直到你選擇它。安裝後開啟 Home Chooser 並選擇 **Clean Your TV Home**。
+
+**移除 Clean Your TV 前，請先在 Home Chooser 中選擇 LG Home。**
+
 ## 5. 檢查遙控器
 
 1. 在電視上開啟另一個應用程式，短按一次 **Home**。應開啟 Clean Your TV。在精靈中填寫實際看到的結果；未測試時請略過。
