@@ -699,6 +699,13 @@ release PR, included implementation PRs, their issues and delivered summaries.
 The asset is included in checksums. Notification scope comes from this frozen
 inventory, not from later edits to PR descriptions.
 
+During the first ten minutes after merge, keep normal publication progress
+on the release PR. The release coordinator checks for failures immediately
+and rechecks publication at the deadline before posting a delay notice.
+Follow the [issue update rules](../AGENTS.md#required-updates-when-a-release-candidate-merges)
+for failures, delays and confirmation requests. The ten-minute window does
+not delay verified shipping notices.
+
 After successful publication and final verification, a separate follow-up job
 starts the next cycle and sends shipping notices. GitHub’s `release-signing`
 environment reports the signing and publication job. Follow-up failures appear
