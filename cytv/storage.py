@@ -3,6 +3,7 @@ import io
 import re
 import shlex
 import tarfile
+from typing import NamedTuple, Optional
 
 from . import package
 from .errors import TV_STORAGE_RAMFS, UserError
@@ -137,7 +138,21 @@ def ramfs_budget(remote, required, progress, *, clean_removal=False):
         raise TVStorageShortfall([message], [dict(location='Temporary RAM', required_bytes=needed, available_bytes=available)])
 
 
-def install(remote, bundles, progress, root=False, *, no_root_root_ssh=False):
+class InstallBudget(NamedTuple):
+    requirements: dict
+    root_staging: Optional[tuple]
+
+    def verify(self, remote, progress):
+        return check(remote, self.requirements, progress, allow_tmp_ramfs=True, root_staging=self.root_staging)
+
+    def select_staging(self, remote, progress):
+        ramfs = self.verify(remote, progress)
+        if self.root_staging is not None:
+            remote.__dict__['_cytv_root_ramfs'] = ramfs
+        return ramfs
+
+
+def install_budget(bundles, root=False, *, no_root_root_ssh=False):
     """Budget new bytes alongside existing installs, including staging and rollback copies.
 
     This is a conservative estimate, not a promise about appinstalld's private
@@ -158,10 +173,12 @@ def install(remote, bundles, progress, root=False, *, no_root_root_ssh=False):
     # Full Root can stage on internal disk when /tmp is confirmed ramfs. Charge
     # the extra retained support copy there, and bound vendor scratch by RAM.
     staging = (staged, max(sizes, default=0)) if root_edition else None
-    ramfs = check(remote, requirements, progress, allow_tmp_ramfs=True, root_staging=staging)
-    if root_edition:
-        remote.__dict__['_cytv_root_ramfs'] = ramfs
-    return ramfs
+    return InstallBudget(requirements, staging)
+
+
+def install(remote, bundles, progress, root=False, *, no_root_root_ssh=False):
+    budget = install_budget(bundles, root, no_root_root_ssh=no_root_root_ssh)
+    return budget.select_staging(remote, progress)
 
 
 def local(required, progress):

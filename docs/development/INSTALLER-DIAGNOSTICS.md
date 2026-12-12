@@ -540,6 +540,14 @@ Root cleanup exports the same field. Each code identifies a check that required 
 An older checkpoint may omit the field. The codes describe the saved decision.
 Resuming a Root reinstallation checks current cleanup before proceeding.
 
+Both Root installation paths calculate the replacement budget from the
+validated packages once. Before removing an existing installation, they
+check current capacity without counting space that removal might release.
+Insufficient or unreadable capacity stops replacement here. After verified
+cleanup and fresh runtime checks, the installer measures capacity again
+and chooses staging before recording or uploading the new install. A failure
+at this point blocks delivery and cannot undo the completed removal.
+
 <a id="root-admission-and-connection-advice-unreleased"></a>
 
 ## Root admission and connection advice

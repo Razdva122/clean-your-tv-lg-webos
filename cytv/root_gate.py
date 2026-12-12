@@ -250,15 +250,10 @@ def install(installer, inventory, migrate=False, reinstall=None):
             validate_bundle(prepared, installer.tv_info['graphics_resolution'])
     except (OSError, ValueError, KeyError, TypeError, AttributeError, EOFError, tarfile.TarError) as error:
         raise UserError('Experimental Home packages are missing or invalid. Use a complete installer build. Installation has not started.') from error
-    if reinstall:
-        installer.prepare_root_reinstall()
-        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
-        if not getattr(installer, '_native_clean_install', False):
-            raise UserError('The previous cleanup could not be verified. Installation has not started.',
-                            reason_code='clean-handoff-refused')
-    continuation = installer.store.root_reinstall_lineage(installer.profile, installer.root_reinstall_payload)
     from . import storage
-    storage.install(installer.remote, prepared, installer.progress, root=True)
+    from .operations import prepare_root_delivery
+    budget = storage.install_budget(prepared, root=True)
+    continuation = prepare_root_delivery(installer, budget, reinstall, native=True)
     installer.progress('Experimental compositor Home: physical controls and power recovery are unverified.')
     installer.store.begin(installer.profile, 'install', release_sha=digest(prepared['release.json']),
                           bundle_sha=digest(prepared['bundle.json']), migrate=False, requires_updater=False,
