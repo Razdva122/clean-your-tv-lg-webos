@@ -142,6 +142,27 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         self.assertEqual(self.driver.native_install(identifier,'/verified'),result)
         self.assertEqual(len(calls),2)
 
+    def test_refused_native_handoff_reports_only_exact_stock_proof_failure(self):
+        import subprocess
+        self.driver.clean_remove(self.id)
+        original = self.owner.status()
+        self.device.preflight = lambda *args, **kwargs: None
+        command = ['/usr/bin/node', '/PRIVATE/cleanup_tail.js', 'stock-proof']
+        reason = b'CYTV_CLEAN_TAIL: route-changed\n'
+        for cmd, stderr, expected in ((command, reason, 'route-changed'),
+                                      (command, reason + b'PRIVATE', None),
+                                      (command[:2] + ['capture-stock-proof'], reason, None)):
+            error = subprocess.CalledProcessError(1, cmd, output=b'PRIVATE', stderr=stderr)
+            with self.subTest(cmd=cmd, expected=expected), patch.object(self.device, 'verify_clean', side_effect=error):
+                reply = self.driver.native_install('b'*32, '/verified')
+                self.assertEqual(reply['code'], 'clean-handoff-refused')
+                detail = {'exception_type': 'CalledProcessError', 'exit_status': 1}
+                if expected:
+                    detail['inspect_check'] = expected
+                self.assertEqual(reply['failure'], detail)
+                self.assertEqual(self.owner.status(), original)
+                self.assertEqual(self.driver.status('b'*32)['state'], 'unknown')
+
     def test_private_cleanup_interruption_resumes_without_package_replay(self):
         self.original(); self.device.fail = 'private-cleanup'
         first = self.driver.clean_remove(self.id)

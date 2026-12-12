@@ -177,6 +177,17 @@ class ContextTests(unittest.TestCase):
         self.assertNotIn('inspect_check', observed['last_failure'])
         self.assertNotIn('PRIVATE', json.dumps(report))
 
+    def test_clean_handoff_report_preserves_stock_proof_reason_without_command_output(self):
+        product = {'state': 'recovery_required', 'stage': 'blocked', 'code': 'clean-handoff-refused',
+                   'failure': {'exception_type': 'CalledProcessError', 'exit_status': 1,
+                               'inspect_check': 'route-changed', 'stderr': 'PRIVATE'}}
+        report = self.report('install', 'install-root', UserError('blocked', reason_code='clean-handoff-refused'),
+                             status={'device': {'product': product}})
+        observed = report['status']['product']
+        self.assertEqual(observed['code'], 'clean-handoff-refused')
+        self.assertEqual(observed['failure']['inspect_check'], 'route-changed')
+        self.assertNotIn('PRIVATE', json.dumps(report))
+
     def test_removal_reports_keep_fixed_failure_codes_without_private_messages(self):
         for reason in ('root-worker-busy', 'root-access-required', 'removal-failed',
                        'cleanup-check-failed', 'connection-interrupted'):

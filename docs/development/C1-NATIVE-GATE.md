@@ -383,6 +383,14 @@ before retirement and final acknowledgement. The cleanup recheck validates the
 same immutable BSP layers and device identities as the Python stock probe.
 Later read-only inspection uses the same current proof; it cannot delete anything.
 
+When No-root removal recorded an absent `general/defaultApps` setting,
+capture and cleanup still require absence. After verified removal, selecting
+LG Home in Home Chooser can leave exactly `{"home":"com.webos.app.home"}`.
+The native LG Home recheck accepts that value without rewriting the receipt.
+Additional fields, other launchers, unverified settings and conflicting Home
+state still block the handoff. The binary, mount, manifest, profile service
+and vendor filter checks still apply.
+
 For a retained native installation, successful restoration keeps its backend and
 inverse journals as evidence. Those journals must not be interpreted as an
 untouched installation. Current authenticated recovery support returns the

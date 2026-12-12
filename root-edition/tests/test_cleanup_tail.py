@@ -976,7 +976,8 @@ class CleanupTail(unittest.TestCase):
                            MISSING_PROFILES='1', PROFILE_ERROR=json.dumps(profiles_error))
         foreign_filter = {'file': '/foreign.js', 'handler': 'foreign'}
         stock_filter = {'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}
-        for changes in ({'SETTINGS_ERROR': json.dumps(dict(settings_error, errorCode=-1))},
+        for changes in ({'SETTINGS_ERROR': '', 'SETTINGS_HOME': 'com.webos.app.home'},
+                        {'SETTINGS_ERROR': json.dumps(dict(settings_error, errorCode=-1))},
                         {'SETTINGS_ERROR': json.dumps(dict(settings_error, errorText='Permission denied'))},
                         {'FILTER_CHAIN': json.dumps([stock_filter, foreign_filter])},
                         {'MISSING_PROFILES': ''}):
@@ -998,7 +999,7 @@ class CleanupTail(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(reply['stage'], 'verified-clean')
 
-    def test_stock_compositor_accepts_only_verified_no_root_successor(self):
+    def prepare_no_root_successor_cleanup(self):
         self.compositor_record()
         journals = dict.fromkeys(('deploy', 'root-bootstrap', 'root-update', 'system-bootstrap',
                                  'system-engine', 'system-update'))
@@ -1045,12 +1046,50 @@ class CleanupTail(unittest.TestCase):
         self.assertEqual(json.loads((self.base/'mutations.json').read_text()), [])
         self.record.update(stage='private-cleanup', routes=reply['routes'])
         self.write('clean-removal-'+ID+'.json', self.record)
+        return env
+
+    def test_stock_compositor_accepts_only_verified_no_root_successor(self):
+        env = self.prepare_no_root_successor_cleanup()
         result, reply = self.run_tail(**env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(reply['stage'], 'verified-clean')
         result, reply = self.run_tail(MODE='verify', **env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(reply['state'], 'verified-clean')
+
+    def test_verified_no_root_removal_allows_only_explicit_lg_home_after_missing_setting(self):
+        env = self.prepare_no_root_successor_cleanup()
+        stock = dict(env, SETTINGS_ERROR='', SETTINGS_HOME='com.webos.app.home')
+        # A change during cleanup must not help complete or capture the original proof.
+        result, reply = self.run_tail(MODE='stock-proof', **stock)
+        self.assertEqual(reply.get('cleanup_error'), 'route-changed')
+        result, reply = self.run_tail(**env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reply['stage'], 'verified-clean')
+        receipt = self.state/('clean-removal-'+ID+'.json')
+        original = receipt.read_bytes()
+        for defaults in ({}, {'home': None}, {'home': 'third.party.home'}, {'home': 'com.webos.app.home '},
+                         {'home': 'com.webos.app.home', 'other': 'another.app'}):
+            with self.subTest(defaults=defaults):
+                settings = json.dumps({'returnValue': True, 'settings': {'defaultApps': defaults}})
+                result, reply = self.run_tail(MODE='stock-proof', **dict(stock, SETTINGS_ERROR=settings))
+                self.assertEqual(reply.get('cleanup_error'), 'route-changed')
+        result, reply = self.run_tail(MODE='stock-proof', **stock)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reply['routes'], self.record['routes'])
+        self.assertEqual(receipt.read_bytes(), original)
+        self.assertEqual(json.loads((self.base/'mutations.json').read_text()), [])
+        result, reply = self.run_tail(MODE='stock-proof', FILTER_CHAIN='[]', **stock)
+        self.assertEqual(reply.get('cleanup_error'), 'route-changed')
+        result, reply = self.run_tail(MODE='stock-proof', **dict(stock, MISSING_PROFILES=''))
+        self.assertEqual(reply.get('cleanup_error'), 'route-changed')
+        choice = self.base/'var/lib/webosbrew/homechooser/home'
+        choice.parent.mkdir(parents=True)
+        choice.write_text('third.party.home')
+        result, reply = self.run_tail(MODE='stock-proof', **stock)
+        self.assertEqual(reply.get('cleanup_error'), 'route-changed')
+        self.assertEqual(choice.read_text(), 'third.party.home')
+        self.assertEqual(receipt.read_bytes(), original)
 
     def compositor_record(self):
         self.record['profileless_cleanup_eligible']=True
