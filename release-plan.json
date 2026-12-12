@@ -142,6 +142,13 @@
         997
       ],
       "summary": "Recognize explicit LG Home after verified removal and preserve the reason for a failed Home check in diagnostics"
+    },
+    {
+      "pr": 1083,
+      "issues": [
+        1079
+      ],
+      "summary": "Release No-root popup focus on webOS 5 and when returning to LG Home on Stop"
     }
   ],
   "excluded": [],

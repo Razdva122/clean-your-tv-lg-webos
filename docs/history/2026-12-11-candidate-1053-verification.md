@@ -280,3 +280,68 @@ still failed at startup on main. The integration branch checks passed locally.
 
 The #1080 checks preceded this task. The two merges were 24m 37s apart.
 Exact handoff time and active minutes are unknown. No owner wait or device session.
+
+## 2026-12-12 No-root input focus on webOS 5
+
+[PR #1083](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1083)
+merged at `516d6b9f`. Home, Helper and their build inputs match the reviewed
+`3aff78fe` revision. The intervening Root cleanup changes do not affect them.
+The expected merge tree matched GitHub's merge tree.
+
+[Issue #1079](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1079)
+covers OLED55BX6LB, firmware 04.64.00, SDK 5.6.2, remote unknown, macOS
+arm64 desktop 0.28.0, No-root v1.34.0, Home/Ribbon 1.25.0 and Helper
+0.11.13. Apps opened but did not respond to navigation. LG Home also
+lost input. Removal restored control and reinstallation reproduced the
+failure. The owner removed CYTV. The installation report's manual LG Home
+result does not identify the later return path or prove that Helper stopped.
+
+### Offline evidence
+
+The [LG model list](https://www.lg.com/no/support/product/lg-OLED55BX6LB.AEU)
+includes this TV. The [archive](https://gscs-b2c.lge.com/downloadFile?fileId=D5Fg2suBWGy3YfylwHNNrg)
+passed ZIP integrity checks. ZIP and EPK SHA-256 matched the
+[W20H record](2026-11-20-issue133-recovery-and-offline-start.md#comparable-factory-handler-replay).
+Build `04.64.00.01-HE_DTV_W20H_AFADABAA` reports SDK 5.6.2.
+epk2extract 4.8 at `a0ccd8a4b4f48d05675a4cddd233f8780ee36767` with
+`-c -s -n` reported 192 successful verifications. unsquashfs 4.5.1 read
+the selected compositor files. In an offline Node 22.23.4 VM with mock Qt
+objects, the factory focus and popup handlers kept a surviving popup
+(layer 6) ahead of fullscreen (1) and LG Home (3). Removing the last
+popup and releasing its focus returned control to the requesting view.
+This does not establish how WAM handled the owner's popup.
+
+| ID | Expected and observed |
+| --- | --- |
+| RC1053-1079-HOME | The published FHD package failed to close after visibility changed before launch acknowledgement under the LG webOS 5 UA. Local HD and FHD Home passed the packaged Chrome replay for webOS 2, 5 and 6 UAs, including stale and rejected requests, Back and focus restoration. Ordinary hide and LG Home visits also passed. |
+| RC1053-1079-STOP | With synthetic relay exit 27 and clean input, published Helper requested LG Home without closing CYTV. The patched controller requests popup closure after input cleanup and pending launch resolution, then requests LG Home even on refusal or timeout. All 206 controller and window tests passed, plus IR, compiled Helper, package, filter and relay watchdog checks. |
+| RC1053-1079-TV | Physical arrows and OK in an app and in LG Home after triple Home require the affected webOS 5 device. No access to that TV. Verify on the selected artifacts at freeze. Standby, cold boot, sound, OTA and rollback are unverified. Keep the existing Helper rollback and Stop cases. |
+
+At freeze rebuild both Home variants and Helper and review the published
+Home compatibility record. Installation steps and controls are unchanged.
+The trusted [policy run](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48990806823)
+failed at startup on main pending #1064. The main validator accepted the
+integration target locally. No branch protection was changed.
+
+### Preliminary installer and timing
+
+The [Apple Silicon desktop job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48990859870/job/150684910224)
+built feedback revision `37130359` from the implementation plus isolated
+test metadata. The host suite ran 2,202 tests with 17 skipped. Payload,
+runtime and GUI smoke checks passed. The optional Homebrew job failed
+because Pillow was unavailable. The [desktop artifact](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48990859870/artifacts/16625786270)
+has SHA-256 `0e4807028d68bdabe7bf9493bea0b75a247bf09716fd99da39b044f6dbf5f2f6`.
+This build has no release acceptance or public version assignment.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| Implementation handoff through PR opening | 20:15:21 | 20:20:17 | 0:04:56 |
+| [Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48990782021) | 20:20:17 | 20:57:54 | 0:37:37 |
+| [Preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48990782158) | 20:20:17 | 20:22:39 | 0:02:22 |
+| Tests completion through merge | 20:57:54 | 20:59:03 | 0:01:09 |
+| Feedback dispatch through Apple Silicon job start | 20:21:01 | 20:44:15 | 0:23:14 |
+| Apple Silicon desktop build and checks | 20:44:15 | 21:07:57 | 0:23:42 |
+
+Implementation handoff to merge took 43m 42s. Parallel CI durations
+overlap. Active analysis, implementation and verification minutes are
+unknown. No owner wait or live TV session during integration.
