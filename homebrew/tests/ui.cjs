@@ -979,6 +979,37 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       );
     }
     await f.context.close();
+    // Root can also be removed from a computer after the tile has already
+    // remembered it. Check status must clear that launch target without a receipt.
+    f = await fixture({
+      state: 'installed',
+      versions: { root: '1.2.3' },
+      homeChooser: {
+        installed: true,
+        launcher_active: true,
+        external_home: true
+      }
+    });
+    p = f.page;
+    await p.waitForSelector('#refresh');
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem('cytv.tile.home')),
+      'root'
+    );
+    await p.evaluate((pin) => {
+      window.model = {
+        state: 'fresh',
+        pin,
+        homeChooser: { installed: true, launcher_active: false }
+      };
+    }, SHA);
+    await p.locator('#refresh').click();
+    await p.waitForSelector('#install-home-chooser');
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem('cytv.tile.home')),
+      null
+    );
+    await f.context.close();
     f = await fixture({
       state: 'installed',
       versions: { root: '1.2.3' },

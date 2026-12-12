@@ -1036,6 +1036,7 @@
         function () {
           busy = refreshing = false;
           if (!operation && !job && !inspected.active_operation) {
+            if (canInstall(inspected)) dailyHome(null);
             var installedEdition = managedHome(inspected)
               ? 'root'
               : inspected.state === 'no_root_installed'
