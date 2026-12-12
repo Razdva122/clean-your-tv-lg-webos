@@ -1710,10 +1710,18 @@ else:
         self.tv_info.pop('root_launcher_lifetime', None)
         diagnostics.context.collect_node_version(self.remote, self.tv_info)
         pending=self.store.pending(self.profile)
-        if self.profile.get('root_variant') == 'node012-beta':
-            from .root_passive import collect_beta
-            observation = collect_beta(self.remote)
+        from .root_passive import collect_beta, direct_native
+        native = self.profile['edition'] == 'root' and direct_native(pending)
+        if self.profile.get('root_variant') == 'node012-beta' or native:
+            observation = collect_beta(self.remote, pending) if native else collect_beta(self.remote)
             self.tv_info['root_beta_state'] = observation
+            if native and read_only:
+                # The passive reader never imports code from an unfinished deployment.
+                stage = observation.get('deployment_stage', 'unknown')
+                result = {'device': {'deployment_stage': stage}, 'pending': pending, 'reconciled': None,
+                          'reconciliation': None, 'can_resume_root_setup': False, 'deployment_stage': stage}
+                self.tv_info['status'] = result
+                return result
             if pending is None and observation.get('deployment_stage') == 'provision-finalize-starting':
                 stage = observation['deployment_stage']
                 result = {'device': {'deployment_stage': stage}, 'pending': None, 'reconciled': None,
@@ -1784,6 +1792,16 @@ else:
                   if initial['reason'] in ('unsupported-receipt', 'inherited-operation')
                   else self._status(reconcile=False, trusted_recovery=pending is not None and
                                     pending.get('recovery_protocol') == 'root-final-readback-v1'))
+        from .root_passive import collect_beta, direct_native
+        if self.profile['edition'] == 'root' and direct_native(pending):
+            proof = collect_beta(self.remote, pending)
+            self.tv_info['root_beta_state'] = proof
+            result['native_home_off_verified'] = (
+                result.get('deployment_stage') == 'installed-recovery-only'
+                and result.get('can_resume_root_setup') is True
+                and proof.get('request_binding') == 'matched'
+                and proof.get('current_app_manifest') == 'present'
+                and self.store.pending(self.profile) == pending)
         result['assessment'] = assess(self.profile, self.store.pending(self.profile), result)
         self.tv_info['status'] = result
         setup = self.tv_info.get('root_setup_recovery', {})
@@ -2200,26 +2218,35 @@ else:
             return False
 
     def finish_root_setup_disabled(self, expected_pending=None):
-        """Explicitly cancel only verified restored activation, preserving its receipt."""
+        """Archive verified setup without activating Home or resubmitting packages."""
         previous=self.store.pending(self.profile)
         if expected_pending is not None and previous != expected_pending:
             raise UserError('Recovery evidence changed. Check recovery again; recovery data was kept.', reason_code='pending-operation')
         product=bool(previous and previous.get('action')=='install' and previous.get('product_operation'))
         result=self.inspect_root_product(previous) if product else self.observe_recovery()
-        if (self.profile['edition']!='root' or not previous
+        from .root_passive import direct_native
+        native = direct_native(previous) and result.get('native_home_off_verified') is True
+        if (self.profile['edition'] != 'root' or not previous
                 or self.store.pending(self.profile) != previous
-                or (previous.get('action')!='activate-root' and not product)
-                or previous.get('home_backend')=='c1-native-gate'
+                or (previous.get('action') != 'activate-root' and not product and not native)
+                or (previous.get('home_backend') == 'c1-native-gate' and not native)
                 or result.get('can_resume_root_setup') is not True):
             raise UserError('Root setup could not be verified for continuation. Recovery data was kept.')
         from .state import private_write
         receipt=self.store.recovery(self.profile,'finish-root-setup-disabled')
-        private_write(receipt,json.dumps({'action':'finish-root-setup-disabled','stage':'verified',
-            'home_changed':False,'previous':previous,
-            'baseline_sha':result['device']['product']['result']['baseline_sha'] if product else previous['baseline_sha']}).encode())
+        record = {'action': 'finish-root-setup-disabled', 'stage': 'verified',
+                  'home_changed': False, 'previous': previous}
+        if native:
+            record['native_request_verified'] = True
+        else:
+            record['baseline_sha'] = result['device']['product']['result']['baseline_sha'] if product else previous['baseline_sha']
+        private_write(receipt, json.dumps(record).encode())
+        if native:
+            from .root_gate import record_native_installation
+            record_native_installation(self)
         self.store.finish(self.profile)
         self.outcome.packages_verified()
-        return {'home_changed':False,'updates_ready':self.profile.get('root_variant') != 'node012-beta','home_control':'disabled'}
+        return {'home_changed':False,'updates_ready':not native and self.profile.get('root_variant') != 'node012-beta','home_control':'disabled'}
 
     def retained_activation_token(self, pending, observation, *, routing_restore=False):
         from .root_activation import retained_filter_token, retained_retry_receipt, retained_retry_token

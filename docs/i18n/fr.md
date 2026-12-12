@@ -101,6 +101,8 @@ Dans la grille Home, tournez la molette de la Magic Remote pour vous déplacer p
 
 Si le téléviseur ne peut pas identifier quelle demande Root Beta a abouti, quittez le programme d’installation. Si une installation précédente est restée en suspens, ouvrez les options de récupération de la connexion enregistrée du téléviseur.
 
+Exécutez `cytv status --read-only` avec la connexion enregistrée. Saisissez le mot de passe SSH si demandé. Le profil et les données de récupération restent intacts. Si possible, terminez avec LG Home pour laisser le contrôle de Home désactivé. Sinon, conservez les données et ne relancez pas l’installation.
+
 Pour migrer l’environnement de démarrage de Root Beta existant, désactivez **Change Home** et exécutez `cytv migrate-root-beta --edition root --root-variant node012-beta` avec la connexion Root SSH enregistrée. L’application et les préférences sont conservées. La migration s’arrête si une désinstallation précédente a déjà modifié l’installation. Ensuite, activez Change Home et choisissez les sources de démarrage dans les paramètres Home.
 
 Pour épingler une entrée HDMI, sélectionnez-la dans **+ / Ajouter une application**. Appuyez sur OK pour basculer vers cette entrée. Maintenez OK pour déplacer ou masquer sa tuile.

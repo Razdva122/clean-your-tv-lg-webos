@@ -285,6 +285,25 @@ def require_compositor_bundle(release, migrate=False):
         raise ValueError('Experimental Home setup requires a current compositor bundle and a fresh installation')
 
 
+def observe_root_package(package, observe, experimental_c1_gate):
+    acceptance = None
+
+    def accepted(event):
+        nonlocal acceptance
+        write_stage('install-accepted', package=package, evidence=event)
+        acceptance = event
+
+    terminal = observe(APP, package, timeout=120,
+            on_ready=lambda: write_stage('install-submitting', package=package),
+            on_accepted=accepted)
+    if terminal is not None:
+        # Later provisioning stages replace deploy.json. Retain the original
+        # upload and the matched acceptance beside the independent completion.
+        if experimental_c1_gate and acceptance is not None:
+            terminal = dict(terminal, acceptance=acceptance, package=package)
+        write_binding(STATE/'install-terminal.json',json.dumps(terminal,sort_keys=True).encode())
+
+
 def install(bundle, run=command, observe=observed_install, migrate=False, experimental_c1_gate=False, _experimental_admission=None, homebrew_settings=None):
     if sys.version_info < (3, 9):
         raise RuntimeError('Root requires TV Python 3.9+')
@@ -351,11 +370,7 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
             raise ValueError('Native C1 executable selfcheck failed before package submission')
     install_launcher(STATE, write_binding)
     package = str(Path(bundle).resolve() / manifest['package'])
-    terminal = observe(APP, package, timeout=120,
-            on_ready=lambda: write_stage('install-submitting', package=package),
-            on_accepted=lambda event: write_stage('install-accepted', package=package, evidence=event))
-    if terminal is not None:
-        write_binding(STATE/'install-terminal.json',json.dumps(terminal,sort_keys=True).encode())
+    observe_root_package(package, observe, experimental_c1_gate)
     write_stage('install-observed')
     release = json.loads((Path(bundle) / 'release.json').read_text())
     verify_payload(release)

@@ -101,6 +101,8 @@ In the Home grid, roll the Magic Remote wheel to move by row. After scrolling st
 
 If setup stops because the TV cannot identify which Root Beta request finished, exit setup. For an earlier unfinished installation, open the recovery options for the saved TV connection.
 
+Run `cytv status --read-only` with the saved connection. Enter the SSH password if prompted. This check keeps the profile and recovery records unchanged. If recovery offers to finish with LG Home, choose it to leave Home control off. Otherwise keep the records and do not retry installation.
+
 To migrate the existing Root Beta startup runtime, turn **Change Home** off and run `cytv migrate-root-beta --edition root --root-variant node012-beta` with the saved Root SSH connection. The application and preferences are kept. Migration stops if an earlier removal has already changed the installation. After completion, turn Change Home on and choose the startup sources in Home settings.
 
 To open the TV's notification center from Clean Your TV, choose **Home settings → Advanced → LG Notifications**.

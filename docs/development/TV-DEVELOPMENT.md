@@ -112,6 +112,29 @@ binary. The earlier operation on the reporting TV still requires a verified
 recovery procedure. This bench exercised a test web IPK and the host preflight.
 Physical Home routing, standby, updates and rollback were outside the test.
 
+For an interrupted direct native installation, use `cytv status --read-only`
+with the same saved connection. This allows hidden SSH credential entry without
+enrolling a new key, saving a profile or reconciling receipts. The passive
+reader reports only fixed states for the original bundle and release digests,
+app manifest, deployment lease, startup and request evidence. An inaccessible
+developer mount must not hide the private journals.
+
+On the same isolated factory Node.js 0.12.2 guest, replaying synthetic journals
+produced `missing` at submission, `unverified` for absent and foreign terminal
+clients, `matched` for a bound pair, and `unavailable` for malformed JSON.
+The positive control models a different firmware response. It does not show
+that this appinstalld supplies a client. After disconnect, separate installs
+from different paths produced indistinguishable registrations and idle
+status. Neither app presence nor idle status recovers the original caller.
+
+New native deployments preserve the accepted event and upload path beside
+the terminal event. To offer completion with LG Home, Recovery requires the
+original upload, matching 37 and 30 events, both manifest pins, a completed
+deployment and lease, current installed files, recovery integrity and inactive
+Home control with stock routing. It repeats the checks after confirmation
+before archiving the host receipt. This path does not install, remove or
+activate anything. Older unresolved submissions without this proof stay pending.
+
 ## Compile UI without a TV
 
 ```sh
