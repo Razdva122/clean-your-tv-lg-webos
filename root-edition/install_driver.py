@@ -378,17 +378,23 @@ class Coordinator:
                 log_failure(self.device, error)
         return record
 
-    def _external_home(self, identifier, payload, verified):
+    def _external_home(self, identifier, payload, verified, checkpoint=None):
         """Home Chooser mode (#997): record that Change Home stays off, inside the product lease.
 
         Runs at the readback stage, before completion and before staging is
         retired: the staged runtime binding is still present, completion depends
         on the durable record readback, and an interrupted recording resumes
         through the ordinary final-readback continuation. It never enables routing.
+
+        A failed recording left the request at recovery_required, and the runtime
+        writes only for a pending readback. The continuation verified the original
+        request and lease, so it passes its checkpoint to reopen exactly that stage.
         """
         if (self.status(identifier).get('home_manager') != 'home-chooser'
                 or not isinstance(verified, dict) or verified.get('verified') is not True):
             return verified
+        if checkpoint is not None:
+            checkpoint('readback')
         return dict(verified, external_home=self.device.record_external_home(payload, identifier))
 
     def remove(self, identifier):
@@ -826,7 +832,7 @@ class Coordinator:
                 self.store.write('request-'+identifier,record);self.ownership.stage(lease,stage)
             try:
                 if final_readback_only:
-                    result=self._external_home(identifier,payload,self.device.readback())
+                    result=self._external_home(identifier,payload,self.device.readback(),checkpoint)
                 elif record['action']=='install':
                     if record.get('clean_predecessor') and record['stage']=='reserved':
                         clean=_optional_record(self.store,'clean-removal-'+operation_id(record['clean_predecessor']))

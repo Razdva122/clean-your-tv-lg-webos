@@ -116,7 +116,10 @@ Paths:
   `operation.json` is that operation's unfinished `product` journal at stage
   `readback` and its `request-<id>.json` carries the same lease, stage
   `readback` and `home_manager: home-chooser`. A matching retry stays
-  idempotent; a different request or one without an ID is refused.
+  idempotent; a different request or one without an ID is refused. A failed
+  recording leaves the request `recovery_required`; after the continuation has
+  verified the original request and lease it checkpoints `pending`/`readback`
+  again before it retries the write.
 - Recording (host): after packages are verified, an existing No-root Home Helper
   is stopped and verified idle (`stop_root_helper_for_activation`, never
   `enable`); then the mode is recorded and read back, and only then is the
@@ -182,15 +185,21 @@ record present, no interrupted CYTV activation (`c1-keyfilter/pending.json`)
 and the verified gate, it returns that status and does not run the backend's
 restore, which would otherwise record `recovering` and fail with "Home identity
 changed". Residual CYTV routing (leftover filter, guardian) or an unverified
-gate still runs the ordinary boot recovery.
+gate still runs the ordinary boot recovery. Both paths then reapply saved
+domain blocking on a normal startup; with the verified gate, boot waits for the
+normal-start marker itself because the backend's boot did not run.
 
 `cytv doctor`: `Installer.root_external_home_owned()` accepts this verified
 external ownership as a diagnostic state on C1. It is not stock proof; host
 operations that need LG Home still require `root_setup_inactive()`.
 
 Homebrew tile: a verified completed Home Chooser install (`home_manager` and
-`result.external_home`) retires the saved request and remembers the Root
-edition, as a finished activation does.
+`result.external_home`) retires the saved request, as a finished activation
+does. The receipt can outlive Root, so the tile remembers the Root edition for
+daily launch only when the current inspection confirms the installation. While
+the record exists and another launcher is selected in Home Chooser, the installed
+screen offers **Check status** instead of **Restore LG Home**: only Home Chooser
+can bring LG Home back then.
 
 Root Home (also with `intent: null` on a never-activated legacy install, where
 the status line reads "Home opens the launcher selected in Home Chooser."):

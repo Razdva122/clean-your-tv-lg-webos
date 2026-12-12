@@ -361,5 +361,51 @@ class ExternalHomeCompositorBootTests(ExternalHomeCase):
         self.assertEqual(result, 'restored')
         restore.assert_called_once()
 
+    def boot_with_table(self, observed, *, gate=None, failure=None):
+        """Boot with saved domain-blocking rules; returns the blocking calls."""
+        import boot_gate
+        (self.root/'domain-blocking.hosts').touch()
+        with ExitStack() as stack:
+            self.home_chooser_gate(stack, lines=gate)
+            blocking = stack.enter_context(patch.object(self.cli, 'domain_blocking', side_effect=failure))
+            stack.enter_context(patch.object(boot_gate, 'observation', side_effect=observed))
+            real = boot_gate.wait
+            clock = iter(range(1000))
+            stack.enter_context(patch.object(boot_gate, 'wait', side_effect=lambda observe: real(
+                observe, timeout=5, clock=lambda: next(clock), sleep=lambda seconds: None)))
+            result, _, restore = self.boot(stack, self.vendor)
+        return result, restore, blocking
+
+    def test_home_chooser_boot_reapplies_saved_domain_blocking(self):
+        for name, observed in (('normal startup', [(True, False)]),
+                               ('marker arrives later', [(False, False), (False, False), (True, False)])):
+            with self.subTest(name=name):
+                result, restore, blocking = self.boot_with_table(observed)
+                blocking.assert_called_once_with('boot', self.root)
+                restore.assert_not_called()
+                self.assertEqual((result['intent']['phase'], result['external_home_active']), ('disabled', True))
+
+    def test_home_chooser_boot_blocks_domains_only_on_normal_startup(self):
+        import itertools
+        for observed in ((False, False), (True, True), (False, True)):
+            with self.subTest(observed=observed):
+                result, restore, blocking = self.boot_with_table(itertools.repeat(observed))
+                blocking.assert_not_called()
+                restore.assert_not_called()
+                self.assertIs(result['external_home_active'], True)
+
+    def test_failed_domain_blocking_never_changes_the_home_result(self):
+        result, restore, _ = self.boot_with_table([(True, False)], failure=OSError('No mount support'))
+        restore.assert_not_called()
+        self.assertIs(result['external_home_active'], True)
+
+    def test_domain_blocking_after_ordinary_recovery_is_unchanged(self):
+        unrelated = ['36 25 0:9999 /third-party ' + GATE + ' rw - tmpfs tmpfs rw']
+        result, restore, blocking = self.boot_with_table([(True, False)], gate=unrelated)
+        self.assertEqual(result, 'restored')
+        restore.assert_called_once()
+        blocking.assert_called_once_with('boot', self.root)
+
+
 if __name__ == '__main__':
     unittest.main()

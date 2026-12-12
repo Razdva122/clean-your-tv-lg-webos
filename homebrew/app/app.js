@@ -702,9 +702,14 @@
           },
           'primary'
         );
-      button(maintenance, 'restore', t('restore'), function () {
-        ask('restore', 'restore', 'restoreConfirm');
-      });
+      // Clean Your TV cannot restore LG Home while Home Chooser's launcher is
+      // selected: the owner selects LG Home there and checks again.
+      if (external && homeChooser(inspected).launcher_active === true)
+        button(maintenance, 'refresh', t('refresh'), refresh, 'primary');
+      else
+        button(maintenance, 'restore', t('restore'), function () {
+          ask('restore', 'restore', 'restoreConfirm');
+        });
       button(
         maintenance,
         'remove',
@@ -1007,7 +1012,8 @@
               job = null;
               message = null;
               forgetOperation();
-              dailyHome('root');
+              // The receipt can outlive Root. Only the current inspection
+              // below decides whether Root is remembered for daily launch.
               return;
             }
             if (

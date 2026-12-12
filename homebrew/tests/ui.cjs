@@ -945,6 +945,40 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       'root'
     );
     await f.context.close();
+    // The receipt can outlive Root, for example after removal from a computer.
+    // Without Root, both openings of the tile lead to setup, never to launch.
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      savedOperation: true,
+      seedOnce: true,
+      homeChooser: { installed: true, launcher_active: false },
+      status: {
+        operation: ID,
+        action: 'install',
+        stage: 'complete',
+        state: 'complete',
+        code: 'verified',
+        current: false,
+        home_manager: 'home-chooser',
+        result: { external_home: 'home-chooser', home_changed: false }
+      }
+    });
+    p = f.page;
+    for (const opening of ['first', 'second']) {
+      if (opening === 'second') await p.goto('https://cytv.test/index.html');
+      await p.waitForURL(/\/setup\.html/);
+      await p.waitForSelector('#install-home-chooser');
+      assert.deepStrictEqual(
+        await p.evaluate(() => [
+          localStorage.getItem('cytv.installer.operation'),
+          localStorage.getItem('cytv.tile.home')
+        ]),
+        [null, null],
+        opening + ' opening'
+      );
+    }
+    await f.context.close();
     f = await fixture({
       state: 'installed',
       versions: { root: '1.2.3' },
@@ -972,6 +1006,16 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       }
     });
     await f.page.waitForSelector('[data-screen="installed"]');
+    // Only Home Chooser can bring LG Home back while its launcher is selected.
+    assert.equal(await f.page.locator('#restore').count(), 0);
+    await f.page.evaluate(() => {
+      window.model.homeChooser.launcher_active = false;
+    });
+    await f.page.locator('#refresh').click();
+    await f.page.waitForSelector('#restore');
+    assert.equal(await f.page.locator('#refresh').count(), 0);
+    await f.page.reload();
+    await f.page.waitForSelector('#refresh');
     await f.page.locator('#remove').click();
     await f.page.waitForSelector('[data-screen="confirm"]');
     assert(

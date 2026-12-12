@@ -13,6 +13,7 @@ from installation import Ownership
 import install_device
 import install_driver
 
+import test_external_home  # real runtime recorder and status fixtures
 import test_install_driver  # shared fixtures; importing TestCase classes would rerun them
 from test_install_driver import Device
 
@@ -47,7 +48,7 @@ class ChooserDevice(Device):
         raise AssertionError('Home Chooser mode never prepares activation')
 
 
-class CoordinatorTests(unittest.TestCase):
+class CoordinatorCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -69,6 +70,8 @@ class CoordinatorTests(unittest.TestCase):
         self.store.write('submission-' + self.identifier, submission)
         return install_driver.Coordinator(device, self.owner, read=lambda path: None)
 
+
+class CoordinatorTests(CoordinatorCase):
     def test_install_records_mode_before_completion_and_cleanup(self):
         device = ChooserDevice()
         record = self.driver(device).install(self.identifier, str(self.snapshot), prepare_supervisor=True,
@@ -124,6 +127,88 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(public['home_manager'], 'home-chooser')
         self.assertNotIn('staging', public)
         self.assertNotIn('root_static', public)
+
+
+class RuntimeDevice(ChooserDevice):
+    """Coordinator fixture whose recorder is the real runtime command (#997)."""
+    def __init__(self, cli):
+        super().__init__()
+        self.cli = cli
+
+    def record_external_home(self, payload, identifier):
+        super().record_external_home(payload, identifier)
+        return self.cli.main('external-home', 'home-chooser', identifier)['external_home']
+
+    def resume_install(self, payload, options, stage, checkpoint):
+        checkpoint('readback')
+        return self.readback()
+
+
+class RuntimeRecordingTests(CoordinatorCase):
+    """The coordinator's records must satisfy the runtime's operation check."""
+    def setUp(self):
+        super().setUp()
+        base = Path(self.tmp.name).resolve()
+        # The runtime reads the lease and request beside its own state directory.
+        self.store = Store(base / 'clean-your-tv-installation', uid=os.getuid())
+        self.owner = Ownership(self.store)
+        self.root = base / 'clean-your-tv-root'
+        self.root.mkdir(mode=0o700)
+        self.cli = test_external_home.load_cli()
+        for target, name, value in ((self.cli.d, 'STATE', self.root), (self.cli.d, 'EXPECTED_UID', os.getuid())):
+            patcher = patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = patch.object(self.cli.os, 'geteuid', return_value=0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def resume(self, driver, final):
+        with patch('install_driver.reviewed_candidate', return_value='b' * 64), \
+                patch('install_driver._verified_payload', return_value={}):
+            return driver.resume(self.identifier, str(self.snapshot), final_readback_only=final)
+
+    def check_recovery(self, final, failures):
+        driver = self.driver(RuntimeDevice(self.cli))
+        status = [OSError('bus unavailable')] * failures + [dict(test_external_home.NEVER)]
+        with patch.object(self.cli, 'execute', side_effect=status) as execute:
+            record = driver.install(self.identifier, str(self.snapshot))
+            lease = self.owner.status()['id']
+            for _ in range(failures - 1):
+                self.assertEqual((record['stage'], record['state']), ('readback', 'recovery_required'))
+                record = self.resume(driver, final)
+            self.assertEqual((record['stage'], record['state']), ('readback', 'recovery_required'))
+            self.assertFalse(self.owner.status()['terminal'])
+            self.assertIsNone(self.cli.external_home_read())
+            record = self.resume(driver, final)
+            # Every attempt reached the runtime's status read: none was refused as a foreign request.
+            self.assertEqual(execute.call_count, failures + 1)
+        self.assertEqual((record['stage'], record['state']), ('complete', 'complete'))
+        self.assertEqual(record['result']['external_home'], 'home-chooser')
+        self.assertEqual(self.cli.external_home_read(), 'home-chooser')
+        self.assertEqual(record['lease'], lease)
+        self.assertEqual((self.owner.status()['id'], self.owner.status()['terminal']), (lease, True))
+
+    def test_final_readback_finishes_after_one_transient_failure(self):
+        self.check_recovery(final=True, failures=1)
+
+    def test_final_readback_finishes_after_repeated_transient_failures(self):
+        self.check_recovery(final=True, failures=3)
+
+    def test_ordinary_continuation_finishes_after_a_transient_failure(self):
+        self.check_recovery(final=False, failures=2)
+
+    def test_final_readback_of_a_standard_install_is_not_reopened(self):
+        device = ChooserDevice(fail='readback')
+        driver = self.driver(device, home_manager=None)
+        self.assertEqual(driver.install(self.identifier, str(self.snapshot))['state'], 'recovery_required')
+        device.fail = None
+        written = []
+        write = self.store.write
+        with patch.object(self.store, 'write', side_effect=lambda name, value: (
+                written.append((name, value.get('state'))), write(name, value))[1]):
+            self.assertEqual(self.resume(driver, True)['state'], 'complete')
+        self.assertEqual([state for name, state in written if name.startswith('request-')], ['complete'])
 
 
 class SubmissionTests(unittest.TestCase):

@@ -665,16 +665,16 @@ def main(mode, transaction=None, operation=None):
             with control(d.STATE,d.EXPECTED_UID):
                 # Home Chooser mode: Change Home can never be switched on.
                 external_home_refuse(mode)
-                if mode == 'boot':
-                    owned = external_home_boot()
-                    if owned is not None:
-                        return owned
                 if mode == 'setup-enable': return setup_enable(transaction)
-                result = execute(mode,transaction)
+                owned = external_home_boot() if mode == 'boot' else None
+                result = execute(mode,transaction) if owned is None else owned
                 if mode == 'boot' and os.path.lexists(d.STATE/'domain-blocking.hosts'):
                     try:
-                        from boot_gate import observation
-                        if observation() == (True, False):
+                        import boot_gate
+                        # A verified Home Chooser gate skips the backend's boot and with
+                        # it any wait for the normal-start marker; wait for it here.
+                        if (boot_gate.observation() == (True, False) if owned is None
+                                else boot_gate.wait(boot_gate.observation)):
                             domain_blocking('boot', d.STATE)
                     except (OSError, ValueError, subprocess.SubprocessError):
                         pass  # Optional resolver changes never block Home recovery.
