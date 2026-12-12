@@ -57,7 +57,7 @@ REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-r
             'home-chooser-launcher-active', 'home-chooser-missing')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
            'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access',
-           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'migrate-gen2', 'clean-wam-cache', 'debloat')
+           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'migrate-root-startup', 'migrate-gen2', 'clean-wam-cache', 'debloat')
 PENDING_ACTIONS = (*ACTIONS, 'activate-root', 'setup-root-updater', 'archive-root-state')
 PHASES = ('launch-helper', 'verify-home-button', 'select-tv', 'inspect-tv', 'select-edition', 'prepare-payload', 'ssh-connect',
           'inspect-installation', 'pair-tv', 'read-inventory', 'install-packages',

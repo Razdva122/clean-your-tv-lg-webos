@@ -23,6 +23,8 @@ Włącz TV i podłącz go do tej samej sieci domowej co komputer lub telefon. Ze
 - **No-root** — jeśli nie masz dostępu root. Przygotuj Developer Mode zgodnie z instrukcją poniżej.
 - **Root** — jeśli masz już dostęp root przez SSH. Instalator nie rootuje TV. Nie włączaj Developer Mode na tym TV; zachowaj dostęp SSH i dane odzyskiwania.
 
+Wybierz Root. Instalator automatycznie dobierze zgodny pakiet. Jeśli automatyczne aktualizacje są niedostępne, przeczytaj informacje o ograniczeniach przed potwierdzeniem.
+
 Jeśli instalator zaproponuje **No-root**, możesz kontynuować przez istniejące połączenie root SSH. Ta opcja nie wymaga Developer Mode.
 
 [Szczegółowa instrukcja instalacji](../INSTALL.md) · [Zgodność](../COMPATIBILITY.md)
@@ -110,11 +112,11 @@ Podczas odzyskiwania sprawdź osobno cel przycisku Home, potwierdzony stan pakie
 
 W siatce Home obracaj kółko Magic Remote, aby przechodzić między wierszami. Po zatrzymaniu przewijania wskaż widoczny kafelek, aby następny obrót kółka rozpoczął się od jego wiersza; samo wskazanie nie przewija siatki. W Ribbon kółko przesuwa wybór wzdłuż paska.
 
-Jeśli telewizor nie potrafi wskazać, które żądanie Root Beta zostało ukończone, zamknij instalator. Jeśli poprzednia instalacja pozostała niedokończona, otwórz opcje odzyskiwania dla zapisanego połączenia z telewizorem.
+Jeśli telewizor nie potrafi wskazać, które żądanie Root zostało ukończone, zamknij instalator. Jeśli poprzednia instalacja pozostała niedokończona, otwórz opcje odzyskiwania dla zapisanego połączenia z telewizorem.
 
 Uruchom `cytv status --read-only` z zapisanym połączeniem. Jeśli pojawi się monit, wpisz hasło SSH. Profil i dane odzyskiwania pozostaną bez zmian. Jeśli jest dostępna opcja zakończenia z LG Home, wybierz ją, aby pozostawić sterowanie Home wyłączone. W przeciwnym razie zachowaj dane i nie ponawiaj instalacji.
 
-Aby zmigrować środowisko uruchamiania istniejącej Root Beta, wyłącz **Change Home** i uruchom `cytv migrate-root-beta --edition root --root-variant node012-beta` przez zapisane połączenie Root SSH. Aplikacja i ustawienia zostaną zachowane. Migracja zatrzyma się, jeśli wcześniejsze usuwanie zmieniło już instalację. Po zakończeniu włącz Change Home i wybierz źródła uruchamiania w ustawieniach Home.
+Aby zmigrować środowisko uruchamiania istniejącej Root, wyłącz **Change Home** i uruchom `cytv migrate-root-startup --edition root` przez zapisane połączenie Root SSH. Aplikacja i ustawienia zostaną zachowane. Migracja zatrzyma się, jeśli wcześniejsze usuwanie zmieniło już instalację. Po zakończeniu włącz Change Home i wybierz źródła uruchamiania w ustawieniach Home.
 
 Aby przypiąć wejście HDMI, wybierz je w menu **+ / Dodaj aplikację**. Naciśnij OK, aby przełączyć wejście. Przytrzymaj OK, aby przesunąć lub ukryć kafelek.
 
@@ -266,5 +268,7 @@ No-root z Developer Mode oferuje automatyczne przedłużanie; nadal sprawdzaj of
 Zachowaj obecne ustawienia pomija dostosowanie. Przełącznik pokazuje obecny stan funkcji trybu. Niezmienione ustawienia są zachowywane. Ponowna instalacja Root nadal usuwa preferencje CYTV zgodnie z opisem powyżej. Sprawdź wygląd na TV, a niepotwierdzone opcje w Home przed kolejną próbą.
 
 ## Aktualizacje na telewizorze z rootem
+
+Jeśli w trybie Root widzisz tylko **Aktualizacje oprogramowania → Odzyskiwanie**, otwórz tę opcję, aby sprawdzić stan i możliwości odzyskiwania. W tej konfiguracji nie można wykonać aktualizacji z telewizora.
 
 Jeśli skonfigurowano System Updater z funkcją samodzielnej aktualizacji, użyj **Aktualizacje oprogramowania → Otwórz centrum aktualizacji → Aktualizuj wszystko** dla Root lub No-root na telewizorze z rootem. Pozostaw telewizor włączony do zakończenia. Aby naprawić tylko aktualizator, otwórz Home i wybierz **Aktualizacje oprogramowania → Otwórz centrum aktualizacji → Odzyskiwanie → Zainstaluj ponownie System Updater**; Home i ustawienia zostaną zachowane. No-root bez roota nadal wymaga instalacji z komputera. Aby zaktualizować No-root z motywem Ribbon, użyj tej pełnej aktualizacji lub instalatora na komputerze. Starszy samodzielny Home Updater może wyświetlić komunikat, że podpisana aktualizacja jest niedostępna.

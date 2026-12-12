@@ -40,7 +40,7 @@ class NativeReadOnlyTests(unittest.TestCase):
             transport.root_auth(secret, profile, automatic=False, password_fallback=True).authenticate(server)
             return remote
         args = ['status', '--host', self.profile['host'], '--port', '22', '--edition', 'root',
-                '--root-variant', 'node012-beta', '--data-dir', str(self.store.root), '--language', 'en']
+                '--data-dir', str(self.store.root), '--language', 'en']
         for extra in (['--non-interactive'], []):
             password = Mock(return_value='fixture-secret')
             output = []

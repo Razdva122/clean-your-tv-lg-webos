@@ -20,6 +20,8 @@ FIELDS={'check':set(),'status':set(),'install':{'version','profile'},'restorePro
 
 
 def validate_request(method,payload):
+    if LEGACY_NODE_BETA and method in ('check','install'):
+        raise ValueError('Root automatic updates are unavailable. Keep the saved connection for recovery.')
     if method not in FIELDS or not isinstance(payload,dict) or set(payload)!=FIELDS[method]:raise ValueError('Invalid updater request')
     if 'version' in payload and (not isinstance(payload['version'],str) or not re.fullmatch(r'\d{1,4}\.\d{1,4}\.\d{1,4}',payload['version'])):raise ValueError('Invalid version')
     if 'transaction' in payload and (not isinstance(payload['transaction'],str) or not re.fullmatch('[a-f0-9]{32}',payload['transaction'])):raise ValueError('Invalid transaction')
@@ -33,8 +35,6 @@ def spawn_worker():
 
 
 def handle(method,payload,store,device,wake=spawn_worker):
-    if LEGACY_NODE_BETA and method in ('check','install'):
-        raise ValueError('Root Beta automatic updates are unavailable; use the computer installer.')
     p=validate_request(method,payload);manager=Manager(store,device)
     if method=='status':return manager.status()
     if method=='restoreProfile':return manager.restore_profile()

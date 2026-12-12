@@ -23,6 +23,8 @@ Allumez la TV et connectez-la au même réseau domestique que votre ordinateur o
 - **No-root** — si vous n’avez pas d’accès root. Configurez Developer Mode ci-dessous.
 - **Root** — si vous avez déjà un accès root par SSH. L’installateur ne roote pas la TV. N’activez pas Developer Mode sur cette TV ; conservez l’accès SSH et les données de récupération.
 
+Choisissez Root. Le programme sélectionne automatiquement le paquet compatible. Si les mises à jour automatiques sont indisponibles, lisez les limites indiquées avant de confirmer.
+
 Si l’installateur propose **No-root**, vous pouvez continuer avec votre connexion SSH root existante. Cette option ne nécessite pas Developer Mode.
 
 [Guide d’installation détaillé](../INSTALL.md) · [Compatibilité](../COMPATIBILITY.md)
@@ -110,11 +112,11 @@ Pendant la récupération, consultez séparément la destination de la touche Ac
 
 Dans la grille Home, tournez la molette de la Magic Remote pour vous déplacer par ligne. Une fois le défilement arrêté, pointez une tuile visible pour commencer le prochain mouvement de molette depuis sa ligne ; pointer seul ne fait pas défiler la grille. Dans Ribbon, la molette parcourt le ruban.
 
-Si le téléviseur ne peut pas identifier quelle demande Root Beta a abouti, quittez le programme d’installation. Si une installation précédente est restée en suspens, ouvrez les options de récupération de la connexion enregistrée du téléviseur.
+Si le téléviseur ne peut pas identifier quelle demande Root a abouti, quittez le programme d’installation. Si une installation précédente est restée en suspens, ouvrez les options de récupération de la connexion enregistrée du téléviseur.
 
 Exécutez `cytv status --read-only` avec la connexion enregistrée. Saisissez le mot de passe SSH si demandé. Le profil et les données de récupération restent intacts. Si possible, terminez avec LG Home pour laisser le contrôle de Home désactivé. Sinon, conservez les données et ne relancez pas l’installation.
 
-Pour migrer l’environnement de démarrage de Root Beta existant, désactivez **Change Home** et exécutez `cytv migrate-root-beta --edition root --root-variant node012-beta` avec la connexion Root SSH enregistrée. L’application et les préférences sont conservées. La migration s’arrête si une désinstallation précédente a déjà modifié l’installation. Ensuite, activez Change Home et choisissez les sources de démarrage dans les paramètres Home.
+Pour migrer l’environnement de démarrage de Root existant, désactivez **Change Home** et exécutez `cytv migrate-root-startup --edition root` avec la connexion Root SSH enregistrée. L’application et les préférences sont conservées. La migration s’arrête si une désinstallation précédente a déjà modifié l’installation. Ensuite, activez Change Home et choisissez les sources de démarrage dans les paramètres Home.
 
 Pour épingler une entrée HDMI, sélectionnez-la dans **+ / Ajouter une application**. Appuyez sur OK pour basculer vers cette entrée. Maintenez OK pour déplacer ou masquer sa tuile.
 
@@ -265,5 +267,7 @@ No-root avec Developer Mode propose la prolongation automatique ; surveillez tou
 Conserver les réglages actuels permet de passer la personnalisation. L’interrupteur affiche l’état actuel de la fonction du mode. Les réglages inchangés sont conservés. La réinstallation Root supprime toujours les préférences CYTV comme indiqué plus haut. Vérifiez l’apparence sur le TV et les options non confirmées dans Home avant de réessayer.
 
 ## Mises à jour sur un téléviseur avec root
+
+Si Root affiche uniquement **Mises à jour logicielles → Récupération**, ouvrez cette rubrique pour consulter l’état et les options de récupération. Dans ce cas, la mise à jour depuis le téléviseur est indisponible.
 
 Si un System Updater capable de se mettre à jour est configuré, utilisez **Mises à jour logicielles → Ouvrir le centre de mises à jour → Tout mettre à jour** pour Root ou No-root sur un téléviseur avec root. Gardez le téléviseur allumé jusqu’à la fin. Pour réparer uniquement l’outil de mise à jour, ouvrez Home puis **Mises à jour logicielles → Ouvrir le centre de mises à jour → Récupération → Réinstaller System Updater** ; Home et vos réglages sont conservés. No-root sans accès root utilise toujours l’installation depuis l’ordinateur. Pour mettre à jour No-root avec Ribbon, utilisez cette mise à jour complète ou le programme d’installation sur ordinateur. Un ancien Home Updater autonome peut indiquer que la mise à jour signée est indisponible.

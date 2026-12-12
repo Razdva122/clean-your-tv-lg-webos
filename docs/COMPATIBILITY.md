@@ -15,34 +15,40 @@ an IPK does not prove that Home, recovery or startup works on a particular TV.
 
 ### Shared experimental Home backend
 
-The installer also packages the existing guarded KeyFilters Home
-alternative for Node 0.12.2 Root Beta. Ordinary Root and Beta share the same
-selector and capability checks: vendor Qt JavaScript filters, ARM32 native Home
-and compatible input/recovery are required when System Profile is explicitly absent.
-SDK numbers are recorded, not used as an allowlist. A KeyFilters setting alone
-is insufficient: firmware with an in-compositor Home ribbon or another stock
-Home implementation is refused. Compatibility on the #410 TV is unconfirmed. Both
-experimental Home variants retain fresh-install restrictions and disabled OTA.
-See [backend and verification limits](development/C1-NATIVE-GATE.md#shared-root-runtime-variants-unpublished-beta-packaging).
+Root selects a build for Node.js 8+ or exactly 0.12.2. Both builds use the
+same Home capability checks. When System Profile is explicitly absent the
+installer can check for supported native KeyFilters, embedded Home or factory
+ribbon adapters. Each requires matching firmware behavior, verified emergency
+input and recovery. This route is fresh-install only and has no ordinary OTA.
+See [backend and verification limits](development/C1-NATIVE-GATE.md).
 
-### Release 1.12.0: legacy Root choices
+<a id="release-1120-legacy-root-choices"></a>
 
-The 1.12.0 installer includes a separate, explicitly selected **Root Beta
-for exactly Node.js 0.12.2**. It also offers **No-root using existing root SSH**
-when ordinary Root rejects an identified older Node version. The fallback keeps
-Home/Helper's own runtime and ARM32 checks; it does not install Developer Mode
-over root. Unknown or unreadable Node output does not authorize either path.
+### Root on older TVs
 
-Beta leaves system Node unchanged, retains Python/vendor module/Home checks and
-blocks ordinary OTA. Host checks do not establish native LS2 registration, Home,
-emergency, audio, power or rollback compatibility on any TV, including #383.
-For release1.12.0 the maintainer explicitly deferred physical Beta testing;
-this is an unverified Beta limitation, not compatibility evidence or a passing
-#383 outcome. [Selected checks and limits](history/2026-11-07-release-1.12.0-scoped-qa.md). See [implementation and testing](development/ROOT-NODE-PROTOTYPE.md#unreleased-installer-beta).
+Choose **Root** and review the limitations before confirming. The installer
+keeps system Node unchanged. Node.js 0.12.2 requires working vendor modules.
+Root packages for System Profile include Ribbon and the screensaver on both
+runtimes. Compositor packages open Home full-screen and declare Quick Start+
+support without changing the TV setting. Actual window and wake behavior
+requires device testing. See the [offline firmware checks](history/2026-12-12-root-firmware-parity.md).
+
+On Node.js 0.12.2 and compositor installations, **Software updates → Recovery**
+opens status and recovery without checking the standard product feed.
+Automatic and signed PC product updates are unavailable on these paths.
+Use the original connection for
+[recovery](RECOVERY.md#repair-an-interrupted-root-beta-setup).
+[Startup migration](CLI.md#root-compatibility-and-startup-maintenance) applies
+only to eligible retained installations. It preserves the application version.
+
+Other known older versions may qualify for No-root over existing root SSH.
+If the TV cannot identify an installation request, keep existing records
+and review recovery before attempting another install. See the
+[measured W17P limit](development/TV-DEVELOPMENT.md#w17p-root-beta-package-completion).
 
 Release 1.5.4 includes Home Helper 0.6.21 with TV Node.js 0.10.25+ support for
 [#152](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/152).
-Root still requires Node.js 8+. Host runtime tests do not establish EF950V
+Host runtime tests do not establish EF950V
 launcher, input, Home routing, standby, cold-boot or recovery compatibility.
 The physical No-root Helper 0.6.20→0.6.21 transition remains untested under the
 maintainer's explicit release decision; see [scoped QA](history/2026-10-31-release-1.5.3-signed-root-qa.md).
@@ -51,7 +57,7 @@ Do not bypass a failed runtime gate.
 | | No-root | Root |
 | --- | --- | --- |
 | Access | Active LG Developer Mode, Key Server and local networking | Existing root, trusted root SSH and compatible Homebrew services |
-| TV runtime | Node.js 0.10.15+ for the compiled Helper (published 0.8.0) | Node.js 8+ and Python 3.9+ with the required modules |
+| TV runtime | Node.js 0.10.15+ for the compiled Helper (published 0.8.0) | Node.js 8+ or exactly 0.12.2, plus Python 3.9+ with the required modules |
 | Input | Compatible remote devices and native input access | Supported ARM32 userspace and compatible Magic Remote input |
 | Ongoing requirement | Keep Developer Mode active and Helper pairing/networking available | Keep independent recovery services and their referenced runtime intact |
 
@@ -72,7 +78,7 @@ LG documents [Node.js 0.10.15 for webOS TV 1.x](https://webostv.developer.lge.co
 Published 1.8.2 admits No-root Helper 0.7.4 on Node.js 0.10.15+. Earlier v1.7.1
 installers required 0.10.25+. Exact 0.10.15 host checks cover the compiled Helper;
 see the dated evidence for the original baseline and actual tested cases. Older/unknown runtimes still stop
-before installation. Root continues to require Node.js 8+.
+before installation. Root requires Node.js 8+ or exactly 0.12.2.
 
 This does not establish compatibility on the reported 32LB650V-ZN or 49UB8500-UA.
 Their actual Node versions have not yet been measured in the reports. LG lists

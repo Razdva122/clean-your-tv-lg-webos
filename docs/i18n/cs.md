@@ -19,6 +19,8 @@ Zapněte TV a připojte ji ke stejné domácí síti jako počítač nebo telefo
 - **No-root** — pokud nemáte root přístup. Připravte Developer Mode podle kroků níže.
 - **Root** — pokud už máte root přístup přes SSH. Instalátor televizor nerootuje. Na této TV nezapínejte Developer Mode; zachovejte SSH přístup a data obnovy.
 
+Vyberte Root. Instalační program automaticky zvolí kompatibilní balíček. Pokud nejsou k dispozici automatické aktualizace, před potvrzením si přečtěte omezení.
+
 Pokud instalátor nabídne **No-root**, můžete pokračovat přes stávající root připojení SSH bez zapínání Developer Mode.
 
 [Podrobná instalace](../INSTALL.md) · [Kompatibilita](../COMPATIBILITY.md)
@@ -95,11 +97,11 @@ Při obnově zkontrolujte zvlášť cíl tlačítka Home, ověřený stav balí�
 
 V mřížce Home posouvá kolečko ovladače Magic Remote výběr po řádcích. Po zastavení posouvání namiřte na viditelnou dlaždici, aby další otočení kolečka začalo z jejího řádku; samotné namíření mřížku neposouvá. V motivu Ribbon kolečko posouvá výběr podél pásu.
 
-Pokud televizor nedokáže určit, který požadavek Root Beta byl dokončen, ukončete instalační program. Pokud předchozí instalace zůstala nedokončená, otevřete možnosti obnovení u uloženého připojení k televizoru.
+Pokud televizor nedokáže určit, který požadavek Root byl dokončen, ukončete instalační program. Pokud předchozí instalace zůstala nedokončená, otevřete možnosti obnovení u uloženého připojení k televizoru.
 
 Spusťte `cytv status --read-only` s uloženým připojením. Na výzvu zadejte heslo SSH. Profil i záznamy obnovení zůstanou beze změny. Pokud lze dokončit nastavení s LG Home, zvolte tuto možnost a nechte ovládání Home vypnuté. Jinak záznamy uchovejte a instalaci neopakujte.
 
-Chcete-li aktualizovat prostředí automatického spuštění stávající Root Beta, vypněte **Change Home** a spusťte `cytv migrate-root-beta --edition root --root-variant node012-beta` přes uložené připojení Root SSH. Aplikace a nastavení zůstanou zachovány. Pokud předchozí odinstalace již změnila instalaci, migrace se zastaví. Po dokončení zapněte Change Home a vyberte zdroje automatického spuštění v nastavení Home.
+Chcete-li aktualizovat prostředí automatického spuštění stávající Root, vypněte **Change Home** a spusťte `cytv migrate-root-startup --edition root` přes uložené připojení Root SSH. Aplikace a nastavení zůstanou zachovány. Pokud předchozí odinstalace již změnila instalaci, migrace se zastaví. Po dokončení zapněte Change Home a vyberte zdroje automatického spuštění v nastavení Home.
 
 Chcete-li připnout vstup HDMI, vyberte ho v nabídce **+ / Přidat aplikaci**. Tlačítkem OK přepnete na tento vstup. Podržením OK můžete dlaždici přesunout nebo skrýt.
 
@@ -241,5 +243,7 @@ No-root s Developer Mode nabízí automatické prodloužení; nadále sledujte o
 Ponechat aktuální nastavení přeskočí přizpůsobení. Přepínač zobrazuje aktuální stav funkce režimu. Nezměněná nastavení zůstanou zachována. Přeinstalace Root nadále odstraní nastavení CYTV podle popisu výše. Ověřte vzhled na TV a nepotvrzené volby v Home před opakováním.
 
 ## Aktualizace na televizoru s rootem
+
+Pokud v režimu Root vidíte jen **Aktualizace softwaru → Obnovení**, můžete zkontrolovat stav a dostupné možnosti obnovení. Aktualizace z televizoru není k dispozici.
 
 Pokud je nastaven System Updater s vlastní aktualizací, použijte **Aktualizace softwaru → Otevřít centrum aktualizací → Aktualizovat vše** pro Root nebo No-root na televizoru s rootem. Nechte televizor zapnutý až do dokončení. Chcete-li opravit pouze aktualizátor, otevřete Home a vyberte **Aktualizace softwaru → Otevřít centrum aktualizací → Obnovení → Přeinstalovat System Updater**; Home a nastavení zůstanou zachovány. No-root bez rootu nadále používá instalaci z počítače. Pro aktualizaci No-root s motivem Ribbon použijte tuto úplnou aktualizaci nebo instalační program v počítači. Starší samostatný Home Updater může oznámit, že podepsaná aktualizace není dostupná.

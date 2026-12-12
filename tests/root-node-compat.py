@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the opt-in Root Node prototype and execute its packaged JS, never a TV."""
+"""Build and exercise packaged Root services on host or offline firmware Node."""
 import argparse
 import hashlib
 import importlib.util
@@ -25,13 +25,16 @@ def load(name, file):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--baseline', action='store_true', help='Demonstrate pre-prototype failure')
-    parser.add_argument('--beta', action='store_true', help='Exercise the separately packaged Node 0.12.2 Beta closure')
+    runtime = parser.add_mutually_exclusive_group()
+    runtime.add_argument('--baseline', action='store_true', help='Exercise the standard Root bundle')
+    runtime.add_argument('--node012', '--beta', dest='beta', action='store_true', help='Exercise Root for Node 0.12.2')
+    parser.add_argument('--stage', type=Path, help='Create a new private fixture directory for offline execution')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='cytv-root-node-') as directory:
         base = Path(directory).resolve()
         kwargs = {} if args.baseline else ({'legacy_node_beta': True} if args.beta else {'legacy_node_prototype': True})
-        root = load('root_builder', 'root-edition/build.py').build(base/'root', version='0.0.1', **kwargs)
+        version = json.loads((ROOT/'release-versions.json').read_bytes())['root']
+        root = load('root_builder', 'root-edition/build.py').build(base/'root', version=version, **kwargs)
         updater = load('root_updater_builder', 'root-edition/build_updater.py').build(base/'root-updater', **kwargs)
         system_build = load('system_builder', 'system-updater/build.py')
         system = system_build.build(base/'system', **kwargs)
@@ -47,7 +50,7 @@ def main():
                 target.write_bytes(raw)
         # Opt-in cannot silently alter the default shipping runtime path.
         if not args.baseline:
-            load('default_root_builder', 'root-edition/build.py').build(base/'default-root', version='0.0.1')
+            load('default_root_builder', 'root-edition/build.py').build(base/'default-root', version=version)
             load('default_updater_builder', 'root-edition/build_updater.py').build(base/'default-root-updater')
             system_build.build(base/'default-system')
             for folder in ('root','root-updater','system'):
@@ -73,6 +76,17 @@ def main():
                         '-subj','/CN=localhost','-keyout',str(base/'key.pem'),
                         '-out',str(base/'cert.pem')],check=True,capture_output=True)
         (base/'public.pem').write_bytes(subprocess.check_output(['openssl','x509','-in',str(base/'cert.pem'),'-pubkey','-noout']))
+        if args.stage:
+            # Includes a short-lived synthetic TLS key. Never stage in a release.
+            args.stage.mkdir(mode=0o700)
+            for name in ('root', 'root-updater', 'system', 'root-ipk', 'root-updater-ipk', 'system-ipk', 'infrastructure'):
+                shutil.copytree(base/name, args.stage/name)
+            for name in ('key.pem', 'cert.pem', 'public.pem'):
+                shutil.copy2(base/name, args.stage/name)
+            for name in ('compat', 'transport', 'binding', 'diagnostics'):
+                shutil.copy2(ROOT/'tests/fixtures'/('root-node-'+name+'.js'), args.stage)
+            print('Staged fixtures only. No runtime tests executed.')
+            return
         runtimes=list(dict.fromkeys(filter(None,[os.environ.get('NODE012'),os.environ.get('NODE8'),shutil.which('node')])))
         from unittest.mock import patch
         deploy = load('root_deploy_gate', 'root-edition/deploy.py')

@@ -113,10 +113,53 @@ var systemManifest = {
     }
   ]
 };
+if (require(base + '/root/release.json').runtime_variant === 'node012-beta') {
+  // A valid ordinary signature is insufficient on the compatibility build.
+  assert.throws(function () {
+    policy.verify(signed(systemManifest), pub);
+  });
+  systemManifest.runtime = '0.12.2';
+  systemManifest.homeBackend = 'system-profile';
+  systemManifest.resolution = '1920x1080';
+  systemManifest.supervisor = 3;
+  systemManifest.minimumSupervisorVersion = policy.supervisorVersion;
+  systemManifest.components.forEach(function (item) {
+    item.url =
+      release +
+      (item.application || item.name) +
+      '_' +
+      item.version +
+      '_node012' +
+      (item.application ? '_all.ipk' : '.tar.gz');
+  });
+  ['runtime', 'resolution', 'homeBackend'].forEach(function (key, i) {
+    var wrong = JSON.parse(JSON.stringify(systemManifest));
+    wrong[key] = ['8.12.0', '1280x720', 'c1-native-gate'][i];
+    assert.throws(function () {
+      policy.verify(signed(wrong), pub);
+    });
+  });
+  systemManifest.components.forEach(function (item, index) {
+    var wrong = JSON.parse(JSON.stringify(systemManifest));
+    wrong.components[index].url = item.url.replace('_node012', '');
+    assert.throws(function () {
+      policy.verify(signed(wrong), pub);
+    });
+  });
+  assert.throws(function () {
+    policy.graphics(systemManifest, '1280x720');
+  });
+  assert.strictEqual(
+    policy.graphics(systemManifest, '1920x1080'),
+    systemManifest
+  );
+}
 assert.equal(policy.verify(signed(systemManifest), pub).edition, 'root');
 // Exercise the generated standalone CLI entry points with their packaged key
 // first, then copy only the JS into a disposable synthetic-key test directory.
-var cp = require('child_process'),
+// An offline guest needs the same QEMU launcher for nested Node processes.
+var node = process.argv[3] || process.execPath,
+  cp = require('child_process'),
   cliDir = base + '/cli-' + process.version;
 fs.mkdirSync(cliDir);
 [
@@ -124,7 +167,7 @@ fs.mkdirSync(cliDir);
   [base + '/system/system_updater/policy.js', systemManifest]
 ].forEach(function (item, index) {
   var proof = signed(item[1]);
-  var denied = cp.spawnSync(process.execPath, [item[0], 'verify'], {
+  var denied = cp.spawnSync(node, [item[0], 'verify'], {
     input: JSON.stringify({ proof: proof }),
     encoding: 'utf8'
   });
@@ -139,7 +182,7 @@ fs.mkdirSync(cliDir);
     cliDir + '/release-public.pem',
     fs.readFileSync(base + '/public.pem')
   );
-  var accepted = cp.spawnSync(process.execPath, [target, 'verify'], {
+  var accepted = cp.spawnSync(node, [target, 'verify'], {
     input: JSON.stringify({ proof: proof }),
     encoding: 'utf8'
   });
@@ -147,7 +190,7 @@ fs.mkdirSync(cliDir);
   assert.equal(JSON.parse(accepted.stdout).edition, 'root');
   proof.signature = Buffer.alloc(256).toString('base64');
   assert.notEqual(
-    cp.spawnSync(process.execPath, [target, 'verify'], {
+    cp.spawnSync(node, [target, 'verify'], {
       input: JSON.stringify({ proof: proof })
     }).status,
     0
@@ -192,6 +235,14 @@ var child = {
     executed.push({ command: command, args: args });
     var stdin = {
       end: function (payload) {
+        if (args[1] === 'screensaver') {
+          assert.equal(args[2], 'status');
+          assert.strictEqual(payload, '');
+          return callback(
+            null,
+            JSON.stringify({ returnValue: true, result: {} })
+          );
+        }
         assert.equal(typeof JSON.parse(payload), 'object');
         callback(
           null,
@@ -207,7 +258,10 @@ var child = {
           apps: [{ id: 'org.fixture', title: 'Fixture', visible: false }]
         })
       );
-    else if (command === '/bin/sh' || args[0].indexOf('/runtime/cli.py') >= 0)
+    else if (
+      command === '/bin/sh' ||
+      (args[0].indexOf('/runtime/cli.py') >= 0 && args[1] !== 'screensaver')
+    )
       callback(null, JSON.stringify({ returnValue: true, fixture: true }));
     return { stdin: stdin };
   }
@@ -235,6 +289,20 @@ require(
   base + '/root-updater-ipk/usr/palm/services/' + updaterId + '/service.js'
 );
 require(base + '/system-ipk/usr/palm/services/' + systemId + '/service.js');
+var serviceInfo = require(
+  base + '/root-ipk/usr/palm/services/' + recoveryId + '/package.json'
+);
+if (serviceInfo.screensaverProtocol === 1) {
+  ['Status', 'Configure', 'Preview', 'Activity', 'Eligible', 'Stop'].forEach(
+    function (action) {
+      assert.equal(
+        typeof registrations[recoveryId + '/screensaver' + action],
+        'function',
+        action
+      );
+    }
+  );
+}
 function rpc(id, method, payload, caller) {
   return new Promise(function (resolve, reject) {
     try {
@@ -260,6 +328,7 @@ function rejectCall(promise) {
     function () {}
   );
 }
+var bootIndex;
 Promise.resolve()
   .then(function () {
     return rpc(recoveryId, 'status', {});
@@ -267,6 +336,7 @@ Promise.resolve()
   .then(function (result) {
     assert.equal(result.returnValue, true);
     assert.equal(result.root, true);
+    bootIndex = executed.length;
     return rpc(recoveryId, 'boot', {
       reason: 'activity',
       $activity: { activityId: 1 }
@@ -274,7 +344,10 @@ Promise.resolve()
   })
   .then(function (result) {
     assert.equal(result.returnValue, true);
-    assert.equal(executed[1].command, '/bin/sh');
+    assert.equal(executed[bootIndex].command, '/bin/sh');
+    assert.deepEqual(executed[bootIndex].args, [
+      base + '/root-ipk/usr/palm/services/' + recoveryId + '/boot-recover.sh'
+    ]);
     return rpc(recoveryId, 'listApps', {});
   })
   .then(function (result) {

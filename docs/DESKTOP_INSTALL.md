@@ -167,7 +167,7 @@ See the [localized installation, use and recovery guides](LANGUAGES.md).
   to continue setup with the same saved connection.
   If a first No-root setup warns that it could not read HDMI inputs, you can
   continue with the applications it found.
-- Root checks Python 3.9+, TV Node.js 8+, root/Homebrew services and input support.
+- Root checks Python 3.9+, TV Node.js 8+ or exactly 0.12.2, root/Homebrew services and input support.
   Eligible ARMv7 TVs without suitable Python can receive a separate pinned runtime
   over SSH; this does not certify older-TV compatibility. Root activates Home
   control and opens Clean Your TV Home immediately. There is
@@ -366,15 +366,15 @@ These changes require rebuilt candidate Home/services and desktop CYTV packages.
 They do not change published downloads. Host/browser tests are not physical-TV
 acceptance; model/firmware-specific storage and installer behavior remain untested.
 
-Run `cytv migrate-root-beta --edition root --root-variant node012-beta` with the
+For an eligible existing Node.js 0.12.2 compositor installation, run `cytv migrate-root-startup --edition root` with the
 saved Root SSH connection and **Change Home** off. Confirm the migration once.
 If an earlier removal stopped before package removal, the installer checks the
-TV's saved records and restores the Root Beta service as needed. It verifies
+TV's saved records and restores the Root service as needed. It verifies
 that the service responds and keeps the existing app and preferences.
 
 If the connection drops during migration, run the same command with the same
 installer build. The installer uses the saved progress. For a migration that
-started with a working recovery service, `--rollback-beta-startup` restores
+started with a working recovery service, `--rollback-root-startup` restores
 the prior private runtime with **Change Home** off. Recovery records remain
 on the TV.
 

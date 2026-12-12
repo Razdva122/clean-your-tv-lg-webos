@@ -2,6 +2,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import runpy
 import struct
 import subprocess
 import sys
@@ -118,6 +119,58 @@ assert cli.main.call_count==1
             selected,checked=select_payload(payload,outer)
             self.assertEqual(selected,nested)
             self.assertEqual(checked['root_backends'],builder.ROOT_BACKENDS)
+            from cytv.root_policy import LEGACY_VARIANT, verify_root_build
+            with self.assertRaisesRegex(ValueError, 'version'):
+                verify_root_build(lambda name: (nested/name).read_bytes(), manifest, '0.0.2', variant=LEGACY_VARIANT)
+            system = runpy.run_path(str(ROOT/'system-updater/build.py'))
+            public = system['release_set']
+            with self.assertRaisesRegex(ValueError, 'standard update feed'):
+                system['engine_archive'](nested/'system-updater')
+            if sys.platform != 'win32':
+                subprocess.run([sys.executable, 'tests/fixtures/root-offline-update.py', str(nested), '0.0.1'],
+                               cwd=ROOT, check=True, timeout=300)
+            for resolution in builder.GRAPHICS:
+                with self.subTest(resolution=resolution), self.assertRaisesRegex(ValueError, 'standard update feed'):
+                    public(nested, 'root', 'v1.0.0', local=False, graphics=resolution)
+            with self.assertRaisesRegex(ValueError, 'runtime'):
+                verify_root_build(lambda name: (nested/name).read_bytes(), manifest, '0.0.1', variant=None)
+            import hashlib
+            # Even consistent inventories must reject a driver for another runtime.
+            for folder, driver in [('root-updater', 'package.json'),
+                                   ('system-updater', 'package.json'),
+                                   ('root-updater', 'updater/cli.py'),
+                                   ('system-updater', 'system_updater/bootstrap.py'),
+                                   ('system-updater', 'system_updater/policy.js')]:
+                path = folder + '/' + driver
+                bundle_path = folder + '/bundle.json'
+                bundle = json.loads((nested/bundle_path).read_bytes())
+                raw = (nested/path).read_bytes().replace(b'LEGACY_NODE_BETA = True', b'LEGACY_NODE_BETA = False')
+                raw = raw.replace(b'var ROOT_NODE012 = true;', b'var ROOT_NODE012 = false;')
+                if driver == 'package.json':
+                    raw = json.dumps(dict(json.loads(raw), version='9.9.9')).encode()
+                bundle['files'][driver] = hashlib.sha256(raw).hexdigest()
+                swapped = {path: raw, bundle_path: json.dumps(bundle).encode()}
+                mixed = dict(manifest, files=dict(manifest['files']))
+                for name, value in swapped.items():
+                    mixed['files'][name] = hashlib.sha256(value).hexdigest()
+                reason = 'version mismatch' if driver == 'package.json' else 'runtime mismatch'
+                with self.subTest(driver=path), self.assertRaisesRegex(ValueError, reason):
+                    verify_root_build(lambda name: swapped[name] if name in swapped else (nested/name).read_bytes(),
+                                      mixed, '0.0.1', variant=LEGACY_VARIANT)
+            for folder in ('root', 'root-720p', 'root-c1', 'root-c1-720p'):
+                changed = folder + '/release.json'
+                raw = json.dumps(dict(json.loads((nested/changed).read_bytes()), version='0.0.2')).encode()
+                mixed = dict(manifest, files=dict(manifest['files'], **{changed: hashlib.sha256(raw).hexdigest()}))
+                with self.subTest(folder=folder), self.assertRaisesRegex(ValueError, 'version'):
+                    verify_root_build(lambda name: raw if name == changed else (nested/name).read_bytes(),
+                                      mixed, '0.0.1', variant=LEGACY_VARIANT)
+                # The outer inventory alone cannot override the bundle's own hashes.
+                package = json.loads((nested/folder/'bundle.json').read_bytes())['package']
+                changed = folder + '/' + package
+                mixed = dict(manifest, files=dict(manifest['files'], **{changed: hashlib.sha256(b'other').hexdigest()}))
+                with self.subTest(folder=folder), self.assertRaisesRegex(ValueError, 'inventory'):
+                    verify_root_build(lambda name: b'other' if name == changed else (nested/name).read_bytes(),
+                                      mixed, '0.0.1', variant=LEGACY_VARIANT)
             for path in builder.C1_GRAPHICS.values():
                 release=json.loads((nested/path/'release.json').read_bytes())
                 self.assertEqual(release['runtime_variant'],'node012-beta')

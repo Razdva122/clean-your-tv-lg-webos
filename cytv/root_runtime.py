@@ -1,18 +1,16 @@
-"""Explicit legacy choices before any installation submission."""
+"""Choose the Root runtime before setup and preserve explicit No-root fallback."""
 import hashlib
 import json
-import re
 from pathlib import Path
 from typing import NamedTuple
 
 from . import state, prompts
 from .errors import UserError
+from .root_policy import LEGACY_VARIANT, runtime_for
 
-BETA = 'node012-beta'
 NO_ROOT_TITLE = 'No-root — reduced functionality'
 NO_ROOT_DETAIL = 'Home with Home Helper, without system Home routing or Root-only controls. Uses existing root SSH; Developer Mode is not installed.'
-BETA_TITLE = 'Root Beta — not sufficiently tested'
-NOTICE = 'Root Beta for Node.js 0.12.2 is not sufficiently tested on TVs. Automatic updates are unavailable. Please share voluntary feedback after testing.'
+NOTICE = 'Root for Node.js 0.12.2 is not sufficiently tested on TVs. Automatic updates are unavailable. Please share voluntary feedback after testing.'
 FEEDBACK = 'Please save the diagnostic report and share your result: model, firmware, remote, Home, emergency exit, sound, standby and cold boot. Mark untested checks. Nothing is sent automatically.'
 NODE_BETA_PROBE = '/usr/bin/node -e \'process.exit(process.versions.node === "0.12.2" ? 0 : 1)\''
 FRESH_PROBE = '''for cytv_path in /var/lib/clean-your-tv-root /var/lib/clean-your-tv-root-updater /var/lib/clean-your-tv-system-updater /var/lib/clean-your-tv-installation; do
@@ -45,7 +43,7 @@ APPINSTALLD_PROBE = f'/usr/bin/sha256sum {APPINSTALLD_PATH} 2>/dev/null || :'
 def require_beta_request_identity(remote):
     checksum = remote.run(APPINSTALLD_PROBE, timeout=15).split()
     if checksum == [W17P_APPINSTALLD_SHA256, APPINSTALLD_PATH]:
-        raise UserError('This TV cannot identify which Root Beta request finished. Setup stopped before sending the package.',
+        raise UserError('This TV cannot identify which Root request finished. Setup stopped before sending the package.',
                         reason_code='root-requirements')
 
 
@@ -53,23 +51,64 @@ def select_payload(payload, manifest):
     from . import package
     outer = manifest or package.verify_payload(payload)
     if outer.get('legacy_root_beta') != 'legacy-root-beta':
-        raise UserError('Root Beta packages are missing or invalid. Use a complete installer build.')
+        raise UserError('Root packages are missing or invalid. Use a complete installer build.')
     nested = payload/'legacy-root-beta'
     if nested.is_symlink():
-        raise UserError('Root Beta packages are missing or invalid. Use a complete installer build.')
+        raise UserError('Root packages are missing or invalid. Use a complete installer build.')
     selected = package.verify_payload(nested)
-    if (selected.get('runtime_variant') != BETA or
+    if (selected.get('runtime_variant') != LEGACY_VARIANT or
             any(outer['files'].get('legacy-root-beta/'+name) != digest for name,digest in selected['files'].items())):
-        raise UserError('Root Beta packages are missing or invalid. Use a complete installer build.')
+        raise UserError('Root packages are missing or invalid. Use a complete installer build.')
     return nested, selected
 
 
 def alternatives(value):
-    if not isinstance(value, str) or not re.fullmatch(r'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', value):
-        return ()
-    if int(value[1:].split('.')[0]) >= 8:
-        return ()
-    return ('no-root', BETA) if value == 'v0.12.2' else ('no-root',)
+    if isinstance(value, str) and value.startswith('v') and runtime_for(value[1:]) in ('legacy', 'unsupported'):
+        return ('no-root',)
+    return ()
+
+
+def require_fresh_root(installer):
+    require_idle(installer.store, installer.profile)
+    installer._read_root_handoff(fresh_only=True)
+    installer._check_root_routing()
+
+
+def select_for_setup(installer, ask, write, *, non_interactive):
+    """Select in memory only. Persist after successful admission, before submission."""
+    from .diagnostic_context import collect_node_version
+    profile = installer.profile
+    if profile['edition'] != 'root' or profile.get('root_variant'):
+        return False
+    collect_node_version(installer.remote, installer.tv_info)
+    runtime = runtime_for(installer.tv_info.get('node_version'))
+    if runtime == 'unknown':
+        installer.checks.update('node-version', 'unknown')
+        raise UserError('Root requirements failed or could not be verified: node-version. Check the diagnostic report.',
+                        reason_code='root-requirements')
+    if runtime != 'legacy':
+        return False
+    require_fresh_root(installer)
+    require_beta_request_identity(installer.remote)
+    confirm_compatibility(ask, write, non_interactive=non_interactive)
+    require_fresh_root(installer)
+    profile['root_variant'] = LEGACY_VARIANT
+    try:
+        installer.use_runtime_variant()
+    except Exception:
+        profile.pop('root_variant')
+        raise
+    return True
+
+
+def confirm_compatibility(ask, write, *, non_interactive):
+    write(NOTICE)
+    if non_interactive:
+        write.command_outcome('owner-input-required', 'run-interactively')
+        raise UserError('Root setup requires interactive confirmation. --yes does not authorize it.',
+                        reason_code='root-requirements')
+    if not prompts.confirm('Continue Root installation?', ask, write):
+        raise EOFError
 
 
 class SavedOperationReview(NamedTuple):
@@ -132,72 +171,54 @@ def offer(installer, args, ask, write, *, home_error=None):
     if args.non_interactive:
         if home_error is not None:
             raise home_error
-        raise UserError('Choose an alternative edition interactively; --yes does not select Root Beta.', reason_code='root-requirements')
+        raise UserError('Root setup requires interactive confirmation. --yes does not authorize it.', reason_code='root-requirements')
     previous = dict(installer.profile)
     no_root = state.target(previous['host'], 'no-root', previous['port'], previous.get('identity'), connection='root-ssh')
-    beta = False
     node_error = 'Root requirements failed or could not be verified: node-version. Check the diagnostic report.'
     if home_error is None:
         value = installer.remote.run('/usr/bin/node --version', timeout=10).strip()
         options = alternatives(value)
-        if not options:
+        if not options or (installer.manifest.get('legacy_root_beta') and value == 'v0.12.2'):
             raise UserError(node_error, reason_code='root-requirements')
         installer.tv_info['node_version'] = value[1:]
         installer.tv_info['node_version_status'] = 'read'
-        beta = BETA in options and installer.manifest.get('legacy_root_beta') == 'legacy-root-beta'
     from .operations import Installer
     payload, manifest = installer._ordinary_payload or (installer.payload, installer.manifest)
     candidate = Installer(installer.remote, installer.store, no_root, payload, manifest,
                           progress=lambda _: None)
-    no_root_verified = False
     try:
         candidate.check_no_root_alternative()
     except UserError as error:
         if home_error is not None:
             write(str(error))
             raise home_error from error
-        root_clear = candidate.checks.results.get('root-conflict', {}).get('status') == 'pass'
-        if not beta or not root_clear or error.reason_code == 'pending-operation':
-            raise
-        write(str(error))
+        raise
     except (OSError, RuntimeError, ValueError, KeyError, TypeError):
         raise (home_error or UserError(node_error, reason_code='root-requirements')) from None
-    else:
-        no_root_verified = True
     write.heading('Choose an alternative edition')
     from .i18n import translate
     if home_error is None:
-        write(translate('Ordinary Root requires Node.js 8+. Detected TV Node.js: {version}').format(version=value))
+        write(translate('Unsupported TV Node.js version for Root: {version}').format(version=value))
     else:
         from .failure_help import for_error
         guidance = for_error(home_error, 'inspect-installation', previous)
         write(guidance['title'])
         write(guidance['detail'])
-    if no_root_verified:
-        write.option(1, NO_ROOT_TITLE, NO_ROOT_DETAIL)
-    if beta:
-        write.option(2 if no_root_verified else 1, BETA_TITLE, NOTICE)
+    write.option(1, NO_ROOT_TITLE, NO_ROOT_DETAIL)
     write.option(0, 'Cancel')
-    choice = prompts.number(ask, write, 'Alternative edition [0]: ', 0, int(no_root_verified) + int(beta), default=0)
-    if choice == 0:
+    if not prompts.number(ask, write, 'Alternative edition [0]: ', 0, 1, default=0):
         raise EOFError
     require_idle(installer.store, installer.profile)
-    if no_root_verified and choice == 1:
-        selected = no_root
-        installer.store.check_capsule_storage(selected)
-        # Preserve the already authenticated exact host key and SSAP connection.
-        source = installer.store.device_dir(previous)
-        target = installer.store.device_dir(selected)
-        for name in ('known_hosts',):
-            if (target/name).exists() and (source/name).is_file() and (target/name).read_bytes() != (source/name).read_bytes():
-                raise UserError('SSH host key was not verified. Connection cancelled.', reason_code='ssh-identity-unverified')
-            if (source/name).is_file() and not (target/name).exists():
-                state.private_write(target/name, (source/name).read_bytes())
-    else:
-        write(NOTICE)
-        if not prompts.confirm('Install experimental Root Beta?', ask, write):
-            raise EOFError
-        selected = state.target(**dict(previous, root_variant=BETA))
+    selected = no_root
+    installer.store.check_capsule_storage(selected)
+    # Preserve the already authenticated exact host key and SSAP connection.
+    source = installer.store.device_dir(previous)
+    target = installer.store.device_dir(selected)
+    for name in ('known_hosts',):
+        if (target/name).exists() and (source/name).is_file() and (target/name).read_bytes() != (source/name).read_bytes():
+            raise UserError('SSH host key was not verified. Connection cancelled.', reason_code='ssh-identity-unverified')
+        if (source/name).is_file() and not (target/name).exists():
+            state.private_write(target/name, (source/name).read_bytes())
     installer.profile.clear()
     installer.profile.update(selected)
     installer.store.save(installer.profile)

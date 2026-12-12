@@ -299,11 +299,11 @@ def install(installer, inventory, migrate=False, reinstall=None):
     record_native_installation(installer)
     if manager:
         # Home Chooser mode (#997): no guardian, broker lease or key filter.
-        return dict(result, **installer.record_home_manager(), updates_ready=False, beta=True, backend=BACKEND)
+        return dict(result, **installer.record_home_manager(), updates_ready=False, backend=BACKEND)
     installer.store.checkpoint(installer.profile, action='activate-root', stage='stop-helper',
                                requires_updater=False, home_backend=BACKEND)
     launched = installer.activate_root()
-    return dict(result, home_changed=True, launch_requested=launched, updates_ready=False, beta=True, backend=BACKEND)
+    return dict(result, home_changed=True, launch_requested=launched, updates_ready=False, backend=BACKEND)
 
 
 PROJECT_APPS = {package.ROOT_APP, 'com.gathin.tvhome', 'com.local.nativehome',

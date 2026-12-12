@@ -427,7 +427,7 @@ TV, use the manual supervisor bootstrap with `--edition no-root` and a root SSH
 alias in the linked guide; a cytv No-root profile connects as `prisoner`.
 This explicit computer-assisted action provisions the independent System Updater
 supervisor and captures the installed rollback baseline. It needs root, Homebrew
-services, TV Node.js 8+ and suitable Python 3.9+; eligible missing Python can be
+services, TV Node.js 8+ or exactly 0.12.2 and suitable Python 3.9+; eligible missing Python can be
 provisioned during setup. An unrooted TV continues using computer updates.
 It refuses conflicting legacy transactions, unknown outcomes and existing
 supervisor state. An app-only legacy OTA does not install this infrastructure.
@@ -469,6 +469,20 @@ existing legacy Root Updater transaction/backup also blocks replacement, includi
 a completed one; keep that evidence for review, never delete it to force progress.
 See [replacement and recovery](RECOVERY.md#replace-the-root-system-updater-candidate).
 
+### Root compatibility and startup maintenance
+
+Choose `--edition root`. The installer selects the runtime. On Node.js 0.12.2
+review the limitations interactively, even when using `--yes`. Keep the saved
+connection for status, repair and removal. The installer still understands
+profiles and scripts from earlier installers.
+
+For an eligible retained Node.js 0.12.2 compositor installation, turn **Change
+Home** off and run `cytv migrate-root-startup --edition root`. Use the same
+command with `--rollback-root-startup` to restore the prior startup runtime
+when an inverse is available. This operation keeps the installed app version
+and settings. Signed product updates via `update-root` require a compatible
+supervisor and remain unavailable on this runtime.
+
 ## Interrupted operations
 
 Starting the CLI without a subcommand means `install`. When an unfinished
@@ -476,7 +490,7 @@ installation redirects it to Recovery, the interactive console also shows a
 separate removal command for the saved edition and connection, for example:
 
 ```sh
-cytv uninstall --edition root --root-variant node012-beta
+cytv uninstall --edition root
 ```
 
 To request removal, exit recovery and run the displayed command using the same

@@ -139,9 +139,9 @@ card to edit it directly over the application. Move it with Left or Right,
 then press OK to save the order for the next time you open Home. Back cancels the move.
 
 No-root draws the strip and the full theme in the same window. Classic,
-Liquid Glass and unconfirmed theme previews open full-screen. Standard Root
-uses a companion window for the strip. Legacy Root backends use full-screen
-Home.
+Liquid Glass and unconfirmed theme previews open full-screen. Root with System Profile
+uses a companion window for the strip. Root with compositor routing opens
+Home full-screen.
 
 A single black block groups the three shortcuts. Native solid app colors fill
 the skewed cards, with a focused lift and bottom-local shade against the Home

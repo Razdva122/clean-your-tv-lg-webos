@@ -23,7 +23,7 @@ class RuntimeChoices(unittest.TestCase):
                 installer = Installer(remote, None, state.target('192.0.2.10', 'root'), '.', {})
                 installer.profile['root_variant'] = 'node012-beta'
                 with patch.object(installer, '_python') as python, patch.object(installer, 'uninstall_project') as remove:
-                    with self.assertRaisesRegex(UserError, 'cannot identify which Root Beta request'):
+                    with self.assertRaisesRegex(UserError, 'cannot identify which Root request'):
                         if action == 'install':
                             installer.preflight(install=True)
                         else:
@@ -161,34 +161,6 @@ class RuntimeChoices(unittest.TestCase):
                 self.assertIsNone(store.pending(profile))
                 remote.upload.assert_not_called()
 
-    @patch('cytv.operations.Installer.check_no_root_alternative', return_value=None)
-    def test_explicit_beta_needs_second_confirmation(self, _preflight):
-        from cytv.root_runtime import offer
-        from cytv.checks import CheckList
-        from cytv.terminal import Console
-        class Remote:
-            def run(self, command, **kw):
-                return 'v0.12.2' if command == '/usr/bin/node --version' else 'CYTV_FRESH_ROOT'
-        for accepted in ('', 'y'):
-            with tempfile.TemporaryDirectory() as tmp:
-                profile = state.target('192.0.2.10', 'root')
-                store = state.Store(tmp)
-                selected = []
-                installer = SimpleNamespace(store=store, profile=profile, remote=Remote(), tv_info={},
-                    manifest={'legacy_root_beta':'legacy-root-beta'}, checks=CheckList(),
-                    _ordinary_payload=None, payload=Path(tmp),
-                    use_runtime_variant=lambda:selected.append(True))
-                answers = iter(['2', accepted])
-                if accepted:
-                    offer(installer, SimpleNamespace(non_interactive=False), lambda _:next(answers), Console(lambda _:None))
-                    self.assertEqual(profile['root_variant'], 'node012-beta')
-                    self.assertTrue(selected)
-                else:
-                    with self.assertRaises(EOFError):
-                        offer(installer, SimpleNamespace(non_interactive=False), lambda _:next(answers), Console(lambda _:None))
-                    self.assertNotIn('root_variant', profile)
-                    self.assertFalse(selected)
-
     def test_no_root_root_ssh_roundtrips_without_becoming_developer_mode(self):
         profile = state.target('192.0.2.10', 'no-root', connection='root-ssh')
         self.assertEqual(profile['port'], 22)
@@ -215,9 +187,9 @@ class RuntimeChoices(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 state.target('192.0.2.10', edition, **extra)
 
-    def test_only_exact_0122_is_eligible_for_beta(self):
+    def test_runtime_fallback_only_offers_no_root(self):
         from cytv.root_runtime import alternatives
-        for value, expected in [('v0.12.2', ('no-root', 'node012-beta')),
+        for value, expected in [('v0.12.2', ('no-root',)),
                                 ('v0.12.1', ('no-root',)), ('v4.9.1', ('no-root',)),
                                 ('v8.12.0', ()), ('v22.1.0', ()), ('', ()),
                                 ('v0.12.2\nPRIVATE', ()), ('v0.12.2-extra', ())]:
