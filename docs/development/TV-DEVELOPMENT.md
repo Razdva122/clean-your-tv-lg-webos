@@ -75,6 +75,43 @@ Prior examples:
   the C1 03.53.45 factory filter chain passed. Adding an old CYTV filter in
   modeled `configd` reproduced the reported removal stage and trace.
 
+### W17P Root Beta package completion
+
+The [43UJ635V-ZF report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1069)
+describes Root Beta 0.30.0 from v1.34.0 (Linux x64 CLI 0.28.0) on firmware
+06.10.50, SDK 3.9.0. The TV registered the package while the installer waited
+for a terminal event attributable to its request.
+
+The bench ran the stock ARM `appinstalld`, LS2 hub, `luna-send` and their
+service dependencies from the [LG 06.10.50 W17P image](https://su.lge.com/GlobalSWDownloadCdn.laf?IMG=/202301/starfish-dvb-secured-k3lp-629.dudhwa.k3lp-62912-06.10.50-prodkey_nsu_V3_SECURED%5B0%5D.epk)
+in a network-isolated QEMU system VM (Cortex-A15, Linux 6.1 armmp).
+The factory partitions were mounted read-only. Developer storage was
+temporary. The EPK SHA-256 was
+`ae17c8c7b73a8eb3df1416f83fc765e272f3c469fae2701bb227431c09a63830`.
+The guest's `/usr/bin/sha256sum /usr/sbin/appinstalld` returned
+`72123c05e83549682c1e7b04527c7ee642eb35b88a7860bd764a8e95165c956c`.
+
+With an empty initial `appInstallService/status` subscription, submit a test
+web IPK to `appInstallService/dev/install` with `subscribe: true`. Both
+the request subscription and the independent status subscription observed:
+
+| statusValue | details.state | details.client | id, details.packageId, details.ipkFile |
+| --- | --- | --- | --- |
+| 37 | ipk parsing | key absent | Both IDs and the staged file path matched the submission |
+| 30 | installed | key absent | Both IDs and the staged file path matched the submission |
+
+Using the permitted caller name `com.palm.lunasend` produced the same two
+events with the field absent. With the first request still subscribed,
+submitting the same package ID from a second staged path produced 17 events
+for the second path on the first request's subscription. The terminal state
+and matching package data on both streams therefore cannot identify the caller.
+
+Replaying the factory checksum through the host installer stopped a new Root
+Beta attempt before package submission. This check is scoped to the measured
+binary. The earlier operation on the reporting TV still requires a verified
+recovery procedure. This bench exercised a test web IPK and the host preflight.
+Physical Home routing, standby, updates and rollback were outside the test.
+
 ## Compile UI without a TV
 
 ```sh

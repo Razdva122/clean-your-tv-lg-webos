@@ -4,6 +4,12 @@ import shutil,stat,tempfile
 from pathlib import Path
 from installer_status import Completion
 class OutcomeUnknown(RuntimeError):pass
+
+class InstallReplyRejected(OutcomeUnknown):
+ def __init__(self,error_code):
+  super().__init__('Install request returned a negative reply without matching backend completion')
+  self.error_code=error_code
+
 STAGING_ROOT=Path('/var/lib/clean-your-tv-installer')
 TRUST_ANCHOR=Path('/')
 
@@ -52,16 +58,17 @@ def _install(app,path,disconnect_at=None,timeout=15,on_accepted=None,on_ready=No
  def start(uri,payload):
   return subprocess.Popen(['/usr/bin/luna-send','-i',uri,json.dumps(payload)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
  monitor=start('luna://com.webos.appInstallService/status',{'subscribe':True})
+ rejection=None
  client=None;buffers={monitor.stdout:''};utf8={monitor.stdout:codecs.getincrementaldecoder('utf-8')()};decoder=json.JSONDecoder();matcher=None;cut=False;accepted=False;began=time.monotonic()
  try:
   while time.monotonic()-began<timeout:
-   if monitor.poll() is not None:raise OutcomeUnknown('Independent monitor exited')
+   if monitor.poll() is not None:raise rejection or OutcomeUnknown('Independent monitor exited')
    readable,_,_=select.select(list(buffers),[],[],min(1,max(0,timeout-(time.monotonic()-began))))
    for stream in readable:
     chunk=os.read(stream.fileno(),4096)
     if not chunk:
      del buffers[stream]
-     if stream is monitor.stdout:raise OutcomeUnknown('Monitor EOF')
+     if stream is monitor.stdout:raise rejection or OutcomeUnknown('Monitor EOF')
      continue
     buffers[stream]+=utf8[stream].decode(chunk)
     if len(buffers[stream])>65536:raise OutcomeUnknown('Oversized response')
@@ -70,6 +77,7 @@ def _install(app,path,disconnect_at=None,timeout=15,on_accepted=None,on_ready=No
      try:event,n=decoder.raw_decode(buffers[stream])
      except ValueError:break
      buffers[stream]=buffers[stream][n:]
+     if not isinstance(event,dict):continue
      if stream is monitor.stdout:
       if client is None and event.get('returnValue') is True and event.get('subscribed') is True:
        apps=event.get('status',{}).get('apps')
@@ -92,9 +100,17 @@ def _install(app,path,disconnect_at=None,timeout=15,on_accepted=None,on_ready=No
         # Persist an observed terminal before observer and staging teardown.
         if on_completed is not None:on_completed(result)
         return result
-     elif disconnect_at is not None and event.get('statusValue')==disconnect_at and not cut:
-      client.terminate();cut=True
-  raise OutcomeUnknown('No matching backend completion; do not start another install')
+     else:
+      details=event.get('details',{})
+      if rejection is None and isinstance(details,dict) and event.get('id',app)==app and details.get('packageId',app)==app:
+       code=event.get('errorCode',details.get('errorCode'))
+       has_code=type(code) is int and -(2**31)<=code<2**31
+       if event.get('returnValue') is False or (has_code and code!=0 and event.get('returnValue') is not True):
+        # Keep listening for stronger evidence from the independent backend.
+        rejection=InstallReplyRejected(code if has_code else None)
+      if disconnect_at is not None and event.get('statusValue')==disconnect_at and not cut:
+       client.terminate();cut=True
+  raise rejection or OutcomeUnknown('No matching backend completion; do not start another install')
  finally:
   stop(client);stop(monitor)
 

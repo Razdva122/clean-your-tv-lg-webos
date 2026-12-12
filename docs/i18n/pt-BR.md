@@ -99,6 +99,8 @@ Durante a recuperação, confira separadamente o destino do botão Home, o estad
 
 Na grade do Home, gire a roda do Magic Remote para navegar por linhas. Quando a rolagem parar, aponte para um bloco visível para iniciar o próximo giro a partir da linha dele; apenas apontar não rola a grade. No Ribbon, a roda percorre a faixa.
 
+Se a TV não conseguir identificar qual solicitação do Root Beta foi concluída, saia do instalador. Se uma instalação anterior estiver pendente, abra as opções de recuperação da conexão salva da TV.
+
 Para migrar o ambiente de inicialização da Root Beta existente, desative **Change Home** e execute `cytv migrate-root-beta --edition root --root-variant node012-beta` usando a conexão Root SSH salva. O aplicativo e as preferências são preservados. A migração para se uma remoção anterior já alterou a instalação. Ao concluir, ative Change Home e escolha as fontes de inicialização nas configurações Home.
 
 Para fixar uma entrada HDMI, selecione-a em **+ / Adicionar aplicativo**. Pressione OK para mudar para a entrada. Mantenha OK pressionado para mover ou ocultar o bloco.

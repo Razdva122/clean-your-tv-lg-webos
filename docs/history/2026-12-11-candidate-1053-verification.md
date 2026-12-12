@@ -82,3 +82,52 @@ the versioned full candidate and publication remain pending.
 | Local acceptance | 12:53:49 | 12:59:07 | 5m 18s | Host diagnostics, watchdog, guardian, Chromium/Chrome and signed Engine checks |
 | Integrated Tests, attempt 1 | 13:06:45 | 13:25:56 | 19m 11s | Passed all selected Linux/macOS jobs and browser checks |
 | Source integration | 13:25:56 | 13:26:54 | 58s | Merge #1066, all nine original PRs verified as merged |
+
+
+## 2026-12-12 Root installation follow-up
+
+Candidate #1053 incorporated #1068, #1070 and #1071 through #1073 at
+`bf58a83d`. The resulting product tree matches the tested joint
+source `e0fb0d43`. #1069 is the issue linked to #1071. #890 remains
+deferred.
+
+- #1068 preserves independently verified package evidence when another source
+  is unreadable. A public #410 status result on the 60UJ6050-UA reported an
+  unsafe manifest read and still had no attributable package receipt.
+- #1070 records the structured category and numeric code of an explicit
+  webOS rejection when independent completion is unavailable. The dev CLI
+  and offline replay establish diagnostic behavior. They do not establish the
+  earlier reply or the success of the original installation.
+- #1071 stops a fresh or replacement Root Beta setup before submission on the
+  measured W17P appinstalld. The factory 06.10.50 VM and host preflight support
+  the guard. The original #1069 operation on the 43UJ635V-ZF remains unresolved.
+
+All 104 focused tests passed on the joint source, including passive status
+with Node 0.12.2, Root Beta and product recovery diagnostics, the native
+driver, installation replies, preflight and locale strings. Selected joint
+Linux/macOS/browser and Windows fixtures passed. The separate frozen desktop
+installer runtime workflow passed on Windows and macOS.
+
+The added installer guide paragraphs cover the preflight stop and saved
+connection recovery in the supported languages. The developer guide records
+the W17P factory evidence. README and the stable version metadata are
+unchanged pending freeze.
+
+The Engine transition check on the joint source authenticated the published
+v1.34.0 Engine 1.2.25 and rejected the candidate archive with
+`Engine changed without version bump`. The Root support files are included in
+the Engine and Root Updater setup bundle. Propose Engine 1.2.26 at freeze,
+then rerun the signed comparison. Check the independent Updater package
+version and reuse separately from its setup support bundle. The existing
+Helper/rollback gate and five blocked physical cases still apply. No full
+candidate was dispatched or pinned, and no new hardware result is claimed.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| Scope reconciliation and local joint source | 09:34:39 | 09:36:24 | 0:01:45 |
+| [Joint Tests, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48931725871) | 09:37:16 | 09:58:52 | 0:21:36 |
+| [Frozen desktop runtime, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48931725834) | 09:37:16 | 09:42:40 | 0:05:24 |
+| Source integrated through #1073 | 09:59:38 | 09:59:38 | 0:00:00 |
+
+Elapsed from this follow-up handoff to integration: 0:24:59.
+There was no owner wait or device session.

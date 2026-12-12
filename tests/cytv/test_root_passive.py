@@ -95,6 +95,11 @@ process.stdout.write(JSON.stringify(output));
             'stage':'root-deploy','failure':{'exception_type':'CalledProcessError','exit_status':1,
             'root_driver':{'exception_type':'ValueError','home_conflict_paths':['/var/lib/luma-home'],
                            'frames':[{'file':'c1_keyfilter.py','line':17}]}}})
+        child = self.request['failure']['root_driver']
+        child.update(exception_type='InstallReplyRejected', luna_error_code=-102, errorText='PRIVATE')
+        self.write(self.base+'/request-'+self.identifier+'.json',json.dumps(self.request).encode())
+        failure = self.collect(pending=pending)['failure']['root_driver']
+        self.assertEqual((failure['exception_type'],failure['luna_error_code']),('InstallReplyRejected',-102))
         self.assertEqual(self.collect(foreign=True,pending=pending)['status'],'unsafe')
         lease['id']='c'*32
         self.write(self.base+'/operation.json',json.dumps(lease).encode())
@@ -171,6 +176,21 @@ process.stdout.write(JSON.stringify(output));
         check(facts)
         write_record(root+'install-terminal.json', dict(completed=True, event=dict(event, statusValue=30)))
         check(dict(facts, terminal='observed'))
+        manifest_path = self.root / 'media/developer/apps/usr/palm/applications' / app / 'appinfo.json'
+        deploy_path = self.root / (root+'deploy.json').lstrip('/')
+        with self.subTest(source='manifest'):
+            manifest_path.chmod(0o666)
+            check(dict(acceptance='observed', terminal='observed', manifest_read='unsafe'))
+            manifest_path.chmod(0o600)
+        with self.subTest(source='acceptance'):
+            deploy_path.chmod(0o644)
+            check(dict(current_app_manifest='present', acceptance_read='unsafe'))
+            deploy_path.chmod(0o600)
+        terminal_path = self.root / (root+'install-terminal.json').lstrip('/')
+        with self.subTest(source='terminal'):
+            terminal_path.chmod(0o644)
+            check(dict(facts, terminal_read='unsafe'))
+            terminal_path.chmod(0o600)
         for field, foreign in (('client', 'com.webos.lunasend-99'),
                                ('ipkFile', submitted.replace('a1b2c3d4', 'b2c3d4e5'))):
             other = dict(event, statusValue=30, details=dict(event['details'], **{field:foreign}))

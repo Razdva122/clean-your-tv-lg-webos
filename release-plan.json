@@ -75,6 +75,35 @@
         875
       ],
       "summary": "Integrate and verify the combined screensaver and Root changes"
+    },
+    {
+      "pr": 1068,
+      "issues": [
+        410
+      ],
+      "summary": "Preserve independent package evidence in passive Root Status"
+    },
+    {
+      "pr": 1070,
+      "issues": [
+        410
+      ],
+      "summary": "Preserve explicit webOS install rejections in Root diagnostics"
+    },
+    {
+      "pr": 1071,
+      "issues": [
+        1069
+      ],
+      "summary": "Guard Root Beta installs on the verified W17P appinstalld"
+    },
+    {
+      "pr": 1073,
+      "issues": [
+        410,
+        1069
+      ],
+      "summary": "Integrate Root installation diagnostics and legacy firmware preflight"
     }
   ],
   "excluded": [],
