@@ -89,6 +89,7 @@ def select_for_setup(installer, ask, write, *, non_interactive):
     if runtime != 'legacy':
         return False
     require_fresh_root(installer)
+    require_beta_request_identity(installer.remote)
     confirm_compatibility(ask, write, non_interactive=non_interactive)
     require_fresh_root(installer)
     profile['root_variant'] = LEGACY_VARIANT

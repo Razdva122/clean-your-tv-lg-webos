@@ -27,7 +27,7 @@ class RootPolicy(unittest.TestCase):
                                      (variant, backend, schema) == (None, 'system-profile', None))
 
     def test_legacy_selection_never_bypasses_consent_or_retained_state(self):
-        for case in ('accept', 'cancel', 'noninteractive', 'retained', 'pending', 'invalid', 'modern'):
+        for case in ('accept', 'cancel', 'noninteractive', 'retained', 'pending', 'invalid', 'modern', 'w17p'):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 store = state.Store(tmp)
                 profile = state.target('192.0.2.10', 'root', 2222)
@@ -41,6 +41,10 @@ class RootPolicy(unittest.TestCase):
                     if 'CYTV_NODE_VERSION' in cmd:
                         return {'invalid': 'garbage', 'modern': 'CYTV_NODE_VERSION v8.0.0'}.get(
                             case, 'CYTV_NODE_VERSION v0.12.2')
+                    if cmd == root_runtime.APPINSTALLD_PROBE:
+                        if case == 'w17p':
+                            return root_runtime.W17P_APPINSTALLD_SHA256 + '  ' + root_runtime.APPINSTALLD_PATH
+                        return ''
                     if cmd == root_runtime.FRESH_PROBE:
                         return 'CYTV_RETAINED_ROOT' if case == 'retained' else 'CYTV_FRESH_ROOT'
                     if 'CYTV_ROOT_STATE' in cmd:
@@ -61,6 +65,8 @@ class RootPolicy(unittest.TestCase):
                         with self.assertRaises(EOFError if case == 'cancel' else UserError):
                             select()
                     self.assertEqual(payload.call_count, int(case == 'accept'))
+                if case == 'w17p':
+                    self.assertNotIn(root_runtime.NOTICE, output)
                 self.assertEqual(ask.call_count, int(case in ('cancel', 'accept')))
                 self.assertEqual(profile.get('root_variant'), 'node012-beta' if case == 'accept' else None)
                 self.assertNotIn('root_variant', store.saved_profile(profile))

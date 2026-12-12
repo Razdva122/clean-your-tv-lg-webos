@@ -255,4 +255,6 @@ Mit Aktuelle Einstellungen beibehalten überspringst du die Anpassung. Der Schal
 
 ## Updates auf einem Fernseher mit Root
 
+Wenn unter Root nur **Softwareupdates → Wiederherstellung** angezeigt wird, können Sie dort den Status und die Wiederherstellungsoptionen prüfen. Ein Update über den Fernseher ist in diesem Fall nicht verfügbar.
+
 Wenn ein selbstaktualisierender System Updater eingerichtet ist, nutzen Sie **Softwareupdates → Update-Center öffnen → Alles aktualisieren** für Root oder No-root auf einem Fernseher mit Root. Lassen Sie den Fernseher bis zum Abschluss eingeschaltet. Zur Reparatur nur des Updaters öffnen Sie Home und wählen **Softwareupdates → Update-Center öffnen → Wiederherstellung → System Updater neu installieren**; Home und Einstellungen bleiben erhalten. No-root ohne Root-Zugriff verwendet weiterhin die Installation über den Computer. Verwenden Sie für ein No-root-Update mit Ribbon diese vollständige Aktualisierung oder das Installationsprogramm auf dem Computer. Ein älterer eigenständiger Home Updater kann melden, dass das signierte Update nicht verfügbar ist.

@@ -230,4 +230,6 @@ Ponechat aktuální nastavení přeskočí přizpůsobení. Přepínač zobrazuj
 
 ## Aktualizace na televizoru s rootem
 
+Pokud v režimu Root vidíte jen **Aktualizace softwaru → Obnovení**, můžete zkontrolovat stav a dostupné možnosti obnovení. Aktualizace z televizoru není k dispozici.
+
 Pokud je nastaven System Updater s vlastní aktualizací, použijte **Aktualizace softwaru → Otevřít centrum aktualizací → Aktualizovat vše** pro Root nebo No-root na televizoru s rootem. Nechte televizor zapnutý až do dokončení. Chcete-li opravit pouze aktualizátor, otevřete Home a vyberte **Aktualizace softwaru → Otevřít centrum aktualizací → Obnovení → Přeinstalovat System Updater**; Home a nastavení zůstanou zachovány. No-root bez rootu nadále používá instalaci z počítače. Pro aktualizaci No-root s motivem Ribbon použijte tuto úplnou aktualizaci nebo instalační program v počítači. Starší samostatný Home Updater může oznámit, že podepsaná aktualizace není dostupná.

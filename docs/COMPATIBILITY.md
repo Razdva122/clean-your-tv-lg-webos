@@ -28,8 +28,15 @@ See [backend and verification limits](development/C1-NATIVE-GATE.md).
 
 Choose **Root** and review the limitations before confirming. The installer
 keeps system Node unchanged. Node.js 0.12.2 requires working vendor modules.
-It uses full-screen Home and does not provide the modern Ribbon, screensaver
-integration or ordinary product updates. Use the original connection for
+Root packages for System Profile include Ribbon and the screensaver on both
+runtimes. Compositor packages open Home full-screen and declare Quick Start+
+support without changing the TV setting. Actual window and wake behavior
+requires device testing. See the [offline firmware checks](history/2026-12-12-root-firmware-parity.md).
+
+On Node.js 0.12.2 and compositor installations, **Software updates → Recovery**
+opens status and recovery without checking the standard product feed.
+Automatic and signed PC product updates are unavailable on these paths.
+Use the original connection for
 [recovery](RECOVERY.md#repair-an-interrupted-root-beta-setup).
 [Startup migration](CLI.md#root-compatibility-and-startup-maintenance) applies
 only to eligible retained installations. It preserves the application version.

@@ -166,8 +166,8 @@ def stage_legacy_root_beta(payload, version, keyfilter_guard, run=subprocess.run
                 'files':{p.relative_to(target).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
                          for p in sorted(target.rglob('*')) if p.is_file()}}
     (target/'payload.json').write_text(json.dumps(manifest,indent=2)+'\n', encoding='utf-8')
-    from cytv.root_policy import verify_compatibility_build
-    verify_compatibility_build(lambda name: (target/name).read_bytes(), package.verify_payload(target), version)
+    from cytv.root_policy import LEGACY_VARIANT, verify_root_build
+    verify_root_build(lambda name: (target/name).read_bytes(), package.verify_payload(target), version, variant=LEGACY_VARIANT)
 
 
 
@@ -175,6 +175,9 @@ def verify_release_versions(payload, versions):
     from cytv import __version__
     if __version__ != versions['cytv']:
         raise ValueError('cytv version does not match release metadata')
+    from cytv.root_policy import verify_root_build
+    verify_root_build(lambda name: (payload/name).read_bytes(), json.loads((payload/'payload.json').read_bytes()),
+                      versions['root'], variant=None)
     if (payload/'updater.ipk').exists():
         files=package.data_files((payload/'updater.ipk').read_bytes())
         for name in ('usr/palm/applications/com.cleanyourtv.updater/appinfo.json','usr/palm/services/com.cleanyourtv.updater.service/package.json'):

@@ -37,7 +37,7 @@ class KeyfilterIntegrationTests(unittest.TestCase):
             package = load('build').build(bundle, experimental_c1_keyfilter=helper, legacy_node_beta=True)
             from cytv.package import data_files
             metadata = json.loads(data_files(package.read_bytes())[APPINFO])
-            self.assertNotIn('supportQuickStart', metadata)
+            self.assertIs(metadata.get('supportQuickStart'), True)
             subprocess.run([sys.executable, '-c',
                             "from deploy import verify_bundle; verify_bundle('.', allow_experimental=True)"],
                            cwd=bundle, check=True, capture_output=True)

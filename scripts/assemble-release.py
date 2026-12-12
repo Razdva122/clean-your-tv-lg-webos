@@ -147,14 +147,15 @@ def verify_embedded(data, versions, *, allow_legacy=False):
                 info=json.loads(package.data_files(data(name))['usr/palm/applications/'+app+'/appinfo.json'])
                 if info.get('id')!=app or info.get('version')!=versions['root' if kind=='root' else 'home'] or info.get('resolution')!=graphics:raise ValueError('Embedded graphics resolution/version mismatch')
     if 'legacy_root_beta' in manifest or any(name.startswith('legacy-root-beta/') for name in manifest['files']):
-        from cytv.root_policy import verify_compatibility_build
+        from cytv.root_policy import LEGACY_VARIANT, verify_root_build
         prefix = 'legacy-root-beta/'
         if manifest.get('legacy_root_beta') != prefix[:-1] or prefix + 'payload.json' not in manifest['files']:
             raise ValueError('Missing Root compatibility manifest')
         nested = json.loads(data(prefix + 'payload.json'))
         if any(manifest['files'].get(prefix + name) != digest for name, digest in nested['files'].items()):
             raise ValueError('Root compatibility inventory mismatch')
-        verify_compatibility_build(lambda name: data(prefix + name), nested, versions['root'])
+        verify_root_build(lambda name: data(prefix + name), nested, versions['root'], variant=LEGACY_VARIANT)
+        verify_root_build(data, manifest, versions['root'], variant=None)
     return len(manifest['files'])
 
 

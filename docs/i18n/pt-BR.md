@@ -256,4 +256,6 @@ Manter configurações atuais pula a personalização. O interruptor mostra o es
 
 ## Atualizações em uma TV com root
 
+Se o Root mostrar apenas **Atualizações de software → Recuperação**, abra essa opção para consultar o estado e as opções de recuperação. Nesse caso, não é possível atualizar pela TV.
+
 Se o System Updater com atualização própria estiver configurado, use **Atualizações de software → Abrir a central de atualizações → Atualizar tudo** para Root ou No-root em uma TV com root. Mantenha a TV ligada até terminar. Para reparar somente o atualizador, abra o Home e escolha **Atualizações de software → Abrir a central de atualizações → Recuperação → Reinstalar System Updater**; o Home e suas configurações serão preservados. No-root sem acesso root continua usando a instalação pelo computador. Para atualizar o No-root com o Ribbon, use essa atualização completa ou o instalador no computador. Uma versão antiga do Home Updater independente pode informar que a atualização assinada está indisponível.

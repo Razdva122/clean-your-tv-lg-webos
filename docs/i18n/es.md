@@ -255,4 +255,6 @@ Conservar ajustes actuales omite la personalización. El interruptor muestra el 
 
 ## Actualizaciones en un televisor con root
 
+Si Root solo muestra **Actualizaciones de software → Recuperación**, abre esa opción para consultar el estado y las opciones de recuperación. En este caso no puedes actualizar desde el televisor.
+
 Si está configurado System Updater con actualización propia, usa **Actualizaciones de software → Abrir el centro de actualizaciones → Actualizar todo** para Root o No-root en un televisor con root. Mantén el televisor encendido hasta terminar. Para reparar solo el actualizador, abre Home y elige **Actualizaciones de software → Abrir el centro de actualizaciones → Recuperación → Reinstalar System Updater**; Home y tus ajustes se conservan. No-root sin acceso root sigue usando la instalación desde el ordenador. Para actualizar No-root con Ribbon, usa esta actualización completa o el instalador del ordenador. Un Home Updater independiente antiguo puede indicar que la actualización firmada no está disponible.

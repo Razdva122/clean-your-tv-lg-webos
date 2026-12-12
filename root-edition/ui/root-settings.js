@@ -148,6 +148,7 @@
         });
     }
     function checkUpdates() {
+      if (window.CYTVRootRecoveryOnly) return;
       if (checkingUpdates || !window.RootUpdates || !window.RootUpdates.rpc)
         return;
       checkingUpdates = true;
@@ -764,7 +765,7 @@
           'Open LG Home',
           'Back to Home',
           'Change Home',
-          'Open update center',
+          window.CYTVRootRecoveryOnly ? 'Recovery' : 'Open update center',
           'Language',
           'Block LG firmware updates',
           'HDMI sound',

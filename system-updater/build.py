@@ -144,6 +144,17 @@ def release_set(payload,edition,release,local=True,notes='Computer-provisioned b
     if edition=='root':
         root=json.loads(source(payload/root_folder/'bundle.json'))
         raws['root']=source(payload/root_folder/root['package'])
+        if not local:
+            # The public feed has no runtime or Home backend selector. Local
+            # recovery baselines must remain available for other combinations.
+            metadata = source(payload/root_folder/'release.json')
+            descriptor = json.loads(metadata)
+            if (digest(metadata) != root['files'].get('release.json')
+                    or digest(raws['root']) != root['files'].get(root['package'])
+                    or descriptor.get('runtime_variant') is not None
+                    or descriptor.get('home_backend') is not None
+                    or descriptor.get('automatic_updates') is False):
+                raise ValueError('Root bundle is ineligible for the standard update feed')
         if not single_tile:raws['root-updater']=source(payload/'root-updater/root-updater.ipk')
     components=[component(n,b,local,release,graphics,single_tile=single_tile) for n,b in raws.items()]
     if edition=='root':

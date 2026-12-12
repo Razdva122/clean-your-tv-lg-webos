@@ -255,4 +255,6 @@ Conserver les réglages actuels permet de passer la personnalisation. L’interr
 
 ## Mises à jour sur un téléviseur avec root
 
+Si Root affiche uniquement **Mises à jour logicielles → Récupération**, ouvrez cette rubrique pour consulter l’état et les options de récupération. Dans ce cas, la mise à jour depuis le téléviseur est indisponible.
+
 Si un System Updater capable de se mettre à jour est configuré, utilisez **Mises à jour logicielles → Ouvrir le centre de mises à jour → Tout mettre à jour** pour Root ou No-root sur un téléviseur avec root. Gardez le téléviseur allumé jusqu’à la fin. Pour réparer uniquement l’outil de mise à jour, ouvrez Home puis **Mises à jour logicielles → Ouvrir le centre de mises à jour → Récupération → Réinstaller System Updater** ; Home et vos réglages sont conservés. No-root sans accès root utilise toujours l’installation depuis l’ordinateur. Pour mettre à jour No-root avec Ribbon, utilisez cette mise à jour complète ou le programme d’installation sur ordinateur. Un ancien Home Updater autonome peut indiquer que la mise à jour signée est indisponible.

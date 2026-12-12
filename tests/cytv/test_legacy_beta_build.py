@@ -32,6 +32,27 @@ class BetaBuild(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
+    def test_system_profile_has_the_same_companions_on_both_runtimes(self):
+        from cytv import package
+        from updater.package import COMPANIONS, root_companions
+        import hashlib
+        normal = self.base/'normal-profile'
+        self.builder.build(normal)
+        companions = []
+        for folder in (normal, self.base/'beta'):
+            release = json.loads((folder/'release.json').read_bytes())
+            self.assertIn('screensaver-v1', release['capabilities'])
+            raw = next(folder.glob('*.ipk')).read_bytes()
+            files = package.data_files(raw)
+            service = 'usr/palm/services/' + package.ROOT_APP + '.service/'
+            self.assertEqual(json.loads(files[service+'package.json'])['screensaverProtocol'], 1)
+            selected = root_companions(raw, {'version': release['version'], 'size': len(raw),
+                                             'sha256': hashlib.sha256(raw).hexdigest()})
+            self.assertEqual(set(selected), set(COMPANIONS))
+            self.assertTrue(all(selected.values()))
+            companions.append(selected)
+        self.assertEqual(companions[0], companions[1])
+
     def test_compositor_script_stays_outside_node_compatibility_runtime(self):
         from scripts.root_node_build import compile_root_beta, compile_root_node
         paths = {

@@ -672,6 +672,7 @@
     }
     function open(options) {
       options = options || {};
+      if (window.CYTVRootRecoveryOnly) options.recovery = true;
       function fallback() {
         if (window.CYTVProductGeneration !== 2) return legacyOpen(options);
         if (window.SystemUpdates && window.SystemUpdates.openExternal)
@@ -680,9 +681,7 @@
             onClose: options && options.onClose
           });
         window.alert(
-          t(
-            'Continue in Clean Your TV on your computer or Android phone.'
-          )
+          t('Continue in Clean Your TV on your computer or Android phone.')
         );
         if (options && options.onClose) options.onClose();
       }

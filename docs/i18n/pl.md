@@ -256,4 +256,6 @@ Zachowaj obecne ustawienia pomija dostosowanie. Przełącznik pokazuje obecny st
 
 ## Aktualizacje na telewizorze z rootem
 
+Jeśli w trybie Root widzisz tylko **Aktualizacje oprogramowania → Odzyskiwanie**, otwórz tę opcję, aby sprawdzić stan i możliwości odzyskiwania. W tej konfiguracji nie można wykonać aktualizacji z telewizora.
+
 Jeśli skonfigurowano System Updater z funkcją samodzielnej aktualizacji, użyj **Aktualizacje oprogramowania → Otwórz centrum aktualizacji → Aktualizuj wszystko** dla Root lub No-root na telewizorze z rootem. Pozostaw telewizor włączony do zakończenia. Aby naprawić tylko aktualizator, otwórz Home i wybierz **Aktualizacje oprogramowania → Otwórz centrum aktualizacji → Odzyskiwanie → Zainstaluj ponownie System Updater**; Home i ustawienia zostaną zachowane. No-root bez roota nadal wymaga instalacji z komputera. Aby zaktualizować No-root z motywem Ribbon, użyj tej pełnej aktualizacji lub instalatora na komputerze. Starszy samodzielny Home Updater może wyświetlić komunikat, że podpisana aktualizacja jest niedostępna.
