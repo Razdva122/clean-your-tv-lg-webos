@@ -280,6 +280,10 @@ implementation and verification when measured. Record CI and owner waits
 separately. Mark unknown durations as unknown. Do not count overlapping work
 twice or post a separate timing comment on a user report.
 
+For weekly reviews, use the [support review script](docs/development/INSTALLER-DIAGNOSTICS.md#find-recurring-symptoms-before-requesting-more-reports)
+to identify recurring symptoms. Verify matches against current evidence before
+grouping fixes. Treat title matches as leads and report time coverage.
+
 ### Required updates while fixing an issue
 
 When taking an issue, set `status:analyzing` while investigating and

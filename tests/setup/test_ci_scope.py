@@ -45,6 +45,7 @@ class CIScope(unittest.TestCase):
         scope = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(scope)
         for path, expected in (
+            ('scripts/support_review.py', {'setup'}),
             ('cytv/operations.py', {'installer', 'android', 'setup'}),
             ('launcher/style.css', {'ui', 'preview'}),
             ('native/prototype/filter.c', {'tv', 'installer', 'setup'}),

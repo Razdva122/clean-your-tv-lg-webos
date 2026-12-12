@@ -1001,6 +1001,42 @@ before a new installation is allowed.
 
 ## Review support outcomes across releases
 
+### Find recurring symptoms before requesting more reports
+
+From the repository root, export the review window in UTC. For example, to
+review December 5 through 11, including closed issues updated in that window,
+run the following in a shell with pipeline error checking enabled.
+
+```sh
+gh issue list --state all --limit 1000 \
+  --search 'updated:2026-12-05..2026-12-11' --json number,title,body,state |
+  python -m scripts.support_review
+```
+
+Split large windows if the export reaches the search limit. The script runs
+offline and prints fixed categories, issue numbers and validated versions.
+It counts each issue number once and rejects conflicting snapshots. It reads
+the issue body only for structured fields. A later observation in an older
+draft supersedes the earlier reason and has an unknown version. Helper
+recordings use the selected scenario. Review phase and title matches as leads.
+The manual row includes ambiguous drafts and unclassified reports. Check the
+latest comments on each candidate before acting.
+
+Pass `--minutes local-minutes.json` to the Python command to rank groups by
+measured active time, then by issue count. For example, `{"42": 18, "51": 0}`
+records 18 measured minutes on one issue and a measured zero on another.
+Omit unmeasured issues. Allocate shared work once and exclude waits. Coverage
+shows how many issues contribute to each total. Keep the file local. With
+incomplete coverage the totals are lower bounds.
+
+For a recurring reason, compare the affected step and versions across reports.
+Check for linked duplicates and project QA before drawing conclusions. If
+reports share a failing check, reproduce it in a fixture and test the common
+path across affected installers. Compare the next release over the same
+follow-up interval using the measures below.
+
+### Measure outcomes
+
 Use public issue evidence when comparing installer releases. Assign a report to
 the version that produced its first diagnostic. For recovery, also record the
 version used to resume the operation. Count each affected operation once across

@@ -112,7 +112,7 @@ def components(paths):
                 selected.add('browser-core')
         elif path.startswith('tests/cytv/'):
             selected.add('installer')
-        elif path.startswith('tests/setup/'):
+        elif path.startswith('tests/setup/') or path == 'scripts/support_review.py':
             selected.add('setup')
         elif path.startswith(('showcase/', 'tests/showcase/')) or path == 'scripts/check-theme-submissions.cjs':
             selected.add('preview')
