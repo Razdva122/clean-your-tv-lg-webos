@@ -97,12 +97,13 @@ Paths:
   Home. The fresh single-tile handoff rejects the option: the TV review screen
   owns the choice. Legacy and C1 native-gate installs skip `activate_root` and
   record the mode instead (`cytv/home_chooser.py`).
-- Homebrew tile: the review screen shows the same step only when the inspection
-  reports Home Chooser installed. Before runtime preparation the state is
-  unknown; after preparation the tile stops at the step if Home Chooser is
-  found. **Home Chooser Home Replace** submits
-  `install_driver.py install --home-chooser` (never with
-  `--activate-after-install`).
+- The Homebrew tile checks Home Chooser after runtime preparation. When it
+  is installed, only `install_driver.py install --home-chooser` is offered,
+  and only after LG Home is selected. Unknown ownership requires a recheck.
+  Local activation requires verified absence of Home Chooser, its
+  selection and gate, and the external manager record. The local driver
+  checks again before saving activation approval, at setup dispatch and
+  before manual activation. These checks do not migrate existing routing.
 - Recording (tile worker): inside the product lease at the `readback` stage,
   before completion and before `retire_staging()` removes the staged payload.
   `record_external_home()` checks the staged runtime binding, runs

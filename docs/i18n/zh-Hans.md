@@ -88,6 +88,10 @@ Root 安装程序会在需要时自动使用经过验证的内部临时存储空
 
 ### Home Chooser（可选，Root）
 
+如果已安装 Home Chooser，电视上的安装程序会自动使用它。如果设置暂停，请在 Home Chooser 中选择 LG Home，然后重新检查状态。
+
+**电脑或 Android 设备**
+
 如果已通过 Homebrew Channel 安装 [Home Chooser](https://github.com/webosbrew/home-chooser)，Root 设置会显示一个额外步骤：**Home 键应如何工作？** 未安装 Home Chooser 时不会显示此步骤。
 
 - **由 CYTV 替换 Home**（默认）：Clean Your TV 通过**更改 Home**控制 Home 键。

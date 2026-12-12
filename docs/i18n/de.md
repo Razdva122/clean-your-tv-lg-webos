@@ -88,6 +88,10 @@ Zum Entfernen am Fernseher öffnen Sie in Root Home **Einstellungen → Erweiter
 
 ### Home Chooser (optional, Root)
 
+Das Installationsprogramm auf dem Fernseher verwendet automatisch Home Chooser, wenn es installiert ist. Falls die Einrichtung anhält, wähle LG Home in Home Chooser und prüfe den Status erneut.
+
+**Computer oder Android**
+
 Ist [Home Chooser](https://github.com/webosbrew/home-chooser) über Homebrew Channel installiert, zeigt die Root-Einrichtung einen zusätzlichen Schritt: **Wie soll die Home-Taste funktionieren?** Ohne Home Chooser erscheint dieser Schritt nicht.
 
 - **CYTV ersetzt Home** (Standard): Clean Your TV steuert die Home-Taste mit **Home ändern**.

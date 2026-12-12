@@ -88,6 +88,10 @@ Developer Mode позволяет CYTV установить приложения
 
 ### Home Chooser (необязательно, Root)
 
+Установщик на телевизоре автоматически использует Home Chooser, если он установлен. Если установка приостановилась, выберите LG Home в Home Chooser и нажмите «Проверить статус».
+
+**Компьютер или Android**
+
 Если [Home Chooser](https://github.com/webosbrew/home-chooser) установлен из Homebrew Channel, настройка Root показывает дополнительный шаг: **Как должна работать кнопка Home?** Без Home Chooser этот шаг не показывается.
 
 - **CYTV заменяет Home** (по умолчанию): Clean Your TV управляет кнопкой Home через **Изменить Home**.

@@ -123,7 +123,7 @@ diagnostic report and keep recovery files. [Recovery](RECOVERY.md).
 
 [Home Chooser](https://github.com/webosbrew/home-chooser) is a separate Homebrew
 Channel app that decides which launcher the Home button opens. When it is
-installed, Root setup and Root reinstallation show a separate step, **How should
+installed, computer and Android Root installers show a separate step, **How should
 the Home button work?**, with two choices. A reinstallation asks before
 anything is removed and keeps the answer if you continue it later:
 
@@ -141,13 +141,13 @@ unchanged. To use Home Chooser Home Replace:
    installing Home Chooser. If another launcher is selected, installation stops
    and asks you to select LG Home in Home Chooser first; it never changes or
    removes Home Chooser. This check also applies to CYTV Home Replace.
-3. Install Root and choose **Home Chooser Home Replace** (console:
-   `--home-manager home-chooser`; on-TV installer: the same button on the review
-   screen). With the option, a missing Home Chooser stops installation before
-   any change; it never falls back to Change Home.
-4. After installation, open Home Chooser and select **Clean Your TV Home**. The
-   installer then asks you to press Home once on the physical remote and to
-   report what opened, as in the normal Root setup.
+3. On a computer or Android, choose **Home Chooser Home Replace**. In the
+   console use `--home-manager home-chooser`. The option requires Home Chooser.
+   The TV Installer selects this mode automatically when it detects Home Chooser.
+   Choose **Install** and confirm.
+4. After installation, open Home Chooser and select **Clean Your TV Home**.
+   Press Home once on the physical remote and check which launcher opens.
+   If your installer asks, report the result.
 
 In this mode Clean Your TV never turns on **Change Home**: there is no key filter
 or Home guardian, the Home button and triple-Home are handled by Home Chooser,
@@ -218,14 +218,16 @@ already-rooted ARM32 TV, effective root services, a verified candidate package
 and passing runtime/storage checks. For Root, choose
 **Install and activate** and confirm once. The Installer sets up Root Home,
 Root Updater and System Updater together, then activates Root Home.
-When Home Chooser is installed, the review screen asks **How should the Home
-button work?**; **Home Chooser Home Replace** installs the same components
-without activating Root Home, see [Home Chooser](#home-chooser). If it
+With [Home Chooser](#home-chooser) installed, the TV Installer offers only
+**Install** and leaves button control with Home Chooser. If another launcher
+is selected, select LG Home in Home Chooser and choose **Check status**.
+An inconclusive check also requires a recheck before activation. If the Installer
 finds compatible settings from a previous Clean Your TV Home setup, it
 imports them automatically. If the TV needs the bundled Python runtime, the
 confirmation includes preparing it and proceeding only after the TV passes
 the checks. An active emergency stop keeps Root Home disabled. The
-maintenance screen still offers **Activate Root Home** and **Restore LG Home**.
+maintenance screen only offers **Activate Root Home** when it verifies that
+Home Chooser is absent and no external selection remains.
 Homebrew updates the Installer app. The product updaters handle Clean Your TV
 updates.
 

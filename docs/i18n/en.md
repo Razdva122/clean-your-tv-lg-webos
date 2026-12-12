@@ -88,6 +88,10 @@ To uninstall from the TV, open **Settings → Advanced → Clean Your TV recover
 
 ### Home Chooser (optional, Root)
 
+On the TV, the installer uses Home Chooser automatically when installed. If setup pauses, select LG Home in Home Chooser and check the status again.
+
+**Computer or Android**
+
 If [Home Chooser](https://github.com/webosbrew/home-chooser) is installed from Homebrew Channel, Root setup shows an extra step, **How should the Home button work?** Without Home Chooser this step is not shown.
 
 - **CYTV Home Replace** (default): Clean Your TV controls the Home button with **Change Home**.
