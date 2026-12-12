@@ -86,6 +86,17 @@ If the installer reports a problem, follow the step shown on the screen. Choose 
 
 To uninstall from the TV, open **Settings → Advanced → Clean Your TV recovery** in Root Home, then choose **Remove complete product** and confirm. If asked for a full restart, restart the TV, reopen Clean Your TV and continue the same removal. After removal is verified, you can remove the Installer tile from the result screen.
 
+### Home Chooser (optional, Root)
+
+If [Home Chooser](https://github.com/webosbrew/home-chooser) is installed from Homebrew Channel, Root setup shows an extra step, **How should the Home button work?** Without Home Chooser this step is not shown.
+
+- **CYTV Home Replace** (default): Clean Your TV controls the Home button with **Change Home**.
+- **Home Chooser Home Replace**: Home Chooser manages the Home button and **Change Home** stays off.
+
+After installing Home Chooser, open it once. **LG Home** must be selected in Home Chooser before installation; otherwise setup stops until you select it. After installation, open Home Chooser and select **Clean Your TV Home**.
+
+**Before removing Clean Your TV, select LG Home in Home Chooser.**
+
 ## 5. Check your remote
 
 1. Open another TV app and briefly press **Home**. Clean Your TV should open. Tell the wizard what you saw; leave the check skipped if you did not test it.
@@ -98,6 +109,10 @@ To uninstall from the TV, open **Settings → Advanced → Clean Your TV recover
 During recovery, read the Home destination, package evidence and unfinished step separately. If a check is missing, keep the saved connection and follow the next step shown. The diagnostic report includes the same details.
 
 In the Home grid, roll the Magic Remote wheel to move by row. After scrolling stops, point at a visible tile to start the next wheel gesture from its row; pointing alone does not scroll. In Ribbon, the wheel moves along the strip.
+
+If setup stops because the TV cannot identify which Root Beta request finished, exit setup. For an earlier unfinished installation, open the recovery options for the saved TV connection.
+
+Run `cytv status --read-only` with the saved connection. Enter the SSH password if prompted. This check keeps the profile and recovery records unchanged. If recovery offers to finish with LG Home, choose it to leave Home control off. Otherwise keep the records and do not retry installation.
 
 To migrate the existing Root Beta startup runtime, turn **Change Home** off and run `cytv migrate-root-beta --edition root --root-variant node012-beta` with the saved Root SSH connection. The application and preferences are kept. Migration stops if an earlier removal has already changed the installation. After completion, turn Change Home on and choose the startup sources in Home settings.
 
@@ -201,7 +216,7 @@ In the desktop installer, open **Maintenance → Advanced → Adjust LG settings
 
 ## Settings
 
-The screensaver is on by default when there is no saved preference. To turn it off, open **Home settings → Screensaver**.
+Open **Home settings → Screensaver** to see where and when it starts automatically. Pick **Clock only** for time and date on a dark background, or choose another background and use **Show clock and date**. In **Ambient glow**, the clock changes style every 15 minutes. The glow and clock dim from 23:00 to 06:00 TV time. Select **Preview screensaver** to see it full screen. Press **Back** on the remote to return to the preview button. The screensaver is on by default when there is no saved preference.
 
 Under **Settings → Tiles and grid**, turn on **Sort by most used** to bring apps you launch often to the top of the grid. The dock keeps its order. Hold OK to edit in manual order, including moving a tile to Hide. Turn the switch off to return to your manual order. You can also choose this at the end of the cytv installer’s Settings step.
 

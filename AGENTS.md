@@ -266,6 +266,24 @@ ending a task, reconcile statuses with the actual remaining work. Replace old
 after writing them. Preserve concurrent label changes by re-reading each issue
 before updating it and changing only the intended labels.
 
+### Reduce repeat support requests
+
+Before requesting another device run, identify the latest operation and
+installer version, the last verified step, and the single observation still
+needed. Check existing reports for it first. Confirm suggested commands on
+the matching build, including whether they require interactive input. Use
+the matching Home recording scenario when it covers the missing observation.
+If no owner action is needed, keep the next step with the project.
+
+In the existing task summary, record active minutes per issue for analysis,
+implementation and verification when measured. Record CI and owner waits
+separately. Mark unknown durations as unknown. Do not count overlapping work
+twice or post a separate timing comment on a user report.
+
+For weekly reviews, use the [support review script](docs/development/INSTALLER-DIAGNOSTICS.md#find-recurring-symptoms-before-requesting-more-reports)
+to identify recurring symptoms. Verify matches against current evidence before
+grouping fixes. Treat title matches as leads and report time coverage.
+
 ### Required updates while fixing an issue
 
 When taking an issue, set `status:analyzing` while investigating and
@@ -285,14 +303,17 @@ issue in the frozen release inventory and ensure that each receives a comment
 and an accurate status. This is part of the release task, not an optional
 follow-up:
 
-1. After the merge, check publication progress. If publication is still pending
-   or has failed, post or update one factual merge update per included issue:
-   link the release PR, describe the included fix or partial improvement, and
-   state that public delivery is pending or blocked. Keep a fully addressed
-   issue at `status:awaiting-release`; preserve the unresolved-original status
-   for partial fixes. Never announce delivery or set `status:released` merely
-   because the candidate merged. Reuse an existing equivalent update rather
-   than posting duplicates on retries.
+1. Check publication progress after the merge. For the first ten minutes
+   from GitHub's merge timestamp, keep routine progress on the release PR.
+   Continue monitoring until verification succeeds, publication fails, or the
+   ten minutes elapse. On failure, report the blocker immediately. At ten
+   minutes, recheck verification and send a delay notice only if still pending.
+   For a failure or delay, post or update one comment per included issue with
+   the release PR link, the relevant change and the current delivery state.
+   Reuse that comment on retries. Keep fully addressed issues at
+   `status:awaiting-release` until verified publication and preserve the
+   unresolved original status for partial improvements. Never infer delivery
+   from a merge or elapsed time.
 2. After successful publication and final package/feed verification, verify
    that the existing release notification automation posted the shipping notice
    on every included issue. Reuse those notices; do not add a duplicate human

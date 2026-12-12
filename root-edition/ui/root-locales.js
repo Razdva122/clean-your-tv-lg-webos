@@ -4366,3 +4366,164 @@ if (window.HomeI18n)
         'Permisiunile programului vechi de actualizare s-au modificat. Este necesară recuperarea de pe computer.'
     }
   });
+// Home Chooser mode (#997).
+if (window.HomeI18n)
+  window.HomeI18n.add({
+    en: {
+      'LG Home via Home Chooser': 'LG Home via Home Chooser',
+      'Select LG Home in Home Chooser.': 'Select LG Home in Home Chooser.',
+      'Opening Home Chooser…': 'Opening Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Could not open Home Chooser. Try again.',
+      'Home button is managed by Home Chooser.':
+        'Home button is managed by Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Home opens the launcher selected in Home Chooser.'
+    },
+    cs: {
+      'LG Home via Home Chooser': 'LG Home přes Home Chooser',
+      'Select LG Home in Home Chooser.': 'V Home Chooser vyberte LG Home.',
+      'Opening Home Chooser…': 'Otevírání Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Home Chooser se nepodařilo otevřít. Zkuste to znovu.',
+      'Home button is managed by Home Chooser.':
+        'Tlačítko Home spravuje Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Tlačítko Home otevře spouštěč vybraný v Home Chooser.'
+    },
+    de: {
+      'LG Home via Home Chooser': 'LG Home über Home Chooser',
+      'Select LG Home in Home Chooser.':
+        'Wählen Sie in Home Chooser LG Home aus.',
+      'Opening Home Chooser…': 'Home Chooser wird geöffnet…',
+      'Could not open Home Chooser. Try again.':
+        'Home Chooser konnte nicht geöffnet werden. Versuche es erneut.',
+      'Home button is managed by Home Chooser.':
+        'Die Home-Taste wird von Home Chooser verwaltet.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Die Home-Taste öffnet den in Home Chooser ausgewählten Launcher.'
+    },
+    es: {
+      'LG Home via Home Chooser': 'LG Home con Home Chooser',
+      'Select LG Home in Home Chooser.': 'Selecciona LG Home en Home Chooser.',
+      'Opening Home Chooser…': 'Abriendo Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'No se pudo abrir Home Chooser. Inténtalo de nuevo.',
+      'Home button is managed by Home Chooser.':
+        'Home Chooser gestiona el botón Home.',
+      'Home opens the launcher selected in Home Chooser.':
+        'El botón Home abre el launcher seleccionado en Home Chooser.'
+    },
+    'pt-BR': {
+      'LG Home via Home Chooser': 'LG Home pelo Home Chooser',
+      'Select LG Home in Home Chooser.': 'Selecione o LG Home no Home Chooser.',
+      'Opening Home Chooser…': 'Abrindo Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Não foi possível abrir o Home Chooser. Tente novamente.',
+      'Home button is managed by Home Chooser.':
+        'O botão Home é gerenciado pelo Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'O botão Home abre o launcher selecionado no Home Chooser.'
+    },
+    fr: {
+      'LG Home via Home Chooser': 'LG Home via Home Chooser',
+      'Select LG Home in Home Chooser.':
+        'Sélectionnez LG Home dans Home Chooser.',
+      'Opening Home Chooser…': 'Ouverture de Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Impossible d’ouvrir Home Chooser. Réessayez.',
+      'Home button is managed by Home Chooser.':
+        'Le bouton Home est géré par Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Le bouton Home ouvre le lanceur sélectionné dans Home Chooser.'
+    },
+    it: {
+      'LG Home via Home Chooser': 'LG Home tramite Home Chooser',
+      'Select LG Home in Home Chooser.': 'Seleziona LG Home in Home Chooser.',
+      'Opening Home Chooser…': 'Apertura di Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Impossibile aprire Home Chooser. Riprova.',
+      'Home button is managed by Home Chooser.':
+        'Il tasto Home è gestito da Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Il tasto Home apre il launcher selezionato in Home Chooser.'
+    },
+    ko: {
+      'LG Home via Home Chooser': 'Home Chooser로 LG Home',
+      'Select LG Home in Home Chooser.':
+        'Home Chooser에서 LG Home을 선택하세요.',
+      'Opening Home Chooser…': 'Home Chooser를 여는 중…',
+      'Could not open Home Chooser. Try again.':
+        'Home Chooser를 열 수 없습니다. 다시 시도하세요.',
+      'Home button is managed by Home Chooser.':
+        'Home 버튼은 Home Chooser가 관리합니다.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Home 버튼을 누르면 Home Chooser에서 선택한 런처가 열립니다.'
+    },
+    hi: {
+      'LG Home via Home Chooser': 'Home Chooser से LG Home',
+      'Select LG Home in Home Chooser.': 'Home Chooser में LG Home चुनें।',
+      'Opening Home Chooser…': 'Home Chooser खोला जा रहा है…',
+      'Could not open Home Chooser. Try again.':
+        'Home Chooser नहीं खुल सका। दोबारा कोशिश करें।',
+      'Home button is managed by Home Chooser.':
+        'Home बटन को Home Chooser संभालता है।',
+      'Home opens the launcher selected in Home Chooser.':
+        'Home बटन Home Chooser में चुना गया लॉन्चर खोलता है।'
+    },
+    pl: {
+      'LG Home via Home Chooser': 'LG Home przez Home Chooser',
+      'Select LG Home in Home Chooser.': 'Wybierz LG Home w Home Chooser.',
+      'Opening Home Chooser…': 'Otwieranie Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Nie można otworzyć Home Chooser. Spróbuj ponownie.',
+      'Home button is managed by Home Chooser.':
+        'Przyciskiem Home zarządza Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Przycisk Home otwiera launcher wybrany w Home Chooser.'
+    },
+    ro: {
+      'LG Home via Home Chooser': 'LG Home prin Home Chooser',
+      'Select LG Home in Home Chooser.': 'Selectează LG Home în Home Chooser.',
+      'Opening Home Chooser…': 'Se deschide Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Home Chooser nu a putut fi deschis. Încearcă din nou.',
+      'Home button is managed by Home Chooser.':
+        'Butonul Home este gestionat de Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Butonul Home deschide launcherul selectat în Home Chooser.'
+    },
+    ru: {
+      'LG Home via Home Chooser': 'LG Home через Home Chooser',
+      'Select LG Home in Home Chooser.': 'Выберите LG Home в Home Chooser.',
+      'Opening Home Chooser…': 'Открытие Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Не удалось открыть Home Chooser. Попробуйте ещё раз.',
+      'Home button is managed by Home Chooser.':
+        'Кнопкой Home управляет Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Кнопка Home открывает лаунчер, выбранный в Home Chooser.'
+    },
+    'zh-Hans': {
+      'LG Home via Home Chooser': '通过 Home Chooser 返回 LG Home',
+      'Select LG Home in Home Chooser.': '请在 Home Chooser 中选择 LG Home。',
+      'Opening Home Chooser…': '正在打开 Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        '无法打开 Home Chooser。请重试。',
+      'Home button is managed by Home Chooser.':
+        'Home 键由 Home Chooser 管理。',
+      'Home opens the launcher selected in Home Chooser.':
+        'Home 键会打开在 Home Chooser 中选择的启动器。'
+    },
+    'zh-Hant': {
+      'LG Home via Home Chooser': '透過 Home Chooser 返回 LG Home',
+      'Select LG Home in Home Chooser.': '請在 Home Chooser 中選擇 LG Home。',
+      'Opening Home Chooser…': '正在開啟 Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        '無法開啟 Home Chooser。請重試。',
+      'Home button is managed by Home Chooser.':
+        'Home 鍵由 Home Chooser 管理。',
+      'Home opens the launcher selected in Home Chooser.':
+        'Home 鍵會開啟在 Home Chooser 中選擇的啟動器。'
+    }
+  });

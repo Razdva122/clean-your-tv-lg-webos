@@ -1,0 +1,140 @@
+"""Home Chooser mode for Root installation (#997).
+
+Home Chooser (org.webosbrew.homechooser) can select Root Home as the TV
+launcher. In this mode Root installs as usual, but Change Home is never turned
+on. Admission is unchanged; this module only adds one read-only observation and
+records the mode on the TV after a verified installation. It never changes or
+removes Home Chooser.
+"""
+import re
+
+from .errors import UserError
+
+MANAGER = 'home-chooser'
+STANDARD = 'cytv'  # CYTV Home Replace chosen in the Home button step
+APP = 'org.webosbrew.homechooser'
+CHOICE = '/var/lib/webosbrew/homechooser/home'
+GATE_TARGET = '/usr/bin/com.webos.app.home'
+INSTALLED = '/media/developer/apps/usr/palm/applications/' + APP
+
+# The choice file and the bind mount exist only while a launcher is selected.
+# With "LG Home" selected, Home Chooser removes both and restores the stock
+# key filter list.
+PROBE = ('a=0; c=0; g=0; '
+         '[ -d ' + INSTALLED + ' ] && a=1; '
+         '{ [ -e ' + CHOICE + ' ] || [ -L ' + CHOICE + ' ]; } && c=1; '
+         "grep -qs ' " + GATE_TARGET + " ' /proc/self/mountinfo && g=1; "
+         "printf 'CYTV_HOME_CHOOSER %s %s %s' \"$a\" \"$c\" \"$g\"")
+
+LAUNCHER_ACTIVE = ('Home Chooser is using another launcher. Select LG Home in Home Chooser first, '
+                   'then check again. Installation has not started.')
+NOT_INSTALLED = ('Home Chooser Home Replace needs Home Chooser, which is not installed. Install it from '
+                 'Homebrew Channel and open it once. Installation has not started.')
+UNVERIFIED = 'Home Chooser state could not be verified. Installation has not started.'
+HELPER_RUNNING = ('Root is installed, but Home Helper has not stopped. Press Home three times within two seconds '
+                  '(older Helper: hold Home for two seconds), release all buttons, then run the installer again '
+                  'to continue. Change Home stays off.')
+WAIT = 'Open Home Chooser on the TV and select LG Home. Then continue to check again.'
+REMOVE_FIRST = ('If Home Chooser manages the Home button, first select LG Home in Home Chooser '
+                'before removing Clean Your TV.')
+# The Home button step, shown only while Home Chooser is installed.
+HEADING = 'How should the Home button work?'
+CYTV_TITLE = 'CYTV Home Replace'
+CYTV_DETAIL = 'Clean Your TV controls the Home button itself with Change Home.'
+CHOOSER_TITLE = 'Home Chooser Home Replace'
+CHOOSER_DETAIL = ('Home Chooser manages the Home button and Clean Your TV never turns on Change Home. '
+                  'Afterwards select Clean Your TV Home in Home Chooser.')
+PROMPT = 'Home button [1]: '
+
+
+def observe(remote):
+    """Read-only: is Home Chooser installed, and is one of its launchers active?"""
+    try:
+        reply = remote.run(PROBE, timeout=10)
+    except Exception as error:
+        raise UserError(UNVERIFIED, reason_code='root-requirements') from error
+    match = re.fullmatch(r'CYTV_HOME_CHOOSER ([01]) ([01]) ([01])', reply.strip() if isinstance(reply, str) else '')
+    if match is None:
+        raise UserError(UNVERIFIED, reason_code='root-requirements')
+    installed, choice, gate = (value == '1' for value in match.groups())
+    return {'installed': installed, 'launcher_active': choice or gate}
+
+
+def offer(installer, ask, write):
+    """Interactive fresh Root install: a separate Home button step.
+
+    Shown only while Home Chooser is installed. Without it, or when the
+    read-only probe cannot tell, the standard Root setup continues unchanged.
+    """
+    from . import prompts
+    from .terminal import console
+    try:
+        if not observe(installer.remote)['installed']:
+            return None
+    except UserError:
+        return None
+    write = console(write)
+    write.heading(HEADING)
+    write.option(1, CYTV_TITLE, CYTV_DETAIL)
+    write.option(2, CHOOSER_TITLE, CHOOSER_DETAIL)
+    choice = MANAGER if prompts.number(ask, write, PROMPT, 1, 2, default=1) == 2 else STANDARD
+    write(CHOOSER_TITLE if choice == MANAGER else CYTV_TITLE)
+    return choice
+
+
+def show_choice(choice, write):
+    """Repeat the Home button choice before the owner confirms the installation."""
+    from .outcomes import EXTERNAL_HOME
+    if choice == MANAGER:
+        write(EXTERNAL_HOME)
+    elif choice == STANDARD:
+        write(CYTV_DETAIL)
+
+
+def waiter(ask, write):
+    """Interactive recheck until LG Home is selected in Home Chooser."""
+    from . import prompts
+    from .terminal import console
+    write = console(write)
+
+    def wait():
+        write.heading('Select LG Home in Home Chooser')
+        write(WAIT)
+        return prompts.confirm('Check Home Chooser again?', ask, write, default=True)
+    return wait
+
+
+def require_lg_home(installer, *, required=False, wait=None):
+    """Stop until no Home Chooser launcher is active.
+
+    With `required`, a missing Home Chooser is an unmet prerequisite: never a
+    silent fallback to Change Home. `wait` is an interactive callback that
+    returns True to check again.
+    """
+    while True:
+        state = observe(installer.remote)
+        if required and not state['installed']:
+            raise UserError(NOT_INSTALLED, reason_code='home-chooser-missing')
+        if not state['launcher_active']:
+            return state
+        if wait is None or not wait():
+            raise UserError(LAUNCHER_ACTIVE, reason_code='home-chooser-launcher-active')
+
+
+def record(installer):
+    """Record Home Chooser mode on the TV and read it back. Change Home stays off."""
+    installer.progress('Recording that Home Chooser manages the Home button…')
+    reply = installer.root_action('external-home')
+    result = reply.get('result') if isinstance(reply, dict) else None
+    if not isinstance(result, dict) or result.get('external_home') != MANAGER:
+        raise UserError('Home Chooser mode could not be recorded. Run cytv status; Change Home was not turned on.',
+                        reason_code='root-operation-unconfirmed')
+    status = installer.root_action('status').get('result', {})
+    intent = status.get('intent') if isinstance(status, dict) else None
+    if (not isinstance(status, dict) or status.get('external_home') != MANAGER
+            or (intent is not None and (not isinstance(intent, dict) or intent.get('phase') != 'disabled'
+                                        or intent.get('enabled') is not False))):
+        raise UserError('Home Chooser mode readback was not confirmed. Run cytv status; Change Home was not turned on.',
+                        reason_code='root-operation-unconfirmed')
+    return {'installed': 'com.cleanyourtv.root.preview', 'home_changed': False,
+            'launch_requested': False, 'external_home': MANAGER}

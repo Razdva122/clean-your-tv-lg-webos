@@ -148,7 +148,26 @@ def require_root_reinstall_cleanup(result):
                         reason_code='pending-operation')
 
 
+def prepare_root_delivery(installer, budget, reinstall, *, native=False):
+    """Both Root backends must admit the replacement before retiring the old install."""
+    if reinstall:
+        # Never count space that cleanup might reclaim or cache a staging decision
+        # across cleanup. Fresh preflight may itself provision a private runtime.
+        budget.verify(installer.remote, installer.progress)
+        installer.prepare_root_reinstall()
+        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
+        if (native and getattr(installer, '_native_clean_install', False) is not True
+                or not native and installer.tv_info.get('home_backend') == 'c1-native-gate'):
+            raise UserError('The previous cleanup could not be verified. Installation has not started.',
+                            reason_code='clean-handoff-refused')
+    budget.select_staging(installer.remote, installer.progress)
+    return installer.store.root_reinstall_lineage(installer.profile, installer.root_reinstall_payload)
+
+
 class Installer:
+    home_manager = None  # Home Chooser mode (#997); see __init__
+    home_chooser_wait = None
+
     def __init__(self, remote, store, profile, payload, manifest, progress=print, tv_info=None, checks=None, *, homebrew_entry=False):
         self.remote, self.store, self.profile = remote, store, profile
         self.payload, self.manifest, self.progress = Path(payload), manifest, progress
@@ -158,6 +177,12 @@ class Installer:
         self.before_no_root_staging = None
         self.reconnect = None
         self.root_reinstall_payload = None
+        self.root_reinstall_home = None  # Home button choice saved with the removal receipt (#997)
+        # Home Chooser mode (#997): None, or 'home-chooser' to install Root
+        # without ever turning on Change Home. home_chooser_wait is an optional
+        # interactive callback that returns True to check Home Chooser again.
+        self.home_manager = None
+        self.home_chooser_wait = None
         self.tv_info = tv_info if tv_info is not None else {}
         from .checks import CheckList
         self.checks = checks if checks is not None else CheckList()
@@ -519,7 +544,11 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 or reply.get('state') not in ('pending','complete','recovery_required','unknown','fresh','installed','unsupported','conflict','migration_required')):
             raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.', reason_code='root-operation-unconfirmed')
         status = self.tv_info.setdefault('status', {})
-        status.setdefault('device', {})['product'] = diagnostics.context.product_summary(reply)
+        product = diagnostics.context.product_summary(reply)
+        if action == 'native-install' and reply['state'] == 'recovery_required':
+            # Keep the validated binding in memory until the report projection.
+            product['operation'] = operation
+        status.setdefault('device', {})['product'] = product
         return reply
 
     def await_product(self, action, operation, payload, migrate=False):
@@ -718,7 +747,9 @@ with os.fdopen(f,'rb') as stream:
                       self._python_command(['/usr/bin/python3', '-I', '-B', '-c', SYSTEM_PROBE]),
                       '/usr/bin/node -e \'process.exit(Number(process.versions.node.split(".")[0]) >= 8 ? 0 : 1)\'')
             if self.profile.get('root_variant') == 'node012-beta':
-                from .root_runtime import NODE_BETA_PROBE, VENDOR_PROBE
+                from .root_runtime import NODE_BETA_PROBE, VENDOR_PROBE, require_beta_request_identity
+                if install:
+                    require_beta_request_identity(self.remote)
                 probes = (*probes[:-1], NODE_BETA_PROBE)
                 if self.remote.run(VENDOR_PROBE, timeout=10).strip() != 'CYTV_VENDOR_READY':
                     raise UserError('Root Beta vendor modules could not be loaded. Installation has not started. Save the diagnostic report.', reason_code='root-requirements')
@@ -759,12 +790,21 @@ with os.fdopen(f,'rb') as stream:
             observe_blocked_home = False
             if home_interfaces:
                 backend = self.manifest.get('root_backends', {}).get('c1-native-gate')
+                if other_requirements_pass and install and self.home_manager is not None:
+                    # Home Chooser mode: existing admission still follows, but only
+                    # while LG Home is selected in Home Chooser.
+                    from . import home_chooser
+                    home_chooser.require_lg_home(self, required=True, wait=self.home_chooser_wait)
                 if other_requirements_pass:
                     if not install and self.native_root_present():
                         device = self.root_action('status').get('result', {})
                         status = self.tv_info.setdefault('status', {})
                         status.setdefault('device', {})['native_root'] = diagnostics.context.native_root_summary(device)
-                        if device.get('backend') != 'c1-native-gate' or not (self.root_active(device) or self.root_setup_inactive(device)):
+                        # Diagnostics also accept verified Home Chooser ownership (#997);
+                        # operations that need LG Home keep requiring the stock proof.
+                        if device.get('backend') != 'c1-native-gate' or not (
+                                self.root_active(device) or self.root_setup_inactive(device)
+                                or self.root_external_home_owned(device)):
                             raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.', reason_code='root-operation-unconfirmed')
                         self.tv_info['home_backend'] = 'c1-native-gate'
                         for name in CALLS:
@@ -1062,6 +1102,8 @@ printf '%s' "$cytv_state"
                               and pending.get('home_backend') != 'c1-native-gate')
         if pending and not replace_activation:
             raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
+        if self.home_manager is not None and (self.home_manager != 'home-chooser' or self.profile['edition'] != 'root'):
+            raise UserError('Home Chooser mode applies only to Root installation.')
         if self.manifest.get('single_tile') and self.profile['edition'] == 'root':
             self.require_fresh_single_tile()
         if reinstall and migrate:
@@ -1182,6 +1224,26 @@ printf '%s' "$cytv_state"
         condition=' || '.join('[ -e '+p+' ] || [ -L '+p+' ]' for p in root_updater_paths())
         return bool(self.remote.run('if '+condition+'; then printf CYTV_EXISTING_UPDATER; fi').strip())
 
+    def home_manager_receipt(self):
+        """Persist Home Chooser mode in the host receipt so a resumed setup honors it."""
+        return {'home_manager': self.home_manager} if self.home_manager is not None else {}
+
+    def record_home_manager(self):
+        """Finish a verified Root setup in Home Chooser mode; Change Home stays off."""
+        from . import home_chooser
+        pending = self.store.pending(self.profile) or {}
+        if pending.get('home_manager') != home_chooser.MANAGER:
+            raise UserError('Home Chooser mode is not part of this setup. Recovery data was kept.',
+                            reason_code='pending-operation')
+        # A No-root Home Helper from a migrated or resumed setup must not keep the
+        # Home button. Stop it and verify it idle before the handoff; this never
+        # turns on Change Home. Without a Helper this is a read-only check.
+        self.stop_root_helper_for_activation(failure=home_chooser.HELPER_RUNNING)
+        result = home_chooser.record(self)
+        self.outcome.external_home()
+        self.store.finish(self.profile)
+        return result
+
     def install_root(self, inventory, migrate, reinstall=None):
         if self.tv_info.get('home_backend') == 'c1-native-gate':
             from .root_gate import install
@@ -1210,21 +1272,18 @@ printf '%s' "$cytv_state"
             package.verify_root_rollback_format((bundle / package.safe_name(manifest['package'])).read_bytes())
             release_sha = hashlib.sha256((bundle / 'release.json').read_bytes()).hexdigest()
             bundle_sha = hashlib.sha256((bundle / 'bundle.json').read_bytes()).hexdigest()
-            storage.install(self.remote, {str(path.relative_to(bundle)): path.read_bytes()
+            budget = storage.install_budget({str(path.relative_to(bundle)): path.read_bytes()
                             for path in bundle.rglob('*') if path.is_file()} |
                             {'updater/' + str(path.relative_to(updater)): path.read_bytes()
                              for path in updater.rglob('*') if path.is_file()} |
                             ({package.SCREENSAVER_IPK: (self.payload / package.SCREENSAVER_IPK).read_bytes()}
                              if (self.payload / package.SCREENSAVER_IPK).is_file() else {}),
-                            self.progress, root=True)
-            if reinstall:
-                self.prepare_root_reinstall()
-                self.preflight(install=True, home_interfaces=True, after_verified_removal=True)
-            continuation = self.store.root_reinstall_lineage(self.profile, self.root_reinstall_payload)
+                            root=True)
+            continuation = prepare_root_delivery(self, budget, reinstall)
             operation=uuid.uuid4().hex
             self.store.begin(self.profile,'install',release_sha=release_sha,bundle_sha=bundle_sha,migrate=migrate,
                              requires_updater=True,product_operation=operation,stage='coordinator-upload',
-                             recovery_protocol='root-final-readback-v1', **continuation)
+                             recovery_protocol='root-final-readback-v1', **continuation, **self.home_manager_receipt())
             self.progress('Uploading Root and recovery runtime…')
             stage=self.upload_product(bundle)
             self.store.checkpoint(self.profile,stage='coordinator-submitted',product_payload=stage)
@@ -1241,6 +1300,9 @@ printf '%s' "$cytv_state"
             root_staging.retire(self.remote, stage, digests=self._product_digests[stage])
             self.outcome.packages_verified()
             updates_ready = self.profile.get('root_variant') != 'node012-beta'
+            if self.home_manager is not None:
+                return dict(result, **self.record_home_manager(), updates_ready=updates_ready,
+                            beta=not updates_ready)
             # This receipt proves recovery infrastructure readiness, not OTA eligibility.
             self.store.checkpoint(self.profile, action='activate-root', stage='stop-helper', updates_ready=True)
             self.activate_root()
@@ -1361,7 +1423,7 @@ else:
                 and retry.get('journal') == journal and retry.get('intent') == activated['intent']
                 and self.root_active(retry))
 
-    def stop_root_helper_for_activation(self):
+    def stop_root_helper_for_activation(self, failure=None):
         self.progress('Stopping the old Home Helper…')
         while True:
             try:
@@ -1372,7 +1434,7 @@ else:
                 break
             except RuntimeError:
                 if not self.helper_retry():
-                    raise UserError('Root is installed, but Home Helper has not stopped. Press Home three times within two seconds (older Helper: hold Home for two seconds), release all buttons, then use Home settings > Turn on Home control. Run cytv status or cytv restore before reinstalling.') from None
+                    raise UserError(failure or 'Root is installed, but Home Helper has not stopped. Press Home three times within two seconds (older Helper: hold Home for two seconds), release all buttons, then use Home settings > Turn on Home control. Run cytv status or cytv restore before reinstalling.') from None
 
     def recover_failed_activation(self, *, verified_support=False, expected_token=None, stock_only=False,
                                   routing_only=False):
@@ -1691,10 +1753,18 @@ else:
         self.tv_info.pop('root_launcher_lifetime', None)
         diagnostics.context.collect_node_version(self.remote, self.tv_info)
         pending=self.store.pending(self.profile)
-        if self.profile.get('root_variant') == 'node012-beta':
-            from .root_passive import collect_beta
-            observation = collect_beta(self.remote)
+        from .root_passive import collect_beta, direct_native
+        native = self.profile['edition'] == 'root' and direct_native(pending)
+        if self.profile.get('root_variant') == 'node012-beta' or native:
+            observation = collect_beta(self.remote, pending) if native else collect_beta(self.remote)
             self.tv_info['root_beta_state'] = observation
+            if native and read_only:
+                # The passive reader never imports code from an unfinished deployment.
+                stage = observation.get('deployment_stage', 'unknown')
+                result = {'device': {'deployment_stage': stage}, 'pending': pending, 'reconciled': None,
+                          'reconciliation': None, 'can_resume_root_setup': False, 'deployment_stage': stage}
+                self.tv_info['status'] = result
+                return result
             if pending is None and observation.get('deployment_stage') == 'provision-finalize-starting':
                 stage = observation['deployment_stage']
                 result = {'device': {'deployment_stage': stage}, 'pending': None, 'reconciled': None,
@@ -1765,6 +1835,16 @@ else:
                   if initial['reason'] in ('unsupported-receipt', 'inherited-operation')
                   else self._status(reconcile=False, trusted_recovery=pending is not None and
                                     pending.get('recovery_protocol') == 'root-final-readback-v1'))
+        from .root_passive import collect_beta, direct_native
+        if self.profile['edition'] == 'root' and direct_native(pending):
+            proof = collect_beta(self.remote, pending)
+            self.tv_info['root_beta_state'] = proof
+            result['native_home_off_verified'] = (
+                result.get('deployment_stage') == 'installed-recovery-only'
+                and result.get('can_resume_root_setup') is True
+                and proof.get('request_binding') == 'matched'
+                and proof.get('current_app_manifest') == 'present'
+                and self.store.pending(self.profile) == pending)
         result['assessment'] = assess(self.profile, self.store.pending(self.profile), result)
         self.tv_info['status'] = result
         setup = self.tv_info.get('root_setup_recovery', {})
@@ -2095,6 +2175,33 @@ else:
         except (AttributeError, TypeError):
             return False
 
+    @staticmethod
+    def root_external_home_owned(device):
+        """Diagnostic only (#997): Home Chooser owns Home on C1 and Clean Your TV routes nothing.
+
+        The runtime reports this with the Home Chooser record, its verified gate
+        and none of Clean Your TV's own mount, filter, guardian or enabled intent.
+        It is not stock proof: anything that needs LG Home still requires
+        root_setup_inactive().
+        """
+        try:
+            from .root_gate import native_proof
+            effective = device.get('effective', {})
+            intent = device.get('intent') or {}
+            return (device.get('backend') == 'c1-native-gate'
+                    and device.get('external_home') == 'home-chooser'
+                    and device.get('external_home_active') is True
+                    and device.get('recovery', {}).get('integrity_verified') is True
+                    and native_proof(device) is not None
+                    and effective.get('backend') == 'c1-native-gate' and effective.get('profiles') is None
+                    and effective.get('stock_verified') is False and effective.get('mounted') is False
+                    and effective.get('healthy') is False and effective.get('guardian_pid') == 0
+                    and effective.get('filter_installed', False) is False
+                    and effective.get('routing_active', False) is False
+                    and intent.get('enabled') is False and intent.get('phase') == 'disabled')
+        except (AttributeError, TypeError):
+            return False
+
     def can_resume_root_setup(self, pending, device):
         if pending and pending.get('activation_restore_pending') is True:
             if self.profile['edition'] == 'root' and pending.get('action') == 'activate-root':
@@ -2181,26 +2288,35 @@ else:
             return False
 
     def finish_root_setup_disabled(self, expected_pending=None):
-        """Explicitly cancel only verified restored activation, preserving its receipt."""
+        """Archive verified setup without activating Home or resubmitting packages."""
         previous=self.store.pending(self.profile)
         if expected_pending is not None and previous != expected_pending:
             raise UserError('Recovery evidence changed. Check recovery again; recovery data was kept.', reason_code='pending-operation')
         product=bool(previous and previous.get('action')=='install' and previous.get('product_operation'))
         result=self.inspect_root_product(previous) if product else self.observe_recovery()
-        if (self.profile['edition']!='root' or not previous
+        from .root_passive import direct_native
+        native = direct_native(previous) and result.get('native_home_off_verified') is True
+        if (self.profile['edition'] != 'root' or not previous
                 or self.store.pending(self.profile) != previous
-                or (previous.get('action')!='activate-root' and not product)
-                or previous.get('home_backend')=='c1-native-gate'
+                or (previous.get('action') != 'activate-root' and not product and not native)
+                or (previous.get('home_backend') == 'c1-native-gate' and not native)
                 or result.get('can_resume_root_setup') is not True):
             raise UserError('Root setup could not be verified for continuation. Recovery data was kept.')
         from .state import private_write
         receipt=self.store.recovery(self.profile,'finish-root-setup-disabled')
-        private_write(receipt,json.dumps({'action':'finish-root-setup-disabled','stage':'verified',
-            'home_changed':False,'previous':previous,
-            'baseline_sha':result['device']['product']['result']['baseline_sha'] if product else previous['baseline_sha']}).encode())
+        record = {'action': 'finish-root-setup-disabled', 'stage': 'verified',
+                  'home_changed': False, 'previous': previous}
+        if native:
+            record['native_request_verified'] = True
+        else:
+            record['baseline_sha'] = result['device']['product']['result']['baseline_sha'] if product else previous['baseline_sha']
+        private_write(receipt, json.dumps(record).encode())
+        if native:
+            from .root_gate import record_native_installation
+            record_native_installation(self)
         self.store.finish(self.profile)
         self.outcome.packages_verified()
-        return {'home_changed':False,'updates_ready':self.profile.get('root_variant') != 'node012-beta','home_control':'disabled'}
+        return {'home_changed':False,'updates_ready':not native and self.profile.get('root_variant') != 'node012-beta','home_control':'disabled'}
 
     def retained_activation_token(self, pending, observation, *, routing_restore=False):
         from .root_activation import retained_filter_token, retained_retry_receipt, retained_retry_token
@@ -2275,6 +2391,14 @@ else:
             self._save_product_baseline(previous,observation)
             previous = self.store.pending(self.profile)
         self.outcome.packages_verified()
+        if (previous or {}).get('home_manager') is not None:
+            # Home Chooser mode never resumes into Change Home activation.
+            if previous.get('action') != 'install':
+                raise UserError('Root setup could not be verified for continuation. Recovery data was kept.')
+            backend = previous.get('home_backend')
+            return dict(self.record_home_manager(), updates_ready=False if backend else
+                        self.profile.get('root_variant') != 'node012-beta',
+                        **({'backend': backend, 'beta': True} if backend else {}))
         if (previous or {}).get('home_backend') == 'c1-native-gate':
             self.store.checkpoint(self.profile, action='activate-root', stage='stop-helper', updates_ready=False)
             launched = self.activate_root()
@@ -2331,9 +2455,13 @@ print('CYTV_BOOTSTRAP_IDLE')
     def prepare_root_reinstall(self):
         if self.profile['edition'] != 'root':
             raise UserError('Reinstallation requires Root access.')
+        if self.profile.get('root_variant') == 'node012-beta':
+            from .root_runtime import require_beta_request_identity
+            require_beta_request_identity(self.remote)
         self.progress('Restoring LG Home and removing the previous Clean Your TV installation…')
         if self.root_reinstall_payload:
-            pending = self.store.request_clean_removal(self.profile, root_reinstall_payload=self.root_reinstall_payload)
+            pending = self.store.request_clean_removal(self.profile, root_reinstall_payload=self.root_reinstall_payload,
+                                                       root_reinstall_home=self.root_reinstall_home)
             result = self.continue_clean_removal(pending)
             require_root_reinstall_cleanup(result)
         else:

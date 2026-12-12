@@ -125,13 +125,7 @@ def guardian_ping(transaction):
 
 def require_guardian(transaction):
     d.trusted_dir(ROOT)
-    pulse=path(transaction).with_suffix('.guard')
-    try:
-        value=d.safe_json(pulse)
-    except d.StateFileReplaced:
-        # A concurrent publisher can replace every snapshot in the first read.
-        # Retry once and check freshness against the clock after the reread.
-        value=d.safe_json(pulse)
+    value=d.safe_json_pulse(path(transaction).with_suffix('.guard'))
     from persistent_lease import finite
     if (value.get('transaction') != transaction or not finite(value.get('issued'))
             or not 0 <= time.monotonic()-value['issued'] < 2):

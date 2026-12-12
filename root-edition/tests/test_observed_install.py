@@ -14,7 +14,7 @@ class Fake:
  def communicate(self,timeout):return b'',b''
  def close(self):self.stdout.close();os.close(self.writer)
 class Tests(unittest.TestCase):
- def run_case(self,final=True,mismatch=False,active=False,callback=None,accepted_event=False,accept_error=False,ready_callback=None,check_stage=False,completed_callback=None):
+ def run_case(self,final=True,mismatch=False,active=False,callback=None,accepted_event=False,accept_error=False,ready_callback=None,check_stage=False,completed_callback=None,direct_reply=None):
   tmp=tempfile.TemporaryDirectory();root=Path(tmp.name);source=root/'private';source.mkdir(mode=0o700)
   package=source/'test.ipk';package.write_bytes(b'verified package');package.chmod(0o600)
   public=root/'public'
@@ -33,7 +33,7 @@ class Tests(unittest.TestCase):
      self.assertEqual(Path(ipk).parent.stat().st_mode & 0o777,0o755)
      self.assertEqual(source.stat().st_mode & 0o777,0o700)
      self.assertEqual(package.stat().st_mode & 0o777,0o600)
-    p.send({'statusValue':37})
+    p.send({'statusValue':37} if direct_reply is None else direct_reply)
     if accepted_event:procs[0].send({'id':'test.app','returnValue':False if accept_error else True,'statusValue':37,'details':{'packageId':'test.app','ipkFile':ipk,'client':'wrong' if mismatch else 'com.webos.lunasend-42'}})
     if final:procs[0].send({'message':'Готово','id':'test.app','statusValue':30,'details':{'packageId':'test.app','ipkFile':ipk,'client':'wrong' if mismatch else 'com.webos.lunasend-42'}})
    p.uri=args[2];return p
@@ -98,6 +98,28 @@ class Tests(unittest.TestCase):
  def test_matching_independent_completion(self):self.assertTrue(self.run_case()[0]['completed'])
  def test_missing_completion_unknown(self):
   with self.assertRaises(OutcomeUnknown):self.run_case(final=False)
+ def test_direct_install_failure_is_reported_without_claiming_an_outcome(self):
+  from deploy import install_failure, install_failure_details
+  from cytv.errors import root_driver_details
+  event={'returnValue':False,'errorCode':-102,'errorText':'PRIVATE'}
+  accepted=[];completed=[]
+  with self.assertRaises(OutcomeUnknown) as caught:
+   self.run_case(final=False,check_stage=True,callback=accepted.append,
+                 completed_callback=completed.append,direct_reply=event)
+  detail=install_failure_details(install_failure(caught.exception,attempt='a'*32),'a'*32)
+  report=root_driver_details(detail)
+  self.assertEqual(report['exception_type'],'InstallReplyRejected')
+  self.assertEqual(report['luna_error_code'],-102)
+  self.assertNotIn('PRIVATE',json.dumps(report))
+  self.assertEqual((accepted,completed),([],[]))
+ def test_only_a_negative_reply_for_this_request_is_reported(self):
+  for event in ({'returnValue':True,'subscribed':True},
+                {'returnValue':False,'id':'other','errorCode':-102}, []):
+   with self.subTest(event=event),self.assertRaisesRegex(OutcomeUnknown,'No matching backend completion'):
+    self.run_case(final=False,direct_reply=event)
+ def test_independent_completion_remains_authoritative(self):
+  result,_=self.run_case(direct_reply={'returnValue':False,'errorCode':-102})
+  self.assertTrue(result['completed'])
  def test_other_client_completion_unknown(self):
   with self.assertRaises(OutcomeUnknown):self.run_case(mismatch=True)
  def test_nonidle_refuses_start(self):

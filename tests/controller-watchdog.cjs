@@ -40,7 +40,8 @@ function controller({
     cleanups = [],
     logs = [],
     launches = [],
-    methods = {};
+    methods = {},
+    processHandlers = {};
   files.set(dir + 'apps.json', appsConfig);
   files.set(dir + 'ssap-key.json', JSON.stringify({ key: 'fixture' }));
   if (blocked) files.set(dir + 'blocked', 'stopped');
@@ -214,7 +215,9 @@ function controller({
         const elapsed = now + synchronousMs;
         return [Math.floor(elapsed / 1000), (elapsed % 1000) * 1e6];
       },
-      on() {},
+      on(name, handler) {
+        processHandlers[name] = handler;
+      },
       exit(c) {
         exit = c;
         if (loading) throw exitSignal;
@@ -286,6 +289,7 @@ function controller({
     foreground: (id) => watch.fg(id),
     reset: () => watch.reset(),
     power: (p) => watch.power(p),
+    crash: (error) => processHandlers.uncaughtException(error),
     get exit() {
       return exit;
     },
@@ -509,40 +513,55 @@ test('setup retry exhaustion publishes a permanent Stop instead of reusing its g
   assert.notEqual(c.files.get(dir + 'stop-generation'), token);
   assert(blocked(c));
 });
-test('single CARD emergency returns to LG after cleanup without requiring cross-app close', () => {
-  let closes = 0;
+test('triple Home closes the canonical popup after relay cleanup before launching LG', () => {
+  let reply;
   const c = controller({
-    luna: (uri, p, cb) => {
-      if (uri.endsWith('/closeByAppId')) {
-        closes++;
-        cb({ payload: { returnValue: false } });
-        return true;
-      }
+    luna(uri, p, cb) {
+      if (!uri.endsWith('/closeByAppId')) return;
+      assert.equal(p.id, 'com.gathin.tvhome');
+      reply = cb;
+      return true;
     }
   });
+  c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+  c.foreground('test.window.music');
   c.close(27);
-  assert(
-    !c.launches.includes('com.webos.app.home'),
-    'relay cleanup must precede LG'
-  );
+  assert.equal(reply, undefined);
   c.cleanup();
-  assert.equal(
-    c.launches.at(-1),
-    'com.webos.app.home',
-    'cross-app close permission is not required to background a CARD'
-  );
-  assert.equal(closes, 0);
   assert(blocked(c));
+  assert(!c.launches.includes('com.webos.app.home'));
+  reply({ payload: { returnValue: true } });
+  assert.equal(c.launches.at(-1), 'com.webos.app.home');
   c.advance(300);
   assert.equal(c.exit, 27);
   assert(
     c.logs.some(
       (x) =>
         x.event === 'terminal-ui-requested' &&
-        x.homeClosed === false &&
+        x.homeClosed === true &&
         x.lgLaunchAccepted === true
     )
   );
+});
+test('Stop can release a Developer Mode popup after ordinary close is refused', () => {
+  const calls = [];
+  const c = controller({
+    luna(uri, p, cb) {
+      if (!uri.endsWith('/closeByAppId')) return;
+      calls.push([uri, p.id]);
+      cb({ payload: { returnValue: uri.endsWith('/dev/closeByAppId') } });
+      return true;
+    }
+  });
+  c.close(27);
+  c.cleanup();
+  const base = 'luna://com.webos.applicationManager/';
+  assert.deepEqual(calls, [
+    [base + 'closeByAppId', 'com.gathin.tvhome'],
+    [base + 'dev/closeByAppId', 'com.gathin.tvhome']
+  ]);
+  assert.equal(c.launches.at(-1), 'com.webos.app.home');
+  assert(blocked(c));
 });
 test('ordinary CARD Home does not wait for overlay foreground context', () => {
   let queries = 0;
@@ -557,7 +576,7 @@ test('ordinary CARD Home does not wait for overlay foreground context', () => {
   assert.equal(c.launches.length, before + 1);
   assert.equal(c.launches.at(-1), 'com.gathin.tvhome');
 });
-test('ordinary CARD context changes and emergency background it without cross-app close', () => {
+test('standby leaves Home resident until emergency Stop', () => {
   let closes = 0;
   const c = controller({
     luna: (uri) => {
@@ -575,11 +594,7 @@ test('ordinary CARD context changes and emergency background it without cross-ap
   );
   c.close(27);
   c.cleanup();
-  assert.equal(
-    closes,
-    0,
-    'emergency normally activates LG without killing the CARD'
-  );
+  assert.equal(closes, 1, 'Stop releases the canonical popup');
   c.advance(300);
   assert.equal(c.exit, 27);
 });
@@ -691,7 +706,7 @@ test('emergency drains an in-flight Home launch before normally activating LG', 
   held({ payload: { returnValue: true } });
   c.advance(50);
   assert.equal(calls.at(-1), 'com.webos.app.home');
-  assert(!calls.includes('close'));
+  assert.deepEqual(calls.slice(-2), ['close', 'com.webos.app.home']);
   c.advance(300);
   assert.equal(c.exit, 27);
 });
@@ -717,39 +732,42 @@ test('Stop drains an initial Home launch before any relay exists', () => {
   assert.deepEqual(order, [], 'close/LG must not race initial launch');
   held({ payload: { returnValue: true } });
   c.advance(50);
-  assert.deepEqual(order, ['LG']);
+  assert.deepEqual(order, ['close', 'LG']);
   c.advance(300);
   assert.equal(c.exit, 0);
   assert.equal(c.workers.length, 0);
   assert(blocked(c));
 });
 for (const reply of [false, null, 'timeout'])
-  test('CARD emergency never depends on cross-app close ' + reply, () => {
-    let closes = 0;
-    const c = controller({
-      luna: (uri, p, cb) => {
-        if (uri.endsWith('/closeByAppId')) {
-          closes++;
-          if (reply !== 'timeout')
-            cb({ payload: reply === null ? {} : { returnValue: reply } });
-          return true;
+  test(
+    'emergency still launches LG after unconfirmed popup close ' + reply,
+    () => {
+      let closes = 0;
+      const c = controller({
+        luna: (uri, p, cb) => {
+          if (uri.endsWith('/closeByAppId')) {
+            closes++;
+            if (reply !== 'timeout')
+              cb({ payload: reply === null ? {} : { returnValue: reply } });
+            return true;
+          }
         }
-      }
-    });
-    c.close(27);
-    c.cleanup();
-    c.advance(10000);
-    assert.equal(c.exit, 27);
-    assert(blocked(c));
-    assert.equal(closes, 0);
-    assert(!c.logs.some((x) => x.event === 'terminal-ui-failed'));
-    assert(c.launches.includes('com.webos.app.home'));
-    assert(
-      c.logs.some(
-        (x) => x.event === 'terminal-ui-requested' && x.homeClosed === false
-      )
-    );
-  });
+      });
+      c.close(27);
+      c.cleanup();
+      c.advance(10000);
+      assert.equal(c.exit, 27);
+      assert(blocked(c));
+      assert.equal(closes, reply === false ? 2 : 1);
+      assert(!c.logs.some((x) => x.event === 'terminal-ui-failed'));
+      assert(c.launches.includes('com.webos.app.home'));
+      assert(
+        c.logs.some(
+          (x) => x.event === 'terminal-ui-requested' && x.homeClosed === false
+        )
+      );
+    }
+  );
 test('timed-out Home launch cannot race a final LG launch or replay after a late reply', () => {
   let late,
     hold = false;
@@ -837,7 +855,7 @@ test('explicit Stop launches the observed Full Home and keeps the latch', () => 
   assert(blocked(c));
   assert.equal(c.launches.at(-1), 'com.webos.app.fullhome');
 });
-test('relay Stop code 22 cleans input then backgrounds CARD via normal LG activation', () => {
+test('relay Stop code 22 cleans input and closes Home before LG activation', () => {
   let closes = 0;
   const c = controller({
     luna: (uri) => {
@@ -850,7 +868,7 @@ test('relay Stop code 22 cleans input then backgrounds CARD via normal LG activa
   c.advance(300);
   assert.equal(c.exit, 0);
   assert(blocked(c));
-  assert.equal(closes, 0);
+  assert.equal(closes, 1);
   assert.equal(c.launches.at(-1), 'com.webos.app.home');
 });
 for (const reply of [false, null, 'timeout'])
@@ -1133,7 +1151,7 @@ for (const outcome of ['refusal', 'timeout']) {
 }
 for (const reason of ['stop', 'watchdog']) {
   test(
-    reason + ' retires the issued Ribbon session and closes only the popup',
+    reason + ' retires the issued Ribbon session and closes the owned popups',
     () => {
       const closes = [];
       const c = controller({
@@ -1150,7 +1168,12 @@ for (const reason of ['stop', 'watchdog']) {
         c.workers[0].ack = false;
         c.advance(2800);
       }
-      assert.deepEqual(closes, ['com.gathin.tvhome.ribbon']);
+      assert.deepEqual(
+        closes,
+        reason === 'stop'
+          ? ['com.gathin.tvhome.ribbon', 'com.gathin.tvhome']
+          : ['com.gathin.tvhome.ribbon']
+      );
       assert.ok(!c.ribbonContext()?.session);
     }
   );
@@ -2085,4 +2108,100 @@ test('accepted IR launches with no visible Home report one bounded outcome', () 
     );
     assert.equal(outcomes[0].surface, 'lg-home');
   }
+});
+
+// A stop must also turn off the power-on start. On some TVs the service cannot
+// stat the Helper state directory (ENOENT), so its tick cannot see the Stop latch
+// and would still launch a stopped Helper at every power-on.
+const DISABLE = 'luna://com.local.nativehome.service/disable';
+function stopRecorder(reply = 'now') {
+  const calls = [];
+  let pending = null;
+  return {
+    calls,
+    answer() {
+      pending({ payload: { returnValue: true } });
+    },
+    luna(uri, p, cb) {
+      if (uri !== DISABLE) return;
+      calls.push(uri);
+      if (reply === 'now') cb({ payload: { returnValue: true } });
+      else pending = cb;
+      return true;
+    }
+  };
+}
+test('triple Home Stop also turns off the power-on start', () => {
+  const r = stopRecorder();
+  const c = controller({ luna: r.luna });
+  c.close(22);
+  c.cleanup();
+  c.advance(300);
+  assert.equal(c.exit, 0);
+  assert(blocked(c));
+  assert.equal(r.calls.length, 1);
+  assert(c.logs.some((x) => x.event === 'boot-start-disabled' && x.result));
+});
+test('Stop waits up to 10 s for a cold service to turn off the power-on start', () => {
+  const r = stopRecorder('never');
+  const c = controller({ luna: r.luna });
+  c.close(22);
+  c.cleanup();
+  c.advance(9500);
+  assert.equal(c.exit, undefined, 'still waiting for the service');
+  c.advance(600);
+  assert.equal(c.exit, 0);
+  assert(c.logs.some((x) => x.event === 'boot-start-disable-timeout'));
+});
+test('Stop exits as soon as a slow service confirms the power-on start is off', () => {
+  const r = stopRecorder('later');
+  const c = controller({ luna: r.luna });
+  c.close(22);
+  c.cleanup();
+  c.advance(3000);
+  assert.equal(c.exit, undefined);
+  r.answer();
+  c.advance(50);
+  assert.equal(c.exit, 0);
+});
+test('a recovered watchdog exit keeps the power-on start', () => {
+  const r = stopRecorder();
+  const c = controller({ luna: r.luna });
+  c.close();
+  c.cleanup();
+  c.advance(1500);
+  c.workers.at(-1).stdout.emit('data', Buffer.from('READY\n'));
+  assert.equal(c.workers.length, 2);
+  assert.equal(r.calls.length, 0);
+});
+test('watchdog retry exhaustion turns off the power-on start', () => {
+  const r = stopRecorder();
+  const c = controller({ luna: r.luna });
+  for (let i = 0; i < 5; i++) {
+    c.close();
+    c.cleanup();
+    c.advance(1500);
+    c.workers.at(-1).stdout.emit('data', Buffer.from('READY\n'));
+  }
+  c.close();
+  if (c.cleanups.length > 5) c.cleanup();
+  c.advance(3000);
+  assert(blocked(c));
+  assert.equal(r.calls.length, 1);
+});
+test('a controller crash turns off the power-on start before exiting', () => {
+  const r = stopRecorder('later');
+  const c = controller({ luna: r.luna });
+  c.crash(Error('fixture'));
+  assert(blocked(c));
+  assert.equal(r.calls.length, 1);
+  c.advance(3000);
+  assert.equal(
+    c.exit,
+    undefined,
+    'waits for the service after the 2.5 s relay grace'
+  );
+  r.answer();
+  c.advance(10);
+  assert.equal(c.exit, 2);
 });

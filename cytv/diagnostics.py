@@ -11,6 +11,7 @@ import uuid
 from urllib.parse import urlencode
 
 from . import __version__, debloat, diagnostic_context as context
+from .storage import TVStorageShortfall
 from .state import private_write
 from .terminal import console
 from .errors import TVConnectionError, DeveloperKeyError, UserError, TVCommandError, TVRejected, PythonPreflightError, PythonCacheError, connection_interrupted, root_recovery_details
@@ -40,6 +41,8 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
         'checks': context.checks_summary(checklist.results if checklist else checks),
         'privacy': 'No addresses, SSH identities, exception text, credentials, app inventory, environment or raw TV logs are collected.',
     }
+    if isinstance(error, TVStorageShortfall):
+        report.update(context.storage_shortfalls(error.measurements))
     if checklist:
         report['last_passed_check'] = next((name for name in reversed(checklist.passed_checks)
                                             if report['checks'].get(name) == 'pass'), 'unknown')
@@ -214,6 +217,34 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
     return path
 
 
+def _helper_issue_lines(capture):
+    """Summarize only the selected recording. No app IDs or raw log values."""
+    from .home_scenarios import AUDIO, BACK_SCREENS, SCENARIOS
+    from .outcomes import HOME_RESULTS
+    capture = context.mapping(capture)
+    scenario = context.choice(capture.get('scenario'), SCENARIOS, None)
+    if not scenario:
+        return []
+    lines = ['Helper scenario: ' + scenario]
+    if type(capture.get('complete')) is bool:
+        lines.append('Recording: ' + ('complete' if capture['complete'] else 'incomplete'))
+    if scenario == 'back-exit':
+        lines.append('Screen after Back: ' + context.choice(capture.get('screen_after_back'), BACK_SCREENS))
+    else:
+        lines.append('Home destination: ' + context.choice(capture.get('home_destination'), HOME_RESULTS))
+        if scenario == 'background-audio':
+            lines.append('Audio under Home: ' + context.choice(capture.get('full_screen_audio'), AUDIO))
+    records = capture.get('records')
+    if isinstance(records, list) and records:
+        counts = dict.fromkeys(('home', 'launch-request', 'launch-result', 'launch-timeout', 'ir-home-unconfirmed'), 0)
+        for record in records:
+            trigger = context.choice(context.mapping(record).get('trigger'), counts, None)
+            if trigger:
+                counts[trigger] += 1
+        lines.append('Recorded events: ' + ', '.join(f'{name}={count}' for name, count in counts.items()))
+    return lines
+
+
 def issue_draft(report):
     """Return a title and editable plain text from a local diagnostic export."""
     from .checks import LABELS
@@ -241,6 +272,19 @@ def issue_draft(report):
         'Last passed check: ' + summary['last_passed_check'],
         'Last verified outcome: ' + summary['outcome'],
     ]
+    if action == 'home-diagnostics' and summary['edition'] == 'no-root':
+        lines.extend(_helper_issue_lines(report.get('helper_diagnostics')))
+    if action in ('uninstall', 'status', 'recover') and summary['edition'] == 'root':
+        product = context.mapping(context.mapping(report.get('status')).get('product'))
+        for key in ('failure', 'last_failure'):
+            failure = context.worker_summary(product.get(key))
+            close = failure.get('cleanup_probe', {}).get('close_result')
+            if close:
+                lines.append(f'Recorded Root window close ({key}): {close}')
+    if reason == 'tv-storage-full' and report.get('error_type') == 'TVStorageShortfall':
+        from .storage import mib
+        for row in context.storage_shortfalls(report.get('storage_shortfalls')).get('storage_shortfalls', []):
+            lines.append(f"Storage shortfall ({row['location']}): {mib(row['shortfall_bytes'])} MiB")
     if summary['failed_checks']:
         lines.append('Failed checks: ' + ', '.join(LABELS[name] for name in summary['failed_checks']))
     if summary['detail']:

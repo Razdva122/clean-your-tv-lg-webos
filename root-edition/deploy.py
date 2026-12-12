@@ -9,7 +9,7 @@ import stat
 import subprocess
 import sys
 
-from observed_install import install as observed_install, OutcomeUnknown
+from observed_install import install as observed_install, OutcomeUnknown, InstallReplyRejected
 from python_binding import command as python_command, install_launcher
 
 APP = 'com.cleanyourtv.root.preview'
@@ -285,6 +285,25 @@ def require_compositor_bundle(release, migrate=False):
         raise ValueError('Experimental Home setup requires a current compositor bundle and a fresh installation')
 
 
+def observe_root_package(package, observe, experimental_c1_gate):
+    acceptance = None
+
+    def accepted(event):
+        nonlocal acceptance
+        write_stage('install-accepted', package=package, evidence=event)
+        acceptance = event
+
+    terminal = observe(APP, package, timeout=120,
+            on_ready=lambda: write_stage('install-submitting', package=package),
+            on_accepted=accepted)
+    if terminal is not None:
+        # Later provisioning stages replace deploy.json. Retain the original
+        # upload and the matched acceptance beside the independent completion.
+        if experimental_c1_gate and acceptance is not None:
+            terminal = dict(terminal, acceptance=acceptance, package=package)
+        write_binding(STATE/'install-terminal.json',json.dumps(terminal,sort_keys=True).encode())
+
+
 def install(bundle, run=command, observe=observed_install, migrate=False, experimental_c1_gate=False, _experimental_admission=None, homebrew_settings=None):
     if sys.version_info < (3, 9):
         raise RuntimeError('Root requires TV Python 3.9+')
@@ -351,11 +370,7 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
             raise ValueError('Native C1 executable selfcheck failed before package submission')
     install_launcher(STATE, write_binding)
     package = str(Path(bundle).resolve() / manifest['package'])
-    terminal = observe(APP, package, timeout=120,
-            on_ready=lambda: write_stage('install-submitting', package=package),
-            on_accepted=lambda event: write_stage('install-accepted', package=package, evidence=event))
-    if terminal is not None:
-        write_binding(STATE/'install-terminal.json',json.dumps(terminal,sort_keys=True).encode())
+    observe_root_package(package, observe, experimental_c1_gate)
     write_stage('install-observed')
     release = json.loads((Path(bundle) / 'release.json').read_text())
     verify_payload(release)
@@ -462,7 +477,7 @@ def experimental_admission(routing, owned_operation=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('install', 'inspect', 'status', 'trial', 'emergency-trial', 'intent-trial', 'enable', 'confirm', 'restore', 'uninstall'))
+    parser.add_argument('command', choices=('install', 'inspect', 'status', 'trial', 'emergency-trial', 'intent-trial', 'enable', 'confirm', 'restore', 'uninstall', 'external-home'))
     parser.add_argument('--transaction')
     parser.add_argument('--bundle', type=Path)
     parser.add_argument('--migrate-packaged-home', action='store_true', help='Copy fixed installed Home packaged preferences; excludes browser storage')
@@ -507,6 +522,9 @@ def main():
             import re
             if not args.transaction or not re.fullmatch(r'[0-9a-f-]{36}',args.transaction): parser.error('confirm requires --transaction')
             result = command([python_command(STATE),str(STATE/'runtime/cli.py'),'confirm',args.transaction])
+        elif args.command == 'external-home':
+            # Home Chooser mode (#997): record that Change Home stays off.
+            result = command([python_command(STATE),str(STATE/'runtime/cli.py'),'external-home','home-chooser'])
         else: result = runtime(args.command)
     print(json.dumps(result), flush=True)
 
@@ -524,12 +542,14 @@ def install_failure(error, *, attempt=None):
             for frame in traceback.extract_tb(error.__traceback__)
             if Path(frame.filename).name in files and 1<=frame.lineno<=10000][-8:]
     names=('ValueError','RuntimeError','OSError','PermissionError','FileNotFoundError',
-           'FileExistsError','CalledProcessError','TimeoutExpired','TimeoutError','TypeError','KeyError')
+           'FileExistsError','CalledProcessError','TimeoutExpired','TimeoutError','TypeError','KeyError','InstallReplyRejected')
     name=type(error).__name__
     result={'schema':1,'attempt':attempt,'exception_type':name if name in names else 'unknown','frames':frames}
     if isinstance(error,OSError) and type(error.errno) is int and 0<=error.errno<=4095:result['errno']=error.errno
     if isinstance(error,subprocess.CalledProcessError) and type(error.returncode) is int and -255<=error.returncode<=255:
         result['exit_status']=error.returncode
+    if isinstance(error,InstallReplyRejected) and error.error_code is not None:
+        result['luna_error_code']=error.error_code
     if hasattr(error, 'home_conflict_paths'):
         from installation import home_conflict_details
         result.update(home_conflict_details(error.home_conflict_paths))
@@ -540,7 +560,7 @@ def install_failure_details(value, attempt=None):
     """Revalidate child diagnostics; never retain prose, commands or identifiers."""
     import re
     names=('ValueError','RuntimeError','OSError','PermissionError','FileNotFoundError',
-           'FileExistsError','CalledProcessError','TimeoutExpired','TimeoutError','TypeError','KeyError','unknown')
+           'FileExistsError','CalledProcessError','TimeoutExpired','TimeoutError','TypeError','KeyError','InstallReplyRejected','unknown')
     files=('deploy.py','installation.py','c1_gate.py','c1_keyfilter.py','package_data.py',
            'python_binding.py','observed_install.py','provision.py','store.py','transport.py','emergency_reader.py')
     if (not isinstance(value,dict) or type(value.get('schema',1)) is not int or value.get('schema',1)!=1
@@ -555,6 +575,9 @@ def install_failure_details(value, attempt=None):
     for key,low,high in (('errno',0,4095),('exit_status',-255,255)):
         number=value.get(key)
         if type(number) is int and low<=number<=high:result[key]=number
+    code=value.get('luna_error_code')
+    if result['exception_type']=='InstallReplyRejected' and type(code) is int and -(2**31)<=code<2**31:
+        result['luna_error_code']=code
     if 'home_conflict_paths' in value:
         from installation import home_conflict_details
         result.update(home_conflict_details(value['home_conflict_paths']))

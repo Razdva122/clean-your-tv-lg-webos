@@ -42,6 +42,9 @@ def cleanup_probe_details(value):
     reason=value.get('native_reason')
     if reason in ('effect_busy','ui_release_failed'):
         result['native_reason']=reason
+        close=value.get('close_result')
+        if reason=='ui_release_failed' and isinstance(close,str) and re.fullmatch(r'command-failed|invalid-reply|rejected(?:--?[0-9]{1,4})?',close):
+            result['close_result']=close
         check=value.get('restore_check')
         if reason=='ui_release_failed' and check in ('native-stop-unverified','stock-foreground-unavailable',
                 'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
@@ -60,6 +63,17 @@ def failure_summary(error):
     result={'exception_type':name if name in allowed else 'unknown'}
     if isinstance(error,subprocess.CalledProcessError) and type(error.returncode) is int and -255<=error.returncode<=255:
         result['exit_status']=error.returncode
+        # Both inspection and native installation recheck a completed removal.
+        # Only the stock-proof helper's exact diagnostic can leave the TV.
+        if (error.returncode == 1 and isinstance(error.cmd, list) and len(error.cmd) >= 3
+                and error.cmd[0] == '/usr/bin/node'
+                and isinstance(error.cmd[1], str) and error.cmd[1].endswith('/cleanup_tail.js')
+                and error.cmd[2] == 'stock-proof'):
+            for check in ('route-changed', 'original-removal-required', 'different-removal-intent',
+                          'unsafe-cleanup-directory', 'unsafe-cleanup-member', 'cleanup-guard-failed'):
+                if error.stderr == ('CYTV_CLEAN_TAIL: ' + check + '\n').encode():
+                    result['inspect_check'] = check
+                    break
     if isinstance(error,OSError) and type(error.errno) is int and 0<=error.errno<=4095:
         result['errno']=error.errno
     step=getattr(error,'cleanup_step',None)
@@ -279,6 +293,8 @@ class Coordinator:
                         self.device.homebrew_settings = submission['homebrew_settings']
                     if submission.get('tv_activation') == TV_INSTALLER:
                         record['tv_activation'] = True
+                    if submission.get('home_manager') == 'home-chooser':
+                        record['home_manager'] = 'home-chooser'
                 def checkpoint(stage):
                     record['stage']=stage
                     self.store.write('request-'+identifier,record)
@@ -354,7 +370,7 @@ class Coordinator:
                 checkpoint('supervisor')
                 self.device.supervisor(payload,options)
             checkpoint('readback')
-            verified = self.device.readback()
+            verified = self._external_home(identifier, payload, self.device.readback())
             if (activate_after_install and state == 'fresh' and verified.get('verified') is True
                     and self.status(identifier).get('tv_activation') is True):
                 try:
@@ -375,6 +391,25 @@ class Coordinator:
             except Exception as error:
                 log_failure(self.device, error)
         return record
+
+    def _external_home(self, identifier, payload, verified, checkpoint=None):
+        """Home Chooser mode (#997): record that Change Home stays off, inside the product lease.
+
+        Runs at the readback stage, before completion and before staging is
+        retired: the staged runtime binding is still present, completion depends
+        on the durable record readback, and an interrupted recording resumes
+        through the ordinary final-readback continuation. It never enables routing.
+
+        A failed recording left the request at recovery_required, and the runtime
+        writes only for a pending readback. The continuation verified the original
+        request and lease, so it passes its checkpoint to reopen exactly that stage.
+        """
+        if (self.status(identifier).get('home_manager') != 'home-chooser'
+                or not isinstance(verified, dict) or verified.get('verified') is not True):
+            return verified
+        if checkpoint is not None:
+            checkpoint('readback')
+        return dict(verified, external_home=self.device.record_external_home(payload, identifier))
 
     def remove(self, identifier):
         def perform(checkpoint):
@@ -744,6 +779,8 @@ class Coordinator:
             # A continued package request still owes an activation outcome. Recovery
             # never grants its worker permission to reissue the original enable.
             original_binding['tv_activation'] = True
+        if submission.get('home_manager') == 'home-chooser':
+            original_binding['home_manager'] = 'home-chooser'
         if previous['state']=='unknown' or (not previous.get('lease') and previous.get('stage')=='blocked'):
             current=self.ownership.status()
             journal='product-'+identifier+'.json'
@@ -809,13 +846,14 @@ class Coordinator:
                 self.store.write('request-'+identifier,record);self.ownership.stage(lease,stage)
             try:
                 if final_readback_only:
-                    result=self.device.readback()
+                    result=self._external_home(identifier,payload,self.device.readback(),checkpoint)
                 elif record['action']=='install':
                     if record.get('clean_predecessor') and record['stage']=='reserved':
                         clean=_optional_record(self.store,'clean-removal-'+operation_id(record['clean_predecessor']))
                         if not isinstance(clean,dict) or clean.get('stage')!='verified-clean':raise ValueError('clean_predecessor_required')
                         self.device.prepare_clean_install(clean)
                     result=self.device.resume_install(payload,options,record['stage'],checkpoint)
+                    result=self._external_home(identifier,payload,result)
                 else:
                     result=self.device.remove(checkpoint,resume=True)
                 record.update(stage='complete',state='complete',code='verified',result=result)
@@ -887,7 +925,7 @@ def root_review_binding(payload, inventories):
             'code':{name:digest for name,digest in hashes.items() if not mutable(name)}}
 
 
-def submit(identifier, payload, migrate=False, prepare_supervisor=False, action='install', candidate=None, ownership=None, activate_after_install=False, homebrew_setup=False):
+def submit(identifier, payload, migrate=False, prepare_supervisor=False, action='install', candidate=None, ownership=None, activate_after_install=False, homebrew_setup=False, home_chooser=False):
     """Persist once, snapshot trusted worker material, then detach.
 
     The submission receipt precedes Popen. A lost reply or a failed spawn is
@@ -905,6 +943,9 @@ def submit(identifier, payload, migrate=False, prepare_supervisor=False, action=
     if action not in ('install','remove'): raise ValueError('invalid_product_action')
     if type(activate_after_install) is not bool or activate_after_install and (action != 'install' or not candidate):
         raise ValueError('invalid_setup_activation_request')
+    # Home Chooser mode (#997): installs Root without ever enabling Change Home.
+    if type(home_chooser) is not bool or home_chooser and (action != 'install' or not candidate or activate_after_install):
+        raise ValueError('invalid_home_chooser_request')
     ownership=ownership if ownership is not None else Ownership();store=ownership.store
     with store.lock():
         existing=_optional_record(store,'submission-'+identifier)
@@ -918,7 +959,7 @@ def submit(identifier, payload, migrate=False, prepare_supervisor=False, action=
         token = setup_activation_token(store) if activate_after_install else None
         settings = None
         if homebrew_setup:
-            if action != 'install' or not activate_after_install or not candidate:
+            if action != 'install' or not (activate_after_install or home_chooser) or not candidate:
                 raise ValueError('invalid_homebrew_setup')
             from deploy import homebrew_migration
             prepared, settings = homebrew_migration()
@@ -929,9 +970,12 @@ def submit(identifier, payload, migrate=False, prepare_supervisor=False, action=
         actual_candidate=reviewed_candidate(payload,inventories,settings)
         if candidate is not None and candidate!=actual_candidate: raise ValueError('reviewed_candidate_changed')
         device=LocalDevice();device.preflight(payload,dict(migrate=migrate,prepare_supervisor=prepare_supervisor),product=action=='install')
+        if home_chooser:device.require_lg_home_selected()
         receipt=dict(operation=identifier,stage='preparing',state='pending',code='operation_pending',action=action,home_changed=False,candidate_sha256=actual_candidate,options=dict(migrate=migrate,prepare_supervisor=prepare_supervisor),worker_sha256=hashlib.sha256((__import__('pathlib').Path(payload)/'root-updater/bundle.json').read_bytes()).hexdigest(),root_binding=root_review_binding(payload,inventories),root_static={n:d for n,d in inventories['root']['files'].items() if n not in (inventories['root'].get('package'),'release.json','SHA256SUMS')})
         if settings is not None:
             receipt['homebrew_settings'] = settings
+        if home_chooser:
+            receipt['home_manager'] = 'home-chooser'
         if activate_after_install:
             receipt['tv_activation'] = TV_INSTALLER
             receipt['tv_activation_token'] = token
@@ -1029,12 +1073,13 @@ def request_status(identifier, store):
 
 
 def setup_public_result(record):
-    if not isinstance(record, dict) or record.get('tv_activation') not in (True, TV_INSTALLER):
+    if not isinstance(record, dict) or (record.get('tv_activation') not in (True, TV_INSTALLER)
+                                        and record.get('home_manager') != 'home-chooser'):
         return record
     # The detached submission can include a full staging inventory. Expose only
     # progress and evidence to HBC, whose stdout is bounded at 64 KiB.
     fields = ('operation', 'action', 'stage', 'state', 'code', 'candidate_sha256', 'home_changed',
-              'current', 'can_resume', 'resume_reason', 'result', 'activation', 'failure')
+              'current', 'can_resume', 'resume_reason', 'result', 'activation', 'failure', 'home_manager')
     return {field: record[field] for field in fields if field in record}
 
 
@@ -1097,7 +1142,6 @@ def wait_submission_parent(parent):
 def main():
     import argparse
     import json
-    import subprocess
     from pathlib import Path
     from install_device import LocalDevice, checked_store, support_stage_path
     from installation import STATE
@@ -1115,6 +1159,7 @@ def main():
     parser.add_argument('--migrate-packaged-home',action='store_true')
     parser.add_argument('--prepare-supervisor',action='store_true')
     parser.add_argument('--activate-after-install',action='store_true')
+    parser.add_argument('--home-chooser',action='store_true',help='Install Root for Home Chooser; Change Home stays off')
     parser.add_argument('--verify-current',action='store_true',help='Read current completion proof without replay')
     parser.add_argument('--homebrew-setup',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--for-install',action='store_true',help=argparse.SUPPRESS)
@@ -1129,8 +1174,10 @@ def main():
                        if key not in ('action','operation','payload'))):
             parser.error('Homebrew removal requires --operation and only submission accepts --payload')
     if args.activate_after_install and (args.action != 'install' or args.resume):parser.error('--activate-after-install requires a fresh install')
+    if args.home_chooser and (args.action != 'install' or args.resume or args.worker or args.activate_after_install):
+        parser.error('--home-chooser requires a fresh install without activation')
     if args.homebrew_setup and (args.action not in ('install','inspect') or args.worker or args.resume
-                                or not args.payload or args.action == 'install' and not args.activate_after_install):
+                                or not args.payload or args.action == 'install' and not (args.activate_after_install or args.home_chooser)):
         parser.error('--homebrew-setup requires a first Homebrew setup inspection or submission')
     if args.for_install and args.action!='inspect':parser.error('--for-install requires inspect')
     if args.final_readback_only and (not args.resume or args.action!='install'):
@@ -1187,7 +1234,7 @@ def main():
             if args.worker:
                 result=coordinator.install(args.operation,args.payload,migrate=args.migrate_packaged_home,prepare_supervisor=args.prepare_supervisor,activate_after_install=args.activate_after_install)
             else:
-                result=submit(args.operation,args.payload,migrate=args.migrate_packaged_home,prepare_supervisor=args.prepare_supervisor,candidate=args.candidate,activate_after_install=args.activate_after_install,homebrew_setup=args.homebrew_setup)
+                result=submit(args.operation,args.payload,migrate=args.migrate_packaged_home,prepare_supervisor=args.prepare_supervisor,candidate=args.candidate,activate_after_install=args.activate_after_install,homebrew_setup=args.homebrew_setup,home_chooser=args.home_chooser)
         elif args.action=='remove':
             if args.worker: result=coordinator.remove(args.operation)
             else:
@@ -1210,6 +1257,9 @@ def main():
                 match=re.fullmatch(r'product-([0-9a-f]{32})\.json',active['journal']) if active and active['owner']=='product' and not active['terminal'] else None
                 result['active_operation']=dict(request_status(match.group(1),ownership.store),**continuation_status(match.group(1),ownership.store)) if match else None
             except (OSError,ValueError):result['active_operation']=None
+            # #997: optional read-only observation; it never changes the inspected state.
+            try:result['home_chooser']=device.home_chooser_state()
+            except Exception:result['home_chooser']=None
             if args.payload:
                 # Maintenance reviews the removal closure. The optional supervisor
                 # bundle is an install input only; submit still verifies the digest.
@@ -1234,16 +1284,6 @@ def main():
                   'private_members_remain', 'owned_activity_remains', 'owned_input_registration_remains')
             if type(error) is ValueError and len(error.args)==1 and error.args[0] in checks:
                 detail['inspect_check']=error.args[0]
-            if (isinstance(error, subprocess.CalledProcessError)
-                    and isinstance(error.cmd, list) and len(error.cmd)>=3
-                    and error.cmd[0]=='/usr/bin/node'
-                    and isinstance(error.cmd[1], str) and error.cmd[1].endswith('/cleanup_tail.js')
-                    and error.cmd[2]=='stock-proof'):
-                for check in ('route-changed', 'original-removal-required', 'different-removal-intent',
-                              'unsafe-cleanup-directory', 'unsafe-cleanup-member', 'cleanup-guard-failed'):
-                    if error.stderr==('CYTV_CLEAN_TAIL: '+check+'\n').encode():
-                        detail['inspect_check']=check
-                        break
             result['failure']=detail
         if args.action=='inspect' and isinstance(error,ValueError) and error.args in (('support_stage_remains',),('live_original_worker',)):
             result['reason']='restart-required'

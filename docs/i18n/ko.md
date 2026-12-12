@@ -86,6 +86,17 @@ No-root 또는 표준 Root Home에서 Ribbon 테마를 선택하면 시작할 �
 
 TV에서 제거하려면 Root Home의 **설정 → 고급 → Clean Your TV 복구**에서 전체 제거를 확인하세요. 완전히 다시 시작하라는 메시지가 나오면 TV를 재시작하고 Clean Your TV를 다시 열어 제거를 계속하세요. 제거가 확인되면 결과 화면에서 설치 프로그램 타일도 제거할 수 있습니다.
 
+### Home Chooser (선택 사항, Root)
+
+Homebrew Channel에서 [Home Chooser](https://github.com/webosbrew/home-chooser)를 설치했다면 Root 설정에 **홈 버튼을 어떻게 사용할까요?** 단계가 추가로 표시됩니다. Home Chooser가 없으면 이 단계는 표시되지 않습니다.
+
+- **CYTV로 홈 대체**(기본값): Clean Your TV가 **홈 변경**으로 홈 버튼을 제어합니다.
+- **Home Chooser로 홈 대체**: Home Chooser가 홈 버튼을 관리하며 **홈 변경**은 꺼진 상태로 유지됩니다.
+
+Home Chooser를 설치한 뒤 한 번 여세요. 설치 전에 Home Chooser에서 **LG Home**이 선택되어 있어야 하며, 그렇지 않으면 선택할 때까지 설정이 멈춥니다. 설치 후 Home Chooser를 열고 **Clean Your TV Home**을 선택하세요.
+
+**Clean Your TV를 제거하기 전에 Home Chooser에서 LG Home을 선택하세요.**
+
 ## 5. 리모컨 확인
 
 1. TV에서 다른 앱을 열고 **Home**을 짧게 누르세요. Clean Your TV가 열려야 합니다. 마법사에서 실제로 본 결과를 선택하고, 확인하지 않았다면 건너뛰세요.
@@ -98,6 +109,10 @@ TV에서 제거하려면 Root Home의 **설정 → 고급 → Clean Your TV 복�
 복구할 때 홈 버튼의 연결 대상, 확인된 패키지 상태, 미완료 단계를 각각 확인하세요. 확인하지 못한 항목이 있으면 저장된 연결을 유지하고 표시된 다음 단계를 따르세요. 진단 보고서에도 같은 내용이 들어 있습니다.
 
 Home 격자에서는 Magic Remote 휠을 돌려 행 단위로 이동합니다. 스크롤이 멈춘 뒤 보이는 타일을 가리키면 다음 휠 동작은 해당 행에서 시작합니다. 가리키기만 하면 격자는 스크롤되지 않습니다. Ribbon에서는 휠로 가로 띠를 따라 이동합니다.
+
+어떤 Root Beta 요청이 완료되었는지 TV에서 확인할 수 없어 설치가 중단되면 설치 프로그램을 종료하세요. 이전 설치가 완료되지 않았다면 저장된 TV 연결에서 복구 옵션을 여세요.
+
+저장된 연결로 `cytv status --read-only`를 실행하세요. 요청 시 SSH 암호를 입력하세요. 프로필과 복구 기록은 변경되지 않습니다. 복구 화면에서 LG Home으로 완료하는 옵션이 표시되면 선택하여 Home 제어를 꺼 두세요. 그렇지 않으면 기록을 보관하고 설치를 다시 시도하지 마세요.
 
 기존 Root Beta의 시작 런타임을 마이그레이션하려면 **Change Home**을 끄고 저장된 Root SSH 연결로 `cytv migrate-root-beta --edition root --root-variant node012-beta` 명령을 실행하세요. 앱과 설정은 유지됩니다. 이전 제거 작업이 설치를 이미 변경했다면 마이그레이션이 중단됩니다. 완료 후 Change Home을 켜고 Home 설정에서 시작 소스를 선택하세요.
 

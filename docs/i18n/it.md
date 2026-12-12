@@ -86,6 +86,17 @@ Se il programma di installazione segnala un problema, segui le istruzioni sullo 
 
 Per disinstallare dal televisore, in Root Home apri **Impostazioni → Avanzate → Ripristino di Clean Your TV** e conferma la rimozione completa. Se viene richiesto un riavvio completo, riavvia il televisore, riapri Clean Your TV e prosegui. Dopo la verifica puoi rimuovere anche il riquadro del programma di installazione dalla schermata dei risultati.
 
+### Home Chooser (facoltativo, Root)
+
+Se [Home Chooser](https://github.com/webosbrew/home-chooser) è installato da Homebrew Channel, la configurazione Root mostra un passaggio in più: **Come deve funzionare il tasto Home?** Senza Home Chooser questo passaggio non compare.
+
+- **CYTV sostituisce Home** (predefinito): Clean Your TV controlla il tasto Home con **Cambia Home**.
+- **Home Chooser sostituisce Home**: Home Chooser gestisce il tasto Home e **Cambia Home** resta disattivato.
+
+Dopo aver installato Home Chooser, aprilo una volta. Prima dell’installazione in Home Chooser deve essere selezionato **LG Home**; altrimenti la configurazione si ferma finché non lo selezioni. Dopo l’installazione apri Home Chooser e seleziona **Clean Your TV Home**.
+
+**Prima di rimuovere Clean Your TV, seleziona LG Home in Home Chooser.**
+
 ## 5. Controlla il telecomando
 
 1. Apri un’altra app sulla TV e premi brevemente **Home**. Deve aprirsi Clean Your TV. Indica nella procedura guidata ciò che hai visto; salta la verifica se non l’hai eseguita.
@@ -98,6 +109,10 @@ Per disinstallare dal televisore, in Root Home apri **Impostazioni → Avanzate 
 Durante il ripristino, controlla separatamente la destinazione del tasto Home, lo stato verificato dei pacchetti e il passaggio in sospeso. Se manca una verifica, conserva la connessione salvata e segui il passaggio indicato. Il rapporto diagnostico contiene gli stessi dati.
 
 Nella griglia Home, ruota la rotella del Magic Remote per spostarti per righe. Quando lo scorrimento si ferma, punta una tessera visibile per iniziare il movimento successivo dalla sua riga; puntare da solo non fa scorrere la griglia. In Ribbon, la rotella si sposta lungo la striscia.
+
+Se il televisore non riesce a identificare quale richiesta Root Beta sia stata completata, esci dal programma di installazione. Per un’installazione precedente rimasta in sospeso, apri le opzioni di ripristino della connessione TV salvata.
+
+Esegui `cytv status --read-only` con la connessione salvata. Se richiesto, inserisci la password SSH. Il profilo e i dati di ripristino restano invariati. Se disponibile, scegli di terminare con LG Home per lasciare disattivato il controllo di Home. Altrimenti conserva i dati e non ripetere l’installazione.
 
 Per migrare l’ambiente di avvio di Root Beta esistente, disattiva **Change Home** ed esegui `cytv migrate-root-beta --edition root --root-variant node012-beta` con la connessione Root SSH salvata. L’applicazione e le preferenze vengono conservate. La migrazione si interrompe se una precedente disinstallazione ha già modificato l’installazione. Al termine, attiva Change Home e scegli le sorgenti di avvio nelle impostazioni Home.
 

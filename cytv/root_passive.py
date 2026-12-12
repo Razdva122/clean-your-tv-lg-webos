@@ -38,6 +38,14 @@ READERS = r'''
  function parse(raw){try{return JSON.parse(raw.bytes.toString('utf8'));}catch(_){fail('unsafe');}}
  function sha(raw){return crypto.createHash('sha256').update(raw).digest('hex');}
  function digest(s){return typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);}
+  function matches(app,event,status){
+   var d=event&&event.details;
+   return d&&typeof d==='object'&&event.id===app&&event.statusValue===status&&event.returnValue!==false&&
+    !('errorCode' in event)&&!('errorCode' in d)&&d.packageId===app&&
+    typeof d.client==='string'&&/^com\.webos\.lunasend-[0-9]+$/.test(d.client)&&
+    typeof d.ipkFile==='string'&&
+    /^\/var\/lib\/clean-your-tv-installer\/cytv-root-install-[a-z0-9_]{8}\/package\.ipk$/.test(d.ipkFile);
+  }
 '''
 
 PROGRAM = READERS + r'''
@@ -75,6 +83,58 @@ PROGRAM = READERS + r'''
      lease.journal!=='product-'+identifier+'.json'||lease.stage!==request.stage||lease.terminal!==false)fail('inconsistent');
   return leaseRaw;
  }
+ function packageEvidence(){
+  var app='com.cleanyourtv.root.preview',stage=PRODUCT_STAGE,root='/var/lib/clean-your-tv-root/';
+  var facts={},samples=[];
+  function reason(error){
+   if(error.category==='inconsistent'||error.category==='unsafe')return error.category;
+   return 'unavailable';
+  }
+  function record(key,path,mask){
+   var sample={key:key,path:path,mask:mask};
+   samples.push(sample);
+   try{
+    var raw=optional(path,65536,mask);
+    sample.digest=raw&&sha(raw.bytes);
+    sample.value=raw&&parse(raw);
+   }catch(error){facts[key]=reason(error);}
+   return sample;
+  }
+  function verify(sample){
+   if(facts[sample.key])return;
+   try{
+    var raw=optional(sample.path,65536,sample.mask);
+    if((raw&&sha(raw.bytes))!==sample.digest)fail('inconsistent');
+   }catch(error){facts[sample.key]=reason(error);}
+  }
+  function sourceMatches(path){
+   var prefix=stage+'/root/';
+   return typeof path==='string'&&path.indexOf(prefix)===0&&
+    /^com\.cleanyourtv\.root\.preview_[0-9]+\.[0-9]+\.[0-9]+_all\.ipk$/.test(path.slice(prefix.length));
+  }
+  var acceptance,completion;
+  if(stage){
+   acceptance=record('acceptance_read',root+'deploy.json',63);
+   completion=record('terminal_read',root+'install-terminal.json',63);
+  }
+  var manifest=record('manifest_read','/media/developer/apps/usr/palm/applications/'+app+'/appinfo.json',18);
+  samples.forEach(verify);
+  if(stage){
+   var deploy=!facts.acceptance_read&&acceptance.value,terminal=!facts.terminal_read&&completion.value;
+   // The acceptance checkpoint binds the original upload to the per-submission
+   // copy and client. A global terminal alone has no original operation ID.
+   if(deploy&&deploy.version===1&&deploy.app===app&&deploy.stage==='install-accepted'&&
+      sourceMatches(deploy.package)&&matches(app,deploy.evidence,37)){
+    facts.acceptance='observed';
+    var accepted=deploy.evidence.details;
+    if(terminal&&terminal.completed===true&&matches(app,terminal.event,30)&&
+       terminal.event.details.client===accepted.client&&terminal.event.details.ipkFile===accepted.ipkFile)
+     facts.terminal='observed';
+   }
+  }
+  if(!facts.manifest_read&&manifest.value&&manifest.value.id===app)facts.current_app_manifest='present';
+  return facts;
+ }
  function nativeRequest(requestPath, requestRaw, request){
   var leaseRaw=originalLease(request);
   if(request.state!=='recovery_required'||request.stage!=='root-deploy'||request.home_changed!==false)fail('unavailable');
@@ -86,7 +146,7 @@ PROGRAM = READERS + r'''
   if(integer(failure.exit_status,-255,255))detail.exit_status=failure.exit_status;
   if(integer(failure.errno,0,4095))detail.errno=failure.errno;
   var child=failure.root_driver;
-  if(child&&kinds.concat(['FileExistsError','unknown']).indexOf(child.exception_type)!==-1&&
+  if(child&&kinds.concat(['FileExistsError','InstallReplyRejected','unknown']).indexOf(child.exception_type)!==-1&&
      Array.isArray(child.frames)&&child.frames.length<=8){
    var files=['deploy.py','installation.py','c1_gate.py','c1_keyfilter.py','package_data.py','python_binding.py',
               'observed_install.py','provision.py','store.py','transport.py','emergency_reader.py'];
@@ -98,9 +158,17 @@ PROGRAM = READERS + r'''
     detail.root_driver.home_conflict_paths=known.filter(function(p){return paths.indexOf(p)!==-1;});
    if(integer(child.errno,0,4095))detail.root_driver.errno=child.errno;
    if(integer(child.exit_status,-255,255))detail.root_driver.exit_status=child.exit_status;
+   if(child.exception_type==='InstallReplyRejected'&&integer(child.luna_error_code,-2147483648,2147483647))
+    detail.root_driver.luna_error_code=child.luna_error_code;
   }
+  var result={schema:1,status:'read',operation:'consistent-not-admission',worker:'not-applicable',stage:'root-deploy',failure:detail};
+  // Failure of an optional read must not erase the verified request failure.
+  try{
+   var facts=packageEvidence();
+   if(Object.keys(facts).length)result.package_evidence=facts;
+  }catch(_){/* No package claim from an unsafe or changing snapshot. */}
   if(!read(requestPath,65536).bytes.equals(requestRaw.bytes)||!read(leasePath,65536).bytes.equals(leaseRaw.bytes))fail('inconsistent');
-  return {schema:1,status:'read',operation:'consistent-not-admission',worker:'not-applicable',stage:'root-deploy',failure:detail};
+  return result;
  }
  function updaterFailure(worker,lines){
   var result={journal:'unavailable'};
@@ -302,6 +370,33 @@ BETA_PROGRAM = READERS + r'''
   return value&&value.version===1&&value.mode==='recovery-only'&&value.files?
    classify(value.files[runner]):'other';
  }
+ function nativeEvidence(expected,stage,lease){
+  var app='com.cleanyourtv.root.preview';
+  var release=sample(root+'/release.json',1048576),bundle=sample(root+'/bundle.json',1048576);
+  // A separately mounted developer volume can be untrusted. Do not lose
+  // the private journals or relax the path checks in that case.
+  try{
+   var manifest=sample('/media/developer/apps/usr/palm/applications/'+app+'/appinfo.json',65536);
+   out.current_app_manifest=!manifest?'missing':parse(manifest).id===app?'present':'other';
+  }catch(e){out.current_app_manifest='unavailable';}
+  var terminalRaw=sample(root+'/install-terminal.json',65536);
+  var terminal=terminalRaw&&parse(terminalRaw), name=bundle&&parse(bundle).package;
+  var accepted=stage&&stage.stage==='install-accepted'?stage:terminal;
+  var first=accepted&&(accepted===stage?stage.evidence:terminal.acceptance);
+  var last=terminal&&terminal.event;
+  var pinned=release&&bundle&&sha(release.bytes)===expected.release&&sha(bundle.bytes)===expected.bundle;
+  var source=pinned&&typeof name==='string'&&/^com\.cleanyourtv\.root\.preview_[0-9]+\.[0-9]+\.[0-9]+_all\.ipk$/.test(name)&&
+   accepted&&accepted.package===expected.path+'/'+name;
+  out.manifests=pinned?'matched':!release||!bundle?'missing':'different';
+  out.acceptance=!first?'missing':source&&matches(app,first,37)?'matched':'unverified';
+  out.terminal=!terminalRaw?'missing':terminal&&terminal.completed===true&&matches(app,last,30)?'observed':'unverified';
+  out.request_binding=!terminalRaw?'missing':
+   out.acceptance==='matched'&&out.terminal==='observed'&&accepted===terminal&&
+   first.details.client===last.details.client&&first.details.ipkFile===last.details.ipkFile&&
+   stage&&stage.version===1&&out.deployment_stage==='installed-recovery-only'&&
+   out.deploy_lease==='terminal'&&lease.stage===stage.stage&&typeof lease.id==='string'&&/^[a-f0-9]{32}$/.test(lease.id)?
+   'matched':'unverified';
+ }
  function receipt(name){return sample(root+'/'+name,65536)?'present':'missing';}
  var out={status:'unavailable'};
  try{
@@ -330,6 +425,8 @@ BETA_PROGRAM = READERS + r'''
     (lease.terminal?'terminal':'open'):'other',
    last_startup:!startupRaw?'missing':startup&&startup.schema===1?startup.phase:'unknown'
   };
+  var expected=NATIVE_EXPECTED;
+  if(expected)nativeEvidence(expected,stage,lease);
   if(startup&&startup.phase==='exited')out.last_exit_status=startup.exit_status;
   Object.keys(sampled).forEach(function(path){
    var sample=sampled[path], current=optional(path,sample.limit,18);
@@ -351,7 +448,13 @@ def beta_summary(value):
     file_states = ('original', 'patched', 'other', 'missing')
     for key, allowed in (
             ('startup_migration', ('prepared', 'writing', 'published', 'complete', 'rolled-back', 'missing', 'unknown')),
-            ('deployment_stage', ('provision-finalize-starting', 'installed-recovery-only', 'unknown')),
+            ('deployment_stage', ('install-submitting', 'install-accepted', 'install-observed', 'payload-verified',
+                                  'provision-finalize-starting', 'installed-recovery-only', 'unknown')),
+            ('manifests', ('matched', 'missing', 'different')),
+            ('current_app_manifest', ('present', 'missing', 'other', 'unavailable')),
+            ('acceptance', ('missing', 'matched', 'unverified')),
+            ('terminal', ('missing', 'observed', 'unverified')),
+            ('request_binding', ('missing', 'matched', 'unverified')),
             ('runner', file_states), ('pending_proof', file_states), ('ready_proof', file_states),
             ('activity_receipt', ('present', 'missing')), ('startup_hook_receipt', ('present', 'missing')),
             ('deploy_lease', ('terminal', 'open', 'missing', 'other')),
@@ -364,10 +467,31 @@ def beta_summary(value):
     return result
 
 
-def collect_beta(remote):
+def direct_native(pending):
+    from .root_staging import ROOT
+    return (type(pending) is dict and pending.get('action') == 'install'
+            and pending.get('home_backend') == 'c1-native-gate'
+            and pending.get('stage') in ('setup', 'verify')
+            and pending.get('requires_updater') is False and pending.get('migrate') is False
+            and not any(k in pending for k in ('product_operation', 'previous', 'recovery_protocol',
+                                               'activation_restore_pending'))
+            and isinstance(pending.get('native_payload'), str)
+            and re.fullmatch(r'(?:/tmp|' + re.escape(ROOT) + r')/cytv-c1-root-[a-f0-9]{32}', pending['native_payload']) is not None
+            and all(isinstance(pending.get(k), str) and re.fullmatch('[a-f0-9]{64}', pending[k])
+                    for k in ('release_sha', 'bundle_sha')))
+
+
+def beta_program(pending=None):
+    expected = None
+    if direct_native(pending):
+        expected = dict(path=pending['native_payload'], release=pending['release_sha'], bundle=pending['bundle_sha'])
+    return BETA_PROGRAM.replace('NATIVE_EXPECTED', json.dumps(expected))
+
+
+def collect_beta(remote, pending=None):
     try:
         raw = remote.run('env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node',
-                         data=BETA_PROGRAM.encode(), timeout=15)
+                         data=beta_program(pending).encode(), timeout=15)
         if len(raw) <= 4096:
             return beta_summary(json.loads(raw))
     except (OSError, RuntimeError, ValueError, TypeError):
@@ -389,7 +513,9 @@ def program(operation, pending=None):
                 if not isinstance(archived,str) or not re.fullmatch(re.escape(base)+r'\.archive-[a-f0-9]{32}',archived):
                     raise ValueError('original_archive_path_required')
                 states.append(archived)
-    return (PROGRAM.replace('OPERATION',json.dumps(operation)).replace('STATES',json.dumps(states))
+    from .root_staging import product_path
+    stage = (pending or {}).get('product_payload')
+    return (PROGRAM.replace('PRODUCT_STAGE', json.dumps(stage if product_path(stage) else None)).replace('OPERATION',json.dumps(operation)).replace('STATES',json.dumps(states))
             .replace('HOME_CONFLICT_PATHS', json.dumps(HOME_CONFLICT_PATHS))
             .replace('NATIVE_REQUEST',json.dumps(is_native_pending(pending))))
 
@@ -399,6 +525,20 @@ def is_native_pending(pending):
             and pending.get('home_backend')=='c1-native-gate'
             and isinstance(pending.get('product_operation'),str)
             and re.fullmatch('[a-f0-9]{32}',pending['product_operation']) is not None)
+
+
+def package_evidence(value):
+    if not isinstance(value, dict):
+        return {}
+    facts = {key: value[key] for key in ('acceptance_read', 'terminal_read', 'manifest_read')
+             if value.get(key) in ('unsafe', 'unavailable', 'inconsistent')}
+    if 'manifest_read' not in facts and value.get('current_app_manifest') == 'present':
+        facts['current_app_manifest'] = 'present'
+    if 'acceptance_read' not in facts and value.get('acceptance') == 'observed':
+        facts['acceptance'] = 'observed'
+        if 'terminal_read' not in facts and value.get('terminal') == 'observed':
+            facts['terminal'] = 'observed'
+    return facts
 
 
 def collect(remote, operation, pending=None):
@@ -415,6 +555,8 @@ def collect(remote, operation, pending=None):
                 from .diagnostic_context import worker_summary
                 result=dict(schema=1,status='read',operation='consistent-not-admission',
                             worker='not-applicable',stage='root-deploy')
+                if facts := package_evidence(value.get('package_evidence')):
+                    result['package_evidence'] = facts
                 if value.get('failure'):result['failure']=worker_summary(value['failure'])
                 return result
             return dict(schema=1,status='unsafe')

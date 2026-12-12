@@ -65,6 +65,47 @@ function block(close) {
     storage.retainStop(data);
   } catch (ignore) {}
   invalidatePresentation(close !== false);
+  disableBoot();
+}
+// Some TVs deny the service a stat of this state directory (ENOENT), so its boot
+// tick cannot see the Stop latch and would launch a stopped Helper at power-on.
+// Every Stop therefore also turns the power-on start off; an explicit Start
+// enables it again. Exits wait up to 10 s, because the service may start cold.
+var bootOff = null;
+function disableBoot() {
+  if (bootOff) return;
+  var state = (bootOff = { done: false, waiters: [] }),
+    deadline = setTimeout(function () {
+      log({ event: 'boot-start-disable-timeout' });
+      settle();
+    }, 10000);
+  function settle() {
+    if (state.done) return;
+    state.done = true;
+    clearTimeout(deadline);
+    state.waiters.splice(0).forEach(function (f) {
+      f();
+    });
+  }
+  try {
+    service.call(
+      'luna://com.local.nativehome.service/disable',
+      {},
+      function (m) {
+        log({
+          event: 'boot-start-disabled',
+          result: !!(m && m.payload && m.payload.returnValue)
+        });
+        settle();
+      }
+    );
+  } catch (e) {
+    settle();
+  }
+}
+function afterBootOff(f) {
+  if (!bootOff || bootOff.done) f();
+  else bootOff.waiters.push(f);
 }
 if (
   (automatic &&
@@ -113,12 +154,17 @@ process.on('uncaughtException', function (e) {
   try {
     block();
   } catch (ignore) {}
+  try {
+    disableBoot();
+  } catch (ignore) {}
   stopping = true;
   clearTimeout(restartTimer);
   clearInterval(timer);
   log({ error: String(e), stack: e && e.stack });
   setTimeout(function () {
-    process.exit(2);
+    afterBootOff(function () {
+      process.exit(2);
+    });
   }, 2500);
   try {
     if (child) child.stdin.end();
@@ -389,7 +435,7 @@ function retireRibbon() {
   }
   close('closeByAppId');
 }
-function closeOwnedHome() {
+function closeOwnedHome(terminal) {
   if (homeCloseState !== 'idle' || !service) return;
   homeCloseState = 'pending';
   var settled = false,
@@ -409,23 +455,29 @@ function closeOwnedHome() {
       done(state !== 'unknown');
     });
   }
-  try {
-    service.call(
-      'luna://com.webos.applicationManager/closeByAppId',
-      { id: 'com.gathin.tvhome' },
-      function (m) {
-        finish(
-          m.payload && m.payload.returnValue === true
-            ? 'closed'
-            : m.payload && m.payload.returnValue === false
-              ? 'idle'
-              : 'unknown'
-        );
-      }
-    );
-  } catch (e) {
-    finish('unknown');
+  function close(method) {
+    try {
+      service.call(
+        'luna://com.webos.applicationManager/' + method,
+        { id: 'com.gathin.tvhome' },
+        function (m) {
+          if (settled) return;
+          var reply = m && m.payload;
+          if (!reply || typeof reply.returnValue !== 'boolean')
+            return finish('unknown');
+          if (reply.returnValue) return finish('closed');
+          // Developer Mode may expose a separate close route. Both attempts
+          // share the deadline and only target the canonical Home popup.
+          if (terminal && method === 'closeByAppId')
+            return close('dev/closeByAppId');
+          finish('idle');
+        }
+      );
+    } catch (e) {
+      finish('unknown');
+    }
   }
+  close('closeByAppId');
 }
 function afterHomeClose(done) {
   if (homeCloseState === 'pending') homeCloseWaiters.push(done);
@@ -1439,7 +1491,9 @@ function finish(decision) {
     try {
       fs.unlinkSync(pidPath);
     } catch (e) {}
-    process.exit(decision.exitCode);
+    afterBootOff(function () {
+      process.exit(decision.exitCode);
+    });
   }
   // Let an already-issued custom-Home request settle before the final LG launch.
   var finishDeadline = monotonic() + 3200,
@@ -1464,8 +1518,6 @@ function finish(decision) {
       failed('home-launch-pending');
       return;
     }
-    // Normal LG activation backgrounds the single CARD. Cross-app close permission
-    // is unnecessary; unknown owned launches still must never race this request.
     if (!relayClean) {
       failed('input-cleanup-failed');
       return;
@@ -1474,17 +1526,23 @@ function finish(decision) {
       failed('home-launch-unknown');
       return;
     }
-    launch(stockHome, function (ok) {
-      if (!ok) {
-        failed('lg-launch-unconfirmed');
-        return;
-      }
-      log({
-        event: 'terminal-ui-requested',
-        homeClosed: false,
-        lgLaunchAccepted: true
+    // A surviving popup can outrank LG Home for input focus. Wait for its
+    // bounded close attempt, but never require close permission to request LG.
+    closeOwnedHome(true);
+    afterHomeClose(function () {
+      var closed = homeCloseState === 'closed';
+      launch(stockHome, function (ok) {
+        if (!ok) {
+          failed('lg-launch-unconfirmed');
+          return;
+        }
+        log({
+          event: 'terminal-ui-requested',
+          homeClosed: closed,
+          lgLaunchAccepted: true
+        });
+        setTimeout(end, 300);
       });
-      setTimeout(end, 300);
     });
   }
   if (decision.cleanup)
@@ -2025,7 +2083,9 @@ setTimeout(
       if (ok) start();
       else {
         block();
-        process.exit(3);
+        afterBootOff(function () {
+          process.exit(3);
+        });
       }
     });
   },

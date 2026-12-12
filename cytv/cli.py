@@ -77,10 +77,12 @@ def parser(desktop=False):
     result.add_argument('--identity', type=Path, help=i18n.translate('Existing Root SSH private key'))
     result.add_argument('--data-dir', type=Path, help=i18n.translate('Private local profile directory'))
     result.add_argument('--result-json', action='store_true', help='Print one JSON result and never prompt')
+    result.add_argument('--read-only', action='store_true', help=i18n.translate('Check status without saving changes'))
     result.add_argument('--non-interactive', action='store_true', help=i18n.translate('Never prompt; needs a saved, trusted connection'))
     result.add_argument('--use-bundled-version', action='store_true', help=i18n.translate('Non-interactive install: explicitly use this installer even if a newer version is available'))
     result.add_argument('--yes', action='store_true', help=i18n.translate('Accept install/remove summary; does not accept SSH trust'))
     result.add_argument('--migrate-home', action='store_true', help=i18n.translate('Root install: explicitly import existing Home packaged/profile data'))
+    result.add_argument('--home-manager', choices=('home-chooser',), help=i18n.translate('Root install: let Home Chooser manage the Home button; Change Home stays off'))
     result.add_argument('--check-payload', action='store_true', help=i18n.translate('Verify embedded release assets without contacting a TV'))
     result.add_argument('--prepare-python-runtime', action='store_true', help=i18n.translate('Download and verify the optional TV Python for offline setup'))
     result.add_argument('--new-recovery-attempt', action='store_true', help=i18n.translate('recover-system-rollback: explicitly start a new audited attempt after the old deadline'))
@@ -364,6 +366,9 @@ def main(argv=None, ask=input, write=print, connect=None, secret=getpass.getpass
     if language_args.language is not None:
         i18n.set_language(language_args.language)
     args = parser(desktop=getattr(write, 'frontend', None) == 'desktop').parse_args(raw_args)
+    if args.read_only and (args.command != 'status' or args.reconnect_after_reset
+                           or args.prepare_python_runtime or args.report or args.check_payload):
+        parser().error('--read-only requires status')
     args.non_interactive |= args.result_json
     if args.result_json:
         write = ResultConsole(write)
@@ -403,8 +408,8 @@ def _validate_before_standalone_modes(args, write):
 
 
 def _run(args, ask, write, connect, secret, search, inspect, payload_root, check_updates):
-    read_only = args.non_interactive and args.command == 'status'
-    export_report = not (read_only and args.result_json)
+    read_only = (args.non_interactive or args.read_only) and args.command == 'status'
+    export_report = not (args.read_only or (read_only and args.result_json))
     try:
         if args.language is not None and not read_only:
             i18n.configure(args.language, args.data_dir)
@@ -452,6 +457,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             return 0
         if args.migrate_home and (args.command != 'install' or args.edition == 'no-root'):
             raise UserError('--migrate-home applies only to Root installation.')
+        if args.home_manager and (args.command != 'install' or args.edition == 'no-root'):
+            raise UserError('--home-manager applies only to Root installation.')
         if args.report and args.command != 'doctor':
             raise UserError('--report is available with cytv doctor.')
         if args.rollback_beta_startup and args.command != 'migrate-root-beta':
@@ -469,7 +476,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write.command_outcome('owner-input-required', 'run-interactively')
                 raise UserError('Non-interactive mode needs --host and --edition or one saved profile; pairing and SSH trust must already be completed.')
             ask = no_ask
-            secret = no_ask
+            def no_secret(_):
+                write.command_outcome('owner-input-required', 'run-interactively')
+                raise UserError('SSH needs a password or passphrase. Use status --read-only without --non-interactive.')
+            secret = no_secret if read_only and not args.result_json else no_ask
         packaged_desktop_setup = args.command == 'install' and desktop and getattr(sys, 'frozen', False)
         if packaged_desktop_setup:
             phase = 'prepare-payload'
@@ -641,6 +651,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             if args.command == 'uninstall' and profile['edition'] == 'root':
                 write('This removes Root, Root Updater, their services and startup hooks, plus any installed No-root Home, Helper and Updater.')
                 write('Recovery records are retained for diagnostics. Other TV apps stay installed.')
+                # Home Chooser mode (#997): removal is unchanged and sends no extra TV command.
+                from .home_chooser import REMOVE_FIRST
+                write(REMOVE_FIRST)
             verb = {'install': 'Connect to check installed versions', 'uninstall': 'Restore LG Home and remove this edition', 'restore': 'Restore LG Home', 'enable-system-updates': 'Prepare updates for all system components on this rooted TV','enable-firmware-access':'Change Root Home access to Homebrew configuration','disable-firmware-access':'Change Root Home access to Homebrew configuration','recover-system-rollback':'Recover verified Root rollback readiness','recover-root-rollback':'Recover verified Root rollback readiness',
                     'recover-root-update':'Recover interrupted Root update','replace-system-updater':'Replace only the System Updater and preserve Root settings'}[args.command]
             if args.command == 'uninstall' and profile['edition'] == 'root':
@@ -677,6 +690,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 raise
             if args.migrate_home and profile['edition'] != 'root':
                 raise UserError('--migrate-home applies only to Root installation.')
+            if args.home_manager and profile['edition'] != 'root':
+                raise UserError('--home-manager applies only to Root installation.')
         reinstall_payload = (hashlib.sha256(json.dumps([profile.get('root_variant'), manifest], sort_keys=True).encode()).hexdigest()
                              if desktop_install and profile['edition'] == 'root' else None)
 
@@ -931,6 +946,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 continue_after_cleanup = bool(reinstall_step and reinstall_step.stage == 'removed')
                 if manifest.get('single_tile') and not pending and not reinstall_step:
                     if profile['edition'] == 'root':
+                        if args.home_manager:
+                            # Home Chooser mode (#997): the TV review screen owns this choice.
+                            raise UserError('With the single-tile setup, choose Home Chooser Home Replace on the TV '
+                                            'review screen. Installation has not started.')
                         from .single_tile_root import handoff
                         return handoff(installer, write, ask, non_interactive=args.non_interactive)
                     # Both Android and desktop pass through this admission before
@@ -958,6 +977,31 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write(NOTICE)
                     if args.non_interactive or not prompts.confirm('Install experimental Root Beta?', ask, write):
                         raise EOFError
+                if args.home_manager and profile['edition'] == 'root':
+                    # Home Chooser mode (#997) requested by option: bound before every
+                    # install path, including reinstallation and its continuation after
+                    # verified cleanup. Admission checks it; a missing Home Chooser is
+                    # an unmet prerequisite, never a fallback to Change Home.
+                    from . import home_chooser
+                    installer.home_manager = args.home_manager
+                    if not args.non_interactive:
+                        installer.home_chooser_wait = home_chooser.waiter(ask, write)
+                    if replacing_activation:
+                        # No fresh admission runs before replacing the unfinished activation.
+                        home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
+                saved_home = reinstall_step.home if continue_after_cleanup and profile['edition'] == 'root' else None
+                if saved_home is not None:
+                    # Home Chooser mode (#997): the Home button choice saved with the
+                    # removal receipt stays binding when the reinstall continues.
+                    from . import home_chooser
+                    if args.home_manager and args.home_manager != saved_home:
+                        raise UserError('Continue Root reinstallation with the Home button choice made before removal. '
+                                        'Omit --home-manager. Installation has not started.')
+                    if saved_home == home_chooser.MANAGER and installer.home_manager is None:
+                        installer.home_manager = saved_home
+                        if not args.non_interactive:
+                            installer.home_chooser_wait = home_chooser.waiter(ask, write)
+                    installer.root_reinstall_home = saved_home
                 if continue_after_cleanup:
                     phase = 'inspect-installation'
                     write('Clean Your TV removal is verified.')
@@ -1017,6 +1061,30 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             if home_conflict is not None:
                                 raise home_conflict from error
                             raise
+                from .home_chooser import show_choice
+                home_choice = installer.home_manager
+                if (profile['edition'] == 'root' and not resume and saved_home is None
+                        and installer.home_manager is None and not args.non_interactive and not args.yes):
+                    # Home Chooser mode (#997): a separate Home button step for an
+                    # interactive Root install or reinstallation (before anything is
+                    # removed), including after verified cleanup without a saved
+                    # choice. Shown only while Home Chooser is installed; otherwise
+                    # the standard setup is unchanged.
+                    from . import home_chooser
+                    home_choice = home_chooser.offer(installer, ask, write)
+                    if reinstall:
+                        installer.root_reinstall_home = home_choice
+                    if home_choice == home_chooser.MANAGER:
+                        installer.home_manager = home_chooser.MANAGER
+                        installer.home_chooser_wait = home_chooser.waiter(ask, write)
+                        home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
+                        if home_conflict is not None:
+                            # The owner cleared the launcher conflict during the recheck:
+                            # admit again instead of keeping the stale conflict.
+                            installer.preflight(install=True, home_interfaces=True)
+                            home_conflict = None
+                if reinstall and installer.home_manager is not None:
+                    installer.root_reinstall_home = installer.home_manager
                 if reinstall:
                     if args.migrate_home:
                         raise UserError('For Root reinstallation, omit --migrate-home. The installer reads a fresh TV inventory before replacing Root.')
@@ -1026,6 +1094,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write.heading('Versions on the TV → versions in this installer')
                     for row in installer.version_summary():
                         write(row)
+                    show_choice(home_choice, write)
                     write.heading('Reinstall Root using this installer')
                     write('LG Home will be restored. Clean Your TV, its updaters, Home Helper and saved preferences will be removed.')
                     write('After removal is verified, the packages and Root runtime in this installer will be installed and activated. Your other TV apps and existing root access stay in place.')
@@ -1043,6 +1112,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write.heading('Versions on the TV → versions in this installer')
                     for row in installer.version_summary():
                         write(row)
+                    show_choice(home_choice, write)
                     if not args.yes and not prompts.confirm('Install these versions?', ask, write, default=True):
                         write('Cancelled. No TV changes were made.')
                         return 130 if desktop_install else 0
@@ -1208,7 +1278,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         write.command_outcome('verified-completion', 'none')
                     elif setup_outcome['packages'] == 'verified':
                         write.command_outcome('waiting-for-evidence', 'check')
-                if profile['edition'] == 'root':
+                if profile['edition'] == 'root' and result.get('external_home') == 'home-chooser':
+                    write.heading('Review TV checks')
+                    write('Root is installed. Home Chooser manages the Home button; Change Home stays off.')
+                    if result.get('updates_ready'):
+                        write('Root Updater is ready. Install future compatible updates in Settings → Software updates on the TV.')
+                    write('To remove Clean Your TV, select LG Home in Home Chooser first.')
+                elif profile['edition'] == 'root':
                     write.heading('Review TV checks')
                     if result.get('backend') != 'c1-native-gate':
                         write('Root activation and the launch request completed. Check the separate startup and physical Home results.')
@@ -1361,6 +1437,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     result = installer.status(read_only=True)
                     from .recovery_state import assess
                     from .recovery_ui import command_outcome
+                    if args.read_only and not isinstance(write, ResultConsole):
+                        if store.pending(profile) != pending:
+                            raise UserError('Recovery evidence changed. Check recovery again; recovery data was kept.')
+                        write.status_result({'tv': diagnostics.context.tv_summary(tv_info),
+                                             'status': diagnostics.context.status_summary(result),
+                                             'recovery': assess(profile, pending, result)})
+                        return 0
                     if store.pending(profile) != pending:
                         write.command_outcome('waiting-for-evidence', 'check')
                     elif isinstance(write, ResultConsole):

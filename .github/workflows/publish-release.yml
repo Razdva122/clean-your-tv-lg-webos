@@ -51,16 +51,16 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main' && !inputs.candidate_build_run && !inputs.preliminary_root_qa && !inputs.candidate_source_sha && !inputs.candidate_branch && !inputs.direct_tv_qa && !inputs.system_candidate_qa
     environment: release-signing
+    outputs:
+      verified: ${{ steps.publication.outputs.verified }}
     permissions:
       contents: write
-      pull-requests: write
-      issues: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -83,6 +83,13 @@ jobs:
           BOOTSTRAP_SIGNING_KEY_CHAIN: ${{ vars.BOOTSTRAP_SIGNING_KEY_CHAIN }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: python scripts/prepare-release.py "$RELEASE_TAG" "$RUNNER_TEMP/signed-release"
+      - name: Save public signed feed evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-release-feeds
+          path: ${{ runner.temp }}/signed-release/
+          if-no-files-found: error
       - name: Upload, verify and publish
         id: publication
         if: inputs.publish
@@ -94,21 +101,37 @@ jobs:
           gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/signed-release/"* --clobber
           node scripts/publish-release.cjs "$RELEASE_TAG" --publish-verified
           node scripts/publish-release.cjs "$RELEASE_TAG" --check-only
-      - name: Save public signed feed evidence
-        if: always()
-        uses: actions/upload-artifact@v4
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+
+  post-release:
+    name: Post-release maintenance and notifications
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.outputs.verified == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: signed-release-feeds
-          path: ${{ runner.temp }}/signed-release/
-          if-no-files-found: error
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Start the next cycle and open its draft after verified publication
-        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: python scripts/release-flow.py start-cycle --tag "$RELEASE_TAG"
       - name: Notify shipped pull requests and issues after verified publication
-        if: inputs.publish && !cancelled() && steps.publication.outcome == 'success'
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}

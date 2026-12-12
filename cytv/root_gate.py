@@ -239,6 +239,7 @@ def install(installer, inventory, migrate=False, reinstall=None):
         raise UserError('Experimental Home setup requires a fresh installation without migration. Existing recovery data was kept.')
     if installer.store.pending(installer.profile):
         raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
+    manager = getattr(installer, 'home_manager', None)  # Home Chooser mode (#997)
     try:
         data = source_bundle(installer)
         with tempfile.TemporaryDirectory(prefix='cytv-c1-root-') as folder:
@@ -250,19 +251,15 @@ def install(installer, inventory, migrate=False, reinstall=None):
             validate_bundle(prepared, installer.tv_info['graphics_resolution'])
     except (OSError, ValueError, KeyError, TypeError, AttributeError, EOFError, tarfile.TarError) as error:
         raise UserError('Experimental Home packages are missing or invalid. Use a complete installer build. Installation has not started.') from error
-    if reinstall:
-        installer.prepare_root_reinstall()
-        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
-        if not getattr(installer, '_native_clean_install', False):
-            raise UserError('The previous cleanup could not be verified. Installation has not started.',
-                            reason_code='clean-handoff-refused')
-    continuation = installer.store.root_reinstall_lineage(installer.profile, installer.root_reinstall_payload)
     from . import storage
-    storage.install(installer.remote, prepared, installer.progress, root=True)
+    from .operations import prepare_root_delivery
+    budget = storage.install_budget(prepared, root=True)
+    continuation = prepare_root_delivery(installer, budget, reinstall, native=True)
     installer.progress('Experimental compositor Home: physical controls and power recovery are unverified.')
     installer.store.begin(installer.profile, 'install', release_sha=digest(prepared['release.json']),
                           bundle_sha=digest(prepared['bundle.json']), migrate=False, requires_updater=False,
-                          home_backend=BACKEND, stage='upload', **continuation)
+                          home_backend=BACKEND, stage='upload', **continuation,
+                          **({'home_manager': manager} if manager else {}))
     installer.progress('Uploading Root and recovery runtime…')
     if getattr(installer,'_native_clean_install',False):
         with tempfile.TemporaryDirectory(prefix='cytv-c1-root-') as folder:
@@ -300,6 +297,9 @@ def install(installer, inventory, migrate=False, reinstall=None):
         root_staging.retire(installer.remote, stage, prepared)
     installer.outcome.packages_verified()
     record_native_installation(installer)
+    if manager:
+        # Home Chooser mode (#997): no guardian, broker lease or key filter.
+        return dict(result, **installer.record_home_manager(), updates_ready=False, beta=True, backend=BACKEND)
     installer.store.checkpoint(installer.profile, action='activate-root', stage='stop-helper',
                                requires_updater=False, home_backend=BACKEND)
     launched = installer.activate_root()

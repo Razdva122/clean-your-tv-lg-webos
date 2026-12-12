@@ -118,13 +118,14 @@ class ContextTests(unittest.TestCase):
         self.assertNotIn('PRIVATE',json.dumps([report,later]))
 
     def test_runtime_restore_diagnostic_preserves_native_and_proof_causes(self):
+        self.profile = state.target('192.0.2.55', 'root')
         self.store.begin(self.profile, 'install')
         first = self.report('install', 'install-helper', TVCommandError(127))
         self.store.request_clean_removal(self.profile)
         failure = {'exception_type': 'CalledProcessError', 'exit_status': 1,
                    'cleanup_step': 'runtime-restore', 'stage': 'original-writers-fenced',
                    'cleanup_probe': {'exception_type': 'ValueError', 'frames': [],
-                       'native_reason': 'ui_release_failed', 'restore_check': 'stock-surface-unverified',
+                       'native_reason': 'ui_release_failed', 'restore_check': 'stock-surface-unverified', 'close_result': 'rejected-41',
                        'message': 'PRIVATE'}}
         for check in ('stock-surface-unverified', 'stock-foreground-unavailable', 'stock-surface-unavailable'):
             with self.subTest(check=check):
@@ -134,12 +135,28 @@ class ContextTests(unittest.TestCase):
                 detail = report['status']['product']['last_failure']['cleanup_probe']
                 self.assertEqual(detail.get('native_reason'), 'ui_release_failed')
                 self.assertEqual(detail.get('restore_check'), check)
+                self.assertEqual(detail.get('close_result'), 'rejected-41')
+                draft = diagnostics.issue_draft(report)
+                self.assertIn('Recorded Root window close (last_failure): rejected-41', draft['body'])
+                self.assertNotIn('rejected-41', str(diagnostics.issue_draft(dict(report, edition='no-root'))))
+                self.assertNotIn('PRIVATE', str(draft))
                 self.assertEqual(report['first_failure'], first['first_failure'])
                 self.assertNotIn('PRIVATE', json.dumps(report))
         failure['cleanup_probe'].update(native_reason='PRIVATE', restore_check='PRIVATE')
         report = self.report('uninstall', 'uninstall', UserError('blocked'),
                              status={'device': {'product': {'last_failure': failure}}})
         self.assertNotIn('PRIVATE', json.dumps(report))
+
+    def test_cleanup_close_detail_is_scoped_and_revalidated(self):
+        from cytv.diagnostic_context import worker_summary
+        for reason, step, value in (
+                ('effect_busy', 'runtime-restore', 'rejected-41'),
+                ('ui_release_failed', 'home-readback', 'command-failed'),
+                *(('ui_release_failed', 'runtime-restore', v)
+                  for v in (False, [], 'PRIVATE', 'rejected-12345', 'rejected-41\\n'))):
+            probe = dict(exception_type='ValueError', native_reason=reason, close_result=value)
+            result = worker_summary(dict(cleanup_step=step, cleanup_probe=probe))
+            self.assertNotIn('close_result', result['cleanup_probe'])
 
     def test_inspection_attribute_error_keeps_only_the_exception_type(self):
         report = self.report('install', 'inspect-installation', UserError('blocked'),
@@ -158,6 +175,17 @@ class ContextTests(unittest.TestCase):
         observed = report['status']['product']
         self.assertEqual(observed['failure'].get('inspect_check'), 'restored_routes_changed')
         self.assertNotIn('inspect_check', observed['last_failure'])
+        self.assertNotIn('PRIVATE', json.dumps(report))
+
+    def test_clean_handoff_report_preserves_stock_proof_reason_without_command_output(self):
+        product = {'state': 'recovery_required', 'stage': 'blocked', 'code': 'clean-handoff-refused',
+                   'failure': {'exception_type': 'CalledProcessError', 'exit_status': 1,
+                               'inspect_check': 'route-changed', 'stderr': 'PRIVATE'}}
+        report = self.report('install', 'install-root', UserError('blocked', reason_code='clean-handoff-refused'),
+                             status={'device': {'product': product}})
+        observed = report['status']['product']
+        self.assertEqual(observed['code'], 'clean-handoff-refused')
+        self.assertEqual(observed['failure']['inspect_check'], 'route-changed')
         self.assertNotIn('PRIVATE', json.dumps(report))
 
     def test_removal_reports_keep_fixed_failure_codes_without_private_messages(self):

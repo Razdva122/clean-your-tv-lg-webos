@@ -1,107 +1,156 @@
 {
   "schema": 1,
-  "version": "1.34.0",
+  "version": null,
   "changes": [
     {
-      "pr": 1028,
+      "pr": 1054,
       "issues": [],
-      "summary": "Fix theme switching in the web preview"
+      "summary": "Separate release signing from post-publication notifications"
     },
     {
-      "pr": 1029,
+      "pr": 1056,
+      "issues": [
+        875
+      ],
+      "summary": "Identify nonstandard Root KeyFilters and missing script files in installer reports"
+    },
+    {
+      "pr": 1057,
+      "issues": [
+        859
+      ],
+      "summary": "Include the matching Root supervisor recovery decision in diagnostics"
+    },
+    {
+      "pr": 1058,
       "issues": [],
-      "summary": "Show confirmed HDMI signal loss on Root Home"
+      "summary": "Open full Root Home on ordinary relaunch"
     },
     {
-      "pr": 1030,
+      "pr": 1059,
+      "issues": [],
+      "summary": "Improve screensaver selection and preview controls"
+    },
+    {
+      "pr": 1060,
+      "issues": [],
+      "summary": "Fix Root guardian pulse snapshot races"
+    },
+    {
+      "pr": 1061,
       "issues": [
-        983
+        410
       ],
-      "summary": "Report read-only TV power-off diagnostics"
+      "summary": "Include measured storage shortfalls in installer diagnostic exports"
     },
     {
-      "pr": 1032,
+      "pr": 1062,
+      "issues": [],
+      "summary": "Rotate ambient glow clock styles and dim them at night"
+    },
+    {
+      "pr": 1063,
       "issues": [
-        1031
+        686
       ],
-      "summary": "Report the Root removal Home readback refusal"
+      "summary": "Turn off the power-on start when Home Helper stops"
     },
     {
-      "pr": 1039,
+      "pr": 1064,
+      "issues": [],
+      "summary": "Restore Integration policy without pull_request_target"
+    },
+    {
+      "pr": 1065,
       "issues": [
-        1035
+        410
       ],
-      "summary": "Preserve Root inspection failures after verified removal"
+      "summary": "Preserve Root install identity and report passive package evidence"
     },
     {
-      "pr": 1040,
+      "pr": 1066,
       "issues": [
+        410,
+        859,
+        875
+      ],
+      "summary": "Integrate and verify the combined screensaver and Root changes"
+    },
+    {
+      "pr": 1067,
+      "issues": [
+        997
+      ],
+      "summary": "Offer Home Chooser during Root setup so Clean Your TV can launch without taking over the Home button"
+    },
+    {
+      "pr": 1068,
+      "issues": [
+        410
+      ],
+      "summary": "Preserve independent package evidence in passive Root Status"
+    },
+    {
+      "pr": 1070,
+      "issues": [
+        410
+      ],
+      "summary": "Preserve explicit webOS install rejections in Root diagnostics"
+    },
+    {
+      "pr": 1071,
+      "issues": [
+        1069
+      ],
+      "summary": "Guard Root Beta installs on the verified W17P appinstalld"
+    },
+    {
+      "pr": 1073,
+      "issues": [
+        410,
+        1069
+      ],
+      "summary": "Integrate Root installation diagnostics and legacy firmware preflight"
+    },
+    {
+      "pr": 1074,
+      "issues": [
+        410,
+        1033,
+        1034,
         1036
       ],
-      "summary": "Match LG Dashboard HDMI status for direct EIM replies"
+      "summary": "Check Root replacements before cleanup and group recurring installer issues"
     },
     {
-      "pr": 1043,
+      "pr": 1075,
       "issues": [
-        1041
+        1069
       ],
-      "summary": "Recheck the acknowledged Root activation before recovery"
+      "summary": "Inspect interrupted Root installs without writes and preserve LG Home during verified recovery"
     },
     {
-      "pr": 1044,
-      "issues": [],
-      "summary": "Select Home transition cases and measure installer support outcomes"
-    },
-    {
-      "pr": 1045,
+      "pr": 1080,
       "issues": [
-        878,
-        964
+        997
       ],
-      "summary": "Show the current installer result and retain earlier failures in issue drafts"
+      "summary": "Show the selected Home button mode before confirming Root setup or reinstallation"
     },
     {
-      "pr": 1046,
-      "issues": [],
-      "summary": "Capture symptom-specific Home Helper diagnostics"
+      "pr": 1081,
+      "issues": [
+        997
+      ],
+      "summary": "Recognize explicit LG Home after verified removal and preserve the reason for a failed Home check in diagnostics"
     },
     {
-      "pr": 1047,
-      "issues": [],
-      "summary": "Redesign TV settings and remote navigation for Root and No-root"
-    },
-    {
-      "pr": 1048,
-      "issues": [],
-      "summary": "Show verified Home, package and pending recovery evidence"
-    },
-    {
-      "pr": 1049,
-      "issues": [],
-      "summary": "Bound SSH waits and reduce repeated installer and Home work"
-    },
-    {
-      "pr": 1050,
-      "issues": [],
-      "summary": "Simplify TV discovery, setup and maintenance across installers"
-    },
-    {
-      "pr": 1051,
-      "issues": [],
-      "summary": "Stabilize CI tests for Home, guardian and rollback"
-    },
-    {
-      "pr": 1052,
-      "issues": [],
-      "summary": "Honor the SSH deadline and fix the Windows RC1 fixture"
+      "pr": 1083,
+      "issues": [
+        1079
+      ],
+      "summary": "Release No-root popup focus on webOS 5 and when returning to LG Home on Stop"
     }
   ],
   "excluded": [],
-  "acceptance": "Project OLED55C3RLA, firmware 43.21.71 / webOS SDK 11.2.0, Magic Remote model unknown. The pinned macOS ARM64 payload matched the signed System bundle. Nine selected cases passed, including ordinary Root/No-root setup and removal, physical Settings, first No-root Home after power-on, retained signed Root update/rollback, fresh Root Engine startup and baseline restoration. The duplicate Root Home screen seen on v1.33.0 did not reproduce on two observed RC2 startups. The maintainer explicitly deferred real Android TV discovery (N01-A) and the remaining HDMI comparison and powered-without-signal conditions (R03-B) to post-release user testing. See the [C3 results, hashes and limitations](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1042#c3-qa-exit-reconciliation).",
-  "build": {
-    "run_id": 48053375233,
-    "attempt": 1,
-    "source": "6f5116df25464a6842ccf7aef69f3c1b84f04b81"
-  },
-  "acceptance_build": "48053375233:1"
+  "acceptance": ""
 }

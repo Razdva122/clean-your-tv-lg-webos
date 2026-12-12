@@ -501,8 +501,8 @@ static int pending(void) {
          (!i || fresh(i)) && (!c || fresh(c)) &&
          ((pulse_read("broker",&b,&u,&unused) && fresh(b)) || absent(VOLATILE "/broker"));
 }
-static int reply_with_timeout(int success, int valid, const char *reason,
-                              const char *timeout_key, const char *phase) {
+static int reply_with_detail(int success, int valid, const char *reason,
+                              const char *detail_key, const char *detail_value) {
   char why[64];
   int jr=valid ? active_read() : -1;
   int stopped=valid ? latch_read(why) : -1;
@@ -516,11 +516,11 @@ static int reply_with_timeout(int success, int valid, const char *reason,
          "\"stopped\":%s,\"token\":\"%s\",\"guardian_pid\":%ld,\"reason\":\"%s\",\"profiles\":null%s%s%s%s%s}\n",
          success&&valid ? "true":"false",state,healthy ? "true":"false",stock ? "true":"false",
          stopped!=0 ? "true":"false",cfg.token,jr>0 ? active.pid:0,reason,
-         phase ? ",\"":"", phase ? timeout_key:"", phase ? "\":\"":"", phase ? phase:"", phase ? "\"":"");
+         detail_value ? ",\"":"", detail_value ? detail_key:"", detail_value ? "\":\"":"", detail_value ? detail_value:"", detail_value ? "\"":"");
   return success&&valid ? 0:1;
 }
 static int reply(int success, int valid, const char *reason) {
-  return reply_with_timeout(success, valid, reason, NULL, NULL);
+  return reply_with_detail(success, valid, reason, NULL, NULL);
 }
 static int channel_fd(int fd, int output) {
   struct stat s; int flags=fcntl(fd,F_GETFL);
@@ -738,15 +738,21 @@ static int normal_shutdown(void) {
   int shutdown=upstart_shutdown_job("shutdown");
   return shutdown==1 || (shutdown==0 && upstart_shutdown_job("reboot")==1);
 }
-static int luna(const char *method, const char *app, const char **failure) {
+/* Diagnostic only. Do not retain LS2 error text or use a code alone as
+ * acknowledgement that an owned window is gone. */
+struct close_detail { char result[32]; };
+static int luna(const char *method, const char *app, const char **failure,
+                struct close_detail *detail) {
   char payload[160], b[CYTV_JSON_LIMIT + 1];
   int status;
   snprintf(payload, sizeof(payload), "{\"id\":\"%s\"}", app);
   char *args[] = {LUNA, "-n", "1", (char *)method, payload, NULL};
+  if (detail) strcpy(detail->result,"command-failed");
   if (failure) *failure = "launch-command-failed";
   if (!child_output(args,b,CYTV_JSON_LIMIT,&status,2000,1,failure) || status)
     return 0;
   struct json j;
+  if (detail) strcpy(detail->result,"invalid-reply");
   if (failure) *failure = "launch-invalid-reply";
   if (!parse(&j,b)) return 0;
   if (literal(&j,field(&j,0,"returnValue"),"true")) return 1;
@@ -758,6 +764,17 @@ static int luna(const char *method, const char *app, const char **failure) {
       strcmp(app,"com.cleanyourtv.root.preview") ||
       !literal(&j,field(&j,0,"returnValue"),"false"))
     return 0;
+  if (detail) {
+    strcpy(detail->result,"rejected");
+    int id=field(&j,0,"errorCode");
+    if (id>=0) {
+      const char *start=j.s+j.t[id].start;
+      size_t len=(size_t)(j.t[id].end-j.t[id].start);
+      size_t sign=(*start=='-');
+      if (len>sign && len-sign<=4 && digits(start+sign,len-sign))
+        snprintf(detail->result,sizeof(detail->result),"rejected-%.*s",(int)len,start);
+    }
+  }
   /* SAM PolicyManager::close uses ErrCode_CLOSE (40) and names the app. */
   if (literal(&j,field(&j,0,"errorCode"),"40") &&
       literal(&j,field(&j,0,"errorText"),
@@ -771,15 +788,16 @@ static int luna(const char *method, const char *app, const char **failure) {
 }
 /* Routing is already durably stopped before these bounded best-effort UI calls.
  * Replies establish LS2 acknowledgement only, never physical visibility. */
-static int release_ui(void) {
+static int release_ui(struct close_detail *detail) {
   interrupted=0;
   int closed=luna("luna://com.webos.applicationManager/closeByAppId",
-                  "com.cleanyourtv.root.preview",NULL);
+                  "com.cleanyourtv.root.preview",NULL,detail);
+  if (closed && detail) detail->result[0]=0;
   /* Embedded LG Home lives in the compositor. Revoking its QML lease leaves
    * the next Home pair with LG; launching a separate Home app is inapplicable. */
   if (cfg.embedded) return closed;
   int launched=luna("luna://com.webos.applicationManager/launch",
-                    "com.webos.app.home",NULL);
+                    "com.webos.app.home",NULL,NULL);
   return closed && launched;
 }
 static int guard(const char *token,int input,int control,int ready,int seconds,int lock,int resumable,int reconnect,int wait_input,int boot_wait) {
@@ -940,12 +958,12 @@ static int guard(const char *token,int input,int control,int ready,int seconds,i
   if (ok && !delegated && strcmp(reason,"normal_shutdown")) {
     close(lock);
     effect_fd=private_lock("effect.lock",3000);
-    if (effect_fd<0 || !release_ui()) { ok=0; reason="ui_release_failed"; }
+    if (effect_fd<0 || !release_ui(NULL)) { ok=0; reason="ui_release_failed"; }
     if (effect_fd>=0) { close(effect_fd); effect_fd=-1; }
     lock=lock_state();
     if (lock<0) return reply(0,0,"recovery_busy");
   }
-  int rc=reply_with_timeout(ok,1,reason,timeout_key,timeout_phase); close(lock); return rc;
+  int rc=reply_with_detail(ok,1,reason,timeout_key,timeout_phase); close(lock); return rc;
 }
 static int restore(int lock, int routing_only) {
   int latched=stop("explicit_off"); /* Guardian observes this under its state lock. */
@@ -965,17 +983,20 @@ static int restore(int lock, int routing_only) {
     }
   }
   int ok=same_config() && active_read()>=0 && !active_live() && erase("active");
+  struct close_detail detail={{0}};
   const char *reason=ok ? "explicit_off":"restore_blocked";
   if (ok) {
     close(lock);
     effect_fd=private_lock("effect.lock",3000);
     if (effect_fd<0) { ok=0; reason="effect_busy"; }
-    else if (!routing_only && !release_ui()) { ok=0; reason="ui_release_failed"; }
+    else if (!routing_only && !release_ui(&detail)) { ok=0; reason="ui_release_failed"; }
     if (effect_fd>=0) { close(effect_fd); effect_fd=-1; }
     lock=lock_state();
     if (lock<0) return reply(0,0,"recovery_busy");
   }
-  int rc=reply(ok,1,reason); close(lock); return rc;
+  int rc=reply_with_detail(ok,1,reason,"close_result",detail.result[0] ? detail.result:NULL);
+  close(lock);
+  return rc;
 }
 int main(int argc,char **argv) {
   umask(077);
@@ -1023,7 +1044,7 @@ int main(int argc,char **argv) {
     close(lock);
     const char *failure="interrupted";
     int launched=!interrupted && luna("luna://com.webos.applicationManager/launch",
-                                     "com.cleanyourtv.root.preview",&failure);
+                                     "com.cleanyourtv.root.preview",&failure,NULL);
     lock=lock_state();
     if (lock<0) { close(effect_fd); effect_fd=-1; return reply(0,0,"recovery_busy"); }
     int stopped=latch_read(why);
@@ -1041,7 +1062,7 @@ int main(int argc,char **argv) {
       if (launched) failure=current ? "post-launch-unhealthy":"interrupted";
       snprintf(detail,sizeof(detail),"%s %s %s\n",cfg.token,cfg.boot,failure);
       (void)save("home-failure",detail);
-      close(lock); release_ui(); lock=lock_state();
+      close(lock); release_ui(NULL); lock=lock_state();
       if (lock<0) { close(effect_fd); effect_fd=-1; return reply(0,0,"recovery_busy"); }
     }
     int rc=reply(ok,1,ok ? "home_launched":"home_failed");

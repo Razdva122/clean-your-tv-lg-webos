@@ -881,6 +881,22 @@ int main(void) {
         s,rc=self.run_guard('--restore'); self.assertEqual(rc,0)
         self.assertTrue(s['stopped']); self.assertTrue((self.root/'luna-calls').is_file(),'standalone native restore must release UI')
         self.assertEqual(len((self.root/'luna-calls').read_text().splitlines()),2)
+    def test_restore_bounds_close_failure_details_and_keeps_refusals(self):
+        for raw, expected in (('bad PRIVATE', 'invalid-reply'), ('{}', 'invalid-reply'),
+                              ('{"returnValue":false,"errorCode":-42}', 'rejected--42'),
+                              ('{"returnValue":false,"errorCode":"42"}', 'rejected'),
+                              ('{"returnValue":false,"errorCode":12345,"errorText":"PRIVATE"}', 'rejected')):
+            with self.subTest(raw=raw):
+                (self.root/'luna-close-reply').write_text(raw)
+                result, rc = self.run_guard('--restore')
+                self.assertEqual(rc, 1)
+                self.assertEqual(result.get('close_result'), expected)
+                self.assertNotIn('PRIVATE', str(result))
+        (self.root/'luna').write_text('#!/bin/sh\nexit 1\n')
+        result, rc = self.run_guard('--restore')
+        self.assertEqual(rc, 1)
+        self.assertEqual(result.get('close_result'), 'command-failed')
+
     def test_restore_separates_ls2_failure_from_an_unverified_effect_lock(self):
         rejection = '{"returnValue":false,"errorCode":41}'
         for name in ('luna-close-reply', 'luna-reply'):
@@ -892,6 +908,7 @@ int main(void) {
                 result, rc = self.run_guard('--restore')
                 self.assertEqual(rc, 1)
                 self.assertEqual(result['reason'], 'ui_release_failed')
+                self.assertEqual(result.get('close_result'), 'rejected-41' if name == 'luna-close-reply' else None)
                 self.assertTrue(result['stopped'])
                 self.assertTrue(result['stock_verified'])
                 self.assertEqual(result['guardian_pid'], 0)

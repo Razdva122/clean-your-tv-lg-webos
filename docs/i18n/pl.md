@@ -86,6 +86,17 @@ Jeśli instalator zgłosi problem, postępuj zgodnie z instrukcją na ekranie. Z
 
 Aby odinstalować na telewizorze, w Root Home otwórz **Ustawienia → Zaawansowane → Odzyskiwanie Clean Your TV** i potwierdź pełne usunięcie. Jeśli potrzebny jest pełny restart, uruchom ponownie telewizor, otwórz Clean Your TV i wznów usuwanie. Po jego potwierdzeniu możesz usunąć też kafelek instalatora z ekranu wyniku.
 
+### Home Chooser (opcjonalnie, Root)
+
+Jeśli [Home Chooser](https://github.com/webosbrew/home-chooser) jest zainstalowany z Homebrew Channel, konfiguracja Root pokazuje dodatkowy krok: **Jak ma działać przycisk Home?** Bez Home Chooser ten krok się nie pojawia.
+
+- **CYTV zastępuje Home** (domyślnie): Clean Your TV steruje przyciskiem Home za pomocą **Zmień Home**.
+- **Home Chooser zastępuje Home**: przyciskiem Home zarządza Home Chooser, a **Zmień Home** pozostaje wyłączone.
+
+Po zainstalowaniu Home Chooser otwórz go raz. Przed instalacją w Home Chooser musi być wybrany **LG Home**; w przeciwnym razie konfiguracja zatrzyma się, dopóki go nie wybierzesz. Po instalacji otwórz Home Chooser i wybierz **Clean Your TV Home**.
+
+**Przed usunięciem Clean Your TV wybierz LG Home w Home Chooser.**
+
 ## 5. Sprawdź pilota
 
 1. Otwórz inną aplikację na TV i krótko naciśnij **Home**. Powinien otworzyć się Clean Your TV. W kreatorze zaznacz, co zobaczyłeś; pomiń test, jeśli go nie wykonałeś.
@@ -98,6 +109,10 @@ Aby odinstalować na telewizorze, w Root Home otwórz **Ustawienia → Zaawansow
 Podczas odzyskiwania sprawdź osobno cel przycisku Home, potwierdzony stan pakietów i niedokończony krok. Jeśli brakuje wyniku kontroli, zachowaj zapisane połączenie i wykonaj wskazany następny krok. Te same informacje znajdziesz w raporcie diagnostycznym.
 
 W siatce Home obracaj kółko Magic Remote, aby przechodzić między wierszami. Po zatrzymaniu przewijania wskaż widoczny kafelek, aby następny obrót kółka rozpoczął się od jego wiersza; samo wskazanie nie przewija siatki. W Ribbon kółko przesuwa wybór wzdłuż paska.
+
+Jeśli telewizor nie potrafi wskazać, które żądanie Root Beta zostało ukończone, zamknij instalator. Jeśli poprzednia instalacja pozostała niedokończona, otwórz opcje odzyskiwania dla zapisanego połączenia z telewizorem.
+
+Uruchom `cytv status --read-only` z zapisanym połączeniem. Jeśli pojawi się monit, wpisz hasło SSH. Profil i dane odzyskiwania pozostaną bez zmian. Jeśli jest dostępna opcja zakończenia z LG Home, wybierz ją, aby pozostawić sterowanie Home wyłączone. W przeciwnym razie zachowaj dane i nie ponawiaj instalacji.
 
 Aby zmigrować środowisko uruchamiania istniejącej Root Beta, wyłącz **Change Home** i uruchom `cytv migrate-root-beta --edition root --root-variant node012-beta` przez zapisane połączenie Root SSH. Aplikacja i ustawienia zostaną zachowane. Migracja zatrzyma się, jeśli wcześniejsze usuwanie zmieniło już instalację. Po zakończeniu włącz Change Home i wybierz źródła uruchamiania w ustawieniach Home.
 

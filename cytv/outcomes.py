@@ -12,6 +12,15 @@ UNTESTED = 'The physical Home button has not been checked. A launch acknowledgem
 REVIEW = 'Review TV checks'
 HOME_RESULT_PROMPT = 'Home button result [4]: '
 START_HELPER = 'Packages verified. Open Home Helper on the TV and choose Start Helper when ready.'
+EXTERNAL_HOME = 'Home Chooser manages the Home button. Change Home stays off.'
+EXTERNAL_HOME_NEXT = 'Open Home Chooser on the TV and select Clean Your TV Home to use it with the Home button.'
+EXTERNAL_HOME_SELECT = 'First open Home Chooser on the TV and select Clean Your TV Home.'
+# Home Chooser mode: a failed press points to the Home Chooser selection, not Change Home.
+EXTERNAL_HOME_DETAILS = {
+    'lg-home': 'LG Home opened. Check that Clean Your TV Home is selected in Home Chooser.',
+    'no-visible-response': ('The screen did not change. Check that Clean Your TV Home is selected in Home Chooser '
+                            'and save the diagnostic report.'),
+}
 
 HOME_START = 'Open an app or TV input so neither Home screen is showing.'
 HOME_PRESS = 'Briefly press Home once on the physical TV remote. Clean Your TV Home should open.'
@@ -64,7 +73,16 @@ class SetupOutcome:
     def values(self):
         return self.info.setdefault('setup_outcome', {key: values[0] for key, values in FIELDS.items()})
 
+    external = False
+
+    def external_home(self):
+        """Home Chooser mode: Change Home stays off, so there is no startup to observe."""
+        self.external = True
+        self.checks.update('startup', 'pass', EXTERNAL_HOME)
+        self.checks.update('home-button', 'unknown', EXTERNAL_HOME_NEXT)
+
     def begin(self):
+        self.external = False
         self.info.pop('helper_startup', None)
         self.info['setup_outcome'] = {key: values[0] for key, values in FIELDS.items()}
         self.checks.update('packages', 'pending')
@@ -102,17 +120,25 @@ class SetupOutcome:
     def review_home(self, ask, write, non_interactive=False):
         if self.values['home_button'] != 'not-tested':
             return
-        if self.values['startup'] == 'stopped-during-setup':
+        if self.external and non_interactive:
+            write(EXTERNAL_HOME_NEXT)
+            return
+        if not self.external and self.values['startup'] == 'stopped-during-setup':
             write(START_HELPER)
             return
         if non_interactive:
             return
         write.heading('Check the physical Home button')
+        if self.external:
+            # Home Chooser mode (#997): the press only works after this selection.
+            write(EXTERNAL_HOME_SELECT)
         write(HOME_START)
         write(HOME_PRESS)
         destination = ask_home_result(ask, write)
         self.values.update(home_result_fields(destination))
         _, _, status, detail = HOME_RESULTS[destination]
+        if self.external:
+            detail = EXTERNAL_HOME_DETAILS.get(destination, EXTERNAL_HOME_NEXT if destination is None else detail)
         self.checks.update('home-button', status, detail)
         if status == 'pass' and write.frontend == 'console':
             write(detail)

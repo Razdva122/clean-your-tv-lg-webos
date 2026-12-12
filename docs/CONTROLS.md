@@ -101,6 +101,11 @@ On the [experimental C1 native gate](development/C1-NATIVE-GATE.md),
 The No-root Helper can return to the launcher after watched apps exit, and LG Home
 may briefly appear.
 
+In **Home settings → Screensaver**, choose **Clock only** for time and date
+on a dark background. **Ambient glow** rotates through four clock styles every
+15 minutes and dims from 23:00 to 06:00 TV time. Open **Preview screensaver**
+to see the current selection. Press **Back** to return to the preview button.
+
 On No-root TVs where webOS denies closing the CYTV screensaver window, preview
 and idle playback stay inside Clean Your TV. Other apps use LG's screensaver.
 

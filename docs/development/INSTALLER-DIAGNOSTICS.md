@@ -364,6 +364,13 @@ subsequent status read under `status`. Its completion does not verify setup.
 `last_passed_check` identifies the most recent checklist pass still valid at
 export. Older reports with multiple passes have no evidence of completion order.
 
+For No-root Home recordings, the editable issue draft includes the selected
+scenario, recording completeness when available, the owner's answer and counts
+of recorded Home, launch request, result, timeout and unconfirmed IR events.
+These counts cover the captured window only. A missing event cannot establish
+that the owner did not press a button, and a launch result cannot establish
+which screen was visible. App IDs and raw event records stay out of the draft.
+
 The next recovery candidate adds a fixed semantic `frontend` field:
 `console`, `desktop` or `android`. It is separate from the existing Python
 runtime/operating-system fields; an Android installer must not be inferred from
@@ -533,6 +540,14 @@ Root cleanup exports the same field. Each code identifies a check that required 
 An older checkpoint may omit the field. The codes describe the saved decision.
 Resuming a Root reinstallation checks current cleanup before proceeding.
 
+Both Root installation paths calculate the replacement budget from the
+validated packages once. Before removing an existing installation, they
+check current capacity without counting space that removal might release.
+Insufficient or unreadable capacity stops replacement here. After verified
+cleanup and fresh runtime checks, the installer measures capacity again
+and chooses staging before recording or uploading the new install. A failure
+at this point blocks delivery and cannot undo the completed removal.
+
 <a id="root-admission-and-connection-advice-unreleased"></a>
 
 ## Root admission and connection advice
@@ -563,6 +578,15 @@ checks can create and remove temporary smoke-test files.
   failure: config object, entry list/count, entry object, file, path, handler,
   or missing/duplicate system filter. An explicit rejection can retain a
   bounded numeric Luna error code.
+  For `path-outside-contract`, `nonstandard_count` counts registrations outside
+  the LG path pattern, including duplicates. `entries` keeps their order.
+  Each `source` identifies an exact Luma or CYTV path and handler pair,
+  a path in the Home Chooser directory, or an unknown source. A directory
+  match alone does not establish ownership. One read-only metadata query
+  checks the paths without loading scripts. Each `file_state` is `present`,
+  `missing`, `not-file` or `unknown`. Only confirmed missing targets count
+  toward `stale_count`. Unsafe paths, access errors and unavailable probes
+  remain unknown. Reports omit paths and handler names.
 - `tv.root_native_home_probe` distinguishes a readable native executable,
   a failed request or unavailable path, and a specific validation failure
   (output, metadata, size, filesystem, mode, shell header, or Home header).
@@ -708,7 +732,14 @@ its reply/failure. A validated same-file bounded overlap permits `since-enable`;
 rotation, truncation, changed/lost overlap or missing cursor falls back to
 `historical-tail`. Only complete lines are classified. `health_refusal` is
 `generic` for the old fixed ValueError or one of the seven existing reason codes;
-`supervisor_error` is a boolean. An absent refusal is not evidence of success.
+`supervisor_error` is a boolean. When its latest recovery event is followed by
+a matching `bound-exit-decision` for the same private routing transaction, the
+report includes `health_log.bound_exit_decision`. The summary contains the
+prior `phase`, `enabled`, `shutdown`, `home_present`, `failsafe_present` and
+`same_session`. The last two flags can be null when the check was unavailable.
+Both records must be in the same log window. Conflicting decisions are omitted.
+This records the recovery decision before the restore runs. It cannot establish
+that restore succeeded. An absent refusal is not evidence of success.
 Raw lines, timestamps, transaction IDs, PIDs, boot/session identities, token
 values, paths, cursor identity/hash and arbitrary exception text are not exported.
 Historical evidence cannot establish the current cause; concurrent TV writers
@@ -740,7 +771,8 @@ original path. Root-to-No-root handoffs retain their original storage contract.
 For root SSH removal with a root-owned `0777` `/tmp`, restart verification uses
 a changed kernel boot ID. Existing marker proofs retain their original rules.
 Measured shortfalls and unconfirmed zero-block results still stop installation.
-Root retains the `tv-storage-ramfs` preflight stop.
+Root checks the disk staging copy and available scratch RAM separately on
+confirmed ramfs. Unverified RAM capacity still stops Root installation.
 
 <a id="no-root-observer-failures-next-candidate-376-and-378"></a>
 
@@ -796,6 +828,19 @@ including `prepare` and `status`. Shell/Node startup failures, parse failures
 before execution and later asynchronous/detached-worker failures can still use
 `command-failed`, transport or existing terminal evidence; absence of a runtime
 category does not identify the cause. No TV compatibility is inferred.
+
+A measured pre-install `TVStorageShortfall` includes `storage_shortfalls` in the
+JSON report. Each failed filesystem group has an installer-defined `location`
+and integer `required_bytes`, `available_bytes` and `shortfall_bytes`. The
+required amount includes the reserve. Successful checks and unknown capacities
+produce no rows. Retained failures pass through the same field validation.
+
+For Root with confirmed RAM-backed /tmp, the first package estimate already
+charges the retained staging copy to /var/lib. A shared filesystem gets one
+reserve. The same check reports measured disk and temporary RAM deficits
+together. An unavailable RAM reading cannot erase a measured disk deficit.
+The editable issue draft recomputes each current shortfall in MiB from the
+validated byte counts. Private Python provisioning has its own earlier check.
 
 <a id="filesystem-failure-context-next-candidate"></a>
 
@@ -919,6 +964,16 @@ stdout/stderr and local variables are excluded. Invalid, oversized or unavailabl
 child diagnostics leave the existing generic failure. Import/launch failures
 before the reporting wrapper may remain generic.
 
+When runtime restoration fails with ui_release_failed, a supporting guardian
+can include cleanup_probe.close_result for the owned window close. Values are
+command-failed, invalid-reply or rejected, optionally followed in the rejection
+case by a hyphen and a signed decimal code of up to four digits. For example,
+rejected-41 records code 41 and rejected--42 records code -42. The raw message
+is excluded. On Root uninstall, status and recovery, editable issue drafts
+label the recorded close result by its source (failure or last_failure).
+An older guardian or a failure confined to the subsequent LG Home
+launch can leave this field absent. Absence does not prove a successful close.
+
 Only the same child invocation's bounded failed reply supplies this context. It
 still exits unsuccessfully and propagates the original subprocess exception; it
 never supplies stock-routing proof or changes cleanup admission, ordering,
@@ -944,7 +999,49 @@ verified cleanup and a later inspection failure can both be valid observations.
 The later inspection must still verify the retained receipt and current TV state
 before a new installation is allowed.
 
+When native installation stops with `clean-handoff-refused`, check
+`status.product.failure.inspect_check`. A `route-changed` value means the
+current stock Home proof failed. It does not identify which routing check
+failed. The worker exports only recognized codes from the stock proof helper.
+Command arguments and raw output stay out of the report.
+
 ## Review support outcomes across releases
+
+### Find recurring symptoms before requesting more reports
+
+From the repository root, export the review window in UTC. For example, to
+review December 5 through 11, including closed issues updated in that window,
+run the following in a shell with pipeline error checking enabled.
+
+```sh
+gh issue list --state all --limit 1000 \
+  --search 'updated:2026-12-05..2026-12-11' --json number,title,body,state |
+  python -m scripts.support_review
+```
+
+Split large windows if the export reaches the search limit. The script runs
+offline and prints fixed categories, issue numbers and validated versions.
+It counts each issue number once and rejects conflicting snapshots. It reads
+the issue body only for structured fields. A later observation in an older
+draft supersedes the earlier reason and has an unknown version. Helper
+recordings use the selected scenario. Review phase and title matches as leads.
+The manual row includes ambiguous drafts and unclassified reports. Check the
+latest comments on each candidate before acting.
+
+Pass `--minutes local-minutes.json` to the Python command to rank groups by
+measured active time, then by issue count. For example, `{"42": 18, "51": 0}`
+records 18 measured minutes on one issue and a measured zero on another.
+Omit unmeasured issues. Allocate shared work once and exclude waits. Coverage
+shows how many issues contribute to each total. Keep the file local. With
+incomplete coverage the totals are lower bounds.
+
+For a recurring reason, compare the affected step and versions across reports.
+Check for linked duplicates and project QA before drawing conclusions. If
+reports share a failing check, reproduce it in a fixture and test the common
+path across affected installers. Compare the next release over the same
+follow-up interval using the measures below.
+
+### Measure outcomes
 
 Use public issue evidence when comparing installer releases. Assign a report to
 the version that produced its first diagnostic. For recovery, also record the

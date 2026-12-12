@@ -741,6 +741,14 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
         error.native_reason = reason
         if args != ['--restore'] or not allow_ui_failure or reply.returncode != 1:
             raise error
+        # Older guardians omit this diagnostic. Only recognize the optional
+        # extension on a refused UI release, without relaxing the proof schema.
+        close_result = None
+        if reason == 'ui_release_failed' and 'close_result' in value:
+            close_result = value.pop('close_result')
+            if not isinstance(close_result, str) or not re.fullmatch(
+                    r'command-failed|invalid-reply|rejected(?:--?[0-9]{1,4})?', close_result):
+                raise error
         try:
             validate_native(dict(value, returnValue=True))
         except ValueError as invalid:
@@ -757,6 +765,8 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
             error.native_reason = reason
             error.restore_check = 'native-stop-unverified'
             raise error
+        if close_result is not None:
+            value['close_result'] = close_result
         return value
     value=json.loads(reply.stdout)
     if args==['--capabilities']:
@@ -1185,6 +1195,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
     except Exception as error:
         if ui_failure is not None:
             error.native_reason = ui_failure['reason']
+            error.close_result = ui_failure.get('close_result')
         if ui_failure is not None or not for_removal:
             error.restore_check = check
         raise

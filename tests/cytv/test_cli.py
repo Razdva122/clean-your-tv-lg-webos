@@ -1233,6 +1233,19 @@ class CLITests(unittest.TestCase):
             install.assert_not_called()
             ssap.assert_not_called()
 
+    def test_root_removal_confirmation_reminds_home_chooser_owners_without_tv_access(self):
+        from cytv.home_chooser import REMOVE_FIRST
+        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.package.verify_payload', return_value={}):
+            profile = state.target('192.0.2.10', 'root')
+            store = state.Store(tmp)
+            store.save(profile)
+            (store.device_dir(profile)/'known_hosts').write_bytes(b'original pin')
+            code, output, calls = self.run_cli(['uninstall', '--data-dir', tmp], ['n'])
+        self.assertEqual(code, 0, output)
+        self.assertIn(' '.join(REMOVE_FIRST.split()), ' '.join(output.split()))
+        self.assertIn('No TV changes were made.', output)
+        self.assertEqual(calls, [])
+
     def test_interrupted_removal_explains_how_to_continue_in_the_app(self):
         from unittest.mock import MagicMock
         from cytv.errors import UserError
@@ -1803,6 +1816,63 @@ class CLITests(unittest.TestCase):
                 self.assertEqual(root.run.call_count, len(sizes))
                 for size, call in zip(sizes, root.run.call_args_list):
                     self.assertIn(f'/usr/palm/applications/{tuner}/assets/icon_livetv_{size}.png', call.args[0])
+
+    def test_root_install_exports_only_measured_storage_failures(self):
+        from tests.cytv.test_operations import OperationTests, Remote
+        from cytv import storage
+
+        class StorageTV(Remote):
+            def channel(self, command, deadline):
+                key = 'apps' if '/listApps' in command else 'devices'
+                return io.BytesIO(json.dumps({'returnValue': True, key: []}).encode())
+
+            def chunks(self, channel, timeout):
+                return [channel.read()]
+
+            def close(self):
+                pass
+
+            def run(self, command, data=None, timeout=30):
+                if command == '/usr/bin/node' and b'app-inventory.js' in (data or b''):
+                    return json.dumps([fixture.inventory['apps'], {'returnValue': True, 'devices': []}, {}])
+                if self.full and command == 'LC_ALL=C df -Pk /var/lib':
+                    return 'PRIVATE-device 100 99 1 99% /PRIVATE-mount'
+                return super().run(command, data, timeout)
+
+        fixture = OperationTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        fixture.root_bundle()
+        (fixture.payload / 'fallback.png').write_bytes(b'fallback')
+        for full in (True, False):
+            with self.subTest(full=full), patch('cytv.cli.package.verify_payload', return_value=fixture.manifest):
+                remote = StorageTV()
+                remote.full = full
+                directory = fixture.root / str(full)
+                output = []
+                code = cli.main(['install', '--host', '192.0.2.10', '--edition', 'root', '--yes',
+                                 '--non-interactive', '--language', 'en', '--data-dir', str(directory)],
+                                connect=lambda *_: remote, write=output.append, payload_root=fixture.payload)
+                self.assertEqual(code, 2 if full else 0, '\n'.join(output))
+                path, = (directory / 'reports').glob('diagnostic-*.json')
+                raw = path.read_text()
+                report = json.loads(raw)
+                self.assertNotIn('PRIVATE', raw)
+                if full:
+                    self.assertEqual(report['phase'], 'install-packages')
+                    self.assertEqual(report['error_type'], 'TVStorageShortfall')
+                    row, = report['storage_shortfalls']
+                    required = row['required_bytes']
+                    self.assertGreater(required, storage.RESERVE)
+                    self.assertEqual(row, dict(location='/var/lib', required_bytes=required,
+                                               available_bytes=1024, shortfall_bytes=required - 1024))
+                    self.assertIn(storage.SUMMARY.format(location='/var/lib', required=storage.mib(required),
+                                  available=storage.mib(1024, False), shortfall=storage.mib(required - 1024)),
+                                  ' '.join(' '.join(output).split()))
+                    self.assertEqual(report['previous_attempt_failure']['storage_shortfalls'], [row])
+                    self.assertFalse(any(path.endswith('.ipk') for path in remote.uploads))
+                else:
+                    self.assertNotIn('storage_shortfalls', raw)
 
     def test_installation_failure_is_never_caught_as_inventory_retry(self):
         from cytv.errors import TVNotReady

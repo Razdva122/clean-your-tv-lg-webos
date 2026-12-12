@@ -66,6 +66,10 @@ class TransportTests(unittest.TestCase):
         # the regression fails promptly instead of hanging the entire suite.
         # Start the watchdog early to model a platform timer waking before the
         # requested monotonic deadline.
+        # An unchanged Windows clock tick can make (now + 0.05) - now
+        # slightly exceed 0.05. Use an exactly representable interval so the
+        # strict upper bound still detects a reset or extended timeout.
+        timeout = 1 / 16
         timer = threading.Timer
         for method in ('run', 'luna', 'run_command', 'upload_file'):
             with self.subTest(method=method), tempfile.TemporaryDirectory() as tmp:
@@ -84,7 +88,7 @@ class TransportTests(unittest.TestCase):
                                side_effect=lambda _delay, expire: timer(0, expire)):
                         remote = SSH(client)
                         if method == 'run_command':
-                            result = remote.run_command('test', timeout=0.05)
+                            result = remote.run_command('test', timeout=timeout)
                             self.assertIn('Timed out', result.error)
                             self.assertIsNone(result.exit_code)
                         else:
@@ -93,13 +97,13 @@ class TransportTests(unittest.TestCase):
                             args = {'run': ('test',), 'luna': ('app/test', {}),
                                     'upload_file': ('/tmp/asset', source)}[method]
                             with self.assertRaises(UserError) as caught:
-                                getattr(remote, method)(*args, timeout=0.05)
+                                getattr(remote, method)(*args, timeout=timeout)
                             self.assertEqual(caught.exception.reason_code, 'operation-timeout')
                     self.assertTrue(fallback.is_alive(), 'Only the fallback released the ACK wait')
                     self.assertTrue(channel.closed)
                     client.close.assert_not_called()
                     transport.close.assert_not_called()
-                    self.assertLessEqual(transport.open_session.call_args.kwargs['timeout'], 0.05)
+                    self.assertLessEqual(transport.open_session.call_args.kwargs['timeout'], timeout)
                     messages = [call.args[0].asbytes()[0] for call in transport._send_user_message.call_args_list]
                     self.assertEqual(messages.count(paramiko.common.MSG_CHANNEL_REQUEST), 1)
                 finally:

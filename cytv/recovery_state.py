@@ -188,7 +188,9 @@ def assess(profile, pending, observation=None):
         reason=observation.get('no_root_reason')
         return result('blocked',reason if reason in REASONS else 'observation-unverified','check','retain-evidence')
     if pending.get('product_operation') and product:
-        if product.get('operation') != pending['product_operation']:
+        if not product.get('operation'):
+            return result('blocked', 'observation-unverified', 'check', 'retain-evidence')
+        if product['operation'] != pending['product_operation']:
             return result('blocked', 'foreign-operation', 'check', 'retain-evidence')
         if product.get('state') == 'pending':
             return result('waiting', 'operation-live', 'check', 'retain-evidence')
@@ -223,7 +225,12 @@ def assess(profile, pending, observation=None):
                      (product.get('operation') != pending['product_operation']
                       or product.get('state') != 'complete' or product.get('current') is not True))):
                 return result('blocked', 'observation-unverified', 'check', 'retain-evidence')
-            return result('setup-ready', 'packages-verified', *_verified_setup_actions(pending), 'retain-evidence')
+            actions = _verified_setup_actions(pending)
+            if observation.get('native_home_off_verified') is True:
+                from .root_passive import direct_native
+                if direct_native(pending):
+                    actions.append('finish-home-off')
+            return result('setup-ready', 'packages-verified', *actions, 'retain-evidence')
     if unsubmitted_removal(profile, pending):
         return result('pre-submission', 'removal-not-submitted', 'check', 'retain-evidence')
     return result('blocked', 'terminal-evidence-missing' if profile.get('edition') == 'no-root'
@@ -295,6 +302,10 @@ def summary(profile, pending):
           and pending.get('action') == 'activate-root'
           and pending.get('stage') in ('stop-helper', 'enable', 'launch')):
         category = 'root-activation-pending'
+    elif (profile.get('edition') == 'root' and isinstance(pending, dict)
+          and pending.get('action') == 'install' and pending.get('stage') == 'setup'
+          and pending.get('home_backend') == 'c1-native-gate'):
+        category = 'interrupted-install'
     elif profile.get('edition') != 'no-root':
         category = 'other-edition'
     elif isinstance(pending, dict):

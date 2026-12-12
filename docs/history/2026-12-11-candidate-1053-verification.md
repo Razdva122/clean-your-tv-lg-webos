@@ -1,0 +1,347 @@
+# Candidate #1053 verification, 2026-12-11
+
+[Release PR](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1053).
+Times use UTC+05:00. The exact original handoff time is unknown. The first
+observed continuation check began at 12:49:31. The maintainer expanded the
+candidate scope at about 12:49:41 and confirmed that a physical TV is unavailable.
+
+The published base is v1.34.0 at `676869aa`. The open draft was at `4aef4276`,
+including #1054 (publication/notification separation) and #1064 (PR policy
+trigger changes). Joint integration at `bb9fa26c` preserves the implementation
+heads below. It excludes #890 and leaves version selection for freeze, including
+the early version edits in #1060.
+
+| PR | Head | Delivered behavior in the integration snapshot |
+| --- | --- | --- |
+| #1056 | `128d2b76` | Report nonstandard Root KeyFilters and missing targets. #875 remains unresolved. |
+| #1057 | `526be9bb` | Include the matching Root supervisor recovery decision. The cause of #859 remains unresolved. |
+| #1058 | `27ca7ed0` | Open full Root Home on ordinary relaunch and keep Home-key Ribbon routing. |
+| #1059 | `d0756255` | Add Clock only and improve clock overlays, preview and remote focus. |
+| #1060 | `2b074371` | Read a stable guardian heartbeat snapshot during atomic replacement. |
+| #1061 | `3c3cbe09` | Export measured storage shortfalls. #410 remains open. |
+| #1062 | `833fd6d8` | Rotate Ambient glow clock styles and dim them at night. |
+| #1063 | `361f5578` | Disable power-on start when Home Helper stops and re-enable on an explicit start. The foreground redirect in #686 remains separate. |
+| #1065 | `323f7fb9` | Preserve Root operation identity and report passive package evidence. The outcome of the reported #410 attempt remains unknown. |
+
+## Selected verification and acceptance
+
+| Case | Expected behavior | Observed result or dependency |
+| --- | --- | --- |
+| RC1053-DIAG | Shared installer diagnostics preserve operation identity and export fixed, redacted summaries. | Host checks passed on the integration snapshot. The Root installer suite ran 313 tests with three skips. Diagnostic context, export and storage suites ran 96 tests successfully. |
+| RC1053-UI | Both editions show the selected screensaver, retain preview focus and render the four ambient clock styles and night dimming. | Chrome passed settings, renderer lifecycle, personal media and clock styles. Chromium passed settings and clock styles. On the #1059-only renderer the clock styles test failed at its initial digital style assertion, then passed after the conflict resolution. |
+| RC1053-ROUTING | A plain Root relaunch opens full Home and Home-key parameters still open Ribbon. Helper stops keep their latch and stop power-on starts. | Combined Root window and Helper watchdog checks passed (116 tests). |
+| RC1053-PULSE | A checked guardian snapshot survives concurrent rename. Missing, stale, unsafe or foreign pulses fail closed. | The original test passed an exception instance to `assertRaises`, causing two fixture errors. After correcting that assertion, all 18 persistent-health tests passed. |
+| RC1053-ENGINE | The candidate Engine has matching bytes at the published version or a valid version bump. | `scripts/check-engine-transition.py` verified both archives at 1.2.25 with SHA-256 `78a16247296840b03d9ec2a8a58c43746910a6607b6400690da4d3e92230372b`. |
+| RC1053-TV-HOME | With an app in front, ordinary relaunch opens full Root Home and a physical Home input opens the expected Ribbon. | Blocked by lack of a physical TV. #1058 records the earlier failure on an OLED55C3RLA, firmware 43.21.71 / SDK 11.2.0, with Root 0.30.0. It is not acceptance of these artifacts. |
+| RC1053-TV-SAVER | Remote OK and Back work on actual popup and inline screensavers and restore preview focus. | Blocked by lack of a physical TV. Browser results cover the simulated paths. TV model, firmware, remote and final artifact are unselected. |
+| RC1053-TV-PULSE | Root deployment or recovery with a busy guardian reaches healthy state without losing control. | Blocked by lack of a physical TV. The snapshot race harness does not observe a real deployment or recovery. |
+| RC1053-TV-BOOT | After triple-Home Stop the Helper stays off on power-on; explicit Start restores the saved start path. | Blocked by lack of a physical TV. The predecessor package observation in #1063 does not cover this Helper archive. Standby and AC cold boot remain unverified. |
+| RC1053-TV-ROLLBACK | Published Home works with the exact changed Helper package during rollback. | Blocked by lack of a physical TV and a final versioned Helper archive. This device evidence is a pre-dispatch requirement when Helper changes. |
+
+The five host/browser/Engine cases above passed. Five physical cases are
+blocked, with zero approved deferrals. The exact final packaging, full
+candidate CI, signing and delivery checks are still future release gates.
+No final build is pinned. The Linux CLI, four Root packages and two
+factory ARM Node/QEMU passes reported at handoff belong to `1f656fa3`.
+They are preliminary and do not cover the enlarged source or identify the
+bytes of a final package. The reported tests' exact timestamps, firmware
+identifiers and package hashes were not supplied at handoff.
+
+## Integrated CI and offline follow-up
+
+The [first joint run](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48741025106)
+reached the screensaver browser fixture on Linux. A six-second virtual-clock
+advance let Home's deadline expire before regularly posted messages from the
+cross-origin renderer reached Home. The fixture now advances one second at a
+time and waits for each real heartbeat before continuing. The updated Chromium
+settings fixture passed locally. It still checks that a frozen renderer loses
+its subscription and Back returns focus to Preview.
+
+The compiled Helper passed on host Node 23.11.0 and exact Node 0.12.2, including
+the compiled controller watchdog/Stop checks. The passive Root and capabilities
+suites ran all 52 tests on the same host with Node 0.12.2 enabled. Companion
+package checks passed (three tests). These are host or fixture results.
+
+## Source integration
+
+Joint [Tests run 48741935559, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48741935559)
+passed the selected Linux, macOS and browser checks at source `2a6956e4`.
+The [frozen desktop runtime workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48741935674)
+passed on Windows and macOS. GitHub merged the nine original PRs through
+[#1066](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1066) into
+`release/next` at `2c4a626b`. The merge tree exactly matches the tested
+source. #890 remains open and outside the release. Physical acceptance,
+the versioned full candidate and publication remain pending.
+
+## Timings
+
+| Stage | Started | Ended | Elapsed | Evidence |
+| --- | --- | --- | --- | --- |
+| Candidate and scope reconciliation | 12:49:31 | 12:52:07 | 2m 36s | GitHub inventory and fetched PR heads, scope expanded at about 12:49:41 |
+| Joint merge and renderer conflict | 12:52:07 | 12:53:49 | 1m 42s | `bb9fa26c` and the existing clock regression |
+| Local acceptance | 12:53:49 | 12:59:07 | 5m 18s | Host diagnostics, watchdog, guardian, Chromium/Chrome and signed Engine checks |
+| Integrated Tests, attempt 1 | 13:06:45 | 13:25:56 | 19m 11s | Passed all selected Linux/macOS jobs and browser checks |
+| Source integration | 13:25:56 | 13:26:54 | 58s | Merge #1066, all nine original PRs verified as merged |
+
+
+## 2026-12-12 Root installation follow-up
+
+Candidate #1053 incorporated #1068, #1070 and #1071 through #1073 at
+`bf58a83d`. The resulting product tree matches the tested joint
+source `e0fb0d43`. #1069 is the issue linked to #1071. #890 remains
+deferred.
+
+- #1068 preserves independently verified package evidence when another source
+  is unreadable. A public #410 status result on the 60UJ6050-UA reported an
+  unsafe manifest read and still had no attributable package receipt.
+- #1070 records the structured category and numeric code of an explicit
+  webOS rejection when independent completion is unavailable. The dev CLI
+  and offline replay establish diagnostic behavior. They do not establish the
+  earlier reply or the success of the original installation.
+- #1071 stops a fresh or replacement Root Beta setup before submission on the
+  measured W17P appinstalld. The factory 06.10.50 VM and host preflight support
+  the guard. The original #1069 operation on the 43UJ635V-ZF remains unresolved.
+
+All 104 focused tests passed on the joint source, including passive status
+with Node 0.12.2, Root Beta and product recovery diagnostics, the native
+driver, installation replies, preflight and locale strings. Selected joint
+Linux/macOS/browser and Windows fixtures passed. The separate frozen desktop
+installer runtime workflow passed on Windows and macOS.
+
+The added installer guide paragraphs cover the preflight stop and saved
+connection recovery in the supported languages. The developer guide records
+the W17P factory evidence. README and the stable version metadata are
+unchanged pending freeze.
+
+The Engine transition check on the joint source authenticated the published
+v1.34.0 Engine 1.2.25 and rejected the candidate archive with
+`Engine changed without version bump`. The Root support files are included in
+the Engine and Root Updater setup bundle. Propose Engine 1.2.26 at freeze,
+then rerun the signed comparison. Check the independent Updater package
+version and reuse separately from its setup support bundle. The existing
+Helper/rollback gate and five blocked physical cases still apply. No full
+candidate was dispatched or pinned, and no new hardware result is claimed.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| Scope reconciliation and local joint source | 09:34:39 | 09:36:24 | 0:01:45 |
+| [Joint Tests, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48931725871) | 09:37:16 | 09:58:52 | 0:21:36 |
+| [Frozen desktop runtime, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48931725834) | 09:37:16 | 09:42:40 | 0:05:24 |
+| Source integrated through #1073 | 09:59:38 | 09:59:38 | 0:00:00 |
+
+Elapsed from this follow-up handoff to integration: 0:24:59.
+There was no owner wait or device session.
+
+## 2026-12-12 Root replacement and support review
+
+[PR #1074](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1074)
+merged at `8902e4a2`. Its Git tree matches the tested `91b42ccd`.
+Both Root paths check capacity before cleanup and again before delivery.
+The second check can stop a replacement after removal has completed.
+The installer reports joint disk and RAM shortfalls, recorded native close
+failures and selected No-root Home scenarios. Weekly review separates measured
+effort from counts and unverified title matches. The installer diagnostics
+guide records the checks and review procedure.
+
+The follow-up passed 275 focused local tests for Root, storage and recovery
+and 126 for diagnostics, CI scope and support review. The previous trusted
+[policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48947103350)
+on main still failed to start. #1064 awaits rollout. No full candidate build,
+physical acceptance or version change here. Rebuild the affected installer,
+Android, Root and Engine payloads at freeze. #410, #1033, #1034 and #1036
+remain open pending evidence for the original symptoms.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| [Tests, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48947074748) passed | 12:28:07 | 12:48:34 | 0:20:27 |
+| [Desktop runtime, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48947074725) passed | 12:28:07 | 12:35:40 | 0:07:33 |
+| [Website and preview, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48947074781) passed | 12:28:07 | 12:30:44 | 0:02:37 |
+| First recorded integration check through merge | 14:08:47 | 14:10:19 | 0:01:32 |
+
+The exact handoff time is unknown. The CI runs preceded this integration
+request. No owner wait or device session occurred.
+
+## 2026-12-12 Direct Root recovery and diagnostics
+
+[PR #1075](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1075)
+merged at `61bf8a0d`, tree identical to `26ef6c59`. All 13 guides now describe
+password-capable read-only status and the conditional LG Home option. The
+[W17P replay](../development/TV-DEVELOPMENT.md#w17p-root-beta-package-completion)
+used the factory ARM Node.js runtime with synthetic journals. Local SSH
+replay kept profile bytes unchanged, allowed one hidden password prompt on
+the pinned connection and sent no commands with a mismatched pin or when a
+required password prompt was disabled. Host tests reject missing or foreign
+request evidence, changed files, active routing and failed recovery integrity.
+No owner's TV was accessed. The original #1069 submission remains unresolved.
+
+At freeze include the changed installer, Android and Root deployment payloads.
+Check the published packaging and Engine transition against the selected inputs.
+The [feedback run](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48958528511)
+uses separate metadata. It grants no candidate acceptance. Its optional
+Homebrew job lacked Pillow. The [release policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48959592490)
+on main still failed at startup. No version selection or physical TV session.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| [Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48958479898) passed | 14:35:11 | 14:55:39 | 0:20:28 |
+| [Desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48958479837) passed | 14:35:11 | 14:40:57 | 0:05:46 |
+| [Website and preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48958479877) passed | 14:35:11 | 14:37:47 | 0:02:36 |
+| Tests completed through merge | 14:55:39 | 14:56:02 | 0:00:23 |
+
+## 2026-12-12 Home Chooser integration
+
+[PR #1067](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1067)
+merged at `57afc4dc` for [#997](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/997).
+Root setup offers the extra choice only when Home Chooser is installed.
+Home Chooser owns the Home button in that mode. The installation, maintenance,
+CLI and 13 localized guides cover setup and returning to LG Home before removal.
+
+The Chrome regression failed with a saved Root target after removal from a
+computer. At `39f28f77` the Homebrew UI and bridge tests passed. An idle,
+clean inspection clears the target. On the initial integration with `ac7b8cae`,
+175 installer and 108 Root tests passed. After #1075 changed shared setup
+and deployment code, the updated integration passed 264 focused tests plus
+the one skipped passive check run separately with Node 0.12.2. The resulting
+tree `fcb0be1f` matches the merge. The two test selections overlap.
+
+The PR's Windows fixtures, Windows desktop runtime, Linux runtime, browser
+and preview checks passed. The macOS jobs were outstanding at merge.
+The [policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48960296332)
+on main failed at startup and GitHub rejected a retry. The local routing
+check confirmed the PR targeted `release/next`.
+
+The [Windows feedback build](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48961794371)
+uses `27bfc726`, a direct child of the merge with four metadata and
+documentation changes only. Windows host, payload, runtime and extracted
+desktop checks passed. The executable contains `cytv.home_chooser`.
+[Feedback requested](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1067#issuecomment-7649912046)
+with the [Windows x64 desktop artifact](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48961794371/artifacts/16611119112)
+(`sha256:a703d079322b71d88c29889b46164cd74586403c419b44ffbe1481ea9964da70`).
+The optional Homebrew packaging job lacked Pillow.
+No device evidence or candidate acceptance is claimed. Physical
+Home routing through Home Chooser, return to LG Home and behavior across
+standby and cold boot remain unverified.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| [Windows desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48960082827/job/150587379083) | 14:54:12 | 14:57:26 | 0:03:14 |
+| [Preview workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48960082861) | 14:54:08 | 14:57:11 | 0:03:03 |
+| [Linux runtime shards](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48960082843) | 14:54:21 | 15:09:47 | 0:15:26 |
+| Merge to feedback dispatch | 15:10:57 | 15:11:49 | 0:00:52 |
+| [Windows installer and smoke checks](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48961794371/job/150592512316) | 15:12:03 | 15:24:23 | 0:12:20 |
+
+The exact handoff time and active minutes are unknown. Parallel checks
+overlap. There was no owner wait or TV session.
+
+## 2026-12-12 Home Chooser confirmation and cleanup recheck
+
+[PR #1080](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1080)
+merged at `78b81b84`. Root setup repeats the selected Home mode before
+confirmation. [PR #1081](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1081)
+merged at `4ebfb075` for #997. Both merges match their tested trees.
+The existing localized guides already describe the same choices and
+removal procedure. The native gate and diagnostics guides now cover
+the new readback case and the reason recorded on refusal.
+
+The [A1 report](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1067#issuecomment-7652803854)
+describes a Windows Root setup on OLED48A19LA, webOS 6.5.3, firmware
+03.53.45, with Home Chooser 0.3.0. Selection worked in the
+[feedback build](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48961794371)
+but setup stopped at `clean-handoff-refused` before installation.
+The previous No-root removal recorded missing settings and LG Home was
+then selected explicitly. Remote type and installed Root version for this
+attempt are unknown. No physical Home, standby or boot result was obtained.
+
+The [prior A1 extraction](2026-11-26-issue830-edition-transition.md)
+records the W21U image. Its extracted files were unavailable locally.
+Replayed the setting transition with modeled service replies and mounts,
+using the [C1 W21O 03.53.45 factory files](2026-12-08-issue1031-root-home-readback.md)
+for the native Home executable, manifest and key handler. The C1 binary
+differs from the A1 binary. This tests the shared readback logic only.
+The same replay failed with `route-changed` on `78b81b84` and passed on
+`7a6679a2` without changing the saved proof. Initial capture, incomplete
+removal, additional fields, foreign launcher state and invalid filters still
+failed as expected. A refused setup preserved `failure.inspect_check`
+without the child process output. Installation on the A1 remains unverified.
+
+Of 475 selected local cases, 469 passed on the first run. Two recovered
+with the runtime import path, three passed with Node 0.12.2 and one passed
+with real Linux file descriptors in an isolated Node 22 container.
+The [trusted policy](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48989757614)
+still failed at startup on main. The integration branch checks passed locally.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| [#1080 Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48986908547) | 19:41:46 | 19:52:21 | 0:10:35 |
+| [#1080 desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48986908421) | 19:41:46 | 19:49:33 | 0:07:47 |
+| #1080 merge to #1081 Tests | 20:03:00 | 20:07:04 | 0:04:04 |
+| [#1081 Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48989430187) | 20:07:04 | 20:26:49 | 0:19:45 |
+| #1081 Tests completion to merge | 20:26:49 | 20:27:37 | 0:00:48 |
+
+The #1080 checks preceded this task. The two merges were 24m 37s apart.
+Exact handoff time and active minutes are unknown. No owner wait or device session.
+
+## 2026-12-12 No-root input focus on webOS 5
+
+[PR #1083](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1083)
+merged at `516d6b9f`. Home, Helper and their build inputs match the reviewed
+`3aff78fe` revision. The intervening Root cleanup changes do not affect them.
+The expected merge tree matched GitHub's merge tree.
+
+[Issue #1079](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1079)
+covers OLED55BX6LB, firmware 04.64.00, SDK 5.6.2, remote unknown, macOS
+arm64 desktop 0.28.0, No-root v1.34.0, Home/Ribbon 1.25.0 and Helper
+0.11.13. Apps opened but did not respond to navigation. LG Home also
+lost input. Removal restored control and reinstallation reproduced the
+failure. The owner removed CYTV. The installation report's manual LG Home
+result does not identify the later return path or prove that Helper stopped.
+
+### Offline evidence
+
+The [LG model list](https://www.lg.com/no/support/product/lg-OLED55BX6LB.AEU)
+includes this TV. The [archive](https://gscs-b2c.lge.com/downloadFile?fileId=D5Fg2suBWGy3YfylwHNNrg)
+passed ZIP integrity checks. ZIP and EPK SHA-256 matched the
+[W20H record](2026-11-20-issue133-recovery-and-offline-start.md#comparable-factory-handler-replay).
+Build `04.64.00.01-HE_DTV_W20H_AFADABAA` reports SDK 5.6.2.
+epk2extract 4.8 at `a0ccd8a4b4f48d05675a4cddd233f8780ee36767` with
+`-c -s -n` reported 192 successful verifications. unsquashfs 4.5.1 read
+the selected compositor files. In an offline Node 22.23.4 VM with mock Qt
+objects, the factory focus and popup handlers kept a surviving popup
+(layer 6) ahead of fullscreen (1) and LG Home (3). Removing the last
+popup and releasing its focus returned control to the requesting view.
+This does not establish how WAM handled the owner's popup.
+
+| ID | Expected and observed |
+| --- | --- |
+| RC1053-1079-HOME | The published FHD package failed to close after visibility changed before launch acknowledgement under the LG webOS 5 UA. Local HD and FHD Home passed the packaged Chrome replay for webOS 2, 5 and 6 UAs, including stale and rejected requests, Back and focus restoration. Ordinary hide and LG Home visits also passed. |
+| RC1053-1079-STOP | With synthetic relay exit 27 and clean input, published Helper requested LG Home without closing CYTV. The patched controller requests popup closure after input cleanup and pending launch resolution, then requests LG Home even on refusal or timeout. All 206 controller and window tests passed, plus IR, compiled Helper, package, filter and relay watchdog checks. |
+| RC1053-1079-TV | Physical arrows and OK in an app and in LG Home after triple Home require the affected webOS 5 device. No access to that TV. Verify on the selected artifacts at freeze. Standby, cold boot, sound, OTA and rollback are unverified. Keep the existing Helper rollback and Stop cases. |
+
+At freeze rebuild both Home variants and Helper and review the published
+Home compatibility record. Installation steps and controls are unchanged.
+The trusted [policy run](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48990806823)
+failed at startup on main pending #1064. The main validator accepted the
+integration target locally. No branch protection was changed.
+
+### Preliminary installer and timing
+
+The [Apple Silicon desktop job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48990859870/job/150684910224)
+built feedback revision `37130359` from the implementation plus isolated
+test metadata. The host suite ran 2,202 tests with 17 skipped. Payload,
+runtime and GUI smoke checks passed. The optional Homebrew job failed
+because Pillow was unavailable. The [desktop artifact](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48990859870/artifacts/16625786270)
+has SHA-256 `0e4807028d68bdabe7bf9493bea0b75a247bf09716fd99da39b044f6dbf5f2f6`.
+This build has no release acceptance or public version assignment.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| Implementation handoff through PR opening | 20:15:21 | 20:20:17 | 0:04:56 |
+| [Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48990782021) | 20:20:17 | 20:57:54 | 0:37:37 |
+| [Preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48990782158) | 20:20:17 | 20:22:39 | 0:02:22 |
+| Tests completion through merge | 20:57:54 | 20:59:03 | 0:01:09 |
+| Feedback dispatch through Apple Silicon job start | 20:21:01 | 20:44:15 | 0:23:14 |
+| Apple Silicon desktop build and checks | 20:44:15 | 21:07:57 | 0:23:42 |
+
+Implementation handoff to merge took 43m 42s. Parallel CI durations
+overlap. Active analysis, implementation and verification minutes are
+unknown. No owner wait or live TV session during integration.

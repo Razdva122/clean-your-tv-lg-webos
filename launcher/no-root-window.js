@@ -4,11 +4,11 @@
   var native = window.webOSSystem || window.PalmSystem;
   var service = 'luna://com.gathin.tvhome.renewal/';
   // On webOS TV 2.x the popup plane releases focus on surface removal.
-  // TV 6.x can also retain input focus after a popup is hidden.
+  // TV 5.x and 6.x can also retain input focus after a popup is hidden.
   var closeOnDismiss =
     native &&
     window.navigator &&
-    /\bWeb0S\b.*\b(?:AppleWebKit\/538\.2\b|Chrome\/79\.).*\bWebAppManager\b/.test(
+    /\bWeb0S\b.*\b(?:AppleWebKit\/538\.2\b|Chrome\/(?:68|79)\.).*\bWebAppManager\b/.test(
       window.navigator.userAgent
     );
   var focusKey = 'tvhome.popup-return-focus.v1';
