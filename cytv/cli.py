@@ -77,6 +77,7 @@ def parser(desktop=False):
     result.add_argument('--identity', type=Path, help=i18n.translate('Existing Root SSH private key'))
     result.add_argument('--data-dir', type=Path, help=i18n.translate('Private local profile directory'))
     result.add_argument('--result-json', action='store_true', help='Print one JSON result and never prompt')
+    result.add_argument('--read-only', action='store_true', help=i18n.translate('Check status without saving changes'))
     result.add_argument('--non-interactive', action='store_true', help=i18n.translate('Never prompt; needs a saved, trusted connection'))
     result.add_argument('--use-bundled-version', action='store_true', help=i18n.translate('Non-interactive install: explicitly use this installer even if a newer version is available'))
     result.add_argument('--yes', action='store_true', help=i18n.translate('Accept install/remove summary; does not accept SSH trust'))
@@ -364,6 +365,9 @@ def main(argv=None, ask=input, write=print, connect=None, secret=getpass.getpass
     if language_args.language is not None:
         i18n.set_language(language_args.language)
     args = parser(desktop=getattr(write, 'frontend', None) == 'desktop').parse_args(raw_args)
+    if args.read_only and (args.command != 'status' or args.reconnect_after_reset
+                           or args.prepare_python_runtime or args.report or args.check_payload):
+        parser().error('--read-only requires status')
     args.non_interactive |= args.result_json
     if args.result_json:
         write = ResultConsole(write)
@@ -403,8 +407,8 @@ def _validate_before_standalone_modes(args, write):
 
 
 def _run(args, ask, write, connect, secret, search, inspect, payload_root, check_updates):
-    read_only = args.non_interactive and args.command == 'status'
-    export_report = not (read_only and args.result_json)
+    read_only = (args.non_interactive or args.read_only) and args.command == 'status'
+    export_report = not (args.read_only or (read_only and args.result_json))
     try:
         if args.language is not None and not read_only:
             i18n.configure(args.language, args.data_dir)
@@ -469,7 +473,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write.command_outcome('owner-input-required', 'run-interactively')
                 raise UserError('Non-interactive mode needs --host and --edition or one saved profile; pairing and SSH trust must already be completed.')
             ask = no_ask
-            secret = no_ask
+            def no_secret(_):
+                write.command_outcome('owner-input-required', 'run-interactively')
+                raise UserError('SSH needs a password or passphrase. Use status --read-only without --non-interactive.')
+            secret = no_secret if read_only and not args.result_json else no_ask
         packaged_desktop_setup = args.command == 'install' and desktop and getattr(sys, 'frozen', False)
         if packaged_desktop_setup:
             phase = 'prepare-payload'
@@ -1361,6 +1368,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     result = installer.status(read_only=True)
                     from .recovery_state import assess
                     from .recovery_ui import command_outcome
+                    if args.read_only and not isinstance(write, ResultConsole):
+                        if store.pending(profile) != pending:
+                            raise UserError('Recovery evidence changed. Check recovery again; recovery data was kept.')
+                        write.status_result({'tv': diagnostics.context.tv_summary(tv_info),
+                                             'status': diagnostics.context.status_summary(result),
+                                             'recovery': assess(profile, pending, result)})
+                        return 0
                     if store.pending(profile) != pending:
                         write.command_outcome('waiting-for-evidence', 'check')
                     elif isinstance(write, ResultConsole):

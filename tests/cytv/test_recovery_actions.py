@@ -255,17 +255,25 @@ class RecoveryActionTests(unittest.TestCase):
                     installer.resume_root_setup.assert_not_called()
                     installer.finish_root_setup_disabled.assert_not_called()
 
-    def test_permitted_setup_actions_reach_all_frontends_without_new_home_off_path(self):
+    def test_permitted_setup_actions_reach_all_frontends_with_bound_native_home_off(self):
+        from cytv import i18n
+        self.addCleanup(i18n.set_language, i18n.language_choice())
+        i18n.set_language('en')
         bridge_path = Path(__file__).resolve().parents[2] / 'android/app/src/main/python/android_bridge.py'
         spec = importlib.util.spec_from_file_location('permitted_actions_bridge', bridge_path)
         bridge = importlib.util.module_from_spec(spec); spec.loader.exec_module(bridge)
         for frontend in ('cli','desktop','android'):
             for backend, expected in [('existing',['continue-setup','finish-home-off','retain-evidence']),
                                       ('c1-native-gate',['continue-setup','retain-evidence']),
+                                      ('bound-native',['continue-setup','finish-home-off','retain-evidence']),
                                       ('product',['continue-setup','finish-home-off','retain-evidence'])]:
                 with self.subTest(frontend=frontend,backend=backend), tempfile.TemporaryDirectory() as tmp:
                     store=state.Store(tmp); profile=state.target('tv.local','root')
                     if backend=='product': store.begin(profile,'install',product_operation='a'*32)
+                    elif backend == 'bound-native':
+                        store.begin(profile, 'install', stage='setup', home_backend='c1-native-gate',
+                                    migrate=False, requires_updater=False, native_payload='/tmp/cytv-c1-root-'+'a'*32,
+                                    release_sha='a'*64, bundle_sha='b'*64)
                     else: store.begin(profile,'activate-root',home_backend=backend)
                     installer=Mock(store=store,profile=profile)
                     output=[]; plans=[]
@@ -279,6 +287,8 @@ class RecoveryActionTests(unittest.TestCase):
                         plans.append(value); original_plan(value)
                     write.recovery_plan=capture
                     observation={'can_resume_root_setup':True,'device':{'result':{}}}
+                    if backend == 'bound-native':
+                        observation['native_home_off_verified'] = True
                     if backend=='product':
                         observation['device']={'product':{'operation':'a'*32,'state':'complete','current':True,
                             'result':{'installed':'com.cleanyourtv.root.preview','home_changed':False,

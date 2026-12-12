@@ -86,6 +86,8 @@ V mřížce Home posouvá kolečko ovladače Magic Remote výběr po řádcích.
 
 Pokud televizor nedokáže určit, který požadavek Root Beta byl dokončen, ukončete instalační program. Pokud předchozí instalace zůstala nedokončená, otevřete možnosti obnovení u uloženého připojení k televizoru.
 
+Spusťte `cytv status --read-only` s uloženým připojením. Na výzvu zadejte heslo SSH. Profil i záznamy obnovení zůstanou beze změny. Pokud lze dokončit nastavení s LG Home, zvolte tuto možnost a nechte ovládání Home vypnuté. Jinak záznamy uchovejte a instalaci neopakujte.
+
 Chcete-li aktualizovat prostředí automatického spuštění stávající Root Beta, vypněte **Change Home** a spusťte `cytv migrate-root-beta --edition root --root-variant node012-beta` přes uložené připojení Root SSH. Aplikace a nastavení zůstanou zachovány. Pokud předchozí odinstalace již změnila instalaci, migrace se zastaví. Po dokončení zapněte Change Home a vyberte zdroje automatického spuštění v nastavení Home.
 
 Chcete-li připnout vstup HDMI, vyberte ho v nabídce **+ / Přidat aplikaci**. Tlačítkem OK přepnete na tento vstup. Podržením OK můžete dlaždici přesunout nebo skrýt.

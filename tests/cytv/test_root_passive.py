@@ -61,6 +61,55 @@ process.stdout.write(JSON.stringify(output));
         self.assertEqual(before,after)
         return json.loads(output[0])
 
+    def test_direct_native_request_proof_requires_both_events_and_original_upload(self):
+        app = 'com.cleanyourtv.root.preview'
+        stage = '/var/lib/clean-your-tv-root-staging/cytv-c1-root-' + self.identifier
+        root = '/var/lib/clean-your-tv-root/'
+        package = app + '_0.30.0_all.ipk'
+        pending = dict(action='install', stage='setup', home_backend='c1-native-gate',
+                       native_payload=stage, requires_updater=False, migrate=False)
+        for name, value in [('release', {'version': '0.30.0'}), ('bundle', {'package': package})]:
+            data = json.dumps(value).encode()
+            self.write(root + name + '.json', data)
+            pending[name + '_sha'] = hashlib.sha256(data).hexdigest()
+        def save(path, value):
+            self.write(path, json.dumps(value).encode())
+        def check():
+            raw = self.collect(source=root_passive.beta_program(pending))
+            return root_passive.beta_summary(raw)
+        save('/media/developer/apps/usr/palm/applications/' + app + '/appinfo.json', {'id': app})
+        deploy = dict(version=1, app=app, stage='install-submitting', package=stage+'/'+package)
+        save(root+'deploy.json', deploy)
+        self.assertEqual(check()['request_binding'], 'missing')
+        self.assertEqual(check()['current_app_manifest'], 'present')
+        details = dict(client='com.webos.lunasend-123', packageId=app,
+                       ipkFile='/var/lib/clean-your-tv-installer/cytv-root-install-1234abcd/package.ipk')
+        event = dict(id=app, statusValue=37, details=details)
+        terminal = dict(completed=True, event=dict(event, statusValue=30),
+                        acceptance=event, package=deploy['package'])
+        save(root+'deploy.json', dict(version=1, app=app, stage='installed-recovery-only'))
+        lease = dict(schema=1, owner='deploy', journal='deploy.json', terminal=True,
+                     stage='installed-recovery-only', id='b'*32)
+        save(self.base+'/operation.json', lease)
+        path = root+'install-terminal.json'
+        save(path, terminal)
+        self.assertEqual(check()['request_binding'], 'matched')
+        other = dict(pending, native_payload='/tmp/cytv-c1-root-' + self.identifier)
+        self.assertEqual(self.collect(source=root_passive.beta_program(other))['request_binding'], 'unverified')
+        self.assertFalse(root_passive.direct_native(dict(other, native_payload='/tmp/../../foreign')))
+        for change in (dict(client=None), dict(client='com.webos.lunasend-12'),
+                       dict(ipkFile=details['ipkFile'].replace('abcd','abce')),
+                       dict(packageId='foreign'), dict(errorCode=0)):
+            save(path, dict(terminal, event=dict(terminal['event'], details=dict(details, **change))))
+            self.assertEqual(check()['request_binding'], 'unverified')
+        save(path, dict(terminal, package='/tmp/foreign'))
+        self.assertEqual(check()['request_binding'], 'unverified')
+        save(path, terminal)
+        self.write(root+'bundle.json', b'{}')
+        self.assertEqual(check()['request_binding'], 'unverified')
+        self.write(path, b'{')
+        self.assertEqual(check()['status'], 'unavailable')
+
     @unittest.skipUnless(os.environ.get('NODE012'), 'Exact NODE012 not supplied')
     def test_legacy_node_reads_retained_records_without_executing_them(self):
         from unittest.mock import patch
@@ -107,8 +156,9 @@ process.stdout.write(JSON.stringify(output));
 
     def test_beta_status_cli_retains_timeout_and_only_reports_bound_events(self):
         from unittest.mock import Mock, patch
-        from cytv import cli, state
+        from cytv import cli, i18n, state
 
+        self.addCleanup(i18n.set_language, i18n.language_choice())
         store = state.Store(self.root / 'host')
         profile = state.target('192.0.2.1', 'root', root_variant='node012-beta')
         store.save(profile)
