@@ -54,8 +54,10 @@ and creating your own theme.
 
 ## Download and install
 
+> **Home Chooser test build for #1067.** The block below is build metadata for this branch. Use [v1.34.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.34.0) for stable downloads.
+
 <!-- release:downloads -->
-Current stable release: **[v1.34.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.34.0)** — [release notes](docs/RELEASE-1.34.0.md).
+Current stable release: **[v1.34.3](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.34.3)** — [release notes](docs/RELEASE-1.34.3.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)

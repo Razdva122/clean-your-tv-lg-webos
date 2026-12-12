@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": null,
+  "version": "1.34.3",
   "changes": [
     {
       "pr": 1054,
