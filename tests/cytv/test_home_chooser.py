@@ -129,6 +129,20 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(home_chooser.offer(installer, lambda prompt: '1', self.console()), home_chooser.STANDARD)
         self.assertEqual(home_chooser.offer(installer, lambda prompt: '2', self.console()), 'home-chooser')
 
+    def test_option_details_stay_short_without_the_setting_name(self):
+        # The desktop list is as wide as its longest entry.
+        self.addCleanup(i18n.set_language, 'en')
+        for title, detail in ((home_chooser.CYTV_TITLE, home_chooser.CYTV_DETAIL),
+                              (home_chooser.CHOOSER_TITLE, home_chooser.CHOOSER_DETAIL)):
+            self.assertNotIn('Change Home', detail)
+            for language in i18n.LANGUAGES:
+                if language == 'auto':
+                    continue
+                with self.subTest(language=language, title=title):
+                    i18n.set_language(language)
+                    text = i18n.translate(title) + ' — ' + i18n.translate(detail)
+                    self.assertLessEqual(len(text), 100, text)
+
     def test_selected_option_is_repeated_under_the_question(self):
         installer = SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 1 0 0'))
         for reply, title in (('', home_chooser.CYTV_TITLE), ('1', home_chooser.CYTV_TITLE),
