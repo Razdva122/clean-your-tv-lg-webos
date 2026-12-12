@@ -146,7 +146,7 @@ PROGRAM = READERS + r'''
   if(integer(failure.exit_status,-255,255))detail.exit_status=failure.exit_status;
   if(integer(failure.errno,0,4095))detail.errno=failure.errno;
   var child=failure.root_driver;
-  if(child&&kinds.concat(['FileExistsError','unknown']).indexOf(child.exception_type)!==-1&&
+  if(child&&kinds.concat(['FileExistsError','InstallReplyRejected','unknown']).indexOf(child.exception_type)!==-1&&
      Array.isArray(child.frames)&&child.frames.length<=8){
    var files=['deploy.py','installation.py','c1_gate.py','c1_keyfilter.py','package_data.py','python_binding.py',
               'observed_install.py','provision.py','store.py','transport.py','emergency_reader.py'];
@@ -158,6 +158,8 @@ PROGRAM = READERS + r'''
     detail.root_driver.home_conflict_paths=known.filter(function(p){return paths.indexOf(p)!==-1;});
    if(integer(child.errno,0,4095))detail.root_driver.errno=child.errno;
    if(integer(child.exit_status,-255,255))detail.root_driver.exit_status=child.exit_status;
+   if(child.exception_type==='InstallReplyRejected'&&integer(child.luna_error_code,-2147483648,2147483647))
+    detail.root_driver.luna_error_code=child.luna_error_code;
   }
   var result={schema:1,status:'read',operation:'consistent-not-admission',worker:'not-applicable',stage:'root-deploy',failure:detail};
   // Failure of an optional read must not erase the verified request failure.

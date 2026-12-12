@@ -95,6 +95,11 @@ process.stdout.write(JSON.stringify(output));
             'stage':'root-deploy','failure':{'exception_type':'CalledProcessError','exit_status':1,
             'root_driver':{'exception_type':'ValueError','home_conflict_paths':['/var/lib/luma-home'],
                            'frames':[{'file':'c1_keyfilter.py','line':17}]}}})
+        child = self.request['failure']['root_driver']
+        child.update(exception_type='InstallReplyRejected', luna_error_code=-102, errorText='PRIVATE')
+        self.write(self.base+'/request-'+self.identifier+'.json',json.dumps(self.request).encode())
+        failure = self.collect(pending=pending)['failure']['root_driver']
+        self.assertEqual((failure['exception_type'],failure['luna_error_code']),('InstallReplyRejected',-102))
         self.assertEqual(self.collect(foreign=True,pending=pending)['status'],'unsafe')
         lease['id']='c'*32
         self.write(self.base+'/operation.json',json.dumps(lease).encode())
