@@ -104,6 +104,16 @@
         1069
       ],
       "summary": "Integrate Root installation diagnostics and legacy firmware preflight"
+    },
+    {
+      "pr": 1074,
+      "issues": [
+        410,
+        1033,
+        1034,
+        1036
+      ],
+      "summary": "Check Root replacements before cleanup and group recurring installer issues"
     }
   ],
   "excluded": [],

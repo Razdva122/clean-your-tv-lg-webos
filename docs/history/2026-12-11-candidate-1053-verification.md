@@ -131,3 +131,32 @@ candidate was dispatched or pinned, and no new hardware result is claimed.
 
 Elapsed from this follow-up handoff to integration: 0:24:59.
 There was no owner wait or device session.
+
+## 2026-12-12 Root replacement and support review
+
+[PR #1074](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1074)
+merged at `8902e4a2`. Its Git tree matches the tested `91b42ccd`.
+Both Root paths check capacity before cleanup and again before delivery.
+The second check can stop a replacement after removal has completed.
+The installer reports joint disk and RAM shortfalls, recorded native close
+failures and selected No-root Home scenarios. Weekly review separates measured
+effort from counts and unverified title matches. The installer diagnostics
+guide records the checks and review procedure.
+
+The follow-up passed 275 focused local tests for Root, storage and recovery
+and 126 for diagnostics, CI scope and support review. The previous trusted
+[policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48947103350)
+on main still failed to start. #1064 awaits rollout. No full candidate build,
+physical acceptance or version change here. Rebuild the affected installer,
+Android, Root and Engine payloads at freeze. #410, #1033, #1034 and #1036
+remain open pending evidence for the original symptoms.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| [Tests, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48947074748) passed | 12:28:07 | 12:48:34 | 0:20:27 |
+| [Desktop runtime, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48947074725) passed | 12:28:07 | 12:35:40 | 0:07:33 |
+| [Website and preview, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48947074781) passed | 12:28:07 | 12:30:44 | 0:02:37 |
+| First recorded integration check through merge | 14:08:47 | 14:10:19 | 0:01:32 |
+
+The exact handoff time is unknown. The CI runs preceded this integration
+request. No owner wait or device session occurred.
