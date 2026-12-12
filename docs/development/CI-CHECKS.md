@@ -20,7 +20,7 @@ candidate builds cover weather through the existing runtime and browser suites.
 
 Ordinary pull requests that change selected installer sources, their fixtures,
 or their scoped CI inputs run the Python runtime, desktop recovery, Helper
-startup, System Updater bootstrap and Gen2 migration device fixtures on
+startup, SSH transport, power-off diagnostics, System Updater bootstrap and Gen2 migration device fixtures on
 `windows-latest`. The job uses the release installer's Python 3.12, Node.js 22
 and desktop dependencies. The fixtures run directly from source and retain
 their platform skips. The required test summaries include this job when

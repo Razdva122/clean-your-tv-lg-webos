@@ -311,6 +311,8 @@ class CIScope(unittest.TestCase):
                          'cytv/helper_startup.py', 'tests/cytv/test_helper_startup.py',
                          'cytv/operations.py', 'cytv/package.py', 'cytv/root_staging.py',
                          'cytv/state.py', 'cytv/storage.py', 'cytv/system_bootstrap.py',
+                         'cytv/transport.py', 'cytv/power_off.py',
+                         'tests/cytv/test_transport.py', 'tests/cytv/test_power_off.py',
                          'cytv/system_updater_remove.py', 'tests/cytv/test_system_updates.py',
                          'cytv/gen2_pc_device.py', 'cytv/gen2_pc_migration.py',
                          'cytv/gen2_pc_reboot.py', 'cytv/gen2_pc_tile.py',
@@ -322,12 +324,16 @@ class CIScope(unittest.TestCase):
                     self.assertEqual(result.get('windows_fixtures'), 'true')
                     self.assertEqual(result['installers'], 'false')
             for path in ('launcher/style.css', 'native/contracts/boot-proof.js',
-                         'cytv/discovery.py', 'tests/cytv/test_transport.py',
+                         'cytv/discovery.py',
                          'tests/cytv/test_no_root_integration.py', 'docs/development/README.md'):
                 with self.subTest(path=path):
                     result = route(path)
                     self.assertEqual(result.get('windows_fixtures'), 'false')
                     self.assertEqual(result['installers'], 'false')
+            workflow = (ROOT / '.github/workflows/cytv-runtime.yml').read_text()
+            fixtures = workflow.split('  windows-fixtures:', 1)[1].split('  runtime:', 1)[0]
+            for module in ('test_transport', 'test_power_off'):
+                self.assertIn(module, fixtures.split())
             event['pull_request']['base']['ref'] = 'main'
             event['pull_request']['head']['ref'] = 'release/next'
             self.assertEqual(route('cytv/gui.py').get('windows_fixtures'), 'false')
