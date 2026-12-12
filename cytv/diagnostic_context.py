@@ -459,6 +459,9 @@ def worker_summary(value):
         reason=choice(raw_probe.get('native_reason'),('effect_busy','ui_release_failed'),None)
         if reason is not None:probe['native_reason']=reason
         if reason=='ui_release_failed':
+            close = raw_probe.get('close_result')
+            if isinstance(close,str) and re.fullmatch(r'command-failed|invalid-reply|rejected(?:--?[0-9]{1,4})?',close):
+                probe['close_result']=close
             check=choice(raw_probe.get('restore_check'),('native-stop-unverified','stock-foreground-unavailable',
                 'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
                 'stock-routing-unverified'),None)

@@ -1159,6 +1159,7 @@ def luna(uri, payload):
                     probe = blocked['last_failure']['cleanup_probe']
                     self.assertEqual('ui_release_failed', probe['native_reason'])
                     self.assertEqual(expected, probe['restore_check'])
+                    self.assertEqual(probe.get('close_result'), 'rejected-41')
                     self.assertNotIn('PRIVATE', str(probe))
                     self.assertTrue(present)
                     self.assertFalse(any(call.startswith('remove-') for call in calls))
