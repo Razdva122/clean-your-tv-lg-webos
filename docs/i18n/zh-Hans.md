@@ -88,6 +88,17 @@ Root 安装程序会在需要时自动使用经过验证的内部临时存储空
 
 要在电视上卸载，请在 Root Home 打开**设置 → 高级 → Clean Your TV 恢复**，确认完整卸载。如果提示完整重启，请重启电视，重新打开 Clean Your TV 并继续卸载。卸载验证完成后，也可以在结果页面移除安装器磁贴。
 
+### Home Chooser（可选，Root）
+
+如果已通过 Homebrew Channel 安装 [Home Chooser](https://github.com/webosbrew/home-chooser)，Root 设置会显示一个额外步骤：**Home 键应如何工作？** 未安装 Home Chooser 时不会显示此步骤。
+
+- **由 CYTV 替换 Home**（默认）：Clean Your TV 通过**更改 Home**控制 Home 键。
+- **由 Home Chooser 替换 Home**：Home Chooser 管理 Home 键，**更改 Home**保持关闭。
+
+安装 Home Chooser 后请打开一次。安装前 Home Chooser 中必须选择 **LG Home**；否则设置会暂停，直到你选择它。安装后打开 Home Chooser 并选择 **Clean Your TV Home**。
+
+**移除 Clean Your TV 前，请先在 Home Chooser 中选择 LG Home。**
+
 ## 5. 检查遥控器
 
 1. 在电视上打开另一个应用，短按一次 **Home**。应打开 Clean Your TV。在向导中填写实际看到的结果；未测试时请跳过。
@@ -102,6 +113,8 @@ Root 安装程序会在需要时自动使用经过验证的内部临时存储空
 在 Home 网格中，滚动 Magic Remote 滚轮可逐行移动。滚动停止后，将指针移到可见磁贴上，下次滚动便从该磁贴所在行开始；仅移动指针不会滚动网格。在 Ribbon 中，滚轮沿横向卡片条移动。
 
 如果电视无法确认已完成的是哪个 Root 请求，请退出安装程序。如果之前的安装尚未完成，请打开已保存的电视连接的恢复选项。
+
+使用已保存的连接运行 `cytv status --read-only`。如有提示，请输入 SSH 密码。此检查不会更改配置和恢复记录。如果恢复菜单允许使用 LG Home 完成设置，请选择此项以保持主屏幕控制关闭。否则请保留记录，不要重新安装。
 
 要迁移现有 Root 的启动运行环境，请关闭 **Change Home**，然后通过已保存的 Root SSH 连接运行 `cytv migrate-root-startup --edition root`。应用和偏好设置会保留。如果此前的卸载操作已经更改了安装，迁移会停止。完成后，开启 Change Home，并在 Home 设置中选择启动来源。
 

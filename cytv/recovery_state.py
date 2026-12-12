@@ -225,7 +225,12 @@ def assess(profile, pending, observation=None):
                      (product.get('operation') != pending['product_operation']
                       or product.get('state') != 'complete' or product.get('current') is not True))):
                 return result('blocked', 'observation-unverified', 'check', 'retain-evidence')
-            return result('setup-ready', 'packages-verified', *_verified_setup_actions(pending), 'retain-evidence')
+            actions = _verified_setup_actions(pending)
+            if observation.get('native_home_off_verified') is True:
+                from .root_passive import direct_native
+                if direct_native(pending):
+                    actions.append('finish-home-off')
+            return result('setup-ready', 'packages-verified', *actions, 'retain-evidence')
     if unsubmitted_removal(profile, pending):
         return result('pre-submission', 'removal-not-submitted', 'check', 'retain-evidence')
     return result('blocked', 'terminal-evidence-missing' if profile.get('edition') == 'no-root'

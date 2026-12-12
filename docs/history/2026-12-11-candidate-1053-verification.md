@@ -160,3 +160,30 @@ remain open pending evidence for the original symptoms.
 
 The exact handoff time is unknown. The CI runs preceded this integration
 request. No owner wait or device session occurred.
+
+## 2026-12-12 Direct Root recovery and diagnostics
+
+[PR #1075](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1075)
+merged at `61bf8a0d`, tree identical to `26ef6c59`. All 13 guides now describe
+password-capable read-only status and the conditional LG Home option. The
+[W17P replay](../development/TV-DEVELOPMENT.md#w17p-root-beta-package-completion)
+used the factory ARM Node.js runtime with synthetic journals. Local SSH
+replay kept profile bytes unchanged, allowed one hidden password prompt on
+the pinned connection and sent no commands with a mismatched pin or when a
+required password prompt was disabled. Host tests reject missing or foreign
+request evidence, changed files, active routing and failed recovery integrity.
+No owner's TV was accessed. The original #1069 submission remains unresolved.
+
+At freeze include the changed installer, Android and Root deployment payloads.
+Check the published packaging and Engine transition against the selected inputs.
+The [feedback run](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48958528511)
+uses separate metadata. It grants no candidate acceptance. Its optional
+Homebrew job lacked Pillow. The [release policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48959592490)
+on main still failed at startup. No version selection or physical TV session.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| [Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48958479898) passed | 14:35:11 | 14:55:39 | 0:20:28 |
+| [Desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48958479837) passed | 14:35:11 | 14:40:57 | 0:05:46 |
+| [Website and preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48958479877) passed | 14:35:11 | 14:37:47 | 0:02:36 |
+| Tests completed through merge | 14:55:39 | 14:56:02 | 0:00:23 |

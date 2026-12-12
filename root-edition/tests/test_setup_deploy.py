@@ -134,6 +134,22 @@ class DeployTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     deploy.verify_payload({'files': {'usr/palm/applications/com.cleanyourtv.root.preview/app.js': '0' * 64}})
 
+    def test_native_terminal_retains_original_package_and_acceptance(self):
+        deploy = load('deploy')
+        with tempfile.TemporaryDirectory() as tmp, patch.object(deploy, 'STATE', Path(tmp)):
+            first = {'statusValue': 37, 'details': {'client': 'com.webos.lunasend-42'}}
+            terminal = {'completed': True, 'event': {'statusValue': 30}}
+
+            def observe(app, package, *, timeout, on_ready, on_accepted):
+                on_ready()
+                on_accepted(first)
+                return terminal
+
+            deploy.observe_root_package('/private/test.ipk', observe, True)
+            deploy.write_stage('installed-recovery-only')
+            self.assertEqual(json.loads((Path(tmp)/'install-terminal.json').read_text()),
+                             dict(terminal, acceptance=first, package='/private/test.ipk'))
+
     def test_unknown_install_keeps_journal_and_never_provisions(self):
         deploy = load('deploy')
         with tempfile.TemporaryDirectory() as tmp:
@@ -180,8 +196,10 @@ class DeployTests(unittest.TestCase):
     def test_install_projects_reviewed_migration_into_ribbon_and_home(self):
         from contextlib import ExitStack
         from cytv import package as desktop
-        from updater import package
-        from updater import store
+        # Match the submodules imported by deploy even after another fixture
+        # restored sys.modules while the parent retained a stale attribute.
+        package = importlib.import_module('updater.package')
+        store = importlib.import_module('updater.store')
         deploy = load('deploy')
         with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
             root = Path(tmp).resolve()

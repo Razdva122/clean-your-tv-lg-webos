@@ -227,6 +227,23 @@ class RootGateTests(unittest.TestCase):
         self.assertTrue(self.remote.uploads)
         self.assertTrue(all(path.startswith('/tmp/cytv-c1-root-') for path in self.remote.uploads))
         marker=json.loads((self.store.device_dir(self.profile)/'installation.json').read_text());self.assertEqual(marker['home_backend'],BACKEND)
+    def test_home_chooser_mode_records_mode_instead_of_activation(self):
+        self.installer.home_manager='home-chooser'
+        self.installer.activate_root=Mock(side_effect=AssertionError('Change Home must stay off'))
+        def record():
+            pending=self.store.pending(self.profile)
+            self.assertEqual((pending['action'],pending['home_manager'],pending['home_backend']),('install','home-chooser',BACKEND))
+            self.store.finish(self.profile)
+            return {'installed':package.ROOT_APP,'home_changed':False,'launch_requested':False,'external_home':'home-chooser'}
+        self.installer.record_home_manager=record
+        result=root_gate.install(self.installer,self.inventory,False,None)
+        self.assertEqual([a for a,_ in self.actions],['install','status'])
+        self.assertEqual((result['external_home'],result['home_changed'],result['launch_requested'],result['backend']),
+                         ('home-chooser',False,False,BACKEND))
+        self.assertFalse(result['updates_ready'])
+        self.assertNotIn('beta', result)
+        self.installer.activate_root.assert_not_called()
+        self.assertIsNone(self.store.pending(self.profile))
     def ramfs_remote(self):
         original = self.remote.run
         def run(command, timeout=30):

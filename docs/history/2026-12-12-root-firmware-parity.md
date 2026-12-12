@@ -1,7 +1,8 @@
 # Root runtime and Home checks on three offline firmware images
 
 Development evidence for [PR #1076](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1076),
-from base commit `9d014916` plus the changes in this record's commit.
+with the Root changes through `360042f3` integrated with `release/next` at
+`57afc4dc`.
 The host ran macOS, with QEMU ARM 7.2.22 in a disposable Linux container.
 No television was connected. Remote type and live webOS settings are unknown.
 
@@ -66,15 +67,21 @@ command and argument at dispatch.
 The final development payload passed embedded verification for 642 members,
 including eight Root 0.30.0 packages across two runtimes, two resolutions
 and two routing families. The firmware runs used the 1080p System Profile
-test bundles. After the recovery menu change we compared the final service
-files and staged Node scripts byte for byte with the tested copies. They
+test bundles. After the recovery menu change and Home Chooser integration
+we compared the final service files and staged Node scripts byte for byte with the tested copies. They
 matched. The menu was tested separately on the host.
+
+After integration, 247 installer and 77 deployment tests passed. A simulated
+SSH run with real compatibility packages stopped both W17P and cancellation
+before upload. The successful scenario submitted once. Losing the reply kept
+the original coordinator receipt. Home Chooser retained its separate Home
+choice and passive status used the saved connection without a variant flag.
 
 | Final 1080p package | SHA-256 |
 | --- | --- |
-| Root, Node 0.12.2 | `ca61fcc04a76d27cddb83ed3e3eacd3cd0884adb90c90ccb250fd39b6093c18d` |
-| Root, Node 8+ | `ea7d513ba3b9b60a299839749b3d33a57a4b48e8ed9a3aaa04dba6e0964c0ded` |
-| Root Updater 0.6.16 | `9aa54753a74a04816807d50a7df54114f74c551635fc1b3e8e0d8cba00afea3b` |
+| Root, Node 0.12.2 | `7dbb60e0f145bcacc88ac6cbb3ffffb44e6b8719c811fe32fc9e068774233c8a` |
+| Root, Node 8+ | `e06edaa3313b396ecaae236a7808584af5898c5606faa1d5fbec45039e3ad075` |
+| Root Updater 0.6.16 | `b20e06827b8a405ab7984da9bb78161d2bff6d679fb474990c2add1a08905fcf` |
 | System Updater 1.2.13 | `38262ae19da238951737444e80fc8b592823543ea896321a05a9888b0a061e5c` |
 
 No device installation, real LS2 registration, Home press, physical emergency

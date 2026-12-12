@@ -421,6 +421,12 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             from .recovery_evidence import summary as evidence_summary
             write.recovery_evidence(evidence_summary(installer.profile, pending, result, installer.tv_info,
                                                       assessment, removal=result.get('removal')))
+        if (installer.profile['edition'] == 'root' and pending and pending.get('action') == 'install'
+                and pending.get('home_backend') == 'c1-native-gate' and not pending.get('product_operation')
+                and result.get('deployment_stage') in ('install-submitting', 'install-accepted')):
+            plan(write, 'blocked', 'Recovery cannot verify the earlier package operation on this TV.',
+                 KEPT, actions=['check', 'retain-evidence'])
+            return
         if retained_retry_receipt(pending):
             token = installer.retained_activation_token(pending, result)
             if not token:
@@ -556,7 +562,10 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             return
         actions = setup_actions(installer.profile, pending, result)
         if 'continue-setup' in actions:
-            plan(write, 'ready', 'Root and Root Updater are installed and verified. Continue to stop the old Helper, turn on Home control and open Clean Your TV Home.', actions=assessment['actions'])
+            native = pending.get('home_backend') == 'c1-native-gate'
+            summary = ('Installed packages are verified.' if native else
+                       'Root and Root Updater are installed and verified. Continue to stop the old Helper, turn on Home control and open Clean Your TV Home.')
+            plan(write, 'ready', summary, actions=assessment['actions'])
             write.option(0, 'Keep recovery data and exit')
             write.option(1, 'Continue setup and turn on Home control')
             home_off = 'finish-home-off' in actions
@@ -576,7 +585,8 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                     installer.finish_root_setup_disabled(expected_pending=pending)
                     write.recovery_plan({'state':'complete','disposition':'home-off',
                         'summary':'Root setup finished with LG Home and Home control off.',
-                        'next_step':'Prepare updates for all TV components separately, then open Software updates. Compatibility and rollback checks still apply.'})
+                        'next_step': ('Home control will stay off. Installed packages and recovery data will be kept.' if native else
+                                      'Prepare updates for all TV components separately, then open Software updates. Compatibility and rollback checks still apply.')})
             return
         if not pending:
             verified_removal = (result.get('reconciled') == 'product-removal-verified' and

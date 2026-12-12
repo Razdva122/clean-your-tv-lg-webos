@@ -88,6 +88,17 @@ Se o instalador informar um problema, siga a instrução da tela. Salve o relat�
 
 Para desinstalar na TV, abra **Configurações → Avançado → Recuperação do Clean Your TV** no Root Home e confirme a remoção completa. Se for solicitado um reinício completo, reinicie a TV, abra o Clean Your TV novamente e continue a remoção. Depois da verificação, também é possível remover o bloco do instalador na tela de resultado.
 
+### Home Chooser (opcional, Root)
+
+Se o [Home Chooser](https://github.com/webosbrew/home-chooser) estiver instalado pelo Homebrew Channel, a configuração do Root mostra uma etapa extra: **Como o botão Home deve funcionar?** Sem o Home Chooser essa etapa não aparece.
+
+- **CYTV substitui o Home** (padrão): o Clean Your TV controla o botão Home com **Alterar Home**.
+- **Home Chooser substitui o Home**: o Home Chooser gerencia o botão Home e **Alterar Home** permanece desativado.
+
+Depois de instalar o Home Chooser, abra-o uma vez. Antes da instalação, o **LG Home** precisa estar selecionado no Home Chooser; caso contrário, a configuração para até você selecioná-lo. Depois da instalação, abra o Home Chooser e selecione **Clean Your TV Home**.
+
+**Antes de remover o Clean Your TV, selecione o LG Home no Home Chooser.**
+
 ## 5. Confira o controle remoto
 
 1. Abra outro app na TV e pressione **Home** brevemente. Clean Your TV deve abrir. Informe ao assistente o que você viu; pule a verificação se não a realizou.
@@ -102,6 +113,8 @@ Durante a recuperação, confira separadamente o destino do botão Home, o estad
 Na grade do Home, gire a roda do Magic Remote para navegar por linhas. Quando a rolagem parar, aponte para um bloco visível para iniciar o próximo giro a partir da linha dele; apenas apontar não rola a grade. No Ribbon, a roda percorre a faixa.
 
 Se a TV não conseguir identificar qual solicitação do Root foi concluída, saia do instalador. Se uma instalação anterior estiver pendente, abra as opções de recuperação da conexão salva da TV.
+
+Execute `cytv status --read-only` com a conexão salva. Digite a senha SSH se solicitado. O perfil e os registros de recuperação não mudam. Se houver a opção de concluir com LG Home, escolha-a para manter o controle de Home desativado. Caso contrário, guarde os registros e não repita a instalação.
 
 Para migrar o ambiente de inicialização da Root existente, desative **Change Home** e execute `cytv migrate-root-startup --edition root` usando a conexão Root SSH salva. O aplicativo e as preferências são preservados. A migração para se uma remoção anterior já alterou a instalação. Ao concluir, ative Change Home e escolha as fontes de inicialização nas configurações Home.
 

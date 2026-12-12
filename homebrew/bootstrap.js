@@ -24,6 +24,7 @@ function parse(args) {
       '--prepare-supervisor': 'supervisor',
       '--migrate-packaged-home': 'migrate',
       '--activate-after-install': 'activateAfterInstall',
+      '--home-chooser': 'homeChooser',
       '--verify-current': 'current',
       '--resume': 'resume'
     };
@@ -77,6 +78,7 @@ function parse(args) {
       'supervisor',
       'migrate',
       'activateAfterInstall',
+      'homeChooser',
       'resume'
     ],
     status: ['operation', 'current'],
@@ -119,9 +121,12 @@ function parse(args) {
     (request.candidate ||
       request.supervisor ||
       request.migrate ||
-      request.activateAfterInstall)
+      request.activateAfterInstall ||
+      request.homeChooser)
   )
     fail();
+  // Home Chooser mode (#997) installs Root without ever activating Change Home.
+  if (request.homeChooser && request.activateAfterInstall) fail();
   if (
     debloatAction(action) &&
     action !== 'debloat-status' &&
@@ -482,12 +487,17 @@ function run(args, deps) {
               command.push('--payload', stage.root);
             if (request.candidate)
               command.push('--candidate', request.candidate);
-            if (request.action === 'inspect' || request.activateAfterInstall)
+            if (
+              request.action === 'inspect' ||
+              request.activateAfterInstall ||
+              request.homeChooser
+            )
               command.push('--homebrew-setup');
             if (request.supervisor) command.push('--prepare-supervisor');
             if (request.migrate) command.push('--migrate-packaged-home');
             if (request.activateAfterInstall)
               command.push('--activate-after-install');
+            if (request.homeChooser) command.push('--home-chooser');
             if (request.current) command.push('--verify-current');
             return deps
               .execute(state.python, command)

@@ -252,6 +252,10 @@ def require_product_abi():
 
 
 PROC=Path('/proc')
+# Home Chooser mode (#997): read-only observation of the Homebrew Home Chooser.
+HOME_CHOOSER_APP='/media/developer/apps/usr/palm/applications/org.webosbrew.homechooser'
+HOME_CHOOSER_CHOICE='/var/lib/webosbrew/homechooser/home'
+HOME_CHOOSER_GATE=b'/usr/bin/com.webos.app.home'
 
 
 class LocalDevice:
@@ -698,6 +702,48 @@ class LocalDevice:
         self.validate_root_driver()
         command = [deploy.python_command(ROOT), str(ROOT/'runtime/cli.py'), 'setup-enable', identifier]
         return lambda: deploy.command(command)
+
+    @staticmethod
+    def home_chooser_state():
+        """Read-only Home Chooser observation for the Homebrew setup (#997)."""
+        installed = os.path.isdir(HOME_CHOOSER_APP)
+        launcher = os.path.lexists(HOME_CHOOSER_CHOICE)
+        try:
+            with open(PROC/'self/mountinfo', 'rb') as mounts:
+                launcher = launcher or any(line.split()[4:5] == [HOME_CHOOSER_GATE] for line in mounts)
+        except OSError:
+            launcher = None
+        return dict(installed=installed, launcher_active=launcher,
+                    external_home=os.path.lexists(ROOT/'external-home.json'))
+
+    def require_lg_home_selected(self):
+        state = self.home_chooser_state()
+        if not state['installed']:
+            raise ValueError('home_chooser_missing')
+        if state['launcher_active'] is not False:
+            raise ValueError('home_chooser_launcher_active')
+
+    def record_external_home(self, payload, identifier):
+        """Home Chooser mode: record that Change Home stays off; never enables routing.
+
+        Runs inside the product lease while the staged payload still binds the
+        installed runtime. Completion requires the durable record readback.
+        """
+        import deploy
+        self.require_selected_runtime(payload)
+        self.validate_root_driver()
+        runtime = [deploy.python_command(ROOT), str(ROOT/'runtime/cli.py')]
+        # The runtime binds the record to this operation's lease and saved selection.
+        reply = deploy.command(runtime + ['external-home', 'home-chooser', identifier])
+        if reply.get('result', {}).get('external_home') != 'home-chooser':
+            raise ValueError('external_home_unconfirmed')
+        status = deploy.command(runtime + ['status']).get('result', {})
+        intent = status.get('intent') if isinstance(status, dict) else None
+        if (not isinstance(status, dict) or status.get('external_home') != 'home-chooser'
+                or status.get('persistent_enable_available') is not False
+                or intent is not None and (not isinstance(intent, dict) or intent.get('enabled') is not False)):
+            raise ValueError('external_home_readback_unconfirmed')
+        return 'home-chooser'
 
     def setup_worker_live(self, store, identifier, pid):
         if type(pid) is not int or pid <= 1:

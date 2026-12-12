@@ -114,6 +114,13 @@
         1036
       ],
       "summary": "Check Root replacements before cleanup and group recurring installer issues"
+    },
+    {
+      "pr": 1075,
+      "issues": [
+        1069
+      ],
+      "summary": "Inspect interrupted Root installs without writes and preserve LG Home during verified recovery"
     }
   ],
   "excluded": [],

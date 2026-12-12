@@ -185,7 +185,11 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         window.model = state;
         if (state.candidate) window.InstallerCandidate = state.candidate;
         window.saved = ID;
-        if (state.savedOperation) {
+        if (
+          state.savedOperation &&
+          !(state.seedOnce && localStorage.getItem('cytv.test.seeded'))
+        ) {
+          if (state.seedOnce) localStorage.setItem('cytv.test.seeded', '1');
           localStorage.setItem('cytv.installer.operation', ID);
           if (state.edition === 'no-root' || state.savedEdition === 'no-root')
             localStorage.setItem(
@@ -322,7 +326,8 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
                 payload_sha256: window.model.pin,
                 superseded_no_root_operation: window.model.superseded,
                 active_operation: window.model.active || null,
-                runtime: window.model.runtime
+                runtime: window.model.runtime,
+                home_chooser: window.model.homeChooser
               };
             this.onservicecallback(
               JSON.stringify({
@@ -773,6 +778,25 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     for (const [afterPrepare, screen, submits] of [
       [{ state: 'fresh', pin: SHA }, 'progress', 1],
       [
+        {
+          state: 'fresh',
+          pin: SHA,
+          homeChooser: { installed: false, launcher_active: false }
+        },
+        'progress',
+        1
+      ],
+      // Home Chooser found after preparation: stop at the Home button step.
+      [
+        {
+          state: 'fresh',
+          pin: SHA,
+          homeChooser: { installed: true, launcher_active: false }
+        },
+        'review',
+        0
+      ],
+      [
         { state: 'fresh', pin: SHA, migrateAvailable: true },
         'existing-installation',
         0
@@ -821,6 +845,216 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       }
       await prepared.context.close();
     }
+    // Home Chooser mode (#997): without Home Chooser the standard setup is
+    // unchanged; there is no Home button step and no install-first prompt.
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      homeChooser: { installed: false, launcher_active: false }
+    });
+    await f.page.waitForSelector('#install');
+    assert.equal(await f.page.locator('#install-home-chooser').count(), 0);
+    assert(!(await f.page.textContent('main')).includes('Home Chooser'));
+    assert.equal(
+      (await f.page.textContent('#install')).trim(),
+      'Install and activate'
+    );
+    await f.context.close();
+    // With Home Chooser installed, a separate step offers both modes.
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      homeChooser: { installed: true, launcher_active: true }
+    });
+    p = f.page;
+    await p.waitForSelector('#install-home-chooser');
+    assert(
+      (await p.textContent('main')).includes('How should the Home button work?')
+    );
+    assert.equal((await p.textContent('#install')).trim(), 'CYTV Home Replace');
+    assert.equal(
+      (await p.textContent('#install-home-chooser')).trim(),
+      'Home Chooser Home Replace'
+    );
+    assert((await p.textContent('main')).includes('select LG Home'));
+    await p.locator('#install-home-chooser').click();
+    await p.waitForSelector('[data-screen="review"]');
+    assert(
+      !(await p.evaluate(() => calls)).some((c) => c.includes(' install '))
+    );
+    await p.evaluate(() => {
+      window.model.homeChooser = { installed: true, launcher_active: false };
+    });
+    await p.locator('#refresh, #install-home-chooser').first().click();
+    await p.waitForFunction(
+      () => !document.body.textContent.includes('select LG Home')
+    );
+    await p.locator('#install-home-chooser').click();
+    await p.waitForSelector('[data-screen="confirm"]');
+    await p.locator('#confirm').click();
+    await p.waitForFunction(() =>
+      window.calls.some((c) => c.includes(' install '))
+    );
+    const chooserInstall = (await p.evaluate(() => calls)).find((c) =>
+      c.includes(' install ')
+    );
+    assert(chooserInstall.endsWith(' --prepare-supervisor --home-chooser'));
+    assert(!chooserInstall.includes('--activate-after-install'));
+    await f.context.close();
+    // A verified Home Chooser install has no activation to finish: its
+    // completion retires the saved request and remembers Root (#997).
+    f = await fixture({
+      state: 'installed',
+      versions: { root: '1.2.3' },
+      savedOperation: true,
+      seedOnce: true,
+      homeChooser: {
+        installed: true,
+        launcher_active: false,
+        external_home: true
+      },
+      status: {
+        operation: ID,
+        action: 'install',
+        stage: 'complete',
+        state: 'complete',
+        code: 'verified',
+        home_manager: 'home-chooser',
+        result: { external_home: 'home-chooser', home_changed: false }
+      }
+    });
+    p = f.page;
+    await p.waitForSelector('[data-screen="installed"]');
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem('cytv.installer.operation')),
+      null
+    );
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem('cytv.tile.home')),
+      'root'
+    );
+    // Reopening with the same local storage stays on the installed Root tile.
+    await p.reload();
+    await p.waitForSelector('[data-screen="installed"]');
+    assert(
+      !(await p.evaluate(() => calls)).some((c) => c.includes(' status ')),
+      'no saved request is read again'
+    );
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem('cytv.tile.home')),
+      'root'
+    );
+    await f.context.close();
+    // The receipt can outlive Root, for example after removal from a computer.
+    // Without Root, both openings of the tile lead to setup, never to launch.
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      savedOperation: true,
+      seedOnce: true,
+      homeChooser: { installed: true, launcher_active: false },
+      status: {
+        operation: ID,
+        action: 'install',
+        stage: 'complete',
+        state: 'complete',
+        code: 'verified',
+        current: false,
+        home_manager: 'home-chooser',
+        result: { external_home: 'home-chooser', home_changed: false }
+      }
+    });
+    p = f.page;
+    for (const opening of ['first', 'second']) {
+      if (opening === 'second') await p.goto('https://cytv.test/index.html');
+      await p.waitForURL(/\/setup\.html/);
+      await p.waitForSelector('#install-home-chooser');
+      assert.deepStrictEqual(
+        await p.evaluate(() => [
+          localStorage.getItem('cytv.installer.operation'),
+          localStorage.getItem('cytv.tile.home')
+        ]),
+        [null, null],
+        opening + ' opening'
+      );
+    }
+    await f.context.close();
+    // Root can also be removed from a computer after the tile has already
+    // remembered it. Check status must clear that launch target without a receipt.
+    f = await fixture({
+      state: 'installed',
+      versions: { root: '1.2.3' },
+      homeChooser: {
+        installed: true,
+        launcher_active: true,
+        external_home: true
+      }
+    });
+    p = f.page;
+    await p.waitForSelector('#refresh');
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem('cytv.tile.home')),
+      'root'
+    );
+    await p.evaluate((pin) => {
+      window.model = {
+        state: 'fresh',
+        pin,
+        homeChooser: { installed: true, launcher_active: false }
+      };
+    }, SHA);
+    await p.locator('#refresh').click();
+    await p.waitForSelector('#install-home-chooser');
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem('cytv.tile.home')),
+      null
+    );
+    await f.context.close();
+    f = await fixture({
+      state: 'installed',
+      versions: { root: '1.2.3' },
+      homeChooser: {
+        installed: true,
+        launcher_active: false,
+        external_home: true
+      }
+    });
+    await f.page.waitForSelector('[data-screen="installed"]');
+    assert.equal(await f.page.locator('#activate').count(), 0);
+    assert(
+      (await f.page.textContent('main')).includes(
+        'Home Chooser manages the Home button'
+      )
+    );
+    await f.context.close();
+    f = await fixture({
+      state: 'installed',
+      versions: { root: '1.2.3' },
+      homeChooser: {
+        installed: true,
+        launcher_active: true,
+        external_home: true
+      }
+    });
+    await f.page.waitForSelector('[data-screen="installed"]');
+    // Only Home Chooser can bring LG Home back while its launcher is selected.
+    assert.equal(await f.page.locator('#restore').count(), 0);
+    await f.page.evaluate(() => {
+      window.model.homeChooser.launcher_active = false;
+    });
+    await f.page.locator('#refresh').click();
+    await f.page.waitForSelector('#restore');
+    assert.equal(await f.page.locator('#refresh').count(), 0);
+    await f.page.reload();
+    await f.page.waitForSelector('#refresh');
+    await f.page.locator('#remove').click();
+    await f.page.waitForSelector('[data-screen="confirm"]');
+    assert(
+      (await f.page.textContent('main')).includes(
+        'Select LG Home in Home Chooser before removing Clean Your TV'
+      )
+    );
+    await f.context.close();
     f = await fixture({
       state: 'installed',
       versions: { root: '1.2.3', 'root-updater': '2.3.4' }
