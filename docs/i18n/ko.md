@@ -88,6 +88,12 @@ TV에서 제거하려면 Root Home의 **설정 → 고급 → Clean Your TV 복�
 
 ### Home Chooser (선택 사항, Root)
 
+TV 설치 프로그램에서 Home Chooser를 요구하면 Home을 설치하기 전에 Home Chooser를 설치하고 한 번 여세요. Clean Your TV가 이미 홈 버튼을 제어하고 있다면 먼저 Clean Your TV에서 LG Home을 복원하세요. 그런 다음 Home Chooser에서 런처를 선택하세요.
+
+TV 설치 프로그램은 Home Chooser가 설치되어 있으면 자동으로 사용합니다. 설정이 중단되면 Home Chooser에서 LG Home을 선택한 후 상태를 다시 확인하세요.
+
+**컴퓨터 또는 Android**
+
 Homebrew Channel에서 [Home Chooser](https://github.com/webosbrew/home-chooser)를 설치했다면 Root 설정에 **홈 버튼을 어떻게 사용할까요?** 단계가 추가로 표시됩니다. Home Chooser가 없으면 이 단계는 표시되지 않습니다.
 
 - **CYTV로 홈 대체**(기본값): Clean Your TV가 **홈 변경**으로 홈 버튼을 제어합니다.

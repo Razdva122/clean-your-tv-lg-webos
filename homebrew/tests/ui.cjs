@@ -183,6 +183,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         window.calls = [];
         window.cleanRequests = [];
         window.model = state;
+        if (state.chooserRequired) window.CYTVHomeChooserRequired = true;
         if (state.candidate) window.InstallerCandidate = state.candidate;
         window.saved = ID;
         if (
@@ -327,7 +328,13 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
                 superseded_no_root_operation: window.model.superseded,
                 active_operation: window.model.active || null,
                 runtime: window.model.runtime,
-                home_chooser: window.model.homeChooser
+                home_chooser: Object.hasOwn(window.model, 'homeChooser')
+                  ? window.model.homeChooser
+                  : {
+                      installed: false,
+                      launcher_active: false,
+                      external_home: false
+                    }
               };
             this.onservicecallback(
               JSON.stringify({
@@ -781,12 +788,17 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         {
           state: 'fresh',
           pin: SHA,
-          homeChooser: { installed: false, launcher_active: false }
+          homeChooser: {
+            installed: false,
+            launcher_active: false,
+            external_home: false
+          }
         },
         'progress',
         1
       ],
-      // Home Chooser found after preparation: stop at the Home button step.
+      [{ state: 'fresh', pin: SHA, homeChooser: null }, 'review', 0],
+      // Stop after preparation when ownership changes or cannot be verified.
       [
         {
           state: 'fresh',
@@ -827,7 +839,12 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         )
       );
       await page.locator('#confirm').click();
-      await page.waitForSelector('[data-screen="' + screen + '"]');
+      await page.waitForFunction(
+        (expected) =>
+          window.calls.some((c) => c.includes(' install ')) ||
+          document.querySelector('[data-screen="' + expected + '"]'),
+        screen
+      );
       const calls = await page.evaluate(() => window.calls);
       assert.equal(
         calls.filter((call) => call.endsWith('prepare-runtime')).length,
@@ -835,6 +852,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       );
       const installs = calls.filter((call) => call.includes(' install '));
       assert.equal(installs.length, submits);
+      await page.waitForSelector('[data-screen="' + screen + '"]');
       if (submits) {
         assert(installs[0].includes('--prepare-supervisor'));
         assert(installs[0].includes('--activate-after-install'));
@@ -850,7 +868,11 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     f = await fixture({
       state: 'fresh',
       pin: SHA,
-      homeChooser: { installed: false, launcher_active: false }
+      homeChooser: {
+        installed: false,
+        launcher_active: false,
+        external_home: false
+      }
     });
     await f.page.waitForSelector('#install');
     assert.equal(await f.page.locator('#install-home-chooser').count(), 0);
@@ -860,36 +882,90 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       'Install and activate'
     );
     await f.context.close();
-    // With Home Chooser installed, a separate step offers both modes.
+    for (const homeChooser of [
+      null,
+      {},
+      { installed: false, launcher_active: null },
+      { installed: true, launcher_active: true }
+    ]) {
+      f = await fixture({ state: 'fresh', pin: SHA, homeChooser });
+      p = f.page;
+      await p.waitForSelector('[data-screen="review"]');
+      assert.equal(
+        await p.locator('#install,#install-home-chooser').count(),
+        0
+      );
+      assert.equal(
+        await p.evaluate(() => document.activeElement.id),
+        'refresh'
+      );
+      await p.keyboard.press('Enter');
+      await p.waitForFunction(
+        () => window.calls.filter((c) => c.includes(' inspect')).length >= 2
+      );
+      assert(
+        !(await p.evaluate(() => calls)).some((c) => c.includes(' install '))
+      );
+      await f.context.close();
+    }
+    for (const homeChooser of [
+      null,
+      { installed: true, launcher_active: false, external_home: false }
+    ]) {
+      f = await fixture({
+        state: 'installed',
+        versions: { root: '1.2.3' },
+        homeChooser
+      });
+      await f.page.waitForSelector('[data-screen="installed"]');
+      assert.equal(await f.page.locator('#activate').count(), 0);
+      await f.context.close();
+    }
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      chooserRequired: true,
+      homeChooser: {
+        installed: false,
+        launcher_active: false,
+        external_home: false
+      }
+    });
+    await f.page.waitForSelector('[data-screen="review"]');
+    assert.equal(
+      await f.page.locator('#install,#install-home-chooser').count(),
+      0
+    );
+    assert(
+      (await f.page.textContent('main')).includes(
+        'Install and open Home Chooser'
+      )
+    );
+    await f.context.close();
+    // A recheck can only offer installation under Home Chooser.
     f = await fixture({
       state: 'fresh',
       pin: SHA,
       homeChooser: { installed: true, launcher_active: true }
     });
     p = f.page;
-    await p.waitForSelector('#install-home-chooser');
-    assert(
-      (await p.textContent('main')).includes('How should the Home button work?')
-    );
-    assert.equal((await p.textContent('#install')).trim(), 'CYTV Home Replace');
-    assert.equal(
-      (await p.textContent('#install-home-chooser')).trim(),
-      'Home Chooser Home Replace'
-    );
-    assert((await p.textContent('main')).includes('select LG Home'));
-    await p.locator('#install-home-chooser').click();
     await p.waitForSelector('[data-screen="review"]');
-    assert(
-      !(await p.evaluate(() => calls)).some((c) => c.includes(' install '))
-    );
+    assert((await p.textContent('main')).includes('select LG Home'));
     await p.evaluate(() => {
-      window.model.homeChooser = { installed: true, launcher_active: false };
+      window.model.homeChooser = {
+        installed: true,
+        launcher_active: false,
+        external_home: false
+      };
     });
-    await p.locator('#refresh, #install-home-chooser').first().click();
-    await p.waitForFunction(
-      () => !document.body.textContent.includes('select LG Home')
+    await p.locator('#refresh').click();
+    await p.waitForSelector('#install-home-chooser');
+    assert.equal(await p.locator('#install').count(), 0);
+    assert.equal(
+      await p.evaluate(() => document.activeElement.id),
+      'install-home-chooser'
     );
-    await p.locator('#install-home-chooser').click();
+    await p.keyboard.press('Enter');
     await p.waitForSelector('[data-screen="confirm"]');
     await p.locator('#confirm').click();
     await p.waitForFunction(() =>

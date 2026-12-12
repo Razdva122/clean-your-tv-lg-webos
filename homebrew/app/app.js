@@ -234,6 +234,15 @@
     var value = result && result.home_chooser;
     return value && typeof value === 'object' ? value : {};
   }
+  function canControlHome(result) {
+    var value = homeChooser(result);
+    return (
+      root.CYTVHomeChooserRequired !== true &&
+      value.installed === false &&
+      value.launcher_active === false &&
+      value.external_home === false
+    );
+  }
   function homeChooserReady(result) {
     var value = homeChooser(result);
     return value.installed === true && value.launcher_active === false;
@@ -629,7 +638,10 @@
       button(runtimeActions, 'refresh', t('refresh'), refresh, 'primary');
       button(runtimeActions, 'close', t('close'), close);
       addDiagnostics(inspected, transportFailure);
-    } else if (state === 'prerequisites' && !canPrepareForSetup()) {
+    } else if (
+      state === 'prerequisites' &&
+      (root.CYTVHomeChooserRequired || !canPrepareForSetup())
+    ) {
       begin('prerequisites', 'prerequisites');
       drawChecks();
       paragraph('runtimeBody');
@@ -691,8 +703,14 @@
       var external = homeChooser(inspected).external_home === true;
       paragraph(message || 'readyHome');
       if (external) paragraph('homeChooserManaged');
+      else if (homeChooser(inspected).installed === true)
+        paragraph(
+          homeChooserReady(inspected)
+            ? 'homeChooserHandoff'
+            : 'homeChooserSelectLgHome'
+        );
       var maintenance = controls();
-      if (!external)
+      if (canControlHome(inspected))
         button(
           maintenance,
           'activate',
@@ -704,7 +722,10 @@
         );
       // Clean Your TV cannot restore LG Home while Home Chooser's launcher is
       // selected: the owner selects LG Home there and checks again.
-      if (external && homeChooser(inspected).launcher_active === true)
+      if (
+        (external || homeChooser(inspected).installed === true) &&
+        homeChooser(inspected).launcher_active !== false
+      )
         button(maintenance, 'refresh', t('refresh'), refresh, 'primary');
       else
         button(maintenance, 'restore', t('restore'), function () {
@@ -739,51 +760,53 @@
       var preparing = state === 'prerequisites';
       begin(preparing ? 'prerequisites' : 'review', 'review');
       drawChecks();
-      paragraph('reviewBody');
-      if (preparing) paragraph('runtimeBody');
-      // Home Chooser mode (#997): a separate Home button step, only while
-      // Home Chooser is installed. Without it the standard setup is unchanged.
-      // Before runtime preparation the state is unknown; preparation stops at
-      // this step when Home Chooser is found.
-      var chooser = preparing ? {} : homeChooser(inspected),
-        choice = chooser.installed === true;
-      if (choice) {
-        content.appendChild(element('h3', t('homeButtonChoice')));
+      var actions;
+      if (preparing || canControlHome(inspected)) {
+        paragraph('reviewBody');
+        if (preparing) paragraph('runtimeBody');
+        actions = controls();
+        button(
+          actions,
+          'install',
+          t('installAndActivate'),
+          function () {
+            ask(
+              'install',
+              'install',
+              preparing ? 'prepareInstallConfirm' : 'installConfirm'
+            );
+          },
+          'primary'
+        );
+      } else if (homeChooserReady(inspected)) {
         paragraph('homeChooserReviewBody');
-        if (chooser.launcher_active !== false)
-          paragraph('homeChooserSelectLgHome');
-      }
-      var actions = controls();
-      button(
-        actions,
-        'install',
-        t(choice ? 'cytvHomeReplace' : 'installAndActivate'),
-        function () {
-          ask(
-            'install',
-            'install',
-            preparing ? 'prepareInstallConfirm' : 'installConfirm'
-          );
-        },
-        'primary'
-      );
-      if (choice)
+        actions = controls();
         button(
           actions,
           'install-home-chooser',
-          t('installForHomeChooser'),
+          t('install'),
           function () {
-            if (!homeChooserReady(inspected)) {
-              refresh('install-home-chooser');
-              return;
-            }
             ask(
               'install-home-chooser',
               'install-home-chooser',
               'homeChooserConfirm'
             );
-          }
+          },
+          'primary'
         );
+      } else {
+        paragraph(
+          homeChooser(inspected).installed === true &&
+            homeChooser(inspected).launcher_active === true
+            ? 'homeChooserSelectLgHome'
+            : root.CYTVHomeChooserRequired &&
+                homeChooser(inspected).installed === false
+              ? 'homeChooserRequired'
+              : 'homeChooserUnknown'
+        );
+        actions = controls();
+        button(actions, 'refresh', t('refresh'), refresh, 'primary');
+      }
       button(actions, 'close', t('close'), close);
       addDiagnostics(transportFailure ? inspected : null, transportFailure);
     } else if (
@@ -1128,6 +1151,13 @@
       .join('');
   }
   function startInstall(noRoot, forHomeChooser) {
+    if (
+      !noRoot &&
+      !(forHomeChooser
+        ? homeChooserReady(inspected)
+        : canControlHome(inspected))
+    )
+      throw new Error('home_chooser_not_ready');
     remember(uuid(), noRoot ? 'no-root' : 'root');
     job = {
       operation: operation,
@@ -1183,8 +1213,8 @@
           return null;
         inspected = current;
         runtimePreparation = null;
-        // Home Chooser found: show the Home button step before any change.
-        if (homeChooser(current).installed === true) return null;
+        // Preparation consent cannot authorize an unknown or changed Home manager.
+        if (!canControlHome(current)) return null;
         return startInstall();
       });
   }

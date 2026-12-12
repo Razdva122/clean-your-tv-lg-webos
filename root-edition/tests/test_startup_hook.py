@@ -57,14 +57,59 @@ class LinkTests(unittest.TestCase):
     def install(self):h.install_link(Path.read_bytes,self.write,self.state,self.hook,self.app,(h.CONTENT,),sha256=hashlib.sha256((h.target_path(self.app).parent/'appinfo.json').read_bytes()).hexdigest())
     def remove(self):h.remove_link(Path.read_bytes,self.state,self.hook,self.app,(h.CONTENT,))
     def test_install_private_wrapper_and_repeat_remove_after_package_disappears(self):
-        self.install();self.assertFalse(self.hook.is_symlink());self.assertEqual(self.hook.read_bytes(),h.private_content(self.app));self.assertEqual(stat.S_IMODE(self.hook.stat().st_mode),0o700)
+        self.install();self.assertTrue(self.hook.is_symlink());self.assertEqual(self.hook.read_bytes(),h.guarded_content(self.app));self.assertEqual(stat.S_IMODE(self.hook.stat().st_mode),0o700)
         value=json.loads((self.state/'startup-hook.json').read_bytes())
-        self.assertEqual(set(value),{'version','path','sha256','owner_app'});self.assertEqual(value['version'],3)
+        self.assertEqual(set(value),{'version','path','target','target_sha256','owner_app'});self.assertEqual(value['version'],4)
         self.target.unlink();self.remove();self.remove();self.assertFalse(os.path.lexists(self.hook))
         self.assertTrue((self.state/'startup-hook.json').exists())
+    def test_private_link_migrates_v3_without_running_sdk_code(self):
+        self.write(self.state/'startup-hook.json',json.dumps(h.private_receipt(self.hook,self.app)))
+        self.write(self.hook,h.private_content(self.app),0o700)
+        self.install()
+        self.assertTrue(self.hook.is_symlink())
+        self.assertEqual(self.hook.resolve().parent,self.state)
+        self.assertIn(b'</dev/null >/dev/null 2>&1 &',self.hook.read_bytes())
+        target=self.hook.resolve()
+        self.install()
+        self.remove()
+        self.assertFalse(target.exists())
+
+    def test_interrupted_private_link_retries_over_verified_v3(self):
+        old = h.private_receipt(self.hook,self.app)
+        self.write(self.state/'startup-hook.json',json.dumps(old))
+        self.write(self.hook,h.private_content(self.app),0o700)
+        replace = os.replace
+        def stop(source, destination):
+            if destination == self.hook:
+                raise OSError('interrupted')
+            return replace(source,destination)
+        with patch.object(h.os,'replace',side_effect=stop):
+            with self.assertRaises(OSError):self.install()
+        self.assertEqual(self.hook.read_bytes(),h.private_content(self.app))
+        self.assertEqual(json.loads((self.state/'startup-hook.previous.json').read_text()),old)
+        self.install()
+        self.assertTrue(self.hook.is_symlink())
+        self.hook.resolve().unlink()
+        self.remove()
+        self.assertFalse(os.path.lexists(self.hook))
+
+    def test_private_guard_name_collision_preserves_foreign_file(self):
+        target = self.state/'startup-private.sh'
+        self.write(target,b'foreign',0o700)
+        with self.assertRaises(ValueError):self.install()
+        self.assertEqual(target.read_bytes(), b'foreign')
+        self.assertFalse(os.path.lexists(self.hook))
+
+    def test_changed_guard_is_never_replaced_or_deleted(self):
+        self.install()
+        self.hook.resolve().write_bytes(b'changed')
+        with self.assertRaises(ValueError):self.install()
+        with self.assertRaises(ValueError):self.remove()
+        self.assertEqual(self.hook.read_bytes(), b'changed')
+
     def test_packaged_startup_is_never_required_or_executed(self):
         self.target.write_bytes(b'#!/bin/sh\ntouch /SHOULD_NEVER_RUN\n');self.target.chmod(0o777)
-        self.install();self.assertEqual(self.hook.read_bytes(),h.private_content(self.app))
+        self.install();self.assertEqual(self.hook.read_bytes(),h.guarded_content(self.app))
         self.assertNotIn(str(self.installed).encode(),self.hook.read_bytes())
     def test_foreign_link_and_writable_parent_are_rejected(self):
         self.hook.symlink_to(self.root/'foreign')
@@ -79,7 +124,7 @@ class LinkTests(unittest.TestCase):
             with self.assertRaises(OSError):self.install()
         self.assertEqual(json.loads((self.state/'startup-hook.previous.json').read_bytes()),prior)
         self.assertEqual(self.hook.read_bytes(),h.CONTENT)
-        self.install();self.assertFalse(self.hook.is_symlink());self.remove()
+        self.install();self.assertTrue(self.hook.is_symlink());self.remove()
     def test_replaced_package_does_not_change_removal_authority(self):
         prior=h.target_receipt(None,self.hook,self.app,missing=True)
         self.write(self.state/'startup-hook.json',json.dumps(prior));self.hook.symlink_to(self.target)
@@ -91,7 +136,7 @@ class LinkTests(unittest.TestCase):
         with patch.object(h.os,'replace',side_effect=OSError('interrupted')):
             with self.assertRaises(OSError):self.install()
         self.assertEqual(json.loads((self.state/'startup-hook.previous.json').read_bytes()),prior)
-        self.assertTrue(self.hook.is_symlink());self.install();self.assertEqual(self.hook.read_bytes(),h.private_content(self.app));self.remove();self.remove()
+        self.assertTrue(self.hook.is_symlink());self.install();self.assertEqual(self.hook.read_bytes(),h.guarded_content(self.app));self.remove();self.remove()
     def test_foreign_link_receipt_cannot_be_adopted_or_removed(self):
         prior=h.target_receipt(None,self.hook,self.app,missing=True)
         self.write(self.state/'startup-hook.json',json.dumps(prior));self.hook.symlink_to(self.root/'foreign')
@@ -102,7 +147,7 @@ class LinkTests(unittest.TestCase):
         self.write(self.state/'startup-hook.previous.json',json.dumps(previous))
         self.write(self.state/'startup-hook.json',json.dumps(h.target_receipt(None,self.hook,self.app)))
         self.write(self.hook,h.CONTENT,0o700)
-        self.install();self.assertEqual(self.hook.read_bytes(),h.private_content(self.app));self.remove();self.remove()
+        self.install();self.assertEqual(self.hook.read_bytes(),h.guarded_content(self.app));self.remove();self.remove()
     def test_unknown_previous_receipt_blocks_new_hook(self):
         self.write(self.state/'startup-hook.previous.json','{"version":99}')
         with self.assertRaises(ValueError):self.install()
@@ -118,7 +163,7 @@ class LinkTests(unittest.TestCase):
                 self.write(self.state/'startup-hook.json',json.dumps(dict(version=1,path=str(self.hook),content=content.decode())))
                 self.write(self.hook,content,0o700)
                 h.install_link(Path.read_bytes,self.write,self.state,self.hook,owner,sha256=hashlib.sha256((h.target_path(owner).parent/'appinfo.json').read_bytes()).hexdigest())
-                self.assertEqual(self.hook.read_bytes(),h.private_content(owner))
+                self.assertEqual(self.hook.read_bytes(),h.guarded_content(owner))
                 h.remove_link(Path.read_bytes,self.state,self.hook,owner);h.remove_link(Path.read_bytes,self.state,self.hook,owner)
                 self.assertFalse(os.path.lexists(self.hook))
 

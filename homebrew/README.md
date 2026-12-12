@@ -15,7 +15,11 @@ bundled pinned ARMv7 Python 3.13 runtime. Runtime preparation requires 320 MiB f
 after Installer is installed. Allow additional space for the selected IPK and
 package-manager staging. See the acceptance record for measured package bytes.
 
-For a fresh Root setup, choose **Install and activate** and confirm once.
+With Home Chooser installed, select LG Home in Home Chooser first. Choose
+**Check status** if prompted, then **Install** and confirm. After setup,
+select Clean Your TV Home in Home Chooser. The Installer leaves Change Home off.
+
+For a fresh Root setup without Home Chooser, choose **Install and activate** and confirm once.
 This includes preparing the bundled Python runtime when needed. The Installer checks the payload and
 the TV again before submitting the packages. It requests activation after
 verifying installation. Restore LG Home cancels outstanding setup approval. After an

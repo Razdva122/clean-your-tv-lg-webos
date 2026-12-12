@@ -77,6 +77,26 @@ class UpdaterRemovalTests(unittest.TestCase):
             run=lambda action:namespace['operate'](action,*args,lambda:None,lambda _:None)
             self.assertTrue(run('inspect')['ownership_verified']);self.assertTrue(run('disable')['disabled']);self.assertTrue(run('disable')['disabled'])
 
+    def test_private_guard_link_requires_receipt_and_target(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            args=self.fixture(Path(tmp).resolve());state,_,hook,_,_=args
+            app='com.cleanyourtv.root.updater'
+            target=state/'startup-private.sh'
+            raw=('#!/bin/sh\nunset NODE_OPTIONS NODE_PATH PYTHONHOME PYTHONPATH\n/usr/bin/node '+str(state/'code/python_boot.js')+' '+str(state)+' '+str(state/'code/startup_guard.py')+' '+app+' </dev/null >/dev/null 2>&1 &\n')
+            target.write_text(raw);target.chmod(0o700)
+            hook.unlink();hook.symlink_to(target)
+            (state/'startup-hook.json').write_text(json.dumps(dict(version=4,path=str(hook),owner_app=app,
+                target=str(target),target_sha256=hashlib.sha256(raw.encode()).hexdigest())))
+            run=lambda action:namespace['operate'](action,*args,lambda:None,lambda _:None)
+            self.assertTrue(run('inspect')['ownership_verified'])
+            target.write_text('other')
+            with self.assertRaises(ValueError):run('disable')
+            self.assertTrue(hook.is_symlink())
+            target.write_text(raw)
+            self.assertTrue(run('disable')['disabled'])
+            self.assertTrue(run('disable')['disabled'])
+
     def test_interrupted_private_wrapper_publication_removes_exact_prior_link(self):
         import hashlib
         with tempfile.TemporaryDirectory() as tmp:

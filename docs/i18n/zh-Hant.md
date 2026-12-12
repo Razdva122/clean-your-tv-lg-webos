@@ -88,6 +88,12 @@ Root 安裝程式會在需要時自動使用經過驗證的內部暫存空間，
 
 ### Home Chooser（選用，Root）
 
+若電視安裝程式需要 Home Chooser，請在安裝 Home 前先安裝並開啟 Home Chooser。若 Clean Your TV 已控制首頁鍵，請先在 Clean Your TV 中還原 LG Home，再到 Home Chooser 選擇啟動器。
+
+如果已安裝 Home Chooser，電視上的安裝程式會自動使用它。如果設定暫停，請在 Home Chooser 中選擇 LG Home，然後重新檢查狀態。
+
+**電腦或 Android 裝置**
+
 如果已透過 Homebrew Channel 安裝 [Home Chooser](https://github.com/webosbrew/home-chooser)，Root 設定會顯示一個額外步驟：**Home 鍵應如何運作？** 未安裝 Home Chooser 時不會顯示此步驟。
 
 - **由 CYTV 取代 Home**（預設）：Clean Your TV 透過**變更 Home**控制 Home 鍵。
