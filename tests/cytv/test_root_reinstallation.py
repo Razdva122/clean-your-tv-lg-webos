@@ -145,6 +145,34 @@ class RootReinstallationTests(unittest.TestCase):
             inst.preflight(install=True, home_interfaces=True)
         self.assertIsNone(self.store.pending(inst.profile))
 
+    def test_reinstall_rejects_backend_change_after_cleanup(self):
+        inst = self.installer(fixture.Remote(), 'root')
+        inst.prepare_root_reinstall = Mock()
+        inst.preflight = Mock(side_effect=lambda **_: inst.tv_info.update(home_backend='c1-native-gate'))
+        budget = Mock()
+        with self.assertRaises(UserError) as caught:
+            operations.prepare_root_delivery(inst, budget, 'installed')
+        self.assertEqual(caught.exception.reason_code, 'clean-handoff-refused')
+        budget.select_staging.assert_not_called()
+        self.assertIsNone(self.store.pending(inst.profile))
+
+    def test_reinstall_rechecks_capacity_after_cleanup_before_delivery(self):
+        self.root_bundle()
+        inst = self.installer(fixture.Remote(), 'root')
+        inst.uninstall_project = Mock(return_value={'removed': True, 'verified_clean': True})
+        inst.upload_product = Mock(side_effect=AssertionError('uploaded after capacity changed'))
+        original = inst.remote.run
+        def run(command, *args, **kwargs):
+            if inst.uninstall_project.called and command.startswith('LC_ALL=C df -Pk '):
+                return 'fs 10000 10000 0 100% /shared'
+            return original(command, *args, **kwargs)
+        inst.remote.run = run
+        with self.assertRaises(UserError) as caught:
+            inst.install(self.inventory, reinstall='installed')
+        self.assertEqual(caught.exception.reason_code, 'tv-storage-full')
+        inst.uninstall_project.assert_called_once()
+        self.assertIsNone(self.store.pending(inst.profile))
+
     def test_reinstall_cleans_complete_project_before_delivering_new_runtime(self):
         self.root_bundle()
         inst = self.installer(fixture.Remote(), 'root')

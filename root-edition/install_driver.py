@@ -42,6 +42,9 @@ def cleanup_probe_details(value):
     reason=value.get('native_reason')
     if reason in ('effect_busy','ui_release_failed'):
         result['native_reason']=reason
+        close=value.get('close_result')
+        if reason=='ui_release_failed' and isinstance(close,str) and re.fullmatch(r'command-failed|invalid-reply|rejected(?:--?[0-9]{1,4})?',close):
+            result['close_result']=close
         check=value.get('restore_check')
         if reason=='ui_release_failed' and check in ('native-stop-unverified','stock-foreground-unavailable',
                 'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',

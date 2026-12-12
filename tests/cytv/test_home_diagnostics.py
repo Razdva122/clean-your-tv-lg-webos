@@ -196,6 +196,12 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 self.assertEqual(report['initial_cached_foreground'], initial)
                 self.assertEqual(report['last_cached_foreground'], final)
                 self.assertEqual(report['records'][1]['id'], final)
+                draft = diagnostics.issue_draft(json.loads(raw))
+                self.assertIn(scenario, draft['body'])
+                self.assertIn(expected, draft['body'])
+                self.assertIn('launch-request=1', draft['body'])
+                self.assertNotIn(initial, str(draft))
+                self.assertNotIn(final, str(draft))
                 self.assertNotIn('PRIVATE', raw)
                 self.assertNotIn('192.0.2.55', raw)
                 self.assertEqual([json.loads(call.args[1])['cmd'] for call in remote.upload.call_args_list],
@@ -204,6 +210,17 @@ class HomeDiagnosticsTests(unittest.TestCase):
                     self.assertEqual(report['home_button'], 'not-tested')
                     self.assertNotIn('home_destination', report)
                     self.assertNotIn('Briefly press Home once', ' '.join(output))
+
+    def test_issue_draft_keeps_partial_capture_distinct_and_filters_untrusted_values(self):
+        capture = dict(scenario='back-exit', complete=False, screen_after_back='PRIVATE',
+                       records=[{'trigger': 'home'}, {'trigger': 'PRIVATE'}, None, {'trigger': []}])
+        report = dict(action='home-diagnostics', edition='no-root', helper_diagnostics=capture)
+        body = diagnostics.issue_draft(report)['body']
+        self.assertIn('incomplete', body)
+        self.assertIn('home=1', body)
+        self.assertNotIn('PRIVATE', body)
+        for key, value in (('action', 'install'), ('edition', 'root'), ('helper_diagnostics', {'scenario': []})):
+            self.assertNotIn('Helper scenario', diagnostics.issue_draft(dict(report, **{key: value}))['body'])
 
     def test_skipped_back_and_audio_observations_are_unknown(self):
         from cytv import home_scenarios

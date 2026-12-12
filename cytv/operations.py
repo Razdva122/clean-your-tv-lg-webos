@@ -148,6 +148,22 @@ def require_root_reinstall_cleanup(result):
                         reason_code='pending-operation')
 
 
+def prepare_root_delivery(installer, budget, reinstall, *, native=False):
+    """Both Root backends must admit the replacement before retiring the old install."""
+    if reinstall:
+        # Never count space that cleanup might reclaim or cache a staging decision
+        # across cleanup. Fresh preflight may itself provision a private runtime.
+        budget.verify(installer.remote, installer.progress)
+        installer.prepare_root_reinstall()
+        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
+        if (native and getattr(installer, '_native_clean_install', False) is not True
+                or not native and installer.tv_info.get('home_backend') == 'c1-native-gate'):
+            raise UserError('The previous cleanup could not be verified. Installation has not started.',
+                            reason_code='clean-handoff-refused')
+    budget.select_staging(installer.remote, installer.progress)
+    return installer.store.root_reinstall_lineage(installer.profile, installer.root_reinstall_payload)
+
+
 class Installer:
     def __init__(self, remote, store, profile, payload, manifest, progress=print, tv_info=None, checks=None, *, homebrew_entry=False):
         self.remote, self.store, self.profile = remote, store, profile
@@ -1216,17 +1232,14 @@ printf '%s' "$cytv_state"
             package.verify_root_rollback_format((bundle / package.safe_name(manifest['package'])).read_bytes())
             release_sha = hashlib.sha256((bundle / 'release.json').read_bytes()).hexdigest()
             bundle_sha = hashlib.sha256((bundle / 'bundle.json').read_bytes()).hexdigest()
-            storage.install(self.remote, {str(path.relative_to(bundle)): path.read_bytes()
+            budget = storage.install_budget({str(path.relative_to(bundle)): path.read_bytes()
                             for path in bundle.rglob('*') if path.is_file()} |
                             {'updater/' + str(path.relative_to(updater)): path.read_bytes()
                              for path in updater.rglob('*') if path.is_file()} |
                             ({package.SCREENSAVER_IPK: (self.payload / package.SCREENSAVER_IPK).read_bytes()}
                              if (self.payload / package.SCREENSAVER_IPK).is_file() else {}),
-                            self.progress, root=True)
-            if reinstall:
-                self.prepare_root_reinstall()
-                self.preflight(install=True, home_interfaces=True, after_verified_removal=True)
-            continuation = self.store.root_reinstall_lineage(self.profile, self.root_reinstall_payload)
+                            root=True)
+            continuation = prepare_root_delivery(self, budget, reinstall)
             operation=uuid.uuid4().hex
             self.store.begin(self.profile,'install',release_sha=release_sha,bundle_sha=bundle_sha,migrate=migrate,
                              requires_updater=True,product_operation=operation,stage='coordinator-upload',

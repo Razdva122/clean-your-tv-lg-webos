@@ -106,6 +106,17 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(caught.exception.native_reason, 'ui_release_failed')
         self.assertEqual(caught.exception.restore_check, 'native-restore-unverified')
 
+    def test_close_diagnostic_cannot_replace_or_extend_retirement_proof(self):
+        failure = dict(self.proof(), returnValue=False, reason='ui_release_failed')
+        with patch.object(self.k, 'binary'), patch.object(self.k.subprocess, 'run') as run:
+            for extra in ({'close_result': 'PRIVATE'}, {'close_result': None},
+                          {'close_result': 'rejected-41', 'guardian_pid': 1},
+                          {'close_result': 'command-failed', 'unexpected': True}):
+                with self.subTest(extra=extra):
+                    run.return_value = SimpleNamespace(returncode=1, stdout=json.dumps(dict(failure, **extra)).encode())
+                    with self.assertRaises(ValueError):
+                        self.k.native(['--restore'], self.root, self.uid, allow_ui_failure=True)
+
     def test_restore_failure_distinguishes_stock_home_identity(self):
         with patch.object(self.k, 'native', side_effect=[{}, dict(self.proof(), stock_verified=False)]), \
                 patch.object(self.k, 'selection', return_value={'schema': 2}), \
