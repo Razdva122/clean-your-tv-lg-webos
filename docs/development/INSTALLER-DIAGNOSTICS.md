@@ -999,6 +999,12 @@ verified cleanup and a later inspection failure can both be valid observations.
 The later inspection must still verify the retained receipt and current TV state
 before a new installation is allowed.
 
+When native installation stops with `clean-handoff-refused`, check
+`status.product.failure.inspect_check`. A `route-changed` value means the
+current stock Home proof failed. It does not identify which routing check
+failed. The worker exports only recognized codes from the stock proof helper.
+Command arguments and raw output stay out of the report.
+
 ## Review support outcomes across releases
 
 ### Find recurring symptoms before requesting more reports

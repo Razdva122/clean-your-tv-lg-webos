@@ -670,7 +670,20 @@ async function compositorStock(capture) {
   if (ribbon && exists('/usr/bin/com.webos.app.home'))
     throw Error('route-changed');
   if (capture || proof.settings_absent === true) {
-    if (!stockProfilesEligible() || (await readDefaultApps(true)) !== null)
+    if (!stockProfilesEligible()) throw Error('route-changed');
+    var defaults = await readDefaultApps(true);
+    // Selecting LG Home in Home Chooser can turn an absent setting into an
+    // explicit stock destination after removal. Keep the original proof intact.
+    if (
+      defaults !== null &&
+      (capture ||
+        ribbon ||
+        record.stage !== 'verified-clean' ||
+        record.state !== 'complete' ||
+        record.current !== true ||
+        Object.keys(defaults).length !== 1 ||
+        defaults.home !== 'com.webos.app.home')
+    )
       throw Error('route-changed');
   }
   var before = fs.lstatSync(home),
