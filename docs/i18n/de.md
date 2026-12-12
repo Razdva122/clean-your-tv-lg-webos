@@ -99,6 +99,8 @@ Prüfen Sie bei der Wiederherstellung das Ziel der Home-Taste, den Paketnachweis
 
 Im Home-Raster bewegt das Rad der Magic Remote die Auswahl zeilenweise. Wenn das Scrollen endet, zeigen Sie auf eine sichtbare Kachel, um die nächste Radbewegung in deren Zeile zu beginnen; Zeigen allein scrollt nicht. In Ribbon bewegt das Rad die Auswahl entlang der Leiste.
 
+Wenn der Fernseher den abgeschlossenen Root-Beta-Auftrag nicht zuordnen kann, beenden Sie die Einrichtung. Öffnen Sie bei einer früheren unvollständigen Installation die Wiederherstellungsoptionen der gespeicherten TV-Verbindung.
+
 Um die Startumgebung der vorhandenen Root Beta zu migrieren, schalten Sie **Change Home** aus und führen Sie `cytv migrate-root-beta --edition root --root-variant node012-beta` über die gespeicherte Root-SSH-Verbindung aus. App und Einstellungen bleiben erhalten. Hat eine frühere Deinstallation die Installation bereits verändert, stoppt die Migration. Schalten Sie anschließend Change Home ein und wählen Sie die Startquellen in den Home-Einstellungen.
 
 Wählen Sie unter **+ / App hinzufügen** einen HDMI-Eingang aus, um ihn anzuheften. Mit OK wechseln Sie zum Eingang. Halten Sie OK gedrückt, um die Kachel zu verschieben oder auszublenden.
