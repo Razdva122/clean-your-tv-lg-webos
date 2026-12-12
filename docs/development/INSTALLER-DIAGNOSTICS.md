@@ -364,6 +364,13 @@ subsequent status read under `status`. Its completion does not verify setup.
 `last_passed_check` identifies the most recent checklist pass still valid at
 export. Older reports with multiple passes have no evidence of completion order.
 
+For No-root Home recordings, the editable issue draft includes the selected
+scenario, recording completeness when available, the owner's answer and counts
+of recorded Home, launch request, result, timeout and unconfirmed IR events.
+These counts cover the captured window only. A missing event cannot establish
+that the owner did not press a button, and a launch result cannot establish
+which screen was visible. App IDs and raw event records stay out of the draft.
+
 The next recovery candidate adds a fixed semantic `frontend` field:
 `console`, `desktop` or `android`. It is separate from the existing Python
 runtime/operating-system fields; an Android installer must not be inferred from
@@ -756,7 +763,8 @@ original path. Root-to-No-root handoffs retain their original storage contract.
 For root SSH removal with a root-owned `0777` `/tmp`, restart verification uses
 a changed kernel boot ID. Existing marker proofs retain their original rules.
 Measured shortfalls and unconfirmed zero-block results still stop installation.
-Root retains the `tv-storage-ramfs` preflight stop.
+Root checks the disk staging copy and available scratch RAM separately on
+confirmed ramfs. Unverified RAM capacity still stops Root installation.
 
 <a id="no-root-observer-failures-next-candidate-376-and-378"></a>
 
@@ -818,6 +826,13 @@ JSON report. Each failed filesystem group has an installer-defined `location`
 and integer `required_bytes`, `available_bytes` and `shortfall_bytes`. The
 required amount includes the reserve. Successful checks and unknown capacities
 produce no rows. Retained failures pass through the same field validation.
+
+For Root with confirmed RAM-backed /tmp, the first package estimate already
+charges the retained staging copy to /var/lib. A shared filesystem gets one
+reserve. The same check reports measured disk and temporary RAM deficits
+together. An unavailable RAM reading cannot erase a measured disk deficit.
+The editable issue draft recomputes each current shortfall in MiB from the
+validated byte counts. Private Python provisioning has its own earlier check.
 
 <a id="filesystem-failure-context-next-candidate"></a>
 
@@ -940,6 +955,16 @@ host revalidate the fields; commands, full paths, messages, bus replies, routes,
 stdout/stderr and local variables are excluded. Invalid, oversized or unavailable
 child diagnostics leave the existing generic failure. Import/launch failures
 before the reporting wrapper may remain generic.
+
+When runtime restoration fails with ui_release_failed, a supporting guardian
+can include cleanup_probe.close_result for the owned window close. Values are
+command-failed, invalid-reply or rejected, optionally followed in the rejection
+case by a hyphen and a signed decimal code of up to four digits. For example,
+rejected-41 records code 41 and rejected--42 records code -42. The raw message
+is excluded. On Root uninstall, status and recovery, editable issue drafts
+label the recorded close result by its source (failure or last_failure).
+An older guardian or a failure confined to the subsequent LG Home
+launch can leave this field absent. Absence does not prove a successful close.
 
 Only the same child invocation's bounded failed reply supplies this context. It
 still exits unsuccessfully and propagates the original subprocess exception; it

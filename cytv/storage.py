@@ -44,10 +44,11 @@ def _tmp_is_ramfs(remote, *, strict=False):
     return isinstance(filesystem, str) and filesystem.strip().lower() == RAMFS_MAGIC
 
 
-def check(remote, requirements, progress, *, allow_tmp_ramfs=False):
+def check(remote, requirements, progress, *, allow_tmp_ramfs=False, root_staging=None):
     """Add requirements sharing a filesystem, rather than testing each in isolation."""
     groups = {}
     ramfs_tmp = False
+    internal = None
     for location, required in requirements.items():
         try:
             reply = remote.run('LC_ALL=C df -Pk ' + shlex.quote(location))
@@ -70,7 +71,16 @@ def check(remote, requirements, progress, *, allow_tmp_ramfs=False):
         key = (fields[0], fields[5])
         group = groups.setdefault(key, {'location': location, 'required': RESERVE, 'available': int(fields[3]) * 1024})
         group['required'] += required
+        if location == '/var/lib':
+            internal = group
         group['available'] = min(group['available'], int(fields[3]) * 1024)
+    # Charge the disk copy before emitting any estimates, even if the
+    # internal volume is shared with the app directory or already too full.
+    if ramfs_tmp and root_staging is not None:
+        staged, scratch = root_staging
+        if internal is None:
+            raise ValueError('Root staging requires an internal disk budget')
+        internal['required'] += staged
     failed = []
     measurements = []
     for group in groups.values():
@@ -81,6 +91,19 @@ def check(remote, requirements, progress, *, allow_tmp_ramfs=False):
         if needed > available:
             failed.append(message)
             measurements.append(dict(location=group['location'], required_bytes=needed, available_bytes=available))
+    if ramfs_tmp and root_staging is not None:
+        if not failed:
+            from .root_staging import inspect
+            inspect(remote)
+        try:
+            ramfs_budget(remote, scratch, progress)
+        except TVStorageShortfall as error:
+            failed.append(str(error))
+            measurements.extend(error.measurements)
+        except UserError:
+            # Unknown RAM must not hide a measured disk deficit.
+            if not failed:
+                raise
     if failed:
         raise TVStorageShortfall(failed, measurements)
     if ramfs_tmp and not allow_tmp_ramfs:
@@ -134,16 +157,8 @@ def install(remote, bundles, progress, root=False, *, no_root_root_ssh=False):
                         '/tmp': max(sizes, default=0)}
     # Full Root can stage on internal disk when /tmp is confirmed ramfs. Charge
     # the extra retained support copy there, and bound vendor scratch by RAM.
-    ramfs = check(remote, requirements, progress, allow_tmp_ramfs=True)
-    if root_edition and ramfs:
-        # The first pass already established all measured partitions. Add the
-        # disk staging copy only for the layout which actually uses it.
-        disk = {key: value for key,value in requirements.items() if key != '/tmp'}
-        disk['/var/lib'] += staged
-        check(remote, disk, progress)
-        from .root_staging import inspect
-        inspect(remote)
-        ramfs_budget(remote, max(sizes, default=0), progress)
+    staging = (staged, max(sizes, default=0)) if root_edition else None
+    ramfs = check(remote, requirements, progress, allow_tmp_ramfs=True, root_staging=staging)
     if root_edition:
         remote.__dict__['_cytv_root_ramfs'] = ramfs
     return ramfs
