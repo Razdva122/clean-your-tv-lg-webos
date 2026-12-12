@@ -37,7 +37,7 @@ def spawn_worker():
 
 def handle(method,payload,store,device,wake=spawn_worker):
     if LEGACY_NODE_BETA and method in ('check','install'):
-        raise ValueError('Root Beta automatic updates are unavailable; use the computer installer.')
+        raise ValueError('Root automatic updates are unavailable; use the computer installer.')
     p=validate_request(method,payload);manager=Manager(store,device)
     if method in RECOVERY_FIELDS and 'edition' in p:
         # Mutating handlers run inside the shared device_operation lock.

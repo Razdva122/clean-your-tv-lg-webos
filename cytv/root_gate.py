@@ -298,7 +298,7 @@ def install(installer, inventory, migrate=False, reinstall=None):
     installer.store.checkpoint(installer.profile, action='activate-root', stage='stop-helper',
                                requires_updater=False, home_backend=BACKEND)
     launched = installer.activate_root()
-    return dict(result, home_changed=True, launch_requested=launched, updates_ready=False, beta=True, backend=BACKEND)
+    return dict(result, home_changed=True, launch_requested=launched, updates_ready=False, backend=BACKEND)
 
 
 PROJECT_APPS = {package.ROOT_APP, 'com.gathin.tvhome', 'com.local.nativehome',

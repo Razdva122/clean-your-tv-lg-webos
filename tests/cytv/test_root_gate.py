@@ -220,7 +220,7 @@ class RootGateTests(unittest.TestCase):
         return True
     def test_intended_flow_personalizes_and_uses_only_native_component(self):
         result=root_gate.install(self.installer,self.inventory,False,None)
-        self.assertEqual([a for a,_ in self.actions],['install','status']);self.assertTrue(result['home_changed']);self.assertFalse(result['updates_ready']);self.assertTrue(result['beta']);self.assertEqual(result['backend'],BACKEND)
+        self.assertEqual([a for a,_ in self.actions],['install','status']);self.assertTrue(result['home_changed']);self.assertFalse(result['updates_ready']);self.assertNotIn('beta',result);self.assertEqual(result['backend'],BACKEND)
         self.assertIsNone(self.store.pending(self.profile));self.installer.outcome.packages_verified.assert_called_once()
         self.assertIn(NOTICE,self.progress)
         self.assertEqual(self.remote.calls.count('LC_ALL=C df -Pk /tmp'), 1)

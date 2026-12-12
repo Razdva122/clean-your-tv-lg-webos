@@ -10,7 +10,7 @@ from .state import private_write
 
 def run(installer, ask, write, *, rollback=False):
     if installer.profile.get('edition') != 'root' or installer.profile.get('root_variant') != 'node012-beta':
-        raise UserError('Startup migration requires the saved Root Beta SSH connection.')
+        raise UserError('Startup migration requires the saved Root SSH connection.')
     pending = installer.store.pending(installer.profile)
     preserved = None
     if pending:
@@ -25,8 +25,8 @@ def run(installer, ask, write, *, rollback=False):
         preserved = operation, intent
     write('The existing application and preferences will be kept. Change Home must be off before migration.')
     if preserved:
-        write('The installer will check whether the TV stopped before package removal and restore the Root Beta service if needed.')
-    question = 'Roll back the private Root Beta startup migration?' if rollback else 'Migrate the existing Root Beta startup runtime?'
+        write('The installer will check whether the TV stopped before package removal and restore the Root service if needed.')
+    question = 'Roll back the private Root startup migration?' if rollback else 'Migrate the existing Root startup runtime?'
     if not prompts.confirm(question, ask, write, default=False):
         return None
     # This checks the packaged source before staging any executable support.
@@ -55,7 +55,7 @@ def run(installer, ask, write, *, rollback=False):
     if (not isinstance(reply, dict) or reply.get('returnValue') is not True or reply.get('phase') != expected
             or any(reply.get(key) is not True for key in ('application_preserved', 'preferences_preserved'))
             or reply.get('home_changed') is not False):
-        raise UserError('Root Beta migration completion could not be verified. Keep recovery data.', reason_code='pending-operation')
+        raise UserError('Root migration completion could not be verified. Keep recovery data.', reason_code='pending-operation')
     if pending:
         if installer.store.pending(installer.profile) != pending:
             raise UserError('The saved operation changed. Keep recovery data.', reason_code='pending-operation')
@@ -66,5 +66,5 @@ def run(installer, ask, write, *, rollback=False):
     root_staging.retire(installer.remote, stage, data)
     # The device retains its inverse and authenticated transaction for retry.
     # Staged bytes remain available if the SSH response is lost.
-    write('Root Beta startup runtime migration completed. The application and preferences were preserved.')
+    write('Root startup runtime migration completed. The application and preferences were preserved.')
     return reply

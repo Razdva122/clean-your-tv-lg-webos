@@ -23,6 +23,8 @@ Włącz TV i podłącz go do tej samej sieci domowej co komputer lub telefon. Ze
 - **No-root** — jeśli nie masz dostępu root. Przygotuj Developer Mode zgodnie z instrukcją poniżej.
 - **Root** — jeśli masz już dostęp root przez SSH. Instalator nie rootuje TV. Nie włączaj Developer Mode na tym TV; zachowaj dostęp SSH i dane odzyskiwania.
 
+Wybierz Root. Instalator automatycznie dobierze zgodny pakiet. Jeśli automatyczne aktualizacje są niedostępne, przeczytaj informacje o ograniczeniach przed potwierdzeniem.
+
 Jeśli instalator zaproponuje **No-root**, możesz kontynuować przez istniejące połączenie root SSH. Ta opcja nie wymaga Developer Mode.
 
 [Szczegółowa instrukcja instalacji](../INSTALL.md) · [Zgodność](../COMPATIBILITY.md)
@@ -99,9 +101,9 @@ Podczas odzyskiwania sprawdź osobno cel przycisku Home, potwierdzony stan pakie
 
 W siatce Home obracaj kółko Magic Remote, aby przechodzić między wierszami. Po zatrzymaniu przewijania wskaż widoczny kafelek, aby następny obrót kółka rozpoczął się od jego wiersza; samo wskazanie nie przewija siatki. W Ribbon kółko przesuwa wybór wzdłuż paska.
 
-Jeśli telewizor nie potrafi wskazać, które żądanie Root Beta zostało ukończone, zamknij instalator. Jeśli poprzednia instalacja pozostała niedokończona, otwórz opcje odzyskiwania dla zapisanego połączenia z telewizorem.
+Jeśli telewizor nie potrafi wskazać, które żądanie Root zostało ukończone, zamknij instalator. Jeśli poprzednia instalacja pozostała niedokończona, otwórz opcje odzyskiwania dla zapisanego połączenia z telewizorem.
 
-Aby zmigrować środowisko uruchamiania istniejącej Root Beta, wyłącz **Change Home** i uruchom `cytv migrate-root-beta --edition root --root-variant node012-beta` przez zapisane połączenie Root SSH. Aplikacja i ustawienia zostaną zachowane. Migracja zatrzyma się, jeśli wcześniejsze usuwanie zmieniło już instalację. Po zakończeniu włącz Change Home i wybierz źródła uruchamiania w ustawieniach Home.
+Aby zmigrować środowisko uruchamiania istniejącej Root, wyłącz **Change Home** i uruchom `cytv migrate-root-startup --edition root` przez zapisane połączenie Root SSH. Aplikacja i ustawienia zostaną zachowane. Migracja zatrzyma się, jeśli wcześniejsze usuwanie zmieniło już instalację. Po zakończeniu włącz Change Home i wybierz źródła uruchamiania w ustawieniach Home.
 
 Aby przypiąć wejście HDMI, wybierz je w menu **+ / Dodaj aplikację**. Naciśnij OK, aby przełączyć wejście. Przytrzymaj OK, aby przesunąć lub ukryć kafelek.
 

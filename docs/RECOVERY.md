@@ -173,7 +173,7 @@ change.
   at **Finish Root setup with Home control off?**. If **Check TV status** says
   **Ready to reinstall Root**, choose **Back to start**, then **Set up my TV**
   with the same saved connection and confirm **Reinstall Root?**. C1 Beta uses
-  its own [Root Beta recovery](#repair-an-interrupted-root-beta-setup).
+  its own [Root recovery](#repair-an-interrupted-root-beta-setup).
 - **Removal offered:** If the installer offers **Remove remaining Clean Your TV
   packages?**, continue only if you want to start over. For Root with a missing
   deployment record, removal covers both editions, including No-root Home and
@@ -595,16 +595,18 @@ verifying the installed files, the recovery service and stock Home. This path
 finishes with LG Home in control. The saved connection and device recovery
 records remain available.
 
-## Repair an interrupted Root Beta setup
+<a id="repair-an-interrupted-root-beta-setup"></a>
 
-If Root Beta stopped while preparing its recovery service, use the saved Root
+## Repair interrupted Root setup on Node.js 0.12.2
+
+If Root stopped while preparing its recovery service, use the saved Root
 connection with the complete installer and run:
 
 ```sh
-cytv recover --edition root --root-variant node012-beta
+cytv recover --edition root
 ```
 
-Confirm **Repair the existing Root Beta recovery service?** if the installer
+Confirm **Repair the existing Root recovery service?** if the installer
 offers it. This checks the service and keeps the existing app installed with
 LG Home selected. Home activation is a separate action. If the installer cannot
 verify recovery or offers a different action, save its diagnostic report and

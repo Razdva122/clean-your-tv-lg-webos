@@ -71,8 +71,8 @@ class StartupMigrationHostTests(unittest.TestCase):
                 patch('cytv.root_gate.source_bundle', return_value=source), \
                 patch('cytv.root_passive.collect_beta', return_value={}), \
                 patch('cytv.root_install_recovery.run', return_value=json.dumps(self.reply)) as device:
-            result = cli.main(['migrate-root-beta', '--host', self.profile['host'], '--edition', 'root',
-                               '--root-variant', 'node012-beta', '--language', 'en', '--data-dir', str(self.store.root)],
+            result = cli.main(['migrate-root-startup', '--host', self.profile['host'], '--edition', 'root',
+                               '--language', 'en', '--data-dir', str(self.store.root)],
                               ask=lambda _: 'y', write=Console(lambda _: None), connect=lambda *a, **kw: remote,
                               payload_root=Path(self.tmp.name))
         self.assertEqual(result, 0)

@@ -23,6 +23,8 @@ Turn on the TV and connect it and your computer or phone to the same home networ
 - **No-root** — if you do not have root access. Set up Developer Mode below.
 - **Root** — if you already have root SSH access. The installer does not root the TV. Do not enable Developer Mode on that TV; keep SSH access and recovery data.
 
+Choose Root once. The installer selects the compatible package automatically. If it warns that automatic updates are unavailable, review the limits before confirming.
+
 If the installer offers **No-root**, you can continue with your existing root SSH connection. Developer Mode is unnecessary for this option.
 
 [Detailed installation guide](../INSTALL.md) · [Compatibility](../COMPATIBILITY.md)
@@ -99,9 +101,9 @@ During recovery, read the Home destination, package evidence and unfinished step
 
 In the Home grid, roll the Magic Remote wheel to move by row. After scrolling stops, point at a visible tile to start the next wheel gesture from its row; pointing alone does not scroll. In Ribbon, the wheel moves along the strip.
 
-If setup stops because the TV cannot identify which Root Beta request finished, exit setup. For an earlier unfinished installation, open the recovery options for the saved TV connection.
+If setup stops because the TV cannot identify which Root request finished, exit setup. For an earlier unfinished installation, open the recovery options for the saved TV connection.
 
-To migrate the existing Root Beta startup runtime, turn **Change Home** off and run `cytv migrate-root-beta --edition root --root-variant node012-beta` with the saved Root SSH connection. The application and preferences are kept. Migration stops if an earlier removal has already changed the installation. After completion, turn Change Home on and choose the startup sources in Home settings.
+To migrate the existing Root startup runtime, turn **Change Home** off and run `cytv migrate-root-startup --edition root` with the saved Root SSH connection. The application and preferences are kept. Migration stops if an earlier removal has already changed the installation. After completion, turn Change Home on and choose the startup sources in Home settings.
 
 To open the TV's notification center from Clean Your TV, choose **Home settings → Advanced → LG Notifications**.
 

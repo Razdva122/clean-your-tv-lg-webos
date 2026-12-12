@@ -23,6 +23,8 @@ Clean Your TV 為 LG webOS 提供個人主畫面：依自己的順序排列應�
 - **No-root** — 電視沒有 root 權限時選擇。依下方步驟設定 Developer Mode。
 - **Root** — 已有 SSH root 存取權限時選擇。安裝程式不會為電視取得 root。請勿在此電視上開啟 Developer Mode；保留 SSH 存取和復原資料。
 
+選擇 Root 後，安裝程式會自動選取相容的套件。如果提示無法自動更新，請先閱讀限制說明，再決定是否繼續。
+
 如果安裝程式提供 **No-root** 選項，可以使用現有的 root SSH 連線繼續。此選項無需 Developer Mode。
 
 [詳細安裝指南](../INSTALL.md) · [相容性](../COMPATIBILITY.md)
@@ -99,9 +101,9 @@ Root 安裝程式會在需要時自動使用經過驗證的內部暫存空間，
 
 在 Home 網格中，捲動 Magic Remote 滾輪可逐列移動。捲動停止後，將指標移到可見圖磚上，下次捲動便從該圖磚所在列開始；僅移動指標不會捲動網格。在 Ribbon 中，滾輪沿橫向卡片列移動。
 
-如果電視無法確認已完成的是哪個 Root Beta 要求，請結束安裝程式。如果先前的安裝尚未完成，請開啟已儲存的電視連線的復原選項。
+如果電視無法確認已完成的是哪個 Root 要求，請結束安裝程式。如果先前的安裝尚未完成，請開啟已儲存的電視連線的復原選項。
 
-若要遷移現有 Root Beta 的啟動執行環境，請關閉 **Change Home**，再透過已儲存的 Root SSH 連線執行 `cytv migrate-root-beta --edition root --root-variant node012-beta`。應用程式與偏好設定會保留。如果先前的移除作業已變更安裝，遷移會停止。完成後，開啟 Change Home，並在 Home 設定中選擇啟動來源。
+若要遷移現有 Root 的啟動執行環境，請關閉 **Change Home**，再透過已儲存的 Root SSH 連線執行 `cytv migrate-root-startup --edition root`。應用程式與偏好設定會保留。如果先前的移除作業已變更安裝，遷移會停止。完成後，開啟 Change Home，並在 Home 設定中選擇啟動來源。
 
 若要固定 HDMI 輸入來源，請在 **+ / 新增應用程式** 中選取它。按 OK 可切換至該輸入來源。長按 OK 可移動或隱藏圖塊。
 

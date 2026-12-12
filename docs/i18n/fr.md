@@ -23,6 +23,8 @@ Allumez la TV et connectez-la au même réseau domestique que votre ordinateur o
 - **No-root** — si vous n’avez pas d’accès root. Configurez Developer Mode ci-dessous.
 - **Root** — si vous avez déjà un accès root par SSH. L’installateur ne roote pas la TV. N’activez pas Developer Mode sur cette TV ; conservez l’accès SSH et les données de récupération.
 
+Choisissez Root. Le programme sélectionne automatiquement le paquet compatible. Si les mises à jour automatiques sont indisponibles, lisez les limites indiquées avant de confirmer.
+
 Si l’installateur propose **No-root**, vous pouvez continuer avec votre connexion SSH root existante. Cette option ne nécessite pas Developer Mode.
 
 [Guide d’installation détaillé](../INSTALL.md) · [Compatibilité](../COMPATIBILITY.md)
@@ -99,9 +101,9 @@ Pendant la récupération, consultez séparément la destination de la touche Ac
 
 Dans la grille Home, tournez la molette de la Magic Remote pour vous déplacer par ligne. Une fois le défilement arrêté, pointez une tuile visible pour commencer le prochain mouvement de molette depuis sa ligne ; pointer seul ne fait pas défiler la grille. Dans Ribbon, la molette parcourt le ruban.
 
-Si le téléviseur ne peut pas identifier quelle demande Root Beta a abouti, quittez le programme d’installation. Si une installation précédente est restée en suspens, ouvrez les options de récupération de la connexion enregistrée du téléviseur.
+Si le téléviseur ne peut pas identifier quelle demande Root a abouti, quittez le programme d’installation. Si une installation précédente est restée en suspens, ouvrez les options de récupération de la connexion enregistrée du téléviseur.
 
-Pour migrer l’environnement de démarrage de Root Beta existant, désactivez **Change Home** et exécutez `cytv migrate-root-beta --edition root --root-variant node012-beta` avec la connexion Root SSH enregistrée. L’application et les préférences sont conservées. La migration s’arrête si une désinstallation précédente a déjà modifié l’installation. Ensuite, activez Change Home et choisissez les sources de démarrage dans les paramètres Home.
+Pour migrer l’environnement de démarrage de Root existant, désactivez **Change Home** et exécutez `cytv migrate-root-startup --edition root` avec la connexion Root SSH enregistrée. L’application et les préférences sont conservées. La migration s’arrête si une désinstallation précédente a déjà modifié l’installation. Ensuite, activez Change Home et choisissez les sources de démarrage dans les paramètres Home.
 
 Pour épingler une entrée HDMI, sélectionnez-la dans **+ / Ajouter une application**. Appuyez sur OK pour basculer vers cette entrée. Maintenez OK pour déplacer ou masquer sa tuile.
 

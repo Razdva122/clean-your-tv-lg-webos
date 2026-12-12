@@ -692,16 +692,16 @@ class GuiTests(unittest.TestCase):
     def test_runtime_alternatives_are_visible_direct_actions_with_separate_cancel(self):
         from cytv import i18n
         from cytv.desktop import Channel
-        from cytv.root_runtime import NOTICE, NO_ROOT_TITLE, NO_ROOT_DETAIL, BETA_TITLE
+        from cytv.root_runtime import NO_ROOT_TITLE, NO_ROOT_DETAIL
         for language in ('en', 'ru', 'de'):
-            for choice, action in (('1', 'Install No-root'), ('2', 'Try Root Beta'), ('0', 'Cancel')):
+            for choice, action in (('1', 'Install No-root'), ('0', 'Cancel')):
                 with self.subTest(language=language, choice=choice):
                     w=Wizard()
                     self.addCleanup(w.close)
                     i18n.set_language(language)
                     w.channel=Channel(lambda *_:None)
                     w.show_prompt(Prompt('Alternative edition [0]: ',[
-                        ('1',NO_ROOT_TITLE,NO_ROOT_DETAIL),('2',BETA_TITLE,NOTICE),('0','Cancel','')]))
+                        ('1',NO_ROOT_TITLE,NO_ROOT_DETAIL),('0','Cancel','')]))
                     self.assertFalse(w.form.findChildren(QComboBox),'Alternatives must be visible without opening a list')
                     buttons=w.form.findChildren(QPushButton)
                     self.assertFalse(any(button.text()==i18n.translate('Continue') for button in buttons))
@@ -709,7 +709,7 @@ class GuiTests(unittest.TestCase):
                     cancel=next(button for button in buttons if button.text()==i18n.translate('Cancel'))
                     self.assertTrue(cancel.isDefault())
                     self.assertTrue(all(not button.isDefault() for button in buttons if button!=cancel))
-                    self.assertTrue(any(label.wordWrap() and label.text()==i18n.translate(NOTICE)
+                    self.assertTrue(any(label.wordWrap() and label.text()==i18n.translate(NO_ROOT_DETAIL)
                                         for label in w.form.findChildren(QLabel)))
                     selected.click()
                     self.assertEqual(w.channel.answers.get_nowait(),choice)
@@ -723,29 +723,20 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(w.form.findChildren(QComboBox))
         self.assertEqual(len(w.form.findChildren(QPushButton)),2)
 
-    def test_only_beta_alternative_uses_beta_action(self):
-        from cytv import i18n
-        from cytv.root_runtime import BETA_TITLE, NOTICE
-        w = Wizard()
-        self.addCleanup(w.close)
-        i18n.set_language('en')
-        w.show_prompt(Prompt('Alternative edition [0]: ', [('1', BETA_TITLE, NOTICE), ('0', 'Cancel', '')]))
-        self.assertIn('Try Root Beta', [button.text() for button in w.form.findChildren(QPushButton)])
-
-    def test_beta_confirmation_names_the_action_and_cancel(self):
+    def test_compatibility_confirmation_names_the_action_and_cancel(self):
         from cytv.desktop import Channel
-        for choice, action in (('y','Try Root Beta'),('n','Cancel')):
+        for choice, action in (('y','Continue Root installation'),('n','Cancel')):
             w=Wizard()
             self.addCleanup(w.close)
             w.channel=Channel(lambda *_:None)
-            w.show_prompt(Prompt('Install experimental Root Beta? [y/N]: '))
+            w.show_prompt(Prompt('Continue Root installation? [y/N]: '))
             button=next(button for button in w.form.findChildren(QPushButton) if button.text()==action)
             button.click()
             self.assertEqual(w.channel.answers.get_nowait(),choice)
 
     def test_runtime_choices_keep_full_descriptions_visible_in_all_languages(self):
         from cytv import i18n
-        from cytv.root_runtime import NOTICE, NO_ROOT_TITLE, NO_ROOT_DETAIL, BETA_TITLE
+        from cytv.root_runtime import NO_ROOT_TITLE, NO_ROOT_DETAIL
         for language in set(i18n.LANGUAGES)-{'auto'}:
             with self.subTest(language=language):
                 w=Wizard()
@@ -754,12 +745,12 @@ class GuiTests(unittest.TestCase):
                 w.preview.hide()
                 w.resize(900,680)
                 w.show_prompt(Prompt('Alternative edition [0]: ',[
-                    ('1',NO_ROOT_TITLE,NO_ROOT_DETAIL),('2',BETA_TITLE,NOTICE),('0','Cancel','')]))
+                    ('1',NO_ROOT_TITLE,NO_ROOT_DETAIL),('0','Cancel','')]))
                 w.show()
                 for _ in range(3): self.app.processEvents()
                 scroll=w.form.findChild(QScrollArea,'runtimeChoices')
                 descriptions=[label for label in w.form.findChildren(QLabel) if label.objectName() in ('choiceDetail','promptTitle') and label.isVisible()]
-                self.assertEqual(len(descriptions),4)
+                self.assertEqual(len(descriptions),2)
                 for label in descriptions:
                     self.assertGreaterEqual(label.height(),label.heightForWidth(label.width()))
                     self.assertTrue(label.parentWidget().rect().contains(label.geometry()))

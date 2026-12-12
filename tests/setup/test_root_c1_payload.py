@@ -118,6 +118,17 @@ assert cli.main.call_count==1
             selected,checked=select_payload(payload,outer)
             self.assertEqual(selected,nested)
             self.assertEqual(checked['root_backends'],builder.ROOT_BACKENDS)
+            from cytv.root_policy import verify_compatibility_build
+            with self.assertRaisesRegex(ValueError, 'version'):
+                verify_compatibility_build(lambda name: (nested/name).read_bytes(), manifest, '0.0.2')
+            import hashlib
+            for folder in ('root', 'root-720p', 'root-c1', 'root-c1-720p'):
+                changed = folder + '/release.json'
+                raw = json.dumps(dict(json.loads((nested/changed).read_bytes()), version='0.0.2')).encode()
+                mixed = dict(manifest, files=dict(manifest['files'], **{changed: hashlib.sha256(raw).hexdigest()}))
+                with self.subTest(folder=folder), self.assertRaisesRegex(ValueError, 'version'):
+                    verify_compatibility_build(lambda name: raw if name == changed else (nested/name).read_bytes(),
+                                               mixed, '0.0.1')
             for path in builder.C1_GRAPHICS.values():
                 release=json.loads((nested/path/'release.json').read_bytes())
                 self.assertEqual(release['runtime_variant'],'node012-beta')

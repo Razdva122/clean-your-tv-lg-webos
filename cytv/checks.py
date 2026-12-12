@@ -48,7 +48,7 @@ class CheckList:
             detail = previous.get('detail', '')
         event = {'id': name, 'label': LABELS[name], 'status': status, 'detail': detail}
         if name == 'node-version' and getattr(self, 'root_variant', None) == 'node012-beta':
-            event['label'] = 'TV Node.js 0.12.2 — Beta'
+            event['label'] = 'TV Node.js 0.12.2'
         # Keep completion order separately from the checklist's display order.
         self.passed_checks.pop(name, None)
         if status == 'pass' and name != 'python-runtime':

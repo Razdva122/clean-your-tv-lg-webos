@@ -166,15 +166,18 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     private_service = bundle_presentation_context({name[len(service_prefix):]: data for name, data in payload.items() if name.startswith(service_prefix)})
     private_service = bundle_compositor_lease(private_service)
     private_service = bundle_weather(private_service)
+    # The build can target a different version from the source checkout.
+    # Bind the service to its app before compiling and hashing either runtime.
+    metadata = json.loads(private_service['package.json'])
+    metadata['version'] = version
     has_screensaver = b"require('./screensaver-register')" in private_service['service.js']
     screensaver_enabled = has_screensaver and native_gate is None and not legacy_node_prototype and not legacy_node_beta
     if has_screensaver:
         from scripts.screensaver_package import root_bundle
         private_service['service.js'] = root_bundle(private_service['service.js'])
-        metadata = json.loads(private_service['package.json'])
         if screensaver_enabled:
             metadata['screensaverProtocol'] = 1
-        private_service['package.json'] = (json.dumps(metadata, indent=2) + '\n').encode()
+    private_service['package.json'] = (json.dumps(metadata, indent=2) + '\n').encode()
     private_service = inject(private_service, standalone=True)
     payload.pop(service_prefix+'compositor-home-lease.js')
     if screensaver_enabled:

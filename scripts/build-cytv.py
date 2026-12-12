@@ -166,7 +166,8 @@ def stage_legacy_root_beta(payload, version, keyfilter_guard, run=subprocess.run
                 'files':{p.relative_to(target).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
                          for p in sorted(target.rglob('*')) if p.is_file()}}
     (target/'payload.json').write_text(json.dumps(manifest,indent=2)+'\n', encoding='utf-8')
-    package.verify_payload(target)
+    from cytv.root_policy import verify_compatibility_build
+    verify_compatibility_build(lambda name: (target/name).read_bytes(), package.verify_payload(target), version)
 
 
 

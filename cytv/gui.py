@@ -21,7 +21,6 @@ from cytv.desktop import EXPLICIT_TV_CHOICE, Channel, SSH_COMMAND_PROMPT, RETRY_
 from cytv.errors import LocalRecoveryError
 from cytv.outcomes import HOME_RESULT_PROMPT
 from cytv.prompts import EXTENDED_ACTION, EXTENDED_SEARCH
-from cytv.root_runtime import BETA_TITLE
 from cytv.state import Store
 from cytv.gui_style import STYLE, TVPreview, Select, EditionOption, BrandSignature, WrappedLabel, ThemeCard, ToggleSwitch
 
@@ -1609,7 +1608,6 @@ class Wizard(QMainWindow):
         elif prompt.kind == 'confirm':
             from .recovery import SAVED_CONNECTION_PROMPT
             trust_prompt = prompt.label.startswith('Connect and remember this TV?')
-            beta_prompt = prompt.label.startswith('Install experimental Root Beta?')
             if prompt.label.startswith((debloat.RESTORE_PROMPT, debloat.CONFIRM_ONE)):
                 yes_label, no_label = debloat.RESTORE_LABEL, debloat.SKIP_RESTORE
             elif prompt.title == SAVED_CONNECTION_PROMPT:
@@ -1617,8 +1615,8 @@ class Wizard(QMainWindow):
             elif prompt.title == 'Continue Root installation?':
                 yes_label, no_label = 'Continue Root installation', 'Cancel'
             else:
-                yes_label = 'Connect and remember' if trust_prompt else 'Try Root Beta' if beta_prompt else 'Continue'
-                no_label = 'Cancel' if beta_prompt else 'No, go back / cancel this operation'
+                yes_label = 'Connect and remember' if trust_prompt else 'Continue'
+                no_label = 'No, go back / cancel this operation'
             yes = self.button(yes_label, lambda: self.submit('y'), prompt.default == 'y')
             no = self.button(no_label, lambda: self.submit('n'), prompt.default == 'n')
             (yes if prompt.default == 'y' else no).setFocus()
@@ -1676,8 +1674,7 @@ class Wizard(QMainWindow):
                 description = WrappedLabel(tr(detail))
                 description.setObjectName('choiceDetail')
                 column.addWidget(description)
-                action = 'Try Root Beta' if name == BETA_TITLE else 'Install No-root'
-                self.button(action, lambda _checked=False, selected=key: self.submit(selected), layout=column)
+                self.button('Install No-root', lambda _checked=False, selected=key: self.submit(selected), layout=column)
                 rows.addWidget(card)
             cancel = self.button('Cancel', lambda: self.submit('0'))
             cancel.setDefault(True)

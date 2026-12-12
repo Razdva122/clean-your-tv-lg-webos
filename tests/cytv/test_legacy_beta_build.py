@@ -159,7 +159,7 @@ class BetaBuild(unittest.TestCase):
             exec(source[start:end], context)
             for method, payload in [('check', {} if name=='root' else {'edition':'root'}),
                                     ('install', {'version':'1.0.0','profile':{}} if name=='root' else {'edition':'root','release':'v1.0.0','profile':{}})]:
-                with self.assertRaisesRegex(ValueError, 'Beta'):
+                with self.assertRaisesRegex(ValueError, 'Root automatic updates are unavailable'):
                     context['handle'](method, payload, None, None)
 
 

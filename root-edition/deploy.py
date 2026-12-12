@@ -43,7 +43,7 @@ def require_node():
             return
     except (OSError, subprocess.TimeoutExpired):
         pass
-    raise RuntimeError('Root Beta requires TV Node.js 0.12.2' if LEGACY_NODE_BETA else 'Root requires TV Node.js 8+')
+    raise RuntimeError('Root requires TV Node.js 0.12.2' if LEGACY_NODE_BETA else 'Root requires TV Node.js 8+')
 
 
 def checked_file(root, name):
