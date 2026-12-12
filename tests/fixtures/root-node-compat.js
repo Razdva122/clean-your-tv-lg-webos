@@ -113,6 +113,47 @@ var systemManifest = {
     }
   ]
 };
+if (require(base + '/root/release.json').runtime_variant === 'node012-beta') {
+  // A valid ordinary signature is insufficient on the compatibility build.
+  assert.throws(function () {
+    policy.verify(signed(systemManifest), pub);
+  });
+  systemManifest.runtime = '0.12.2';
+  systemManifest.homeBackend = 'system-profile';
+  systemManifest.resolution = '1920x1080';
+  systemManifest.supervisor = 3;
+  systemManifest.minimumSupervisorVersion = policy.supervisorVersion;
+  systemManifest.components.forEach(function (item) {
+    item.url =
+      release +
+      (item.application || item.name) +
+      '_' +
+      item.version +
+      '_node012' +
+      (item.application ? '_all.ipk' : '.tar.gz');
+  });
+  ['runtime', 'resolution', 'homeBackend'].forEach(function (key, i) {
+    var wrong = JSON.parse(JSON.stringify(systemManifest));
+    wrong[key] = ['8.12.0', '1280x720', 'c1-native-gate'][i];
+    assert.throws(function () {
+      policy.verify(signed(wrong), pub);
+    });
+  });
+  systemManifest.components.forEach(function (item, index) {
+    var wrong = JSON.parse(JSON.stringify(systemManifest));
+    wrong.components[index].url = item.url.replace('_node012', '');
+    assert.throws(function () {
+      policy.verify(signed(wrong), pub);
+    });
+  });
+  assert.throws(function () {
+    policy.graphics(systemManifest, '1280x720');
+  });
+  assert.strictEqual(
+    policy.graphics(systemManifest, '1920x1080'),
+    systemManifest
+  );
+}
 assert.equal(policy.verify(signed(systemManifest), pub).edition, 'root');
 // Exercise the generated standalone CLI entry points with their packaged key
 // first, then copy only the JS into a disposable synthetic-key test directory.

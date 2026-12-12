@@ -176,8 +176,10 @@ def verify_release_versions(payload, versions):
     if __version__ != versions['cytv']:
         raise ValueError('cytv version does not match release metadata')
     from cytv.root_policy import verify_root_build
-    verify_root_build(lambda name: (payload/name).read_bytes(), json.loads((payload/'payload.json').read_bytes()),
-                      versions['root'], variant=None)
+    updaters = verify_root_build(lambda name: (payload/name).read_bytes(), json.loads((payload/'payload.json').read_bytes()),
+                                 versions['root'], variant=None)
+    if updaters['root-updater'] != versions['updater']:
+        raise ValueError('Root Updater version mismatch')
     if (payload/'updater.ipk').exists():
         files=package.data_files((payload/'updater.ipk').read_bytes())
         for name in ('usr/palm/applications/com.cleanyourtv.updater/appinfo.json','usr/palm/services/com.cleanyourtv.updater.service/package.json'):

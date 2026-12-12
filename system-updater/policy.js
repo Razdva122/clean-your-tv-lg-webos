@@ -6,6 +6,8 @@ var crypto = require('crypto'),
   URL = require('url').URL;
 // Keep aligned with build.VERSION and the packaged app/service metadata.
 var SUPERVISOR_VERSION = '1.2.13';
+// Fixed before the service is compiled and hashed. Never selected by an RPC.
+var ROOT_NODE012 = false;
 var REPO = 'https://github.com/Razdva122/clean-your-tv-lg-webos/releases/';
 var IDENTITIES = {
   home: 'com.gathin.tvhome',
@@ -76,6 +78,8 @@ function feedName(edition, resolution, schema = generation()) {
 }
 function graphics(m, resolution) {
   feedName(m.edition, resolution);
+  if (ROOT_NODE012 && resolution !== m.resolution)
+    throw Error('signed-graphics-mismatch');
   var name = m.edition === 'root' ? 'root' : 'home',
     c = m.components.filter(function (c) {
       return c.name === name;
@@ -90,6 +94,7 @@ function graphics(m, resolution) {
         IDENTITIES[name] +
         '_' +
         c.version +
+        (ROOT_NODE012 ? '_node012' : '') +
         (resolution === '1280x720' ? '_720p' : '') +
         '_all.ipk'
   )
@@ -105,6 +110,20 @@ function validate(m, schema = generation()) {
     'notes',
     'components'
   ];
+  if (ROOT_NODE012) {
+    required.push('runtime', 'homeBackend', 'resolution');
+    if (
+      !m ||
+      schema !== 1 ||
+      m.edition !== 'root' ||
+      m.runtime !== '0.12.2' ||
+      m.homeBackend !== 'system-profile' ||
+      (m.resolution !== '1920x1080' && m.resolution !== '1280x720') ||
+      m.supervisor !== 3 ||
+      m.minimumSupervisorVersion !== SUPERVISOR_VERSION
+    )
+      throw Error('incompatible-root-runtime');
+  }
   if (
     m &&
     (m.edition === 'root' || m.edition === 'no-root') &&
@@ -152,6 +171,18 @@ function validate(m, schema = generation()) {
     seen[c.name] = true;
     version(c.version);
     var prefix = REPO + 'download/' + m.release + '/';
+    if (ROOT_NODE012) {
+      var suffix =
+        m.resolution === '1280x720' && c.name !== 'root-updater' ? '_720p' : '';
+      var filename =
+        (infra ? c.name : c.application) +
+        '_' +
+        c.version +
+        '_node012' +
+        suffix +
+        (infra ? '.tar.gz' : '_all.ipk');
+      if (c.url !== prefix + filename) throw Error('incompatible-root-asset');
+    }
     if (
       typeof c.url !== 'string' ||
       c.url.indexOf(prefix) !== 0 ||
@@ -167,6 +198,14 @@ function validate(m, schema = generation()) {
     )
       throw Error('invalid-component-asset');
   });
+  if (ROOT_NODE012) {
+    var versions = {};
+    m.components.forEach(function (c) {
+      versions[c.name] = c.version;
+    });
+    if (versions.root !== versions['root-infrastructure'])
+      throw Error('incompatible-root-infrastructure');
+  }
   return m;
 }
 function verify(e, key, schema = generation()) {
@@ -305,6 +344,9 @@ if (require.main === module) {
         key = fs.readFileSync(__dirname + '/release-public.pem'),
         result,
         m;
+      // Compatibility candidates are verified offline. There is no public feed.
+      if (ROOT_NODE012 && method !== 'verify')
+        throw Error('delivery-unavailable');
       if (method === 'offer') {
         if (!SETS[p.edition]) throw Error('invalid-edition');
         var envelope = JSON.parse(

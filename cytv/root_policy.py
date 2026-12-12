@@ -20,7 +20,7 @@ def may_check_updates(variant, backend, schema=None):
 
 
 def verify_root_build(read, manifest, version, *, variant):
-    """Check the four packages for one runtime against the release and backend."""
+    """Validate four Root packages and return the shared updater versions."""
     import hashlib
     import json
     from . import package
@@ -34,6 +34,40 @@ def verify_root_build(read, manifest, version, *, variant):
     if variant not in (None, LEGACY_VARIANT) or manifest.get('runtime_variant') != variant:
         raise ValueError('Incorrect Root runtime')
     legacy = variant == LEGACY_VARIANT
+    marker = ('LEGACY_NODE_BETA = ' + str(legacy)).encode()
+    updater_versions = {}
+    for folder, drivers in {
+        'root-updater': ('updater/cli.py', 'system_updater/device.py', 'system_setup.py', 'provision.py', 'deploy.py'),
+        'system-updater': ('system_updater/cli.py', 'system_updater/device.py', 'system_updater/bootstrap.py',
+                           'setup-system-updater.py'),
+    }.items():
+        bundle = json.loads(member(folder + '/bundle.json'))
+        required = (*drivers, 'package.json', folder + '.ipk')
+        if folder == 'system-updater':
+            required += ('system_updater/policy.js',)
+        for name in required:
+            path = folder + '/' + name
+            if not bundle['files'].get(name) or bundle['files'][name] != manifest['files'].get(path):
+                raise ValueError('Root updater inventory mismatch')
+            raw = member(path)
+            if name in drivers and marker not in raw.splitlines():
+                raise ValueError('Root updater runtime mismatch')
+            if name.endswith('.ipk'):
+                files = package.data_files(raw)
+                app_id = 'com.cleanyourtv.' + folder.replace('-', '.')
+                service_id = app_id + '.service'
+                app = json.loads(files['usr/palm/applications/' + app_id + '/appinfo.json'])
+                service = files['usr/palm/services/' + service_id + '/package.json']
+                info = json.loads(service)
+                if (app.get('id') != app_id or info.get('name') != service_id
+                        or not app.get('version') or app['version'] != info.get('version')
+                        or service != member(folder + '/package.json')):
+                    raise ValueError('Root updater application/service version mismatch')
+                updater_versions[folder] = app['version']
+            if name.endswith('.js'):
+                policy = b'var ROOT_NODE012 = ' + str(legacy).lower().encode() + b';'
+                if policy not in raw.splitlines():
+                    raise ValueError('Root verifier runtime mismatch')
     native = manifest['root_backends']['c1-native-gate']['graphics']
     for resolution, suffix in (('1920x1080', ''), ('1280x720', '-720p')):
         for compositor in (False, True):
@@ -53,7 +87,7 @@ def verify_root_build(read, manifest, version, *, variant):
                 if not bundle['files'].get(name) or bundle['files'][name] != manifest['files'].get(folder + '/' + name):
                     raise ValueError('Root bundle inventory mismatch')
             driver = member(folder + '/deploy.py')
-            if ('LEGACY_NODE_BETA = ' + str(legacy)).encode() not in driver.splitlines():
+            if marker not in driver.splitlines():
                 raise ValueError('Root driver runtime mismatch')
             files = package.data_files(member(folder + '/' + ipk))
             if release['files'] != {name: hashlib.sha256(raw).hexdigest() for name, raw in files.items()}:
@@ -73,3 +107,4 @@ def verify_root_build(read, manifest, version, *, variant):
                     or any((prefix + slug + '-companion/manifest.json' in files) != (not compositor)
                            for slug in ('ribbon', 'screensaver'))):
                 raise ValueError('Root Home feature mismatch')
+    return updater_versions

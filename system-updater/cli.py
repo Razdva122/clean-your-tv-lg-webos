@@ -18,6 +18,8 @@ FIELDS={'check':{'edition'},'status':set(),'install':{'edition','release','profi
 
 
 def validate_request(method,payload):
+    if LEGACY_NODE_BETA and method in ('check','install'):
+        raise ValueError('Root automatic updates are unavailable. Keep the saved connection for recovery.')
     if (method not in FIELDS or not isinstance(payload, dict) or
             (set(payload) not in (FIELDS[method], RECOVERY_FIELDS.get(method)) and
              not (method == 'restoreProfile' and profile_read_request(payload)))):
@@ -36,8 +38,6 @@ def spawn_worker():
 
 
 def handle(method,payload,store,device,wake=spawn_worker):
-    if LEGACY_NODE_BETA and method in ('check','install'):
-        raise ValueError('Root automatic updates are unavailable; use the computer installer.')
     p=validate_request(method,payload);manager=Manager(store,device)
     if method in RECOVERY_FIELDS and 'edition' in p:
         # Mutating handlers run inside the shared device_operation lock.

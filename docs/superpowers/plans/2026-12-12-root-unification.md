@@ -14,7 +14,7 @@
 
 The first integration groups runtime selection, retained-profile compatibility, UI and package checks. The code uses the existing Home selector and operation records. The examples below describe the initial design. `may_check_updates` takes the serialized variant, and the installer passes the selected backend separately. No new persisted plan type is needed.
 
-The compatibility build still requires explicit confirmation. Full signed delivery, a settings-preserving product upgrade with inverse, and physical acceptance remain open. The startup migration only changes private startup support. Keep the hardware checklist below in the release ledger when those cases are selected.
+The compatibility build still requires explicit confirmation. [Offline signature and recovery checks](../../history/2026-12-12-root-firmware-parity.md#signed-update-checks-on-three-firmware-runtimes) cover both resolutions and a simulated 1080p upgrade and rollback. Signed product delivery and a settings-preserving upgrade and rollback on a real TV remain open. The startup migration only changes private startup support. Keep the hardware checklist below in the release ledger when those cases are selected.
 
 ## Global constraints
 

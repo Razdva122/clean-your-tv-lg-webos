@@ -154,8 +154,10 @@ def verify_embedded(data, versions, *, allow_legacy=False):
         nested = json.loads(data(prefix + 'payload.json'))
         if any(manifest['files'].get(prefix + name) != digest for name, digest in nested['files'].items()):
             raise ValueError('Root compatibility inventory mismatch')
-        verify_root_build(lambda name: data(prefix + name), nested, versions['root'], variant=LEGACY_VARIANT)
-        verify_root_build(data, manifest, versions['root'], variant=None)
+        compatibility = verify_root_build(lambda name: data(prefix + name), nested, versions['root'], variant=LEGACY_VARIANT)
+        standard = verify_root_build(data, manifest, versions['root'], variant=None)
+        if compatibility != standard or standard['root-updater'] != versions['updater']:
+            raise ValueError('Embedded Root updater versions differ between runtimes or release metadata')
     return len(manifest['files'])
 
 

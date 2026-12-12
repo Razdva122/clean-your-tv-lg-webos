@@ -89,3 +89,54 @@ exit, playback, window visibility, Quick Start+, standby, cold boot, OTA or
 device rollback was verified. The [acceptance plan](../superpowers/plans/2026-12-12-root-unification.md#device-acceptance-and-rollout)
 remains open. A firmware runtime pass cannot authorize installation or delivery
 of the standard signed update to a different runtime.
+
+## Signed update checks on three firmware runtimes
+
+A follow-up changed the permanent dispatcher, CLI admission and the signed
+manifest verifier. The earlier service checks above describe the original
+pass. We repeated the changed verification path with the factory ARM Node
+executables identified above and disposable RSA keys. No production key or
+live feed was used.
+
+| Firmware | Expected manifest | 1280×720 | 1920×1080 |
+| --- | --- | --- | --- |
+| W17P 06.10.50 | Root for Node 0.12.2, System Profile | Pass | Pass |
+| W21O 03.53.45 | Standard Root | Pass | Pass |
+| W22O 43.21.94 | Standard Root | Pass | Pass |
+
+Each process accepted its own signed descriptor and rejected a descriptor for
+the other runtime, an incorrect runtime field, the opposite display size and
+a mismatched signature. The compatibility descriptors used hashes of the built
+Root packages. The standard descriptors were synthetic controls for signature
+and graphics policy. These checks do not exercise installation. The standard
+verifier SHA-256 was `f2daf0f1cf737a372e5e3b825994dd81e807b3fa68ee768f05fe671f98c94e24`.
+The compiled verifier SHA-256 was `52e270880def3f79a45d6b004609fb798365b41ad5d191f9bc964b1ef435601b`.
+
+The [offline update fixture](../../tests/fixtures/root-offline-update.py)
+exercises the packaged supervisor on a POSIX host. Run the following from the
+checkout after dependency setup. Set `NODE012` to an exact host Node 0.12.2
+executable to exercise the old CLI interpreter. The signer uses host Node.
+
+```sh
+.venv-cytv/bin/python -m unittest tests.setup.test_root_c1_payload.RootC1PayloadTests.test_beta_payload_advertises_the_same_backend_with_one_shared_native_build
+```
+
+The test builds a prior Root 0.0.0 and uses a 0.0.1 target. A separate local
+run used Root 0.30.0. Both used Root Updater 0.6.16 and System Updater 1.2.13.
+The coordinator read real cached archives and a disk journal. TV installation,
+ownership, routing, health signals and low disk space were simulated.
+
+- Both resolutions passed signature and target checks. The 1080p run rejected
+  insufficient space before installation.
+- Interrupting the local infrastructure step allowed the coordinator to resume
+  without submitting the launcher again. The saved profile matched after update
+  and rollback. The current release record returned to the original baseline.
+- Losing the first installer receipt left the transaction in `recovery-required`.
+  Further reconciliation and a rollback request did not resubmit it.
+- A standard signed offer, mixed runtime drivers and a compatibility engine
+  in the public channel were rejected. Status, profile recovery and rollback
+  remained callable through the permanent dispatcher.
+
+The compatibility format is restricted to offline verification. There is no
+published asset, delivery route or live-device acceptance for that format.
+The W17P request attribution limit still blocks fresh installation.

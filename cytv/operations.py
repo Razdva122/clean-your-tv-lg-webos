@@ -378,9 +378,9 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             raise UserError('Homebrew API access repair was not confirmed. Keep recovery state and retry the same command.') from None
 
     def enable_system_updates(self, *, original_migration_upload=None):
-        if self.profile.get('root_variant') == LEGACY_VARIANT:
-            raise UserError('Root automatic updates are unavailable; use the computer installer.')
         """Provision the independent supervisor without replacing the active edition."""
+        if self.profile.get('root_variant') == LEGACY_VARIANT:
+            raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
         rooted_tile = (self.profile['edition']=='no-root' and self.profile.get('connection')=='root-ssh'
                        and bool(self.manifest.get('single_tile') or getattr(self, 'homebrew_entry', False)))
         pending = self.store.pending(self.profile)

@@ -182,6 +182,42 @@ class BetaBuild(unittest.TestCase):
                                     ('install', {'version':'1.0.0','profile':{}} if name=='root' else {'edition':'root','release':'v1.0.0','profile':{}})]:
                 with self.assertRaisesRegex(ValueError, 'Root automatic updates are unavailable'):
                     context['handle'](method, payload, None, None)
+                # Both CLIs validate before entering the operation lock.
+                with self.assertRaisesRegex(ValueError, 'Root automatic updates are unavailable'):
+                    context['validate_request'](method, payload)
+            if name == 'system' and os.name == 'posix':
+                self.check_bootstrap_dispatch(folder)
+
+    def check_bootstrap_dispatch(self, folder):
+        # Load the generated permanent dispatcher, independent of source imports.
+        program = r'''
+import sys
+from unittest.mock import Mock
+sys.path.insert(0, sys.argv[1])
+from system_updater.bootstrap import Bootstrap
+
+runtime = object.__new__(Bootstrap)
+runtime.active_transition = Mock(side_effect=AssertionError('unexpected journal access'))
+runtime.offer = runtime.reserve = Mock(side_effect=AssertionError('unexpected delivery'))
+for edition in ('root', 'no-root'):
+    for method, extra in [('check', {}), ('install', {'release': 'v1.0.0', 'profile': {}}),
+                          ('repair', {'profile': {}})]:
+        try:
+            runtime.handle(method, dict(extra, edition=edition))
+        except ValueError as error:
+            assert 'Root automatic updates are unavailable' in str(error), error
+        else:
+            raise AssertionError(method)
+runtime.active_transition = runtime.transaction = Mock(return_value=None)
+runtime.slots = Mock()
+runtime.code = 'bundled'
+runtime.call = Mock(return_value=None)
+for method, payload in [('status', {}), ('restoreProfile', {'edition':'root'}), ('rollback', {})]:
+    runtime.handle(method, payload)
+    runtime.call.assert_called_with(runtime.slots.active(), method, payload)
+runtime.offer.assert_not_called()
+'''
+        subprocess.run([sys.executable, '-I', '-B', '-c', program, str(folder)], check=True, timeout=30)
 
 
 if __name__ == '__main__':
