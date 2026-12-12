@@ -77,7 +77,18 @@ def offer(installer, ask, write):
     write.heading(HEADING)
     write.option(1, CYTV_TITLE, CYTV_DETAIL)
     write.option(2, CHOOSER_TITLE, CHOOSER_DETAIL)
-    return MANAGER if prompts.number(ask, write, PROMPT, 1, 2, default=1) == 2 else STANDARD
+    choice = MANAGER if prompts.number(ask, write, PROMPT, 1, 2, default=1) == 2 else STANDARD
+    write(CHOOSER_TITLE if choice == MANAGER else CYTV_TITLE)
+    return choice
+
+
+def show_choice(choice, write):
+    """Repeat the Home button choice before the owner confirms the installation."""
+    from .outcomes import EXTERNAL_HOME
+    if choice == MANAGER:
+        write(EXTERNAL_HOME)
+    elif choice == STANDARD:
+        write(CYTV_DETAIL)
 
 
 def waiter(ask, write):

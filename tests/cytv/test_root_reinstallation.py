@@ -42,6 +42,7 @@ class RootReinstallationFlowTests(unittest.TestCase):
             inst.install.return_value = {'home_changed': True, 'updates_ready': True}
             inst.has_root_updater.return_value = True
             questions, output = [], []
+            self.output = output
             def ask(question):
                 questions.append(str(question))
                 if answer is not None:
@@ -157,6 +158,41 @@ class RootReinstallationFlowTests(unittest.TestCase):
                 self.assertEqual(inst.root_reinstall_home, choice)
                 self.assertEqual(selected.call_count, 1 if manager else 0)
                 self.assertEqual(inst.install.call_args.kwargs, {'reinstall': 'installed'})
+
+    def test_home_button_choice_is_shown_before_the_confirmation(self):
+        # Home Chooser mode (#997): the owner sees the choice between the version
+        # list and the question, for an installation and a reinstallation.
+        from cytv import home_chooser
+        from cytv.outcomes import EXTERNAL_HOME
+        lines = {home_chooser.MANAGER: EXTERNAL_HOME, home_chooser.STANDARD: home_chooser.CYTV_DETAIL}
+        for question, preflight in (('Install these versions?', lambda tv_info, **kw: None),
+                                    ('Reinstall Root?', None)):
+            for choice in (home_chooser.MANAGER, home_chooser.STANDARD, None):
+                with self.subTest(question=question, choice=choice):
+                    shown = []
+                    def answer(prompt):
+                        if question in prompt:
+                            shown.append(' '.join(' '.join(map(str, self.output)).split()))
+                            return 'n'
+                        return ''
+                    with patch('cytv.home_chooser.offer', return_value=choice), \
+                            patch('cytv.home_chooser.require_lg_home'):
+                        code, inst, _, output = self.run_install(preflight=preflight, yes=False, answer=answer)
+                    self.assertEqual(code, 0, str(output))
+                    inst.install.assert_not_called()
+                    self.assertEqual(len(shown), 1, str(output))
+                    text = shown[0].split('versions in this installer')[-1]
+                    for value, line in lines.items():
+                        self.assertEqual(text.count(line), 1 if value == choice else 0, text)
+
+    def test_home_chooser_option_is_shown_before_the_confirmation(self):
+        from cytv.outcomes import EXTERNAL_HOME
+        with patch('cytv.home_chooser.require_lg_home'):
+            code, _, _, output = self.run_install(preflight=lambda tv_info, **kw: None, yes=False,
+                                                  extra=['--home-manager', 'home-chooser'],
+                                                  answer=lambda q: 'n' if 'Install these versions?' in q else '')
+        self.assertEqual(code, 0, str(output))
+        self.assertIn(EXTERNAL_HOME, ' '.join(' '.join(map(str, output)).split()))
 
     def test_reinstall_without_home_chooser_records_no_choice(self):
         with patch('cytv.home_chooser.offer', return_value=None) as offered:

@@ -129,6 +129,15 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(home_chooser.offer(installer, lambda prompt: '1', self.console()), home_chooser.STANDARD)
         self.assertEqual(home_chooser.offer(installer, lambda prompt: '2', self.console()), 'home-chooser')
 
+    def test_selected_option_is_repeated_under_the_question(self):
+        installer = SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 1 0 0'))
+        for reply, title in (('', home_chooser.CYTV_TITLE), ('1', home_chooser.CYTV_TITLE),
+                             ('2', home_chooser.CHOOSER_TITLE)):
+            with self.subTest(reply=reply):
+                write = self.console()
+                home_chooser.offer(installer, lambda prompt: reply, write)
+                self.assertEqual(write[-1].strip(), title)
+
     def test_waiter_asks_to_select_lg_home(self):
         write = Console()
         wait = home_chooser.waiter(lambda prompt: '', write)

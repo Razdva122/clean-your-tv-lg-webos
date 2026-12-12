@@ -1061,6 +1061,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             if home_conflict is not None:
                                 raise home_conflict from error
                             raise
+                from .home_chooser import show_choice
+                home_choice = installer.home_manager
                 if (profile['edition'] == 'root' and not resume and saved_home is None
                         and installer.home_manager is None and not args.non_interactive and not args.yes):
                     # Home Chooser mode (#997): a separate Home button step for an
@@ -1069,10 +1071,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     # choice. Shown only while Home Chooser is installed; otherwise
                     # the standard setup is unchanged.
                     from . import home_chooser
-                    choice = home_chooser.offer(installer, ask, write)
+                    home_choice = home_chooser.offer(installer, ask, write)
                     if reinstall:
-                        installer.root_reinstall_home = choice
-                    if choice == home_chooser.MANAGER:
+                        installer.root_reinstall_home = home_choice
+                    if home_choice == home_chooser.MANAGER:
                         installer.home_manager = home_chooser.MANAGER
                         installer.home_chooser_wait = home_chooser.waiter(ask, write)
                         home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
@@ -1092,6 +1094,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write.heading('Versions on the TV → versions in this installer')
                     for row in installer.version_summary():
                         write(row)
+                    show_choice(home_choice, write)
                     write.heading('Reinstall Root using this installer')
                     write('LG Home will be restored. Clean Your TV, its updaters, Home Helper and saved preferences will be removed.')
                     write('After removal is verified, the packages and Root runtime in this installer will be installed and activated. Your other TV apps and existing root access stay in place.')
@@ -1109,6 +1112,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write.heading('Versions on the TV → versions in this installer')
                     for row in installer.version_summary():
                         write(row)
+                    show_choice(home_choice, write)
                     if not args.yes and not prompts.confirm('Install these versions?', ask, write, default=True):
                         write('Cancelled. No TV changes were made.')
                         return 130 if desktop_install else 0
