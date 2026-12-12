@@ -88,6 +88,8 @@ Para desinstalar na TV, abra **Configurações → Avançado → Recuperação d
 
 ### Home Chooser (opcional, Root)
 
+Se o instalador da TV exigir o Home Chooser, instale e abra o aplicativo antes de instalar o Home. Se o Clean Your TV já controlar o botão Home, restaure primeiro o LG Home no Clean Your TV. Depois escolha o iniciador no Home Chooser.
+
 O instalador da TV usa o Home Chooser automaticamente se ele estiver instalado. Se a configuração parar, selecione LG Home no Home Chooser e verifique o status novamente.
 
 **Computador ou Android**

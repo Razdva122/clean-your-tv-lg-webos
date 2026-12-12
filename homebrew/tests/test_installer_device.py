@@ -25,7 +25,11 @@ class InstallerDeviceTests(unittest.TestCase):
         with patch.object(device,'inspect',return_value={'state':'fresh'}),patch.object(device,'validate_root_driver') as validated,patch('deploy.runtime') as runtime:
             with self.assertRaises(ValueError):device.activate()
             validated.assert_not_called();runtime.assert_not_called()
-        with patch.object(device,'inspect',return_value={'state':'installed'}),patch.object(device,'validate_root_driver') as validated,patch('deploy.runtime',return_value={'returnValue':True}) as runtime:
+        # A development host may lack /proc/self/mountinfo. Only a verified
+        # absence of Home Chooser can reach the activation call.
+        absent = dict(installed=False, launcher_active=False, external_home=False)
+        with patch.object(device, 'home_chooser_state', return_value=absent), \
+             patch.object(device,'inspect',return_value={'state':'installed'}),patch.object(device,'validate_root_driver') as validated,patch('deploy.runtime',return_value={'returnValue':True}) as runtime:
             self.assertTrue(device.activate()['returnValue']);validated.assert_called_once();runtime.assert_called_once_with('enable')
         with patch.object(device,'inspect',return_value={'state':'installed'}),patch.object(device,'validate_root_driver',side_effect=ValueError('changed')),patch('deploy.runtime') as runtime:
             with self.assertRaises(ValueError):device.activate()

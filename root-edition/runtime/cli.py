@@ -318,6 +318,28 @@ def external_home_read(root=None):
     return value['manager']
 
 
+CHOOSER_APP = Path('/media/developer/apps/usr/palm/applications/org.webosbrew.homechooser')
+
+
+def chooser_present():
+    # Keep the computer installer's explicit manager choice (#1067). Earlier TV
+    # installs retain their original activation token until the owner restores.
+    if not any(os.path.lexists(path) for path in (
+            d.STATE/'homebrew-setup.json', d.STATE/EXTERNAL_HOME,
+            d.STATE.parent/'clean-your-tv-installation/homebrew-activation-token.json')):
+        return False
+    # Only ENOENT proves absence. This observation can inhibit activation, never grant it.
+    for path in (CHOOSER_APP, Path('/var/lib/webosbrew/homechooser/home')):
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return True
+        return True
+    return external_home_gate_verified()
+
+
 def external_home_refuse(mode, root=None):
     """Defense in depth: no routing mode starts while the record exists."""
     if mode not in EXTERNAL_HOME_LOCKED:
@@ -326,14 +348,14 @@ def external_home_refuse(mode, root=None):
         manager = external_home_read(root)
     except (OSError, ValueError) as error:
         raise ExternalHomeLocked('External Home record is unreadable; Change Home stays off') from error
-    if manager is not None:
+    if manager is not None or chooser_present():
         raise ExternalHomeLocked('Home button is managed by Home Chooser')
 
 
 def external_home_annotate(status, root=None):
     """Add the read-only external_home field to a status reply.
 
-    Without a record the reply stays exactly as before (no new field).
+    A later Home Chooser install locks routing without forging a setup record.
     """
     if not isinstance(status, dict):
         return status
@@ -342,7 +364,9 @@ def external_home_annotate(status, root=None):
     except (OSError, ValueError):
         manager = 'invalid'
     if manager is None:
-        return status
+        if not chooser_present():
+            return status
+        return dict(status, home_chooser_detected=True, persistent_enable_available=False)
     if manager in EXTERNAL_HOME_MANAGERS:
         status = external_home_project(status)
     return dict(status, external_home=manager, persistent_enable_available=False)
@@ -451,15 +475,22 @@ def external_home_setup_lease(root, operation, manager):
 
 
 def external_home_boot():
-    """C1 boot: a verified Home Chooser gate is not Clean Your TV recovery (#997).
-
-    Only while the record exists, no interrupted Clean Your TV activation is
-    pending, and status shows none of Clean Your TV's own routing (mount,
-    filter, guardian, enabled intent) with Home Chooser's own gate mounted.
-    Otherwise None: the ordinary boot recovery runs unchanged.
+    """Stop TV-installed profile routing when Chooser appears. On C1 preserve
+    only a proven external gate without an interrupted activation (#997).
+    Returning None continues ordinary boot recovery.
     """
+    present = chooser_present()
+    # Standard backend: revoke our own pending resume before it can reclaim Home.
+    # Do not write a selection or change Home Chooser's files.
+    if present and gate_backend() is None:
+        # A fresh external installation has no routing to restore. Do not send
+        # a stock-Home command on every boot over the owner's selected launcher.
+        if not any(os.path.lexists(d.STATE/name) for name in
+                   ('persistent-intent.json', 'profile-trial.json', 'boot-continuation.json')):
+            return 'external-home'
+        return _restore_home(cancel_resume=True)
     try:
-        if external_home_read() not in EXTERNAL_HOME_MANAGERS:
+        if not present and external_home_read() not in EXTERNAL_HOME_MANAGERS:
             return None
         if gate_backend() is None or os.path.lexists(d.STATE/'c1-keyfilter/pending.json'):
             return None

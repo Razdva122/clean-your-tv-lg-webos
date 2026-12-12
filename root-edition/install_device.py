@@ -524,7 +524,11 @@ class LocalDevice:
             files=root_package.data_files(safe_bytes(root/manifest['package']))
             # Host cytv provides its inventory; a generic offline Root has the
             # empty placeholder and must discover apps locally before deployment.
-            if b'window.TV_APPS = {apps:[],inputs:[]}' in files.get('usr/palm/applications/'+APP+'/apps.js',b'') or not _has_inventory(files):
+            prefix = 'usr/palm/applications/'+APP+'/'
+            # Home Chooser supplies inventory in the launcher with its own permission.
+            if (prefix+'chooser-catalog.js' not in files and
+                    (b'window.TV_APPS = {apps:[],inputs:[]}' in files.get(prefix+'apps.js',b'')
+                     or not _has_inventory(files))):
                 result=subprocess.run(['/usr/bin/node','-e',"require(process.argv[1])().then(function(a){process.stdout.write(JSON.stringify(a));},function(){process.exit(1);});",str(Path(__file__).parent/'app-inventory.js')],check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15)
                 apps=json.loads(result.stdout)
                 inventory={'apps':[{k:a[k] for k in ('id','title','icon','iconColor')} for a in apps if not a.get('hidden') and isinstance(a.get('id'),str) and isinstance(a.get('title'),str)],'inputs':[]}

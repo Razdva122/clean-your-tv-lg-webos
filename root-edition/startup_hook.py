@@ -71,6 +71,22 @@ def private_receipt(hook,owner):
     return dict(version=3,path=str(hook),owner_app=owner,sha256=hashlib.sha256(private_content(owner)).hexdigest())
 
 
+def guarded_content(owner):
+    # Keep HBC's init loop free while the private guard checks the installed package.
+    return private_content(owner).replace(b'exec /usr/bin/node ', b'/usr/bin/node ').rstrip() + b' </dev/null >/dev/null 2>&1 &\n'
+
+
+def guarded_receipt(state, hook, owner):
+    return dict(version=4, path=str(hook), owner_app=owner, target=str(state/'startup-private.sh'),
+                target_sha256=hashlib.sha256(guarded_content(owner)).hexdigest())
+
+
+def check_guard(secure, target, owner):
+    if (regular(target, secure) != guarded_content(owner)
+            or stat.S_IMODE(target.lstat().st_mode) != 0o700):
+        raise ValueError('Private startup guard drift')
+
+
 def legacy_receipt(saved,hook,legacy):
     if (not isinstance(saved,dict) or set(saved)!={'version','path','content'}
             or type(saved.get('version')) is not int or saved['version']!=1
@@ -97,6 +113,8 @@ def owned_legacy(owner,state):
 def verify_previous(saved,hook,owner,legacy):
     if not isinstance(saved,dict) or type(saved.get('version')) is not int:raise ValueError('Unexpected previous startup receipt')
     if saved['version']==1:legacy_receipt(saved,hook,legacy)
+    elif saved['version']==3:
+        if saved!=private_receipt(hook,owner):raise ValueError('Unexpected private startup receipt')
     elif saved!=target_receipt(None,hook,owner):raise ValueError('Unexpected previous startup receipt')
 
 
@@ -106,15 +124,53 @@ def verify_existing(secure,state,hook,owner,legacy,saved):
         content=legacy_receipt(saved,hook,legacy)
         if os.path.lexists(hook) and (regular(hook,secure)!=content or stat.S_IMODE(hook.lstat().st_mode)!=0o700):raise ValueError('Startup hook drift')
         return
-    expected=target_receipt(None,hook,owner) if saved['version']==2 else private_receipt(hook,owner)
-    if saved!=expected:raise ValueError('Unexpected startup hook receipt')
-    if not os.path.lexists(hook):return
-    if saved['version']==2 and stat.S_ISLNK(hook.lstat().st_mode):verify_link(hook,saved);return
-    if saved['version']==3 and not hook.is_symlink() and regular(hook,secure)==private_content(owner) and stat.S_IMODE(hook.lstat().st_mode)==0o700:return
+    if saved['version'] == 4:
+        if saved != guarded_receipt(state, hook, owner):
+            raise ValueError('Unexpected private startup link')
+        target = Path(saved['target'])
+        if os.path.lexists(target):
+            check_guard(secure, target, owner)
+        if not os.path.lexists(hook):
+            return
+        if hook.is_symlink() and os.readlink(hook) == str(target):
+            verify_link(hook, saved)
+            return
+    else:
+        verify_previous(saved,hook,owner,legacy)
+        if not os.path.lexists(hook):
+            return
+        if saved['version']==2 and hook.is_symlink():
+            verify_link(hook,saved)
+            return
+        if (saved['version']==3 and not hook.is_symlink() and regular(hook,secure)==private_content(owner)
+                and stat.S_IMODE(hook.lstat().st_mode)==0o700):
+            return
     # A new receipt is durable before hook replacement. Exact prior proof survives.
     previous=json.loads(regular(state/'startup-hook.previous.json',secure))
-    if previous.get('version') not in (1,2) or previous==saved:raise ValueError('Unexpected previous startup receipt')
+    verify_previous(previous,hook,owner,legacy)
+    if previous['version'] >= saved['version']:
+        raise ValueError('Unexpected previous startup receipt')
     verify_existing(secure,state,hook,owner,legacy,previous)
+
+
+def sync_directory(path):
+    directory=os.open(path,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:os.fsync(directory)
+    finally:os.close(directory)
+
+
+def publish_guard(target, owner):
+    fd,name=tempfile.mkstemp(dir=target.parent,prefix='.cytv-guard-')
+    try:
+        with os.fdopen(fd,'wb') as output:
+            os.fchmod(output.fileno(),0o700)
+            output.write(guarded_content(owner))
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(name,target)
+        sync_directory(target.parent)
+    finally:
+        if os.path.lexists(name):os.unlink(name)
 
 
 def install_link(secure,write,state,hook,owner,legacy=(),sha256=None):
@@ -128,8 +184,12 @@ def install_link(secure,write,state,hook,owner,legacy=(),sha256=None):
         verify_previous(json.loads(regular(state/'startup-hook.previous.json',secure)),hook,owner,legacy)
     if saved is not None:verify_existing(secure,state,hook,owner,legacy,saved)
     elif os.path.lexists(hook):raise ValueError('Startup hook name collision')
-    value=private_receipt(hook,owner)
-    if saved==value and os.path.lexists(hook) and not hook.is_symlink():return
+    trusted_directory(state)
+    value=guarded_receipt(state,hook,owner)
+    target=Path(value['target'])
+    if os.path.lexists(target):
+        if saved!=value:raise ValueError('Private startup guard collision')
+        if hook.is_symlink() and os.readlink(hook)==str(target):return
     if sha256 is None:
         from package_identity import identity
         info=identity(owner,purpose='admission',installed=INSTALLED,uid=EXPECTED_UID)
@@ -137,28 +197,25 @@ def install_link(secure,write,state,hook,owner,legacy=(),sha256=None):
         from package_data import read_verified
         info=json.loads(read_verified(target_path(owner).parent/'appinfo.json',sha256=sha256,installed=INSTALLED,uid=EXPECTED_UID))
     if not isinstance(info,dict) or info.get('id')!=owner:raise ValueError('Startup owner identity changed')
-    if saved and saved.get('version') in (1,2):
+    if saved and saved != value:
         previous=state/'startup-hook.previous.json'
         proof=saved
-        if os.path.lexists(previous):
-            prior=json.loads(regular(previous,secure))
-            # v2 publication may itself have been interrupted over a v1 hook.
-            if saved['version']==2 and os.path.lexists(hook) and not hook.is_symlink():
-                legacy_receipt(prior,hook,legacy);proof=prior
-            elif prior!=saved:
-                legacy_receipt(prior,hook,legacy)
+        if os.path.lexists(hook) and os.path.lexists(previous):
+            # A v2/v3 migration can itself be pending over an older hook.
+            if (saved['version']==2 and not hook.is_symlink() or
+                    saved['version']==3 and (hook.is_symlink() or regular(hook,secure)!=private_content(owner))):
+                proof=json.loads(regular(previous,secure))
         write(previous,json.dumps(proof))
     write(receipt,json.dumps(value))
-    fd,name=tempfile.mkstemp(dir=hook.parent,prefix='.cytv-startup-')
-    try:
-        with os.fdopen(fd,'wb') as output:
-            os.fchmod(output.fileno(),0o700);output.write(private_content(owner));output.flush();os.fsync(output.fileno())
-        os.replace(name,hook)
-        directory=os.open(hook.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
-        try:os.fsync(directory)
-        finally:os.close(directory)
-    finally:
-        if os.path.lexists(name):os.unlink(name)
+    if not os.path.lexists(target):
+        publish_guard(target,owner)
+    check_guard(secure,target,owner)
+    # A temporary directory keeps the link name private until atomic replacement.
+    with tempfile.TemporaryDirectory(dir=hook.parent,prefix='.cytv-startup-') as tmp:
+        link=Path(tmp)/'link'
+        link.symlink_to(target)
+        os.replace(link,hook)
+        sync_directory(hook.parent)
 
 
 def remove_link(secure,state,hook,owner,legacy=()):
@@ -169,7 +226,14 @@ def remove_link(secure,state,hook,owner,legacy=()):
     trusted_directory(hook.parent)
     saved=json.loads(regular(receipt,secure))
     verify_existing(secure,state,hook,owner,legacy,saved)
-    if os.path.lexists(hook):hook.unlink()
+    if os.path.lexists(hook):
+        hook.unlink()
+        sync_directory(hook.parent)
+    if saved['version']==4:
+        target=Path(saved['target'])
+        if os.path.lexists(target):
+            target.unlink()
+            sync_directory(state)
     # Both receipts survive interrupted/repeated removal.
 
 

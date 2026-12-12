@@ -225,6 +225,31 @@ class SubmissionTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, 'invalid_home_chooser_request'):
                 install_driver.submit('a' * 32, '/payload', home_chooser=kwargs.pop('home_chooser', True), **kwargs)
 
+    def test_chooser_home_does_not_capture_private_root_inventory(self):
+        import deploy
+        root_package = Mock()
+        _, payload, _, _ = self.fixture()
+        (payload/'root/bundle.json').write_text('{"package":"home.ipk"}')
+        (payload/'root/home.ipk').write_bytes(b'ipk')
+        entry = 'usr/palm/applications/com.cleanyourtv.root.preview/chooser-catalog.js'
+        with patch.dict(sys.modules, {'root_package': root_package}), \
+             patch.object(root_package, 'data_files', return_value={entry:b'api'}), \
+             patch.object(install_device, 'safe_bytes', side_effect=Path.read_bytes), \
+             patch('subprocess.run', side_effect=AssertionError('private inventory')), \
+             patch.object(deploy, 'install', return_value='installed'):
+            device = install_device.LocalDevice()
+            self.assertEqual(device.deploy(payload, {'migrate':False}), 'installed')
+
+    def test_chooser_package_refuses_local_routing_before_submission(self):
+        _, payload, inventories, owner = self.fixture()
+        entry = 'usr/palm/applications/com.cleanyourtv.root.preview/chooser-catalog.js'
+        with patch('install_driver._verified_payload', return_value=inventories), \
+             patch('install_driver.root_review_binding', return_value={'code': {entry: 'a'*64}}), \
+             patch.object(install_device.LocalDevice, 'preflight') as preflight:
+            with self.assertRaisesRegex(ValueError, 'home_chooser_required'):
+                install_driver.submit('b'*32, payload, ownership=owner)
+            preflight.assert_not_called()
+
     def test_chooser_installed_after_review_prevents_activation_approval(self):
         import deploy
         from installation import TV_APPROVAL

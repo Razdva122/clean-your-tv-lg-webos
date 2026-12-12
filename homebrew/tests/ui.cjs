@@ -183,6 +183,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         window.calls = [];
         window.cleanRequests = [];
         window.model = state;
+        if (state.chooserRequired) window.CYTVHomeChooserRequired = true;
         if (state.candidate) window.InstallerCandidate = state.candidate;
         window.saved = ID;
         if (
@@ -920,6 +921,27 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       assert.equal(await f.page.locator('#activate').count(), 0);
       await f.context.close();
     }
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      chooserRequired: true,
+      homeChooser: {
+        installed: false,
+        launcher_active: false,
+        external_home: false
+      }
+    });
+    await f.page.waitForSelector('[data-screen="review"]');
+    assert.equal(
+      await f.page.locator('#install,#install-home-chooser').count(),
+      0
+    );
+    assert(
+      (await f.page.textContent('main')).includes(
+        'Install and open Home Chooser'
+      )
+    );
+    await f.context.close();
     // A recheck can only offer installation under Home Chooser.
     f = await fixture({
       state: 'fresh',

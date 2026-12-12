@@ -88,6 +88,8 @@ No-root या Root Home के मानक संस्करण में Rib
 
 ### Home Chooser (वैकल्पिक, Root)
 
+यदि टीवी इंस्टॉलर को Home Chooser चाहिए, तो Home इंस्टॉल करने से पहले Home Chooser इंस्टॉल करके खोलें। यदि Clean Your TV पहले से Home बटन नियंत्रित करता है, तो पहले Clean Your TV में LG Home बहाल करें। फिर Home Chooser में लॉन्चर चुनें।
+
 अगर Home Chooser इंस्टॉल है, तो टीवी का इंस्टॉलर अपने आप उसका इस्तेमाल करता है। सेटअप रुकने पर Home Chooser में LG Home चुनें और स्थिति फिर से जाँचें।
 
 **कंप्यूटर या Android**

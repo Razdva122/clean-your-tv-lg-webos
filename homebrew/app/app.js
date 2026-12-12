@@ -237,6 +237,7 @@
   function canControlHome(result) {
     var value = homeChooser(result);
     return (
+      root.CYTVHomeChooserRequired !== true &&
       value.installed === false &&
       value.launcher_active === false &&
       value.external_home === false
@@ -637,7 +638,10 @@
       button(runtimeActions, 'refresh', t('refresh'), refresh, 'primary');
       button(runtimeActions, 'close', t('close'), close);
       addDiagnostics(inspected, transportFailure);
-    } else if (state === 'prerequisites' && !canPrepareForSetup()) {
+    } else if (
+      state === 'prerequisites' &&
+      (root.CYTVHomeChooserRequired || !canPrepareForSetup())
+    ) {
       begin('prerequisites', 'prerequisites');
       drawChecks();
       paragraph('runtimeBody');
@@ -699,6 +703,12 @@
       var external = homeChooser(inspected).external_home === true;
       paragraph(message || 'readyHome');
       if (external) paragraph('homeChooserManaged');
+      else if (homeChooser(inspected).installed === true)
+        paragraph(
+          homeChooserReady(inspected)
+            ? 'homeChooserHandoff'
+            : 'homeChooserSelectLgHome'
+        );
       var maintenance = controls();
       if (canControlHome(inspected))
         button(
@@ -789,7 +799,10 @@
           homeChooser(inspected).installed === true &&
             homeChooser(inspected).launcher_active === true
             ? 'homeChooserSelectLgHome'
-            : 'homeChooserUnknown'
+            : root.CYTVHomeChooserRequired &&
+                homeChooser(inspected).installed === false
+              ? 'homeChooserRequired'
+              : 'homeChooserUnknown'
         );
         actions = controls();
         button(actions, 'refresh', t('refresh'), refresh, 'primary');

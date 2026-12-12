@@ -145,6 +145,42 @@ Keep unavailable/failed scenarios explicit. Resolve material removal/recovery
 failures before promotion. Do not infer safe external deletion from a broken boot
 symlink alone: live package-disappearance handling and routing must be observed.
 
+## Home Chooser integration
+
+Private QA on 2026-12-12 for [#1077](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1077)
+after #1067. Installer 0.1.1 contains Root 0.30.0, Root Updater 0.6.16
+and System Updater 1.2.13. Local IPK size 206620898 bytes, SHA-256
+`4a3f9aa82424cf6739ce7f66bf6bafca05f85dbefb38d18e766b4943097ed039`.
+This experimental version and digest identify the offline test only.
+No catalog entry, release approval or new hardware result.
+
+Changed inputs include a launcher permission and inventory API, TV-specific
+route checks and private boot targets. The earlier C3 tests used different
+packages and cannot establish these behaviors. See the [build notes](../../root-edition/DEVELOPMENT.md#home-chooser-mode-997),
+[review rules](https://github.com/webosbrew/apps-repo/blob/cbe3370d18b8b75cc2f4b38a17b423410b65cfe3/.github/instructions/packages.instructions.md#home-screens-and-launchers)
+and [launcher contract](https://github.com/webosbrew/home-chooser/blob/cb4ae46ed30540337b814b92eed6a723e49cbb6f/docs/launcher-api.md).
+
+| Case | Offline observation on macOS |
+| --- | --- |
+| HC-O1 | Verified outer bytes, embedded manifest, component packages, permission, ACGs and tile flag with the build validators. A request to install the chooser-only Home with local routing was rejected. |
+| HC-O2 | Loaded the extracted Home in Chrome at 1280×720. The upstream client mock at cb4ae46 supplied 85 entries. Both selected and unselected cases rendered 84 tiles and used two icon batches. Missing permission, no elevation and absent service showed recovery guidance. No private listApps call in any case. Other webOS calls were simulated, including an idle updater. |
+| HC-O3 | With 48px synthetic PNG responses in that mock, 84 images decoded on a fresh grid. A second fixture had three saved positions and one hidden app. Two icons rendered and the serialized layout was unchanged. Unit fixtures also exercised icon reply budgets, invalid paths and input mapping. |
+| HC-O4 | Host tests covered activation races, a later chooser install, existing manager records, private hook migration and interruption, changed targets, repeated removal and package loss. The driver initially read a second release file absent from six submission fixtures. The corrected check uses verified package bindings and the affected class passed. A macOS fixture now supplies explicit absent-manager evidence instead of relying on Linux mountinfo. |
+| HC-O5 | Installer browser tests covered preparation, recovery, D-pad and 13 locales. TV compatibility compilation, JS formatting and locale tests passed. |
+
+Owner deferred all five device cases to 2026-12-22 or later. Zero observed
+device passes or failures, zero reused device results, five approved deferrals.
+Keep the broader publication matrix above open. Recheck the selected IPK
+digest, HBC version, existing installation and stock recovery before mutation.
+
+| Case | Remaining evidence on C3 |
+| --- | --- |
+| HC-T1 | On an already active TV-managed Root, verify blocked activation and explicit Restore before handoff. Preserve the owner's selection, verify existing layout and check that resume does not reclaim Home. An older installed runtime requires separate assessment. |
+| HC-T2 | With Home Chooser opened once and LG Home selected, use stock HBC to install the exact package. Verify permission registration, discoverability, live API replies, visible icons and input labels. Confirm recovery after denial. |
+| HC-T3 | Select Clean Your TV in Home Chooser. Check network HOME from Media Player, then physical Home, Back, relaunch and return to LG Home. Record the observed first surface separately. |
+| HC-T4 | Verify init.d target ownership, prompt return, normal boot marker, no HBC failsafe and correct routing after restart. Separate standby and physical cold start only where selected for the changed boot chain. |
+| HC-T5 | After independent checks, verify full removal, absence of owned links, targets, workers and mounts, LG Home routing and retained Home Chooser state. Track direct package deletion separately in the publication matrix. |
+
 ## Historical evidence stays separate
 
 Root **0.2.0**, Root Updater **0.2.0**, supervisor **1.0.0** on
@@ -205,7 +241,13 @@ existing package/profile storage; changing installation clients does not reset t
 
 ### Owned private startup wrappers
 
-| Regular 0700 file in `/var/lib/webosbrew/init.d/` | Private guard |
+Each new entry points to `startup-private.sh` (0700) in that owner's
+root-owned private state directory. The script starts the private guard in
+the background with closed standard streams. This keeps the HBC startup
+loop independent of package verification time. An SDK application tree
+writable by other processes cannot supply an executable boot target.
+
+| Link in `/var/lib/webosbrew/init.d/` | Private guard |
 | --- | --- |
 | `50-clean-your-tv-root` | `/var/lib/clean-your-tv-root/startup_guard.py` |
 | `51-clean-your-tv-root-updater` | `/var/lib/clean-your-tv-root-updater/code/startup_guard.py` |
@@ -216,10 +258,12 @@ owner package metadata against its phase-selected private inventory before marki
 normal Root boot or starting its updater. The Root admission action writes the
 current-kernel marker and returns while the transient HBC failsafe may still be
 set; it never waits for that flag or enables intent. Later rearm retains the
-marker, cleared flag, current identity, profile, guardian and intent gates. No shared package startup bytes execute. V3 receipts bind exact wrapper
-hash/path/owner; exact v1 regular and v2 link receipts retain prior proof during
-migration. An exact owned link can be removed after its target is replaced or
-missing. Unknown hook/receipt bytes remain collisions. Package loss stops rearming;
+marker, cleared flag, current identity, profile, guardian and intent gates. No shared package startup bytes execute. V4 receipts bind the hook, private target, hash and owner.
+Migration retains the previous proof for v1 and v3 regular files and v2 SDK
+links until replacement can be verified. Complete removal verifies the private
+target and unlinks the boot entry first. Missing owned targets allow cleanup.
+Changed private targets block removal. Old v2 links require no trust in SDK
+target contents. Unknown hook/receipt bytes remain collisions. Package loss stops rearming;
 independent private recovery remains available to restore LG Home. Live worker and
 ActivityManager disappearance protections still require physical acceptance.
 

@@ -1495,10 +1495,66 @@
     'homeChooserConfirm',
     'homeChooserManaged',
     'homeChooserRemoveFirst',
-    'homeChooserUnknown'
+    'homeChooserUnknown',
+    'homeChooserRequired',
+    'homeChooserHandoff'
   );
+  var chooserSetup = {
+    en: [
+      'Install and open Home Chooser first, then select LG Home.',
+      'Restore LG Home here before choosing a launcher in Home Chooser.'
+    ],
+    ru: [
+      'Сначала установите и откройте Home Chooser, затем выберите LG Home.',
+      'Сначала восстановите LG Home здесь, затем выберите лаунчер в Home Chooser.'
+    ],
+    de: [
+      'Home Chooser installieren und öffnen, dann LG Home auswählen.',
+      'Hier zuerst LG Home wiederherstellen, dann in Home Chooser einen Launcher auswählen.'
+    ],
+    es: [
+      'Instala y abre Home Chooser y elige LG Home.',
+      'Restaura LG Home aquí antes de elegir un lanzador en Home Chooser.'
+    ],
+    'pt-BR': [
+      'Instale e abra o Home Chooser e escolha LG Home.',
+      'Restaure o LG Home aqui antes de escolher um iniciador no Home Chooser.'
+    ],
+    fr: [
+      'Installez et ouvrez Home Chooser, puis choisissez LG Home.',
+      'Rétablissez LG Home ici avant de choisir un lanceur dans Home Chooser.'
+    ],
+    it: [
+      'Installa e apri Home Chooser, poi seleziona LG Home.',
+      'Ripristina LG Home qui prima di scegliere un launcher in Home Chooser.'
+    ],
+    ko: [
+      'Home Chooser를 설치하고 연 다음 LG Home을 선택하세요.',
+      '여기에서 LG Home을 복원한 다음 Home Chooser에서 런처를 선택하세요.'
+    ],
+    hi: [
+      'Home Chooser इंस्टॉल करके खोलें और LG Home चुनें।',
+      'Home Chooser में लॉन्चर चुनने से पहले यहाँ LG Home बहाल करें।'
+    ],
+    pl: [
+      'Zainstaluj i otwórz Home Chooser, a następnie wybierz LG Home.',
+      'Przywróć tutaj LG Home przed wybraniem launchera w Home Chooser.'
+    ],
+    cs: [
+      'Nainstalujte a otevřete Home Chooser a vyberte LG Home.',
+      'Před volbou spouštěče v Home Chooser zde obnovte LG Home.'
+    ],
+    'zh-Hans': [
+      '请先安装并打开 Home Chooser，然后选择 LG Home。',
+      '请先在此恢复 LG Home，然后在 Home Chooser 中选择启动器。'
+    ],
+    'zh-Hant': [
+      '請先安裝並開啟 Home Chooser，然後選擇 LG Home。',
+      '請先在此還原 LG Home，然後在 Home Chooser 中選擇啟動器。'
+    ]
+  };
   Object.keys(rows).forEach(function (code) {
-    rows[code] = rows[code].concat(homeChooserCopy[code]);
+    rows[code] = rows[code].concat(homeChooserCopy[code], chooserSetup[code]);
   });
   var names = {
     'en': 'English',

@@ -88,6 +88,8 @@ To uninstall from the TV, open **Settings → Advanced → Clean Your TV recover
 
 ### Home Chooser (optional, Root)
 
+If the TV installer requires Home Chooser, install it and open it once before installing Home. If Clean Your TV already controls the Home button, restore LG Home in Clean Your TV first. Then select your launcher in Home Chooser.
+
 On the TV, the installer uses Home Chooser automatically when installed. If setup pauses, select LG Home in Home Chooser and check the status again.
 
 **Computer or Android**
