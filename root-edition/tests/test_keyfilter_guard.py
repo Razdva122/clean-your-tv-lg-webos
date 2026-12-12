@@ -892,6 +892,7 @@ int main(void) {
                 result, rc = self.run_guard('--restore')
                 self.assertEqual(rc, 1)
                 self.assertEqual(result['reason'], 'ui_release_failed')
+                self.assertEqual(result.get('close_result'), 'rejected-41' if name == 'luna-close-reply' else None)
                 self.assertTrue(result['stopped'])
                 self.assertTrue(result['stock_verified'])
                 self.assertEqual(result['guardian_pid'], 0)

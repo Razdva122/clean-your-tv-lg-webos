@@ -293,6 +293,7 @@ def _cleanup_child_report(action, *args, **kwargs):
         from install_driver import failure_summary, cleanup_probe_details
         detail=failure_summary(error)
         detail['native_reason']=getattr(error,'native_reason',None)
+        detail['close_result']=getattr(error,'close_result',None)
         detail['restore_check']=getattr(error,'restore_check',None)
         detail['frames']=[{'file':Path(frame.filename).name,'line':frame.lineno}
             for frame in traceback.extract_tb(error.__traceback__)][-8:]

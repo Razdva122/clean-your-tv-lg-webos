@@ -519,7 +519,10 @@ static int reply_with_timeout(int success, int valid, const char *reason,
          phase ? ",\"":"", phase ? timeout_key:"", phase ? "\":\"":"", phase ? phase:"", phase ? "\"":"");
   return success&&valid ? 0:1;
 }
+static char close_result[32]; /* Fixed categories or a bounded decimal code only. */
 static int reply(int success, int valid, const char *reason) {
+  if (!success && !strcmp(reason,"ui_release_failed") && close_result[0])
+    return reply_with_timeout(success, valid, reason, "close_result", close_result);
   return reply_with_timeout(success, valid, reason, NULL, NULL);
 }
 static int channel_fd(int fd, int output) {
@@ -748,6 +751,8 @@ static int luna(const char *method, const char *app, const char **failure) {
     return 0;
   struct json j;
   if (failure) *failure = "launch-invalid-reply";
+  if (!strcmp(method,"luna://com.webos.applicationManager/closeByAppId"))
+    strcpy(close_result,"invalid-reply");
   if (!parse(&j,b)) return 0;
   if (literal(&j,field(&j,0,"returnValue"),"true")) return 1;
   if (failure && literal(&j,field(&j,0,"returnValue"),"false"))
@@ -758,6 +763,15 @@ static int luna(const char *method, const char *app, const char **failure) {
       strcmp(app,"com.cleanyourtv.root.preview") ||
       !literal(&j,field(&j,0,"returnValue"),"false"))
     return 0;
+  strcpy(close_result,"rejected");
+  int id=field(&j,0,"errorCode");
+  if (id>=0) {
+    const char *start=j.s+j.t[id].start;
+    size_t len=(size_t)(j.t[id].end-j.t[id].start);
+    size_t sign=(*start=='-');
+    if (len>sign && len-sign<=4 && digits(start+sign,len-sign))
+      snprintf(close_result,sizeof(close_result),"rejected-%.*s",(int)len,start);
+  }
   /* SAM PolicyManager::close uses ErrCode_CLOSE (40) and names the app. */
   if (literal(&j,field(&j,0,"errorCode"),"40") &&
       literal(&j,field(&j,0,"errorText"),
@@ -773,10 +787,12 @@ static int luna(const char *method, const char *app, const char **failure) {
  * Replies establish LS2 acknowledgement only, never physical visibility. */
 static int release_ui(void) {
   interrupted=0;
+  strcpy(close_result,"command-failed");
   int closed=luna("luna://com.webos.applicationManager/closeByAppId",
                   "com.cleanyourtv.root.preview",NULL);
   /* Embedded LG Home lives in the compositor. Revoking its QML lease leaves
    * the next Home pair with LG; launching a separate Home app is inapplicable. */
+  if (closed) close_result[0]=0;
   if (cfg.embedded) return closed;
   int launched=luna("luna://com.webos.applicationManager/launch",
                     "com.webos.app.home",NULL);
