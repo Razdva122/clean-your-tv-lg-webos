@@ -77,6 +77,13 @@
       "summary": "Integrate and verify the combined screensaver and Root changes"
     },
     {
+      "pr": 1067,
+      "issues": [
+        997
+      ],
+      "summary": "Offer Home Chooser during Root setup so Clean Your TV can launch without taking over the Home button"
+    },
+    {
       "pr": 1068,
       "issues": [
         410

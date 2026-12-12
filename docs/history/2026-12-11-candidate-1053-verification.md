@@ -187,3 +187,48 @@ on main still failed at startup. No version selection or physical TV session.
 | [Desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48958479837) passed | 14:35:11 | 14:40:57 | 0:05:46 |
 | [Website and preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48958479877) passed | 14:35:11 | 14:37:47 | 0:02:36 |
 | Tests completed through merge | 14:55:39 | 14:56:02 | 0:00:23 |
+
+## 2026-12-12 Home Chooser integration
+
+[PR #1067](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1067)
+merged at `57afc4dc` for [#997](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/997).
+Root setup offers the extra choice only when Home Chooser is installed.
+Home Chooser owns the Home button in that mode. The installation, maintenance,
+CLI and 13 localized guides cover setup and returning to LG Home before removal.
+
+The Chrome regression failed with a saved Root target after removal from a
+computer. At `39f28f77` the Homebrew UI and bridge tests passed. An idle,
+clean inspection clears the target. On the initial integration with `ac7b8cae`,
+175 installer and 108 Root tests passed. After #1075 changed shared setup
+and deployment code, the updated integration passed 264 focused tests plus
+the one skipped passive check run separately with Node 0.12.2. The resulting
+tree `fcb0be1f` matches the merge. The two test selections overlap.
+
+The PR's Windows fixtures, Windows desktop runtime, Linux runtime, browser
+and preview checks passed. The macOS jobs were outstanding at merge.
+The [policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48960296332)
+on main failed at startup and GitHub rejected a retry. The local routing
+check confirmed the PR targeted `release/next`.
+
+The [Windows feedback build](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48961794371)
+uses `27bfc726`, a direct child of the merge with four metadata and
+documentation changes only. Windows host, payload, runtime and extracted
+desktop checks passed. The executable contains `cytv.home_chooser`.
+[Feedback requested](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1067#issuecomment-7649912046)
+with the [Windows x64 desktop artifact](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48961794371/artifacts/16611119112)
+(`sha256:a703d079322b71d88c29889b46164cd74586403c419b44ffbe1481ea9964da70`).
+The optional Homebrew packaging job lacked Pillow.
+No device evidence or candidate acceptance is claimed. Physical
+Home routing through Home Chooser, return to LG Home and behavior across
+standby and cold boot remain unverified.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| [Windows desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48960082827/job/150587379083) | 14:54:12 | 14:57:26 | 0:03:14 |
+| [Preview workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48960082861) | 14:54:08 | 14:57:11 | 0:03:03 |
+| [Linux runtime shards](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48960082843) | 14:54:21 | 15:09:47 | 0:15:26 |
+| Merge to feedback dispatch | 15:10:57 | 15:11:49 | 0:00:52 |
+| [Windows installer and smoke checks](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48961794371/job/150592512316) | 15:12:03 | 15:24:23 | 0:12:20 |
+
+The exact handoff time and active minutes are unknown. Parallel checks
+overlap. There was no owner wait or TV session.
