@@ -232,3 +232,51 @@ standby and cold boot remain unverified.
 
 The exact handoff time and active minutes are unknown. Parallel checks
 overlap. There was no owner wait or TV session.
+
+## 2026-12-12 Home Chooser confirmation and cleanup recheck
+
+[PR #1080](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1080)
+merged at `78b81b84`. Root setup repeats the selected Home mode before
+confirmation. [PR #1081](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1081)
+merged at `4ebfb075` for #997. Both merges match their tested trees.
+The existing localized guides already describe the same choices and
+removal procedure. The native gate and diagnostics guides now cover
+the new readback case and the reason recorded on refusal.
+
+The [A1 report](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1067#issuecomment-7652803854)
+describes a Windows Root setup on OLED48A19LA, webOS 6.5.3, firmware
+03.53.45, with Home Chooser 0.3.0. Selection worked in the
+[feedback build](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48961794371)
+but setup stopped at `clean-handoff-refused` before installation.
+The previous No-root removal recorded missing settings and LG Home was
+then selected explicitly. Remote type and installed Root version for this
+attempt are unknown. No physical Home, standby or boot result was obtained.
+
+The [prior A1 extraction](2026-11-26-issue830-edition-transition.md)
+records the W21U image. Its extracted files were unavailable locally.
+Replayed the setting transition with modeled service replies and mounts,
+using the [C1 W21O 03.53.45 factory files](2026-12-08-issue1031-root-home-readback.md)
+for the native Home executable, manifest and key handler. The C1 binary
+differs from the A1 binary. This tests the shared readback logic only.
+The same replay failed with `route-changed` on `78b81b84` and passed on
+`7a6679a2` without changing the saved proof. Initial capture, incomplete
+removal, additional fields, foreign launcher state and invalid filters still
+failed as expected. A refused setup preserved `failure.inspect_check`
+without the child process output. Installation on the A1 remains unverified.
+
+Of 475 selected local cases, 469 passed on the first run. Two recovered
+with the runtime import path, three passed with Node 0.12.2 and one passed
+with real Linux file descriptors in an isolated Node 22 container.
+The [trusted policy](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48989757614)
+still failed at startup on main. The integration branch checks passed locally.
+
+| Stage (2026-12-12, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| [#1080 Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48986908547) | 19:41:46 | 19:52:21 | 0:10:35 |
+| [#1080 desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48986908421) | 19:41:46 | 19:49:33 | 0:07:47 |
+| #1080 merge to #1081 Tests | 20:03:00 | 20:07:04 | 0:04:04 |
+| [#1081 Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/48989430187) | 20:07:04 | 20:26:49 | 0:19:45 |
+| #1081 Tests completion to merge | 20:26:49 | 20:27:37 | 0:00:48 |
+
+The #1080 checks preceded this task. The two merges were 24m 37s apart.
+Exact handoff time and active minutes are unknown. No owner wait or device session.
