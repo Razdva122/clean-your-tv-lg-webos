@@ -350,7 +350,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 9881f53c41cf7898d351024b5dbd7b94aa3ec75d
+          ref: 79f77d626d16aee9178b60650cfdd994a7f969a6
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -360,8 +360,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd "$GITHUB_WORKSPACE"
-          gh api repos/Razdva122/clean-your-tv-lg-webos/actions/artifacts/16559205895/zip > "$RUNNER_TEMP/cytv-linux-x64.zip"
-          python - "$RUNNER_TEMP/cytv-linux-x64.zip" 'sha256:fe805d6635932561ec8c91a6ea1844c4a3bc0c09581edda4e08c33fed32fc8df' '381293787' <<'VERIFY'
+          metadata=$(gh api repos/Razdva122/clean-your-tv-lg-webos/actions/runs/48923033278/artifacts --jq '[.artifacts[] | select(.name == "cytv-linux-x64" and .expired == false)] | select(length == 1) | first')
+          artifact=$(jq -er .id <<< "$metadata")
+          sha=$(jq -er .digest <<< "$metadata")
+          size=$(jq -er .size_in_bytes <<< "$metadata")
+          gh api "repos/Razdva122/clean-your-tv-lg-webos/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/cytv.zip"
+          python - "$RUNNER_TEMP/cytv.zip" "$sha" "$size" <<'VERIFY'
           import hashlib
           import json
           from pathlib import Path
@@ -402,5 +406,9 @@ jobs:
               code = marshal.dumps(modules.extract(module))
               assert b'InstallReplyRejected' in code and b'luna_error_code' in code, module
               print(f'{module} contains the install rejection diagnostics')
+          for leaf in ('c1-keyfilter-guard', 'c1_keyfilter.py', 'install_driver.py', 'clean_removal.py'):
+              members = [name for name in archive.toc if name.startswith('payload/legacy-root-beta/') and name.endswith('/'+leaf)]
+              assert members and all(b'close_result' in archive.extract(name) for name in members), leaf
+          assert b'close_result' in marshal.dumps(modules.extract('cytv.diagnostic_context'))
           print(f'GitHub ZIP SHA-256, Linux x86-64 ELF and all {count} payload hashes verified')
           VERIFY
