@@ -99,6 +99,88 @@ function key(keyCode) {
     stopImmediatePropagation() {}
   });
 }
+// A fresh Settings page on the real service handler, which refuses overlapping
+// reads. `replies` are the Root status per read, the last one repeats; null means
+// the read fails, 'hang' never answers and a promise answers later. Time passes only through advance().
+function early(...replies) {
+  const pause = () => new Promise((r) => setImmediate(r)),
+    own = [],
+    events = {},
+    launched = [];
+  let closed = 0,
+    now = 0,
+    timers = [];
+  const handlers = require('../service/handlers')(
+    async () => {
+      await pause();
+      const reply = replies.length > 1 ? replies.shift() : replies[0];
+      if (reply === 'hang') return new Promise(() => {});
+      if (!reply) throw new Error('Status unavailable');
+      return reply;
+    },
+    null,
+    async () => {
+      await pause();
+      return { sources: { tv: true, youtube: false }, active: false };
+    }
+  );
+  const create = (tag) => {
+      const element = new Element(tag);
+      own.push(element);
+      return element;
+    },
+    page = {
+      body: create('body'),
+      activeElement: { focus() {} },
+      createElement: create,
+      addEventListener: (n, f) => (events[n] = f)
+    },
+    window = { addEventListener() {}, close: () => closed++ };
+  vm.runInNewContext(fs.readFileSync(__dirname + '/root-settings.js', 'utf8'), {
+    window,
+    document: page,
+    Promise,
+    setTimeout: (run, delay) => {
+      timers.push({ run, at: now + delay });
+      return timers.at(-1);
+    },
+    clearTimeout: (timer) => (timers = timers.filter((t) => t !== timer)),
+    createRootExit: () => async () => {},
+    PalmServiceBridge: class {
+      cancel() {}
+      call(uri, raw) {
+        const payload = JSON.parse(raw),
+          method = uri.split('/').pop(),
+          done = (value) => this.onservicecallback(JSON.stringify(value));
+        if (method === 'launch') {
+          launched.push(payload.id);
+          done({ returnValue: true });
+        } else
+          handlers[method](payload).then((result) =>
+            done({ returnValue: true, result })
+          );
+      }
+    }
+  });
+  return {
+    panel: window.RenewalPanel,
+    visit: () => own.find((e) => e.className === 'home-visit-button'),
+    launched,
+    closed: () => closed,
+    reopen: () => events.webOSRelaunch(),
+    hide: () => {
+      page.hidden = true;
+      events.visibilitychange();
+    },
+    advance: (ms) => {
+      now += ms;
+      timers.filter((t) => t.at <= now).forEach((t) => t.run());
+    },
+    settle: async (turns = 40) => {
+      for (let i = 0; i < turns; i++) await pause();
+    }
+  };
+}
 const enables = () => calls.filter((c) => c.uri.endsWith('/enable')).length;
 const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
 (async () => {
@@ -113,7 +195,7 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
     ),
     sourceGroup = elements.find((e) => e.className === 'startup-sources');
   assert.equal(change.textContent, 'Change Home');
-  assert.equal(visit.textContent, 'LG Home via Home Chooser');
+  assert.equal(visit.textContent, 'Restore LG Home in Home Chooser');
   assert(!change.disabled, 'Change Home stays focusable');
   assert(!change.hidden);
   assert.equal(change.attrs.role, 'switch');
@@ -153,7 +235,7 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   listeners.webOSRelaunch();
   await tick();
   assert(sourceGroup.hidden, 'no flicker while status is checking');
-  assert.equal(visit.textContent, 'LG Home via Home Chooser');
+  assert.equal(visit.textContent, 'Restore LG Home in Home Chooser');
   pending.splice(0).forEach((bridge) =>
     bridge.onservicecallback(
       JSON.stringify({
@@ -175,6 +257,11 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   assert(panel.isOpen());
   assert.equal(closed, 0);
   assert(!visit.disabled);
+  assert.equal(
+    message.textContent,
+    'Could not open Home Chooser. Try again.',
+    'the status refresh keeps the error readable'
+  );
   failLaunch = false;
   // The Home Chooser visit launches Home Chooser, never LG Home or restore.
   visit.onclick();
@@ -186,11 +273,20 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
     'LG Home is never launched in Home Chooser mode'
   );
   assert.equal(restores, 0);
-  assert.equal(closed, 1, 'Root Home window closes after the launch');
-  assert(!panel.isOpen());
+  // Home Chooser is a side panel: an empty foreground would start the selected
+  // Home again and close that panel before LG Home can be selected.
+  assert.equal(closed, 0, 'Root Home stays open behind Home Chooser');
+  assert(panel.isOpen(), 'Settings stays open');
+  assert(!visit.disabled);
+  assert.equal(
+    message.textContent,
+    'Home opens the launcher selected in Home Chooser.'
+  );
   assert.equal(enables(), 0);
   // A never-activated legacy Root install reports no intent at all (#997).
   status.intent = null;
+  key(461);
+  assert(!panel.isOpen());
   panel.open();
   await tick();
   assert.equal(
@@ -200,8 +296,78 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   assert(!hint.hidden, 'manager hint stays shown without an intent');
   assert(!change.disabled);
   assert.equal(change.attrs['aria-checked'], 'false');
+  // Pressed before the first status reply, with the real single-flight service.
+  for (const [name, reply, expected, closes] of [
+    ['Home Chooser mode', status, 'org.webosbrew.homechooser', 0],
+    [
+      'without Home Chooser',
+      { intent: { phase: 'disabled' }, effective: {} },
+      'com.webos.app.home',
+      1
+    ],
+    ['failed status', null, 'com.webos.app.home', 1]
+  ]) {
+    // At every moment: the startup read, the status read and after both.
+    for (let moment = 0; moment < 12; moment++) {
+      const run = early(reply),
+        label = name + ', moment ' + moment;
+      run.panel.open();
+      await run.settle(moment);
+      run.visit().onclick();
+      if (!moment)
+        assert.equal(run.launched.length, 0, 'nothing opens unchecked');
+      await run.settle();
+      assert.deepEqual(run.launched, [expected], label);
+      assert.equal(run.closed(), closes, label);
+    }
+  }
+  // Hidden or reopened during the check: nothing opens late.
+  for (const action of ['hide', 'reopen']) {
+    const late = early(status);
+    late.panel.open();
+    late.visit().onclick();
+    late[action]();
+    await late.settle();
+    assert.deepEqual(late.launched, [], action);
+    assert.equal(late.closed(), 0, action);
+    assert(!late.visit().disabled, action);
+    if (action === 'reopen')
+      assert.equal(late.visit().textContent, 'Restore LG Home in Home Chooser');
+  }
+  // A refused first read, such as during TV startup, leaves the manager unknown.
+  const recovered = early(null, status);
+  recovered.panel.open();
+  await recovered.settle();
+  assert.equal(recovered.visit().textContent, 'Open LG Home');
+  recovered.visit().onclick();
+  await recovered.settle();
+  assert.deepEqual(recovered.launched, ['org.webosbrew.homechooser']);
+  // A hanging service never blocks the way to LG Home for longer than 15 s.
+  const hung = early('hang');
+  hung.panel.open();
+  hung.visit().onclick();
+  await hung.settle();
+  hung.advance(14999);
+  await hung.settle();
+  assert.deepEqual(hung.launched, []);
+  hung.advance(1);
+  await hung.settle();
+  assert.deepEqual(hung.launched, ['com.webos.app.home']);
+  // A reply after the limit: the next refresh waits for it instead of colliding.
+  let answer;
+  const slow = early(new Promise((r) => (answer = r)), status);
+  slow.panel.open();
+  slow.visit().onclick();
+  await slow.settle();
+  slow.reopen();
+  slow.advance(15000);
+  await slow.settle();
+  answer(status);
+  await slow.settle();
+  assert.deepEqual(slow.launched, []);
+  assert.equal(slow.visit().textContent, 'Restore LG Home in Home Chooser');
   console.log(
-    'PASS Home Chooser mode: locked Change Home, Home Chooser visit and hidden startup choices'
+    'PASS Home Chooser mode: locked Change Home, Home Chooser visit, early press and hidden startup choices'
   );
 })().catch((e) => {
   console.error(e);

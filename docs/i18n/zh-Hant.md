@@ -93,7 +93,7 @@ Root 安裝程式會在需要時自動使用經過驗證的內部暫存空間，
 - **由 CYTV 取代 Home**（預設）：Clean Your TV 透過**變更 Home**控制 Home 鍵。
 - **由 Home Chooser 取代 Home**：Home Chooser 管理 Home 鍵，**變更 Home**保持關閉。
 
-安裝 Home Chooser 後請開啟一次。安裝前 Home Chooser 中必須選擇 **LG Home**；否則設定會暫停，直到你選擇它。安裝後開啟 Home Chooser 並選擇 **Clean Your TV Home**。
+安裝 Home Chooser 後請開啟一次。安裝前 Home Chooser 中必須選擇 **LG Home**；否則設定會暫停，直到你選擇它。安裝後開啟 Home Chooser 並選擇 **Home Root**。
 
 **移除 Clean Your TV 前，請先在 Home Chooser 中選擇 LG Home。**
 

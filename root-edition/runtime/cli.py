@@ -287,11 +287,12 @@ EXTERNAL_HOME_LOCKED = ('enable', 'setup-enable', 'intent-trial', 'confirm', 'tr
 STOCK_HOME = 'com.webos.app.home'
 # On webOS 6-9 Home Chooser bind-mounts its own gate here while a launcher is selected.
 EXTERNAL_HOME_GATE = '/usr/bin/com.webos.app.home'
-# The bind source is Home Chooser's staged copy <runtime>/home-gate on the runtime
-# directory's filesystem; Home Chooser itself matches its mounts by that root name
-# and device, not by path alone.
+# The bind source is Home Chooser's staged copy on the runtime directory's
+# filesystem: <runtime>/home-gate itself, or the file inside that directory
+# (seen with 0.3.0). Home Chooser matches its mounts by root name and device too.
 EXTERNAL_HOME_RUNTIME = '/tmp/homechooser-runtime'
-EXTERNAL_HOME_GATE_ROOT = '/homechooser-runtime/home-gate'
+EXTERNAL_HOME_GATE_ROOTS = ('/homechooser-runtime/home-gate',
+                            '/homechooser-runtime/home-gate/homechooser-home-gate')
 MOUNTINFO = '/proc/self/mountinfo'
 
 
@@ -365,7 +366,7 @@ def external_home_gate_verified(path=None, runtime=None):
             for line in stream:
                 fields = line.split()
                 if len(fields) > 4 and fields[4] == EXTERNAL_HOME_GATE:
-                    if fields[2] != device or not fields[3].endswith(EXTERNAL_HOME_GATE_ROOT):
+                    if fields[2] != device or not fields[3].endswith(EXTERNAL_HOME_GATE_ROOTS):
                         return False
                     found = True
         return found

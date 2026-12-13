@@ -139,10 +139,10 @@ Paths:
   or removes Home Chooser. The existing foreign launcher check stays in place
   for CYTV Home Replace.
 - Physical Home check: after a console/desktop install the installer first asks
-  the owner to select Clean Your TV Home in Home Chooser, then runs the normal
-  physical Home press check (`cytv/outcomes.py`); failure hints point to the
-  Home Chooser selection instead of Change Home. Non-interactive runs only print
-  the selection hint.
+  the owner to select Home Root (the app title shown there) in Home Chooser,
+  then runs the normal physical Home press check (`cytv/outcomes.py`); failure
+  hints point to the Home Chooser selection instead of Change Home.
+  Non-interactive runs only print the selection hint.
 - Removal: unchanged and sends no extra TV command. The Root removal
   confirmation of `cytv uninstall` always shows a static reminder to select LG
   Home in Home Chooser first. The Homebrew tile shows a reminder on its removal
@@ -175,8 +175,9 @@ record present, no own mount, no installed or active CYTV filter, no healthy
 routing, no guardian, intent not enabled and Home Chooser's own gate verified,
 `status` reports `phase: disabled` with `external_home_active: true`, so
 Settings does not poll a CYTV recovery. The gate counts only if every mount at
-that path has Home Chooser's staged copy (`.../homechooser-runtime/home-gate`)
-as its bind root on the device of the root-owned `/tmp/homechooser-runtime`,
+that path has Home Chooser's staged copy (`.../homechooser-runtime/home-gate`,
+or `.../home-gate/homechooser-home-gate` as Home Chooser 0.3.0 mounts it) as its
+bind root on the device of the root-owned `/tmp/homechooser-runtime`,
 the same match Home Chooser uses; an unrelated mount there does not. Any own
 routing keeps the original recovery reporting.
 
@@ -203,17 +204,25 @@ can bring LG Home back then.
 
 Root Home (also with `intent: null` on a never-activated legacy install, where
 the status line reads "Home opens the launcher selected in Home Chooser."):
-**Open LG Home** becomes **LG Home via Home Chooser** with the hint
+**Open LG Home** becomes **Restore LG Home in Home Chooser** with the hint
 "Select LG Home in Home Chooser."; it launches Home Chooser, where the owner
-selects LG Home. Back does not exit to LG Home because the CYTV key filter is
-not installed. Change Home stays visible and focusable with the hint "Home
-button is managed by Home Chooser" and cannot be switched on. The startup
-choices (**Open Clean Your TV first**) need Change Home and are hidden.
+selects LG Home. The Root Home window stays open behind that side panel: with an
+empty foreground the TV would start the selected Home again and close the panel.
+Until the first status reply the Home manager is unknown, so an early press
+waits for it (at most 15 s) instead of launching LG Home. If that check fails,
+the press launches LG Home as before, which is the way out without Home Chooser;
+the manager stays unknown and the next press asks again. Back does not exit to
+LG Home because the CYTV key filter is not installed. Change Home stays visible
+and focusable with the hint "Home button is managed by Home Chooser" and cannot
+be switched on. The startup choices (**Open Clean Your TV first**) need Change
+Home and are hidden.
 
 Verification: host tests only (`tests/cytv/test_home_chooser.py`,
 `tests/cytv/test_root_reinstallation.py`,
 `root-edition/tests/test_external_home.py`,
 `root-edition/tests/test_install_home_chooser.py`,
 `root-edition/ui/test-settings-home-chooser.cjs`, Homebrew `bridge.cjs`/`ui.cjs`).
-Not device-tested; physical Home, standby/wake and cold boot with Home Chooser
-are unverified.
+On one OLED A1 (webOS 6.5.3, Home Chooser 0.3.0) a development build without the
+0.3.0 mount path, open window and early press handling above showed that physical
+Home opens the selected launcher, and the faults these three points address.
+The corrected behavior is not device-tested; cold boot remains unverified.

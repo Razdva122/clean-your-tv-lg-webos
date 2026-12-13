@@ -93,7 +93,7 @@ No-root या Root Home के मानक संस्करण में Rib
 - **CYTV से Home बदलें** (डिफ़ॉल्ट): Clean Your TV **Home बदलें** से Home बटन संभालता है।
 - **Home Chooser से Home बदलें**: Home बटन Home Chooser संभालता है और **Home बदलें** बंद रहता है।
 
-Home Chooser इंस्टॉल करने के बाद उसे एक बार खोलें। इंस्टॉलेशन से पहले Home Chooser में **LG Home** चुना होना चाहिए; वरना सेटअप तब तक रुका रहता है जब तक आप उसे नहीं चुनते। इंस्टॉलेशन के बाद Home Chooser खोलें और **Clean Your TV Home** चुनें।
+Home Chooser इंस्टॉल करने के बाद उसे एक बार खोलें। इंस्टॉलेशन से पहले Home Chooser में **LG Home** चुना होना चाहिए; वरना सेटअप तब तक रुका रहता है जब तक आप उसे नहीं चुनते। इंस्टॉलेशन के बाद Home Chooser खोलें और **Home Root** चुनें।
 
 **Clean Your TV हटाने से पहले Home Chooser में LG Home चुनें।**
 

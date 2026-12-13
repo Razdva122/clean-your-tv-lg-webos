@@ -4370,7 +4370,7 @@ if (window.HomeI18n)
 if (window.HomeI18n)
   window.HomeI18n.add({
     en: {
-      'LG Home via Home Chooser': 'LG Home via Home Chooser',
+      'Restore LG Home in Home Chooser': 'Restore LG Home in Home Chooser',
       'Select LG Home in Home Chooser.': 'Select LG Home in Home Chooser.',
       'Opening Home Chooser…': 'Opening Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4381,7 +4381,7 @@ if (window.HomeI18n)
         'Home opens the launcher selected in Home Chooser.'
     },
     cs: {
-      'LG Home via Home Chooser': 'LG Home přes Home Chooser',
+      'Restore LG Home in Home Chooser': 'Obnovit LG Home v Home Chooser',
       'Select LG Home in Home Chooser.': 'V Home Chooser vyberte LG Home.',
       'Opening Home Chooser…': 'Otevírání Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4392,7 +4392,8 @@ if (window.HomeI18n)
         'Tlačítko Home otevře spouštěč vybraný v Home Chooser.'
     },
     de: {
-      'LG Home via Home Chooser': 'LG Home über Home Chooser',
+      'Restore LG Home in Home Chooser':
+        'LG Home über Home Chooser wiederherstellen',
       'Select LG Home in Home Chooser.':
         'Wählen Sie in Home Chooser LG Home aus.',
       'Opening Home Chooser…': 'Home Chooser wird geöffnet…',
@@ -4404,7 +4405,7 @@ if (window.HomeI18n)
         'Die Home-Taste öffnet den in Home Chooser ausgewählten Launcher.'
     },
     es: {
-      'LG Home via Home Chooser': 'LG Home con Home Chooser',
+      'Restore LG Home in Home Chooser': 'Restaurar LG Home en Home Chooser',
       'Select LG Home in Home Chooser.': 'Selecciona LG Home en Home Chooser.',
       'Opening Home Chooser…': 'Abriendo Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4415,7 +4416,7 @@ if (window.HomeI18n)
         'El botón Home abre el launcher seleccionado en Home Chooser.'
     },
     'pt-BR': {
-      'LG Home via Home Chooser': 'LG Home pelo Home Chooser',
+      'Restore LG Home in Home Chooser': 'Restaurar o LG Home no Home Chooser',
       'Select LG Home in Home Chooser.': 'Selecione o LG Home no Home Chooser.',
       'Opening Home Chooser…': 'Abrindo Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4426,7 +4427,7 @@ if (window.HomeI18n)
         'O botão Home abre o launcher selecionado no Home Chooser.'
     },
     fr: {
-      'LG Home via Home Chooser': 'LG Home via Home Chooser',
+      'Restore LG Home in Home Chooser': 'Restaurer LG Home dans Home Chooser',
       'Select LG Home in Home Chooser.':
         'Sélectionnez LG Home dans Home Chooser.',
       'Opening Home Chooser…': 'Ouverture de Home Chooser…',
@@ -4438,7 +4439,7 @@ if (window.HomeI18n)
         'Le bouton Home ouvre le lanceur sélectionné dans Home Chooser.'
     },
     it: {
-      'LG Home via Home Chooser': 'LG Home tramite Home Chooser',
+      'Restore LG Home in Home Chooser': 'Ripristina LG Home in Home Chooser',
       'Select LG Home in Home Chooser.': 'Seleziona LG Home in Home Chooser.',
       'Opening Home Chooser…': 'Apertura di Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4449,7 +4450,7 @@ if (window.HomeI18n)
         'Il tasto Home apre il launcher selezionato in Home Chooser.'
     },
     ko: {
-      'LG Home via Home Chooser': 'Home Chooser로 LG Home',
+      'Restore LG Home in Home Chooser': 'Home Chooser에서 LG Home 복원',
       'Select LG Home in Home Chooser.':
         'Home Chooser에서 LG Home을 선택하세요.',
       'Opening Home Chooser…': 'Home Chooser를 여는 중…',
@@ -4461,7 +4462,7 @@ if (window.HomeI18n)
         'Home 버튼을 누르면 Home Chooser에서 선택한 런처가 열립니다.'
     },
     hi: {
-      'LG Home via Home Chooser': 'Home Chooser से LG Home',
+      'Restore LG Home in Home Chooser': 'Home Chooser में LG Home बहाल करें',
       'Select LG Home in Home Chooser.': 'Home Chooser में LG Home चुनें।',
       'Opening Home Chooser…': 'Home Chooser खोला जा रहा है…',
       'Could not open Home Chooser. Try again.':
@@ -4472,7 +4473,7 @@ if (window.HomeI18n)
         'Home बटन Home Chooser में चुना गया लॉन्चर खोलता है।'
     },
     pl: {
-      'LG Home via Home Chooser': 'LG Home przez Home Chooser',
+      'Restore LG Home in Home Chooser': 'Przywróć LG Home w Home Chooser',
       'Select LG Home in Home Chooser.': 'Wybierz LG Home w Home Chooser.',
       'Opening Home Chooser…': 'Otwieranie Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4483,7 +4484,7 @@ if (window.HomeI18n)
         'Przycisk Home otwiera launcher wybrany w Home Chooser.'
     },
     ro: {
-      'LG Home via Home Chooser': 'LG Home prin Home Chooser',
+      'Restore LG Home in Home Chooser': 'Restabilește LG Home în Home Chooser',
       'Select LG Home in Home Chooser.': 'Selectează LG Home în Home Chooser.',
       'Opening Home Chooser…': 'Se deschide Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4494,7 +4495,7 @@ if (window.HomeI18n)
         'Butonul Home deschide launcherul selectat în Home Chooser.'
     },
     ru: {
-      'LG Home via Home Chooser': 'LG Home через Home Chooser',
+      'Restore LG Home in Home Chooser': 'Восстановить LG Home в Home Chooser',
       'Select LG Home in Home Chooser.': 'Выберите LG Home в Home Chooser.',
       'Opening Home Chooser…': 'Открытие Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4505,7 +4506,7 @@ if (window.HomeI18n)
         'Кнопка Home открывает лаунчер, выбранный в Home Chooser.'
     },
     'zh-Hans': {
-      'LG Home via Home Chooser': '通过 Home Chooser 返回 LG Home',
+      'Restore LG Home in Home Chooser': '在 Home Chooser 中恢复 LG Home',
       'Select LG Home in Home Chooser.': '请在 Home Chooser 中选择 LG Home。',
       'Opening Home Chooser…': '正在打开 Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4516,7 +4517,7 @@ if (window.HomeI18n)
         'Home 键会打开在 Home Chooser 中选择的启动器。'
     },
     'zh-Hant': {
-      'LG Home via Home Chooser': '透過 Home Chooser 返回 LG Home',
+      'Restore LG Home in Home Chooser': '在 Home Chooser 中還原 LG Home',
       'Select LG Home in Home Chooser.': '請在 Home Chooser 中選擇 LG Home。',
       'Opening Home Chooser…': '正在開啟 Home Chooser…',
       'Could not open Home Chooser. Try again.':

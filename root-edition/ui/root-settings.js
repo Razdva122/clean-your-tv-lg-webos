@@ -44,6 +44,9 @@
     // requested). The record only disappears with Root removal, so the last
     // verified reading survives status refreshes without flicker.
     var externalHome = null;
+    // Until the first status reply, the Home manager is unknown. Launching LG
+    // Home then would only restart Clean Your TV in Home Chooser mode.
+    var homeManagerChecked = false;
     function homeChooserManaged() {
       return externalHome === 'home-chooser';
     }
@@ -249,14 +252,10 @@
           throw new Error(failure || 'Could not open LG Home. Try again.');
       });
     }
+    // Home Chooser is a side panel. This window stays open behind it: without a
+    // foreground app the TV starts the selected Home again and closes the panel.
     function openHomeChooser() {
-      var ticket = windowGeneration;
-      return launch(
-        HOME_CHOOSER,
-        'Could not open Home Chooser. Try again.'
-      ).then(function () {
-        if (windowGeneration === ticket) window.close();
-      });
+      return launch(HOME_CHOOSER, 'Could not open Home Chooser. Try again.');
     }
     function leaveHome() {
       var ticket = windowGeneration;
@@ -289,6 +288,33 @@
               'Root control did not confirm success. Check status before retrying.'
           );
         return reply.result.result;
+      });
+    }
+    function readStatus() {
+      return control('status').then(function (status) {
+        if (status && typeof status === 'object' && 'intent' in status) {
+          externalHome = status.external_home || null;
+          homeManagerChecked = true;
+        }
+        return status;
+      });
+    }
+    // The service refuses a second status read, so wait for the running one and
+    // let later reads wait for this one. After a failed or slow check the manager
+    // stays unknown: this press opens LG Home as before, the next one asks again.
+    function checkHomeManager() {
+      var timer;
+      function check() {
+        if (!homeManagerChecked) return readStatus();
+      }
+      refreshTail = refreshTail.then(check, check).catch(function () {});
+      return Promise.race([
+        refreshTail,
+        new Promise(function (resolve) {
+          timer = setTimeout(resolve, 15000);
+        })
+      ]).then(function () {
+        clearTimeout(timer);
       });
     }
     function stopModePoll() {
@@ -330,12 +356,11 @@
     }
     function setRoutingStatus(status) {
       rootStatus = status;
-      if (status) externalHome = status.external_home || null;
       var managed = homeChooserManaged();
       var restore = !managed && visitRestoresHome();
       buttons[1].textContent = t(
         managed
-          ? 'LG Home via Home Chooser'
+          ? 'Restore LG Home in Home Chooser'
           : !status
             ? 'Open LG Home'
             : restore
@@ -387,7 +412,7 @@
               busy
             )
               return;
-            return control('status');
+            return readStatus();
           })
           .then(function (status) {
             if (
@@ -695,25 +720,54 @@
       buttons.forEach(function (b) {
         b.disabled = true;
       });
-      var managed = homeChooserManaged();
-      message.textContent = t(
-        managed ? 'Opening Home Chooser…' : 'Opening LG Home…'
-      );
-      (managed ? openHomeChooser() : visitRestoresHome() ? exit() : leaveHome())
-        .then(function () {
+      var ticket = windowGeneration,
+        failure = '';
+      function visit() {
+        // The window was hidden or reopened during the check: open nothing late.
+        if (ticket !== windowGeneration || document.hidden) return false;
+        var managed = homeChooserManaged();
+        message.textContent = t(
+          managed ? 'Opening Home Chooser…' : 'Opening LG Home…'
+        );
+        // An early press on "Open LG Home" stays a plain visit; only the loaded
+        // status offers "Restore LG Home".
+        return (
+          managed
+            ? openHomeChooser()
+            : visitRestoresHome()
+              ? exit()
+              : leaveHome()
+        ).then(function () {
+          return !managed;
+        });
+      }
+      if (!homeManagerChecked)
+        message.textContent = t('Checking Home control…');
+      (homeManagerChecked
+        ? Promise.resolve(visit())
+        : checkHomeManager().then(visit)
+      )
+        .then(function (left) {
           busy = false;
-          close();
+          if (left) close();
         })
         .catch(function (e) {
           busy = false;
-          message.textContent = t(e.message);
+          failure = e.message;
+          message.textContent = t(failure);
         })
         .finally(function () {
           buttons.forEach(function (b) {
             b.disabled = false;
           });
           if (!panel.hidden) {
-            refreshMode();
+            var refreshed = refreshMode(),
+              generation = statusGeneration;
+            refreshed.then(function () {
+              // The refreshed status must not hide why nothing opened.
+              if (failure && generation === statusGeneration)
+                message.textContent = t(failure);
+            });
             focus(1);
           }
         });

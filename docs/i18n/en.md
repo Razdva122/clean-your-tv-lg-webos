@@ -93,7 +93,7 @@ If [Home Chooser](https://github.com/webosbrew/home-chooser) is installed from H
 - **CYTV Home Replace** (default): Clean Your TV controls the Home button with **Change Home**.
 - **Home Chooser Home Replace**: Home Chooser manages the Home button and **Change Home** stays off.
 
-After installing Home Chooser, open it once. **LG Home** must be selected in Home Chooser before installation; otherwise setup stops until you select it. After installation, open Home Chooser and select **Clean Your TV Home**.
+After installing Home Chooser, open it once. **LG Home** must be selected in Home Chooser before installation; otherwise setup stops until you select it. After installation, open Home Chooser and select **Home Root**.
 
 **Before removing Clean Your TV, select LG Home in Home Chooser.**
 
