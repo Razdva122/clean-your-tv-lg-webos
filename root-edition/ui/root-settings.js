@@ -290,33 +290,6 @@
         return reply.result.result;
       });
     }
-    function readStatus() {
-      return control('status').then(function (status) {
-        if (status && typeof status === 'object' && 'intent' in status) {
-          externalHome = status.external_home || null;
-          homeManagerChecked = true;
-        }
-        return status;
-      });
-    }
-    // The service refuses a second status read, so wait for the running one and
-    // let later reads wait for this one. After a failed or slow check the manager
-    // stays unknown: this press opens LG Home as before, the next one asks again.
-    function checkHomeManager() {
-      var timer;
-      function check() {
-        if (!homeManagerChecked) return readStatus();
-      }
-      refreshTail = refreshTail.then(check, check).catch(function () {});
-      return Promise.race([
-        refreshTail,
-        new Promise(function (resolve) {
-          timer = setTimeout(resolve, 15000);
-        })
-      ]).then(function () {
-        clearTimeout(timer);
-      });
-    }
     function stopModePoll() {
       clearTimeout(statusTimer);
       statusTimer = null;
@@ -356,6 +329,7 @@
     }
     function setRoutingStatus(status) {
       rootStatus = status;
+      buttons[1].disabled = !homeManagerChecked;
       var managed = homeChooserManaged();
       var restore = !managed && visitRestoresHome();
       buttons[1].textContent = t(
@@ -412,7 +386,7 @@
               busy
             )
               return;
-            return readStatus();
+            return control('status');
           })
           .then(function (status) {
             if (
@@ -430,6 +404,9 @@
                 (!status.intent || typeof status.intent.phase !== 'string'))
             )
               throw new Error('Invalid service response');
+            externalHome = status.external_home;
+            homeManagerChecked =
+              !('external_home' in status) || externalHome === 'home-chooser';
             setRoutingStatus(status);
             renderSources();
             var phase = status.intent && status.intent.phase,
@@ -720,36 +697,15 @@
       buttons.forEach(function (b) {
         b.disabled = true;
       });
-      var ticket = windowGeneration,
+      var managed = homeChooserManaged(),
         failure = '';
-      function visit() {
-        // The window was hidden or reopened during the check: open nothing late.
-        if (ticket !== windowGeneration || document.hidden) return false;
-        var managed = homeChooserManaged();
-        message.textContent = t(
-          managed ? 'Opening Home Chooser…' : 'Opening LG Home…'
-        );
-        // An early press on "Open LG Home" stays a plain visit; only the loaded
-        // status offers "Restore LG Home".
-        return (
-          managed
-            ? openHomeChooser()
-            : visitRestoresHome()
-              ? exit()
-              : leaveHome()
-        ).then(function () {
-          return !managed;
-        });
-      }
-      if (!homeManagerChecked)
-        message.textContent = t('Checking Home control…');
-      (homeManagerChecked
-        ? Promise.resolve(visit())
-        : checkHomeManager().then(visit)
-      )
-        .then(function (left) {
+      message.textContent = t(
+        managed ? 'Opening Home Chooser…' : 'Opening LG Home…'
+      );
+      (managed ? openHomeChooser() : visitRestoresHome() ? exit() : leaveHome())
+        .then(function () {
           busy = false;
-          if (left) close();
+          if (!managed) close();
         })
         .catch(function (e) {
           busy = false;

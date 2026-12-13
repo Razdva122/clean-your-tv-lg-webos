@@ -168,6 +168,7 @@ function early(...replies) {
     launched,
     closed: () => closed,
     reopen: () => events.webOSRelaunch(),
+    back: () => events.keydown({ keyCode: 461, preventDefault() {}, stopImmediatePropagation() {} }),
     hide: () => {
       page.hidden = true;
       events.visibilitychange();
@@ -296,76 +297,46 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   assert(!hint.hidden, 'manager hint stays shown without an intent');
   assert(!change.disabled);
   assert.equal(change.attrs['aria-checked'], 'false');
-  // Pressed before the first status reply, with the real single-flight service.
-  for (const [name, reply, expected, closes] of [
-    ['Home Chooser mode', status, 'org.webosbrew.homechooser', 0],
-    [
-      'without Home Chooser',
-      { intent: { phase: 'disabled' }, effective: {} },
-      'com.webos.app.home',
-      1
-    ],
-    ['failed status', null, 'com.webos.app.home', 1]
+  const ordinary = { intent: { phase: 'disabled' }, effective: {} };
+  for (const [reply, id] of [
+    [ordinary, 'com.webos.app.home'],
+    [status, 'org.webosbrew.homechooser']
   ]) {
-    // At every moment: the startup read, the status read and after both.
-    for (let moment = 0; moment < 12; moment++) {
-      const run = early(reply),
-        label = name + ', moment ' + moment;
+    for (const next of [null, 'hang']) {
+      const run = early(reply, next);
       run.panel.open();
-      await run.settle(moment);
+      assert(run.visit().disabled, 'unknown owner');
       run.visit().onclick();
-      if (!moment)
-        assert.equal(run.launched.length, 0, 'nothing opens unchecked');
       await run.settle();
-      assert.deepEqual(run.launched, [expected], label);
-      assert.equal(run.closed(), closes, label);
+      assert.deepEqual(run.launched, [], 'no deferred launch');
+      run.reopen();
+      await run.settle();
+      run.visit().onclick();
+      assert.deepEqual(run.launched, [id], 'confirmed owner launches immediately');
     }
   }
-  // Hidden or reopened during the check: nothing opens late.
-  for (const action of ['hide', 'reopen']) {
-    const late = early(status);
+  for (const invalid of [null, 'hang', { intent: false }, { intent: null, external_home: 'invalid' }]) {
+    const run = early(invalid);
+    run.panel.open();
+    await run.settle();
+    run.advance(15000);
+    await run.settle();
+    run.visit().onclick();
+    assert.deepEqual(run.launched, []);
+    assert(run.visit().disabled);
+  }
+  for (const action of ['back', 'hide', 'reopen']) {
+    let answer;
+    const late = early(new Promise((resolve) => { answer = resolve; }), status);
     late.panel.open();
+    await late.settle();
     late.visit().onclick();
     late[action]();
+    if (action === 'back') assert(!late.panel.isOpen(), 'Back works during lookup');
+    answer(status);
     await late.settle();
     assert.deepEqual(late.launched, [], action);
-    assert.equal(late.closed(), 0, action);
-    assert(!late.visit().disabled, action);
-    if (action === 'reopen')
-      assert.equal(late.visit().textContent, 'Restore LG Home in Home Chooser');
   }
-  // A refused first read, such as during TV startup, leaves the manager unknown.
-  const recovered = early(null, status);
-  recovered.panel.open();
-  await recovered.settle();
-  assert.equal(recovered.visit().textContent, 'Open LG Home');
-  recovered.visit().onclick();
-  await recovered.settle();
-  assert.deepEqual(recovered.launched, ['org.webosbrew.homechooser']);
-  // A hanging service never blocks the way to LG Home for longer than 15 s.
-  const hung = early('hang');
-  hung.panel.open();
-  hung.visit().onclick();
-  await hung.settle();
-  hung.advance(14999);
-  await hung.settle();
-  assert.deepEqual(hung.launched, []);
-  hung.advance(1);
-  await hung.settle();
-  assert.deepEqual(hung.launched, ['com.webos.app.home']);
-  // A reply after the limit: the next refresh waits for it instead of colliding.
-  let answer;
-  const slow = early(new Promise((r) => (answer = r)), status);
-  slow.panel.open();
-  slow.visit().onclick();
-  await slow.settle();
-  slow.reopen();
-  slow.advance(15000);
-  await slow.settle();
-  answer(status);
-  await slow.settle();
-  assert.deepEqual(slow.launched, []);
-  assert.equal(slow.visit().textContent, 'Restore LG Home in Home Chooser');
   console.log(
     'PASS Home Chooser mode: locked Change Home, Home Chooser visit, early press and hidden startup choices'
   );
