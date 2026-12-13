@@ -44,6 +44,9 @@
     // requested). The record only disappears with Root removal, so the last
     // verified reading survives status refreshes without flicker.
     var externalHome = null;
+    // Until the first status reply, the Home manager is unknown. Launching LG
+    // Home then would only restart Clean Your TV in Home Chooser mode.
+    var homeManagerChecked = false;
     function homeChooserManaged() {
       return externalHome === 'home-chooser';
     }
@@ -249,14 +252,10 @@
           throw new Error(failure || 'Could not open LG Home. Try again.');
       });
     }
+    // Home Chooser is a side panel. This window stays open behind it: without a
+    // foreground app the TV starts the selected Home again and closes the panel.
     function openHomeChooser() {
-      var ticket = windowGeneration;
-      return launch(
-        HOME_CHOOSER,
-        'Could not open Home Chooser. Try again.'
-      ).then(function () {
-        if (windowGeneration === ticket) window.close();
-      });
+      return launch(HOME_CHOOSER, 'Could not open Home Chooser. Try again.');
     }
     function leaveHome() {
       var ticket = windowGeneration;
@@ -330,12 +329,12 @@
     }
     function setRoutingStatus(status) {
       rootStatus = status;
-      if (status) externalHome = status.external_home || null;
+      buttons[1].disabled = !homeManagerChecked;
       var managed = homeChooserManaged();
       var restore = !managed && visitRestoresHome();
       buttons[1].textContent = t(
         managed
-          ? 'LG Home via Home Chooser'
+          ? 'Restore LG Home in Home Chooser'
           : !status
             ? 'Open LG Home'
             : restore
@@ -405,6 +404,9 @@
                 (!status.intent || typeof status.intent.phase !== 'string'))
             )
               throw new Error('Invalid service response');
+            externalHome = status.external_home;
+            homeManagerChecked =
+              !('external_home' in status) || externalHome === 'home-chooser';
             setRoutingStatus(status);
             renderSources();
             var phase = status.intent && status.intent.phase,
@@ -695,25 +697,33 @@
       buttons.forEach(function (b) {
         b.disabled = true;
       });
-      var managed = homeChooserManaged();
+      var managed = homeChooserManaged(),
+        failure = '';
       message.textContent = t(
         managed ? 'Opening Home Chooser…' : 'Opening LG Home…'
       );
       (managed ? openHomeChooser() : visitRestoresHome() ? exit() : leaveHome())
         .then(function () {
           busy = false;
-          close();
+          if (!managed) close();
         })
         .catch(function (e) {
           busy = false;
-          message.textContent = t(e.message);
+          failure = e.message;
+          message.textContent = t(failure);
         })
         .finally(function () {
           buttons.forEach(function (b) {
             b.disabled = false;
           });
           if (!panel.hidden) {
-            refreshMode();
+            var refreshed = refreshMode(),
+              generation = statusGeneration;
+            refreshed.then(function () {
+              // The refreshed status must not hide why nothing opened.
+              if (failure && generation === statusGeneration)
+                message.textContent = t(failure);
+            });
             focus(1);
           }
         });

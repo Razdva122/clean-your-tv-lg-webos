@@ -99,6 +99,89 @@ function key(keyCode) {
     stopImmediatePropagation() {}
   });
 }
+// A fresh Settings page on the real service handler, which refuses overlapping
+// reads. `replies` are the Root status per read, the last one repeats; null means
+// the read fails, 'hang' never answers and a promise answers later. Time passes only through advance().
+function early(...replies) {
+  const pause = () => new Promise((r) => setImmediate(r)),
+    own = [],
+    events = {},
+    launched = [];
+  let closed = 0,
+    now = 0,
+    timers = [];
+  const handlers = require('../service/handlers')(
+    async () => {
+      await pause();
+      const reply = replies.length > 1 ? replies.shift() : replies[0];
+      if (reply === 'hang') return new Promise(() => {});
+      if (!reply) throw new Error('Status unavailable');
+      return reply;
+    },
+    null,
+    async () => {
+      await pause();
+      return { sources: { tv: true, youtube: false }, active: false };
+    }
+  );
+  const create = (tag) => {
+      const element = new Element(tag);
+      own.push(element);
+      return element;
+    },
+    page = {
+      body: create('body'),
+      activeElement: { focus() {} },
+      createElement: create,
+      addEventListener: (n, f) => (events[n] = f)
+    },
+    window = { addEventListener() {}, close: () => closed++ };
+  vm.runInNewContext(fs.readFileSync(__dirname + '/root-settings.js', 'utf8'), {
+    window,
+    document: page,
+    Promise,
+    setTimeout: (run, delay) => {
+      timers.push({ run, at: now + delay });
+      return timers.at(-1);
+    },
+    clearTimeout: (timer) => (timers = timers.filter((t) => t !== timer)),
+    createRootExit: () => async () => {},
+    PalmServiceBridge: class {
+      cancel() {}
+      call(uri, raw) {
+        const payload = JSON.parse(raw),
+          method = uri.split('/').pop(),
+          done = (value) => this.onservicecallback(JSON.stringify(value));
+        if (method === 'launch') {
+          launched.push(payload.id);
+          done({ returnValue: true });
+        } else
+          handlers[method](payload).then((result) =>
+            done({ returnValue: true, result })
+          );
+      }
+    }
+  });
+  return {
+    panel: window.RenewalPanel,
+    visit: () => own.find((e) => e.className === 'home-visit-button'),
+    launched,
+    closed: () => closed,
+    reopen: () => events.webOSRelaunch(),
+    back: () => events.keydown({ keyCode: 461, preventDefault() {}, stopImmediatePropagation() {} }),
+    hide: () => {
+      page.hidden = true;
+      events.visibilitychange();
+    },
+    advance: (ms) => {
+      now += ms;
+      timers.filter((t) => t.at <= now).forEach((t) => t.run());
+    },
+    settle: async (turns = 40) => {
+      for (let i = 0; i < turns; i++) await pause();
+    }
+  };
+}
 const enables = () => calls.filter((c) => c.uri.endsWith('/enable')).length;
 const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
 (async () => {
@@ -113,7 +196,7 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
     ),
     sourceGroup = elements.find((e) => e.className === 'startup-sources');
   assert.equal(change.textContent, 'Change Home');
-  assert.equal(visit.textContent, 'LG Home via Home Chooser');
+  assert.equal(visit.textContent, 'Restore LG Home in Home Chooser');
   assert(!change.disabled, 'Change Home stays focusable');
   assert(!change.hidden);
   assert.equal(change.attrs.role, 'switch');
@@ -153,7 +236,7 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   listeners.webOSRelaunch();
   await tick();
   assert(sourceGroup.hidden, 'no flicker while status is checking');
-  assert.equal(visit.textContent, 'LG Home via Home Chooser');
+  assert.equal(visit.textContent, 'Restore LG Home in Home Chooser');
   pending.splice(0).forEach((bridge) =>
     bridge.onservicecallback(
       JSON.stringify({
@@ -175,6 +258,11 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   assert(panel.isOpen());
   assert.equal(closed, 0);
   assert(!visit.disabled);
+  assert.equal(
+    message.textContent,
+    'Could not open Home Chooser. Try again.',
+    'the status refresh keeps the error readable'
+  );
   failLaunch = false;
   // The Home Chooser visit launches Home Chooser, never LG Home or restore.
   visit.onclick();
@@ -186,11 +274,20 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
     'LG Home is never launched in Home Chooser mode'
   );
   assert.equal(restores, 0);
-  assert.equal(closed, 1, 'Root Home window closes after the launch');
-  assert(!panel.isOpen());
+  // Home Chooser is a side panel: an empty foreground would start the selected
+  // Home again and close that panel before LG Home can be selected.
+  assert.equal(closed, 0, 'Root Home stays open behind Home Chooser');
+  assert(panel.isOpen(), 'Settings stays open');
+  assert(!visit.disabled);
+  assert.equal(
+    message.textContent,
+    'Home opens the launcher selected in Home Chooser.'
+  );
   assert.equal(enables(), 0);
   // A never-activated legacy Root install reports no intent at all (#997).
   status.intent = null;
+  key(461);
+  assert(!panel.isOpen());
   panel.open();
   await tick();
   assert.equal(
@@ -200,8 +297,48 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   assert(!hint.hidden, 'manager hint stays shown without an intent');
   assert(!change.disabled);
   assert.equal(change.attrs['aria-checked'], 'false');
+  const ordinary = { intent: { phase: 'disabled' }, effective: {} };
+  for (const [reply, id] of [
+    [ordinary, 'com.webos.app.home'],
+    [status, 'org.webosbrew.homechooser']
+  ]) {
+    for (const next of [null, 'hang']) {
+      const run = early(reply, next);
+      run.panel.open();
+      assert(run.visit().disabled, 'unknown owner');
+      run.visit().onclick();
+      await run.settle();
+      assert.deepEqual(run.launched, [], 'no deferred launch');
+      run.reopen();
+      await run.settle();
+      run.visit().onclick();
+      assert.deepEqual(run.launched, [id], 'confirmed owner launches immediately');
+    }
+  }
+  for (const invalid of [null, 'hang', { intent: false }, { intent: null, external_home: 'invalid' }]) {
+    const run = early(invalid);
+    run.panel.open();
+    await run.settle();
+    run.advance(15000);
+    await run.settle();
+    run.visit().onclick();
+    assert.deepEqual(run.launched, []);
+    assert(run.visit().disabled);
+  }
+  for (const action of ['back', 'hide', 'reopen']) {
+    let answer;
+    const late = early(new Promise((resolve) => { answer = resolve; }), status);
+    late.panel.open();
+    await late.settle();
+    late.visit().onclick();
+    late[action]();
+    if (action === 'back') assert(!late.panel.isOpen(), 'Back works during lookup');
+    answer(status);
+    await late.settle();
+    assert.deepEqual(late.launched, [], action);
+  }
   console.log(
-    'PASS Home Chooser mode: locked Change Home, Home Chooser visit and hidden startup choices'
+    'PASS Home Chooser mode: locked Change Home, Home Chooser visit, early press and hidden startup choices'
   );
 })().catch((e) => {
   console.error(e);

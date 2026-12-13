@@ -13,12 +13,12 @@ REVIEW = 'Review TV checks'
 HOME_RESULT_PROMPT = 'Home button result [4]: '
 START_HELPER = 'Packages verified. Open Home Helper on the TV and choose Start Helper when ready.'
 EXTERNAL_HOME = 'Home Chooser manages the Home button. Change Home stays off.'
-EXTERNAL_HOME_NEXT = 'Open Home Chooser on the TV and select Clean Your TV Home to use it with the Home button.'
-EXTERNAL_HOME_SELECT = 'First open Home Chooser on the TV and select Clean Your TV Home.'
+EXTERNAL_HOME_NEXT = 'Open Home Chooser on the TV and select Home Root to use it with the Home button.'
+EXTERNAL_HOME_SELECT = 'First open Home Chooser on the TV and select Home Root.'
 # Home Chooser mode: a failed press points to the Home Chooser selection, not Change Home.
 EXTERNAL_HOME_DETAILS = {
-    'lg-home': 'LG Home opened. Check that Clean Your TV Home is selected in Home Chooser.',
-    'no-visible-response': ('The screen did not change. Check that Clean Your TV Home is selected in Home Chooser '
+    'lg-home': 'LG Home opened. Check that Home Root is selected in Home Chooser.',
+    'no-visible-response': ('The screen did not change. Check that Home Root is selected in Home Chooser '
                             'and save the diagnostic report.'),
 }
 

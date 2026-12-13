@@ -93,7 +93,7 @@ Jeśli [Home Chooser](https://github.com/webosbrew/home-chooser) jest zainstalow
 - **CYTV zastępuje Home** (domyślnie): Clean Your TV steruje przyciskiem Home za pomocą **Zmień Home**.
 - **Home Chooser zastępuje Home**: przyciskiem Home zarządza Home Chooser, a **Zmień Home** pozostaje wyłączone.
 
-Po zainstalowaniu Home Chooser otwórz go raz. Przed instalacją w Home Chooser musi być wybrany **LG Home**; w przeciwnym razie konfiguracja zatrzyma się, dopóki go nie wybierzesz. Po instalacji otwórz Home Chooser i wybierz **Clean Your TV Home**.
+Po zainstalowaniu Home Chooser otwórz go raz. Przed instalacją w Home Chooser musi być wybrany **LG Home**; w przeciwnym razie konfiguracja zatrzyma się, dopóki go nie wybierzesz. Po instalacji otwórz Home Chooser i wybierz **Home Root**.
 
 **Przed usunięciem Clean Your TV wybierz LG Home w Home Chooser.**
 

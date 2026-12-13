@@ -163,8 +163,7 @@ class RootReinstallationFlowTests(unittest.TestCase):
         # Home Chooser mode (#997): the owner sees the choice between the version
         # list and the question, for an installation and a reinstallation.
         from cytv import home_chooser
-        from cytv.outcomes import EXTERNAL_HOME
-        lines = {home_chooser.MANAGER: EXTERNAL_HOME, home_chooser.STANDARD: home_chooser.CYTV_DETAIL}
+        lines = {home_chooser.MANAGER: home_chooser.CHOOSER_DETAIL, home_chooser.STANDARD: home_chooser.CYTV_DETAIL}
         for question, preflight in (('Install these versions?', lambda tv_info, **kw: None),
                                     ('Reinstall Root?', None)):
             for choice in (home_chooser.MANAGER, home_chooser.STANDARD, None):
@@ -186,13 +185,13 @@ class RootReinstallationFlowTests(unittest.TestCase):
                         self.assertEqual(text.count(line), 1 if value == choice else 0, text)
 
     def test_home_chooser_option_is_shown_before_the_confirmation(self):
-        from cytv.outcomes import EXTERNAL_HOME
+        from cytv import home_chooser
         with patch('cytv.home_chooser.require_lg_home'):
             code, _, _, output = self.run_install(preflight=lambda tv_info, **kw: None, yes=False,
                                                   extra=['--home-manager', 'home-chooser'],
                                                   answer=lambda q: 'n' if 'Install these versions?' in q else '')
         self.assertEqual(code, 0, str(output))
-        self.assertIn(EXTERNAL_HOME, ' '.join(' '.join(map(str, output)).split()))
+        self.assertIn(home_chooser.CHOOSER_DETAIL, ' '.join(' '.join(map(str, output)).split()))
 
     def test_reinstall_without_home_chooser_records_no_choice(self):
         with patch('cytv.home_chooser.offer', return_value=None) as offered:

@@ -145,14 +145,14 @@ unchanged. To use Home Chooser Home Replace:
    `--home-manager home-chooser`; on-TV installer: the same button on the review
    screen). With the option, a missing Home Chooser stops installation before
    any change; it never falls back to Change Home.
-4. After installation, open Home Chooser and select **Clean Your TV Home**. The
-   installer then asks you to press Home once on the physical remote and to
-   report what opened, as in the normal Root setup.
+4. After installation, open Home Chooser and select **Home Root**, the name of
+   Clean Your TV Home there. The installer then asks you to press Home once on
+   the physical remote and to report what opened, as in the normal Root setup.
 
 In this mode Clean Your TV never turns on **Change Home**: there is no key filter
 or Home guardian, the Home button and triple-Home are handled by Home Chooser,
-and **Open LG Home** in Home settings becomes **LG Home via Home Chooser**: it
-opens Home Chooser, where you select LG Home. The startup choices under
+and **Open LG Home** in Home settings becomes **Restore LG Home in Home
+Chooser**: it opens Home Chooser, where you select LG Home. The startup choices under
 **Open Clean Your TV first** need Change Home, so they are not shown.
 
 > [!IMPORTANT]
