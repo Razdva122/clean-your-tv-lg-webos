@@ -129,12 +129,13 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(home_chooser.offer(installer, lambda prompt: '1', self.console()), home_chooser.STANDARD)
         self.assertEqual(home_chooser.offer(installer, lambda prompt: '2', self.console()), 'home-chooser')
 
-    def test_option_details_stay_short_without_the_setting_name(self):
+    def test_option_details_stay_short(self):
         # The desktop list is as wide as its longest entry.
+        # Change Home stays off in Home Chooser mode, so that option does not name it.
+        self.assertNotIn('Change Home', home_chooser.CHOOSER_DETAIL)
         self.addCleanup(i18n.set_language, 'en')
         for title, detail in ((home_chooser.CYTV_TITLE, home_chooser.CYTV_DETAIL),
                               (home_chooser.CHOOSER_TITLE, home_chooser.CHOOSER_DETAIL)):
-            self.assertNotIn('Change Home', detail)
             for language in i18n.LANGUAGES:
                 if language == 'auto':
                     continue

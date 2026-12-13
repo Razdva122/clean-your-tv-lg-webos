@@ -40,7 +40,7 @@ REMOVE_FIRST = ('If Home Chooser manages the Home button, first select LG Home i
 # The Home button step, shown only while Home Chooser is installed.
 HEADING = 'How should the Home button work?'
 CYTV_TITLE = 'CYTV Home Replace'
-CYTV_DETAIL = 'Clean Your TV controls the Home button itself.'
+CYTV_DETAIL = 'Clean Your TV controls the Home button itself with Change Home.'
 CHOOSER_TITLE = 'Home Chooser Home Replace'
 CHOOSER_DETAIL = 'Clean Your TV runs as a launcher through Home Chooser.'
 PROMPT = 'Home button [1]: '
