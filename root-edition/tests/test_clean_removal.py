@@ -2987,7 +2987,9 @@ def luna(uri, payload):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
             present.add(app)
-            return {'completed': True}
+            return {'completed': True, 'event': {'id': app, 'statusValue': 30,
+                    'details': {'packageId': app, 'client': 'com.webos.lunasend-99',
+                                'ipkFile': '/var/lib/clean-your-tv-installer/cytv-root-install-fixture/package.ipk'}}}
         def provision(args):
             provisions.append(args[-1])
             return {'returnValue': True}
@@ -3016,6 +3018,13 @@ def luna(uri, payload):
             install.assert_called_once_with(bundle.parent)
         self.assertEqual(provisions, ['apply', 'refresh', 'finalize'])
         self.assertEqual(json.loads((root/'deploy.json').read_text())['stage'], 'installed-recovery-only')
+        # Replay the next boot with the actual product request and deployed bundle.
+        import package_identity
+        callback = installed/'usr/palm/services'/(deploy.APP+'.service')/'boot-recover.sh'
+        (root/'service').mkdir(mode=0o700)
+        shutil.copyfile(callback, root/'service/boot-recover.sh')
+        states = {deploy.APP: root, package_identity.UPDATER: updater, package_identity.SYSTEM: root.parent/'system'}
+        package_identity.verify_standalone_boot(states, Path(driver.store.root), installed, uid=os.getuid())
 
     def test_only_first_profileless_home_readback_can_retire_an_orphan_filter(self):
         import deploy

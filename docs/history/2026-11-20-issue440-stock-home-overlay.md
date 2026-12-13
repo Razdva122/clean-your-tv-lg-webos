@@ -56,3 +56,33 @@ are modeled, leaving original-device acceptance outstanding.
 - Independent review found no blocking findings. The late-chain-drift regression
   was corrected to mutate during the second SAM observation and passes.
 - `git diff --check` passes. The exact firmware and owner TV were not executed.
+
+## Follow-up on 2026-12-13
+
+The [owner's v1.34.0 result](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/440#issuecomment-7671614935)
+confirms completion of the pending removal on the second attempt. After a
+restart, fresh Root setup completed and physical Home opened Clean Your TV.
+After another restart, physical Home opened LG Home and the report showed
+`explicit_off`. The report covers the same 65NANO926PB on 03.34.55, SDK 6.3.2,
+with macOS ARM64 cytv 0.28.0 and Root 0.30.0. The restart method and remote
+model are unknown.
+
+The schema 3 compositor package installs without Root Updater. Its private
+startup guard looked for the updater's package record and accepted standalone
+proof only after a legacy Beta migration. Both fresh installation paths
+therefore failed to write the normal boot marker. Without that marker, even a
+previously authorized session falls back to LG Home. The native restore path
+can record `explicit_off` during that fallback.
+
+The host regression reproduces the missing marker and checks that a verified
+install supplies it to the next session even with a reused kernel boot ID.
+The cleanup regression uses the coordinator's actual completion record and
+the generated compositor package. The marker alone cannot enable Home.
+The independent settings, shutdown, failsafe and stop checks still apply.
+
+The exact image remains unavailable as described above. The comparable
+[W21 investigation](2026-12-08-issue1031-root-home-readback.md) cannot establish
+the live Home setting or shutdown support on this TV. Those checks are
+[requested separately](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/440#issuecomment-7673594228).
+Reboot routing with the change, standby, sound, updates and rollback remain
+untested on the reported device.
