@@ -54,8 +54,10 @@ and creating your own theme.
 
 ## Download and install
 
+> **A1 Windows feedback build for #1085.** Use [v1.34.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.34.0) for stable downloads. The block below identifies the isolated feedback build.
+
 <!-- release:downloads -->
-Current stable release: **[v1.34.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.34.0)** — [release notes](docs/RELEASE-1.34.0.md).
+Current stable release: **[v1.34.1085](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.34.1085)** — [release notes](docs/RELEASE-1.34.1085.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
