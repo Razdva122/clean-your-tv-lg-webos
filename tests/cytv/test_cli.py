@@ -95,8 +95,9 @@ class CLITests(unittest.TestCase):
                                  write=write, connect=lambda *_: MagicMock(), ask=lambda _: 'y')
                         self.assertEqual(recover.call_count, 1, '\n'.join(output))
                     command = 'cytv uninstall --edition ' + edition
-                    if extra:
+                    if '--connection' in extra:
                         command += ' ' + ' '.join(extra)
+                    self.assertNotIn('--root-variant', '\n'.join(output))
                     text = '\n'.join(output)
                     if frontend == 'console' and not noninteractive and requested == 'install':
                         self.assertIn(command, output)
@@ -171,8 +172,8 @@ class CLITests(unittest.TestCase):
         self.assertEqual(tv['firmwareVersion'], '05.50.70')
         self.assertEqual(tv['sdkVersion'], '4.4.0')
         self.assertEqual((tv['node_version_status'], tv['node_version']), ('read', '0.12.2'))
-        self.assertEqual({key for key, status in report['checks'].items() if status == 'fail'},
-                         {'python3', 'python-json', 'python-fcntl', 'python-version', 'node-version'})
+        self.assertIn('Root setup requires interactive confirmation', '\n'.join(output))
+        self.assertFalse(any(status == 'fail' for status in report['checks'].values()))
         for key in ('home-settings', 'home-profiles', 'inventory'):
             self.assertEqual(report['checks'][key], 'pending')
 
@@ -256,6 +257,17 @@ class CLITests(unittest.TestCase):
                 shutil.copytree(source, beta_payload / folder)
         beta_manifest = dict(fixture.manifest, root_backends={'c1-native-gate': {'admission_schema': 3}})
         if choose_beta:
+            import hashlib
+            beta_manifest['runtime_variant'] = 'node012-beta'
+            beta_manifest['files'] = dict(fixture.manifest['files'])
+            for path in beta_payload.glob('root*/release.json'):
+                path.write_text(json.dumps(dict(json.loads(path.read_bytes()), runtime_variant='node012-beta')))
+                bundle = path.with_name('bundle.json')
+                data = json.loads(bundle.read_bytes())
+                data['files']['release.json'] = hashlib.sha256(path.read_bytes()).hexdigest()
+                bundle.write_text(json.dumps(data))
+                for member in (path, bundle):
+                    beta_manifest['files'][member.relative_to(beta_payload).as_posix()] = hashlib.sha256(member.read_bytes()).hexdigest()
             fixture.manifest['legacy_root_beta'] = 'legacy-root-beta'
         if native_missing:
             fixture.manifest['root_backends'] = beta_manifest['root_backends']
@@ -288,7 +300,8 @@ class CLITests(unittest.TestCase):
                             'sdkVersion': '3.5.0'}
                 return super().luna(uri, payload, **kwargs)
             def run(self, command, data=None, timeout=30):
-                if command == '/usr/bin/node --version':return 'v0.12.2'
+                if 'CYTV_NODE_VERSION' in command and choose_beta: return 'CYTV_NODE_VERSION v0.12.2'
+                if command == '/usr/bin/node --version':return 'v0.12.1'
                 if command == VENDOR_PROBE: return 'CYTV_VENDOR_READY'
                 if 'CYTV_FRESH_ROOT' in command:
                     return 'CYTV_RETAINED_ROOT' if retained_root else 'CYTV_FRESH_ROOT'
@@ -318,12 +331,12 @@ class CLITests(unittest.TestCase):
         remote=LegacyTV()
         output=[]
         offers=[]
-        answers = iter(('1',) if not choose_beta or storage_full else ('2', '1'))
+        answers = iter(('1',))
         def ask(prompt):
             if 'Alternative edition' in prompt:
                 offers.append(prompt)
                 return next(answers)
-            return 'y' if 'Install experimental Root Beta' in prompt else ''
+            return 'y' if 'Continue Root installation?' in prompt else ''
 
         with patch('cytv.cli.package.verify_payload', return_value=fixture.manifest), \
                 patch('cytv.root_runtime.select_payload', return_value=(beta_payload, beta_manifest)), \
@@ -337,10 +350,10 @@ class CLITests(unittest.TestCase):
         profiles=state.Store(fixture.root/'cli-state').profiles()
         if storage_full or home_unknown or retained_root:
             self.assertEqual(code, 2, '\n'.join(output))
-            self.assertEqual(len(offers), int(choose_beta and not retained_root))
-            self.assertEqual('\n'.join(output).count('No-root — reduced functionality'), int(home_unknown))
+            self.assertEqual(len(offers), 0)
+            self.assertNotIn('No-root — reduced functionality', '\n'.join(output))
             if storage_full and choose_beta:
-                self.assertIn('[1] Root Beta — not sufficiently tested', '\n'.join(output))
+                self.assertNotIn('Root Beta', '\n'.join(output))
             if retained_root and native_missing:
                 report_path, = (fixture.root / 'cli-state/reports').glob('diagnostic-*.json')
                 report = json.loads(report_path.read_text())
@@ -362,7 +375,7 @@ class CLITests(unittest.TestCase):
         elif choose_beta:
             self.assertIn('This TV uses the LG Home ribbon', '\n'.join(output))
         if generic:
-            self.assertEqual(len(offers), 2)
+            self.assertEqual(len(offers), 1)
             self.assertIn('ramfs', '\n'.join(output))
         self.assertFalse(any(call[0] == 'luna' and call[1].endswith('/updateLaunchPoint') for call in remote.calls))
         submitted=[call[2]['id'] for call in remote.calls if call[0]=='luna' and call[1].endswith('/dev/install')]

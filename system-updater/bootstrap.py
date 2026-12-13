@@ -19,6 +19,7 @@ from .support.package import safe_bytes
 
 STATE = Path('/var/lib/clean-your-tv-system-updater')
 CODE = STATE / 'code'
+LEGACY_NODE_BETA = False
 FIELDS = {'check': {'edition'}, 'status': set(), 'install': {'edition', 'release', 'profile'},
           'healthy': {'edition', 'transaction', 'version'}, 'restoreProfile': {'edition'},
           'rollback': set(), 'reconcile': set(), 'repair': {'edition','profile'}}
@@ -362,6 +363,10 @@ class Bootstrap:
         return self.summary(tx)
 
     def handle(self, method, payload):
+        # The permanent dispatcher handles offers and engine repairs itself.
+        # The product CLI guard alone cannot prevent a standard catalog lookup.
+        if LEGACY_NODE_BETA and method in ('check', 'install', 'repair'):
+            raise ValueError('Root automatic updates are unavailable. Keep the saved connection for recovery.')
         if (method not in FIELDS or not isinstance(payload, dict) or
                 (set(payload) not in (FIELDS[method], RECOVERY_FIELDS.get(method)) and
                  not (method == 'restoreProfile' and profile_read_request(payload)))):

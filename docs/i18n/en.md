@@ -23,6 +23,8 @@ Turn on the TV and connect it and your computer or phone to the same home networ
 - **No-root** — if you do not have root access. Set up Developer Mode below.
 - **Root** — if you already have root SSH access. The installer does not root the TV. Do not enable Developer Mode on that TV; keep SSH access and recovery data.
 
+Choose Root once. The installer selects the compatible package automatically. If it warns that automatic updates are unavailable, review the limits before confirming.
+
 If the installer offers **No-root**, you can continue with your existing root SSH connection. Developer Mode is unnecessary for this option.
 
 [Detailed installation guide](../INSTALL.md) · [Compatibility](../COMPATIBILITY.md)
@@ -110,11 +112,11 @@ During recovery, read the Home destination, package evidence and unfinished step
 
 In the Home grid, roll the Magic Remote wheel to move by row. After scrolling stops, point at a visible tile to start the next wheel gesture from its row; pointing alone does not scroll. In Ribbon, the wheel moves along the strip.
 
-If setup stops because the TV cannot identify which Root Beta request finished, exit setup. For an earlier unfinished installation, open the recovery options for the saved TV connection.
+If setup stops because the TV cannot identify which Root request finished, exit setup. For an earlier unfinished installation, open the recovery options for the saved TV connection.
 
 Run `cytv status --read-only` with the saved connection. Enter the SSH password if prompted. This check keeps the profile and recovery records unchanged. If recovery offers to finish with LG Home, choose it to leave Home control off. Otherwise keep the records and do not retry installation.
 
-To migrate the existing Root Beta startup runtime, turn **Change Home** off and run `cytv migrate-root-beta --edition root --root-variant node012-beta` with the saved Root SSH connection. The application and preferences are kept. Migration stops if an earlier removal has already changed the installation. After completion, turn Change Home on and choose the startup sources in Home settings.
+To migrate the existing Root startup runtime, turn **Change Home** off and run `cytv migrate-root-startup --edition root` with the saved Root SSH connection. The application and preferences are kept. Migration stops if an earlier removal has already changed the installation. After completion, turn Change Home on and choose the startup sources in Home settings.
 
 To open the TV's notification center from Clean Your TV, choose **Home settings → Advanced → LG Notifications**.
 
@@ -269,5 +271,7 @@ No-root with Developer Mode offers optional auto-renewal; keep monitoring the of
 Choose Keep current settings to skip customization. The mode switch shows its current On/Off state. Unchanged mode settings are kept. Root reinstallation still removes saved CYTV preferences as described above. Check the chosen appearance on the TV; an optional setting reported as unconfirmed needs checking in Home settings before retrying.
 
 ## Updates on a rooted TV
+
+If Root shows only **Software updates → Recovery**, open it to check the status and available recovery options. Updates from the TV are unavailable in this setup.
 
 If a self-updating System Updater has been set up, use **Software updates → Open update center → Update all** for Root or No-root on a rooted TV. Keep the TV powered on until it finishes. To repair only the updater, open Home and choose **Software updates → Open update center → Recovery → Reinstall System Updater**; Home and your settings stay unchanged. No-root without root still uses the computer installation method. For a No-root update that includes Ribbon, use this complete update or the computer installer. An older standalone Home Updater may report that the signed update is unavailable.

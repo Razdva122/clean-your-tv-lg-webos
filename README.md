@@ -40,7 +40,7 @@ Manage them in **Settings → Themes** on your TV.
 
 Ribbon wallpaper video: **Xecutioner** · non-commercial use with attribution.
 
-Select and confirm **Ribbon** in **Settings → Themes**. On supported TVs, press Home in a compatible app or on a compatible HDMI input to show the strip over the current picture. Press Back to return to that screen. Opening Home normally shows the cards over your saved wallpaper. Legacy Root backends open Home full-screen. See [Ribbon over applications](docs/THEMES.md#ribbon-over-applications) and [compatibility](docs/COMPATIBILITY.md).
+Select and confirm **Ribbon** in **Settings → Themes**. On supported TVs, press Home in a compatible app or on a compatible HDMI input to show the strip over the current picture. Press Back to return to that screen. Opening Home normally shows the cards over your saved wallpaper. Root with compositor routing opens Home full-screen. See [Ribbon over applications](docs/THEMES.md#ribbon-over-applications) and [compatibility](docs/COMPATIBILITY.md).
 
 **[Try the themes in the main browser preview →](https://razdva122.github.io/clean-your-tv-lg-webos/demo/)**
 

@@ -687,6 +687,8 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(removals, [operations.HELPER, operations.HOME])
 
     def test_version_review_distinguishes_update_reinstall_downgrade_and_missing(self):
+        self.addCleanup(operations.i18n.set_language, operations.i18n.language_choice())
+        operations.i18n.set_language('en')
         for current, expected in [('1.2.1', '1.2.1 → 1.2.2 (Update)'),
                                   ('1.2.2', '1.2.2 → 1.2.2 (Reinstall)'),
                                   ('1.10.0', '1.10.0 → 1.2.2 (Downgrade)'),
@@ -702,6 +704,8 @@ class OperationTests(unittest.TestCase):
                 self.assertTrue(all(call[0] == 'luna' and call[1].endswith('/listApps') for call in remote.calls))
 
     def test_single_tile_version_review_shows_one_product(self):
+        self.addCleanup(operations.i18n.set_language, operations.i18n.language_choice())
+        operations.i18n.set_language('en')
         remote = Remote()
         remote.installed = [{'id': operations.package.TILE_APP, 'version': '1.2.0'}]
         installer = self.installer(remote)
@@ -709,6 +713,8 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(installer.version_summary(), ['Clean Your TV: 1.2.0 → 1.3.0 (Update)'])
 
     def test_root_version_review_reads_versions_from_bundled_packages(self):
+        self.addCleanup(operations.i18n.set_language, operations.i18n.language_choice())
+        operations.i18n.set_language('en')
         installer = self.installer(Remote(), 'root')
         root = self.payload / 'root'
         root.mkdir(exist_ok=True)

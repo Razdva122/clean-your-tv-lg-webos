@@ -142,7 +142,7 @@ class NativeOperationsTests(unittest.TestCase):
                 tv_info={'home_backend':'c1-native-gate','graphics_resolution':'1920x1080'})
             installer.installed_apps=MagicMock(return_value=[])
             rows=installer.version_summary()
-            self.assertEqual(len(rows),1);self.assertIn('C1 Beta',rows[0]);self.assertIn('0.9.0',rows[0])
+            self.assertEqual(len(rows),1);self.assertIn('Root (experimental)',rows[0]);self.assertIn('0.9.0',rows[0])
 
     def test_registration_readback_requires_hooks_and_ls2_absent_without_profile_calls(self):
         remote=MagicMock();remote.run.return_value=''

@@ -316,30 +316,30 @@ def verify_standalone_beta_boot(states, installation, installed, *, uid=0):
     from updater.package import safe_bytes
     root = Path(states[ROOT])
     if any(os.path.lexists(path) for path in (states[UPDATER], states[SYSTEM], root/SINGLE_TILE_ORIGINAL)):
-        raise ValueError('Standalone Root Beta boot required')
+        raise ValueError('Standalone Root boot required')
     migration = _record(root, 'beta-startup-migration', uid)
     if (not isinstance(migration, dict) or migration.get('schema') != 1
             or migration.get('phase') != 'complete' or not isinstance(migration.get('lease'), str)
             or not re.fullmatch('[a-f0-9]{32}', migration['lease'])):
-        raise ValueError('Completed Root Beta migration required')
+        raise ValueError('Completed Root migration required')
     lease = {'schema': 1, 'id': migration['lease'], 'owner': 'beta-startup', 'journal': 'beta-startup-migration.json',
              'stage': 'complete', 'terminal': True}
     if _record(installation, 'operation', uid) != lease:
-        raise ValueError('Root Beta boot ownership changed')
+        raise ValueError('Root boot ownership changed')
     if _record(root, 'deploy', uid) != {'version': 1, 'app': ROOT, 'stage': 'installed-recovery-only'}:
-        raise ValueError('Completed Root Beta deployment required')
+        raise ValueError('Completed Root deployment required')
     files = bootstrap_inventory(root, uid=uid)
     release = _record(root, 'release', uid)
     if (release.get('runtime_variant'), release.get('routing')) != ('node012-beta', 'compositor-keyfilter-v1'):
-        raise ValueError('Standalone Root Beta runtime required')
+        raise ValueError('Standalone Root runtime required')
     for name, sha256 in files.items():
         read_verified(Path(installed)/name, sha256=sha256, installed=installed, uid=uid, limit=32*1024*1024)
     os.close(store(root/'service', uid)._directory())
     if digest(safe_bytes(root/'service/boot-recover.sh', uid=uid)) != files.get(
             'usr/palm/services/'+ROOT+'.service/boot-recover.sh'):
-        raise ValueError('Root Beta private boot callback changed')
+        raise ValueError('Root private boot callback changed')
     if _record(installation, 'operation', uid) != lease:
-        raise ValueError('Root Beta boot ownership changed')
+        raise ValueError('Root boot ownership changed')
 
 
 SINGLE_TILE_ORIGINAL = 'single-tile-original.ipk'

@@ -23,6 +23,8 @@ Ligue a TV e conecte-a à mesma rede doméstica do computador ou celular. Permit
 - **No-root** — se você não tem acesso root. Prepare o Developer Mode abaixo.
 - **Root** — se você já tem acesso root por SSH. O instalador não faz root na TV. Não ative Developer Mode nessa TV; preserve o acesso SSH e os dados de recuperação.
 
+Escolha Root. O instalador seleciona o pacote compatível automaticamente. Se as atualizações automáticas não estiverem disponíveis, leia as limitações antes de confirmar.
+
 Se o instalador oferecer **No-root**, você pode continuar com a conexão SSH root existente. Essa opção dispensa o Developer Mode.
 
 [Guia detalhado de instalação](../INSTALL.md) · [Compatibilidade](../COMPATIBILITY.md)
@@ -110,11 +112,11 @@ Durante a recuperação, confira separadamente o destino do botão Home, o estad
 
 Na grade do Home, gire a roda do Magic Remote para navegar por linhas. Quando a rolagem parar, aponte para um bloco visível para iniciar o próximo giro a partir da linha dele; apenas apontar não rola a grade. No Ribbon, a roda percorre a faixa.
 
-Se a TV não conseguir identificar qual solicitação do Root Beta foi concluída, saia do instalador. Se uma instalação anterior estiver pendente, abra as opções de recuperação da conexão salva da TV.
+Se a TV não conseguir identificar qual solicitação do Root foi concluída, saia do instalador. Se uma instalação anterior estiver pendente, abra as opções de recuperação da conexão salva da TV.
 
 Execute `cytv status --read-only` com a conexão salva. Digite a senha SSH se solicitado. O perfil e os registros de recuperação não mudam. Se houver a opção de concluir com LG Home, escolha-a para manter o controle de Home desativado. Caso contrário, guarde os registros e não repita a instalação.
 
-Para migrar o ambiente de inicialização da Root Beta existente, desative **Change Home** e execute `cytv migrate-root-beta --edition root --root-variant node012-beta` usando a conexão Root SSH salva. O aplicativo e as preferências são preservados. A migração para se uma remoção anterior já alterou a instalação. Ao concluir, ative Change Home e escolha as fontes de inicialização nas configurações Home.
+Para migrar o ambiente de inicialização da Root existente, desative **Change Home** e execute `cytv migrate-root-startup --edition root` usando a conexão Root SSH salva. O aplicativo e as preferências são preservados. A migração para se uma remoção anterior já alterou a instalação. Ao concluir, ative Change Home e escolha as fontes de inicialização nas configurações Home.
 
 Para fixar uma entrada HDMI, selecione-a em **+ / Adicionar aplicativo**. Pressione OK para mudar para a entrada. Mantenha OK pressionado para mover ou ocultar o bloco.
 
@@ -266,5 +268,7 @@ No-root com Developer Mode oferece renovação automática; continue verificando
 Manter configurações atuais pula a personalização. O interruptor mostra o estado atual da função do modo. Configurações não alteradas são mantidas. Reinstalar Root continua removendo preferências CYTV conforme descrito acima. Confira a aparência na TV e opções não confirmadas na Home antes de tentar novamente.
 
 ## Atualizações em uma TV com root
+
+Se o Root mostrar apenas **Atualizações de software → Recuperação**, abra essa opção para consultar o estado e as opções de recuperação. Nesse caso, não é possível atualizar pela TV.
 
 Se o System Updater com atualização própria estiver configurado, use **Atualizações de software → Abrir a central de atualizações → Atualizar tudo** para Root ou No-root em uma TV com root. Mantenha a TV ligada até terminar. Para reparar somente o atualizador, abra o Home e escolha **Atualizações de software → Abrir a central de atualizações → Recuperação → Reinstalar System Updater**; o Home e suas configurações serão preservados. No-root sem acesso root continua usando a instalação pelo computador. Para atualizar o No-root com o Ribbon, use essa atualização completa ou o instalador no computador. Uma versão antiga do Home Updater independente pode informar que a atualização assinada está indisponível.

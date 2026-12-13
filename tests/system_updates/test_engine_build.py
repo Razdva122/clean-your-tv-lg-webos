@@ -131,6 +131,9 @@ class EngineBuildTests(unittest.TestCase):
                          'https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/v1.23.0/system-engine_' + builder.ENGINE_VERSION + '.tar.gz')
         with self.assertRaises(ValueError):
             builder.engine_catalog(raw, {'root': manifests['root']}, 'v1.23.0')
+        manifests['root']['runtime'] = '0.12.2'
+        with self.assertRaisesRegex(ValueError, 'standard update feed'):
+            builder.engine_catalog(raw, manifests, 'v1.23.0')
 
 
 if __name__ == '__main__':
