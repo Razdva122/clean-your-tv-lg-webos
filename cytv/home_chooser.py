@@ -42,8 +42,7 @@ HEADING = 'How should the Home button work?'
 CYTV_TITLE = 'CYTV Home Replace'
 CYTV_DETAIL = 'Clean Your TV controls the Home button itself with Change Home.'
 CHOOSER_TITLE = 'Home Chooser Home Replace'
-CHOOSER_DETAIL = ('Home Chooser manages the Home button and Clean Your TV never turns on Change Home. '
-                  'Afterwards select Clean Your TV Home in Home Chooser.')
+CHOOSER_DETAIL = 'Clean Your TV runs as a launcher through Home Chooser.'
 PROMPT = 'Home button [1]: '
 
 
@@ -84,9 +83,8 @@ def offer(installer, ask, write):
 
 def show_choice(choice, write):
     """Repeat the Home button choice before the owner confirms the installation."""
-    from .outcomes import EXTERNAL_HOME
     if choice == MANAGER:
-        write(EXTERNAL_HOME)
+        write(CHOOSER_DETAIL)
     elif choice == STANDARD:
         write(CYTV_DETAIL)
 
