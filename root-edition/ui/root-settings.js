@@ -330,7 +330,10 @@
     }
     function setRoutingStatus(status) {
       rootStatus = status;
-      if (status) externalHome = status.external_home || null;
+      if (status)
+        externalHome =
+          status.external_home ||
+          (status.home_chooser_detected === true ? 'home-chooser' : null);
       var managed = homeChooserManaged();
       var restore = !managed && visitRestoresHome();
       buttons[1].textContent = t(

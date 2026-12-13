@@ -95,7 +95,9 @@ def tgz(files, executables=()):
     return package_tgz(files, executable=executables)
 
 
-def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False, ribbon_inventory=None):
+def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False, ribbon_inventory=None, home_chooser=False):
+    if home_chooser and not single_tile:
+        raise ValueError('Home Chooser build requires the single tile')
     output = Path(output).absolute()
     if '..' in output.parts or any(path.is_symlink() for path in (output, *output.parents)):
         raise ValueError('Output must not traverse symlinks or parent segments')
@@ -136,6 +138,10 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
             raise ValueError('Unexpected Ribbon compatibility entry')
         popup['index.html'] = popup['index.html'].replace(polyfills, b'')
         configure_root_window(files)
+    if home_chooser:
+        files['chooser-catalog.js'] = (preview.UI/'chooser-catalog.js').read_bytes()
+        files['index.html'] = files['index.html'].replace(
+            b'<head>', b'<head><script src="chooser-catalog.js"></script>', 1)
     files = compile_web(files)
     info = json.loads(files['appinfo.json'])
     app_id = info['id']
@@ -148,6 +154,9 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
             raise ValueError('Single-tile Home requires a known document entry')
         files['index.html'] = files['index.html'].replace(
             b'<head>', b'<head><script>window.CYTVProductGeneration=2;</script>', 1)
+    if home_chooser:
+        info['requiredPermissions'] = ['org.webosbrew.homechooser.applications']
+        info['requiredACG'] = sorted(set(info['requiredACG']) | {'application.query', 'application.launcher'})
     if quick_start or single_tile:
         files['appinfo.json'] = (json.dumps(info, indent=2) + '\n').encode()
     version = info['version']
@@ -220,6 +229,8 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
         release['automatic_updates'] = False
     if single_tile:
         release['product_generation'] = 2
+    if home_chooser:
+        release['home_chooser_required'] = True
     if screensaver_enabled:
         release['capabilities'].append('screensaver-v1')
     if native_gate is not None:
@@ -278,6 +289,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True, help='New directory; parent must exist')
     parser.add_argument('--version', default='0.0.1', help='Root release version, X.Y.Z')
+    parser.add_argument('--home-chooser', action='store_true', help='Require Home Chooser launcher API level 2 or later')
     parser.add_argument('--single-tile', action='store_true', help='Build the Home opened by the independent Clean Your TV tile')
     parser.add_argument('--legacy-node-prototype', action='store_true', help='Host-only Node 0.12 prototype; admission remains Node 8+')
     parser.add_argument('--legacy-node-beta', action='store_true', help='Explicit Node 0.12.2 Beta payload with ordinary OTA disabled')
@@ -291,7 +303,7 @@ def main():
     args = parser.parse_args()
     try:
         package = build(args.output, version=args.version, legacy_node_prototype=args.legacy_node_prototype, legacy_node_beta=args.legacy_node_beta,
-                        resolution=args.resolution, experimental_c1_gate=args.experimental_c1_gate, experimental_c1_keyfilter=args.experimental_c1_keyfilter, c1_mount_recovery=args.c1_mount_recovery, single_tile=args.single_tile)
+                        resolution=args.resolution, experimental_c1_gate=args.experimental_c1_gate, experimental_c1_keyfilter=args.experimental_c1_keyfilter, c1_mount_recovery=args.c1_mount_recovery, single_tile=args.single_tile, home_chooser=args.home_chooser)
     except (ValueError, OSError) as exc:
         parser.exit(1, 'Candidate build failed: ' + str(exc) + '\n')
     print('Built ' + str(package) + '. Offline only; hardware validation pending.')

@@ -71,6 +71,27 @@ class ExternalHomeCase(unittest.TestCase):
 
 
 class ExternalHomeRecordTests(ExternalHomeCase):
+    def test_chooser_added_after_activation(self):
+        with patch.object(self.cli, 'CHOOSER_APP', self.root/'chooser'):
+            (self.root/'chooser').mkdir()
+            # Preserve the desktop installer's existing explicit choice.
+            self.cli.external_home_refuse('enable')
+            (self.root/'homebrew-setup.json').write_text('{"schema":1}')
+            for mode in ROUTING_MODES:
+                with self.assertRaises(self.cli.ExternalHomeLocked):
+                    self.cli.external_home_refuse(mode)
+            self.cli.external_home_refuse('restore')
+            status = self.cli.external_home_annotate(OFF)
+            self.assertFalse(status['persistent_enable_available'])
+            self.assertNotIn('external_home', status)
+            self.assertTrue(status['home_chooser_detected'])
+            self.assertEqual(self.cli.external_home_boot(), 'external-home')
+            (self.root/'persistent-intent.json').write_text('{}')
+            self.assertFalse(self.record_path.exists())
+            with patch.object(self.cli, '_restore_home') as restore:
+                self.cli.external_home_boot()
+                restore.assert_called_once_with(cancel_resume=True)
+
     def test_absent_record_allows_change_home(self):
         self.assertIsNone(self.cli.external_home_read())
         self.cli.external_home_refuse('enable')

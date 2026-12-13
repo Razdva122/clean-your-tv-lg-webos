@@ -8,6 +8,7 @@ import json
 import os
 import platform
 import re
+import stat
 from pathlib import Path
 import subprocess
 import sys
@@ -523,7 +524,11 @@ class LocalDevice:
             files=root_package.data_files(safe_bytes(root/manifest['package']))
             # Host cytv provides its inventory; a generic offline Root has the
             # empty placeholder and must discover apps locally before deployment.
-            if b'window.TV_APPS = {apps:[],inputs:[]}' in files.get('usr/palm/applications/'+APP+'/apps.js',b'') or not _has_inventory(files):
+            prefix = 'usr/palm/applications/'+APP+'/'
+            # Home Chooser supplies inventory in the launcher with its own permission.
+            if (prefix+'chooser-catalog.js' not in files and
+                    (b'window.TV_APPS = {apps:[],inputs:[]}' in files.get(prefix+'apps.js',b'')
+                     or not _has_inventory(files))):
                 result=subprocess.run(['/usr/bin/node','-e',"require(process.argv[1])().then(function(a){process.stdout.write(JSON.stringify(a));},function(){process.exit(1);});",str(Path(__file__).parent/'app-inventory.js')],check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15)
                 apps=json.loads(result.stdout)
                 inventory={'apps':[{k:a[k] for k in ('id','title','icon','iconColor')} for a in apps if not a.get('hidden') and isinstance(a.get('id'),str) and isinstance(a.get('title'),str)],'inputs':[]}
@@ -701,20 +706,49 @@ class LocalDevice:
         self.require_selected_runtime(payload)
         self.validate_root_driver()
         command = [deploy.python_command(ROOT), str(ROOT/'runtime/cli.py'), 'setup-enable', identifier]
-        return lambda: deploy.command(command)
+        def dispatch():
+            # The owner may have installed Home Chooser while setup was running.
+            self.require_local_home_control()
+            return deploy.command(command)
+        return dispatch
 
     @staticmethod
     def home_chooser_state():
-        """Read-only Home Chooser observation for the Homebrew setup (#997)."""
-        installed = os.path.isdir(HOME_CHOOSER_APP)
-        launcher = os.path.lexists(HOME_CHOOSER_CHOICE)
-        try:
-            with open(PROC/'self/mountinfo', 'rb') as mounts:
-                launcher = launcher or any(line.split()[4:5] == [HOME_CHOOSER_GATE] for line in mounts)
-        except OSError:
-            launcher = None
+        """Only a missing path proves absence. Report inaccessible paths as unknown."""
+        def observe(path, directory=False):
+            try:
+                info = os.lstat(path)
+            except FileNotFoundError:
+                return False
+            except OSError:
+                return None
+            if directory and not stat.S_ISDIR(info.st_mode):
+                return None
+            return True
+
+        installed = observe(HOME_CHOOSER_APP, directory=True)
+        launcher = observe(HOME_CHOOSER_CHOICE)
+        if launcher is False:
+            try:
+                launcher = None
+                with open(PROC/'self/mountinfo', 'rb') as mounts:
+                    for line in mounts:
+                        fields = line.split()
+                        if len(fields) < 10 or b' - ' not in line:
+                            launcher = None
+                            break
+                        launcher = fields[4] == HOME_CHOOSER_GATE
+                        if launcher:
+                            break
+            except OSError:
+                launcher = None
         return dict(installed=installed, launcher_active=launcher,
-                    external_home=os.path.lexists(ROOT/'external-home.json'))
+                    external_home=observe(ROOT/'external-home.json'))
+
+    def require_local_home_control(self):
+        state = self.home_chooser_state()
+        if any(state.get(field) is not False for field in ('installed', 'launcher_active', 'external_home')):
+            raise ValueError('home_chooser_control_unavailable')
 
     def require_lg_home_selected(self):
         state = self.home_chooser_state()
@@ -767,6 +801,7 @@ class LocalDevice:
         if self.inspect()['state']!='installed':raise ValueError('current_installation_required')
         self.validate_root_driver()
         # The existing public runtime gate owns the mutex, emergency/off and input checks.
+        self.require_local_home_control()
         return deploy.runtime('enable')
 
     def restore(self):

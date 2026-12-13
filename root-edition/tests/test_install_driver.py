@@ -471,7 +471,9 @@ Coordinator(Device(),Ownership(Store(sys.argv[2],uid=os.getuid())),read=lambda p
         from installation import TV_APPROVAL, TV_INSTALLER, cancel_setup_activation
         _, payload, inventories, owner = self.submission_fixture()
         candidate = install_driver.candidate_digest(payload, inventories)
-        with patch('install_driver._verified_payload', return_value=inventories), \
+        with patch.object(install_device.LocalDevice, 'home_chooser_state', return_value=dict(
+                installed=False, launcher_active=False, external_home=False)), \
+             patch('install_driver._verified_payload', return_value=inventories), \
              patch('install_driver.root_review_binding', return_value={'identity':{},'code':{}}), \
              patch.object(install_device.LocalDevice, 'preflight') as preflight, patch('subprocess.Popen') as spawn:
             plain = 'a' * 32
@@ -503,7 +505,9 @@ Coordinator(Device(),Ownership(Store(sys.argv[2],uid=os.getuid())),read=lambda p
         _, payload, inventories, owner = self.submission_fixture()
         binding = 'a' * 64
         candidate = install_driver.reviewed_candidate(payload, inventories, binding)
-        with patch('install_driver._verified_payload', return_value=inventories) as verified, \
+        with patch.object(install_device.LocalDevice, 'home_chooser_state', return_value=dict(
+                installed=False, launcher_active=False, external_home=False)), \
+             patch('install_driver._verified_payload', return_value=inventories) as verified, \
              patch('install_driver.root_review_binding', return_value={'identity':{},'code':{}}), \
              patch.object(deploy,'homebrew_migration',return_value=(({}, 'validated'),binding)) as source, \
              patch.object(install_device.LocalDevice, 'preflight') as preflight, patch('subprocess.Popen') as spawn:
