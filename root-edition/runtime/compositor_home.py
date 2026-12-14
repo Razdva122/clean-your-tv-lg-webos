@@ -787,7 +787,7 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
         if reason == 'ui_release_failed' and 'close_result' in value:
             close_result = value.pop('close_result')
             if not isinstance(close_result, str) or not re.fullmatch(
-                    r'command-failed|invalid-reply|rejected(?:--?[0-9]{1,4})?', close_result):
+                    r'command-failed|invalid-reply|legacy-not-running-no-code|legacy-no-app-description|rejected(?:--?[0-9]{1,4})?', close_result):
                 raise error
         try:
             validate_native(dict(value, returnValue=True))
@@ -1136,8 +1136,18 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             # confirm it again with the retired guardian before reporting Off.
             if embedded_ribbon:
                 embedded_module().verify_ribbon_chain(read_chain())
-            elif adapter.current(root)[1] != adapter.STOCK_QML:
-                raise ValueError('Stock embedded compositor routing unverified; retain evidence')
+            else:
+                compositor = adapter.current(root)
+                if compositor[1] != adapter.STOCK_QML:
+                    raise ValueError('Stock embedded compositor routing unverified; retain evidence')
+                if (for_removal and ui_failure is not None
+                        and ui_failure.get('close_result') == 'legacy-not-running-no-code'):
+                    check = 'stock-surface-unverified'
+                    adapter.verify_legacy_close(selected['admission'])
+                    check = 'stock-routing-unverified'
+                    if adapter.current(root) != compositor:
+                        raise ValueError('Embedded Home changed during Root window verification')
+                    ui_failure = None
             current = validate_native(native(['--status'], root, uid))
             if not stopped_stock(current) or current['token'] != after['token']:
                 raise ValueError('Stock embedded guardian retirement unverified; retain evidence')

@@ -738,8 +738,8 @@ static int normal_shutdown(void) {
   int shutdown=upstart_shutdown_job("shutdown");
   return shutdown==1 || (shutdown==0 && upstart_shutdown_job("reboot")==1);
 }
-/* Diagnostic only. Do not retain LS2 error text or use a code alone as
- * acknowledgement that an owned window is gone. */
+/* Keep raw LS2 error text private. The embedded removal adapter can corroborate
+ * the exact legacy reply, but the guardian still reports a failed release. */
 struct close_detail { char result[32]; };
 static int luna(const char *method, const char *app, const char **failure,
                 struct close_detail *detail) {
@@ -767,6 +767,13 @@ static int luna(const char *method, const char *app, const char **failure,
   if (detail) {
     strcpy(detail->result,"rejected");
     int id=field(&j,0,"errorCode");
+    if (cfg.embedded && id<0 && j.t[0].children==2) {
+      int text=field(&j,0,"errorText");
+      if (literal(&j,text,"\"app is not running\""))
+        strcpy(detail->result,"legacy-not-running-no-code");
+      else if (literal(&j,text,"\"no app description\""))
+        strcpy(detail->result,"legacy-no-app-description");
+    }
     if (id>=0) {
       const char *start=j.s+j.t[id].start;
       size_t len=(size_t)(j.t[id].end-j.t[id].start);

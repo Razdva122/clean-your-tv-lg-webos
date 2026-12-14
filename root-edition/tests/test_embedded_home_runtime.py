@@ -1,8 +1,10 @@
 """Host tests of the embedded launch transaction and shared backend dispatch."""
+import hashlib
 import importlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,6 +34,60 @@ class EmbeddedHomeTests(unittest.TestCase):
         patch.object(self.k, 'atomic', side_effect=lambda path, value, *args, **kwargs: Path(path).write_text(json.dumps(value))).start()
         patch.object(self.k, 'process_start', return_value=123).start()
         patch.object(self.k, 'boot_identity', return_value='12345678-1234-1234-1234-123456789abc').start()
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
+    def test_removal_corroborates_exact_legacy_reply_with_live_wam_and_stock_route(self):
+        from test_embedded_keyfilter_guard import EmbeddedKeyfilterGuardTests
+        guard = EmbeddedKeyfilterGuardTests()
+        guard.setUp()
+        self.addCleanup(guard.tearDown)
+        reply = guard.root / 'luna-close-reply'
+        reply.write_text('{"returnValue":false,"errorText":"app is not running"}')
+        selected = dict(schema=4, admission=dict(target_sha256=self.e.LEGACY_COMPOSITOR_SHA256))
+        stock = (42, self.e.STOCK_QML)
+        row = dict(id='example.player', processid='instance', webprocessid='234')
+        good = dict(returnValue=True, running=[row])
+        hashes = {path: hashlib.sha256(str(path).encode()).hexdigest() for path in self.e.LEGACY_CLOSE_FILES}
+        with patch.object(self.k, 'selection', return_value=selected), \
+                patch.object(self.k, 'private_directory', return_value=self.directory), \
+                patch.object(self.k, 'binary', return_value=guard.binary), \
+                patch.object(self.k, 'stop_controller'), patch.object(self.k, 'change_chain'), \
+                patch.object(self.e, 'current', return_value=stock) as current, \
+                patch.object(self.e, 'LEGACY_CLOSE_FILES', hashes), \
+                patch.object(self.k.legacy, 'native_home', side_effect=lambda target: str(target).encode()), \
+                patch.object(self.k, 'luna') as luna:
+            for case in (dict(good, running=[row, dict(row, id=self.k.APP)]),
+                         dict(good, running=[]), dict(good, running=[{}]),
+                         dict(good, running=[dict(row, webprocessid='0')]),
+                         dict(good, returnValue=False), TimeoutError()):
+                with self.subTest(case=case):
+                    luna.side_effect = [case]
+                    with self.assertRaises((ValueError, TimeoutError)):
+                        self.k.restore_for_removal(self.root, self.uid)
+                    self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'recovering')
+            luna.reset_mock(side_effect=True)
+            luna.return_value = good
+            with self.assertRaises(ValueError):
+                self.k.execute('restore', root=self.root, uid=self.uid)
+            with patch.object(self.k.legacy, 'native_home', return_value=b'changed'):
+                with self.assertRaises(ValueError):
+                    self.k.restore_for_removal(self.root, self.uid)
+            with patch.dict(selected['admission'], target_sha256='0'*64):
+                with self.assertRaises(ValueError):
+                    self.k.restore_for_removal(self.root, self.uid)
+            reply.write_text('{"returnValue":false,"errorText":"no app description"}')
+            with self.assertRaises(ValueError):
+                self.k.restore_for_removal(self.root, self.uid)
+            reply.write_text('{"returnValue":false,"errorText":"app is not running"}')
+            luna.assert_not_called()
+            current.side_effect = [stock, (43, self.e.STOCK_QML)]
+            with self.assertRaises(ValueError):
+                self.k.restore_for_removal(self.root, self.uid)
+            self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'recovering')
+            current.side_effect = None
+            self.assertEqual(self.k.restore_for_removal(self.root, self.uid), 'restored')
+            luna.assert_called_with('luna://com.palm.webappmanager/listRunningApps', {'includeSysApps': True})
+            self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
 
     def test_disabled_lifecycle_return_never_calls_native_home_interfaces(self):
         with patch.object(self.k, 'selection', side_effect=[{'schema': 4}, {'schema': 5}]), patch.object(self.k, 'luna') as luna, patch.object(self.k, 'native') as native, patch.object(self.k, 'read_intent') as intent:
