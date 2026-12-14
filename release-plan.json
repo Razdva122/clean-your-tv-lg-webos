@@ -227,6 +227,13 @@
       "pr": 1103,
       "issues": [],
       "summary": "Explain icon skipping, No-root recovery and wallpaper removal in 13 guides"
+    },
+    {
+      "pr": 1104,
+      "issues": [
+        133
+      ],
+      "summary": "Resume interrupted C3 Root setup after verified package installation"
     }
   ],
   "excluded": [],

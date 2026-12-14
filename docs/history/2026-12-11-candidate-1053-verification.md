@@ -462,7 +462,8 @@ No candidate package or version was selected.
 | Linux desktop packaging and checks | 08:36:02 | 08:57:13 | 0:21:11 |
 | PR Tests completion to merge | 09:20:22 | 09:23:13 | 0:02:51 |
 | Merge to diagnostic request | 09:23:13 | 09:23:58 | 0:00:45 |
-| Reporter feedback | 09:23:58 | Pending | Open |
+| Reporter feedback on connection check | 09:23:58 | 10:43:15 | 1:19:17 |
+| Reporter feedback on fresh setup | 13:51:54 | 15:28:23 | 1:36:29 |
 
 First observation to merge took 1h 06m 05s. Job times overlap. Exact
 handoff and active analysis, implementation and verification times are unknown.
@@ -624,3 +625,70 @@ open. There was no physical TV session.
   on the runner at 15:22. Final PR tests ran from 15:09:50 to 16:09:15
   including queue time. Merge at 16:10:03 and [owner handoff](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/410#issuecomment-7696717133)
   at 16:10:39. Active minutes unknown. Device feedback pending.
+
+## 2026-12-14 C3 setup after completed cleanup
+
+[PR #1104](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1104) merged at `d8451fdf`. The
+[owner's connection check](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7688920232)
+on OLED55C37LA, firmware 23.20.54, webOS 24 (SDK 9.2.1), confirmed the factory Home
+handler and a clean TV. The [fresh Root attempt](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7695524894)
+with the same Linux x64 desktop build (1.34.133, cytv 0.28.0, experimental
+Root 0.30.0) stopped at step 4 before activation. The owner expected setup
+to finish. Home opened LG Home, arrows, OK and Back worked, and Home Root
+was visible but unopened. Homebrew Channel still reported root access.
+Remote type unknown. No retry or removal reported.
+
+- **Offline evidence.** The [factory handler check](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7192861173)
+  covers the return route. Replayed `e9bd92f3` with its packaged Root code,
+  desktop source and simulated TV replies. The same stop occurred both during
+  a pending destination check and when native identity stayed unverified.
+  The timing on the physical TV is unknown. A completed native submission
+  previously had no continuation in the saved connection review.
+- **Changed behavior.** Setup polls the same inactive attempt briefly. Review
+  uses verified support to check the original completed operation, package,
+  private runtime, recovery registration and C3 route. Confirmation rechecks
+  that attempt before normal activation. Changed evidence leaves setup blocked.
+- **Verification.** During #1104 development, 195 Root tests passed. The focused desktop
+  and recovery pass ran 263 tests with one skip. The subsequent 96-test
+  selection passed after adding payload loading for saved connections. These
+  selections overlap. On `0ac4856c`, [PR tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49278955531),
+  [desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49278955265)
+  and [preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49278955274) passed. GitHub could not allocate one macOS runner. Retried only the
+  affected job and its dependent summaries.
+  Updated the C3 recovery reference and linked it in all 13 guides.
+- **Feedback only.** [Linux desktop job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49279070670/job/151616968149)
+  on `8a65559b`, a test metadata change on top of `0ac4856c`. [Build 1.34.1104](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49279070670/artifacts/16749291036)
+  keeps cytv 0.28.0 and Root 0.30.0. ZIP SHA-256
+  `7b45c478749a380f122b3a06baa96981b7a4af5a971ddbb77bf7083a4b853cc0`, Debian package SHA-256
+  `7718cb783d475b995f6704027bc995804d9a7ac8675659e30b466acc58d800d2`. Verified 642 payload hashes, the frozen desktop modules and
+  both Root graphics variants against the merged changes. With the new
+  packaged support, the old Root package personalized with test data and simulated
+  platform services, the real passive reader and desktop recovery path
+  reached activation without IPK submission. Changed runtime bytes blocked
+  continuation. The Linux job passed on attempt 1. Two macOS HEIC runner
+  allocations failed before execution. Retried that job and its summaries
+  only. The feedback workflow passed on attempt 3.
+  No public release, build selection or acceptance change.
+- **Open.** [Requested continuation](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7700285001) using the saved Root connection.
+  Activation, physical Home after activation, emergency return, sound, standby,
+  restart, cold boot, updates and rollback are unverified on this TV.
+  No device access during this investigation.
+
+| Stage (2026-12-14, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| First observation to PR | 16:32:45 | 16:46:41 | 0:13:56 |
+| PR tests including queue, macOS runner unavailable | 16:46:44 | 17:31:29 | 0:44:45 |
+| Feedback dispatch to Linux start | 16:47:25 | 16:47:44 | 0:00:19 |
+| Feedback workflow attempt 1, macOS runner unavailable | 16:47:25 | 17:46:27 | 0:59:02 |
+| Linux packaging and checks | 16:47:44 | 17:08:07 | 0:20:23 |
+| Archive download and digest | 17:08:25 | 18:20:54 | 1:12:29 |
+| PR macOS retry including summaries | 17:36:56 | 17:51:59 | 0:15:03 |
+| PR tests completion to merge | 17:51:59 | 17:53:04 | 0:01:05 |
+| Feedback HEIC retry, runner unavailable | 17:52:32 | 18:07:45 | 0:15:13 |
+| Merge to reporter handoff | 17:53:04 | 18:21:01 | 0:27:57 |
+| Feedback HEIC retry passed | 18:09:34 | 18:15:31 | 0:05:57 |
+| Owner feedback on continuation | 18:21:01 | Pending | Open |
+
+First observation to handoff took 1h 48m 16s. CI, download and local work
+overlap. Exact task receipt time and active analysis, implementation and verification
+minutes are unknown.
