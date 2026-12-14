@@ -205,6 +205,18 @@
         1092
       ],
       "summary": "Reduce idle No-root Helper polling and retry legacy TV TLS resets"
+    },
+    {
+      "pr": 1099,
+      "issues": [],
+      "summary": "Use bounded observer snapshots in the staging test harness"
+    },
+    {
+      "pr": 1100,
+      "issues": [
+        410
+      ],
+      "summary": "Finish interrupted W17P Root removal when the preview stays absent across reboot"
     }
   ],
   "excluded": [],

@@ -584,3 +584,43 @@ and Home broker check. Both passed on the exact tree of merge `39fcab64`.
 Handoff through merge took about 2h 47m. Jobs and feedback wait overlap.
 Active analysis, implementation and verification minutes unknown.
 No project TV session.
+
+## 2026-12-14 W17P interrupted Root Beta removal
+
+[#1100](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1100) merged at
+`df75cc88`. On the reported 60UJ6050-UA, firmware 06.10.55, webOS SDK 3.9.0,
+Node 0.12.2, the Linux CLI had stopped at runtime restore after a rejected
+window close. The exact reply, preview registration and remote are unknown.
+This change covers only a verified absent preview with a recognized legacy
+reply. Keep [#410](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/410)
+open. There was no physical TV session.
+
+- **Recovery.** The offline CLI replay used the extracted Beta bundles, the
+  recorded firmware compositor, an isolated host guardian and simulated TV
+  services, transport and reboot. With the saved profile the first absence and
+  same-session retry required restart. Registration or a late launch preserved
+  the journal. A new boot session with verified absence reached verified removal
+  and admitted a future setup. There were zero preview removal submissions.
+  The firmware signature was not independently verified. An actual reboot,
+  removal, LG Home check and reinstall remain unverified.
+- **Package.** [Linux job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49260282842/job/151552397692)
+  passed. The [cytv 0.28.4 Linux x64 CLI](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49260282842/artifacts/16738984460)
+  includes Root 0.30.3 in preliminary build 1.34.1410. ZIP SHA-256
+  `5e25a87f29814b7f985775755d443f0983ee47fc761e4b6e385670bd026ebe2f`.
+  Verified the downloaded CLI runtime, 642 payload hashes and 299 Beta hashes.
+  Compared the recovery sources directly with the merge. Both ARM guardians
+  matched an independent Zig 0.14.1 build of the merged source, SHA-256
+  `9cb79459eece6ad9a1949cfd069e7cef0304eaa9e4711bf9365b49126450f279`.
+- **CI.** The preliminary workflow on `8f7aa009` failed two macOS fixtures
+  reading a Linux host boot ID. Both failures reproduced without procfs.
+  The final test-only patch supplies the guardian fixture's boot ID.
+  [Final PR tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49261966441)
+  passed on `b6327fc2`, including both affected macOS jobs. The merge and
+  feedback trees differ only in these tests, packaging versions, notes and
+  verification workflow. The main policy workflow failed at startup pending
+  #1064. The main validator accepted the integration target locally. No new
+  release build or acceptance was selected.
+- **Timing (UTC+05:00).** Feedback dispatch at 15:00, Linux archive checked
+  on the runner at 15:22. Final PR tests ran from 15:09:50 to 16:09:15
+  including queue time. Merge at 16:10:03 and [owner handoff](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/410#issuecomment-7696717133)
+  at 16:10:39. Active minutes unknown. Device feedback pending.
