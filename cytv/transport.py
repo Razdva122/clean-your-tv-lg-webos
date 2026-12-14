@@ -430,6 +430,9 @@ class SSH:
         deadline, total = time.monotonic() + timeout, 0
         stderr_tail, storage_full = b'', False
         while time.monotonic() < deadline:
+            # Snapshot termination before inspecting buffers. A final packet
+            # can arrive between either readiness probe and the exit status.
+            finished = channel.closed or (channel.eof_received and channel.exit_status_ready())
             if channel.recv_ready():
                 data = channel.recv(65536)
                 total += len(data)
@@ -444,7 +447,7 @@ class SSH:
                 stderr_tail = stderr_tail[-64:]
                 if total > 8 * 1024 * 1024:
                     raise UserError('TV response exceeded the size limit.')
-            elif channel.exit_status_ready() or channel.closed:
+            elif finished:
                 # Paramiko wakes its exit-status waiter on close, even without a status.
                 status = channel.recv_exit_status()
                 if status != 0:

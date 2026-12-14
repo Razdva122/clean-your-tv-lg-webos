@@ -177,6 +177,25 @@ class InfraredRecoveryTests(unittest.TestCase):
                     os.close(health)
         return messages, reopen.call_count
 
+    def test_channel_appearing_after_start_is_observed_without_losing_first_stream(self):
+        for first, later in ((IR, MAGIC), (MAGIC, IR)):
+            with self.subTest(first=first), self.channels((first,)) as (remote, writes), self.channels() as (new, extra):
+                original = remote.devices[first]
+                clock = [0.]
+                def ready(fds, *args):
+                    clock[0] += .6
+                    self.assertIn(original, fds)
+                    if len(fds) == 1:
+                        os.write(writes[0], taps(2))
+                    else:
+                        os.write(extra[(MAGIC, IR).index(later)], taps(3))
+                    return [], [], []
+                with patch.object(reader.time, 'monotonic', side_effect=lambda: clock[0]):
+                    messages, scans = self.replay(remote, ready, [new])
+                self.assertEqual(messages, [b'READY', b'PING', b'ESCAPE'])
+                self.assertEqual(scans, 1)
+                self.assertEqual(remote.devices[first], original)
+
     def test_either_channel_loss_waits_for_the_whole_validated_set_before_ir_escape(self):
         for lost in (0, 1):
             with self.subTest(lost=lost), self.channels() as (remote, writes), \

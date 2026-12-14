@@ -569,7 +569,7 @@
         {
           title: t('Remove personal wallpaper'),
           message: t(
-            'Remove the saved wallpaper? Upload it again to use it later.'
+            'Delete this file from wallpapers and screensavers? You will need to upload it again.'
           ),
           action: t('Remove personal wallpaper')
         },

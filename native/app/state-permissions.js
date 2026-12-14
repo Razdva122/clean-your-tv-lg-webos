@@ -1329,9 +1329,10 @@ function channelSession(directory, settings, create, action) {
     return session(channel, settings, action);
   });
 }
-// A hint can only skip a missing request for this poll. Never consume bytes
-// here or use a positive result as authority for the subsequent checked read.
-prepare.channelRequestHints = function (directory) {
+// Hints only skip work. Atomic replacement changes the inode. Bound skips
+// for legacy filesystems with coarse timestamps or recycled inode numbers.
+// Only a successful checked read can populate the caller's snapshot.
+prepare.channelRequestHints = function (directory, seen) {
   return channelSession(
     directory,
     { role: 'channel', operation: 'record' },
@@ -1340,10 +1341,17 @@ prepare.channelRequestHints = function (directory) {
       var hints = {};
       channelPrefixes.forEach(function (prefix) {
         try {
-          fs.lstatSync(records[prefix + '-request'][0]);
+          var kind = prefix + '-request';
+          var stat = fs.lstatSync(records[kind][0]);
+          var prior = seen && seen[kind];
+          if (prior && prior.skips < 5 && unchanged(prior.stat, stat)) {
+            prior.skips++;
+            return;
+          }
           hints[prefix] = true;
         } catch (error) {
           if (error.code !== 'ENOENT') throw error;
+          if (seen) delete seen[kind];
         }
       });
       s.check();
@@ -1351,7 +1359,7 @@ prepare.channelRequestHints = function (directory) {
     }
   );
 };
-prepare.readChannelRecord = function (directory, kind) {
+prepare.readChannelRecord = function (directory, kind, seen) {
   var record =
     Object.prototype.hasOwnProperty.call(records, kind) && records[kind];
   if (!record || record[2] !== 'channel') fail();
@@ -1366,6 +1374,7 @@ prepare.readChannelRecord = function (directory, kind) {
         error.code = 'ENOENT';
         throw error;
       }
+      if (seen) seen[kind] = { stat: value.stat, skips: 0 };
       return value.bytes.toString('utf8');
     }
   );

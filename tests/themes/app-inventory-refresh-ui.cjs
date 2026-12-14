@@ -1,5 +1,5 @@
 'use strict';
-const { assert, chromium, stage, open } = require('./browser.cjs');
+const { assert, chromium, stage, open, fs, path } = require('./browser.cjs');
 
 (async () => {
   const site = stage('app-inventory-refresh');
@@ -91,6 +91,70 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
         true,
         'an unchanged catalog does not remount tiles'
       );
+      // Open Add while the original startup lookup is still outstanding.
+      const source = fs.readFileSync(
+        path.join(site, edition, 'app-library.js'),
+        'utf8'
+      );
+      await page.route('**/app-library.js', (route) =>
+        route.fulfill({
+          contentType: 'application/javascript',
+          body:
+            source +
+            '\nwindow.replies=[];AppLibrary.installed=function(done){replies.push(done);};'
+        })
+      );
+      await page.reload();
+      await page.waitForFunction(
+        () => window.RootLauncherRendered && replies.length === 1
+      );
+      await page.locator('.add-app').evaluate((el) => el.click());
+      const added = {
+        id: 'preview.new',
+        title: 'New application',
+        icon: 'icon.png'
+      };
+      const fresh = [...apps, added];
+      await page.evaluate(
+        (rows) =>
+          replies[1](
+            rows,
+            rows.map((app) => app.id)
+          ),
+        fresh
+      );
+      await page.locator('.app-choice[data-app-id="preview.new"]').click();
+      await page.evaluate(
+        (rows) =>
+          replies[0](
+            rows,
+            rows.map((app) => app.id)
+          ),
+        apps
+      );
+      const hasAdded = () =>
+        page.evaluate(() =>
+          JSON.parse(localStorage.getItem('tvhome.layout')).ids.includes(
+            'preview.new'
+          )
+        );
+      assert(
+        await hasAdded(),
+        'late startup response cannot delete a new selection'
+      );
+      await page.reload();
+      await page.waitForFunction(
+        () => window.RootLauncherRendered && replies.length === 1
+      );
+      await page.evaluate(
+        (rows) =>
+          replies[0](
+            rows,
+            rows.map((app) => app.id)
+          ),
+        fresh
+      );
+      assert(await hasAdded(), 'selection persists after restart');
       assert.deepEqual(errors, []);
       await context.close();
     }

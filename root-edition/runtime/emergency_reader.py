@@ -47,6 +47,24 @@ class InputChannels:
                 continue
         raise BlockingIOError
 
+    def discover_missing(self):
+        # Never replace an active descriptor here. Its queue and any partial
+        # gesture belong to that instance until the normal loss protocol runs.
+        try:
+            candidate = open_remote()
+        except InputUnavailable:
+            return False
+        try:
+            added = candidate.devices.keys() - self.devices.keys()
+            for name in added:
+                source = candidate.devices[name]
+                if any(pressed_keys(source)):
+                    raise ValueError('New emergency input has a held key')
+                self.devices[name] = candidate.devices.pop(name)
+            return bool(added)
+        finally:
+            candidate.close()
+
     def close(self):
         devices, self.devices = self.devices, {}
         for source in devices.values():
@@ -292,6 +310,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
         last_heartbeat = time.monotonic() if recheck_input else None
         last_recovery_home = None
         offered_at = None
+        next_scan = time.monotonic() + .5 if isinstance(fd, InputChannels) else None
         while True:
             reconnect_deadline = None
             # A scheduler gap may have expired the route even with a live descriptor.
@@ -304,6 +323,14 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                 awaiting_recheck = True
                 last_recovery_home = None
                 offered_at = None
+            if (next_scan is not None and len(fd.devices) < len(NAMES)
+                    and time.monotonic() >= next_scan):
+                next_scan = time.monotonic() + .5
+                try:
+                    fd.discover_missing()
+                except (OSError, ValueError):
+                    lost('active', 'new_channel_unverified')
+                    return
             reopened = False
             select.select(input_fds(fd), [], [], .1)
             for _ in range(64):

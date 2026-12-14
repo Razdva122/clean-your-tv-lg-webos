@@ -78,7 +78,9 @@
         }
         timer = setTimeout(function () {
           finish('homebrew_timeout');
-        }, 125000);
+          // Bootstrap can perform several checks before invoking the installer.
+          // Leave time for its shared execution deadline and private stage cleanup.
+        }, 180000);
         bridge.onservicecallback = function (raw) {
           try {
             var reply = JSON.parse(raw);

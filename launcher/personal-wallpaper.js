@@ -487,6 +487,16 @@
       }
     });
   }
+  function mediaMode(envelope) {
+    return envelope.mediaKind || (envelope.variants.length ? 'video' : 'photo');
+  }
+  function legacyMode(saved) {
+    // Pre-library slots stored an envelope inline. Modern slots pin a specific
+    // file and must never manufacture a second, differently typed library entry.
+    return (
+      saved && !saved.mediaRef && saved.envelope && mediaMode(saved.envelope)
+    );
+  }
   function libraryEnvelope(mode) {
     checkMode(mode);
     return transaction('readonly', function (store, set) {
@@ -498,18 +508,7 @@
         } else {
           // Open an already uploaded wallpaper without copying the old save.
           readActive(store, function (saved) {
-            if (
-              saved &&
-              saved.envelope &&
-              (mode === 'photo' ||
-                (Array.isArray(saved.envelope.variants) &&
-                  saved.envelope.variants.length))
-            )
-              set({
-                mediaRef: saved.mediaRef,
-                envelope: saved.envelope,
-                legacy: true
-              });
+            if (legacyMode(saved) === mode) set({ envelope: saved.envelope });
           });
         }
       });
@@ -544,11 +543,7 @@
   function readMedia(mode) {
     return libraryEnvelope(mode).then(function (item) {
       if (!item || !item.envelope) throw Error('No saved media');
-      var pack = validate(item.envelope);
-      // Older wallpaper records do not distinguish still clips from motion.
-      // A photo selected from this old record uses its image poster.
-      if (mode === 'photo' && item.legacy) delete pack.manifest.wallpaperVideo;
-      return pack;
+      return validate(item.envelope);
     });
   }
   function previewMedia(mode) {
@@ -562,12 +557,9 @@
         ),
         width: image.width,
         height: image.height,
-        qualities:
-          item.legacy && mode === 'photo'
-            ? []
-            : item.envelope.variants.map(function (variant) {
-                return variant.quality;
-              })
+        qualities: item.envelope.variants.map(function (variant) {
+          return variant.quality;
+        })
       };
     });
   }
@@ -575,10 +567,10 @@
     return transaction('readonly', function (store, set) {
       read(store, 'library:photo', function (photo) {
         read(store, 'library:video', function (video) {
-          var legacy = current && current.envelope;
+          var legacy = legacyMode(current);
           set({
-            photo: !!(photo || legacy),
-            video: !!(video || (legacy && legacy.variants.length))
+            photo: !!photo || legacy === 'photo',
+            video: !!video || legacy === 'video'
           });
         });
       });
@@ -603,9 +595,7 @@
       return Promise.reject(Error('No pending wallpaper'));
     var item = pending,
       token = generation,
-      mode =
-        item.envelope.mediaKind ||
-        (item.envelope.variants.length ? 'video' : 'photo');
+      mode = mediaMode(item.envelope);
     applying = true;
     return serialized(function () {
       return root.StorageBudget.check(
@@ -697,7 +687,10 @@
               oldBuiltin = builtin;
             item.mediaRef = saved.mediaRef || mediaRef(item.envelope);
             return transaction('readwrite', function (store) {
-              if (!saved.mediaRef) store.put(item.envelope, item.mediaRef);
+              if (!saved.mediaRef) {
+                store.put(item.envelope, item.mediaRef);
+                store.put(item.mediaRef, 'library:' + mode);
+              }
               store.put(
                 { mediaRef: item.mediaRef, source: 'personal' },
                 'slot'
@@ -773,7 +766,17 @@
         if (source.indexOf('builtin:') === 0)
           store.put({ envelope: null, source: source }, 'slot');
         else store.delete('slot');
-        reap(store, current && current.mediaRef);
+        // The themed/built-in selection keeps the personal file. Explicit
+        // removal also unlinks this file from the shared screensaver library.
+        var ref = current && current.mediaRef;
+        if (!ref) return;
+        read(store, 'library:photo', function (photo) {
+          if (photo === ref) store.delete('library:photo');
+          read(store, 'library:video', function (video) {
+            if (video === ref) store.delete('library:video');
+            reap(store, ref);
+          });
+        });
       }).then(function () {
         var old = current;
         current = null;
@@ -781,6 +784,9 @@
         restoreError = '';
         render();
         emit();
+        root.document.dispatchEvent(
+          new root.CustomEvent('home-screensaver-media-change')
+        );
         return dispose(old);
       });
     });

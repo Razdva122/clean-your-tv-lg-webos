@@ -145,6 +145,7 @@
     options = options || {};
     var listeners = [],
       started = false,
+      retrySubscription = false,
       pending = false,
       snapshot = options.root === true,
       fallback = false,
@@ -174,13 +175,18 @@
       var oneShot = snapshot || fallback,
         completed = false;
       pending = oneShot;
+      retrySubscription = false;
       function receive(result) {
         if (oneShot) {
           if (completed) return;
           completed = true;
           pending = false;
           reply(result);
-        } else if (!fallback) {
+        } else if (!fallback && !completed) {
+          if (!result || result.returnValue === false) {
+            completed = true;
+            retrySubscription = true;
+          }
           // A denied WebApp EIM call does not imply the paired Helper cannot read inputs.
           if (
             result &&
@@ -214,9 +220,9 @@
         started = true;
         read();
       },
-      // Broker snapshots refresh only for explicit foreground interactions.
+      // Only a failed subscription or a broker snapshot needs a foreground read.
       refresh: function () {
-        if (started && (snapshot || fallback)) read();
+        if (started && (snapshot || fallback || retrySubscription)) read();
       },
       list: list,
       live: function () {

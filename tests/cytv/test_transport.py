@@ -189,6 +189,19 @@ class TransportTests(unittest.TestCase):
         remote.chunks.assert_called_once_with(channel, 3)
         channel.close.assert_called_once_with()
 
+    def test_last_output_arrives_between_readiness_and_completion(self):
+        from unittest.mock import Mock
+        channel = Mock(closed=False, eof_received=False)
+        channel.recv_ready.side_effect = [False, True, False]
+        channel.recv.return_value = b'CYTV_REMAINS'
+        def deliver():
+            channel.eof_received = True
+            return False
+        channel.recv_stderr_ready.side_effect = deliver
+        channel.exit_status_ready.return_value = True
+        channel.recv_exit_status.return_value = 0
+        self.assertEqual(list(SSH(None).chunks(channel, 1)), [b'CYTV_REMAINS'])
+
     def test_command_close_racing_exit_status_poll_has_unknown_outcome(self):
         from cytv.errors import TVCommandError, connection_interrupted
         from unittest.mock import Mock

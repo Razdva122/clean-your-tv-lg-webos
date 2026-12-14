@@ -58,6 +58,14 @@ must be unique and its opened character-device descriptor must advertise Home
 apply to both channels. An inaccessible, ambiguous or incompatible channel
 refuses admission.
 
+When only one channel is present, the observer checks for the other every
+half second. It keeps the original descriptor, queued events and any partial
+gesture while adding a validated, released channel. A failed validation
+reports input loss. The guardian still checks deadlines at its 20 ms poll
+interval. It reads at most one available frame per channel per pass and
+rewrites the health file only when the timestamps or routing mode change
+or the file needs to be republished.
+
 Each channel has its own triple-Home state. Events from different channels and
 different device instances cannot combine into a gesture. Held keys on either
 channel prevent readiness. Loss of either previously validated channel enters
@@ -264,14 +272,14 @@ When the native Home launch latches `home_failed`, Doctor can add
 `home_failure_reason` beside `original_stop` in `tv.root_diagnostics.compositor`.
 Check the same path under `first_failure` for the saved activation attempt.
 
-| Reason | Observation |
-| --- | --- |
-| `launch-rejected` | The launch reply contained `returnValue: false`. |
-| `launch-timeout` | The launch command exceeded its two-second deadline. |
-| `launch-invalid-reply` | The output was malformed, exceeded the read limit or lacked a boolean acknowledgement. |
-| `launch-command-failed` | The command could not run, could not be collected or exited unsuccessfully. |
-| `interrupted` | A signal interrupted the Home operation. |
-| `post-launch-unhealthy` | webOS acknowledged launch, then the routing health check failed. |
+| Reason                  | Observation                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------- |
+| `launch-rejected`       | The launch reply contained `returnValue: false`.                                       |
+| `launch-timeout`        | The launch command exceeded its two-second deadline.                                   |
+| `launch-invalid-reply`  | The output was malformed, exceeded the read limit or lacked a boolean acknowledgement. |
+| `launch-command-failed` | The command could not run, could not be collected or exited unsuccessfully.            |
+| `interrupted`           | A signal interrupted the Home operation.                                               |
+| `post-launch-unhealthy` | webOS acknowledged launch, then the routing health check failed.                       |
 
 The guardian replaces a single private `home-failure` file (0600) after
 recording the stop. Doctor accepts only a listed reason for the same token

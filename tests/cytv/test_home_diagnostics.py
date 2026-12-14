@@ -74,9 +74,22 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 ])
         with tempfile.TemporaryDirectory() as tmp:
             remote = Remote()
+            from cytv.checks import CheckList
+            checks = CheckList()
+            checks.update('ssh', 'pass')
+            def metadata(*args, **kwargs):
+                self.assertEqual(remote.commands[-1]['cmd'], 'diagnostics-stop')
+                return dict(returnValue=True, modelName='OLED55C1', firmwareVersion='03.10.11',
+                            sdkVersion='6.0.0', serialNumber='PAIRINGKEY')
+            remote.luna = metadata
             path = diagnostics.collect_home_report(remote, state.Store(tmp),
-                state.target('192.0.2.55', 'no-root'), lambda text: None)
+                state.target('192.0.2.55', 'no-root'), lambda text: None,
+                tv_info={'frontend': 'desktop'}, checks=checks)
             value = json.loads(path.read_text())
+            self.assertEqual(value['frontend'], 'desktop')
+            self.assertEqual(value['checks']['ssh'], 'pass')
+            self.assertEqual(value['tv']['modelName'], 'OLED55C1')
+            self.assertEqual(value['tv']['firmwareVersion'], '03.10.11')
             self.assertTrue(value['helper_diagnostics']['complete'])
             self.assertEqual(value['helper_diagnostics']['home_button'], 'not-tested')
             records = value['helper_diagnostics']['records']

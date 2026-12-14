@@ -1,7 +1,9 @@
 /* Device-local System update snapshot for the Home origin's own settings and stores. */
 (function (root) {
   'use strict';
+  // Downloaded theme files are base64 encoded separately from personal media.
   var limit = 3 * 1024 * 1024,
+    themeLimit = 6 * 1024 * 1024,
     sizeMessage =
       'The backup is too large. To update, remove a downloaded theme or personal wallpaper you no longer need.',
     trialMessage = 'Finish or cancel your theme preview before updating.';
@@ -136,7 +138,15 @@
     fields(state, 'schema local themes wallpapers');
     if (
       state.schema !== 1 ||
-      bytes(JSON.stringify(state)) > limit ||
+      bytes(
+        JSON.stringify({
+          schema: state.schema,
+          local: state.local,
+          themes: [],
+          wallpapers: state.wallpapers
+        })
+      ) > limit ||
+      bytes(JSON.stringify(state.themes)) > themeLimit ||
       !Array.isArray(state.themes) ||
       state.themes.length > 8 ||
       !Array.isArray(state.wallpapers) ||
@@ -187,7 +197,7 @@
   }
   function read() {
     var state = { schema: 1, local: local(), themes: [], wallpapers: [] };
-    var budget = limit - bytes(JSON.stringify(state));
+    var budget = themeLimit - 2;
     function add(list, value) {
       budget -= bytes(JSON.stringify(value)) + 1;
       if (list.length >= 8 || budget < 0) tooLarge();
@@ -198,6 +208,16 @@
       add(state.themes, theme(pack, budget));
     })
       .then(function () {
+        budget =
+          limit -
+          bytes(
+            JSON.stringify({
+              schema: state.schema,
+              local: state.local,
+              themes: [],
+              wallpapers: []
+            })
+          );
         return root.PersonalWallpaper.readProfileRecords(function (key, value) {
           // Reject large stored videos before allocating a second serialized copy.
           checkEnvelopeBudget(value, budget, 0);

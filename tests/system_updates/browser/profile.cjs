@@ -125,6 +125,7 @@ const origin = 'https://profile.test';
                 edition === 'root'
                   ? 'com.cleanyourtv.root.preview'
                   : 'com.gathin.tvhome',
+              themeEngineVersion: '1.25.0',
               version: '1.5.1'
             }
           });
@@ -176,6 +177,40 @@ const origin = 'https://profile.test';
       await page.goto(origin + '/index.html');
       if (edition === 'root')
         await require('./standalone-root-profile.cjs')(page, root, origin);
+      if (edition === 'no-root') {
+        const registry =
+          require('../../../scripts/check-theme-submissions.cjs').loadRegistry();
+        for (const entry of require('../../../launcher/theme-catalog.json').themes.filter(
+          (t) => t.id.startsWith('github:')
+        )) {
+          const record = registry.find(
+            (r) => r.record.descriptorSha256 === entry.digest
+          );
+          const read = (name) =>
+            fs
+              .readFileSync(path.join(root, 'showcase', record.base, name))
+              .toString('base64');
+          const pack = {
+            digest: entry.digest,
+            descriptor: read('cytv-theme.json'),
+            files: {}
+          };
+          for (const name of record.files)
+            if (name !== 'cytv-theme.json') pack.files[name] = read(name);
+          const digest = await page.evaluate(async (pack) => {
+            const state = {
+              schema: 1,
+              local: {},
+              themes: [pack],
+              wallpapers: []
+            };
+            await HomeBrowserProfile.restore(state);
+            const saved = await HomeBrowserProfile.capture();
+            return saved.themes[0].digest;
+          }, pack);
+          assert.equal(digest, entry.digest, entry.title);
+        }
+      }
       await page.evaluate(async (state) => {
         localStorage.setItem('foreign.key', 'private');
         await HomeBrowserProfile.restore(state);

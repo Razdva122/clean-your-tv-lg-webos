@@ -125,6 +125,9 @@ class DesktopConsole(Console):
         self.emit('selected-profile', {key:profile[key] for key in
                   ('host','edition','port','connection','root_variant') if key in profile})
 
+    def icon_downloads(self, skip):
+        self.emit('icon-downloads', skip)
+
     def ssh_command_result(self, result):
         self.emit('ssh-command-result', result)
 
@@ -132,7 +135,10 @@ class DesktopConsole(Console):
         self.emit('root-reinstall', None)
 
     def installation_settings(self, value):
-        self.emit('installation-settings', {key:value[key] for key in ('renewal','block_updates') if type(value.get(key)) is bool})
+        settings = {key: value[key] for key in ('renewal', 'block_updates') if type(value.get(key)) is bool}
+        if isinstance(value.get('tv_name'), str):
+            settings['tv_name'] = value['tv_name']
+        self.emit('installation-settings', settings)
 
     def debloat_guide(self, key, status):
         self.emit('debloat-guide', (key, status))

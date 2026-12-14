@@ -41,6 +41,34 @@ async function rejects(fn, expectedMessage) {
     path.join(__dirname, '../bootstrap.js'),
     'utf8'
   );
+  var elapsed = 0,
+    limits = [];
+  var ctx = {
+    module: { exports: {} },
+    Date: {
+      now: function () {
+        return elapsed;
+      }
+    },
+    require: function (name) {
+      assert.equal(name, 'child_process');
+      return {
+        execFile: function (file, args, opts, done) {
+          limits.push(opts.timeout);
+          done(null, 'ok');
+        }
+      };
+    }
+  };
+  vm.runInNewContext(bootstrapSource, ctx);
+  await ctx.execute('test', [], 150000);
+  elapsed = 128000;
+  await ctx.execute('test', [], 150000);
+  elapsed = 150000;
+  await rejects(function () {
+    return ctx.execute('test', [], 150000);
+  }, 'Installer deadline expired');
+  assert.deepEqual(limits, [120000, 22000]);
   function runLegacy(version, uid, args) {
     var stdout = '';
     var entry = { exports: {} };

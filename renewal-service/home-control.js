@@ -71,7 +71,13 @@ module.exports = function (fs, dir, options) {
   options = options || {};
   var pending = null,
     now = options.now || Date.now,
-    later = options.later || setTimeout;
+    later = options.later || setTimeout,
+    monotonic =
+      options.monotonic ||
+      function () {
+        var t = process.hrtime();
+        return t[0] * 1000 + t[1] / 1000000;
+      };
   var inputs = options.inputs === true,
     catalog = options.catalog === true,
     ribbon = options.ribbon === true,
@@ -145,6 +151,7 @@ module.exports = function (fs, dir, options) {
     pending = new Promise(function (finish) {
       var id = nonce(),
         deadline = now() + 5000,
+        localDeadline = monotonic() + 5000,
         fastReads = ribbon && method === 'presentationContext' ? 4 : 0,
         operation = 'write',
         lastFailure = null;
@@ -190,6 +197,16 @@ module.exports = function (fs, dir, options) {
         return;
       }
       function poll() {
+        if (monotonic() >= localDeadline || now() >= deadline) {
+          finish({
+            returnValue: false,
+            errorText: 'Home Helper did not respond',
+            diagnostic:
+              lastFailure ||
+              diagnostics.describe('home', 'wait', { code: 'TIMEOUT' })
+          });
+          return;
+        }
         operation = 'read';
         try {
           var raw = require('./state-permissions').readChannelRecord(
@@ -205,16 +222,6 @@ module.exports = function (fs, dir, options) {
           }
         } catch (e) {
           lastFailure = diagnostics.describe('home', operation, e);
-        }
-        if (now() >= deadline) {
-          finish({
-            returnValue: false,
-            errorText: 'Home Helper did not respond',
-            diagnostic:
-              lastFailure ||
-              diagnostics.describe('home', 'wait', { code: 'TIMEOUT' })
-          });
-          return;
         }
         // A warm Home window stays transparent until it gets this reply.
         // Bound the extra reads even if the TV's wall clock moves backwards.

@@ -54,10 +54,10 @@ REASONS = ('unknown', 'user-error', 'ssh-command-failed', 'ssh-exit-status-missi
 REASONS += ACTIVATION_CODES + ROOT_UPDATE_RECOVERY_REASONS
 REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',
             'pairing-rejected', 'pairing-connection-refused', 'tv-not-ready',
-            'home-chooser-launcher-active', 'home-chooser-missing')
+            'home-chooser-launcher-active', 'home-chooser-missing', 'system-updates-incomplete')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
            'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access',
-           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'migrate-gen2', 'clean-wam-cache', 'debloat')
+           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'update-root', 'migrate-root-beta', 'migrate-gen2', 'clean-wam-cache', 'debloat')
 PENDING_ACTIONS = (*ACTIONS, 'activate-root', 'setup-root-updater', 'archive-root-state')
 PHASES = ('launch-helper', 'verify-home-button', 'select-tv', 'inspect-tv', 'select-edition', 'prepare-payload', 'ssh-connect',
           'inspect-installation', 'pair-tv', 'read-inventory', 'install-packages',

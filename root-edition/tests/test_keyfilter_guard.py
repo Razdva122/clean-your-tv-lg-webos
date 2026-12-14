@@ -83,6 +83,11 @@ class KeyfilterGuardTests(unittest.TestCase):
         if boot_wait: mode = '--guard-boot-wait-input'
         elif wait_input: mode += '-wait-input'
         elif reconnect: mode += '-reconnect'
+        # On macOS the first launch of a newly built fixture can consume the
+        # broker's entire one-second startup window before guard() even runs.
+        # Complete host executable validation before timing the protocol.
+        if os.uname().sysname == 'Darwin':
+            self.assertEqual(self.run_guard('--selfcheck')[1], 0)
         p = subprocess.Popen([str(self.binary), mode, TOKEN, str(ir), str(cr), str(rw), str(seconds)],
                              pass_fds=(ir, cr, rw), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         for fd in (ir, cr, rw): os.close(fd)
@@ -133,6 +138,22 @@ class KeyfilterGuardTests(unittest.TestCase):
         out, err = p.communicate(timeout=7)
         self.assertEqual(err, '')
         return json.loads(out)
+    def test_idle_guard_keeps_identical_health_and_handles_partial_frames(self):
+        p, iw, cw = self.armed()
+        health = self.root/'volatile/health'
+        with health.open() as initial:
+            os.write(iw, b'PI')
+            time.sleep(.12)
+            self.assertTrue(os.path.samestat(os.fstat(initial.fileno()), health.stat()))
+            os.write(iw, b'NG\n')
+            deadline = time.monotonic() + 1
+            while os.path.samestat(os.fstat(initial.fileno()), health.stat()):
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.01)
+            os.write(cw, b'P')
+            os.write(iw, b'ESCAPE\n')
+            self.assertEqual(self.finish(p)['reason'], 'escape')
+
     def test_stock_identity_requires_immutable_home_for_nonroot_owners(self):
         # Interpose only kernel observations; execute the guardian's actual
         # identity check against the real configured file, including its inode.

@@ -124,7 +124,7 @@ sys.stdin.read()
             return reply
         if command.startswith('if ') and 'CYTV_REMAINS' in command:
             paths=[Path(word) for word in words if word.startswith(str(self.root_path))]
-            return 'CYTV_REMAINS' if any(path.exists() or path.is_symlink() for path in paths) else ''
+            return 'CYTV_REMAINS' if any(path.exists() or path.is_symlink() for path in paths) else 'CYTV_ABSENT'
         return super().run(command,data,timeout)
 
     def upload(self,path,data,mode=0o600):
@@ -492,6 +492,11 @@ class OriginalOperationIntegration(unittest.TestCase):
 
     def test_matching_single_tile_repairs_missing_ribbon_with_original_inventory(self):
         from cytv import single_tile_maintenance
+        from cytv.tv import Inventory
+        png = b'\x89PNG\r\n\x1a\n' + bytes(197132)
+        self.inventory = Inventory('192.0.2.10', b'fallback', lambda _: png).build(
+            [{'id': f'example.{i}', 'title': 'Video', 'icon': 'http://192.0.2.10/icon'} for i in range(34)], [])
+        self.assertGreater(len(package.inventory_script(self.inventory)), 8 * 1024 * 1024)
         tile = self.include_tile()
         popup = self.include_ribbon_companion()
         self.installer.install(self.inventory, 'original-pairing')
@@ -1587,6 +1592,7 @@ class OriginalOperationIntegration(unittest.TestCase):
         tile=self.include_tile()
         def bootstrap():
             self.assertIsNone(self.store.pending(self.profile))
+            self.assertTrue(self.store.needs_update_setup(self.profile))
             self.assertEqual((self.root/'requests').read_text().splitlines(), [tile,*observer.APPS])
             apps=Path(self.base)/'applications'/operations.HOME/'apps.js'
             self.assertTrue(apps.read_text().endswith('window.CYTVNoRootConnection = "root-ssh";\n'))
@@ -1594,6 +1600,28 @@ class OriginalOperationIntegration(unittest.TestCase):
         with patch.object(self.installer,'enable_system_updates',side_effect=bootstrap) as call:
             self.assertTrue(self.installer.install(self.inventory,'original-secret')['system_updates'])
             call.assert_called_once_with()
+
+    def test_root_ssh_tile_recovery_keeps_updater_step_without_reinstalling(self):
+        from cytv.recovery import recover
+        from cytv.desktop import DesktopConsole
+        self.use_root_ssh_observer()
+        tile = self.include_tile()
+        self.remote.cut_slot = 1
+        self.remote.cut = True
+        with self.assertRaises(RuntimeError):
+            self.installer.install(self.inventory, 'original-secret')
+        self.assertFalse(self.store.needs_update_setup(self.profile))
+        events = []
+        console = DesktopConsole(lambda kind, value: events.append((kind, value)))
+        recover(self.installer, lambda _: 'y', console, initial_observation=self.installer.observe_recovery())
+        plan = [v for k, v in events if k == 'recovery-plan'][-1]
+        self.assertIn('cytv enable-system-updates', plan['next_step'])
+        self.assertTrue(self.store.needs_update_setup(self.profile))
+        events.clear()
+        recover(self.installer, lambda _: 'y', console, initial_observation=self.installer.observe_recovery())
+        self.assertEqual([v for k, v in events if k == 'recovery-plan'][-1], plan)
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), [tile, *observer.APPS])
 
     def test_root_ssh_ribbon_retry_requires_bound_receipt_and_submits_once(self):
         self.use_root_ssh_observer()

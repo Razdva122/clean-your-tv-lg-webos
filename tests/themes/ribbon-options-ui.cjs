@@ -238,8 +238,39 @@ const ribbon = {
         await page.mouse.wheel(100, 0);
         await page.waitForTimeout(200);
         assert.equal(await selected(), 4);
+        await page.evaluate(() => {
+          window.launches = [];
+          const call = PalmServiceBridge.prototype.call;
+          PalmServiceBridge.prototype.call = function (uri, raw) {
+            if (uri === 'luna://com.webos.applicationManager/launch') {
+              launches.push(JSON.parse(raw).id);
+              return;
+            }
+            return call.apply(this, arguments);
+          };
+        });
         await page.keyboard.down('Enter');
-        await page.waitForTimeout(700);
+        await page.mouse.wheel(100, 0);
+        await page.waitForTimeout(170);
+        await page.keyboard.up('Enter');
+        assert.deepEqual(await page.evaluate(() => launches), [
+          await items.nth(4).getAttribute('data-app-id')
+        ]);
+        await page.keyboard.down('Enter');
+        await items.nth(2).hover();
+        assert.equal(await selected(), 2);
+        await page.keyboard.up('Enter');
+        assert.equal(
+          await page.evaluate(() => launches.length),
+          1,
+          'hover cancels pending OK'
+        );
+        await items.nth(4).hover();
+        await page.keyboard.down('Enter');
+        await page.mouse.wheel(100, 0);
+        await page.waitForTimeout(200);
+        assert.equal(await selected(), 4, 'wheel cannot retarget OK');
+        await page.waitForTimeout(500);
         await page.keyboard.up('Enter');
         await page.keyboard.press('ArrowRight');
         await page.keyboard.press('Escape');

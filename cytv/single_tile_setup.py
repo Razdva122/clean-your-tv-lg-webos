@@ -1,5 +1,6 @@
 """Explicit clean transition from an eligible ordinary No-root installation."""
 
+import hashlib
 import json
 import shlex
 
@@ -33,6 +34,8 @@ def select_source(installer, write, ask, *, non_interactive):
                         reason_code='pending-operation')
     result = installer.uninstall_project()
     require_root_reinstall_cleanup(result)
+    installer.tv_info['previous_no_root_removed'] = True
+    write('The previous No-root installation was removed.')
     installer.require_fresh_single_tile()
     return prompts.confirm('Install Clean Your TV with one tile now?', ask, write, default=False)
 
@@ -65,11 +68,37 @@ try {
   if(marker){
     var match=/\nwindow\.CYTVNoRootConnection = "(developer-mode|root-ssh)";\n$/.exec(bytes.toString('utf8'));
     process.stdout.write(match?match[1]:'unknown');
+  } else if(catalog){
+    var start=Number(process.argv[3]),end=Math.min(start+4*1024*1024,size);
+    var digest=require('crypto').createHash('sha256').update(bytes).digest('hex');
+    process.stdout.write(size+' '+digest+'\n');
+    process.stdout.write(bytes.slice(start,end));
   } else process.stdout.write(bytes);
 } finally {fs.closeSync(opened);}
 """
-    return installer.remote.run('/usr/bin/node -e ' + shlex.quote(script) + ' ' +
-                                shlex.quote(path) + (' inventory' if inventory else ''))
+    command = '/usr/bin/node -e ' + shlex.quote(script) + ' ' + shlex.quote(path)
+    if not inventory:
+        return installer.remote.run(command)
+    # Packaged apps.js uses ASCII JSON. Keep each response comfortably
+    # below SSH's 8 MiB limit and reject mixed snapshots or a missing tail.
+    parts, offset, expected = [], 0, None
+    while True:
+        reply = installer.remote.run(command + ' inventory ' + str(offset))
+        header, _, chunk = reply.partition('\n')
+        length, _, digest = header.partition(' ')
+        if (not length.isascii() or not length.isdecimal() or len(length) > 8
+                or not 0 < int(length) <= package.MAX_INVENTORY_BYTES + 128
+                or (expected is not None and header != expected) or not chunk.isascii()
+                or len(chunk) != min(4 * 1024 * 1024, int(length) - offset)):
+            raise UserError('The TV package result could not be verified.', reason_code='version-mismatch')
+        expected = header
+        parts.append(chunk)
+        offset += len(chunk)
+        if offset == int(length):
+            result = ''.join(parts)
+            if hashlib.sha256(result.encode('ascii')).hexdigest() != digest:
+                raise UserError('The TV package result could not be verified.', reason_code='version-mismatch')
+            return result
 
 
 def app_metadata(installer, app):

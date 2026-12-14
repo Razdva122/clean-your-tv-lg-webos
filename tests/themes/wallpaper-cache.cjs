@@ -315,6 +315,18 @@ async function run() {
     );
     budgetCache.stop({ sessionId: first.sessionId });
     budgetCache.stop({ sessionId: second.sessionId });
+    const expired = path.join(budgetDir, 'a'.repeat(48));
+    fs.mkdirSync(expired, 0o700);
+    fs.writeFileSync(path.join(expired, '1080p.mp4'), bytes);
+    fs.utimesSync(expired, new Date(0), new Date(0));
+    cache.space = async (size) => ({
+      required: size,
+      available: fs.existsSync(expired) ? 0 : size,
+      shortfall: fs.existsSync(expired) ? size : 0
+    });
+    const recovered = await budgetCache.start({ variants: [variant] });
+    assert.equal(fs.existsSync(expired), false);
+    budgetCache.stop(recovered);
     cache.space = async (size) => ({
       required: size,
       available: 0,

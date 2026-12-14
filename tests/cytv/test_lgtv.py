@@ -33,6 +33,20 @@ class SourcePairingTests(unittest.IsolatedAsyncioTestCase):
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.connect = self.enterContext(patch.object(lgtv.websockets, "connect", new_callable=AsyncMock))
 
+    async def test_unrelated_frames_do_not_extend_pairing_or_call(self):
+        for pairing, budget in ((True, 60), (False, 20)):
+            socket = pairing_socket('never')
+            socket.recv.return_value = json.dumps({'type': 'event', 'id': 'other'})
+            self.connect.return_value = socket
+            with patch('lgtv.monotonic', side_effect=[0, 0, budget - 1, budget]), self.assertRaises(asyncio.TimeoutError):
+                if pairing:
+                    await lgtv.session('earlier-tv')
+                else:
+                    await lgtv.call(socket, 'test')
+            self.assertEqual(socket.recv.await_count, 2)
+            if pairing:
+                socket.close.assert_awaited_once()
+
     async def test_old_tv_retries_only_the_initial_handshake(self):
         for error in (ConnectionResetError(), ssl.SSLError()):
             socket = pairing_socket("new-key")

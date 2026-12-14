@@ -443,7 +443,9 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             root_staging.create_parents(self.remote, stage, files)
             for name in [*files, 'bundle.json']:
                 self.remote.upload(stage + '/' + package.safe_name(name), (bundle / name).read_bytes(), mode=0o600)
-            self.store.checkpoint(self.profile, stage='setup', support_upload=stage)
+            digests = {**files, 'bundle.json': hashlib.sha256((bundle / 'bundle.json').read_bytes()).hexdigest()}
+            self.store.checkpoint(self.profile, stage='setup', support_upload=stage,
+                                  **root_staging.retirement_receipt(stage, digests))
         setup_args=[]
         if rooted_tile:
             setup_id=self.store.pending(self.profile)['diagnostic_id']
@@ -458,6 +460,8 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         if not isinstance(reply, dict) or reply.get('installed') is not True or rooted_tile and (reply.get('edition')!='no-root' or reply.get('setup_id')!=setup_id):
             raise UserError('System updater setup was not confirmed. Keep recovery state and run cytv status.')
         root_staging.retire(self.remote, stage, {name:(bundle/name).read_bytes() for name in (*files,'bundle.json')})
+        if rooted_tile:
+            self.store.clear_update_setup(self.profile)
         self.store.finish(self.profile)
         return reply
 
@@ -585,8 +589,10 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             files[component + '/bundle.json'] = (manifest_path, candidate[component])
             required += len(raw)
         stage = root_staging.create(self.remote, 'product', required=required, clean_removal=clean_removal)
+        digests = {name: digest for name, (_, digest) in files.items()}
         if self.store.pending(self.profile):
-            self.store.checkpoint(self.profile, support_upload=stage)
+            self.store.checkpoint(self.profile, support_upload=stage,
+                                  **root_staging.retirement_receipt(stage, digests))
         if clean_removal:
             pending=self.store.pending(self.profile)
             if not pending or pending.get('recovery_protocol')!='clean-removal-v1':raise ValueError('Clean removal intent required')
@@ -597,7 +603,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         root_staging.create_parents(self.remote, stage, files)
         for name, (path, digest) in files.items():
             self.remote.upload_file(stage + '/' + name, path, mode=0o600, expected_digest=digest)
-        self._product_digests[stage] = {name: digest for name, (_, digest) in files.items()}
+        self._product_digests[stage] = digests
         candidate_bytes = json.dumps(candidate, sort_keys=True, separators=(',', ':')).encode()
         self._product_candidates[stage] = hashlib.sha256(candidate_bytes).hexdigest()
         return stage
@@ -2014,6 +2020,10 @@ else:
                          or report.get('ownership_verified') is not True or report.get('bootstrap_digest')!=pending['bootstrap_digest']
                          or report.get('setup_id')!=pending.get('diagnostic_id'))):
                 completion=None
+            if completion == 'system-updater-bootstrap-verified':
+                root_staging.retire_completed(self, pending)
+                if pending.get('bootstrap_digest'):
+                    self.store.clear_update_setup(self.profile)
             reconciled = self._finish_status_transition(completion)
             return {'device': {'system_updater': report}, 'pending': self.store.pending(self.profile),
                     'reconciled': reconciled, 'can_resume_root_setup': False}
@@ -2304,6 +2314,8 @@ else:
                 or result.get('can_resume_root_setup') is not True):
             raise UserError('Root setup could not be verified for continuation. Recovery data was kept.')
         from .state import private_write
+        if previous.get('action') == 'install' and previous.get('staging_digests'):
+            root_staging.retire_completed(self, previous)
         receipt=self.store.recovery(self.profile,'finish-root-setup-disabled')
         record = {'action': 'finish-root-setup-disabled', 'stage': 'verified',
                   'home_changed': False, 'previous': previous}
@@ -2391,6 +2403,8 @@ else:
         if previous.get('action')=='install' and previous.get('product_operation'):
             self._save_product_baseline(previous,observation)
             previous = self.store.pending(self.profile)
+        if previous.get('action') == 'install' and previous.get('staging_digests'):
+            root_staging.retire_completed(self, previous)
         self.outcome.packages_verified()
         if (previous or {}).get('home_manager') is not None:
             # Home Chooser mode never resumes into Change Home activation.
@@ -2491,7 +2505,8 @@ print('CYTV_BOOTSTRAP_IDLE')
         service = HOME + '.renewal' if app == HOME else app + '.service'
         paths = [BASE + '/applications/' + app, BASE + '/services/' + service, BASE + '/packages/' + app]
         condition = ' || '.join('[ -e ' + shlex.quote(p) + ' ] || [ -L ' + shlex.quote(p) + ' ]' for p in paths)
-        if self.remote.run('if ' + condition + '; then printf CYTV_REMAINS; fi').strip():
+        reply = self.remote.run('if ' + condition + '; then printf CYTV_REMAINS; else printf CYTV_ABSENT; fi')
+        if reply.strip() != 'CYTV_ABSENT':
             raise UserError('Application, service or package files remain on the TV. Keep recovery evidence; removal is not complete.')
 
     def read_eim(self, *, timeout=30):

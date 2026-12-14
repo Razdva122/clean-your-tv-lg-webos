@@ -44,6 +44,65 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
       fs.unlinkSync(file);
       assert.deepEqual(storage.channelRequestHints(dir), {});
     }
+    const seen = {};
+    let reads = 0;
+    for (const prefix of ['home', 'input', 'catalog', 'ribbon']) {
+      storage.atomicRecord(dir, prefix + '-request', '{}');
+      storage.readChannelRecord(dir, prefix + '-request', seen);
+    }
+    for (let tick = 0; tick < 15; tick++) {
+      const hints = storage.channelRequestHints(dir, seen);
+      for (const prefix of Object.keys(hints)) {
+        storage.readChannelRecord(dir, prefix + '-request', seen);
+        reads++;
+      }
+    }
+    assert.equal(
+      reads,
+      8,
+      'two full rechecks per channel in fifteen quiet ticks'
+    );
+    storage.atomicRecord(dir, 'catalog-request', '[]');
+    assert.deepEqual(storage.channelRequestHints(dir, seen), { catalog: true });
+    assert.equal(storage.readChannelRecord(dir, 'catalog-request', seen), '[]');
+    for (const shift of [-3600000, 3600000]) {
+      let ticks = 0,
+        wall = 5000000,
+        next,
+        serial = 0;
+      const request = create(fs, dir, {
+        now: () => wall,
+        monotonic: () => ticks,
+        later: (fn) => {
+          next = fn;
+        },
+        nonce: () => String(++serial).padStart(32, 'a')
+      });
+      const first = request('homeStatus', {});
+      wall += shift;
+      ticks = shift < 0 ? 5000 : 100;
+      next();
+      assert.equal((await first).returnValue, false);
+      fs.writeFileSync(
+        path.join(dir, 'home-response.json'),
+        JSON.stringify({
+          id: '1'.padStart(32, 'a'),
+          returnValue: true,
+          enabled: true
+        })
+      );
+      const second = request('setHomeControl', { enabled: false });
+      fs.writeFileSync(
+        path.join(dir, 'home-response.json'),
+        JSON.stringify({
+          id: '2'.padStart(32, 'a'),
+          returnValue: true,
+          enabled: false
+        })
+      );
+      next();
+      assert.equal((await second).enabled, false);
+    }
     let now = 0,
       queue = [],
       seq = 0;

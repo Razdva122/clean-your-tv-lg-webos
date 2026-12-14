@@ -381,8 +381,8 @@ class ExternalHomeCompositorBootTests(ExternalHomeCase):
             stack.enter_context(patch.object(boot_gate, 'observation', side_effect=observed))
             real = boot_gate.wait
             clock = iter(range(1000))
-            stack.enter_context(patch.object(boot_gate, 'wait', side_effect=lambda observe: real(
-                observe, timeout=5, clock=lambda: next(clock), sleep=lambda seconds: None)))
+            stack.enter_context(patch.object(boot_gate, 'wait', side_effect=lambda observe, timeout: real(
+                observe, timeout=min(5, timeout), clock=lambda: next(clock), sleep=lambda seconds: None)))
             result, _, restore = self.boot(stack, self.vendor)
         return result, restore, blocking
 
@@ -411,7 +411,7 @@ class ExternalHomeCompositorBootTests(ExternalHomeCase):
 
     def test_domain_blocking_after_ordinary_recovery_is_unchanged(self):
         unrelated = ['36 25 0:9999 /third-party ' + GATE + ' rw - tmpfs tmpfs rw']
-        result, restore, blocking = self.boot_with_table([(True, False)], gate=unrelated)
+        result, restore, blocking = self.boot_with_table([(False, False), (True, False)], gate=unrelated)
         self.assertEqual(result, 'restored')
         restore.assert_called_once()
         blocking.assert_called_once_with('boot', self.root)

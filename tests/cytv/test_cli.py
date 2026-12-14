@@ -10,6 +10,70 @@ from cytv import cli, state
 
 
 class CLITests(unittest.TestCase):
+    def test_saved_no_root_modes_are_distinguishable_and_host_is_normalized(self):
+        from cytv.desktop import DesktopConsole
+        with tempfile.TemporaryDirectory() as tmp:
+            store = state.Store(tmp)
+            rooted = state.target('tv.local', 'no-root', connection='root-ssh')
+            store.save(rooted)
+            write = DesktopConsole(lambda *_: None)
+            for host in ('tv.local', ' TV.LOCAL '):
+                args = cli.parser().parse_args(['doctor', '--host', host, '--edition', 'no-root'])
+                self.assertEqual(cli.choose_profile(args, store, None, write, None, None)[0], rooted)
+                args.port = 9922
+                self.assertEqual(cli.choose_profile(args, store, None, write, None, None)[0],
+                                 state.target('tv.local', 'no-root'))
+            store.save(state.target('tv.local', 'no-root'))
+            args = cli.parser().parse_args(['doctor'])
+            cli.choose_profile(args, store, lambda _: '1', write, None, None)
+            self.assertEqual({(host, mode) for key, host, mode in write.options if key != '0'},
+                             {('tv.local:22', cli.i18n.translate('No-root (Root SSH)')),
+                              ('tv.local:9922', cli.i18n.translate('No-root (Developer Mode)'))})
+
+    def test_single_tile_rejects_unsupported_root_options_before_handoff(self):
+        from unittest.mock import Mock
+        for option in (['--tv-name', 'New'], ['--migrate-home']):
+            with self.subTest(option=option), tempfile.TemporaryDirectory() as tmp, \
+                    patch('cytv.cli.package.verify_payload', return_value={'single_tile': True}), \
+                    patch('cytv.single_tile_root.handoff') as handoff:
+                code, output, _ = self.run_cli(['install', '--host', 'tv.local', '--edition', 'root',
+                                                '--yes', '--data-dir', tmp, *option], remote=Mock())
+                self.assertEqual(code, 2, output)
+                self.assertIn(option[0], output)
+                handoff.assert_not_called()
+
+    def test_single_tile_cancellation_and_pairing_failure_follow_verified_removal(self):
+        from unittest.mock import Mock
+        for answer, error in [('n', None), ('y', ConnectionRefusedError()), ('y', ValueError())]:
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as tmp, \
+                    patch('cytv.cli.package.verify_payload', return_value={'single_tile': True}), \
+                    patch('cytv.cli.payload_dir', return_value=Path(tmp)), \
+                    patch('cytv.cli.Installer') as constructor, patch('cytv.tv.SSAP') as ssap:
+                installer = constructor.return_value
+                def create(*args, **kwargs):
+                    installer.tv_info = kwargs['tv_info']
+                    return installer
+                constructor.side_effect = create
+                installer.single_tile_source.return_value = {'old': '1'}
+                installer.uninstall_project.return_value = {'removed': True, 'verified_clean': True}
+                installer.version_summary.return_value = []
+                installer.home_manager = None
+                if isinstance(error, ValueError):
+                    installer.may_omit_no_root_inputs = None
+                    (Path(tmp) / 'fallback.png').write_bytes(b'fallback')
+                    ssap.return_value.__enter__.return_value.inventory.side_effect = error
+                else:
+                    ssap.return_value.__enter__.side_effect = error
+                code, output, _ = self.run_cli(['install', '--host', 'tv.local', '--edition', 'no-root',
+                                                '--data-dir', tmp], ['y', 'y', 'y', answer], remote=Mock())
+                installer.uninstall_project.assert_called_once_with()
+                self.assertEqual(code, (2 if isinstance(error, ConnectionRefusedError) else 1) if error else 0, output)
+                output = ' '.join(output.split())
+                self.assertIn(cli.REMOVED_BEFORE_INSTALL, output)
+                self.assertNotIn('No TV changes were made.', output)
+                self.assertNotIn('No TV packages were changed', output)
+                installer.install.assert_not_called()
+
     def test_computer_root_update_uses_its_saved_connection_and_reviews_the_signed_release(self):
         from unittest.mock import Mock
         with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.package.verify_payload', return_value={}), \

@@ -1580,6 +1580,11 @@ def continue_operation(installer, expected_pending):
     from .state import private_write
     archive=installer.store.recovery(installer.profile,'finish-no-root-operation')
     private_write(archive,json.dumps(record).encode())
+    # Keep a durable reminder across the gap between the two independent
+    # transactions, including when recovering a pre-reminder receipt.
+    if setup and plan.get('tile') and installer.profile.get('connection') == 'root-ssh':
+        private_write(installer.store.device_dir(installer.profile) / 'update-setup-needed.json',
+                      json.dumps({'observer_operation': pending['observer_operation']}).encode())
     installer.store.finish(installer.profile)
     try:
         installer.store.retire_capsule(installer.profile,pending['observer_operation'],pending['capsule_sha256'])

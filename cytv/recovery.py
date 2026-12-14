@@ -14,6 +14,8 @@ REVIEW = 'Review recovery options'
 SAVED_CONNECTION_PROMPT = 'Review recovery options for this saved connection?'
 KEPT = 'Recovery data kept. Installation has not restarted.'
 BLOCKED = 'Recovery could not be verified. Save the diagnostic report and keep recovery data. Do not repeat removal.'
+UPDATE_SETUP_SUMMARY = 'Updates and rollback still need setup.'
+UPDATE_SETUP_STEP = 'On a computer, use the saved root SSH connection and run cytv enable-system-updates. Do not reinstall Home.'
 SEPARATE = 'Recovery finished. Start a new setup separately when you are ready.'
 
 
@@ -277,6 +279,9 @@ def cancelled(write, store, profile, action, phase, tv_info=None, checks=None, *
     """Stopping host interaction does not cancel an accepted TV request."""
     pending = store.pending(profile) if profile else None
     if not pending:
+        if (tv_info or {}).get('previous_no_root_removed'):
+            write('The previous No-root installation was removed. The new installation has not started.')
+            return
         write('Cancelled. Installation has not started.' if action == 'install'
               else 'Cancelled. If an installation was submitted, run cytv status before retrying.')
         return
@@ -512,8 +517,14 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 question = 'Continue the original No-root operation?'
             if prompts.confirm(question, ask, write):
                 completed = installer.continue_no_root(pending)
-                next_step = START_HELPER if completed.get('activation_cancelled') is True else SEPARATE
-                plan(write, 'complete', 'Recovery record finished. Original evidence was archived.', next_step)
+                stopped = completed.get('activation_cancelled') is True
+                if (completed.get('installed') == 'no-root' and installer.profile.get('connection') == 'root-ssh'
+                        and installer.store.needs_update_setup(installer.profile) is True):
+                    plan(write, 'complete', UPDATE_SETUP_SUMMARY,
+                         (START_HELPER + ' ' if stopped else '') + UPDATE_SETUP_STEP)
+                else:
+                    plan(write, 'complete', 'Recovery record finished. Original evidence was archived.',
+                         START_HELPER if stopped else SEPARATE)
             else:write(KEPT)
             return
         if 'inspect-support' in assessment['actions']:
@@ -589,6 +600,10 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                                       'Prepare updates for all TV components separately, then open Software updates. Compatibility and rollback checks still apply.')})
             return
         if not pending:
+            if (installer.profile.get('connection') == 'root-ssh'
+                    and installer.store.needs_update_setup(installer.profile) is True):
+                plan(write, 'complete', UPDATE_SETUP_SUMMARY, UPDATE_SETUP_STEP)
+                return
             verified_removal = (result.get('reconciled') == 'product-removal-verified' and
                                 result.get('device', {}).get('product', {}).get('state') == 'complete' and
                                 result.get('device', {}).get('product', {}).get('current') is True)

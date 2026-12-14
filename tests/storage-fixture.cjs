@@ -85,6 +85,7 @@ function load(file, storage) {
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
     module: module,
     exports: module.exports,
+    process: { hrtime: process.hrtime },
     setTimeout: setTimeout,
     clearTimeout: clearTimeout,
     require: function (name) {

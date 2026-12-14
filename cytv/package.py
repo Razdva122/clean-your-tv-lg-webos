@@ -150,6 +150,13 @@ def verify_root_rollback_format(data):
         if dirs-{str(parent) for file in files for parent in PurePosixPath(file).parents}:raise ValueError('Root rollback package has foreign directories')
 
 
+MAX_INVENTORY_BYTES = 16 * 1024 * 1024
+
+
+def connection_marker(connection):
+    return ('window.CYTVNoRootConnection = ' + json.dumps(connection) + ';\n').encode()
+
+
 def inventory_script(inventory):
     if not isinstance(inventory, dict) or not isinstance(inventory.get('apps'), list) or not inventory['apps']:
         raise ValueError('No usable apps were read from the TV. Installation stopped.')
@@ -159,7 +166,7 @@ def inventory_script(inventory):
     script = ('window.TV_APPS = ' + json.dumps(data, ensure_ascii=True) + ';\n').encode()
     if inventory.get('fallbackIcon'):
         script += ('window.CYTVPackagedIconFallback = ' + json.dumps(inventory['fallbackIcon']) + ';\n').encode()
-    if len(script) > 16 * 1024 * 1024:
+    if len(script) > MAX_INVENTORY_BYTES:
         raise ValueError('TV inventory exceeds the 16 MiB package limit')
     return script
 
@@ -186,7 +193,9 @@ def personalize(data, app, inventory, *, no_root_connection=None):
         if popup_inventory in files:
             files[popup_inventory] = script
     if no_root_connection is not None:
-        script += ('window.CYTVNoRootConnection = ' + json.dumps(no_root_connection) + ';\n').encode()
+        script += connection_marker(no_root_connection)
+        if len(script) > MAX_INVENTORY_BYTES:
+            raise ValueError('TV inventory exceeds the 16 MiB package limit')
     files['usr/palm/applications/' + app + '/apps.js'] = script
     parts['data.tar.gz'] = tgz(files, executable=executable, directories=True,
                              shared_directories=app == 'com.gathin.tvhome')

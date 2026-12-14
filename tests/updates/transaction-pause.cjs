@@ -82,6 +82,23 @@ async function expectExclusiveRestoration(
 (async () => {
   let r = rig();
   await r.m.install(candidate, prior, {});
+  await assert.rejects(r.m.rollback('wrong'), /transaction-changed/);
+  await r.m.rollback(r.state().id);
+  assert.deepEqual(r.events.slice(-3), [
+    'restoring-renewal',
+    'resume',
+    'rolled-back'
+  ]);
+  Object.assign(r.state(), { renewalRestored: false });
+  await assert.rejects(
+    r.restart().install(candidate, prior, {}),
+    /transaction-pending/
+  );
+  await r.restart().reconcile();
+  assert.equal(r.state().renewalRestored, true);
+  assert.equal(r.events.filter((e) => e === 'install').length, 2);
+  r = rig();
+  await r.m.install(candidate, prior, {});
   await expectExclusiveRestoration(
     r,
     () => r.m.healthy(candidate.home),
