@@ -365,6 +365,56 @@ jobs:
             dist/cytv-linux-x64.deb
             dist/cytv-windows-x64-desktop.zip
           if-no-files-found: error
+      - name: Verify the uploaded issue 410 Linux archive and both Root Beta variants
+        if: inputs.test_build && runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'VERIFY'
+          import hashlib, json, os, runpy, subprocess, zipfile
+          from pathlib import Path
+          from PyInstaller.archive.readers import CArchiveReader
+          api = 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/actions/'
+          listing = subprocess.check_output(['gh', 'api', api+'runs/'+os.environ['GITHUB_RUN_ID']+'/artifacts?per_page=100'])
+          artifact, = [a for a in json.loads(listing)['artifacts'] if a['name']=='cytv-linux-x64' and not a['expired']]
+          path = Path(os.environ['RUNNER_TEMP']) / 'cli.zip'
+          with path.open('wb') as stream:
+              subprocess.run(['gh','api',api+'artifacts/'+str(artifact['id'])+'/zip'],stdout=stream,check=True)
+          assert path.stat().st_size == artifact['size_in_bytes']
+          with path.open('rb') as stream:
+              assert 'sha256:'+hashlib.file_digest(stream,'sha256').hexdigest() == artifact['digest']
+          with zipfile.ZipFile(path) as archive:
+              assert archive.namelist()==['cytv']
+              with archive.open('cytv') as source, open('dist/cytv','rb') as local:
+                  assert hashlib.file_digest(source,'sha256').digest()==hashlib.file_digest(local,'sha256').digest()
+          print(artifact['name'],artifact['id'],artifact['digest'])
+          for action in ('uninstall','install'):
+              usage=subprocess.check_output(['dist/cytv',action,'--edition','root','--root-variant','node012-beta','--help'])
+              assert b'node012-beta' in usage and b'--edition' in usage
+          reader=CArchiveReader('dist/cytv')
+          def data(name):
+              return reader.extract('payload/'+name)
+          versions=json.loads(Path('release-versions.json').read_text())
+          count=runpy.run_path('scripts/assemble-release.py')['verify_embedded'](data,versions)
+          beta=json.loads(data('legacy-root-beta/payload.json'))
+          assert beta['runtime_variant']=='node012-beta' and beta['files']
+          for name,digest in beta['files'].items():
+              assert hashlib.sha256(data('legacy-root-beta/'+name)).hexdigest()==digest, name
+          print('Verified',len(beta['files']),'Root Beta hashes')
+          for folder in ('root-c1','root-c1-720p'):
+              base='legacy-root-beta/'+folder+'/runtime/'
+              for name,source in [('embedded_home.py','embedded_home.py'),('c1_keyfilter.py','compositor_home.py')]:
+                  assert data(base+name)==Path('root-edition/runtime',source).read_bytes()
+              guard=data(base+'c1-keyfilter-guard')
+              assert guard[:4]==b'\x7fELF' and guard[18:20]==b'\x28\x00'
+              assert guard==Path('build/cytv/payload',base,'c1-keyfilter-guard').read_bytes()
+              assert guard==data(folder+'/runtime/c1-keyfilter-guard')
+          for name in ('install_driver.py','install_device.py','clean_removal.py'):
+              assert data('legacy-root-beta/root-updater/'+name)==Path('root-edition',name).read_bytes()
+          assert b'preview_absence_boot' in data('legacy-root-beta/root-updater/install_device.py')
+          assert b'LEGACY_NODE_BETA = True' in data('legacy-root-beta/root-updater/provision.py')
+          print('Verified Linux ZIP, executable, both ARM guardians, runtime and',count,'payload hashes')
+          VERIFY
 
   homebrew:
     needs: scope

@@ -54,8 +54,10 @@ and creating your own theme.
 
 ## Download and install
 
+> **Preliminary #410 build for testing interrupted Root removal.** Use [v1.34.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.34.0) for stable downloads. The generated block below identifies the test version.
+
 <!-- release:downloads -->
-Current stable release: **[v1.34.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.34.0)** — [release notes](docs/RELEASE-1.34.0.md).
+Current stable release: **[v1.34.1410](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.34.1410)** — [release notes](docs/RELEASE-1.34.1410.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
@@ -143,10 +145,10 @@ For contributors: [build and technical references](docs/development/README.md),
 <!-- release:components -->
 | Component | Stable version |
 | --- | --- |
-| cytv installer | 0.28.0 |
+| cytv installer | 0.28.4 |
 | Home | 1.25.0 |
 | Home Helper | 0.11.13 |
-| Root edition | 0.30.0 |
+| Root edition | 0.30.3 |
 | Both edition Updaters | 0.6.16 |
 | Android installer / versionCode | 0.25.0 / 64 |
 <!-- /release:components -->
