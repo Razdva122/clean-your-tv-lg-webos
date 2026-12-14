@@ -24,6 +24,26 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
 }
 (async () => {
   try {
+    // One checked session per idle poll, independent of the four requests.
+    const open = fs.openSync;
+    let opens = 0;
+    fs.openSync = function (file, ...args) {
+      if (file === dir) opens++;
+      return open.call(fs, file, ...args);
+    };
+    try {
+      assert.deepEqual(storage.channelRequestHints(dir), {});
+      assert.equal(opens, 1);
+    } finally {
+      fs.openSync = open;
+    }
+    for (const prefix of ['home', 'input', 'catalog', 'ribbon']) {
+      const file = path.join(dir, prefix + '-request.json');
+      fs.writeFileSync(file, '{}');
+      assert.deepEqual(storage.channelRequestHints(dir), { [prefix]: true });
+      fs.unlinkSync(file);
+      assert.deepEqual(storage.channelRequestHints(dir), {});
+    }
     let now = 0,
       queue = [],
       seq = 0;
@@ -499,6 +519,8 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
         const reply = call(method, {});
         assert.equal(fs.statSync(drifted).mode & 0o7777, 0o775);
         assert.equal(fs.statSync(privateDir).mode & 0o7777, 0o2770);
+        const hints = storage.channelRequestHints(drifted);
+        assert.equal(hints[prefix], true);
         const request = JSON.parse(
           storage.readChannelRecord(drifted, prefix + '-request')
         );

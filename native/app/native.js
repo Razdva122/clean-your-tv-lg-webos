@@ -930,28 +930,26 @@ if (setupGeneration !== undefined) {
 }
 // Keep the legacy channel for older Home packages during upgrade/rollback.
 // New Home submits only through its own service directory, visible in its jail.
+var renewalChannel =
+  '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control';
 var homeChannels = [
   { directory: data, last: '' },
   {
-    directory:
-      '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control',
+    directory: renewalChannel,
     last: ''
   },
   {
-    directory:
-      '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control',
+    directory: renewalChannel,
     last: '',
     inputOnly: true
   },
   {
-    directory:
-      '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control',
+    directory: renewalChannel,
     last: '',
     catalogOnly: true
   },
   {
-    directory:
-      '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control',
+    directory: renewalChannel,
     last: '',
     ribbonOnly: true
   }
@@ -1110,7 +1108,7 @@ function screensaverRequest(request, current, respond) {
     }
   );
 }
-function readHomeRequest(channel) {
+function readHomeRequest(channel, hints) {
   var directory = channel.directory,
     prefix = channel.ribbonOnly
       ? 'ribbon'
@@ -1119,6 +1117,7 @@ function readHomeRequest(channel) {
         : channel.inputOnly
           ? 'input'
           : 'home';
+  if (directory === renewalChannel && hints && !hints[prefix]) return;
   var request;
   try {
     request = JSON.parse(
@@ -1950,7 +1949,15 @@ var timer = setInterval(function () {
   }
   if (stopping) return;
   refreshWatchCatalog();
-  homeChannels.forEach(readHomeRequest);
+  var hints;
+  try {
+    hints = storage.channelRequestHints(renewalChannel);
+  } catch (ignore) {
+    // A failed probe must not hide a valid request on another channel.
+  }
+  homeChannels.forEach(function (channel) {
+    readHomeRequest(channel, hints);
+  });
   try {
     var raw = fs.readFileSync(data + '/control.json', 'utf8');
     if (raw !== lastCommand) {

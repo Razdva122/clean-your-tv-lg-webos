@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import ssl
 import stat
 import subprocess
 import sys
@@ -31,6 +32,32 @@ class SourcePairingTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(lgtv, "KEY_FILE", str(self.store)))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.connect = self.enterContext(patch.object(lgtv.websockets, "connect", new_callable=AsyncMock))
+
+    async def test_old_tv_retries_only_the_initial_handshake(self):
+        for error in (ConnectionResetError(), ssl.SSLError()):
+            socket = pairing_socket("new-key")
+            self.connect.reset_mock()
+            self.connect.side_effect = [error, socket]
+            self.assertIs(await lgtv.session("earlier-tv", proxy=None), socket)
+            first, retry = self.connect.await_args_list
+            self.assertEqual(first.args, retry.args)
+            self.assertIsNone(retry.kwargs["proxy"])
+            normal, legacy = first.kwargs["ssl"], retry.kwargs["ssl"]
+            self.assertEqual(normal.minimum_version, legacy.minimum_version)
+            names = lambda ctx: {c["name"] for c in ctx.get_ciphers()}
+            self.assertIn("AES256-GCM-SHA384", names(legacy))
+            self.assertLessEqual(names(legacy) - names(normal),
+                                 {"AES128-GCM-SHA256", "AES256-GCM-SHA384"})
+            socket.send.assert_awaited_once()
+
+    async def test_reset_after_connect_does_not_repeat_registration(self):
+        socket = pairing_socket("unused")
+        socket.send.side_effect = ConnectionResetError()
+        self.connect.return_value = socket
+        with self.assertRaises(ConnectionResetError):
+            await lgtv.session("earlier-tv")
+        self.connect.assert_awaited_once()
+        socket.close.assert_awaited_once()
 
     async def test_overlapping_registrations_keep_all_saved_tvs(self):
         first, second = pairing_socket("first-key"), pairing_socket("second-key")

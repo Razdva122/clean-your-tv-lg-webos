@@ -213,6 +213,14 @@ class TVTLSTests(unittest.TestCase):
                 self.assertEqual(dial.call_count, 1)
                 self.assertFalse((Path(tmp) / 'ssap.json').exists())
 
+    def test_reset_during_connect_retries_once_before_pairing(self):
+        with tempfile.TemporaryDirectory() as tmp, patch(
+                'websockets.sync.client.connect', side_effect=ConnectionResetError()) as dial:
+            with self.assertRaises(ConnectionResetError):
+                SSAP('127.0.0.1', tmp, lambda _: None).__enter__()
+            self.assertEqual(dial.call_count, 2)
+            self.assertFalse((Path(tmp) / 'ssap.json').exists())
+
     def test_second_tls_failure_propagates_without_saving_a_key(self):
         first, second = ssl.SSLEOFError('first handshake'), ssl.SSLError('second handshake')
         with tempfile.TemporaryDirectory() as tmp, \

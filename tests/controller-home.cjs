@@ -61,14 +61,14 @@ const fakefs = {
     throw e;
   }
 };
+const controllerStorage = require('./storage-fixture.cjs').create(fakefs);
 const context = {
   Buffer,
   require(n) {
     if (n === 'crypto') return require(n);
     if (n === './home-control')
       return require('./storage-fixture.cjs').homeControl(fakefs);
-    if (n === './state-permissions')
-      return require('./storage-fixture.cjs').create(fakefs);
+    if (n === './state-permissions') return controllerStorage;
     if (n === 'fs') return fakefs;
     if (n === 'child_process')
       return {
@@ -124,6 +124,34 @@ const context = {
 vm.runInNewContext(fs.readFileSync('native/app/native.js', 'utf8'), context);
 start();
 worker.stdout.emit('data', Buffer.from('READY\n'));
+// An idle tick still acknowledges the relay. Hints are discarded on the
+// next tick and a probe failure falls back to the original checked reads.
+const hints = context.storage.channelRequestHints;
+const read = context.storage.readChannelRecord;
+const checked = [];
+context.storage.readChannelRecord = function (directory, kind) {
+  checked.push(kind);
+  return read(directory, kind);
+};
+context.storage.channelRequestHints = () => ({});
+tick();
+assert.deepEqual(checked, []);
+assert.equal(commands.at(-1), 'P');
+context.storage.channelRequestHints = () => ({ ribbon: true });
+tick();
+assert.deepEqual(checked, ['ribbon-request']);
+context.storage.channelRequestHints = () => {
+  throw Error('directory changed');
+};
+tick();
+assert.deepEqual(checked.slice(1), [
+  'home-request',
+  'input-request',
+  'catalog-request',
+  'ribbon-request'
+]);
+context.storage.channelRequestHints = hints;
+context.storage.readChannelRecord = read;
 let seq = 0;
 function rpc(
   n,

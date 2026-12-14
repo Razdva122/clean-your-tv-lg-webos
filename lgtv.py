@@ -13,6 +13,8 @@ from time import sleep
 
 import websockets
 
+from cytv.tv import tv_context
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = os.path.join(HERE, ".lgtv-key.json")
 
@@ -27,14 +29,6 @@ PERMISSIONS = [
     "READ_COUNTRY_INFO", "CONTROL_INPUT_TEXT", "CONTROL_MOUSE_AND_KEYBOARD", "READ_INSTALLED_APPS",
     "READ_SETTINGS", "READ_STORAGE_DEVICE_LIST",
 ]
-
-
-def insecure_ctx():
-    # The TV uses a certificate from LG's own CA.
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
 
 
 def _read_keys():
@@ -102,8 +96,13 @@ def _save_key(host, key):
 
 async def session(host, **connect_args):
     saved_key = load_keys().get(host)
-    ws = await websockets.connect(f"wss://{host}:3001", ssl=insecure_ctx(), open_timeout=10, max_size=None,
-                                  **connect_args)
+    url = f"wss://{host}:3001"
+    options = dict(open_timeout=10, max_size=None, **connect_args)
+    try:
+        ws = await websockets.connect(url, ssl=tv_context(), **options)
+    except (ssl.SSLError, ConnectionResetError):
+        # Some older TVs reset the socket instead of returning a TLS alert.
+        ws = await websockets.connect(url, ssl=tv_context(compatible=True), **options)
     try:
         payload = {
             "forcePairing": False,

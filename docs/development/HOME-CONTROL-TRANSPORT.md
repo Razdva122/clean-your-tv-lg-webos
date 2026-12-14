@@ -119,3 +119,22 @@ a signed whole-edition update/rollback, and service/controller access in their
 actual execution contexts. Keep #146 open until delivery and requested device
 acceptance on the project test device; a C1 retest is not a release gate.
 Results on the project device do not establish C1 or other-model compatibility.
+
+## Idle request polling
+
+On each ordinary controller tick the Helper checks the four fixed request names
+inside one checked channel directory session. Absence skips a read for that tick
+only. A positive hint never authorizes reading a file. Each present request still
+goes through the normal bounded, no-follow record reader, including owner and
+inode checks. A failed probe falls back to independent reads. The legacy app
+channel, accelerated Ribbon checks, Stop checks and relay heartbeat retain their
+existing timing.
+
+For [#1092](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1092),
+an offline webOS 1.4 ARM experiment with an empty 2770 channel found 228 lstat
+calls per quiet tick before optimization. A shared empty-directory probe reduced
+guest process CPU from about 31% of one core to 17–20%, returning to 29% after
+reverting the experiment. Synthetic WSS and relay traffic, simulated application
+replies and a different kernel limit that comparison. The actual M14 CPU result
+remains unverified. Run `node tests/home-control-bridge.cjs` for the one-session
+budget and `node tests/controller-home.cjs` for routing and probe fallback.
