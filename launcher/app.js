@@ -1148,13 +1148,13 @@
       if (
         !pickerOpen ||
         generation !== pickerGeneration ||
-        request !== catalogRequest
+        request < appliedCatalogRequest
       ) {
         return;
       }
       if (apps !== null) {
         try {
-          applyInstalledApps(apps, installedIds, token);
+          applyInstalledApps(request, apps, installedIds, token);
         } catch (_) {
           pickerStatus.textContent = tr(
             "Couldn't save changes. Please try again."
@@ -1190,13 +1190,17 @@
   }
   var inventoryRequests = 0,
     catalogRequest = 0,
+    appliedCatalogRequest = 0,
     appliedCatalogToken;
-  function applyInstalledApps(apps, installedIds, token) {
+  function applyInstalledApps(request, apps, installedIds, token) {
     library.refresh(
       apps,
       installedIds,
       !document.querySelector('script[src="root-settings.js"]')
     );
+    // A cancelled or failed picker lookup must not discard the only usable
+    // startup catalog. Only a newer applied result supersedes an older reply.
+    appliedCatalogRequest = request;
     appliedCatalogToken = token;
   }
   function canRefreshVisibleCatalog() {
@@ -1223,7 +1227,7 @@
     AppLibrary.installed(
       function (apps, installedIds, token) {
         inventoryRequests--;
-        if (request !== catalogRequest) return;
+        if (request < appliedCatalogRequest) return;
         if (apps === null && !token && appliedCatalogToken === knownToken)
           appliedCatalogToken = undefined;
         if (
@@ -1234,7 +1238,7 @@
               canRefreshVisibleCatalog()))
         ) {
           try {
-            applyInstalledApps(apps, installedIds, token);
+            applyInstalledApps(request, apps, installedIds, token);
           } catch (_) {
             return;
           }
