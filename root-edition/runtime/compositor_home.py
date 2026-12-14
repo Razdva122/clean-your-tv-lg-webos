@@ -1136,18 +1136,8 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             # confirm it again with the retired guardian before reporting Off.
             if embedded_ribbon:
                 embedded_module().verify_ribbon_chain(read_chain())
-            else:
-                compositor = adapter.current(root)
-                if compositor[1] != adapter.STOCK_QML:
-                    raise ValueError('Stock embedded compositor routing unverified; retain evidence')
-                if (for_removal and ui_failure is not None
-                        and ui_failure.get('close_result') == 'legacy-not-running-no-code'):
-                    check = 'stock-surface-unverified'
-                    adapter.verify_legacy_close(selected['admission'])
-                    check = 'stock-routing-unverified'
-                    if adapter.current(root) != compositor:
-                        raise ValueError('Embedded Home changed during Root window verification')
-                    ui_failure = None
+            elif adapter.current(root)[1] != adapter.STOCK_QML:
+                raise ValueError('Stock embedded compositor routing unverified; retain evidence')
             current = validate_native(native(['--status'], root, uid))
             if not stopped_stock(current) or current['token'] != after['token']:
                 raise ValueError('Stock embedded guardian retirement unverified; retain evidence')

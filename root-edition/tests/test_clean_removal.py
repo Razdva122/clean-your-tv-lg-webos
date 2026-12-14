@@ -1033,6 +1033,49 @@ class PartialDeviceRemoval(unittest.TestCase):
         patcher=patch.dict(sys.modules,{'cleanup_system_updater':module});patcher.start();self.addCleanup(patcher.stop)
         return fixture,module,system,paths,legacy
 
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
+    def test_embedded_no_instance_cannot_retire_a_pending_preview(self):
+        import deploy
+        from runtime import c1_keyfilter as backend
+        from runtime import embedded_home as embedded
+        from test_embedded_keyfilter_guard import EmbeddedKeyfilterGuardTests
+
+        guard = EmbeddedKeyfilterGuardTests()
+        guard.setUp()
+        self.addCleanup(guard.tearDown)
+        driver, identifier, root, _, _, calls, present = self.fixture(unknown=True)
+        request = 'request-' + identifier
+        original = driver.ownership.store.read(request)
+        (root / 'c1-keyfilter').mkdir(mode=0o700)
+        (guard.root / 'luna-close-reply').write_text('{"returnValue":false,"errorText":"app is not running"}')
+        selected = dict(schema=4, admission=dict(
+            target_sha256='3436252e8f41b1a853d71c52105b84cefbb0f8d447aba68fa1af7cd30df10199'))
+        # A queued launch can gain its web process after a valid snapshot.
+        row = dict(id='example.player', processid='instance', webprocessid='234')
+        rows = [row]
+
+        def restore(args):
+            return dict(returnValue=True, result=backend.restore_for_removal(root, os.getuid()))
+
+        with patch.object(backend, 'selection', return_value=selected), \
+                patch.object(backend, 'binary', return_value=guard.binary), \
+                patch.object(backend, 'stop_controller'), patch.object(backend, 'change_chain'), \
+                patch.object(embedded, 'current', return_value=(42, embedded.STOCK_QML)), \
+                patch.object(backend, 'luna', return_value=dict(returnValue=True, running=rows)) as luna, \
+                patch.object(deploy, 'command', side_effect=restore), patch.object(driver.device, 'log'):
+            for running in (False, True):
+                if running:
+                    rows.append(dict(row, id=backend.APP, webprocessid='235'))
+                result = driver.clean_remove(identifier)
+                self.assertEqual(result['stage'], 'original-writers-fenced')
+                self.assertEqual(result['state'], 'recovery_required')
+                self.assertEqual(result['last_failure']['cleanup_step'], 'runtime-restore')
+                self.assertEqual(backend.read_intent(root, os.getuid())['phase'], 'recovering')
+                self.assertEqual(driver.ownership.store.read(request), original)
+                self.assertTrue(present)
+                self.assertFalse(any(call.startswith(('remove-', 'cleanup-')) for call in calls))
+            luna.assert_not_called()
+
     def test_restore_subprocess_failure_names_boundary_and_retains_inverse(self):
         import subprocess, deploy
         driver,identifier,root,updater,payload,calls,present=self.fixture()

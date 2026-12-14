@@ -738,8 +738,8 @@ static int normal_shutdown(void) {
   int shutdown=upstart_shutdown_job("shutdown");
   return shutdown==1 || (shutdown==0 && upstart_shutdown_job("reboot")==1);
 }
-/* Keep raw LS2 error text private. The embedded removal adapter can corroborate
- * the exact legacy reply, but the guardian still reports a failed release. */
+/* Diagnostic only. Do not retain raw LS2 text. A no-instance reply cannot
+ * rule out a previously accepted launch that has not acquired a process. */
 struct close_detail { char result[32]; };
 static int luna(const char *method, const char *app, const char **failure,
                 struct close_detail *detail) {
