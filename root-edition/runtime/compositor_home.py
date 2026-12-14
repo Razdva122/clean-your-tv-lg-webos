@@ -30,6 +30,8 @@ STOCK = 'com.webos.app.home'
 LIVE_TV = 'com.webos.app.livetv'
 # Identical stock short-Home handler in LG W20P and W20H firmware 04.64.00.
 WEBOS5_RIBBON_SYSTEM_UI_SHA256 = 'c61f1a202c8237eeb9ad51fa49b26f23d21d39af9aa5639a69e5a1c504585e67'
+# W23O build 2604 sends homeKey directly to LG Home (issue 133).
+C3_SYSTEM_UI_SHA256 = 'dcd028507bfe9c81061aa70141c34a6ade08bac68fe9cc0dbb6771db7cf5e4b3'
 CARD = '_WEBOS_WINDOW_TYPE_CARD'
 HOME = '_WEBOS_WINDOW_TYPE_HOME'
 SCREENSAVER = ('com.webos.app.screensaver', '_WEBOS_WINDOW_TYPE_SCREENSAVER')
@@ -159,13 +161,36 @@ def reboot_resume_supported(descriptor, root=STATE, uid=0):
             and probe in proof['shutdown_probes'])
 
 
-def stock_home_setting_check(selector):
+def c3_home(admission):
+    return (isinstance(admission, dict) and
+            (admission.get('model'), admission.get('firmware'), admission.get('webos')) ==
+            ('OLED55C37LA', '23.20.54', '9.2.1'))
+
+
+def c3_factory_route(admission, chain, uid):
+    # A missing property is meaningful only on the exact direct-launch handler.
+    # Require the entire live chain in factory order, including all metadata.
+    if (not c3_home(admission) or admission['target']['size'] != 54780
+            or not isinstance(chain, list) or len(chain) != 18):
+        return False
+    factory = json.loads(secure(FACTORY_FILTERS, uid, 65536))
+    if not isinstance(factory, dict) or stock_chain(factory.get('keyFilters')) != stock_chain(chain):
+        return False
+    path = next(e['file'] for e in chain if e['file'].endswith('/systemUi.js')
+                and e['handler'] == 'handleSystemKeys')
+    return hashlib.sha256(vendor_script(path)).hexdigest() == C3_SYSTEM_UI_SHA256
+
+
+def stock_home_setting_check(selector, *, strict=False):
     reply = luna('luna://com.webos.settingsservice/getSystemSettings',
                  {'category': 'general', **selector}, allow_failure=True)
-    if reply.get('returnValue') is not True:
+    if reply.get('returnValue') is not True or strict and any(
+            key in reply for key in ('errorCode', 'errorText', 'errorMessage')):
         return 'settings-rejected'
     settings = reply.get('settings')
     defaults = settings.get('defaultApps') if isinstance(settings, dict) else None
+    if strict and not isinstance(defaults, dict):
+        return 'invalid-home'
     if isinstance(defaults, str):
         try:
             defaults = json.loads(defaults)
@@ -174,22 +199,37 @@ def stock_home_setting_check(selector):
     home = defaults.get('home') if isinstance(defaults, dict) else None
     if home in (STOCK, 'com.webos.app.fullhome'):
         return None
+    if strict and 'home' in defaults and home in (None, ''):
+        return 'invalid-home'
     if defaults is None or isinstance(defaults, dict) and home in (None, ''):
         return 'home-missing'
     return 'home-overridden' if isinstance(home, str) else 'invalid-home'
 
 
-def require_stock_home_destination():
+def require_stock_home_destination(*, recovery_admission=None, chain=None, uid=0):
+    """Return whether LG is explicit. Only recovery can use the direct C3 handler."""
     # The factory webOS 5.6.2 SAM uses the singular key selector for defaultApps.
-    # Try it when the bulk query omits the value. Both require explicit LG Home.
-    check = stock_home_setting_check({'keys': ['defaultApps']})
+    # Try it when the bulk query omits the value.
+    c3 = c3_home(recovery_admission)
+    check = stock_home_setting_check({'keys': ['defaultApps']}, strict=c3)
     if check == 'home-missing':
-        check = stock_home_setting_check({'key': 'defaultApps'})
+        check = stock_home_setting_check({'key': 'defaultApps'}, strict=c3)
+        if check == 'home-missing' and c3 and c3_factory_route(recovery_admission, chain, uid):
+            return False
     if check is None:
-        return
+        return True
     error = ValueError('Explicit LG Home destination not verified')
     error.destination_check = check
     raise error
+
+
+def check_c3_recovery(admission, uid=0):
+    if c3_home(admission):
+        chain = stock_chain(read_chain())
+        explicit = require_stock_home_destination(recovery_admission=admission, chain=chain, uid=uid)
+        if read_chain() != chain:
+            raise ValueError('LG Home destination changed during verification')
+        return explicit
 
 
 def boot_session():
@@ -798,7 +838,8 @@ def validate_native(value):
 
 
 def status(root=STATE, uid=0):
-    if selection(root,uid) is None: raise ValueError('Compositor backend not selected')
+    selected = selection(root, uid)
+    if selected is None: raise ValueError('Compositor backend not selected')
     value=dict(validate_native(native(['--status'],root,uid)))
     adapter = embedded_adapter(root, uid)
     if adapter:
@@ -814,7 +855,7 @@ def status(root=STATE, uid=0):
                     effective=value, intent=view,
                     recovery=verify_ready(), candidate=APP,
                     update_home_resume_available=False, persistent_enable_available=False)
-    ribbon = selection(root, uid)['schema'] == 5
+    ribbon = selected['schema'] == 5
     chain=read_chain()
     clean=reconcile(chain,root,False,ribbon=ribbon)==chain
     installed = (ribbon_filter_attached(chain, root) if ribbon
@@ -824,6 +865,9 @@ def status(root=STATE, uid=0):
     value['filter_installed']=not clean
     value['routing_active']=value['healthy'] and not value['stopped']
     intent=read_intent(root,uid)
+    if intent['phase'] == 'recovering' and selected['schema'] == 3 and c3_home(selected['admission']):
+        # A stopped guard cannot finish an interrupted destination readback.
+        value['stock_verified'] = False
     active=value['healthy'] and not value['stopped'] and intent['token']==value['token'] and intent['phase'] in ('active','trial')
     reconnecting = (value['state']=='reconnecting' and installed
                     and intent['phase']=='active' and intent['enabled'] and value['token']==intent['token'])
@@ -1085,6 +1129,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             if not for_removal:
                 check = 'stock-home-unverified'
             raise ValueError('Home identity changed; owned filter removed, recovery evidence retained')
+        c3 = selected['schema'] == 3 and c3_home(selected.get('admission'))
         if adapter or embedded_ribbon:
             # Embedded LG Home has no standalone SAM app or configd chain.
             # The launch transaction already restores the stock entry point;
@@ -1102,7 +1147,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
                 # acknowledged; stock routing alone is not full UI cleanup.
                 check = 'stock-surface-unverified'
                 raise ValueError('Stock embedded routing restored; Root window cleanup unverified; retain evidence')
-        elif verify_destination:
+        elif verify_destination and not c3:
             stock_chain(read_chain())
             if routing_only:
                 check = 'stock-destination-readback-unverified'
@@ -1192,11 +1237,21 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
                     or reconcile(chain, root, False) != chain
                     or (ribbon or overlay or ribbon_launch_chain is not None) and read_chain() != chain):
                 raise ValueError('Stock LG Home routing unverified; retain evidence')
+        if c3:
+            # Only after retirement, including the independent UI check above.
+            check = 'stock-destination-readback-unverified'
+            if probe() != selected['admission']:
+                raise ValueError('Native Home changed during recovery')
+            check_c3_recovery(selected['admission'], uid)
+            check = 'native-stop-unverified'
+            current = validate_native(native(['--status'], root, uid))
+            if not stopped_stock(current) or current['token'] != after['token']:
+                raise ValueError('Stock LG Home routing unverified; retain evidence')
     except Exception as error:
         if ui_failure is not None:
             error.native_reason = ui_failure['reason']
             error.close_result = ui_failure.get('close_result')
-        if ui_failure is not None or not for_removal:
+        if ui_failure is not None or not for_removal or check == 'stock-destination-readback-unverified':
             error.restore_check = check
         raise
     try:
@@ -1295,7 +1350,12 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
     resumable = reboot_resume_supported(descriptor, root, uid)
     if session is not None and not resumable:
         raise ValueError('Compositor boot resume capability changed')
-    if resumable:
+    if descriptor['schema'] == 3 and c3_home(descriptor['admission']):
+        if not check_c3_recovery(descriptor['admission'], uid):
+            if resume_token is not None:
+                raise ValueError('Explicit LG Home destination not verified')
+            session = None
+    elif resumable:
         try:
             require_stock_home_destination()
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):

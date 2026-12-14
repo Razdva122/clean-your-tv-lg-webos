@@ -16,6 +16,58 @@ PROFILES={'returnValue':True,'profiles':{'defaultApps':{'categories':{'home':'co
 
 
 class CapabilityTests(unittest.TestCase):
+    def test_issue133_doctor_reports_both_settings_and_factory_route_before_setup(self):
+        import struct
+        from cytv.diagnostic_context import tv_summary
+        from cytv.root_capabilities import RootCapabilityError, verify
+        absent = dict(returnValue=False, errorCode=-1,
+                      errorText='Service does not exist: com.webos.service.systemprofile.')
+        identity = dict(returnValue=True, modelName='OLED55C37LA', firmwareVersion='23.20.54', sdkVersion='9.2.1')
+        header = struct.pack('<16sHHIIIIIHHHHHH', b'\x7fELF\x01\x01\x01', 3, 40, 1, 64, 52, 0, 0, 52, 32, 2, 0, 0, 0)
+        dump = ' '.join(map(str, header))
+        headers = '0 1 755 54780\n'+dump+'\nCYTV_HOME_ELF\n'+dump
+        script = '/usr/lib/qt5/qml/KeyFilters/systemUi.js'
+        entries = [{'file': '/usr/lib/qml/KeyFilters/k%d.js' % i, 'handler': 'key'} for i in range(17)]
+        entries.append({'file':script, 'handler':'handleSystemKeys'})
+        config = {'returnValue':True, 'configs':{'com.webos.surfacemanager.keyFilters':entries}}
+        digest = 'dcd028507bfe9c81061aa70141c34a6ade08bac68fe9cc0dbb6771db7cf5e4b3'
+        missing = {'returnValue':True, 'settings':{'defaultApps':{'MembershipApp':'PRIVATE'}}}
+        for case in ('factory', 'changed', 'reordered', 'timeout', 'foreign', 'null', 'malformed', 'explicit'):
+            second = {'timeout':TimeoutError('PRIVATE'), 'malformed':{'returnValue':True},
+                      'foreign':{'returnValue':True,'settings':{'defaultApps':{'home':'PRIVATE'}}},
+                      'null':{'returnValue':True,'settings':{'defaultApps':{'home':None}}},
+                      'explicit':{'returnValue':True,'settings':{'defaultApps':{'home':'com.webos.app.home'}}}}.get(case, missing)
+            for diagnose in (True, False):
+                with self.subTest(case=case, diagnose=diagnose):
+                    remote = Mock()
+                    remote.luna.side_effect = [absent, identity, config, missing, second]
+                    remote.run.side_effect = [headers, json.dumps({'keyFilters':entries[::-1] if case=='reordered' else entries}),
+                                              ('f'*64 if case=='changed' else digest)+'  '+script+'\n']
+                    info = {}
+                    checklist = CheckList()
+                    if diagnose or case in ('factory', 'explicit'):
+                        self.assertEqual(verify(remote, checklist, info, allow_compositor=True,
+                                                diagnose=diagnose), 'c1-native-gate')
+                    else:
+                        with self.assertRaises(RootCapabilityError):
+                            verify(remote, checklist, info, allow_compositor=True)
+                        self.assertNotIn('home_backend', info)
+                    self.assertEqual(checklist.results['home-settings']['status'],
+                                     'pass' if case in ('factory', 'explicit') else 'fail')
+                    self.assertEqual([c.args[1] for c in remote.luna.call_args_list[3:]], [
+                        {'category':'general', 'keys':['defaultApps']}, {'category':'general', 'key':'defaultApps'}])
+                    info['root_c3_home']['private'] = 'PRIVATE'
+                    summary = tv_summary(info)
+                    self.assertNotIn('PRIVATE', json.dumps(summary))
+                    self.assertNotIn(digest, json.dumps(summary))
+                    self.assertEqual(summary['root_c3_home']['bulk'], 'absent')
+                    self.assertEqual(summary['root_c3_home']['destination'],
+                                     {'factory':'factory-handler', 'explicit':'lg'}.get(case, 'unverified'))
+                    self.assertEqual(summary['root_capabilities']['home-settings'], 'readable')
+                    remote.luna.side_effect = [PROFILES, SETTINGS]
+                    verify(remote, CheckList(), info, allow_compositor=True)
+                    self.assertNotIn('root_c3_home', tv_summary(info))
+
     def test_w18h_volatile_keyfilter_uses_exact_compositor_without_private_ribbon_rpc(self):
         from cytv.diagnostic_context import tv_summary
         from cytv.errors import TVCommandError

@@ -196,9 +196,10 @@ def runtime_restore(payload, uid=0, *, activation_token=None, routing_only=False
                     chain = backend.read_chain()
                     if chain.count(entry) != 1:
                         raise ValueError('native_recovery_filter_unverified')
-                    backend.stock_chain(backend.reconcile(chain, backend.STATE, False))
+                    stock = backend.stock_chain(backend.reconcile(chain, backend.STATE, False))
                 with restore_check('stock-destination-unverified'):
-                    backend.require_stock_home_destination()
+                    admission = selected.get('admission') if selected.get('schema') == 3 else None
+                    backend.require_stock_home_destination(recovery_admission=admission, chain=stock, uid=uid)
                 restored = backend.restore_locked(backend.STATE, uid, routing_only=True)
             else:
                 restored = backend.restore_locked(backend.STATE, uid, explicit_restore=True)
