@@ -787,7 +787,7 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
         if reason == 'ui_release_failed' and 'close_result' in value:
             close_result = value.pop('close_result')
             if not isinstance(close_result, str) or not re.fullmatch(
-                    r'command-failed|invalid-reply|rejected(?:--?[0-9]{1,4})?', close_result):
+                    r'command-failed|invalid-reply|legacy-not-running-no-code|legacy-no-app-description|rejected(?:--?[0-9]{1,4})?', close_result):
                 raise error
         try:
             validate_native(dict(value, returnValue=True))
@@ -1058,9 +1058,9 @@ def wait_for_webos5_ribbon(background):
         time.sleep(min(.1, max(0, deadline - time.monotonic())))
 
 
-def restore_for_removal(root, uid):
+def restore_for_removal(root, uid, *, missing_preview=None):
     with operation(root, uid):
-        return restore_locked(root, uid, for_removal=True)
+        return restore_locked(root, uid, for_removal=True, missing_preview=missing_preview)
 
 
 def has_resume_session(root, uid):
@@ -1080,7 +1080,7 @@ def can_restore_routing_only(root, uid):
         return False
 
 
-def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routing_only=False):
+def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routing_only=False, missing_preview=None):
     adapter = embedded_adapter(root, uid)
     selected = selection(root, uid)
     embedded_ribbon = selected is not None and selected['schema'] == 5
@@ -1142,11 +1142,18 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             if not stopped_stock(current) or current['token'] != after['token']:
                 raise ValueError('Stock embedded guardian retirement unverified; retain evidence')
             if ui_failure is not None:
-                # Routing recovery must still run on boot when an LS2 close
-                # fails. Keep removal blocked until owned-window cleanup is
-                # acknowledged; stock routing alone is not full UI cleanup.
                 check = 'stock-surface-unverified'
-                raise ValueError('Stock embedded routing restored; Root window cleanup unverified; retain evidence')
+                # An absent preview cannot acknowledge close. Only the removal
+                # coordinator can establish absence on both sides of a reboot.
+                # A queued launch can outlive a no-instance reply on this boot.
+                if (not for_removal or not adapter or missing_preview not in ('checkpoint', 'restarted')
+                        or ui_failure.get('close_result') not in ('legacy-no-app-description', 'legacy-not-running-no-code')
+                        or selected['admission']['target_sha256'] !=
+                        '3436252e8f41b1a853d71c52105b84cefbb0f8d447aba68fa1af7cd30df10199'
+                        or not adapter.matches(selected['admission'])):
+                    raise ValueError('Stock embedded routing restored; Root window cleanup unverified; retain evidence')
+                if missing_preview == 'checkpoint':
+                    return 'preview-restart-required'
         elif verify_destination and not c3:
             stock_chain(read_chain())
             if routing_only:
