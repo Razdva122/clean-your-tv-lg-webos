@@ -156,6 +156,33 @@ claim stock proof or delete evidence.
 If configd resets the volatile filter, the lifecycle controller stops its lease
 and cancels return; it never automatically reinstalls the filter.
 
+### C3 with no Settings Home override
+
+The candidate checks the return route on OLED55C37LA, firmware 23.20.54,
+SDK 9.2.1, before reserving a fresh Root deployment, before enabling Home
+and after retiring the owned filter. The desktop connection check reports
+the bulk and single-key Settings observations and the destination under
+`tv.root_c3_home`. Only fixed categories are exported. The TV checks the
+protected files independently.
+
+The [factory replay for #133](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7192861173)
+identified a direct LG Home launch. If both Settings requests return valid
+`defaultApps` objects without a `home` key, the device requires the matching
+native Home size, the live 18 filters in factory order and the exact factory
+system-key script digest. An explicit foreign value, a null value, a failed
+read or changed handler cannot use that path. CYTV does not write Settings.
+This proof only permits the current session. A future boot still needs
+an explicit LG destination and all existing startup and guardian checks.
+
+Recovery rechecks the native identity, environment, chain and stopped guardian.
+A failed readback leaves the intent recovering. Removal still needs the
+original inverse, live compositor checks, package absence and private cleanup.
+The [device report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7674665012)
+covers a connection check on an already clean TV. Physical Home, emergency
+return, removal after activation and restart remain unverified on this build.
+
+### webOS 5 ribbon
+
 On LG 65NANO913NA with firmware 04.64.00 and SDK 5.6.2, an explicit Enable
 can authorize one rearm after a verified normal startup. The active intent
 records the existing volatile startup session alongside the kernel boot ID.

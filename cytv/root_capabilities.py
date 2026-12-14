@@ -11,6 +11,8 @@ CALLS = {
 }
 REASONS = ('readable', 'rejected', 'invalid-reply', 'unconfirmed', 'not-checked',
            'service-absent', 'setting-not-found')
+C3_SYSTEM_UI_SHA256 = 'dcd028507bfe9c81061aa70141c34a6ade08bac68fe9cc0dbb6771db7cf5e4b3'
+C3_SETTINGS = ('absent', 'lg', 'other', 'invalid-reply', 'unconfirmed', 'not-checked')
 COMPOSITOR_FAILURES = (
     'c1-probe-failed', 'system-info-request-failed', 'system-info-invalid',
     'keyfilters-request-failed', 'keyfilters-not-configured', 'keyfilters-incompatible', 'keyfilters-service-absent',
@@ -238,7 +240,7 @@ def clear_home_observations(info):
     for name in ('root_capabilities', 'root_capability_codes', 'root_compositor_failure',
                  'root_compositor_observation', 'root_c1_probe', 'root_keyfilters_probe',
                  'root_ribbon_probe', 'root_native_home_probe', 'root_native_home_mode',
-                 'root_native_home_mount', 'home_backend', 'home_backend_schema'):
+                 'root_native_home_mount', 'root_c3_home', 'home_backend', 'home_backend_schema'):
         info.pop(name, None)
 
 
@@ -402,6 +404,45 @@ def keyfilters_structure_failure(configs, key):
     return None
 
 
+def c3_setting(remote, selector):
+    try:
+        reply = remote.luna(CALLS['home-settings'][0], {'category':'general', **selector}, timeout=5)
+    except Exception:
+        return 'unconfirmed'
+    if not valid('home-settings', reply) or any(k in reply for k in ('errorCode', 'errorText', 'errorMessage')):
+        return 'invalid-reply'
+    defaults = reply['settings']['defaultApps']
+    if 'home' not in defaults:
+        return 'absent'
+    return 'lg' if defaults['home'] in ('com.webos.app.home', 'com.webos.app.fullhome') else 'other'
+
+
+def c3_recovery_observation(remote, entries):
+    """Preflight only. The TV independently verifies protected files before reserving setup."""
+    bulk = c3_setting(remote, {'keys':['defaultApps']})
+    result = {'bulk':bulk, 'single':'not-checked', 'destination':'unverified'}
+    current = bulk
+    if bulk == 'absent':
+        current = result['single'] = c3_setting(remote, {'key':'defaultApps'})
+    if current == 'lg':
+        result['destination'] = 'lg'
+    elif current == 'absent' and len(entries) == 18:
+        try:
+            raw = remote.run('head -c 65537 /etc/configd/layers/base/com.webos.surfacemanager.json', timeout=5)
+            if len(raw.encode()) > 65536 or json.loads(raw).get('keyFilters') != entries:
+                return result
+            script = next(e['file'] for e in entries if e['file'].endswith('/systemUi.js')
+                          and e['handler'] == 'handleSystemKeys')
+            if script not in ('/usr/lib/qml/KeyFilters/systemUi.js', '/usr/lib/qt5/qml/KeyFilters/systemUi.js'):
+                return result
+            observed = remote.run('sha256sum ' + shlex.quote(script), timeout=5)
+            if observed.split() == [C3_SYSTEM_UI_SHA256, script]:
+                result['destination'] = 'factory-handler'
+        except Exception:
+            pass  # Diagnostics must not export raw settings, scripts or transport errors.
+    return result
+
+
 def compositor_failure(remote, info=None, *, read_headers=None):
     """Return a diagnostic code for a failed host check, or None on success.
 
@@ -457,7 +498,12 @@ def compositor_failure(remote, info=None, *, read_headers=None):
             info['root_keyfilters_probe']['entries'] = keyfilter_entries(remote, entries)
         return 'keyfilters-incompatible'
     keyfilter_probe(info, 'readable')
-    return probe_native_home(remote, info, read_headers=read_headers)
+    failure = probe_native_home(remote, info, read_headers=read_headers)
+    if (failure is None and info is not None
+            and (reply['modelName'], reply['firmwareVersion'], reply['sdkVersion']) ==
+            ('OLED55C37LA', '23.20.54', '9.2.1')):
+        info['root_c3_home'] = c3_recovery_observation(remote, entries)
+    return failure
 
 
 def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, absent_profile_only=False):
@@ -527,11 +573,22 @@ def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, a
                 schema = 5
             reasons[name] = reason
             if supported:
+                observation = info.get('root_c3_home')
+                checklist.update(name,'unknown','System Profile is absent. Experimental compositor Home prerequisites passed; physical controls are unverified.')
+                if observation:
+                    bulk = observation['bulk']
+                    reasons['home-settings'] = 'readable' if bulk in ('lg','other','absent') else bulk
+                    verified = observation['destination'] in ('lg', 'factory-handler')
+                    checklist.update('home-settings', 'pass' if verified else 'fail', '' if verified else
+                                     'The required Home interface could not be read safely. No repair or routing change was attempted by this check.')
+                    if not verified and not diagnose:
+                        requirements['home-settings'] = 'fail'
+                        raise RootCapabilityError()
+                else:
+                    checklist.update('home-settings','unknown','Profile settings are not required by compositor Home.')
                 info.pop('root_native_home_mode', None)
                 for key in CALLS:
                     requirements.pop(key, None)
-                checklist.update(name,'unknown','System Profile is absent. Experimental compositor Home prerequisites passed; physical controls are unverified.')
-                checklist.update('home-settings','unknown','Profile settings are not required by compositor Home.')
                 info['home_backend'] = 'c1-native-gate'
                 info['home_backend_schema'] = schema
                 return info['home_backend']

@@ -472,7 +472,9 @@ def experimental_admission(routing, owned_operation=None):
     if routing != 'compositor-keyfilter-v1':
         raise ValueError('Only compositor Home is available for fresh experimental installations')
     from runtime import c1_keyfilter
-    return c1_keyfilter.probe()
+    admission = c1_keyfilter.probe()
+    c1_keyfilter.check_c3_recovery(admission)
+    return admission
 
 
 def main():
