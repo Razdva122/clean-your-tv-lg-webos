@@ -179,6 +179,13 @@
       "summary": "Install Pillow for host-side Helper artwork generation"
     },
     {
+      "pr": 1093,
+      "issues": [
+        1084
+      ],
+      "summary": "Retry one timed-out No-root Home context request and provisionally request a larger popup on the affected LG firmware"
+    },
+    {
       "pr": 1094,
       "issues": [
         133

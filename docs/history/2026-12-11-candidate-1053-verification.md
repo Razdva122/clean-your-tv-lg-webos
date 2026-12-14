@@ -503,3 +503,71 @@ was accessed. The stock launcher error and EIM rejection remain separate.
 
 Times overlap. Exact handoff and active analysis, implementation and
 verification minutes are unknown.
+
+## 2026-12-14 — No-root popup coverage and IR Home, #1084 and #1093
+
+[Reported on v1.34.0](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1084) with
+macOS arm64 installer 0.28.0, Developer Mode, Home and Ribbon 1.25.0,
+Helper 0.11.13, LG 32LQ631C0ZA, webOS 22 SDK 7.6.0, firmware 04.60.92,
+standard infrared remote. The installer selected 720p. Manually opening
+Home or starting Helper first still left LG Home visible to the right
+and below. After reinstall, the [single-press recording](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1084#issuecomment-7676147267)
+showed Helper ready, two accepted launches and a popup present at +807 ms,
+gone by +2880 ms and listed again at +6899 ms. LG Home remained the
+foreground card. The owner saw delayed, undersized CYTV. Neither popup
+geometry nor the reason for the first disappearance is in that recording.
+
+The [exact model support page](https://www.lg.com/uk/support/product-support/cs-32LQ631C0ZA/)
+did not yield a verified matching image. The [comparable 04.60.92 image](https://www.lg.com/in/support/product-support/cs-32LQ6360PSA.ATR/)
+identifies K8AP but its list did not establish this model. The existing
+[W21A key replay](2026-11-24-issue687-ir-home.md) and
+[W22O observations](2026-12-05-issue970-ir-home.md) inform IR routing.
+Neither reproduces this compositor. The published 720p browser replay
+filled its viewport. Native scaling and a slow bridge remain hypotheses.
+
+| ID | Expected and observed |
+| --- | --- |
+| RC1053-1084-GFX | Select the existing 1080p pair only on the reported verified non-UHD Developer Mode configuration. Preserve the normal selection, package verification and recovery elsewhere. 110 operation and three graphics cases passed, including one isolated rerun after a sandbox font-cache denial. |
+| RC1053-1084-CONTEXT | A withheld first reply initially failed the new check. The popup now stays transparent pending one fresh request within 3.8 seconds total. 16 window and 193 controller cases passed including stale callbacks, Back, IR retry and Stop. Both packaged variants passed Chrome with mocked TV services and full viewport coverage. |
+| RC1053-1084-TV | Direct launch and a brief physical IR Home press should fill the screen and stay visible. The affected TV is remote. Browser tests cannot measure its compositor or physical remote. Owner feedback pending. Audio, standby, cold boot, OTA and rollback unverified. |
+
+**Before freeze**, review [removal task #1096](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1096).
+Remove the exception if device coverage fails or remains unconfirmed.
+Keep the task open until the model and firmware checks are eliminated.
+Rebuild both Home variants and installers at freeze. Controls are unchanged.
+Review the [graphics notes](../development/HOME-GRAPHICS-RESOLUTION.md).
+No release version selected or final artifact acceptance claimed.
+
+The [preliminary macOS job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49205329821/job/151372273177)
+built `703d5c54` with isolated 1.34.1084 test metadata and #1091.
+It includes the functional changes from `9c315869` and predates the
+comment linking #1096 and the #1094, #1095 and #1097 integrations.
+Installer tests, payload, runtime and offscreen GUI checks passed.
+The downloaded [Apple Silicon archive](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49205329821/artifacts/16716037099)
+matched SHA-256 `0f494350c3c799650b3c7d84ecf2ab4de560b0c2a07ede7c69427ba2e53ffd19`.
+Both ZIP CRC checks passed. Both Home IPKs matched the browser-tested
+bytes. [Requested the two visual checks](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1084#issuecomment-7687520846).
+
+All 17 selected PR jobs passed. The trusted [policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49205447067)
+failed at startup on main pending #1064. GitHub refused the rerun.
+The main validator accepted the integration target locally. No protection
+changed. The new Helper polling logic in #1097 required a joint controller
+and Home broker check. Both passed on the exact tree of merge `39fcab64`.
+
+| Stage (2026-12-14, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| Handoff through initial failing tests (approximate) | 08:19 | 08:22 | ~3m |
+| Fix, local packages, browser tests and isolated font-cache retry (approximate) | 08:22 | 08:25 | ~3m |
+| [Initial Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49205251746) superseded after the #1096 comment | 08:25:37 | 08:45:18 | 0:19:41 |
+| [Initial preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49205251710) | 08:25:37 | 08:28:13 | 0:02:36 |
+| Feedback dispatch to Apple Silicon job start | 08:26:18 | 08:40:33 | 0:14:15 |
+| Apple Silicon tests and packaging through upload | 08:40:33 | 09:03:13 | 0:22:40 |
+| [Entire feedback workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49205329821) | 08:26:18 | 10:54:30 | 2:28:12 |
+| [Updated preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49207018650) | 08:41:05 | 08:49:21 | 0:08:16 |
+| [Final PR Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49207018673) including queue | 08:41:05 | 11:04:08 | 2:23:03 |
+| Tests end through joint checks and merge | 11:04:08 | 11:05:59 | 0:01:51 |
+| Owner feedback on direct launch and IR Home | 09:23:45 | pending | open |
+
+Handoff through merge took about 2h 47m. Jobs and feedback wait overlap.
+Active analysis, implementation and verification minutes unknown.
+No project TV session.
