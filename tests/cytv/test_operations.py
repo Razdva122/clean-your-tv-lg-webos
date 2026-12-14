@@ -1320,6 +1320,46 @@ class OperationTests(unittest.TestCase):
         files = package.data_files(installed)
         self.assertEqual(json.loads(files['usr/palm/applications/'+operations.HOME+'/appinfo.json'])['resolution'], '1280x720')
 
+    def test_lq631_popup_selects_verified_pair_only_on_reported_developer_build(self):
+        info = {'modelName': '32LQ631C0ZA', 'sdkVersion': '7.6.0', 'firmwareVersion': '04.60.92'}
+        manifest_path = 'usr/palm/applications/' + operations.HOME + '/appinfo.json'
+        hd = package.ipk(operations.HOME, '1.2.2', {manifest_path: json.dumps({
+            'id': operations.HOME, 'version': '1.2.2', 'resolution': '1280x720'}).encode()})
+        (self.payload / 'launcher-720p.ipk').write_bytes(hd)
+        self.manifest['files']['launcher-720p.ipk'] = hashlib.sha256(hd).hexdigest()
+        remote = Remote()
+        original = remote.luna
+        remote.luna = lambda uri, payload, **kw: ({'returnValue': True, 'UHD': False}
+            if uri.endswith('/getSystemInfo') else original(uri, payload, **kw))
+        installer = self.installer(remote)
+        installer.tv_info.update(info)
+        installer.install(self.inventory, 'secret')
+        installed = next(data for path, data in remote.uploads.items() if path.endswith('/launcher.ipk'))
+        app = json.loads(package.data_files(installed)[manifest_path])
+        self.assertEqual(app['resolution'], '1920x1080')
+        self.assertEqual(installer.tv_info['graphics_resolution'], app['resolution'])
+        self.assertEqual(installer.tv_info['graphics_probe'], 'verified')
+        self.assertEqual(installer._graphics_paths['launcher'], 'launcher.ipk')
+
+        for field in (*info, 'connection', 'edition'):
+            with self.subTest(field=field):
+                other = self.installer(remote)
+                other.tv_info.update(info)
+                if field in info:
+                    other.tv_info.pop(field)
+                else:
+                    other.profile[field] = 'root-ssh' if field == 'connection' else 'root'
+                if field == 'edition':
+                    self.assertEqual(operations.graphics.popup_resolution('1280x720', other.profile, info), '1280x720')
+                else:
+                    other.select_graphics()
+                    self.assertEqual(other.tv_info['graphics_resolution'], '1280x720')
+        remote.luna = lambda *a, **kw: {'returnValue': True}
+        missing = self.installer(remote)
+        missing.tv_info.update(info)
+        with self.assertRaisesRegex(UserError, 'graphics capability'):
+            missing.select_graphics()
+
     def test_hd_root_selection_preserves_baseline_bytes_and_hashes(self):
         import hashlib, shutil
         source = self.root_bundle()

@@ -18,6 +18,19 @@ def resolution(info):
     raise ValueError('TV graphics capability could not be verified')
 
 
+def popup_resolution(selected, profile, info):
+    # The reported HD popup covers about 2/3 of both axes on this build (#1084).
+    # Request the existing full-size pair. WAM can still constrain the viewport,
+    # which HomeViewport fits. Never change Root or a System Updater baseline.
+    if (selected == '1280x720' and profile.get('edition') == 'no-root'
+            and not profile.get('connection')
+            and info.get('modelName') == '32LQ631C0ZA'
+            and info.get('sdkVersion') == '7.6.0'
+            and info.get('firmwareVersion') == '04.60.92'):
+        return '1920x1080'
+    return selected
+
+
 def probe(remote, tv_info):
     """Read UHD once and keep only the classified outcome for diagnostic export."""
     selected = None

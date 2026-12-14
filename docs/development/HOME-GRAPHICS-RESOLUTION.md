@@ -58,9 +58,29 @@ fresh installation, query only `getSystemInfo` with `keys: ["UHD"]` on
 [TV Device Information](https://webostv.developer.lge.com/develop/references/tv-device-information).
 A successful reply with boolean true or exact string `true` selects 1920×1080;
 false or exact `false` selects 1280×720. Missing, denied or malformed capability
-stops the operation without guessing. Model names, current application viewport
-and HDMI/video dimensions are not detection inputs. Status and retained recovery
-remain available without a new capability query.
+stops the operation without guessing. Status and retained recovery remain available
+without a new capability query.
+
+### No-root popup on 32LQ631C0ZA
+
+After a verified false UHD result, a Developer Mode installation on 32LQ631C0ZA
+with SDK 7.6.0 and firmware 04.60.92 requests the existing 1920×1080 Home
+and matching companion. [Issue #1084](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1084)
+describes the complete 720p interface confined to the upper left over LG Home.
+The working hypothesis is that the compositor places a popup at its requested
+size without scaling. This exception needs physical confirmation. LG documents
+a 720p app graphics limit for FHD TVs. The launcher continues to fit the actual
+viewport even if WAM constrains it. Other models, missing metadata, Root,
+Root SSH, retained packages and update feeds keep their existing selection.
+
+The first IR launch also disappeared from the window list after about two
+seconds. If the context bridge times out, Home keeps the pending window
+transparent and requests fresh context once within 3.8 seconds total. Each
+reply still needs a current generation, session and fresh observation.
+Back, blur, a newer activation and page hiding invalidate the pending show.
+The recording does not identify which service timed out, if any.
+
+### Package integrity and updates
 
 Selection is from a fixed, hashed payload catalogue; the selected package must
 have the expected ID, version and `appinfo.json` resolution before personalization.

@@ -205,6 +205,48 @@ test('blur cancels a stale lookup even if WAM keeps the document visible', () =>
   assert.equal(h.mode(), 'closed');
   assert.equal(h.events.filter((x) => x === 'show').length, 1);
 });
+test('#1084: a cold context timeout gets one fresh lookup without hiding the popup', () => {
+  for (const result of [
+    'valid',
+    'stale',
+    'back',
+    'timeout',
+    'superseded',
+    'blur'
+  ]) {
+    let now = 807;
+    const h = host('{}', 'builtin:classic', undefined, {
+      Date: { now: () => now }
+    });
+    h.send('webOSLaunch', h.physical(4));
+    h.render();
+    now += 1900;
+    h.calls[0].reply({ returnValue: false, bridgeTimeout: true });
+    assert.equal(h.calls.length, 2);
+    assert.deepEqual(h.events, []);
+    assert.equal(h.mode(), 'closed');
+    if (result === 'back') h.controller.dismiss();
+    if (result === 'blur') h.win.dispatchEvent(new Event('blur'));
+    if (result === 'superseded') h.send('webOSRelaunch', h.physical(5));
+    now += result === 'timeout' ? 1900 : 173;
+    h.calls[1].reply(
+      result === 'timeout'
+        ? { returnValue: false, bridgeTimeout: true }
+        : h.context(result === 'stale' ? 3 : 4)
+    );
+    assert.equal(h.mode(), result === 'valid' ? 'full' : 'closed');
+    if (result === 'superseded') h.calls[2].reply(h.context(5));
+    assert.deepEqual(
+      h.events,
+      result === 'valid' || result === 'superseded'
+        ? ['show']
+        : result === 'blur'
+          ? []
+          : ['hide']
+    );
+  }
+});
+
 test('a busy lookup that wakes after its deadline releases the focused window', () => {
   let now = 1000,
     wake;

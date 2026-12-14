@@ -314,7 +314,9 @@
       paint('closed');
       checking = true;
       var started = Date.now(),
-        limit = 1900;
+        limit = 1900,
+        deadline = started + 2 * limit,
+        retried = false;
       function query() {
         if (revision !== current) return;
         var remaining = limit - (Date.now() - started);
@@ -324,7 +326,25 @@
           {},
           function (reply) {
             if (current !== revision) return;
-            var elapsed = Date.now() - started;
+            var now = Date.now(),
+              elapsed = now - started;
+            // A cold service can outlive the bridge timeout (#1084). Keep this
+            // activation transparent and ask once more with a fresh age budget.
+            // Never reuse the first response or extend its freshness window.
+            if (
+              !retried &&
+              elapsed >= 0 &&
+              now < deadline &&
+              reply &&
+              reply.returnValue === false &&
+              reply.bridgeTimeout === true
+            ) {
+              retried = true;
+              started = now;
+              limit = Math.min(limit, deadline - now);
+              query();
+              return;
+            }
             if (
               reply &&
               reply.errorText === 'Home control busy' &&
