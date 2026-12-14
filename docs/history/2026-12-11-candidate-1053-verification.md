@@ -376,7 +376,7 @@ Updated setup and control instructions including the 13 localized guides.
 
 The [PR tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49206715958) passed Linux, browser,
 optional Python, phone image and Windows fixture checks. The four macOS
-runtime shards were queued at merge. [Desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49206715928)
+runtime shards were queued at merge and subsequently passed. [Desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49206715928)
 and [preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49206716005) passed. The
 [policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49206765606) failed at startup
 and GitHub refused a rerun. The local policy check confirmed the integration
@@ -388,8 +388,18 @@ README and notes differ. The draft build is 1.34.1095. Component versions
 are unchanged. Homebrew packaging succeeded. The first Windows job stopped
 before packaging when the local SSH loopback test lost its channel. The
 test and transport match the previous A1 feedback branch. The isolated test
-passed on macOS. GitHub requires other jobs in this run to finish before
-retrying the Windows job. A Windows artifact is still pending.
+passed on macOS. GitHub required the remaining jobs to finish before it
+would accept a targeted retry. The [Windows retry](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49210055913/job/151438061470)
+passed the same SSH test and the host suite (2,059 tests, 526 skipped).
+The unpacked Windows installer passed payload, runtime and offscreen smoke
+checks. Locally built 720p and 1080p Root IPKs had the new title and unchanged
+app ID and Home category. The [Windows x64 desktop ZIP](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49210055913/artifacts/16723234417)
+has GitHub artifact SHA-256 `d86afdcba205b61b29559425034c14881185d9265c8210dd1f68c1ae902945ec`.
+The upload digest matched the artifact API. No independent local archive
+digest was computed. [Feedback requested](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1085#issuecomment-7689884629).
+The separate [Intel Mac test job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49210055913/job/151387525300)
+failed in the No-root staging fixture with an incomplete JSON read. Only
+Windows was retried. This feedback build predates #1094, #1097 and #1093.
 The new selection check, displayed name and Settings controls still need
 physical feedback. No new TV operation or candidate acceptance is claimed.
 
@@ -400,6 +410,9 @@ physical feedback. No new TV operation or candidate acceptance is claimed.
 | Browser core | 08:42:50 | 08:52:38 | 0:09:48 |
 | Merge to feedback dispatch | 09:07:06 | 09:07:40 | 0:00:34 |
 | Windows first attempt through test failure | 09:08:30 | 09:15:49 | 0:07:19 |
+| Windows failure to retry start, including the CI wait | 09:15:49 | 11:17:58 | 2:02:09 |
+| Windows retry and extracted desktop checks | 11:17:58 | 11:29:14 | 0:11:16 |
+| Windows retry completion to feedback request | 11:29:14 | 11:33:20 | 0:04:06 |
 
 Job times overlap. Exact handoff and active analysis, implementation and
 verification minutes are unknown. No owner wait during integration.
