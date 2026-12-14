@@ -119,6 +119,8 @@ class Remote:
     def run(self, command, data=None, timeout=30):
         self.calls.append(('run', command))
         self.run_inputs.append((command, data, timeout))
+        if 'CYTV_REMAINS' in command:
+            return 'CYTV_ABSENT'
         if data and b'CYTV_SELECTED_RUNTIME_VERIFIED' in data:
             return 'CYTV_SELECTED_RUNTIME_VERIFIED'
         if 'CYTV_SYSTEM_PYTHON' in command and 'CYTV_ROOT_READY' not in command:
@@ -804,7 +806,7 @@ class OperationTests(unittest.TestCase):
                 cleaned.append(True)
             if 'CYTV_REMAINS' in command and operations.HELPER in command and not cleaned:
                 return 'CYTV_REMAINS'
-            return ''
+            return 'CYTV_ABSENT' if 'CYTV_REMAINS' in command else ''
         remote.run = run
         original = remote.luna
         remote.luna = lambda uri, payload, **kwargs: ({'returnValue': True, 'status': {'apps': []}} if uri == 'com.webos.appInstallService/status' else original(uri, payload, **kwargs))
@@ -960,9 +962,10 @@ class OperationTests(unittest.TestCase):
 
     def test_removal_readback_rejects_leftover_service(self):
         installer = self.installer(Remote())
-        installer.remote.run = lambda *args, **kwargs: 'CYTV_REMAINS'
-        with self.assertRaisesRegex(RuntimeError, 'remain'):
-            installer.verify_absent(operations.HELPER)
+        for reply in ('CYTV_REMAINS', '', 'CYTV_ABSENT extra'):
+            installer.remote.run = lambda *args, **kwargs: reply
+            with self.assertRaisesRegex(RuntimeError, 'remain'):
+                installer.verify_absent(operations.HELPER)
 
     def test_root_completed_install_receipt_is_reconciled_from_driver_and_recovery(self):
         installer = self.installer(Remote(), 'root')

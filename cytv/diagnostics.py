@@ -391,7 +391,8 @@ def _observe_home_diagnostic_directory(remote, directory):
         return None  # Keep the original upload failure if this probe also fails.
 
 
-def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=None, scenario='usual-home'):
+def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=None, scenario='usual-home',
+                        tv_info=None, checks=None):
     """One bounded observation window, exported without raw logs or credentials."""
     from . import home_scenarios
     action = home_scenarios.SCENARIOS[scenario].action
@@ -551,7 +552,11 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     # Only an actual start identifies the initial screen. A resumed capture can
     # begin in a different app. The last cached foreground may also be unknown.
     initial = next((event.get('foreground') for event in timeline if event['trigger'] == 'started'), None)
-    path = create_report(store, 'home-diagnostics', profile, 'home-diagnostics-complete')
+    # Keep the starting app untouched until recording and owner observations finish.
+    info = dict(tv_info or {})
+    if remote is not None:
+        context.collect_metadata(remote, info)
+    path = create_report(store, 'home-diagnostics', profile, 'home-diagnostics-complete', tv_info=info, checks=checks)
     report = json.loads(path.read_text())
     report['helper_diagnostics'] = {'schema': 1, 'scenario': scenario, 'complete': complete,
                                     'initial_cached_foreground': initial,

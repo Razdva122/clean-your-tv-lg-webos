@@ -65,7 +65,7 @@ class Bootstrap:
         result = subprocess.run([sys.executable, '-B', str(code/'engine-entry.py'), method],
                                 input=encode(payload or {}), stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, timeout=90, check=False)
-        if len(result.stdout) > 8*1024*1024: raise ValueError('Oversized engine response')
+        if len(result.stdout) > 12*1024*1024: raise ValueError('Oversized engine response')
         try: response = json.loads(result.stdout)
         except ValueError: raise ValueError('System updater engine did not reply') from None
         if result.returncode or response.get('returnValue') is not True:
@@ -153,6 +153,12 @@ class Bootstrap:
                 'proof':found['proof'], 'variant':variant, 'engine':engine,
                 'engineOnly':not product, 'canRepair':not engine_update, **self.capability(edition)}
 
+    @staticmethod
+    def reservation_stage(previous, product):
+        # A crash before transaction.json is durable must not bind the new
+        # lease to the last completed update. Pin both unchanged journals.
+        return 'reserving-' + hashlib.sha256(encode([previous, product])).hexdigest()
+
     def reserve(self, payload, repair=False):
         from installation import device_operation
         self.reconcile_terminal()
@@ -165,11 +171,14 @@ class Bootstrap:
             raise ValueError('Signed same-version System Updater package is unavailable')
         if not repair and (not offer['canInstall'] or offer['release'] != payload['release']): raise ValueError('Signed update offer changed')
         profile = self.call(self.slots.active(),'engine-profile',{'edition':payload['edition'],'profile':payload['profile']})
-        if not isinstance(profile,dict) or len(encode(profile))>4*1024*1024:raise ValueError('Invalid captured profile')
-        with device_operation('system-engine', recovery=True) as lease:
-            # Recheck inside the shared operation lock.
-            current = self.product.read('transaction')
-            if current != old or self.active_transition(): raise ValueError('Update ownership changed')
+        if not isinstance(profile,dict) or len(encode(profile))>10*1024*1024:raise ValueError('Invalid captured profile')
+        previous = self.transaction()
+        def unchanged():
+            if (self.product.read('transaction') != old or self.transaction() != previous
+                    or self.active_transition()):
+                raise ValueError('Update ownership changed')
+        with device_operation('system-engine', check=unchanged,
+                              initial_stage=self.reservation_stage(previous, old)) as lease:
             identifier = uuid.uuid4().hex
             self.store.write('profile-'+identifier, profile)
             tx = dict(schema=1, id=identifier, lease=lease['id'], edition=payload['edition'], release=offer['release'], repair=repair, engineOnly=repair or offer['engineOnly'],
@@ -178,6 +187,17 @@ class Bootstrap:
                       profileDigest=hashlib.sha256(encode(profile)).hexdigest(),
                       previousTransaction=old, phase='preparing')
             self.store.write('transaction', tx)
+            # Both current rollback profiles stay pinned. Only the superseded
+            # terminal engine and its superseded product predecessor can retire.
+            if previous:
+                try:
+                    self.store.retire_profile(previous, tx)
+                    predecessor = previous.get('previousTransaction')
+                    if (predecessor and predecessor.get('homeResumePhase') == predecessor.get('phase')
+                            and old and old.get('homeResumePhase') == old.get('phase')):
+                        self.product.retire_profile(predecessor, old)
+                except (OSError, ValueError, TypeError, AttributeError):
+                    pass  # Retention is best effort. Never interrupt a reservation.
         self.wake()
         return self.summary(tx)
 
@@ -190,9 +210,23 @@ class Bootstrap:
         """Close only the exact owner whose terminal journal reached disk first."""
         from installation import Ownership
         tx=self.transaction()
-        if not tx or tx['phase'] not in TERMINAL:return False
+        if tx and tx['phase'] not in TERMINAL:return False
         owner=Ownership();lease=owner.status()
         if not lease or lease['owner']!='system-engine' or lease['terminal']:return False
+        if lease['stage'].startswith('reserving-') and (not tx or tx['lease'] != lease['id']):
+            from installation import pending_journals
+            with owner.operation('system-engine','transaction.json',resume=lease['id']) as record:
+                product = self.product.read('transaction')
+                if (record != lease or self.transaction() != tx
+                        or lease['stage'] != self.reservation_stage(tx, product)
+                        or product and (product.get('phase') not in FINISHED
+                                        or product.get('homeResumePhase') != product['phase'])):
+                    raise ValueError('Changed journals during engine reservation')
+                if scope: self.recovery_scope(scope, tx if not product and tx and tx.get('engineOnly') else None)
+                pending_journals('system-engine')
+                owner.stage(record, 'aborted', terminal=True)
+            return True
+        if not tx:return False
         if lease['id']!=tx['lease']:raise ValueError('Terminal engine journal belongs to another lease')
         with owner.operation('system-engine','transaction.json',resume=lease['id']) as record:
             if scope:
@@ -428,10 +462,11 @@ def entry():
             print(json.dumps({'returnValue':True,'result':generation_inventory(STATE)}),flush=True);return
         if method == 'engine-recovery':
             print(json.dumps({'returnValue':True,'result':engine_recovery_allowed(STATE)}),flush=True);return
-        raw = sys.stdin.buffer.read(4*1024*1024+1)
-        if len(raw)>4*1024*1024: raise ValueError('Bootstrap request too large')
+        limit = (10 if method in ('install', 'repair') else 4) * 1024 * 1024
+        raw = sys.stdin.buffer.read(limit+1)
+        if len(raw)>limit: raise ValueError('Bootstrap request too large')
         result = runtime.handle(method, json.loads(raw or b'{}'))
-        print(json.dumps({'returnValue':True,'result':result},allow_nan=False),flush=True)
+        sys.stdout.buffer.write(encode({'returnValue':True,'result':result}) + b'\n')
     except Exception as error:
         print(json.dumps({'returnValue':False,'errorText':str(error)[:512]}),flush=True)
         sys.exit(1)

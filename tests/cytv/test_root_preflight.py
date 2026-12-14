@@ -23,6 +23,8 @@ REQUIREMENTS = ('root-user', 'python3', 'luna-send', 'apps-directory',
 class RootPreflightTests(unittest.TestCase):
     def test_failed_ssh_command_reports_exit_status_without_remote_text(self):
         class Channel:
+            closed = False
+            eof_received = True
             def recv_ready(self): return False
             def recv_stderr_ready(self): return True if not getattr(self, 'read', False) else False
             def recv_stderr(self, limit):

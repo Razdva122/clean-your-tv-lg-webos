@@ -248,12 +248,13 @@
       done = false;
     function finish(result) {
       if (done) return;
-      if (!(params && params.subscribe)) {
+      var subscribed = params && params.subscribe;
+      if (!subscribed || !result || result.returnValue === false) {
         done = true;
         clearTimeout(timer);
         var index = activeBridges.indexOf(bridge);
         if (index >= 0) activeBridges.splice(index, 1);
-        if (timeout && bridge)
+        if ((timeout || subscribed) && bridge)
           try {
             bridge.cancel();
           } catch (_) {}
@@ -775,13 +776,17 @@
       launchApp(item.app.id, item.app.title, null, true);
     }
   }
-  function cancelHold() {
+  function cancelTileHold() {
     clearTimeout(okHoldTimer);
     okHoldTimer = null;
+    okTile = null;
+    clearPressed();
+  }
+  function cancelHold() {
+    cancelTileHold();
     clearTimeout(pointerTimer);
     pointerTimer = null;
     okPressed = false;
-    clearPressed();
   }
   function clearRibbonEditor() {
     if (moveState) {
@@ -1130,7 +1135,8 @@
     cancelHold();
     pickerOpen = true;
     pickerAppsFresh = false;
-    var generation = ++pickerGeneration;
+    var generation = ++pickerGeneration,
+      request = ++catalogRequest;
     picker.hidden = false;
     pickerStatus.textContent = tr('Checking installed apps…');
     pickerList.innerHTML = '';
@@ -1139,12 +1145,16 @@
     setFocusZone('picker');
     refreshInputStatus();
     AppLibrary.installed(function (apps, installedIds, token) {
-      if (!pickerOpen || generation !== pickerGeneration) {
+      if (
+        !pickerOpen ||
+        generation !== pickerGeneration ||
+        request < appliedCatalogRequest
+      ) {
         return;
       }
       if (apps !== null) {
         try {
-          applyInstalledApps(apps, installedIds, token);
+          applyInstalledApps(request, apps, installedIds, token);
         } catch (_) {
           pickerStatus.textContent = tr(
             "Couldn't save changes. Please try again."
@@ -1179,13 +1189,18 @@
       : ids;
   }
   var inventoryRequests = 0,
+    catalogRequest = 0,
+    appliedCatalogRequest = 0,
     appliedCatalogToken;
-  function applyInstalledApps(apps, installedIds, token) {
+  function applyInstalledApps(request, apps, installedIds, token) {
     library.refresh(
       apps,
       installedIds,
       !document.querySelector('script[src="root-settings.js"]')
     );
+    // A cancelled or failed picker lookup must not discard the only usable
+    // startup catalog. Only a newer applied result supersedes an older reply.
+    appliedCatalogRequest = request;
     appliedCatalogToken = token;
   }
   function canRefreshVisibleCatalog() {
@@ -1206,11 +1221,13 @@
   }
   function refreshInstalledApps(first, passive) {
     var generation = pickerGeneration,
+      request = ++catalogRequest,
       knownToken = passive ? appliedCatalogToken : undefined;
     inventoryRequests++;
     AppLibrary.installed(
       function (apps, installedIds, token) {
         inventoryRequests--;
+        if (request < appliedCatalogRequest) return;
         if (apps === null && !token && appliedCatalogToken === knownToken)
           appliedCatalogToken = undefined;
         if (
@@ -1221,7 +1238,7 @@
               canRefreshVisibleCatalog()))
         ) {
           try {
-            applyInstalledApps(apps, installedIds, token);
+            applyInstalledApps(request, apps, installedIds, token);
           } catch (_) {
             return;
           }
@@ -1851,6 +1868,7 @@
           ? header.offsetTop + header.offsetHeight
           : 0;
       index = Math.max(0, Math.min(index, count - 1));
+      if (okHoldTimer && index !== focusedTile) cancelTileHold();
       setFocusZone('grid');
       tiles[focusedTile] &&
         setPartState(tiles[focusedTile].el, 'focused', false);
@@ -2125,6 +2143,7 @@
     setPartState(topButtons[focusedTopButton], 'focused', true);
   }
   function setFocusZone(zone) {
+    if (okHoldTimer && zone !== 'grid') cancelTileHold();
     if (tileEditMode && zone !== 'grid') setTileEditMode(false);
     // Some paths reset focusZone directly, so clear a shelf highlight and preview on every exit.
     if ('shelf' !== zone) {
@@ -2889,6 +2908,7 @@
   }
   // Short OK launches on release; holding OK enters tile editing instead.
   var okPressed = false,
+    okTile = null,
     okHoldTimer = null;
   function restoreFocus() {
     // Foreground restoration can dispatch hover for a new target at the old coordinates.
@@ -2950,11 +2970,15 @@
       return;
     }
     if (event.keyCode === KEY_OK && ((okPressed = false), okHoldTimer)) {
-      clearTimeout(okHoldTimer);
-      okHoldTimer = null;
-      clearPressed();
-      var tile = tiles[focusedTile];
-      'grid' === focusZone && tile && !moveState && activateTile(tile);
+      var tile = okTile;
+      cancelTileHold();
+      if (
+        focusZone === 'grid' &&
+        tile &&
+        tiles[focusedTile] === tile &&
+        !moveState
+      )
+        activateTile(tile);
     }
   });
   document.addEventListener('keydown', function (event) {
@@ -3123,10 +3147,13 @@
         } else if (key === KEY_OK && tileEditMode) {
           beginMoving(tiles[focusedTile]);
         } else if (key === KEY_OK) {
-          setPressed(tiles[focusedTile] && tiles[focusedTile].el, true);
+          okTile = tiles[focusedTile];
+          setPressed(okTile && okTile.el, true);
           okHoldTimer = setTimeout(function () {
-            okHoldTimer = null;
-            beginMoving(tiles[focusedTile]);
+            var held = okTile;
+            cancelTileHold();
+            if (focusZone === 'grid' && held && tiles[focusedTile] === held)
+              beginMoving(held);
           }, 600);
         } else if (key !== KEY_BACK) {
           return;
@@ -3308,6 +3335,8 @@
       if (
         layoutPreset !== 'scenic-grid' ||
         focusZone !== 'grid' ||
+        okHoldTimer ||
+        pointerTimer ||
         moveState ||
         pickerOpen ||
         undoState ||

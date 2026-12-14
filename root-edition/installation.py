@@ -439,7 +439,7 @@ class Ownership:
             return 0
 
     @contextmanager
-    def operation(self, owner, journal, resume=None, check=None, handoff=None):
+    def operation(self, owner, journal, resume=None, check=None, handoff=None, initial_stage='reserved'):
         with self._lock(create=True) as fd:
             if check is not None: check()
             previous = self.status()
@@ -450,10 +450,10 @@ class Ownership:
                 record = previous
             else:
                 record = dict(schema=1, id=uuid.uuid4().hex, owner=owner, journal=journal,
-                              stage='reserved', terminal=False)
+                              stage=initial_stage, terminal=False)
                 # Validate identifiers before committing durable state.
                 if any(not isinstance(v,str) or not re.fullmatch('[a-zA-Z0-9_.-]{1,128}',v)
-                       for v in (owner,journal)):
+                       for v in (owner,journal,initial_stage)):
                     raise ValueError('invalid_installation_owner')
                 self._retry_staging(previous)
                 self.store.write('operation', record)
@@ -532,7 +532,7 @@ def pending_journals(owner, read=read_journal):
 
 
 @contextmanager
-def device_operation(owner, recovery=False, ownership=None, read=read_journal, check=None, handoff=None):
+def device_operation(owner, recovery=False, ownership=None, read=read_journal, check=None, handoff=None, initial_stage='reserved'):
     """Short mutation lock plus durable reservation across asynchronous workers.
 
     Same-component continuation is authorized by the fixed CLI operation, while
@@ -557,7 +557,7 @@ def device_operation(owner, recovery=False, ownership=None, read=read_journal, c
         pending_journals(owner,read)
         if check is not None: check()
     with ownership.operation(owner,path.name,resume=resume,check=eligible,
-                             handoff=lambda previous:previous==admitted) as record:
+                             handoff=lambda previous:previous==admitted, initial_stage=initial_stage) as record:
         yield record
         journal = read(path)
         if journal is not None:

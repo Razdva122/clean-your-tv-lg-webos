@@ -59,7 +59,16 @@ module.exports = function (io) {
     return s;
   }
   async function install(candidate, prior, snapshot) {
-    if (busy || pending(io.load())) throw Error('transaction-pending');
+    var saved = io.load();
+    if (
+      busy ||
+      pending(saved) ||
+      (saved &&
+        saved.status === 'rolled-back' &&
+        saved.renewalRestored === false &&
+        saved.renewal)
+    )
+      throw Error('transaction-pending');
     busy = true;
     try {
       if (!(await io.root())) throw Error('root-required');
@@ -103,8 +112,8 @@ module.exports = function (io) {
         } catch (_) {
           s.status = 'recovery-required';
         }
-        save(s);
         if (s.status === 'rolled-back') return await restore(s, 'rolled-back');
+        save(s);
       }
       return s;
     } finally {
@@ -116,6 +125,14 @@ module.exports = function (io) {
     busy = true;
     try {
       var s = io.load();
+      // A prior service version could persist rollback before resuming renewal.
+      if (
+        s &&
+        s.status === 'rolled-back' &&
+        s.renewalRestored === false &&
+        s.renewal
+      )
+        return await restore(s, 'rolled-back');
       if (!pending(s)) return s;
       if (
         ['pausing-renewal', 'renewal-recovery', 'restoring-renewal'].indexOf(
@@ -150,13 +167,15 @@ module.exports = function (io) {
       busy = false;
     }
   }
-  async function rollback() {
+  async function rollback(transaction) {
     if (busy) throw Error('busy');
     busy = true;
     try {
       var s = io.load();
       if (!s || ['awaiting-launch', 'complete'].indexOf(s.status) < 0)
         throw Error('unsafe-retry');
+      if (transaction !== undefined && s.id !== transaction)
+        throw Error('transaction-changed');
       if (s.candidate.schema === 2 || s.prior.schema === 2)
         throw Error('system-update-required');
       if (!(await io.root())) throw Error('root-required');
@@ -177,8 +196,9 @@ module.exports = function (io) {
       } catch (_) {
         s.status = 'recovery-required';
       }
-      save(s);
-      return s.status === 'rolled-back' ? await restore(s, 'rolled-back') : s;
+      return s.status === 'rolled-back'
+        ? await restore(s, 'rolled-back')
+        : save(s);
     } finally {
       busy = false;
     }

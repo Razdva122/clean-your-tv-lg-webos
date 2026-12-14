@@ -11,6 +11,8 @@ Home settings → HDMI sound offers Reconnect eARC only with Active power, confi
 pure configured/current external_arc and eArcSupport on. It writes off, waits
 about two seconds, restores on and checks readback. ARC-only/off, combined/WOW
 Orchestra, optical, Bluetooth, missing and contradictory states are skipped.
+The runtime uses the persisted output only when the audio service omits
+`settingsSoundOutputs`. An empty, malformed or multi-output list blocks the action.
 Restore HDMI output replaces the action for a confirmed fallback to tv_speaker.
 No permanent route pinning, volume control or AV-sync adjustment is added.
 
@@ -40,10 +42,17 @@ files and three dedicated audio methods/grants. Those historical installed
 contracts are not silently edited by the candidate. See
 [Root OTA compatibility](ROOT-OTA-13-COMPATIBILITY.md).
 
-All new state is in /var/lib/clean-your-tv-root/audio-recovery/, mode 0700.
-Files are root-owned, mode 0600, atomic fsync/replace writes. Separate flock locks
+The runtime stores durable state in `/var/lib/clean-your-tv-root/audio-recovery/`
+with mode 0700 and publishes root-owned 0600 files using fsync and atomic
+replacement. The two-second observer heartbeat uses atomic replacement in
+`/tmp/clean-your-tv-root-audio/` (0700) without fsync. Its ten-second lease
+requires the expected boot, PID, process start time, command and generation.
+Losing the heartbeat leaves the saved policy and recovery receipt intact.
+Separate flock locks
 serialize policy, operations, launching and worker ownership. Policy generations
-cancel queued work. pending.json is persisted before the first off write.
+cancel queued work. After saving `pending.json`, the worker checks cancellation
+again under the policy lock before the first off write. Cancellation before
+submission removes the unused receipt.
 last.json keeps only the latest result/monotonic time, no private diagnostics.
 
 stop.json inhibits automation independently of the policy mutex. Explicit/fault

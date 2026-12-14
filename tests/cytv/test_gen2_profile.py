@@ -35,6 +35,14 @@ class BrowserOriginTests(unittest.TestCase):
             with self.subTest(entries=entries), self.assertRaises(ValueError):
                 profile._page(entries, app)
 
+    def test_theme_budget_is_separate_from_local_storage(self):
+        original = snapshot('no-root')
+        original['browser']['themes'] = [dict(digest='a'*64, descriptor={}, files={'image': 'a' * (4*1024*1024)})]
+        profile._state(original)
+        original['browser']['themes'][0]['files']['image'] *= 2
+        with self.assertRaises(ValueError):
+            profile._state(original)
+
     def test_only_the_owner_profile_can_be_replayed(self):
         edition = 'no-root'
         installer = SimpleNamespace(profile={'edition': edition})

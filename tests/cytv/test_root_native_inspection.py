@@ -40,7 +40,7 @@ STATE=Path(%r)
 ROOT=Path(%r)/'absent-root'
 from updater.store import Store
 check=Store._check
-Store._check=lambda self,info: (setattr(self,'uid',os.getuid()),check(self,info))[-1]
+Store._check=lambda self,info,name='': (setattr(self,'uid',os.getuid()),check(self,info,name))[-1]
 walk=Store._walk
 Store._walk=lambda self,path:(setattr(self,'uid',os.getuid()),walk(self,path))[-1]
 import runtime.c1_keyfilter as backend

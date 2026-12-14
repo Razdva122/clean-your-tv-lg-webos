@@ -932,6 +932,7 @@ if (setupGeneration !== undefined) {
 // New Home submits only through its own service directory, visible in its jail.
 var renewalChannel =
   '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control';
+var seenRequests = {};
 var homeChannels = [
   { directory: data, last: '' },
   {
@@ -1125,7 +1126,8 @@ function readHomeRequest(channel, hints) {
         ? fs.readFileSync(directory + '/' + prefix + '-request.json', 'utf8')
         : require('./state-permissions').readChannelRecord(
             directory,
-            prefix + '-request'
+            prefix + '-request',
+            seenRequests
           )
     );
   } catch (e) {
@@ -1951,7 +1953,7 @@ var timer = setInterval(function () {
   refreshWatchCatalog();
   var hints;
   try {
-    hints = storage.channelRequestHints(renewalChannel);
+    hints = storage.channelRequestHints(renewalChannel, seenRequests);
   } catch (ignore) {
     // A failed probe must not hide a valid request on another channel.
   }

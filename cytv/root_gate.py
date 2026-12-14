@@ -278,7 +278,8 @@ def install(installer, inventory, migrate=False, reinstall=None):
         result=reply.get('result')
     else:
         stage = root_staging.create(installer.remote, 'c1-root', required=sum(map(len, prepared.values())))
-        installer.store.checkpoint(installer.profile, native_payload=stage)
+        installer.store.checkpoint(installer.profile, native_payload=stage,
+            **root_staging.retirement_receipt(stage, {name: digest(raw) for name, raw in prepared.items()}))
         root_staging.create_parents(installer.remote, stage, prepared)
         for name, raw in prepared.items():
             installer.remote.upload(stage+'/'+name, raw, mode=0o600)

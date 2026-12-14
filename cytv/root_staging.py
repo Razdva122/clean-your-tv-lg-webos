@@ -43,6 +43,8 @@ if(input.name){
 if(input.retire){
  var stage=input.root+'/'+input.retire,crypto=require('crypto'),seen=Object.create(null),dirs=[],expectedDirs=Object.create(null);
  if(!/^cytv-(product|coordinator|system-updater|c1-root|root-tail)-[a-f0-9]{32}$/.test(input.retire))throw Error('root-staging-name');
+ // A previous retirement can succeed on the TV while its SSH reply is lost.
+ if(!present(stage)){process.stdout.write('CYTV_ROOT_STAGE_READY');return;}
  directory(stage,true);
  Object.keys(input.files).forEach(function(key){for(var p=path.dirname(key);p!=='.';p=path.dirname(p))expectedDirs[p]=true;});
  var scan=function(folder,prefix){
@@ -115,6 +117,33 @@ def create_parents(remote, stage, names):
 def product_path(value):
     return isinstance(value, str) and re.fullmatch(
         r'(?:/tmp|'+re.escape(ROOT)+r')/cytv-product-[a-f0-9]{32}', value) is not None
+
+
+def retirement_receipt(stage, digests):
+    # Personalized IPKs cannot be reconstructed reliably after a restart.
+    return {'staging_digests': digests} if stage.startswith(ROOT + '/') else {}
+
+
+def retire_completed(installer, pending):
+    '''Retry persistent cleanup only after the caller verifies terminal success.'''
+    stage = pending.get('native_payload') or pending.get('support_upload')
+    if not stage or not isinstance(stage, str) or not stage.startswith(ROOT + '/'):
+        return
+    updater = pending.get('action') == 'enable-system-updates'
+    kind = 'system-updater' if updater else 'c1-root' if pending.get('native_payload') else 'product'
+    digests = pending.get('staging_digests')
+    if not re.fullmatch(re.escape(ROOT) + '/cytv-' + kind + '-[a-f0-9]{32}', stage):
+        raise UserError('Root staging retirement could not be verified. Recovery data was kept.', reason_code='pending-operation')
+    if digests is None and updater:
+        # Legacy supervisor receipts predate the digest list. An exact match
+        # against the local installer still authenticates every staged file.
+        bundle = installer.payload / 'system-updater'
+        manifest = (bundle / 'bundle.json').read_bytes()
+        digests = dict(json.loads(manifest)['files'])
+        digests['bundle.json'] = hashlib.sha256(manifest).hexdigest()
+    if not isinstance(digests, dict) or not digests:
+        raise UserError('Root staging retirement could not be verified. Recovery data was kept.', reason_code='pending-operation')
+    retire(installer.remote, stage, digests=digests)
 
 
 def retire(remote, stage, files=None, *, digests=None):

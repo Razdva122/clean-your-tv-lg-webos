@@ -33,7 +33,8 @@ jobs:
         run: python scripts/ci-scope.py
   build:
     needs: scope
-    if: needs.scope.outputs.preview == 'true'
+    # A newer main push can supersede an unpublished website change.
+    if: github.event_name == 'push' || needs.scope.outputs.preview == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read

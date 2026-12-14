@@ -245,6 +245,11 @@ class Wizard(QMainWindow):
         footer = QHBoxLayout()
         footer.addWidget(self.details_toggle)
         footer.addStretch()
+        self.skip_icons = QPushButton()
+        self.skip_icons.hide()
+        self.skip_icons.clicked.connect(self.skip_icon_downloads)
+        self.icon_stop = None
+        footer.addWidget(self.skip_icons)
         self.cancel = QPushButton(tr('Close'))
         self.cancel.setObjectName('close')
         self.cancel.clicked.connect(self.close)
@@ -736,6 +741,11 @@ class Wizard(QMainWindow):
         self.worker = threading.Thread(target=work, name='cytv-install', daemon=False)
         self.worker.start()
 
+    def skip_icon_downloads(self):
+        if self.icon_stop is not None:
+            self.icon_stop.set()
+            self.skip_icons.hide()
+
     def receive(self, kind, value):
         if kind == 'removal-reconnect':
             stop, result = value
@@ -744,6 +754,10 @@ class Wizard(QMainWindow):
         elif kind == 'root-reinstall':
             self.reinstalling_root = True
             self.rail_title.setText(tr('Reinstall Root using this installer'))
+        elif kind == 'icon-downloads':
+            self.icon_stop = value
+            self.skip_icons.setText(tr('Skip remaining icons'))
+            self.skip_icons.setVisible(value is not None)
         elif kind == 'ssh-command-result':
             self.ssh_command_result = value
         elif kind == 'debloat-guide':

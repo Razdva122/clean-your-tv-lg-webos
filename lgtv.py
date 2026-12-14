@@ -9,7 +9,7 @@ import os
 import ssl
 import sys
 import tempfile
-from time import sleep
+from time import monotonic, sleep
 
 import websockets
 
@@ -94,6 +94,13 @@ def _save_key(host, key):
         os.close(lock)
 
 
+async def _reply(ws, deadline):
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise asyncio.TimeoutError
+    return json.loads(await asyncio.wait_for(ws.recv(), remaining))
+
+
 async def session(host, **connect_args):
     saved_key = load_keys().get(host)
     url = f"wss://{host}:3001"
@@ -114,8 +121,9 @@ async def session(host, **connect_args):
         else:
             print("Accept the prompt on the TV...")
         await ws.send(json.dumps({"type": "register", "id": "register_0", "payload": payload}))
+        deadline = monotonic() + 60
         while True:
-            msg = json.loads(await asyncio.wait_for(ws.recv(), 60))
+            msg = await _reply(ws, deadline)
             if msg["type"] == "registered":
                 break
             if msg["type"] == "error":
@@ -136,8 +144,9 @@ async def call(ws, uri, payload=None, n=[0], *, strict=False):
     n[0] += 1
     rid = f"c{n[0]}"
     await ws.send(json.dumps({"type": "request", "id": rid, "uri": uri, "payload": payload or {}}))
+    deadline = monotonic() + 20
     while True:
-        msg = json.loads(await asyncio.wait_for(ws.recv(), 20))
+        msg = await _reply(ws, deadline)
         if msg.get("id") == rid:
             reply = msg.get("payload", {})
             if strict and (msg.get("type", "response") != "response" or

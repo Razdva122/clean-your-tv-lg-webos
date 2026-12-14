@@ -517,6 +517,10 @@ const { chromium, stage, fs, path } = require('./browser.cjs'),
       await page.locator('#wallpaperRemove').click();
       await page.locator('#homeConfirmation button').last().click();
       await page.waitForFunction(() => !PersonalWallpaper.state().installed);
+      assert.deepEqual(
+        await page.evaluate(() => PersonalWallpaper.listMedia()),
+        { photo: false, video: false }
+      );
       assert.equal(
         await page.evaluate(() => HomeWallpaper.state().source),
         'theme'

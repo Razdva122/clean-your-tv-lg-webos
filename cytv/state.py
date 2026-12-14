@@ -496,6 +496,17 @@ class Store:
                 completed.unlink()
                 sync_directory(path.parent)
 
+    def needs_update_setup(self, profile):
+        # Advisory only. Never authorize an upload or a retry from this marker.
+        return (profile.get('edition') == 'no-root' and profile.get('connection') == 'root-ssh'
+                and (self.device_path(profile) / 'update-setup-needed.json').is_file())
+
+    def clear_update_setup(self, profile):
+        if self.needs_update_setup(profile):
+            path = self.device_path(profile) / 'update-setup-needed.json'
+            path.unlink(missing_ok=True)
+            sync_directory(path.parent)
+
     def finish(self, profile):
         path = self.device_dir(profile) / 'operation.json'
         path.unlink(missing_ok=True)
@@ -575,6 +586,7 @@ class Store:
                 or value.get('result',{}).get('restart_required') is True):
             raise UserError('Removal is not verified. Recovery data was kept.')
         private_write(self.device_dir(profile) / 'clean-removal.json', json.dumps(value).encode())
+        self.clear_update_setup(profile)
         self.finish(profile)
         self.diagnostic_removal=value
 

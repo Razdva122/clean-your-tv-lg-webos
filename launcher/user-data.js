@@ -36,7 +36,7 @@
     )
       throw Error('invalid-profile');
     if (
-      JSON.stringify(s).length > LIMIT ||
+      unescape(encodeURIComponent(JSON.stringify(s))).length > LIMIT ||
       s.inventory.apps.length > 200 ||
       s.inventory.inputs.length > 100
     )

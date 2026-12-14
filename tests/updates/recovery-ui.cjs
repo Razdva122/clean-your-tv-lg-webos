@@ -46,7 +46,7 @@ function Bridge() {
       );
   };
 }
-let confirmation;
+let confirmation, poll;
 const i18n = {
   t: (s, p) => s.replace(/\{(\w+)\}/g, (_, k) => p[k]),
   ready: (f) => f(),
@@ -59,7 +59,10 @@ vm.runInNewContext(fs.readFileSync(appScript, 'utf8'), {
   window: { HomeI18n: i18n },
   document,
   PalmServiceBridge: Bridge,
-  setTimeout: () => 1,
+  setTimeout: (f, ms) => {
+    if (ms === 2000) poll = f;
+    return 1;
+  },
   clearTimeout: () => {}
 });
 assert(calls.includes('luna://' + updater + '/reconcile'));
@@ -90,6 +93,14 @@ assert.equal(
   false,
   'returning to recovery must reset confirmation'
 );
+status = 'awaiting-launch';
+events.webOSRelaunch();
+elements.restore.onclick();
+elements.homeConfirmation = { hidden: false };
+count = calls.length;
+poll();
+assert.equal(calls.length, count);
+elements.homeConfirmation.hidden = true;
 confirmation.accept();
 assert.equal(calls.filter((u) => u.endsWith('/rollback')).length, 1);
 count = calls.length;

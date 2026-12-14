@@ -25,6 +25,11 @@
 #include <sys/prctl.h>
 #endif
 
+#if defined(CYTV_KEYFILTER_FIXTURE) && defined(__APPLE__)
+#include <libproc.h>
+#include <sys/proc.h>
+#endif
+
 #include "bounded-json.h"
 
 #ifdef CYTV_KEYFILTER_FIXTURE
@@ -323,20 +328,13 @@ static unsigned long long parse_proc_start(const char *b) {
 }
 static unsigned long long process_start(long pid) {
 #if defined(CYTV_KEYFILTER_FIXTURE) && defined(__APPLE__)
-  char cmd[128], b[256];
-  snprintf(cmd, sizeof(cmd), "/bin/ps -p %ld -o stat= -o lstart=", pid);
-  FILE *f = popen(cmd, "r");
-  if (!f) return 0;
-  char *ok = fgets(b, sizeof(b), f);
-  pclose(f);
-  if (!ok) return 0;
-  char *p = b;
-  while (*p == ' ' || *p == '\t') p++;
-  if (*p == 'Z' || *p == 'X') return 0;
-  while (*p && *p != ' ' && *p != '\t') p++;
-  unsigned long long hash = 1;
-  for (; *p; p++) hash = hash * 33 + (unsigned char)*p;
-  return hash;
+  /* Match the Linux fixture's PID/start validation without spawning ps
+   * under the state lock on every heartbeat or polling timeout. */
+  struct proc_bsdinfo info;
+  if (pid<=0 || pid>INT_MAX ||
+      proc_pidinfo((int)pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info))!=sizeof(info) ||
+      info.pbi_status==SZOMB || info.pbi_pid!=(uint32_t)pid) return 0;
+  return info.pbi_start_tvsec*1000000ULL + info.pbi_start_tvusec;
 #else
   char path[64], b[4096];
   snprintf(path, sizeof(path), "/proc/%ld/stat", pid);
@@ -576,6 +574,17 @@ static const char *consume(int fd,struct channel *c,int controller) {
   c->line[c->len++]=ch;
   return NULL;
 }
+/* Consume at most one frame per channel before rechecking both deadlines.
+ * A partial write must never make this sole pipe reader wait for another byte. */
+static const char *consume_frame(int fd, struct channel *c, int controller) {
+  struct pollfd next={fd,POLLIN,0};
+  for (size_t i=0;i<sizeof(c->line);i++) {
+    const char *reason=consume(fd,c,controller);
+    if (reason || !c->len) return reason;
+    if (poll(&next,1,0)!=1 || !(next.revents&POLLIN)) break;
+  }
+  return NULL;
+}
 static const char *input_timeout_phase(const struct channel *c) {
   if (c->waiting) return "waiting-for-input-rescan";
   return c->ready ? "waiting-for-ping":"waiting-for-ready";
@@ -627,7 +636,17 @@ static int child_output(char *const args[], char *b, size_t limit, int *exit_sta
     for (unsigned long f = 3; f < max; f++)
       if ((int)f!=effect_fd) close((int)f);
     char *env[] = {"PATH=/usr/bin:/bin", "LANG=C", NULL};
+#if defined(CYTV_KEYFILTER_FIXTURE) && defined(__APPLE__)
+    /* The three fixture commands are generated /bin/sh scripts. On macOS
+     * the first exec of each temporary script can exceed the 500 ms probe
+     * budget on its own. Use their interpreter without changing deadlines. */
+    char *script[9] = {"/bin/sh"};
+    int i=0;
+    for (; args[i] && i<7; i++) script[i+1]=args[i];
+    if (!args[i]) execve(script[0], script, env);
+#else
     execve(args[0], args, env);
+#endif
     _exit(127);
   }
   setpgid(pid, pid);
@@ -844,7 +863,7 @@ static int guard(const char *token,int input,int control,int ready,int seconds,i
     int z=poll(fds,2,20);
     if (z<0 && errno!=EINTR) { reason="input_lost"; break; }
     for (int x=0;x<2 && !reason;x++)
-      if (fds[x].revents) reason=consume(fds[x].fd,&channels[x],x);
+      if (fds[x].revents) reason=consume_frame(fds[x].fd,&channels[x],x);
     if (reason) break;
     lock=lock_wait(3000);
     if (lock<0) { reason="state_busy"; break; }
@@ -902,13 +921,18 @@ static int guard(const char *token,int input,int control,int ready,int seconds,i
       int mode=armed && channels[0].recheck ? (!channels[0].waiting && fresh(channels[0].last) ? 3 : 2) : armed;
       long long input_pulse,control_pulse;
       int old_mode;
-      if (armed && pulse_read("health",&input_pulse,&control_pulse,&old_mode) && old_mode==4) {
+      int observed=pulse_read("health",&input_pulse,&control_pulse,&old_mode);
+      if (armed && observed && old_mode==4) {
         struct pollfd queue={input,POLLIN,0};
         /* Health remains suspended until the guardian itself has drained input.
          * Lease readers never infer reattachment just from a timer expiring. */
         if (now<u || channels[0].len || poll(&queue,1,0)!=0) mode=4;
       }
-      if (!pulse_write("health",channels[0].last,channels[1].last,mode)) reason="journal_failed";
+      /* Identical pulses carry no new authority. Check live state each tick
+       * so a broker suspension or an expired lease still takes effect now. */
+      if ((!observed || old_mode!=mode || input_pulse!=channels[0].last ||
+           control_pulse!=channels[1].last) &&
+          !pulse_write("health",channels[0].last,channels[1].last,mode)) reason="journal_failed";
     }
     close(lock);
   }

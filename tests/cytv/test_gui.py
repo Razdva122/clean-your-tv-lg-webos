@@ -429,6 +429,20 @@ class GuiTests(unittest.TestCase):
         buttons[debloat.SKIP_RESTORE].click()
         self.assertEqual(wizard.channel.answers.get_nowait(), 'n')
 
+    def test_skip_icons_does_not_close_wizard(self):
+        import threading
+        w = Wizard()
+        self.addCleanup(w.close)
+        event = threading.Event()
+        self.assertTrue(w.skip_icons.isHidden())
+        w.receive('icon-downloads', event)
+        self.assertFalse(w.skip_icons.isHidden())
+        w.skip_icons.click()
+        self.assertTrue(event.is_set())
+        self.assertTrue(w.skip_icons.isHidden())
+        w.receive('icon-downloads', None)
+        self.assertIsNone(w.icon_stop)
+
     def test_final_customization_prefills_existing_name_validates_and_submits(self):
         import json
         from cytv import i18n
@@ -438,7 +452,14 @@ class GuiTests(unittest.TestCase):
         i18n.set_language('en')
         w.channel=Channel(lambda *_:None)
         w.selected_profile = {'edition': 'root'}
-        w.receive('installation-settings', {'tv_name':'Existing'})
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from cytv import install_settings, package
+        point = {'id': package.ROOT_APP, 'launchPointId': package.ROOT_APP + '_default', 'title': 'Existing'}
+        remote = Mock()
+        remote.luna.side_effect = [{}, {'returnValue': True, 'launchPoints': [point]}]
+        current = install_settings.read_current(SimpleNamespace(remote=remote, profile=w.selected_profile))
+        Channel(w.receive).console.installation_settings(current)
         w.show_prompt(Prompt(PROMPT))
         entry=w.form.findChild(QLineEdit,'tvName')
         self.assertEqual(entry.placeholderText(),'Existing')

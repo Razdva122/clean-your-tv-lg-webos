@@ -277,13 +277,32 @@ for (const reply of [
     'fallback to the same inventory is not a change'
   );
 }
+const retry = harness();
+retry.model.start();
+retry.calls[0].reply({ returnValue: false });
+retry.model.refresh();
+retry.model.refresh();
+assert.equal(retry.calls.length, 2);
+retry.calls[1].reply({
+  returnValue: true,
+  subscribed: true,
+  devices: [{ appId: 'com.webos.app.hdmi1', connected: true }]
+});
+retry.calls[0].reply({ returnValue: false });
+retry.model.refresh();
+assert.equal(retry.calls.length, 2);
+assert.equal(retry.model.list()[0].connected, true);
+let attempts = 0;
 const throwing = sources.create({
   inventory,
   call: () => {
+    attempts++;
     throw Error('no bridge');
   }
 });
 throwing.start();
+throwing.refresh();
+assert.equal(attempts, 2);
 assert.deepEqual(
   throwing.list(),
   captured,
