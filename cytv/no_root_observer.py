@@ -1489,6 +1489,19 @@ def configuration_luna(installer,plan,uri,payload):
     return value
 
 
+def package_rejection(request, slot):
+    from .errors import TVRejected
+    from .package import TILE_APP
+    from .recovery_state import REMOVAL_COMPONENTS
+    error = TVRejected('TV package operation failed. Run cytv status before retrying.',
+                       slot.get('reply'), request['method'])
+    # Bind the component to the verified local request, never vendor text.
+    component = 'tile' if request['app'] == TILE_APP else REMOVAL_COMPONENTS.get(request['app'])
+    if component and error.luna['operation'] == 'package-install':
+        error.luna['component'] = component
+    return error
+
+
 def continue_operation(installer, expected_pending):
     pending=installer.store.pending(installer.profile)
     if pending!=expected_pending:
@@ -1520,8 +1533,7 @@ def continue_operation(installer, expected_pending):
         for index in range(len(plan['slots'])):
             result=snapshot(installer,value);slot=result['slots'][index]
             if slot['terminal']=='failure':
-                from .errors import TVRejected
-                raise TVRejected('TV package operation failed. Run cytv status before retrying.',slot.get('reply'),plan['slots'][index]['method'])
+                raise package_rejection(plan['slots'][index], slot)
             if slot['submission']=='prepared':
                 if plan['action']=='remove' and not any(item['id']==plan['slots'][index]['app'] for item in installer.installed_apps()):
                     installer.verify_absent(plan['slots'][index]['app'])
@@ -1538,8 +1550,7 @@ def continue_operation(installer, expected_pending):
                         time.sleep(.2)
             result=snapshot(installer,value);slot=result['slots'][index]
             if slot['terminal']=='failure':
-                from .errors import TVRejected
-                raise TVRejected('TV package operation failed. Run cytv status before retrying.',slot.get('reply'),plan['slots'][index]['method'])
+                raise package_rejection(plan['slots'][index], slot)
             if slot.get('reason') or slot['terminal']!='success' and slot['submission']!='sealed':
                 refuse()
             if plan['action']=='remove' and slot['terminal']=='success':

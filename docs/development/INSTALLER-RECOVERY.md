@@ -50,6 +50,16 @@ registrations keep removal pending. `empty_service_dirs_retained` records the
 result alongside the existing `empty_helper_dirs_retained` flag. Package install
 continues through the vendor endpoint and can repopulate retained directories.
 
+For [#1105](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1105),
+Developer Mode can also retain an empty package directory after an access
+denial. Only the exact package with its own terminal removal qualifies. Even
+one nested directory, a symlink, an unreadable directory or a remaining
+`packageinfo.json` prevents this exception. Cleanup checks the same inode
+twice and repeats inventory, catalog, registration and process checks before
+completion and on interrupted completion. The result records
+`empty_package_dirs_retained`. The package service receives no repeat request
+for a terminal package. No permission change or privileged cleanup is added.
+
 For `process-idle-unverified`, an observed kernel change can settle opaque
 individual processes once every remaining project target has its own terminal
 removal. This applies to retained Helper and service trees; unrelated installed

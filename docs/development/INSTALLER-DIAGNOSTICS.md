@@ -751,6 +751,25 @@ and repeats existing activation eligibility checks before resolving that pending
 activation. It neither enables Home nor updates code. See the [candidate recovery
 path](../RECOVERY.md#candidate-finish-verified-root-setup-with-home-control-off).
 
+## No-root package rejection and cleanup (#1105)
+
+For a failed install, `luna.component` comes from the authenticated request
+slot. A pending removal can recover `restart_evidence.failed_install_component`
+from a surviving original IPK failure receipt, even for an older host. Missing
+evidence leaves the component unknown. A terminal removal does not identify
+the failed install slot.
+
+For access failures during the private sweep, `no_root_cleanup.packages` lists
+fixed component, filesystem operation, error code and residue categories.
+`metadata` means the only entry observed was a regular `packageinfo.json`.
+No file contents, names from directory listings or arbitrary paths are
+exported. These observations cannot authorize clearing a pending operation.
+
+No-root Ribbon personalization keeps the same SDK parent directories as the
+builder, following the [opkg reproduction](../history/2026-11-04-opkg-parent-reproduction.md).
+The extractor can report success despite missing files. This is a separate
+compatibility check from the retail installer's `FAILED_IPKG_INSTALL` reply.
+
 ## Temporary storage on ramfs (#434, #410)
 
 When `df` reports all-zero block counts for the `/tmp` mount and a read-only

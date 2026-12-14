@@ -187,6 +187,35 @@ class OriginalOperationIntegration(unittest.TestCase):
         self.installer=operations.Installer(self.remote,self.store,self.profile,fixture.payload,fixture.manifest,lambda *_:None)
         self.inventory=fixture.inventory
 
+    def test_rejected_ipk_identifies_original_slot_across_recovery_without_resubmission(self):
+        from cytv import diagnostics
+        from cytv.errors import TVRejected
+        (self.root / 'proc').mkdir()
+        sender = self.remote.sender
+        sender.write_text(sender.read_text().replace("apps=json.loads", """
+if app=='com.gathin.tvhome':
+ print(json.dumps({'statusValue':24,'details':{'state':'install failed','errorCode':-5,
+       'reason':'FAILED_IPKG_INSTALL','packageId':'private-name'}}),flush=True)
+ sys.stdin.read()
+ sys.exit(0)
+apps=json.loads"""))
+        with self.assertRaises(TVRejected) as caught:
+            self.installer.install(self.inventory, 'secret')
+        report = diagnostics.create_report(self.store, 'install', self.profile, 'install-packages', caught.exception)
+        first = json.loads(report.read_text())['luna']
+        self.assertEqual((first['component'], first['reason'], first['details_error_code'], first['status_value']),
+                         ('home', 'FAILED_IPKG_INSTALL', -5, 24))
+        self.assertNotIn('private-name', report.read_text())
+        with self.assertRaises(TVRejected) as retry:
+            self.installer.continue_no_root(self.store.pending(self.profile))
+        self.assertEqual(retry.exception.luna, first)
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), list(observer.APPS))
+        self.store.request_clean_removal(self.profile)
+        from cytv import no_root_cleanup
+        observation = no_root_cleanup._device(self.installer, 'inventory', guard=True)
+        self.assertEqual(observation['cancellation']['failed_install_component'], 'home')
+        self.assertFalse(observation['cancellation']['package_pending'])
+
     def test_verified_removal_reconciles_other_profile_before_fresh_install(self):
         from cytv.errors import UserError
         from cytv.root_runtime import require_idle
