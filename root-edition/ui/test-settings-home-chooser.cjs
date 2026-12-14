@@ -1,5 +1,5 @@
-// Home Chooser mode (#997): Change Home stays focusable but can never be
-// switched on, "Open LG Home" opens Home Chooser and startup choices are hidden.
+// Home Chooser mode (#997): Change Home and startup choices are hidden.
+// "Open LG Home" opens Home Chooser.
 const assert = require('node:assert/strict'),
   vm = require('vm'),
   fs = require('fs');
@@ -164,11 +164,17 @@ function early(...replies) {
   });
   return {
     panel: window.RenewalPanel,
+    change: () => own.find((e) => e.textContent === 'Change Home'),
     visit: () => own.find((e) => e.className === 'home-visit-button'),
     launched,
     closed: () => closed,
     reopen: () => events.webOSRelaunch(),
-    back: () => events.keydown({ keyCode: 461, preventDefault() {}, stopImmediatePropagation() {} }),
+    back: () =>
+      events.keydown({
+        keyCode: 461,
+        preventDefault() {},
+        stopImmediatePropagation() {}
+      }),
     hide: () => {
       page.hidden = true;
       events.visibilitychange();
@@ -189,7 +195,6 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   await tick();
   const change = buttons[0],
     visit = buttons[1],
-    hint = elements.find((e) => e.id === 'rootHomeManagerHint'),
     message = elements.find((e) => e.className === 'settings-status'),
     sourceButtons = buttons.filter((b) =>
       ['LG Channels / Live TV', 'YouTube'].includes(b.textContent)
@@ -197,13 +202,8 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
     sourceGroup = elements.find((e) => e.className === 'startup-sources');
   assert.equal(change.textContent, 'Change Home');
   assert.equal(visit.textContent, 'Restore LG Home in Home Chooser');
-  assert(!change.disabled, 'Change Home stays focusable');
-  assert(!change.hidden);
-  assert.equal(change.attrs.role, 'switch');
-  assert.equal(change.attrs['aria-checked'], 'false');
-  assert.equal(change.attrs['aria-describedby'], 'rootHomeManagerHint');
-  assert(!hint.hidden, 'manager hint is shown');
-  assert.equal(hint.textContent, 'Home button is managed by Home Chooser.');
+  assert(change.hidden && change.disabled);
+  assert(!elements.some((e) => e.id === 'rootHomeManagerHint' && !e.hidden));
   assert.equal(
     message.textContent,
     'Home opens the launcher selected in Home Chooser.'
@@ -215,26 +215,22 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   assert(!chooserHint.hidden, 'visit hint explains selecting LG Home');
   assert.equal(chooserHint.textContent, 'Select LG Home in Home Chooser.');
   assert.equal(visit.attrs['aria-describedby'], 'rootHomeChooserHint');
-  // Remote focus starts on Change Home and skips hidden startup switches.
-  assert.equal(selected, change);
+  // Remote focus starts on Restore and skips Change Home in both directions.
+  assert.equal(selected, visit);
   key(39);
+  assert.notEqual(selected, change);
+  key(37);
   assert.equal(selected, visit);
   key(37);
-  assert.equal(selected, change);
-  // OK and click both explain the state and never request enable.
-  key(13);
-  listeners.keyup && listeners.keyup({ keyCode: 13 });
-  change.onclick();
-  await tick();
-  assert.equal(enables(), 0, 'Change Home never requests enable');
-  assert.equal(message.textContent, 'Home button is managed by Home Chooser.');
-  assert.equal(change.attrs['aria-checked'], 'false');
-  assert(!change.disabled);
-  assert(panel.isOpen());
+  assert.notEqual(selected, change);
+  key(39);
+  assert.equal(selected, visit);
+  assert.equal(enables(), 0);
   // A status refresh keeps startup choices hidden while it is checking.
   delayStatus = true;
   listeners.webOSRelaunch();
   await tick();
+  assert(change.hidden && change.disabled);
   assert(sourceGroup.hidden, 'no flicker while status is checking');
   assert.equal(visit.textContent, 'Restore LG Home in Home Chooser');
   pending.splice(0).forEach((bridge) =>
@@ -247,7 +243,7 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   );
   delayStatus = false;
   await tick();
-  assert(!change.disabled);
+  assert(change.hidden && change.disabled);
   // A failed launch keeps Settings and Root Home open; nothing falls back to LG Home.
   failLaunch = true;
   visit.onclick();
@@ -294,9 +290,8 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
     message.textContent,
     'Home opens the launcher selected in Home Chooser.'
   );
-  assert(!hint.hidden, 'manager hint stays shown without an intent');
-  assert(!change.disabled);
-  assert.equal(change.attrs['aria-checked'], 'false');
+  assert(change.hidden && change.disabled);
+  assert.equal(selected, visit);
   const ordinary = { intent: { phase: 'disabled' }, effective: {} };
   for (const [reply, id] of [
     [ordinary, 'com.webos.app.home'],
@@ -308,14 +303,25 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
       assert(run.visit().disabled, 'unknown owner');
       run.visit().onclick();
       await run.settle();
+      assert.equal(run.change().hidden, reply === status);
+      assert.equal(run.change().disabled, reply === status);
       assert.deepEqual(run.launched, [], 'no deferred launch');
       run.reopen();
       await run.settle();
       run.visit().onclick();
-      assert.deepEqual(run.launched, [id], 'confirmed owner launches immediately');
+      assert.deepEqual(
+        run.launched,
+        [id],
+        'confirmed owner launches immediately'
+      );
     }
   }
-  for (const invalid of [null, 'hang', { intent: false }, { intent: null, external_home: 'invalid' }]) {
+  for (const invalid of [
+    null,
+    'hang',
+    { intent: false },
+    { intent: null, external_home: 'invalid' }
+  ]) {
     const run = early(invalid);
     run.panel.open();
     await run.settle();
@@ -327,18 +333,24 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   }
   for (const action of ['back', 'hide', 'reopen']) {
     let answer;
-    const late = early(new Promise((resolve) => { answer = resolve; }), status);
+    const late = early(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+      status
+    );
     late.panel.open();
     await late.settle();
     late.visit().onclick();
     late[action]();
-    if (action === 'back') assert(!late.panel.isOpen(), 'Back works during lookup');
+    if (action === 'back')
+      assert(!late.panel.isOpen(), 'Back works during lookup');
     answer(status);
     await late.settle();
     assert.deepEqual(late.launched, [], action);
   }
   console.log(
-    'PASS Home Chooser mode: locked Change Home, Home Chooser visit, early press and hidden startup choices'
+    'PASS Home Chooser mode: hidden Change Home, Home Chooser visit, early press and hidden startup choices'
   );
 })().catch((e) => {
   console.error(e);

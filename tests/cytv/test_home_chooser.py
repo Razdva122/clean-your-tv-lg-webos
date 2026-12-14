@@ -1,6 +1,8 @@
 """Home Chooser mode (#997): installer observation, recording and activation bypass."""
 from pathlib import Path
 from types import SimpleNamespace
+import os
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import Mock
@@ -55,6 +57,30 @@ class ObservationTests(unittest.TestCase):
             self.assertIn(path, command)
         for verb in ('rm ', 'mv ', 'umount', 'luna-send', '>', 'mount '):
             self.assertNotIn(verb, command.replace('mountinfo', ''))
+
+    @unittest.skipUnless(os.name == 'posix', 'runs the TV shell probe')
+    def test_selection_checks_only_the_exact_launcher_and_never_returns_other_app_ids(self):
+        import shlex
+        import sys
+        with tempfile.TemporaryDirectory() as tmp:
+            choice = Path(tmp) / 'home'
+            command = home_chooser.SELECTION_PROBE.replace(home_chooser.CHOICE, str(choice))
+            command = command.replace('/usr/bin/python3 ', shlex.quote(sys.executable) + ' ')
+            def check(expected):
+                reply = subprocess.check_output(['sh', '-c', command], text=True)
+                self.assertEqual(reply.strip(), 'CYTV_SELECTED ' + str(int(expected)))
+            check(False)
+            for value, expected in [('other.home', False), ('com.cleanyourtv.root.preview.extra', False),
+                                    ('com.cleanyourtv.root.preview', True), ('com.cleanyourtv.root.preview\n', True),
+                                    ('com.cleanyourtv.root.preview\nother', False),
+                                    ('com.cleanyourtv.root.preview' + ' ' * 4096, False),
+                                    ('\tcom.cleanyourtv.root.preview\r\n', True)]:
+                choice.write_text(value)
+                check(expected)
+                self.assertEqual(choice.read_bytes(), value.encode())
+            choice.rename(Path(tmp) / 'target')
+            choice.symlink_to('target')
+            check(False)
 
     def test_choice_file_or_gate_mount_means_launcher_active(self):
         for reply in ('CYTV_HOME_CHOOSER 1 1 0', 'CYTV_HOME_CHOOSER 1 0 1', 'CYTV_HOME_CHOOSER 1 1 1\n'):
@@ -191,10 +217,10 @@ class RecordTests(unittest.TestCase):
 
 
 class OutcomeTests(unittest.TestCase):
-    def outcome(self):
+    def outcome(self, selected=lambda: True):
         outcome = SetupOutcome(Mock(), {})
         outcome.begin()
-        outcome.external_home()
+        outcome.external_home(selected)
         return outcome
 
     def test_non_interactive_review_points_to_home_chooser_without_prompt(self):
@@ -206,6 +232,30 @@ class OutcomeTests(unittest.TestCase):
         outcome.begin()
         self.assertFalse(outcome.external)
 
+    def test_later_or_cancel_keeps_verified_packages_without_a_home_result(self):
+        for answer in ('n', EOFError(), KeyboardInterrupt()):
+            with self.subTest(answer=answer):
+                outcome = self.outcome(lambda: False)
+                outcome.packages_verified()
+                write = Console()
+                ask = Mock(side_effect=[answer])
+                outcome.review_home(ask, write)
+                self.assertEqual(ask.call_count, 1)
+                self.assertNotIn('physical TV remote', write.text())
+                self.assertEqual(outcome.values['home_button'], 'not-tested')
+                self.assertEqual(outcome.values['packages'], 'verified')
+
+    def test_recheck_advances_only_on_positive_selection_and_still_requires_a_press(self):
+        remote = ProbeRemote(OSError('offline'), 'unexpected', 'CYTV_SELECTED 0', 'CYTV_SELECTED 1')
+        outcome = self.outcome(lambda: home_chooser.selected(remote))
+        ask = Mock(side_effect=['y', 'y', 'y', '1'])
+        write = Console()
+        write.option = lambda index, label: write.append(label)
+        outcome.review_home(ask, write)
+        self.assertEqual(len(remote.calls), 4)
+        self.assertIn('Clean Your TV Home', write.text())
+        self.assertEqual(outcome.values['home_button'], 'confirmed-by-user')
+
     def test_physical_home_press_is_checked_after_selecting_cytv_in_home_chooser(self):
         from cytv.outcomes import EXTERNAL_HOME_DETAILS, EXTERNAL_HOME_SELECT
         for answer, result, status in (('1', 'confirmed-by-user', 'pass'), ('2', 'not-working', 'fail'),
@@ -215,14 +265,14 @@ class OutcomeTests(unittest.TestCase):
                 write = Console()
                 write.option = lambda index, label: write.append(label)
                 outcome.review_home(lambda prompt: answer, write)
-                self.assertIn(EXTERNAL_HOME_SELECT, write.text())
+                self.assertNotIn(EXTERNAL_HOME_SELECT, write.text())
                 self.assertEqual(outcome.values['home_button'], result)
                 args = outcome.checks.update.call_args.args
                 self.assertEqual(args[:2], ('home-button', status))
                 if answer == '2':
                     self.assertEqual(args[2], EXTERNAL_HOME_DETAILS['lg-home'])
                 if answer == '4':
-                    self.assertEqual(args[2], EXTERNAL_HOME_NEXT)
+                    self.assertIn('has not been checked', args[2])
 
 
 class InstallerReceiptTests(unittest.TestCase):
@@ -255,7 +305,7 @@ class InstallerReceiptTests(unittest.TestCase):
         installer.progress = Mock()
         order = []
         installer.stop_root_helper_for_activation = Mock(side_effect=lambda **kwargs: order.append('helper'))
-        installer.outcome.external_home.side_effect = lambda: order.append('recorded')
+        installer.outcome.external_home.side_effect = lambda selected: order.append('recorded')
         result = installer.record_home_manager()
         self.assertEqual(result['external_home'], 'home-chooser')
         self.assertIsNone(self.store.pending(self.profile))

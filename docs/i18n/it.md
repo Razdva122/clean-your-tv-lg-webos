@@ -93,7 +93,9 @@ Se [Home Chooser](https://github.com/webosbrew/home-chooser) è installato da Ho
 - **CYTV sostituisce Home** (predefinito): Clean Your TV controlla il tasto Home con **Cambia Home**.
 - **Home Chooser sostituisce Home**: Home Chooser gestisce il tasto Home e **Cambia Home** resta disattivato.
 
-Dopo aver installato Home Chooser, aprilo una volta. Prima dell’installazione in Home Chooser deve essere selezionato **LG Home**; altrimenti la configurazione si ferma finché non lo selezioni. Dopo l’installazione apri Home Chooser e seleziona **Home Root**.
+Dopo aver installato Home Chooser, aprilo una volta. Prima dell’installazione in Home Chooser deve essere selezionato **LG Home**; altrimenti la configurazione si ferma finché non lo selezioni. Dopo l’installazione apri Home Chooser e seleziona **Clean Your TV Home**.
+
+Il programma di installazione sul computer verifica automaticamente la scelta. Seleziona **Più tardi** per terminare senza provare il tasto Home. In questa modalità le impostazioni nascondono l’interruttore di controllo del tasto Home.
 
 **Prima di rimuovere Clean Your TV, seleziona LG Home in Home Chooser.**
 

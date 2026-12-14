@@ -138,10 +138,13 @@ Paths:
   admission runs again instead of keeping the stale conflict. It never changes
   or removes Home Chooser. The existing foreign launcher check stays in place
   for CYTV Home Replace.
-- Physical Home check: after a console/desktop install the installer first asks
-  the owner to select Home Root (the app title shown there) in Home Chooser,
-  then runs the normal physical Home press check (`cytv/outcomes.py`); failure
-  hints point to the Home Chooser selection instead of Change Home.
+- Physical Home check: after installation, the host compares Home Chooser's
+  [stored app ID](https://github.com/webosbrew/home-chooser/blob/v0.3.0/service/src/policy.c)
+  with `com.cleanyourtv.root.preview` (display title **Clean Your TV Home**).
+  Only a boolean leaves the TV. The desktop worker polls while waiting, then
+  offers another check after 60 attempts. Console checks are user-triggered.
+  **Later**, cancellation and unavailable readback preserve the verified install
+  and leave Home untested. Only the owner can confirm a physical press.
   Non-interactive runs only print the selection hint.
 - Removal: unchanged and sends no extra TV command. The Root removal
   confirmation of `cytv uninstall` always shows a static reminder to select LG
@@ -208,14 +211,11 @@ the status line reads "Home opens the launcher selected in Home Chooser."):
 "Select LG Home in Home Chooser."; it launches Home Chooser, where the owner
 selects LG Home. The Root Home window stays open behind that side panel: with an
 empty foreground the TV would start the selected Home again and close the panel.
-Until the first status reply the Home manager is unknown, so an early press
-waits for it (at most 15 s) instead of launching LG Home. If that check fails,
-the press launches LG Home as before, which is the way out without Home Chooser;
-the manager stays unknown and the next press asks again. Back does not exit to
-LG Home because the CYTV key filter is not installed. Change Home stays visible
-and focusable with the hint "Home button is managed by Home Chooser" and cannot
-be switched on. The startup choices (**Open Clean Your TV first**) need Change
-Home and are hidden.
+Until a valid status reply identifies the manager, the visit button is disabled.
+There is no queued launch. Back remains available. In Home Chooser mode the
+status line identifies the manager. Change Home and its startup controls are
+hidden and skipped during navigation, including during a status refresh.
+The visible restore button opens Home Chooser without changing the selection.
 
 Verification: host tests only (`tests/cytv/test_home_chooser.py`,
 `tests/cytv/test_root_reinstallation.py`,

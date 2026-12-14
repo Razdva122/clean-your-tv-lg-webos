@@ -93,7 +93,9 @@ Ist [Home Chooser](https://github.com/webosbrew/home-chooser) über Homebrew Cha
 - **CYTV ersetzt Home** (Standard): Clean Your TV steuert die Home-Taste mit **Home ändern**.
 - **Home Chooser ersetzt Home**: Home Chooser verwaltet die Home-Taste, und **Home ändern** bleibt aus.
 
-Öffnen Sie Home Chooser nach dessen Installation einmal. Vor der Installation von Clean Your TV muss in Home Chooser **LG Home** ausgewählt sein; sonst wartet die Einrichtung, bis Sie es auswählen. Öffnen Sie nach der Installation Home Chooser und wählen Sie **Home Root**.
+Öffnen Sie Home Chooser nach dessen Installation einmal. Vor der Installation von Clean Your TV muss in Home Chooser **LG Home** ausgewählt sein; sonst wartet die Einrichtung, bis Sie es auswählen. Öffnen Sie nach der Installation Home Chooser und wählen Sie **Clean Your TV Home**.
+
+Das Installationsprogramm auf dem Computer prüft Ihre Auswahl automatisch. Wählen Sie **Später**, um die Einrichtung ohne Test der Home-Taste abzuschließen. In diesem Modus ist der Schalter **Clean Your TV mit der Home-Taste öffnen** in den Einstellungen ausgeblendet.
 
 **Wählen Sie vor dem Entfernen von Clean Your TV zuerst LG Home in Home Chooser aus.**
 

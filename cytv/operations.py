@@ -1240,7 +1240,7 @@ printf '%s' "$cytv_state"
         # turns on Change Home. Without a Helper this is a read-only check.
         self.stop_root_helper_for_activation(failure=home_chooser.HELPER_RUNNING)
         result = home_chooser.record(self)
-        self.outcome.external_home()
+        self.outcome.external_home(lambda: home_chooser.selected(self.remote))
         self.store.finish(self.profile)
         return result
 

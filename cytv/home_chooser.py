@@ -2,9 +2,9 @@
 
 Home Chooser (org.webosbrew.homechooser) can select Root Home as the TV
 launcher. In this mode Root installs as usual, but Change Home is never turned
-on. Admission is unchanged; this module only adds one read-only observation and
-records the mode on the TV after a verified installation. It never changes or
-removes Home Chooser.
+on. Admission is unchanged. Read-only observations check eligibility before
+installation and the selected app before the physical Home test. The installer
+never changes or removes Home Chooser.
 """
 import re
 
@@ -14,6 +14,24 @@ MANAGER = 'home-chooser'
 STANDARD = 'cytv'  # CYTV Home Replace chosen in the Home button step
 APP = 'org.webosbrew.homechooser'
 CHOICE = '/var/lib/webosbrew/homechooser/home'
+ROOT_APP = 'com.cleanyourtv.root.preview'
+
+# Home Chooser stores the app ID, not its display title. Return only a boolean,
+# never another launcher's ID. Do not follow a link or block on a special file.
+SELECTION_PROBE = f"""/usr/bin/python3 -c '
+import os, stat
+match = False
+try:
+    fd = os.open("{CHOICE}", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    if stat.S_ISREG(os.fstat(fd).st_mode):
+        app = b"{ROOT_APP}"
+        choice = os.read(fd, 4097)
+        match = len(choice) <= 4096 and choice.strip(b" \\t\\r\\n") == app
+    os.close(fd)
+except OSError:
+    pass
+print("CYTV_SELECTED", int(match))
+'"""
 GATE_TARGET = '/usr/bin/com.webos.app.home'
 INSTALLED = '/media/developer/apps/usr/palm/applications/' + APP
 
@@ -57,6 +75,16 @@ def observe(remote):
         raise UserError(UNVERIFIED, reason_code='root-requirements')
     installed, choice, gate = (value == '1' for value in match.groups())
     return {'installed': installed, 'launcher_active': choice or gate}
+
+
+def selected(remote):
+    """Only an exact positive readback permits the optional physical test."""
+    try:
+        reply = remote.run(SELECTION_PROBE, timeout=5)
+    except Exception:
+        # Installation is complete. A failed optional check must not undo it.
+        return False
+    return isinstance(reply, str) and reply.strip() == 'CYTV_SELECTED 1'
 
 
 def offer(installer, ask, write):
@@ -134,5 +162,5 @@ def record(installer):
                                         or intent.get('enabled') is not False))):
         raise UserError('Home Chooser mode readback was not confirmed. Run cytv status; Change Home was not turned on.',
                         reason_code='root-operation-unconfirmed')
-    return {'installed': 'com.cleanyourtv.root.preview', 'home_changed': False,
+    return {'installed': ROOT_APP, 'home_changed': False,
             'launch_requested': False, 'external_home': MANAGER}
