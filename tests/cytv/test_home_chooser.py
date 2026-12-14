@@ -25,6 +25,14 @@ class ProbeRemote:
         return reply
 
 
+def selection_installer(remote, python='/usr/bin/python3'):
+    """The real command construction with the interpreter already chosen for setup."""
+    from cytv.operations import Installer
+    installer = Installer.__new__(Installer)
+    installer.remote, installer._selected_python = remote, python
+    return installer
+
+
 def setUpModule():
     # Other suites may leave a translated language active; these assert English text.
     language = i18n.language_choice()
@@ -60,15 +68,19 @@ class ObservationTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == 'posix', 'runs the TV shell probe')
     def test_selection_checks_only_the_exact_launcher_and_never_returns_other_app_ids(self):
-        import shlex
         import sys
         with tempfile.TemporaryDirectory() as tmp:
             choice = Path(tmp) / 'home'
-            command = home_chooser.SELECTION_PROBE.replace(home_chooser.CHOICE, str(choice))
-            command = command.replace('/usr/bin/python3 ', shlex.quote(sys.executable) + ' ')
+            replies = []
+            def run(command, timeout):
+                replies.append(subprocess.check_output(
+                    ['sh', '-c', command.replace(home_chooser.CHOICE, str(choice))], text=True))
+                return replies[-1]
+            installer = selection_installer(SimpleNamespace(run=run), sys.executable)
             def check(expected):
-                reply = subprocess.check_output(['sh', '-c', command], text=True)
-                self.assertEqual(reply.strip(), 'CYTV_SELECTED ' + str(int(expected)))
+                replies.clear()
+                self.assertIs(home_chooser.selected(installer), expected)
+                self.assertEqual([reply.strip() for reply in replies], ['CYTV_SELECTED ' + str(int(expected))])
             check(False)
             for value, expected in [('other.home', False), ('com.cleanyourtv.root.preview.extra', False),
                                     ('com.cleanyourtv.root.preview', True), ('com.cleanyourtv.root.preview\n', True),
@@ -170,6 +182,19 @@ class OfferTests(unittest.TestCase):
                     text = i18n.translate(title) + ' — ' + i18n.translate(detail)
                     self.assertLessEqual(len(text), 100, text)
 
+    def test_home_button_step_is_translated(self):
+        from cytv.desktop import Prompt
+        self.addCleanup(i18n.set_language, 'en')
+        # The desktop window shows the prompt without its default choice.
+        title = Prompt(home_chooser.PROMPT).title
+        self.assertEqual(title, 'Home button')
+        for language in i18n.LANGUAGES:
+            if language in ('auto', 'en'):
+                continue
+            with self.subTest(language=language):
+                i18n.set_language(language)
+                self.assertNotEqual(i18n.translate(title), title)
+
     def test_selected_option_is_repeated_under_the_question(self):
         installer = SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 1 0 0'))
         for reply, title in (('', home_chooser.CYTV_TITLE), ('1', home_chooser.CYTV_TITLE),
@@ -247,7 +272,7 @@ class OutcomeTests(unittest.TestCase):
 
     def test_recheck_advances_only_on_positive_selection_and_still_requires_a_press(self):
         remote = ProbeRemote(OSError('offline'), 'unexpected', 'CYTV_SELECTED 0', 'CYTV_SELECTED 1')
-        outcome = self.outcome(lambda: home_chooser.selected(remote))
+        outcome = self.outcome(lambda: home_chooser.selected(selection_installer(remote)))
         ask = Mock(side_effect=['y', 'y', 'y', '1'])
         write = Console()
         write.option = lambda index, label: write.append(label)
@@ -313,6 +338,33 @@ class InstallerReceiptTests(unittest.TestCase):
         # An existing Home Helper is stopped and verified idle before the handoff.
         self.assertEqual(order, ['helper', 'recorded'])
         installer.stop_root_helper_for_activation.assert_called_once_with(failure=home_chooser.HELPER_RUNNING)
+
+    def test_selection_uses_the_private_python_on_a_tv_without_system_python(self):
+        # OLED48A19LA has no /usr/bin/python3: the fixed path never saw the selection.
+        private = '/var/lib/clean-your-tv-python/fixture/bin/python3.13'
+        calls = []
+
+        def run(command, timeout=30):
+            calls.append(command)
+            if '/usr/bin/python3' in command or private not in command:
+                raise OSError('sh: /usr/bin/python3: not found')
+            return 'CYTV_SELECTED 1\n'
+
+        installer = self.installer()
+        installer.outcome = SetupOutcome(Mock(), {})
+        installer.outcome.begin()
+        installer.home_manager = 'home-chooser'
+        installer.remote, installer._selected_python = SimpleNamespace(run=run), private
+        self.store.begin(self.profile, 'install', stage='verify', **installer.home_manager_receipt())
+        installer.root_action = RecordTests().installer({'external_home': 'home-chooser', 'intent': None})[0].root_action
+        installer.progress = Mock()
+        installer.stop_root_helper_for_activation = Mock()
+        installer.record_home_manager()
+        self.assertEqual(calls, [])
+        no_prompt = Mock(side_effect=AssertionError('selection already detected'))
+        self.assertTrue(installer.outcome.wait_for_selection(no_prompt, Console()))
+        self.assertEqual(len(calls), 1)
+        self.assertIn('PYTHONNOUSERSITE=1', calls[0])
 
     def test_running_helper_keeps_the_receipt_and_never_records(self):
         installer = self.installer()
