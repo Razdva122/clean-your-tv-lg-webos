@@ -1038,7 +1038,7 @@ class PartialDeviceRemoval(unittest.TestCase):
         import deploy
         from runtime import c1_keyfilter as backend
         from runtime import embedded_home as embedded
-        from test_embedded_keyfilter_guard import EmbeddedKeyfilterGuardTests
+        from test_embedded_keyfilter_guard import BOOT, EmbeddedKeyfilterGuardTests
 
         guard = EmbeddedKeyfilterGuardTests()
         guard.setUp()
@@ -1058,6 +1058,7 @@ class PartialDeviceRemoval(unittest.TestCase):
             return dict(returnValue=True, result=backend.restore_for_removal(root, os.getuid()))
 
         with patch.object(backend, 'selection', return_value=selected), \
+                patch.object(backend, 'boot_identity', return_value=BOOT), \
                 patch.object(backend, 'binary', return_value=guard.binary), \
                 patch.object(backend, 'stop_controller'), patch.object(backend, 'change_chain'), \
                 patch.object(embedded, 'current', return_value=(42, embedded.STOCK_QML)), \
@@ -1083,7 +1084,7 @@ class PartialDeviceRemoval(unittest.TestCase):
         import deploy
         import install_device
         from runtime import c1_keyfilter as backend, embedded_home as embedded
-        from test_embedded_keyfilter_guard import EmbeddedKeyfilterGuardTests
+        from test_embedded_keyfilter_guard import BOOT, EmbeddedKeyfilterGuardTests
 
         guard = EmbeddedKeyfilterGuardTests()
         guard.setUp()
@@ -1128,6 +1129,7 @@ class PartialDeviceRemoval(unittest.TestCase):
 
         with patch.object(provision, 'LEGACY_NODE_BETA', True), patch.object(device, 'log'), \
              patch.object(device, 'rpc', side_effect=read), patch.object(deploy, 'command', side_effect=restore), \
+             patch.object(backend, 'boot_identity', return_value=BOOT), \
              patch.object(backend, 'binary', return_value=guard.binary), patch.object(backend, 'stop_controller'), \
              patch.object(backend, 'change_chain'), patch.object(embedded, 'matches', return_value=True) as matches, \
              patch.object(embedded, 'current', return_value=(42, embedded.STOCK_QML)) as current:
