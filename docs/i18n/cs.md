@@ -80,7 +80,9 @@ Pokud je [Home Chooser](https://github.com/webosbrew/home-chooser) nainstalován
 - **CYTV nahradí Home** (výchozí): Clean Your TV ovládá tlačítko Home pomocí **Změnit Home**.
 - **Home Chooser nahradí Home**: tlačítko Home spravuje Home Chooser a **Změnit Home** zůstává vypnuté.
 
-Po instalaci Home Chooser jej jednou otevřete. Před instalací musí být v Home Chooser vybrán **LG Home**; jinak se nastavení zastaví, dokud jej nevyberete. Po instalaci otevřete Home Chooser a vyberte **Home Root**.
+Po instalaci Home Chooser jej jednou otevřete. Před instalací musí být v Home Chooser vybrán **LG Home**; jinak se nastavení zastaví, dokud jej nevyberete. Po instalaci otevřete Home Chooser a vyberte **Clean Your TV Home**.
+
+Instalátor na počítači automaticky ověří váš výběr. Zvolte **Později**, chcete-li dokončit nastavení bez testu tlačítka Home. V tomto režimu je přepínač ovládání tlačítka Home v nastavení skrytý.
 
 **Před odebráním Clean Your TV vyberte v Home Chooser LG Home.**
 

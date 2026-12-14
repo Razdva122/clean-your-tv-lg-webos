@@ -19,6 +19,32 @@ except ImportError:
 
 @unittest.skipUnless(HAS_QT, 'Desktop build dependencies are optional for CLI tests')
 class GuiTests(unittest.TestCase):
+    def test_home_chooser_prompt_advances_once_and_ignores_stale_selection(self):
+        from cytv.desktop import Channel
+        from cytv.outcomes import EXTERNAL_HOME_SELECT
+        w = Wizard()
+        self.addCleanup(w.close)
+        w.channel = Channel(w.receive)
+        def buttons():
+            return {b.text(): b for b in w.form.findChildren(QPushButton)}
+        prompt = Prompt(EXTERNAL_HOME_SELECT)
+        w.receive('prompt', prompt)
+        self.assertIn('Clean Your TV Home', w.content.toPlainText())
+        buttons()['Later'].click()
+        self.assertEqual(w.channel.answers.get_nowait(), 'later')
+        next_prompt = Prompt(EXTERNAL_HOME_SELECT)
+        w.receive('prompt', next_prompt)
+        w.receive('chooser-selected', prompt)
+        self.assertTrue(w.channel.answers.empty())
+        w.receive('chooser-paused', next_prompt)
+        buttons()['Check Home Chooser again?'].click()
+        self.assertEqual(w.channel.answers.get_nowait(), 'retry')
+        current = Prompt(EXTERNAL_HOME_SELECT)
+        w.receive('prompt', current)
+        w.receive('chooser-selected', current)
+        self.assertEqual(w.channel.answers.get_nowait(), 'selected')
+        self.assertIsNone(w.pending)
+
     def test_extended_search_discloses_network_contact_before_confirmation(self):
         w = Wizard()
         self.addCleanup(w.close)

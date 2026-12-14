@@ -19,7 +19,6 @@
       buttons,
       visitHint,
       chooserHint,
-      managerHint,
       selected = 0,
       busy = false,
       okDown = false,
@@ -37,12 +36,8 @@
       sourceUnavailable = false,
       sourceKeys = ['tv', 'youtube'];
     var sources = { tv: true, youtube: false };
-    // Home Chooser mode (#997): Home Chooser owns the Home button and Change
-    // Home can never be switched on, so startup choices are hidden: shown
-    // disabled with "Available when Change Home is on." they would suggest a
-    // way to enable them that does not exist in this mode (maintainer review
-    // requested). The record only disappears with Root removal, so the last
-    // verified reading survives status refreshes without flicker.
+    // Keep the last verified manager across refreshes so unavailable controls
+    // stay hidden while the new status is pending.
     var externalHome = null;
     // Until the first status reply, the Home manager is unknown. Launching LG
     // Home then would only restart Clean Your TV in Home Chooser mode.
@@ -341,9 +336,7 @@
               ? 'Restore LG Home'
               : 'Open LG Home once'
       );
-      managerHint.hidden = !managed;
-      if (managed) buttons[3].setAttribute('aria-describedby', managerHint.id);
-      else buttons[3].removeAttribute('aria-describedby');
+      buttons[3].hidden = managed;
       visitHint.hidden = !restore;
       chooserHint.hidden = !managed;
       if (restore) buttons[1].setAttribute('aria-describedby', visitHint.id);
@@ -420,13 +413,14 @@
                 effective.stopped === true &&
                 effective.filter_installed === true &&
                 effective.routing_active === false;
-            buttons[3].disabled =
+            var changing =
               !!phase &&
               phase !== 'active' &&
               phase !== 'disabled' &&
               !pendingResume;
+            buttons[3].disabled = homeChooserManaged() || changing;
             showHomeChoice(
-              buttons[3].disabled ? 'checking' : 'known',
+              changing ? 'checking' : 'known',
               active || pendingResume
             );
             message.textContent = t(
@@ -436,14 +430,14 @@
                   ? 'Home and return from apps open Clean Your TV.'
                   : needsStockRestore
                     ? 'Open LG Home to finish Home control recovery.'
-                    : buttons[3].disabled
+                    : changing
                       ? 'Changing Home control…'
                       : 'Home and return from apps open LG Home.'
             );
             if (needsStockRestore) {
               buttons[12].hidden = false;
               buttons[12].disabled = false;
-            } else if (buttons[3].disabled || phase === 'input-reconnecting') {
+            } else if (changing || phase === 'input-reconnecting') {
               if (!remainingPolls--) {
                 if (phase === 'input-reconnecting') return;
                 throw new Error(
@@ -585,7 +579,7 @@
       if (previous && previous.focus) previous.focus();
     }
     function activate(index) {
-      if (busy || buttons[index].disabled) return;
+      if (busy || buttons[index].disabled || buttons[index].hidden) return;
       if (index === 2) return close();
       if (index === 20 && window.RootPostInstall) {
         close();
@@ -775,14 +769,6 @@
       );
       chooserHint.id = 'rootHomeChooserHint';
       chooserHint.hidden = true;
-      managerHint = text(
-        home,
-        'p',
-        'Home button is managed by Home Chooser.',
-        'home-visit-hint'
-      );
-      managerHint.id = 'rootHomeManagerHint';
-      managerHint.hidden = true;
       sourceGroup = document.createElement('section');
       sourceGroup.className = 'startup-sources';
       sourceGroup.setAttribute('aria-label', t('Open Clean Your TV first'));

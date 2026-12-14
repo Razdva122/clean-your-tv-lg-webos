@@ -24,7 +24,7 @@ class NativeInputTests(unittest.TestCase):
    return {'returnValue':True,'settings':{'homeAutoLaunch':self.startup}}
   if method=='getAllInputStatus':return {'returnValue':True,'devices':copy.deepcopy(self.devices)}
   if method=='getLastInput':return dict(returnValue=True,lastSourceId=self.last['type'],lastSourceAppId=self.last['appId'])
-  if method=='addDevice':self.devices.append({'appId':d.CANDIDATE,'id':'MVPD_IP-'+d.CANDIDATE,'label':'Home Root'})
+  if method=='addDevice':self.devices.append({'appId':d.CANDIDATE,'id':'MVPD_IP-'+d.CANDIDATE,'label':'Clean Your TV Home'})
   elif method=='setLastInput':self.last=dict(payload)
   elif method=='deleteDevice':self.devices=[x for x in self.devices if x['appId']!=d.CANDIDATE]
   return {'returnValue':True}

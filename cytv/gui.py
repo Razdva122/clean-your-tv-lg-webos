@@ -19,7 +19,7 @@ from cytv import __version__, cli, debloat, diagnostics, i18n, package
 from cytv.i18n import translate as tr
 from cytv.desktop import EXPLICIT_TV_CHOICE, Channel, SSH_COMMAND_PROMPT, RETRY_STORAGE_CHECK, RETRY_STORAGE_PROMPT
 from cytv.errors import LocalRecoveryError
-from cytv.outcomes import HOME_RESULT_PROMPT
+from cytv.outcomes import EXTERNAL_HOME_SELECT, HOME_RESULT_PROMPT
 from cytv.prompts import EXTENDED_ACTION, EXTENDED_SEARCH
 from cytv.root_runtime import BETA_TITLE
 from cytv.state import Store
@@ -862,6 +862,11 @@ class Wizard(QMainWindow):
             self.reset_checks()
         elif kind == 'prompt':
             self.show_prompt(value)
+        elif kind == 'chooser-selected' and self.pending is value:
+            self.submit('selected')
+        elif kind == 'chooser-paused' and self.pending is value:
+            self.subtitle.hide()
+            self.button('Check Home Chooser again?', lambda: self.submit('retry'), True).setFocus()
         elif kind == 'done':
             self.running = False
             if value == 0 and self.command == 'uninstall' and self.recovery_plan is None:
@@ -1549,6 +1554,12 @@ class Wizard(QMainWindow):
         self.cancel.setEnabled(True)
         self.clear_form()
         self.details_toggle.setChecked(False)
+        if prompt.label == EXTERNAL_HOME_SELECT:
+            self.subtitle.setText(tr('Waiting for Home Chooser…'))
+            self.subtitle.show()
+            self.content.setPlainText(tr(EXTERNAL_HOME_SELECT))
+            self.button('Later', lambda: self.submit('later')).setFocus()
+            return
         if prompt.label == HOME_RESULT_PROMPT:
             self.subtitle.setText(tr('Waiting for your Home button result'))
             self.subtitle.show()
@@ -1811,6 +1822,9 @@ class Wizard(QMainWindow):
             self.title.setText(tr('Connecting to your TV'))
         elif self.pending.title == RETRY_STORAGE_PROMPT:
             self.title.setText(tr('Review and install'))
+        elif self.pending.label == EXTERNAL_HOME_SELECT:
+            self.content.clear()
+            self.subtitle.hide()
         elif self.pending.label == HOME_RESULT_PROMPT:
             self.subtitle.hide()
         self.pending = None

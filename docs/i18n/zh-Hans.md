@@ -93,7 +93,9 @@ Root 安装程序会在需要时自动使用经过验证的内部临时存储空
 - **由 CYTV 替换 Home**（默认）：Clean Your TV 通过**更改 Home**控制 Home 键。
 - **由 Home Chooser 替换 Home**：Home Chooser 管理 Home 键，**更改 Home**保持关闭。
 
-安装 Home Chooser 后请打开一次。安装前 Home Chooser 中必须选择 **LG Home**；否则设置会暂停，直到你选择它。安装后打开 Home Chooser 并选择 **Home Root**。
+安装 Home Chooser 后请打开一次。安装前 Home Chooser 中必须选择 **LG Home**；否则设置会暂停，直到你选择它。安装后打开 Home Chooser 并选择 **Clean Your TV Home**。
+
+电脑上的安装程序会自动检查你的选择。选择**稍后**即可跳过 Home 键测试并完成安装。在此模式下，设置中的 Home 键控制开关会隐藏。
 
 **移除 Clean Your TV 前，请先在 Home Chooser 中选择 LG Home。**
 

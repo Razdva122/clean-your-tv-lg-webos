@@ -87,7 +87,7 @@ normal-boot worker uses `52-clean-your-tv-system-updater`. Root Updater retains
 its independent recovery role and interpreter binding. Never replace private
 code, cached baselines or state files to bypass a setup failure.
 
-If Root immediately shows `Denied methods call status` after supervisor bootstrap, close and reopen **Home Root** once to restart the GUI, then check Software updates again. If it persists, retain diagnostics and recovery state.
+If Root immediately shows `Denied methods call status` after supervisor bootstrap, close and reopen **Clean Your TV Home** once to restart the GUI, then check Software updates again. If it persists, retain diagnostics and recovery state.
 
 ## Update on the TV
 

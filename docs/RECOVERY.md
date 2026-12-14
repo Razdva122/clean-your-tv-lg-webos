@@ -290,7 +290,7 @@ original diagnostic reports and saved connection.
 After this separate completion, use **Enable updates for all TV components**
 (`cytv enable-system-updates --edition root`) only if no compatible System Updater
 is already prepared. Existing supervisor state must use its matching recovery;
-do not repeat bootstrap over it. Open Home Root manually, then **Settings →
+do not repeat bootstrap over it. Open Clean Your TV Home manually, then **Settings →
 Software updates → Update all** for a verified signed complete set. Preparation
 and update still enforce their original compatibility, transaction, baseline and
 rollback checks; stop on refusal and retain evidence. A launcher-only IPK cannot
@@ -438,7 +438,7 @@ stock Home setting is absent, it can restore the explicit LG Home value after
 verifying both stock profiles and a retained Root intent to keep Home control off.
 
 The installer keeps the original journal and makes one observed installation of
-the same cached update. Home Root opens, restores the saved profile and
+the same cached update. Clean Your TV Home opens, restores the saved profile and
 automatically confirms readiness. Wait for the installer to report the result.
 If the new version fails its checks, the Updater can restore the previous
 version with the same profile. After recovery, use **Change Home** when you

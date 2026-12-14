@@ -146,6 +146,29 @@ class Channel:
         self.emit = emit
         self.console = DesktopConsole(emit)
         self.answers = queue.Queue()
+        self.console.wait_for_chooser = self.wait_for_chooser
+
+    def wait_for_chooser(self, selected):
+        # Poll on the installer worker. Let the UI resolve the same prompt for
+        # Later and auto-advance, so a late reply cannot answer the Home test.
+        from .outcomes import EXTERNAL_HOME_SELECT
+        while True:
+            prompt = Prompt(EXTERNAL_HOME_SELECT)
+            self.emit('prompt', prompt)
+            for _ in range(60):
+                try:
+                    answer = self.answers.get(timeout=2)
+                    break
+                except queue.Empty:
+                    if selected():
+                        self.emit('chooser-selected', prompt)
+                        answer = self.answers.get()
+                        break
+            else:
+                self.emit('chooser-paused', prompt)
+                answer = self.answers.get()
+            if answer != 'retry':
+                return answer == 'selected'
 
     def answer(self, value):
         self.answers.put(value)

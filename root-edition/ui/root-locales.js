@@ -4162,11 +4162,12 @@ if (window.HomeI18n)
         'Se restaurează LG Home înainte de instalare…',
       'Installing Root update. Keep the TV powered on.':
         'Se instalează actualizarea Root. Lasă televizorul pornit.',
-      'Opening the updated Root launcher…': 'Se deschide Home Root actualizat…',
+      'Opening the updated Root launcher…':
+        'Se deschide Clean Your TV Home actualizat…',
       'Restoring the previous Root package and saved profile…':
         'Se restaurează pachetul Root anterior și profilul salvat…',
       'Checking the restored Root launcher and saved profile…':
-        'Se verifică aplicația Home Root restaurată și profilul salvat…',
+        'Se verifică aplicația Clean Your TV Home restaurată și profilul salvat…',
       'Recovery required. LG Home remains selected. Recover status first; rollback stays blocked until the installer has definitely stopped.':
         'Este necesară recuperarea. LG Home rămâne selectat. Recuperează mai întâi starea. Revenirea rămâne blocată până când programul de instalare s-a oprit complet.',
       'Update stopped before replacement. Check status before trying again.':

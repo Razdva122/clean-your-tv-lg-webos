@@ -93,7 +93,9 @@ Homebrew Channel에서 [Home Chooser](https://github.com/webosbrew/home-chooser)
 - **CYTV로 홈 대체**(기본값): Clean Your TV가 **홈 변경**으로 홈 버튼을 제어합니다.
 - **Home Chooser로 홈 대체**: Home Chooser가 홈 버튼을 관리하며 **홈 변경**은 꺼진 상태로 유지됩니다.
 
-Home Chooser를 설치한 뒤 한 번 여세요. 설치 전에 Home Chooser에서 **LG Home**이 선택되어 있어야 하며, 그렇지 않으면 선택할 때까지 설정이 멈춥니다. 설치 후 Home Chooser를 열고 **Home Root**를 선택하세요.
+Home Chooser를 설치한 뒤 한 번 여세요. 설치 전에 Home Chooser에서 **LG Home**이 선택되어 있어야 하며, 그렇지 않으면 선택할 때까지 설정이 멈춥니다. 설치 후 Home Chooser를 열고 **Clean Your TV Home**를 선택하세요.
+
+컴퓨터의 설치 프로그램이 선택을 자동으로 확인합니다. 홈 버튼을 테스트하지 않고 마치려면 **나중에**를 선택하세요. 이 모드에서는 설정의 홈 버튼 제어 스위치가 숨겨집니다.
 
 **Clean Your TV를 제거하기 전에 Home Chooser에서 LG Home을 선택하세요.**
 
