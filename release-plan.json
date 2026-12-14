@@ -50,9 +50,7 @@
     },
     {
       "pr": 1063,
-      "issues": [
-        686
-      ],
+      "issues": [],
       "summary": "Turn off the power-on start when Home Helper stops"
     },
     {

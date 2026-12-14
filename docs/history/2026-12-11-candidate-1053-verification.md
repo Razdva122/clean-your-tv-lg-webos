@@ -435,10 +435,15 @@ Root runtimes, deployment scripts and removal code with the PR.
 The SHA-256 of `cytv-linux-x64.deb` is
 `ffde45a6a12fcc5dc649c49207a37827301005fb3cf7c9a9012b630e30255e8b`.
 
-[Requested a read-only report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7687524316)
-to check the live Home destination. Keep #133 open. No TV was accessed.
-Physical Home, emergency return, removal after activation, restart and
-preservation of Root and Homebrew Channel remain unverified on this TV.
+[Zentixo's read-only report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7688920232)
+on OLED55C37LA / 23.20.54 confirms the extracted Linux build matched the
+provided SHA-256. Check connection and diagnostic export completed. Both
+bulk and single Home reads returned `absent`, the destination was
+`factory-handler`, and the TV remained `verified-clean`. The home-settings
+check passed and home-profiles reported service-absent (-1).
+#133 remains open. Setup, Return to LG Home, Remove, physical Home,
+rollback, restart after activation and preservation of Root and Homebrew
+Channel still require device verification.
 No candidate package or version was selected.
 
 | Stage (2026-12-14, UTC+05:00) | Started | Ended | Elapsed |
