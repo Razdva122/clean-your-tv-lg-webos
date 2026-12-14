@@ -692,3 +692,74 @@ Remote type unknown. No retry or removal reported.
 First observation to handoff took 1h 48m 16s. CI, download and local work
 overlap. Exact task receipt time and active analysis, implementation and verification
 minutes are unknown.
+
+## 2026-12-14 No-root package recovery on SDK 4.10.0
+
+[#1105](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1105)
+reports Android No-root on 43LM5600PTC, 05.40.97, SDK 4.10.0, Node 0.12.2,
+cytv 0.28.0, Home/Ribbon 1.25.0 and Helper 0.11.13. Remote unknown.
+The package service rejected installation with FAILED_IPKG_INSTALL (-5/24).
+No launch was requested. A changed kernel, terminal removals and an empty
+project catalog preceded the package sweep denial. Original package, actual
+residue and Home routing unknown. The [LG support listing](https://www.lg.com/in/support/product-support/cs-43LM5600PTC.ATR/)
+had no image. The [comparable 05.40.97 replay](2026-11-20-issue692-cleanup-exec-budget.md)
+covers factory Node and privileged stubs, not this device's Developer Mode
+permissions. No TV access, physical remote, sound, standby, AC boot, OTA or
+rollback test. Do not retry an installation to obtain a diagnostic.
+
+[PR #1106](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1106)
+at `7075b7c4` adds three local cases and one owner case.
+
+| ID | Expected and observed |
+| --- | --- |
+| 1105-IPK | Personalization preserves all required Ribbon parents. An isolated opkg 0.1.8 extractor read a four-file fixture made by the No-root builder. With no parents, v1.34.0 yielded 0/4 files and the change 4/4. Without the packages parent it was 3/4 then 4/4. Existing parents gave 4/4 both times. All six exits were zero. HD and FHD package checks passed. The retail reason is unconfirmed. |
+| 1105-CLEAN | The protected file and the protected parent of an empty directory both reproduced the published 1780/1181/902 stack. The latter can now complete with its own terminal and fresh readbacks. Protected metadata, a late file and a surviving SAM app still block. Four retained terminals plus an opaque interpreter after verified restart completed without duplicate removal in the fixture. |
+| 1105-REPORT | Simulated Luna rejection identified Home in the original slot, replay and cancellation, without repeat submission. A protected Ribbon manifest reported only bounded categories. Untrusted values were filtered. |
+| 1105-TV | Pending the owner's existing saved Android removal on the reported model. Need its outcome or the new standard report. No successful installation or device acceptance inferred. |
+
+Local checks used Python 3.14.2 and Node 23.11.0. The removal and integration
+suites passed 177 and 79 tests respectively. Android host tests passed 54.
+Diagnostics, translation, recovery, capsule and fence checks ran 166 with
+six skips. Four archive and resolution checks and four focused checks of
+the final changes passed. Runs overlap and counts include focused retests.
+The trusted main workflow failed at startup pending #1064. GitHub refused
+a rerun. The main validator accepted the release/next target locally.
+No branch rules changed.
+
+| Stage on December 14 (UTC+05:00) | Start | End | Elapsed |
+| --- | --- | --- | --- |
+| Handoff to first three failing regressions | 19:54:50 | 19:56:39 | 0:01:49 |
+| Recovery and diagnostic fix through focused pass | 19:56:39 | 19:57:31 | 0:00:52 |
+| Diagnostic and recovery suites | 19:57:42 | 19:57:55 | 0:00:13 |
+| Android host suite | 19:57:43 | 19:57:45 | 0:00:02 |
+| Removal suite | 19:57:44 | 20:00:37 | 0:02:53 |
+| Integration suite | 19:57:44 | 20:03:13 | 0:05:29 |
+| Ribbon regression failure to packaging pass | 19:58:36 | 19:58:58 | 0:00:22 |
+| Final focused checks | 19:59:32 | 19:59:44 | 0:00:12 |
+| [PR tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49316007827) including queue, 13 successful jobs | 20:00:34 | 20:11:01 | 0:10:27 |
+| [Frozen installer runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49316007482) | 20:00:34 | 20:07:21 | 0:06:47 |
+| [Feedback dispatch](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49316158281) to Android job | 20:01:13 | 20:01:38 | 0:00:25 |
+| [Android packaging and verification](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49316158281/job/151746890387) | 20:01:38 | 20:05:28 | 0:03:50 |
+| [Android API 35 smoke and upload](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49316158281/job/151749866910) | 20:05:31 | 20:08:48 | 0:03:17 |
+| PR tests end through merge | 20:11:01 | 20:11:25 | 0:00:24 |
+| Merge to [owner handoff](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1105#issuecomment-7703686463) | 20:11:25 | 20:12:01 | 0:00:36 |
+| Owner feedback on existing removal | 20:12:01 | Pending | Open |
+
+The merge tree at `d70e5b26` matches the PR. The isolated feedback commit
+`f09f2c0d` differs only in packaging versions, notes and README. The
+[Android ARM64 artifact](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49316158281/artifacts/16769476951)
+is test build 1.34.1105, Android 0.25.1-preview (65), cytv 0.28.5.
+APK SHA-256 `2903eb7110f07ea2320d6fd19b4905a8688bbef0d9a822248d0d1198e32a2930`.
+The runner verified signer, payload, build metadata and APK hash. The emulator
+passed the packaged bridge, pending prompts, replay and private recovery
+fixtures. The archive report matched the source, version and pinned signer.
+A slow additional local download was stopped after this check. No physical
+phone upgrade was tested. Only the two Android jobs supply build evidence here.
+No full candidate was dispatched or pinned.
+
+Handoff to the owner request took 17m 11s. Active analysis, implementation and
+verification minutes are unknown. CI time overlaps local work. Two local cases
+cover the packaging and cleanup behavior, one covers diagnostics. All three
+passed. The fourth case depends on the reporting TV and retained profile.
+There are no approved deferrals or independent untested cases in this focused
+pass. The original install rejection and device recovery remain open.

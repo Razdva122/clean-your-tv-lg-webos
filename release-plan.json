@@ -234,6 +234,13 @@
         133
       ],
       "summary": "Resume interrupted C3 Root setup after verified package installation"
+    },
+    {
+      "pr": 1106,
+      "issues": [
+        1105
+      ],
+      "summary": "Preserve No-root Ribbon IPK parents and verify protected empty package directories"
     }
   ],
   "excluded": [],
