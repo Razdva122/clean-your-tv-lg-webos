@@ -124,6 +124,24 @@ process.stdout.write(JSON.stringify(output));
         self.write(self.base+'/request-'+'b'*32+'.json',b'foreign malformed request')
         self.assertEqual(self.collect(),got)
 
+    def test_native_completed_after_cleanup_only_offers_verified_inspection(self):
+        pending = dict(action='install', stage='setup', home_backend='c1-native-gate',
+                       product_operation=self.identifier)
+        lease = dict(schema=1, id='b'*32, owner='product', journal='product-'+self.identifier+'.json',
+                     stage='complete', terminal=True)
+        self.request.update(lease=lease['id'], home_changed=False, clean_predecessor='c'*32,
+                            state='complete', stage='complete', code='verified',
+                            result=dict(returnValue=True, installed='com.cleanyourtv.root.preview', home_changed=False))
+        for request, owner in [({}, {}), ({'home_changed':True}, {}), ({'result':{}}, {}),
+                               ({'clean_predecessor':self.identifier}, {}), ({'lease':'d'*32}, {}),
+                               ({}, {'terminal':False}), ({}, {'stage':'root-deploy'})]:
+            with self.subTest(request=request, owner=owner):
+                self.write(self.base+'/operation.json', json.dumps({**lease, **owner}).encode())
+                self.write(self.base+'/request-'+self.identifier+'.json', json.dumps({**self.request, **request}).encode())
+                result = self.collect(pending=pending)
+                self.assertEqual(result.get('status') == 'native-complete', not (request or owner))
+                self.assertNotIn('can_resume', result)
+
     def test_native_pending_reads_checked_request_without_detached_worker(self):
         import shutil
         shutil.rmtree(self.root/self.worker.lstrip('/'))

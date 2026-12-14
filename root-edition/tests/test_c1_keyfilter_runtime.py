@@ -94,6 +94,43 @@ class RuntimeTests(unittest.TestCase):
             {'category': 'general', 'key': 'defaultApps'},
         ])
 
+    def test_c3_interrupted_setup_only_completes_the_same_inactive_stock_readback(self):
+        self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
+        self.admission['target']['size'] = 54780
+        self.prepare()
+        k, root, uid = self.k, self.root, self.uid
+        token = k.read_intent(root, uid)['token']
+        directory = k.private_directory(root, uid)
+        for name in ('outcome', 'stopped'):
+            k.atomic(directory/name, (token+' explicit_off\n').encode(), uid, raw=True)
+        saved = k.write_intent(root, False, token, 'recovering', uid)
+        chain = [{'file':'/usr/lib/qml/KeyFilters/systemUi.js', 'handler':'handleSystemKeys'}]
+        native = dict(self.proof(), reason='explicit_off', token=token)
+        with patch.object(k,'probe',return_value=self.admission), patch.object(k,'native',return_value=native), \
+                patch.object(k,'read_chain',return_value=chain), patch.object(k,'check_c3_recovery') as destination, \
+                patch.object(k,'write_chain',side_effect=AssertionError('never change routing')):
+            self.assertEqual(k.check_setup_stop(root, uid), token)
+            self.assertEqual(k.read_intent(root, uid), saved)
+            for change in ({'reason':'emergency'}, {'stock_verified':False}, {'guardian_pid':71},
+                           {'token':'b'*32}, {'stopped':False}, {'mounted':True}):
+                with self.subTest(change=change), patch.dict(native,change), self.assertRaises(ValueError):
+                    k.check_setup_stop(root, uid, token)
+            with self.assertRaises(ValueError):
+                k.check_setup_stop(root, uid, 'f'*32)
+            for name in ('ownership.json','pending.json','controller.json'):
+                (directory/name).touch()
+                with self.assertRaises(ValueError):
+                    k.check_setup_stop(root, uid, token)
+                (directory/name).unlink()
+            destination.side_effect = ValueError('missing factory proof')
+            with self.assertRaises(ValueError):
+                k.check_setup_stop(root, uid, token)
+            self.assertEqual(k.read_intent(root, uid), saved)
+            destination.side_effect = None
+            self.assertEqual(k.check_setup_stop(root, uid, token), token)
+            self.assertEqual(k.read_intent(root, uid)['phase'], 'disabled')
+            self.assertEqual((directory/'stopped').read_text(), token+' explicit_off\n')
+
     def test_c3_restore_after_activation_requires_the_same_factory_handler(self):
         self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
         self.admission['target']['size'] = 54780

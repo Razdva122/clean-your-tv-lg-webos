@@ -15,6 +15,71 @@ from cytv.terminal import Console
 
 
 class FailureJourneys(unittest.TestCase):
+    def test_completed_native_setup_requires_check_then_confirmation_and_same_token(self):
+        self.store.checkpoint(self.profile, stage='setup', home_backend='c1-native-gate',
+                              requires_updater=False, migrate=False, release_sha='a'*64, bundle_sha='b'*64,
+                              product_payload='/tmp/cytv-product-'+'d'*32)
+        pending = self.store.pending(self.profile)
+        i = operations.Installer(Mock(), self.store, self.profile, '.', {}, self.write)
+        i.product_action = Mock(side_effect=AssertionError('never resubmit'))
+        i.upload_product = Mock(side_effect=AssertionError('no IPK upload'))
+        i.activate_root = Mock()
+        token = '4'*32
+        i.root_action = Mock(return_value={'returnValue':True, 'result':{
+            'backend':'c1-native-gate', 'intent':dict(token=token, phase='disabled', enabled=False),
+            'recovery':{'integrity_verified':True}, 'effective':dict(returnValue=True, backend='c1-native-gate',
+            routing='compositor-keyfilter-v1', token=token, stock_verified=True, profiles=None, mounted=False,
+            stopped=True, healthy=False, guardian_pid=0, state='stopped', reason='explicit_off',
+            filter_installed=False, routing_active=False)}})
+        with patch('cytv.root_passive.collect', return_value={'schema':1, 'status':'native-complete'}), \
+                patch('cytv.root_gate.check_c3_setup', return_value=token) as check, \
+                patch('cytv.prompts.confirm', side_effect=[False, True, False, True, True]):
+            recover(i, Mock(), self.write, review_confirmed=True)
+            check.assert_not_called()
+            recover(i, Mock(), self.write, review_confirmed=True)
+            self.assertEqual(self.store.pending(self.profile), pending)
+            i.activate_root.assert_not_called()
+            i.outcome.review_home = Mock()
+            recover(i, Mock(), self.write, review_confirmed=True)
+            self.assertEqual(check.call_count, 3)
+            check.assert_called_with(i, pending, token)
+            i.activate_root.assert_called_once_with()
+            self.assertEqual(self.store.pending(self.profile)['action'], 'activate-root')
+
+    def test_completed_native_setup_does_not_activate_on_changed_evidence(self):
+        from cytv import root_gate, diagnostic_context
+        self.store.checkpoint(self.profile, stage='setup', home_backend='c1-native-gate',
+                              requires_updater=False, migrate=False, release_sha='a'*64, bundle_sha='b'*64,
+                              product_payload='/tmp/cytv-product-'+'d'*32)
+        pending = self.store.pending(self.profile)
+        i = operations.Installer(Mock(), self.store, self.profile, '.', {}, self.write)
+        i.activate_root = Mock()
+        i.root_action = Mock(side_effect=AssertionError('unverified runtime'))
+        token = '4'*32
+        good = dict(returnValue=True, operation=pending['product_operation'], token=token, home_changed=False)
+        with patch('cytv.root_passive.collect', return_value={'schema':1, 'status':'native-complete'}), \
+                patch('cytv.root_gate.stage_recovery_support', return_value='/tmp/fixture'), \
+                patch('cytv.root_install_recovery.run') as support, patch('cytv.prompts.confirm', return_value=True):
+            observation = i.observe_recovery()
+            for change in (dict(migrate=True), dict(bundle_sha='invalid'), dict(home_manager='home-chooser'),
+                           dict(product_payload='other'), dict(requires_updater=True), dict(product_operation='9'*32)):
+                other = dict(pending, **change)
+                self.assertFalse(root_gate.completed_native_setup(self.profile, other, dict(observation, pending=other)))
+            for change in (dict(token='1'*32), dict(operation='9'*32), dict(home_changed=True),
+                           dict(returnValue=False, check='home')):
+                support.side_effect = [json.dumps(good), json.dumps(dict(good, **change))]
+                with self.assertRaises(UserError):
+                    recover(i, Mock(), self.write, review_confirmed=True)
+                self.assertEqual(support.call_args.args[3][-2:], ['--confirm-stop', token])
+                self.assertEqual(self.store.pending(self.profile), pending)
+                i.activate_root.assert_not_called()
+            self.assertEqual(diagnostic_context.tv_summary(i.tv_info)['root_c3_setup'], 'home')
+            self.assertNotIn(token, json.dumps(diagnostic_context.tv_summary(dict(root_c3_setup=token))))
+            self.store.checkpoint(self.profile, stage='changed')
+            with self.assertRaises(UserError):
+                root_gate.finish_c3_setup(i, pending, token)
+            i.activate_root.assert_not_called()
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

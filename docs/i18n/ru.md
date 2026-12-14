@@ -200,6 +200,7 @@ No-root: Для возобновления откройте Home Helper, выб�
 
 В настольном установщике откройте **Обслуживание → Дополнительно → Изменить настройки LG (отключение функций)** и используйте сохранённое подключение к ТВ. Отметьте нужные настройки, нажмите **Применить выбранные настройки** и проверьте результаты. Если осталась незавершённая операция, сначала выберите **Проверить варианты восстановления** с её исходным сохранённым подключением.
 
+- [Как продолжить прерванную настройку Root на LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Прерванное обновление Root](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)

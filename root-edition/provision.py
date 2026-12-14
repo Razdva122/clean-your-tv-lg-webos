@@ -560,6 +560,75 @@ def verify_retained_support(pins):
     return json.loads(release)
 
 
+def verify_native_runtime(release):
+    # Bind the installed service and runtime to the original host receipt,
+    # independently of the mutable recovery manifest.
+    files = json.loads(secure(STATE/'bundle.json'))['files']
+    runtime = {str(path.relative_to(STATE)) for path in RUNTIME.glob('*.py')}
+    if runtime != {name for name in files if name.startswith('runtime/') and name.endswith('.py')}:
+        raise ValueError('Original Root runtime inventory changed')
+    runtime.update(('runtime/c1-keyfilter-guard', 'runtime/c1-home-filter.js'))
+    for name in runtime:
+        if sha(secure(STATE/name)) != files.get(name):
+            raise ValueError('Original Root runtime changed')
+    for name in PRIVATE_FILES:
+        expected = release['files'].get('usr/palm/services/'+NAME+'/'+name)
+        if sha(secure(PRIVATE_SERVICE/name)) != expected:
+            raise ValueError('Original private Root service changed')
+
+
+def check_c3_setup(operation, pins, expected=None):
+    """Recheck a finished native package request without ever submitting it again."""
+    from deploy import APP, verify_payload
+    from installation import Ownership, STATE as product, pending_journals
+    from package_identity import bootstrap_inventory, _verify_compositor_install
+    from runtime import c1_keyfilter as gate, update_guard
+
+    check = 'operation'
+    try:
+        with update_guard.control(STATE, 0), gate.operation(STATE, 0):
+            owner = Ownership()
+            lease = owner.status()
+            if (LEGACY_NODE_BETA or not lease or not lease['terminal']
+                    or lease['owner'] != 'product' or lease['stage'] != 'complete'
+                    or lease['journal'] != 'product-'+operation+'.json'):
+                raise ValueError('Original completed native operation required')
+            pending_journals('product')
+            request = owner.store.read('request-'+operation)
+            predecessor = request.get('clean_predecessor')
+            if (not isinstance(predecessor, str) or not re.fullmatch('[a-f0-9]{32}', predecessor)
+                    or predecessor == operation or any(key in request for key in
+                    ('failure', 'home_manager', 'tv_activation', 'submission'))):
+                raise ValueError('Original clean handoff required')
+            check = 'package'
+            release = verify_retained_support(pins)
+            if (release.get('routing') != gate.ROUTING or
+                    json.loads(secure(STATE/'deploy.json')) !=
+                    {'version':1, 'app':APP, 'stage':'installed-recovery-only'}):
+                raise ValueError('Completed compositor deployment required')
+            _verify_compositor_install(STATE, release, lease, product, 0)
+            bootstrap_inventory(STATE)
+            verify_payload(release)
+            check = 'recovery'
+            verify_native_runtime(release)
+            if (manifest() != json.loads(secure(STATE/'recovery-provision.json'))
+                    or secure(RUNNER) not in (runner_bytes(local_activity=True), runner_bytes(local_activity=False))
+                    or any(os.path.lexists(STATE/name) for name in
+                           ('external-home.json', 'profile-trial.json', 'persistent-intent.json',
+                            'persistent-binding.json', 'boot-continuation.json', 'profile-candidate.stage'))):
+                raise ValueError('Recovery state changed')
+            verify_retained_repair_registration()
+            check = 'operation'
+            if owner.status() != lease or owner.store.read('request-'+operation) != request:
+                raise ValueError('Original operation changed')
+            check = 'home'
+            token = gate.check_setup_stop(STATE, 0, expected)
+            return dict(returnValue=True, operation=operation, token=token, home_changed=False)
+    except Exception:
+        # Never export a file, process, exception text or raw Settings reply.
+        return dict(returnValue=False, check=check)
+
+
 def repair_beta_recovery(checkpoint=lambda stage: None):
     return repair_retained_recovery(checkpoint)
 
@@ -607,20 +676,7 @@ def repair_retained_recovery(checkpoint, *, pins=None, native_product=False):
     if not beta:
         verify_payload(release)
     if native_product:
-        # Authenticate the historical runtime and its private service copy
-        # independently of the mutable recovery-provision manifest.
-        files = json.loads(secure(STATE/'bundle.json'))['files']
-        runtime = {str(path.relative_to(STATE)) for path in RUNTIME.glob('*.py')}
-        if runtime != {name for name in files if name.startswith('runtime/') and name.endswith('.py')}:
-            raise ValueError('Original Root runtime inventory changed')
-        runtime.update(('runtime/c1-keyfilter-guard', 'runtime/c1-home-filter.js'))
-        for name in runtime:
-            if sha(secure(STATE/name)) != files.get(name):
-                raise ValueError('Original Root runtime changed')
-        for name in PRIVATE_FILES:
-            expected = release['files'].get('usr/palm/services/'+NAME+'/'+name)
-            if sha(secure(PRIVATE_SERVICE/name)) != expected:
-                raise ValueError('Original private Root service changed')
+        verify_native_runtime(release)
     checkpoint('ls2-registration')
     verify_retained_repair_registration()
     checkpoint('runner')
@@ -994,15 +1050,18 @@ def rollback(restored=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['plan','apply','refresh','finalize','rollback','repair_pending','resume_pending','repair_beta_recovery','repair_root_recovery'])
+    parser.add_argument('command', choices=['plan','apply','refresh','finalize','rollback','repair_pending','resume_pending','repair_beta_recovery','repair_root_recovery','check_c3_setup'])
     parser.add_argument('pins', nargs='*')
     parser.add_argument('--product-operation')
+    parser.add_argument('--confirm-stop')
     args = parser.parse_args()
     command = args.command
-    if args.product_operation is not None and (command != 'repair_root_recovery'
+    if args.confirm_stop is not None and (command != 'check_c3_setup' or not re.fullmatch('[0-9a-f]{32}', args.confirm_stop)):
+        parser.error('Original stopped Home attempt required')
+    if args.product_operation is not None and (command not in ('repair_root_recovery', 'check_c3_setup')
             or not re.fullmatch('[0-9a-f]{32}', args.product_operation)):
         parser.error('Original native Root operation required')
-    if command == 'repair_root_recovery':
+    if command in ('repair_root_recovery', 'check_c3_setup'):
         if len(args.pins) != 2 or any(not re.fullmatch('[0-9a-f]{64}', pin) for pin in args.pins):
             parser.error('Original Root release and bundle digests required')
     elif args.pins:
@@ -1017,6 +1076,10 @@ def main():
         retained_repair_command()
     elif command == 'repair_root_recovery':
         retained_repair_command(tuple(args.pins), product_operation=args.product_operation)
+    elif command == 'check_c3_setup':
+        if not args.product_operation:
+            parser.error('Original native Root operation required')
+        print(json.dumps(check_c3_setup(args.product_operation, tuple(args.pins), args.confirm_stop)))
     else:
         fd = os.open(STATE/'provision.lock', os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW, 0o600)
         try:

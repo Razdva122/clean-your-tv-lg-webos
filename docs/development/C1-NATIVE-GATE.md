@@ -189,6 +189,21 @@ The [device report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1
 covers a connection check on an already clean TV. Physical Home, emergency
 return, removal after activation and restart remain unverified on this build.
 
+The [next setup report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7695524894)
+stopped before activation. A boot restore can expose a stopped guardian
+while the C3 destination check is still running. Setup briefly polls status
+for that same attempt. An unverified native identity also produces this
+observation and must still block activation.
+
+For a completed native install after cleanup, **Review recovery options**
+can check the original operation. A matching terminal record only authorizes
+inspection. Fresh support checks the saved hashes, package, recovery files,
+registration, inactive guardian and factory route under the operation locks.
+After confirmation it checks the same attempt again before finishing an
+interrupted readback. The installed runtime must independently report stock
+routing before normal activation. No package is resubmitted. The report field
+`tv.root_c3_setup` identifies the check without file names or attempt IDs.
+
 ### webOS 5 ribbon
 
 On LG 65NANO913NA with firmware 04.64.00 and SDK 5.6.2, an explicit Enable

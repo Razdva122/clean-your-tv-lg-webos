@@ -1019,6 +1019,46 @@ def stopped_stock(proof):
             and not proof['healthy'] and proof['guardian_pid'] == 0)
 
 
+def check_setup_stop(root, uid, expected=None):
+    """Under both setup and routing locks, finish only a never-armed C3 readback."""
+    selected = selection(root, uid)
+    if not selected or selected['schema'] != 3 or not c3_home(selected['admission']):
+        raise ValueError('Original C3 Home selection required')
+    directory = private_directory(root, uid)
+    intent = read_intent(root, uid)
+    token = intent['token']
+    if (intent['enabled'] or intent['phase'] not in ('disabled', 'recovering')
+            or 'session' in intent or expected is not None and token != expected):
+        raise ValueError('Original inactive setup required')
+
+    def stopped():
+        if any(os.path.lexists(directory/name) for name in
+               ('pending.json', 'ownership.json', 'controller.json', 'active')):
+            raise ValueError('Previous Home attempt requires recovery')
+        off = (token + ' explicit_off\n').encode()
+        if any(secure(directory/name, uid, 160) != off for name in ('stopped', 'outcome')):
+            raise ValueError('Home stop changed')
+        proof = validate_native(native(['--status'], root, uid))
+        if not stopped_stock(proof) or proof['reason'] != 'explicit_off' or proof['token'] != token:
+            raise ValueError('Stock Home identity unverified')
+
+    stopped()
+    if probe() != selected['admission']:
+        raise ValueError('C3 Home admission changed')
+    chain = read_chain()
+    if reconcile(chain, root, False) != chain:
+        raise ValueError('Home filter still present')
+    check_c3_recovery(selected['admission'], uid)
+    stopped()
+    if (chain != read_chain() or selection(root, uid) != selected or read_intent(root, uid) != intent):
+        raise ValueError('C3 Home changed during setup check')
+    # No filter or Settings write, no new Home token and no clearing a latch.
+    # A passive check never finishes the interrupted record.
+    if expected is not None and intent['phase'] == 'recovering':
+        write_intent(root, False, token, 'disabled', uid)
+    return token
+
+
 def uses_webos5_ribbon_handler(chain):
     for entry in stock_chain(chain):
         if entry['file'].endswith('/systemUi.js') and entry['handler'] == 'handleSystemKeys':

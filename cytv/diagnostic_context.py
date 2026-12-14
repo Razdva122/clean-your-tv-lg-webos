@@ -353,6 +353,9 @@ def tv_summary(value):
         observation = choice(value.get('root_compositor_observation'), COMPOSITOR_FAILURES, None)
         if observation is not None:
             result['root_compositor_observation'] = observation
+    if 'root_c3_setup' in value:
+        result['root_c3_setup'] = choice(value['root_c3_setup'],
+                                         ('support', 'operation', 'package', 'recovery', 'home', 'readback', 'verified'))
     if 'root_c3_home' in value:
         from .root_capabilities import C3_SETTINGS
         route = mapping(value['root_c3_home'])
