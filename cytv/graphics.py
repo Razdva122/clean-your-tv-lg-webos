@@ -19,7 +19,8 @@ def resolution(info):
 
 
 def popup_resolution(selected, profile, info):
-    # The reported HD popup covers about 2/3 of both axes on this build (#1084).
+    # TODO(#1096): Remove this exception. Drop it before release if the
+    # reporter cannot confirm full coverage on the test build (#1084).
     # Request the existing full-size pair. WAM can still constrain the viewport,
     # which HomeViewport fits. Never change Root or a System Updater baseline.
     if (selected == '1280x720' and profile.get('edition') == 'no-root'
