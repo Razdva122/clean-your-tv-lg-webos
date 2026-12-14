@@ -8,6 +8,7 @@ import stat
 from .state import private_write, sync_directory
 from .errors import LUNA_STATES, PACKAGE_FAILURE_REASONS, ROOT_UPDATE_RECOVERY_REASONS
 from .root_action_failure import ACTIVATION_CODES
+from .recovery_state import REMOVAL_COMPONENTS, RETAINED_DIR_FLAGS
 
 KERNEL_ARCHES = ('armv7l', 'armv7', 'armv8l', 'aarch64', 'arm64', 'x86_64', 'i686', 'unknown')
 ROOT_REQUIREMENTS = ('root-user', 'python3', 'luna-send', 'apps-directory',
@@ -672,7 +673,7 @@ def status_summary(value):
         result['system_updater'] = {key: updater[key] for key in ('present', 'bootstrap_complete', 'disabled') if type(updater.get(key)) is bool}
     runtime = mapping(device.get('result', device))
     for key in ('removed','verified_clean','private_cleanup_verified','legacy_registrations_unverified',
-                'empty_helper_dirs_retained', 'empty_service_dirs_retained'):
+                *RETAINED_DIR_FLAGS):
         if type(value.get(key)) is bool:result[key]=value[key]
     for key in ('guardian_active', 'journal_exists', 'recovery_integrity_verified', 'home_enabled'):
         if type(runtime.get(key)) is bool:
@@ -751,6 +752,8 @@ def failure_summary(value):
                  'state': choice(luna.get('state'), LUNA_STATES)}
         if 'reason' in luna:
             clean['reason'] = choice(luna.get('reason'), PACKAGE_FAILURE_REASONS)
+        if clean['operation'] == 'package-install' and 'component' in luna:
+            clean['component'] = choice(luna['component'], (*REMOVAL_COMPONENTS.values(), 'tile'))
         for key in ('error_code', 'details_error_code', 'status_value'):
             item = luna.get(key)
             clean[key] = item if type(item) is int and -(2**31) <= item < 2**31 else None

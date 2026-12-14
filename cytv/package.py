@@ -198,7 +198,7 @@ def personalize(data, app, inventory, *, no_root_connection=None):
             raise ValueError('TV inventory exceeds the 16 MiB package limit')
     files['usr/palm/applications/' + app + '/apps.js'] = script
     parts['data.tar.gz'] = tgz(files, executable=executable, directories=True,
-                             shared_directories=app == 'com.gathin.tvhome')
+                             shared_directories=app in ('com.gathin.tvhome', RIBBON_APP))
     return ar(parts), files
 
 

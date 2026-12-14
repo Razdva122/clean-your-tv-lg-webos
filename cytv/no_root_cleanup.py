@@ -14,7 +14,7 @@ from .errors import (TVRejected, UserError, TVCommandError, TV_STORAGE_FULL, CLE
                      OBSERVER_FILESYSTEM_OPERATIONS, ROOT_CLEANUP_ACCESS_REQUIRED, connection_interrupted, no_root_cleanup_details)
 from .transport import LunaReplyUnconfirmed
 from .package import RIBBON_APP, SCREENSAVER_APP, TILE_APP
-from .recovery_state import REMOVAL_COMPONENTS
+from .recovery_state import REMOVAL_COMPONENTS, RETAINED_DIR_FLAGS
 
 from .tv_sources import node_loader, trusted_source
 
@@ -142,7 +142,7 @@ function rootResidue(directory,app,service,area){
  }catch(e){blocked(scope,e);}
 }
 function developerBlocked(scope,error){blocked(scope,error);reply.blocked[reply.blocked.length-1].developer_path=true;}
-function retainEmptyDirectories(p,expected,service){
+function retainEmptyDirectories(p,expected,flag){
  try{
   ancestry(path.dirname(p));
   var snapshot=[],index=0;
@@ -158,7 +158,9 @@ function retainEmptyDirectories(p,expected,service){
    }else snapshot.push(stat);
    index++;
    at(name,stat,function(fd){
-    fs.readdirSync('.').sort().forEach(function(child){
+    var children=fs.readdirSync('.');
+    if(flag==='empty_package_dirs_retained'&&children.length)fail();
+    children.sort().forEach(function(child){
      visitDirectory(child,fs.lstatSync(child),depth+1,verify);
     });
     if(!unchanged(stat,fs.fstatSync(fd)))fail();
@@ -171,14 +173,31 @@ function retainEmptyDirectories(p,expected,service){
   index=0;
   visitDirectory(p,exact(p,true),0,true);
   if(index!==snapshot.length)return false;
-  reply[service?'empty_service_dirs_retained':'empty_helper_dirs_retained']=true;
+  reply[flag]=true;
   return true;
  }catch(e){return false;}
+}
+function packageBlock(p,stat,error){
+ var row=reply.blocked[reply.blocked.length-1];
+ row.operation=error.syscall;
+ row.code=error.code;
+ row.residue='unknown';
+ try{
+  if(!stat||!same(stat,exact(p,true)))return;
+  at(p,stat,function(){
+   var names=fs.readdirSync('.');
+   row.residue=!names.length?'empty':names.length===1&&names[0]==='packageinfo.json'&&
+    fs.lstatSync(names[0]).isFile()?'metadata':'other';
+  });
+ }catch(ignore){}
 }
 function developerVisit(p,scope,app){
  var s;
  var emptyService=scope===app+' service'&&Array.isArray(input.allow_empty_services)&&input.allow_empty_services.indexOf(app)>=0;
- var allowEmpty=(input.allow_empty_helper===true&&scope===apps[0]+' app')||emptyService;
+ var packageSlot=scope===app+' package';
+ var emptyPackage=packageSlot&&Array.isArray(input.allow_empty_packages)&&input.allow_empty_packages.indexOf(app)>=0;
+ var allowEmpty=emptyPackage?'empty_package_dirs_retained':emptyService?'empty_service_dirs_retained':
+  input.allow_empty_helper===true&&scope===apps[0]+' app'?'empty_helper_dirs_retained':null;
  try{
   s=exact(p,!!app);if(!s)return true;
   if(app&&input.action==='inventory'){
@@ -198,16 +217,19 @@ function developerVisit(p,scope,app){
    catch(e){
     if(allowEmpty&&(e.code==='EACCES'||e.code==='EPERM')){
      var current=exact(p,true);
-     if(current&&same(s,current)&&retainEmptyDirectories(p,current,emptyService))return false;
+     if(current&&same(s,current)&&retainEmptyDirectories(p,current,allowEmpty))return false;
     }
     throw e;
    }
-  }else if(allowEmpty&&input.action==='inventory'&&retainEmptyDirectories(p,s,emptyService))return false;
+  }else if(allowEmpty&&input.action==='inventory'&&retainEmptyDirectories(p,s,allowEmpty))return false;
   if(!exact(p,!!app))return true;
   reply.present.push(scope);
  }catch(e){
   if(!app&&!s&&(e.code==='EACCES'||e.code==='EPERM'))reply.legacy_registrations_unverified=true;
-  else developerBlocked(scope,e);
+  else{
+   developerBlocked(scope,e);
+   if(packageSlot&&input.action==='sweep')packageBlock(p,s,e);
+  }
  }
 }
 function rootHint(p,scope){try{if(exists(p))reply.root_present.push(scope);}catch(e){if(e.code==='EACCES')reply.root_present.push(scope);else blocked(scope,e);}}
@@ -501,7 +523,7 @@ if(input.action==='stop'){
   // An already removed, proven idle Helper has no reader for a new Stop latch.
   if(s&&input.allow_empty_helper===true){
    var helper=path.dirname(state);
-   if(retainEmptyDirectories(helper,exact(helper,true)))s=null;
+   if(retainEmptyDirectories(helper,exact(helper,true),'empty_helper_dirs_retained'))s=null;
   }
  }
  catch(e){if(input.guard_owner)developerBlocked('helper-control',e);else blocked('helper-control',e);}
@@ -746,6 +768,8 @@ def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=Fa
         if allow_empty_dirs and action in ('inventory', 'sweep'):
             request['allow_empty_services'] = [app for app in APPS[:3]
                                                if pending.get('removals', {}).get(app) == 'terminal']
+            request['allow_empty_packages'] = [app for app in APPS
+                                               if pending.get('removals', {}).get(app) == 'terminal']
         previous = pending.get('previous')
         if (isinstance(previous, dict) and previous.get('recovery_protocol') == no_root_observer.PROTOCOL
                 and previous.get('action') == 'install'):
@@ -791,6 +815,11 @@ def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=Fa
     if (not isinstance(value, dict) or value.get('schema') != 1 or
             not all(isinstance(value.get(k), list) for k in ('present', 'blocked', 'root_present'))):
         raise UserError('Removal could not be verified. Review recovery options before continuing.')
+    cancellation = value.get('cancellation')
+    if isinstance(cancellation, dict):
+        app = cancellation.pop('failed_install_app', None)
+        if isinstance(app, str) and (app == TILE_APP or app in REMOVAL_COMPONENTS):
+            cancellation['failed_install_component'] = 'tile' if app == TILE_APP else REMOVAL_COMPONENTS[app]
     reservation = ('conflict' if value.get('owner_conflict') else
                    'unverified' if value.get('owner_unverified') else value.get('reservation'))
     binding = {'capsule': capsule, 'reservation': reservation}
@@ -898,6 +927,9 @@ def _check_access(value, defer_packages=False, *, action='inventory', guard=Fals
                 scopes = [row.get('scope') for row in access_denied]
                 detail['blocked_apps'] = [component for app, component in REMOVAL_COMPONENTS.items()
                                           if app + ' app' in scopes]
+                detail['packages'] = [dict(row, component=component)
+                                      for app, component in REMOVAL_COMPONENTS.items()
+                                      for row in access_denied if row.get('scope') == app + ' package']
             error.no_root_cleanup = no_root_cleanup_details(detail)
         raise error
     if blocked:
@@ -1234,6 +1266,8 @@ def continue_removal(installer, expected_pending):
             sam_apps = set(sam_apps) | set(APPS[:3])
         if final.get('empty_helper_dirs_retained') is True:
             sam_apps = set(sam_apps) | {APPS[0]}
+        if final.get('empty_package_dirs_retained') is True:
+            sam_apps = set(sam_apps) | terminals_this_pass
         packages_remain = bool(catalog_remains) or (not remaining and guard and any(
             _exact_developer_app(installer, app) for app in APPS if app in sam_apps))
         if remaining or packages_remain:
@@ -1242,11 +1276,9 @@ def continue_removal(installer, expected_pending):
             error.removal_failure_phase = 'removal-terminal-unknown' if packages_remain else 'private-cleanup-incomplete'
             raise error
         evidence['packages'] = 'absent'
-        retained_helper = final.get('empty_helper_dirs_retained') is True
-        retained_dirs = retained_helper or final.get('empty_service_dirs_retained') is True
+        retained_dirs = any(final.get(key) is True for key in RETAINED_DIR_FLAGS)
         record_restart(allow_opaque=retained_cleanup_reboot and retained_dirs,
-                       **{key: final.get(key) is True for key in
-                          ('empty_helper_dirs_retained', 'empty_service_dirs_retained')})
+                       **{key: final.get(key) is True for key in RETAINED_DIR_FLAGS})
         return final, wait_for_stopped_processes(require_idle or retained_dirs, verify_after_remove=True,
             allow_opaque=retained_cleanup_reboot and retained_dirs)
 
@@ -1261,7 +1293,7 @@ def continue_removal(installer, expected_pending):
                 installer.progress('Some temporary recovery files were kept.')
         if result.get('legacy_registrations_unverified'):
             installer.progress('Developer Mode could not inspect all legacy service registration directories.')
-        if any(result.get(key) is True for key in ('empty_helper_dirs_retained', 'empty_service_dirs_retained')):
+        if any(result.get(key) is True for key in RETAINED_DIR_FLAGS):
             # Controls and history operations ran after the first readback.
             process_phase = 'finish-readback'
             final, stopped = verify_functional(True, allow_empty_dirs=True)
@@ -1272,7 +1304,8 @@ def continue_removal(installer, expected_pending):
             updated = dict(result)
             for key, message in (
                     ('empty_helper_dirs_retained', 'Empty Helper directories were left on the TV.'),
-                    ('empty_service_dirs_retained', 'Empty service directories were left on the TV.')):
+                    ('empty_service_dirs_retained', 'Empty service directories were left on the TV.'),
+                    ('empty_package_dirs_retained', 'Empty package directories were left on the TV.')):
                 if final.get(key) is True:
                     updated[key] = True
                     installer.progress(message)
@@ -1298,8 +1331,7 @@ def continue_removal(installer, expected_pending):
         process_phase = 'final-readback'
         _, stopped = verify_functional(not guard or pending.get('removal_reason') in (
             'original-writer-active', 'ownership-conflict', 'cleanup-check-failed'),
-            allow_empty_dirs=any(pending['result'].get(key) is True for key in
-                                   ('empty_helper_dirs_retained', 'empty_service_dirs_retained')))
+            allow_empty_dirs=any(pending['result'].get(key) is True for key in RETAINED_DIR_FLAGS))
         if not stopped:
             record_restart(decision='observation-blocked')
         if not stopped or (guard and not _input_absent(installer)):
@@ -1431,6 +1463,8 @@ def continue_removal(installer, expected_pending):
         store.checkpoint(profile, stage='requested', removal_reason='removal-recheck-required')
     resident = current.get('resident_installer') is True
     cancellation = current.get('cancellation', {})
+    if cancellation.get('failed_install_component'):
+        record_restart(failed_install_component=cancellation['failed_install_component'])
     if guard:
         writers = device('idle', after_stop=True, wait_for_idle=True)
         if writers.get('homebrew_observed') is True:
@@ -1781,8 +1815,7 @@ def continue_removal(installer, expected_pending):
     installer.progress('Verifying removal…')
     process_phase = 'final-readback'
     final, process_stopped = verify_functional(not restarted or reused_restart or invalid_stop_record,
-        allow_empty_dirs=any(swept.get(key) is True for key in
-                               ('empty_helper_dirs_retained', 'empty_service_dirs_retained')))
+        allow_empty_dirs=any(swept.get(key) is True for key in RETAINED_DIR_FLAGS))
     if not process_stopped:
         return require_restart(['process-idle-unverified'], rearm=restarted)
     if guard:
@@ -1802,7 +1835,7 @@ def continue_removal(installer, expected_pending):
         # to retire and cannot set the broader cleanup_boot_verified field.
         _device(installer, 'boot-retire' if restarted else 'boot-release', proof=proof)
     result = {'removed': True, 'verified_clean': True}
-    for key in ('empty_helper_dirs_retained', 'empty_service_dirs_retained'):
+    for key in RETAINED_DIR_FLAGS:
         if final.get(key) is True:
             result[key] = True
     if (final.get('legacy_registrations_unverified')
@@ -1814,6 +1847,5 @@ def continue_removal(installer, expected_pending):
     remove_single_tile(installer)
     store.checkpoint(profile, stage='verified-clean', removal_reason='removal-verified', result=result,
                      cleanup_helper_kernel_changed=retained_cleanup_reboot and
-                     any(result.get(key) is True for key in
-                         ('empty_helper_dirs_retained', 'empty_service_dirs_retained')))
+                     any(result.get(key) is True for key in RETAINED_DIR_FLAGS))
     return finish(result)

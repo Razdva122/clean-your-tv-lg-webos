@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from . import __version__, package, state, i18n
 from .errors import ExistingRoot, LocalRecoveryError, TVConnectionError, TVNotReady, UserError, is_storage_full
 from .operations import Installer, require_root_reinstall_cleanup
+from .recovery_state import RETAINED_DIR_FLAGS
 from .terminal import Console, ResultConsole, supports_ansi
 from . import diagnostics, discovery, graphics, inspect_tv, prompts, install_settings, debloat, home_scenarios
 
@@ -1485,8 +1486,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write('Clean Your TV removed. Its apps, startup and Home-button control were removed.')
                     if result.get('temporary_files_retained'):
                         write('Some temporary recovery files were kept.')
-                    elif not any(result.get(key) is True for key in
-                                 ('empty_helper_dirs_retained', 'empty_service_dirs_retained')):
+                    elif not any(result.get(key) is True for key in RETAINED_DIR_FLAGS):
                         write('Only ownership backups and minimal removal records were kept.')
                 elif result.get('restart_required') is True:
                     from .recovery import removal_plan

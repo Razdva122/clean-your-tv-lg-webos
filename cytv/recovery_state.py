@@ -62,6 +62,7 @@ def restart_triggers(value):
 REMOVAL_COMPONENTS = {'com.local.nativehome': 'helper', 'com.gathin.tvhome': 'home',
                       'com.cleanyourtv.updater': 'updater', 'com.cleanyourtv.screensaver': 'screensaver',
                       'com.gathin.tvhome.ribbon': 'ribbon'}
+RETAINED_DIR_FLAGS = ('empty_helper_dirs_retained', 'empty_service_dirs_retained', 'empty_package_dirs_retained')
 REMOVAL_PROCESS_MATCHES = (*REMOVAL_COMPONENTS.values(), 'helper-service',
                            'renewal-service', 'updater-service', 'project-path', 'shell-command',
                            'installer', 'homebrew')
@@ -85,9 +86,10 @@ def restart_evidence(value):
         'process_cmdline_unreadable', 'process_links_unreadable', 'opaque_interpreter', 'process_limit_exceeded',
         'terminal_cleanup', 'all_targets_terminal', 'project_catalog_absent', 'previous_present',
         'resident_history', 'cancellation_present', 'configuration_pending', 'package_pending',
-        'older_pending', 'allow_opaque', 'empty_helper_dirs_retained', 'empty_service_dirs_retained')
+        'older_pending', 'allow_opaque', *RETAINED_DIR_FLAGS)
         if type(value.get(key)) is bool}
     for key, allowed in (
+            ('failed_install_component', (*REMOVAL_COMPONENTS.values(), 'tile')),
             ('proof_kind', ('none', 'volatile-marker', 'kernel-only', 'kernel-uptime', 'unknown')),
             ('phase', ('boot-probe', 'writers', 'before-stop', 'before-packages', 'after-packages', 'final-readback', 'finish-readback')),
             ('decision', ('observing', 'restart-requested', 'awaiting-restart', 'observation-blocked',
@@ -122,7 +124,7 @@ def removal_summary(pending):
         result['failure_phase'] = phase_reason
     proof = pending.get('result')
     if stage == 'verified-clean' and type(proof) is dict:
-        for key in ('empty_helper_dirs_retained', 'empty_service_dirs_retained'):
+        for key in RETAINED_DIR_FLAGS:
             if proof.get(key) is True:
                 result[key] = True
     if stage == 'restart-required' and (triggers := restart_triggers(pending.get('cleanup_restart_triggers'))):
