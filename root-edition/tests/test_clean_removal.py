@@ -1033,6 +1033,164 @@ class PartialDeviceRemoval(unittest.TestCase):
         patcher=patch.dict(sys.modules,{'cleanup_system_updater':module});patcher.start();self.addCleanup(patcher.stop)
         return fixture,module,system,paths,legacy
 
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
+    def test_embedded_no_instance_cannot_retire_a_pending_preview(self):
+        import deploy
+        from runtime import c1_keyfilter as backend
+        from runtime import embedded_home as embedded
+        from test_embedded_keyfilter_guard import EmbeddedKeyfilterGuardTests
+
+        guard = EmbeddedKeyfilterGuardTests()
+        guard.setUp()
+        self.addCleanup(guard.tearDown)
+        driver, identifier, root, _, _, calls, present = self.fixture(unknown=True)
+        request = 'request-' + identifier
+        original = driver.ownership.store.read(request)
+        (root / 'c1-keyfilter').mkdir(mode=0o700)
+        (guard.root / 'luna-close-reply').write_text('{"returnValue":false,"errorText":"app is not running"}')
+        selected = dict(schema=4, admission=dict(
+            target_sha256='3436252e8f41b1a853d71c52105b84cefbb0f8d447aba68fa1af7cd30df10199'))
+        # A queued launch can gain its web process after a valid snapshot.
+        row = dict(id='example.player', processid='instance', webprocessid='234')
+        rows = [row]
+
+        def restore(args):
+            return dict(returnValue=True, result=backend.restore_for_removal(root, os.getuid()))
+
+        with patch.object(backend, 'selection', return_value=selected), \
+                patch.object(backend, 'binary', return_value=guard.binary), \
+                patch.object(backend, 'stop_controller'), patch.object(backend, 'change_chain'), \
+                patch.object(embedded, 'current', return_value=(42, embedded.STOCK_QML)), \
+                patch.object(backend, 'luna', return_value=dict(returnValue=True, running=rows)) as luna, \
+                patch.object(deploy, 'command', side_effect=restore), patch.object(driver.device, 'log'):
+            for running in (False, True):
+                if running:
+                    rows.append(dict(row, id=backend.APP, webprocessid='235'))
+                result = driver.clean_remove(identifier)
+                self.assertEqual(result['stage'], 'original-writers-fenced')
+                self.assertEqual(result['state'], 'recovery_required')
+                self.assertEqual(result['last_failure']['cleanup_step'], 'runtime-restore')
+                self.assertEqual(backend.read_intent(root, os.getuid())['phase'], 'recovering')
+                self.assertEqual(driver.ownership.store.read(request), original)
+                self.assertTrue(present)
+                self.assertFalse(any(call.startswith(('remove-', 'cleanup-')) for call in calls))
+            luna.assert_not_called()
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
+    def test_absent_embedded_preview_requires_two_boot_proof_before_cleanup(self):
+        import hashlib
+        import json
+        import deploy
+        import install_device
+        from runtime import c1_keyfilter as backend, embedded_home as embedded
+        from test_embedded_keyfilter_guard import EmbeddedKeyfilterGuardTests
+
+        guard = EmbeddedKeyfilterGuardTests()
+        guard.setUp()
+        self.addCleanup(guard.tearDown)
+        driver, identifier, root, _, _, calls, present = self.fixture(unknown=True)
+        import provision
+        device = driver.device
+        original = dict(driver.store.read('request-'+identifier), home_changed=False)
+        driver.store.write('request-'+identifier, original)
+        (root/'c1-keyfilter').mkdir(mode=0o700)
+        selected = dict(schema=4, backend='c1-native-gate', experimental=True,
+                        routing='compositor-keyfilter-v1', native_sha256='a'*64,
+                        admission=dict(model='60UJ6050-UA', firmware='06.10.55', webos='3.9.0',
+                            target_sha256='3436252e8f41b1a853d71c52105b84cefbb0f8d447aba68fa1af7cd30df10199',
+                            target=dict(ino=1, dev=1, size=52, mtime_ns=1)))
+        descriptor = root/'home-backend.json'
+        descriptor.write_text(json.dumps(selected))
+        digest = hashlib.sha256(descriptor.read_bytes()).hexdigest()
+        reply = guard.root/'luna-close-reply'
+        reply.write_text('{"returnValue":false,"errorText":"no app description"}')
+        row = dict(id='other.player', processid='instance', webprocessid='234')
+        wam = dict(returnValue=True, running=[row])
+        rpc = device.rpc
+
+        def read(method, data):
+            if method == 'com.palm.webappmanager/listRunningApps':
+                return wam
+            return rpc(method, data)
+
+        def restore(args):
+            mode = next((v for v in ('checkpoint','restarted') if 'missing_preview='+repr(v) in args[-1]), None)
+            result = backend.restore_for_removal(root, os.getuid(), missing_preview=mode)
+            return dict(returnValue=True, result=result, native_restored_sha256=digest)
+
+        def held():
+            result = driver.clean_remove(identifier)
+            self.assertEqual(result['stage'], 'original-writers-fenced', result)
+            self.assertEqual(result['done'], ['original-writers-fenced'])
+            self.assertEqual(driver.store.read('request-'+identifier), original)
+            self.assertTrue(descriptor.exists())
+            self.assertFalse(any(c.startswith(('remove-', 'cleanup-')) for c in calls))
+
+        with patch.object(provision, 'LEGACY_NODE_BETA', True), patch.object(device, 'log'), \
+             patch.object(device, 'rpc', side_effect=read), patch.object(deploy, 'command', side_effect=restore), \
+             patch.object(backend, 'binary', return_value=guard.binary), patch.object(backend, 'stop_controller'), \
+             patch.object(backend, 'change_chain'), patch.object(embedded, 'matches', return_value=True) as matches, \
+             patch.object(embedded, 'current', return_value=(42, embedded.STOCK_QML)) as current:
+            held()  # A registered app could still have a queued launch.
+            present.clear()
+            matches.return_value = False
+            held()
+            matches.return_value = True
+            reply.write_text('{"returnValue":false,"errorText":"not authorized"}')
+            held()
+            reply.write_text('{"returnValue":false,"errorText":"no app description"}')
+            for _ in range(2):
+                result = driver.clean_remove(identifier)
+                self.assertEqual(result['stage'], 'restart-required', result)
+                self.assertEqual(result['done'], ['original-writers-fenced'])
+                self.assertTrue(descriptor.exists())
+                self.assertFalse(any(c.startswith(('remove-', 'cleanup-')) for c in calls))
+            # The kernel ID can repeat. The volatile session token must change.
+            session = device.boot_id().split(':')[0]+':session-'+'b'*32
+            device.boot_id = lambda: session
+            driver = Coordinator(device, Ownership(driver.store), driver.read)
+            present.add(deploy.APP)
+            held()
+            present.clear()
+            for path in (root/'ls2-provision-snapshot.json', root/'service',
+                         install_device.INIT/'50-clean-your-tv-root', device.package_paths(deploy.APP)[0]):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                held()
+                path.unlink()
+            wam['running'].append(dict(row, id=deploy.APP))
+            held()
+            wam['running'].pop()
+            wam['returnValue'] = False
+            held()
+            wam['returnValue'] = True
+            wam['running'].append({'id':'incomplete'})
+            held()
+            wam['running'].pop()
+            current.return_value = (42, 'foreign')
+            held()
+            current.return_value = (42, embedded.STOCK_QML)
+            reply.write_text('{"returnValue":false,"errorText":"app is not running"}')
+            # A late launch after readback must still veto all package work.
+            cleanup = device.shared_cleanup
+            def delayed(action, record, **kwargs):
+                if action == 'stop':
+                    wam['running'].append(dict(row, id=deploy.APP))
+                return cleanup(action, record, **kwargs)
+            with patch.object(device, 'shared_cleanup', side_effect=delayed):
+                blocked = driver.clean_remove(identifier)
+                self.assertEqual(blocked['stage'], 'controls-restored')
+                self.assertEqual(blocked['packages'], {})
+                self.assertTrue(descriptor.exists())
+            wam['running'].pop()
+            with patch.object(device, 'sweep_package', wraps=device.sweep_package) as sweep:
+                result = driver.clean_remove(identifier)
+                self.assertFalse(any(call.args[0] == deploy.APP for call in sweep.call_args_list))
+            self.assertEqual(result['stage'], 'verified-clean', result)
+            self.assertFalse(any(c.startswith('remove-') for c in calls))
+            self.assertFalse(descriptor.exists())
+            self.assertTrue(driver.inspect(for_install=True)['can_install'])
+
     def test_restore_subprocess_failure_names_boundary_and_retains_inverse(self):
         import subprocess, deploy
         driver,identifier,root,updater,payload,calls,present=self.fixture()
