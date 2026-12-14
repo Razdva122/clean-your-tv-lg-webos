@@ -26,38 +26,6 @@ W18H_LOADER_FILES = {
     '/usr/sbin/configd': '326320b29fd9ce8dc6e378979aa9a2de9011bc2c12e3c23a68298e499ba925a3',
 }
 W18H_STOCK_SYSTEM_UI_SHA256 = 'a28d9fee1256258b56727dd3827c3925c07badbb51349a8c1a8189fdfbbb1279'
-LEGACY_COMPOSITOR_SHA256 = '3436252e8f41b1a853d71c52105b84cefbb0f8d447aba68fa1af7cd30df10199'
-LEGACY_CLOSE_FILES = {
-    COMPOSITOR: LEGACY_COMPOSITOR_SHA256,
-    Path('/usr/sbin/sam'): 'e715d1dfc25bab7a798b24c768992c20f9184bda09e683f1e4939d60f7b1a027',
-    Path('/usr/lib/libWebAppMgr.so.1.0.0'): '298de5e31962ac7e0b85acb8e0847a220df707fc2dbb244571acd4667be540a3',
-    Path('/usr/lib/libWebAppMgrCore.so.1.0.0'): 'd1471c482aa7afc83cf70894a37e576b09d7421f8e4e86609f12f1ee0990c13e',
-}
-
-
-def verify_legacy_close(admission):
-    """Corroborate only SAM's exact no-instance reply on the embedded #410 build."""
-    k = backend()
-    if admission['target_sha256'] != LEGACY_COMPOSITOR_SHA256:
-        raise ValueError('Unrecognized embedded Home close contract')
-    for path, digest in LEGACY_CLOSE_FILES.items():
-        if hashlib.sha256(k.legacy.native_home(target=path)).hexdigest() != digest:
-            raise ValueError('Embedded application manager changed')
-    # SAM subscribes to this WAM list. Check the producer directly in case
-    # SAM has not yet received an update. A foreground query misses background apps.
-    reply = k.luna('luna://com.palm.webappmanager/listRunningApps', {'includeSysApps': True})
-    rows = reply.get('running') if isinstance(reply, dict) else None
-    if (not isinstance(rows, list) or not 1 <= len(rows) <= 128
-            or set(reply) != {'returnValue', 'running'} or reply['returnValue'] is not True):
-        raise ValueError('Web application inventory unverified')
-    for row in rows:
-        if (not isinstance(row, dict) or set(row) != {'id', 'processid', 'webprocessid'}
-                or not isinstance(row['id'], str) or not re.fullmatch(r'[A-Za-z0-9._-]{1,255}', row['id'])
-                or not isinstance(row['processid'], str) or not row['processid'].strip()
-                or not isinstance(row['webprocessid'], str)
-                or not re.fullmatch(r'[1-9][0-9]{0,9}', row['webprocessid'])
-                or row['id'] == k.APP):
-            raise ValueError('Root web application retirement unverified')
 
 
 def backend():

@@ -1,5 +1,4 @@
 """Exercise the shared guardian against an embedded compositor Home target."""
-import json
 import os
 import shutil
 import subprocess
@@ -50,22 +49,6 @@ class EmbeddedKeyfilterGuardTests(unittest.TestCase):
         self.assertIn('closeByAppId', calls[0])
         self.assertIn('com.cleanyourtv.root.preview', calls[0])
         self.assertNotIn('com.webos.app.home', calls[0])
-
-    def test_legacy_absence_is_distinct_but_never_native_success(self):
-        absent = dict(returnValue=False, errorText='app is not running')
-        for value, expected in (
-                (absent, 'legacy-not-running-no-code'),
-                (dict(absent, errorCode=None), 'rejected'),
-                (dict(absent, errorText='no app description'), 'legacy-no-app-description'),
-                (dict(absent, errorText='app is not running '), 'rejected'),
-                (dict(absent, detail='PRIVATE'), 'rejected')):
-            with self.subTest(value=value):
-                (self.root / 'luna-close-reply').write_text(json.dumps(value))
-                result, status = self.run_guard('--restore')
-                self.assertEqual(status, 1)
-                self.assertEqual(result['reason'], 'ui_release_failed')
-                self.assertEqual(result['close_result'], expected)
-                self.assertNotIn('PRIVATE', str(result))
 
     def test_embedded_identity_drift_refuses_the_stock_proof(self):
         (self.root / 'compositor').write_bytes(b'changed compositor'.ljust(53, b'\0'))

@@ -355,43 +355,6 @@ jobs:
           name: ${{ matrix.asset }}
           path: ${{ matrix.binary }}
           if-no-files-found: error
-      - name: Verify the uploaded issue 410 Linux archive and both Root Beta variants
-        if: inputs.test_build && runner.os == 'Linux'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python - <<'VERIFY'
-          import hashlib, json, os, runpy, subprocess, zipfile
-          from pathlib import Path
-          from PyInstaller.archive.readers import CArchiveReader
-          api = 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/actions/'
-          listing = subprocess.check_output(['gh', 'api', api+'runs/'+os.environ['GITHUB_RUN_ID']+'/artifacts?per_page=100'])
-          artifact, = [a for a in json.loads(listing)['artifacts'] if a['name']=='cytv-linux-x64' and not a['expired']]
-          path = Path(os.environ['RUNNER_TEMP']) / 'cli.zip'
-          with path.open('wb') as stream:
-              subprocess.run(['gh','api',api+'artifacts/'+str(artifact['id'])+'/zip'],stdout=stream,check=True)
-          assert path.stat().st_size == artifact['size_in_bytes']
-          with path.open('rb') as stream:
-              assert 'sha256:'+hashlib.file_digest(stream,'sha256').hexdigest() == artifact['digest']
-          with zipfile.ZipFile(path) as archive:
-              assert archive.namelist()==['cytv']
-              with archive.open('cytv') as source, open('dist/cytv','rb') as local:
-                  assert hashlib.file_digest(source,'sha256').digest()==hashlib.file_digest(local,'sha256').digest()
-          reader=CArchiveReader('dist/cytv')
-          def data(name):
-              return reader.extract('payload/'+name)
-          versions=json.loads(Path('release-versions.json').read_text())
-          count=runpy.run_path('scripts/assemble-release.py')['verify_embedded'](data,versions)
-          for folder in ('root-c1','root-c1-720p'):
-              base='legacy-root-beta/'+folder+'/runtime/'
-              for name,source in [('embedded_home.py','embedded_home.py'),('c1_keyfilter.py','compositor_home.py')]:
-                  assert data(base+name)==Path('root-edition/runtime',source).read_bytes()
-              guard=data(base+'c1-keyfilter-guard')
-              assert guard[:4]==b'\x7fELF' and guard[18:20]==b'\x28\x00'
-              assert b'legacy-not-running-no-code' in guard and b'legacy-no-app-description' in guard
-          assert data('legacy-root-beta/root-updater/install_driver.py')==Path('root-edition/install_driver.py').read_bytes()
-          print('Verified Linux ZIP, executable, both ARM guardians, runtime and',count,'payload hashes')
-          VERIFY
       - uses: actions/upload-artifact@v4
         with:
           overwrite: true
