@@ -94,6 +94,86 @@ class RuntimeTests(unittest.TestCase):
             {'category': 'general', 'key': 'defaultApps'},
         ])
 
+    def test_c3_restore_after_activation_requires_the_same_factory_handler(self):
+        self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
+        self.admission['target']['size'] = 54780
+        self.prepare()
+        token = '1'*32
+        own = self.k.filter_entry(self.root)
+        self.k.atomic(self.root/'c1-keyfilter/ownership.json', dict(schema=1, entry=own, token=token), self.uid)
+        vendor = [{'file': '/usr/lib/qml/KeyFilters/key%d.js' % i, 'handler': 'key'} for i in range(17)]
+        vendor.append({'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'})
+        missing = {'returnValue': True, 'settings': {'defaultApps': {'MembershipApp': 'other'}}}
+        for case in ('routing-only', 'explicit', 'removal', 'removal-drift', 'boot-drift', 'changed-handler', 'changed-base', 'changed-home',
+                     'null', 'empty', 'malformed', 'denied', 'foreign', 'changed-chain'):
+            with self.subTest(case=case):
+                self.k.write_intent(self.root, True, token, 'active', self.uid)
+                chain = [own, *vendor]
+                base = vendor[::-1] if case == 'changed-base' else vendor
+                self.k.atomic(self.root/'base.json', {'keyFilters': base}, self.uid)
+                other = {'null': None, 'empty': '', 'foreign': 'other.launcher'}
+                second = {'returnValue': True, 'settings': {'defaultApps': {'home': other[case]}}} if case in other else missing
+                if case == 'malformed':
+                    second = {'returnValue': True, 'settings': {}}
+                if case == 'denied':
+                    second = {'returnValue': False, 'errorCode': -1}
+                def observe():
+                    if case == 'changed-chain':
+                        chain.reverse()
+                    return dict(self.admission, target_sha256='e'*64) if case == 'changed-home' else self.admission
+                def write(value, *, volatile):
+                    self.assertTrue(volatile)
+                    chain[:] = value
+                with patch.object(self.k, 'native', return_value=self.proof()), \
+                        patch.object(self.k, 'read_chain', side_effect=lambda: chain.copy()), \
+                        patch.object(self.k, 'write_chain', side_effect=write), \
+                        patch.object(self.k, 'probe', side_effect=observe), \
+                        patch.object(self.k, 'FACTORY_FILTERS', self.root/'base.json'), \
+                        patch.object(self.k, 'C3_SYSTEM_UI_SHA256', hashlib.sha256(b'factory').hexdigest()), \
+                        patch.object(self.k, 'vendor_script', return_value=b'drift' if case in ('changed-handler','removal-drift','boot-drift') else b'factory'), \
+                        patch.object(self.k, 'luna', side_effect=[missing, second]) as settings:
+                    accepted = case in ('routing-only', 'explicit', 'removal')
+                    if accepted:
+                        self.assertEqual(self.k.restore_locked(self.root, self.uid, routing_only=case=='routing-only',
+                                         explicit_restore=case=='explicit', for_removal=case=='removal'), 'restored')
+                        self.assertEqual([c.args[1] for c in settings.call_args_list], [
+                            {'category':'general', 'keys':['defaultApps']}, {'category':'general', 'key':'defaultApps'}])
+                    else:
+                        with self.assertRaises(ValueError):
+                            self.k.restore_locked(self.root, self.uid, routing_only=case not in ('removal-drift','boot-drift'),
+                                                  for_removal=case=='removal-drift')
+                    self.assertNotIn(own, chain)
+                    self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'],
+                                     'disabled' if accepted else 'recovering')
+                    with patch.object(self.k, 'verify_ready', return_value={'integrity_verified': True}):
+                        status = self.k.status(self.root, self.uid)
+                    self.assertIs(status['effective']['stock_verified'], accepted)
+                    self.assertEqual(status['intent']['phase'], 'disabled' if accepted else 'recovering')
+
+    def test_c3_rechecks_route_before_arming_even_without_resume_support(self):
+        self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
+        self.prepare()
+        stock = [{'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]
+        with patch.object(self.k, 'probe', return_value=self.admission), \
+                patch.object(self.k, 'verify_ready', return_value={'integrity_verified':True}), \
+                patch.object(self.k, 'native', return_value=self.proof()), \
+                patch.object(self.k, 'read_chain', return_value=stock), \
+                patch.object(self.k, 'reboot_resume_supported', return_value=False), \
+                patch.object(self.k, 'luna', return_value={'returnValue':True,
+                             'settings':{'defaultApps':{'home':'other.launcher'}}}), \
+                patch('helper_bridge.require_idle', side_effect=AssertionError('reached activation')), \
+                patch.object(self.k, 'write_config') as write:
+            with self.assertRaisesRegex(ValueError, 'LG Home destination'):
+                self.k.enable_locked(self.root, self.uid, 0)
+            write.assert_not_called()
+
+    def test_c3_no_override_is_not_permission_to_resume(self):
+        missing = {'returnValue': True, 'settings': {'defaultApps': {}}}
+        with patch.object(self.k, 'luna', return_value=missing):
+            with self.assertRaises(ValueError) as caught:
+                self.k.require_stock_home_destination()
+            self.assertEqual(caught.exception.destination_check, 'home-missing')
+
     def test_restore_failure_preserves_native_reason_without_accepting_refusal(self):
         from types import SimpleNamespace
         failure = dict(self.proof(), returnValue=False, reason='ui_release_failed')

@@ -353,6 +353,14 @@ def tv_summary(value):
         observation = choice(value.get('root_compositor_observation'), COMPOSITOR_FAILURES, None)
         if observation is not None:
             result['root_compositor_observation'] = observation
+    if 'root_c3_home' in value:
+        from .root_capabilities import C3_SETTINGS
+        route = mapping(value['root_c3_home'])
+        result['root_c3_home'] = {
+            'bulk': choice(route.get('bulk'), C3_SETTINGS),
+            'single': choice(route.get('single'), C3_SETTINGS),
+            'destination': choice(route.get('destination'), ('lg', 'factory-handler', 'unverified')),
+        }
     if 'root_keyfilters_probe' in value:
         probe = mapping(value['root_keyfilters_probe'])
         probe_state = choice(probe.get('state'), KEYFILTER_PROBE_STATES, None)
