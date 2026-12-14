@@ -66,6 +66,8 @@ O assistente usa inicialmente o idioma do sistema e salva sua escolha explícita
 3. No-root: digite o código do Developer Mode e aceite a solicitação na TV. Root: use suas credenciais SSH. Aceite uma nova identidade SSH apenas para sua própria TV em uma rede confiável. Se uma chave salva mudou, pare e investigue.
 4. Siga o assistente. Mantenha a TV ligada, a mesma rede e o CYTV aberto até terminar. Não force a parada do app Android.
 
+Se o download dos ícones no computador estiver lento, escolha “Pular os ícones restantes” para continuar.
+
 No instalador para computador, após verificar a conexão, escolha **Continuar configuração** para manter a mesma conexão e edição. O assistente explica o estado de uma instalação anterior; os resultados técnicos ficam em **Detalhes**. Se uma operação anterior precisar de recuperação, use primeiro a ação de recuperação oferecida. A configuração verifica as versões instaladas e pede confirmação antes de alterações. As solicitações de reinicialização salvas são verificadas novamente; o assistente só pede para reiniciar quando a limpeza atual exige isso.
 
 Se a instalação do Root oferecer a substituição da integração atual do Home, confirme apenas se quiser restaurar o LG Home e continuar. Se recusar, o Home atual continua em uso.
@@ -107,6 +109,10 @@ O instalador no computador verifica sua escolha automaticamente. Selecione **Mai
 <a id="uso-e-recuperação"></a>
 
 ## 6. Uso e recuperação
+
+Se após a recuperação do No-root ainda for preciso configurar as atualizações e a reversão, execute `cytv enable-system-updates` no computador. Selecione a mesma conexão SSH root salva e confirme. Não reinstale o Home.
+
+Ao confirmar a remoção de um papel de parede pessoal, você também exclui o arquivo correspondente da biblioteca de papéis de parede da TV.
 
 Durante a recuperação, confira separadamente o destino do botão Home, o estado verificado dos pacotes e a etapa pendente. Se faltar uma verificação, mantenha a conexão salva e siga a próxima etapa indicada. O relatório de diagnóstico inclui os mesmos dados.
 

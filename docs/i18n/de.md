@@ -66,6 +66,8 @@ Der Desktop-Assistent verwendet zunächst die Systemsprache und speichert eine a
 3. No-root: Geben Sie den Code aus Developer Mode ein und bestätigen Sie die Anfrage am TV. Root: Verwenden Sie Ihren SSH-Zugang. Bestätigen Sie eine neue SSH-Identität nur für Ihren eigenen TV im vertrauenswürdigen Netz. Bei einem geänderten gespeicherten Schlüssel stoppen und die Ursache klären.
 4. Folgen Sie dem Assistenten. Lassen Sie TV und CYTV eingeschaltet und wechseln Sie bis zum Abschluss nicht das Netzwerk. Beenden Sie die Android-App nicht zwangsweise.
 
+Wenn das Laden der Symbole am Computer lange dauert, wählen Sie „Restliche Symbole überspringen“.
+
 Wähle im Desktop-Installationsprogramm nach erfolgreicher Verbindungsprüfung **Einrichtung fortsetzen**, um dieselbe TV-Verbindung und Edition zu behalten. Der Assistent erklärt den Zustand einer früheren Installation; technische Ergebnisse stehen unter **Details**. Falls eine frühere Aktion Wiederherstellung erfordert, nutze zuerst die angebotene Wiederherstellung. Vor Änderungen prüft die Einrichtung installierte Versionen und fragt nach Bestätigung. Gespeicherte Neustartanforderungen werden erneut geprüft; der Assistent fordert einen Neustart nur an, wenn die aktuelle Bereinigung ihn benötigt.
 
 Wenn der Installer anbietet, die aktuelle Home-Integration zu ersetzen, bestätigen Sie nur, wenn Sie LG Home wiederherstellen und die Root-Installation fortsetzen möchten. Wenn Sie ablehnen, bleibt das aktuelle Home aktiv.
@@ -107,6 +109,10 @@ Das Installationsprogramm auf dem Computer prüft Ihre Auswahl automatisch. Wäh
 <a id="bedienung-und-wiederherstellung"></a>
 
 ## 6. Bedienung und Wiederherstellung
+
+Falls nach der No-root-Wiederherstellung noch Updates und Rollback eingerichtet werden müssen, führen Sie `cytv enable-system-updates` am Computer aus. Wählen Sie dieselbe gespeicherte Root-SSH-Verbindung und bestätigen Sie. Installieren Sie Home nicht erneut.
+
+Wenn Sie das Entfernen eines eigenen Hintergrunds bestätigen, wird die zugehörige Datei auch aus der Hintergrundbibliothek des Fernsehers gelöscht.
 
 Prüfen Sie bei der Wiederherstellung das Ziel der Home-Taste, den Paketnachweis und den offenen Schritt einzeln. Fehlt eine Prüfung, behalten Sie die gespeicherte Verbindung und folgen Sie dem angezeigten nächsten Schritt. Der Diagnosebericht enthält dieselben Angaben.
 
