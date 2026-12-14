@@ -369,7 +369,7 @@ class SSAP:
                                    logger=logger)
         try:
             self.ws = connect(url, ssl=tv_context(), **connect_options)
-        except ssl.SSLError:
+        except (ssl.SSLError, ConnectionResetError):
             # Retry only the TLS connection, before sending any pairing data.
             self.ws = connect(url, ssl=tv_context(compatible=True), **connect_options)
         try:

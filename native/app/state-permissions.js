@@ -1202,7 +1202,8 @@ var records = {
   pid: ['controller.pid', 420, 'app', 128],
   logger: ['controller.log', 420, 'app', 131072]
 };
-['home', 'input', 'catalog', 'ribbon'].forEach(function (prefix) {
+var channelPrefixes = ['home', 'input', 'catalog', 'ribbon'];
+channelPrefixes.forEach(function (prefix) {
   records[prefix + '-request'] = [prefix + '-request.json', 432, 'channel'];
   records[prefix + '-response'] = [prefix + '-response.json', 432, 'channel'];
 });
@@ -1328,6 +1329,28 @@ function channelSession(directory, settings, create, action) {
     return session(channel, settings, action);
   });
 }
+// A hint can only skip a missing request for this poll. Never consume bytes
+// here or use a positive result as authority for the subsequent checked read.
+prepare.channelRequestHints = function (directory) {
+  return channelSession(
+    directory,
+    { role: 'channel', operation: 'record' },
+    false,
+    function (s) {
+      var hints = {};
+      channelPrefixes.forEach(function (prefix) {
+        try {
+          fs.lstatSync(records[prefix + '-request'][0]);
+          hints[prefix] = true;
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      });
+      s.check();
+      return hints;
+    }
+  );
+};
 prepare.readChannelRecord = function (directory, kind) {
   var record =
     Object.prototype.hasOwnProperty.call(records, kind) && records[kind];
