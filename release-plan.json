@@ -217,6 +217,16 @@
         410
       ],
       "summary": "Finish interrupted W17P Root removal when the preview stays absent across reboot"
+    },
+    {
+      "pr": 1101,
+      "issues": [],
+      "summary": "Fix Home input, update recovery, installer reliability and background I/O"
+    },
+    {
+      "pr": 1103,
+      "issues": [],
+      "summary": "Explain icon skipping, No-root recovery and wallpaper removal in 13 guides"
     }
   ],
   "excluded": [],
