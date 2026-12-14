@@ -925,6 +925,58 @@ class LocalDevice:
         state=disabled.get('state',{})
         return disabled.get('returnValue') is True and state.get('enabled') is False and not state.get('error')
 
+    def missing_preview_candidate(self, record):
+        # The synchronous native Beta path prepares its guardian *before*
+        # submitting the IPK. Never infer absence from the journal alone.
+        original = record['original']
+        request = original.get('request') or {}
+        deployment = (record.get('fenced_components') or {}).get('deploy')
+        if (not isinstance(deployment, dict) or deployment.get('app') != APP
+                or type(deployment.get('version')) is not int or deployment['version'] != 1
+                or deployment.get('stage') not in ('install-submitting', 'install-accepted')
+                or original['components'].get('deploy') != deployment
+                or request.get('action') != 'install' or request.get('stage') != 'root-deploy'
+                or request.get('state') != 'recovery_required' or request.get('home_changed') is not False
+                or request.get('operation') != record['operation'] or request.get('lease') != record['lease']
+                or original.get('submission') is not None or record.get('packages')):
+            return False
+        store = self.ownership.store
+        backup = store.read('routing-backup-'+record['operation'])
+        raw = backup.get('home-backend.json')
+        return (isinstance(raw, str) and json.loads(raw).get('schema') == 4
+                and store.read('request-'+record['operation']) == request
+                and safe_bytes(ROOT/'home-backend.json', uid=store.uid) == raw.encode()
+                and read_journal(ROOT/'deploy.json') == dict(version=1, app=APP, stage='cancellation-admitted')
+                and self.package_registrations_gone(APP))
+
+    def require_missing_preview(self, record):
+        # Package absence across boot excludes a future launch from the old
+        # queue. WAM only vetoes a live instance, including hidden web apps.
+        if (not self.package_registrations_gone(APP)
+                or _optional_record(self.ownership.store,'owner-backup-'+record['operation']) is not None
+                or os.path.lexists(INIT/'50-clean-your-tv-root')
+                or any(os.path.lexists(ROOT/name) for name in (
+                    'ls2-provision-snapshot.json','recovery-provision.pending.json','recovery-provision.json',
+                    'service','run-recovery-service','install-terminal.json','startup-hook.json',
+                    'profile-trial.json','persistent-intent.json','persistent-binding.json','boot-continuation.json'))):
+            raise ValueError('preview_absence_unverified')
+        idle = self.rpc('com.webos.appInstallService/status', {'subscribe':True})
+        if idle.get('returnValue') is not True or idle.get('status',{}).get('apps') != []:
+            raise ValueError('installer_not_idle')
+        reply = self.rpc('com.palm.webappmanager/listRunningApps', {'includeSysApps':True})
+        rows = reply.get('running')
+        if (reply.get('returnValue') is not True or set(reply) != {'returnValue','running'}
+                or not isinstance(rows, list) or len(rows) > 128):
+            raise ValueError('preview_process_unverified')
+        for row in rows:
+            if (not isinstance(row, dict) or not isinstance(row.get('id'), str)
+                    or not re.fullmatch(r'[A-Za-z0-9._-]{1,255}',row['id']) or row['id'] == APP
+                    or not isinstance(row.get('processid'), str) or not row['processid'].strip()
+                    or not isinstance(row.get('webprocessid'), str)
+                    or not re.fullmatch(r'[1-9][0-9]{0,9}',row['webprocessid'])):
+                raise ValueError('preview_process_unverified')
+        self.clean_quiescent(record, all_processes=True)
+
     def clean_remove(self, record, save):
         """Full removal using current support, old snapshots and original locks."""
         from clean_removal import locks, routes, remove_packages, restore_registrations, validate_restored_root_api, boot_format, verified_restart, cleanup_step
@@ -980,6 +1032,24 @@ class LocalDevice:
                         store.write('deploy',{'version':1,'app':APP,'stage':'cancellation-admitted'})
                     else:store.write('bootstrap',{'phase':'cancellation-admitted'})
                 record['done'].append('original-writers-fenced');save('original-writers-fenced')
+            preview_boot = record.get('preview_absence_boot')
+            if preview_boot is not None:
+                if 'controls-restored' not in record['done']:
+                    save('original-writers-fenced')
+                with cleanup_step('runtime-restore'):
+                    if (not provision.LEGACY_NODE_BETA or boot_format(preview_boot) != 'session'
+                            or not os.path.lexists(ROOT) or private.get('resident_installer')
+                            or private.get('external_update_hint')
+                            or ('controls-restored' not in record['done'] and preview_boot != baseline)):
+                        raise ValueError('preview_restart_unverified')
+                    self.require_missing_preview(record)
+                    observed_boot = current_boot or self.boot_id()
+                    if boot_format(observed_boot) != 'session':
+                        raise ValueError('preview_restart_unverified')
+                    if observed_boot == preview_boot:
+                        save('restart-required')
+                        return {'removed':False, 'verified_clean':False, 'restart_required':True,
+                                'restart_triggers':['prior-operation-unresolved']}
             self.close_running_ribbons(self.apps())
             startup_failed=bool(record.get('cleanup_startup_unavailable')) and not restarted
             checked_routes = None
@@ -1001,9 +1071,16 @@ class LocalDevice:
                 if os.path.lexists(ROOT):
                     # Current verified runtime reads old state as data. Guardian,
                     # key-up and emergency restoration execute before unregister.
+                    with cleanup_step('runtime-restore'):
+                        missing_preview = None
+                        if provision.LEGACY_NODE_BETA and self.missing_preview_candidate(record):
+                            missing_preview = 'restarted' if preview_boot else 'checkpoint'
+                        elif preview_boot:
+                            raise ValueError('preview_absence_changed')
                     program=('import sys,json;sys.path.insert(0,'+repr(str(self.payload/'root-updater'))+');'
                              'from clean_removal import runtime_restore_report;'
-                             'reply=runtime_restore_report('+repr(str(self.payload/'root'))+');'
+                             'reply=runtime_restore_report('+repr(str(self.payload/'root'))+
+                             (',missing_preview='+repr(missing_preview) if missing_preview else '')+');'
                              'print(json.dumps(reply),flush=True);sys.exit(0 if reply["returnValue"] is True else 1)')
                     with cleanup_step('runtime-restore'):
                         original=(record.get('fenced_components') or {}).get('deploy') or {}
@@ -1048,6 +1125,20 @@ class LocalDevice:
                             restored={'returnValue':True,'result':'absent'}
                         else:
                             restored=self.cleanup_child(program)
+                        if missing_preview == 'checkpoint' and restored.get('result') == 'preview-restart-required':
+                            self.require_missing_preview(record)
+                            if (boot_format(current_boot) != 'session' or self.boot_id() != current_boot
+                                    or private.get('resident_installer') or private.get('external_update_hint')):
+                                raise ValueError('preview_restart_unverified')
+                            record['preview_absence_boot'] = record['cleanup_boot_id'] = current_boot
+                            save('restart-required')
+                            return {'removed':False, 'verified_clean':False, 'restart_required':True,
+                                    'restart_triggers':['prior-operation-unresolved']}
+                        if preview_boot:
+                            if (restored.get('result') != 'restored' or not self.missing_preview_candidate(record)
+                                    or restored.get('native_restored_sha256') != sha(safe_bytes(ROOT/'home-backend.json',uid=uid))):
+                                raise ValueError('preview_absence_changed')
+                            self.require_missing_preview(record)
                         if restored.get('result') not in ('restored','absent'):raise ValueError('controls_restore_unverified')
                         if restored.get('native_restored_sha256') is not None:
                             record['native_restored_sha256']=restored['native_restored_sha256']
@@ -1117,7 +1208,7 @@ class LocalDevice:
                 with cleanup_step('home-readback'):
                     checked_routes = record['routes'] = routes(self,record,retire_orphan=True)
                 record['done'].append('controls-restored');save('controls-restored')
-            elif record.get('routes') == {'mode': 'stock-profiles'}:
+            elif preview_boot or record.get('routes') == {'mode': 'stock-profiles'}:
                 with cleanup_step('home-readback'):
                     checked_routes = routes(self, record)
                     if checked_routes != record['routes']:
@@ -1156,6 +1247,11 @@ class LocalDevice:
             present = None
             if provision.LEGACY_NODE_BETA:
                 present = self.apps()
+                if preview_boot:
+                    with cleanup_step('runtime-restore'):
+                        if APP in present:
+                            raise ValueError('preview_absence_changed')
+                        self.require_missing_preview(record)
                 if APP in present:
                     with cleanup_step('provision-rollback'):
                         snapshot = self.beta_removal_snapshot(record)
@@ -1164,7 +1260,15 @@ class LocalDevice:
                                 self.rpc, fenced_deploy=(record.get('fenced_components') or {}).get('deploy'))
                         else:
                             provision.verify_beta_removal_registration(self.rpc, snapshot)
+                        if self.beta_removal_snapshot(record) != snapshot:
+                            raise ValueError('provision_evidence_changed')
+                elif record['packages'].get(APP, {}).get('state') == 'removing':
+                    # SAM can drop the app after a lost terminal. Keep the
+                    # original inverse until the same removal proves absence.
+                    with cleanup_step('provision-rollback'):
                         self.beta_removal_snapshot(record)
+                        if not self.package_registrations_gone(APP):
+                            raise ValueError('package_absence_unverified')
             packages_complete = 'package-removal' in record['done']
             if not packages_complete:
                 save('package-removal')
@@ -1181,11 +1285,14 @@ class LocalDevice:
                 record['cleanup_error'] = 'removal-failed'
                 record['last_failure'] = dict(failure_summary(error), stage='package-removal')
                 record.setdefault('failure', record['last_failure'])
-                # A lost terminal or failed absence check can leave the preview
-                # registered. Its next LS2 check still needs the original files.
-                if provision.LEGACY_NODE_BETA and record['packages'].get(APP, {}).get('state') != 'absent':
+                # Preserve the reboot proof on every package error. A registered
+                # Beta preview also needs its original LS2 files for any retry.
+                if preview_boot or (provision.LEGACY_NODE_BETA
+                                    and record['packages'].get(APP, {}).get('state') != 'absent'):
                     raise
 
+            if preview_boot:
+                self.require_missing_preview(record)
             save('private-cleanup')
             processes_stopped = True
             try:
@@ -1245,6 +1352,10 @@ class LocalDevice:
         owner = _optional_record(store, 'owner-backup-'+record['operation'])
         snapshot = read_journal(ROOT/'ls2-provision-snapshot.json')
         if owner is None and snapshot is None:
+            # Schema 4 required a snapshot before the original submission.
+            # Losing both copies cannot establish that preparation never ran.
+            if raw is not None and json.loads(raw).get('schema') == 4:
+                raise ValueError('provision_evidence_changed')
             return None
         original = owner.get('provision') if isinstance(owner, dict) else None
         # Rollback advances only the phase of the saved registration inverse.

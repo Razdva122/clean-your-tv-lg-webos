@@ -131,7 +131,7 @@ def restore_check(name):
         raise
 
 
-def runtime_restore(payload, uid=0, *, activation_token=None, routing_only=False):
+def runtime_restore(payload, uid=0, *, activation_token=None, routing_only=False, missing_preview=None):
     """Called in an isolated interpreter with only the current verified bundle.
 
     Native restore reads its original inverse/inode journal; the executable is
@@ -203,6 +203,10 @@ def runtime_restore(payload, uid=0, *, activation_token=None, routing_only=False
                 restored = backend.restore_locked(backend.STATE, uid, routing_only=True)
             else:
                 restored = backend.restore_locked(backend.STATE, uid, explicit_restore=True)
+    elif missing_preview is not None:
+        if not compositor or selected.get('schema') != 4:
+            raise ValueError('unexpected_preview_backend')
+        restored = backend.restore_for_removal(backend.STATE, uid, missing_preview=missing_preview)
     else:
         restored = backend.restore_for_removal(backend.STATE, uid) if compositor else cli.main('restore')
     domain_state = Path('/var/lib/clean-your-tv-root')
@@ -254,8 +258,9 @@ def compositor_stock_report(payload, *, retire_orphan=False):
     return _cleanup_child_report(compositor_stock, payload, **({'retire_orphan': True} if retire_orphan else {}))
 
 
-def runtime_restore_report(payload, uid=0):
-    report = _cleanup_child_report(runtime_restore, payload, uid)
+def runtime_restore_report(payload, uid=0, *, missing_preview=None):
+    options = {} if missing_preview is None else {'missing_preview': missing_preview}
+    report = _cleanup_child_report(runtime_restore, payload, uid, **options)
     return report['result'] if report['returnValue'] else report
 
 
@@ -593,6 +598,14 @@ def remove_packages(device, record, save, *, present=None, evidence=None):
     changed = False
     for app in APPS:
         receipt = {'state': 'absent', 'readback': {'app': app, 'absent': True}}
+        # The absent-preview recovery can only observe this app. Never send
+        # dev/remove or sweep files if it reappears after the last catalogue.
+        if app == APPS[0] and record.get('preview_absence_boot') is not None:
+            if app in present:
+                raise ValueError('preview_absence_changed')
+            device.absent(app)
+            checked[app] = receipt
+            continue
         try:
             if app not in present and record['packages'].get(app) == receipt:
                 try:
