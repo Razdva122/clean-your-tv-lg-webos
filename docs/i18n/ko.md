@@ -192,6 +192,7 @@ Root 설정에서 이전 No-root 제거의 복구가 표시되고 Developer Mode
 
 데스크톱 설치 프로그램에서 저장된 TV 연결로 **유지 관리 → 고급 → LG 설정 조정 (Debloat)**을 엽니다. 변경할 설정을 선택하고 **선택한 설정 적용**을 누른 다음 결과를 확인하세요. 이전 작업이 해결되지 않았다면 먼저 원래 저장된 연결로 **복구 옵션 확인**을 선택하세요.
 
+- [LG C3에서 중단된 Root 설정 계속하기](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [중단된 Root 업데이트](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)

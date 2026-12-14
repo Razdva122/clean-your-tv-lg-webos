@@ -76,11 +76,11 @@ PROGRAM = READERS + r'''
   return 'system-default-unverified';
  }
  var leasePath=base+'/operation.json';
- function originalLease(request){
+ function originalLease(request,terminal){
   var leaseRaw=read(leasePath,65536),lease=parse(leaseRaw);
   if(request.operation!==identifier||request.action!=='install'||(typeof request.lease!=='string'||!/^[a-f0-9]{32}$/.test(request.lease))||
      lease.schema!==1||lease.id!==request.lease||lease.owner!=='product'||
-     lease.journal!=='product-'+identifier+'.json'||lease.stage!==request.stage||lease.terminal!==false)fail('inconsistent');
+     lease.journal!=='product-'+identifier+'.json'||lease.stage!==request.stage||lease.terminal!==(terminal===true))fail('inconsistent');
   return leaseRaw;
  }
  function packageEvidence(){
@@ -136,6 +136,18 @@ PROGRAM = READERS + r'''
   return facts;
  }
  function nativeRequest(requestPath, requestRaw, request){
+  // A native submission after clean removal is synchronous. Its terminal
+  // record can outlive the host's setup step. This only selects inspection.
+  if(request.state==='complete'){
+   var done=originalLease(request,true),r=request.result;
+   if(request.stage!=='complete'||request.code!=='verified'||request.home_changed!==false||
+      typeof request.clean_predecessor!=='string'||!/^[a-f0-9]{32}$/.test(request.clean_predecessor)||
+      request.clean_predecessor===identifier||!r||r.returnValue!==true||r.home_changed!==false||
+      r.installed!=='com.cleanyourtv.root.preview'||Object.keys(r).length!==3||
+      !read(requestPath,65536).bytes.equals(requestRaw.bytes)||!read(leasePath,65536).bytes.equals(done.bytes))
+     fail('inconsistent');
+   return {schema:1,status:'native-complete'};
+  }
   var leaseRaw=originalLease(request);
   if(request.state!=='recovery_required'||request.stage!=='root-deploy'||request.home_changed!==false)fail('unavailable');
   var failure=request.failure||{},detail={};
@@ -549,6 +561,8 @@ def collect(remote, operation, pending=None):
         value=json.loads(raw)
         if value in [dict(schema=1,status=s) for s in ('missing','unsafe','inconsistent','unavailable')]:return value
         if is_native_pending(pending):
+            if value == {'schema':1, 'status':'native-complete'}:
+                return value
             if (isinstance(value,dict) and value.get('schema')==1 and value.get('status')=='read'
                     and value.get('operation')=='consistent-not-admission' and value.get('worker')=='not-applicable'
                     and value.get('stage')=='root-deploy'):

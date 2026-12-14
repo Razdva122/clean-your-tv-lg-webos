@@ -11,6 +11,50 @@ p = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(p)
 
 class RecoveryManifestTests(unittest.TestCase):
+    def test_completed_c3_setup_rechecks_original_package_and_registration_before_home(self):
+        import deploy
+        import installation
+        import package_identity
+        from runtime import c1_keyfilter, update_guard
+        operation, token, pins = 'a'*32, 'f'*32, ('1'*64, '2'*64)
+        owner = MagicMock()
+        lease = dict(terminal=True, stage='complete', owner='product', journal='product-'+operation+'.json')
+        owner.status.return_value = lease
+        owner.store.read.return_value = dict(clean_predecessor='c'*32)
+        with self.fixture(3), ExitStack() as stack:
+            def replace(obj, name, **kwargs):
+                return stack.enter_context(patch.object(obj, name, **kwargs))
+            replace(update_guard, 'control')
+            replace(c1_keyfilter, 'operation')
+            replace(installation, 'Ownership', return_value=owner)
+            replace(installation, 'pending_journals')
+            verified = replace(p, 'verify_retained_support', return_value={'routing':c1_keyfilter.ROUTING})
+            install = replace(package_identity, '_verify_compositor_install')
+            receipt = replace(package_identity, 'bootstrap_inventory')
+            payload = replace(deploy, 'verify_payload')
+            runtime = replace(p, 'verify_native_runtime')
+            registration = replace(p, 'verify_retained_repair_registration')
+            stop = replace(c1_keyfilter, 'check_setup_stop', return_value=token)
+            (p.STATE/'deploy.json').write_text(json.dumps(dict(version=1, app=deploy.APP, stage='installed-recovery-only')))
+            p.RUNNER.write_bytes(p.runner_bytes(local_activity=True))
+            (p.STATE/'recovery-provision.json').write_text(json.dumps(p.manifest()))
+            for attempt in (None, token):
+                reply = p.check_c3_setup(operation, pins, attempt)
+                self.assertEqual(reply, dict(returnValue=True, operation=operation, token=token, home_changed=False))
+                stop.assert_called_with(p.STATE, 0, attempt)
+                verified.assert_called_with(pins)
+            stop.reset_mock()
+            with patch.dict(lease, terminal=False):
+                self.assertEqual(p.check_c3_setup(operation, pins, token), dict(returnValue=False, check='operation'))
+            for check, stage in ((verified,'package'), (install,'package'), (receipt,'package'), (payload,'package'),
+                                 (runtime,'recovery'), (registration,'recovery')):
+                check.side_effect = ValueError('sensitive raw data')
+                self.assertEqual(p.check_c3_setup(operation, pins, token), dict(returnValue=False, check=stage))
+                check.side_effect = None
+            owner.status.side_effect = [lease, dict(lease, journal='changed')]
+            self.assertEqual(p.check_c3_setup(operation, pins, token), dict(returnValue=False, check='operation'))
+            stop.assert_not_called()
+
     @contextmanager
     def fixture(self, schema, embedded=False):
         with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:

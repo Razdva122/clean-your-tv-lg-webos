@@ -192,6 +192,7 @@ Si l’assistant demande un redémarrage complet pendant le nettoyage, débranch
 
 Dans l’installateur de bureau, ouvrez **Maintenance → Options avancées → Ajuster les réglages LG (Debloat)** avec la connexion TV enregistrée. Sélectionnez les réglages à modifier, choisissez **Appliquer les réglages sélectionnés**, puis vérifiez les résultats. Si une opération reste en attente, choisissez d’abord **Examiner les options de récupération** avec sa connexion d’origine enregistrée.
 
+- [Reprendre la configuration de Root sur un LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Mise à jour Root interrompue](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)

@@ -183,6 +183,19 @@ change.
   **Save diagnostic report…** if available. Follow the current screen if it
   offers a new check.
 
+### Continue interrupted Root setup on LG C3
+
+If setup stopped after installing Home Root and before turning on Home control,
+keep the TV on. On the same computer, open **Maintenance → Advanced → Review
+recovery options** and select the original saved Root connection.
+Confirm the check of the original operation. If the installer offers **Finish
+Root setup and turn on Home control?**, choose **Continue** to use the installed
+package. Follow the on-screen Home check.
+
+If the option is missing or the check stops, choose **Save diagnostic report…**
+and attach the report to your issue. Keep the saved connection. Leave Home Root
+closed and avoid a new setup or uninstall while recovery is pending.
+
 <a id="next-candidate-original-operation-recovery-and-full-removal"></a>
 <a id="original-operation-recovery-and-full-removal-published-v1110"></a>
 

@@ -1983,6 +1983,8 @@ else:
             event=dict(operation=pending['product_operation'],action=pending['action'],state='recovery_required',
                        stage='blocked',code='operation_requires_recovery',can_resume=False,
                        resume_reason='recovery_evidence_required',passive=observed)
+            if native_pending and observed.get('status') == 'native-complete':
+                event.update(state='complete', stage='complete', code='verified', home_changed=False)
             if native_pending and observed.get('status')=='read':
                 event.update(stage=observed['stage'],code='installation_requires_recovery',home_changed=False)
                 if 'failure' in observed:event['failure']=observed['failure']

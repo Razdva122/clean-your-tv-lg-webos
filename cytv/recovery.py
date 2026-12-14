@@ -426,6 +426,20 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             from .recovery_evidence import summary as evidence_summary
             write.recovery_evidence(evidence_summary(installer.profile, pending, result, installer.tv_info,
                                                       assessment, removal=result.get('removal')))
+        from . import root_gate
+        if root_gate.completed_native_setup(installer.profile, pending, result):
+            if not prompts.confirm('Check the original Root operation using verified support code?', ask, write):
+                write(KEPT)
+                return
+            token = root_gate.check_c3_setup(installer, pending)
+            plan(write, 'ready', 'Installed packages are verified.')
+            if not prompts.confirm('Finish Root setup and turn on Home control?', ask, write):
+                write(KEPT)
+                return
+            root_gate.finish_c3_setup(installer, pending, token)
+            installer.outcome.review_home(ask, write)
+            plan(write, 'complete', 'Review TV checks', 'Save diagnostic report…')
+            return
         if (installer.profile['edition'] == 'root' and pending and pending.get('action') == 'install'
                 and pending.get('home_backend') == 'c1-native-gate' and not pending.get('product_operation')
                 and result.get('deployment_stage') in ('install-submitting', 'install-accepted')):
