@@ -179,6 +179,13 @@
       "summary": "Install Pillow for host-side Helper artwork generation"
     },
     {
+      "pr": 1094,
+      "issues": [
+        133
+      ],
+      "summary": "Verify LG C3 Home recovery before Root setup and after filter removal"
+    },
+    {
       "pr": 1095,
       "issues": [
         997

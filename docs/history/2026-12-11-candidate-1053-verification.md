@@ -403,3 +403,53 @@ physical feedback. No new TV operation or candidate acceptance is claimed.
 
 Job times overlap. Exact handoff and active analysis, implementation and
 verification minutes are unknown. No owner wait during integration.
+
+## 2026-12-14 C3 Home recovery
+
+[PR #1094](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1094) merged at `a75bb45d`.
+On OLED55C37LA with firmware 23.20.54 and SDK 9.2.1, the [Linux Root
+connection check](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7674665012)
+on v1.34.0 (cytv 0.28.0) found the TV clean and detected Home and Back.
+System Profile was absent and the check skipped the Home setting. The
+[factory replay](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7192861173)
+identified LG's direct Home launch. The new check compares the live filter
+chain and system key handler with the factory route when two valid Settings
+replies omit Home. Root verifies the return path before setup, before
+activation and after filter removal. An inconclusive read leaves recovery open.
+
+On `9e3f46a3`, 96 focused host tests and 269 Root tests passed. Earlier
+packaging and import failures passed on retry with cached fonts and the
+runtime import path. [Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49205512557),
+[desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49205512601)
+and [preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49205512582)
+passed. The merge tree including #1095 passed 70 focused capability,
+preflight and Home Chooser tests. A simulated removal with an active
+filter requested a restart and reached `verified-clean` after the simulated
+restart. That replay used synthetic Settings, filter and native process data.
+
+The [Linux x64 desktop job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49205650117/job/151374925736)
+used `e9bd92f3` (feedback build 1.34.133, cytv 0.28.0, Root 0.30.0).
+It includes #1094 and predates #1095. The downloaded archive matched GitHub's
+digest. Checked the packaged diagnostic fields and compared both packaged
+Root runtimes, deployment scripts and removal code with the PR.
+The SHA-256 of `cytv-linux-x64.deb` is
+`ffde45a6a12fcc5dc649c49207a37827301005fb3cf7c9a9012b630e30255e8b`.
+
+[Requested a read-only report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7687524316)
+to check the live Home destination. Keep #133 open. No TV was accessed.
+Physical Home, emergency return, removal after activation, restart and
+preservation of Root and Homebrew Channel remain unverified on this TV.
+No candidate package or version was selected.
+
+| Stage (2026-12-14, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| First observation to PR opening | 08:17:08 | 08:27:53 | 0:10:45 |
+| PR Tests workflow | 08:27:56 | 09:20:22 | 0:52:26 |
+| Feedback dispatch to Linux job start | 08:29:12 | 08:36:02 | 0:06:50 |
+| Linux desktop packaging and checks | 08:36:02 | 08:57:13 | 0:21:11 |
+| PR Tests completion to merge | 09:20:22 | 09:23:13 | 0:02:51 |
+| Merge to diagnostic request | 09:23:13 | 09:23:58 | 0:00:45 |
+| Reporter feedback | 09:23:58 | Pending | Open |
+
+First observation to merge took 1h 06m 05s. Job times overlap. Exact
+handoff and active analysis, implementation and verification times are unknown.
