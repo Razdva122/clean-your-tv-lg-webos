@@ -1158,12 +1158,13 @@ class LocalDevice:
                 present = self.apps()
                 if APP in present:
                     with cleanup_step('provision-rollback'):
-                        snapshot = read_journal(ROOT/'ls2-provision-snapshot.json')
+                        snapshot = self.beta_removal_snapshot(record)
                         if snapshot is None:
                             provision.verify_beta_removal_registration(
                                 self.rpc, fenced_deploy=(record.get('fenced_components') or {}).get('deploy'))
                         else:
                             provision.verify_beta_removal_registration(self.rpc, snapshot)
+                        self.beta_removal_snapshot(record)
             packages_complete = 'package-removal' in record['done']
             if not packages_complete:
                 save('package-removal')
@@ -1180,6 +1181,10 @@ class LocalDevice:
                 record['cleanup_error'] = 'removal-failed'
                 record['last_failure'] = dict(failure_summary(error), stage='package-removal')
                 record.setdefault('failure', record['last_failure'])
+                # A lost terminal or failed absence check can leave the preview
+                # registered. Its next LS2 check still needs the original files.
+                if provision.LEGACY_NODE_BETA and record['packages'].get(APP, {}).get('state') != 'absent':
+                    raise
 
             save('private-cleanup')
             processes_stopped = True
@@ -1225,6 +1230,27 @@ class LocalDevice:
             save('private-cleanup')
         return {'removed':True,'verified_clean':True,'applications_services_startup_removed':True,'private_cleanup_verified':True,
                 'temporary_files_retained':self.has_untracked_support(record)}
+
+    def beta_removal_snapshot(self, record):
+        """A retry must not select a weaker hub probe after partial cleanup."""
+        store = self.ownership.store
+        backup = store.read('routing-backup-'+record['operation'])
+        path = ROOT/'home-backend.json'
+        raw = safe_bytes(path, uid=store.uid) if os.path.lexists(path) else None
+        digest = record.get('native_restored_sha256')
+        if (not isinstance(backup, dict)
+                or backup.get('home-backend.json') != (raw.decode() if raw is not None else None)
+                or digest is not None and (raw is None or hashlib.sha256(raw).hexdigest() != digest)):
+            raise ValueError('routing_evidence_changed')
+        owner = _optional_record(store, 'owner-backup-'+record['operation'])
+        snapshot = read_journal(ROOT/'ls2-provision-snapshot.json')
+        if owner is None and snapshot is None:
+            return None
+        original = owner.get('provision') if isinstance(owner, dict) else None
+        # Rollback advances only the phase of the saved registration inverse.
+        if not isinstance(original, dict) or snapshot != dict(original, phase='rolled-back'):
+            raise ValueError('provision_evidence_changed')
+        return snapshot
 
     def remove_owned_registrations(self):
         devices=self.rpc('com.webos.service.eim/getAllInputStatus',{}).get('devices')

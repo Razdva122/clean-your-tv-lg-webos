@@ -1635,6 +1635,96 @@ def luna(uri, payload):
         import json
         return Coordinator(device,owner,read),identifier,root,updater,payload,calls,present
 
+    def test_beta_package_retry_retains_and_rechecks_original_ls2_evidence(self):
+        import hashlib
+        import json
+        import deploy
+        import observed_install
+        from runtime import c1_gate, transport
+        driver, identifier, root, _, _, calls, present = self.fixture()
+        import provision
+        original = driver.store.read('request-'+identifier)
+        backend = root/'home-backend.json'
+        snapshot = root/'ls2-provision-snapshot.json'
+        selected = dict(schema=4, backend='c1-native-gate', experimental=True,
+                        routing='compositor-keyfilter-v1', native_sha256='a'*64,
+                        admission=dict(model='60UJ6050-UA', firmware='06.10.55', webos='3.9.0',
+                                       target_sha256='b'*64, target=dict(dev=1, ino=2, size=52, mtime_ns=3)))
+        backend.write_text(json.dumps(selected))
+        raw = backend.read_bytes()
+        restored = dict(returnValue=True, result='restored', native_restored_sha256=hashlib.sha256(raw).hexdigest())
+        files = {key: root.parent/('sdk-'+key) for key in provision.FILES}
+        entries = {}
+        for key, path in files.items():
+            path.write_text('original-'+key)
+            info = path.stat()
+            entries[str(path)] = dict(original=path.read_text(), original_sha256=provision.sha(path.read_bytes()),
+                                      mode=info.st_mode & 0o777, uid=info.st_uid, gid=info.st_gid)
+        Store(root, uid=os.getuid()).write('ls2-provision-snapshot',
+            dict(version=1, service=provision.NAME, phase='rolled-back', files=entries))
+        saved = snapshot.read_bytes()
+        missing = dict(returnValue=False, errorCode=-1, errorText='Service does not exist: '+provision.LEASE_NAME+'.')
+        rpc = driver.device.rpc
+
+        def readback(uri, data):
+            if uri == 'com.webos.service.bus/queryServicePermissions':
+                calls.append('generic')
+                return {'returnValue': True, 'api': {'/*': ['all']}}
+            return rpc(uri, data)
+
+        driver.device.rpc = readback
+        selection = c1_gate.selection
+        with patch.multiple(provision, STATE=root, FILES=files, LEGACY_NODE_BETA=True,
+                            refresh=lambda: None, secure=lambda path: Path(path).read_bytes()), \
+             patch.object(c1_gate, 'selection', side_effect=lambda path: selection(path, os.getuid())), \
+             patch.object(deploy, 'command', return_value=restored), \
+             patch.object(transport, 'call', return_value=missing) as probe:
+            with patch.object(observed_install, 'remove', side_effect=RuntimeError('lost terminal')) as remove:
+                failed = driver.clean_remove(identifier)
+                self.assertEqual(failed['stage'], 'package-removal', failed)
+                self.assertEqual(failed['packages'][deploy.APP]['state'], 'removing')
+                self.assertEqual(snapshot.read_bytes(), saved)
+                self.assertEqual(backend.read_bytes(), raw)
+                retry = Coordinator(driver.device, Ownership(driver.store), driver.read)
+                probe.side_effect = TimeoutError()
+                blocked = retry.clean_remove(identifier)
+                self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+                self.assertEqual(probe.call_count, 2)
+                probe.side_effect = None
+                stale = json.loads(saved)
+                next(iter(stale['files'].values()))['installed_sha256'] = 'f'*64
+                for path, data in ((backend, None), (backend, raw+b' '), (snapshot, None),
+                                   (snapshot, json.dumps(stale).encode())):
+                    with self.subTest(path=path, missing=data is None):
+                        if data is None:
+                            path.unlink()
+                        else:
+                            path.write_bytes(data)
+                        blocked = retry.clean_remove(identifier)
+                        self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+                        path.write_bytes(raw if path == backend else saved)
+                self.assertEqual(probe.call_count, 2)
+
+                def changed_during_readback(*args, **kwargs):
+                    backend.unlink()
+                    return missing
+
+                probe.side_effect = changed_during_readback
+                blocked = retry.clean_remove(identifier)
+                self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+                backend.write_bytes(raw)
+                probe.side_effect = None
+                remove.assert_called_once_with(deploy.APP, timeout=150)
+                self.assertNotIn('generic', calls)
+                self.assertIn(deploy.APP, present)
+                self.assertEqual(driver.store.read('request-'+identifier), original)
+            resumed = retry.clean_remove(identifier)
+            self.assertEqual(resumed['stage'], 'restart-required', resumed)
+            self.assertEqual(probe.call_count, 4)
+            self.assertFalse(present)
+            self.assertFalse(snapshot.exists())
+            self.assertFalse(backend.exists())
+
     def test_beta_preview_removal_requires_live_ls2_readback_even_after_controls_checkpoint(self):
         import install_device
         driver, identifier, _, _, _, calls, present = self.fixture()
