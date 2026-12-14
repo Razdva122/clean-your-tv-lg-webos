@@ -276,7 +276,7 @@
       activeBridges.push(bridge);
       if (timeout)
         timer = setTimeout(function () {
-          finish({ returnValue: false });
+          finish({ returnValue: false, bridgeTimeout: true });
         }, timeout);
       bridge.call(uri, JSON.stringify(params || {}));
     } catch (e) {

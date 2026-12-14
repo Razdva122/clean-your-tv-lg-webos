@@ -319,8 +319,23 @@ async function lifecycle(browser) {
       await page.evaluate(() => ThemeManager.current().id),
       'builtin:classic'
     );
+    // Replay #1084 with the first service reply withheld beyond the bridge
+    // timeout. A fresh lookup must recover this same popup before Helper retries.
+    const before = await page.evaluate(() => {
+      tvFixture.holdContext = true;
+      return tvFixture.hides;
+    });
     await physical(page, 1, true);
+    await mode(page, 'closed');
+    await page.evaluate(() => {
+      tvFixture.holdContext = false;
+    });
     await mode(page, 'full');
+    assert.equal(await page.evaluate(() => tvFixture.hides), before);
+    const scene = await page.locator('#homeSurface').boundingBox();
+    assert(
+      Math.abs(scene.width - width) < 1 && Math.abs(scene.height - height) < 1
+    );
     assert.equal(
       (await paint(page)).min,
       255,
