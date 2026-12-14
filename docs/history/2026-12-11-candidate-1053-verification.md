@@ -345,3 +345,61 @@ This build has no release acceptance or public version assignment.
 Implementation handoff to merge took 43m 42s. Parallel CI durations
 overlap. Active analysis, implementation and verification minutes are
 unknown. No owner wait or live TV session during integration.
+
+## 2026-12-14 Home Chooser setup and selection
+
+[PR #1095](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1095) follows #1085 and #1086 for
+[#997](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/997). Its merge `d1e79da0` matches the tested
+tree at `09baf5e9`. The selection check, launcher title and Settings controls
+changed after the previous A1 feedback, so that build cannot verify them.
+
+The [previous A1 report](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1085#issuecomment-7680300428)
+covers an OLED48A19LA, webOS 6.5.3, firmware 03.53.45 and Magic Remote.
+With Windows x64 test build 1.34.1085 and Root in Home Chooser mode, the
+expected launcher remained selected after standby and separately after a
+restart with power disconnected. Live TV remained visible until Home opened
+Clean Your TV. The restore panel stayed open and a physical Home press opened
+LG Home after selection. The TV unexpectedly restarted while removing the
+previous build. Continuing reinstallation completed and retained the mode.
+[The saved report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/997#issuecomment-7682180706) recorded
+the SSH interruption during removal. Its cause is unknown. That report
+identifies installer 0.28.0 and Root 0.30.0. Other component versions, OTA
+and rollback were not verified in these checks.
+
+On the development Mac, 310 focused Python tests passed. The German Qt
+wizard advanced on positive selection and kept Home untested with **Später**
+using simulated device replies. Chrome with simulated services verified the
+hidden switch and remote focus. Root Settings, Homebrew UI and bridge,
+four TV web compatibility targets, changed-file Prettier and whitespace
+checks passed. The repository formatter flagged six untouched files.
+Updated setup and control instructions including the 13 localized guides.
+
+The [PR tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49206715958) passed Linux, browser,
+optional Python, phone image and Windows fixture checks. The four macOS
+runtime shards were queued at merge. [Desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49206715928)
+and [preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49206716005) passed. The
+[policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49206765606) failed at startup
+and GitHub refused a rerun. The local policy check confirmed the integration
+target and the issue reference.
+
+The [Windows feedback job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49210055913/job/151387525391)
+uses `6a68eaf8`, a direct child of the merge. Only test build metadata,
+README and notes differ. The draft build is 1.34.1095. Component versions
+are unchanged. Homebrew packaging succeeded. The first Windows job stopped
+before packaging when the local SSH loopback test lost its channel. The
+test and transport match the previous A1 feedback branch. The isolated test
+passed on macOS. GitHub requires other jobs in this run to finish before
+retrying the Windows job. A Windows artifact is still pending.
+The new selection check, displayed name and Settings controls still need
+physical feedback. No new TV operation or candidate acceptance is claimed.
+
+| Stage (2026-12-14, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| PR opening to merge | 08:38:19 | 09:07:06 | 0:28:47 |
+| Linux runtime shards | 08:42:25 | 09:06:47 | 0:24:22 |
+| Browser core | 08:42:50 | 08:52:38 | 0:09:48 |
+| Merge to feedback dispatch | 09:07:06 | 09:07:40 | 0:00:34 |
+| Windows first attempt through test failure | 09:08:30 | 09:15:49 | 0:07:19 |
+
+Job times overlap. Exact handoff and active analysis, implementation and
+verification minutes are unknown. No owner wait during integration.

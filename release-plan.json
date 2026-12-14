@@ -149,6 +149,41 @@
         1079
       ],
       "summary": "Release No-root popup focus on webOS 5 and when returning to LG Home on Stop"
+    },
+    {
+      "pr": 1085,
+      "issues": [
+        997
+      ],
+      "summary": "Recognize Home Chooser 0.3.0 and keep the restore panel open"
+    },
+    {
+      "pr": 1086,
+      "issues": [
+        997
+      ],
+      "summary": "Wait for verified Home management before enabling the launcher visit button"
+    },
+    {
+      "pr": 1087,
+      "issues": [
+        440
+      ],
+      "summary": "Restore the Root boot marker for verified standalone compositor installs"
+    },
+    {
+      "pr": 1091,
+      "issues": [
+        1090
+      ],
+      "summary": "Install Pillow for host-side Helper artwork generation"
+    },
+    {
+      "pr": 1095,
+      "issues": [
+        997
+      ],
+      "summary": "Check Home Chooser selection before testing Home, hide Change Home in this mode and name the Root launcher Clean Your TV Home"
     }
   ],
   "excluded": [],
