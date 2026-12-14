@@ -66,6 +66,8 @@ Kreator początkowo używa języka systemu i zapamiętuje wybrany język. Na tel
 3. No-root: wpisz kod z Developer Mode i zaakceptuj prośbę na TV. Root: użyj swoich danych SSH. Akceptuj nową tożsamość SSH tylko dla własnego TV w zaufanej sieci. Jeśli zapisany klucz się zmienił, zatrzymaj się i ustal przyczynę.
 4. Postępuj według kreatora. Zostaw TV włączony, nie zmieniaj sieci i nie zamykaj CYTV do końca. Nie wymuszaj zatrzymania aplikacji Android.
 
+Jeśli pobieranie ikon na komputerze trwa długo, wybierz „Pomiń pozostałe ikony”, aby kontynuować.
+
 W instalatorze na komputer po udanym sprawdzeniu połączenia wybierz **Kontynuuj konfigurację**, aby zachować to samo połączenie i edycję. Kreator wyjaśnia stan wcześniejszej instalacji; wyniki techniczne są w szczegółach. Jeśli poprzednia operacja wymaga odzyskiwania, najpierw użyj proponowanego działania odzyskiwania. Konfigurator sprawdzi zainstalowane wersje i poprosi o potwierdzenie przed zmianami. Zapisane żądania restartu są sprawdzane ponownie; kreator prosi o restart tylko wtedy, gdy wymaga go bieżące czyszczenie.
 
 Jeśli instalator Root zaproponuje zastąpienie obecnej integracji Home, potwierdź tylko wtedy, gdy chcesz przywrócić LG Home i kontynuować. Odmowa zachowa obecny ekran Home.
@@ -107,6 +109,10 @@ Instalator na komputerze automatycznie sprawdzi Twój wybór. Wybierz **Późnie
 <a id="obsługa-i-odzyskiwanie"></a>
 
 ## 6. Obsługa i odzyskiwanie
+
+Jeśli po odzyskaniu No-root trzeba jeszcze skonfigurować aktualizacje i przywracanie poprzedniej wersji, uruchom `cytv enable-system-updates` na komputerze. Wybierz to samo zapisane połączenie SSH root i potwierdź. Nie instaluj ponownie Home.
+
+Potwierdzenie usunięcia własnej tapety usuwa też odpowiedni plik z biblioteki tapet telewizora.
 
 Podczas odzyskiwania sprawdź osobno cel przycisku Home, potwierdzony stan pakietów i niedokończony krok. Jeśli brakuje wyniku kontroli, zachowaj zapisane połączenie i wykonaj wskazany następny krok. Te same informacje znajdziesz w raporcie diagnostycznym.
 

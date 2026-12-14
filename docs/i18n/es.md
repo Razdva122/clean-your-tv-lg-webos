@@ -66,6 +66,8 @@ El asistente de escritorio usa inicialmente el idioma del sistema y guarda una s
 3. No-root: introduce el código de Developer Mode y acepta la solicitud en el TV. Root: usa tus credenciales SSH. Acepta una nueva identidad SSH solo para tu propio TV en una red de confianza. Si cambia una clave guardada, detente e investiga.
 4. Sigue el asistente. Mantén el TV encendido, la misma red y CYTV abierto hasta que termine. No fuerces el cierre de la app Android.
 
+Si la descarga de iconos tarda, selecciona «Omitir los iconos restantes» en el ordenador para continuar.
+
 En el instalador de escritorio, tras comprobar la conexión, elige **Continuar configuración** para conservar la misma conexión y edición. El asistente explica el estado de una instalación anterior; los resultados técnicos están en **Detalles**. Si una operación anterior necesita recuperación, usa primero la acción de recuperación ofrecida. Antes de realizar cambios se comprueban las versiones instaladas y se pide confirmación. Las solicitudes de reinicio guardadas se comprueban de nuevo; el asistente solo pide reiniciar cuando la limpieza actual lo requiere.
 
 Si al instalar Root se te ofrece reemplazar la integración de Home actual, confirma solo si quieres restaurar LG Home y continuar. Si rechazas la oferta, se mantiene el Home actual.
@@ -107,6 +109,10 @@ El instalador del ordenador comprueba tu selección automáticamente. Elige **M�
 <a id="uso-y-recuperación"></a>
 
 ## 6. Uso y recuperación
+
+Si tras recuperar No-root aún debes configurar las actualizaciones y la reversión, ejecuta `cytv enable-system-updates` en el ordenador. Elige la misma conexión SSH de root guardada y confirma. No reinstales Home.
+
+Al confirmar que quieres eliminar un fondo personal, también se borra el archivo correspondiente de la biblioteca de fondos del televisor.
 
 Durante la recuperación, revisa por separado el destino del botón Inicio, el estado comprobado de los paquetes y el paso pendiente. Si falta una comprobación, conserva la conexión guardada y sigue el paso indicado. El informe de diagnóstico incluye los mismos datos.
 

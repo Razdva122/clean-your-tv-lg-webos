@@ -66,6 +66,8 @@ L’assistente usa inizialmente la lingua del sistema e salva una scelta esplici
 3. No-root: inserisci il codice di Developer Mode e accetta la richiesta sulla TV. Root: usa le credenziali SSH esistenti. Accetta una nuova identità SSH solo per la tua TV su una rete fidata. Se una chiave salvata cambia, fermati e verifica il motivo.
 4. Segui la procedura guidata. Tieni la TV accesa, non cambiare rete e lascia CYTV aperto fino al termine. Non forzare l’arresto dell’app Android.
 
+Se il download delle icone sul computer è lento, scegli «Salta le icone rimanenti» per continuare.
+
 Nel programma di installazione desktop, dopo la verifica della connessione, scegli **Continua la configurazione** per mantenere la stessa connessione ed edizione. La procedura spiega lo stato di una precedente installazione; i risultati tecnici sono in **Dettagli**. Se un’operazione precedente richiede un ripristino, usa prima l’azione proposta. Prima delle modifiche vengono controllate le versioni installate e richiesta la conferma. Le richieste di riavvio salvate vengono ricontrollate; la procedura chiede un riavvio solo se la pulizia corrente lo richiede.
 
 Se durante l’installazione Root viene proposta la sostituzione dell’integrazione Home attuale, conferma solo se vuoi ripristinare LG Home e proseguire. Se rifiuti, resta attiva la Home attuale.
@@ -107,6 +109,10 @@ Il programma di installazione sul computer verifica automaticamente la scelta. S
 <a id="uso-e-ripristino"></a>
 
 ## 6. Uso e ripristino
+
+Se dopo il ripristino di No-root devi ancora configurare gli aggiornamenti e il rollback, esegui `cytv enable-system-updates` sul computer. Scegli la stessa connessione SSH root salvata e conferma. Non reinstallare Home.
+
+Quando confermi la rimozione di uno sfondo personale, il file corrispondente viene eliminato anche dalla raccolta di sfondi del televisore.
 
 Durante il ripristino, controlla separatamente la destinazione del tasto Home, lo stato verificato dei pacchetti e il passaggio in sospeso. Se manca una verifica, conserva la connessione salvata e segui il passaggio indicato. Il rapporto diagnostico contiene gli stessi dati.
 

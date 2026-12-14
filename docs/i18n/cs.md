@@ -55,6 +55,8 @@ Jazyk vyberte v instalátoru; na Androidu je volba vpravo nahoře. Jazyk TV se n
 3. No-root: zadejte kód z Developer Mode a potvrďte žádost na TV. Root: použijte svůj stávající SSH přístup. Novou SSH identitu potvrďte pouze pro vlastní TV v důvěryhodné síti. Pokud se uložený klíč změnil, zastavte se a zjistěte příčinu.
 4. Postupujte podle průvodce. Nechte TV zapnutou, neměňte síť a nezavírejte CYTV do dokončení. Na Androidu nevynucujte ukončení aplikace.
 
+Pokud se ikony na počítači stahují pomalu, pokračujte volbou „Přeskočit zbývající ikony“.
+
 V instalátoru pro počítač po úspěšné kontrole připojení zvolte **Pokračovat v nastavení**. Zachová se stejné připojení k televizoru a edice. Průvodce vysvětlí stav předchozí instalace; technické výsledky jsou v podrobnostech. Pokud předchozí operace vyžaduje obnovení, nejprve použijte nabídnutou akci obnovení. Průvodce před změnami zkontroluje nainstalované verze a požádá o potvrzení. Uložené požadavky na restart se znovu ověřují; průvodce požádá o restart pouze tehdy, když ho vyžaduje aktuální čištění.
 
 Pokud instalátor Root nabídne nahrazení současné integrace Home, potvrďte je jen tehdy, pokud chcete obnovit LG Home a pokračovat. Při odmítnutí zůstane současný Home aktivní.
@@ -92,6 +94,10 @@ Instalátor na počítači automaticky ověří váš výběr. Zvolte **Později
 2. Vyzkoušejte šipky, OK, Zpět, hlasitost a zvuk.
 
 ## 6. Každodenní ovládání
+
+Pokud po obnovení No-root ještě zbývá nastavit aktualizace a návrat k předchozí verzi, spusťte na počítači `cytv enable-system-updates`. Vyberte stejné uložené připojení SSH pro root a potvrďte. Home znovu neinstalujte.
+
+Po potvrzení odstranění vlastní tapety se odpovídající soubor smaže i z knihovny tapet televizoru.
 
 Při obnově zkontrolujte zvlášť cíl tlačítka Home, ověřený stav balíčků a nedokončený krok. Pokud chybí výsledek kontroly, zachovejte uložené připojení a pokračujte podle zobrazeného pokynu. Stejné údaje obsahuje diagnostická zpráva.
 

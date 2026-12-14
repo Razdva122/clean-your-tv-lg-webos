@@ -66,6 +66,8 @@ The desktop wizard selects your system language automatically; its language sele
 3. For No-root, enter the code from Developer Mode and approve the TV prompt. For Root, use your existing SSH credentials; approve a new SSH identity only for your own TV on a trusted network. If a saved key has changed, stop and investigate.
 4. Follow the wizard. Keep the TV on, stay on the same network and leave CYTV open until it finishes. Do not force-stop the Android app.
 
+If icon downloads are slow on desktop, skip the remaining icons to continue setup.
+
 On desktop, after a successful connection check, choose **Continue setup** to keep the same TV connection and edition. The wizard explains any previous installation; technical results are under **Details**. If an earlier operation needs recovery, use the offered recovery action first. Setup checks installed versions and asks for confirmation before changes. The wizard rechecks saved restart requests; a restart is requested only when the current cleanup confirms it is needed.
 
 If Root setup offers to replace the current Home integration, confirm only if you want to restore LG Home and continue. Declining keeps the current Home in use.
@@ -107,6 +109,10 @@ The desktop installer checks your selection automatically. Choose **Later** to f
 <a id="everyday-use-and-recovery"></a>
 
 ## 6. Everyday use and recovery
+
+If No-root recovery says updates and rollback still need setup, run `cytv enable-system-updates` on your computer. Select the same saved root SSH connection and confirm. Do not reinstall Home.
+
+Confirming removal of a personal wallpaper also removes the matching file from the TV’s wallpaper library.
 
 During recovery, read the Home destination, package evidence and unfinished step separately. If a check is missing, keep the saved connection and follow the next step shown. The diagnostic report includes the same details.
 
