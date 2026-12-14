@@ -191,6 +191,13 @@
         997
       ],
       "summary": "Check Home Chooser selection before testing Home, hide Change Home in this mode and name the Root launcher Clean Your TV Home"
+    },
+    {
+      "pr": 1097,
+      "issues": [
+        1092
+      ],
+      "summary": "Reduce idle No-root Helper polling and retry legacy TV TLS resets"
     }
   ],
   "excluded": [],

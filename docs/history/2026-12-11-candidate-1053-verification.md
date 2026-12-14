@@ -453,3 +453,53 @@ No candidate package or version was selected.
 
 First observation to merge took 1h 06m 05s. Job times overlap. Exact
 handoff and active analysis, implementation and verification times are unknown.
+
+### 2026-12-14 No-root Helper idle polling
+
+[PR #1097](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1097)
+merged at `03b0a189`. The [public report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1092)
+describes 93–95% of one core at idle on an LG 47LB731V-ZE, firmware 05.05.90,
+webOS 1.4.0-2536, Node 0.10.15, remote unknown. The source install from
+macOS ARM64 used v1.34.0, Home 1.25.0 and Helper 0.11.13 after local TLS
+and Pillow workarounds. The owner observed low idle load again after stopping
+and removing Helper. Sustained idle CPU should stay low while routing is ready.
+
+The [offline comparison](../development/HOME-CONTROL-TRANSPORT.md#idle-request-polling)
+identified repeated directory checks. The change skips absent requests for
+one tick while retaining checked reads, Stop and watchdog timing. A local
+TLS 1.2 AES256-GCM-SHA384-only peer accepted the source client after two
+connection attempts and one registration. The desktop client now also
+retries an initial connection reset. Pillow is covered by #1091.
+Local checks passed for 21 pairing/TLS tests, controller, bridge, jail,
+screensaver wiring and compiled Helper on Node 0.10.15 and 23.11.0.
+[PR tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49207432162)
+passed, including all eight Linux/macOS runtime shards and browser checks.
+
+The [Apple Silicon job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49207560548/job/151381429138)
+passed host, payload, runtime and UI smoke checks. Feedback build 1.34.1092
+(`b5795997`) adds only branch-local version metadata and notes to `a86126aa`.
+It predates the parallel Root integrations #1094 and #1095. Component labels
+remain cytv 0.28.0, Home 1.25.0 and Helper 0.11.13. The downloaded
+[artifact](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49207560548/artifacts/16719946631) matched GitHub's SHA-256
+`bbde3dd638c2a9390865226e6dc1d72d277bdd768a3e013669b55ea0b435f665`.
+The inner ZIP SHA-256 is `7e03898b092213e3c8f242bd1b24e3e4da1607a18d4e96bcdbae3ce388bf71aa`.
+Both controller and storage JS inside the Helper IPK matched local compilation
+byte for byte. This preliminary package supplies no final release evidence.
+
+[Read-only probe](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1092#issuecomment-7686804364)
+and [optional feedback build](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1092#issuecomment-7688799099)
+provided. Device CPU, pairing, Home, emergency return, rendering, sound,
+standby, cold boot, OTA and rollback remain unverified on this build. No TV
+was accessed. The stock launcher error and EIM rejection remain separate.
+
+| Stage (2026-12-14, UTC+05:00) | Started | Ended | Elapsed |
+| --- | --- | --- | --- |
+| PR opening to merge | 08:44:41 | 10:57:24 | 2:12:43 |
+| PR tests including queue | 08:44:44 | 10:55:57 | 2:11:13 |
+| Feedback dispatch to Apple Silicon job start | 08:45:45 | 09:59:54 | 1:14:09 |
+| Apple Silicon build and checks | 09:59:54 | 10:22:15 | 0:22:21 |
+| Build completion to feedback link | 10:22:15 | 10:36:51 | 0:14:36 |
+| Owner feedback on build | 10:36:51 | Pending | Open |
+
+Times overlap. Exact handoff and active analysis, implementation and
+verification minutes are unknown.
