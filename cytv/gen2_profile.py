@@ -26,6 +26,12 @@ _COMMON = {'browser-profile.js': '7c7545102c50451c70c317f7aab383d0c96bad7a330606
            'screensaver-config.js': 'b43c38c5014e8ed78a84801f964783ed5d0fe20e3dddb5ae980de8110bdc9ad9',
            'user-data.js': 'c591af019c7f9e93045827daf240eebf27cdfbc3ba5d5d6ac1d285b7f2436d39',
            'wallpaper-library.js': '674f64079b574aec02a15560029f65d0ac98c120357f6937d7c1260019db3226'}
+# Keep the previous pair for archived packages. Admit the updated readers
+# together so a mixed set cannot pass as a reviewed migration target.
+_CURRENT = dict(_COMMON, **{
+    'browser-profile.js': '87fb9954f55ddcf12fbc778f72d85eb013dc63a5f18558772239679a940925c6',
+    'user-data.js': 'b90116a492451f7e0d6dd2b4670d8e09190a9ea432ace81ee92c5f2fc59d428e',
+})
 # The later build changes quota error reporting for installing a theme.
 # Both use the same IndexedDB schema, readProfileRecords and replaceProfileRecords.
 _THEME_STORES = {'8eac2cf2d38eb2beae515aa4309d93cde10559e0148edd1be02dd2fd1dc5e2a2',
@@ -61,12 +67,16 @@ def _target(installer, resolution):
     info = json.loads(files[prefix + 'appinfo.json'])
     _require(info['id'] == HOME and info['main'] == 'index.html' and info['type'] == 'web'
              and info['cytvProductGeneration'] == 2 and info['resolution'] == resolution)
-    for name, digest in _COMMON.items():
-        _require(hashlib.sha256(files[prefix + name]).hexdigest() == digest)
+    readers = {name: hashlib.sha256(files[prefix + name]).hexdigest() for name in _COMMON}
+    _require(readers in (_COMMON, _CURRENT))
     _require(hashlib.sha256(files[prefix + 'theme-store.js']).hexdigest() in _THEME_STORES)
     _require(hashlib.sha256(files[prefix + 'theme-data.js']).hexdigest() in _THEME_DATA)
     _require(hashlib.sha256(files[prefix + 'profile-bootstrap.js']).hexdigest() in _PROFILE_BOOTSTRAPS)
-    _require(hashlib.sha256(files[prefix + 'personal-wallpaper.js']).hexdigest() in _PERSONAL_WALLPAPERS)
+    wallpaper = hashlib.sha256(files[prefix + 'personal-wallpaper.js']).hexdigest()
+    if readers == _CURRENT:
+        _require(wallpaper == '00981de7a00f6808400b7baf6546f53005c7d396d22edf9593e6b2e73c534f4a')
+    else:
+        _require(wallpaper in _PERSONAL_WALLPAPERS)
     engine = info.get('themeEngineVersion', info['version'])
     _require(_VERSION.fullmatch(info['version']) and _VERSION.fullmatch(engine))
     return info['version'], engine
@@ -233,7 +243,7 @@ def _call_home_function(installer, app, function, arguments, *, context_index=0)
     with channel() as connection:
         # Debug-level WebSocket frame logging would include private profile bytes.
         private_logger = logging.Logger('cytv.private-profile', level=logging.CRITICAL + 1)
-        protocol = ClientProtocol(parse_uri('ws://127.0.0.1:9998' + path), max_size=10 * _MIB,
+        protocol = ClientProtocol(parse_uri('ws://127.0.0.1:9998' + path), max_size=16 * _MIB,
                                   logger=private_logger)
         ws = ClientConnection(connection, protocol, ping_interval=None, close_timeout=1, max_queue=4)
         ws.handshake(timeout=5)
@@ -257,7 +267,7 @@ def _call_home_function(installer, app, function, arguments, *, context_index=0)
                             if first == 'Error: Finish or cancel your theme preview before updating.':
                                 raise _CaptureLimit('Finish or cancel the theme preview in Home and try again.')
                             if first.startswith('Error: The backup is too large.'):
-                                raise _CaptureLimit('The Home theme and wallpaper backup exceeds its 3 MiB limit. The original installation was kept.')
+                                raise _CaptureLimit('The Home theme and wallpaper backup exceeds its size limit. The original installation was kept.')
                             raise ValueError('Home profile operation refused')
                         _require('result' in result)
                         return result['result']
@@ -292,7 +302,8 @@ def _state(backup):
     _require({'columns','dockApps','hiddenApps'} <= set(home['config']) <= {'columns','dockApps','hiddenApps','liveTvApp'})
     _require(set(home['settings']) <= {'tvhome.layout','tvhome.order','tvhome.language'})
     _require(set(browser) == {'schema','local','themes','wallpapers'} and type(browser['schema']) is int and browser['schema'] == 1
-             and _bounded(browser, 3 * _MIB) and set(browser['local']) <= _LOCAL
+             and _bounded(dict(browser, themes=[]), 3 * _MIB)
+             and _bounded(browser['themes'], 6 * _MIB) and set(browser['local']) <= _LOCAL
              and all(isinstance(v,str) for v in browser['local'].values()))
     for name, key in [('themes','digest'),('wallpapers','key')]:
         records = browser[name]
