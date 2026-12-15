@@ -217,6 +217,29 @@ status line identifies the manager. Change Home and its startup controls are
 hidden and skipped during navigation, including during a status refresh.
 The visible restore button opens Home Chooser without changing the selection.
 
+The installer runs the optional selection read through the Python interpreter
+already chosen for setup. Settings reads the manager before startup sources,
+skips them for Home Chooser, and retries a busy status every 500 ms up to
+12 times. Opening the side panel does not trigger an immediate status refresh.
+
+For a standard Root installation with the Home Chooser record, removal checks
+the rolled-back LS2 snapshot and live registration while the preview is still
+installed, including after a controls-restored checkpoint. Compositor packages
+require an exact missing-service reply for the retired lease alias. Other
+packages require permission readback without residual private controller grants.
+A failed check stops before package removal. A lost preview removal reply
+preserves the rollback evidence for retry.
+
+The [A1 reinstall report](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1085#issuecomment-7717063168)
+on Windows feedback build 1.34.1095 recorded an ls-hubd SIGSEGV during package
+removal. After restart the package was absent and continuation succeeded.
+The [exact OLED48A19LA 03.53.45 image investigation](../docs/history/2026-11-26-issue830-edition-transition.md)
+identifies W21U but did not capture the live LS2 registry. Its extracted hub
+was unavailable in this workspace. The [older stock ARM hub replay](../docs/history/2026-11-20-embedded-home-adapter.md)
+supports the missing-service check only. Host fixtures cover stale registration,
+lost replies and resume. Neither a stale registration at the time of the
+crash nor prevention of the restart on webOS 6.5.3 has been established.
+
 Verification: host tests only (`tests/cytv/test_home_chooser.py`,
 `tests/cytv/test_root_reinstallation.py`,
 `root-edition/tests/test_external_home.py`,
@@ -225,4 +248,6 @@ Verification: host tests only (`tests/cytv/test_home_chooser.py`,
 On one OLED A1 (webOS 6.5.3, Home Chooser 0.3.0) a development build without the
 0.3.0 mount path, open window and early press handling above showed that physical
 Home opens the selected launcher, and the faults these three points address.
-The corrected behavior is not device-tested; cold boot remains unverified.
+The [subsequent A1 test](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1085#issuecomment-7680300428)
+confirmed the panel and Home behavior. The selection, Settings and removal
+follow-ups above still need device confirmation. Cold boot remains unverified.

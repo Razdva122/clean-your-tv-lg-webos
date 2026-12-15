@@ -7,7 +7,8 @@ const buttons = [],
   elements = [],
   listeners = {},
   calls = [];
-let selected,
+let finishOpening,
+  selected,
   failLaunch = false,
   closed = 0,
   restores = 0,
@@ -57,7 +58,8 @@ const context = {
   },
   document,
   Promise,
-  setTimeout,
+  setTimeout: (callback, ms) =>
+    ms === 1500 ? (finishOpening = callback) : setTimeout(callback, ms),
   clearTimeout,
   createRootExit: () => async () => {
     restores++;
@@ -103,6 +105,8 @@ function key(keyCode) {
 // reads. `replies` are the Root status per read, the last one repeats; null means
 // the read fails, 'hang' never answers and a promise answers later. Time passes only through advance().
 function early(...replies) {
+  let rejectBusy = replies[0] === 'busy';
+  if (rejectBusy) replies.shift();
   const pause = () => new Promise((r) => setImmediate(r)),
     own = [],
     events = {},
@@ -152,6 +156,14 @@ function early(...replies) {
         const payload = JSON.parse(raw),
           method = uri.split('/').pop(),
           done = (value) => this.onservicecallback(JSON.stringify(value));
+        if (method === 'status' && rejectBusy) {
+          rejectBusy = false;
+          done({
+            returnValue: true,
+            result: { returnValue: false, errorText: 'Recovery busy' }
+          });
+          return;
+        }
         if (method === 'launch') {
           launched.push(payload.id);
           done({ returnValue: true });
@@ -192,7 +204,10 @@ const enables = () => calls.filter((c) => c.uri.endsWith('/enable')).length;
 const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
 (async () => {
   panel.open();
+  assert(buttons[0].hidden);
+  assert(elements.find((e) => e.className === 'startup-sources').hidden);
   await tick();
+  assert(!calls.some((c) => c.payload.startup));
   const change = buttons[0],
     visit = buttons[1],
     message = elements.find((e) => e.className === 'settings-status'),
@@ -260,6 +275,7 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
     'the status refresh keeps the error readable'
   );
   failLaunch = false;
+  const before = calls.length;
   // The Home Chooser visit launches Home Chooser, never LG Home or restore.
   visit.onclick();
   await tick();
@@ -274,6 +290,9 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   // Home again and close that panel before LG Home can be selected.
   assert.equal(closed, 0, 'Root Home stays open behind Home Chooser');
   assert(panel.isOpen(), 'Settings stays open');
+  assert.equal(calls.length, before + 1);
+  assert.equal(message.textContent, 'Opening Home Chooser…');
+  finishOpening();
   assert(!visit.disabled);
   assert.equal(
     message.textContent,
@@ -316,6 +335,13 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
       );
     }
   }
+  const retry = early('busy', status);
+  retry.panel.open();
+  await retry.settle();
+  assert(retry.visit().disabled);
+  retry.advance(500);
+  await retry.settle();
+  assert(!retry.visit().disabled);
   for (const invalid of [
     null,
     'hang',

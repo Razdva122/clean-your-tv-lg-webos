@@ -166,6 +166,17 @@ class ProvisionTests(unittest.TestCase):
         with patch.object(p,'secure',return_value=b'{}'),patch.object(p,'manifest',return_value={'changed':True}),patch.object(p,'rpc') as rpc:
             with self.assertRaises(ValueError):p.finalize()
             rpc.assert_not_called()
+    def test_chooser_without_alias_waits_for_private_control_grants_to_clear(self):
+        saved = {'files': {str(p.FILES['api']): {'original': '{}'}}}
+        clean = {'returnValue': True, 'api': {'/*':['all']}}
+        stale = {'returnValue': True, 'api': {'/status':[p.NAME+'.control']}}
+        rpc = MagicMock(side_effect=[clean, stale, clean, clean])
+        with patch.object(p, 'verify_restored_files') as verify, patch.object(p, 'refresh') as refresh:
+            p.verify_chooser_removal_registration(rpc, saved)
+            refresh.assert_called_once_with()
+            self.assertEqual(verify.call_count, 2)
+            self.assertEqual(rpc.call_count, 4)
+
     def test_stale_embedded_adapter_permission_blocks_beta_package_removal(self):
         rpc = MagicMock(return_value={'returnValue':True, 'api':{'/c1AdapterStatus':[p.LEASE_NAME+'.adapter-status']}})
         with patch.object(p, 'refresh') as refresh, patch.object(p.time, 'monotonic', side_effect=[0, 4]):
