@@ -1461,6 +1461,45 @@ test('#1079: one pause for the same watched app, never after Back, Stop, a stale
   }
 });
 
+test('#1079: a late Pause reply keeps the original press and launch in the capture', () => {
+  const replies = [];
+  const c = controller({
+    pausePlayback(done) {
+      replies.push(done);
+      return true;
+    }
+  });
+  c.command('diagnostics-start');
+  c.fg('com.example.video');
+  const times = [];
+  for (let i = 0; i < 2; i++) {
+    times.push(c.clock.Date.now());
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls().at(-1);
+    launch.reply();
+    c.ribbonControl('presentationContext', {
+      pauseGeneration: launch.request.params.cytvHome.generation,
+      pauseUntil: c.clock.Date.now() + 1500
+    });
+    c.advance(2000);
+  }
+  assert.equal(replies.length, 2);
+  const sent = c.logs.filter((r) => r.pauseState === 'sent');
+  assert.notEqual(sent[0].launchSequence, sent[1].launchSequence);
+  for (const i of [1, 0]) {
+    replies[i](i ? 'acknowledged' : 'refused');
+    const end = c.logs.at(-1);
+    assert.deepEqual(
+      [end.homeSequence, end.launchSequence, end.sinceHomeMs],
+      [
+        sent[i].homeSequence,
+        sent[i].launchSequence,
+        c.clock.Date.now() - times[i]
+      ]
+    );
+  }
+});
+
 test('#1079: a brief empty foreground during cold Home does not revoke the physical press', () => {
   for (const next of [
     HOME,

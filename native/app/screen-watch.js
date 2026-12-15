@@ -121,6 +121,7 @@ module.exports = function (
     backoff = 10000,
     registered = false,
     pending = null,
+    pauseReplies = [],
     popupRequest = null,
     displacedId = null,
     diagnosticId = null,
@@ -178,18 +179,25 @@ module.exports = function (
   }
   // The BX maps this to a discrete Pause key. Never toggle, retry,
   // change TV volume or wait for a player before allowing Home to show.
-  function pausePlayback() {
+  function pausePlayback(onReply) {
     if (closed || !registered || !socket || requestSequence >= 9007199254740991)
       return false;
+    var id = pausePrefix + ++requestSequence;
+
     try {
       socket.send(
         JSON.stringify({
           type: 'request',
-          id: pausePrefix + ++requestSequence,
+          id: id,
           uri: 'ssap://media.controls/pause',
           payload: {}
         })
       );
+      if (onReply) {
+        // A silent gateway must not retain callbacks indefinitely.
+        if (pauseReplies.length === 16) pauseReplies.shift();
+        pauseReplies.push({ id: id, done: onReply });
+      }
       return true;
     } catch (ignore) {
       return false;
@@ -439,11 +447,23 @@ module.exports = function (
         !(m.payload && m.payload.pairingType)
       ) {
         // A denied media command is not a foreground subscription failure.
-        if (
-          m.type === 'error' ||
-          (m.payload && m.payload.returnValue === false)
-        )
-          log({ event: 'home-pause-refused' });
+        var refused =
+          m.type === 'error' || (m.payload && m.payload.returnValue === false);
+        if (refused) log({ event: 'home-pause-refused' });
+        for (var i = 0; i < pauseReplies.length; i++) {
+          if (pauseReplies[i].id !== m.id) continue;
+          var reply = pauseReplies.splice(i, 1)[0];
+          reply.done(
+            refused
+              ? 'refused'
+              : m.type === 'response' &&
+                  m.payload &&
+                  m.payload.returnValue === true
+                ? 'acknowledged'
+                : 'unknown-reply'
+          );
+          break;
+        }
         return;
       }
       if (
@@ -668,6 +688,7 @@ module.exports = function (
       retryHomeLayout = null;
       registered = false;
       socket = null;
+      pauseReplies.length = 0;
       settle(null);
       onReset();
       settlePopup(null);
@@ -685,6 +706,7 @@ module.exports = function (
     },
     setForegroundDiagnostics: setForegroundDiagnostics,
     close: function () {
+      pauseReplies.length = 0;
       closed = true;
       registered = false;
       settle(null);

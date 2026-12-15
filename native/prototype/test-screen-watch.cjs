@@ -134,7 +134,11 @@ s.emit(
   })
 );
 const initialResets = t.resets();
-a.equal(t.watcher.pausePlayback(), true);
+const pauseReplies = [];
+a.equal(
+  t.watcher.pausePlayback((state) => pauseReplies.push(state)),
+  true
+);
 const pause = s.sent.at(-1);
 a.equal(pause.uri, 'ssap://media.controls/pause');
 a.deepEqual(pause.payload, {});
@@ -151,6 +155,50 @@ a.equal(
   initialResets,
   'optional pause rejection cannot retire the foreground monitor'
 );
+a.deepEqual(pauseReplies, ['refused']);
+a.equal(
+  t.watcher.pausePlayback((state) => pauseReplies.push(state)),
+  true
+);
+s.emit(
+  'message',
+  JSON.stringify({
+    id: pause.id,
+    type: 'response',
+    payload: { returnValue: true }
+  })
+);
+a.deepEqual(pauseReplies, ['refused']);
+s.emit(
+  'message',
+  JSON.stringify({
+    id: s.sent.at(-1).id,
+    type: 'response',
+    payload: { returnValue: true }
+  })
+);
+a.deepEqual(pauseReplies, ['refused', 'acknowledged']);
+const overlapping = [];
+const identifiers = [0, 1].map((n) => {
+  a.equal(
+    t.watcher.pausePlayback((state) => overlapping.push([n, state])),
+    true
+  );
+  return s.sent.at(-1).id;
+});
+for (const n of [1, 0])
+  s.emit(
+    'message',
+    JSON.stringify({
+      id: identifiers[n],
+      type: 'response',
+      payload: { returnValue: !!n }
+    })
+  );
+a.deepEqual(overlapping, [
+  [1, 'acknowledged'],
+  [0, 'refused']
+]);
 a.deepEqual(t.events, ['app']);
 a.equal([...t.timers.values()].filter((x) => x.interval).length, 1);
 t.watcher.close();
