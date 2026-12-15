@@ -277,12 +277,21 @@
           reply.returnValue !== true ||
           !reply.result ||
           reply.result.returnValue !== true
-        )
-          throw new Error(
-            (reply && reply.errorText) ||
-              (reply && reply.result && reply.result.errorText) ||
-              'Root control did not confirm success. Check status before retrying.'
+        ) {
+          var detail =
+            reply &&
+            (reply.errorText || (reply.result && reply.result.errorText));
+          // The service lock reply is a protocol value, never display it.
+          var locked = /^Recovery busy$/.test(detail);
+          var error = new Error(
+            locked
+              ? 'Response timed out. Check status before retrying.'
+              : (reply && reply.errorText) ||
+                  'Root control did not confirm success. Check status before retrying.'
           );
+          error.recoveryBusy = locked;
+          throw error;
+        }
         return reply.result.result;
       });
     }
@@ -484,7 +493,7 @@
             )
               return;
             // Another Settings window may still own the service lock.
-            if (e.message === 'Recovery busy' && busyRetries-- > 0) {
+            if (e.recoveryBusy && busyRetries-- > 0) {
               statusTimer = setTimeout(function () {
                 statusTimer = null;
                 refreshTail = refreshTail.then(read, read);

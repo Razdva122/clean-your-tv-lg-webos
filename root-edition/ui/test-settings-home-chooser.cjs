@@ -105,7 +105,7 @@ function key(keyCode) {
 // reads. `replies` are the Root status per read, the last one repeats; null means
 // the read fails, 'hang' never answers and a promise answers later. Time passes only through advance().
 function early(...replies) {
-  let rejectBusy = replies[0] === 'busy';
+  let rejectBusy = typeof replies[0] === 'number' ? replies[0] : 0;
   if (rejectBusy) replies.shift();
   const pause = () => new Promise((r) => setImmediate(r)),
     own = [],
@@ -157,7 +157,7 @@ function early(...replies) {
           method = uri.split('/').pop(),
           done = (value) => this.onservicecallback(JSON.stringify(value));
         if (method === 'status' && rejectBusy) {
-          rejectBusy = false;
+          rejectBusy--;
           done({
             returnValue: true,
             result: { returnValue: false, errorText: 'Recovery busy' }
@@ -176,6 +176,8 @@ function early(...replies) {
   });
   return {
     panel: window.RenewalPanel,
+    message: () =>
+      own.find((e) => e.className === 'settings-status').textContent,
     change: () => own.find((e) => e.textContent === 'Change Home'),
     visit: () => own.find((e) => e.className === 'home-visit-button'),
     launched,
@@ -193,7 +195,9 @@ function early(...replies) {
     },
     advance: (ms) => {
       now += ms;
-      timers.filter((t) => t.at <= now).forEach((t) => t.run());
+      const due = timers.filter((t) => t.at <= now);
+      timers = timers.filter((t) => t.at > now);
+      due.forEach((t) => t.run());
     },
     settle: async (turns = 40) => {
       for (let i = 0; i < turns; i++) await pause();
@@ -335,13 +339,25 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
       );
     }
   }
-  const retry = early('busy', status);
+  const retry = early(1, status);
   retry.panel.open();
   await retry.settle();
   assert(retry.visit().disabled);
   retry.advance(500);
   await retry.settle();
   assert(!retry.visit().disabled);
+  const locked = early(13, status);
+  locked.panel.open();
+  await locked.settle();
+  for (let i = 0; i < 13; i++) {
+    locked.advance(500);
+    await locked.settle();
+  }
+  assert(locked.visit().disabled);
+  assert.equal(
+    locked.message(),
+    'Response timed out. Check status before retrying.'
+  );
   for (const invalid of [
     null,
     'hang',
