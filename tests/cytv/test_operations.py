@@ -1323,45 +1323,68 @@ class OperationTests(unittest.TestCase):
         files = package.data_files(installed)
         self.assertEqual(json.loads(files['usr/palm/applications/'+operations.HOME+'/appinfo.json'])['resolution'], '1280x720')
 
-    def test_lq631_popup_selects_verified_pair_only_on_reported_developer_build(self):
+    def test_popup_output_selects_once_before_personalization_without_model_metadata(self):
+        from unittest.mock import patch
+        remote = Remote()
+        original = remote.luna
+        remote.luna = lambda uri, payload, **kw: ({'returnValue': True, 'UHD': False}
+            if uri.endswith('/getSystemInfo') else original(uri, payload, **kw))
+        installer = self.installer(remote)
+        run = remote.run
+        def read_output(command, data=None, **kw):
+            if data and b'wl_output' in data:
+                self.assertFalse(remote.uploads)
+                return '1920x1080'
+            return run(command, data=data, **kw)
+        with patch.object(remote, 'run', side_effect=read_output) as execute:
+            installer.select_graphics()
+            installer.install(self.inventory, 'secret')
+        probes = [call for call in execute.call_args_list if b'wl_output' in (call.kwargs.get('data') or b'')]
+        self.assertEqual(len(probes), 1)
+        installed = next(data for path, data in remote.uploads.items() if path.endswith('/launcher.ipk'))
+        app = json.loads(package.data_files(installed)['usr/palm/applications/'+operations.HOME+'/appinfo.json'])
+        self.assertEqual(app['resolution'], '1920x1080')
+        self.assertEqual(installer.tv_info['graphics_resolution'], app['resolution'])
+        self.assertEqual(installer.tv_info['popup_output'], app['resolution'])
+        self.assertEqual(installer.tv_info['graphics_probe'], 'verified')
+        self.assertEqual(installer._graphics_paths['launcher'], 'launcher.ipk')
+
+    def test_popup_output_does_not_promote_by_identity_or_change_root_ssh(self):
+        from unittest.mock import Mock
         info = {'modelName': '32LQ631C0ZA', 'sdkVersion': '7.6.0', 'firmwareVersion': '04.60.92'}
         manifest_path = 'usr/palm/applications/' + operations.HOME + '/appinfo.json'
         hd = package.ipk(operations.HOME, '1.2.2', {manifest_path: json.dumps({
             'id': operations.HOME, 'version': '1.2.2', 'resolution': '1280x720'}).encode()})
         (self.payload / 'launcher-720p.ipk').write_bytes(hd)
         self.manifest['files']['launcher-720p.ipk'] = hashlib.sha256(hd).hexdigest()
-        remote = Remote()
-        original = remote.luna
-        remote.luna = lambda uri, payload, **kw: ({'returnValue': True, 'UHD': False}
-            if uri.endswith('/getSystemInfo') else original(uri, payload, **kw))
-        installer = self.installer(remote)
-        installer.tv_info.update(info)
-        installer.install(self.inventory, 'secret')
-        installed = next(data for path, data in remote.uploads.items() if path.endswith('/launcher.ipk'))
-        app = json.loads(package.data_files(installed)[manifest_path])
-        self.assertEqual(app['resolution'], '1920x1080')
-        self.assertEqual(installer.tv_info['graphics_resolution'], app['resolution'])
-        self.assertEqual(installer.tv_info['graphics_probe'], 'verified')
-        self.assertEqual(installer._graphics_paths['launcher'], 'launcher.ipk')
+        for connection, output in [(None, '1280x720'), (None, ''), ('root-ssh', '1920x1080')]:
+            with self.subTest(connection=connection, output=output):
+                remote = Mock()
+                remote.luna.return_value = {'returnValue': True, 'UHD': 'false'}
+                remote.run.return_value = output
+                installer = self.installer(remote)
+                installer.tv_info.update(info)
+                if connection:
+                    installer.profile['connection'] = connection
+                installer.select_graphics()
+                self.assertEqual(installer.tv_info['graphics_resolution'], '1280x720')
+                self.assertEqual(installer._graphics_paths['launcher'], 'launcher-720p.ipk')
+                self.assertEqual(remote.run.call_count, 0 if connection else 1)
 
-        for field in (*info, 'connection', 'edition'):
-            with self.subTest(field=field):
-                other = self.installer(remote)
-                other.tv_info.update(info)
-                if field in info:
-                    other.tv_info.pop(field)
-                else:
-                    other.profile[field] = 'root-ssh' if field == 'connection' else 'root'
-                if field == 'edition':
-                    self.assertEqual(operations.graphics.popup_resolution('1280x720', other.profile, info), '1280x720')
-                else:
-                    other.select_graphics()
-                    self.assertEqual(other.tv_info['graphics_resolution'], '1280x720')
-        remote.luna = lambda *a, **kw: {'returnValue': True}
-        missing = self.installer(remote)
-        missing.tv_info.update(info)
+    def test_popup_output_never_bypasses_uhd_or_package_verification(self):
+        from unittest.mock import Mock
+        remote = Mock()
+        remote.run.return_value = '1920x1080'
+        remote.luna.return_value = {'returnValue': True}
         with self.assertRaisesRegex(UserError, 'graphics capability'):
-            missing.select_graphics()
+            self.installer(remote).select_graphics()
+        remote.run.assert_not_called()
+        remote.luna.return_value = {'returnValue': True, 'UHD': False}
+        self.manifest['files']['launcher.ipk'] = '0'*64
+        with self.assertRaisesRegex(UserError, 'graphics packages'):
+            self.installer(remote).select_graphics()
+        remote.run.assert_called_once()
+        remote.upload.assert_not_called()
 
     def test_hd_root_selection_preserves_baseline_bytes_and_hashes(self):
         import hashlib, shutil

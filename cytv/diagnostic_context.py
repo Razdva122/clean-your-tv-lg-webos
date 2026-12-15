@@ -331,6 +331,7 @@ def tv_summary(value):
             for key in ('theme', 'weather', 'renewal', 'block_updates', 'tv_name', 'launchpoint_title', 'usage_sort') if key in settings}
     for key, allowed in (('helper_state', HELPER_STATES), ('kernel_arch', KERNEL_ARCHES),
                          ('userland_abi', ('arm32', 'arm64', 'other', 'unknown')),
+                         ('popup_output', ('1280x720', '1920x1080', 'unavailable')),
                          ('graphics_resolution', ('1280x720', '1920x1080'))):
         if key in value:
             result[key] = choice(value[key], allowed)

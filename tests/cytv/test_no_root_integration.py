@@ -544,6 +544,38 @@ apps=json.loads"""))
         single_tile_maintenance.run(self.installer, self.installer.single_tile_source())
         self.assertEqual((self.root / 'requests').read_text().splitlines(), requests + [popup])
 
+    def check_popup_output_pair(self, mode):
+        app = self.include_ribbon_companion()
+        info = {'id': operations.HOME, 'version': self.installer.manifest['home_version'],
+                'resolution': '1280x720'}
+        raw = package.ipk(operations.HOME, info['version'], {
+            'usr/palm/applications/'+operations.HOME+'/appinfo.json': json.dumps(info).encode()})
+        (self.installer.payload / 'launcher-720p.ipk').write_bytes(raw)
+        self.installer.manifest['files']['launcher-720p.ipk'] = hashlib.sha256(raw).hexdigest()
+        luna = self.remote.luna
+        def system_info(uri, payload, **kw):
+            if uri == operations.graphics.URI:
+                return {'returnValue': True, 'UHD': False}
+            return luna(uri, payload, **kw)
+        with patch.object(self.remote, 'luna', side_effect=system_info), \
+                patch('cytv.popup_output.probe', return_value=mode) as read:
+            self.installer.install(self.inventory, 'paired')
+        read.assert_called_once_with(self.remote)
+        for package_id in (operations.HOME, app):
+            installed = Path(self.base) / 'applications' / package_id
+            self.assertEqual(json.loads((installed / 'appinfo.json').read_text())['resolution'], mode)
+            expected = package.inventory_script(self.inventory)
+            if package_id == operations.HOME:
+                expected += package.connection_marker('developer-mode')
+            self.assertEqual((installed / 'apps.js').read_bytes(), expected)
+        self.assertIsNone(self.store.pending(self.profile))
+
+    def test_popup_output_installs_hd_pair(self):
+        self.check_popup_output_pair('1280x720')
+
+    def test_popup_output_installs_full_size_pair(self):
+        self.check_popup_output_pair('1920x1080')
+
     def test_ribbon_is_installed_once_with_the_same_catalog_as_home(self):
         tile = self.include_tile()
         saver = self.include_screensaver_companion()
