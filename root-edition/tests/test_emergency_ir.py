@@ -224,13 +224,47 @@ class InfraredRecoveryTests(unittest.TestCase):
             self.assertRegex(messages[1], rb'^WAIT [0-9]+$')
             self.assertEqual(messages[2:], [b'LOST'])
 
+    def test_enable_waits_for_confirm_release_and_still_recognizes_escape(self):
+        for key in (28, 352):
+            with self.subTest(key=key), self.channels() as (remote, writes):
+                held = {remote.devices[IR]: (key,)}
+                elapsed = [0.]
+                def clock():
+                    elapsed[0] += .1
+                    if elapsed[0] >= 1.1:
+                        held.clear()
+                    return elapsed[0]
+                def ready(*args):
+                    self.assertFalse(held)
+                    os.write(writes[1], taps(3))
+                    return [], [], []
+                with patch.object(reader.time, 'monotonic', side_effect=clock):
+                    messages, _ = self.replay(remote, ready, pressed=held)
+                self.assertEqual(messages, [b'READY', b'ESCAPE'])
+
     def test_held_ir_key_cannot_publish_readiness(self):
         from itertools import count
-        with self.channels() as (remote, _):
-            clock = count(100., .3)
-            with patch.object(reader.time, 'monotonic', side_effect=lambda: next(clock)):
-                messages, _ = self.replay(remote, lambda *args: ([], [], []),
-                                          pressed={remote.devices[IR]: (773,)})
+        for held in ((773,), (28,), (352,), (28, 773)):
+            with self.subTest(held=held), self.channels() as (remote, _):
+                clock = count(100., .3)
+                with patch.object(reader.time, 'monotonic', side_effect=lambda: next(clock)):
+                    messages, _ = self.replay(remote, lambda *args: ([], [], []),
+                                              pressed={remote.devices[IR]: held})
+                self.assertEqual(messages, [b'LOST'])
+
+    def test_home_during_extended_ok_release_cancels_enable(self):
+        with self.channels() as (remote, writes):
+            held = {remote.devices[IR]: (28,)}
+            elapsed = [0.]
+            def clock():
+                elapsed[0] += .1
+                if elapsed[0] >= 1.1 and held:
+                    held.clear()
+                    os.write(writes[1], taps(1))
+                return elapsed[0]
+            with patch.object(reader.time, 'monotonic', side_effect=clock):
+                messages, _ = self.replay(remote, lambda *args: ([], [], []), pressed=held)
+            self.assertFalse(held)
             self.assertEqual(messages, [b'LOST'])
 
     def test_ir_enodev_reopens_and_processes_fresh_escape_before_health(self):

@@ -18,8 +18,7 @@ ROOT_APP = 'com.cleanyourtv.root.preview'
 
 # Home Chooser stores the app ID, not its display title. Return only a boolean,
 # never another launcher's ID. Do not follow a link or block on a special file.
-SELECTION_PROBE = f"""/usr/bin/python3 -c '
-import os, stat
+SELECTION_SCRIPT = f"""import os, stat
 match = False
 try:
     fd = os.open("{CHOICE}", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -31,7 +30,7 @@ try:
 except OSError:
     pass
 print("CYTV_SELECTED", int(match))
-'"""
+"""
 GATE_TARGET = '/usr/bin/com.webos.app.home'
 INSTALLED = '/media/developer/apps/usr/palm/applications/' + APP
 
@@ -77,10 +76,14 @@ def observe(remote):
     return {'installed': installed, 'launcher_active': choice or gate}
 
 
-def selected(remote):
-    """Only an exact positive readback permits the optional physical test."""
+def selected(installer):
+    """Only an exact positive readback permits the optional physical test.
+
+    Some TVs have no /usr/bin/python3, so use the interpreter chosen for setup.
+    """
     try:
-        reply = remote.run(SELECTION_PROBE, timeout=5)
+        command = installer._python_command([installer._python(), '-I', '-B', '-c', SELECTION_SCRIPT])
+        reply = installer.remote.run(command, timeout=5)
     except Exception:
         # Installation is complete. A failed optional check must not undo it.
         return False

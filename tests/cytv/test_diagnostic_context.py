@@ -149,6 +149,10 @@ class ContextTests(unittest.TestCase):
 
     def test_cleanup_close_detail_is_scoped_and_revalidated(self):
         from cytv.diagnostic_context import worker_summary
+        detail = dict(preview_check='preview_state_changed')
+        self.assertEqual(worker_summary(detail)['preview_check'], detail['preview_check'])
+        for invalid in ('PRIVATE', [], None):
+            self.assertNotIn('preview_check', worker_summary(dict(preview_check=invalid)))
         for marker in ('legacy-not-running-no-code', 'legacy-no-app-description'):
             probe = dict(exception_type='ValueError', native_reason='ui_release_failed', close_result=marker)
             result = worker_summary(dict(cleanup_step='runtime-restore', cleanup_probe=probe))

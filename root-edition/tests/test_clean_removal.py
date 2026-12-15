@@ -618,11 +618,13 @@ class ConfinedCleanup(unittest.TestCase):
             for folder in folders:
                 (root/folder).mkdir()
             app = install_device.APP
-            device = Mock()
+            device = install_device.LocalDevice()
+            device.ownership = Mock()
             device.ownership.store.uid = os.getuid()
-            device.apps.return_value = {app}
+            device.apps = Mock(return_value={app})
+            device.absent = Mock()
             with patch.object(install_device,'BUS',root):
-                absent = lambda: install_device.LocalDevice.package_registrations_gone(device,app)
+                absent = lambda: device.package_registrations_gone(app)
                 self.assertFalse(absent())
                 device.apps.return_value = set()
                 self.assertTrue(absent())
@@ -1185,6 +1187,14 @@ class PartialDeviceRemoval(unittest.TestCase):
                 self.assertEqual(blocked['packages'], {})
                 self.assertTrue(descriptor.exists())
             wam['running'].pop()
+            # Even with an absent preview receipt, another package failure
+            # must not retire the journal needed for the reboot proof.
+            with patch.object(device, 'sweep_package', side_effect=OSError('other package unavailable')):
+                partial = driver.clean_remove(identifier)
+                self.assertEqual(partial['stage'], 'package-removal')
+                self.assertEqual(partial['packages'][deploy.APP]['state'], 'absent')
+                self.assertTrue(descriptor.exists())
+                self.assertEqual(driver.store.read('request-'+identifier), original)
             with patch.object(device, 'sweep_package', wraps=device.sweep_package) as sweep:
                 result = driver.clean_remove(identifier)
                 self.assertFalse(any(call.args[0] == deploy.APP for call in sweep.call_args_list))
@@ -1720,7 +1730,277 @@ def luna(uri, payload):
             driver.device.retire_clean_private({'operation':identifier,'staging_hashes':[]})
         self.assertEqual(path.read_text(),'preserve');self.assertEqual(other.read_text(),'preserve')
 
-    def fixture(self, unknown=False, missing_profiles=False):
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
+    def test_interrupted_embedded_install_to_verified_removal(self):
+        self.interrupted_embedded_install('registered')
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
+    def test_interrupted_embedded_removal_recovers_lost_terminal(self):
+        self.interrupted_embedded_install('lost-terminal')
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
+    def test_interrupted_embedded_removal_sweeps_only_verified_residue(self):
+        self.interrupted_embedded_install('residue')
+
+    def interrupted_embedded_install(self, scenario):
+        import hashlib, json, deploy, install_device, observed_install
+        from runtime import c1_gate, c1_keyfilter as backend, embedded_home as embedded, transport
+        from test_embedded_keyfilter_guard import BOOT, EmbeddedKeyfilterGuardTests
+        from test_observed_install import Fake
+
+        guard = EmbeddedKeyfilterGuardTests()
+        guard.setUp()
+        self.addCleanup(guard.tearDown)
+        driver, identifier, root, _, payload, calls, present = self.fixture(fresh=True)
+        import provision
+        device = driver.device
+        (payload/'root/runtime/c1_keyfilter.py').write_text('current verified support')
+        (root/'c1-keyfilter').mkdir(mode=0o700)
+        proof = dict(mode='stock-compositor',target_sha256='b'*64,target=dict(dev=1,ino=2,size=52))
+        descriptor = root/'home-backend.json'
+        selected = dict(schema=4,backend='c1-native-gate',experimental=True,
+                        routing='compositor-keyfilter-v1',native_sha256='a'*64,
+                        admission=dict(model='example',firmware='1.2.3',webos='4.5.6',
+                            target_sha256=proof['target_sha256'],target=dict(proof['target'],mtime_ns=3)))
+        descriptor.write_text(json.dumps(selected))
+        digest = hashlib.sha256(descriptor.read_bytes()).hexdigest()
+        procs = []
+        def popen(args, **kw):
+            p = Fake(41+len(procs))
+            procs.append(p)
+            self.addCleanup(p.close)
+            if len(procs)==1:
+                p.send(dict(returnValue=True,subscribed=True,status=dict(apps=[])))
+            else:
+                ipk = json.loads(args[3])['ipkUrl']
+                present.add(deploy.APP)
+                for code, state in ((37,'ipk parsing'),(30,'installed')):
+                    event = dict(id=deploy.APP,statusValue=code,details=dict(packageId=deploy.APP,ipkFile=ipk,state=state))
+                    for stream in procs:
+                        stream.send(event)
+            return p
+        def deploy_preview(_):
+            def observe(app, package, **kw):
+                kw['timeout'] = .05
+                return observed_install._install(app, package, **kw)
+            return deploy.observe_root_package('/private/preview.ipk', observe, True)
+        device.preflight=lambda *args,**kw: None
+        device.native_deploy=deploy_preview
+        device.log=lambda error: None
+        with patch.object(deploy,'STATE',root),patch('subprocess.Popen',popen):
+            original=driver.native_install(identifier,payload)
+            self.assertEqual(original['stage'],'root-deploy',original)
+            self.assertEqual(original['state'],'recovery_required')
+            self.assertFalse(original['home_changed'])
+            self.assertEqual(driver.native_install(identifier,payload),original)
+            self.assertEqual(len(procs),2)
+            self.assertEqual(json.loads((root/'deploy.json').read_text())['stage'],'install-submitting')
+            self.assertFalse((root/'install-terminal.json').exists())
+
+        reply=guard.root/'luna-close-reply'
+        reply.write_text('{"returnValue":false,"errorText":"app is not running"}')
+        residue=device.package_paths(deploy.APP)[0]
+        if scenario=='residue':
+            present.clear()
+            residue.mkdir(parents=True)
+            cleanup=device.shared_cleanup
+            def sweep(action,record,**kw):
+                if action=='root-package' and kw.get('app')==deploy.APP:
+                    calls.append('sweep-preview')
+                    residue.rmdir()
+                return cleanup(action,record,**kw)
+            device.shared_cleanup=sweep
+        rpc=device.rpc
+        running=[]
+        busy=[]
+        def read(uri,data):
+            if uri.endswith('/listRunningApps'):return dict(returnValue=True,running=running)
+            if uri.endswith('/status'):return dict(returnValue=True,status=dict(apps=busy))
+            if uri.endswith(('/getSystemSettings','/getProfiles')):raise RuntimeError('No Home APIs')
+            return rpc(uri,data)
+        device.rpc=read
+        def command(args):
+            mode=next((v for v in ('checkpoint','restarted') if 'missing_preview='+repr(v) in args[-1]),None)
+            result=backend.restore_for_removal(root,os.getuid(),missing_preview=mode)
+            return dict(returnValue=True,result=result,native_restored_sha256=digest)
+        missing=dict(returnValue=False,errorCode=-1,errorText='Service does not exist: '+provision.LEASE_NAME+'.')
+        select=c1_gate.selection
+        with patch.multiple(provision, STATE=root, LEGACY_NODE_BETA=True, refresh=lambda:None,
+                            secure=lambda path: Path(path).read_bytes()), \
+             patch.object(c1_gate,'selection',side_effect=lambda path:select(path,os.getuid())), \
+             patch.object(transport,'call',return_value=missing) as alias, \
+             patch.object(backend,'boot_identity',return_value=BOOT),patch.object(backend,'binary',return_value=guard.binary), \
+             patch.object(backend,'stop_controller'),patch.object(backend,'change_chain'), \
+             patch.object(embedded,'current',return_value=(42,embedded.STOCK_QML)),patch.object(embedded,'matches',return_value=True), \
+             patch.object(deploy,'command',side_effect=command),patch.object(device,'compositor_stock',return_value=proof):
+            for _ in range(2):
+                wait=driver.clean_remove(identifier)
+                self.assertEqual(wait['stage'],'restart-required',wait)
+                self.assertEqual(wait['packages'],{})
+                self.assertTrue(descriptor.exists())
+            device.current_boot='22222222-2222-2222-2222-222222222222'
+            retry=Coordinator(device,Ownership(driver.store),driver.read)
+            present.symmetric_difference_update({deploy.APP})
+            changed=retry.clean_remove(identifier)
+            self.assertFalse(changed['packages'])
+            self.assertEqual(changed['last_failure']['preview_check'],'preview_state_changed')
+            present.symmetric_difference_update({deploy.APP})
+            for veto in (running,busy):
+                veto.append(dict(id=deploy.APP,processid='instance',webprocessid='234'))
+                held=retry.clean_remove(identifier)
+                self.assertEqual(held['state'],'recovery_required')
+                self.assertEqual(held['last_failure']['preview_check'],
+                                 'preview_process_unverified' if veto is running else 'installer_not_idle')
+                self.assertFalse(held['packages'])
+                veto.clear()
+            alias.side_effect=TimeoutError()
+            held=retry.clean_remove(identifier)
+            self.assertEqual(held['last_failure']['cleanup_step'],'provision-rollback',held)
+            self.assertFalse(held['packages'])
+            alias.side_effect=None
+            if scenario=='lost-terminal':
+                with patch.object(observed_install,'remove',side_effect=observed_install.OutcomeUnknown('lost terminal')):
+                    held=retry.clean_remove(identifier)
+                    self.assertEqual(held['packages'][deploy.APP]['state'],'removing',held)
+                    self.assertTrue(descriptor.exists())
+                present.clear()
+                busy.append(dict(id=deploy.APP,statusValue=44,details=dict(state='removing data')))
+                blocked=retry.clean_remove(identifier)
+                self.assertEqual(blocked['last_failure']['preview_check'],'installer_not_idle')
+                self.assertTrue(descriptor.exists())
+                busy.clear()
+                with patch.object(observed_install,'remove') as remove,patch.object(device,'sweep_package',wraps=device.sweep_package) as sweep:
+                    result=retry.clean_remove(identifier)
+                    remove.assert_not_called()
+                    self.assertFalse(any(c.args[0]==deploy.APP for c in sweep.call_args_list))
+            else:
+                result=retry.clean_remove(identifier)
+                self.assertEqual(calls.count('remove-'+deploy.APP),int(scenario=='registered'))
+                self.assertEqual(calls.count('sweep-preview'),int(scenario=='residue'))
+            self.assertEqual(result['stage'],'verified-clean',result)
+            self.assertEqual(result['routes'],dict(proof,embedded_qml=True))
+            self.assertTrue(retry.inspect(for_install=True)['can_install'])
+            self.assertFalse(descriptor.exists())
+
+    def test_beta_package_retry_retains_and_rechecks_original_ls2_evidence(self):
+        import hashlib
+        import json
+        import deploy
+        import observed_install
+        from runtime import c1_gate, transport
+        driver, identifier, root, _, _, calls, present = self.fixture()
+        import provision
+        original = driver.store.read('request-'+identifier)
+        backend = root/'home-backend.json'
+        snapshot = root/'ls2-provision-snapshot.json'
+        selected = dict(schema=4, backend='c1-native-gate', experimental=True,
+                        routing='compositor-keyfilter-v1', native_sha256='a'*64,
+                        admission=dict(model='60UJ6050-UA', firmware='06.10.55', webos='3.9.0',
+                                       target_sha256='b'*64, target=dict(dev=1, ino=2, size=52, mtime_ns=3)))
+        backend.write_text(json.dumps(selected))
+        raw = backend.read_bytes()
+        restored = dict(returnValue=True, result='restored', native_restored_sha256=hashlib.sha256(raw).hexdigest())
+        files = {key: root.parent/('sdk-'+key) for key in provision.FILES}
+        entries = {}
+        for key, path in files.items():
+            path.write_text('original-'+key)
+            info = path.stat()
+            entries[str(path)] = dict(original=path.read_text(), original_sha256=provision.sha(path.read_bytes()),
+                                      mode=info.st_mode & 0o777, uid=info.st_uid, gid=info.st_gid)
+        Store(root, uid=os.getuid()).write('ls2-provision-snapshot',
+            dict(version=1, service=provision.NAME, phase='rolled-back', files=entries))
+        saved = snapshot.read_bytes()
+        missing = dict(returnValue=False, errorCode=-1, errorText='Service does not exist: '+provision.LEASE_NAME+'.')
+        rpc = driver.device.rpc
+
+        def readback(uri, data):
+            if uri == 'com.webos.service.bus/queryServicePermissions':
+                calls.append('generic')
+                return {'returnValue': True, 'api': {'/*': ['all']}}
+            return rpc(uri, data)
+
+        driver.device.rpc = readback
+        selection = c1_gate.selection
+        with patch.multiple(provision, STATE=root, FILES=files, LEGACY_NODE_BETA=True,
+                            refresh=lambda: None, secure=lambda path: Path(path).read_bytes()), \
+             patch.object(c1_gate, 'selection', side_effect=lambda path: selection(path, os.getuid())), \
+             patch.object(deploy, 'command', return_value=restored), \
+             patch.object(transport, 'call', return_value=missing) as probe:
+            with patch.object(observed_install, 'remove', side_effect=RuntimeError('lost terminal')) as remove:
+                failed = driver.clean_remove(identifier)
+                self.assertEqual(failed['stage'], 'package-removal', failed)
+                self.assertEqual(failed['packages'][deploy.APP]['state'], 'removing')
+                self.assertEqual(snapshot.read_bytes(), saved)
+                self.assertEqual(backend.read_bytes(), raw)
+                retry = Coordinator(driver.device, Ownership(driver.store), driver.read)
+                probe.side_effect = TimeoutError()
+                blocked = retry.clean_remove(identifier)
+                self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+                self.assertEqual(probe.call_count, 2)
+                probe.side_effect = None
+                stale = json.loads(saved)
+                next(iter(stale['files'].values()))['installed_sha256'] = 'f'*64
+                for path, data in ((backend, None), (backend, raw+b' '), (snapshot, None),
+                                   (snapshot, json.dumps(stale).encode())):
+                    with self.subTest(path=path, missing=data is None):
+                        if data is None:
+                            path.unlink()
+                        else:
+                            path.write_bytes(data)
+                        blocked = retry.clean_remove(identifier)
+                        self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+                        path.write_bytes(raw if path == backend else saved)
+                self.assertEqual(probe.call_count, 2)
+
+                # SAM may drop the app after the lost terminal. Neither
+                # missing evidence nor a surviving LS2 entry permits cleanup.
+                present.clear()
+                snapshot.unlink()
+                blocked = retry.clean_remove(identifier)
+                self.assertEqual(blocked['state'], 'recovery_required')
+                self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+                self.assertEqual(backend.read_bytes(), raw)
+                owner_key = 'owner-backup-'+identifier
+                owner = driver.store.read(owner_key)
+                (Path(driver.store.root)/(owner_key+'.json')).unlink()
+                blocked = retry.clean_remove(identifier)
+                self.assertEqual(blocked['state'], 'recovery_required')
+                self.assertEqual(backend.read_bytes(), raw)
+                driver.store.write(owner_key, owner)
+                snapshot.write_bytes(saved)
+                import install_device
+                entry = install_device.BUS/'services.d'/(deploy.APP+'.service.service')
+                entry.parent.mkdir(exist_ok=True)
+                entry.touch()
+                blocked = retry.clean_remove(identifier)
+                self.assertEqual(blocked['state'], 'recovery_required')
+                self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+                self.assertEqual(snapshot.read_bytes(), saved)
+                self.assertEqual(backend.read_bytes(), raw)
+                entry.unlink()
+                present.add(deploy.APP)
+
+                def changed_during_readback(*args, **kwargs):
+                    backend.unlink()
+                    return missing
+
+                probe.side_effect = changed_during_readback
+                blocked = retry.clean_remove(identifier)
+                self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+                backend.write_bytes(raw)
+                probe.side_effect = None
+                remove.assert_called_once_with(deploy.APP, timeout=150)
+                self.assertNotIn('generic', calls)
+                self.assertIn(deploy.APP, present)
+                self.assertEqual(driver.store.read('request-'+identifier), original)
+            resumed = retry.clean_remove(identifier)
+            self.assertEqual(resumed['stage'], 'restart-required', resumed)
+            self.assertEqual(probe.call_count, 4)
+            self.assertFalse(present)
+            self.assertFalse(snapshot.exists())
+            self.assertFalse(backend.exists())
+
+    def fixture(self, unknown=False, missing_profiles=False, fresh=False):
         import install_device, clean_removal, deploy, startup_hook
         from contextlib import ExitStack
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
@@ -1761,9 +2041,14 @@ def luna(uri, payload):
         device.boot_id=lambda:device.current_boot+':session-'+device.current_boot[0]*32
         owner=Ownership(Store(base/'installation',uid=os.getuid()))
         identifier='c'*32
-        with owner.operation('product','product-'+identifier+'.json') as lease:
-            original={'operation':identifier,'action':'install','stage':'root-deploy','state':'recovery_required','lease':lease['id']}
-            owner.store.write('request-'+identifier,original)
+        if fresh:
+            (root/'deploy.json').unlink()
+            (updater/'bootstrap.json').unlink()
+            present.clear()
+        else:
+            with owner.operation('product','product-'+identifier+'.json') as lease:
+                original={'operation':identifier,'action':'install','stage':'root-deploy','state':'recovery_required','lease':lease['id']}
+                owner.store.write('request-'+identifier,original)
         stack=ExitStack();self.addCleanup(stack.close)
         # Discovery also loads runtime/provision.py under the same short name.
         # Production runs coordinator support in its own interpreter; bind that
@@ -1794,6 +2079,34 @@ def luna(uri, payload):
             return json.loads(p.read_text()) if p and p.exists() else None
         import json
         return Coordinator(device,owner,read),identifier,root,updater,payload,calls,present
+
+    def test_chooser_waits_for_live_rollback_on_resume_and_keeps_evidence_on_lost_reply(self):
+        import install_device, json, observed_install
+        driver, identifier, root, _, _, calls, present = self.fixture()
+        import provision
+        manager = root/'external-home.json'
+        manager.write_text(json.dumps({'schema':1, 'manager':'home-chooser'}))
+        # Simulate the controls-restored checkpoint preceding the A1 failure.
+        blocked = driver.clean_remove(identifier)
+        self.assertIn('controls-restored', blocked['done'])
+        self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+        self.assertNotIn('remove-'+install_device.APP, calls)
+        saved = {'phase':'rolled-back', 'capabilities':provision.COMPOSITOR_CAPABILITIES}
+        snapshot = root/'ls2-provision-snapshot.json'
+        Store(root,uid=os.getuid()).write('ls2-provision-snapshot', saved)
+        with patch.object(provision, 'verify_embedded_activation_retired',
+                          side_effect=[ValueError('stale'), None, None]) as check:
+            blocked = driver.clean_remove(identifier)
+            self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+            check.assert_called_once_with(saved)
+            self.assertNotIn('remove-'+install_device.APP, calls)
+            with patch.object(observed_install, 'remove', side_effect=OSError('lost reply')):
+                driver.clean_remove(identifier)
+            self.assertTrue(snapshot.exists() and manager.exists())
+            self.assertIn(install_device.APP, present)
+            driver.clean_remove(identifier)
+            self.assertEqual(check.call_count, 3)
+            self.assertIn('remove-'+install_device.APP, calls)
 
     def test_beta_preview_removal_requires_live_ls2_readback_even_after_controls_checkpoint(self):
         import install_device

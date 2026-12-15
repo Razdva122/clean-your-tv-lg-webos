@@ -72,6 +72,8 @@ var promotion=process.env.PROMOTION_FD?Number(process.env.PROMOTION_FD):fs.openS
 var worker=process.env.WORKER_FD?Number(process.env.WORKER_FD):fs.openSync('/var/lib/clean-your-tv-installation/worker.lock','r+');
 var fake={getuid:process.getuid,pid:999999,ppid:999998,argv:['node','-',process.env.MODE||'finish','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',process.env.TAIL_STAGE||'-',String(lock),String(promotion),String(worker),process.env.GATE_SHA||'-',process.env.REMOVAL||'dddddddddddddddddddddddddddddddd'],stdout:process.stdout,stderr:process.stderr};
 function fixtureReply(command,args,options){
+ if(command==='/sbin/initctl' && args.join(' ')==='status surface-manager')
+  return {status:0,stdout:new Buffer('surface-manager start/running, process 4321\n')};
  if(command==='/proc/self/fd/3')return require('child_process').spawnSync(command,args,options);
  if(command==='/usr/bin/node'&&args[0]==='-e'){
   if(JSON.parse(args[2]).action!=='inventory')throw Error('Unexpected private cleanup effect');
@@ -1136,6 +1138,37 @@ class CleanupTail(unittest.TestCase):
 
     def test_restored_schema3_tail_keeps_inverse_without_home_settings(self):
         self.check_restored_native_tail(3)
+
+    def test_restored_schema4_tail_requires_current_stock_qml_and_bound_compositor(self):
+        self.restored_native_record(schema=4)
+        path=self.base/'usr/bin'
+        home=path/'surface-manager-starfish'
+        (path/'com.webos.app.home').rename(home)
+        (self.base/'usr/palm/applications/com.webos.app.home/appinfo.json').unlink()
+        home.write_bytes(home.read_bytes()+b'LSM_MAIN_QML\0qrc:///main.qml\0')
+        proof=self.record['routes']
+        proof['embedded_qml']=True
+        proof['target']['size']=home.stat().st_size
+        proof['target_sha256']=hashlib.sha256(home.read_bytes()).hexdigest()
+        raw=json.dumps(dict(schema=4,backend='c1-native-gate',experimental=True,
+            routing='compositor-keyfilter-v1',admission=dict(target=proof['target'],target_sha256=proof['target_sha256'])))
+        self.record['native_restored_sha256']=hashlib.sha256(raw.encode()).hexdigest()
+        self.native_backup['home-backend.json']=raw
+        self.write('routing-backup-'+ID+'.json',self.native_backup)
+        self.write('clean-removal-'+ID+'.json',self.record)
+        proc=self.base/'proc/4321'
+        proc.mkdir()
+        (proc/'exe').symlink_to('/usr/bin/surface-manager-starfish')
+        (proc/'stat').write_text('4321 (surface-manager) S '+'0 '*18+'1234 0')
+        (proc/'cmdline').write_bytes(b'/usr/bin/surface-manager-starfish\0')
+        for value in (b'LSM_MAIN_QML=file:///other.qml\0',b'LSM_MAIN_QML=\0LSM_MAIN_QML=\0'):
+            (proc/'environ').write_bytes(value)
+            result,_=self.compositor_tail(MODE='stock-proof')
+            self.assertNotEqual(result.returncode,0)
+        (proc/'environ').write_bytes(b'LSM_MAIN_QML=qrc:///main.qml\0')
+        result,reply=self.compositor_tail(FILTER_CHAIN='[]')
+        self.assertEqual(result.returncode,0,(result.stderr,reply))
+        self.assertEqual(reply['stage'],'verified-clean')
 
     def test_restored_schema5_tail_uses_stock_ribbon_without_native_home(self):
         self.restored_native_record(schema=5)

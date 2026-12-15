@@ -1332,10 +1332,10 @@ test('C6: visible popup over LG vetoes retries without diagnostics or fast recov
     done(true);
   });
   c.advance(5700);
-  assert.equal(queries, 0, 'no extra work on initial activation');
+  assert(queries > 0 && queries <= 7, 'bounded early popup checks');
   c.advance(5000);
   assert.equal(c.homeCalls().length, 2, 'only startup and physical press');
-  assert(queries > 0 && queries <= 10);
+  assert(queries <= 10, 'stay within the previous steady popup query budget');
   const total = queries;
   c.advance(20000);
   assert.equal(queries, total);
@@ -1464,4 +1464,164 @@ test('a real primary CYTV to LG transition still recovers if extraInfo stops wor
   c.fg(LG);
   c.advance(1100);
   assert.equal(c.homeCalls().length, 3);
+});
+
+test('#1084: sustained early popup loss recovers before the cold retry', () => {
+  let visible = false;
+  const c = controller({ homePopup: (done) => done(visible) });
+  c.fg('fixture.player');
+  irPress(c);
+  c.advance(380);
+  c.fg(LG);
+  c.advance(186);
+  c.homeCalls()[1].reply();
+  c.advance(241);
+  visible = true;
+  c.advance(2073);
+  visible = false;
+  c.advance(599);
+  assert.equal(c.homeCalls().length, 2, 'debounce the disappearance');
+  c.advance(1400);
+  assert.equal(c.homeCalls().length, 3, 'recover while LG is still in front');
+  c.homeCalls()[2].reply();
+  visible = true;
+  c.advance(12000);
+  assert.equal(c.homeCalls().length, 3);
+});
+
+test('#1084: a confirmed wake can outlast the monitor reconnect delay', () => {
+  const c = controller();
+  c.power({ state: 'Active Standby' });
+  c.power({ state: 'Active' });
+  c.reset();
+  c.advance(10400);
+  assert.equal(c.homeCalls().length, 1, 'no blind launch');
+  c.fg(LG);
+  c.power({ state: 'Active' });
+  c.advance(1400);
+  assert.equal(c.homeCalls().length, 1, 'wait for stable Home');
+  c.advance(600);
+  assert.equal(c.homeCalls().length, 2);
+  assert.equal(c.homeCalls()[1].request.params.reason, 'wake');
+});
+
+test('#1084: automatic startup can finish when the boot cover clears to LG Home', () => {
+  let reply;
+  const c = controller({
+    deferStartup: true,
+    startupForeground: (done) => {
+      reply = done;
+    }
+  });
+  c.fg(COVER);
+  c.fg(LG);
+  reply(LG);
+  assert.equal(c.homeCalls().length, 1);
+  assert.equal(c.homeCalls()[0].request.params.reason, 'startup');
+});
+
+test('#1084: startup survives cover clearance between foreground reads', () => {
+  const c = controller({
+    deferStartup: true,
+    startupForeground: (done) => done(null)
+  });
+  c.fg(COVER);
+  c.fg(LG);
+  c.advance(500);
+  assert.equal(c.homeCalls().length, 1);
+});
+
+test('#1084: a boot transition cannot overrule a fresh app or revive a cancelled launch', () => {
+  for (const action of ['fresh app', 'navigation', 'reset', 'sleep']) {
+    let reply;
+    const c = controller({
+      deferStartup: true,
+      startupForeground: (done) => {
+        reply = done;
+      }
+    });
+    c.fg(COVER);
+    if (action === 'navigation') c.fg('fixture.video');
+    if (action === 'reset') c.reset();
+    if (action === 'sleep') c.power({ state: 'Suspend' });
+    c.fg(LG);
+    reply(action === 'fresh app' ? 'fixture.video' : LG);
+    c.worker().stdout.emit('data', Buffer.from('READY\n'));
+    c.advance(14000);
+    assert.equal(c.homeCalls().length, 0, action);
+  }
+});
+
+test('#1084: an early probe cannot turn a missing or flickering popup into a cold retry', () => {
+  for (const result of [null, false, true]) {
+    let visible = result;
+    const c = popupPress((done) => done(visible));
+    c.advance(1600);
+    visible = false;
+    c.advance(550);
+    visible = result === true ? null : result;
+    c.advance(1200);
+    visible = true;
+    c.advance(9000);
+    assert.equal(c.homeCalls().length, 2, String(result));
+  }
+});
+
+test('#1084: early loss cannot revive a dismissed or superseded IR launch', () => {
+  for (const action of [
+    'back',
+    'navigation',
+    'reset',
+    'sleep',
+    'off',
+    'other'
+  ]) {
+    let visible = true;
+    const c = popupPress((done) => done(visible));
+    c.advance(1600);
+    visible = false;
+    c.advance(800);
+    if (action === 'back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (action === 'navigation') c.fg('fixture.other');
+    if (action === 'reset') c.reset();
+    if (action === 'sleep') c.power({ state: 'Suspend' });
+    if (action === 'off') c.rpc('setHomeControl', false);
+    if (action === 'other') visible = 'other';
+    c.advance(11000);
+    assert.equal(c.homeCalls().length, 2, action);
+  }
+});
+
+test('#1084: monitor reconnect needs a proven wake, fresh Active and stable LG Home', () => {
+  for (const action of [
+    'initial',
+    'no power',
+    'processing',
+    'input',
+    'app',
+    'back',
+    'off',
+    'sleep',
+    'late'
+  ]) {
+    const c = controller();
+    if (action !== 'initial') c.power({ state: 'Suspend' });
+    c.power({ state: 'Active' });
+    c.reset();
+    c.advance(action === 'late' ? 30100 : 10500);
+    if (action !== 'no power')
+      c.power({ state: 'Active', processing: action === 'processing' });
+    c.fg(LG);
+    c.advance(800);
+    if (action === 'input') c.fg('com.webos.app.hdmi1');
+    if (action === 'app') c.fg('fixture.video');
+    if (action === 'back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (action === 'off') c.rpc('setHomeControl', false);
+    if (action === 'sleep') c.power({ state: 'Active Standby' });
+    c.fg(LG);
+    c.advance(32000);
+    assert.equal(c.homeCalls().length, 1, action);
+  }
 });
