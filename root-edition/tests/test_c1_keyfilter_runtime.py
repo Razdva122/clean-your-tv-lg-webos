@@ -396,24 +396,40 @@ class RuntimeTests(unittest.TestCase):
                     self.assertFalse(tv.retired)
                     self.assertFalse(tv.writes)
 
+    def test_c3_explicit_lg_needs_the_same_proof_on_the_next_boot(self):
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            tv.defaults = {'home': self.k.STOCK}
+            self.c3_command('enable')
+            self.assertTrue(self.c3_boot(tv)['effective']['routing_active'])
+            tv.defaults = {}
+            self.assertEqual(self.c3_boot(tv, 'c'), 'restored')
+            self.assertFalse(tv.writes)
+            tv.defaults = {'home': self.k.STOCK}
+            self.c3_command('enable')
+            (self.root/'c1-keyfilter/c3-home-resume').unlink()
+            self.assertEqual(self.c3_boot(tv, 'd'), 'restored')
+            self.assertFalse(tv.writes)
+
     def test_c3_resume_rejects_missing_or_changed_factory_evidence(self):
         tv = self.c3_runtime()
-        receipt = self.root/'c1-keyfilter/c3-factory-resume'
+        receipt = self.root/'c1-keyfilter/c3-home-resume'
         with self.c3_pins(tv):
-            for idx, case in enumerate(('missing', 'old', 'explicit', 'handler', 'order', 'home', 'foreign', 'marker')):
+            for idx, case in enumerate(('missing', 'old', 'explicit', 'handler', 'order', 'home', 'foreign',
+                                        'marker', 'missing_then_explicit')):
                 with self.subTest(case=case):
                     tv.defaults, tv.marker, tv.handler = {}, True, b'factory'
                     tv.chain[:] = tv.stock
                     self.k.atomic(self.root/'base.json', {'keyFilters': tv.stock}, self.uid)
                     self.c3_command('enable')
                     old = receipt.read_bytes()
-                    if case == 'missing':
+                    if case in ('missing', 'missing_then_explicit'):
                         receipt.unlink()
                     if case == 'old':
                         self.c3_command('restore')
                         self.c3_command('enable')
                         receipt.write_bytes(old)
-                    if case == 'explicit':
+                    if case in ('explicit', 'missing_then_explicit'):
                         tv.defaults = {'home': self.k.STOCK}
                     if case == 'foreign':
                         tv.defaults = {'home': 'other.launcher'}

@@ -186,12 +186,13 @@ compact JSON with sorted object keys. Enable checks the handler again before
 installing the volatile filter. Changes to both the base and live list cannot
 grant boot authority.
 
-On successful persistent activation the private `c1-keyfilter/c3-factory-resume`
-receipt binds this proof to the active token and startup session. A previous
-receipt alone has no authority. The intent format stays compatible with older
-recovery tools. An installation without a saved session needs one explicit
-Enable on the updated runtime. An explicit LG route cannot silently switch
-to the direct-handler proof during boot, or vice versa.
+On successful persistent activation the private `c1-keyfilter/c3-home-resume`
+receipt binds the route (explicit LG or direct handler) to the active token
+and startup session. A previous receipt alone has no authority. The intent
+format stays compatible with older recovery tools. A C3 installation without
+a matching receipt needs one explicit Enable on the updated TV runtime.
+Switching between explicit LG and the direct handler during boot also
+requires explicit Enable.
 
 After the normal startup marker, the C3 callback allows up to eight seconds
 for an absent remote to appear. It waits outside the operation lock and

@@ -236,18 +236,22 @@ def check_c3_recovery(admission, uid=0, *, expected=None):
         return explicit
 
 
-def c3_factory_resume(admission, chain):
+def c3_resume_route(admission, chain, uid):
+    if check_c3_recovery(admission, uid, expected=chain):
+        return 'settings'
     # Recovery accepts the device's own base. Automatic reactivation additionally
     # pins the exact native executable and all ordered W23O build 2604 entries.
     encoded = json.dumps(chain, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
-    return (c3_home(admission) and admission['target_sha256'] == C3_NATIVE_HOME_SHA256
-            and hashlib.sha256(encoded).hexdigest() == C3_FILTERS_SHA256)
+    if (c3_home(admission) and admission['target_sha256'] == C3_NATIVE_HOME_SHA256
+            and hashlib.sha256(encoded).hexdigest() == C3_FILTERS_SHA256):
+        return 'factory'
+    return None
 
 
-def c3_factory_receipt(token, session):
+def c3_resume_receipt(token, session, route):
     # Keep intent.json readable by older recovery runtimes. This receipt is inert
     # without the matching active, enabled intent and its one-use boot session.
-    return f'CYTV-C3-FACTORY-1\n{token}\n{session}\n'.encode('ascii')
+    return f'CYTV-C3-HOME-1\n{token}\n{session}\n{route}\n'.encode('ascii')
 
 
 def boot_session():
@@ -558,11 +562,12 @@ def controller_filter_present(root, uid, token):
             raise
 
 
-def change_chain(root, enabled, uid=0, *, factory_admission=None):
+def change_chain(root, enabled, uid=0, *, c3_route=None):
     adapter = embedded_adapter(root, uid)
     if adapter:
         return adapter.install(root, uid) if enabled else adapter.remove(root)
-    schema = selection(root,uid)['schema']
+    descriptor = selection(root,uid)
+    schema = descriptor['schema']
     generic = schema in (3, 4, 5)
     ribbon = schema == 5
     directory=private_directory(root,uid)
@@ -584,10 +589,8 @@ def change_chain(root, enabled, uid=0, *, factory_admission=None):
 
     if reset is None:
         before=read_chain()
-        if factory_admission is not None:
-            if (not c3_factory_resume(factory_admission, before)
-                    or check_c3_recovery(factory_admission, uid, expected=before) is not False):
-                raise ValueError('C3 factory Home changed during activation')
+        if c3_route is not None and c3_resume_route(descriptor['admission'], before, uid) != c3_route:
+            raise ValueError('C3 Home changed during activation')
         after=reconcile(before,root,enabled,ribbon=ribbon)
         if enabled:
             if ribbon:
@@ -1419,24 +1422,16 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None, prior_se
     resumable = reboot_resume_supported(descriptor, root, uid)
     if session is not None and not resumable:
         raise ValueError('Compositor boot resume capability changed')
-    factory_admission = None
+    c3_route = None
     if descriptor['schema'] == 3 and c3_home(descriptor['admission']):
-        admission = descriptor['admission']
-        explicit = check_c3_recovery(admission, uid, expected=before)
-        if explicit is False:
-            if session is not None and c3_factory_resume(admission, before):
-                factory_admission = admission
-            elif resume_token is not None:
+        c3_route = c3_resume_route(descriptor['admission'], before, uid)
+        if c3_route is None:
+            if resume_token is not None:
                 raise ValueError('C3 factory Home unverified')
-            else:
-                session = None
+            session = None
         if resume_token is not None:
-            try:
-                receipt = secure(private_directory(root, uid)/'c3-factory-resume', uid, 192)
-            except FileNotFoundError:
-                receipt = None
-            prior_factory = receipt == c3_factory_receipt(resume_token, prior_session)
-            if prior_factory != (factory_admission is not None):
+            receipt = secure(private_directory(root, uid)/'c3-home-resume', uid, 192)
+            if receipt != c3_resume_receipt(resume_token, prior_session, c3_route):
                 raise ValueError('C3 Home destination proof changed')
     elif resumable:
         try:
@@ -1465,8 +1460,8 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None, prior_se
     write_intent(root,seconds==0,token,'starting',uid)
     fds=[]; children=[]
     try:
-        if factory_admission is not None:
-            change_chain(root, True, uid, factory_admission=factory_admission)
+        if c3_route is not None:
+            change_chain(root, True, uid, c3_route=c3_route)
         else:
             change_chain(root,True,uid)
         if ribbon:
@@ -1520,9 +1515,9 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None, prior_se
         after=validate_native(native(['--status'],root,uid))
         if after['token']!=token or not (after['healthy'] or wait_input and after['state']=='reconnecting'):
             raise ValueError('Guardian stopped during activation')
-        if factory_admission is not None:
-            atomic(private_directory(root, uid)/'c3-factory-resume',
-                   c3_factory_receipt(token, session), uid, raw=True)
+        if c3_route is not None and session is not None:
+            atomic(private_directory(root, uid)/'c3-home-resume',
+                   c3_resume_receipt(token, session, c3_route), uid, raw=True)
         write_intent(root,seconds==0,token,'trial' if seconds else 'active',uid,session=session)
         result=status(root,uid)
         if not (result['effective']['healthy'] or wait_input and result['intent']['phase']=='input-reconnecting'):
