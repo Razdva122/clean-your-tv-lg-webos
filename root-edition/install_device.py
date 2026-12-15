@@ -1023,7 +1023,14 @@ class LocalDevice:
         if state not in ('registered', 'residue') or boot_format(checkpoint['boot'])!='session':
             raise ValueError('preview_restart_unverified')
         receipt = record['packages'].get(APP, {})
-        if receipt.get('state') == 'absent' or (
+        if receipt.get('state') == 'terminal':
+            from installation import terminal_removal
+            if state != 'registered' or not terminal_removal(receipt.get('terminal'), APP):
+                raise ValueError('package_removal_unconfirmed')
+            state = self.preview_state()
+            if state == 'registered':
+                raise ValueError('preview_state_changed')
+        elif receipt.get('state') == 'absent' or (
                 receipt.get('state') == 'removing' and self.package_registrations_gone(APP)):
             state = 'absent'
         return checkpoint['boot'], state

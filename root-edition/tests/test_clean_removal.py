@@ -1742,6 +1742,10 @@ def luna(uri, payload):
     def test_interrupted_embedded_removal_sweeps_only_verified_residue(self):
         self.interrupted_embedded_install('residue')
 
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'POSIX compiler required')
+    def test_interrupted_embedded_removal_retries_leftovers_without_resubmitting(self):
+        self.interrupted_embedded_install('terminal-residue')
+
     def interrupted_embedded_install(self, scenario):
         import hashlib, json, deploy, install_device, observed_install
         from runtime import c1_gate, c1_keyfilter as backend, embedded_home as embedded, transport
@@ -1802,6 +1806,7 @@ def luna(uri, payload):
         residue=device.package_paths(deploy.APP)[0]
         if scenario=='residue':
             present.clear()
+        if scenario in ('residue','terminal-residue'):
             residue.mkdir(parents=True)
             cleanup=device.shared_cleanup
             def sweep(action,record,**kw):
@@ -1874,9 +1879,15 @@ def luna(uri, payload):
                     remove.assert_not_called()
                     self.assertFalse(any(c.args[0]==deploy.APP for c in sweep.call_args_list))
             else:
+                if scenario=='terminal-residue':
+                    with patch.object(device,'sweep_package',side_effect=OSError('interrupted')):
+                        incomplete=retry.clean_remove(identifier)
+                    self.assertEqual(incomplete['packages'][deploy.APP]['state'],'terminal')
+                    self.assertTrue(residue.is_dir())
+                    self.assertTrue(descriptor.exists())
                 result=retry.clean_remove(identifier)
-                self.assertEqual(calls.count('remove-'+deploy.APP),int(scenario=='registered'))
-                self.assertEqual(calls.count('sweep-preview'),int(scenario=='residue'))
+                self.assertEqual(calls.count('remove-'+deploy.APP),int(scenario!='residue'))
+                self.assertEqual(calls.count('sweep-preview'),int(scenario!='registered'))
             self.assertEqual(result['stage'],'verified-clean',result)
             self.assertEqual(result['routes'],dict(proof,embedded_qml=True))
             self.assertTrue(retry.inspect(for_install=True)['can_install'])
