@@ -224,6 +224,13 @@
       "summary": "Fix Home input, update recovery, installer reliability and background I/O"
     },
     {
+      "pr": 1102,
+      "issues": [
+        410
+      ],
+      "summary": "Retain Root Beta LS2 evidence until preview removal is confirmed"
+    },
+    {
       "pr": 1103,
       "issues": [],
       "summary": "Explain icon skipping, No-root recovery and wallpaper removal in 13 guides"
@@ -241,6 +248,69 @@
         1105
       ],
       "summary": "Preserve No-root Ribbon IPK parents and verify protected empty package directories"
+    },
+    {
+      "pr": 1107,
+      "issues": [
+        997
+      ],
+      "summary": "Home Chooser: detect the Clean Your TV Home selection on TVs without system Python"
+    },
+    {
+      "pr": 1108,
+      "issues": [
+        1089
+      ],
+      "summary": "Load the verified installer payload when resuming Root Home activation"
+    },
+    {
+      "pr": 1109,
+      "issues": [
+        997
+      ],
+      "summary": "Home Chooser on A1: detect selection, stabilize Settings and guard package removal"
+    },
+    {
+      "pr": 1110,
+      "issues": [
+        1084
+      ],
+      "summary": "Recover early IR Home popup loss and guarded No-root startup after wake"
+    },
+    {
+      "pr": 1111,
+      "issues": [
+        133
+      ],
+      "summary": "Restore verified Root Home on the LG C3 after a power cut and handle a held OK key"
+    },
+    {
+      "pr": 1112,
+      "issues": [
+        410
+      ],
+      "summary": "Recover interrupted Root Beta removal on embedded LG Home"
+    },
+    {
+      "pr": 1113,
+      "issues": [
+        1079
+      ],
+      "summary": "Recover a cold No-root Home press and request Pause on webOS 5 fullscreen"
+    },
+    {
+      "pr": 1114,
+      "issues": [
+        1089
+      ],
+      "summary": "Preserve Root enable refusal details in installer diagnostics and recovery history"
+    },
+    {
+      "pr": 1115,
+      "issues": [
+        1084
+      ],
+      "summary": "Release the No-root Home channel when a launch supersedes preload (#1084)"
     }
   ],
   "excluded": [],

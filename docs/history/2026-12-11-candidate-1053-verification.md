@@ -772,3 +772,52 @@ cover the packaging and cleanup behavior, one covers diagnostics. All three
 passed. The fourth case depends on the reporting TV and retained profile.
 There are no approved deferrals or independent untested cases in this focused
 pass. The original install rejection and device recovery remain open.
+
+
+## 2026-12-15 combined Home and recovery feedback
+
+Times are UTC+05:00. Coordination started at 07:34:13. #1108 merged at
+07:56:23 and #1110 at 08:21:18. The first test run (49452993818) was
+superseded before delivery when #1114 and #1115 changed product inputs.
+[Build 1.34.1115](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49456331791)
+ran from 08:36:19 to 10:10:43 (1h 34m 24s, including queue).
+#1109 (including #1107) and #1111 merged at 09:33, #1114 at 09:43,
+#1113 at 09:56, #1112 (including #1102) at 10:03 and #1115 at 10:20:28.
+The six handoffs were verified by 10:23. Active engineering time is unknown.
+
+The source tree at 7f99aa9b exactly matches release/next at 9fc7e2e0.
+The [feedback commit](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/9ce6d4a63362ae49a6db4c2271ac56e81f07e297)
+differs only in the README, test notes, plan, versions and installer version
+(cytv 0.28.7). All 24 executed build jobs passed. The separate PR policy
+workflow encountered startup failures. The main branch routing check was
+verified locally. No branch protection, stable downloads, release versions,
+acceptance or signing policy changed.
+
+Combined regressions covered Root removal, recovery and C3 startup. Two
+removal tests needed the runtime directory on the test import path and
+passed after correcting it. The final combination passed 107 Home controller
+and window tests and 91 installer diagnostics and recovery tests. Both
+No-root resolutions and Helper contained the superseded-request handling.
+Downloaded ZIP hashes matched Actions and every listed payload file matched
+its manifest (Windows 644, Linux CLI and desktop and Apple Silicon 642 each).
+
+| Test archive | SHA-256 |
+| --- | --- |
+| [cytv-windows-x64-desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49456331791/artifacts/16842105384) | `376f8362dd3b72897f1fd40fdbe6d4e10218b0db721f1cff393d5ec4efe7ea53` |
+| [cytv-macos-arm64-desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49456331791/artifacts/16841584838) | `9f6645d4181bb353f944d5edd328f6f57011f9fe3afb250df969d04630435960` |
+| [cytv-linux-x64-desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49456331791/artifacts/16841337816) | `5f352cfa5cb0669d790a51526cd8b57783ff3ccf1751dafdb573407650b78296` |
+| [cytv-linux-x64](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49456331791/artifacts/16840908294) | `5d5af2153cfcbdd64e12014c28658345a8aeb78d311e0f03e292575c8ee9f753` |
+
+| Handoff | Expected behavior and remaining device evidence |
+| --- | --- |
+| [#1084](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1084#issuecomment-7724526318) | 32-inch IR, No-root. First launch should no longer wait for a stale channel. Check actual delay and wake separately. |
+| [#1079](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1079#issuecomment-7724528276) | OLED55BX6LB webOS 5. Fullscreen Home requests Pause. Player response and single press need confirmation. |
+| [#1089](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1089#issuecomment-7724529443) | Root on Windows. Verify payload on confirmed resume and retain new enable errors. Original cause unknown. No forced retry. |
+| [#1085](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1085#issuecomment-7724530708) | OLED48A19LA webOS 6.5.3, Magic Remote. Detection and Settings changed. Live LS2 rollback check added. Restart cause and prevention unconfirmed. |
+| [#133](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7724532182) | C3. Verify cold boot receipt and held OK handling. Exact switch failure remains unknown. |
+| [#410](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/410#issuecomment-7724534501) | W17M Root Beta. Interrupted removal and stock QML verification changed. Physical removal pending. Fresh install remains blocked on incompatible installer services. |
+
+Other firmware, remote and platform details are unknown unless recorded in
+the linked reports. No physical TV test, OTA, rollback or release acceptance
+is claimed. Keep all six reports open. Rebuild Home, Helper, Root and the
+matching installer payload at freeze.
