@@ -236,6 +236,12 @@ function controller({
     resume,
     rpc,
     fg: (id) => watch.fg(id),
+    io: fakefs,
+    clock: {
+      Date: context.Date,
+      setTimeout: context.setTimeout,
+      clearTimeout: context.clearTimeout
+    },
     watchLog: (x) => watch.log(x),
     receiveWindows: () => receiveWindows,
     command(cmd, options = {}) {
@@ -1718,4 +1724,167 @@ test('#1084: monitor reconnect needs a proven wake, fresh Active and stable LG H
     c.advance(32000);
     assert.equal(c.homeCalls().length, 1, action);
   }
+});
+
+// Exercise the real Helper, renewal broker and WAM renderer together. Only the
+// TV clock, file system, SSAP replies and native window APIs are simulated.
+for (const timing of ['before', 'after'])
+  test(
+    '#1084: obsolete preload reply ' +
+      timing +
+      ' relaunch cannot starve the first physical Home',
+    async (t) => {
+      const events = [];
+      let delayed,
+        pressedAt,
+        activatedAt,
+        oldReply,
+        cStarted = false;
+      const c = prepareController({
+        initialControl: JSON.stringify({
+          cmd: 'diagnostics-start',
+          nonce: 'd'.repeat(32),
+          expires: 180000
+        }),
+        homePopup: (done) => done(events.at(-1) === 'show'),
+        startupForeground(done) {
+          // The first two reads authorize startup and background preparation.
+          if (cStarted) delayed = done;
+          else done(preservedSource);
+        }
+      });
+      cStarted = true;
+      const { clock, io } = c;
+      const storage = require('./storage-fixture.cjs');
+      const broker = storage.load(
+        require.resolve('../renewal-service/home-control'),
+        storage.create(io)
+      )(io, irChannel.slice(0, irChannel.lastIndexOf('/')), {
+        ribbon: true,
+        now: clock.Date.now,
+        monotonic: clock.Date.now,
+        later: clock.setTimeout
+      });
+      const doc = new EventTarget();
+      let mode;
+      doc.documentElement = doc.body = {
+        setAttribute: (_, v) => {
+          mode = v;
+        }
+      };
+      c.homeCalls()[0].reply();
+      const win = Object.assign(new EventTarget(), {
+        document: doc,
+        HomePresentation: require('../launcher/home-presentation'),
+        ThemeManager: { current: () => ({ id: 'builtin:classic' }) },
+        localStorage: { getItem: () => null },
+        close: () => events.push('close'),
+        webOSSystem: {
+          launchParams: c.homeCalls()[0].request.params,
+          activate() {
+            events.push('show');
+            activatedAt = clock.Date.now();
+          },
+          hide: () => events.push('hide')
+        },
+        PalmServiceBridge: class {
+          call() {
+            broker('presentationContext', {}).then((reply) => {
+              oldReply = reply;
+              if (!this.cancelled)
+                this.onservicecallback(JSON.stringify(reply));
+            });
+          }
+          cancel() {
+            this.cancelled = true;
+          }
+        }
+      });
+      for (const file of ['page-visibility', 'no-root-window']) {
+        vm.runInNewContext(
+          fs.readFileSync(require.resolve('../launcher/' + file), 'utf8'),
+          { ...clock, window: win, document: doc }
+        );
+      }
+      win.installNoRootWindow((uri, payload, callback) => {
+        assert.ok(uri.endsWith('/ribbonPresentationContext'));
+        broker('presentationContext', payload).then(callback);
+      });
+      doc.dispatchEvent(new Event('ribbon-rendered'));
+      // Place a background read across the launch. The issue's offsets
+      // anchor the LG transition, SAM reply and assumed WAM delivery.
+      c.advance(40);
+      pressedAt = clock.Date.now();
+      irPress(c);
+      c.advance(380);
+      assert.equal(typeof delayed, 'function');
+      c.fg(LG);
+      c.advance(186);
+      c.homeCalls()[1].reply();
+      if (timing === 'before') delayed(preservedSource);
+      c.advance(241);
+      await new Promise((resolve) => setImmediate(resolve));
+      doc.dispatchEvent(
+        Object.assign(new Event('webOSRelaunch'), {
+          detail: c.homeCalls()[1].request.params
+        })
+      );
+      if (timing === 'after') delayed(preservedSource);
+      // Let Promise continuations run between timer turns.
+      for (let ms = 0; ms < 4000; ms += 5) {
+        await new Promise((resolve) => setImmediate(resolve));
+        c.advance(5);
+      }
+      c.advance(6000); // Include the remaining IR fallback window.
+      assert.deepEqual(events, ['show']);
+      t.diagnostic(
+        'activation after ' + (activatedAt - pressedAt) + ' virtual ms'
+      );
+      assert.ok(activatedAt - pressedAt < 1800);
+      assert.deepEqual(Object.keys(oldReply).sort(), [
+        'id',
+        'returnValue',
+        'superseded'
+      ]);
+      assert.equal(oldReply.returnValue, false);
+      assert.equal(oldReply.superseded, true);
+      const trace = c.logs.filter(
+        (event) => event.trigger === 'presentation-context'
+      );
+      assert.deepEqual(
+        trace.map((event) => [event.launchSequence, event.contextState]),
+        [
+          [0, 'requested'],
+          [0, 'superseded'],
+          [1, 'requested'],
+          [1, 'replied']
+        ]
+      );
+      assert.equal(mode, 'full');
+      assert.equal(c.homeCalls().length, 2, 'one preload and one launch only');
+    }
+  );
+
+test('#1084: a superseded context must never overwrite a newer response', () => {
+  let delayed,
+    started = false;
+  const c = prepareController({
+    startupForeground: (done) => {
+      if (started) delayed = done;
+      else done(preservedSource);
+    }
+  });
+  started = true;
+  requestIrContext(c);
+  c.advance(400);
+  assert.equal(typeof delayed, 'function');
+  irPress(c);
+  c.fg(LG);
+  c.homeCalls()[1].reply();
+  requestIrContext(c, 'b'.repeat(32));
+  c.advance(80);
+  const latest = c.files.get(irChannel + 'response.json');
+  assert.equal(JSON.parse(latest).id, 'b'.repeat(32));
+  delayed(preservedSource);
+  assert.equal(c.files.get(irChannel + 'response.json'), latest);
 });

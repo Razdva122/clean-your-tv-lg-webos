@@ -428,7 +428,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     records = {}
     triggers = {'started', 'resumed', 'power', 'sample', 'home', 'launch-request', 'launch-result',
                 'launch-timeout', 'foreground', 'startup-foreground', 'foreground-windows',
-                'ir-home-unconfirmed',
+                'ir-home-unconfirmed', 'presentation-context',
                 'monitor', 'monitor-reset', 'expired', 'stopped'}
     monitors = {'starting', 'reset', 'screen-watch-connected', 'screen-watch-unavailable',
                 'screen-watch-error', 'screen-watch-disconnected'}
@@ -495,6 +495,9 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                         'Request Active Standby', 'Prepare Active Standby'):
                     clean['powerState'] = item['powerState']
                 clean['foregroundSource'] = 'subscription-cache'
+                if clean['trigger'] == 'presentation-context' and item.get('contextState') in (
+                        'requested', 'superseded', 'replied', 'unavailable', 'write-failed'):
+                    clean['contextState'] = item['contextState']
                 if clean['trigger'] == 'ir-home-unconfirmed':
                     accepted = item.get('acceptedLaunches')
                     if type(accepted) is int and 1 <= accepted <= 3:

@@ -426,6 +426,29 @@ test('ordinary startup keeps crash recovery but an orderly hide clears only its 
   }
 });
 
+test('superseded preload still expires without an actual relaunch', () => {
+  let expire;
+  const h = host(
+    '{"cytvPrepareHome":true,"cytvPrepareGeneration":7}',
+    'builtin:classic',
+    null,
+    {
+      setTimeout(fn, ms) {
+        assert.equal(ms, 1800);
+        expire = fn;
+        return 1;
+      },
+      clearTimeout() {
+        expire = null;
+      }
+    }
+  );
+  h.permits[0].onservicecallback('{"returnValue":false,"superseded":true}');
+  assert.deepEqual(h.events, []);
+  expire();
+  assert.deepEqual(h.events, ['close']);
+});
+
 test('a stopped or replaced preparation owner closes only the still passive instance', () => {
   const params = '{"cytvPrepareHome":true,"cytvPrepareGeneration":7}';
   const stopped = host(params);

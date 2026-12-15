@@ -70,6 +70,10 @@ class HomeDiagnosticsTests(unittest.TestCase):
                      'secret':'PAIRINGKEY'},
                     {'event':'home-diagnostic','session':session,'trigger':'ir-home-unconfirmed',
                      'acceptedLaunches':99,'presentationContextRequested':'PAIRINGKEY','surface':'PAIRINGKEY'},
+                    {'event':'home-diagnostic','session':session,'trigger':'presentation-context',
+                     'launchSequence':1,'contextState':'superseded','generation':'PAIRINGKEY'},
+                    {'event':'home-diagnostic','session':session,'trigger':'presentation-context',
+                     'launchSequence':2,'contextState':'PAIRINGKEY'},
                     {'event':'home-diagnostic','session':session,'trigger':'expired','time':2},
                 ])
         with tempfile.TemporaryDirectory() as tmp:
@@ -93,7 +97,10 @@ class HomeDiagnosticsTests(unittest.TestCase):
             self.assertTrue(value['helper_diagnostics']['complete'])
             self.assertEqual(value['helper_diagnostics']['home_button'], 'not-tested')
             records = value['helper_diagnostics']['records']
-            self.assertEqual(len(records), 6)
+            self.assertEqual(len(records), 8)
+            self.assertEqual(records[5]['launchSequence'], 1)
+            self.assertEqual(records[5]['contextState'], 'superseded')
+            self.assertNotIn('contextState', records[6])
             self.assertEqual(records[2]['id'], 'youtube.leanback.v4')
             self.assertEqual(records[3]['acceptedLaunches'], 2)
             self.assertIs(records[3]['presentationContextRequested'], True)

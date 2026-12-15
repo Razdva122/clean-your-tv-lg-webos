@@ -1203,6 +1203,22 @@ function readHomeRequest(channel, hints) {
       (child && child.reason !== undefined))
   )
     return;
+  // Snapshot the latest launch at read time. A delayed reply may cross a
+  // new launch or recording. Never log the channel nonce or session grant.
+  var capture =
+    diagnosticUntil &&
+    channel.ribbonOnly &&
+    request.method === 'presentationContext' &&
+    diagnosticSession;
+  var sequence = launchSequence;
+  function recordContext(state) {
+    if (capture && capture === diagnosticSession)
+      diagnostic('presentation-context', {
+        launchSequence: sequence,
+        contextState: state
+      });
+  }
+  recordContext('requested');
   handleHomeRequest(channel, request, function (result) {
     result.id = request.id;
     try {
@@ -1214,7 +1230,15 @@ function readHomeRequest(channel, hints) {
       );
     } catch (e) {
       log({ event: 'home-response-error', error: String(e) });
+      return recordContext('write-failed');
     }
+    recordContext(
+      result.superseded
+        ? 'superseded'
+        : result.returnValue && result.session
+          ? 'replied'
+          : 'unavailable'
+    );
   });
 }
 function handleHomeRequest(channel, request, respond) {
@@ -1273,13 +1297,17 @@ function handleHomeRequest(channel, request, respond) {
       }
       refreshPresentation(generation, function (current, foreground) {
         if (
-          !current ||
+          channel.last !== request.id ||
           stopping ||
           stopRequested ||
           (child && child.reason !== undefined) ||
           request.expires <= Date.now()
         )
           return;
+        // A new launch can supersede an in-flight foreground read. Settle
+        // the old nonce without granting it the new activation's context.
+        // Silence would keep the single-flight broker busy for five seconds.
+        if (!current) return respond({ returnValue: false, superseded: true });
         var context = presentation.context();
         if (channel.ribbonOnly) {
           var opening = openingHome;
