@@ -187,13 +187,13 @@ class ProvisionTests(unittest.TestCase):
         rpc.assert_called_with('com.webos.service.bus/queryServicePermissions', {'service':p.LEASE_NAME})
 
     def test_embedded_removal_requires_snapshot_and_exact_live_activation_absence(self):
-        from runtime import c1_gate, transport
+        from runtime import c1_gate
         missing = {'returnValue': False, 'errorCode': -1,
                    'errorText': 'Service does not exist: '+p.LEASE_NAME+'.'}
         with tempfile.TemporaryDirectory() as folder:
             state = Path(folder)
             (state/'home-backend.json').write_text('trusted fixture selection')
-            with patch.object(p, 'STATE', state), patch.object(c1_gate, 'selection', return_value={'schema':4}), patch.object(p, 'verify_restored_files') as verify, patch.object(p, 'refresh') as refresh, patch.object(transport, 'call', return_value=missing) as call:
+            with patch.object(p, 'STATE', state), patch.object(c1_gate, 'selection', return_value={'schema':4}), patch.object(p, 'verify_restored_files') as verify, patch.object(p, 'refresh') as refresh, patch.object(p, '_luna_reply', return_value=missing) as call:
                 with self.assertRaisesRegex(ValueError, 'snapshot'):
                     p.verify_beta_removal_registration(MagicMock())
                 call.assert_not_called()
@@ -202,11 +202,10 @@ class ProvisionTests(unittest.TestCase):
                 verify.assert_called_with(saved)
                 refresh.assert_called_once_with()
                 self.assertEqual(call.call_args.args, ('luna://'+p.LEASE_NAME+'/c1AdapterStatus', {}))
-                self.assertTrue(call.call_args.kwargs['named'])
-                self.assertTrue(call.call_args.kwargs['allow_failure'])
+                self.assertLessEqual(call.call_args.kwargs['timeout'], 1)
 
     def test_embedded_removal_rejects_denied_malformed_and_resident_alias(self):
-        from runtime import c1_gate, transport
+        from runtime import c1_gate
         for reply in ({'returnValue':False,'errorCode':-1,'errorText':'Permission denied'},
                       {'returnValue':True,'adapter':'embedded-qml-v1','attached':False},
                       {'returnValue':False,'errorCode':False,'errorText':'Service does not exist: '+p.LEASE_NAME+'.'},
@@ -214,12 +213,12 @@ class ProvisionTests(unittest.TestCase):
             with self.subTest(reply=reply), tempfile.TemporaryDirectory() as folder:
                 state = Path(folder)
                 (state/'home-backend.json').write_text('trusted fixture selection')
-                with patch.object(p, 'STATE', state), patch.object(c1_gate, 'selection', return_value={'schema':4}), patch.object(p, 'verify_restored_files'), patch.object(p, 'refresh'), patch.object(transport, 'call', return_value=reply), patch.object(p.time, 'monotonic', side_effect=[0,0,4]), patch.object(p.time, 'sleep'):
+                with patch.object(p, 'STATE', state), patch.object(c1_gate, 'selection', return_value={'schema':4}), patch.object(p, 'verify_restored_files'), patch.object(p, 'refresh'), patch.object(p, '_luna_reply', return_value=reply), patch.object(p.time, 'monotonic', side_effect=[0,0,4]), patch.object(p.time, 'sleep'):
                     with self.assertRaisesRegex(ValueError, 'activation retirement unverified'):
                         p.verify_beta_removal_registration(MagicMock(), {'phase':'rolled-back'})
 
     def test_ribbon_removal_without_snapshot_requires_pre_provision_fence(self):
-        from runtime import c1_gate, transport
+        from runtime import c1_gate
         missing = dict(returnValue=False, errorCode=-1, errorText='Service does not exist: '+p.LEASE_NAME+'.')
         with tempfile.TemporaryDirectory() as folder:
             state = Path(folder)
@@ -231,7 +230,7 @@ class ProvisionTests(unittest.TestCase):
             with patch.object(p, 'STATE', state), \
                     patch.object(c1_gate, 'selection', return_value={'schema':5}), \
                     patch.object(p, 'secure', side_effect=lambda path: Path(path).read_bytes()), \
-                    patch.object(p, 'refresh'), patch.object(transport, 'call', return_value=missing) as call:
+                    patch.object(p, 'refresh'), patch.object(p, '_luna_reply', return_value=missing) as call:
                 p.verify_beta_removal_registration(MagicMock(), fenced_deploy=earlier)
                 self.assertEqual(call.call_args.args[0], 'luna://'+p.LEASE_NAME+'/c1AdapterStatus')
                 with self.assertRaisesRegex(ValueError, 'Pre-provisioning'):

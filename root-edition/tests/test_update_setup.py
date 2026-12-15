@@ -11,6 +11,33 @@ from updater.bootstrap import permission_plan, verify_bundle
 
 
 class SetupTests(unittest.TestCase):
+    def test_chooser_rollback_uses_only_packaged_support(self):
+        # Match the desktop clean-remove entry point. Source-tree imports
+        # previously hid a dependency on the separate Root runtime.
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder).resolve() / 'root-updater'
+            subprocess.run([sys.executable, str(ROOT/'build_updater.py'), '--output', str(out)], check=True)
+            subprocess.run([sys.executable, '-I', '-B', '-c', """
+import json, os, sys
+from unittest.mock import MagicMock, patch
+sys.path.insert(0, sys.argv[1])
+import provision as p
+saved = {'capabilities': p.COMPOSITOR_CAPABILITIES}
+missing = dict(returnValue=False, errorCode=-1, errorText='Service does not exist: '+p.LEASE_NAME+'.')
+child = MagicMock()
+with (patch.object(p, 'verify_restored_files') as verify,
+      patch.object(p, 'refresh') as refresh,
+      patch.object(p.subprocess, 'Popen', return_value=child) as launch,
+      patch.object(p.select, 'select', return_value=([child.stdout], [], [])),
+      patch.object(p.os, 'read', return_value=json.dumps(missing).encode())):
+    p.verify_chooser_removal_registration(None, saved)
+    refresh.assert_called_once_with()
+    assert verify.call_count == 2
+    assert launch.call_args.args[0] == ['/usr/bin/luna-send', '-m',
+        'com.webos.lunasend-cytv-adapter-'+str(os.getpid()), '-n', '1',
+        'luna://'+p.LEASE_NAME+'/c1AdapterStatus', '{}']
+""", str(out)], cwd=folder, check=True)
+
     def test_bootstrap_accepts_real_packaged_receiver_in_recovery_manifest(self):
         import hashlib
         from unittest.mock import patch

@@ -1748,7 +1748,7 @@ def luna(uri, payload):
 
     def interrupted_embedded_install(self, scenario):
         import hashlib, json, deploy, install_device, observed_install
-        from runtime import c1_gate, c1_keyfilter as backend, embedded_home as embedded, transport
+        from runtime import c1_gate, c1_keyfilter as backend, embedded_home as embedded
         from test_embedded_keyfilter_guard import BOOT, EmbeddedKeyfilterGuardTests
         from test_observed_install import Fake
 
@@ -1833,7 +1833,7 @@ def luna(uri, payload):
         with patch.multiple(provision, STATE=root, LEGACY_NODE_BETA=True, refresh=lambda:None,
                             secure=lambda path: Path(path).read_bytes()), \
              patch.object(c1_gate,'selection',side_effect=lambda path:select(path,os.getuid())), \
-             patch.object(transport,'call',return_value=missing) as alias, \
+             patch.object(provision,'_luna_reply',return_value=missing) as alias, \
              patch.object(backend,'boot_identity',return_value=BOOT),patch.object(backend,'binary',return_value=guard.binary), \
              patch.object(backend,'stop_controller'),patch.object(backend,'change_chain'), \
              patch.object(embedded,'current',return_value=(42,embedded.STOCK_QML)),patch.object(embedded,'matches',return_value=True), \
@@ -1906,7 +1906,7 @@ def luna(uri, payload):
         import json
         import deploy
         import observed_install
-        from runtime import c1_gate, transport
+        from runtime import c1_gate
         driver, identifier, root, _, _, calls, present = self.fixture()
         import provision
         original = driver.store.read('request-'+identifier)
@@ -1944,7 +1944,7 @@ def luna(uri, payload):
                             refresh=lambda: None, secure=lambda path: Path(path).read_bytes()), \
              patch.object(c1_gate, 'selection', side_effect=lambda path: selection(path, os.getuid())), \
              patch.object(deploy, 'command', return_value=restored), \
-             patch.object(transport, 'call', return_value=missing) as probe:
+             patch.object(provision, '_luna_reply', return_value=missing) as probe:
             with patch.object(observed_install, 'remove', side_effect=RuntimeError('lost terminal')) as remove:
                 failed = driver.clean_remove(identifier)
                 self.assertEqual(failed['stage'], 'package-removal', failed)
