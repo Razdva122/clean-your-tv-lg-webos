@@ -435,7 +435,7 @@ Root runtimes, deployment scripts and removal code with the PR.
 The SHA-256 of `cytv-linux-x64.deb` is
 `ffde45a6a12fcc5dc649c49207a37827301005fb3cf7c9a9012b630e30255e8b`.
 
-[Zentixo's read-only report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7688920232)
+[Owner's read-only report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7688920232)
 on OLED55C37LA / 23.20.54 confirms the extracted Linux build matched the
 provided SHA-256. Check connection and diagnostic export completed. Both
 bulk and single Home reads returned `absent`, the destination was
