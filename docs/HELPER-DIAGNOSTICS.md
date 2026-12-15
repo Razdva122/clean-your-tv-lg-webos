@@ -66,6 +66,14 @@ counts plus elapsed capture time. These fields distinguish a disconnected
 collector from a readable log whose diagnostic session stopped producing data.
 The controller start record advertises `diagnosticsSchema: 1`.
 
+For No-root Home, `presentation-context` records show when Helper read a
+window request (`requested`) and whether it wrote a session grant (`replied`),
+rejected an obsolete read (`superseded`), had no grant (`unavailable`) or
+failed to write the response (`write-failed`). Both records carry the latest
+`launchSequence` at read time, which can be zero during preload. A sequence
+can include background checks. A written reply alone cannot establish that
+the window received it or became visible.
+
 While a capture is active, Helper also requests `extraInfo` on the existing
 paired SSAP connection. A `foreground-windows` record includes the TV timestamp
 and a bounded list of app IDs and window types. The list can show a Home
