@@ -211,6 +211,250 @@ class RuntimeTests(unittest.TestCase):
                 self.k.require_stock_home_destination()
             self.assertEqual(caught.exception.destination_check, 'home-missing')
 
+    def c3_runtime(self):
+        import emergency_reader
+        k = self.k
+        self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
+        self.admission['target']['size'] = 54780
+        self.prepare()
+        script = self.root/'runtime/c1-home-filter.js'
+        script.parent.mkdir()
+        script.write_text('filter')
+        stock = [{'file': '/usr/lib/qml/KeyFilters/key%d.js' % i, 'handler': 'key'} for i in range(17)]
+        stock.append({'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'})
+        k.atomic(self.root/'base.json', {'keyFilters': stock}, self.uid)
+        tv = SimpleNamespace(stock=stock, chain=stock.copy(), writes=[], defaults={}, stopped=None,
+                             session=k.boot_identity()+':session-'+'a'*32, handler=b'factory',
+                             retired=[], marker=True)
+
+        def write(value, *, volatile):
+            self.assertTrue(volatile)
+            tv.chain[:] = value
+            tv.writes.append(value)
+
+        def native(args, *_args, **_options):
+            intent = k.read_intent(self.root, self.uid)
+            result = dict(self.proof(), token=intent['token'])
+            if args[0] == '--retire-boot':
+                self.assertEqual(args[1], intent['token'])
+                self.assertFalse(intent['enabled'])
+                tv.retired.append(args[1])
+                if tv.stopped:
+                    raise ValueError('boot_retire_refused')
+                return dict(result, state='stock', stopped=False, reason='boot_retired')
+            if args[0] in ('--restore', '--restore-routing'):
+                tv.stopped = tv.stopped or 'explicit_off'
+            else:
+                self.assertEqual(args, ['--status'])
+            if intent['phase'] == 'starting' and tv.chain != stock:
+                tv.stopped = None
+            if (not tv.stopped and intent['phase'] in ('starting', 'active')
+                    and tv.chain[0] == k.filter_entry(self.root)):
+                return dict(result, state='armed', healthy=True, stopped=False, guardian_pid=123,
+                            stock_verified=False, reason='none')
+            return dict(result, reason=tv.stopped or 'explicit_off')
+
+        def settings(uri, params, **kwargs):
+            self.assertTrue(uri.endswith('/getSystemSettings'))
+            return {'returnValue': True, 'settings': {'defaultApps': tv.defaults}}
+
+        def mock(obj, name, *args, **kwargs):
+            return self.enterContext(patch.object(obj, name, *args, **kwargs))
+
+        mock(k, 'FACTORY_FILTERS', self.root/'base.json')
+        mock(k, 'C3_SYSTEM_UI_SHA256', hashlib.sha256(b'factory').hexdigest())
+        mock(k, 'vendor_script', side_effect=lambda path: tv.handler)
+        mock(k, 'boot_session', side_effect=lambda: tv.session)
+        tv.input = mock(emergency_reader, 'open_remote', return_value=Mock())
+        mock(emergency_reader, 'close_remote')
+        mock(k, 'reboot_resume_supported', return_value=True)
+        mock(k, 'verify_ready', return_value={'integrity_verified': True})
+        mock(k, 'probe', return_value=self.admission)
+        mock(k, 'binary', return_value=Path('/fixture'))
+        mock(k, 'read_chain', side_effect=lambda: tv.chain.copy())
+        mock(k, 'write_chain', side_effect=write)
+        mock(k, 'luna', side_effect=settings)
+        mock(k, 'native', side_effect=native)
+        mock(k, 'startup_after_boot')
+        mock(k, 'start_controller', return_value=Mock())
+        mock(k, 'read_handshake')
+        mock(k.select, 'select', return_value=([], [], []))
+        mock(k.subprocess, 'Popen', return_value=Mock())
+        self.enterContext(patch('helper_bridge.require_idle'))
+        self.enterContext(patch('python_binding.command', return_value='/python'))
+        self.enterContext(patch('boot_gate.wait', side_effect=lambda: tv.marker))
+        self.enterContext(patch('boot_gate.observation', return_value=(True, False)))
+        return tv
+
+    def c3_command(self, command):
+        return self.k.execute(command, root=self.root, uid=self.uid)
+
+    def c3_boot(self, tv, digit='b'):
+        tv.session = self.k.boot_identity()+':session-'+digit*32
+        tv.chain[:] = tv.stock
+        tv.writes.clear()
+        return self.c3_command('boot')
+
+    def test_c3_verified_direct_home_survives_two_cold_starts_once_each(self):
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            active = self.c3_command('enable')
+            for digit in ('b', 'c'):
+                token = active['intent']['token']
+                active = self.c3_boot(tv, digit)
+                self.assertEqual(tv.writes, [[self.k.filter_entry(self.root), *tv.stock]])
+                self.assertTrue(active['effective']['routing_active'])
+                self.assertEqual(tv.retired[-1], token)
+                self.assertNotEqual(active['intent']['token'], token)
+                self.assertEqual(active, self.c3_command('boot'))
+                self.assertEqual(len(tv.writes), 1)
+
+    def test_c3_lost_input_needs_manual_enable_then_can_resume(self):
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            for reason, digit in (('input_lost', 'b'), ('escape', 'c')):
+                self.c3_command('enable')
+                tv.stopped = reason
+                self.assertEqual(self.c3_boot(tv, digit), 'restored')
+                self.assertFalse(tv.writes)
+                self.assertTrue(self.c3_command('status')['effective']['stock_verified'])
+            self.assertTrue(self.c3_command('enable')['effective']['routing_active'])
+            self.c3_boot(tv, 'd')
+            self.assertEqual(len(tv.writes), 1)
+
+    def test_c3_manual_enable_after_stopped_clean_input_loss_without_reboot(self):
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            active = self.c3_command('enable')
+            tv.chain[:] = tv.stock
+            tv.stopped = 'input_lost'
+            status = self.c3_command('status')
+            self.assertEqual(status['intent']['phase'], 'disabled')
+            self.assertTrue(status['effective']['stock_verified'])
+            self.assertEqual(status['effective']['reason'], 'input_lost')
+            again = self.c3_command('enable')
+            self.assertTrue(again['effective']['routing_active'])
+            self.assertNotEqual(again['intent']['token'], active['intent']['token'])
+
+    def test_c3_legacy_recovery_proof_alone_still_only_arms_this_session(self):
+        tv = self.c3_runtime()
+        active = self.c3_command('enable')
+        self.assertTrue(active['effective']['routing_active'])
+        self.assertNotIn('session', active['intent'])
+        self.assertEqual(self.c3_boot(tv), 'restored')
+        self.assertFalse(tv.writes)
+
+    def c3_pins(self, tv):
+        stack = contextlib.ExitStack()
+        digest = hashlib.sha256(json.dumps(tv.stock, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        stack.enter_context(patch.object(self.k, 'C3_NATIVE_HOME_SHA256', self.admission['target_sha256']))
+        stack.enter_context(patch.object(self.k, 'C3_FILTERS_SHA256', digest))
+        return stack
+
+    def test_c3_boot_allows_a_late_remote_before_retiring_the_previous_session(self):
+        import emergency_reader
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            self.c3_command('enable')
+            def open_input():
+                if not tv.ready:
+                    self.assertFalse(tv.retired)
+                    tv.ready = True
+                    raise emergency_reader.InputUnavailable('late remote')
+                return Mock()
+            tv.ready = False
+            tv.input.side_effect = open_input
+            def probe():
+                if not tv.ready:
+                    raise emergency_reader.InputUnavailable('remote still missing')
+                return self.admission
+            self.k.probe.side_effect = probe
+            self.assertTrue(self.c3_boot(tv)['effective']['routing_active'])
+
+    def test_c3_explicit_off_during_remote_wait_wins(self):
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            self.c3_command('enable')
+            def cancel():
+                self.c3_command('restore')
+                return Mock()
+            tv.input.side_effect = cancel
+            self.assertEqual(self.c3_boot(tv), 'restored')
+            self.assertFalse(tv.retired)
+            self.assertFalse(tv.writes)
+
+    def test_c3_missing_or_ambiguous_remote_does_not_authorize_boot(self):
+        import emergency_reader
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            for digit, error in [('b', emergency_reader.InputUnavailable()), ('c', ValueError())]:
+                with self.subTest(error=type(error)):
+                    self.c3_command('enable')
+                    tv.input.side_effect = error
+                    with patch.object(self.k.time, 'monotonic', side_effect=[0, 10]):
+                        self.assertEqual(self.c3_boot(tv, digit), 'restored')
+                    self.assertFalse(tv.retired)
+                    self.assertFalse(tv.writes)
+
+    def test_c3_explicit_lg_needs_the_same_proof_on_the_next_boot(self):
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            tv.defaults = {'home': self.k.STOCK}
+            self.c3_command('enable')
+            self.assertTrue(self.c3_boot(tv)['effective']['routing_active'])
+            tv.defaults = {}
+            self.assertEqual(self.c3_boot(tv, 'c'), 'restored')
+            self.assertFalse(tv.writes)
+            tv.defaults = {'home': self.k.STOCK}
+            self.c3_command('enable')
+            (self.root/'c1-keyfilter/c3-home-resume').unlink()
+            self.assertEqual(self.c3_boot(tv, 'd'), 'restored')
+            self.assertFalse(tv.writes)
+
+    def test_c3_resume_rejects_missing_or_changed_factory_evidence(self):
+        tv = self.c3_runtime()
+        receipt = self.root/'c1-keyfilter/c3-home-resume'
+        with self.c3_pins(tv):
+            for idx, case in enumerate(('missing', 'old', 'explicit', 'handler', 'order', 'home', 'foreign',
+                                        'marker', 'missing_then_explicit')):
+                with self.subTest(case=case):
+                    tv.defaults, tv.marker, tv.handler = {}, True, b'factory'
+                    tv.chain[:] = tv.stock
+                    self.k.atomic(self.root/'base.json', {'keyFilters': tv.stock}, self.uid)
+                    self.c3_command('enable')
+                    old = receipt.read_bytes()
+                    if case in ('missing', 'missing_then_explicit'):
+                        receipt.unlink()
+                    if case == 'old':
+                        self.c3_command('restore')
+                        self.c3_command('enable')
+                        receipt.write_bytes(old)
+                    if case in ('explicit', 'missing_then_explicit'):
+                        tv.defaults = {'home': self.k.STOCK}
+                    if case == 'foreign':
+                        tv.defaults = {'home': 'other.launcher'}
+                    if case == 'marker':
+                        tv.marker = False
+                    if case == 'handler':
+                        tv.handler = b'changed'
+                    if case == 'order':
+                        tv.stock.reverse()
+                        self.k.atomic(self.root/'base.json', {'keyFilters': tv.stock}, self.uid)
+                    if case == 'home':
+                        self.k.probe.return_value = dict(self.admission, target_sha256='e'*64)
+                    try:
+                        if case in ('handler', 'home', 'foreign'):
+                            with self.assertRaises(ValueError):
+                                self.c3_boot(tv, str(idx))
+                        else:
+                            self.assertEqual(self.c3_boot(tv, str(idx)), 'restored')
+                        self.assertFalse(tv.writes)
+                        self.assertNotIn('session', self.k.read_intent(self.root, self.uid))
+                    finally:
+                        if case == 'order':
+                            tv.stock.reverse()
+                        self.k.probe.return_value = self.admission
+
     def test_restore_failure_preserves_native_reason_without_accepting_refusal(self):
         from types import SimpleNamespace
         failure = dict(self.proof(), returnValue=False, reason='ui_release_failed')

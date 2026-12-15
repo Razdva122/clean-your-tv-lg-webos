@@ -179,15 +179,44 @@ identified a direct LG Home launch. If both Settings requests return valid
 native Home size, the live 18 filters in factory order and the exact factory
 system-key script digest. An explicit foreign value, a null value, a failed
 read or changed handler cannot use that path. CYTV does not write Settings.
-This proof only permits the current session. A future boot still needs
-an explicit LG destination and all existing startup and guardian checks.
+This recovery proof alone only permits the current session. For automatic
+continuation the candidate also pins the SHA-256 of the native executable
+and the complete ordered filter list from W23O build 2604. The list uses
+compact JSON with sorted object keys. Enable checks the handler again before
+installing the volatile filter. Changes to both the base and live list cannot
+grant boot authority.
+
+On successful persistent activation the private `c1-keyfilter/c3-home-resume`
+receipt binds the route (explicit LG or direct handler) to the active token
+and startup session. A previous receipt alone has no authority. The intent
+format stays compatible with older recovery tools. A C3 installation without
+a matching receipt needs one explicit Enable on the updated TV runtime.
+Switching between explicit LG and the direct handler during boot also
+requires explicit Enable.
+
+After the normal startup marker, the C3 callback allows up to eight seconds
+for an absent remote to appear. It waits outside the operation lock and
+checks the intent again under lock. Existing startup, failsafe, shutdown,
+retirement and emergency input requirements still apply. The previous grant
+is consumed before the new filter transaction. A successful activation
+rotates the token and session. A duplicate callback does not repeat activation.
+Manual Off, triple Home or lost input veto automatic continuation. The user
+can explicitly enable Home control again after a verified return to LG.
+During manual activation the persistent input observer allows one extra
+750 ms interval to release a lone Enter or OK key. New Home activity cancels
+activation, and input health still requires all keys released.
 
 Recovery rechecks the native identity, environment, chain and stopped guardian.
 A failed readback leaves the intent recovering. Removal still needs the
 original inverse, live compositor checks, package absence and private cleanup.
 The [device report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7674665012)
-covers a connection check on an already clean TV. Physical Home, emergency
-return, removal after activation and restart remain unverified on this build.
+covers a connection check on an already clean TV. The owner later confirmed
+[physical Home and loss of routing after a power cut](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7701126541)
+and [manual reactivation](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7708665629).
+[Remote power-on and a subsequent triple press](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7711011766)
+are separate observations. The owner saw delayed recovery on normal power-on
+and could not re-enable after the three presses. The exact input failure and
+the behavior of the new code on this TV remain unverified.
 
 The [next setup report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7695524894)
 stopped before activation. A boot restore can expose a stopped guardian
@@ -218,8 +247,8 @@ veto continuation. The callback consumes the previous authorization
 before starting a new guarded activation. The filter remains volatile. Any refusal or activation failure takes the boot path back
 to stock routing without requesting a foreground app change. Explicit Off
 and native safety stops require another explicit Enable. An older intent with
-no startup session grants no automatic rearm. Other schema3 devices keep
-restore-only boot reconciliation.
+no startup session grants no automatic rearm. The C3 direct-handler proof
+above does not apply to this ribbon.
 
 On this firmware the factory short-Home handler follows the Settings Service
 `general/defaultApps.home` value. Enable and automatic rearm require an explicit
