@@ -543,10 +543,19 @@ filled its viewport. Native scaling and a slow bridge remain hypotheses.
 | --- | --- |
 | RC1053-1084-GFX | Select the existing 1080p pair only on the reported verified non-UHD Developer Mode configuration. Preserve the normal selection, package verification and recovery elsewhere. 110 operation and three graphics cases passed, including one isolated rerun after a sandbox font-cache denial. |
 | RC1053-1084-CONTEXT | A withheld first reply initially failed the new check. The popup now stays transparent pending one fresh request within 3.8 seconds total. 16 window and 193 controller cases passed including stale callbacks, Back, IR retry and Stop. Both packaged variants passed Chrome with mocked TV services and full viewport coverage. |
-| RC1053-1084-TV | Direct launch and a brief physical IR Home press should fill the screen and stay visible. The affected TV is remote. Browser tests cannot measure its compositor or physical remote. Owner feedback pending. Audio, standby, cold boot, OTA and rollback unverified. |
+| RC1053-1084-TV | **Partial, preliminary 1.34.1084.** The [owner confirmed](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1084#issuecomment-7711842949) full coverage on direct launch and after one standard IR Home press. CYTV stayed visible. Handoff remains slow. LG Home appeared first for about 10 seconds, then about 6 seconds on a subsequent press from another app. |
 
-**Before freeze**, review [removal task #1096](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1096).
-Remove the exception if device coverage fails or remains unconfirmed.
+On 2026-12-15 (UTC+05:00) the owner also reported that switching the TV
+off and on left LG Home visible without automatic CYTV startup. The power
+transition and Helper state are unknown. Standby and AC cold boot remain
+separate unverified cases, as do audio, OTA and rollback. The delay is
+consistent with the [six-second IR retry threshold](https://github.com/Razdva122/clean-your-tv-lg-webos/blob/703d5c54fba1fb85d9122a5005ed6014080d71cb/native/app/native.js#L1804-L1847).
+The feedback contains no trace proving a retry or a context timeout.
+Keep #1084 open for handoff and startup.
+
+The [removal task #1096](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1096)
+now has sizing evidence for one configuration. Before freeze, review the
+remaining handoff and startup gaps separately from screen coverage.
 Keep the task open until the model and firmware checks are eliminated.
 Rebuild both Home variants and installers at freeze. Controls are unchanged.
 Review the [graphics notes](../development/HOME-GRAPHICS-RESOLUTION.md).
@@ -580,7 +589,7 @@ and Home broker check. Both passed on the exact tree of merge `39fcab64`.
 | [Updated preview](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49207018650) | 08:41:05 | 08:49:21 | 0:08:16 |
 | [Final PR Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49207018673) including queue | 08:41:05 | 11:04:08 | 2:23:03 |
 | Tests end through joint checks and merge | 11:04:08 | 11:05:59 | 0:01:51 |
-| Owner feedback on direct launch and IR Home | 09:23:45 | pending | open |
+| Owner feedback on direct launch and IR Home | 09:23:45 | Dec 15 00:50:20 | 15:26:35 |
 
 Handoff through merge took about 2h 47m. Jobs and feedback wait overlap.
 Active analysis, implementation and verification minutes unknown.
