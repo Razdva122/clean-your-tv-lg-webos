@@ -47,6 +47,10 @@
     prepareBridge = null;
     function finish(reply) {
       if (!passive || bridge !== prepareBridge) return;
+      // Helper can invalidate this read just before WAM delivers the
+      // physical relaunch. Stay passive until then or the original timeout.
+      if (reply && reply.returnValue === false && reply.superseded === true)
+        return;
       cancelPrepareCheck();
       var expected = session && reply ? reply.generation : generation;
       if (
