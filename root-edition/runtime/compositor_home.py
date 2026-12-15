@@ -635,7 +635,7 @@ def probe(*, removed_apps=None, retire_orphan=False):
         before=legacy.TARGET.stat()
         data=legacy.native_home()
     except FileNotFoundError:
-        return embedded_module().probe()
+        return embedded_module().probe(require_stock=removed_apps is not None)
     info=luna('luna://com.webos.service.tv.systemproperty/getSystemInfo',
               {'keys':['modelName','firmwareVersion','sdkVersion']})
     value={key:info.get(field) for key,field in (('model','modelName'),('firmware','firmwareVersion'),('webos','sdkVersion'))} if isinstance(info,dict) else {}
@@ -1183,17 +1183,15 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
                 raise ValueError('Stock embedded guardian retirement unverified; retain evidence')
             if ui_failure is not None:
                 check = 'stock-surface-unverified'
-                # An absent preview cannot acknowledge close. Only the removal
-                # coordinator can establish absence on both sides of a reboot.
-                # A queued launch can outlive a no-instance reply on this boot.
+                # No instance is not proof of package absence. Only the
+                # coordinator can drain queued launches across a new session.
                 if (not for_removal or not adapter or missing_preview not in ('checkpoint', 'restarted')
                         or ui_failure.get('close_result') not in ('legacy-no-app-description', 'legacy-not-running-no-code')
-                        or selected['admission']['target_sha256'] !=
-                        '3436252e8f41b1a853d71c52105b84cefbb0f8d447aba68fa1af7cd30df10199'
                         or not adapter.matches(selected['admission'])):
                     raise ValueError('Stock embedded routing restored; Root window cleanup unverified; retain evidence')
                 if missing_preview == 'checkpoint':
-                    return 'preview-restart-required'
+                    return ('preview-no-instance' if ui_failure['close_result']=='legacy-not-running-no-code'
+                            else 'preview-restart-required')
         elif verify_destination and not c3:
             stock_chain(read_chain())
             if routing_only:

@@ -230,7 +230,7 @@ def restored_native_schema(record, backup):
     try:selection=json.loads(raw)
     except ValueError:return None
     if (not isinstance(selection,dict) or type(selection.get('schema')) is not int
-            or selection['schema'] not in (1,2,3,5) or selection.get('backend')!='c1-native-gate'
+            or selection['schema'] not in (1,2,3,4,5) or selection.get('backend')!='c1-native-gate'
             or selection.get('experimental') is not True):return None
     allowed={'home-backend.json'}|({'c1-gate/active'} if selection['schema']==1 else
         {'c1-keyfilter/ownership.json','c1-keyfilter/pending.json'})
@@ -414,7 +414,16 @@ def routes(device, record=None, *, retire_orphan=False):
                 and record.get('profileless_cleanup_eligible') is True
                 and record.get('native_restored_sha256') is None):
             return device.compositor_stock(record, retire_orphan=True)
-        return device.compositor_stock(record)
+        proof = device.compositor_stock(record)
+        if record.get('native_restored_sha256'):
+            backup = device.ownership.store.read('routing-backup-'+record['operation'])
+            if restored_native_schema(record, backup) == 4:
+                admission = json.loads(backup['home-backend.json'])['admission']
+                if (proof.get('target_sha256') != admission['target_sha256'] or
+                        proof.get('target') != {k:admission['target'][k] for k in ('dev','ino','size')}):
+                    raise ValueError('routing_evidence_changed')
+                proof = dict(proof, embedded_qml=True)
+        return proof
     missing_settings = False
     try:
         settings = device.rpc('com.webos.settingsservice/getSystemSettings',
@@ -579,7 +588,7 @@ def validate_package_receipts(record):
             raise ValueError('package_absence_unverified')
 
 
-def remove_packages(device, record, save, *, present=None, evidence=None):
+def remove_packages(device, record, save, *, present=None, evidence=None, preview_state=None):
     """Retry explicit removal against current presence, keeping old outcomes separate."""
     from observed_install import remove
     errors = []
@@ -598,9 +607,10 @@ def remove_packages(device, record, save, *, present=None, evidence=None):
     changed = False
     for app in APPS:
         receipt = {'state': 'absent', 'readback': {'app': app, 'absent': True}}
+        preview = app == APPS[0] and preview_state is not None
         # The absent-preview recovery can only observe this app. Never send
         # dev/remove or sweep files if it reappears after the last catalogue.
-        if app == APPS[0] and record.get('preview_absence_boot') is not None:
+        if app == APPS[0] and ('preview_absence_boot' in record or preview_state == 'absent'):
             if app in present:
                 raise ValueError('preview_absence_changed')
             device.absent(app)
@@ -615,22 +625,33 @@ def remove_packages(device, record, save, *, present=None, evidence=None):
                         raise
                 else:
                     continue
-            if app in present:
+            if app in present or preview:
                 if 'package-removal' in record.get('done', []):
                     record['done'].remove('package-removal')
                 record['packages'][app] = {'state': 'removing'}
                 save('package-removal')
+                if preview:
+                    device.require_idle_preview(record, preview_state)
+            if app in present:
                 changed = True
                 if evidence is not None:
                     evidence.pop('packages', None)
                 terminal = remove(app, timeout=150)
                 if not terminal_removal(terminal, app):
                     raise ValueError('package_removal_unconfirmed')
+                if preview:
+                    # The terminal is not permission to sweep a reinstalled or
+                    # running app. Check current absence before other packages.
+                    device.require_idle_preview(record, 'absent')
+                    checked[app] = receipt
+                    continue
             if getattr(type(device), 'sweep_package', None) is not None:
                 device.sweep_package(app, record)
             device.absent(app)
             checked[app] = receipt
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            if preview:
+                raise
             errors.append(error)
 
     # A single fresh catalogue confirms all requests submitted in this pass.
@@ -668,7 +689,7 @@ def compact_audit(record, store):
         'uninstalled-state-retained','remove-submitting','remove-observed','clean-removal-requested','recovery-required',
         'backed-up','installing','awaiting-launch','verifying','rolling-back','rolled-back','aborted','disabled'}
     from deploy import install_failure_details
-    from install_driver import cleanup_probe_details
+    from install_driver import cleanup_probe_details, PREVIEW_CHECKS
     from updater.luna import CALLS, REASONS, summary
 
     def safe_failure(value):
@@ -678,6 +699,8 @@ def compact_audit(record, store):
             or (k in ('exit_status','errno') and type(v) is int and -255<=v<=4095)}
         if type(value.get('stage')) is str and value['stage'] in phases:
             result['stage']=value['stage']
+        if value.get('preview_check') in PREVIEW_CHECKS:
+            result['preview_check']=value['preview_check']
         if value.get('package_rejected') is True:
             result['package_rejected']=True
         from installation import cleanup_readback_details, home_conflict_details

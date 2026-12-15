@@ -53,6 +53,11 @@ def cleanup_probe_details(value):
     return result
 
 
+PREVIEW_CHECKS = ('preview_state_changed', 'preview_fence_unverified', 'preview_registration_unverified',
+                  'preview_process_unverified', 'preview_restart_unverified', 'installer_not_idle',
+                  'preview_inventory_unavailable', 'preview_process_unavailable', 'preview_installer_unavailable')
+
+
 def failure_summary(error):
     """Fixed worker categories only; command, output and message stay private."""
     import subprocess
@@ -61,6 +66,8 @@ def failure_summary(error):
     allowed=('CalledProcessError','TimeoutExpired','ValueError','RuntimeError','OSError',
              'PermissionError','FileNotFoundError','TypeError','KeyError','TimeoutError','AttributeError')
     result={'exception_type':name if name in allowed else 'unknown'}
+    if isinstance(error,ValueError) and len(error.args)==1 and error.args[0] in PREVIEW_CHECKS:
+        result['preview_check']=error.args[0]
     if isinstance(error,subprocess.CalledProcessError) and type(error.returncode) is int and -255<=error.returncode<=255:
         result['exit_status']=error.returncode
         # Both inspection and native installation recheck a completed removal.

@@ -33,6 +33,18 @@ class EmbeddedHomeTests(unittest.TestCase):
         patch.object(self.k, 'process_start', return_value=123).start()
         patch.object(self.k, 'boot_identity', return_value='12345678-1234-1234-1234-123456789abc').start()
 
+    def test_removal_probe_checks_live_stock_qml_on_each_read(self):
+        executable=self.root/'surface-manager-starfish'
+        executable.write_bytes(b'\x7fELF\x01\x01\x01'+b'\0'*11+b'\x28\0'+b'\0'*32+b'LSM_MAIN_QML\0qrc:///main.qml\0')
+        info=dict(returnValue=True,modelName='test',firmwareVersion='1.2.3',sdkVersion='3.9.0')
+        with patch.object(self.e,'COMPOSITOR',executable),patch.object(self.k.legacy,'native_home',return_value=executable.read_bytes()), \
+                patch.object(self.e,'capabilities',return_value=('job',42,self.e.STOCK_QML)) as current, \
+                patch.object(self.k,'require_generic_environment'),patch.object(self.k,'luna',return_value=info):
+            self.assertEqual(self.e.probe(self.root,require_stock=True)['target']['ino'],executable.stat().st_ino)
+            current.return_value=('job',42,self.e.wrapper_url(self.root))
+            with self.assertRaisesRegex(ValueError,'Stock compositor'):
+                self.e.probe(self.root,require_stock=True)
+
     def test_disabled_lifecycle_return_never_calls_native_home_interfaces(self):
         with patch.object(self.k, 'selection', side_effect=[{'schema': 4}, {'schema': 5}]), patch.object(self.k, 'luna') as luna, patch.object(self.k, 'native') as native, patch.object(self.k, 'read_intent') as intent:
             for schema in (4, 5):
