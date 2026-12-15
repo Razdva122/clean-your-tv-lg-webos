@@ -1352,6 +1352,9 @@ def domain_blocking(action, root, *, required=False):
 
 
 def runtime_failure(mode, error):
+    if mode == 'enable':
+        from transport import enable_failure
+        return {'returnValue': False, 'root_enable_failure': enable_failure(error)}
     if mode == 'ribbon-retire':
         return {'returnValue': False, 'error': 'Ribbon retirement unavailable'}
     reply = {'returnValue': False, 'error': str(error)}

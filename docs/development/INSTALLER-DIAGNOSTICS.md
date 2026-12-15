@@ -172,6 +172,28 @@ If the command exits before returning a diagnostic, only the SSH failure is
 available. Missing journals still use the ordinary removal continuation.
 Previously saved reports cannot recover reasons that were discarded.
 
+## Root Home activation failures (#1089)
+
+For a failed `deploy.py enable`, inspect `ssh_command.enable_failure` in the
+saved diagnostic. After Recovery, check `first_failure.ssh_command.enable_failure`
+for the original attempt. A later `observation_failure` describes a separate
+operation. The SSH exit status and any independent health observations remain
+available.
+
+`reason` identifies the observed refusal. For example, `observer-exited` means
+the emergency observer exited before activation. `candidate-readback-mismatch`
+means the observed Home routing differed from the requested state. Neither
+identifies why the device reached that state. For an unclassified exception,
+use `runtime-error` or `driver-error` with `exception_type`, the optional
+project source basename and line number, and numeric `errno` when available.
+`child-no-diagnostic` means the runtime process failed without a usable reply.
+
+The installer accepts only a bounded failure reply matching the current
+driver invocation. It discards the attempt identifier, exception text,
+commands, paths and raw replies. Older installations and missing or invalid
+driver replies can leave the field absent. Never retry activation just to
+collect this field. Existing reports cannot recover discarded details.
+
 ## Root driver install failures (source preparation, #397)
 
 A new optional `root_driver` object retains the bounded exception category,
