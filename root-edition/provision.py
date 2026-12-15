@@ -287,15 +287,23 @@ def rpc(method, *, writer=None):
     if method not in ('status','restore') and method not in home_calls:
         raise ValueError('Unsupported recovery method')
     uri, payload = home_calls.get(method, (NAME+'/'+method, {}))
-    uri = 'luna://'+uri
+    timeout = 610 if method == 'restore' else 5 if method in home_calls else 45
+    return _luna_reply('luna://'+uri, payload, timeout=timeout)
+
+
+def _luna_reply(uri, payload, *, timeout):
+    # The isolated removal worker only has Root Updater support. Keep the
+    # named read here and expose negative replies solely for this exact probe.
+    lease_probe = uri == 'luna://'+LEASE_NAME+'/c1AdapterStatus' and payload == {}
+    identity = ['-m', 'com.webos.lunasend-cytv-adapter-'+str(os.getpid())] if lease_probe else []
     try:
-        process = subprocess.Popen(['/usr/bin/luna-send','-n','1',uri,json.dumps(payload)],
+        process = subprocess.Popen(['/usr/bin/luna-send',*identity,'-n','1',uri,json.dumps(payload)],
                                    stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     except OSError as error:
         raise RecoveryRPCError('client-start-failed') from error
     try:
         # This TV exits luna-send early if stdin closes before its first reply.
-        deadline = time.monotonic()+(610 if method == 'restore' else 5 if method in home_calls else 45)
+        deadline = time.monotonic()+timeout
         data, total = b'', 0
         streams = [process.stdout, process.stderr]
         while time.monotonic() < deadline:
@@ -317,7 +325,7 @@ def rpc(method, *, writer=None):
                 except ValueError: continue
                 if not isinstance(reply,dict) or type(reply.get('returnValue')) is not bool:
                     raise RecoveryRPCError('invalid-reply')
-                if reply['returnValue'] is False:
+                if reply['returnValue'] is False and not lease_probe:
                     error = RecoveryRPCError('negative-reply', reply.get('errorCode'))
                     text = reply.get('errorText')
                     text = text[:1024].lower() if isinstance(text, str) else ''
@@ -935,7 +943,6 @@ def verify_embedded_activation_retired(saved, *, fenced_deploy=None):
         initial = verify_unapplied_embedded_provision(fenced_deploy)
     else:
         verify_restored_files(saved)
-    from runtime.transport import call
     refresh()
     deadline = time.monotonic() + 3
     expected = dict(returnValue=False, errorCode=-1,
@@ -944,8 +951,7 @@ def verify_embedded_activation_retired(saved, *, fenced_deploy=None):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise ValueError('LS2 alias activation retirement unverified')
-        reply = call('luna://com.webos.cleanyourtv.root.lease/c1AdapterStatus', {},
-                     timeout=min(1, remaining), named=True, allow_failure=True)
+        reply = _luna_reply('luna://'+LEASE_NAME+'/c1AdapterStatus', {}, timeout=min(1, remaining))
         if (isinstance(reply, dict) and reply == expected
                 and reply.get('returnValue') is False
                 and type(reply.get('errorCode')) is int):

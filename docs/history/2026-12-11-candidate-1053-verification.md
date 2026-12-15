@@ -821,3 +821,21 @@ Other firmware, remote and platform details are unknown unless recorded in
 the linked reports. No physical TV test, OTA, rollback or release acceptance
 is claimed. Keep all six reports open. Rebuild Home, Helper, Root and the
 matching installer payload at freeze.
+
+## 2026-12-15 A1 Home Chooser removal follow-up (#997)
+
+[Owner report](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1085#issuecomment-7729447501)
+and [diagnostics](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1085#issuecomment-7729585590).
+On OLED48A19LA, webOS 6.5.3, firmware 03.53.45, Magic Remote, Windows x64
+Root build 1.34.1115 (cytv 0.28.7) should have continued reinstallation from
+1.34.1095 with LG Home selected. Both attempts six minutes apart stopped at
+controls-restored, provision-rollback. LG Home worked. Old packages remained.
+No restart occurred before this stop. Package removal was never reached.
+
+The packaged updater under isolated Python reproduced the unknown exception
+before the hub query. The check imported runtime.transport from the separate
+Root package. The fix uses the bundled Luna reader with the original named
+caller, exact missing-service reply and file checks. The regression exercises
+built support with a simulated hub. 211 focused host tests passed.
+A1 continuation, selection, Settings and physical Home need confirmation.
+Restart prevention, standby, cold boot, sound, OTA and rollback are unverified.
