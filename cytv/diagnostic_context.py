@@ -743,6 +743,12 @@ def failure_summary(value):
     for key, allowed in ROOT_COMMAND_DETAILS:
         if key in command and type(command[key]) is str and command[key] in allowed:
             result.setdefault('ssh_command', {})[key] = command[key]
+    ssh = result.get('ssh_command', {})
+    if (ssh.get('root_action'), ssh.get('root_boundary'), ssh.get('exit_status')) == ('enable', 'driver', 1):
+        from .root_action_failure import enable_failure_details
+        detail = enable_failure_details(command.get('enable_failure'))
+        if detail:
+            ssh['enable_failure'] = detail
     if 'tv' in value:
         result['tv'] = tv_summary(value['tv'])
     if version(value.get('cytv_version')):

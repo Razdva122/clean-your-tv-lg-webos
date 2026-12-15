@@ -557,6 +557,13 @@ class SSH:
                                 if paths:
                                     error.home_conflict_paths = paths['home_conflict_paths']
                         if isinstance(reply,dict) and reply.get('returnValue') is False:
+                            enable = reply.get('root_enable_failure')
+                            if error.exit_status == 1 and isinstance(enable, dict):
+                                from .root_action_failure import enable_failure_details
+                                attempt = enable.get('attempt')
+                                detail = enable_failure_details(enable)
+                                if detail and isinstance(attempt, str) and re.fullmatch('[a-f0-9]{32}', attempt):
+                                    error._root_enable_failure = (attempt, detail)
                             retry = reply.get('retained_retry_attempt')
                             if (set(reply) == {'returnValue', 'retained_retry_attempt'} and type(retry) is list
                                     and len(retry) == 2 and retry[0] != retry[1]

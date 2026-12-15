@@ -109,6 +109,8 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
             value = getattr(error, key, None)
             if isinstance(value, str) and value in allowed:
                 report['ssh_command'][key] = value
+        if getattr(error, 'root_enable_failure', None):
+            report['ssh_command']['enable_failure'] = error.root_enable_failure
         recovery = root_recovery_details(getattr(error, 'root_recovery', None))
         if recovery: report['root_recovery'] = recovery
         from .errors import root_driver_details
