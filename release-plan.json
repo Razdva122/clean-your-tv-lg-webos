@@ -172,6 +172,11 @@
       "summary": "Restore the Root boot marker for verified standalone compositor installs"
     },
     {
+      "pr": 1088,
+      "issues": [],
+      "summary": "Use a deterministic clock for Root inventory timeout assertions"
+    },
+    {
       "pr": 1091,
       "issues": [
         1090
@@ -313,11 +318,31 @@
       "summary": "Release the No-root Home channel when a launch supersedes preload (#1084)"
     },
     {
+      "pr": 1116,
+      "issues": [],
+      "summary": "Retry Settings status only when another read holds the recovery lock"
+    },
+    {
       "pr": 1117,
       "issues": [
         997
       ],
       "summary": "Fix Home Chooser reinstall rollback in the packaged Root Updater"
+    },
+    {
+      "pr": 1118,
+      "issues": [
+        1084,
+        1096
+      ],
+      "summary": "Replace the No-root popup model exception with live Wayland output selection for Home and Ribbon"
+    },
+    {
+      "pr": 1119,
+      "issues": [
+        1079
+      ],
+      "summary": "Record fullscreen Pause outcomes in No-root Home diagnostics (#1079)"
     }
   ],
   "excluded": [],

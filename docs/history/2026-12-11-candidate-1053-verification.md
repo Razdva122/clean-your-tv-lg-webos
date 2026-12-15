@@ -853,3 +853,23 @@ A different payload cannot resume the pinned reinstallation directly.
 The desktop recovery simulation with an earlier Home Chooser receipt
 completed removal through Maintenance → Advanced → Review recovery options.
 Use Set up my TV only after verified removal. No live TV operation was run.
+
+## 2026-12-15 No-root popup selection, #1096 and #1084
+
+[PR #1118](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1118) replaced the #1093
+model, SDK and firmware exception. On a verified non-UHD Developer Mode
+installation the installer reads the current Wayland output before choosing
+the existing Home and Ribbon pair. An unavailable or ambiguous output keeps
+720p. Root, Root SSH, retained recovery and signed feeds keep their rules.
+
+| Case | Evidence and remaining work |
+| --- | --- |
+| RC1053-1096-GFX | [Comparable W22L firmware, REA, QEMU and headless Weston](2026-12-15-issue1096-popup.md). The factory popup controller retained scale 1. The installer distinguished 720p and 1080p and handled the Qt sequence without an explicit scale. Local packaging, validation, recovery and Android staging checks passed. |
+| RC1053-1096-CI | At `a729376b`, [Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49523362388) and [desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49523362166) passed. The [separate policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49562926091) on main failed at startup. GitHub refused the earlier rerun. The branch rule passed locally. All 12 changed files matched the tested revision at merge `21f8e1d0`. |
+| RC1053-1096-TV | Pending. Build 1.34.1084 confirmed coverage with forced 1080p only. On 32LQ631C0ZA and an unaffected HD control, check `tv.popup_output`, the selected pair, direct launch and one physical Home press from an app. If SSH cannot read the output, the reduced popup could recur. Rebuild the desktop and Android installers at freeze. Handoff delay and wake remain separate in #1084. |
+
+Times on December 15 (UTC+05:00). The final PR test run took 41m 43s
+including queue, 15:53:25–16:35:08. Merge request received at approximately
+19:26. Merged at 19:27:16. Active analysis, implementation and local
+verification durations were not separately measured. No additional device
+run was requested. No full candidate was selected.
