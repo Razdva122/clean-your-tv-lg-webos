@@ -685,6 +685,10 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         if read_only:
             command = 'PYTHONDONTWRITEBYTECODE=1 ' + command
         if attempt: command = 'env CYTV_ROOT_INSTALL_ATTEMPT='+attempt+' '+command
+        enable_attempt = None
+        if action == 'enable' and retry_token is None:
+            enable_attempt = uuid.uuid4().hex
+            command = 'env CYTV_ROOT_ENABLE_ATTEMPT=' + enable_attempt + ' ' + command
         if action == 'enable' and isinstance(self.tv_info.get('status'), dict):
             self.tv_info['status']['observation_phase']='before-enable'
         cursor = self.collect_root_diagnostics() if action == 'enable' else None
@@ -693,6 +697,9 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 timeout = 1080 if action == 'uninstall' else 720 if action == 'restore' or experimental else 180
             raw = self.remote.run(command, timeout=timeout)
         except TVCommandError as error:
+            enable = vars(error).pop('_root_enable_failure', None)
+            if enable_attempt and enable and enable[0] == enable_attempt:
+                error.root_enable_failure = enable[1]
             if action == 'enable':
                 self.collect_root_diagnostics(cursor)
                 from .root_action_failure import apply_activation_reason

@@ -159,6 +159,29 @@ def runtime(mode, run=command):
     return run([python_command(STATE), str(STATE / 'runtime/cli.py'), mode])
 
 
+def enable_failure(error):
+    """Keep the original enable refusal across the failed runtime subprocess."""
+    import re
+    from runtime.transport import enable_failure as describe, enable_failure_details
+    detail = {}
+    if isinstance(error, subprocess.CalledProcessError):
+        if error.returncode == 1 and isinstance(error.stdout, bytes) and len(error.stdout) <= 4096:
+            try:
+                reply = json.loads(error.stdout)
+            except (ValueError, RecursionError):
+                reply = None
+            if isinstance(reply, dict) and reply.get('returnValue') is False:
+                detail = enable_failure_details(reply.get('root_enable_failure'))
+        if not detail:
+            detail = describe(error, 'child-no-diagnostic')
+    else:
+        detail = describe(error, 'driver-error')
+    attempt = os.environ.get('CYTV_ROOT_ENABLE_ATTEMPT', '')
+    if re.fullmatch('[a-f0-9]{32}', attempt):
+        detail['attempt'] = attempt
+    return detail
+
+
 def restore(run=command):
     try:
         reply = runtime('restore', run)
@@ -592,6 +615,11 @@ def entrypoint():
         reply={'returnValue':False,'instruction':'Stop; retain state and inspect. Do not repeat installation.'}
         detail=install_failure(exc)
         if detail is not None:reply['root_install_failure']=detail
+        elif sys.argv[1:2] == ['enable']:
+            try:
+                reply['root_enable_failure'] = enable_failure(exc)
+            except Exception:
+                pass  # Missing runtime support must not replace the original exit.
         elif getattr(exc, 'root_restore_failure', None):
             reply['root_restore_failure'] = exc.root_restore_failure
         else:reply['error']=str(exc)
