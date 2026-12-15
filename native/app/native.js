@@ -218,6 +218,7 @@ var child,
   launching = false,
   resumePendingUntil = 0,
   resumeWaitingForActive = false,
+  resumeReconnect = null,
   resumeProbe = null;
 var restarts = [],
   restartTimer = null,
@@ -251,7 +252,8 @@ var presentation = require('./presentation-context')({
     );
   }
 });
-var startupPrepare = null,
+var startupQueryGeneration = null,
+  startupPrepare = null,
   preparedHome = null,
   ribbonSession = null,
   ribbonClosing = false;
@@ -595,6 +597,7 @@ function launchHome(reason, done) {
         dispatch();
         return;
       }
+      startupQueryGeneration = generation;
       var deadline = monotonic() + 12000;
       function checkForeground() {
         if (
@@ -629,6 +632,7 @@ function launchHome(reason, done) {
             lastForeground !== 'com.webos.app.cpcover'
           )
             id = lastForeground;
+          if (id || monotonic() >= deadline) startupQueryGeneration = null;
           diagnostic('startup-foreground', { id: id });
           if (!id) {
             if (monotonic() < deadline) {
@@ -825,6 +829,7 @@ function screenLog(x) {
   diagnostic('monitor');
 }
 function cancelResume() {
+  resumeReconnect = null;
   resumePendingUntil = 0;
   resumeProbe = null;
   resumeGuardUntil = 0;
@@ -1802,7 +1807,15 @@ function cancelIrHome() {
   irHomeTimer = null;
   irHomeGuard = null;
 }
-function irRetryDue(guard, now) {
+function irProbeDue(guard, now) {
+  var elapsed = now - guard.lastLaunch;
+  // A popup can appear and disappear before the cold fallback (#1084).
+  // Take one early sample, then follow only a positively observed popup.
+  var early =
+    guard.retries === 0 &&
+    guard.acceptedLaunches > 0 &&
+    !guard.sampled &&
+    elapsed >= 800;
   return (
     irHomeGuard === guard &&
     now < guard.until &&
@@ -1812,7 +1825,11 @@ function irRetryDue(guard, now) {
     isStockHome(lastForeground) &&
     lgHomeSince !== null &&
     now - lgHomeSince >= 600 &&
-    now - guard.lastLaunch >= (guard.homeSeen ? 600 : 6000)
+    (guard.homeSeen
+      ? elapsed >= 600
+      : guard.popup
+        ? now >= guard.nextProbe
+        : early || elapsed >= 6000)
   );
 }
 function checkIrRetry(guard) {
@@ -1821,17 +1838,22 @@ function checkIrRetry(guard) {
   function decide(visible) {
     guard.checking = false;
     var now = monotonic();
-    if (sequence !== foregroundSequence || !irRetryDue(guard, now)) return;
+    if (sequence !== foregroundSequence || !irProbeDue(guard, now)) return;
     if (visible === 'other') return cancelIrHome();
     // A popup can be foreground over an unchanged LG card (#970).
-    // Never set homeSeen here: that shortens the retry cooldown.
+    // Earlier probes only allow recovery after sustained, explicit loss.
+    var early = !guard.homeSeen && now - guard.lastLaunch < 6000;
+    guard.sampled = true;
     if (visible === true) {
-      guard.homeObserved = true;
+      guard.nextProbe = now + 1000;
+      if (!early) guard.homeObserved = true;
       guard.popup = true;
       guard.lostAt = null;
       return;
     }
+    if (early && !guard.popup) return;
     if (guard.popup) {
+      guard.nextProbe = now + 600;
       // An optional transport error does not prove that the popup went away.
       if (visible !== false) {
         guard.lostAt = null;
@@ -1884,6 +1906,7 @@ function openHome(worker) {
 }
 function launchAfterResume(foreground) {
   var due = resumePendingUntil;
+  resumeReconnect = null;
   resumePendingUntil = 0;
   if (!shouldResumeLaunch(foreground)) {
     log({ event: 'resume-already-foreground' });
@@ -1925,6 +1948,11 @@ function checkResumeForeground() {
       return;
     // Prefer a subscription update that arrived after this query was sent.
     if (foregroundSequence !== probe.sequence) id = lastForeground;
+    if (resumeReconnect) {
+      if (id && !isStockHome(id) && id !== 'com.webos.app.cpcover')
+        return cancelResume();
+      if (!resumeReconnect.active || !isStockHome(lastForeground)) return;
+    }
     if (!id || id === 'com.webos.app.cpcover') {
       lgHomeSince = null;
       return;
@@ -2018,7 +2046,7 @@ var timer = setInterval(function () {
     }
     cancelIrHome();
   }
-  if (irHomeGuard && !irHomeGuard.checking && irRetryDue(irHomeGuard, now))
+  if (irHomeGuard && !irHomeGuard.checking && irProbeDue(irHomeGuard, now))
     checkIrRetry(irHomeGuard);
   if (resumeGuardUntil && now >= resumeGuardUntil) cancelResume();
   if (
@@ -2280,6 +2308,7 @@ var screenWatch = require('./screen-watch')(
         id !== 'com.gathin.tvhome' &&
         !(
           resumePendingUntil &&
+          !resumeReconnect &&
           (homeControl.keepSource() || shouldResumeLaunch.source(id))
         )
       )
@@ -2288,7 +2317,14 @@ var screenWatch = require('./screen-watch')(
     if (
       lastForeground !== null &&
       id !== 'com.gathin.tvhome' &&
-      id !== lastForeground
+      id !== lastForeground &&
+      // The boot cover can clear while the automatic foreground read is
+      // in flight. Its reply must still independently permit startup (#1084).
+      !(
+        lastForeground === 'com.webos.app.cpcover' &&
+        isStockHome(id) &&
+        startupQueryGeneration === presentation.generation()
+      )
     )
       invalidatePresentation(false);
     // An embedded LG Home can keep Live TV as the fullscreen app. Its first
@@ -2352,6 +2388,13 @@ var screenWatch = require('./screen-watch')(
     lastForegroundAt = null;
     monitor = 'reset';
     monitorReason = null;
+    // The monitor's first reconnect already takes the entire 10 s wake
+    // window. Reuse the existing outer deadline only for a proven wake.
+    if (resumePendingUntil && monotonic() < resumePendingUntil) {
+      resumeProbe = null;
+      resumeReconnect = { active: false };
+      resumePendingUntil = resumeGuardUntil;
+    }
     cancelIrHome();
     appReturnHomeSeen = null;
     lgHomeSince = null;
@@ -2399,6 +2442,7 @@ var screenWatch = require('./screen-watch')(
       invalidatePresentation(false);
       cancelResume();
     } else if (power.settledActive) resumeWaitingForActive = false;
+    if (resumeReconnect) resumeReconnect.active = power.settledActive;
     if (power.resumed && homeControl.enabled() && !visitingLG && !stopping) {
       var now = monotonic();
       resumeProbe = null;
