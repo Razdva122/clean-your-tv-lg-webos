@@ -378,7 +378,7 @@ class SSAP:
     # permissions for the key shared by inventory and screen-state clients.
     _HELPER_PERMISSIONS = (
         'READ_APP_STATUS', 'READ_RUNNING_APPS', 'READ_POWER_STATE', 'CONTROL_POWER',
-        'READ_INSTALLED_APPS', 'READ_INPUT_DEVICE_LIST',
+        'READ_INSTALLED_APPS', 'READ_INPUT_DEVICE_LIST', 'CONTROL_INPUT_MEDIA_PLAYBACK',
     )
 
     def __init__(self, host, directory, progress=print, *, settings_write=False, reuse_only=False,

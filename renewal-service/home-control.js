@@ -96,11 +96,14 @@ module.exports = function (fs, dir, options) {
   return function (method, payload) {
     var object =
       payload && typeof payload === 'object' && !Array.isArray(payload);
+    var fullscreen = ribbon && method === 'fullscreenHomeContext';
     var generation =
-      method === 'presentationDismissed' && object ? payload.generation : null;
+      (fullscreen || method === 'presentationDismissed') && object
+        ? payload.generation
+        : null;
     if (
       (ribbon
-        ? ['presentationContext', 'ribbonSession']
+        ? ['presentationContext', 'ribbonSession', 'fullscreenHomeContext']
         : catalog
           ? ['listApps']
           : inputs
@@ -118,7 +121,7 @@ module.exports = function (fs, dir, options) {
         !validScreensaver(method, payload, object)) ||
       ((method === 'presentationContext' || method === 'ribbonSession') &&
         (!object || Object.keys(payload).length !== 0)) ||
-      (method === 'presentationDismissed' &&
+      ((fullscreen || method === 'presentationDismissed') &&
         (!object ||
           Object.keys(payload).length !== 1 ||
           Object.keys(payload)[0] !== 'generation' ||
@@ -148,6 +151,8 @@ module.exports = function (fs, dir, options) {
         diagnostic: diagnostics.describe('home', 'wait', { code: 'BUSY' })
       });
     }
+    // Keep the existing wire method so an older Helper still returns context.
+    if (fullscreen) method = 'presentationContext';
     pending = new Promise(function (finish) {
       var id = nonce(),
         deadline = now() + 5000,
@@ -167,6 +172,10 @@ module.exports = function (fs, dir, options) {
         )
           request.mediaUrl = payload.mediaUrl;
         if (method === 'presentationDismissed') request.generation = generation;
+        if (fullscreen) {
+          request.pauseGeneration = generation;
+          request.pauseUntil = now() + 1500;
+        }
         require('./state-permissions').atomicRecord(
           dir,
           prefix + '-request',

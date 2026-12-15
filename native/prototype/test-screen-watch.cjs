@@ -117,7 +117,8 @@ a.deepEqual(
     'READ_POWER_STATE',
     'CONTROL_POWER',
     'READ_INSTALLED_APPS',
-    'READ_INPUT_DEVICE_LIST'
+    'READ_INPUT_DEVICE_LIST',
+    'CONTROL_INPUT_MEDIA_PLAYBACK'
   ],
   'screen watcher and inventory retain the same full SSAP permission set'
 );
@@ -132,9 +133,28 @@ s.emit(
     payload: { appId: 'app' }
   })
 );
+const initialResets = t.resets();
+a.equal(t.watcher.pausePlayback(), true);
+const pause = s.sent.at(-1);
+a.equal(pause.uri, 'ssap://media.controls/pause');
+a.deepEqual(pause.payload, {});
+s.emit(
+  'message',
+  JSON.stringify({
+    id: pause.id,
+    type: 'error',
+    error: '401 insufficient permissions'
+  })
+);
+a.equal(
+  t.resets(),
+  initialResets,
+  'optional pause rejection cannot retire the foreground monitor'
+);
 a.deepEqual(t.events, ['app']);
 a.equal([...t.timers.values()].filter((x) => x.interval).length, 1);
 t.watcher.close();
+a.equal(t.watcher.pausePlayback(), false);
 s.emit(
   'message',
   JSON.stringify({ id: 'foreground', payload: { appId: 'com.webos.app.home' } })

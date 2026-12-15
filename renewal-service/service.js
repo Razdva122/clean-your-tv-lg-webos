@@ -302,6 +302,7 @@ function displayRequest(method, message) {
   'listApps',
   'presentationContext',
   'ribbonPresentationContext',
+  'fullscreenHomeContext',
   'ribbonSession',
   'waitRibbonDisplay',
   'ribbonDisplayPermit',
@@ -339,6 +340,12 @@ function displayRequest(method, message) {
       method === 'ribbonDisplayResult'
     )
       return displayRequest(method, m);
+    if (method === 'fullscreenHomeContext') {
+      ribbonControl(method, m.payload).then(function (reply) {
+        m.respond(reply);
+      });
+      return;
+    }
     if (method === 'ribbonPresentationContext' || method === 'ribbonSession') {
       ribbonControl(
         method === 'ribbonSession' ? method : 'presentationContext',

@@ -134,6 +134,7 @@ function call(app, method = 'homeStatus', payload = {}) {
     for (const method of [
       'presentationContext',
       'ribbonPresentationContext',
+      'fullscreenHomeContext',
       'presentationDismissed'
     ]) {
       assert.equal(
@@ -229,6 +230,31 @@ function call(app, method = 'homeStatus', payload = {}) {
     ]);
     assert.equal(concurrent[0].returnValue, true);
     assert.equal(concurrent[1].generation, 7);
+    for (const payload of [
+      {},
+      { generation: -1 },
+      { generation: 1.5 },
+      { generation: 1, appId: 'other' }
+    ])
+      assert.equal(
+        (await call('com.gathin.tvhome', 'fullscreenHomeContext', payload))
+          .returnValue,
+        false
+      );
+    const start = Date.now();
+    const full = await call('com.gathin.tvhome', 'fullscreenHomeContext', {
+      generation: 7
+    });
+    assert.equal(full.generation, 7);
+    const fullRequest = JSON.parse(
+      fs.readFileSync(root + '/state/home-control/ribbon-request.json', 'utf8')
+    );
+    assert.equal(fullRequest.method, 'presentationContext');
+    assert.equal(fullRequest.pauseGeneration, 7);
+    assert(
+      fullRequest.pauseUntil >= start &&
+        fullRequest.pauseUntil <= Date.now() + 1500
+    );
     const beforeSession = writes.length;
     for (const id of [
       'com.gathin.tvhome',
