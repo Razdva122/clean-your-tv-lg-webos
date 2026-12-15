@@ -1234,7 +1234,7 @@ class PartialDeviceRemoval(unittest.TestCase):
         import shutil
         import subprocess
         import deploy
-        import c1_keyfilter as backend
+        from runtime import c1_keyfilter as backend
         from test_keyfilter_guard import KeyfilterGuardTests, BOOT, TOKEN
         if not shutil.which('cc'):
             self.skipTest('POSIX compiler required')
@@ -1868,13 +1868,21 @@ def luna(uri, payload):
                     held=retry.clean_remove(identifier)
                     self.assertEqual(held['packages'][deploy.APP]['state'],'removing',held)
                     self.assertTrue(descriptor.exists())
-                present.clear()
-                busy.append(dict(id=deploy.APP,statusValue=44,details=dict(state='removing data')))
-                blocked=retry.clean_remove(identifier)
-                self.assertEqual(blocked['last_failure']['preview_check'],'installer_not_idle')
-                self.assertTrue(descriptor.exists())
-                busy.clear()
                 with patch.object(observed_install,'remove') as remove,patch.object(device,'sweep_package',wraps=device.sweep_package) as sweep:
+                    # The stock daemon remained at 44 after the files vanished.
+                    # The catalogue can lag independently of the installer.
+                    busy.append(dict(id=deploy.APP,statusValue=44,
+                                     details=dict(state='removing data',client='',packageId=deploy.APP)))
+                    for registered in (True,False):
+                        if not registered:
+                            present.clear()
+                        blocked=retry.clean_remove(identifier)
+                        self.assertEqual(blocked['last_failure']['preview_check'],'installer_not_idle')
+                        self.assertEqual(blocked['packages'][deploy.APP]['state'],'removing')
+                        self.assertTrue(descriptor.exists())
+                        remove.assert_not_called()
+                        sweep.assert_not_called()
+                    busy.clear()
                     result=retry.clean_remove(identifier)
                     remove.assert_not_called()
                     self.assertFalse(any(c.args[0]==deploy.APP for c in sweep.call_args_list))

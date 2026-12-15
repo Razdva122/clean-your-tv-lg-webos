@@ -38,11 +38,20 @@ owner files or credentials were used.
 2. With the app never launched, SAM reported an empty running list and
    returned the exact no-code `app is not running` reply. The live lease
    alias probe returned the expected missing-service reply.
-3. The guest lacked a responding Web App Manager. An independent experiment
-   with the disposable package reached status 44, removing data. Package
-   files were gone while the installer still reported busy. This is a veto.
-   A successful terminal or full production removal was not observed in the VM.
-4. Ran the compiled cleanup tail in the guest on factory Node 0.12.2 with
+3. The first guest lacked a responding Web App Manager. Start the factory
+   WebAppMgr job with the BSP libraries in `/mnt/bsppart/bsp/usr/lib` available,
+   an offscreen Qt platform and no remote debugging port. Despite the absence
+   of a Mali display, the real `listRunningApps` method with `includeSysApps`
+   returned `{"returnValue":true,"running":[]}` before and after package work.
+   The registered app still produced the same close reply.
+4. In a separate same-boot service experiment submit `dev/remove` on the
+   disposable package. With SAM and WAM running the monitor reached status 44,
+   removing data. All three package paths were absent while the installer
+   still reported busy and the catalogue retained the app. This is a veto.
+   The initial 80-second observation saw no successful removal terminal.
+   Repeating the check with the factory DB8 seed and Activity Manager also
+   showed 44 after 30 seconds. Neither result establishes the owner's state.
+5. Ran the compiled cleanup tail in the guest on factory Node 0.12.2 with
    the real compositor bytes. Test journals, process metadata, job status,
    paths and RPCs were modeled. The final state was `verified-clean`.
 
@@ -71,7 +80,9 @@ descriptor, retired guardian, a new session, idle installer, SAM and WAM
 readbacks, stopped processes and live LS2 retirement. A registered app uses
 LG removal. Residue cleanup is confined to verified project slots. After a
 lost terminal, a fresh complete absence proof permits progress without another
-remove request. No install or removal terminal is synthesized.
+remove request. A confirmed terminal is saved before clearing residual slots.
+A retry checks the live inventory again and never sends a second removal for
+that terminal. No install or removal terminal is synthesized.
 
 Remaining device-only questions include the actual WAM inventory, package and
 registration state, restart, final removal and physical Home response. No
