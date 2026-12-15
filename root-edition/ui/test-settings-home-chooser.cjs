@@ -105,17 +105,17 @@ function key(keyCode) {
 // reads. `replies` are the Root status per read, the last one repeats; null means
 // the read fails, 'hang' never answers and a promise answers later. Time passes only through advance().
 function early(...replies) {
-  let rejectBusy = typeof replies[0] === 'number' ? replies[0] : 0;
-  if (rejectBusy) replies.shift();
   const pause = () => new Promise((r) => setImmediate(r)),
     own = [],
     events = {},
-    launched = [];
+    launched = [],
+    methods = [];
   let closed = 0,
     now = 0,
     timers = [];
   const handlers = require('../service/handlers')(
-    async () => {
+    async (method) => {
+      methods.push(method);
       await pause();
       const reply = replies.length > 1 ? replies.shift() : replies[0];
       if (reply === 'hang') return new Promise(() => {});
@@ -156,14 +156,6 @@ function early(...replies) {
         const payload = JSON.parse(raw),
           method = uri.split('/').pop(),
           done = (value) => this.onservicecallback(JSON.stringify(value));
-        if (method === 'status' && rejectBusy) {
-          rejectBusy--;
-          done({
-            returnValue: true,
-            result: { returnValue: false, errorText: 'Recovery busy' }
-          });
-          return;
-        }
         if (method === 'launch') {
           launched.push(payload.id);
           done({ returnValue: true });
@@ -176,6 +168,8 @@ function early(...replies) {
   });
   return {
     panel: window.RenewalPanel,
+    handlers,
+    methods,
     message: () =>
       own.find((e) => e.className === 'settings-status').textContent,
     change: () => own.find((e) => e.textContent === 'Change Home'),
@@ -183,9 +177,9 @@ function early(...replies) {
     launched,
     closed: () => closed,
     reopen: () => events.webOSRelaunch(),
-    back: () =>
+    back: (code = 461) =>
       events.keydown({
-        keyCode: 461,
+        keyCode: code,
         preventDefault() {},
         stopImmediatePropagation() {}
       }),
@@ -339,14 +333,36 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
       );
     }
   }
-  const retry = early(1, status);
-  retry.panel.open();
-  await retry.settle();
-  assert(retry.visit().disabled);
-  retry.advance(500);
-  await retry.settle();
-  assert(!retry.visit().disabled);
-  const locked = early(13, status);
+  for (const method of ['restore', 'status']) {
+    let release;
+    const run = early(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+      status
+    );
+    const holder = run.handlers[method]({});
+    run.panel.open();
+    await run.settle();
+    assert(run.visit().disabled);
+    if (method === 'restore') assert.equal(run.message(), 'Recovery busy');
+    release(status);
+    await holder;
+    run.advance(500);
+    await run.settle();
+    assert.deepEqual(
+      run.methods,
+      method === 'restore' ? ['restore'] : ['status', 'status']
+    );
+    assert.equal(run.visit().disabled, method === 'restore');
+  }
+  let releaseRead;
+  const locked = early(
+    new Promise((resolve) => {
+      releaseRead = resolve;
+    })
+  );
+  const heldRead = locked.handlers.status({});
   locked.panel.open();
   await locked.settle();
   for (let i = 0; i < 13; i++) {
@@ -358,6 +374,29 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
     locked.message(),
     'Response timed out. Check status before retrying.'
   );
+  releaseRead(status);
+  await heldRead;
+  for (const code of [27, 461]) {
+    let answer;
+    const run = early(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+      status
+    );
+    run.panel.open();
+    await run.settle();
+    run.back(code);
+    assert(!run.panel.isOpen());
+    run.panel.open();
+    run.visit().onclick();
+    answer(ordinary);
+    await run.settle();
+    assert(run.change().hidden);
+    assert.deepEqual(run.launched, []);
+    run.visit().onclick();
+    assert.deepEqual(run.launched, ['org.webosbrew.homechooser']);
+  }
   for (const invalid of [
     null,
     'hang',
