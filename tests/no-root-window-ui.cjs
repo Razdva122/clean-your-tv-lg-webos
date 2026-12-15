@@ -129,7 +129,7 @@ async function home(browser, userAgent) {
             returnValue: false,
             errorText: 'Service not registered'
           };
-          if (uri === contextURI) {
+          if (uri === contextURI || uri.endsWith('/fullscreenHomeContext')) {
             reply = native.reply;
             if (native.holdContext) {
               native.releaseContext = () =>
@@ -261,7 +261,10 @@ async function start(page, reason, focused = '#tiles .focused') {
 }
 async function physical(page, generation, content, overrides = {}) {
   const before = await page.evaluate(
-    (uri) => tvFixture.calls.filter((c) => c.uri === uri).length,
+    (uri) =>
+      tvFixture.calls.filter(
+        (c) => c.uri === uri || c.uri.endsWith('/fullscreenHomeContext')
+      ).length,
     contextURI
   );
   await event(
@@ -283,7 +286,9 @@ async function physical(page, generation, content, overrides = {}) {
   );
   await page.waitForFunction(
     ({ before, uri }) =>
-      tvFixture.calls.filter((c) => c.uri === uri).length > before,
+      tvFixture.calls.filter(
+        (c) => c.uri === uri || c.uri.endsWith('/fullscreenHomeContext')
+      ).length > before,
     { before, uri: contextURI }
   );
 }
@@ -532,6 +537,12 @@ async function appHandoff(browser, userAgent = webOS6UA) {
     await start(page, {});
     await physical(page, 1, true);
     await mode(page, 'full');
+    const pauses = await page.evaluate(() =>
+      tvFixture.calls
+        .filter((c) => c.uri.endsWith('/fullscreenHomeContext'))
+        .map((c) => c.payload)
+    );
+    assert.deepEqual(pauses, userAgent === webOS5UA ? [{ generation: 1 }] : []);
     assert.equal(await page.locator('#tiles .focused').count(), 1);
     assert.equal(await page.locator('#tiles .focused').textContent(), focused);
     await page.locator('#btnSettings').hover();

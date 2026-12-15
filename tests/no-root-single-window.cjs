@@ -9,7 +9,8 @@ function host(
   theme = 'builtin:ribbon',
   beforeInstall,
   clock = {},
-  prefixedVisibility = false
+  prefixedVisibility = false,
+  userAgent = ''
 ) {
   const doc = new EventTarget();
   const win = new EventTarget();
@@ -19,6 +20,7 @@ function host(
     permits = [],
     calls = [];
   win.document = doc;
+  win.navigator = { userAgent };
   doc.documentElement = { setAttribute: (k, v) => (root[k] = v) };
   doc.body = { setAttribute: (k, v) => (body[k] = v) };
   doc[prefixedVisibility ? 'webkitHidden' : 'hidden'] = false;
@@ -247,6 +249,49 @@ test('#1084: a cold context timeout gets one fresh lookup without hiding the pop
   }
 });
 
+test('#1079: a busy Helper can release its channel after the first Home lookup budget', () => {
+  for (const outcome of ['fresh', 'stale', 'busy', 'back', 'hidden']) {
+    let now = 1000,
+      wake;
+    const h = host('{}', 'builtin:classic', undefined, {
+      Date: { now: () => now },
+      setTimeout: (fn, delay) => {
+        wake = () => {
+          now += delay;
+          fn();
+        };
+        return 1;
+      },
+      clearTimeout() {
+        wake = null;
+      }
+    });
+    h.send('webOSLaunch', h.physical(21));
+    h.render();
+    const busy = { returnValue: false, errorText: 'Home control busy' };
+    now += 1820;
+    h.calls[0].reply(busy);
+    assert.deepEqual(h.events, [], 'do not hide the popup on contention');
+    assert.equal(h.mode(), 'closed');
+    wake();
+    if (outcome === 'back') h.controller.dismiss();
+    if (outcome === 'hidden') {
+      h.doc.hidden = true;
+      h.send('visibilitychange');
+    }
+    if (outcome === 'busy') now = 4730;
+    h.calls[1].reply(
+      outcome === 'busy' ? busy : h.context(outcome === 'stale' ? 20 : 21)
+    );
+    assert.deepEqual(
+      h.events,
+      outcome === 'fresh' ? ['show'] : outcome === 'hidden' ? [] : ['hide']
+    );
+    assert.equal(h.calls.length, 2);
+    assert.equal(h.mode(), outcome === 'fresh' ? 'full' : 'closed');
+  }
+});
+
 test('a busy lookup that wakes after its deadline releases the focused window', () => {
   let now = 1000,
     wake;
@@ -406,4 +451,36 @@ test('a stopped or replaced preparation owner closes only the still passive inst
     JSON.stringify({ ...changed.context(9), session: 'b'.repeat(32) })
   );
   assert.deepEqual(changed.events, ['close']);
+});
+
+test('#1079: only a webOS 5 fullscreen physical Home requests playback pause', () => {
+  for (const [chrome, theme, pause] of [
+    [68, 'builtin:classic', true],
+    [68, 'builtin:liquid-glass', true],
+    [68, 'builtin:ribbon', false],
+    [79, 'builtin:classic', false]
+  ]) {
+    const h = host(
+      '{}',
+      theme,
+      undefined,
+      {},
+      false,
+      'Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/' + chrome + '.0 WebAppManager'
+    );
+    h.send('webOSLaunch', {});
+    h.render();
+    assert.equal(h.calls.length, 0);
+    h.send('webOSRelaunch', h.physical(9));
+    const request = h.calls[0];
+    assert.equal(
+      request.uri.split('/').pop(),
+      pause ? 'fullscreenHomeContext' : 'ribbonPresentationContext'
+    );
+    assert.deepEqual({ ...request.args }, pause ? { generation: 9 } : {});
+    request.reply(h.context(9));
+    assert.equal(h.mode(), theme === 'builtin:ribbon' ? 'overlay' : 'full');
+    h.controller.settings(true);
+    assert.equal(h.calls.length, 1);
+  }
 });

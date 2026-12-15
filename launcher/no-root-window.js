@@ -11,6 +11,8 @@
     /\bWeb0S\b.*\b(?:AppleWebKit\/538\.2\b|Chrome\/(?:68|79)\.).*\bWebAppManager\b/.test(
       window.navigator.userAgent
     );
+  var webOS5 =
+    closeOnDismiss && /\bChrome\/68\./.test(window.navigator.userAgent);
   var focusKey = 'tvhome.popup-return-focus.v1';
   var revision = 0,
     activation = 0,
@@ -321,37 +323,54 @@
         if (revision !== current) return;
         var remaining = limit - (Date.now() - started);
         if (remaining <= 0 || remaining > limit) return dismiss(current);
+        // Ask before activating the popup, while the player can still
+        // receive Pause. A trial or deferred theme does not establish intent.
+        var theme =
+          webOS5 &&
+          ready &&
+          !deferredTheme &&
+          window.ThemeManager &&
+          window.ThemeManager.current();
+        var fullscreen =
+          theme &&
+          !theme.trial &&
+          theme.id !== 'builtin:ribbon' &&
+          remaining >= 1500 &&
+          !window.HomePageVisibility.isHidden();
         call(
-          service + 'ribbonPresentationContext',
-          {},
+          service +
+            (fullscreen
+              ? 'fullscreenHomeContext'
+              : 'ribbonPresentationContext'),
+          fullscreen ? { generation: hint.generation } : {},
           function (reply) {
             if (current !== revision) return;
             var now = Date.now(),
               elapsed = now - started;
-            // A cold service can outlive the bridge timeout (#1084). Keep this
-            // activation transparent and ask once more with a fresh age budget.
-            // Never reuse the first response or extend its freshness window.
+            // Cold startup (#1084) or a previous request still owning the
+            // channel (#1079) may consume the first lookup. Spend at most one
+            // more budget on fresh facts, never on a stale or denied reply.
+            var busy =
+              reply &&
+              reply.returnValue === false &&
+              reply.errorText === 'Home control busy';
+            if (busy && elapsed >= 0 && elapsed + 120 < limit) {
+              retry = setTimeout(query, 120);
+              return;
+            }
             if (
               !retried &&
               elapsed >= 0 &&
-              now < deadline &&
+              now + (busy ? 120 : 0) < deadline &&
               reply &&
               reply.returnValue === false &&
-              reply.bridgeTimeout === true
+              (reply.bridgeTimeout === true || busy)
             ) {
               retried = true;
               started = now;
               limit = Math.min(limit, deadline - now);
-              query();
-              return;
-            }
-            if (
-              reply &&
-              reply.errorText === 'Home control busy' &&
-              elapsed >= 0 &&
-              elapsed + 120 < limit
-            ) {
-              retry = setTimeout(query, 120);
+              if (busy) retry = setTimeout(query, 120);
+              else query();
               return;
             }
             var fact = window.HomePresentation.nativeContext(

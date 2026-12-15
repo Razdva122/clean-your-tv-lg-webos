@@ -483,7 +483,39 @@ function afterHomeClose(done) {
   if (homeCloseState === 'pending') homeCloseWaiters.push(done);
   else done(homeCloseState !== 'unknown');
 }
+// A cold popup may see the same empty foreground gap as screen-policy.
+// Preserve only the in-flight physical launch, never a decoder observation.
+var openingHome = null;
+function keepOpeningHome(id) {
+  var opening = openingHome;
+  if (!opening || opening.generation !== presentation.generation())
+    return false;
+  if (
+    id === '' &&
+    lastForeground === opening.source &&
+    monotonic() < opening.gapUntil
+  ) {
+    setTimeout(
+      function () {
+        if (
+          openingHome === opening &&
+          lastForeground === '' &&
+          opening.generation === presentation.generation()
+        )
+          invalidatePresentation(false);
+      },
+      Math.max(0, opening.gapUntil - monotonic())
+    );
+    return true;
+  }
+  return (
+    lastForeground === '' &&
+    id === opening.source &&
+    monotonic() < opening.gapUntil
+  );
+}
 function invalidatePresentation(close) {
+  openingHome = null;
   if (presentation) presentation.invalidate();
   if (close) closeOwnedHome();
 }
@@ -573,11 +605,22 @@ function launchHome(reason, done) {
             ? { cytvHome: { reason: 'home', generation: generation } }
             : { reason: reason };
         if (ir && ir === irHomeGuard) accelerateIrContext(ir, generation);
+        openingHome =
+          reason === 'home' && !retained && canWatchApp(lastForeground)
+            ? {
+                generation: generation,
+                source: lastForeground,
+                gapUntil: monotonic() + 2500,
+                pauseUntil: monotonic() + 15000
+              }
+            : null;
         homeLaunchPending = true;
         launch(
           'com.gathin.tvhome',
           function (ok, known) {
             if (ir && ok) ir.acceptedLaunches++;
+            if (!ok && openingHome && openingHome.generation === generation)
+              openingHome = null;
             // A later accepted launch cannot settle an older timed-out SAM request.
             homeLaunchPending = false;
             homeLaunchUnknown = homeLaunchUnknown || !known;
@@ -1234,6 +1277,8 @@ function handleHomeRequest(channel, request, respond) {
           return;
         var context = presentation.context();
         if (channel.ribbonOnly) {
+          var opening = openingHome;
+          openingHome = null;
           // A passive canonical window never acquires the old companion's
           // session. Retiring this lease needs no cross-app close or new launch.
           if (preparedHome)
@@ -1242,6 +1287,27 @@ function handleHomeRequest(channel, request, respond) {
                 ? preparedHome.session
                 : null;
           else context.session = liveRibbonSession(true);
+          // Only the first live lookup for the physical launch can pause the
+          // very same app. Never send a key to another app, source or LG Home.
+          if (
+            opening &&
+            context.session &&
+            context.eligible &&
+            request.pauseGeneration === generation &&
+            opening.generation === generation &&
+            channel.last === request.id &&
+            typeof request.pauseUntil === 'number' &&
+            monotonic() <= opening.pauseUntil &&
+            request.pauseUntil > Date.now() &&
+            request.pauseUntil <= Date.now() + 1500 &&
+            foreground === opening.source &&
+            lastForeground === foreground &&
+            !shouldResumeLaunch.source(foreground) &&
+            !readStop() &&
+            screenWatch &&
+            screenWatch.pausePlayback
+          )
+            screenWatch.pausePlayback();
           context.sourceRevision = presentation.sourceRevision();
           context.ribbonForeground =
             foreground === 'com.gathin.tvhome' || context.eligible;
@@ -1685,6 +1751,8 @@ function start(recovering) {
       if (line === 'IR_LOST') cancelIrHome();
       if (waitingForInput && line !== 'READY') continue;
       if (line === 'BACK_DOWN') {
+        if (openingHome && lastForeground === '') invalidatePresentation(false);
+        openingHome = null;
         cancelIrHome();
         cancelResume();
         screenPolicy.back(true, monotonic());
@@ -2286,6 +2354,7 @@ var screenWatch = require('./screen-watch')(
         cancelResume();
     }
     if (
+      !keepOpeningHome(id) &&
       lastForeground !== null &&
       id !== 'com.gathin.tvhome' &&
       id !== lastForeground
@@ -2311,6 +2380,7 @@ var screenWatch = require('./screen-watch')(
     lastForeground = id;
     lastForegroundAt = monotonic();
     if (id === 'com.gathin.tvhome') {
+      openingHome = null;
       if (irHomeGuard) {
         irHomeGuard.homeSeen = true;
         irHomeGuard.homeObserved = true;

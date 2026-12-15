@@ -3,6 +3,7 @@ var fs = require('fs'),
   os = require('os'),
   WebSocket = require('./websocket'),
   foregroundUri = 'ssap://com.webos.applicationManager/getForegroundAppInfo',
+  pausePrefix = 'cytv-home-pause-',
   popupPrefix = 'cytv-ir-popup-',
   diagnosticPrefix = 'cytv-foreground-windows-';
 var fullHome = 'com.webos.app.fullhome',
@@ -173,6 +174,25 @@ module.exports = function (
       );
     } catch (ignore) {
       if (pending === request) settle(null);
+    }
+  }
+  // The BX maps this to a discrete Pause key. Never toggle, retry,
+  // change TV volume or wait for a player before allowing Home to show.
+  function pausePlayback() {
+    if (closed || !registered || !socket || requestSequence >= 9007199254740991)
+      return false;
+    try {
+      socket.send(
+        JSON.stringify({
+          type: 'request',
+          id: pausePrefix + ++requestSequence,
+          uri: 'ssap://media.controls/pause',
+          payload: {}
+        })
+      );
+      return true;
+    } catch (ignore) {
+      return false;
     }
   }
   // Optional, one-shot SSAP read. Never compete for the foreground slot
@@ -389,7 +409,8 @@ module.exports = function (
                 'READ_POWER_STATE',
                 'CONTROL_POWER',
                 'READ_INSTALLED_APPS',
-                'READ_INPUT_DEVICE_LIST'
+                'READ_INPUT_DEVICE_LIST',
+                'CONTROL_INPUT_MEDIA_PLAYBACK'
               ]
             }
           }
@@ -410,6 +431,19 @@ module.exports = function (
       }
       if (!m || typeof m !== 'object' || Array.isArray(m)) {
         settle(null);
+        return;
+      }
+      if (
+        typeof m.id === 'string' &&
+        m.id.indexOf(pausePrefix) === 0 &&
+        !(m.payload && m.payload.pairingType)
+      ) {
+        // A denied media command is not a foreground subscription failure.
+        if (
+          m.type === 'error' ||
+          (m.payload && m.payload.returnValue === false)
+        )
+          log({ event: 'home-pause-refused' });
         return;
       }
       if (
@@ -645,6 +679,7 @@ module.exports = function (
   return {
     foreground: foreground,
     homePopup: homePopup,
+    pausePlayback: pausePlayback,
     probeHomeLayout: function () {
       if (retryHomeLayout) retryHomeLayout();
     },

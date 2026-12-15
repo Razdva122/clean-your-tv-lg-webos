@@ -17,6 +17,8 @@ function controller({
   startupForeground = (done) => done(LG),
   homeManifest,
   homePopup,
+  pausePlayback,
+  apps = ['com.example.video'],
   bound = false,
   deferStartup = false
 } = {}) {
@@ -41,7 +43,7 @@ function controller({
     );
   if (bound) files.set(dir + 'stop-generation', 'I' + '1'.repeat(32));
   if (blocked) files.set(dir + 'blocked', 'stopped');
-  files.set(dir + 'apps.json', '["com.example.video"]');
+  files.set(dir + 'apps.json', JSON.stringify(apps));
   function schedule(fn, ms, repeat) {
     const id = ++seq;
     timers.set(id, { fn, at: now + ms, repeat });
@@ -150,6 +152,7 @@ function controller({
           return {
             close: reset,
             homePopup,
+            pausePlayback,
             foreground(done) {
               if (currentForeground === undefined) startupForeground(done);
               else done(currentForeground);
@@ -214,13 +217,13 @@ function controller({
   return {
     calls,
     endpoints,
-    ribbonControl(method) {
+    ribbonControl(method, request = {}) {
       const prefix =
         '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control/ribbon-';
       const id = (++requestId).toString(16).padStart(32, '0');
       files.set(
         prefix + 'request.json',
-        JSON.stringify({ id, method, expires: now + 5000 })
+        JSON.stringify({ id, method, expires: now + 5000, ...request })
       );
       advance(400);
       const reply = JSON.parse(files.get(prefix + 'response.json') || 'null');
@@ -1397,6 +1400,97 @@ function requestIrContext(c, id = 'a'.repeat(32)) {
   );
   c.files.delete(irChannel + 'response.json');
 }
+test('#1079: one pause for the same watched app, never after Back, Stop, a stale launch or a source switch', () => {
+  for (const outcome of [
+    'app',
+    'stale',
+    'back',
+    'switch',
+    'stop',
+    'expired',
+    'ribbon',
+    'hdmi',
+    'live',
+    'unknown',
+    'reset',
+    'refused'
+  ]) {
+    let pauses = 0;
+    const c = controller({
+      apps: ['com.example.video', LIVE_TV],
+      pausePlayback() {
+        pauses++;
+        return outcome !== 'refused';
+      }
+    });
+    const id =
+      {
+        hdmi: 'com.webos.app.hdmi1',
+        live: LIVE_TV,
+        unknown: 'com.other.unknown'
+      }[outcome] || 'com.example.video';
+    c.fg(id);
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    const generation = launch.request.params.cytvHome.generation;
+    if (outcome === 'switch') c.fg('com.other.video');
+    if (outcome === 'reset') c.reset();
+    if (outcome === 'back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (outcome === 'stop')
+      c.worker().stdout.emit('data', Buffer.from('EXIT 27\n'));
+    const request =
+      outcome === 'ribbon'
+        ? {}
+        : {
+            pauseGeneration: generation + (outcome === 'stale' ? 1 : 0),
+            pauseUntil: outcome === 'expired' ? 1001 : 2400
+          };
+    const first = c.ribbonControl('presentationContext', request);
+    c.ribbonControl('presentationContext', request);
+    if (outcome === 'app' || outcome === 'refused')
+      assert.equal(first.eligible, true);
+    assert.equal(pauses, ['app', 'refused'].includes(outcome) ? 1 : 0, outcome);
+  }
+});
+
+test('#1079: a brief empty foreground during cold Home does not revoke the physical press', () => {
+  for (const next of [
+    HOME,
+    'com.example.video',
+    'another.app',
+    'late',
+    'reset',
+    'back',
+    'gap back'
+  ]) {
+    const c = controller();
+    c.fg('com.example.video');
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    if (next === 'back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    c.fg('');
+    if (next === 'reset') c.reset();
+    if (next === 'gap back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    c.advance(next === 'late' ? 2600 : 150);
+    if (next !== 'gap back')
+      c.fg(
+        ['back', 'late', 'reset'].includes(next) ? 'com.example.video' : next
+      );
+    const reply = c.ribbonControl('presentationContext');
+    assert.equal(
+      reply.generation === launch.request.params.cytvHome.generation,
+      next === HOME || next === 'com.example.video',
+      next
+    );
+    assert.equal(reply.eligible, next === 'com.example.video', next);
+    assert.equal(c.homeCalls().length, 2);
+  }
+});
 test('warm IR window gets a validated reply within 40 ms at every sampled phase', () => {
   let total = 0;
   for (let phase = 1; phase < 400; phase += 10) {
