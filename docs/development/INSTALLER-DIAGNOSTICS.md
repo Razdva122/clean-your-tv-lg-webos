@@ -50,6 +50,12 @@ or Doctor command. An earlier install attempt remains in failure history when
 available. Reports saved before this field was introduced cannot recover the
 outcome of their original request.
 
+A verified non-UHD No-root Developer Mode install also records
+`tv.popup_output` as `1280x720`, `1920x1080` or `unavailable`. Compare it with
+`tv.graphics_resolution`, the selected package size. The optional output
+check runs only during package selection. No Wayland messages, output names
+or device descriptors are exported. See [popup coverage](HOME-GRAPHICS-RESOLUTION.md#no-root-popup-coverage).
+
 <a id="no-root-icon-inventory-next-candidate-311"></a>
 
 ## No-root icon inventory (v1.13.0, #311)

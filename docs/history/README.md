@@ -1,5 +1,6 @@
 # Release history and device evidence
 
+- [No-root popup sizing, 2026-12-15](2026-12-15-issue1096-popup.md) covers W22L factory scaling, the Wayland output probe and the remaining HD device checks.
 - [LG 49UF8507-ZB No-root removal and Home, 2026-12-06](2026-12-06-issue985-no-root.md) records the stock opkg failure, recovery test and Home replay.
 - [No-root IR Home timing and window recovery, 2026-12-05](2026-12-05-issue970-ir-home.md) records the C6 report, offline verification and remaining device checks.
 - [LG 65SK8000PLB Root Home preflight, 2026-12-05](2026-12-05-issue964-root-home.md) records the exact firmware replay and installer draft correction.
