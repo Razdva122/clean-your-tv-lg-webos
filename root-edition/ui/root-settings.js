@@ -278,15 +278,15 @@
           !reply.result ||
           reply.result.returnValue !== true
         ) {
-          var detail =
-            reply &&
-            (reply.errorText || (reply.result && reply.result.errorText));
-          // The service lock reply is a protocol value, never display it.
-          var locked = /^Recovery busy$/.test(detail);
+          var response = reply && (reply.errorText ? reply : reply.result);
+          var locked =
+            response && response.errorCode === 'concurrent-status-read';
           var error = new Error(
             locked
               ? 'Response timed out. Check status before retrying.'
-              : (reply && reply.errorText) ||
+              : (response && response.errorText === 'Recovery busy'
+                  ? response.errorText
+                  : reply && reply.errorText) ||
                   'Root control did not confirm success. Check status before retrying.'
           );
           error.recoveryBusy = locked;

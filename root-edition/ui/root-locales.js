@@ -24,6 +24,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Update complete. Your apps and settings are preserved.',
       'Recovery': 'Recovery',
+      'Recovery busy': 'Recovery busy',
       'Rollback version: {version}': 'Rollback version: {version}',
       'No saved update is available to roll back.':
         'No saved update is available to roll back.',
@@ -285,6 +286,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Update abgeschlossen. Deine Apps und Einstellungen bleiben erhalten.',
       'Recovery': 'Wiederherstellung',
+      'Recovery busy': 'Wiederherstellungsdienst ist beschäftigt',
       'Rollback version: {version}': 'Version für die Rückkehr: {version}',
       'No saved update is available to roll back.':
         'Kein gespeichertes Update für die Rückkehr verfügbar.',
@@ -552,6 +554,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Actualización completada. Tus aplicaciones y ajustes se han conservado.',
       'Recovery': 'Recuperación',
+      'Recovery busy': 'El servicio de recuperación está ocupado',
       'Rollback version: {version}': 'Versión para restaurar: {version}',
       'No saved update is available to roll back.':
         'No hay una actualización guardada para restaurar.',
@@ -819,6 +822,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Atualização concluída. Seus aplicativos e configurações foram preservados.',
       'Recovery': 'Recuperação',
+      'Recovery busy': 'O serviço de recuperação está ocupado',
       'Rollback version: {version}': 'Versão para restaurar: {version}',
       'No saved update is available to roll back.':
         'Não há atualização salva para reverter.',
@@ -1084,6 +1088,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Mise à jour terminée. Vos applications et réglages sont conservés.',
       'Recovery': 'Récupération',
+      'Recovery busy': 'Le service de récupération est occupé',
       'Rollback version: {version}': 'Version à restaurer : {version}',
       'No saved update is available to roll back.':
         'Aucune mise à jour enregistrée ne permet un retour en arrière.',
@@ -1347,6 +1352,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Aggiornamento completato. App e impostazioni sono state conservate.',
       'Recovery': 'Ripristino',
+      'Recovery busy': 'Il servizio di ripristino è occupato',
       'Rollback version: {version}': 'Versione da ripristinare: {version}',
       'No saved update is available to roll back.':
         'Nessun aggiornamento salvato disponibile per il ripristino.',
@@ -1612,6 +1618,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         '업데이트가 완료되었습니다. 앱과 설정이 보존되었습니다.',
       'Recovery': '복구',
+      'Recovery busy': '복구 서비스가 사용 중입니다',
       'Rollback version: {version}': '복원할 버전: {version}',
       'No saved update is available to roll back.':
         '되돌릴 수 있는 저장된 업데이트가 없습니다.',
@@ -1869,6 +1876,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'अपडेट पूरा हुआ। आपके ऐप और सेटिंग सुरक्षित हैं।',
       'Recovery': 'रिकवरी',
+      'Recovery busy': 'रिकवरी सेवा व्यस्त है',
       'Rollback version: {version}': 'वापस जाने का संस्करण: {version}',
       'No saved update is available to roll back.':
         'वापस जाने के लिए कोई सहेजा गया अपडेट उपलब्ध नहीं है।',
@@ -2130,6 +2138,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Aktualizacja zakończona. Aplikacje i ustawienia zostały zachowane.',
       'Recovery': 'Odzyskiwanie',
+      'Recovery busy': 'Usługa odzyskiwania jest zajęta',
       'Rollback version: {version}': 'Wersja do przywrócenia: {version}',
       'No saved update is available to roll back.':
         'Brak zapisanego uaktualnienia do cofnięcia.',
@@ -2391,6 +2400,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Обновление завершено. Приложения и настройки сохранены.',
       'Recovery': 'Восстановление',
+      'Recovery busy': 'Служба восстановления занята',
       'Rollback version: {version}': 'Версия для отката: {version}',
       'No saved update is available to roll back.':
         'Нет сохранённого обновления для отката.',
@@ -2659,6 +2669,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         '更新完成。应用和设置已保留。',
       'Recovery': '恢复',
+      'Recovery busy': '恢复服务正忙',
       'Rollback version: {version}': '可回退版本：{version}',
       'No saved update is available to roll back.':
         '没有已保存的更新可供回退。',
@@ -2906,6 +2917,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         '更新完成。應用程式和設定已保留。',
       'Recovery': '還原',
+      'Recovery busy': '還原服務忙碌中',
       'Rollback version: {version}': '可回復的版本：{version}',
       'No saved update is available to roll back.':
         '沒有已儲存的更新可供回復舊版。',
@@ -3375,6 +3387,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Aktualizace dokončena. Aplikace a nastavení byly zachovány.',
       'Recovery': 'Obnovení',
+      'Recovery busy': 'Služba obnovení je zaneprázdněná',
       'Rollback version: {version}': 'Verze pro návrat: {version}',
       'No saved update is available to roll back.':
         'Není uložena žádná aktualizace, ke které se lze vrátit.',
@@ -4072,6 +4085,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Actualizare finalizată. Aplicațiile și setările tale au fost păstrate.',
       'Recovery': 'Recuperare',
+      'Recovery busy': 'Serviciul de recuperare este ocupat',
       'Rollback version: {version}': 'Versiune pentru revenire: {version}',
       'No saved update is available to roll back.':
         'Nu există nicio actualizare salvată la care să revii.',
