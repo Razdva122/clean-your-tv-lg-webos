@@ -211,16 +211,19 @@ class RuntimeTests(unittest.TestCase):
                 self.k.require_stock_home_destination()
             self.assertEqual(caught.exception.destination_check, 'home-missing')
 
-    def c3_runtime(self):
+    def c3_runtime(self, *, webos6=False):
         import emergency_reader
         k = self.k
-        self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
-        self.admission['target']['size'] = 54780
+        if webos6:
+            self.admission.update(model='65NANO926PB', firmware='03.34.55', webos='6.3.2')
+        else:
+            self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
+            self.admission['target']['size'] = 54780
         self.prepare()
         script = self.root/'runtime/c1-home-filter.js'
         script.parent.mkdir()
         script.write_text('filter')
-        stock = [{'file': '/usr/lib/qml/KeyFilters/key%d.js' % i, 'handler': 'key'} for i in range(17)]
+        stock = [{'file': '/usr/lib/qml/KeyFilters/key%d.js' % i, 'handler': 'key'} for i in range(14 if webos6 else 17)]
         stock.append({'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'})
         k.atomic(self.root/'base.json', {'keyFilters': stock}, self.uid)
         tv = SimpleNamespace(stock=stock, chain=stock.copy(), writes=[], defaults={}, stopped=None,
@@ -256,6 +259,8 @@ class RuntimeTests(unittest.TestCase):
 
         def settings(uri, params, **kwargs):
             self.assertTrue(uri.endswith('/getSystemSettings'))
+            if webos6:
+                return tv.bulk if 'keys' in params else tv.single
             return {'returnValue': True, 'settings': {'defaultApps': tv.defaults}}
 
         def mock(obj, name, *args, **kwargs):
@@ -285,6 +290,137 @@ class RuntimeTests(unittest.TestCase):
         self.enterContext(patch('boot_gate.wait', side_effect=lambda: tv.marker))
         self.enterContext(patch('boot_gate.observation', return_value=(True, False)))
         return tv
+
+    def webos6_runtime(self):
+        tv = self.c3_runtime(webos6=True)
+        self.enterContext(patch.object(self.k, 'W21_SYSTEM_UI_SHA256', {hashlib.sha256(b'factory').hexdigest()}))
+        # The complete missing-key reply from #830. #440 exposes only the
+        # category settings-rejected, so also exercise other negative replies.
+        tv.bulk = tv.single = dict(returnValue=False, category='general', subscribed=False,
+                                   method='getSystemSettings', errorText='There is no matched result from DB')
+        return tv
+
+    def test_webos6_missing_setting_with_factory_home_rotates_across_boot_and_respects_off(self):
+        tv = self.webos6_runtime()
+        active = self.c3_command('enable')
+        self.assertEqual(active['intent'].get('session'), tv.session)
+        for digit in ('b', 'c'):
+            previous = active['intent']['token']
+            active = self.c3_boot(tv, digit)
+            self.assertTrue(active['effective']['routing_active'])
+            self.assertEqual(tv.retired[-1], previous)
+            self.assertNotEqual(active['intent']['token'], previous)
+            self.assertEqual(active, self.c3_command('boot'))
+            self.assertEqual(tv.writes, [[self.k.filter_entry(self.root), *tv.stock]])
+        self.assertEqual(self.c3_command('restore'), 'restored')
+        self.assertEqual(tv.chain, tv.stock)
+        self.assertEqual(self.c3_boot(tv, 'd'), 'restored')
+        self.assertFalse(tv.writes)
+
+    def test_webos6_ambiguous_settings_do_not_authorize_another_session(self):
+        tv = self.webos6_runtime()
+        missing = tv.bulk
+        for reply in (dict(missing, errorCode=-1), dict(missing, errorText='Access denied'),
+                      dict(missing, category='picture'), dict(missing, method='other'),
+                      dict(missing, settings={'defaultApps': {'home': 'other.launcher'}}),
+                      dict(returnValue=False), dict(returnValue=True, settings={'defaultApps': {}}),
+                      dict(returnValue=True, settings={'defaultApps': {'home': 'other.launcher'}})):
+            for key in ('bulk', 'single'):
+                with self.subTest(reply=reply, key=key):
+                    tv.bulk = tv.single = missing
+                    setattr(tv, key, reply)
+                    result = self.c3_command('enable')
+                    self.assertTrue(result['effective']['routing_active'])
+                    self.assertNotIn('session', result['intent'])
+                    self.c3_command('restore')
+
+    def test_webos6_missing_key_requires_verified_factory_files(self):
+        tv = self.webos6_runtime()
+        for case in ('no-base', 'order', 'handler', 'changed-metadata'):
+            with self.subTest(case=case):
+                base = self.root/'base.json'
+                tv.handler = b'unknown' if case == 'handler' else b'factory'
+                entries = [dict(entry) for entry in tv.stock]
+                if case == 'order':
+                    entries.reverse()
+                if case == 'changed-metadata':
+                    entries[0]['priority'] = 1
+                self.k.atomic(base, {'keyFilters': entries}, self.uid)
+                if case == 'no-base':
+                    base.unlink()
+                active = self.c3_command('enable')
+                self.assertNotIn('session', active['intent'])
+                self.c3_command('restore')
+
+    def test_webos6_boot_rejects_lost_or_changed_enable_evidence(self):
+        tv = self.webos6_runtime()
+        missing = tv.bulk
+        receipt = self.root/'c1-keyfilter/w21-home-resume'
+        for i, case in enumerate(('missing', 'old', 'settings', 'changed-base-and-live', 'no-marker', 'emergency')):
+            with self.subTest(case=case):
+                tv.marker = True
+                tv.bulk = tv.single = missing
+                self.c3_command('enable')
+                if case == 'old':
+                    old = receipt.read_bytes()
+                    self.c3_command('restore')
+                    self.c3_command('enable')
+                    receipt.write_bytes(old)
+                if case == 'missing':
+                    receipt.unlink()
+                if case == 'settings':
+                    tv.bulk = {'returnValue': True, 'settings': {'defaultApps': {'home': self.k.STOCK}}}
+                if case == 'changed-base-and-live':
+                    tv.stock.reverse()
+                    self.k.atomic(self.root/'base.json', {'keyFilters': tv.stock}, self.uid)
+                if case == 'no-marker':
+                    tv.marker = False
+                if case == 'emergency':
+                    tv.stopped = 'emergency'
+                self.assertEqual(self.c3_boot(tv, str(i)), 'restored')
+                self.assertFalse(tv.writes)
+                self.assertNotIn('session', self.k.read_intent(self.root, self.uid))
+
+    def test_webos6_handler_drift_before_filter_write_cannot_rearm(self):
+        tv = self.webos6_runtime()
+        self.c3_command('enable')
+        rotate = self.k.rotate_boot_config
+        def changed(*args):
+            rotate(*args)
+            tv.handler = b'new'
+        with patch.object(self.k, 'rotate_boot_config', side_effect=changed), self.assertRaises(ValueError):
+            self.c3_boot(tv)
+        self.assertFalse(tv.writes)
+        self.assertEqual(tv.chain, tv.stock)
+        self.assertNotIn('session', self.k.read_intent(self.root, self.uid))
+
+    def test_webos6_another_recognized_handler_still_needs_explicit_enable(self):
+        tv = self.webos6_runtime()
+        self.c3_command('enable')
+        tv.handler = b'different factory revision'
+        self.k.W21_SYSTEM_UI_SHA256.add(hashlib.sha256(tv.handler).hexdigest())
+        self.assertEqual(self.c3_boot(tv), 'restored')
+        self.assertFalse(tv.writes)
+
+    def test_webos6_explicit_stock_does_not_depend_on_the_factory_exception(self):
+        tv = self.webos6_runtime()
+        tv.bulk = dict(returnValue=True, settings={'defaultApps': {'home': self.k.STOCK}})
+        tv.handler = b'other revision'
+        (self.root/'base.json').unlink()
+        self.c3_command('enable')
+        self.assertTrue(self.c3_boot(tv)['effective']['routing_active'])
+        tv.bulk = dict(returnValue=False, errorText='Access denied')
+        with self.assertRaises(ValueError):
+            self.c3_boot(tv, 'c')
+        self.assertFalse(tv.writes)
+        self.assertNotIn('session', self.k.read_intent(self.root, self.uid))
+
+    def test_missing_database_setting_is_not_a_generic_home_destination(self):
+        tv = self.webos6_runtime()
+        for admission in (None, dict(self.admission, webos='5.6.2'), dict(self.admission, webos='9.2.1'),
+                          dict(self.admission, model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')):
+            with self.subTest(admission=admission), self.assertRaises(ValueError):
+                self.k.require_stock_home_destination(recovery_admission=admission, chain=tv.stock, uid=self.uid)
 
     def c3_command(self, command):
         return self.k.execute(command, root=self.root, uid=self.uid)
