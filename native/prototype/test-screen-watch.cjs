@@ -134,7 +134,11 @@ s.emit(
   })
 );
 const initialResets = t.resets();
-a.equal(t.watcher.pausePlayback(), true);
+const pauseReplies = [];
+a.equal(
+  t.watcher.pausePlayback((state) => pauseReplies.push(state)),
+  true
+);
 const pause = s.sent.at(-1);
 a.equal(pause.uri, 'ssap://media.controls/pause');
 a.deepEqual(pause.payload, {});
@@ -151,6 +155,29 @@ a.equal(
   initialResets,
   'optional pause rejection cannot retire the foreground monitor'
 );
+a.deepEqual(pauseReplies, ['refused']);
+a.equal(
+  t.watcher.pausePlayback((state) => pauseReplies.push(state)),
+  true
+);
+s.emit(
+  'message',
+  JSON.stringify({
+    id: pause.id,
+    type: 'response',
+    payload: { returnValue: true }
+  })
+);
+a.deepEqual(pauseReplies, ['refused']);
+s.emit(
+  'message',
+  JSON.stringify({
+    id: s.sent.at(-1).id,
+    type: 'response',
+    payload: { returnValue: true }
+  })
+);
+a.deepEqual(pauseReplies, ['refused', 'acknowledged']);
 a.deepEqual(t.events, ['app']);
 a.equal([...t.timers.values()].filter((x) => x.interval).length, 1);
 t.watcher.close();

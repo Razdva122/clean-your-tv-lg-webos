@@ -1287,6 +1287,17 @@ function handleHomeRequest(channel, request, respond) {
       request.method === 'presentationContext'
     ) {
       var generation = presentation.generation();
+      var capture = diagnosticUntil && diagnosticSession;
+      var sequence = launchSequence,
+        press = homeSequence;
+      function recordPause(state) {
+        if (capture && capture === diagnosticSession)
+          diagnostic('home-pause', {
+            launchSequence: sequence,
+            homeSequence: press,
+            pauseState: state
+          });
+      }
       if (
         channel.ribbonOnly &&
         irHomeGuard &&
@@ -1339,8 +1350,25 @@ function handleHomeRequest(channel, request, respond) {
             !readStop() &&
             screenWatch &&
             screenWatch.pausePlayback
-          )
-            screenWatch.pausePlayback();
+          ) {
+            var sent = screenWatch.pausePlayback(
+              capture ? recordPause : undefined
+            );
+            recordPause(sent ? 'sent' : 'send-failed');
+          } else if (request.pauseGeneration !== undefined) {
+            recordPause(
+              !opening
+                ? 'no-opening'
+                : !context.session
+                  ? 'no-session'
+                  : !context.eligible
+                    ? 'ineligible'
+                    : foreground !== opening.source ||
+                        lastForeground !== foreground
+                      ? 'source-changed'
+                      : 'guard-skipped'
+            );
+          }
           context.sourceRevision = presentation.sourceRevision();
           context.ribbonForeground =
             foreground === 'com.gathin.tvhome' || context.eligible;

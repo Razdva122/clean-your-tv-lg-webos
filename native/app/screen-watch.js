@@ -121,6 +121,7 @@ module.exports = function (
     backoff = 10000,
     registered = false,
     pending = null,
+    pauseReply = null,
     popupRequest = null,
     displacedId = null,
     diagnosticId = null,
@@ -178,20 +179,23 @@ module.exports = function (
   }
   // The BX maps this to a discrete Pause key. Never toggle, retry,
   // change TV volume or wait for a player before allowing Home to show.
-  function pausePlayback() {
+  function pausePlayback(onReply) {
     if (closed || !registered || !socket || requestSequence >= 9007199254740991)
       return false;
+    var id = pausePrefix + ++requestSequence;
+    pauseReply = onReply ? { id: id, done: onReply } : null;
     try {
       socket.send(
         JSON.stringify({
           type: 'request',
-          id: pausePrefix + ++requestSequence,
+          id: id,
           uri: 'ssap://media.controls/pause',
           payload: {}
         })
       );
       return true;
     } catch (ignore) {
+      pauseReply = null;
       return false;
     }
   }
@@ -439,11 +443,22 @@ module.exports = function (
         !(m.payload && m.payload.pairingType)
       ) {
         // A denied media command is not a foreground subscription failure.
-        if (
-          m.type === 'error' ||
-          (m.payload && m.payload.returnValue === false)
-        )
-          log({ event: 'home-pause-refused' });
+        var refused =
+          m.type === 'error' || (m.payload && m.payload.returnValue === false);
+        if (refused) log({ event: 'home-pause-refused' });
+        if (pauseReply && pauseReply.id === m.id) {
+          var reply = pauseReply;
+          pauseReply = null;
+          reply.done(
+            refused
+              ? 'refused'
+              : m.type === 'response' &&
+                  m.payload &&
+                  m.payload.returnValue === true
+                ? 'acknowledged'
+                : 'unknown-reply'
+          );
+        }
         return;
       }
       if (
@@ -668,6 +683,7 @@ module.exports = function (
       retryHomeLayout = null;
       registered = false;
       socket = null;
+      pauseReply = null;
       settle(null);
       onReset();
       settlePopup(null);
