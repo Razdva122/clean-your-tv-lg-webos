@@ -628,7 +628,8 @@ def remove_packages(device, record, save, *, present=None, evidence=None, previe
             if app in present or preview:
                 if 'package-removal' in record.get('done', []):
                     record['done'].remove('package-removal')
-                record['packages'][app] = {'state': 'removing'}
+                if not preview or record['packages'].get(app, {}).get('state') != 'terminal':
+                    record['packages'][app] = {'state': 'removing'}
                 save('package-removal')
                 if preview:
                     device.require_idle_preview(record, preview_state)
@@ -640,11 +641,15 @@ def remove_packages(device, record, save, *, present=None, evidence=None, previe
                 if not terminal_removal(terminal, app):
                     raise ValueError('package_removal_unconfirmed')
                 if preview:
-                    # The terminal is not permission to sweep a reinstalled or
-                    # running app. Check current absence before other packages.
-                    device.require_idle_preview(record, 'absent')
-                    checked[app] = receipt
-                    continue
+                    # Preserve a bound terminal before touching residual slots.
+                    # Never resubmit or sweep if the app is registered again.
+                    record['packages'][app] = {'state':'terminal', 'terminal':terminal}
+                    save('package-removal')
+                    _, after = device.preview_checkpoint(record)
+                    device.require_idle_preview(record, after)
+                    if after == 'absent':
+                        checked[app] = receipt
+                        continue
             if getattr(type(device), 'sweep_package', None) is not None:
                 device.sweep_package(app, record)
             device.absent(app)

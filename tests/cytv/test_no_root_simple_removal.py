@@ -2106,7 +2106,11 @@ fs.readFileSync=function(file){
             'swapped=true;fs.renameSync(container,moved);fs.symlinkSync(moved,container);}'
             'return originalOpen.apply(fs,arguments);};'
         )
-        self.remote.transform=lambda code:code.replace('function remove(p,expected)',inject+'function remove(p,expected)')
+        def inject_swap(code):
+            hook='function remove(p,expected'
+            self.assertEqual(code.count(hook),1)
+            return code.replace(hook,inject+hook)
+        self.remote.transform=inject_swap
         result=self.cleanup._device(self.installer,'sweep')
         self.assertIn({'scope':'com.local.nativehome app','reason':'unsafe-path'},result['blocked'])
         self.assertTrue(container.is_symlink())
