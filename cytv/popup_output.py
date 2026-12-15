@@ -46,7 +46,9 @@ PROGRAM = r'''
                 skipString(msg, 12) !== msg.length - 4) return finish();
             if (msg.readUInt32LE(12) !== 10 || msg.toString('latin1', 16, 26) !== 'wl_output\0') return;
             if (msg.length !== 32 || msg.readUInt32LE(28) < 2 || outputs.length >= 4) return finish();
-            outputs.push({});
+            // wl_output v2 defaults to 1 when no scale event precedes done
+            // (including the Qt 5.12.4 initial output sequence on webOS).
+            outputs.push({ scale: 1 });
             // Reuse the advertised interface name including NUL and zero padding.
             send(2, 0, [msg.readUInt32LE(8), 10, msg.readUInt32LE(16),
                 msg.readUInt32LE(20), msg.readUInt32LE(24), 2, outputs.length + 3]);

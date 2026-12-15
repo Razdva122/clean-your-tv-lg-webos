@@ -88,9 +88,9 @@ function probe(outputs, extra = Buffer.alloc(0)) {
         words(transform)
       ),
       message(id, 1, words(2, 1920, 1080, 60000)), // preferred, not current
-      message(id, 1, words(current, width, height, 60000)),
-      message(id, 3, words(scale))
+      message(id, 1, words(current, width, height, 60000))
     );
+    if (scale !== null) events.push(message(id, 3, words(scale)));
     if (done) events.push(message(id, 2));
   }
   const stream = Buffer.concat([
@@ -112,6 +112,9 @@ function probe(outputs, extra = Buffer.alloc(0)) {
   return result;
 }
 assert.equal(probe([{}]), '1920x1080');
+// Qt Wayland 5.12.4 on W22L sends geometry, modes and done without scale.
+assert.equal(probe([{ version: 2, scale: null }]), '1920x1080');
+assert.equal(probe([{ version: 2, scale: null, done: false }]), '');
 assert.equal(probe([{ width: 1280, height: 720 }]), '1280x720');
 assert.equal(probe([{ width: 512, height: 2160 }, {}]), '1920x1080');
 for (const outputs of [
@@ -123,6 +126,7 @@ for (const outputs of [
   [{ current: 5 }],
   [{ transform: 1 }],
   [{ scale: 2 }],
+  [{ scale: 0 }],
   [{ x: 42 }],
   [{ width: 3840, height: 2160 }],
   [{ done: false }],
