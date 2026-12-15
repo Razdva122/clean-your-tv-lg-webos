@@ -878,3 +878,22 @@ including queue, 15:53:25–16:35:08. Merge request received at approximately
 19:26. Merged at 19:27:16. Active analysis, implementation and local
 verification durations were not separately measured. No additional device
 run was requested. No full candidate was selected.
+
+## 2026-12-15 Root Settings, inventory test and release recipients
+
+The three PRs entered the unfrozen draft. At `cea15e09`, the affected
+code and tests match the checked revisions below. No build was selected.
+
+| PR | Evidence | Remaining scope |
+| --- | --- | --- |
+| [#1088](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1088/checks) | `ad6508f0` → `31f07710`. 29 clean reinstall tests passed. The fixture fixes the clock reading at 256 seconds and preserves the eight-second assertion. | Test only. No transport change. |
+| [#1116](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1116/checks) | `6b293dcf` → `c53fd400`. Five focused Node checks and Chromium with simulated LS2 passed. Settings retries competing status reads and reports a busy restore immediately. | Rebuild Root at freeze. A1 service timing and physical Magic Remote behavior remain unverified. |
+| [#1098](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1098/checks) | `ee061ab1` passed PR checks. Only the report link text changed at `01ecd480` → `cea15e09`. Two authenticated collections of the 30-entry PR plan matched SHA-256 `56163a85e70e3359b4c6db2e54f010e89bcff91284162fa6326ac3632362dd54`. GitHub returned no closing issues for #1063. | Exclude #686 from #1063 notifications. The C3 report covers reads only. No new TV run. |
+
+December 15, UTC+05:00. Handoff 19:28:06. Merges at 19:29:59 (#1088),
+19:30:07 (#1116) and 19:35:27 (#1098). Authenticated collection included
+network retries. The repeat [CI run](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49563552789)
+for the link text edit was pending at merge. No owner wait.
+
+Combined collection finished at 19:40:48 (12m 42s after handoff). All 52 PRs
+are present. The only inventory addition since the merge was #1098 itself.

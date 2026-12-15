@@ -210,6 +210,11 @@
       "summary": "Reduce idle No-root Helper polling and retry legacy TV TLS resets"
     },
     {
+      "pr": 1098,
+      "issues": [],
+      "summary": "Correct the Stop Helper recipient and record C3 read-only verification"
+    },
+    {
       "pr": 1099,
       "issues": [],
       "summary": "Use bounded observer snapshots in the staging test harness"
