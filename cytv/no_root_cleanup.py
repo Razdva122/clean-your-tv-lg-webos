@@ -76,7 +76,7 @@ function at(p,expected,fn){
  try{if(!before.isDirectory()||!same(before,fs.fstatSync(fd))||!same(before,expected))fail();process.chdir(p);if(!same(before,fs.statSync('.')))fail();return fn(fd);}
  finally{fs.closeSync(fd);process.chdir(prior);if(!same(priorStat,fs.statSync('.')))fail();}
 }
-function remove(p,expected){
+function remove(p,expected,emptyOnly){
  var chain=ancestry(path.dirname(p)),leaf=path.basename(p);
  var count=0;
  function walk(name,pin,depth){if(depth>32)fail();at(name,pin,function(fd){fs.readdirSync('.').forEach(function(child){
@@ -92,7 +92,7 @@ function remove(p,expected){
    if(i+1<chain.length){enter(i+1);return;}
    var s=fs.lstatSync(leaf);if(!same(s,expected))fail();
    if(s.isDirectory()){
-    walk(leaf,s,0);if(!same(s,fs.lstatSync(leaf)))fail();fs.rmdirSync(leaf);
+    if(!emptyOnly)walk(leaf,s,0);if(!same(s,fs.lstatSync(leaf)))fail();fs.rmdirSync(leaf);
    }else{
     if(!s.isFile()&&!s.isSymbolicLink())fail();fs.unlinkSync(leaf);
    }
@@ -243,6 +243,25 @@ if(input.action==='root-package'){
  var ribbonPopup='com.cleanyourtv.root.ribbon.popup';
  if(uid!==0||apps.concat(['com.cleanyourtv.root.preview','com.cleanyourtv.root.updater','com.cleanyourtv.system.updater',ribbonPopup]).indexOf(input.app)<0)throw Error('invalid-root-package');
  var service=apps.indexOf(input.app)>=0?services[apps.indexOf(input.app)]:input.app!==ribbonPopup&&input.app+'.service';
+ if(input.checked_preview===true){
+  if(input.app!=='com.cleanyourtv.root.preview')fail();
+  // Before provisioning there may be no package receipt. Validate every
+  // remaining slot before the first deletion. Never recurse into an empty
+  // slot which gained children after inspection.
+  var slots=[];
+  try{
+   [['applications',input.app,'app'],['services',service,'service'],['packages',input.app,'package']].forEach(function(item){
+    var p=base+'/'+item[0]+'/'+item[1],s=exact(p,true);
+    if(!s)return;
+    ancestry(path.dirname(p));
+    var empty=at(p,s,function(){return fs.readdirSync('.').length===0;});
+    if(!empty)verifyResidue(p,s,input.app,service,item[2]);
+    slots.push({path:p,stat:s,empty:empty});
+   });
+   slots.forEach(function(slot){remove(slot.path,slot.stat,slot.empty);});
+  }catch(e){blocked('preview',e);}
+  process.stdout.write(JSON.stringify(reply));return;
+ }
  visit(base+'/applications/'+input.app,input.app+' app');if(service)visit(base+'/services/'+service,input.app+' service');visit(base+'/packages/'+input.app,input.app+' package');
  process.stdout.write(JSON.stringify(reply));return;
 }

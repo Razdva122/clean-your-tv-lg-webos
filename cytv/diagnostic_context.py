@@ -466,6 +466,11 @@ def worker_summary(value):
     from .errors import cleanup_readback_details, home_conflict_details
     result.update(cleanup_readback_details(value.get('cleanup_readback')))
     result.update(home_conflict_details(value.get('home_conflict_paths')))
+    preview=choice(value.get('preview_check'), ('preview_state_changed','preview_fence_unverified',
+                  'preview_registration_unverified','preview_process_unverified','preview_restart_unverified',
+                  'installer_not_idle','preview_inventory_unavailable','preview_process_unavailable',
+                  'preview_installer_unavailable'), None)
+    if preview is not None:result['preview_check']=preview
     raw_probe=mapping(value.get('cleanup_probe'))
     probe=root_driver_details(raw_probe)
     if probe and value.get('cleanup_step')=='runtime-restore':
