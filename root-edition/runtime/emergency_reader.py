@@ -296,9 +296,18 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
             monitor(True)
             return False
         release_deadline = time.monotonic() + .75
+        # A settings activation can start while the user still holds Enter
+        # or OK. Give only that selection key one more release interval.
+        allow_confirm = wait_input and not wait_at_start
         while not keys_released():
             remaining = release_deadline - time.monotonic()
-            if remaining <= 0: lost('startup', 'keys_held'); return False
+            if remaining <= 0:
+                if not allow_confirm or int.from_bytes(pressed_keys(fd), 'little') not in (1 << 28, 1 << 352):
+                    lost('startup', 'keys_held')
+                    return False
+                allow_confirm = False
+                release_deadline += .75
+                continue
             time.sleep(min(.02, remaining))
             if not drain(False): return False
         send(b'READY')

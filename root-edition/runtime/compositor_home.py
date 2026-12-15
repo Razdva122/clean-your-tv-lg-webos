@@ -32,6 +32,8 @@ LIVE_TV = 'com.webos.app.livetv'
 WEBOS5_RIBBON_SYSTEM_UI_SHA256 = 'c61f1a202c8237eeb9ad51fa49b26f23d21d39af9aa5639a69e5a1c504585e67'
 # W23O build 2604 sends homeKey directly to LG Home (issue 133).
 C3_SYSTEM_UI_SHA256 = 'dcd028507bfe9c81061aa70141c34a6ade08bac68fe9cc0dbb6771db7cf5e4b3'
+C3_NATIVE_HOME_SHA256 = 'faf9a0fa17c9daab3c7cb353b360ca057b71918a10d9d95b6719574fa361a160'
+C3_FILTERS_SHA256 = 'ef2b65c31a67b6d50c66b066ffa3285d00875574a0b35d7785ec964cc5f375a8'
 CARD = '_WEBOS_WINDOW_TYPE_CARD'
 HOME = '_WEBOS_WINDOW_TYPE_HOME'
 SCREENSAVER = ('com.webos.app.screensaver', '_WEBOS_WINDOW_TYPE_SCREENSAVER')
@@ -207,7 +209,7 @@ def stock_home_setting_check(selector, *, strict=False):
 
 
 def require_stock_home_destination(*, recovery_admission=None, chain=None, uid=0):
-    """Return whether LG is explicit. Only recovery can use the direct C3 handler."""
+    """True for explicit LG, False only for the verified direct C3 handler."""
     # The factory webOS 5.6.2 SAM uses the singular key selector for defaultApps.
     # Try it when the bulk query omits the value.
     c3 = c3_home(recovery_admission)
@@ -223,13 +225,29 @@ def require_stock_home_destination(*, recovery_admission=None, chain=None, uid=0
     raise error
 
 
-def check_c3_recovery(admission, uid=0):
+def check_c3_recovery(admission, uid=0, *, expected=None):
     if c3_home(admission):
         chain = stock_chain(read_chain())
+        if expected is not None and chain != expected:
+            raise ValueError('LG Home chain changed before verification')
         explicit = require_stock_home_destination(recovery_admission=admission, chain=chain, uid=uid)
         if read_chain() != chain:
             raise ValueError('LG Home destination changed during verification')
         return explicit
+
+
+def c3_factory_resume(admission, chain):
+    # Recovery accepts the device's own base. Automatic reactivation additionally
+    # pins the exact native executable and all ordered W23O build 2604 entries.
+    encoded = json.dumps(chain, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+    return (c3_home(admission) and admission['target_sha256'] == C3_NATIVE_HOME_SHA256
+            and hashlib.sha256(encoded).hexdigest() == C3_FILTERS_SHA256)
+
+
+def c3_factory_receipt(token, session):
+    # Keep intent.json readable by older recovery runtimes. This receipt is inert
+    # without the matching active, enabled intent and its one-use boot session.
+    return f'CYTV-C3-FACTORY-1\n{token}\n{session}\n'.encode('ascii')
 
 
 def boot_session():
@@ -540,7 +558,7 @@ def controller_filter_present(root, uid, token):
             raise
 
 
-def change_chain(root, enabled, uid=0):
+def change_chain(root, enabled, uid=0, *, factory_admission=None):
     adapter = embedded_adapter(root, uid)
     if adapter:
         return adapter.install(root, uid) if enabled else adapter.remove(root)
@@ -566,6 +584,10 @@ def change_chain(root, enabled, uid=0):
 
     if reset is None:
         before=read_chain()
+        if factory_admission is not None:
+            if (not c3_factory_resume(factory_admission, before)
+                    or check_c3_recovery(factory_admission, uid, expected=before) is not False):
+                raise ValueError('C3 factory Home changed during activation')
         after=reconcile(before,root,enabled,ribbon=ribbon)
         if enabled:
             if ribbon:
@@ -1377,7 +1399,7 @@ def rotate_boot_config(root, uid, admission, prior_token, token):
         write_config(root, admission, token, uid)
 
 
-def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
+def enable_locked(root,uid,seconds, *, session=None, resume_token=None, prior_session=None):
     descriptor=selection(root,uid)
     if descriptor is None: raise ValueError('Compositor backend not selected')
     if verify_ready().get('integrity_verified') is not True:
@@ -1397,11 +1419,25 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
     resumable = reboot_resume_supported(descriptor, root, uid)
     if session is not None and not resumable:
         raise ValueError('Compositor boot resume capability changed')
+    factory_admission = None
     if descriptor['schema'] == 3 and c3_home(descriptor['admission']):
-        if not check_c3_recovery(descriptor['admission'], uid):
-            if resume_token is not None:
-                raise ValueError('Explicit LG Home destination not verified')
-            session = None
+        admission = descriptor['admission']
+        explicit = check_c3_recovery(admission, uid, expected=before)
+        if explicit is False:
+            if session is not None and c3_factory_resume(admission, before):
+                factory_admission = admission
+            elif resume_token is not None:
+                raise ValueError('C3 factory Home unverified')
+            else:
+                session = None
+        if resume_token is not None:
+            try:
+                receipt = secure(private_directory(root, uid)/'c3-factory-resume', uid, 192)
+            except FileNotFoundError:
+                receipt = None
+            prior_factory = receipt == c3_factory_receipt(resume_token, prior_session)
+            if prior_factory != (factory_admission is not None):
+                raise ValueError('C3 Home destination proof changed')
     elif resumable:
         try:
             require_stock_home_destination()
@@ -1429,7 +1465,10 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
     write_intent(root,seconds==0,token,'starting',uid)
     fds=[]; children=[]
     try:
-        change_chain(root,True,uid)
+        if factory_admission is not None:
+            change_chain(root, True, uid, factory_admission=factory_admission)
+        else:
+            change_chain(root,True,uid)
         if ribbon:
             deadline = time.monotonic() + 5
             while not filter_present(root, uid, timeout=.5):
@@ -1481,6 +1520,9 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
         after=validate_native(native(['--status'],root,uid))
         if after['token']!=token or not (after['healthy'] or wait_input and after['state']=='reconnecting'):
             raise ValueError('Guardian stopped during activation')
+        if factory_admission is not None:
+            atomic(private_directory(root, uid)/'c3-factory-resume',
+                   c3_factory_receipt(token, session), uid, raw=True)
         write_intent(root,seconds==0,token,'trial' if seconds else 'active',uid,session=session)
         result=status(root,uid)
         if not (result['effective']['healthy'] or wait_input and result['intent']['phase']=='input-reconnecting'):
@@ -1519,7 +1561,8 @@ def resume_after_boot(root, uid, intent, session):
             or retired['guardian_pid']):
         raise ValueError('Previous compositor guardian retirement unverified')
     stop_controller(root, uid, allow_reused_pid=True)
-    return enable_locked(root, uid, 0, session=session, resume_token=intent['token'])
+    return enable_locked(root, uid, 0, session=session, resume_token=intent['token'],
+                         prior_session=intent['session'])
 
 
 def boot_resume_observation(root, uid):
@@ -1537,12 +1580,37 @@ def boot_resume_observation(root, uid):
     return None, None, False
 
 
+def c3_input_ready(root, uid, intent):
+    # lginput2 can still be starting at core-boot-done. Wait outside the
+    # operation lock, before consuming the old session. Admission opens and
+    # verifies the input again under lock. Never retry an ambiguous device.
+    from emergency_reader import InputUnavailable, close_remote, open_remote
+    deadline = time.monotonic() + 8
+    try:
+        while read_intent(root, uid) == intent:
+            try:
+                remote = open_remote()
+            except InputUnavailable:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                time.sleep(min(.25, remaining))
+            else:
+                close_remote(remote)
+                return True
+    except (OSError, ValueError):
+        return False
+    return False
+
+
 def execute(mode,transaction=None,root=STATE,uid=0):
     if mode=='status': return status(root,uid)
     selected = selection(root, uid) if mode in ('boot', 'enable') else None
     resumable = mode in ('boot', 'enable') and reboot_resume_supported(selected, root, uid)
     previous, session, normal = (boot_resume_observation(root, uid)
                                  if mode == 'boot' and resumable else (None, None, False))
+    if normal and c3_home(selected['admission']):
+        normal = c3_input_ready(root, uid, previous)
     resumed = None
     with operation(root,uid):
         if mode=='boot' and not os.path.lexists(Path(root)/'c1-keyfilter/pending.json'):
