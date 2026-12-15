@@ -67,6 +67,35 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         with self.assertRaises(Busy):
             with self.owner.operation('product', 'product-'+self.id+'.json', resume=original['lease']): pass
 
+    def test_lost_removal_journal_cannot_restart_a_progressed_lease(self):
+        original = self.original()
+        self.device.fail = 'controls-restored'
+        self.driver.clean_remove(self.id)
+        target = self.driver.removal_target(self.id)
+        lease = self.owner.status()
+        self.assertEqual(lease['stage'], 'controls-restored')
+        calls = list(self.device.calls)
+        journal = Path(self.owner.store.root)/('clean-removal-'+self.id+'.json')
+        journal.unlink()
+        # The journal can disappear after the host has already selected its target.
+        with self.assertRaises(Busy):
+            self.driver.clean_remove(self.id, target['target_removal'], target['target_lease'])
+        with self.assertRaises(Busy):
+            self.driver.removal_target(self.id)
+        self.assertFalse(journal.exists())
+        self.assertEqual(self.owner.status(), lease)
+        self.assertEqual(self.owner.store.read('request-'+self.id), original)
+        self.assertEqual(self.device.calls, calls)
+
+    def test_first_removal_reservation_can_still_create_its_journal(self):
+        with self.owner.operation('clean-removal', 'product-'+self.id+'.json') as lease:
+            reserved = lease['id']
+        target = self.driver.removal_target(self.id)
+        self.assertEqual(target['target_lease'], reserved)
+        result = self.driver.clean_remove(self.id, self.id, reserved)
+        self.assertEqual(result['lease'], reserved)
+        self.assertEqual(result['stage'], 'verified-clean')
+
     def test_compaction_preserves_original_worker_cause_and_latest_cleanup(self):
         original = self.original()
         driver = {'exception_type':'ValueError','frames':[{'file':'deploy.py','line':12}]}
