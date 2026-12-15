@@ -67,6 +67,10 @@ class ReleaseFlow(unittest.TestCase):
     def test_related_issue_line_ignores_unrelated_mentions(self):
         self.assertEqual(self.flow.related_issues('Discuss #99.\nRelated issues: #8, #9\nOther #12'), {8, 9})
 
+    def test_explicit_none_with_parenthetical_issue_is_not_a_recipient(self):
+        self.assertEqual(self.flow.related_issues('Related issues: none (see the note on #686 above).'), set())
+        self.assertEqual(self.flow.related_issues('Related issues: #686'), {686})
+
     def test_every_linked_issue_must_be_in_the_committed_plan(self):
         with patch.object(self.flow, 'linked_issues', return_value={8, 9}), \
              patch.object(self.flow, 'api', return_value={'number': 8}):
