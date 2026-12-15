@@ -1245,6 +1245,15 @@ class LocalDevice:
                 save('restart-required')
                 return {'removed':False, 'verified_clean':False, 'restart_required':True, 'restart_triggers':triggers}
             present = None
+            # A queued scan is not evidence that the hub has retired our
+            # registration. Recheck even on resume after controls-restored.
+            chooser_removal = not provision.LEGACY_NODE_BETA and os.path.lexists(ROOT/'external-home.json')
+            if chooser_removal:
+                present = self.apps()
+                if APP in present:
+                    with cleanup_step('provision-rollback'):
+                        snapshot = read_journal(ROOT/'ls2-provision-snapshot.json')
+                        provision.verify_chooser_removal_registration(self.rpc, snapshot)
             if provision.LEGACY_NODE_BETA:
                 present = self.apps()
                 if preview_boot:
@@ -1276,7 +1285,9 @@ class LocalDevice:
                 record['cleanup_error'] = 'removal-failed'
                 record['last_failure'] = dict(failure_summary(error), stage='package-removal')
                 record.setdefault('failure', record['last_failure'])
-                if preview_boot:
+                if preview_boot or (chooser_removal and APP in present
+                                    and record['packages'].get(APP, {}).get('state') != 'absent'):
+                    # Retain the rollback snapshot and manager for a safe retry.
                     raise
 
             if preview_boot:

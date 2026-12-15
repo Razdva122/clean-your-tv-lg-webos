@@ -1795,6 +1795,34 @@ def luna(uri, payload):
         import json
         return Coordinator(device,owner,read),identifier,root,updater,payload,calls,present
 
+    def test_chooser_waits_for_live_rollback_on_resume_and_keeps_evidence_on_lost_reply(self):
+        import install_device, json, observed_install
+        driver, identifier, root, _, _, calls, present = self.fixture()
+        import provision
+        manager = root/'external-home.json'
+        manager.write_text(json.dumps({'schema':1, 'manager':'home-chooser'}))
+        # Simulate the controls-restored checkpoint preceding the A1 failure.
+        blocked = driver.clean_remove(identifier)
+        self.assertIn('controls-restored', blocked['done'])
+        self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+        self.assertNotIn('remove-'+install_device.APP, calls)
+        saved = {'phase':'rolled-back', 'capabilities':provision.COMPOSITOR_CAPABILITIES}
+        snapshot = root/'ls2-provision-snapshot.json'
+        Store(root,uid=os.getuid()).write('ls2-provision-snapshot', saved)
+        with patch.object(provision, 'verify_embedded_activation_retired',
+                          side_effect=[ValueError('stale'), None, None]) as check:
+            blocked = driver.clean_remove(identifier)
+            self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
+            check.assert_called_once_with(saved)
+            self.assertNotIn('remove-'+install_device.APP, calls)
+            with patch.object(observed_install, 'remove', side_effect=OSError('lost reply')):
+                driver.clean_remove(identifier)
+            self.assertTrue(snapshot.exists() and manager.exists())
+            self.assertIn(install_device.APP, present)
+            driver.clean_remove(identifier)
+            self.assertEqual(check.call_count, 3)
+            self.assertIn('remove-'+install_device.APP, calls)
+
     def test_beta_preview_removal_requires_live_ls2_readback_even_after_controls_checkpoint(self):
         import install_device
         driver, identifier, _, _, _, calls, present = self.fixture()

@@ -957,6 +957,18 @@ def verify_embedded_activation_retired(saved, *, fenced_deploy=None):
         time.sleep(min(.1, remaining))
 
 
+def verify_chooser_removal_registration(rpc, saved):
+    """Verify live LS2 rollback before removing a Home Chooser launcher."""
+    if saved is None:
+        raise ValueError('Restored LS2 snapshot required')
+    if snapshot_capabilities(saved) == COMPOSITOR_CAPABILITIES:
+        # This contract installs the lease alias. Check the live activation
+        # table even though Home Chooser never enabled our key filter.
+        return verify_embedded_activation_retired(saved)
+    verify_permission_rollback(rpc, saved, check_control=True)
+    verify_restored_files(saved)
+
+
 def verify_beta_removal_registration(rpc, saved=None, *, fenced_deploy=None):
     """Check the live hub before submitting a legacy preview package removal."""
     if os.path.lexists(STATE/'home-backend.json'):
@@ -966,6 +978,10 @@ def verify_beta_removal_registration(rpc, saved=None, *, fenced_deploy=None):
             return verify_embedded_activation_retired(saved, fenced_deploy=fenced_deploy)
         if selected and selected['schema'] == 4:
             return verify_embedded_activation_retired(saved)
+    verify_permission_rollback(rpc, saved)
+
+
+def verify_permission_rollback(rpc, saved, *, check_control=False):
     expected = {}
     if saved is not None:
         verify_restored_files(saved)
@@ -988,9 +1004,16 @@ def verify_beta_removal_registration(rpc, saved=None, *, fenced_deploy=None):
         # W19P reports generic wildcard grants even for an absent alias.
         if {'/c1Lease', '/c1Home', '/c1AdapterStatus'}.intersection(api(LEASE_NAME)):
             return False
-        if not expected:
+        if not expected and not check_control:
             return True
         actual = api(NAME)
+        if check_control:
+            # Standard installations without the alias still grant access to
+            # the private controller. Those grants must have disappeared.
+            for method, groups in actual.items():
+                private = {NAME+'.control', NAME+'.admin'}.intersection(groups)
+                if private.difference(expected.get(method, ())):
+                    return False
         return all(groups.issubset(actual.get(method, ())) for method, groups in expected.items())
 
     if restored():

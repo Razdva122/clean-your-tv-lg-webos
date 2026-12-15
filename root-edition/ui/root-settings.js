@@ -46,7 +46,7 @@
       return externalHome === 'home-chooser';
     }
     function renderSources() {
-      var managed = homeChooserManaged();
+      var managed = !homeManagerChecked || homeChooserManaged();
       sourceGroup.hidden = managed;
       sourceKeys.forEach(function (key, index) {
         buttons[15 + index].hidden = managed;
@@ -277,11 +277,21 @@
           reply.returnValue !== true ||
           !reply.result ||
           reply.result.returnValue !== true
-        )
-          throw new Error(
-            (reply && reply.errorText) ||
-              'Root control did not confirm success. Check status before retrying.'
+        ) {
+          var detail =
+            reply &&
+            (reply.errorText || (reply.result && reply.result.errorText));
+          // The service lock reply is a protocol value, never display it.
+          var locked = /^Recovery busy$/.test(detail);
+          var error = new Error(
+            locked
+              ? 'Response timed out. Check status before retrying.'
+              : (reply && reply.errorText) ||
+                  'Root control did not confirm success. Check status before retrying.'
           );
+          error.recoveryBusy = locked;
+          throw error;
+        }
         return reply.result.result;
       });
     }
@@ -336,7 +346,7 @@
               ? 'Restore LG Home'
               : 'Open LG Home once'
       );
-      buttons[3].hidden = managed;
+      buttons[3].hidden = !homeManagerChecked || managed;
       visitHint.hidden = !restore;
       chooserHint.hidden = !managed;
       if (restore) buttons[1].setAttribute('aria-describedby', visitHint.id);
@@ -359,7 +369,8 @@
     function refreshMode() {
       invalidateMode();
       var generation = statusGeneration,
-        remainingPolls = 10;
+        remainingPolls = 10,
+        busyRetries = 12;
 
       message.textContent = t('Checking Home control…');
       function read() {
@@ -370,8 +381,8 @@
           busy
         )
           return;
-        return refreshSources(generation)
-          .then(function () {
+        return control('status')
+          .then(function (status) {
             if (
               generation !== statusGeneration ||
               panel.hidden ||
@@ -379,7 +390,16 @@
               busy
             )
               return;
-            return control('status');
+            if (
+              !status ||
+              typeof status !== 'object' ||
+              !('intent' in status) ||
+              'external_home' in status
+            )
+              return status;
+            return refreshSources(generation).then(function () {
+              return status;
+            });
           })
           .then(function (status) {
             if (
@@ -472,6 +492,14 @@
               busy
             )
               return;
+            // Another Settings window may still own the service lock.
+            if (e.recoveryBusy && busyRetries-- > 0) {
+              statusTimer = setTimeout(function () {
+                statusTimer = null;
+                refreshTail = refreshTail.then(read, read);
+              }, 500);
+              return;
+            }
             setRoutingStatus(null);
             sourceStatus = null;
             renderSources();
@@ -688,10 +716,13 @@
       }
       stopModePoll();
       busy = true;
-      buttons.forEach(function (b) {
+      var disabledBeforeLaunch = buttons.map(function (b) {
+        var disabled = b.disabled;
         b.disabled = true;
+        return disabled;
       });
       var managed = homeChooserManaged(),
+        launchGeneration = statusGeneration,
         failure = '';
       message.textContent = t(
         managed ? 'Opening Home Chooser…' : 'Opening LG Home…'
@@ -707,10 +738,28 @@
           message.textContent = t(failure);
         })
         .finally(function () {
-          buttons.forEach(function (b) {
-            b.disabled = false;
+          var keepStatus =
+            managed &&
+            launchGeneration === statusGeneration &&
+            rootStatus &&
+            (!rootStatus.intent || rootStatus.intent.phase === 'disabled');
+          buttons.forEach(function (b, index) {
+            b.disabled = keepStatus ? disabledBeforeLaunch[index] : false;
           });
           if (!panel.hidden) {
+            if (keepStatus) {
+              focus(1);
+              if (!failure) {
+                statusTimer = setTimeout(function () {
+                  statusTimer = null;
+                  if (launchGeneration === statusGeneration && !busy)
+                    message.textContent = t(
+                      'Home opens the launcher selected in Home Chooser.'
+                    );
+                }, 1500);
+              }
+              return;
+            }
             var refreshed = refreshMode(),
               generation = statusGeneration;
             refreshed.then(function () {
