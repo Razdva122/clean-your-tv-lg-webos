@@ -1289,12 +1289,15 @@ function handleHomeRequest(channel, request, respond) {
       var generation = presentation.generation();
       var capture = diagnosticUntil && diagnosticSession;
       var sequence = launchSequence,
-        press = homeSequence;
+        press = homeSequence,
+        pressedAt = lastHomeAt;
       function recordPause(state) {
         if (capture && capture === diagnosticSession)
           diagnostic('home-pause', {
             launchSequence: sequence,
             homeSequence: press,
+            sinceHomeMs:
+              pressedAt === null ? null : Math.round(monotonic() - pressedAt),
             pauseState: state
           });
       }

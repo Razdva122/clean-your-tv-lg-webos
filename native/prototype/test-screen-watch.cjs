@@ -178,6 +178,27 @@ s.emit(
   })
 );
 a.deepEqual(pauseReplies, ['refused', 'acknowledged']);
+const overlapping = [];
+const identifiers = [0, 1].map((n) => {
+  a.equal(
+    t.watcher.pausePlayback((state) => overlapping.push([n, state])),
+    true
+  );
+  return s.sent.at(-1).id;
+});
+for (const n of [1, 0])
+  s.emit(
+    'message',
+    JSON.stringify({
+      id: identifiers[n],
+      type: 'response',
+      payload: { returnValue: !!n }
+    })
+  );
+a.deepEqual(overlapping, [
+  [1, 'acknowledged'],
+  [0, 'refused']
+]);
 a.deepEqual(t.events, ['app']);
 a.equal([...t.timers.values()].filter((x) => x.interval).length, 1);
 t.watcher.close();

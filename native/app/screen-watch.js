@@ -121,7 +121,7 @@ module.exports = function (
     backoff = 10000,
     registered = false,
     pending = null,
-    pauseReply = null,
+    pauseReplies = [],
     popupRequest = null,
     displacedId = null,
     diagnosticId = null,
@@ -183,7 +183,7 @@ module.exports = function (
     if (closed || !registered || !socket || requestSequence >= 9007199254740991)
       return false;
     var id = pausePrefix + ++requestSequence;
-    pauseReply = onReply ? { id: id, done: onReply } : null;
+
     try {
       socket.send(
         JSON.stringify({
@@ -193,9 +193,13 @@ module.exports = function (
           payload: {}
         })
       );
+      if (onReply) {
+        // A silent gateway must not retain callbacks indefinitely.
+        if (pauseReplies.length === 16) pauseReplies.shift();
+        pauseReplies.push({ id: id, done: onReply });
+      }
       return true;
     } catch (ignore) {
-      pauseReply = null;
       return false;
     }
   }
@@ -446,9 +450,9 @@ module.exports = function (
         var refused =
           m.type === 'error' || (m.payload && m.payload.returnValue === false);
         if (refused) log({ event: 'home-pause-refused' });
-        if (pauseReply && pauseReply.id === m.id) {
-          var reply = pauseReply;
-          pauseReply = null;
+        for (var i = 0; i < pauseReplies.length; i++) {
+          if (pauseReplies[i].id !== m.id) continue;
+          var reply = pauseReplies.splice(i, 1)[0];
           reply.done(
             refused
               ? 'refused'
@@ -458,6 +462,7 @@ module.exports = function (
                 ? 'acknowledged'
                 : 'unknown-reply'
           );
+          break;
         }
         return;
       }
@@ -683,7 +688,7 @@ module.exports = function (
       retryHomeLayout = null;
       registered = false;
       socket = null;
-      pauseReply = null;
+      pauseReplies.length = 0;
       settle(null);
       onReset();
       settlePopup(null);
@@ -701,6 +706,7 @@ module.exports = function (
     },
     setForegroundDiagnostics: setForegroundDiagnostics,
     close: function () {
+      pauseReplies.length = 0;
       closed = true;
       registered = false;
       settle(null);
