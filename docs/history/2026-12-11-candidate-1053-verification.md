@@ -825,7 +825,7 @@ matching installer payload at freeze.
 ## 2026-12-15 A1 Home Chooser removal follow-up (#997)
 
 [Owner report](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1085#issuecomment-7729447501)
-and [diagnostics](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1085#issuecomment-7729585590).
+on the original PR.
 On OLED48A19LA, webOS 6.5.3, firmware 03.53.45, Magic Remote, Windows x64
 Root build 1.34.1115 (cytv 0.28.7) should have continued reinstallation from
 1.34.1095 with LG Home selected. Both attempts six minutes apart stopped at
@@ -839,3 +839,17 @@ caller, exact missing-service reply and file checks. The regression exercises
 built support with a simulated hub. 211 focused host tests passed.
 A1 continuation, selection, Settings and physical Home need confirmation.
 Restart prevention, standby, cold boot, sound, OTA and rollback are unverified.
+
+[PR #1117](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1117)
+passed [integration tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49515545559)
+at `816cf054`. Merge `e598db39` at 15:35 UTC+05:00 has the same tree.
+The [draft build](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49520279713)
+started at 15:36 from `465504ec` with only test metadata and notes changed.
+The Windows x64 desktop job passed host tests, extracted payload, runtime
+and smoke checks. [1.34.1117 Windows x64 desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49520279713/artifacts/16868229643)
+has Actions SHA-256 `2d85301e5132f07cdd6b4be7c31fa410fd20078a93fef285da55f9a0dd82728e`.
+
+A different payload cannot resume the pinned reinstallation directly.
+The desktop recovery simulation with an earlier Home Chooser receipt
+completed removal through Maintenance → Advanced → Review recovery options.
+Use Set up my TV only after verified removal. No live TV operation was run.

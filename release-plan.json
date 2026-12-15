@@ -311,6 +311,13 @@
         1084
       ],
       "summary": "Release the No-root Home channel when a launch supersedes preload (#1084)"
+    },
+    {
+      "pr": 1117,
+      "issues": [
+        997
+      ],
+      "summary": "Fix Home Chooser reinstall rollback in the packaged Root Updater"
     }
   ],
   "excluded": [],
