@@ -897,3 +897,32 @@ for the link text edit was pending at merge. No owner wait.
 
 Combined collection finished at 19:40:48 (12m 42s after handoff). All 52 PRs
 are present. The only inventory addition since the merge was #1098 itself.
+
+## 2026-12-16 Root input readiness (#1089)
+
+[PR #1125](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1125/checks)
+merged at `5a52d62f`. With a synthetic cursor-only bitmap and a simulated
+clock, the reader and guarded trial from `676869aa` and `9ce6d4a6` reproduced
+the 40-second input timeout. The updated Magic Remote reader reached READY.
+A held Home button still timed out. IR is unchanged.
+
+The [LG OLED65C3PUA support page](https://www.lg.com/us/support/product/lg-OLED65C3PUA.AUS)
+lists [43.21.96](https://gscs-b2c.lge.com/downloadFile?fileId=eqJqO5Sdk87eGgwXoO3tw)
+(ZIP SHA-256 `6d5d8785766a57792307a1fec55c0d34d4861f45f81d0dc0e2de5c3b4687068a`).
+EPK3 43.21.96.01, HE_DTV_W23O_AFABATAA, SDK 11.2.0. After the 2 GiB VM
+ran out of memory, epk2extract a0ccd8a4 with a local memory-only change
+(discard already copied input pages) logged 302 successful verifications
+and no failures. In rootfs, etc/webos-profile/common/profile_keymap.json
+assigns 1198 to KEY_LGE_CURSOR_SHOW. The offline image cannot supply the
+live EVIOCGKEY state. The original trigger remains unknown. The Windows
+Root diagnostic now samples both channels during pending activation.
+Do not retry activation for evidence. Device acceptance remains open.
+
+Focused emergency, diagnostics, recovery, operations, persistent runtime
+and Root packaging tests passed before merge. On the combined tree with
+#1123, 111 of 112 operation tests passed initially. The No-root staging
+fixture passed on its own outside the sandbox with diagnostic context and
+passive checks (72 total, one skip). [Desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49702462093)
+passed. Five macos-latest jobs in [Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49702462234)
+were queued at merge after about 41 minutes of CI. Active analysis,
+implementation and verification minutes unknown. No full candidate selected.

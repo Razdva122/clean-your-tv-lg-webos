@@ -360,6 +360,13 @@
         410
       ],
       "summary": "Show saved TV progress in read-only Root Beta removal status"
+    },
+    {
+      "pr": 1125,
+      "issues": [
+        1089
+      ],
+      "summary": "Keep Magic Remote cursor-show from blocking Root input readiness"
     }
   ],
   "excluded": [],
