@@ -259,6 +259,9 @@ def tv_summary(value):
     if 'root_mrcu_probe' in value:
         from .doctor_mrcu import summary
         result['root_mrcu_probe'] = summary(value['root_mrcu_probe'])
+    if 'root_input_readiness' in value:
+        from .doctor_mrcu import readiness_summary
+        result['root_input_readiness'] = readiness_summary(value['root_input_readiness'])
     if 'root_beta_state' in value:
         from .root_passive import beta_summary
         result['root_beta_state'] = beta_summary(value['root_beta_state'])

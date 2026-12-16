@@ -224,6 +224,50 @@ class InfraredRecoveryTests(unittest.TestCase):
             self.assertRegex(messages[1], rb'^WAIT [0-9]+$')
             self.assertEqual(messages[2:], [b'LOST'])
 
+    def test_profile_cursor_notification_does_not_hold_input_in_wait(self):
+        with self.channels() as (remote, writes):
+            held = {remote.devices[MAGIC]: (1198,)}
+            def ready(*args):
+                os.write(writes[0], taps(3))
+                return [], [], []
+            messages, _ = self.replay(remote, ready, pressed=held, profile=True)
+            self.assertEqual(messages, [b'READY', b'ESCAPE'])
+
+    def test_late_magic_channel_with_cursor_does_not_lose_ir_or_mask_home(self):
+        for flags, result in (((1198,), True), ((1198, 773), False)):
+            with self.subTest(flags=flags), self.channels((IR,)) as (remote, _), self.channels() as (new, _):
+                original = remote.devices[IR]
+                bits = bytearray(256)
+                for code in flags:
+                    bits[code // 8] |= 1 << (code % 8)
+                with patch.object(reader, 'open_remote', return_value=new), \
+                        patch.object(reader, 'query', return_value=bits):
+                    if result:
+                        self.assertTrue(remote.discover_missing())
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'held key'):
+                            remote.discover_missing()
+                self.assertEqual(MAGIC in remote.devices, result)
+                self.assertEqual(remote.devices[IR], original)
+
+    def test_cursor_exclusion_is_per_magic_channel_and_never_masks_a_button(self):
+        for channel, code in ((IR, 1198), (IR, 773), (MAGIC, 773), (MAGIC, 412),
+                              (MAGIC, 352), (MAGIC, 1199)):
+            with self.subTest(channel=channel, code=code), self.channels() as (remote, writes):
+                held = {remote.devices[MAGIC]: [1198]}
+                held.setdefault(remote.devices[channel], []).append(code)
+                rounds = []
+                def release(*args):
+                    rounds.append(True)
+                    if len(rounds) == 2:
+                        held.clear()
+                    if len(rounds) == 4:
+                        os.write(writes[0], taps(3))
+                    return [], [], []
+                messages, _ = self.replay(remote, release, pressed=held, profile=True)
+                self.assertEqual([frame.split()[0] for frame in messages],
+                                 [b'WAIT', b'CHECK', b'PING', b'ESCAPE'])
+
     def test_enable_waits_for_confirm_release_and_still_recognizes_escape(self):
         for key in (28, 352):
             with self.subTest(key=key), self.channels() as (remote, writes):

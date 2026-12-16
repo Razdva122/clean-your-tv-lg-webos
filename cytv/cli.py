@@ -1436,8 +1436,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write('Cache cleanup request accepted. Recheck free space before retrying installation; no reboot or setup resume was requested.')
             elif args.command == 'doctor':
                 phase = 'preflight'
-                if profile['edition']=='root' and not store.pending(profile):
+                doctor_pending = store.pending(profile) if profile['edition'] == 'root' else None
+                if profile['edition'] == 'root' and not doctor_pending:
                     installer.preflight(home_interfaces=True, diagnose=True)
+                elif doctor_pending and doctor_pending.get('action') == 'activate-root':
+                    installer.preflight(diagnose=True)
                 else:
                     installer.preflight()
                 write('Connection and basic requirements passed. This does not certify hardware compatibility.')

@@ -58,7 +58,7 @@ class InputChannels:
             added = candidate.devices.keys() - self.devices.keys()
             for name in added:
                 source = candidate.devices[name]
-                if any(pressed_keys(source)):
+                if any(button_state(name, source)):
                     raise ValueError('New emergency input has a held key')
                 self.devices[name] = candidate.devices.pop(name)
             return bool(added)
@@ -88,10 +88,20 @@ def read_remote(remote):
     return remote, os.read(remote, EVENT.size * 64)
 
 
+def button_state(name, source):
+    bits = query(source, 0x18, 256)
+    if name == NAME:
+        # Magic Remote cursor-show is a notification, as in TripleHome.
+        # Filter before combining channels so no IR bit is ever cleared.
+        bits[1198 // 8] &= ~(1 << (1198 % 8))
+    return bits
+
+
 def pressed_keys(remote):
     result = bytearray(256)
-    for source in input_fds(remote):
-        for index, value in enumerate(query(source, 0x18, 256)):
+    sources = remote.devices.items() if isinstance(remote, InputChannels) else ((None, remote),)
+    for name, source in sources:
+        for index, value in enumerate(button_state(name, source)):
             result[index] |= value
     return result
 
