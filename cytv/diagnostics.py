@@ -109,6 +109,11 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
             value = getattr(error, key, None)
             if isinstance(value, str) and value in allowed:
                 report['ssh_command'][key] = value
+        if (error.exit_status == -1 and report['pending']
+                and report['pending']['action'] == 'uninstall'
+                and report['ssh_command'].get('root_action') == 'clean-remove'
+                and report['ssh_command'].get('root_boundary') == 'driver'):
+            report['pending'].update(stage_source='installer-checkpoint', current_tv_stage='unknown')
         if getattr(error, 'root_enable_failure', None):
             report['ssh_command']['enable_failure'] = error.root_enable_failure
         recovery = root_recovery_details(getattr(error, 'root_recovery', None))

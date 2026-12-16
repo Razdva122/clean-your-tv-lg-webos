@@ -26,6 +26,23 @@ class SSHConnectionDiagnosticsTests(unittest.TestCase):
         self.assertNotIn('192.0.2.55', text)
         return json.loads(text)
 
+    def test_interrupted_clean_remove_labels_only_the_local_checkpoint(self):
+        from cytv.errors import TVCommandError
+        self.store.begin(self.profile, 'uninstall')
+        self.store.checkpoint(self.profile, stage='controls-restored')
+        for action, code in [('clean-remove', -1), ('clean-remove', 1), ('inspect', -1)]:
+            with self.subTest(action=action, code=code):
+                error = TVCommandError(code)
+                error.root_action = action
+                error.root_boundary = 'driver'
+                pending = self.report(error, 'recover', 'recover')['pending']
+                self.assertEqual(pending['stage'], 'controls-restored')
+                if action == 'clean-remove' and code == -1:
+                    self.assertEqual(pending['stage_source'], 'installer-checkpoint')
+                    self.assertEqual(pending['current_tv_stage'], 'unknown')
+                else:
+                    self.assertNotIn('current_tv_stage', pending)
+
     def test_typed_socket_causes_survive_current_and_previous_attempt_export(self):
         cases = [(PermissionError(errno.EACCES, 'PRIVATE'), 'access-denied'),
                  (PermissionError(errno.EPERM, 'PRIVATE'), 'access-denied'),
