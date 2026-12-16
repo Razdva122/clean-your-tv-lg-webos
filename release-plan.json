@@ -348,6 +348,13 @@
       "summary": "Record fullscreen Pause outcomes in No-root Home diagnostics (#1079)"
     },
     {
+      "pr": 1120,
+      "issues": [
+        440
+      ],
+      "summary": "Verify the webOS 6 factory Home route when defaultApps is undefined (#440)"
+    },
+    {
       "pr": 1123,
       "issues": [
         410
