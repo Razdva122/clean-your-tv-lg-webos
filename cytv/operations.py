@@ -1786,7 +1786,13 @@ else:
                 self.tv_info['status'] = result
                 return result
         if pending and pending.get('recovery_protocol')=='clean-removal-v1':
-            return self.observe_recovery()
+            result = self.observe_recovery()
+            if read_only and self.profile.get('root_variant') == 'node012-beta':
+                from .root_passive import collect_removal
+                snapshot = collect_removal(self.remote, pending)
+                if self.store.pending(self.profile) == pending:
+                    result['saved_tv_removal'] = snapshot
+            return result
         try:
             result=self._status(reconcile=False, passive=True) if read_only else self._status()
         except Exception:

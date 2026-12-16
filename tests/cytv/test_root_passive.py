@@ -61,6 +61,53 @@ process.stdout.write(JSON.stringify(output));
         self.assertEqual(before,after)
         return json.loads(output[0])
 
+    def test_saved_removal_is_bound_read_only_and_distinct_from_package_state(self):
+        stage='/tmp/cytv-product-'+'d'*32
+        pending=dict(action='uninstall', recovery_protocol='clean-removal-v1',
+                     removal_target_operation=self.identifier, removal_target_lease='b'*32,
+                     removal_target_intent='c'*32, product_payload=stage, support_upload=stage,
+                     cleanup_stages=[stage])
+        lease=dict(schema=1, id='b'*32, owner='clean-removal', terminal=False,
+                   journal='product-'+self.identifier+'.json', stage='controls-restored')
+        record=dict(schema=1, protocol='clean-removal-v1', operation=self.identifier,
+                    lease='b'*32, removal='c'*32, state='recovery_required',
+                    stage=lease['stage'], done=[lease['stage']], packages={}, support_stages=[],
+                    original={'request':{'path':'PRIVATE','settings':'PASSWORD'}})
+        def save():
+            for name,value in [('operation',lease),('clean-removal-'+self.identifier,record)]:
+                self.write(self.base+'/'+name+'.json',json.dumps(value,sort_keys=True,separators=(',',':')).encode())
+        def read(**changes):
+            return self.collect(source=root_passive.removal_program(dict(pending,**changes)))
+        save()
+        self.assertEqual(read(),dict(status='matched',stage='controls-restored',preview_record='none',
+                                     support_record='not-recorded',lock_files='missing'))
+        for key in ('operation','intent','lease'):
+            self.assertEqual(read(**{'removal_target_'+key:'e'*32}),{'status':'inconsistent'})
+        self.assertIsNone(root_passive.removal_program(dict(pending,removal_target_operation='../PRIVATE')))
+        self.assertEqual(read(support_upload='/PRIVATE')['support_record'],'unknown')
+        lease['stage']='package-removal'
+        save()
+        self.assertEqual(read(),{'status':'inconsistent'})
+        record['stage']=lease['stage']
+        record['support_stages']=[{'path':stage,'dev':1,'ino':42}]
+        for name in ('worker.lock','ownership.lock'):
+            lock=self.write(self.base+'/'+name,b'')
+        for mark in ('removing','terminal','absent'):
+            record['packages']['com.cleanyourtv.root.preview']={'state':mark}
+            save()
+            self.assertEqual(read(),dict(status='matched',stage='package-removal',preview_record=mark,
+                                         support_record='recorded',lock_files='regular'))
+        lock.chmod(0o622)
+        self.assertEqual(read()['lock_files'],'unsafe')
+        program=root_passive.removal_program(pending)
+        self.assertEqual(self.collect(foreign=True,source=program),{'status':'unsafe'})
+        # A concurrent writer changes the receipt between the two reads.
+        for change in ('saved','owner'):
+            changed=program.replace('var files=locks();', 'var files=locks();'+change+'.bytes[0]=0;')
+            self.assertEqual(self.collect(source=changed),{'status':'inconsistent'})
+        self.write(self.base+'/clean-removal-'+self.identifier+'.json',b'{')
+        self.assertEqual(read(),{'status':'unsafe'})
+
     def test_direct_native_request_proof_requires_both_events_and_original_upload(self):
         app = 'com.cleanyourtv.root.preview'
         stage = '/var/lib/clean-your-tv-root-staging/cytv-c1-root-' + self.identifier

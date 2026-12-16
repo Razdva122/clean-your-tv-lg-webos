@@ -622,3 +622,105 @@ def inspect_saved(store, profile, operation, secret, after_observe=None):
             return result
         finally:
             remote.close()
+
+
+# This is a snapshot of saved progress, never permission to resume or remove.
+# In particular, "removing" is written BEFORE the package request.
+REMOVAL_PROGRAM = READERS + r'''
+ var base='/var/lib/clean-your-tv-installation/',expected=EXPECTED_BINDING;
+ function check(condition){if(!condition)fail('inconsistent');}
+ function record(path,limit){
+  var raw=read(path,limit),value=parse(raw);
+  // Only accept the compact Store encoding. Ambiguous JSON is not evidence.
+  if(!value||typeof value!=='object'||Array.isArray(value)||
+     !new Buffer(JSON.stringify(value),'utf8').equals(raw.bytes))fail('unsafe');
+  return {bytes:raw.bytes,value:value};
+ }
+ // Inspect metadata only. Never open, acquire or create the worker locks.
+ function locks(){
+  try{
+   var paths=['worker.lock','ownership.lock'];
+   for(var i=0;i<paths.length;i++){
+    var s=fs.lstatSync(base+paths[i]);
+    if(!s.isFile()||s.uid!==0||s.nlink!==1||(s.mode&18)||s.size>4194304)return 'unsafe';
+   }
+   return 'regular';
+  }catch(e){return e.code==='ENOENT'?'missing':'unknown';}
+ }
+ function snapshot(){
+  if(process.getuid()!==0||typeof c.O_NOFOLLOW!=='number'||typeof c.O_NONBLOCK!=='number')fail('unsafe');
+  var ownerPath=base+'operation.json',path=base+'clean-removal-'+expected.operation+'.json';
+  var owner=record(ownerPath,4096),lease=owner.value;
+  check(lease.schema===1&&lease.owner==='clean-removal'&&lease.terminal===false&&
+        lease.id===expected.lease&&lease.journal==='product-'+expected.operation+'.json');
+  var saved=record(path,4194304),r=saved.value;
+  check(r.schema===1&&r.protocol==='clean-removal-v1'&&r.operation===expected.operation&&
+        r.lease===expected.lease&&r.removal===expected.intent&&r.state==='recovery_required'&&
+        r.stage===lease.stage&&r.final_fence===undefined&&Array.isArray(r.done));
+  check(EXPECTED_STAGES.indexOf(r.stage)>=0&&r.packages&&typeof r.packages==='object'&&!Array.isArray(r.packages));
+  var preview=r.packages['com.cleanyourtv.root.preview'];
+  check(preview===undefined||preview&&['removing','terminal','absent'].indexOf(preview.state)>=0);
+  var support='unknown';
+  if(expected.upload&&Array.isArray(r.support_stages)){
+   var matches=0;
+   r.support_stages.forEach(function(entry){
+    check(entry&&typeof entry.path==='string');
+    if(entry.path===expected.upload)matches++;
+   });
+   check(matches<=1);
+   support=matches?'recorded':'not-recorded';
+  }
+  var files=locks();
+  check(read(path,4194304).bytes.equals(saved.bytes)&&read(ownerPath,4096).bytes.equals(owner.bytes));
+  return {status:'matched',stage:r.stage,preview_record:preview?preview.state:'none',support_record:support,lock_files:files};
+ }
+ try{console.log(JSON.stringify(snapshot()));}
+ catch(e){console.log(JSON.stringify({status:e.code==='ENOENT'?'missing':e.category||'unavailable'}));}
+}());
+'''
+
+REMOVAL_PROGRESS = ('original-writers-fenced', 'controls-restored', 'package-removal',
+                    'private-cleanup', 'restart-required')
+
+
+def removal_program(pending):
+    from .root_staging import product_path
+    if (not isinstance(pending, dict) or pending.get('action') != 'uninstall'
+            or pending.get('recovery_protocol') != 'clean-removal-v1'):
+        return None
+    binding = {key: pending.get('removal_target_' + key) for key in ('operation', 'intent', 'lease')}
+    if not all(isinstance(v, str) and re.fullmatch('[a-f0-9]{32}', v) for v in binding.values()):
+        return None
+    upload = pending.get('product_payload')
+    stages = pending.get('cleanup_stages')
+    if (product_path(upload) and upload == pending.get('support_upload')
+            and isinstance(stages, list) and stages and stages[-1] == upload):
+        binding['upload'] = upload
+    return (REMOVAL_PROGRAM.replace('EXPECTED_BINDING', json.dumps(binding))
+            .replace('EXPECTED_STAGES', json.dumps(REMOVAL_PROGRESS)))
+
+
+def removal_snapshot(value):
+    """Keep saved observations separate from live package and Home evidence."""
+    if isinstance(value, dict):
+        if value.get('status') in ('unsafe', 'missing', 'inconsistent'):
+            return {'status': value['status']}
+        if (value.get('status') == 'matched' and value.get('stage') in REMOVAL_PROGRESS
+                and value.get('preview_record') in ('none', 'removing', 'terminal', 'absent')
+                and value.get('support_record') in ('unknown', 'recorded', 'not-recorded')
+                and value.get('lock_files') in ('unknown', 'missing', 'unsafe', 'regular')):
+            return {key: value[key] for key in ('status', 'stage', 'preview_record', 'support_record', 'lock_files')}
+    return {'status': 'unavailable'}
+
+
+def collect_removal(remote, pending):
+    source = removal_program(pending)
+    if source is not None:
+        try:
+            raw = remote.run('env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node',
+                             data=source.encode(), timeout=15)
+            if isinstance(raw, (bytes, str)) and len(raw) <= 512:
+                return removal_snapshot(json.loads(raw))
+        except (OSError, RuntimeError, TypeError, ValueError, RecursionError):
+            pass
+    return {'status': 'unavailable'}
