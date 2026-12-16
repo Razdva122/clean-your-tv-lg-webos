@@ -346,6 +346,13 @@
         1079
       ],
       "summary": "Record fullscreen Pause outcomes in No-root Home diagnostics (#1079)"
+    },
+    {
+      "pr": 1123,
+      "issues": [
+        410
+      ],
+      "summary": "Show saved TV progress in read-only Root Beta removal status"
     }
   ],
   "excluded": [],
