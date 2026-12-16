@@ -233,6 +233,26 @@ interrupted readback. The installed runtime must independently report stock
 routing before normal activation. No package is resubmitted. The report field
 `tv.root_c3_setup` identifies the check without file names or attempt IDs.
 
+### webOS 6 without a defaultApps setting
+
+On schema 3, some webOS 6 systems have no System Profile service and
+return an undefined-key error for `general/defaultApps`. The candidate
+distinguishes LG's exact database-miss reply from a permissions error.
+Both the bulk and single-key reads must agree. For this path, the entire
+live filter chain must match the protected factory list, and the system
+key handler must match a W21 script verified to launch LG Home directly.
+If any proof is missing, a generic manual activation can still work for
+the current session. A denied read never grants automatic continuation.
+
+Enable rechecks the route before the volatile filter write. The private
+`c1-keyfilter/w21-home-resume` receipt binds the active token and session
+to either explicit LG settings or a digest of native Home, the ordered
+filter chain and the verified handler. The next boot needs the same proof,
+a new normal session and successful retirement of the previous guardian.
+Off and emergency stops still veto continuation. Recovery checks the LG
+destination after removing the owned filter. No Settings value is written.
+See the [#440 evidence and device limits](../history/2026-11-20-issue440-stock-home-overlay.md).
+
 ### webOS 5 ribbon
 
 On LG 65NANO913NA with firmware 04.64.00 and SDK 5.6.2, an explicit Enable
