@@ -628,6 +628,9 @@ def status_summary(value):
         if evidence := restart_evidence(removal.get('restart_evidence')):
             result['removal']['restart_evidence'] = evidence
         result['removal'].update(catalog_summary(removal))
+    if 'saved_tv_removal' in value:
+        from .root_passive import removal_snapshot
+        result['saved_tv_removal'] = removal_snapshot(value['saved_tv_removal'])
     if 'removal_binding' in value:
         result['removal_binding'] = removal_binding_summary(value['removal_binding'])
     if 'observer' in device:
