@@ -4,6 +4,7 @@ import json
 from pathlib import PurePosixPath
 import re
 import shlex
+import stat
 import uuid
 
 from .errors import UserError
@@ -87,6 +88,19 @@ def inspect(remote):
     _run(remote)
 
 
+def check_cleanup_scratch(remote):
+    """Reject unusable scratch before upload. The TV still verifies every path under lock."""
+    reply = remote.run("LC_ALL=C stat -c '%u %f' /tmp", timeout=5)
+    # BusyBox stat without -L observes the entry itself, including its file type.
+    # Match the final tail's narrow exception for root-owned sticky /tmp.
+    if isinstance(reply, str) and re.fullmatch(r'0 [0-9a-fA-F]{4}\n?', reply):
+        mode = int(reply[2:], 16)
+        if stat.S_ISDIR(mode) and (not mode & 0o022 or stat.S_IMODE(mode) == 0o1777):
+            return
+    raise UserError('The TV temporary folder could not be verified for removal. Recovery data was kept.',
+                    reason_code='cleanup-scratch-unverified')
+
+
 def create(remote, kind, *, required=0, clean_removal=False):
     if kind not in KINDS or type(required) is not int or required < 0:
         raise ValueError('Invalid Root staging kind')
@@ -103,6 +117,8 @@ def create(remote, kind, *, required=0, clean_removal=False):
         storage.check(remote, {'/var/lib': required}, lambda _: None)
         _run(remote, name)
         return ROOT+'/'+name
+    if clean_removal:
+        check_cleanup_scratch(remote)
     stage = '/tmp/'+name
     remote.run('umask 077; mkdir '+shlex.quote(stage))
     return stage
