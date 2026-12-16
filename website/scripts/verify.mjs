@@ -352,7 +352,9 @@ for (const lang of locales)
             'reported-series-up-uq-ur',
             ['55up7000pua-noroot', 'uq7500-43-noroot', 'ur9100-noroot']
           ],
+          ['reported-series-ut', ['55ut7570pub-noroot']],
           ['reported-series-lb-lm', ['lb650v-32-noroot', 'lm6370psb-noroot']],
+          ['reported-webos-24', ['55ut7570pub-noroot']],
           ['reported-webos-3', ['49uj750v-noroot', 'uj6050-60-noroot']],
           ['reported-webos-4', ['sk8100-noroot']],
           ['reported-webos-4.5-5', ['um7450pla-noroot', '55um7450pla-noroot']],
