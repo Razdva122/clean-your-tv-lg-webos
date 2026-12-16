@@ -745,6 +745,7 @@ with os.fdopen(f,'rb') as stream:
                   diagnose=False, defer_helper=False, after_verified_removal=False):
         from .root_capabilities import CALLS, clear_home_observations, verify
         self.tv_info.pop('root_mrcu_probe', None)
+        self.tv_info.pop('root_input_readiness', None)
         clear_home_observations(self.tv_info)
         for name in CALLS:
             if name in self.checks.results:
@@ -795,6 +796,7 @@ with os.fdopen(f,'rb') as stream:
                 if all(checks[name] == 'pass' for name in ('root-user', 'python3', 'python-fcntl')):
                     command = self._python_command([python, '-I', '-B', '-'])
                     self.tv_info['root_mrcu_probe'] = doctor_mrcu.observe(self.remote, command)
+                    self.tv_info['root_input_readiness'] = doctor_mrcu.readiness(self.remote, command)
             python_result = python_status()
             other_requirements_pass = all(result == 'pass' for name, result in checks.items()
                                           if name not in PYTHON_REQUIREMENTS)

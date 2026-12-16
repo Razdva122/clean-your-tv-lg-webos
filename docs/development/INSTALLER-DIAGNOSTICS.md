@@ -178,6 +178,26 @@ If the command exits before returning a diagnostic, only the SSH failure is
 available. Missing journals still use the ordinary removal continuation.
 Previously saved reports cannot recover reasons that were discarded.
 
+## Root input readiness (#1089)
+
+Use **Diagnostics → Check connection and create a diagnostic report** with the
+saved Root connection, including when Home activation is pending. Leave the
+remote untouched during the check. The installer samples current key-state
+flags twice, one second apart, without reading key events or starting Home.
+`tv.root_input_readiness` reports separate `magic` and `ir` categories.
+
+- `released` means both samples were clear. `cursor-only` means only the Magic
+  Remote cursor-show notification was set in both samples. `held` means a
+  button or another flag was present at both checks.
+- `changed` means the categories differed. `missing`, `ambiguous` and
+  `unsupported` describe discovery and Home/Back capabilities. A failed
+  observation gives `state: unavailable`.
+
+These are present-time observations. They cannot establish which flags were
+set during a previous attempt. No raw bitmaps, button identities, event
+history or device paths are exported. The observations never authorize
+activation, recovery or a retry.
+
 ## Root Home activation failures (#1089)
 
 For a failed `deploy.py enable`, inspect `ssh_command.enable_failure` in the
