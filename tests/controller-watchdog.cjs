@@ -1889,7 +1889,9 @@ function modeledTV() {
       send(raw) {
         sent.push(JSON.parse(raw));
       }
-      ping() {}
+      ping() {
+        this.emit('pong');
+      }
     },
     sent,
     reply(id, payload) {
@@ -2204,4 +2206,67 @@ test('a controller crash turns off the power-on start before exiting', () => {
   r.answer();
   c.advance(10);
   assert.equal(c.exit, 2);
+});
+
+test('#1121: sample popup over a cached player without changing routing', () => {
+  const tv = modeledTV();
+  let hint;
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    luna(uri, params) {
+      if (uri.endsWith('/launch')) hint = params.params.cytvHome;
+    }
+  });
+  const samples = () =>
+    tv.sent.filter(
+      (m) => m.type === 'request' && m.id.startsWith('cytv-foreground-windows-')
+    );
+  const records = () => c.logs.filter((m) => m.trigger === 'home-window');
+  tv.register();
+  tv.reply('foreground', { appId: app });
+  c.advance(1000);
+  assert.equal(samples().length, 0);
+  c.files.set(
+    dir + 'control.json',
+    JSON.stringify({ cmd: 'diagnostics-start', nonce: 'b'.repeat(32) })
+  );
+  c.advance(500);
+  c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+  c.advance(900);
+  assert.equal(samples().length, 1);
+  const popup = {
+    appId: 'com.gathin.tvhome',
+    windowType: '_WEBOS_WINDOW_TYPE_POPUP',
+    params: 'PRIVATE'
+  };
+  tv.reply(samples()[0].id, { appId: app, foregroundAppInfo: [card, popup] });
+  assert.match(hint.trace, /^[a-f0-9]{32}$/);
+  const file =
+    '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control/presentation-outcome.json';
+  c.files.set(file, JSON.stringify({ trace: hint.trace, outcome: 'timeout' }));
+  c.advance(1400);
+  tv.reply(samples()[1].id, { foregroundAppInfo: [card] });
+  c.advance(2450);
+  tv.reply(samples()[2].id, { foregroundAppInfo: [popup] });
+  assert.deepEqual(
+    records().map((r) => r.windowState),
+    ['popup', 'not-listed', 'unavailable']
+  );
+  const outcomes = c.logs.filter((m) => m.trigger === 'presentation-outcome');
+  assert.equal(outcomes.length, 1);
+  assert.equal(outcomes[0].outcome, 'timeout');
+  assert.equal(outcomes[0].launchSequence, records()[0].launchSequence);
+  assert.ok(!JSON.stringify([...records(), ...outcomes]).includes(hint.trace));
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+  c.advance(900);
+  c.command('diagnostics-stop');
+  c.advance(5000);
+  assert.equal(samples().length, 4);
+  assert.equal(
+    c.logs.filter((m) => m.trigger === 'presentation-outcome').length,
+    1
+  );
 });

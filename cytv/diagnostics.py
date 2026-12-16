@@ -429,6 +429,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     triggers = {'started', 'resumed', 'power', 'sample', 'home', 'launch-request', 'launch-result',
                 'launch-timeout', 'foreground', 'startup-foreground', 'foreground-windows',
                 'ir-home-unconfirmed', 'presentation-context', 'home-pause',
+                'home-window', 'presentation-dismissed', 'presentation-outcome',
                 'monitor', 'monitor-reset', 'expired', 'stopped'}
     monitors = {'starting', 'reset', 'screen-watch-connected', 'screen-watch-unavailable',
                 'screen-watch-error', 'screen-watch-disconnected'}
@@ -495,6 +496,12 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                         'Request Active Standby', 'Prepare Active Standby'):
                     clean['powerState'] = item['powerState']
                 clean['foregroundSource'] = 'subscription-cache'
+                if clean['trigger'] == 'presentation-outcome' and item.get('outcome') in (
+                        'full', 'overlay', 'timeout', 'busy', 'superseded', 'invalid', 'late'):
+                    clean['outcome'] = item['outcome']
+                if clean['trigger'] == 'home-window' and item.get('windowState') in (
+                        'unavailable', 'not-listed', 'hidden', 'popup', 'listed'):
+                    clean['windowState'] = item['windowState']
                 if clean['trigger'] == 'home-pause' and item.get('pauseState') in (
                         'sent', 'send-failed', 'no-opening', 'no-session', 'ineligible',
                         'source-changed', 'guard-skipped', 'refused', 'acknowledged', 'unknown-reply'):

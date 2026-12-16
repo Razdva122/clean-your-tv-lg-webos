@@ -1195,6 +1195,7 @@ function prepare(directory, log, initializeControl) {
 // Fixed file classes only. Existing protocol payload bounds are retained; outputs
 // with no historical bound are not given a new speculative cap.
 var records = {
+  'presentation-outcome': ['presentation-outcome.json', 432, 'channel', 256],
   control: ['control.json', 432, 'app'],
   'home-preference': ['home-control.json', 432, 'app', 65536],
   'screensaver-preference': ['screensaver-preference.json', 432, 'app', 4096],
@@ -1368,7 +1369,7 @@ prepare.readChannelRecord = function (directory, kind, seen) {
     { role: 'channel', operation: 'record' },
     false,
     function (s) {
-      var value = s.read(record[0], 2 * 1024 * 1024);
+      var value = s.read(record[0], record[3] || 2 * 1024 * 1024);
       if (!value) {
         var error = Error('channel record unavailable');
         error.code = 'ENOENT';

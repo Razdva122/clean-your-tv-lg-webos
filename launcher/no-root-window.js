@@ -316,6 +316,21 @@
         hide();
         return;
       }
+      function report(outcome) {
+        if (
+          typeof hint.trace !== 'string' ||
+          !/^[a-f0-9]{32}$/.test(hint.trace)
+        )
+          return;
+        try {
+          call(
+            service + 'presentationOutcome',
+            { trace: hint.trace, outcome: outcome },
+            function () {},
+            1200
+          );
+        } catch (ignore) {}
+      }
       // Never reveal the previous wallpaper while a physical request is pending.
       paint('closed');
       checking = true;
@@ -326,7 +341,10 @@
       function query() {
         if (revision !== current) return;
         var remaining = limit - (Date.now() - started);
-        if (remaining <= 0 || remaining > limit) return dismiss(current);
+        if (remaining <= 0 || remaining > limit) {
+          report('late');
+          return dismiss(current);
+        }
         // Ask before activating the popup, while the player can still
         // receive Pause. A trial or deferred theme does not establish intent.
         var theme =
@@ -388,6 +406,17 @@
               typeof reply.session !== 'string' ||
               !/^[a-f0-9]{32}$/.test(reply.session)
             ) {
+              report(
+                busy
+                  ? 'busy'
+                  : reply && reply.bridgeTimeout === true
+                    ? 'timeout'
+                    : reply && reply.superseded === true
+                      ? 'superseded'
+                      : elapsed > limit
+                        ? 'late'
+                        : 'invalid'
+              );
               dismiss(current);
               return;
             }
@@ -398,6 +427,7 @@
             generation = hint.generation;
             underlay = fact.content !== false;
             show(fact.eligible && ribbon() ? 'overlay' : 'full');
+            if (current === revision && mode !== 'closed') report(mode);
           },
           remaining
         );

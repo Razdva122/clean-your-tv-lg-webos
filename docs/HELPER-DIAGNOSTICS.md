@@ -81,6 +81,30 @@ surface over an app, but an absent surface may be missing from the TV's
 reported state. Older reports or unsupported firmware may lack these records.
 The normal foreground subscription still drives routing.
 
+For #1121, new No-root components add the following observations during
+an active recording of a physical Home launch. Match records by controller
+PID and launch sequence.
+
+- `home-window` samples the existing SSAP connection about 0.8, 2.2 and
+  4.2 seconds after dispatch, even if the foreground card never changes.
+  `popup` and `listed` identify a reported CYTV popup or another CYTV window.
+  `hidden` includes obscured windows. `not-listed` means a nonempty window
+  list omitted CYTV. `unavailable` means there was no usable list.
+- `presentation-outcome` reports the renderer's choice of `full` or
+  `overlay`, or why it dismissed a pending lookup (`timeout`, `busy`,
+  `superseded`, `late` or `invalid`). This is best effort. A closing
+  window can lose its final message. The same-package renewal service
+  overwrites one private channel record, `presentation-outcome.json`,
+  with a per-launch random identifier and the fixed outcome only. Helper
+  checks for a match for up to about 6.2 seconds. The identifier stays
+  out of the export. New presses or launches retire pending observations.
+- `presentation-dismissed` means Helper accepted a dismissal for the
+  active generation. A failed lookup can close before a generation is granted.
+
+Neither a renderer decision nor a window listing proves visible pixels.
+Keep the owner's observation separate. Earlier builds, including the
+1.34.1084 test installer, lack these three events.
+
 Foreground samples use the existing subscription cache and carry its age; they
 are not new queries. A blank app ID is a transition, while null means unknown.
 A successful launch reply is only an acknowledgement. Unavailable monitoring is
