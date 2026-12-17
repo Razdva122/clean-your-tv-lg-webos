@@ -1064,6 +1064,31 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.assertEqual(list(receipt.parent.glob('recovery-*.json')), [])
         self.assert_no_root_mutation()
 
+    def test_native_home_failed_offers_only_explicit_completion_with_lg_home(self):
+        receipt = self.prepare_root_recovery()
+        self.store.finish(self.profile)
+        self.store.begin(self.profile, 'activate-root', stage='enable', home_backend='c1-native-gate',
+                         activation_restore='verified', activation_restore_pending=False,
+                         requires_updater=False, migrate=False, release_sha='b'*64, bundle_sha='c'*64)
+        original = json.loads(receipt.read_bytes())
+        self.remote.active = dict(backend='c1-native-gate', recovery=dict(integrity_verified=True),
+            intent=dict(enabled=False, phase='disabled', token='a'*32),
+            effective=dict(returnValue=True, backend='c1-native-gate', routing='compositor-keyfilter-v1',
+                profiles=None, mounted=False, stock_verified=True, healthy=False, stopped=True,
+                token='a'*32, guardian_pid=0, state='stopped', reason='home_failed',
+                filter_installed=False, routing_active=False))
+        w = self.open_root_review()
+        self.assertIn('Home control off?', w.pending.label)
+        self.assertEqual(w.pending.default, 'n')
+        self.assertTrue(receipt.exists())
+        self.button(w, 'Continue').click()
+        self.pump(lambda: not w.running)
+        saved, = receipt.parent.glob('recovery-*.json')
+        self.assertEqual(json.loads(saved.read_bytes())['previous'], original)
+        self.assertFalse(receipt.exists())
+        self.assertEqual(w.title.text(), 'Root setup finished with LG Home and Home control off.')
+        self.assert_no_root_mutation()
+
     def test_root_home_off_confirmation_archives_original_and_completes(self):
         receipt = self.prepare_root_recovery()
         original = json.loads(receipt.read_bytes())

@@ -351,6 +351,35 @@ and boot. Neither identifier nor the raw launch reply is exported. Older
 guardians and missing or unverifiable records leave the reason absent.
 This observation cannot authorize recovery or confirm that Home appeared.
 
+#### Retained launch failure on 32LQ63006LA
+
+The [#971 recovery report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/971#issuecomment-7784787417)
+from Windows x64 (cytv 0.28.0) retains the earlier cytv 0.26.3 / Root 0.28.2
+activation. It stops at `enable` before the installer's own launch request.
+The stock route is verified and the filter is absent. In v1.34.0 the recovery
+branch accepts only `input_expired` for a retained retry, so `home_failed`
+cannot get past the token check. A verified stopped launch can now finish
+locally with LG Home still selected.
+The installer rechecks the disabled intent, matching attempt, inactive
+routing, recovery integrity and pinned files after confirmation. It archives
+the receipt without granting the old runtime another activation attempt.
+
+On 2026-12-17 the [LG support download](https://www.lg.com/uk/support/product-support/cs-32LQ63006LA.AEK/)
+for 04.60.91 (ZIP SHA-256 `a23e5ca07d114bb18e26f792e703166c92c5e92c2df9ab95525f9bc95ed3d891`)
+passed ZIP integrity checks. The K8AP image identifies itself as
+`04.60.91.01-HE_DTV_W22L_AFAAATAA`, SDK 7.6.0.
+`epk2extract -s -n` at `a0ccd8a4b4f48d05675a4cddd233f8780ee36767`
+reported 241 successful verifications. Inspection with dissect.squashfs 1.12
+found the expected native Home, the privileged luna-send role, the SAM
+service alias and the launch schema requiring a string ID.
+
+The host guardian fixture at `02eecba4` used the factory Home file and mode
+for identity checks. Simulated SAM success produced `home_launched`.
+Both rejection and malformed output produced `home_failed`. The image
+cannot establish the live SAM reply, lease timing or the installed app's
+registration. The old runtime did not save a detailed reason. Physical
+Home routing and activation remain unverified.
+
 The activation diagnostic records `activation_timeout_phase` when the guardian
 hits its startup deadline before acknowledging activation. The first missing or
 stale signal is reported in input, lifecycle-controller, then service-broker

@@ -292,7 +292,15 @@ If activation keeps failing on the retained runtime, do not repeatedly select
 followed by **Finish Root setup with Home control off?** (default No).
 It is offered only for eligible pending profile-backend setup that passes the same
 strict disabled/restored routing, binding, file, completed product and Root Updater
-checks. Confirmation repeats those checks. C1 Beta and unknown state are excluded.
+checks. Confirmation repeats those checks.
+
+On the experimental compositor backend, **Review recovery options** can
+offer **Finish Root setup with Home control off?** directly after a failed
+Home launch during activation. Use the same computer and saved connection.
+The installer checks the original files, recovery service, stopped attempt
+and stock LG Home again after confirmation. If the prompt is missing or
+verification fails, keep the recovery data and save the diagnostic report.
+This option leaves the installed version in place. It does not retry the launch.
 
 This action archives the original activation receipt on the computer and resolves
 only that local pending activation. LG Home, installed packages, TV recovery
@@ -300,7 +308,7 @@ journals, rollback baseline and Home-off preference are preserved. It does not
 repair activation, update runtime files or prove Home-button operation. Keep the
 original diagnostic reports and saved connection.
 
-After this separate completion, use **Enable updates for all TV components**
+For the profile backend only, after this separate completion, use **Enable updates for all TV components**
 (`cytv enable-system-updates --edition root`) only if no compatible System Updater
 is already prepared. Existing supervisor state must use its matching recovery;
 do not repeat bootstrap over it. Open Clean Your TV Home manually, then **Settings →
