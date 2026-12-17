@@ -424,6 +424,13 @@ class Coordinator:
             return self.device.remove(checkpoint)
         return self._run(identifier,'remove',perform)
 
+    @staticmethod
+    def _require_initial_removal(lease, identifier):
+        # Only a first reservation can precede creation of its removal journal.
+        if (lease['stage'] != 'reserved' or lease['terminal']
+                or lease['journal'] != 'product-'+identifier+'.json'):
+            raise Busy()
+
     def removal_target(self, identifier):
         """Read current TV ownership without changing the retained host history."""
         identifier=operation_id(identifier)
@@ -433,7 +440,9 @@ class Coordinator:
         goal=None
         if lease and lease['owner']=='clean-removal':
             record=_optional_record(self.store,'clean-removal-'+selected)
-            if record is not None:
+            if record is None:
+                self._require_initial_removal(lease, selected)
+            else:
                 if (record.get('schema')!=1 or record.get('protocol')!='clean-removal-v1'
                         or record.get('operation')!=selected):raise Busy()
                 if record.get('final_fence')==lease['id']:
@@ -659,9 +668,10 @@ class Coordinator:
                 return self._finish_clean(record,lease)
             if record is None:
                 if lease['owner'] == 'clean-removal':
-                    # Fresh reservation may have crashed before the first write;
-                    # a different removal selector must never take it over.
-                    if lease['journal'] != 'product-'+identifier+'.json':
+                    # Repeat target admission under both locks before writing.
+                    if lease['journal'] == 'product-'+identifier+'.json':
+                        self._require_initial_removal(lease, identifier)
+                    else:
                         match=re.fullmatch(r'product-([a-f0-9]{32})\.json',lease['journal'])
                         completed=_optional_record(self.store,'clean-removal-'+match.group(1)) if match else None
                         if (not completed or completed.get('final_fence')!=lease['id']
