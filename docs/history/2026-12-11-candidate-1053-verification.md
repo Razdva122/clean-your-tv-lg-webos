@@ -997,18 +997,28 @@ inventory or power acceptance is inferred. Keep #410 open.
 
 [Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49964188211)
 and [desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49964188172)
-covered the affected code on `1cc91940`. Linux, browser and both frozen desktop jobs passed.
-Four macOS runtime shards were queued at merge. Updated the Root Beta removal instructions and
+passed on `1cc91940`. All four macOS runtime shards queued at merge
+subsequently passed. Updated the Root Beta removal instructions and
 localized the package preflight. Existing language guides already cover
 saved connections, verified cleanup and full restarts. Recheck the
 packaged Root, installer, updater and engine inputs at freeze.
 
 UTC+05:00 on December 17. Request around 06:53, PR opened 07:35:32,
 first clean cycle confirmed 07:54, interrupted-install cycle confirmed
-08:07:58. Final PR checks started at 08:02, merge at 08:32:53 after about 31 minutes. CI overlapped
-the replay. Active analysis, implementation and verification minutes
-were not measured separately. No owner wait during offline work.
-No final candidate was selected.
+08:07:58. Final PR checks started at 08:02, merge at 08:32:53 and
+all applicable PR jobs were green by 09:09:37. CI overlapped the replay.
+Active analysis, implementation and verification minutes were not measured
+separately. No owner wait during offline work.
+
+The [Linux x64 feedback build](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49969179251/job/154023009889)
+started in run 49969179251 at 08:37:33 on `36a17a9d` (attempt 1,
+1.34.1134, cytv 0.28.134). Its ZIP was uploaded at 08:58:08.
+It contains #1134 and predates #1132. The downloaded ZIP matched
+SHA-256 `b7d188ed34d17d3503916acb7cae22a297b083884f3bd9994bc7e55ea880bce5`.
+The isolated x86-64 CLI verified the installer runtime and all 642 public
+files. Both install and uninstall option checks passed without contacting
+a TV. [Sent to #410](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/410#issuecomment-7794755466)
+at 09:09:30. Device results pending. No final candidate was selected.
 
 ## 2026-12-17 Restored profile trial after boot (#1089)
 
