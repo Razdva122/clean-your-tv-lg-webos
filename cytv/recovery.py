@@ -36,6 +36,20 @@ def plan(write, state, summary, next_step=KEPT, actions=None):
     write.recovery_plan(value)
 
 
+def _finish_home_off(installer, pending, ask, write, *, failed_token=None):
+    kept = 'Home control will stay off. Installed packages and recovery data will be kept.'
+    write(kept)
+    if not prompts.confirm('Finish Root setup with Home control off?', ask, write):
+        write(KEPT)
+        return
+    kwargs = {'failed_token': failed_token} if failed_token is not None else {}
+    installer.finish_root_setup_disabled(expected_pending=pending, **kwargs)
+    write.recovery_plan({'state':'complete','disposition':'home-off',
+        'summary':'Root setup finished with LG Home and Home control off.',
+        'next_step': (kept if pending.get('home_backend') == 'c1-native-gate' else
+                      'Prepare updates for all TV components separately, then open Software updates. Compatibility and rollback checks still apply.')})
+
+
 def confirmed_uninstall(pending):
     """Return the identity of a saved explicit Uninstall goal."""
     if (type(pending) is not dict or pending.get('recovery_protocol') != 'clean-removal-v1'
@@ -447,6 +461,14 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                  KEPT, actions=['check', 'retain-evidence'])
             return
         if retained_retry_receipt(pending):
+            if 'finish-home-off' in assessment['actions']:
+                from .root_activation import failed_home_token
+                failed_token = failed_home_token(pending, result)
+                if not failed_token:
+                    raise UserError(BLOCKED, reason_code='pending-operation')
+                plan(write, 'ready', 'LG Home is restored.', actions=assessment['actions'])
+                _finish_home_off(installer, pending, ask, write, failed_token=failed_token)
+                return
             token = installer.retained_activation_token(pending, result)
             if not token:
                 token = installer.retained_activation_token(pending, result, routing_restore=True)
@@ -605,13 +627,7 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 installer.outcome.review_home(ask, write)
                 plan(write, 'complete', 'Review TV checks', 'Save diagnostic report…')
             elif choice == 2:
-                write('Home control will stay off. Installed packages and recovery data will be kept.')
-                if prompts.confirm('Finish Root setup with Home control off?', ask, write):
-                    installer.finish_root_setup_disabled(expected_pending=pending)
-                    write.recovery_plan({'state':'complete','disposition':'home-off',
-                        'summary':'Root setup finished with LG Home and Home control off.',
-                        'next_step': ('Home control will stay off. Installed packages and recovery data will be kept.' if native else
-                                      'Prepare updates for all TV components separately, then open Software updates. Compatibility and rollback checks still apply.')})
+                _finish_home_off(installer, pending, ask, write)
             return
         if not pending:
             if (installer.profile.get('connection') == 'root-ssh'
