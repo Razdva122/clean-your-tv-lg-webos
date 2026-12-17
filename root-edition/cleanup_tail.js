@@ -1572,15 +1572,27 @@ function canRecheckBoot() {
       throw Error('different-removal-intent');
     if (mode === 'inspect') {
       var runtimeCleanup = record && record.runtime_cleanup;
+      // The coordinator already completed the package checks under lock.
+      // Running it again would create a new boot marker on each reconnect.
+      // A missing marker authorizes only the ordinary locked tail readback.
+      var waiting =
+        runtimeCleanup &&
+        runtimeCleanup.wait_for_volatile_boot === true &&
+        record.stage === 'private-cleanup' &&
+        !record.final_fence;
       process.stdout.write(
         JSON.stringify({
           operation: id,
           removal: removal,
-          state: canRecheckBoot()
-            ? 'coordinator-ready'
-            : runtimeCleanup
-              ? 'tail-ready'
-              : 'not-ready'
+          state: waiting
+            ? exists(bootRoot)
+              ? 'restart-required'
+              : 'tail-ready'
+            : canRecheckBoot()
+              ? 'coordinator-ready'
+              : runtimeCleanup
+                ? 'tail-ready'
+                : 'not-ready'
         })
       );
     } else if (mode === 'stock-proof' || mode === 'capture-stock-proof') {

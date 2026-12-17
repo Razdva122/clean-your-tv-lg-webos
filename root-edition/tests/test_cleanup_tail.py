@@ -779,6 +779,26 @@ class CleanupTail(unittest.TestCase):
                 _,retry=self.run_tail(MODE='inspect')
                 self.assertEqual(retry['state'],'tail-ready' if started else 'coordinator-ready')
 
+    def test_volatile_session_waits_for_natural_purge_and_keeps_all_guards(self):
+        boot = self.boot_directory()
+        (self.base/'tmp').chmod(0o777)
+        self.record['cleanup_without_restart'] = True
+        self.record.pop('cleanup_verified_boot_id')
+        self.record['runtime_cleanup'].update(boot_retirement_started=False, wait_for_volatile_boot=True)
+        self.write('clean-removal-'+ID+'.json', self.record)
+        _, reply = self.run_tail(MODE='inspect', TMP_OWNER='0')
+        self.assertEqual(reply['state'], 'restart-required')
+        self.assertTrue((self.runtime/'bin/python3.13').is_file())
+        self.assertTrue(boot.exists())
+        import shutil
+        shutil.rmtree(boot)
+        _, reply = self.run_tail(MODE='inspect', TMP_OWNER='0')
+        self.assertEqual(reply['state'], 'tail-ready')
+        result, reply = self.run_tail(TMP_OWNER='0')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reply['stage'], 'verified-clean')
+        self.assertFalse(self.runtime.exists())
+
     def test_changed_reconnect_gate_cannot_cost_python_or_boot_session(self):
         boot=self.boot_directory()
         gate=self.base/'tmp'/('cytv-root-tail-'+'e'*32)

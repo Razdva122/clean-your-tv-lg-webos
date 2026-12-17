@@ -85,6 +85,9 @@ def source_bundle(installer, resolution=None):
     if release.get('runtime_variant') != installer.profile.get('root_variant'):
         raise ValueError('Home backend runtime does not match the selected Root variant')
     schema = installer.tv_info.get('home_backend_schema')
+    if (schema == 4 and release.get('runtime_variant') == 'node012-beta'
+            and release.get('embedded_install_receipt') != 'private-ipk-v1'):
+        raise ValueError('Embedded Home requires a private package observer')
     if release.get('routing') != 'compositor-keyfilter-v1' or release.get('compositor_admission') != 3:
         raise ValueError('Generic compositor admission requires a matching mount-free payload')
     if schema in (4, 5):
@@ -121,9 +124,11 @@ def stage_recovery_support(installer):
         # A saved-connection review starts without loading install payloads.
         installer.manifest = package.verify_payload(installer.payload)
     data = source_bundle(installer, resolution='1920x1080')
-    stage = '/tmp/cytv-c1-root-'+uuid.uuid4().hex
-    installer.remote.run('umask 077; mkdir '+shlex.quote(stage))
     selected = [name for name in data if not name.endswith('.ipk')]
+    stage = root_staging.create(installer.remote, 'c1-root', support_only=True,
+                                required=sum(len(data[name]) for name in selected))
+    if stage.startswith(root_staging.ROOT+'/'):
+        installer._product_digests[stage] = {name:digest(data[name]) for name in selected}
     root_staging.create_parents(installer.remote, stage, selected)
     for name in selected:
         installer.remote.upload(stage+'/'+name, data[name], mode=0o600)
@@ -131,6 +136,9 @@ def stage_recovery_support(installer):
 
 
 def remove_support(installer, stage):
+    if stage.startswith(root_staging.ROOT+'/'):
+        root_staging.retire(installer.remote,stage,digests=installer._product_digests.pop(stage))
+        return
     try:
         installer.remote.run('rm -rf '+shlex.quote(stage))
     except (OSError, RuntimeError):

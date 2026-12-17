@@ -151,6 +151,24 @@ process.stdout.write(JSON.stringify(output));
             self.assertEqual(check()['request_binding'], 'unverified')
         save(path, dict(terminal, package='/tmp/foreign'))
         self.assertEqual(check()['request_binding'], 'unverified')
+        # A new private receipt must survive loss of the host reply. A pair
+        # copied from the old public upload still cannot become a receipt.
+        private = '/var/lib/clean-your-tv-installer/cytv-root-install-'+'a'*64+'/package.ipk'
+        events = [dict(id=app,statusValue=code,details=dict(ipkFile=private,
+                  packageId='' if code==35 else app,state='installed' if code==30 else 'ipk parsing'))
+                  for code in (35,37,30)]
+        proof = dict(protocol='private-ipk-v1',ack=dict(returnValue=True,subscribed=True),
+                     request=events,monitor=events)
+        pair = dict(terminal,event=events[2],acceptance=events[1],submission=proof,disconnected=False)
+        save(path, pair)
+        self.assertEqual(check()['request_binding'], 'unverified')
+        raw=json.dumps(dict(version='0.30.0',embedded_install_receipt='private-ipk-v1')).encode()
+        self.write(root+'release.json',raw)
+        pending['release_sha']=hashlib.sha256(raw).hexdigest()
+        self.assertEqual(check()['request_binding'], 'matched')
+        for change in (dict(ack={}), dict(monitor=events[:-1]), dict(request=events[::-1])):
+            save(path,dict(pair,submission=dict(proof,**change)))
+            self.assertEqual(check()['request_binding'], 'unverified')
         save(path, terminal)
         self.write(root+'bundle.json', b'{}')
         self.assertEqual(check()['request_binding'], 'unverified')

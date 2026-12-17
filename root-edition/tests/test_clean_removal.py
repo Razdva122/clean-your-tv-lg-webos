@@ -27,6 +27,25 @@ class Device:
 
 
 class CoordinatorCleanRemoval(unittest.TestCase):
+    def test_nonsticky_ramfs_does_not_adopt_old_upload_on_resuming_removal(self):
+        import install_device
+        original = self.original()
+        volatile = Path(self.tmp.name).resolve()/'volatile'
+        volatile.mkdir()
+        volatile.chmod(0o777)
+        old = volatile/('cytv-product-'+'4'*32)
+        old.mkdir()
+        self.device.previous_stages = [old]
+        with patch.object(install_device,'TEMP',volatile), patch.object(install_device,'volatile_purge_required',return_value=True):
+            result = self.driver.clean_remove(self.id)
+            self.assertTrue(result['result']['restart_required'])
+            self.assertEqual(self.device.calls, [])
+            self.assertEqual(result['support_stages'], [])
+            self.assertEqual(result['original']['request'], original)
+            self.assertTrue(old.is_dir())
+            old.rmdir()  # Loss of the old ramfs mount, never removed by the coordinator.
+            self.assertEqual(self.driver.clean_remove(self.id)['stage'],'verified-clean')
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.owner = Ownership(Store(Path(self.tmp.name).resolve()/'installation', uid=os.getuid()))

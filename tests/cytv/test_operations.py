@@ -1817,10 +1817,12 @@ class OperationTests(unittest.TestCase):
         self.assertTrue(all(path.startswith('/tmp/cytv-') for path in remote.uploads))
         self.assertTrue(any(c[0] == 'luna' and c[1] == 'com.cleanyourtv.root.updater.service/status' for c in remote.calls))
 
-    def ramfs_remote(self, *, fail=None, unsafe=False, full=False, low_ram=False):
+    def ramfs_remote(self, *, fail=None, unsafe=False, full=False, low_ram=False, nonsticky=False):
         remote = Remote(fail=fail)
         original = remote.run
         def run(command, data=None, timeout=30):
+            if command == "LC_ALL=C stat -c '%u %f' /tmp" and nonsticky:
+                return '0 41ff'
             if command == "LC_ALL=C stat -f -c '%t' /tmp":
                 return '858458f6'
             if command == 'LC_ALL=C df -Pk /tmp':
@@ -1836,6 +1838,16 @@ class OperationTests(unittest.TestCase):
             return original(command, data=data, timeout=timeout)
         remote.run = run
         return remote
+
+    def test_nonsticky_ramfs_never_executes_coordinator_from_tmp(self):
+        from cytv.root_staging import ROOT
+        self.root_bundle()
+        remote = self.ramfs_remote(nonsticky=True)
+        installer = self.installer(remote, 'root')
+        self.assertEqual(installer.root_installation()['state'], 'fresh')
+        self.assertTrue(remote.uploads)
+        self.assertTrue(all(path.startswith(ROOT+'/cytv-coordinator-') for path in remote.uploads))
+        self.assertIsNone(installer._coordinator_code)
 
     def test_root_ramfs_install_stages_product_on_disk_and_coordinator_in_tmp(self):
         from cytv.root_staging import ROOT

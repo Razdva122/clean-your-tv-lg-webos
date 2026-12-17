@@ -11,6 +11,22 @@ from cytv.errors import UserError
 
 
 class RuntimeChoices(unittest.TestCase):
+    def test_embedded_beta_checks_private_reader_and_idle_subscription_before_reinstall(self):
+        from unittest.mock import Mock
+        from cytv.root_runtime import require_beta_request_identity
+        for reader, apps, allowed in (('CYTV_PRIVATE_READER', [], True), ('', [], False),
+                                      ('CYTV_PRIVATE_READER', [{'id':'other'}], False)):
+            remote = Mock()
+            remote.run.return_value = reader
+            remote.luna.return_value = dict(returnValue=True,subscribed=True,status=dict(apps=apps))
+            if allowed:
+                require_beta_request_identity(remote, embedded=True)
+            else:
+                with self.assertRaises(UserError):
+                    require_beta_request_identity(remote, embedded=True)
+            self.assertNotIn('sha256sum', remote.run.call_args.args[0])
+            remote.upload.assert_not_called()
+
     def test_unattributed_installers_stop_before_setup_and_reinstall_cleanup(self):
         from unittest.mock import Mock
         from cytv.operations import Installer

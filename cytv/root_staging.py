@@ -88,39 +88,48 @@ def inspect(remote):
     _run(remote)
 
 
-def check_cleanup_scratch(remote):
-    """Reject unusable scratch before upload. The TV still verifies every path under lock."""
+def check_cleanup_scratch(remote, *, ramfs=None):
+    """Choose a parent without adopting anything below a writable /tmp."""
     reply = remote.run("LC_ALL=C stat -c '%u %f' /tmp", timeout=5)
     # BusyBox stat without -L observes the entry itself, including its file type.
     # Match the final tail's narrow exception for root-owned sticky /tmp.
     if isinstance(reply, str) and re.fullmatch(r'0 [0-9a-fA-F]{4}\n?', reply):
         mode = int(reply[2:], 16)
         if stat.S_ISDIR(mode) and (not mode & 0o022 or stat.S_IMODE(mode) == 0o1777):
-            return
+            return '/tmp'
+        if mode == stat.S_IFDIR | 0o777:
+            from . import storage
+            if ramfs is True or (ramfs is None and storage._tmp_is_ramfs(remote, strict=True)):
+                return ROOT
     raise UserError('The TV temporary folder could not be verified for removal. Recovery data was kept.',
                     reason_code='cleanup-scratch-unverified')
 
 
-def create(remote, kind, *, required=0, clean_removal=False):
+def create(remote, kind, *, required=0, clean_removal=False, support_only=False, before_create=None):
     if kind not in KINDS or type(required) is not int or required < 0:
         raise ValueError('Invalid Root staging kind')
     from . import storage
     name = 'cytv-'+kind+'-'+uuid.uuid4().hex
     ramfs = remote.__dict__.get('_cytv_root_ramfs')
-    if type(ramfs) is not bool:
+    if type(ramfs) is not bool and not support_only:
         ramfs = storage._tmp_is_ramfs(remote, strict=True)
-    if ramfs and clean_removal:
-        # Cleanup must work even when the installation fills internal storage.
-        storage.ramfs_budget(remote, required, lambda _: None, clean_removal=True)
-    elif ramfs:
+    if clean_removal or support_only:
+        parent = check_cleanup_scratch(remote, ramfs=ramfs)
+    else:
+        parent = ROOT if ramfs else '/tmp'
+    stage = parent+'/'+name
+    if parent == ROOT:
         inspect(remote)
         storage.check(remote, {'/var/lib': required}, lambda _: None)
+    elif ramfs and clean_removal:
+        # Preserve low-disk recovery where volatile scratch is safe.
+        storage.ramfs_budget(remote, required, lambda _: None, clean_removal=True)
+    if before_create is not None:
+        before_create(stage)
+    if parent == ROOT:
         _run(remote, name)
-        return ROOT+'/'+name
-    if clean_removal:
-        check_cleanup_scratch(remote)
-    stage = '/tmp/'+name
-    remote.run('umask 077; mkdir '+shlex.quote(stage))
+    else:
+        remote.run('umask 077; mkdir '+shlex.quote(stage))
     return stage
 
 

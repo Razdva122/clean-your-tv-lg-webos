@@ -26,6 +26,26 @@ RECEIVER_CAPABILITIES = ['theme-receiver-v1']
 WALLPAPER_CAPABILITIES = RECEIVER_CAPABILITIES + ['wallpaper-media-v1']
 COMPOSITOR_CAPABILITIES = WALLPAPER_CAPABILITIES + ['c1-keyfilter-v1']
 LEGACY_NODE_COMPOSITOR_CAPABILITIES = WALLPAPER_CAPABILITIES + ['c1-keyfilter-v2']
+PALM_RECOVERY_CAPABILITIES = LEGACY_NODE_COMPOSITOR_CAPABILITIES + ['palm-lunasend-v1']
+PALM_SENDER = 'com.palm.lunasend'
+
+
+def palm_recovery_supported():
+    if not LEGACY_NODE_BETA:
+        return False
+    try:
+        description = json.loads(secure(Path('/usr/share/ls2/roles/prv/com.palm.lunasend.json')))
+    except FileNotFoundError:
+        return False
+    role = description['role']
+    return (role.get('exeName') == '/usr/bin/luna-send' and role.get('type') == 'privileged'
+            and [entry['service'] for entry in description['permissions']] == [PALM_SENDER])
+
+
+def palm_recovery_selected():
+    snapshot = STATE/'ls2-provision-snapshot.json'
+    return (os.path.lexists(snapshot)
+            and snapshot_capabilities(json.loads(secure(snapshot))) == PALM_RECOVERY_CAPABILITIES)
 
 def snapshot_capabilities(saved):
     capabilities = saved.get('capabilities', [])
@@ -33,7 +53,7 @@ def snapshot_capabilities(saved):
     # An OTA can retain an older registration contract. Add only the
     # screensaver methods and keep that contract intact for rollback.
     with_screensaver = tuple(base + ['screensaver-v1'] for base in ordinary)
-    if capabilities not in ordinary + (COMPOSITOR_CAPABILITIES, LEGACY_NODE_COMPOSITOR_CAPABILITIES) + with_screensaver:
+    if capabilities not in ordinary + (COMPOSITOR_CAPABILITIES, LEGACY_NODE_COMPOSITOR_CAPABILITIES, PALM_RECOVERY_CAPABILITIES) + with_screensaver:
         raise ValueError('Unknown recovery capabilities')
     return capabilities
 SYSTEM_FILES = tuple(Path(x) for x in ('/usr/bin/node','/usr/palm/services/jsservicelauncher/bootstrap-node.js','/usr/palm/services/jsservicelauncher/bootstrap.js'))
@@ -147,7 +167,7 @@ def plan(original, capabilities=None):
         clients[NAME].append('application.launcher')
         role['permissions'][0]['outbound'] += ['com.webos.applicationManager','com.webos.service.tvpower']
     apis = {NAME+'.control':[NAME+'/'+x for x in control],'activities.callbacks':[NAME+'/boot'],NAME+'.admin':[NAME+'/'+x for x in ('status','restore','register','unregister')]}
-    compositor = capabilities in (COMPOSITOR_CAPABILITIES, LEGACY_NODE_COMPOSITOR_CAPABILITIES)
+    compositor = capabilities in (COMPOSITOR_CAPABILITIES, LEGACY_NODE_COMPOSITOR_CAPABILITIES, PALM_RECOVERY_CAPABILITIES)
     if compositor:
         names=[line for line in original['service'].splitlines() if line.startswith('Name=')]
         if names not in (['Name='+NAME],['Name='+NAME+';']):
@@ -160,10 +180,21 @@ def plan(original, capabilities=None):
         apis['all'] = [LEASE_NAME+'/c1Lease', LEASE_NAME+'/c1Home']
         apis[LEASE_NAME+'.adapter-status'] = [LEASE_NAME+'/c1AdapterStatus']
         clients['com.webos.lunasend-*'] = [LEASE_NAME+'.adapter-status']
-        if capabilities == LEGACY_NODE_COMPOSITOR_CAPABILITIES:
+        if capabilities in (LEGACY_NODE_COMPOSITOR_CAPABILITIES, PALM_RECOVERY_CAPABILITIES):
             # W19's stock legacy LS2 role reaches these methods via 'private'.
             # The alias and broker still accept only the two compositor senders.
             apis['private'] = apis['all']
+        if capabilities == PALM_RECOVERY_CAPABILITIES:
+            # Only the vendor's exact client may inspect the adapter and
+            # request recovery. Never add it to the compositor sender set.
+            for entry in role['permissions']:
+                entry['inbound'].append(PALM_SENDER)
+            group = NAME+'.recovery-check'
+            clients[PALM_SENDER] = [group]
+            # The activity creator must itself be allowed to invoke its
+            # callback. Do not grant the shared activities.callbacks group.
+            apis[group] = [NAME+'/status', NAME+'/restore', NAME+'/boot', LEASE_NAME+'/c1AdapterStatus']
+            role['permissions'][0]['inbound'].append('com.palm.activitymanager')
     result = {'service': original['service'].replace(expected,'Exec='+str(RUNNER)).encode(),
             'role':encoded(role), 'client':encoded(clients), 'api':encoded(apis)}
     if compositor:
@@ -208,6 +239,11 @@ def apply():
     original = {key:secure(path).decode() for key,path in FILES.items()}
     release = json.loads(secure(STATE/'release.json'))
     capabilities = snapshot_capabilities(release)
+    if (capabilities == LEGACY_NODE_COMPOSITOR_CAPABILITIES
+            and release.get('embedded_install_receipt') == 'private-ipk-v1'
+            and json.loads(secure(STATE/'home-backend.json')).get('schema') == 4
+            and palm_recovery_supported()):
+        capabilities = PALM_RECOVERY_CAPABILITIES
     updated = plan(original, capabilities)
     STATE.mkdir(mode=0o700, exist_ok=True)
     snapshot = STATE/'ls2-provision-snapshot.json'
@@ -278,7 +314,8 @@ def startup_record():
 def rpc(method, *, writer=None):
     if method in ('register','unregister'):
         import activity
-        return activity.manage(method,secure,writer or write)
+        sender = PALM_SENDER if palm_recovery_selected() else activity.SENDER
+        return activity.manage(method,secure,writer or write,sender=sender)
     home_calls = {
         'home-read': ('com.webos.settingsservice/getSystemSettings', {'category':'general','keys':['defaultApps']}),
         'home-profiles': ('com.webos.service.systemprofile/getProfiles', {'names':['defaultApps','idleApp'],'subscribe':False}),
@@ -296,6 +333,8 @@ def _luna_reply(uri, payload, *, timeout):
     # named read here and expose negative replies solely for this exact probe.
     lease_probe = uri == 'luna://'+LEASE_NAME+'/c1AdapterStatus' and payload == {}
     identity = ['-m', 'com.webos.lunasend-cytv-adapter-'+str(os.getpid())] if lease_probe else []
+    if (lease_probe or uri in ('luna://'+NAME+'/status', 'luna://'+NAME+'/restore')) and palm_recovery_selected():
+        identity = ['-m', PALM_SENDER]
     try:
         process = subprocess.Popen(['/usr/bin/luna-send',*identity,'-n','1',uri,json.dumps(payload)],
                                    stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)

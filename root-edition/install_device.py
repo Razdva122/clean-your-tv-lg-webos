@@ -62,6 +62,23 @@ def support_stage_path(path, kind=None):
             and (kind is None or re.fullmatch('cytv-'+re.escape(kind)+'-[a-f0-9]{32}',path.name) is not None))
 
 
+def volatile_purge_required():
+    """Only a genuine root-owned nonsticky ramfs can disappear on a cold boot."""
+    import stat
+    info = TEMP.lstat()
+    if info.st_uid != 0 or info.st_mode != (stat.S_IFDIR | 0o777):
+        return False
+    output = subprocess.check_output(['stat', '-f', '-c', '%t', str(TEMP)],
+                                     env={'PATH':'/usr/bin:/bin', 'LC_ALL':'C'}, timeout=5)
+    return output.strip().lower() == b'858458f6'
+
+
+def volatile_restart():
+    return dict(stage='restart-required', reason='restart-required', current=False,
+                result=dict(removed=False, verified_clean=False, restart_required=True,
+                            restart_triggers=['volatile-cleanup-pending']))
+
+
 def support_stages(uid=0):
     stages=[path for path in TEMP.iterdir() if SUPPORT_STAGE.fullmatch(path.name)]
     if os.path.lexists(PRIVATE_TEMP):
@@ -1876,6 +1893,14 @@ class LocalDevice:
             record['runtime_cleanup']['parent_pid']=os.getpid()
             record['stage']='private-cleanup';record['state']='recovery_required'
             record['result']['private_cleanup_verified']=False
+            # Never walk, rename or unlink a boot directory beneath a writable
+            # nonsticky parent. Keep the interpreter and the original locks'
+            # identities until the volatile entry has disappeared naturally.
+            if os.path.lexists(TEMP/'clean-your-tv-root-boot') and volatile_purge_required():
+                record['runtime_cleanup']['wait_for_volatile_boot']=True
+                record['runtime_cleanup'].pop('parent_pid',None)
+                self.ownership.store.write('clean-removal-'+record['operation'],record)
+                return volatile_restart()
             self.ownership.store.write('clean-removal-'+record['operation'],record)
             source=safe_bytes(self.payload/'root-updater/cleanup_tail.js',uid=self.ownership.store.uid)
             self.cleanup_tail_started=True

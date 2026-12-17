@@ -44,6 +44,27 @@ class BindingTests(unittest.TestCase):
             self.assertEqual(self.b.current_executable(), '/usr/bin/python3')
         with self.assertRaises(ValueError): self.b.launcher_bytes('/tmp/evil')
 
+    def test_inventory_reads_allocate_for_the_open_file_and_detect_length_changes(self):
+        executable = self.managed()
+        original = os.fdopen
+        sizes = []
+        def watch(fd, mode):
+            stream = original(fd, mode)
+            read = stream.read
+            def bounded(size):
+                sizes.append(size)
+                return read(size)
+            stream.read = bounded
+            return stream
+        with patch.object(os, 'fdopen', side_effect=watch):
+            self.assertEqual(self.b._read(executable, 256*1024*1024), b'python binary')
+        self.assertEqual(sizes, [len(b'python binary')+1])
+        for delta in (-1, 1):
+            info = list(executable.stat())
+            info[6] += delta
+            with patch.object(os, 'fstat', return_value=os.stat_result(info)), self.assertRaises(ValueError):
+                self.b._read(executable)
+
     def test_legacy_state_remains_system_python_without_writes(self):
         self.assertEqual(self.b.verify_binding(self.state), '/usr/bin/python3')
         self.assertEqual(self.b.install_launcher(self.state, self.write), '/usr/bin/python3')

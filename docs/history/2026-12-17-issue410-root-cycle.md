@@ -1,0 +1,46 @@
+# W17M Root Beta installation and removal
+
+The [owner's read-only result](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/410#issuecomment-7777683351)
+on the LG 60UJ6050-UA (06.10.55, SDK 3.9.0, Node 0.12.2, remote unknown)
+matches the TV's `controls-restored` record. Neither a preview nor a support
+stage receipt was present. The original Linux x64 CLI 0.28.0 installation
+retained Root Beta 0.30.0. The later status check used the preliminary
+0.28.10 CLI. [Reported mode 777](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/410#issuecomment-7778367366)
+supports the unsafe scratch directory reproduction. It cannot identify the
+exact exception in the old run. No removal submission was recorded.
+See the [earlier replay](2026-12-15-issue410-root-lifecycle.md).
+
+## Reproduction
+
+Re-extracted the [factory image with the recorded pins](2026-11-20-embedded-home-adapter.md).
+Verified the ZIP, EPK, compositor and installer digests. LG signature
+authenticity was not independently established. Ran a network-isolated ARM
+QEMU system guest with Cortex-A15, Linux 6.1, read-only W17M partitions,
+disposable ext4 developer storage and a root-owned 0777 ramfs at `/tmp`.
+The guest used factory LS2, Node, appinstalld, SAM, WebAppMgr, notification
+manager, DB8 and Activity Manager. The local development bundle was Root
+Beta 0.0.1 with the shared native guardian and pinned ARM Python 3.13.17.
+No owner files, credentials or live TV connection were used.
+
+| Check | Observation |
+| --- | --- |
+| Scratch selection | Factory stat returned `0 41ff` and `858458f6`. Factory Node created the private product directory with mode 0700. Refuse an untrusted parent. Preserve the journal and request a cold restart to clear an existing volatile upload or boot marker. Never change the permissions of `/tmp`. |
+| Package install | The daemon ran as root and read a private 0600 IPK. The request and independent status subscriptions both returned 35, 37 and 30 with the same fresh path and without a client field. Both installs verified all 166 payload files. |
+| Package removal | The earlier guest stalled at 44 with no files and a busy installer. Starting factory notificationmgr allowed the toast close and DB8 cleanup to finish. The real removal returned 31, the installer became idle, the SAM entry disappeared and all three package paths were absent. This identifies a missing dependency of the guest. The reporter did not observe a 44 timeout. |
+| Recovery service | Unnamed and modern named calls were denied. The factory private client role names `com.palm.lunasend`. The app's own registration restricts this client to status, restore, its boot callback and read-only adapter status. The lease and Home handlers still require compositor identities. No factory role was edited. |
+| Recovery readiness | The embedded status path previously required the manifest that finalize publishes only after status and registration succeed. Pending status now reports integrity unverified. Activation still requires the complete proof. |
+| Activity registration | The creator must be allowed to invoke its callback. The factory service canonicalizes the two method schemes to `palm://`. The exact creator, name, callback, trigger, parameters and type flags must match the private receipt. |
+
+The fresh install protocol binds a single submission to a cryptographically
+random private path, two live subscriptions, a positive acknowledgement,
+matching ordered events and byte-for-byte package readback. A path is not a
+caller identity. The desktop and device must agree on the embedded backend
+and receipt contract. The original unbound submission remains unresolved
+until explicit cleanup. Never replay it, synthesize a client, accept an app
+listing as completion or reuse this contract for an updater.
+
+The service tests model the Upstart job and display, device identity and
+remote hardware. The compositor task used for process readback is suspended.
+The [earlier QML test](2026-11-20-embedded-home-adapter.md) separately covers
+controller death. Physical Home, emergency input, graphics, focus, sound,
+standby, cold power, OTA and rollback on the owner's TV remain unverified.
