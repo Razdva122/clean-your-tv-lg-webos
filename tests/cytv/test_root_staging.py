@@ -21,6 +21,30 @@ class RootStagingTests(unittest.TestCase):
             self.assertRegex(stage, (root_staging.ROOT if ramfs else '/tmp') + r'/cytv-c1-root-[a-f0-9]{32}$')
             self.assertEqual(inspect.call_count, int(ramfs))
 
+    def test_removal_checks_the_actual_scratch_parent_before_creating_a_stage(self):
+        for reply in ('0 41ff', '0 a1ff', '0 81ed', '1000 43ff', '', '0 43ff\nPRIVATE', None):
+            with self.subTest(reply=repr(reply)):
+                remote = Mock()
+                remote.__dict__['_cytv_root_ramfs'] = False
+                remote.run.side_effect = [reply]
+                with self.assertRaises(UserError) as error:
+                    root_staging.create(remote, 'product', clean_removal=True)
+                self.assertEqual(error.exception.reason_code, 'cleanup-scratch-unverified')
+                self.assertNotIn('PRIVATE', str(error.exception))
+                remote.run.assert_called_once_with("LC_ALL=C stat -c '%u %f' /tmp", timeout=5)
+
+        remote = Mock()
+        remote.run.side_effect = ConnectionResetError()
+        with self.assertRaises(ConnectionResetError):
+            root_staging.check_cleanup_scratch(remote)
+
+        for reply in ('0 41ed', '0 43ff\n'):
+            remote = Mock()
+            remote.__dict__['_cytv_root_ramfs'] = False
+            remote.run.side_effect = [reply, '']
+            stage = root_staging.create(remote, 'product', clean_removal=True)
+            self.assertEqual(remote.run.call_args.args[0], 'umask 077; mkdir ' + stage)
+
     def test_unknown_temporary_type_never_falls_back_to_ram(self):
         for reply in ('', 'PRIVATE', OSError('unavailable')):
             remote = Mock(); remote.run.side_effect = [reply]

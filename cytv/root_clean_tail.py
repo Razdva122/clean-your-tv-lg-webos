@@ -6,6 +6,7 @@ import shlex
 import uuid
 
 from .errors import UserError, TVCommandError
+from .root_staging import check_cleanup_scratch
 
 
 # Node 0.12 rejects the "-" entry point. Drain the verified bytes before
@@ -55,6 +56,7 @@ def resume(installer, pending):
     stages=list(pending.get('root_tail_stages',[]))
     if any(not isinstance(item,str) or not re.fullmatch(r'/tmp/cytv-root-tail-[a-f0-9]{32}',item) for item in stages):
         raise UserError('Removal evidence changed. Recovery data was kept.')
+    check_cleanup_scratch(installer.remote)
     stages.append(stage)
     installer.store.checkpoint(installer.profile,root_tail_stages=stages)
     installer.remote.run('umask 077; mkdir '+stage)

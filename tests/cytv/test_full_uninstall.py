@@ -29,6 +29,7 @@ class FullUninstallTests(unittest.TestCase):
         device={'outcome':terminal,'present':True,'requests':[],
                 'target_operation':'b'*32,'target_lease':'c'*32,'target_removal':'e'*32}
         def run(command,**kwargs):
+            if command == "LC_ALL=C stat -c '%u %f' /tmp":return device.get('scratch', '0 43ff')
             if command == "LC_ALL=C stat -f -c '%t' /tmp":return 'ef53'
             if '/install_driver.py ' not in command:return ''
             words=shlex.split(command);action=words[next(i for i,w in enumerate(words) if w.endswith('/install_driver.py'))+1]
@@ -54,6 +55,24 @@ class FullUninstallTests(unittest.TestCase):
         inst._select_python=MagicMock(return_value='/usr/bin/python3')
         inst.prepare_root_helper_removal=MagicMock(return_value={'mode':'absent'})
         return inst,remote,store,profile,calls,device
+
+    def test_untrusted_scratch_preserves_the_last_stage_before_any_upload_or_request(self):
+        from cytv import diagnostics
+        installer, remote, store, profile, calls, device = self.fixture()
+        device['scratch'] = '0 41ff'
+        store.request_clean_removal(profile)
+        prior = '/tmp/cytv-product-' + 'a' * 32
+        store.checkpoint(profile, stage='controls-restored', product_payload=prior,
+                         support_upload=prior, cleanup_stages=[prior])
+        before = store.pending(profile)
+        with self.assertRaises(UserError) as error:
+            installer.uninstall_project()
+        self.assertEqual(store.pending(profile), before)
+        self.assertFalse(calls)
+        remote.upload_file.assert_not_called()
+        report = diagnostics.create_report(store, 'uninstall', profile, 'uninstall', error.exception)
+        self.assertEqual(json.loads(report.read_text())['reason_code'], 'cleanup-scratch-unverified')
+        self.assertNotIn(prior, report.read_text())
 
     def test_full_removal_is_one_device_operation_and_no_host_luna_mutation(self):
         inst,remote,store,profile,calls,device=self.fixture()
