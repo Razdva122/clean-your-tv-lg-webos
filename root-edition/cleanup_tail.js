@@ -1308,7 +1308,7 @@ function requireIdle() {
         throw processGuard('owned-path');
     });
 }
-function retire(path, inventory, pin, removeRoot, scratch) {
+function planRetirement(path, inventory, pin, scratch) {
   if (scratch && !supportPath(path, 'root-tail'))
     throw Error('invalid-tail-stage');
   if (!exists(path)) return;
@@ -1340,6 +1340,7 @@ function retire(path, inventory, pin, removeRoot, scratch) {
           info = fs.lstatSync(full);
         if (info.isSymbolicLink()) {
           if (
+            path === bootRoot ||
             info.uid !== uid ||
             (!scratch &&
               (!inventory ||
@@ -1392,7 +1393,10 @@ function retire(path, inventory, pin, removeRoot, scratch) {
               if (!identity(info, fs.fstatSync(file)))
                 throw Error('runtime-member-changed');
             } finally {
-              fs.closeSync(file);
+              // Hold the three possible session files across retirement so
+              // an unlinked inode cannot be reused by a replacement.
+              if (path === bootRoot && !pin) opened.push(file);
+              else fs.closeSync(file);
             }
           }
           plan.push({ fd: fd, name: name, info: info, dir: false });
@@ -1404,7 +1408,45 @@ function retire(path, inventory, pin, removeRoot, scratch) {
     if (!identity(item.info, fs.lstatSync(at(item.fd, item.name))))
       throw Error('cleanup-member-changed');
   });
-  plan.forEach(function (item) {
+  if (path === bootRoot && pin) {
+    if (
+      plan.length !== pin.items.length ||
+      plan.some(function (item, index) {
+        var before = pin.items[index];
+        return item.name !== before.name || !identity(item.info, before.info);
+      })
+    )
+      throw Error('cleanup-member-changed');
+  }
+  return { root: root, dev: info.dev, ino: info.ino, items: plan };
+}
+function retirementParent(path, root) {
+  var slash = path.lastIndexOf('/'),
+    parent = openDir(path.slice(0, slash), true),
+    name = path.slice(slash + 1);
+  if (!identity(fs.fstatSync(root), fs.lstatSync(at(parent, name))))
+    throw Error('cleanup-root-changed');
+  return { fd: parent, name: name };
+}
+function preflightGate(entry) {
+  var start = opened.length;
+  try {
+    var gate = planRetirement(entry.path, null, entry, true);
+    if (gate) retirementParent(entry.path, gate.root);
+  } finally {
+    while (opened.length > start) fs.closeSync(opened.pop());
+  }
+}
+function retire(path, inventory, pin, removeRoot, scratch) {
+  var checked = planRetirement(path, inventory, pin, scratch);
+  if (!checked) {
+    if (path === bootRoot && pin) throw Error('cleanup-root-changed');
+    return;
+  }
+  // Validate the runtime parent before the first unlink as well as before
+  // rmdir. A sticky ancestor does not qualify as a private runtime parent.
+  if (path === runtime) retirementParent(path, checked.root);
+  checked.items.forEach(function (item) {
     var path = at(item.fd, item.name);
     if (!identity(item.info, fs.lstatSync(path)))
       throw Error('cleanup-member-changed');
@@ -1412,13 +1454,9 @@ function retire(path, inventory, pin, removeRoot, scratch) {
     fs.fsyncSync(item.fd);
   });
   if (removeRoot) {
-    var slash = path.lastIndexOf('/'),
-      parent = openDir(path.slice(0, slash), true),
-      name = path.slice(slash + 1);
-    if (!identity(fs.fstatSync(root), fs.lstatSync(at(parent, name))))
-      throw Error('cleanup-root-changed');
-    fs.rmdirSync(at(parent, name));
-    fs.fsyncSync(parent);
+    var parent = retirementParent(path, checked.root);
+    fs.rmdirSync(at(parent.fd, parent.name));
+    fs.fsyncSync(parent.fd);
   }
 }
 function finalizeFence() {
@@ -1745,6 +1783,17 @@ function canRecheckBoot() {
         // The parent is allowed to wait for its own child tail with the same flock.
         // Other users of this private runtime prevent retirement.
         requireIdle();
+        // Refuse known blockers before losing the coordinator or recording
+        // boot retirement. Keep the original session pinned, then recheck
+        // each tree at retirement. A new session must fail final readback.
+        var bootFiles = {
+          'session.lock': true,
+          'session.json': true,
+          'normal.json': true
+        };
+        var boot = planRetirement(bootRoot, bootFiles, null, false);
+        if (boot) retirementParent(bootRoot, boot.root);
+        gates.forEach(preflightGate);
         (record.support_stages || []).forEach(function (stage) {
           if (!supportPath(stage.path, 'product'))
             throw Error('invalid-support-stage');
@@ -1763,12 +1812,7 @@ function canRecheckBoot() {
           write(directory, 'clean-removal-' + id + '.json', record);
         }
         retire(runtime, cleanup.files, null, true);
-        retire(
-          bootRoot,
-          { 'session.lock': true, 'session.json': true, 'normal.json': true },
-          null,
-          true
-        );
+        if (boot) retire(bootRoot, bootFiles, boot, true);
         gates.forEach(function (entry) {
           retire(entry.path, null, entry, true, true);
         });

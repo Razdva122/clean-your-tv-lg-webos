@@ -507,3 +507,43 @@ test('#1079: only a webOS 5 fullscreen physical Home requests playback pause', (
     assert.equal(h.calls.length, 1);
   }
 });
+
+test('#1121: only diagnostic launches report the renderer outcome', () => {
+  for (const outcome of [
+    'overlay',
+    'full',
+    'timeout',
+    'invalid',
+    'superseded'
+  ]) {
+    const h = host(
+      '{}',
+      outcome === 'full' ? 'builtin:classic' : 'builtin:ribbon'
+    );
+    h.render();
+    const params = h.physical(4);
+    params.cytvHome.trace = 'a'.repeat(32);
+    h.send('webOSRelaunch', params);
+    if (outcome === 'timeout') {
+      const timeout = { returnValue: false, bridgeTimeout: true };
+      h.calls[0].reply(timeout);
+      h.calls[1].reply(timeout);
+    } else
+      h.calls[0].reply(
+        outcome === 'invalid'
+          ? {}
+          : outcome === 'superseded'
+            ? { returnValue: false, superseded: true }
+            : h.context(4)
+      );
+    assert.match(h.calls.at(-1).uri, /presentationOutcome$/);
+    assert.deepEqual(
+      { ...h.calls.at(-1).args },
+      { trace: params.cytvHome.trace, outcome }
+    );
+    assert.equal(
+      h.mode(),
+      ['overlay', 'full'].includes(outcome) ? outcome : 'closed'
+    );
+  }
+});

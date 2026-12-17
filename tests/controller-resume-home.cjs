@@ -16,6 +16,7 @@ function controller({
   pid = 1,
   startupForeground = (done) => done(LG),
   homeManifest,
+  foregroundRead,
   homePopup,
   pausePlayback,
   apps = ['com.example.video'],
@@ -155,6 +156,7 @@ function controller({
             pausePlayback,
             foreground(done) {
               if (currentForeground === undefined) startupForeground(done);
+              else if (foregroundRead) foregroundRead(done);
               else done(currentForeground);
             },
             setForegroundDiagnostics(callback) {
@@ -1926,4 +1928,112 @@ test('#1084: a superseded context must never overwrite a newer response', () => 
   assert.equal(JSON.parse(latest).id, 'b'.repeat(32));
   delayed(preservedSource);
   assert.equal(c.files.get(irChannel + 'response.json'), latest);
+});
+
+// The standard IR remote also starts LG Home. Vary only the subscription
+// timing around the 700 ms fallback. SAM acknowledgement and WAM delivery
+// use offsets from the original recording as simulation inputs.
+for (const arrival of [380, 701, 940]) {
+  test('#1084: first IR window survives LG Home at +' + arrival + ' ms', () => {
+    let visible = false;
+    const c = controller({ homePopup: (done) => done(visible) });
+    c.fg('com.example.video');
+    const start = c.clock.Date.now();
+    irPress(c);
+    c.clock.setTimeout(() => c.fg(LG), arrival);
+    c.advance(Math.min(700, arrival));
+    const first = c.homeCalls()[1];
+    assert.equal(first.at - start, Math.min(700, arrival));
+    c.advance(186);
+    first.reply();
+    c.advance(241);
+    const reply = c.ribbonControl('presentationContext');
+    const fact = require('../launcher/home-presentation').nativeContext(
+      reply,
+      first.request.params.cytvHome.generation,
+      400
+    );
+    visible = !!(fact && reply.session);
+    c.advance(10500);
+    assert.ok(visible, 'renderer must accept the first grant');
+    assert.equal(fact.eligible, false, 'no player under LG Home');
+    assert.equal(c.homeCalls().length, 2, 'startup and one physical launch');
+  });
+}
+
+test('#1084: late LG Home settles only the current IR app handoff', () => {
+  for (const action of [
+    'gap',
+    'fullhome',
+    'magic',
+    'back',
+    'lost',
+    'new press',
+    'other app',
+    'timeout',
+    'consumed',
+    'rejected',
+    'takeover'
+  ]) {
+    const c = controller();
+    c.fg('com.example.video');
+    if (action === 'magic')
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    else irPress(c);
+    c.advance(700);
+    const first = c.homeCalls()[1];
+    const generation = first.request.params.cytvHome.generation;
+    first.reply(action !== 'rejected');
+    if (action === 'gap') c.fg('');
+    if (action === 'back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (action === 'lost')
+      c.worker().stdout.emit('data', Buffer.from('IR_LOST\n'));
+    if (action === 'new press') irPress(c);
+    if (action === 'other app') c.fg('another.app');
+    if (action === 'takeover') c.fg(HOME);
+    if (action === 'consumed') c.ribbonControl('presentationContext');
+    c.advance(action === 'timeout' ? 2500 : 80);
+    c.fg(action === 'fullhome' ? 'com.webos.app.fullhome' : LG);
+    const reply = c.ribbonControl('presentationContext');
+    assert.equal(
+      reply.generation === generation,
+      action === 'gap' || action === 'fullhome',
+      action
+    );
+    assert.equal(reply.eligible, false, action);
+  }
+});
+
+test('#1084: LG Home overtaking a pending foreground read cannot pause the old player', () => {
+  let complete;
+  const c = controller({
+    foregroundRead(done) {
+      complete = done;
+    },
+    pausePlayback() {
+      assert.fail('stale player Pause');
+    }
+  });
+  const app = 'com.example.video';
+  c.fg(app);
+  irPress(c);
+  c.advance(700);
+  const first = c.homeCalls()[1];
+  first.reply();
+  const generation = first.request.params.cytvHome.generation;
+  assert.equal(
+    c.ribbonControl('presentationContext', {
+      pauseGeneration: generation,
+      pauseUntil: c.clock.Date.now() + 1500
+    }),
+    null
+  );
+  c.fg(LG);
+  complete(app);
+  const reply = JSON.parse(c.files.get(irChannel + 'response.json'));
+  assert.equal(reply.generation, generation);
+  assert.ok(reply.returnValue && reply.session);
+  assert.equal(reply.eligible, false);
+  assert.equal(reply.content, null);
 });

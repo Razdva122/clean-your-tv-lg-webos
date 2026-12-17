@@ -261,6 +261,7 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | :---: | --- | --- |
 | ✅ | OLED55G36LA · No-root | SDK 9.2.2 |
 | ✅ | OLED65C27LA · Root | 9.2.1-2617 |
+| ❔ | 55UT7570PUB · No-root | 24 |
 | ❔ | OLED55C37LA · Root | 24; SDK 9.2.1 |
 
 </details>

@@ -26,6 +26,8 @@ class RootTailWire(unittest.TestCase):
     def test_expected_intent_reaches_both_node_entrypoints_and_reply_is_bound(self):
         commands=[]
         def run(command,**kwargs):
+            if command == "LC_ALL=C stat -c '%u %f' /tmp":
+                return '0 43ff'
             commands.append(shlex.split(command))
             if 'inspect' in commands[-1]:
                 return json.dumps({'operation':'a'*32,'removal':'d'*32,'state':'tail-ready'})
@@ -61,6 +63,8 @@ process.stdout.write(JSON.stringify({
         modes = []
 
         def run(command, **kwargs):
+            if command == "LC_ALL=C stat -c '%u %f' /tmp":
+                return '0 43ff'
             args = shlex.split(command)
             if '/usr/bin/node' not in args:
                 return ''
@@ -78,6 +82,19 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(modes, ['tail-ready', 'complete'])
         self.assertEqual(reply['descriptors'], ['3', '4', '5'])
         self.assertEqual(reply['gate'], hashlib.sha256(b'current verified gate').hexdigest())
+
+    def test_untrusted_temporary_parent_preserves_existing_tail_receipts(self):
+        self.pending['root_tail_stages'] = ['/tmp/cytv-root-tail-' + 'c' * 32]
+        self.installer.remote.run.side_effect = [
+            json.dumps({'operation': 'a' * 32, 'removal': 'd' * 32, 'state': 'tail-ready'}),
+            '0 41ff',
+        ]
+        with self.assertRaises(UserError) as error:
+            resume(self.installer, self.pending)
+        self.assertEqual(error.exception.reason_code, 'cleanup-scratch-unverified')
+        self.installer.store.checkpoint.assert_not_called()
+        self.installer.remote.upload.assert_not_called()
+        self.assertEqual(self.installer.remote.run.call_count, 2)
 
     def test_changed_cleanup_source_refuses_before_remote_execution(self):
         (self.installer.payload / 'root-updater' / 'cleanup_tail.js').write_bytes(b'changed')
@@ -115,6 +132,8 @@ process.stdout.write(JSON.stringify({
         def run(command,**kwargs):
             if 'inspect' in shlex.split(command):
                 return json.dumps({'operation':'a'*32,'removal':'d'*32,'state':'tail-ready'})
+            if command == "LC_ALL=C stat -c '%u %f' /tmp":
+                return '0 43ff'
             if 'finish' in shlex.split(command):raise TVCommandError(1)
             return ''
         self.installer.remote.run.side_effect=run

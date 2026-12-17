@@ -549,8 +549,30 @@ filled its viewport. Native scaling and a slow bridge remain hypotheses.
 | RC1053-1084-GFX | Select the existing 1080p pair only on the reported verified non-UHD Developer Mode configuration. Preserve the normal selection, package verification and recovery elsewhere. 110 operation and three graphics cases passed, including one isolated rerun after a sandbox font-cache denial. |
 | RC1053-1084-CONTEXT | A withheld first reply initially failed the new check. The popup now stays transparent pending one fresh request within 3.8 seconds total. 16 window and 193 controller cases passed including stale callbacks, Back, IR retry and Stop. Both packaged variants passed Chrome with mocked TV services and full viewport coverage. |
 | RC1053-1084-TV | **Partial, preliminary 1.34.1084.** The [owner confirmed](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1084#issuecomment-7711842949) full coverage on direct launch and after one standard IR Home press. CYTV stayed visible. Handoff remains slow. LG Home appeared first for about 10 seconds, then about 6 seconds on a subsequent press from another app. |
+| RC1053-1084-C1-1121 | **Pending owner feedback.** [#1121](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1121) extends the #1084 context retry check to LG OLED48C1PSB, webOS 6.5.3-47, firmware and remote unknown. [Requested on 1.34.1084](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1121#issuecomment-7756972702) with the same preliminary macOS arm64 archive linked below. From YouTube, press physical Home once and observe for 15 seconds. Expect CYTV to appear and stay visible. Record delay, transient surfaces and final destination. This checks handoff independently of IR routing and HD sizing. |
 
-On 2026-12-15 (UTC+05:00) the owner also reported that switching the TV
+The #1121 No-root install on macOS arm64 (installer 0.28.0, exact release
+and TV component versions unknown) passed startup. The owner saw no response
+to Home. Three presses produced three accepted launches within 80–114 ms.
+The only window list preceded the presses. Later YouTube samples came from
+the subscription cache. The owner reported normal Home after reverting to
+v1.31.1. No context timeout or shared cause with #1084 is established.
+The [comparable C1 image](2026-12-08-issue1031-root-home-readback.md)
+covers the stock key handler, not this model's live popup presentation.
+Audio, standby, cold boot, OTA and final artifact acceptance remain untested.
+Active minutes for analysis, implementation and verification are unknown.
+Owner wait started with the linked request on 2026-12-16.
+
+The #1121 diagnostic changes are separate from that preliminary artifact.
+The original recording lacked any window update after dispatch. To cover
+that gap, a virtual SSAP replay held the player card constant and observed
+a listed popup, its absence and a missing reply. The renderer fixture
+covered fullscreen, overlay and rejected context lookups. Controller,
+service authorization, bounded channel storage and installer export tests
+passed locally. These are simulated outcomes, not evidence that the C1
+timed out. See [Home diagnostic events](../HELPER-DIAGNOSTICS.md).
+
+On 2026-12-15 (UTC+05:00) the #1084 owner also reported that switching the TV
 off and on left LG Home visible without automatic CYTV startup. The power
 transition and Helper state are unknown. Standby and AC cold boot remain
 separate unverified cases, as do audio, OTA and rollback. The delay is
@@ -926,3 +948,27 @@ passive checks (72 total, one skip). [Desktop runtime](https://github.com/Razdva
 passed. Five macos-latest jobs in [Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49702462234)
 were queued at merge after about 41 minutes of CI. Active analysis,
 implementation and verification minutes unknown. No full candidate selected.
+
+## 2026-12-17 Retained Home launch failure (#971)
+
+[PR #1133](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1133)
+merged at `dbe01763`. On v1.34.0 the recovery check for a retained
+activation rejected `home_failed` because only `input_expired` can retry.
+The new default-No confirmation rechecks the same stopped attempt,
+installed files and inactive routing before archiving the local operation.
+It leaves LG Home selected and does not retry activation.
+
+[Offline firmware inspection and replay](../development/C1-NATIVE-GATE.md#retained-launch-failure-on-32lq63006la)
+used the LG 32LQ63006LA image for 04.60.91, SDK 7.6.0. Both rejection
+and malformed replies reproduced the stop. The live reply and timing
+remain unknown. No physical TV was used.
+
+Times are UTC+05:00. Handoff around 06:52, recovery cause isolated by
+06:56, firmware verified by 07:01 and host replay complete by 07:04.
+The reported state reproduced the block on v1.34.0. All 350 focused
+tests passed on the fix, including Qt confirmation and changed evidence.
+The PR opened at 07:07:15. [CI](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49956543029)
+passed from 07:07:18 to 07:28:41 (21m 23s including queue). Merge at
+07:29:05. [Feedback build 1.34.1133](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49959745623)
+started at 07:29:46 on `9c557cd9` (attempt 1, cytv 0.28.133).
+Device validation remains open. This build cannot establish release acceptance.

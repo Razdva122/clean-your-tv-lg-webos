@@ -90,6 +90,8 @@ vm.runInNewContext(fs.readFileSync('renewal-service/service.js', 'utf8'), {
   clearTimeout,
   require(n) {
     if (n === 'fs') return jailed;
+    if (n === './state-permissions')
+      return require('./storage-fixture.cjs').create(jailed);
     if (n === 'webos-service') return Service;
     if (n === './home-control') {
       const storage = require('./storage-fixture.cjs').create(jailed);
@@ -193,6 +195,33 @@ function call(app, method = 'homeStatus', payload = {}) {
       'service never needs the other app mount'
     );
     assert.equal(typeof methods.listApps, 'function');
+    const report = { trace: 'a'.repeat(32), outcome: 'timeout' };
+    assert.equal(
+      (await call('other.app', 'presentationOutcome', report)).returnValue,
+      false
+    );
+    for (const bad of [
+      { ...report, extra: true },
+      { ...report, outcome: 'PRIVATE' },
+      { ...report, trace: 'bad' }
+    ])
+      assert.equal(
+        (await call('com.gathin.tvhome', 'presentationOutcome', bad))
+          .returnValue,
+        false
+      );
+    assert.equal(writes.length, 1);
+    assert.equal(
+      (await call('com.gathin.tvhome', 'presentationOutcome', report))
+        .returnValue,
+      true
+    );
+    assert.deepEqual(
+      JSON.parse(
+        fs.readFileSync(root + '/state/home-control/presentation-outcome.json')
+      ),
+      report
+    );
     const beforeCatalog = writes.length;
     for (const app of [
       'other.app',

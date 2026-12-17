@@ -355,6 +355,11 @@
       "summary": "Verify the webOS 6 factory Home route when defaultApps is undefined (#440)"
     },
     {
+      "pr": 1122,
+      "issues": [],
+      "summary": "Stop Root cleanup if its journal disappears after the initial reservation"
+    },
+    {
       "pr": 1123,
       "issues": [
         410
@@ -362,11 +367,57 @@
       "summary": "Show saved TV progress in read-only Root Beta removal status"
     },
     {
+      "pr": 1124,
+      "issues": [
+        1084,
+        1121
+      ],
+      "summary": "Trace No-root Home window and renderer outcomes for #1121"
+    },
+    {
       "pr": 1125,
       "issues": [
         1089
       ],
       "summary": "Keep Magic Remote cursor-show from blocking Root input readiness"
+    },
+    {
+      "pr": 1126,
+      "issues": [],
+      "summary": "Label the installer checkpoint in interrupted Root removal diagnostics"
+    },
+    {
+      "pr": 1127,
+      "issues": [],
+      "summary": "Record partial No-root Home behavior on LG 55UT7570PUB"
+    },
+    {
+      "pr": 1128,
+      "issues": [
+        1084
+      ],
+      "summary": "Preserve the first IR Home launch when LG Home reports late (#1084)"
+    },
+    {
+      "pr": 1129,
+      "issues": [
+        410
+      ],
+      "summary": "Refuse unusable temporary storage before uploading Root removal files"
+    },
+    {
+      "pr": 1130,
+      "issues": [
+        410
+      ],
+      "summary": "Keep private Python when Root cleanup cannot retire its boot session"
+    },
+    {
+      "pr": 1133,
+      "issues": [
+        971
+      ],
+      "summary": "Finish verified Root recovery with LG Home after home_failed"
     }
   ],
   "excluded": [],

@@ -224,6 +224,10 @@ def assess(profile, pending, observation=None):
         if (observation.get('can_finish_home_off') is True and pending['action']=='activate-root'
                 and pending.get('stage')=='enable' and pending.get('home_backend')!='c1-native-gate'):
             return result('setup-ready', 'packages-verified', 'finish-home-off', 'retain-evidence')
+        if observation.get('native_home_off_verified') is True:
+            from .root_activation import failed_home_token
+            if failed_home_token(pending, observation):
+                return result('setup-ready', 'packages-verified', 'finish-home-off', 'retain-evidence')
         if observation.get('can_resume_root_setup') is True:
             if (pending['action'] == 'uninstall' or
                     (pending['action'] == 'install' and pending.get('product_operation') and

@@ -125,6 +125,7 @@ module.exports = function (
     popupRequest = null,
     displacedId = null,
     diagnosticId = null,
+    diagnosticRead = null,
     onDiagnosticWindows = null,
     requestSequence = 0,
     retryHomeLayout = null,
@@ -243,6 +244,41 @@ module.exports = function (
       if (popupRequest === request) settlePopup(null);
     }
   }
+  // The recorder must never occupy a routing, IR retry or renderer slot.
+  function finishDiagnosticRead(windows) {
+    var read = diagnosticRead;
+    if (!read) return;
+    diagnosticRead = null;
+    clearTimeout(read.timer);
+    read.done(windows);
+  }
+  function readDiagnosticWindows(done) {
+    if (
+      !onDiagnosticWindows ||
+      !registered ||
+      !socket ||
+      closed ||
+      diagnosticRead
+    )
+      return done(null);
+    var read = { id: diagnosticPrefix + ++requestSequence, done: done };
+    diagnosticRead = read;
+    read.timer = setTimeout(function () {
+      if (diagnosticRead === read) finishDiagnosticRead(null);
+    }, 400);
+    try {
+      socket.send(
+        JSON.stringify({
+          type: 'request',
+          id: read.id,
+          uri: foregroundUri,
+          payload: { extraInfo: true }
+        })
+      );
+    } catch (ignore) {
+      if (diagnosticRead === read) finishDiagnosticRead(null);
+    }
+  }
   function subscribeDiagnosticWindows() {
     if (!registered || !onDiagnosticWindows || diagnosticId) return;
     diagnosticId = diagnosticPrefix + ++requestSequence;
@@ -260,6 +296,7 @@ module.exports = function (
     }
   }
   function setForegroundDiagnostics(callback) {
+    finishDiagnosticRead(null);
     var previousId = diagnosticId;
     diagnosticId = null;
     onDiagnosticWindows = callback;
@@ -480,15 +517,18 @@ module.exports = function (
         return;
       }
       if (typeof m.id === 'string' && m.id.indexOf(diagnosticPrefix) === 0) {
-        if (m.id === diagnosticId) {
+        var windows =
+          m.type === 'response' &&
+          m.payload &&
+          m.payload.returnValue !== false &&
+          Array.isArray(m.payload.foregroundAppInfo)
+            ? m.payload.foregroundAppInfo
+            : null;
+        if (diagnosticRead && m.id === diagnosticRead.id)
+          finishDiagnosticRead(windows);
+        else if (m.id === diagnosticId) {
           if (m.type === 'error') diagnosticId = null;
-          else if (
-            m.type === 'response' &&
-            m.payload &&
-            m.payload.returnValue !== false &&
-            Array.isArray(m.payload.foregroundAppInfo)
-          )
-            onDiagnosticWindows(m.payload.foregroundAppInfo);
+          else if (windows) onDiagnosticWindows(windows);
         }
         return;
       }
@@ -692,6 +732,7 @@ module.exports = function (
       settle(null);
       onReset();
       settlePopup(null);
+      finishDiagnosticRead(null);
       log({ event: 'screen-watch-disconnected', code: code });
       later();
     });
@@ -700,6 +741,7 @@ module.exports = function (
   return {
     foreground: foreground,
     homePopup: homePopup,
+    readDiagnosticWindows: readDiagnosticWindows,
     pausePlayback: pausePlayback,
     probeHomeLayout: function () {
       if (retryHomeLayout) retryHomeLayout();
@@ -714,6 +756,7 @@ module.exports = function (
       if (cleanup) cleanup();
       onReset();
       settlePopup(null);
+      finishDiagnosticRead(null);
       if (socket) socket.terminate();
     }
   };

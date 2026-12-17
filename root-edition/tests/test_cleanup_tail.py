@@ -41,7 +41,12 @@ function device(info,p){
  return info;
 }
 var fs=Object.create(real);
-fs.openSync=function(p,flags,mode){var fd=real.openSync(path(p),flags,mode);paths[fd]=path(p);return fd;};
+fs.openSync=function(p,flags,mode){
+ var fd=real.openSync(path(p),flags,mode);
+ // Fixture UID and device metadata must also match descriptor-relative opens.
+ paths[fd]=process.env.CYTV_REAL_PROC_FD==='1'?real.readlinkSync('/proc/self/fd/'+fd):path(p);
+ return fd;
+};
 fs.fstatSync=function(fd){var info=real.fstatSync(fd);if(process.env.TMP_OWNER && paths[fd]===base+'/tmp')info.uid=Number(process.env.TMP_OWNER);if(process.env.SYSTEM_DEVICE&&paths[fd].indexOf(base+'/usr/')===0)info.dev=45851;return device(info,paths[fd]);};
 ['lstatSync','readFileSync','readlinkSync','realpathSync','readdirSync','rmdirSync','unlinkSync'].forEach(function(name){fs[name]=function(p){
  if(name==='readdirSync' && process.env.SWAP_RUNTIME && process.env.CYTV_REAL_PROC_FD==='1' && /^\/proc\/self\/fd\/\d+$/.test(p)){
@@ -53,6 +58,15 @@ fs.fstatSync=function(fd){var info=real.fstatSync(fd);if(process.env.TMP_OWNER &
  if(name==='unlinkSync'||name==='rmdirSync'){
   var target=path(p),descriptor=/^\/proc\/self\/fd\/(\d+)(.*)$/.exec(target);
   calls.push([name,descriptor?real.readlinkSync('/proc/self/fd/'+descriptor[1])+descriptor[2]:target]);
+  if(base!=='/' && process.env.REPLACE_BOOT && /\/python3\.13$/.test(target)){
+   var boot=base+'/tmp/clean-your-tv-root-boot';
+   if(process.env.REPLACE_BOOT==='file')real.unlinkSync(boot+'/session.json');
+   else {
+    if(real.existsSync(boot))real.renameSync(boot,boot+'-previous');
+    if(process.env.REPLACE_BOOT!=='moved')real.mkdirSync(boot,448);
+   }
+   if(process.env.REPLACE_BOOT!=='moved')real.writeFileSync(boot+'/session.json','new session');
+  }
   if(process.env.FAIL_MEMBER && path(p).slice(-process.env.FAIL_MEMBER.length)===process.env.FAIL_MEMBER)throw Error('injected storage interruption');
  }
  var value=real[name].apply(real,[path(p)].concat(Array.prototype.slice.call(arguments,1)));
@@ -398,6 +412,12 @@ class CleanupTail(unittest.TestCase):
         compiled=self.base/'legacy-tail.js'
         compiled.write_bytes(compile_root_beta({'cleanup_tail.js':SOURCE.read_bytes()})['cleanup_tail.js'])
         with patch.dict(os.environ, NODE8=os.environ['NODE012']):
+            self.boot_directory()
+            (self.base/'tmp').chmod(0o777)
+            result,reply=self.run_tail(source=compiled, TMP_OWNER='0')
+            self.assertEqual(reply['cleanup_error'],'unsafe-cleanup-directory')
+            self.assertTrue((self.runtime/'bin/python3.13').is_file())
+            (self.base/'tmp').chmod(0o755)
             result,reply=self.run_tail(source=compiled)
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(reply['stage'],'verified-clean')
@@ -441,7 +461,7 @@ class CleanupTail(unittest.TestCase):
             'operation':'../foreign', 'removal':'d'*32, 'state':'recovery_required',
             'stage':'private-cleanup', 'current':False, 'reason':'private-cleanup-incomplete','cleanup_error':'invalid-cleanup-selector'})
 
-    def first_handoff(self, managed_executor=False, executable_symlink=False, native=False, diagnostic=False, node012=False):
+    def first_handoff(self, managed_executor=False, executable_symlink=False, native=False, diagnostic=False, node012=False, unsafe_boot=False):
         import fcntl
         import install_device
         import python_binding
@@ -463,7 +483,9 @@ class CleanupTail(unittest.TestCase):
             from scripts.root_node_build import compile_root_beta
             source = compile_root_beta({'cleanup_tail.js': source})['cleanup_tail.js']
         (payload/'root-updater/cleanup_tail.js').write_bytes(source)
-        boot=self.boot_directory() if native else None
+        boot=self.boot_directory() if native or unsafe_boot else None
+        if unsafe_boot:
+            (self.base/'tmp').chmod(0o777)
         if native:
             import shutil
             shutil.rmtree(self.runtime.parent)
@@ -501,7 +523,7 @@ class CleanupTail(unittest.TestCase):
             runtime = os.environ['NODE012'] if node012 else os.environ.get('NODE8', 'node')
             result=run([runtime, *args[1:]], input=harness.encode(),
                        stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,pass_fds=kwargs['pass_fds'],timeout=15)
-            self.assertEqual(result.returncode,1 if diagnostic else 0,result.stderr.decode())
+            self.assertEqual(result.returncode,1 if diagnostic or unsafe_boot else 0,result.stderr.decode())
             return result
         directory=python_binding._directory
         with patch.object(python_binding,'MANAGED_ROOT',self.runtime.parent), \
@@ -526,6 +548,12 @@ class CleanupTail(unittest.TestCase):
                     self.assertFalse(boot.exists())
                     return
                 reply=device.finish_clean_tail(self.record)
+                if unsafe_boot:
+                    self.assertEqual(reply['cleanup_error'],'unsafe-cleanup-directory')
+                    self.assertTrue(executable.is_file())
+                    self.assertTrue((boot/'session.json').is_file())
+                    self.assertEqual(json.loads((self.base/'first-mutations.json').read_text()),[])
+                    return
                 self.assertIsNotNone(reply,'Native Python still requires the final Node absence proof')
                 self.assertEqual(reply['stage'],'verified-clean',reply)
                 self.assertTrue(reply['result']['verified_clean'])
@@ -552,6 +580,9 @@ class CleanupTail(unittest.TestCase):
                     self.assertEqual((self.state/('clean-removal-'+ID+'.json')).read_bytes(),before)
                     self.assertEqual(len(calls),1)
                     self.assertFalse(self.runtime.parent.exists());self.assertFalse(boot.exists())
+
+    def test_first_handoff_keeps_managed_python_when_boot_parent_is_unsafe(self):
+        self.first_handoff(unsafe_boot=True)
 
     def test_python_handoff_relays_safe_tail_guard_to_existing_stderr(self):
         self.first_handoff(native=True,diagnostic=True)
@@ -727,12 +758,83 @@ class CleanupTail(unittest.TestCase):
                 result,reply=self.run_tail(TMP_OWNER=owner)
                 self.assertNotEqual(result.returncode,0)
                 self.assertTrue(directory.exists())
+                self.assertTrue((self.runtime/'bin/python3.13').is_file())
+
+    def test_boot_preflight_preserves_same_boot_retry_boundary(self):
+        self.boot_directory()
+        (self.base/'tmp').chmod(0o777)
+        self.record['cleanup_without_restart']=True
+        self.record.pop('cleanup_verified_boot_id')
+        for started in (None, False, True):
+            with self.subTest(started=started):
+                if started is not None:
+                    self.record['runtime_cleanup']['boot_retirement_started']=started
+                self.write('clean-removal-'+ID+'.json',self.record)
+                _,reply=self.run_tail(TMP_OWNER='0')
+                self.assertEqual(reply['cleanup_error'],'unsafe-cleanup-directory')
+                self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
+                saved=json.loads((self.state/('clean-removal-'+ID+'.json')).read_text())
+                self.assertIs(saved['runtime_cleanup'].get('boot_retirement_started'),started)
+                self.assertEqual(saved['stage'],'private-cleanup')
+                _,retry=self.run_tail(MODE='inspect')
+                self.assertEqual(retry['state'],'tail-ready' if started else 'coordinator-ready')
+
+    def test_changed_reconnect_gate_cannot_cost_python_or_boot_session(self):
+        boot=self.boot_directory()
+        gate=self.base/'tmp'/('cytv-root-tail-'+'e'*32)
+        gate.mkdir(mode=0o700)
+        info=gate.stat()
+        self.record['tail_stages']=[dict(path='/tmp/'+gate.name,dev=info.st_dev,ino=info.st_ino+1)]
+        self.write('clean-removal-'+ID+'.json',self.record)
+        _,reply=self.run_tail()
+        self.assertEqual(reply['cleanup_error'],'cleanup-root-changed')
+        self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
+        self.assertTrue((self.runtime/'bin/python3.13').is_file())
+        self.assertTrue((boot/'session.json').is_file())
+
+    def test_replaced_boot_session_after_preflight_is_never_retired(self):
+        for change in ('created','replaced','file','moved'):
+            with self.subTest(change=change):
+                case=CleanupTail()
+                case.setUp()
+                self.addCleanup(case.doCleanups)
+                if change!='created':
+                    case.boot_directory()
+                result,reply=case.run_tail(REPLACE_BOOT=change)
+                self.assertNotEqual(result.returncode,0)
+                if change=='moved':
+                    self.assertEqual(reply['cleanup_error'],'cleanup-root-changed')
+                    self.assertTrue((case.base/'tmp/clean-your-tv-root-boot-previous/session.json').is_file())
+                else:
+                    self.assertEqual((case.base/'tmp/clean-your-tv-root-boot/session.json').read_text(),'new session')
+                case.assert_completion_pending_after_retirement()
+
+    def test_boot_session_link_is_not_a_runtime_inventory_link(self):
+        boot=self.boot_directory()
+        (boot/'session.json').unlink()
+        (boot/'session.json').symlink_to(self.runtime/'bin/python3.13')
+        _,reply=self.run_tail()
+        self.assertEqual(reply['cleanup_error'],'unsafe-cleanup-member')
+        self.assertTrue((boot/'session.json').is_symlink())
+        self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
+
+    def test_interrupted_boot_retirement_resumes_without_python(self):
+        boot=self.boot_directory()
+        result,_=self.run_tail(FAIL_MEMBER='session.json')
+        self.assertNotEqual(result.returncode,0)
+        self.assertFalse(self.runtime.exists())
+        self.assertTrue((boot/'session.json').is_file())
+        _,retry=self.run_tail(MODE='inspect')
+        self.assertEqual(retry['state'],'tail-ready')
+        _,reply=self.run_tail()
+        self.assertEqual(reply['stage'],'verified-clean')
+        self.assertFalse(boot.exists())
 
     def test_other_sticky_parent_does_not_gain_tmp_exception(self):
         self.runtime.parent.chmod(0o1777)
         result,reply=self.run_tail()
         self.assertNotEqual(result.returncode,0)
-        self.assertTrue(self.runtime.exists())
+        self.assertTrue((self.runtime/'bin/python3.13').is_file())
         self.assertEqual(reply.get('cleanup_error'),'unsafe-cleanup-member')
 
     def test_sticky_private_boot_leaf_does_not_gain_parent_exception(self):
@@ -744,6 +846,7 @@ class CleanupTail(unittest.TestCase):
     def test_unknown_boot_directory_member_is_preserved(self):
         directory=self.boot_directory();(directory/'foreign').write_text('preserve')
         result,reply=self.run_tail();self.assertNotEqual(result.returncode,0)
+        self.assertTrue((self.runtime/'bin/python3.13').is_file())
         self.assertEqual(sorted(p.name for p in directory.iterdir()),['foreign','normal.json','session.json','session.lock'])
 
     def test_unsafe_boot_directory_and_hardlink_are_preserved(self):

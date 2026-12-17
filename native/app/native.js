@@ -492,6 +492,20 @@ function keepOpeningHome(id) {
   var opening = openingHome;
   if (!opening || opening.generation !== presentation.generation())
     return false;
+  // The same IR key also launches LG Home. Its subscription event can
+  // arrive after our fallback dispatch but before the popup asks for its
+  // context (#1084). Keep the launch, discard the old player's Pause intent.
+  if (
+    irHomeGuard &&
+    irHomeGuard.generation === opening.generation &&
+    irHomeGuard.source === opening.source &&
+    isStockHome(id) &&
+    (lastForeground === opening.source || lastForeground === '') &&
+    monotonic() < opening.gapUntil
+  ) {
+    openingHome = null;
+    return true;
+  }
   if (
     id === '' &&
     lastForeground === opening.source &&
@@ -777,6 +791,103 @@ function syncDiagnosticWindows() {
       diagnosticUntil ? recordDiagnosticWindows : null
     );
 }
+// A cached card can remain unchanged under a popup. Sample before and
+// after the two context deadlines without touching the routing state.
+function observeHomeLaunch(sequence, capture, hint) {
+  var trace;
+  try {
+    trace = require('crypto').randomBytes(16).toString('hex');
+    hint.trace = trace;
+  } catch (ignore) {}
+  function readOutcome() {
+    if (!trace) return;
+    try {
+      var result = JSON.parse(
+        storage.readChannelRecord(renewalChannel, 'presentation-outcome')
+      );
+      if (
+        result &&
+        result.trace === trace &&
+        [
+          'full',
+          'overlay',
+          'timeout',
+          'busy',
+          'superseded',
+          'invalid',
+          'late'
+        ].indexOf(result.outcome) >= 0
+      ) {
+        diagnostic('presentation-outcome', {
+          launchSequence: sequence,
+          outcome: result.outcome
+        });
+        trace = null;
+      }
+    } catch (ignore) {}
+  }
+  var press = homeSequence;
+  function current() {
+    return (
+      diagnosticUntil &&
+      monotonic() < diagnosticUntil &&
+      capture === diagnosticSession &&
+      sequence === launchSequence &&
+      press === homeSequence &&
+      !stopping &&
+      !stopRequested
+    );
+  }
+  function sample(index) {
+    if (!current()) return;
+    readOutcome();
+    if (index === 3) return;
+    function record(windows) {
+      if (!current()) return;
+      var state = 'unavailable';
+      if (windows && windows.length && windows.length <= 16) {
+        state = 'not-listed';
+        for (var i = 0; i < windows.length; i++) {
+          var item = windows[i];
+          if (
+            !item ||
+            typeof item.appId !== 'string' ||
+            typeof item.windowType !== 'string'
+          ) {
+            state = 'unavailable';
+            break;
+          }
+          if (item.appId !== 'com.gathin.tvhome') continue;
+          state =
+            item.hidden === true ||
+            item.visible === false ||
+            item.obscured === true
+              ? 'hidden'
+              : item.windowType === '_WEBOS_WINDOW_TYPE_POPUP'
+                ? 'popup'
+                : 'listed';
+          break;
+        }
+      }
+      diagnostic('home-window', {
+        launchSequence: sequence,
+        windowState: state
+      });
+    }
+    if (screenWatch && screenWatch.readDiagnosticWindows)
+      screenWatch.readDiagnosticWindows(record);
+    else record(null);
+    setTimeout(
+      function () {
+        sample(index + 1);
+      },
+      index ? 2000 : 1400
+    );
+  }
+  setTimeout(function () {
+    sample(0);
+  }, 800);
+}
 function recordDiagnosticWindows(windows) {
   var safe = [];
   windows.slice(0, 16).forEach(function (window) {
@@ -891,6 +1002,13 @@ log({
 function launch(id, done, params, timeout) {
   var request = ++launchSequence;
   diagnostic('launch-request', { launchSequence: request, id: id });
+  if (
+    diagnosticUntil &&
+    params &&
+    params.cytvHome &&
+    params.cytvHome.reason === 'home'
+  )
+    observeHomeLaunch(request, diagnosticSession, params.cytvHome);
   var settled = false;
   var deadline = setTimeout(function () {
     if (settled) return;
@@ -1385,6 +1503,9 @@ function handleHomeRequest(channel, request, respond) {
     ) {
       var dismissed = presentation.dismiss(request.generation);
       if (dismissed) {
+        diagnostic('presentation-dismissed', {
+          launchSequence: launchSequence
+        });
         cancelIrHome();
         cancelResume();
         screenPolicy.reset();

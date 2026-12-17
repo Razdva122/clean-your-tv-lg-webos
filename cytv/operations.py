@@ -1858,6 +1858,11 @@ else:
                   else self._status(reconcile=False, trusted_recovery=pending is not None and
                                     pending.get('recovery_protocol') == 'root-final-readback-v1'))
         from .root_passive import collect_beta, direct_native
+        from .root_activation import failed_home_token
+        if self.profile['edition'] == 'root' and failed_home_token(pending, result):
+            result['native_home_off_verified'] = (
+                self.root_setup_inactive(result['device']['result'])
+                and self.root_files_match(pending) and self.store.pending(self.profile) == pending)
         if self.profile['edition'] == 'root' and direct_native(pending):
             proof = collect_beta(self.remote, pending)
             self.tv_info['root_beta_state'] = proof
@@ -2327,7 +2332,7 @@ else:
                 self._root_setup_check(pending_checks[0] if pending_checks else current, 'unverified')
             return False
 
-    def finish_root_setup_disabled(self, expected_pending=None):
+    def finish_root_setup_disabled(self, expected_pending=None, *, failed_token=None):
         """Archive verified setup without activating Home or resubmitting packages."""
         previous=self.store.pending(self.profile)
         if expected_pending is not None and previous != expected_pending:
@@ -2335,12 +2340,16 @@ else:
         product=bool(previous and previous.get('action')=='install' and previous.get('product_operation'))
         result=self.inspect_root_product(previous) if product else self.observe_recovery()
         from .root_passive import direct_native
+        from .root_activation import failed_home_token
+        failed = (failed_token is not None and failed_home_token(previous, result) == failed_token
+                  and result.get('native_home_off_verified') is True)
         native = direct_native(previous) and result.get('native_home_off_verified') is True
         if (self.profile['edition'] != 'root' or not previous
                 or self.store.pending(self.profile) != previous
+                or (failed_token is not None and not failed)
                 or (previous.get('action') != 'activate-root' and not product and not native)
-                or (previous.get('home_backend') == 'c1-native-gate' and not native)
-                or (result.get('can_resume_root_setup') is not True
+                or (previous.get('home_backend') == 'c1-native-gate' and not (native or failed))
+                or (not failed and result.get('can_resume_root_setup') is not True
                     and result.get('can_finish_home_off') is not True)):
             raise UserError('Root setup could not be verified for continuation. Recovery data was kept.')
         from .state import private_write
@@ -2349,7 +2358,9 @@ else:
         receipt=self.store.recovery(self.profile,'finish-root-setup-disabled')
         record = {'action': 'finish-root-setup-disabled', 'stage': 'verified',
                   'home_changed': False, 'previous': previous}
-        if native:
+        if failed:
+            record['original_stop'] = 'home_failed'
+        elif native:
             record['native_request_verified'] = True
         else:
             record['baseline_sha'] = result['device']['product']['result']['baseline_sha'] if product else previous['baseline_sha']
@@ -2359,7 +2370,7 @@ else:
             record_native_installation(self)
         self.store.finish(self.profile)
         self.outcome.packages_verified()
-        return {'home_changed':False,'updates_ready':not native and self.profile.get('root_variant') != 'node012-beta','home_control':'disabled'}
+        return {'home_changed':False,'updates_ready':not (native or failed) and self.profile.get('root_variant') != 'node012-beta','home_control':'disabled'}
 
     def retained_activation_token(self, pending, observation, *, routing_restore=False):
         from .root_activation import retained_filter_token, retained_retry_receipt, retained_retry_token

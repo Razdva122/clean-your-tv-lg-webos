@@ -44,6 +44,21 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
       fs.unlinkSync(file);
       assert.deepEqual(storage.channelRequestHints(dir), {});
     }
+    const outcome = JSON.stringify({
+      trace: 'a'.repeat(32),
+      outcome: 'timeout'
+    });
+    storage.atomicRecord(dir, 'presentation-outcome', outcome);
+    assert.equal(
+      storage.readChannelRecord(dir, 'presentation-outcome'),
+      outcome
+    );
+    assert.deepEqual(storage.channelRequestHints(dir), {});
+    const file = path.join(dir, 'presentation-outcome.json');
+    assert.equal(fs.statSync(file).mode & 0o777, 0o660);
+    fs.writeFileSync(file, 'x'.repeat(257));
+    assert.throws(() => storage.readChannelRecord(dir, 'presentation-outcome'));
+    fs.unlinkSync(file);
     const seen = {};
     let reads = 0;
     for (const prefix of ['home', 'input', 'catalog', 'ribbon']) {

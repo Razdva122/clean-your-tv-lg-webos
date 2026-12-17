@@ -308,6 +308,7 @@ function displayRequest(method, message) {
   'ribbonDisplayPermit',
   'ribbonDisplayResult',
   'presentationDismissed',
+  'presentationOutcome',
   'screensaverStatus',
   'screensaverConfigure',
   'screensaverPreview',
@@ -340,6 +341,36 @@ function displayRequest(method, message) {
       method === 'ribbonDisplayResult'
     )
       return displayRequest(method, m);
+    if (method === 'presentationOutcome') {
+      // One best-effort diagnostic record, independent of the control queues.
+      var report = m.payload;
+      var saved = false;
+      if (
+        report &&
+        Object.keys(report).length === 2 &&
+        typeof report.trace === 'string' &&
+        /^[a-f0-9]{32}$/.test(report.trace) &&
+        [
+          'full',
+          'overlay',
+          'timeout',
+          'busy',
+          'superseded',
+          'invalid',
+          'late'
+        ].indexOf(report.outcome) >= 0
+      ) {
+        try {
+          saved = require('./state-permissions').atomicRecord(
+            dir + '/home-control',
+            'presentation-outcome',
+            JSON.stringify({ trace: report.trace, outcome: report.outcome })
+          );
+        } catch (ignore) {}
+      }
+      m.respond({ returnValue: !!saved });
+      return;
+    }
     if (method === 'fullscreenHomeContext') {
       ribbonControl(method, m.payload).then(function (reply) {
         m.respond(reply);
