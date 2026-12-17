@@ -30,7 +30,10 @@ class FullUninstallTests(unittest.TestCase):
                 'target_operation':'b'*32,'target_lease':'c'*32,'target_removal':'e'*32}
         def run(command,**kwargs):
             if command == "LC_ALL=C stat -c '%u %f' /tmp":return device.get('scratch', '0 43ff')
-            if command == "LC_ALL=C stat -f -c '%t' /tmp":return 'ef53'
+            if command == "LC_ALL=C stat -f -c '%t' /tmp":return device.get('tmp_type','ef53')
+            if command == "LC_ALL=C stat -f -c '%t' /var/lib":return 'ef53'
+            if command == 'LC_ALL=C df -Pk /var/lib':return 'disk 90000 100 89900 1% /var'
+            if 'CYTV_ROOT_STAGE_READY' in command:return 'CYTV_ROOT_STAGE_READY'
             if '/install_driver.py ' not in command:return ''
             words=shlex.split(command);action=words[next(i for i,w in enumerate(words) if w.endswith('/install_driver.py'))+1]
             operation=words[words.index('--operation')+1];calls.append((action,operation))
@@ -38,6 +41,7 @@ class FullUninstallTests(unittest.TestCase):
                 return json.dumps(dict(operation=operation,state='fresh',
                     **{key:device[key] for key in ('target_operation','target_lease','target_removal')}))
             if action=='clean-remove':
+                device['retained'] = [words[i+1] for i,word in enumerate(words) if word=='--retire-stage']
                 self.assertEqual(operation,device['target_operation'])
                 intent=words[words.index('--removal-intent')+1]
                 lease=words[words.index('--removal-lease')+1]
@@ -55,6 +59,22 @@ class FullUninstallTests(unittest.TestCase):
         inst._select_python=MagicMock(return_value='/usr/bin/python3')
         inst.prepare_root_helper_removal=MagicMock(return_value={'mode':'absent'})
         return inst,remote,store,profile,calls,device
+
+    def test_controls_restored_retry_on_nonsticky_ramfs_keeps_original_selectors(self):
+        from cytv.root_staging import ROOT
+        installer, remote, store, profile, calls, device = self.fixture()
+        device.update(scratch='0 41ff', tmp_type='858458f6')
+        store.request_clean_removal(profile)
+        prior = '/tmp/cytv-product-' + 'a'*32
+        store.checkpoint(profile, stage='controls-restored', product_payload=prior,
+                         support_upload=prior,cleanup_stages=[prior],
+                         removal_target_operation='b'*32,removal_target_intent='e'*32,removal_target_lease='c'*32)
+        self.assertTrue(installer.uninstall_project()['verified_clean'])
+        self.assertEqual(device['requests'],[('b'*32,'e'*32,'c'*32)])
+        self.assertEqual(device['retained'], [prior])
+        self.assertTrue(remote.upload_file.called)
+        for upload in remote.upload_file.call_args_list:
+            self.assertTrue(upload.args[0].startswith(ROOT+'/cytv-product-'))
 
     def test_untrusted_scratch_preserves_the_last_stage_before_any_upload_or_request(self):
         from cytv import diagnostics

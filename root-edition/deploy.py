@@ -308,7 +308,7 @@ def require_compositor_bundle(release, migrate=False):
         raise ValueError('Experimental Home setup requires a current compositor bundle and a fresh installation')
 
 
-def observe_root_package(package, observe, experimental_c1_gate):
+def observe_root_package(package, observe, experimental_c1_gate, *, private_submission=False):
     acceptance = None
 
     def accepted(event):
@@ -318,7 +318,11 @@ def observe_root_package(package, observe, experimental_c1_gate):
 
     terminal = observe(APP, package, timeout=120,
             on_ready=lambda: write_stage('install-submitting', package=package),
-            on_accepted=accepted)
+            on_accepted=accepted, **({'private_submission': True} if private_submission else {}))
+    if private_submission:
+        from installation import terminal_install
+        if not terminal_install(terminal,APP) or acceptance is None or acceptance != terminal.get('acceptance'):
+            raise OutcomeUnknown('Private IPK receipt unconfirmed')
     if terminal is not None:
         # Later provisioning stages replace deploy.json. Retain the original
         # upload and the matched acceptance beside the independent completion.
@@ -333,6 +337,7 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
     if STATE.exists() or STATE.is_symlink() or any(p.exists() or p.is_symlink() for p in installed_paths()):
         raise FileExistsError('Candidate or state already exists; inspect and recover, never retry blindly')
     admission = None
+    private_submission = False
     if experimental_c1_gate:
         manifest = verify_bundle(bundle, allow_experimental=True)
         release = json.loads(checked_file(Path(bundle).resolve(), 'release.json'))
@@ -387,13 +392,14 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
         target = STATE / 'runtime' / helper
         target.write_bytes(checked_file(Path(bundle).resolve(), 'runtime/' + helper)); target.chmod(0o700)
         from runtime import c1_keyfilter as backend
-        backend.prepare(STATE, release['native_sha256'], admission)
+        selected = backend.prepare(STATE, release['native_sha256'], admission)
+        private_submission = LEGACY_NODE_BETA and selected['schema'] == 4
         check = backend.native(['--selfcheck'], STATE)
         if check.get('backend') != 'c1-native-gate' or check.get('selfcheck') is not True:
             raise ValueError('Native C1 executable selfcheck failed before package submission')
     install_launcher(STATE, write_binding)
     package = str(Path(bundle).resolve() / manifest['package'])
-    observe_root_package(package, observe, experimental_c1_gate)
+    observe_root_package(package, observe, experimental_c1_gate, private_submission=private_submission)
     write_stage('install-observed')
     release = json.loads((Path(bundle) / 'release.json').read_text())
     verify_payload(release)

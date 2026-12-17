@@ -47,8 +47,10 @@ def _read(path, limit=1048576):
         if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
                 or info.st_uid != EXPECTED_UID or info.st_mode & 0o022 or info.st_size > limit):
             raise ValueError('Unsafe Python file: '+str(path))
-        raw = stream.read(limit+1)
-        if len(raw) > limit: raise ValueError('Oversized Python file')
+        # The inventory contains thousands of small files. The absolute cap
+        # (256 MiB) must never be the requested allocation for every member.
+        raw = stream.read(info.st_size+1)
+        if len(raw) != info.st_size: raise ValueError('Python file length changed')
         return raw
 
 

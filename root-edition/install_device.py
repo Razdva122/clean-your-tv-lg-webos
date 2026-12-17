@@ -62,6 +62,23 @@ def support_stage_path(path, kind=None):
             and (kind is None or re.fullmatch('cytv-'+re.escape(kind)+'-[a-f0-9]{32}',path.name) is not None))
 
 
+def volatile_purge_required():
+    """Only a genuine root-owned nonsticky ramfs can disappear on a cold boot."""
+    import stat
+    info = TEMP.lstat()
+    if info.st_uid != 0 or info.st_mode != (stat.S_IFDIR | 0o777):
+        return False
+    output = subprocess.check_output(['stat', '-f', '-c', '%t', str(TEMP)],
+                                     env={'PATH':'/usr/bin:/bin', 'LC_ALL':'C'}, timeout=5)
+    return output.strip().lower() == b'858458f6'
+
+
+def volatile_restart():
+    return dict(stage='restart-required', reason='restart-required', current=False,
+                result=dict(removed=False, verified_clean=False, restart_required=True,
+                            restart_triggers=['volatile-cleanup-pending']))
+
+
 def support_stages(uid=0):
     stages=[path for path in TEMP.iterdir() if SUPPORT_STAGE.fullmatch(path.name)]
     if os.path.lexists(PRIVATE_TEMP):
@@ -953,6 +970,41 @@ class LocalDevice:
                 and safe_bytes(ROOT/'home-backend.json', uid=store.uid) == raw.encode()
                 and read_journal(ROOT/'deploy.json') == dict(version=1, app=APP, stage='cancellation-admitted'))
 
+    def completed_preview(self, record):
+        """A never-launched installed app can also yield 'app is not running'.
+
+        Accept the two-boot drain only with this installation's original
+        completed lease and receipt. Keep the provision rollback mandatory.
+        """
+        from installation import terminal_install
+        original = record['original']
+        request = original.get('request') or {}
+        lease = original.get('lease') or {}
+        deployment = dict(version=1, app=APP, stage='installed-recovery-only')
+        if (lease.get('owner') != 'product' or lease.get('terminal') is not True
+                or lease.get('stage') != 'complete' or lease.get('id') != record['lease']
+                or lease.get('journal') != 'product-'+record['operation']+'.json'
+                or original.get('submission') is not None
+                or (record.get('fenced_components') or {}).get('deploy') != deployment
+                or original['components'].get('deploy') != deployment
+                or request.get('operation') != record['operation'] or request.get('lease') != record['lease']
+                or request.get('action') != 'install' or request.get('state') != 'complete'
+                or request.get('stage') != 'complete' or request.get('code') != 'verified'
+                or request.get('home_changed') is not False
+                or request.get('result') != dict(returnValue=True, installed=APP, home_changed=False)):
+            return False
+        store = self.ownership.store
+        raw = store.read('routing-backup-'+record['operation']).get('home-backend.json')
+        if (not isinstance(raw,str) or json.loads(raw).get('schema') != 4
+                or store.read('request-'+record['operation']) != request
+                or safe_bytes(ROOT/'home-backend.json',uid=store.uid) != raw.encode()
+                or read_journal(ROOT/'deploy.json') != dict(deployment,stage='cancellation-admitted')):
+            return False
+        terminal = read_journal(ROOT/'install-terminal.json')
+        snapshot = read_journal(ROOT/'ls2-provision-snapshot.json')
+        return (terminal_install(terminal,APP) and 'submission' in terminal
+                and isinstance(snapshot,dict) and snapshot.get('service') == APP+'.service')
+
     def preview_state(self):
         try:
             registered = APP in self.apps()
@@ -970,7 +1022,13 @@ class LocalDevice:
         finished = ('package-removal' in record['done'] and expected == 'absent'
                     and record['packages'].get(APP, {}).get('state') == 'absent'
                     and not os.path.lexists(ROOT/'home-backend.json'))
-        if (not finished and not self.interrupted_preview(record)
+        if not finished and self.completed_preview(record):
+            if 'controls-restored' in record['done']:
+                if self.beta_removal_snapshot(record) is None or os.path.lexists(INIT/'50-clean-your-tv-root'):
+                    raise ValueError('preview_fence_unverified')
+            elif expected != 'registered':
+                raise ValueError('preview_state_changed')
+        elif (not finished and not self.interrupted_preview(record)
                 or _optional_record(self.ownership.store,'owner-backup-'+record['operation']) is not None
                 or os.path.lexists(INIT/'50-clean-your-tv-root')
                 or any(os.path.lexists(ROOT/name) for name in (
@@ -1131,7 +1189,7 @@ class LocalDevice:
                     # key-up and emergency restoration execute before unregister.
                     with cleanup_step('runtime-restore'):
                         missing_preview = None
-                        if provision.LEGACY_NODE_BETA and self.interrupted_preview(record):
+                        if provision.LEGACY_NODE_BETA and (self.interrupted_preview(record) or self.completed_preview(record)):
                             missing_preview = 'restarted' if preview_boot else 'checkpoint'
                         elif preview_boot:
                             raise ValueError('preview_absence_changed')
@@ -1339,7 +1397,7 @@ class LocalDevice:
                             provision.verify_beta_removal_registration(
                                 self.rpc, fenced_deploy=(record.get('fenced_components') or {}).get('deploy'))
                         else:
-                            provision.verify_beta_removal_registration(self.rpc, snapshot)
+                            self.verify_beta_rollback(record, snapshot)
                         if self.beta_removal_snapshot(record) != snapshot:
                             raise ValueError('provision_evidence_changed')
                         if preview_boot:
@@ -1421,6 +1479,17 @@ class LocalDevice:
             save('private-cleanup')
         return {'removed':True,'verified_clean':True,'applications_services_startup_removed':True,'private_cleanup_verified':True,
                 'temporary_files_retained':self.has_untracked_support(record)}
+
+    def verify_beta_rollback(self, record, snapshot):
+        import provision
+        from clean_removal import restored_native_schema
+        # The isolated coordinator only ships updater support. Select the
+        # same live alias probe using the descriptor already authenticated
+        # by the restore child and rechecked against the current files.
+        backup = self.ownership.store.read('routing-backup-'+record['operation'])
+        if restored_native_schema(record, backup) == 4:
+            return provision.verify_embedded_activation_retired(snapshot)
+        return provision.verify_beta_removal_registration(self.rpc, snapshot)
 
     def beta_removal_snapshot(self, record):
         """A retry must not select a weaker hub probe after partial cleanup."""
@@ -1876,6 +1945,14 @@ class LocalDevice:
             record['runtime_cleanup']['parent_pid']=os.getpid()
             record['stage']='private-cleanup';record['state']='recovery_required'
             record['result']['private_cleanup_verified']=False
+            # Never walk, rename or unlink a boot directory beneath a writable
+            # nonsticky parent. Keep the interpreter and the original locks'
+            # identities until the volatile entry has disappeared naturally.
+            if os.path.lexists(TEMP/'clean-your-tv-root-boot') and volatile_purge_required():
+                record['runtime_cleanup']['wait_for_volatile_boot']=True
+                record['runtime_cleanup'].pop('parent_pid',None)
+                self.ownership.store.write('clean-removal-'+record['operation'],record)
+                return volatile_restart()
             self.ownership.store.write('clean-removal-'+record['operation'],record)
             source=safe_bytes(self.payload/'root-updater/cleanup_tail.js',uid=self.ownership.store.uid)
             self.cleanup_tail_started=True

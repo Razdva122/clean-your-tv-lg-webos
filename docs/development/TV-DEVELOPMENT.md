@@ -112,6 +112,12 @@ binary. The earlier operation on the reporting TV still requires a verified
 recovery procedure. This bench exercised a test web IPK and the host preflight.
 Physical Home routing, standby, updates and rollback were outside the test.
 
+The [W17M replay](../history/2026-12-17-issue410-root-cycle.md) exercises a
+separate fresh-install receipt for the embedded QML backend. It requires a
+root-only IPK path, a verified idle reader, matching live subscriptions and
+full payload verification. It cannot validate an old interrupted submission.
+Keep the W17P refusal for paths without this contract.
+
 For an interrupted direct native installation, use `cytv status --read-only`
 with the same saved connection. This allows hidden SSH credential entry without
 enrolling a new key, saving a profile or reconciling receipts. The passive

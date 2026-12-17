@@ -33,6 +33,22 @@ class EmbeddedHomeTests(unittest.TestCase):
         patch.object(self.k, 'process_start', return_value=123).start()
         patch.object(self.k, 'boot_identity', return_value='12345678-1234-1234-1234-123456789abc').start()
 
+    def test_prepublication_status_is_readable_without_asserting_readiness(self):
+        k = self.k
+        with patch.object(k,'selection',return_value={'schema':4}), \
+                patch.object(k,'embedded_adapter',return_value=self.e), \
+                patch.object(self.e,'current',return_value=(42,self.e.STOCK_QML)), \
+                patch.object(k,'native'), patch.object(k,'validate_native',return_value={'healthy':False}), \
+                patch.object(k,'read_intent',return_value={'enabled':False,'phase':'disabled'}), \
+                patch.object(k,'verify_ready',side_effect=FileNotFoundError):
+            result = k.status(self.root,self.uid)
+            self.assertFalse(result['recovery']['integrity_verified'])
+            self.assertFalse(result['persistent_enable_available'])
+            self.assertFalse(result['effective']['routing_active'])
+            with patch.object(self.e,'current',side_effect=ValueError('unknown stock state')):
+                with self.assertRaisesRegex(ValueError,'unknown stock state'):
+                    k.status(self.root,self.uid)
+
     def test_removal_probe_checks_live_stock_qml_on_each_read(self):
         executable=self.root/'surface-manager-starfish'
         executable.write_bytes(b'\x7fELF\x01\x01\x01'+b'\0'*11+b'\x28\0'+b'\0'*32+b'LSM_MAIN_QML\0qrc:///main.qml\0')

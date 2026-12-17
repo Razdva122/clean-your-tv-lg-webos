@@ -918,6 +918,15 @@ def validate_native(value):
     return value
 
 
+def recovery_status():
+    # finalize asks the service for status before publishing the recovery
+    # manifest. A status read must never authorize enable or hide route drift.
+    try:
+        return verify_ready()
+    except (OSError,ValueError,RuntimeError,ImportError):
+        return {'integrity_verified':False}
+
+
 def status(root=STATE, uid=0):
     selected = selection(root, uid)
     if selected is None: raise ValueError('Compositor backend not selected')
@@ -934,7 +943,7 @@ def status(root=STATE, uid=0):
         if reconnecting: view['phase'] = 'input-reconnecting'
         return dict(backend=BACKEND, routing=ROUTING, experimental=True,
                     effective=value, intent=view,
-                    recovery=verify_ready(), candidate=APP,
+                    recovery=recovery_status(), candidate=APP,
                     update_home_resume_available=False, persistent_enable_available=False)
     ribbon = selected['schema'] == 5
     chain=read_chain()
@@ -954,8 +963,7 @@ def status(root=STATE, uid=0):
                     and intent['phase']=='active' and intent['enabled'] and value['token']==intent['token'])
     phase=(intent['phase'] if active else 'input-reconnecting' if reconnecting
            else 'disabled' if value['stock_verified'] else 'recovering')
-    try: recovery=verify_ready()
-    except (OSError,ValueError,RuntimeError,ImportError): recovery={'integrity_verified':False}
+    recovery=recovery_status()
     return dict(backend=BACKEND,routing=ROUTING,experimental=True,effective=value,
         intent=dict(intent,phase=phase,enabled=bool((active or reconnecting) and intent['enabled'])),recovery=recovery,
         candidate=APP,update_home_resume_available=False,persistent_enable_available=recovery.get('integrity_verified') is True)

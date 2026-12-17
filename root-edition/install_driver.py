@@ -726,6 +726,16 @@ class Coordinator:
             import os
             stages=list(getattr(self.device,'previous_stages',()))
             if getattr(self.device,'payload',None) is not None:stages.append(self.device.payload)
+            from install_device import TEMP, support_stage_path, volatile_purge_required, volatile_restart
+            retained = [Path(p) for p in stages] + [Path(item['path']) for item in support]
+            if (any(p.parent == TEMP and support_stage_path(p, 'product') and os.path.lexists(p)
+                    for p in retained) and volatile_purge_required()):
+                # Preserve the last durable step, even across a lost SSH reply.
+                # Do not adopt an inode from an old unprotected upload.
+                # The CLI handles an active cleanup_error before restart
+                # instructions. Keep the prior failure in the journal and
+                # last_failure, without reporting it as this attempt's error.
+                return dict(record, cleanup_error=None, **volatile_restart())
             for path in stages:
                 path=Path(path)
                 if str(path) in {item['path'] for item in support} or not os.path.lexists(path):continue

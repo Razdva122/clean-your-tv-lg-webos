@@ -479,15 +479,25 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             path=bundle/package.safe_name(name)
             if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest()!=digest:
                 raise UserError('Root Updater bundle is missing or invalid. Use a complete installer build.')
-        stage='/tmp/cytv-coordinator-'+uuid.uuid4().hex
-        self.remote.run('umask 077; mkdir '+stage)
         selected = [name for name in (*files, 'bundle.json') if recovery or not name.endswith('.ipk')]
+        stage=root_staging.create(self.remote, 'coordinator', support_only=True,
+                                  required=sum((bundle/name).stat().st_size for name in selected))
+        if stage.startswith(root_staging.ROOT+'/'):
+            self._product_digests[stage] = {name:files[name] for name in selected if name!='bundle.json'}
+            self._product_digests[stage]['bundle.json'] = hashlib.sha256((bundle/'bundle.json').read_bytes()).hexdigest()
         root_staging.create_parents(self.remote, stage, selected)
         for name in selected:
             target=stage+'/'+package.safe_name(name)
             self.remote.upload(target,(bundle/name).read_bytes(),mode=0o600)
         setattr(self,cache,stage)
         return stage
+
+    def retire_coordinator(self, recovery=False):
+        cache='_recovery_code' if recovery else '_coordinator_code'
+        stage=getattr(self,cache,None)
+        if stage and stage.startswith(root_staging.ROOT+'/'):
+            setattr(self,cache,None)
+            root_staging.retire(self.remote,stage,digests=self._product_digests.pop(stage))
 
     def product_action(self, action, operation=None, payload=None, migrate=False, verify_current=False, resume=False, trusted_recovery=False, retire_stages=(), helper_fence=None, removal_intent=None, removal_lease=None, for_install=False):
         if action not in ('inspect','install','native-install','status','remove','clean-remove','clean-status','clean-target'): raise ValueError('Unsupported product action')
@@ -539,6 +549,8 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 from .root_install_recovery import run
                 raw=run(self,driver.rsplit('/',1)[0],'install_driver.py',args,timeout=90)
             else:raw=self.remote.run(self._python_command(args),timeout=1080 if action in ('clean-remove','native-install') else 90)
+            if not payload:
+                self.retire_coordinator()
             reply=json.loads(raw)
         except TVCommandError as error:
             error.root_action=action
@@ -760,9 +772,11 @@ with os.fdopen(f,'rb') as stream:
                       '/usr/bin/python3 -c "import json"', '/usr/bin/python3 -c "import fcntl"',
                       self._python_command(['/usr/bin/python3', '-I', '-B', '-c', SYSTEM_PROBE]),
                       '/usr/bin/node -e \'process.exit(Number(process.versions.node.split(".")[0]) >= 8 ? 0 : 1)\'')
+            check_beta_backend = False
             if self.profile.get('root_variant') == 'node012-beta':
                 from .root_runtime import NODE_BETA_PROBE, VENDOR_PROBE, require_beta_request_identity
-                if install:
+                check_beta_backend = install and home_interfaces and self.manifest.get('runtime_variant') == 'node012-beta'
+                if install and not check_beta_backend:
                     require_beta_request_identity(self.remote)
                 probes = (*probes[:-1], NODE_BETA_PROBE)
                 if self.remote.run(VENDOR_PROBE, timeout=10).strip() != 'CYTV_VENDOR_READY':
@@ -834,6 +848,9 @@ with os.fdopen(f,'rb') as stream:
                     checks.update(dict.fromkeys(CALLS, 'unknown'))
                     observe_blocked_home = (diagnose and backend is not None and checks['root-user'] == 'pass'
                                             and checks['luna-send'] == 'pass')
+            if check_beta_backend:
+                require_beta_request_identity(self.remote, embedded=self.tv_info.get('home_backend_schema') == 4
+                                              and self.tv_info.get('home_backend') == 'c1-native-gate')
             if (install and python_result != 'pass'
                     and all(result == 'pass' for name, result in checks.items() if name not in PYTHON_REQUIREMENTS)):
                 try:
@@ -1652,6 +1669,7 @@ else:
                      'captured.replies[1]===null?Promise.resolve(null):reader.inputs(reply).catch(unavailable("inputs"))])'
                      '.then(function(value){value.push(failures);process.stdout.write(JSON.stringify(value));},function(){process.exit(1);});').encode()
             value=json.loads(self.remote.run('/usr/bin/node',data=program,timeout=30))
+            self.retire_coordinator()
             if not isinstance(value,list) or len(value)!=3 or not isinstance(value[2],dict):raise ValueError('Invalid Root inventory')
             failures=diagnostics.context.inventory_failures(value[2])
             if failures:self.tv_info['root_inventory_failures']=failures
@@ -2500,7 +2518,9 @@ print('CYTV_BOOTSTRAP_IDLE')
             raise UserError('Reinstallation requires Root access.')
         if self.profile.get('root_variant') == 'node012-beta':
             from .root_runtime import require_beta_request_identity
-            require_beta_request_identity(self.remote)
+            require_beta_request_identity(self.remote, embedded=self.tv_info.get('home_backend_schema') == 4
+                                          and self.tv_info.get('home_backend') == 'c1-native-gate'
+                                          and self.manifest.get('runtime_variant') == 'node012-beta')
         self.progress('Restoring LG Home and removing the previous Clean Your TV installation…')
         if self.root_reinstall_payload:
             pending = self.store.request_clean_removal(self.profile, root_reinstall_payload=self.root_reinstall_payload,

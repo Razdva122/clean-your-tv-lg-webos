@@ -125,11 +125,23 @@ def root_restore_failure_details(value):
     return result
 
 
+def adapter_sender(uri):
+ if uri == 'luna://com.webos.cleanyourtv.root.lease/c1AdapterStatus':
+  # Standalone runtime. Use only a fixed name from the installed LS2 plan.
+  try:
+   with open('/var/lib/clean-your-tv-root/ls2-provision-snapshot.json','rb') as stream:
+    capabilities=json.loads(stream.read(1048576)).get('capabilities',[])
+   if capabilities and capabilities[-1]=='palm-lunasend-v1':
+    return 'com.palm.lunasend'
+  except FileNotFoundError:pass
+ return 'com.webos.lunasend-cytv-adapter-'+str(os.getpid())
+
+
 def call(uri,payload,timeout=5,allow_failure=False,*,named=False):
  # Keep stdin open until a reply. Closing it makes this TV's luna-send exit early.
  command=['/usr/bin/luna-send']
  if named:
-  command += ['-m','com.webos.lunasend-cytv-adapter-'+str(os.getpid())]
+  command += ['-m',adapter_sender(uri)]
  p=subprocess.Popen(command+['-n','1',uri,json.dumps(payload)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
  try:
   end=time.monotonic()+timeout; data=b''

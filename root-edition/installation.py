@@ -664,6 +664,9 @@ def device_snapshot(supported=True, read=read_journal, owned_operation=None):
 def terminal_install(value, application):
     """Validate an exact saved independent completion; never use package absence."""
     if not isinstance(value,dict) or value.get('completed') is not True:return False
+    if 'submission' in value:
+        from installer_status import PrivateSubmission
+        return PrivateSubmission.verified(value, application)
     event=value.get('event');details=event.get('details') if isinstance(event,dict) else None
     return (isinstance(details,dict) and event.get('id')==application and type(event.get('statusValue')) is int
             and event['statusValue']==30 and event.get('returnValue') is not False and 'errorCode' not in event

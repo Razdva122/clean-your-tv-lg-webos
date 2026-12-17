@@ -382,6 +382,25 @@ BETA_PROGRAM = READERS + r'''
   return value&&value.version===1&&value.mode==='recovery-only'&&value.files?
    classify(value.files[runner]):'other';
  }
+ function privateReceipt(app,terminal){
+  var proof=terminal&&terminal.submission,ack=proof&&proof.ack;
+  if(!proof||proof.protocol!=='private-ipk-v1'||terminal.disconnected!==false||
+     !ack||ack.returnValue!==true||ack.subscribed!==true||Object.keys(ack).length!==2||
+     !Array.isArray(proof.request)||!Array.isArray(proof.monitor)||proof.monitor.length!==3||
+     JSON.stringify(proof.request)!==JSON.stringify(proof.monitor)||
+     JSON.stringify(terminal.acceptance)!==JSON.stringify(proof.monitor[1])||
+     JSON.stringify(terminal.event)!==JSON.stringify(proof.monitor[2]))return false;
+  var path=terminal.event&&terminal.event.details&&terminal.event.details.ipkFile;
+  return typeof path==='string'&&
+   /^\/var\/lib\/clean-your-tv-installer\/cytv-root-install-[0-9a-f]{64}\/package\.ipk$/.test(path)&&
+   proof.monitor.every(function(event,index){
+    var d=event&&event.details;
+    return d&&typeof d==='object'&&event.id===app&&event.statusValue===[35,37,30][index]&&
+     (!('returnValue' in event)||event.returnValue===true)&&!('errorCode' in event)&&!('errorCode' in d)&&
+     !('client' in d)&&d.ipkFile===path&&d.packageId===(index===0?'':app)&&
+     d.state===(index===2?'installed':'ipk parsing');
+   });
+ }
  function nativeEvidence(expected,stage,lease){
   var app='com.cleanyourtv.root.preview';
   var release=sample(root+'/release.json',1048576),bundle=sample(root+'/bundle.json',1048576);
@@ -400,8 +419,9 @@ BETA_PROGRAM = READERS + r'''
   var source=pinned&&typeof name==='string'&&/^com\.cleanyourtv\.root\.preview_[0-9]+\.[0-9]+\.[0-9]+_all\.ipk$/.test(name)&&
    accepted&&accepted.package===expected.path+'/'+name;
   out.manifests=pinned?'matched':!release||!bundle?'missing':'different';
-  out.acceptance=!first?'missing':source&&matches(app,first,37)?'matched':'unverified';
-  out.terminal=!terminalRaw?'missing':terminal&&terminal.completed===true&&matches(app,last,30)?'observed':'unverified';
+  var pair=source&&accepted===terminal&&parse(release).embedded_install_receipt==='private-ipk-v1'&&privateReceipt(app,terminal);
+  out.acceptance=!first?'missing':source&&(pair||matches(app,first,37))?'matched':'unverified';
+  out.terminal=!terminalRaw?'missing':terminal&&terminal.completed===true&&(pair||matches(app,last,30))?'observed':'unverified';
   out.request_binding=!terminalRaw?'missing':
    out.acceptance==='matched'&&out.terminal==='observed'&&accepted===terminal&&
    first.details.client===last.details.client&&first.details.ipkFile===last.details.ipkFile&&

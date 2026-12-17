@@ -1,5 +1,7 @@
 # Release history and device evidence
 
+- [W17M Root Beta installation and removal, 2026-12-17](2026-12-17-issue410-root-cycle.md) records the #410 scratch directory, package subscriptions and recovery service checks.
+
 - [No-root IR Home from an app, 2026-12-16](2026-12-16-issue1084-ir-handoff.md) covers a late LG foreground update and the first popup activation in #1084.
 - [No-root popup sizing, 2026-12-15](2026-12-15-issue1096-popup.md) covers W22L factory scaling, the Wayland output probe and the remaining HD device checks.
 - [LG 49UF8507-ZB No-root removal and Home, 2026-12-06](2026-12-06-issue985-no-root.md) records the stock opkg failure, recovery test and Home replay.

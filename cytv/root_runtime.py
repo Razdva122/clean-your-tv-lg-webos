@@ -46,7 +46,27 @@ UNATTRIBUTED_INSTALLERS = frozenset((
 APPINSTALLD_PROBE = f'/usr/bin/sha256sum {APPINSTALLD_PATH} 2>/dev/null || :'
 
 
-def require_beta_request_identity(remote):
+PRIVATE_READER_PROBE = r'''count=0
+for process in /proc/[0-9]*; do
+ [ "$(readlink "$process/exe" 2>/dev/null)" = /usr/sbin/appinstalld ] || continue
+ grep -Eq '^Uid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0$' "$process/status" || exit 0
+ count=$((count+1))
+done
+if [ "$count" = 1 ]; then printf CYTV_PRIVATE_READER; fi'''
+
+
+def require_beta_request_identity(remote, *, embedded=False):
+    if embedded:
+        # A fresh private IPK is readable only by the root daemon. Recheck
+        # the subscription again in the actual observer before submission.
+        if remote.run(PRIVATE_READER_PROBE, timeout=15).strip() == 'CYTV_PRIVATE_READER':
+            idle = remote.luna('com.webos.appInstallService/status', {'subscribe': True}, timeout=10)
+            if (isinstance(idle,dict) and idle.get('returnValue') is True and idle.get('subscribed') is True
+                    and 'errorCode' not in idle and isinstance(idle.get('status'),dict)
+                    and idle['status'].get('apps') == []):
+                return
+        raise UserError('Root Beta could not confirm that the TV installer is idle and can read the package. No package was sent.',
+                        reason_code='root-requirements')
     checksum = remote.run(APPINSTALLD_PROBE, timeout=15).split()
     if len(checksum) == 2 and checksum[1] == APPINSTALLD_PATH and checksum[0] in UNATTRIBUTED_INSTALLERS:
         raise UserError('This TV cannot identify which Root Beta request finished. Setup stopped before sending the package.',

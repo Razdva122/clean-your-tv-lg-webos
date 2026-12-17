@@ -12,6 +12,24 @@ from cytv.errors import UserError
 
 
 class RootStagingTests(unittest.TestCase):
+    def test_removal_on_nonsticky_ramfs_uses_checked_internal_disk(self):
+        remote = Mock()
+        remote.run.side_effect = ['858458f6', '0 41ff', 'ef53', 'CYTV_ROOT_STAGE_READY',
+                                  'disk 90000 100 89900 1% /var', 'CYTV_ROOT_STAGE_READY']
+        stage = root_staging.create(remote, 'product', required=4096, clean_removal=True)
+        self.assertRegex(stage, root_staging.ROOT + '/cytv-product-[a-f0-9]{32}$')
+        self.assertIn('df -Pk /var/lib', remote.run.call_args_list[4].args[0])
+        self.assertIn(stage.split('/')[-1], remote.run.call_args.args[0])
+        self.assertFalse(any('mkdir /tmp/' in call.args[0] for call in remote.run.call_args_list))
+
+    def test_nonsticky_ramfs_with_full_disk_never_falls_back_to_tmp(self):
+        remote = Mock()
+        remote.run.side_effect = ['858458f6', '0 41ff', 'ef53', 'CYTV_ROOT_STAGE_READY',
+                                  'disk 90000 89999 1 99% /var']
+        with self.assertRaises(UserError):
+            root_staging.create(remote, 'product', required=4096, clean_removal=True)
+        self.assertIn('df -Pk /var/lib', remote.run.call_args.args[0])
+
     def test_only_confirmed_ramfs_selects_persistent_staging(self):
         for ramfs in (False, True):
             remote = Mock()

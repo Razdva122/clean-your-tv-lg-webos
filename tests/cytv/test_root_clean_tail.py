@@ -88,13 +88,29 @@ process.stdout.write(JSON.stringify({
         self.installer.remote.run.side_effect = [
             json.dumps({'operation': 'a' * 32, 'removal': 'd' * 32, 'state': 'tail-ready'}),
             '0 41ff',
+            'ef53',
         ]
         with self.assertRaises(UserError) as error:
             resume(self.installer, self.pending)
         self.assertEqual(error.exception.reason_code, 'cleanup-scratch-unverified')
         self.installer.store.checkpoint.assert_not_called()
         self.installer.remote.upload.assert_not_called()
-        self.assertEqual(self.installer.remote.run.call_count, 2)
+        self.assertEqual(self.installer.remote.run.call_count, 3)
+
+    def test_reconnect_on_nonsticky_ramfs_preserves_both_stage_families(self):
+        from cytv.root_staging import ROOT
+        prior = ['/tmp/cytv-root-tail-' + 'b'*32, ROOT+'/cytv-root-tail-'+'e'*32]
+        self.pending['root_tail_stages'] = prior
+        reply = dict(operation='a'*32, removal='d'*32)
+        self.installer.remote.run.side_effect = [
+            json.dumps(dict(reply, state='tail-ready')), '0 41ff', '858458f6',
+            'ef53', 'CYTV_ROOT_STAGE_READY', 'disk 90000 100 89900 1% /var',
+            'CYTV_ROOT_STAGE_READY', json.dumps(dict(reply, state='complete'))]
+        self.assertEqual(resume(self.installer, self.pending)['state'], 'complete')
+        stage = self.installer.remote.upload.call_args.args[0].rsplit('/', 1)[0]
+        self.assertRegex(stage, ROOT + '/cytv-root-tail-[a-f0-9]{32}$')
+        self.assertEqual(self.installer.store.checkpoint.call_args.kwargs['root_tail_stages'], prior+[stage])
+        self.assertIn(','.join(prior+[stage]), self.installer.remote.run.call_args.args[0])
 
     def test_changed_cleanup_source_refuses_before_remote_execution(self):
         (self.installer.payload / 'root-updater' / 'cleanup_tail.js').write_bytes(b'changed')
