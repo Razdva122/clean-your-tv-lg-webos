@@ -74,6 +74,30 @@ live stock proof with Home disabled, no active routing and no guardian PID.
 The host regression separately resumes a saved `controls-restored` record
 with the original removal selectors and a prior volatile support path.
 
+## Interrupted installation replay
+
+On a separate fresh disk, use the 1.34.0 observer and completion matcher
+from `676869aa` with the development package and the same factory services.
+SAM registered the app. After 120 seconds the original observer had no
+matched terminal. The coordinator retained `root-deploy` and the deploy
+record remained at `install-submitting` with Home unchanged.
+
+Start explicit removal, restart at the pending preview check and interrupt
+the next run immediately after the durable controls checkpoint. Model the
+unrecorded upload with an empty private product directory under the same
+nonsticky ramfs. The unmodified passive probe returned all five fields of
+the public result, including regular locks and an unrecorded support path.
+The original store walk raised `ValueError` on the unsafe ancestor.
+This reproduces one explanation for the old failure.
+
+The first restart response also carried the older cleanup error, which
+the CLI handled before the restart instructions. The corrected coordinator
+returned only the current restart request as actionable, preserving the
+older diagnostic and the byte-identical saved removal journal. The package
+and untrusted scratch directory were both still present before the reboot.
+
+## Limits
+
 The service tests model the Upstart job and display, device identity and
 remote hardware. Factory EIM started but did not answer the input inventory
 in the guest. The subsequent runs model an empty hardware input list.

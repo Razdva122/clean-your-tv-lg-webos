@@ -27,6 +27,27 @@ class Device:
 
 
 class CoordinatorCleanRemoval(unittest.TestCase):
+    def test_old_controls_failure_does_not_mask_volatile_restart_in_cli_reply(self):
+        import install_device
+        self.original()
+        self.device.fail = 'controls-restored'
+        failed = self.driver.clean_remove(self.id)
+        self.assertEqual(failed['cleanup_error'], 'cleanup-check-failed')
+        journal = Path(self.owner.store.root)/('clean-removal-'+self.id+'.json')
+        saved = journal.read_bytes()
+        volatile = Path(self.tmp.name).resolve()/'volatile'
+        old = volatile/('cytv-product-'+'d'*32)
+        old.mkdir(parents=True)
+        self.device.previous_stages = [old]
+        with patch.object(install_device,'TEMP',volatile), patch.object(install_device,'volatile_purge_required',return_value=True):
+            waiting = self.driver.clean_remove(self.id)
+        self.assertEqual(waiting['stage'], 'restart-required')
+        self.assertEqual(waiting['result']['restart_triggers'], ['volatile-cleanup-pending'])
+        self.assertIsNone(waiting.get('cleanup_error'))
+        self.assertEqual(waiting['last_failure'], failed['last_failure'])
+        self.assertEqual(journal.read_bytes(), saved)
+        self.assertTrue(old.is_dir())
+
     def test_nonsticky_ramfs_does_not_adopt_old_upload_on_resuming_removal(self):
         import install_device
         original = self.original()
