@@ -413,6 +413,13 @@
       "summary": "Keep private Python when Root cleanup cannot retire its boot session"
     },
     {
+      "pr": 1132,
+      "issues": [
+        1089
+      ],
+      "summary": "Finish restored Root setup with LG Home after an unpublished trial and reboot"
+    },
+    {
       "pr": 1133,
       "issues": [
         971

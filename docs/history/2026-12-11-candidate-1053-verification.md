@@ -1009,3 +1009,33 @@ first clean cycle confirmed 07:54, interrupted-install cycle confirmed
 the replay. Active analysis, implementation and verification minutes
 were not measured separately. No owner wait during offline work.
 No final candidate was selected.
+
+## 2026-12-17 Restored profile trial after boot (#1089)
+
+[PR #1132](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1132)
+merged at `0485ff7c`. The [latest report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1089#issuecomment-7789216315)
+reached the final binding check. Static firmware inspection on December 16
+cannot reconstruct changing private runtime journals. Offline replay used
+the actual Root trial and restore code with a simulated input timeout, LG
+profile and boot. The probe from `be4a81d5` failed after boot advanced
+disabled intent past the restored transaction. This reproduces a cause,
+but the aggregate report cannot establish the exact failed predicate.
+
+The revised installer permits only local Home-off completion in this case
+and rechecks the original product, disabled intent, unpublished journal,
+LG baseline and updater before archiving. No TV write or enable request.
+Updated recovery and diagnostic references. No new localized controls.
+
+The [tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49960906434)
+and [desktop checks](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49960906163)
+passed on `f19af9e0` including the shared dialog from #1133. After #1134
+also changed operations and recovery state, 109 of 111 combined checks
+passed initially. Two Qt Home questionnaire cases hit their five-second
+wait and both passed separately with the original timeout. The profile
+and native Home-off cases passed on the first run. Device confirmation
+remains outstanding. No release candidate selected.
+
+UTC+05:00. PR opened around 07:00. The first CI wait overlapped #1133.
+Final checks started around 07:38 and passed before the 08:40 merge.
+Active analysis, implementation and verification minutes unknown.
+No owner wait during offline work.
