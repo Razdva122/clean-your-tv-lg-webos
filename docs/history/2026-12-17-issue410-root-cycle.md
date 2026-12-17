@@ -55,6 +55,25 @@ backup to select the same live alias probe. Do not execute retained code or
 skip the restored LS2 snapshot. This reproduction involved a provisioned
 app and does not establish which exception occurred on the owner's TV.
 
+With the same environment as the desktop installer, the coordinator on the
+persisted disk removed the package and retired the startup hook and activity.
+An earlier direct lab invocation had omitted the inherited bytecode setting.
+The inventory rejected 34 unexpected cache files. The retry started from
+the preceding snapshot with the installer's environment and the same strict
+inventory. It checked the original 4,525 files before handing cleanup to
+factory Node. After the volatile session disappeared on reboot, the native
+lock helper and Node returned `verified-clean` with current and private
+cleanup both confirmed. No installer staging directories remained.
+
+On the same disk a new native request named the verified clean predecessor,
+obtained a different lease and completed. A second paired 35, 37, 30 receipt
+and 166 verified files preceded the startup hook and new activity. SAM listed
+the app and the installer was idle. The installed Python launcher returned
+successful status with verified recovery integrity. The host accepted the
+live stock proof with Home disabled, no active routing and no guardian PID.
+The host regression separately resumes a saved `controls-restored` record
+with the original removal selectors and a prior volatile support path.
+
 The service tests model the Upstart job and display, device identity and
 remote hardware. Factory EIM started but did not answer the input inventory
 in the guest. The subsequent runs model an empty hardware input list.

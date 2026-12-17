@@ -65,7 +65,7 @@ def require_beta_request_identity(remote, *, embedded=False):
                     and 'errorCode' not in idle and isinstance(idle.get('status'),dict)
                     and idle['status'].get('apps') == []):
                 return
-        raise UserError('Root Beta could not verify the private package reader or idle installation service. Setup has not started.',
+        raise UserError('Root Beta could not confirm that the TV installer is idle and can read the package. No package was sent.',
                         reason_code='root-requirements')
     checksum = remote.run(APPINSTALLD_PROBE, timeout=15).split()
     if len(checksum) == 2 and checksum[1] == APPINSTALLD_PATH and checksum[0] in UNATTRIBUTED_INSTALLERS:
