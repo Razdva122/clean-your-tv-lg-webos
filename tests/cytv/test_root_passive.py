@@ -37,7 +37,7 @@ class PassiveBootstrapTests(unittest.TestCase):
         for kind,value in (('request',self.request),('submission',self.submission)):
             self.write(self.base+'/'+kind+'-'+self.identifier+'.json',json.dumps(value).encode())
 
-    def collect(self,foreign=False,pending=None, *, source=None):
+    def collect(self,foreign=False,pending=None, *, source=None, activity=None):
         harness=r'''
 var fs=require('fs'),vm=require('vm'),path=require('path'),c=require('constants');
 var fixture=JSON.parse(process.argv[1]),code=JSON.parse(process.argv[2]),foreign=process.argv[3]==='true';
@@ -47,19 +47,48 @@ var ro={lstatSync:function(p){return stat(fs.lstatSync(local(p)));},
  readdirSync:function(p){return fs.readdirSync(local(p));},
  openSync:function(p,flags){if((flags&3)!==0||!(flags&c.O_NOFOLLOW))throw Error('not-read-only');return fs.openSync(local(p),flags);},
  fstatSync:function(fd){return stat(fs.fstatSync(fd));},readSync:fs.readSync.bind(fs),closeSync:fs.closeSync.bind(fs)};
+var activity=JSON.parse(process.argv[4]),calls=0,clock;
+function spawn(file,args){
+ var E=require('events').EventEmitter,child=new E();
+ calls++;
+ require('assert').deepEqual([file,args],['/usr/bin/luna-send',['-n','1','luna://com.palm.activitymanager/list',
+  '{"details":true,"subscribers":true,"current":false,"internal":false}']]);
+ child.stdin=new E();child.stdout=new E();child.stderr=new E();child.kill=function(){};
+ child.on('newListener',function(event){
+  if(event!=='close')return;
+  process.nextTick(function(){
+   var mode=activity.mode;
+   if(mode==='timeout')clock();
+   if(mode==='lease-change'){
+    var read=ro.readSync;
+    ro.readSync=function(fd,b){var n=read.apply(null,arguments);if(b.toString().indexOf('"owner": "product"')>=0)b[0]=32;return n;};
+   }
+   var raw=JSON.stringify({returnValue:mode!=='denied',activities:activity.items});
+   child.stdout.emit('data',mode==='oversized'?new Buffer(2097153):new Buffer(mode==='invalid'?'PRIVATE':raw));
+   child.emit('close',mode==='failed'?1:0,null);
+  });
+ });
+ return child;
+}
 var output=[];
-vm.runInNewContext(code,{Buffer:Buffer,console:{log:function(s){output.push(s);}},process:{getuid:function(){return 0;}},
- require:function(n){if(n==='fs')return ro;if(n==='constants'||n==='crypto')return require(n);throw Error('unexpected-module');}});
-process.stdout.write(JSON.stringify(output));
+var context={Buffer:Buffer,console:{log:function(s){output.push(s);}},process:{getuid:function(){return 0;}},
+ require:function(n){if(activity&&n==='child_process')return {spawn:spawn};if(n==='fs')return ro;if(n==='constants'||n==='crypto')return require(n);throw Error('unexpected-module');}};
+if(activity){context.setTimeout=function(f){clock=f;};context.clearTimeout=function(){};}
+vm.runInNewContext(code,context);
+function finish(){
+ if(activity&&calls!==activity.calls)throw Error('unexpected command count');
+ process.stdout.write(JSON.stringify(output));
+}
+if(activity)process.on('exit',finish);else finish();
 '''
         before={str(p):(p.read_bytes(),p.stat().st_mode) for p in self.root.rglob('*') if p.is_file() and not p.is_symlink()}
         run=subprocess.run([os.environ.get('ROOT_DIAGNOSTIC_NODE','node'),'-e',harness,json.dumps(str(self.root)),
-                            json.dumps(source or root_passive.program(self.identifier,pending)),str(foreign).lower()],capture_output=True,text=True,check=True)
+                            json.dumps(source or root_passive.program(self.identifier,pending)),str(foreign).lower(),json.dumps(activity)],capture_output=True,text=True,check=True)
         output=json.loads(run.stdout);self.assertEqual(len(output),1)
         for secret in ('PRIVATE','PASSWORD','ADDRESS',self.identifier,self.worker):self.assertNotIn(secret,run.stdout)
         after={str(p):(p.read_bytes(),p.stat().st_mode) for p in self.root.rglob('*') if p.is_file() and not p.is_symlink()}
         self.assertEqual(before,after)
-        return json.loads(output[0])
+        return output[0] if activity else json.loads(output[0])
 
     def test_saved_removal_is_bound_read_only_and_distinct_from_package_state(self):
         stage='/tmp/cytv-product-'+'d'*32
@@ -286,6 +315,112 @@ process.stdout.write(JSON.stringify(output));
         lease['id']='c'*32
         self.write(self.base+'/operation.json',json.dumps(lease).encode())
         self.assertEqual(self.collect(pending=pending)['status'],'inconsistent')
+
+    def test_interrupted_beta_startup_task_is_explicit_and_observation_only(self):
+        from unittest.mock import Mock, patch
+        from cytv import cli, i18n, state, root_activity
+
+        self.addCleanup(i18n.set_language, i18n.language_choice())
+        root = '/var/lib/clean-your-tv-root/'
+        app = 'com.cleanyourtv.root.preview'
+        spec_bytes = (Path(__file__).parents[2] / 'root-edition/service/activity.json').read_bytes()
+        spec = json.loads(spec_bytes)
+        digest = hashlib.sha256(spec_bytes).hexdigest()
+        path = root+'service/activity.json'
+        self.write(path, spec_bytes)
+        def record(name, value):
+            raw = json.dumps(value).encode()
+            self.write(root+name+'.json', raw)
+            return hashlib.sha256(raw).hexdigest()
+        release = record('release', dict(runtime_variant='node012-beta', embedded_install_receipt='private-ipk-v1',
+                         files={'usr/palm/services/'+app+'.service/activity.json':digest}))
+        bundle = record('bundle', {'files':{'release.json':release}})
+        record('deploy', dict(version=1, app=app, stage='provision-finalize-starting'))
+        record('recovery-provision.pending', dict(version=1, mode='recovery-only', files={path:digest}))
+        receipt = dict(creator='com.palm.lunasend', activity=spec)
+        record('activity-registration', receipt)
+        lease = dict(schema=1, id='b'*32, owner='product', journal='product-'+self.identifier+'.json',
+                     stage='root-deploy', terminal=False)
+        self.write(self.base+'/operation.json', json.dumps(lease).encode())
+        self.request.update(lease=lease['id'], home_changed=False, clean_predecessor='c'*32,
+                            code='installation_requires_recovery')
+        self.records()
+        store = state.Store(self.root / 'host')
+        profile = state.target('192.0.2.1', 'root', root_variant='node012-beta')
+        store.save(profile)
+        known = store.device_dir(profile)/'known_hosts'
+        known.write_bytes(b'fixture pin')
+        store.begin(profile, 'install', stage='setup', home_backend='c1-native-gate', requires_updater=False,
+                    migrate=False, product_operation=self.identifier, product_payload='/tmp/cytv-product-'+'d'*32,
+                    release_sha=release, bundle_sha=bundle)
+        pending = store.pending(profile)
+        row = dict(spec, creator={'serviceId':receipt['creator']}, activityId=4)
+        palm = json.loads(json.dumps(row).replace('luna://','palm://'))
+        other = dict(name='PRIVATE', activityId=12)
+        remote = Mock()
+        def check(items, expected, mode='ok', calls=1):
+            def run(command, *, data, timeout):
+                self.assertEqual(command, 'env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node')
+                return self.collect(source=data.decode(), activity=dict(items=items, mode=mode, calls=calls))
+            remote.run.side_effect = run
+            lines = []
+            with patch('cytv.package.verify_payload', side_effect=[
+                    {'legacy_root_beta':'legacy-root-beta','files':{}},
+                    {'runtime_variant':'node012-beta','files':{}}]):
+                result = cli.main(['status','--read-only','--check-root-activity','--edition','root',
+                                   '--root-variant','node012-beta','--data-dir',str(store.root)],
+                                  connect=lambda *args: remote,write=lines.append)
+            self.assertEqual(result, 0, lines)
+            self.assertEqual(json.loads(next(line for line in lines if line.startswith('{'))),
+                             {'startup_activity':expected})
+            self.assertEqual(store.pending(profile), pending)
+            self.assertEqual(known.read_bytes(), b'fixture pin')
+        check([other,palm], 'matched')
+        check([row], 'matched')
+        check([other], 'absent')
+        check([dict(row, creator={'serviceId':'PRIVATE'})], 'mismatch')
+        check([dict(row, callback=dict(spec['callback'],params={}))], 'mismatch')
+        check([dict(row, type=dict(spec['type'],persist=1))], 'mismatch')
+        check([dict(row, type=dict(spec['type'],bus='public'))], 'mismatch')
+        for items in ([],[row,row],[row,None],[dict(row,activityId=True)],[{'name':'other'}],
+                      [row,dict(row,activityId=15)]):
+            check(items, 'unavailable')
+        for mode in ('denied','timeout','oversized','failed','invalid','lease-change'):
+            check([row], 'unavailable',mode)
+        self.request['lease']='e'*32
+        self.records()
+        check([row], 'unavailable', calls=0)
+        self.request['lease']=lease['id']
+        self.records()
+        record('activity-registration',dict(receipt,creator='other'))
+        check([row], 'unavailable', calls=0)
+        record('activity-registration',receipt)
+        record('bundle',{})
+        check([row], 'unavailable', calls=0)
+        remote.run.side_effect = None
+        for invalid in ('matched PRIVATE', 'matched'*8, None, b'absent'):
+            remote.run.return_value = invalid
+            self.assertEqual(root_activity.observe(remote, profile, pending), 'unavailable')
+        remote.reset_mock()
+        for invalid in [dict(product_operation='bad'),dict(migrate=True),dict(release_sha=None)]:
+            self.assertEqual(root_activity.observe(remote, profile, dict(pending,**invalid)), 'unavailable')
+        remote.run.assert_not_called()
+
+        def concurrent_host_change(*args, **kwargs):
+            store.checkpoint(profile, product_operation='f'*32)
+            return 'matched'
+        remote.run.side_effect = concurrent_host_change
+        lines = []
+        with patch('cytv.package.verify_payload', side_effect=[
+                {'legacy_root_beta':'legacy-root-beta','files':{}},
+                {'runtime_variant':'node012-beta','files':{}}]):
+            code = cli.main(['status','--read-only','--check-root-activity','--edition','root',
+                             '--root-variant','node012-beta','--data-dir',str(store.root)],
+                            connect=lambda *args: remote,write=lines.append)
+        self.assertEqual(code, 0, lines)
+        remote.run.assert_called_once()
+        self.assertEqual(json.loads(next(line for line in lines if line.startswith('{'))),
+                         {'startup_activity':'unavailable'})
 
     def test_beta_status_cli_retains_timeout_and_only_reports_bound_events(self):
         from unittest.mock import Mock, patch
