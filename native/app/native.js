@@ -492,6 +492,20 @@ function keepOpeningHome(id) {
   var opening = openingHome;
   if (!opening || opening.generation !== presentation.generation())
     return false;
+  // The same IR key also launches LG Home. Its subscription event can
+  // arrive after our fallback dispatch but before the popup asks for its
+  // context (#1084). Keep the launch, discard the old player's Pause intent.
+  if (
+    irHomeGuard &&
+    irHomeGuard.generation === opening.generation &&
+    irHomeGuard.source === opening.source &&
+    isStockHome(id) &&
+    (lastForeground === opening.source || lastForeground === '') &&
+    monotonic() < opening.gapUntil
+  ) {
+    openingHome = null;
+    return true;
+  }
   if (
     id === '' &&
     lastForeground === opening.source &&
