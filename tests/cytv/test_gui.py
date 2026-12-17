@@ -19,6 +19,49 @@ except ImportError:
 
 @unittest.skipUnless(HAS_QT, 'Desktop build dependencies are optional for CLI tests')
 class GuiTests(unittest.TestCase):
+    def test_save_report_after_continuing_verified_root_removal(self):
+        import json
+        from cytv.operations import Installer
+        from tests.cytv.clean_removal_fixture import prepare
+        from tests.cytv.test_desktop_recovery import DesktopRecoveryTests
+
+        fixture = DesktopRecoveryTests()
+        fixture.app = self.app
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        fixture.store.finish(fixture.profile)
+        prepare(fixture)
+        fixture.store.request_clean_removal(fixture.profile)
+        window = fixture.window()
+        window.start('recover', fixture.profile)
+        fixture.pump(lambda: window.pending is not None)
+        self.assertIn('Check recovery options?', window.pending.label)
+        window.submit('y')
+        fixture.pump(lambda: window.pending is not None and 'Continue removing' in window.pending.label)
+
+        continue_removal = Installer.continue_clean_removal
+        def complete(installer, pending):
+            result = continue_removal(installer, pending)
+            return dict(result, device={'product': {'stage': 'requested'}, 'raw': 'PRIVATE_DEVICE_DETAIL'})
+
+        with patch.object(Installer, 'continue_clean_removal', complete):
+            window.submit('y')
+            fixture.pump(lambda: not window.running)
+        self.assertEqual(window.title.text(), 'Clean Your TV removal is verified.')
+        self.assertEqual(fixture.device_removals, ['d' * 32])
+
+        destination = fixture.root / 'exported.json'
+        save = fixture.button(window, 'Save diagnostic report…')
+        self.assertIsNotNone(save)
+        with patch('cytv.gui.QFileDialog.getSaveFileName', return_value=(str(destination), 'JSON')):
+            save.click()
+        exported = destination.read_text(encoding='utf-8')
+        report = json.loads(exported)
+        self.assertEqual(report['removal']['state'], 'verified-clean')
+        self.assertEqual(report['recovery']['state'], 'idle')
+        self.assertNotIn('product', report['status'])
+        self.assertNotIn('PRIVATE_DEVICE_DETAIL', exported)
+
     def test_home_chooser_prompt_advances_once_and_ignores_stale_selection(self):
         from cytv.desktop import Channel
         from cytv.outcomes import EXTERNAL_HOME_SELECT
