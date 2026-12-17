@@ -2149,19 +2149,20 @@ else:
         result = {'deployment_stage': stage}
         reconciliation = None
         can_resume = False
+        permissions = {}
         if stage == 'installed-recovery-only':
             result = self.root_action('status', **({'read_only': True} if passive else {}))
             reconciliation, completion, can_resume = self._installed_root_status(
-                pending, result.get('result', {}), reconcile, restoring)
+                pending, result.get('result', {}), reconcile, restoring, permissions)
             reconciled = completion or reconciled
         else:
             completion = self._root_absence_completion(stage, pending, reconcile)
             reconciled = self._finish_status_transition(completion) or reconciled
         return {'device': result, 'pending': self.store.pending(self.profile), 'reconciled': reconciled,
                 'can_resume_root_setup': can_resume, 'reconciliation': reconciliation,
-                'deployment_stage': stage}
+                'deployment_stage': stage, **permissions}
 
-    def _installed_root_status(self, pending, device, reconcile, restoring):
+    def _installed_root_status(self, pending, device, reconcile, restoring, permissions):
         reconciliation = None
         reconciled = None
         # Explicit recovery needs the original package proof. Ordinary status
@@ -2176,7 +2177,7 @@ else:
                 completion = (reconciliation if pending.get('launch_requested') is True
                               else reconciliation + '; screen launch unconfirmed, press Home to open it')
                 reconciled = self._finish_status_transition(completion)
-        can_resume = self.can_resume_root_setup(pending, device)
+        can_resume = self.can_resume_root_setup(pending, device, permissions=permissions)
         if reconcile and self.recover_unstarted_root_updater(pending, device):
             reconciled = 'updater-not-started; recovery verified; reinstallation available'
         elif (reconcile and pending and pending['action'] == 'install' and not pending.get('requires_updater')
@@ -2253,7 +2254,7 @@ else:
         except (AttributeError, TypeError):
             return False
 
-    def can_resume_root_setup(self, pending, device):
+    def can_resume_root_setup(self, pending, device, *, permissions=None):
         if pending and pending.get('activation_restore_pending') is True:
             if self.profile['edition'] == 'root' and pending.get('action') == 'activate-root':
                 self.tv_info['root_setup_recovery'] = {'reason': 'restoration-pending',
@@ -2262,7 +2263,7 @@ else:
         if (self.profile['edition'] == 'root' and pending
                 and pending.get('action') == 'activate-root'
                 and pending.get('home_backend') != 'c1-native-gate'):
-            return self.can_resume_root_activation(pending, device)
+            return self.can_resume_root_activation(pending, device, permissions=permissions)
         if (self.profile['edition'] == 'root' and pending
                 and pending.get('home_backend') == 'c1-native-gate'):
             return (pending.get('action') == 'install' and pending.get('stage') in ('setup', 'verify')
@@ -2284,7 +2285,7 @@ else:
         except (RuntimeError, ValueError, TypeError, KeyError):
             return False
 
-    def can_resume_root_activation(self, pending, device):
+    def can_resume_root_activation(self, pending, device, *, permissions=None):
         # Advice only: retain original short-circuit order and all admission predicates.
         detail = {'reason': 'not-run',
                   'checks': dict.fromkeys(diagnostics.context.ROOT_SETUP_CHECKS, 'not-run')}
@@ -2326,9 +2327,20 @@ else:
                 self._root_setup_check(name, 'verified')
             current = 'binding'
             self._root_setup_check(current, 'pending')
-            from .root_activation_recovery import SCRIPT
-            if not check(current, self.remote.run(self._python_command([self._python(), '-c', SCRIPT])).strip() == 'CYTV_ACTIVATION_RECOVERABLE'):
+            from .root_activation_recovery import BLOCKED, HOME_OFF_ONLY, PROBE, STEPS
+            detail['binding_step'] = 'unavailable'
+            reply = self.remote.run(self._python_command([self._python(), '-c', PROBE])).strip()
+            if reply == HOME_OFF_ONLY and pending['stage'] == 'enable' and pending.get('product_operation'):
+                check(current, True)
+                detail.update(reason='home-off-only', binding_step='retired-unpublished')
+                if permissions is not None:
+                    permissions['can_finish_home_off'] = True
                 return False
+            if not check(current, reply == 'CYTV_ACTIVATION_RECOVERABLE'):
+                if reply.startswith(BLOCKED) and reply[len(BLOCKED):] in STEPS:
+                    detail['binding_step'] = reply[len(BLOCKED):]
+                return False
+            detail.pop('binding_step')
             detail['reason'] = 'verified'
             return True
         except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
@@ -2355,7 +2367,8 @@ else:
                 or (failed_token is not None and not failed)
                 or (previous.get('action') != 'activate-root' and not product and not native)
                 or (previous.get('home_backend') == 'c1-native-gate' and not (native or failed))
-                or (not failed and result.get('can_resume_root_setup') is not True)):
+                or (not failed and result.get('can_resume_root_setup') is not True
+                    and result.get('can_finish_home_off') is not True)):
             raise UserError('Root setup could not be verified for continuation. Recovery data was kept.')
         from .state import private_write
         if previous.get('action') == 'install' and previous.get('staging_digests'):

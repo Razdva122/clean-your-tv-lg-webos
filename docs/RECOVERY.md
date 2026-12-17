@@ -294,6 +294,13 @@ It is offered only for eligible pending profile-backend setup that passes the sa
 strict disabled/restored routing, binding, file, completed product and Root Updater
 checks. Confirmation repeats those checks.
 
+If input startup stopped before the profile was applied, a later boot can
+leave the restored trial associated with a previous session. In that case
+**Review recovery options** can offer **Finish Root setup with Home control off?**
+directly. The installer must verify that the trial never published a profile
+and LG Home still exactly matches the restored baseline. It cannot use that
+old trial to turn on Home control.
+
 On the experimental compositor backend, **Review recovery options** can
 offer **Finish Root setup with Home control off?** directly after a failed
 Home launch during activation. Use the same computer and saved connection.

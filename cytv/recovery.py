@@ -608,6 +608,10 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 write(KEPT)
             return
         actions = setup_actions(installer.profile, pending, result)
+        if actions == ['finish-home-off'] and result.get('can_finish_home_off') is True:
+            plan(write, 'ready', 'Installed packages are verified.', actions=assessment['actions'])
+            _finish_home_off(installer, pending, ask, write)
+            return
         if 'continue-setup' in actions:
             native = pending.get('home_backend') == 'c1-native-gate'
             summary = ('Installed packages are verified.' if native else

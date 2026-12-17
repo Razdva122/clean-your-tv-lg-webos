@@ -91,14 +91,18 @@ RECOVERY_REASONS = ('original_final_readback_verified','recovery_evidence_requir
 
 ROOT_SETUP_CHECKS = ('receipt', 'stock-home', 'restored-journal', 'files', 'product',
                      'updater', 'rollback-baseline', 'updater-transaction', 'binding')
-ROOT_SETUP_REASONS = ('not-run', 'pending', 'verified', 'restoration-pending',
+ROOT_SETUP_REASONS = ('home-off-only', 'not-run', 'pending', 'verified', 'restoration-pending',
                       *(name+'-unverified' for name in ROOT_SETUP_CHECKS))
 
 
 def root_setup_summary(value):
     value = mapping(value)
     checks = mapping(value.get('checks'))
-    return {'reason': choice(value.get('reason'), ROOT_SETUP_REASONS),
+    from .root_activation_recovery import STEPS
+    binding = {}
+    if 'binding_step' in value:
+        binding['binding_step'] = choice(value['binding_step'], (*STEPS, 'unavailable', 'retired-unpublished'))
+    return {**binding, 'reason': choice(value.get('reason'), ROOT_SETUP_REASONS),
             'checks': {name: choice(checks.get(name),
                 ('not-run', 'pending', 'verified', 'unverified', 'not-required'))
                 for name in ROOT_SETUP_CHECKS}}
