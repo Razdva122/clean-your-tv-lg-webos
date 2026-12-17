@@ -760,6 +760,14 @@ SSH-127 deployment cause. See [the passive contract](ROOT-PASSIVE-DIAGNOSTICS.md
 and [dated checks/limits](../history/2026-11-02-root-pinned-passive-inspection.md).
 
 
+For Root Beta, `status --read-only` preserves the start and completion of
+`apply`, `refresh` and `finalize` in `tv.root_beta_state.deployment_stage`.
+A start checkpoint precedes the child process and cannot establish its outcome.
+At `provision-finalize-starting`, optional `unbound_finalize_failure` contains
+only recognized categories from the last readable recovery failure. It may
+predate this operation. Missing or unsafe records leave the checkpoint visible.
+Neither field proves package state or authorizes continuation.
+
 ## Candidate: retained Root activation observations (#334)
 
 `tv.root_diagnostics` is an additive, revalidated projection. It contains only

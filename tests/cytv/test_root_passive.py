@@ -108,6 +108,56 @@ process.stdout.write(JSON.stringify(output));
         self.write(self.base+'/clean-removal-'+self.identifier+'.json',b'{')
         self.assertEqual(read(),{'status':'unsafe'})
 
+    def test_beta_provision_checkpoints_survive_status_export_without_granting_resume(self):
+        from cytv.diagnostic_context import tv_summary
+        root = '/var/lib/clean-your-tv-root/'
+        record = dict(version=1, app='com.cleanyourtv.root.preview')
+        reason = dict(phase='register', reason='negative-reply', luna_reason='service-missing')
+        self.write(root+'recovery-failure.json', json.dumps(dict(
+            reason, schema=1, detail='PRIVATE', attempt=self.identifier)).encode())
+        for step in ('apply', 'refresh', 'finalize'):
+            for boundary in ('starting', 'complete'):
+                stage = 'provision-' + step + '-' + boundary
+                with self.subTest(stage=stage):
+                    self.write(root+'deploy.json', json.dumps(dict(record, stage=stage)).encode())
+                    raw = self.collect(source=root_passive.beta_program())
+                    summary = root_passive.beta_summary(raw)
+                    self.assertEqual(summary.get('deployment_stage'), stage)
+                    self.assertEqual(tv_summary({'root_beta_state': summary})['root_beta_state'], summary)
+                    self.assertNotIn('request_binding', summary)
+                    expected = reason if stage == 'provision-finalize-starting' else None
+                    self.assertEqual(raw.get('unbound_finalize_failure'), expected)
+                    self.assertEqual(summary.get('unbound_finalize_failure'), expected)
+                    injected = dict(raw, unbound_finalize_failure=dict(reason, detail='PRIVATE'))
+                    self.assertEqual(root_passive.beta_summary(injected), summary)
+
+    def test_beta_optional_failure_cannot_override_checkpoint_or_promote_unsafe_evidence(self):
+        root = '/var/lib/clean-your-tv-root/'
+        stage = 'provision-finalize-starting'
+        record = dict(version=1, app='com.cleanyourtv.root.preview', stage=stage)
+        self.write(root+'deploy.json', json.dumps(record).encode())
+        program = root_passive.beta_program()
+        def check(source=program):
+            result = self.collect(source=source)
+            self.assertEqual(result.get('deployment_stage'), stage)
+            self.assertNotIn('unbound_finalize_failure', result)
+        check()
+        reason = dict(schema=1, phase='status', reason='timeout')
+        for value in (b'{', b' '*4097, json.dumps(dict(reason, schema=2)).encode(),
+                      json.dumps(dict(reason, reason='PRIVATE')).encode()):
+            self.write(root+'recovery-failure.json', value)
+            check()
+        path = self.write(root+'recovery-failure.json', json.dumps(reason).encode())
+        path.chmod(0o644)
+        check()
+        path.chmod(0o600)
+        check(program.replace('var again=optional(path,4096);', 'raw.bytes[0]=0;var again=optional(path,4096);'))
+        changed = program.replace('Object.keys(sampled).forEach', "sampled[root+'/deploy.json'].hash='';Object.keys(sampled).forEach")
+        self.assertEqual(self.collect(source=changed), {'status': 'inconsistent'})
+        path.rename(path.with_suffix('.saved'))
+        path.symlink_to(path.with_suffix('.saved'))
+        check()
+
     def test_direct_native_request_proof_requires_both_events_and_original_upload(self):
         app = 'com.cleanyourtv.root.preview'
         stage = '/var/lib/clean-your-tv-root-staging/cytv-c1-root-' + self.identifier
@@ -264,7 +314,7 @@ process.stdout.write(JSON.stringify(output));
         root = '/var/lib/clean-your-tv-root/'
         def write_record(path, value):
             self.write(path, json.dumps(value).encode())
-        def check(expected, passive_status='read'):
+        def check(expected, passive_status='read', checkpoint=None):
             snapshot = lambda: {p:p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
             before = snapshot()
             remote = Mock()
@@ -279,9 +329,20 @@ process.stdout.write(JSON.stringify(output));
             with patch('cytv.package.verify_payload', side_effect=[
                     {'legacy_root_beta':'legacy-root-beta','files':{}},
                     {'runtime_variant':'node012-beta','files':{}}]):
-                code = cli.main(['status', '--result-json', '--data-dir', str(store.root)],
+                option = '--read-only' if checkpoint else '--result-json'
+                code = cli.main(['status', option, '--data-dir', str(store.root)],
                                 connect=lambda *args: remote, write=lines.append)
             self.assertEqual(code, 0, lines)
+            if checkpoint:
+                value = json.loads(next(line for line in lines if line.startswith('{')))
+                beta = value['tv']['root_beta_state']
+                self.assertEqual(beta['deployment_stage'], checkpoint)
+                self.assertEqual(beta['unbound_finalize_failure'], {'phase':'status', 'reason':'timeout'})
+                self.assertEqual(value['status']['product']['stage'], 'root-deploy')
+                self.assertNotIn('PRIVATE', str(lines))
+                self.assertEqual(snapshot(), before)
+                remote.upload.assert_not_called()
+                return
             value, = map(json.loads, lines)
             self.assertEqual(value['outcome'], {'state':'waiting-for-evidence','action':'check'})
             product = value['device']['product']
@@ -335,6 +396,10 @@ process.stdout.write(JSON.stringify(output));
         check({'current_app_manifest':'present'})
         write_record(root+'deploy.json', dict(version=1, app=app, stage='install-observed'))
         check({'current_app_manifest':'present'})
+        checkpoint = 'provision-finalize-starting'
+        write_record(root+'deploy.json', dict(version=1, app=app, stage=checkpoint))
+        write_record(root+'recovery-failure.json', dict(schema=1, phase='status', reason='timeout', text='PRIVATE'))
+        check({}, checkpoint=checkpoint)
         self.request['operation'] = 'd' * 32
         self.records()
         check({}, 'inconsistent')

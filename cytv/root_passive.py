@@ -401,6 +401,30 @@ BETA_PROGRAM = READERS + r'''
      d.state===(index===2?'installed':'ipk parsing');
    });
  }
+ // This optional file can outlive an attempt. Never use it for request binding.
+ function lastFinalizeFailure(){
+  var path=root+'/recovery-failure.json', detail={};
+  var fields={
+   phase:['manifest','stock-home','status','register','startup-hook','publish'],
+   reason:['failed','negative-reply','invalid-reply','oversized-reply','oversized-client-output',
+           'client-exited','client-start-failed','timeout'],
+   luna_reason:['permission-denied','service-missing','method-missing'],
+   startup_state:['starting','exited','stale','unavailable'],
+   startup_milestone:['status-registered','status-requested','status-response-returned']
+  };
+  try{
+   var raw=optional(path,4096);
+   if(!raw)return;
+   var value=parse(raw);
+   if(!value||value.schema!==1)return;
+   Object.keys(fields).forEach(function(k){
+    if(fields[k].indexOf(value[k])!==-1)detail[k]=value[k];
+   });
+   if(!detail.phase||!detail.reason)return;
+   var again=optional(path,4096);
+   if(again&&sha(again.bytes)===sha(raw.bytes))out.unbound_finalize_failure=detail;
+  }catch(e){} // An unreadable optional record must not hide the deployment checkpoint.
+ }
  function nativeEvidence(expected,stage,lease){
   var app='com.cleanyourtv.root.preview';
   var release=sample(root+'/release.json',1048576),bundle=sample(root+'/bundle.json',1048576);
@@ -457,6 +481,7 @@ BETA_PROGRAM = READERS + r'''
     (lease.terminal?'terminal':'open'):'other',
    last_startup:!startupRaw?'missing':startup&&startup.schema===1?startup.phase:'unknown'
   };
+  if(stage&&stage.version===1&&out.deployment_stage==='provision-finalize-starting')lastFinalizeFailure();
   var expected=NATIVE_EXPECTED;
   if(expected)nativeEvidence(expected,stage,lease);
   if(startup&&startup.phase==='exited')out.last_exit_status=startup.exit_status;
@@ -481,7 +506,10 @@ def beta_summary(value):
     for key, allowed in (
             ('startup_migration', ('prepared', 'writing', 'published', 'complete', 'rolled-back', 'missing', 'unknown')),
             ('deployment_stage', ('install-submitting', 'install-accepted', 'install-observed', 'payload-verified',
-                                  'provision-finalize-starting', 'installed-recovery-only', 'unknown')),
+                                  'provision-apply-starting', 'provision-apply-complete',
+                                  'provision-refresh-starting', 'provision-refresh-complete',
+                                  'provision-finalize-starting', 'provision-finalize-complete',
+                                  'installed-recovery-only', 'unknown')),
             ('manifests', ('matched', 'missing', 'different')),
             ('current_app_manifest', ('present', 'missing', 'other', 'unavailable')),
             ('acceptance', ('missing', 'matched', 'unverified')),
@@ -493,6 +521,12 @@ def beta_summary(value):
             ('last_startup', ('starting', 'exited', 'missing', 'unknown'))):
         if value.get(key) in allowed:
             result[key] = value[key]
+    if result.get('deployment_stage') == 'provision-finalize-starting':
+        from .errors import root_recovery_details
+        detail = root_recovery_details(value.get('unbound_finalize_failure'))
+        if detail:
+            fields = ('phase', 'reason', 'luna_reason', 'startup_state', 'startup_milestone')
+            result['unbound_finalize_failure'] = {k: detail[k] for k in fields if k in detail}
     code = value.get('last_exit_status')
     if result.get('last_startup') == 'exited' and type(code) is int and 0 <= code <= 255:
         result['last_exit_status'] = code
