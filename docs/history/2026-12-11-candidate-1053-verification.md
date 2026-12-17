@@ -972,3 +972,40 @@ passed from 07:07:18 to 07:28:41 (21m 23s including queue). Merge at
 07:29:05. [Feedback build 1.34.1133](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49959745623)
 started at 07:29:46 on `9c557cd9` (attempt 1, cytv 0.28.133).
 Device validation remains open. This build cannot establish release acceptance.
+
+## 2026-12-17 W17M Root lifecycle and recovery (#410)
+
+[PR #1134](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1134)
+merged at `52c0a8cb`. [Offline evidence and limitations](2026-12-17-issue410-root-cycle.md)
+cover the LG 60UJ6050-UA image, 06.10.55, SDK 3.9.0, Node 0.12.2,
+unknown remote and Linux x64 CLI report. Root Beta on a QEMU ARM guest
+used a local 0.0.1 package and the pinned managed Python runtime.
+The current coordinator verified the initial installation, removed the
+unlaunched app and verified a second installation on the same disk.
+
+A separate disk reproduced an unconfirmed submission with the 1.34.0
+observer. Interrupting cleanup at the controls checkpoint reproduced all
+five saved public fields. The old support walk refused the 0777 ramfs.
+With the fix, the restart response kept the prior error in the original
+journal. Two subsequent cold boots cleared the old upload and the later
+volatile session. The trace contained one removal request. Factory Node
+reported current verified cleanup and no retained staging. A new lease
+referenced that removal. Both subscriptions, 166 installed files, activity,
+hook, installed recovery integrity and host stock-Home proof passed.
+No live activation, physical Home, graphics, remote input, real EIM
+inventory or power acceptance is inferred. Keep #410 open.
+
+[Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49964188211)
+and [desktop runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49964188172)
+covered the affected code on `1cc91940`. Linux, browser and both frozen desktop jobs passed.
+Four macOS runtime shards were queued at merge. Updated the Root Beta removal instructions and
+localized the package preflight. Existing language guides already cover
+saved connections, verified cleanup and full restarts. Recheck the
+packaged Root, installer, updater and engine inputs at freeze.
+
+UTC+05:00 on December 17. Request around 06:53, PR opened 07:35:32,
+first clean cycle confirmed 07:54, interrupted-install cycle confirmed
+08:07:58. Final PR checks started at 08:02, merge at 08:32:53 after about 31 minutes. CI overlapped
+the replay. Active analysis, implementation and verification minutes
+were not measured separately. No owner wait during offline work.
+No final candidate was selected.

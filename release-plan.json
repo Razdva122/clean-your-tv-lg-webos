@@ -418,6 +418,13 @@
         971
       ],
       "summary": "Finish verified Root recovery with LG Home after home_failed"
+    },
+    {
+      "pr": 1134,
+      "issues": [
+        410
+      ],
+      "summary": "Recover embedded Root on nonsticky ramfs and verify fresh W17M installation"
     }
   ],
   "excluded": [],
