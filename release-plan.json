@@ -432,6 +432,13 @@
         410
       ],
       "summary": "Recover embedded Root on nonsticky ramfs and verify fresh W17M installation"
+    },
+    {
+      "pr": 1135,
+      "issues": [
+        410
+      ],
+      "summary": "Preserve Root Beta provisioning checkpoints in read-only status"
     }
   ],
   "excluded": [],

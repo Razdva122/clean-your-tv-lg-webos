@@ -1049,3 +1049,23 @@ UTC+05:00. PR opened around 07:00. The first CI wait overlapped #1133.
 Final checks started around 07:38 and passed before the 08:40 merge.
 Active analysis, implementation and verification minutes unknown.
 No owner wait during offline work.
+
+## 2026-12-17 Root Beta provisioning status (#410, #1135)
+
+[PR #1135](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1135)
+merged at `6cf681b0` around 11:53 UTC+05:00. The handoff time is unknown.
+The [owner's report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/410#issuecomment-7796234717)
+confirmed removal followed by a provisioning failure. Linux 1.34.1134
+dropped the apply and refresh checkpoints. Read-only status now retains
+all three steps and separately labels any unbound finalize failure.
+A saved failure may belong to an earlier attempt. Recovery admission is unchanged.
+
+The Linux loopback fixture used Node 0.12.2, synthetic journals and a
+read-only filesystem adapter. The original and patched CLI used the same
+payload. The 1.34.1134 stage writer also reproduced the three interrupted
+steps. All 251 focused checks and the [PR tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49992657661)
+passed. The [policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49994872817)
+failed at startup. GitHub refused a rerun and the current workflow on main
+lacks a manual trigger. The trusted main validator passed the integration
+target locally. The new diagnostic has no physical TV result yet.
+The cause of the owner's setup failure remains open.
