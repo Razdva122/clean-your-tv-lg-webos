@@ -132,6 +132,11 @@ class HomeDiagnosticsTests(unittest.TestCase):
                     {'appId': 'invalid app ID', 'windowType': '_WEBOS_WINDOW_TYPE_HOME'},
                 ]},
                 {'trigger': 'foreground-windows', 'time': 85030, 'windows': []},
+                {'trigger': 'home-window', 'windowState': 'popup', 'launchSequence': 2},
+                {'trigger': 'home-window', 'windowState': 'private-window'},
+                {'trigger': 'presentation-outcome', 'outcome': 'timeout', 'trace': 'private-token'},
+                {'trigger': 'presentation-outcome', 'outcome': 'private-outcome'},
+                {'trigger': 'presentation-dismissed'},
                 {'trigger': 'expired', 'time': 145000},
             ]
             return '\n'.join(json.dumps(dict(event='home-diagnostic', session=session, **event))
@@ -146,6 +151,12 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 [(record['time'], record['windows']) for record in records
                  if record['trigger'] == 'foreground-windows'],
                 [(85012, windows), (85030, [])])
+            self.assertEqual(records[3]['windowState'], 'popup')
+            self.assertEqual(records[3]['launchSequence'], 2)
+            self.assertNotIn('windowState', records[4])
+            self.assertEqual(records[5]['outcome'], 'timeout')
+            self.assertNotIn('outcome', records[6])
+            self.assertEqual(records[7]['trigger'], 'presentation-dismissed')
             self.assertNotIn('private-', path.read_text())
 
     def test_diagnostic_requires_explicit_physical_observation(self):
