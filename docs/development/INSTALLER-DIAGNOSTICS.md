@@ -105,11 +105,18 @@ means the remote aggregate check was submitted but its substep result could not
 be established, such as after transport failure. The existing Updater check now
 returns only a fixed failed-boundary marker, distinguishing its integrity/bootstrap
 from the rollback baseline/cache/package checks. Its separate service transaction
-read remains mandatory. The original success marker, predicates, call order,
-timeouts and continuation decision remain unchanged. No extra probes are added.
-The `binding` category groups refusal/error of the existing locked recovery proof;
-it does not export tokens, generations, transactions, hashes, routes, paths or
-exception text, and it cannot identify a discarded historical health-context cause.
+read remains mandatory. The locked recovery proof reports the failed step as
+`binding_step` when available. It never exports identity values, paths,
+routes or exception text. Transport failures report `unavailable`.
+
+After boot or explicit Off advances disabled intent, an older restored binding
+cannot authorize activation. For a verified product receipt at `enable`, an
+unpublished staged trial with both identity fields still zero can report
+`home-off-only` and `binding_step: retired-unpublished`. This requires the
+same restored routing transaction, exact live LG baseline, all locks and
+the usual package and updater checks. Review recovery options offers only
+local completion with Home control off. Confirmation repeats the proof
+before archiving the receipt. No package or TV setting changes.
 
 These fields explain a generic `observation-unverified` refusal; they do not fill
 installation preflight checks that recovery never ran. Recovery checks can execute

@@ -259,6 +259,37 @@ class ActivationRecoveryTests(unittest.TestCase):
         self.assertFalse(any(call.args[0]=='enable' for call in self.installer.root_action.call_args_list))
         self.remote.upload.assert_not_called()
 
+    def test_retired_unpublished_trial_only_allows_confirmed_home_off(self):
+        from cytv.recovery_state import setup_actions
+        before = self.store.pending(self.profile)
+        self.installer.root_action = MagicMock(return_value={'returnValue': True, 'result': self.device})
+        self.remote.run.side_effect = lambda cmd, **kw: ('{"stage":"installed-recovery-only"}'
+            if 'deploy.json' in cmd else 'CYTV_ACTIVATION_HOME_OFF_ONLY')
+        result = self.installer.observe_recovery()
+        self.assertFalse(result['can_resume_root_setup'])
+        self.assertEqual(setup_actions(self.profile, before, result), ['finish-home-off'])
+        with self.assertRaises(RuntimeError): self.installer.resume_root_setup(expected_pending=before)
+        self.assertEqual(before, self.store.pending(self.profile))
+        answers = iter(('y', 'y'))
+        recover(self.installer, lambda _:next(answers), Console(lambda *_:None))
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertTrue(all(call.args[0]=='status' for call in self.installer.root_action.call_args_list))
+        self.remote.upload.assert_not_called()
+
+    def test_retired_trial_denial_or_failed_recheck_preserves_original(self):
+        before = self.store.pending(self.profile)
+        self.installer.root_action = MagicMock(return_value={'returnValue': True, 'result': self.device})
+        replies = iter(['CYTV_ACTIVATION_HOME_OFF_ONLY']*2 + ['CYTV_ACTIVATION_BLOCKED baseline'])
+        self.remote.run.side_effect = lambda cmd, **kw: ('{"stage":"installed-recovery-only"}'
+            if 'deploy.json' in cmd else next(replies))
+        answers = iter(('y','n','y','y'))
+        recover(self.installer, lambda _:next(answers), Console(lambda *_:None))
+        self.assertEqual(self.store.pending(self.profile),before)
+        with self.assertRaises(RuntimeError):
+            recover(self.installer, lambda _:next(answers), Console(lambda *_:None))
+        self.assertEqual(self.store.pending(self.profile),before)
+        self.assertFalse(list(self.store.device_dir(self.profile).glob('recovery-*.json')))
+
     def test_disabled_completion_rechecks_before_archiving_or_resolving(self):
         self.installer.observe_recovery=MagicMock(return_value={'can_resume_root_setup':False})
         before=self.store.pending(self.profile)

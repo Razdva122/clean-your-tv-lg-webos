@@ -769,7 +769,7 @@ class DesktopRecoveryTests(unittest.TestCase):
             w.submit('y')
         self.pump(lambda: not w.running)
 
-    def prepare_root_recovery(self, action='activate-root'):
+    def prepare_root_recovery(self, action='activate-root', binding='CYTV_ACTIVATION_RECOVERABLE'):
         self.profile = state.target('192.0.2.10', 'root')
         self.store.save(self.profile)
         (self.store.device_dir(self.profile)/'known_hosts').write_bytes(b'original pin')
@@ -795,7 +795,7 @@ class DesktopRecoveryTests(unittest.TestCase):
             elif 'CYTV_ROOT_FILES_OK' in command:
                 reply = 'CYTV_ROOT_FILES_OK'
             elif 'CYTV_ACTIVATION_RECOVERABLE' in command:
-                reply = 'CYTV_ACTIVATION_RECOVERABLE'
+                reply = binding
             else:
                 return original_run(command, **kwargs)
             self.remote.calls.append(('run', command))
@@ -1062,6 +1062,22 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.pump(lambda: not w.running)
         self.assertEqual(receipt.read_bytes(), before)
         self.assertEqual(list(receipt.parent.glob('recovery-*.json')), [])
+        self.assert_no_root_mutation()
+
+    def test_retired_trial_only_offers_home_off(self):
+        receipt = self.prepare_root_recovery(binding='CYTV_ACTIVATION_HOME_OFF_ONLY')
+        original = json.loads(receipt.read_bytes())
+        w = self.open_root_review()
+        self.assertIn('Home control off?', w.pending.label)
+        self.assertEqual(w.pending.default, 'n')
+        self.assertTrue(self.button(w, 'No, go back / cancel this operation').isDefault())
+        self.button(w, 'Continue').click()
+        self.pump(lambda: not w.running)
+        saved = [json.loads(path.read_bytes()) for path in receipt.parent.glob('recovery-*.json')]
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]['previous'], original)
+        self.assertFalse(receipt.exists())
+        self.assertEqual(w.title.text(), 'Root setup finished with LG Home and Home control off.')
         self.assert_no_root_mutation()
 
     def test_root_home_off_confirmation_archives_original_and_completes(self):

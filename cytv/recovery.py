@@ -355,6 +355,18 @@ def removal_plan(write, store, profile, state='blocked', connecting=False, failu
     return True
 
 
+def _finish_home_off(installer, pending, ask, write, native):
+    write('Home control will stay off. Installed packages and recovery data will be kept.')
+    if prompts.confirm('Finish Root setup with Home control off?', ask, write):
+        installer.finish_root_setup_disabled(expected_pending=pending)
+        write.recovery_plan({'state':'complete','disposition':'home-off',
+            'summary':'Root setup finished with LG Home and Home control off.',
+            'next_step': ('Home control will stay off. Installed packages and recovery data will be kept.' if native else
+                          'Prepare updates for all TV components separately, then open Software updates. Compatibility and rollback checks still apply.')})
+    else:
+        write(KEPT)
+
+
 def recover(installer, ask, write, non_interactive=False, initial_observation=None, *, review_confirmed=False):
     """Review first; never implicitly reinstall, erase receipts or retry a mutation."""
     plan(write, 'review', REVIEW)
@@ -586,6 +598,10 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 write(KEPT)
             return
         actions = setup_actions(installer.profile, pending, result)
+        if actions == ['finish-home-off']:
+            plan(write, 'ready', 'Installed packages are verified.', actions=assessment['actions'])
+            _finish_home_off(installer, pending, ask, write, native=False)
+            return
         if 'continue-setup' in actions:
             native = pending.get('home_backend') == 'c1-native-gate'
             summary = ('Installed packages are verified.' if native else
@@ -605,13 +621,7 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 installer.outcome.review_home(ask, write)
                 plan(write, 'complete', 'Review TV checks', 'Save diagnostic report…')
             elif choice == 2:
-                write('Home control will stay off. Installed packages and recovery data will be kept.')
-                if prompts.confirm('Finish Root setup with Home control off?', ask, write):
-                    installer.finish_root_setup_disabled(expected_pending=pending)
-                    write.recovery_plan({'state':'complete','disposition':'home-off',
-                        'summary':'Root setup finished with LG Home and Home control off.',
-                        'next_step': ('Home control will stay off. Installed packages and recovery data will be kept.' if native else
-                                      'Prepare updates for all TV components separately, then open Software updates. Compatibility and rollback checks still apply.')})
+                _finish_home_off(installer, pending, ask, write, native)
             return
         if not pending:
             if (installer.profile.get('connection') == 'root-ssh'

@@ -221,6 +221,9 @@ def assess(profile, pending, observation=None):
         if observation.get('reconciliation') in ('product-removal-verified', 'root-activation-verified'):
             reason = 'removal-verified' if pending['action'] == 'uninstall' else 'activation-verified'
             return result('terminal-verified', reason, 'reconcile', 'retain-evidence')
+        if (observation.get('can_finish_home_off') is True and pending['action']=='activate-root'
+                and pending.get('stage')=='enable' and pending.get('home_backend')!='c1-native-gate'):
+            return result('setup-ready', 'packages-verified', 'finish-home-off', 'retain-evidence')
         if observation.get('can_resume_root_setup') is True:
             if (pending['action'] == 'uninstall' or
                     (pending['action'] == 'install' and pending.get('product_operation') and
