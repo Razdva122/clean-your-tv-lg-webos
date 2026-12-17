@@ -39,8 +39,26 @@ and receipt contract. The original unbound submission remains unresolved
 until explicit cleanup. Never replay it, synthesize a client, accept an app
 listing as completion or reuse this contract for an updater.
 
+The first coordinator installation returned verified completion with Home
+unchanged. The paired receipt, application, private recovery manifest, startup
+hook and Activity Manager registration were present. The adapter reported
+detached as expected. Removal of that unlaunched app reproduced the no-code
+SAM reply even after successful setup. Require the exact completed lease,
+original request, current descriptor, paired receipt, idle package service,
+SAM and WAM readback and a new boot before accepting this case. Keep the
+original interrupted-install checks separate.
+
+The next guest boot reached `controls-restored` and exposed an import of the
+Root runtime from the isolated updater directory. Its installed coordinator
+contains no such module. Use the already restored descriptor and matching
+backup to select the same live alias probe. Do not execute retained code or
+skip the restored LS2 snapshot. This reproduction involved a provisioned
+app and does not establish which exception occurred on the owner's TV.
+
 The service tests model the Upstart job and display, device identity and
-remote hardware. The compositor task used for process readback is suspended.
+remote hardware. Factory EIM started but did not answer the input inventory
+in the guest. The subsequent runs model an empty hardware input list.
+The compositor task used for process readback is suspended.
 The [earlier QML test](2026-11-20-embedded-home-adapter.md) separately covers
 controller death. Physical Home, emergency input, graphics, focus, sound,
 standby, cold power, OTA and rollback on the owner's TV remain unverified.

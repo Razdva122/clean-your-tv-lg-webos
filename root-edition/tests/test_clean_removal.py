@@ -1051,6 +1051,54 @@ class PackageRemoval(unittest.TestCase):
 
 
 class PartialDeviceRemoval(unittest.TestCase):
+    def test_isolated_embedded_rollback_requires_live_alias_retirement(self):
+        driver, identifier, *_ = self.fixture(fresh=True)
+        import provision, hashlib, json
+        store = driver.ownership.store
+        device = driver.device
+        device.ownership=driver.ownership
+        descriptor=json.dumps(dict(schema=4,backend='c1-native-gate',experimental=True))
+        store.write('routing-backup-'+identifier,{'home-backend.json':descriptor})
+        record=dict(operation=identifier,native_restored_sha256=hashlib.sha256(descriptor.encode()).hexdigest())
+        snapshot={'phase':'rolled-back'}
+        with patch.dict(sys.modules,{'runtime':None,'runtime.c1_gate':None}), \
+                patch.object(provision,'verify_embedded_activation_retired',side_effect=ValueError('alias live')) as probe, \
+                patch.object(provision,'verify_beta_removal_registration') as generic:
+            with self.assertRaisesRegex(ValueError,'alias live'):device.verify_beta_rollback(record,snapshot)
+            probe.assert_called_once_with(snapshot)
+            generic.assert_not_called()
+            record['native_restored_sha256']='0'*64
+            device.verify_beta_rollback(record,snapshot)
+            generic.assert_called_once_with(device.rpc,snapshot)
+
+    def test_completed_embedded_install_needs_its_original_terminal_before_draining(self):
+        import install_device, json
+        from test_observed_install import EmbeddedSubmission
+        driver, identifier, root, *_ = self.fixture(fresh=True)
+        store = driver.ownership.store
+        device = driver.device
+        device.ownership=driver.ownership
+        deploy=dict(version=1,app=install_device.APP,stage='installed-recovery-only')
+        request=dict(action='install',stage='complete',state='complete',code='verified',
+                     operation=identifier,lease='b'*32,home_changed=False,
+                     result=dict(returnValue=True,installed=install_device.APP,home_changed=False))
+        record=dict(operation=identifier,lease=request['lease'],done=['original-writers-fenced'],
+                    original=dict(request=request,lease=dict(owner='product',terminal=True,
+                        stage='complete',id=request['lease'],journal='product-'+identifier+'.json'),
+                        components=dict(deploy=deploy)),fenced_components=dict(deploy=deploy))
+        descriptor=json.dumps(dict(schema=4,backend='c1-native-gate'))
+        (root/'home-backend.json').write_text(descriptor)
+        store.write('routing-backup-'+identifier,{'home-backend.json':descriptor})
+        store.write('request-'+identifier,request)
+        (root/'deploy.json').write_text(json.dumps(dict(deploy,stage='cancellation-admitted')))
+        receipt=EmbeddedSubmission().run_pair()
+        (root/'install-terminal.json').write_text(json.dumps(receipt))
+        (root/'ls2-provision-snapshot.json').write_text(json.dumps({'service':install_device.APP+'.service'}))
+        self.assertTrue(device.completed_preview(record))
+        with patch.dict(request,home_changed=True):self.assertFalse(device.completed_preview(record))
+        (root/'install-terminal.json').write_text('{}')
+        self.assertFalse(device.completed_preview(record))
+
     def lockdown_retry_fixture(self, metadata=True):
         import copy,json,types,install_device
         from cytv.system_updater_remove import SCRIPT

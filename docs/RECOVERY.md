@@ -631,6 +631,23 @@ LG Home selected. Home activation is a separate action. If the installer cannot
 verify recovery or offers a different action, save its diagnostic report and
 keep the existing recovery records.
 
+### Finish a saved Root Beta removal
+
+Keep the original computer account, TV profile and data directory. If you
+already chose to remove Clean Your TV, continue that removal with the same
+connection. In the CLI, run the following command and confirm the TV shown.
+
+```sh
+cytv uninstall --edition root --root-variant node012-beta --no-discovery
+```
+
+If the installer requests a full restart, follow its instructions and run
+the same uninstall command again. One restart can be needed to clear a pending
+launch and another to clear temporary session files. Leave the permissions
+of `/tmp` unchanged. Wait for the installer to confirm removal before starting
+a new installation. If cleanup stops with an error, keep the recovery records
+and save the diagnostic report.
+
 ## Private Python and low /var space
 
 Root Python preparation checks ABI, directory safety and free space separately.
