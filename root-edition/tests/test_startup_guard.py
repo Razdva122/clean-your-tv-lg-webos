@@ -167,6 +167,18 @@ class PrivateGuardTests(unittest.TestCase):
             self.assertFalse(operation.read('operation')['terminal'])
             run.assert_not_called()
 
+    def test_interrupted_beta_finalize_cannot_mark_next_boot_even_if_hook_was_installed(self):
+        private, operation = self.standalone(runtime_variant='node012-beta')
+        private.write('deploy', dict(version=1, app=self.owner, stage='provision-finalize-starting'))
+        lease = dict(schema=1, id='a'*32, owner='product', journal='product-'+'b'*32+'.json',
+                     stage='root-deploy', terminal=False)
+        operation.write('operation', lease)
+        with patch.object(guard.subprocess, 'run') as run:
+            self.assertFalse(guard.start(self.owner))
+            run.assert_not_called()
+        self.assertEqual(operation.read('operation'), lease)
+        self.assertEqual(private.read('deploy')['stage'], 'provision-finalize-starting')
+
     def test_completed_standalone_beta_marks_boot_from_original_package(self):
         private, operation = self.standalone(runtime_variant='node012-beta')
         states = self.fixture.states

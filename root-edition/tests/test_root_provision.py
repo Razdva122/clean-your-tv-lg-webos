@@ -374,3 +374,105 @@ class ProvisionTests(unittest.TestCase):
             self.assertIn(p.STATE/'recovery-provision.pending.json',data)
             data[files[0][1]]=b'foreign edit'
             with self.assertRaisesRegex(ValueError,'drift'):p.resume_pending()
+
+
+class PalmFinalizationTests(unittest.TestCase):
+    def finalize(self, scenario, *, existing=False):
+        import io
+        import sys
+        import activity as a
+        import startup_hook
+
+        spec = json.loads((Path(a.__file__).parent/'service/activity.json').read_bytes())
+        row = dict(spec, creator={'serviceId':p.PALM_SENDER}, activityId=17)
+        row = json.loads(json.dumps(row).replace('luna://', 'palm://'))
+        row['type']['bus'] = 'private'
+        rows = [row] if existing else []
+        calls = []
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root/'service').mkdir()
+            (root/'service/activity.json').write_bytes(p.encoded(spec))
+            snapshot = root/'ls2-provision-snapshot.json'
+            snapshot.write_bytes(p.encoded(dict(capabilities=p.PALM_RECOVERY_CAPABILITIES)))
+            pending = root/'recovery-provision.pending.json'
+            pending.write_bytes(p.encoded({'version':1}))
+            ready = root/'recovery-provision.json'
+            receipt = root/'activity-registration.json'
+            intent = dict(creator=p.PALM_SENDER, activity=spec)
+            if existing:
+                receipt.write_bytes(p.encoded(intent))
+
+            def call(method, payload, *, sender):
+                self.assertEqual(sender, p.PALM_SENDER)
+                self.assertFalse(ready.exists())
+                calls.append(method)
+                if method == 'create':
+                    self.assertEqual(json.loads(receipt.read_bytes()), intent)
+                    self.assertEqual(payload, dict(activity=spec, start=True, replace=False))
+                    rows.append(row)
+                    if scenario == 'lost':
+                        raise TimeoutError()
+                    return {'returnValue':True,'activityId':None if scenario == 'no-id' else 17}
+                self.assertEqual(method, 'list')
+                if scenario == 'substitution' and calls.count('list') == 2:
+                    return {'activities':[dict(row, activityId=18)]}
+                if scenario == 'unavailable' and 'hook' in calls:
+                    raise TimeoutError()
+                return {'activities':list(rows)}
+
+            def install(*args):
+                calls.append('hook')
+                if scenario == 'completed':
+                    rows.clear()
+                if scenario == 'replacement':
+                    rows[0] = dict(row, activityId=18)
+                if scenario == 'invalid':
+                    rows[0] = dict(row, activityId=17.0)
+                if scenario == 'duplicate':
+                    rows.append(dict(row, activityId=18))
+                if scenario == 'foreign':
+                    rows[0] = dict(row, creator={'serviceId':'other'})
+                if scenario == 'receipt':
+                    receipt.write_bytes(b'{}')
+
+            with patch.object(a, 'STATE', root), patch.object(p, 'STATE', root), \
+                    patch.object(a.os, 'geteuid', return_value=0), patch.object(a, 'call', side_effect=call), \
+                    patch.object(p, 'secure', Path.read_bytes), patch.object(p, 'manifest', return_value={'version':1}), \
+                    patch.object(p, 'prepare_stock_home'), patch.object(p, '_luna_reply', return_value={'root':True}), \
+                    patch.object(startup_hook, 'install', side_effect=install), \
+                    patch.object(p, 'register_firmware_access', return_value=False) as optional, \
+                    patch.object(sys, 'argv', ['provision.py', 'finalize']), patch('sys.stdout', new_callable=io.StringIO) as output:
+                prefix = ['list'] if existing else ['list','create']
+                if scenario == 'stable':
+                    p.main()
+                    result = json.loads(output.getvalue())
+                    optional.assert_called_once_with()
+                    self.assertEqual(result['activity'], dict(returnValue=True, root=True,
+                                     activityName=spec['name'], registered=True))
+                    self.assertEqual(ready.read_bytes(), pending.read_bytes())
+                    self.assertEqual(calls, prefix + ['list','hook','list'])
+                else:
+                    with self.assertRaises((ValueError, TimeoutError)):
+                        p.main()
+                    optional.assert_not_called()
+                    self.assertEqual(output.getvalue(), '')
+                    self.assertFalse(ready.exists())
+                    self.assertEqual(json.loads((root/'recovery-failure.json').read_bytes())['phase'], 'register')
+                    self.assertEqual(calls.count('create'), int(not existing))
+                    self.assertNotIn('cancel', calls)
+                    self.assertEqual('hook' in calls, scenario not in ('substitution','lost','no-id'))
+                self.assertEqual(json.loads(pending.read_bytes()), {'version':1})
+                if scenario != 'receipt':
+                    self.assertEqual(json.loads(receipt.read_bytes()), intent)
+
+    def test_create_and_existing_registration_are_bound_only_within_finalize(self):
+        for existing in (False, True):
+            for scenario in ('stable','substitution','completed','replacement'):
+                with self.subTest(existing=existing, scenario=scenario):
+                    self.finalize(scenario, existing=existing)
+
+    def test_uncertain_registration_never_recreates_or_publishes(self):
+        for scenario in ('lost','no-id','invalid','unavailable','foreign','duplicate','receipt'):
+            with self.subTest(scenario=scenario):
+                self.finalize(scenario)
