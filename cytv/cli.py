@@ -79,7 +79,7 @@ def parser(desktop=False):
     result.add_argument('--data-dir', type=Path, help=i18n.translate('Private local profile directory'))
     result.add_argument('--result-json', action='store_true', help='Print one JSON result and never prompt')
     result.add_argument('--check-root-activity', action='store_true',
-                        help='Root Beta: inspect the saved startup task using status --read-only')
+                        help=i18n.translate('Check the saved Root Beta startup task'))
     result.add_argument('--read-only', action='store_true', help=i18n.translate('Check status without saving changes'))
     result.add_argument('--non-interactive', action='store_true', help=i18n.translate('Never prompt; needs a saved, trusted connection'))
     result.add_argument('--use-bundled-version', action='store_true', help=i18n.translate('Non-interactive install: explicitly use this installer even if a newer version is available'))
@@ -383,7 +383,7 @@ def main(argv=None, ask=input, write=print, connect=None, secret=getpass.getpass
     if args.check_root_activity:
         if (not args.read_only or args.edition != 'root' or args.root_variant != 'node012-beta'
                 or args.host or args.port is not None or args.identity or args.connection or args.result_json):
-            parser().error('--check-root-activity requires read-only status with a saved Root Beta profile')
+            parser().error('--check-root-activity requires status --read-only and a saved Root Beta profile.')
         args.no_discovery = True
     args.non_interactive |= args.result_json
     if args.result_json:
