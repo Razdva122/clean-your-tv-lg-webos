@@ -108,12 +108,51 @@ class PrivateGuardTests(unittest.TestCase):
             self.assertNotEqual(session, saved['session'])
             self.assertTrue(normal)
 
-    def test_fresh_direct_compositor_deploy_also_marks_boot(self):
-        _, operation = self.compositor_install()
-        operation.write('operation', dict(schema=1, id='d'*32, owner='deploy', journal='deploy.json',
-                                          terminal=True, stage='installed-recovery-only'))
-        with patch.object(guard.subprocess, 'run') as run:
+    def test_direct_c1_deploy_marks_new_session_only_after_verified_install(self):
+        import boot_gate
+        from installation import Ownership, device_operation
+        from runtime import c1_keyfilter
+
+        private, operation = self.standalone(home_backend='c1-native-gate', experimental=True,
+                                             compositor_admission=3, native_sha256='e'*64)
+        root = self.fixture.states[self.owner]
+        admission = dict(model='OLED55C15LA', firmware='03.51.15', webos='6.5.0',
+                         target_sha256='f'*64, target=dict(dev=1, ino=2, size=128, mtime_ns=3))
+        boot = '11111111-1111-1111-1111-111111111111'
+        kernel = self.root/'proc/sys/kernel/random'
+        kernel.mkdir(parents=True)
+        (kernel/'boot_id').write_text(boot)
+        failsafe = self.root/'failsafe'
+        failsafe.touch()
+
+        def read(path):
+            return private.read('deploy') if path.name == 'deploy.json' else None
+
+        with patch.object(boot_gate, 'ROOT', self.root/'boot'), \
+                patch.multiple(boot_gate.d, EXPECTED_UID=os.getuid(), FAILSAFE=failsafe, PROC=self.root/'proc'), \
+                patch.object(c1_keyfilter, 'boot_identity', return_value=boot), \
+                patch.object(guard.subprocess, 'run', side_effect=lambda *a, **kw: boot_gate.mark()) as run:
+            with device_operation('deploy', ownership=Ownership(operation), read=read):
+                selected = c1_keyfilter.prepare(root, 'e'*64, admission, uid=os.getuid())
+                self.assertEqual(selected['schema'], 3)
+                self.assertFalse(guard.start(self.owner))
+            self.assertFalse((boot_gate.ROOT/'normal.json').exists())
+            session = c1_keyfilter.boot_session()
+            self.assertFalse(boot_gate.wait(timeout=0))
             self.assertTrue(guard.start(self.owner))
+            run.assert_called_once_with(['/bin/sh', str(root/'service/boot-recover.sh'), 'mark'], check=True)
+            self.assertEqual(boot_gate.observation(), (True, True))
+            self.assertFalse(boot_gate.wait(timeout=0))
+            failsafe.unlink()
+            self.assertTrue(boot_gate.wait(timeout=0))
+            self.assertEqual(c1_keyfilter.boot_session(), session)
+            self.assertFalse(c1_keyfilter.read_intent(root, os.getuid())['enabled'])
+            # A stale marker and the same kernel ID cannot authorize a legacy selection.
+            (boot_gate.ROOT/'session.json').unlink()
+            private.write('home-backend', dict(selected, schema=2))
+            self.assertFalse(guard.start(self.owner))
+            self.assertNotEqual(c1_keyfilter.boot_session(), session)
+            self.assertFalse(boot_gate.wait(timeout=0))
             run.assert_called_once()
 
     def test_compositor_marker_requires_completed_matching_install(self):

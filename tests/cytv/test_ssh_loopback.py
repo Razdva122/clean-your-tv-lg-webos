@@ -15,6 +15,95 @@ from cytv.transport import SSH
 
 @unittest.skipUnless(importlib.util.find_spec('paramiko'), 'Requires SSH build dependencies')
 class SSHLoopbackTests(unittest.TestCase):
+    def test_interrupted_first_removal_sign_in_resumes_only_on_the_original_tv(self):
+        import paramiko
+        from cytv import cli
+
+        host_key = paramiko.ECDSAKey.generate()
+        client_key = paramiko.RSAKey.generate(2048)
+        raw = io.StringIO()
+        client_key.write_private_key(raw)
+        auth_attempts, prompts = [], []
+
+        class Server(paramiko.ServerInterface):
+            def get_allowed_auths(self, username):
+                return 'publickey'
+
+            def check_auth_publickey(self, username, supplied):
+                auth_attempts.append(username)
+                if supplied == client_key:
+                    return self.result
+                return paramiko.AUTH_FAILED
+
+        def answer(prompt):
+            prompts.append(prompt)
+            return 'y' if 'Connect and remember' in prompt else 'n'
+
+        def attempt(command, server_key, result=paramiko.AUTH_SUCCESSFUL):
+            # Run the real pin and authentication checks on a private socket pair.
+            local, peer = socket.socketpair()
+            original_connect = paramiko.SSHClient.connect
+
+            def connect(client, **options):
+                original_connect(client, sock=local, **options)
+
+            with local, peer, paramiko.Transport(peer) as server:
+                server.add_server_key(server_key)
+                handler = Server()
+                handler.result = result
+                server.start_server(event=threading.Event(), server=handler)
+                with patch.object(paramiko.SSHClient, 'connect', connect):
+                    return cli.main([command, '--host', profile['host'], '--edition', 'no-root', '--yes',
+                                     '--language', 'en', '--data-dir', tmp],
+                                    ask=answer, secret=lambda prompt: 'PRIVATE', write=lambda _: None)
+
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch('cytv.transport.Path.home', return_value=Path(tmp) / 'home'),
+              patch('cytv.cli.package.verify_payload', return_value={'files': {}}),
+              patch('cytv.transport.developer_key', return_value=(client_key, raw.getvalue().encode())) as fetch,
+              patch.object(cli.Installer, 'observe_recovery') as observe,
+              patch.object(cli.Installer, 'continue_clean_removal') as remove):
+            store = state.Store(tmp)
+            profile = state.target('192.0.2.55', 'no-root')
+            directory = store.device_path(profile)
+            key = directory / 'developer-key.pem'
+            known = directory / 'known_hosts'
+            self.assertEqual(attempt('uninstall', host_key, paramiko.AUTH_FAILED), 1)
+            pending = store.pending(profile)
+            self.assertTrue(pending['connection_pending'])
+            pin = known.read_bytes()
+            self.assertFalse(key.exists())
+            self.assertEqual(auth_attempts, ['prisoner'])
+            self.assertEqual(attempt('recover', paramiko.ECDSAKey.generate()), 1)
+            self.assertEqual(auth_attempts, ['prisoner'])
+            self.assertEqual(fetch.call_count, 1)
+            self.assertFalse(key.exists())
+            self.assertEqual(store.pending(profile), pending)
+            self.assertEqual(attempt('uninstall', host_key, paramiko.AUTH_PARTIALLY_SUCCESSFUL), 1)
+            self.assertEqual(auth_attempts, ['prisoner', 'prisoner'])
+            self.assertFalse(key.exists())
+            self.assertEqual(store.pending(profile), pending)
+            self.assertEqual(attempt('recover', host_key), 0)
+            self.assertEqual(auth_attempts, ['prisoner'] * 3)
+            self.assertEqual(fetch.call_count, 3)
+            self.assertEqual(len(prompts), 2)
+            self.assertIn('Check recovery options?', prompts[-1])
+            self.assertEqual(known.read_bytes(), pin)
+            self.assertEqual(key.read_bytes(), raw.getvalue().encode())
+            self.assertEqual(store.pending(profile), dict(pending, connection_pending=False))
+
+            # Simulate interruption between credential write and checkpoint.
+            store.checkpoint(profile, connection_pending=True)
+            self.assertEqual(attempt('recover', host_key, paramiko.AUTH_PARTIALLY_SUCCESSFUL), 1)
+            self.assertEqual(store.pending(profile), pending)
+            self.assertEqual(attempt('recover', host_key), 0)
+            self.assertEqual(store.pending(profile), dict(pending, connection_pending=False))
+            self.assertEqual(fetch.call_count, 3)
+            self.assertEqual(known.read_bytes(), pin)
+            self.assertEqual(key.read_bytes(), raw.getvalue().encode())
+            observe.assert_not_called()
+            remove.assert_not_called()
+
     def test_no_root_authenticates_with_legacy_rsa_server_and_reuses_saved_key(self):
         import paramiko
         key = paramiko.RSAKey.generate(2048)

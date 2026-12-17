@@ -1,5 +1,6 @@
 """Host-only compositor routing and ownership tests; no TV acceptance."""
 import contextlib
+import errno
 import hashlib
 import io
 import importlib
@@ -211,15 +212,16 @@ class RuntimeTests(unittest.TestCase):
                 self.k.require_stock_home_destination()
             self.assertEqual(caught.exception.destination_check, 'home-missing')
 
-    def c3_runtime(self, *, webos6=False):
+    def c3_runtime(self, *, webos6=None):
         import emergency_reader
         k = self.k
         if webos6:
-            self.admission.update(model='65NANO926PB', firmware='03.34.55', webos='6.3.2')
+            self.admission.update(webos6)
         else:
             self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
             self.admission['target']['size'] = 54780
-        self.prepare()
+        # A fresh C1 uses the capability-admitted schema just like the C3.
+        self.assertEqual(k.prepare(self.root, 'a'*64, self.admission, self.uid)['schema'], 3)
         script = self.root/'runtime/c1-home-filter.js'
         script.parent.mkdir()
         script.write_text('filter')
@@ -291,14 +293,90 @@ class RuntimeTests(unittest.TestCase):
         self.enterContext(patch('boot_gate.observation', return_value=(True, False)))
         return tv
 
-    def webos6_runtime(self):
-        tv = self.c3_runtime(webos6=True)
+    def webos6_runtime(self, *, c1=False):
+        tv = self.c3_runtime(webos6=(
+            dict(model='OLED55C15LA', firmware='03.51.15', webos='6.5.0') if c1 else
+            dict(model='65NANO926PB', firmware='03.34.55', webos='6.3.2')))
         self.enterContext(patch.object(self.k, 'W21_SYSTEM_UI_SHA256', {hashlib.sha256(b'factory').hexdigest()}))
         # The complete missing-key reply from #830. #440 exposes only the
         # category settings-rejected, so also exercise other negative replies.
         tv.bulk = tv.single = dict(returnValue=False, category='general', subscribed=False,
                                    method='getSystemSettings', errorText='There is no matched result from DB')
         return tv
+
+    def test_c1_schema3_cold_boot_waits_for_input_before_consuming_session(self):
+        import emergency_reader
+        tv = self.webos6_runtime(c1=True)
+        active = self.c3_command('enable')
+        attempts = 0
+
+        def late_input():
+            nonlocal attempts
+            self.assertFalse(tv.retired)
+            self.assertEqual(self.k.read_intent(self.root, self.uid), active['intent'])
+            attempts += 1
+            if attempts == 1:
+                raise emergency_reader.InputUnavailable('remote not enumerated')
+            if attempts == 2:
+                raise OSError(errno.ENODEV, 'replaced during key capability query')
+            return Mock()
+
+        def probe():
+            if attempts < 3:
+                raise emergency_reader.InputUnavailable('remote still missing')
+            return self.admission
+
+        tv.input.side_effect = late_input
+        self.k.probe.side_effect = probe
+        with patch.object(self.k.time, 'sleep') as sleep:
+            resumed = self.c3_boot(tv)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertTrue(resumed['effective']['routing_active'])
+        self.assertEqual(resumed['intent']['session'], tv.session)
+        self.assertNotEqual(resumed['intent']['token'], active['intent']['token'])
+        self.assertEqual(resumed, self.c3_command('boot'))
+        self.assertEqual(tv.retired, [active['intent']['token']])
+        self.assertEqual(tv.writes, [[self.k.filter_entry(self.root), *tv.stock]])
+
+    def test_c1_schema3_cold_boot_requires_unambiguous_input_within_deadline(self):
+        import emergency_reader
+        tv = self.webos6_runtime(c1=True)
+        for digit, error in [('b', emergency_reader.InputUnavailable()), ('c', ValueError('ambiguous')),
+                             ('d', PermissionError(errno.EACCES, 'denied')), ('e', OSError(errno.EIO, 'error'))]:
+            with self.subTest(error=error):
+                self.c3_command('enable')
+                tv.input.reset_mock()
+                tv.input.side_effect = error
+                with patch.object(self.k.time, 'monotonic', side_effect=[0, 8]):
+                    self.assertEqual(self.c3_boot(tv, digit), 'restored')
+                tv.input.assert_called_once_with()
+                self.assertFalse(tv.retired)
+                self.assertFalse(tv.writes)
+
+    def test_c1_schema3_cold_boot_missing_normal_marker_does_not_wait_or_rearm(self):
+        tv = self.webos6_runtime(c1=True)
+        self.c3_command('enable')
+        tv.marker = False
+        self.assertEqual(self.c3_boot(tv), 'restored')
+        tv.input.assert_not_called()
+        self.assertFalse(tv.retired)
+        self.assertFalse(tv.writes)
+
+    def test_c1_schema3_cold_boot_rechecks_off_and_session_after_input_wait(self):
+        tv = self.webos6_runtime(c1=True)
+        for digit, event in [('b', 'off'), ('c', 'new-session')]:
+            with self.subTest(event=event):
+                self.c3_command('enable')
+                def cancel():
+                    if event == 'off':
+                        self.c3_command('restore')
+                    else:
+                        tv.session = self.k.boot_identity()+':session-'+'d'*32
+                    return Mock()
+                tv.input.side_effect = cancel
+                self.assertEqual(self.c3_boot(tv, digit), 'restored')
+                self.assertFalse(tv.retired)
+                self.assertFalse(tv.writes)
 
     def test_webos6_missing_setting_with_factory_home_rotates_across_boot_and_respects_off(self):
         tv = self.webos6_runtime()
@@ -1920,7 +1998,11 @@ class RuntimeTests(unittest.TestCase):
 
     def test_schema2_boot_restores_stock_routing_without_opening_home(self):
         self.admission.update(model='OLED55C14LB', firmware='03.53.45', webos='6.5.3')
-        self.assertEqual(self.prepare()['schema'], 2)
+        descriptor = self.prepare()
+        self.assertEqual(descriptor['schema'], 2)
+        with patch.object(self.k, 'shutdown_probe') as probe:
+            self.assertFalse(self.k.reboot_resume_supported(descriptor, self.root, self.uid))
+            probe.assert_not_called()
         token = '1'*32
         own = self.k.filter_entry(self.root)
         stock = [{'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]
@@ -2347,6 +2429,22 @@ class RuntimeTests(unittest.TestCase):
         policy.event({'event':'unknown'},3.1)
         self.assertFalse(policy.due(4))
 
+    def test_return_skips_active_snapshots_during_off_and_wake_preparation(self):
+        proof = dict(self.proof(), healthy=True, stopped=False, state='armed',
+                     guardian_pid=123, stock_verified=False)
+        surfaces = dict(returnValue=True, foregroundAppInfo=[
+            dict(appId=self.k.STOCK, windowType=self.k.CARD)])
+        foreground = dict(returnValue=True, appId=self.k.STOCK)
+        for stage, allowed in [
+                (dict(onOff='off', processing='Request Active Standby'), False),
+                (dict(onOff='off'), False), (dict(onOff='unknown'), False),
+                (dict(onOff='on', processing='LastInput Ready'), False),
+                (dict(processing=True), False), (dict(processing='unknown'), False),
+                (dict(onOff='on', processing=False), True), ({}, True)]:
+            with self.subTest(stage=stage):
+                power = dict(returnValue=True, state='Active', **stage)
+                self.assertEqual(self.k.can_return(surfaces, power, proof, '1'*32, foreground), allowed)
+
     def test_return_to_confirmed_empty_requires_both_views_and_active_intent(self):
         proof=self.proof(); proof.update(healthy=True,stopped=False,state='armed',guardian_pid=123,stock_verified=False)
         power={'returnValue':True,'state':'Active'}
@@ -2566,6 +2664,42 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue()),
                          {'event': 'controller-configd-timeout', 'token': token})
 
+    def test_schema2_wake_readbacks_cannot_consume_the_controller_lease(self):
+        self.assertEqual(self.prepare()['schema'], 2)
+        token = '1' * 32
+        self.k.write_intent(self.root, True, token, 'active', self.uid)
+        proof = dict(self.proof(), healthy=True, stopped=False, state='armed',
+                     guardian_pid=123, stock_verified=False)
+        # A successful Luna read can also spend its timeout reaping the child.
+        # Three slow replies plus --status previously consumed over two seconds.
+        for delay, expected in ((.01, True), (.29, False)):
+            with self.subTest(delay=delay):
+                elapsed = 0
+                replies = iter([{'returnValue': True, 'state': 'Active'},
+                                {'returnValue': True, 'foregroundAppInfo': []},
+                                {'returnValue': True, 'appId': ''}])
+
+                def read(uri, payload, timeout):
+                    nonlocal elapsed
+                    elapsed += 2 * min(delay, timeout)
+                    if delay > timeout:
+                        raise TimeoutError(uri)
+                    return next(replies)
+
+                def status(args, root, uid, timeout):
+                    nonlocal elapsed
+                    elapsed += min(delay, timeout)
+                    if delay > timeout:
+                        raise self.k.subprocess.TimeoutExpired('guard', timeout)
+                    return proof
+
+                with patch.object(self.k.time, 'monotonic', side_effect=lambda: elapsed), \
+                        patch.object(self.k, 'luna', side_effect=read), \
+                        patch.object(self.k, 'native', side_effect=status):
+                    ready = self.k.return_ready(self.root, self.uid, token, lambda: False)
+                self.assertLess(elapsed, 2)
+                self.assertEqual(ready, expected)
+
     def test_optional_configd_check_skips_when_shared_budget_is_exhausted(self):
         self.prepare()
         token = '1' * 32
@@ -2634,6 +2768,72 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(luna.call_count, len(luna_replies))
                 self.assertEqual(native.call_count, len(native_replies))
                 launch.assert_not_called()
+
+    def test_lifecycle_return_losing_input_keeps_only_the_same_live_guardian(self):
+        self.prepare()
+        token = '1' * 32
+        armed = dict(self.proof(), healthy=True, stopped=False, state='armed',
+                     guardian_pid=123, stock_verified=False, reason='none')
+        waiting = dict(armed, healthy=False, state='reconnecting')
+        refused = dict(waiting, returnValue=False, reason='home_refused')
+        subscription = (b'{"returnValue":true,"subscribed":true,"event":"foreground",'
+                        b'"appId":"com.webos.app.home","windowType":"_WEBOS_WINDOW_TYPE_HOME"}\n')
+
+        def check(continues=False, code=1, phase='active', following=waiting, **changes):
+            with self.subTest(code=code, phase=phase, following=following['state'], changes=changes):
+                self.k.write_intent(self.root, phase == 'active', token, phase, self.uid)
+                child = Mock()
+                child.poll.side_effect = [None, None, None, 0, 0]
+                now = 0
+                replies = iter([armed, armed, following, armed])
+                requests = []
+
+                def guard(args, **kwargs):
+                    nonlocal now
+                    requests.append(args[1:])
+                    # The stock Home hint is due on the first healthy status.
+                    now = 1.1
+                    if args[1:] == ['--home', token]:
+                        value = dict(refused, **changes)
+                        return SimpleNamespace(returncode=code, stdout=json.dumps(value).encode())
+                    return SimpleNamespace(returncode=0, stdout=json.dumps(next(replies)).encode())
+
+                pulses = []
+
+                def send(fd, data):
+                    if fd == 10:
+                        pulses.append(data)
+                    return len(data)
+
+                reads = [{'returnValue': True, 'state': 'Active'},
+                         {'returnValue': True, 'foregroundAppInfo': []},
+                         {'returnValue': True, 'appId': ''}]
+                with patch.object(self.k.subprocess, 'Popen', return_value=child), \
+                        patch.object(self.k.select, 'select', side_effect=[([child.stdout], [], [])] + [([], [], [])]*6), \
+                        patch.object(self.k.os, 'read', return_value=subscription), \
+                        patch.object(self.k.os, 'set_blocking'), patch.object(self.k.os, 'close'), \
+                        patch.object(self.k.os, 'write', side_effect=send), \
+                        patch.object(self.k.time, 'monotonic', side_effect=lambda: now), \
+                        patch.object(self.k, 'luna', side_effect=reads), \
+                        patch.object(self.k, 'binary', return_value='guard'), \
+                        patch.object(self.k.subprocess, 'run', side_effect=guard):
+                    with contextlib.nullcontext() if continues else self.assertRaises(ValueError):
+                        self.k.watch(token, 10, 11, self.root, self.uid)
+                self.assertEqual(requests.count(['--home', token]), 1)
+                self.assertEqual(pulses, [b'READY\n'] + [b'PING\n']*(4 if continues else 2) + [b'LOST\n'])
+
+        check(continues=True)
+        check(following=dict(self.proof(), reason='escape'))
+        check(phase='trial')
+        check(code=2)
+        check(token='2'*32)
+        check(guardian_pid=124)
+        check(reason='home_failed')
+        check(stopped=True)
+        check(state='blocked')
+        check(healthy=True)
+        check(returnValue=True)
+        check(extra=1)
 
     def test_return_dispatch_uses_only_fixed_native_home_barrier(self):
         proof=self.proof(); proof.update(healthy=True,stopped=False,state='armed',guardian_pid=123,stock_verified=False)

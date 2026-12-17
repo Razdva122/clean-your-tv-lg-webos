@@ -496,7 +496,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                     clean['monitor'] = item['monitor']
                 if item.get('monitorReason') in (None, 'state-permissions', 'missing-pairing-key', 'pairing-required'):
                     clean['monitorReason'] = item.get('monitorReason')
-                if item.get('powerState') in ('Active', 'Suspend', 'Active Standby',
+                if item.get('powerState') in ('Active', 'Suspend', 'Active Standby', 'Standby', 'Power Off',
                         'Request Power Off', 'Prepare Power Off', 'Request Suspend',
                         'Request Active Standby', 'Prepare Active Standby'):
                     clean['powerState'] = item['powerState']

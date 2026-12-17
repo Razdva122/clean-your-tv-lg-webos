@@ -5,6 +5,7 @@ var fs = require('fs'),
   foregroundUri = 'ssap://com.webos.applicationManager/getForegroundAppInfo',
   pausePrefix = 'cytv-home-pause-',
   popupPrefix = 'cytv-ir-popup-',
+  cardPrefix = 'cytv-popup-card-',
   diagnosticPrefix = 'cytv-foreground-windows-';
 var fullHome = 'com.webos.app.fullhome',
   stockHome = 'com.webos.app.home';
@@ -38,6 +39,47 @@ function windowForeground(windows) {
   if (card && home && card.displayId !== home.displayId) return null;
   return (card || home).appId;
 }
+// A CYTV popup over a single CARD is not a routing origin. Only the
+// popup's own subscription may use the card change to dismiss itself.
+function popupCard(payload) {
+  var list = payload.foregroundAppInfo;
+  if (!Array.isArray(list) || list.length < 2 || list.length > 3) return;
+  for (var i = 0; i < list.length; i++) {
+    var popup = list[i];
+    if (!popup || popup.windowType !== '_WEBOS_WINDOW_TYPE_POPUP') continue;
+    if (
+      popup.appId !== 'com.gathin.tvhome' ||
+      popup.hidden === true ||
+      popup.obscured === true ||
+      popup.visible === false
+    )
+      return;
+    var underlay = list.slice();
+    underlay.splice(i, 1);
+    var id = windowForeground(underlay);
+    if (
+      !id ||
+      !underlay.some(function (item) {
+        return (
+          item.windowType === '_WEBOS_WINDOW_TYPE_CARD' &&
+          item.pip !== true &&
+          item.multiview !== true &&
+          (item.viewType === undefined || item.viewType === 'normal')
+        );
+      }) ||
+      popup.displayId !== underlay[0].displayId ||
+      (payload.appId && payload.appId !== popup.appId && payload.appId !== id)
+    )
+      return;
+    var hint = popup.params && popup.params.cytvHome;
+    if (
+      hint !== undefined &&
+      (!hint || !Number.isSafeInteger(hint.generation) || hint.generation < 0)
+    )
+      return;
+    return { appId: id, generation: hint ? hint.generation : undefined };
+  }
+}
 // Return only a routing fact. Do not retain the list or log other apps.
 function currentHomePopup(payload, generation) {
   if (
@@ -57,6 +99,11 @@ function currentHomePopup(payload, generation) {
     popup;
   if (!Array.isArray(windows) || !windows.length || windows.length > 16)
     return null;
+  // A resident LG HOME window can sit behind a newly opened CARD even
+  // while the scalar app ID still names LG. Never retry over that app.
+  var front = windowForeground(windows);
+  if (front && front !== stockHome && front !== fullHome)
+    return front === 'com.gathin.tvhome' ? true : 'other';
   for (var i = 0; i < windows.length; i++) {
     var item = windows[i];
     if (
@@ -71,14 +118,6 @@ function currentHomePopup(payload, generation) {
       item.obscured === true
     )
       continue;
-    if (
-      !payload.appId &&
-      windows.length === 1 &&
-      item.appId &&
-      item.appId !== stockHome &&
-      item.windowType === '_WEBOS_WINDOW_TYPE_CARD'
-    )
-      return item.appId === 'com.gathin.tvhome' ? true : 'other';
     if (
       (payload.appId !== fullHome &&
         item.appId === stockHome &&
@@ -123,6 +162,9 @@ module.exports = function (
     pending = null,
     pauseReplies = [],
     popupRequest = null,
+    cardId = null,
+    cardObserver = null,
+    popupSeen = false,
     displacedId = null,
     diagnosticId = null,
     diagnosticRead = null,
@@ -279,33 +321,41 @@ module.exports = function (
       if (diagnosticRead === read) finishDiagnosticRead(null);
     }
   }
-  function subscribeDiagnosticWindows() {
-    if (!registered || !onDiagnosticWindows || diagnosticId) return;
-    diagnosticId = diagnosticPrefix + ++requestSequence;
+  function subscribeWindows(prefix) {
+    if (!registered || !socket || closed) return null;
+    var id = prefix + ++requestSequence;
     try {
       socket.send(
         JSON.stringify({
           type: 'subscribe',
-          id: diagnosticId,
+          id: id,
           uri: foregroundUri,
           payload: { extraInfo: true }
         })
       );
     } catch (ignore) {
-      diagnosticId = null;
+      return null;
     }
+    return id;
   }
-  function setForegroundDiagnostics(callback) {
-    finishDiagnosticRead(null);
-    var previousId = diagnosticId;
-    diagnosticId = null;
-    onDiagnosticWindows = callback;
+  function unsubscribeWindows(previousId) {
     if (registered && previousId) {
       try {
         socket.send(JSON.stringify({ type: 'unsubscribe', id: previousId }));
       } catch (ignore) {}
     }
-    subscribeDiagnosticWindows();
+  }
+  function setPopupObserver(callback) {
+    unsubscribeWindows(cardId);
+    popupSeen = false;
+    cardId = callback ? subscribeWindows(cardPrefix) : null;
+    cardObserver = cardId ? callback : null;
+  }
+  function setForegroundDiagnostics(callback) {
+    finishDiagnosticRead(null);
+    unsubscribeWindows(diagnosticId);
+    onDiagnosticWindows = callback;
+    diagnosticId = callback ? subscribeWindows(diagnosticPrefix) : null;
   }
   function later() {
     if (!closed) {
@@ -516,6 +566,34 @@ module.exports = function (
           );
         return;
       }
+      if (
+        typeof m.id === 'string' &&
+        m.id.indexOf(cardPrefix) === 0 &&
+        !(m.payload && m.payload.pairingType)
+      ) {
+        if (m.id !== cardId || !registered) return;
+        if (
+          m.type === 'error' ||
+          (m.payload &&
+            (m.payload.returnValue === false || m.payload.subscribed === false))
+        ) {
+          cardId = cardObserver = null;
+        } else if (m.type === 'response' && m.payload) {
+          var observed = popupCard(m.payload);
+          if (observed) {
+            popupSeen = true;
+            cardObserver(observed);
+          } else if (
+            popupSeen &&
+            windowForeground(m.payload.foregroundAppInfo)
+          ) {
+            // Ordinary startup windows may close without a physical Home
+            // dismissal message. Retire only this optional subscription.
+            setPopupObserver(null);
+          }
+        }
+        return;
+      }
       if (typeof m.id === 'string' && m.id.indexOf(diagnosticPrefix) === 0) {
         var windows =
           m.type === 'response' &&
@@ -627,6 +705,7 @@ module.exports = function (
           s.send(JSON.stringify({ type: 'unsubscribe', id: 'foreground' }));
           onForeground(null); // Do not join transitions across subscription snapshots.
         }
+        var card = !active && popupCard(m.payload);
         m = { id: 'foreground', type: 'response', payload: { appId: active } };
       } else if (
         m.id === 'foreground' &&
@@ -657,12 +736,16 @@ module.exports = function (
         // Some TVs omit Home from the scalar stream. Try the extended stream
         // only after observing the reported fullhome HOME layout.
         if (!windowStreamRejected) requestHomeLayout('home-layout');
-        subscribeDiagnosticWindows();
-      } else if (m.id === 'power') {
+        if (onDiagnosticWindows)
+          diagnosticId = subscribeWindows(diagnosticPrefix);
+      } else if (m.id === 'power' && !(m.payload && m.payload.pairingType)) {
         if (m.type === 'error')
           log({ event: 'power-watch-error', error: String(m.error) });
         else if (
+          registered &&
+          (m.type === undefined || m.type === 'response') &&
           m.payload &&
+          m.payload.subscribed !== false &&
           m.payload.returnValue !== false &&
           typeof m.payload.state === 'string' &&
           onPower
@@ -698,7 +781,7 @@ module.exports = function (
           scalarForeground = m.payload.appId;
           backProbeCanRoute = false;
         }
-        onForeground(m.payload.appId);
+        onForeground(m.payload.appId, card);
       } else if (m.type === 'error') {
         registered = false;
         settle(null);
@@ -728,6 +811,7 @@ module.exports = function (
       retryHomeLayout = null;
       registered = false;
       socket = null;
+      cardId = cardObserver = null;
       pauseReplies.length = 0;
       settle(null);
       onReset();
@@ -741,6 +825,7 @@ module.exports = function (
   return {
     foreground: foreground,
     homePopup: homePopup,
+    setPopupObserver: setPopupObserver,
     readDiagnosticWindows: readDiagnosticWindows,
     pausePlayback: pausePlayback,
     probeHomeLayout: function () {

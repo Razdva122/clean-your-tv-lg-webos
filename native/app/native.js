@@ -279,6 +279,77 @@ function liveRibbonSession(issue) {
     ribbonSession = require('crypto').randomBytes(16).toString('hex');
   return ribbonSession;
 }
+// A streaming shortcut is handled by webOS. Only the popup that requested
+// this observation can consume it. Never relay app IDs or press a key.
+var pendingHandoff = null,
+  lastCard = null;
+function forgetHandoff() {
+  if (pendingHandoff && screenWatch && screenWatch.setPopupObserver)
+    screenWatch.setPopupObserver(null);
+  pendingHandoff = null;
+}
+function watchHandoff(context, source) {
+  context.handoffSupported = true;
+  pendingHandoff = {
+    session: context.session,
+    generation: context.generation,
+    source:
+      source &&
+      source !== 'com.gathin.tvhome' &&
+      source !== 'com.webos.app.cpcover'
+        ? source
+        : lastCard
+  };
+  // Some TVs leave the scalar app ID on CYTV while the CARD changes.
+  // This optional stream never feeds the Back or Home routing policy.
+  if (screenWatch && screenWatch.setPopupObserver)
+    screenWatch.setPopupObserver(function (popup) {
+      foregroundHandoff(null, popup);
+    });
+}
+function foregroundHandoff(id, popup) {
+  var pending = pendingHandoff;
+  if (popup) {
+    if (
+      popup.generation !== undefined &&
+      popup.generation !==
+        (pending ? pending.generation : presentation.generation())
+    )
+      return;
+    id = popup.appId;
+  }
+  if (!id || id === 'com.gathin.tvhome' || id === 'com.webos.app.cpcover')
+    return;
+  lastCard = id;
+  if (!pending) return;
+  if (!pending.source) {
+    pending.source = id;
+    return;
+  }
+  // LG can finish its own Home transition behind an already visible popup.
+  if (id === pending.source || isStockHome(id)) return;
+  forgetHandoff();
+  if (
+    ['youtube.leanback.v4', 'netflix', 'amazon', 'lovefilm.de'].indexOf(id) ===
+    -1
+  )
+    return;
+  try {
+    if (!ribbonOwnerLive() || readStop()) return;
+    storage.atomicRecord(
+      renewalChannel,
+      'presentation-handoff',
+      JSON.stringify({
+        session: pending.session,
+        generation: pending.generation,
+        observedAt: Date.now()
+      })
+    );
+  } catch (ignore) {
+    // A missing service or unsafe channel must not interrupt Home monitoring.
+    log({ event: 'presentation-handoff-unavailable' });
+  }
+}
 function prepareOwnerCurrent() {
   try {
     return storage.readRecord(data, 'pid') === String(process.pid);
@@ -530,7 +601,13 @@ function keepOpeningHome(id) {
     monotonic() < opening.gapUntil
   );
 }
-function invalidatePresentation(close) {
+function invalidatePresentation(close, foregroundChange) {
+  // An empty transition can retire decoder facts while the same popup
+  // still covers the next card. Its own handoff ends on a real change.
+  if (!foregroundChange) {
+    forgetHandoff();
+    lastCard = null;
+  }
   openingHome = null;
   if (presentation) presentation.invalidate();
   if (close) closeOwnedHome();
@@ -553,6 +630,7 @@ function refreshPresentation(generation, done) {
   screenWatch.foreground(finish);
 }
 function launchHome(reason, done) {
+  forgetHandoff();
   if (reason !== 'startup') {
     retirePreparedHome();
     preparedHome = null;
@@ -1306,13 +1384,23 @@ function readHomeRequest(channel, hints) {
     request.id === channel.last
   )
     return;
-  channel.last = request.id;
+  // Startup can display the window before READY. Revisit only this optional
+  // request until its normal deadline, without reserving the channel.
+  var validTime =
+    typeof request.expires === 'number' &&
+    request.expires >= Date.now() &&
+    request.expires <= Date.now() + 6000;
   if (
-    typeof request.expires !== 'number' ||
-    request.expires < Date.now() ||
-    request.expires > Date.now() + 6000
-  )
+    validTime &&
+    channel.ribbonOnly &&
+    request.method === 'handoffSession' &&
+    !ready
+  ) {
+    delete seenRequests['ribbon-request'];
     return;
+  }
+  channel.last = request.id;
+  if (!validTime) return;
   if (
     channel.catalogOnly &&
     (stopping ||
@@ -1364,13 +1452,26 @@ function handleHomeRequest(channel, request, respond) {
   if (
     (channel.ribbonOnly &&
       request.method !== 'presentationContext' &&
+      request.method !== 'handoffSession' &&
       request.method !== 'ribbonSession') ||
     (channel.inputOnly && request.method !== 'inputStatus') ||
     (channel.catalogOnly && request.method !== 'listApps')
   )
     return respond({ returnValue: false });
   try {
-    if (channel.ribbonOnly && request.method === 'ribbonSession') {
+    if (channel.ribbonOnly && request.method === 'handoffSession') {
+      // Ordinary launches do not carry a physical Home generation. Use
+      // a fresh grant even if the previous window had the same generation.
+      if (!ribbonOwnerLive() || readStop())
+        return respond({ returnValue: false });
+      var grant = {
+        returnValue: true,
+        generation: presentation.generation(),
+        session: require('crypto').randomBytes(16).toString('hex')
+      };
+      watchHandoff(grant, lastForeground);
+      respond(grant);
+    } else if (channel.ribbonOnly && request.method === 'ribbonSession') {
       var session = liveRibbonSession();
       respond({ returnValue: !!session, session: session });
     } else if (
@@ -1452,6 +1553,11 @@ function handleHomeRequest(channel, request, respond) {
                 ? preparedHome.session
                 : null;
           else context.session = liveRibbonSession(true);
+          if (!preparedHome && context.session && presentation.active())
+            watchHandoff(
+              context,
+              (opening && opening.source) || foreground || lastForeground
+            );
           // Only the first live lookup for the physical launch can pause the
           // very same app. Never send a key to another app, source or LG Home.
           if (
@@ -1501,6 +1607,8 @@ function handleHomeRequest(channel, request, respond) {
       directory !== data &&
       request.method === 'presentationDismissed'
     ) {
+      if (pendingHandoff && request.generation === pendingHandoff.generation)
+        forgetHandoff();
       var dismissed = presentation.dismiss(request.generation);
       if (dismissed) {
         diagnostic('presentation-dismissed', {
@@ -2135,7 +2243,7 @@ function openHome(worker) {
   )
     return;
   suppressReturnUntil = 0;
-  if (resumePendingUntil || appReturnHomeSeen !== null) cancelResume();
+  if (resumeGuardUntil) cancelResume();
   if (irHomeGuard) {
     irHomeGuard.lastLaunch = monotonic();
     irHomeGuard.homeSeen = false;
@@ -2167,6 +2275,17 @@ function launchAfterResume(foreground) {
     });
   }
 }
+function canResumeLaunch() {
+  return (
+    !stopping &&
+    !stopRequested &&
+    !launching &&
+    !visitingLG &&
+    ready &&
+    homeControl.enabled() &&
+    monotonic() < resumePendingUntil
+  );
+}
 function checkResumeForeground() {
   if (monotonic() >= resumePendingUntil) {
     cancelResume();
@@ -2184,16 +2303,7 @@ function checkResumeForeground() {
   screenWatch.foreground(function (id) {
     if (resumeProbe !== probe) return;
     resumeProbe = null;
-    if (
-      stopping ||
-      stopRequested ||
-      launching ||
-      visitingLG ||
-      !ready ||
-      !homeControl.enabled() ||
-      monotonic() >= resumePendingUntil
-    )
-      return;
+    if (!canResumeLaunch()) return;
     // Prefer a subscription update that arrived after this query was sent.
     if (foregroundSequence !== probe.sequence) id = lastForeground;
     if (resumeReconnect) {
@@ -2215,9 +2325,101 @@ function checkResumeForeground() {
       var now = monotonic();
       if (lgHomeSince === null) lgHomeSince = now;
       if (now - lgHomeSince < 1500) return;
+      // LG can be the card underneath the restored popup. A fresh scalar
+      // read still works on older firmware without window information.
+      if (screenWatch.homePopup) {
+        probe.sequence = foregroundSequence;
+        probe.generation = presentation.generation();
+        resumeProbe = probe;
+        screenWatch.homePopup(function (visible) {
+          if (resumeProbe !== probe) return;
+          resumeProbe = null;
+          if (
+            !canResumeLaunch() ||
+            probe.sequence !== foregroundSequence ||
+            probe.generation !== presentation.generation() ||
+            (resumeReconnect && !resumeReconnect.active)
+          )
+            return;
+          if (visible === 'other') return cancelResume();
+          if (visible === true) lgHomeSince = null;
+          launchAfterResume(visible === true ? 'com.gathin.tvhome' : id);
+        }, probe.generation);
+        return;
+      }
     } else lgHomeSince = null;
     launchAfterResume(id);
   });
+}
+function resumeRetryDue(now) {
+  return (
+    now < resumeGuardUntil &&
+    !resumePendingUntil &&
+    resumeRetries < 2 &&
+    ready &&
+    !stopping &&
+    !stopRequested &&
+    !launching &&
+    !visitingLG &&
+    homeControl.enabled() &&
+    isStockHome(lastForeground) &&
+    lgHomeSince !== null &&
+    now - lgHomeSince >= (appReturnHomeSeen ? 600 : 1500) &&
+    now - lastLaunchSettledAt >= (appReturnHomeSeen ? 600 : 5000)
+  );
+}
+function checkResumeRetry() {
+  var probe = {
+    sequence: foregroundSequence,
+    generation: presentation.generation()
+  };
+  resumeProbe = probe;
+  function current() {
+    return (
+      resumeProbe === probe &&
+      probe.sequence === foregroundSequence &&
+      probe.generation === presentation.generation() &&
+      resumeRetryDue(monotonic())
+    );
+  }
+  function decide(visible) {
+    if (resumeProbe !== probe) return;
+    var valid = current();
+    resumeProbe = null;
+    if (!valid) return;
+    if (visible === 'other') return cancelResume();
+    // A visible popup or an unknown screen ends this LG dwell. A later
+    // subscription update can still establish a fresh takeover.
+    if (visible !== false) {
+      lgHomeSince = null;
+      return;
+    }
+    // One fast retry for an observed app return that LG Home took back.
+    // Once used, give an unconfirmed retry the usual cold-start window.
+    appReturnHomeSeen = null;
+    resumeRetries++;
+    launching = true;
+    log({ event: 'resume-retry', attempt: resumeRetries });
+    launchHome('return', function (ok) {
+      launching = false;
+      if (!ok) log({ event: 'resume-retry-failed' });
+    });
+  }
+  function windows(visible) {
+    if (visible !== null || !current() || !screenWatch.foreground)
+      return decide(visible);
+    // A scalar-only TV can still confirm LG Home. Yield this background
+    // read to any foreground request from a physical Home press.
+    screenWatch.foreground(function (id) {
+      if (isStockHome(id)) return decide(false);
+      if (!id || id === 'com.webos.app.cpcover') return decide(null);
+      decide(id === 'com.gathin.tvhome' ? true : 'other');
+    }, true);
+  }
+  // The subscription can lag an app switch or name the LG card beneath
+  // a visible CYTV popup. Confirm it just before a bounded retry.
+  if (screenWatch.homePopup) screenWatch.homePopup(windows, probe.generation);
+  else windows(null);
 }
 var timer = setInterval(function () {
   if (stopping) return;
@@ -2297,30 +2499,7 @@ var timer = setInterval(function () {
   if (irHomeGuard && !irHomeGuard.checking && irProbeDue(irHomeGuard, now))
     checkIrRetry(irHomeGuard);
   if (resumeGuardUntil && now >= resumeGuardUntil) cancelResume();
-  if (
-    resumeGuardUntil &&
-    !resumePendingUntil &&
-    resumeRetries < 2 &&
-    ready &&
-    !launching &&
-    !visitingLG &&
-    homeControl.enabled() &&
-    isStockHome(lastForeground) &&
-    lgHomeSince !== null &&
-    now - lgHomeSince >= (appReturnHomeSeen ? 600 : 1500) &&
-    now - lastLaunchSettledAt >= (appReturnHomeSeen ? 600 : 5000)
-  ) {
-    // One fast retry for an observed app return that LG Home took back.
-    // Once used, give an unconfirmed retry the usual cold-start window.
-    appReturnHomeSeen = null;
-    resumeRetries++;
-    launching = true;
-    log({ event: 'resume-retry', attempt: resumeRetries });
-    launchHome('return', function (ok) {
-      launching = false;
-      if (!ok) log({ event: 'resume-retry-failed' });
-    });
-  }
+  if (!resumeProbe && resumeRetryDue(now)) checkResumeRetry();
   if (
     child &&
     child.reason === undefined &&
@@ -2497,7 +2676,7 @@ function refreshWatchCatalog() {
 function returnAfterExit() {
   if (
     irHomeGuard ||
-    (resumeWaitingForActive && homeControl.keepSource()) ||
+    resumeWaitingForActive ||
     resumePendingUntil ||
     !homeControl.enabled() ||
     visitingLG ||
@@ -2508,6 +2687,7 @@ function returnAfterExit() {
     launching
   )
     return;
+  resumeProbe = null;
   resumeGuardUntil = monotonic() + 30000;
   resumeRetries = 0;
   appReturnHomeSeen = false;
@@ -2521,7 +2701,8 @@ function returnAfterExit() {
 var screenWatch = require('./screen-watch')(
   data,
   screenLog,
-  function (id) {
+  function (id, popup) {
+    foregroundHandoff(id, popup);
     foregroundSequence++;
     if (
       diagnosticUntil &&
@@ -2564,6 +2745,13 @@ var screenWatch = require('./screen-watch')(
     }
     if (
       !keepOpeningHome(id) &&
+      !(
+        popup &&
+        (popup.generation === presentation.generation() ||
+          (popup.generation === undefined &&
+            openingHome &&
+            openingHome.source === popup.appId))
+      ) &&
       lastForeground !== null &&
       id !== 'com.gathin.tvhome' &&
       id !== lastForeground &&
@@ -2575,7 +2763,7 @@ var screenWatch = require('./screen-watch')(
         startupQueryGeneration === presentation.generation()
       )
     )
-      invalidatePresentation(false);
+      invalidatePresentation(false, true);
     // An embedded LG Home can keep Live TV as the fullscreen app. Its first
     // subscription reply or return from a transition cover is not an app exit.
     var pendingLiveTV =

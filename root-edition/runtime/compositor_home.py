@@ -841,6 +841,13 @@ def binary(root=STATE, uid=0, *, capabilities=False, features=None):
     return path
 
 
+class HomeReconnecting(ValueError):
+    """The guardian refused a Home launch while retaining supervision."""
+    def __init__(self, guardian_pid):
+        super().__init__('Home launch refused during reconnection')
+        self.guardian_pid = guardian_pid
+
+
 def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
     helper = binary(root, uid, capabilities=True) if args == ['--capabilities'] else binary(root, uid)
     reply=subprocess.run([str(helper),*args],stdin=subprocess.DEVNULL,
@@ -849,7 +856,8 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
         raise ValueError('Native compositor recovery failed; retain evidence')
     if reply.returncode:
         error = ValueError('Native compositor recovery failed; retain evidence')
-        if args not in (['--restore'], ['--restore-routing'], ['--status']):
+        home = reply.returncode == 1 and len(args) == 2 and args[0] == '--home'
+        if not home and args not in (['--restore'], ['--restore-routing'], ['--status']):
             raise error
         try:
             value = json.loads(reply.stdout)
@@ -859,6 +867,14 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
                 or value.get('backend') != BACKEND or value.get('routing') != ROUTING):
             raise error
         reason = value.get('reason')
+        if home:
+            if (reason != 'home_refused' or value.get('state') != 'reconnecting'
+                    or value.get('token') != args[1]):
+                raise error
+            # Validate the remaining fields as a suspended status. This is
+            # still a refused launch, including for the boot startup caller.
+            validate_native(dict(value, returnValue=True, reason='none'))
+            raise HomeReconnecting(value['guardian_pid'])
         error.native_reason = reason
         if args != ['--restore'] or not allow_ui_failure or reply.returncode != 1:
             raise error
@@ -1023,8 +1039,10 @@ class ReturnPolicy:
 def can_return(surfaces,power,proof,token,foreground=None):
     try: validate_native(proof)
     except ValueError: return False
+    # tvpower can still report Active while preparing for standby or wake.
     if (not proof['healthy'] or proof['stopped'] or proof['token']!=token
             or not isinstance(power,dict) or power.get('returnValue') is not True or power.get('state')!='Active'
+            or power.get('onOff', 'on') != 'on' or power.get('processing')
             or not isinstance(surfaces,dict) or surfaces.get('returnValue') is not True): return False
     if (not isinstance(foreground,dict) or foreground.get('returnValue') is not True
             or not isinstance(foreground.get('appId'),str) or foreground['appId'] not in ('',STOCK)):
@@ -1648,17 +1666,20 @@ def boot_resume_observation(root, uid):
     return None, None, False
 
 
-def c3_input_ready(root, uid, intent):
+def boot_input_ready(root, uid, intent):
     # lginput2 can still be starting at core-boot-done. Wait outside the
     # operation lock, before consuming the old session. Admission opens and
     # verifies the input again under lock. Never retry an ambiguous device.
-    from emergency_reader import InputUnavailable, close_remote, open_remote
+    from emergency_reader import DISCONNECTED, InputUnavailable, close_remote, open_remote
     deadline = time.monotonic() + 8
     try:
         while read_intent(root, uid) == intent:
             try:
                 remote = open_remote()
-            except InputUnavailable:
+            except (InputUnavailable, OSError) as exc:
+                # An enumerated event node can disappear during the key query.
+                if isinstance(exc, OSError) and exc.errno not in DISCONNECTED:
+                    return False
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     return False
@@ -1677,8 +1698,10 @@ def execute(mode,transaction=None,root=STATE,uid=0):
     resumable = mode in ('boot', 'enable') and reboot_resume_supported(selected, root, uid)
     previous, session, normal = (boot_resume_observation(root, uid)
                                  if mode == 'boot' and resumable else (None, None, False))
-    if normal and c3_home(selected['admission']):
-        normal = c3_input_ready(root, uid, previous)
+    if normal and selected['schema'] == 3:
+        admission = selected['admission']
+        if c3_home(admission) or legacy.admission_valid(admission):
+            normal = boot_input_ready(root, uid, previous)
     resumed = None
     with operation(root,uid):
         if mode=='boot' and not os.path.lexists(Path(root)/'c1-keyfilter/pending.json'):
@@ -1864,11 +1887,11 @@ def startup_after_boot(result, root=STATE, uid=0):
 def return_ready(root,uid,token,changed):
     schema = selection(root,uid)['schema']
     if schema in (4, 5): return False
-    deadline = time.monotonic() + .4 if schema == 3 else None
+    # Retained C1 controllers share the same two-second guardian lease.
+    # A slow wake readback may drop a return hint, never spend that lease.
+    deadline = time.monotonic() + .4
 
     def timeout(limit, *, cleanup=False):
-        if deadline is None:
-            return limit
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('Optional Home readback budget exhausted')
@@ -1973,7 +1996,15 @@ def watch(token,control,ready,root=STATE,uid=0):
                 changed=lambda: generation!=policy.generation or bool(buffer.strip()) or bool(select.select([child.stdout],[],[],0)[0])
                 if return_ready(root,uid,token,changed):
                     send(b'PING\n')
-                    launch_return(root,uid,token)
+                    try:
+                        launch_return(root,uid,token)
+                    except HomeReconnecting as wait:
+                        # Input or broker loss can race the optional launch.
+                        # Drop the hint. The next loop still requires fresh
+                        # independent proofs before sending another pulse.
+                        if (intent['phase'] != 'active' or not intent['enabled']
+                                or wait.guardian_pid != proof['guardian_pid']):
+                            raise
     finally:
         try: send(b'LOST\n')
         except OSError: pass

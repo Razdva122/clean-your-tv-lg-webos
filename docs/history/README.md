@@ -1,5 +1,8 @@
 # Release history and device evidence
 
+- [C1 cold boot and G6 streaming shortcuts, 2026-12-17](2026-12-17-c1-boot-g6-shortcuts.md) covers guarded Root startup and No-root popup dismissal.
+- [Home after standby, 2026-12-17](2026-12-17-home-standby.md) separates No-root presentation, Root shutdown evidence and C1 supervision failures.
+- [Home and installer product review, 2026-12-17](2026-12-17-product-review.md) covers the 30-day issue sample, alternatives, development scope and outcome measures.
 - [W17M Root Beta installation and removal, 2026-12-17](2026-12-17-issue410-root-cycle.md) records the #410 scratch directory, package subscriptions and recovery service checks.
 
 - [No-root IR Home from an app, 2026-12-16](2026-12-16-issue1084-ir-handoff.md) covers a late LG foreground update and the first popup activation in #1084.
