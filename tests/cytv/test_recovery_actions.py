@@ -325,7 +325,8 @@ class RecoveryActionTests(unittest.TestCase):
                     installer=Mock(store=store, profile=profile, tv_info={'status': {'removal': removal_summary(pending)}})
                     def continue_removal(expected_pending):
                         if current: store.finish_clean_removal(profile)
-                        return {'removed':current,'verified_clean':current,'private_cleanup_verified':current}
+                        return {'removed':current,'verified_clean':current,'private_cleanup_verified':current,
+                                'device': {'product': {'stage': 'requested'}}, 'raw': 'PRIVATE_SENTINEL'}
                     installer.continue_clean_removal.side_effect=continue_removal
                     plans=[]; write=Console(lambda text:None); write.recovery_plan=plans.append
                     if current:
@@ -340,6 +341,10 @@ class RecoveryActionTests(unittest.TestCase):
                         self.assertEqual(report['removal']['state'], 'verified-clean')
                         self.assertEqual(report['removal']['reason'], 'removal-verified')
                         self.assertTrue(report['status']['verified_clean'])
+                        self.assertNotIn('product', report['status'])
+                        self.assertNotIn('PRIVATE_SENTINEL', json.dumps([report, plans]))
+                        self.assertEqual(set(installer.tv_info['status']),
+                                         {'removed', 'verified_clean', 'private_cleanup_verified'})
                     else:
                         with self.assertRaises(UserError):
                             recover(installer,lambda prompt:'y',write,initial_observation={})
