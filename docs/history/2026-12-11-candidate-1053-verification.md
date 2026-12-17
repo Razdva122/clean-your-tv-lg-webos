@@ -948,3 +948,27 @@ passive checks (72 total, one skip). [Desktop runtime](https://github.com/Razdva
 passed. Five macos-latest jobs in [Tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49702462234)
 were queued at merge after about 41 minutes of CI. Active analysis,
 implementation and verification minutes unknown. No full candidate selected.
+
+## 2026-12-17 Retained Home launch failure (#971)
+
+[PR #1133](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1133)
+merged at `dbe01763`. On v1.34.0 the recovery check for a retained
+activation rejected `home_failed` because only `input_expired` can retry.
+The new default-No confirmation rechecks the same stopped attempt,
+installed files and inactive routing before archiving the local operation.
+It leaves LG Home selected and does not retry activation.
+
+[Offline firmware inspection and replay](../development/C1-NATIVE-GATE.md#retained-launch-failure-on-32lq63006la)
+used the LG 32LQ63006LA image for 04.60.91, SDK 7.6.0. Both rejection
+and malformed replies reproduced the stop. The live reply and timing
+remain unknown. No physical TV was used.
+
+Times are UTC+05:00. Handoff around 06:52, recovery cause isolated by
+06:56, firmware verified by 07:01 and host replay complete by 07:04.
+The reported state reproduced the block on v1.34.0. All 350 focused
+tests passed on the fix, including Qt confirmation and changed evidence.
+The PR opened at 07:07:15. [CI](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49956543029)
+passed from 07:07:18 to 07:28:41 (21m 23s including queue). Merge at
+07:29:05. [Feedback build 1.34.1133](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/49959745623)
+started at 07:29:46 on `9c557cd9` (attempt 1, cytv 0.28.133).
+Device validation remains open. This build cannot establish release acceptance.
