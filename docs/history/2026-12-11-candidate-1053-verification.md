@@ -1167,3 +1167,30 @@ No TV change or new device result was part of this handoff. No freeze,
 build pin or release acceptance changed. The new Helper still needs the
 published Home compatibility probe before a full candidate dispatch.
 The issue build cannot establish hardware, OTA or rollback acceptance.
+
+## 2026-12-18 Reopened No-root Home (#1144)
+
+[PR #1144](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1144)
+merged at [d249b5b0](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/d249b5b04e19bc63938a6856e79a020a431f7e62)
+with the same tree as the reviewed head `00580da1`. The
+[PR tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50209359289)
+passed 16 jobs and skipped four. The separate hosted
+[policy workflow](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50209716420)
+failed before starting any job. The main branch routing check at `676869aa`
+passed locally with the actual PR refs. No protection settings changed.
+
+The [1.34.1137 test was withdrawn for #1136](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1136#issuecomment-7827965401).
+On the source of that build (`ffaf3617`) and integration base `e41cd9c3`,
+the packaged Home replay dismissed a reopened popup on a delayed scalar app
+ID, first snapshot or missing popup generation. It missed the next switch
+after a temporary settings panel. With #1144 all three insufficient signals
+kept Home visible, Back dismissed it and a confirmed card switch uncovered
+the player both with and without the panel. Local checks passed 269 cases
+including compiled Helper and service compatibility. Chromium used packaged
+1080p Home 1.25.0 with real watcher, controller and service code and simulated
+SSAP, LS2, storage notifications and WAM.
+
+Physical G6 acceptance is open. The original Helper needs a matching visible
+card and popup on the extended subscription and a separate read. Physical
+Home requires its generation in the popup. Support for these observations,
+Helper attribution, standby and startup delay remain unverified.

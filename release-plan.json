@@ -456,6 +456,13 @@
         410
       ],
       "summary": "Check the current Root Beta startup task with an explicit read-only status option"
+    },
+    {
+      "pr": 1144,
+      "issues": [
+        1136
+      ],
+      "summary": "Protect reopened No-root Home from delayed streaming notifications"
     }
   ],
   "excluded": [],
