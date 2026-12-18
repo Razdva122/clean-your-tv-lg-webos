@@ -439,6 +439,23 @@
         410
       ],
       "summary": "Preserve Root Beta provisioning checkpoints in read-only status"
+    },
+    {
+      "pr": 1137,
+      "issues": [
+        923,
+        983,
+        1036,
+        1136
+      ],
+      "summary": "Improve Home, setup and recovery across standby, C1 cold starts and G6 shortcuts"
+    },
+    {
+      "pr": 1139,
+      "issues": [
+        410
+      ],
+      "summary": "Check the current Root Beta startup task with an explicit read-only status option"
     }
   ],
   "excluded": [],
