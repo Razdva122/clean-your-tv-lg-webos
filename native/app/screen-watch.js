@@ -169,6 +169,7 @@ module.exports = function (
     cardId = null,
     cardRead = null,
     cardObserver = null,
+    cardDiagnostic = null,
     popupSeen = false,
     displacedId = null,
     diagnosticId = null,
@@ -350,6 +351,9 @@ module.exports = function (
       } catch (ignore) {}
     }
   }
+  function cardState(state) {
+    if (cardDiagnostic) cardDiagnostic(state);
+  }
   function cancelCardRead() {
     if (cardRead) clearTimeout(cardRead.timer);
     cardRead = null;
@@ -364,7 +368,10 @@ module.exports = function (
     };
     cardRead = read;
     read.timer = setTimeout(function () {
-      if (cardRead === read) cancelCardRead();
+      if (cardRead === read) {
+        cancelCardRead();
+        cardState('read-timeout');
+      }
     }, 400);
     try {
       socket.send(
@@ -377,14 +384,17 @@ module.exports = function (
       );
     } catch (ignore) {
       cancelCardRead();
+      cardState('read-failed');
     }
   }
-  function setPopupObserver(callback) {
+  function setPopupObserver(callback, report) {
     cancelCardRead();
     unsubscribeWindows(cardId);
     popupSeen = false;
     cardId = callback ? subscribeWindows(cardPrefix) : null;
     cardObserver = cardId ? callback : null;
+    cardDiagnostic = cardId ? report : null;
+    if (report) report(cardId ? 'subscribing' : 'unavailable');
   }
   function setForegroundDiagnostics(callback) {
     finishDiagnosticRead(null);
@@ -626,19 +636,29 @@ module.exports = function (
           ) {
             current.observedAt = read.started;
             cardObserver(current);
-          }
+          } else
+            cardState(
+              age < 0 || age > 400
+                ? 'read-timeout'
+                : !current
+                  ? 'read-invalid'
+                  : 'read-mismatch'
+            );
           return;
         }
         if (m.id !== cardId) return;
+        if (cardRead) cardState('read-replaced');
         cancelCardRead();
         if (
           m.type === 'error' ||
           (m.payload &&
             (m.payload.returnValue === false || m.payload.subscribed === false))
         ) {
-          cardId = cardObserver = null;
+          cardState('rejected');
+          cardId = cardObserver = cardDiagnostic = null;
         } else if (m.type === 'response' && m.payload) {
           var observed = popupCard(m.payload);
+          if (!observed) cardState('layout-unconfirmed');
           if (observed) {
             popupSeen = true;
             confirmCard(observed);
@@ -648,6 +668,7 @@ module.exports = function (
           ) {
             // Ordinary startup windows may close without a physical Home
             // dismissal message. Retire only this optional subscription.
+            cardState('retired');
             setPopupObserver(null);
           }
         }
@@ -871,7 +892,7 @@ module.exports = function (
       registered = false;
       socket = null;
       cancelCardRead();
-      cardId = cardObserver = null;
+      cardId = cardObserver = cardDiagnostic = null;
       pauseReplies.length = 0;
       settle(null);
       onReset();

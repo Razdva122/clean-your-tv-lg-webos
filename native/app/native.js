@@ -294,44 +294,77 @@ function watchHandoff(context, physical) {
     generation: context.generation,
     source: null
   });
+  // Bound evidence to the recording and activation that armed this observer.
+  // Never export the grant, window parameters or player identity here.
+  var capture = diagnosticUntil && diagnosticSession;
+  var sequence = launchSequence;
+  var seen = Object.create(null);
+  function report(state) {
+    if (
+      !capture ||
+      capture !== diagnosticSession ||
+      pending !== pendingHandoff ||
+      seen[state]
+    )
+      return;
+    seen[state] = true;
+    diagnostic('popup-handoff', {
+      launchSequence: sequence,
+      handoffState: state
+    });
+  }
   // The shared foreground stream can deliver an earlier launch after Home
   // reopens. Only this activation's private, checked CARD reads can hand off.
   if (screenWatch && screenWatch.setPopupObserver)
-    screenWatch.setPopupObserver(function (popup) {
-      if (
-        pending !== pendingHandoff ||
-        ((physical || popup.generation !== undefined) &&
-          popup.generation !== pending.generation)
-      )
-        return;
-      var id = popup.appId;
-      if (
-        !id ||
-        id === 'com.gathin.tvhome' ||
-        id === 'com.webos.app.cpcover' ||
-        id === 'com.webos.app.settings'
-      )
-        return;
-      // A first snapshot establishes the player already underneath Home.
-      // A system menu cannot establish a new streaming transition.
-      if (!pending.source) {
-        pending.source = popup;
-        return;
-      }
-      if (
-        id === pending.source.appId ||
-        popup.displayId !== pending.source.displayId ||
-        popup.generation !== pending.source.generation ||
-        ['youtube.leanback.v4', 'netflix', 'amazon', 'lovefilm.de'].indexOf(
-          id
-        ) === -1
-      )
-        return;
-      forgetHandoff();
-      publishHandoff(pending, popup.observedAt);
-    });
+    screenWatch.setPopupObserver(
+      function (popup) {
+        if (pending !== pendingHandoff) return;
+        if (
+          (physical || popup.generation !== undefined) &&
+          popup.generation !== pending.generation
+        )
+          return report(
+            popup.generation === undefined
+              ? 'missing-generation'
+              : 'wrong-generation'
+          );
+        var id = popup.appId;
+        if (
+          !id ||
+          id === 'com.gathin.tvhome' ||
+          id === 'com.webos.app.cpcover' ||
+          id === 'com.webos.app.settings'
+        )
+          return;
+        // A first snapshot establishes the player already underneath Home.
+        // A system menu cannot establish a new streaming transition.
+        if (!pending.source) {
+          pending.source = popup;
+          return report('baseline');
+        }
+        if (id === pending.source.appId) return report('unchanged');
+        if (
+          popup.displayId !== pending.source.displayId ||
+          popup.generation !== pending.source.generation
+        )
+          return report('pair-changed');
+        if (
+          ['youtube.leanback.v4', 'netflix', 'amazon', 'lovefilm.de'].indexOf(
+            id
+          ) === -1
+        )
+          return report('unsupported-player');
+        forgetHandoff();
+        publishHandoff(
+          pending,
+          popup.observedAt,
+          capture && capture === diagnosticSession ? sequence : null
+        );
+      },
+      capture ? report : null
+    );
 }
-function publishHandoff(pending, observedAt) {
+function publishHandoff(pending, observedAt, sequence) {
   try {
     if (!ribbonOwnerLive() || readStop()) return;
     storage.atomicRecord(
@@ -346,7 +379,18 @@ function publishHandoff(pending, observedAt) {
   } catch (ignore) {
     // A missing service or unsafe channel must not interrupt Home monitoring.
     log({ event: 'presentation-handoff-unavailable' });
+    if (sequence !== null)
+      diagnostic('popup-handoff', {
+        launchSequence: sequence,
+        handoffState: 'write-failed'
+      });
+    return;
   }
+  if (sequence !== null)
+    diagnostic('popup-handoff', {
+      launchSequence: sequence,
+      handoffState: 'published'
+    });
 }
 function prepareOwnerCurrent() {
   try {
@@ -843,7 +887,7 @@ function diagnostic(trigger, details) {
         trigger: trigger,
         homeSequence: homeSequence,
         sinceHomeMs: lastHomeAt === null ? null : Math.round(now - lastHomeAt),
-        foreground: lastForeground,
+        foreground: trigger === 'popup-handoff' ? null : lastForeground,
         foregroundSource: 'subscription-cache',
         foregroundAgeMs:
           lastForegroundAt === null ? null : Math.round(now - lastForegroundAt),
