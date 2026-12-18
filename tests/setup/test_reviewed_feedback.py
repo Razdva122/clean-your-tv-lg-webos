@@ -1,12 +1,15 @@
 """Exercise the reviewed feedback gate against real Git objects without GitHub writes."""
 import json
 import os
+import plistlib
 from pathlib import Path
 import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 GATE = runpy.run_path(str(ROOT / 'scripts/reviewed-feedback.py'))
@@ -75,6 +78,10 @@ class Feedback(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.verify()
             self.env[name] = previous
+        self.event['sender']['id'] = 1
+        with self.assertRaises(ValueError):
+            self.verify()
+        self.event['sender']['id'] = OWNER
         self.event['forced'] = True
         with self.assertRaises(ValueError):
             self.verify()
@@ -130,6 +137,61 @@ class Feedback(unittest.TestCase):
         self.assertNotEqual(subprocess.run(command, env=env, capture_output=True).returncode, 0)
         self.assertFalse(Path('out').exists())
 
+    def test_feedback_identity_survives_plist_round_trip(self):
+        mac = runpy.run_path(str(ROOT / 'scripts/feedback-macos.py'))
+        bundle = Path('cytv.app')
+        (bundle / 'Contents').mkdir(parents=True)
+        path = bundle / 'Contents/Info.plist'
+        builds = set()
+        for version in ('1.34.1142', '1.34.1144'):
+            path.write_bytes(plistlib.dumps(dict(CFBundleShortVersionString='0.28.0',
+                                                CFBundleVersion='0.28.0', Other='untouched')))
+            fields = mac['identity'](version, 'a' * 40)
+            component = mac['stamp'](bundle, fields)
+            self.assertEqual(component, '0.28.0')
+            mac['check'](bundle, fields, component)
+            info = plistlib.loads(path.read_bytes())
+            self.assertEqual(info['Other'], 'untouched')
+            self.assertEqual(info['CFBundleShortVersionString'], version)
+            builds.add(info['CFBundleVersion'])
+            with self.assertRaises(ValueError):
+                mac['check'](bundle, mac['identity'](version, 'b' * 40), component)
+            with self.assertRaises(ValueError):
+                mac['stamp'](bundle, fields)
+        self.assertEqual(builds, {'134.11.42', '134.11.44'})
+        for version in ('01.34.1142', '1.34.12345', '1.123.1'):
+            with self.assertRaises(ValueError):
+                mac['identity'](version, 'a' * 40)
+
+    def test_feedback_zip_is_verified_after_repack(self):
+        mac = runpy.run_path(str(ROOT / 'scripts/feedback-macos.py'))
+        Path('dist').mkdir()
+        archive = Path('dist/cytv-macos-arm64.zip')
+        name = 'cytv.app/Contents/Info.plist'
+        original = plistlib.dumps(dict(CFBundleShortVersionString='0.28.0', CFBundleVersion='0.28.0'))
+        with zipfile.ZipFile(archive, 'w') as output:
+            output.writestr(name, original)
+        calls = []
+
+        def simulate(command, **options):
+            self.assertTrue(options['check'])
+            calls.append(command[1])
+            if command[:2] == ['ditto', '-x']:
+                with zipfile.ZipFile(command[-2]) as source:
+                    source.extract(name, command[-1])
+            if command[:2] == ['ditto', '-c']:
+                with zipfile.ZipFile(command[-1], 'w') as output:
+                    output.write(command[-2].parent / name, name)
+
+        with patch.object(subprocess, 'run', side_effect=simulate):
+            mac['package']('1.34.1142', 'a' * 40)
+        with zipfile.ZipFile(archive) as result:
+            info = plistlib.loads(result.read(name))
+        self.assertEqual(info['CFBundleShortVersionString'], '1.34.1142')
+        self.assertEqual(info['CYTVFeedbackSource'], 'a' * 40)
+        self.assertEqual(calls, ['-x', '--force', '-c', '-x', '--verify', '-verify_arch',
+                                 '--check-payload', '--check-runtime', '--smoke-test'])
+
     def test_workflow_uses_draft_validation_and_fresh_desktop_checks(self):
         workflow = (ROOT / '.github/workflows/reviewed-feedback.yml').read_text()
         normal = (ROOT / '.github/workflows/cytv.yml').read_text()
@@ -140,7 +202,7 @@ class Feedback(unittest.TestCase):
             self.assertIn(step, normal)
             self.assertIn(step, workflow)
         for required in ('branches: [release/next]', 'uses: ./.github/workflows/tests.yml',
-                         'full_suite: false', "needs.validation.result == 'success'",
+                         'full_suite: false', 'python -I scripts/feedback-macos.py', "needs.validation.result == 'success'",
                          'ref: ${{ needs.request.outputs.source }}', 'test "$GITHUB_RUN_ATTEMPT" = 1'):
             self.assertIn(required, workflow)
         for forbidden in (': write', 'secrets.', 'workflow_dispatch', 'full_candidate', 'continue-on-error'):

@@ -40,7 +40,7 @@ def verify(env, event, read=api):
     require(git('show', '-s', '--format=%P', head).decode().strip() == source
             and git('rev-parse', head + '^{tree}') == git('rev-parse', merge + '^{tree}'))
     change = git('diff', '--no-renames', '--name-status', '-z', source, merge)
-    match = re.fullmatch(rb'A\x00(\.github/feedback/([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})\.json)\x00', change)
+    match = re.fullmatch(rb'A\x00(\.github/feedback/([1-9][0-9]?\.[0-9]{1,2}\.[0-9]{1,4})\.json)\x00', change)
     require(match)
     path, version = (part.decode() for part in match.groups())
     require(version == '.'.join(str(int(n)) for n in version.split('.'))

@@ -74,11 +74,12 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python scripts/test-shard.py -s tests/cytv -v --timings "${{ runner.temp }}/test-timings/cytv.json"
       - run: python scripts/build-cytv.py --desktop
-      - name: Record feedback provenance
+      - name: Verify the marked feedback bundle and record provenance
         env:
           SOURCE: ${{ needs.request.outputs.source }}
           VERSION: ${{ needs.request.outputs.version }}
         run: |
+          python -I scripts/feedback-macos.py
           cd dist
           unzip -tq cytv-macos-arm64.zip
           echo "Feedback $VERSION from $SOURCE requested by $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
