@@ -269,3 +269,38 @@ subscribed and rechecks the record on changes. A different session, a stale
 event, an unchanged player or a hidden window cannot dismiss Home. A paired
 development Home and Helper are required. If the event cannot be confirmed,
 Back remains available. See the [G6 replay and limits](history/2026-12-17-c1-boot-g6-shortcuts.md).
+
+### No-root popup handoff evidence (#1136)
+
+The [G6 retest](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1136#issuecomment-7834905701)
+used 1.34.1143 on Apple Silicon (Desktop 0.28.143, original Helper 0.11.13,
+Home 1.25.0). The owner verified installed files. With only the original
+Helper active, Home opened over Stremio and stayed above YouTube until Back.
+The [factory Disney+ button](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1136#issuecomment-7835378309)
+also launched a covered app. The reports do not identify the actual SSAP
+window fields or the failing step. Disney+ is outside the current player list.
+The [LG 43.22.54 listing](https://www.lg.com/fi/tuki/product/lg-OLED55G64LW.AEU)
+includes OLED55G64LW. The archive header names O26 Qilian 3526 but does
+not establish the DEUQLJP variant or runtime replies on SDK 11.2.0.
+
+Existing foreground-windows records describe a separate subscription.
+They cannot prove that the popup observer confirmed the same card twice.
+With matching Helper and desktop diagnostics, an observer armed during a
+recording emits each popup-handoff state at most once per activation.
+Correlate handoffState with launchSequence and the existing window timeline.
+
+- subscribing means the subscription was sent. unavailable or rejected
+  indicates that observation could not start or was refused.
+- layout-unconfirmed means the subscription did not identify a usable
+  popup/card pair. retired ends observation after the popup leaves the layout.
+- read-replaced, read-timeout, read-failed, read-invalid and read-mismatch
+  describe the separate confirmation request.
+- missing-generation and wrong-generation cannot identify this opening.
+  baseline establishes the initial card. unchanged, pair-changed and
+  unsupported-player cannot trigger dismissal.
+- published confirms only a successful channel write. It does not prove
+  receipt, dismissal or visible pixels. write-failed means the write failed.
+
+Absence of an event is inconclusive. These records contain no application
+identity, raw window parameters or popup grant. The existing window records
+still contain observed application IDs. No extra foreground request is sent.

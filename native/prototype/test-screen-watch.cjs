@@ -760,7 +760,11 @@ const popup = {
   const socket = c.WS.last;
   socket.emit('message', JSON.stringify({ type: 'registered' }));
   const changes = [];
-  c.watcher.setPopupObserver((card) => changes.push(card.appId));
+  const evidence = [];
+  c.watcher.setPopupObserver(
+    (card) => changes.push(card.appId),
+    (state) => evidence.push(state)
+  );
   const first = socket.sent.at(-1);
   a.equal(first.type, 'subscribe');
   a.equal(first.payload.extraInfo, true);
@@ -801,13 +805,26 @@ const popup = {
   a.deepEqual(socket.sent.at(-1), { type: 'unsubscribe', id: first.id });
   sendWindows(socket, first.id, [lg, popup]);
   a.equal(changes.length, 2);
-  c.watcher.setPopupObserver(() => a.fail('denied observation'));
+  a.deepEqual(evidence, [
+    'subscribing',
+    'read-replaced',
+    'read-mismatch',
+    'read-timeout',
+    'read-invalid',
+    'read-replaced',
+    'layout-unconfirmed'
+  ]);
+  c.watcher.setPopupObserver(
+    () => a.fail('denied observation'),
+    (state) => evidence.push(state)
+  );
   const next = socket.sent.at(-1);
   a.notEqual(next.id, first.id);
   socket.emit(
     'message',
     JSON.stringify({ type: 'error', id: next.id, error: '403' })
   );
+  a.equal(evidence.at(-1), 'rejected');
   a.equal(socket.ended, undefined);
   c.watcher.setPopupObserver(() => {});
   const active = socket.sent.at(-1);

@@ -434,7 +434,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     triggers = {'started', 'resumed', 'power', 'sample', 'home', 'launch-request', 'launch-result',
                 'launch-timeout', 'foreground', 'startup-foreground', 'foreground-windows',
                 'ir-home-unconfirmed', 'presentation-context', 'home-pause',
-                'home-window', 'presentation-dismissed', 'presentation-outcome',
+                'home-window', 'presentation-dismissed', 'presentation-outcome', 'popup-handoff',
                 'monitor', 'monitor-reset', 'expired', 'stopped'}
     monitors = {'starting', 'reset', 'screen-watch-connected', 'screen-watch-unavailable',
                 'screen-watch-error', 'screen-watch-disconnected'}
@@ -501,6 +501,15 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                         'Request Active Standby', 'Prepare Active Standby'):
                     clean['powerState'] = item['powerState']
                 clean['foregroundSource'] = 'subscription-cache'
+                if clean['trigger'] == 'popup-handoff':
+                    clean.pop('foreground', None)
+                    clean.pop('id', None)
+                    if item.get('handoffState') in (
+                            'subscribing', 'unavailable', 'rejected', 'layout-unconfirmed', 'retired',
+                            'read-timeout', 'read-failed', 'read-invalid', 'read-replaced', 'read-mismatch',
+                            'missing-generation', 'wrong-generation', 'baseline', 'unchanged',
+                            'pair-changed', 'unsupported-player', 'published', 'write-failed'):
+                        clean['handoffState'] = item['handoffState']
                 if clean['trigger'] == 'presentation-outcome' and item.get('outcome') in (
                         'full', 'overlay', 'timeout', 'busy', 'superseded', 'invalid', 'late'):
                     clean['outcome'] = item['outcome']

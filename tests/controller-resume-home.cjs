@@ -1331,6 +1331,61 @@ function physicalPopup(c, source = LG) {
 function observedCard(c, appId, generation) {
   c.popupObserver()({ appId, generation, observedAt: c.clock.Date.now() });
 }
+test('#1136: opt-in popup evidence distinguishes missing generation and an unknown player without granting either', () => {
+  const c = controller();
+  const states = () =>
+    c.logs
+      .filter((x) => x.trigger === 'popup-handoff')
+      .map((x) => x.handoffState);
+  physicalPopup(c);
+  observedCard(c, 'youtube.leanback.v4', undefined);
+  assert.deepEqual(states(), []);
+  c.advance(1000);
+  c.command('diagnostics-start');
+  const { generation } = physicalPopup(c, 'stremio');
+  const old = c.popupObserver();
+  for (let i = 0; i < 30; i++)
+    observedCard(c, 'youtube.leanback.v4', undefined);
+  observedCard(c, 'stremio', generation);
+  observedCard(c, 'com.example.privateplayer', generation);
+  assert(!c.files.has(handoffPath));
+  assert.deepEqual(states(), [
+    'missing-generation',
+    'baseline',
+    'unsupported-player'
+  ]);
+  assert(!JSON.stringify(c.logs).includes('com.example.privateplayer'));
+  assert(
+    c.logs
+      .filter((x) => x.trigger === 'popup-handoff')
+      .every((x) => x.foreground === null)
+  );
+  c.advance(1000);
+  const next = physicalPopup(c, 'stremio');
+  old({ appId: 'youtube.leanback.v4', generation });
+  observedCard(c, 'youtube.leanback.v4', generation);
+  observedCard(c, 'stremio', next.generation);
+  assert(!c.files.has(handoffPath));
+  observedCard(c, 'youtube.leanback.v4', next.generation);
+  assert.equal(
+    JSON.parse(c.files.get(handoffPath)).generation,
+    next.generation
+  );
+  assert.deepEqual(states().slice(3), [
+    'wrong-generation',
+    'baseline',
+    'published'
+  ]);
+});
+test('#1136: a delayed observation cannot enter a replacement recording', () => {
+  const c = controller();
+  c.command('diagnostics-start');
+  const { generation } = physicalPopup(c);
+  c.command('diagnostics-stop');
+  c.command('diagnostics-start');
+  observedCard(c, 'stremio', generation);
+  assert(!c.logs.some((x) => x.trigger === 'popup-handoff'));
+});
 test('#1136: only a new streaming foreground hands off the current Home popup once', () => {
   for (const id of [
     'youtube.leanback.v4',
