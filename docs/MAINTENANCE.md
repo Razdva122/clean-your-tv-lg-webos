@@ -113,6 +113,11 @@ repeating power cycles or clear the unfinished operation manually.
 
 ### Root reinstallation through the installer
 
+If setup asks you to restore LG Home first, choose **Maintenance → Return to
+LG Home** with the same Root connection or run `cytv restore --edition root`.
+Wait for confirmation before starting setup again. Returning to LG Home
+keeps your installation. Reinstalling Root removes your saved preferences.
+
 Choose **Set up my TV** with the saved Root connection and confirm **Reinstall
 Root**. This also works after a failed profile-based Home activation. The installer
 validates its replacement bundle and reads a fresh inventory before removing

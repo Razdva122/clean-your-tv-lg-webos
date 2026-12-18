@@ -253,6 +253,23 @@ Off and emergency stops still veto continuation. Recovery checks the LG
 destination after removing the owned filter. No Settings value is written.
 See the [#440 evidence and device limits](../history/2026-11-20-issue440-stock-home-overlay.md).
 
+#### C1 cold starts
+
+In the development build, a fresh schema 3 installation on a recognized
+webOS 6 C1 can wait up to eight seconds for the remote before consuming its
+previous authorization. The wait starts after the normal boot marker. It
+allows a missing input or a device node that vanished during discovery.
+An ambiguous remote, permission failure or other I/O error ends the attempt.
+The wait runs outside the operation lock so Off can win. Admission checks
+the session, marker, stock route and input again before enabling control.
+The separate first-screen policy still decides whether to open the UI.
+
+The [C1 boot replay](../history/2026-12-17-c1-boot-g6-shortcuts.md)
+also covers direct deployment without Root Updater. The startup guard
+requires the matching completed private installation. A retained schema 2
+installation still restores the original LG route. Reinstalling after
+restoring LG Home requires explicit confirmation and removes preferences.
+
 ### webOS 5 ribbon
 
 On LG 65NANO913NA with firmware 04.64.00 and SDK 5.6.2, an explicit Enable
@@ -396,6 +413,16 @@ stop. An optional return-to-Home check skips the return when its filter read
 times out.
 The durable `input_expired` stop still drives the existing recovery contract.
 Older reports can also use `waiting-for-ping` for a startup deadline.
+
+In the development build, schema 2 shares the schema 3 budget of 400 ms
+for optional return checks. A timeout skips this return. The two-second
+controller lease is unchanged. An Active snapshot during power preparation
+cannot authorize the return. When input disappears during the launch, only
+a native `home_refused` response identifying the same reconnecting guardian
+and active attempt can leave supervision running. The controller discards
+that launch and checks health again before its next heartbeat. This path
+cannot restart a retired controller or clear a stop. See the
+[standby replay](../history/2026-12-17-home-standby.md).
 
 Persistent compositor routing, including the embedded Home adapter, can wait
 through device removal in the same guardian process. The reader reports

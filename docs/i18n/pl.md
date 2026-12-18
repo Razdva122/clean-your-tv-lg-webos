@@ -126,6 +126,8 @@ Aby zmigrować środowisko uruchamiania istniejącej Root Beta, wyłącz **Chang
 
 Aby przypiąć wejście HDMI, wybierz je w menu **+ / Dodaj aplikację**. Naciśnij OK, aby przełączyć wejście. Przytrzymaj OK, aby przesunąć lub ukryć kafelek.
 
+W menu **+ / Dodaj aplikację** naciśnij ← w wierszu listy, aby przejść do filtrów. Strzałkami ← i → wybierz **Wszystkie**, **Ukryte** lub **Wejścia HDMI**. Naciśnij ↓, aby wrócić do listy. Aby dodać kilka kafelków, naciśnij → w wierszu, wybierz **Wybierz kilka** i zaznacz pozycje przyciskiem OK. Zmiana filtra zachowuje zaznaczenie. Naciśnij → i potwierdź **Dodaj (N)** lub naciśnij Wstecz, aby anulować.
+
 W wydaniu Root, gdy telewizor wykryje podłączone źródło bez obrazu, wejście pokazuje **Brak sygnału**. Nadal możesz otworzyć to wejście przyciskiem OK.
 
 Strzałki wybierają, OK otwiera; przytrzymaj OK, aby zmienić kolejność. Krótkie Wstecz zachowuje nawigację aplikacji i jej potwierdzenie wyjścia. Home otwiera ekran Clean Your TV, gdy sterowanie jest aktywne.
@@ -145,6 +147,10 @@ Na telewizorach, na których LG Home otwiera się jako panel, włączenie lub wy
 Aby zwolnić miejsce po przywróceniu wcześniejszej wersji Home, otwórz **Ustawienia → Motywy**, wybierz **Usuń** przy niedostępnym pobranym motywie i potwierdź.
 
 ## Potrzebujesz pomocy?
+
+W instalatorze na komputerze naciśnij **Ctrl+F** (na Macu **⌘F**), aby znaleźć słowo lub kod błędu w szczegółach operacji. Enter przechodzi do następnego wyniku, Shift+Enter do poprzedniego. Esc czyści wyszukiwanie.
+
+Jeśli pierwsze logowanie przez Developer Mode zostało przerwane podczas usuwania No-root, na tym samym komputerze otwórz opcje odzyskiwania dla tego samego zapisanego telewizora. Po wyświetleniu prośby włącz Key Server i wpisz bieżący kod z ekranu telewizora. Przy błędzie `ssh-key-file` sprawdź dostęp do oryginalnego klucza lokalnego i zachowaj profil.
 
 Jeśli zobaczysz `ssh-identity-changed`, przerwij i zweryfikuj klucz SSH telewizora. [Odzyskiwanie po zmianie klucza SSH](../RECOVERY.md#ssh-identity-changed)
 
@@ -185,6 +191,8 @@ Jeśli instalator nie może potwierdzić wymaganego pełnego restartu, zapisz i 
 Gdy instalator na komputerze wyświetli **Usunięcie Clean Your TV potwierdzono.**, wybierz **Zamknij**, aby zakończyć, lub **Skonfiguruj telewizor**, aby rozpocząć nową instalację na tym samym telewizorze z tą samą edycją i połączeniem.
 
 **Ponowna instalacja Root:** Wybierz **Skonfiguruj telewizor → Root** z zapisanym połączeniem i potwierdź **Zainstalować Root ponownie?**. Instalator przywraca LG Home i całkowicie usuwa Clean Your TV, jego aktualizatory, Home Helper i zapisane ustawienia. Po zweryfikowaniu usunięcia instaluje i aktywuje pakiety oraz środowisko Root dołączone do tego instalatora. Inne aplikacje TV i istniejący dostęp root/SSH zostają zachowane. Jeśli kreator na komputerze się zatrzyma, otwórz ten sam instalator i wybierz **Kontynuuj ponowną instalację Root**. Po zweryfikowaniu usunięcia wybierz **Kontynuuj instalację Root**. Samo **Odinstaluj Clean Your TV** nigdy nie uruchamia nowej instalacji.
+
+Jeśli instalator poprosi o przywrócenie LG Home, wybierz **Konserwacja → Wróć do LG Home** z tym samym połączeniem Root. Poczekaj na potwierdzenie i ponownie uruchom instalację.
 
 Jeśli podczas czyszczenia kreator poprosi o pełny restart, odłącz telewizor od zasilania, podłącz go ponownie i włącz. Po uruchomieniu wybierz **Telewizor został ponownie uruchomiony — sprawdź i kontynuuj**.
 

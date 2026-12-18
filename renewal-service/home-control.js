@@ -70,6 +70,7 @@ function validScreensaver(method, payload, object) {
 module.exports = function (fs, dir, options) {
   options = options || {};
   var pending = null,
+    observing = false,
     now = options.now || Date.now,
     later = options.later || setTimeout,
     monotonic =
@@ -103,7 +104,12 @@ module.exports = function (fs, dir, options) {
         : null;
     if (
       (ribbon
-        ? ['presentationContext', 'ribbonSession', 'fullscreenHomeContext']
+        ? [
+            'presentationContext',
+            'ribbonSession',
+            'handoffSession',
+            'fullscreenHomeContext'
+          ]
         : catalog
           ? ['listApps']
           : inputs
@@ -119,7 +125,9 @@ module.exports = function (fs, dir, options) {
       ).indexOf(method) < 0 ||
       (screensaverMethods.indexOf(method) !== -1 &&
         !validScreensaver(method, payload, object)) ||
-      ((method === 'presentationContext' || method === 'ribbonSession') &&
+      ((method === 'presentationContext' ||
+        method === 'ribbonSession' ||
+        method === 'handoffSession') &&
         (!object || Object.keys(payload).length !== 0)) ||
       ((fullscreen || method === 'presentationDismissed') &&
         (!object ||
@@ -142,7 +150,9 @@ module.exports = function (fs, dir, options) {
         returnValue: false,
         errorText: 'Invalid Home request'
       });
-    if (pending) {
+    // Older Helpers may ignore the optional handoff query. A physical Home
+    // or a newer observer may immediately replace it on the ribbon channel.
+    if (pending && !observing) {
       // Startup and Add app can ask for the same catalog at the same time.
       if (catalog) return pending;
       return Promise.resolve({
@@ -153,7 +163,8 @@ module.exports = function (fs, dir, options) {
     }
     // Keep the existing wire method so an older Helper still returns context.
     if (fullscreen) method = 'presentationContext';
-    pending = new Promise(function (finish) {
+    observing = method === 'handoffSession';
+    var task = new Promise(function (finish) {
       var id = nonce(),
         deadline = now() + 5000,
         localDeadline = monotonic() + 5000,
@@ -206,6 +217,8 @@ module.exports = function (fs, dir, options) {
         return;
       }
       function poll() {
+        if (task && pending !== task)
+          return finish({ returnValue: false, superseded: true });
         if (monotonic() >= localDeadline || now() >= deadline) {
           finish({
             returnValue: false,
@@ -242,14 +255,15 @@ module.exports = function (fs, dir, options) {
       poll();
     }).then(
       function (reply) {
-        pending = null;
+        if (pending === task) pending = null;
         return reply;
       },
       function (error) {
-        pending = null;
+        if (pending === task) pending = null;
         throw error;
       }
     );
-    return pending;
+    pending = task;
+    return task;
   };
 };

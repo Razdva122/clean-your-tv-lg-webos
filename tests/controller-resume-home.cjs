@@ -28,6 +28,7 @@ function controller({
     worker,
     watch,
     receiveWindows,
+    popupObserver,
     requestId = 0,
     currentForeground;
   const timers = new Map(),
@@ -139,9 +140,9 @@ function controller({
       if (n === './screen-watch')
         return (d, l, fg, reset, power) => {
           watch = {
-            fg(id) {
+            fg(id, popup) {
               currentForeground = id;
-              fg(id);
+              fg(id, popup);
             },
             reset() {
               currentForeground = null;
@@ -161,6 +162,9 @@ function controller({
             },
             setForegroundDiagnostics(callback) {
               receiveWindows = callback;
+            },
+            setPopupObserver(callback) {
+              popupObserver = callback;
             }
           };
         };
@@ -237,7 +241,7 @@ function controller({
     advance,
     resume,
     rpc,
-    fg: (id) => watch.fg(id),
+    fg: (id, popup) => watch.fg(id, popup),
     io: fakefs,
     clock: {
       Date: context.Date,
@@ -246,6 +250,7 @@ function controller({
     },
     watchLog: (x) => watch.log(x),
     receiveWindows: () => receiveWindows,
+    popupObserver: () => popupObserver,
     command(cmd, options = {}) {
       files.set(
         dir + 'control.json',
@@ -263,6 +268,169 @@ function controller({
     homeCalls: () => calls.filter((c) => c.id === HOME)
   };
 }
+test('standby teardown of an app cannot start an app-exit launch before settled Active', () => {
+  const c = controller();
+  c.fg('com.example.video');
+  c.power({ state: 'Active Standby' });
+  c.fg(LG);
+  c.advance(6000);
+  c.power({ state: 'Active', processing: true });
+  c.advance(800);
+  assert.equal(c.homeCalls().length, 1, 'startup only');
+  c.power({ state: 'Active' });
+  c.advance(1200);
+  assert.equal(c.homeCalls().length, 1, 'fresh LG Home dwell after wake');
+  c.advance(400);
+  assert.equal(c.homeCalls()[1].request.params.reason, 'wake');
+});
+
+test('a restored popup over LG Home also suppresses the first wake launch', () => {
+  for (const result of [true, 'other', false, null]) {
+    let checks = 0;
+    const c = controller({
+      homePopup(done) {
+        checks++;
+        done(result);
+      }
+    });
+    c.power({ state: 'Standby' });
+    c.fg(LG);
+    c.power({ state: 'Active' });
+    c.advance(1200);
+    assert.equal(checks, 0, 'wait for stable LG Home');
+    c.advance(400);
+    assert.equal(checks, 1);
+    if (result === false || result === null) {
+      assert.equal(c.homeCalls()[1].request.params.reason, 'wake');
+    } else {
+      c.advance(30000);
+      assert.equal(c.homeCalls().length, 1);
+      assert.equal(checks, 1, 'no polling after a positive observation');
+    }
+  }
+});
+
+test('first wake window check cannot outlive the observed screen', () => {
+  for (const change of ['app', 'back', 'off', 'standby', 'timeout', 'reset']) {
+    let reply;
+    const c = controller({
+      homePopup(done) {
+        reply = done;
+      }
+    });
+    c.power({ state: 'Power Off' });
+    c.fg(LG);
+    c.power({ state: 'Active' });
+    c.advance(1600);
+    assert.equal(typeof reply, 'function');
+    if (change === 'app') c.fg('fixture.video');
+    if (change === 'back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (change === 'off') c.rpc('setHomeControl', false);
+    if (change === 'standby') c.power({ state: 'Suspend' });
+    if (change === 'timeout') c.advance(10000);
+    if (change === 'reset') c.reset();
+    reply(false);
+    assert.equal(c.homeCalls().length, 1, change);
+  }
+});
+
+test('wake retry leaves a new app alone when the LG subscription lags', () => {
+  for (const windows of ['other', null]) {
+    let active = LIVE_TV;
+    const c = controller({
+      homePopup: (done) => done(windows),
+      foregroundRead: (done) => done(active)
+    });
+    c.resume();
+    c.homeCalls()[1].reply();
+    c.fg(LG);
+    active = 'youtube.leanback.v4';
+    c.advance(6000);
+    active = LG;
+    c.fg(LG);
+    c.advance(30000);
+    assert.equal(c.homeCalls().length, 2, 'new app cancels the wake guard');
+  }
+});
+
+test('an accepted Magic Remote Home supersedes the wake retry guard', () => {
+  const c = controller();
+  c.resume();
+  c.homeCalls()[1].reply();
+  c.fg(LG);
+  c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+  c.homeCalls()[2].reply();
+  c.advance(30000);
+  assert.equal(c.homeCalls().length, 3);
+});
+
+test('wake retry ignores obsolete window and fallback reads', () => {
+  for (const phase of ['windows', 'fallback']) {
+    for (const action of [
+      'sleep',
+      'back',
+      'off',
+      'app',
+      'reset',
+      'new dwell',
+      'late'
+    ]) {
+      let reply;
+      const c = controller({
+        homePopup(done) {
+          if (phase === 'windows') reply = () => done(false);
+          else done(null);
+        },
+        foregroundRead(done) {
+          if (!c.homeCalls()[1]) done(LIVE_TV);
+          else reply = () => done(LG);
+        }
+      });
+      c.resume();
+      c.homeCalls()[1].reply();
+      c.fg(LG);
+      c.advance(5200);
+      const stale = reply;
+      assert.equal(typeof stale, 'function');
+      if (action === 'sleep') c.power({ state: 'Suspend' });
+      if (action === 'back')
+        c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+      if (action === 'off') c.rpc('setHomeControl', false);
+      if (action === 'app') c.fg('com.example.video');
+      if (action === 'reset') c.reset();
+      if (action === 'new dwell') {
+        c.fg(HOME);
+        c.fg(LG);
+        c.advance(1600);
+      }
+      if (action === 'late') c.advance(25000);
+      stale();
+      assert.equal(c.homeCalls().length, 2, phase + ' after ' + action);
+    }
+  }
+});
+
+test('a failed fallback read cannot retry wake over an unconfirmed screen', () => {
+  let active = LIVE_TV;
+  const c = controller({
+    homePopup: (done) => done(null),
+    foregroundRead: (done) => done(active)
+  });
+  c.resume();
+  c.homeCalls()[1].reply();
+  c.fg(LG);
+  active = null;
+  c.advance(6000);
+  assert.equal(c.homeCalls().length, 2);
+  active = LG;
+  c.fg(LG);
+  c.advance(1200);
+  assert.equal(c.homeCalls().length, 2, 'restart the LG dwell');
+  c.advance(400);
+  assert.equal(c.homeCalls().length, 3);
+});
+
 test('LG Home arriving while resume launch is in flight is retried without another foreground event', () => {
   const c = controller();
   c.resume();
@@ -1149,6 +1317,144 @@ test('IR recovery cancels when an in-flight request outlives emergency release',
   assert.equal(c.homeCalls().length, 2);
 });
 
+const handoffPath =
+  '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control/presentation-handoff.json';
+function physicalPopup(c, source = LG) {
+  c.fg(source);
+  c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+  const launch = c.homeCalls().at(-1);
+  launch.reply();
+  const result = c.ribbonControl('presentationContext');
+  assert.equal(result.generation, launch.request.params.cytvHome.generation);
+  return result;
+}
+test('#1136: only a new streaming foreground hands off the current Home popup once', () => {
+  for (const id of [
+    'youtube.leanback.v4',
+    'netflix',
+    'amazon',
+    'lovefilm.de'
+  ]) {
+    const c = controller();
+    const reply = physicalPopup(c);
+    assert.equal(reply.handoffSupported, true);
+    c.fg(LG);
+    c.fg(HOME);
+    c.fg('');
+    assert(!c.files.has(handoffPath));
+    c.fg(id);
+    const expected = {
+      session: reply.session,
+      generation: reply.generation,
+      observedAt: c.clock.Date.now()
+    };
+    assert.deepEqual(JSON.parse(c.files.get(handoffPath)), expected);
+    c.advance(500);
+    c.fg('netflix');
+    assert.deepEqual(JSON.parse(c.files.get(handoffPath)), expected);
+    assert.equal(c.homeCalls().length, 2);
+    assert(!JSON.stringify(c.logs).includes(reply.session));
+  }
+});
+test('#1136: an ordinary launch gets a fresh grant without a physical Home press', () => {
+  const c = controller();
+  c.fg(LG);
+  const first = c.ribbonControl('handoffSession');
+  const second = c.ribbonControl('handoffSession');
+  assert.equal(second.handoffSupported, true);
+  assert.notEqual(first.session, second.session);
+  c.fg('netflix');
+  assert.equal(JSON.parse(c.files.get(handoffPath)).session, second.session);
+});
+test('#1136: ordinary cold Home may request a handoff before the input relay is ready', () => {
+  const c = controller({ deferStartup: true });
+  c.homeCalls()[0].reply();
+  c.fg(LG);
+  assert.equal(c.ribbonControl('handoffSession'), null);
+  c.worker().stdout.emit('data', Buffer.from('READY\n'));
+  c.advance(400);
+  c.fg('amazon');
+  assert(c.files.has(handoffPath));
+});
+test('#1136: foregrounding the popup before the context reply preserves its original player', () => {
+  for (const mode of ['ordinary', 'physical', 'windows']) {
+    const c = controller();
+    c.fg('netflix');
+    let generation;
+    if (mode !== 'ordinary') {
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+      const launch = c.homeCalls().at(-1);
+      generation = launch.request.params.cytvHome.generation;
+      launch.reply();
+    }
+    if (mode === 'windows') c.fg(null, { appId: 'netflix', generation });
+    else c.fg(HOME);
+    const reply = c.ribbonControl(
+      mode === 'ordinary' ? 'handoffSession' : 'presentationContext'
+    );
+    if (generation !== undefined) assert.equal(reply.generation, generation);
+    c.fg(null, { appId: 'netflix', generation });
+    assert(!c.files.has(handoffPath), mode);
+    c.fg(null, { appId: 'amazon', generation });
+    assert(c.files.has(handoffPath), mode);
+  }
+});
+test('#1136: the original player and unverified foreground cannot dismiss Home', () => {
+  for (const id of [
+    'netflix',
+    LG,
+    LIVE_TV,
+    COVER,
+    'com.webos.app.hdmi2',
+    'com.webos.app.settings',
+    null
+  ]) {
+    const c = controller();
+    physicalPopup(c, 'netflix');
+    c.fg(HOME);
+    c.fg(id);
+    assert(!c.files.has(handoffPath), id);
+  }
+});
+test('#1136: a verified card underneath the same popup is independent of Home routing', () => {
+  const c = controller();
+  const reply = physicalPopup(c);
+  c.fg(null, { appId: 'amazon', generation: reply.generation + 1 });
+  assert(!c.files.has(handoffPath));
+  c.fg(null, { appId: 'amazon', generation: reply.generation });
+  assert.equal(
+    JSON.parse(c.files.get(handoffPath)).generation,
+    reply.generation
+  );
+});
+test('#1136: late LG foreground leaves the popup watching for its next shortcut', () => {
+  const c = controller();
+  const { generation } = physicalPopup(c, 'netflix');
+  c.fg(HOME);
+  const observe = c.popupObserver();
+  observe({ appId: 'netflix', generation });
+  c.fg(LG);
+  assert.equal(c.popupObserver(), observe);
+  observe({ appId: 'amazon', generation });
+  assert.equal(c.popupObserver(), null);
+  assert.equal(JSON.parse(c.files.get(handoffPath)).generation, generation);
+});
+test('#1136: revoked presentations never signal an external launch', () => {
+  for (const stop of [
+    (c) => c.reset(),
+    (c) => c.power({ state: 'Suspend' }),
+    (c) => c.rpc('setHomeControl', false),
+    (c) => c.worker().stdout.emit('data', Buffer.from('INPUT_WAIT\n')),
+    (c) => c.worker().stdout.emit('data', Buffer.from('HOME\n')),
+    (c) => c.files.set(c.dir + 'blocked', 'stopped')
+  ]) {
+    const c = controller();
+    physicalPopup(c);
+    stop(c);
+    c.fg('netflix');
+    assert(!c.files.has(handoffPath));
+  }
+});
 const preservedSource = 'youtube.leanback.v4';
 const capable = {
   id: HOME,
@@ -1779,6 +2085,7 @@ for (const timing of ['before', 'after'])
       let delayed,
         pressedAt,
         activatedAt,
+        handoff,
         oldReply,
         cStarted = false;
       const c = prepareController({
@@ -1829,7 +2136,22 @@ for (const timing of ['before', 'after'])
           hide: () => events.push('hide')
         },
         PalmServiceBridge: class {
-          call() {
+          call(uri, raw) {
+            if (uri.endsWith('/presentationHandoff')) {
+              handoff = this;
+              this.lease = JSON.parse(raw);
+              assert.equal(this.lease.subscribe, true);
+              this.onservicecallback(
+                JSON.stringify({
+                  returnValue: true,
+                  subscribed: true,
+                  session: this.lease.session,
+                  generation: this.lease.generation
+                })
+              );
+              return;
+            }
+            assert.ok(uri.endsWith('/ribbonPresentationContext'));
             broker('presentationContext', {}).then((reply) => {
               oldReply = reply;
               if (!this.cancelled)
@@ -1848,6 +2170,10 @@ for (const timing of ['before', 'after'])
         );
       }
       win.installNoRootWindow((uri, payload, callback) => {
+        if (uri.endsWith('/presentationDismissed')) {
+          assert.equal(payload.generation, handoff.lease.generation);
+          return;
+        }
         assert.ok(uri.endsWith('/ribbonPresentationContext'));
         broker('presentationContext', payload).then(callback);
       });
@@ -1903,6 +2229,16 @@ for (const timing of ['before', 'after'])
       );
       assert.equal(mode, 'full');
       assert.equal(c.homeCalls().length, 2, 'one preload and one launch only');
+      // The next shortcut is an independent operation on the same popup.
+      c.fg('netflix');
+      const event = JSON.parse(c.files.get(handoffPath));
+      assert.equal(event.session, handoff.lease.session);
+      assert.equal(event.generation, handoff.lease.generation);
+      handoff.onservicecallback(
+        JSON.stringify({ returnValue: true, subscribed: true, ...event })
+      );
+      assert.deepEqual(events, ['show', 'hide']);
+      assert.equal(handoff.cancelled, true);
     }
   );
 

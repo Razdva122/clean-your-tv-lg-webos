@@ -67,13 +67,24 @@ require('node:test')(
       }
     });
     inputs.start();
-    const storage = { getItem: () => null, setItem() {} };
-    const canonical = AppLibrary.create(storage, [], {}, inputs.list);
+    // The launcher reads its layout back after each write. The popup has
+    // separate storage and must rely on the supplied ribbon snapshot.
+    const saved = new Map();
+    const canonical = AppLibrary.create(
+      {
+        getItem: (key) => saved.get(key) ?? null,
+        setItem: (key, value) => saved.set(key, value)
+      },
+      [],
+      {},
+      inputs.list
+    );
     devices.forEach((device) => canonical.add('input:' + device.appId));
     const ribbonLayout = vm.runInNewContext(snapshot + '\nribbonSnapshot()', {
       orderedApps: canonical.visible,
       library: canonical
     });
+    const storage = { getItem: () => null, setItem() {} };
     const generic = AppLibrary.create(storage, [], {}, () => []);
     function open(ribbonLayout) {
       const doc = new EventTarget();

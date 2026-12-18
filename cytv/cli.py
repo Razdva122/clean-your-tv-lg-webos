@@ -823,8 +823,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             if args.command=='uninstall':
                 if not recovering:store.save(profile)
                 store.request_clean_removal(profile)
-            from .recovery import removal_plan
-            cleanup=not (partial or args.reconnect_after_reset) and (store.pending(profile) or {}).get('recovery_protocol')=='clean-removal-v1'
+            from .recovery import removal_plan, unfinished_developer_login
+            receipt = None if partial or args.reconnect_after_reset else store.pending(profile)
+            cleanup = (receipt or {}).get('recovery_protocol') == 'clean-removal-v1'
+            # Only the built-in connector can complete a pinned first login.
+            resume_login = (connect is None and recovering and not saved_review and not args.non_interactive
+                            and args.command in ('uninstall', 'recover')
+                            and unfinished_developer_login(profile, receipt))
             observer_support = (not partial and profile.get('connection') == 'root-ssh'
                 and (store.pending(profile) or {}).get('recovery_protocol') == 'no-root-original-stream-v1'
                 and args.command in ('status', 'doctor', 'recover'))
@@ -844,7 +849,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 checks.prepare(profile['edition'], args.command)
             checks.update('ssh', 'running')
             write('Connecting to the TV…')
-            def connect_tv(pinned, directory=None, confirm=trust):
+            def connect_tv(pinned, directory=None, confirm=trust, *, finish_login=False):
                 if removal_pin is not None:
                     store.connection_profile(profile, expected_pin=removal_pin)
                 pairing = {'previous_host_key_type': old_key_type} if directory is not None else {}
@@ -856,9 +861,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if connect:
                     return _connect_via(connect, profile, directory, secret_with_help,
                                         (lambda *_: False) if pinned else confirm, persist=not pinned)
+                if finish_login:
+                    pairing['require_pin'] = True
                 return SSH.connect(profile, directory, secret_with_help, confirm,
                                    identity_prompt=None if pinned or args.non_interactive else lambda: prompts.root_credentials(ask, write),
-                                   persist=not pinned, **pairing)
+                                   persist=not pinned or finish_login, **pairing)
 
             from .errors import connection_interrupted
             for attempt in range(3 if cleanup else 1):
@@ -870,7 +877,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         remote = reconnect(store, profile, lambda directory, confirm: connect_tv(False, directory, confirm),
                                            trust, old_pins)
                     else:
-                        remote = connect_tv(recovering or partial or read_only or args.command in ('migrate-gen2', 'update-root'))
+                        remote = connect_tv(recovering or partial or read_only or args.command in ('migrate-gen2', 'update-root'),
+                                            finish_login=resume_login)
                     break
                 except Exception as error:
                     if not cleanup or attempt == 2 or not connection_interrupted(error):
@@ -885,6 +893,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 category = root_activity.observe(remote, profile, original) if still_bound() else 'unavailable'
                 write.status_result({'startup_activity': category if still_bound() else 'unavailable'})
                 return 0
+            if resume_login:
+                if store.pending(profile) != receipt:
+                    raise UserError('Recovery evidence changed. Check recovery again; recovery data was kept.',
+                                    reason_code='pending-operation')
+                store.checkpoint(profile, connection_pending=False)
             if partial:
                 diagnostics.context.collect_metadata(remote, tv_info)
                 diagnostics.context.collect_node_version(remote, tv_info)
@@ -1076,7 +1089,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 elif profile['edition'] == 'root' and not resume:
                     installer.select_graphics()
                     phase = 'inspect-installation'
-                    from .root_capabilities import NoRootAlternativeError
+                    from .root_capabilities import ExistingHomeFilterError, NoRootAlternativeError
                     from .root_runtime import offer
                     try:
                         if replacing_activation:
@@ -1113,6 +1126,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             if home_conflict is not None:
                                 raise home_conflict from error
                             raise
+                        # The previous CYTV installation owns its restore flow.
+                        # Do not offer a fresh package set or a foreign Home takeover.
+                        if isinstance(home_conflict, ExistingHomeFilterError) and not home_pending:
+                            raise home_conflict
                 home_choice = installer.home_manager
                 if (profile['edition'] == 'root' and not resume and saved_home is None
                         and installer.home_manager is None and not args.non_interactive and not args.yes):

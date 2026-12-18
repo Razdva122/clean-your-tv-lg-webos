@@ -1045,6 +1045,38 @@ class CLITests(unittest.TestCase):
                     self.assertEqual(remote.reads, 2 if case == 'filters-remain' else 1)
                 self.assertFalse(remote.uploads)
 
+    def test_root_setup_explains_active_cytv_filter_before_offering_unrelated_packages(self):
+        from cytv.root_capabilities import ExistingHomeFilterError
+        from tests.cytv.test_operations import Remote
+
+        def preflight(installer, **kwargs):
+            installer.tv_info['root_compositor_failure'] = 'keyfilters-incompatible'
+            raise ExistingHomeFilterError()
+
+        manifest = {'root_backends': {'c1-native-gate': {'admission_schema': 3}}}
+        for pending in (False, True):
+            with self.subTest(pending=pending), tempfile.TemporaryDirectory() as tmp, \
+                    patch('cytv.cli.package.verify_payload', return_value=manifest), \
+                    patch('cytv.operations.Installer.select_graphics'), \
+                    patch('cytv.operations.Installer.preflight', preflight), \
+                    patch('cytv.operations.Installer.version_summary', return_value=[]) as versions, \
+                    patch('cytv.home_handoff.handoff_pending', return_value=pending), \
+                    patch('cytv.home_handoff.takeover', return_value=False) as takeover:
+                remote = Remote()
+                remote.close = lambda: None
+                code, output, _ = self.run_cli(['install', '--host', '192.0.2.10', '--edition', 'root',
+                                                '--data-dir', tmp, '--yes', '--language', 'en'], remote=remote)
+                self.assertEqual(code, 2, output)
+                self.assertFalse(remote.uploads)
+                if pending:
+                    takeover.assert_called_once()
+                    self.assertTrue(takeover.call_args.kwargs['pending'])
+                else:
+                    self.assertIn('cytv restore', output)
+                    self.assertIn('cytv install', output)
+                    versions.assert_not_called()
+                    takeover.assert_not_called()
+
     def test_root_setup_requires_owner_choice_for_verified_home_handoff(self):
         from cytv.errors import UserError
         from cytv.home_handoff import PENDING_CHECK, PROGRAM
