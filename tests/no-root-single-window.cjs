@@ -725,7 +725,7 @@ function coldHome() {
 test('#1084: cold registration waits without holding Home control and leaves only the original budget', () => {
   const h = coldHome();
   assert.match(h.calls[0].uri, /\/status$/);
-  assert.equal(h.calls[0].timeout, 3800);
+  assert.equal(h.calls[0].timeout, 1900);
   h.advance(3500);
   assert.equal(h.calls.length, 1);
   h.calls[0].reply({ returnValue: true });
@@ -735,6 +735,47 @@ test('#1084: cold registration waits without holding Home control and leaves onl
   h.advance(200);
   h.calls[1].reply(h.context(7));
   assert.deepEqual(h.events, ['show']);
+});
+
+test('#1084: slow cold registration leaves one bounded context lookup after the readiness timeout', () => {
+  for (const outcome of [
+    'fresh',
+    'stale',
+    'back',
+    'blur',
+    'pagehide',
+    'timeout',
+    'late'
+  ]) {
+    const h = coldHome();
+    // Registration at 3400 ms, 125 ms each way, 200 ms of Helper work.
+    // Waiting for the readiness reply at 3525 would postpone facts to 3975.
+    h.advance(1900);
+    h.calls[0].reply({ returnValue: false, bridgeTimeout: true });
+    assert.equal(h.mode(), 'closed');
+    assert.match(h.calls[1].uri, /\/ribbonPresentationContext$/);
+    assert.equal(h.calls[1].timeout, 1900);
+    if (outcome === 'back') h.controller.dismiss();
+    if (outcome === 'blur' || outcome === 'pagehide')
+      h.win.dispatchEvent(new Event(outcome));
+    h.advance(outcome === 'late' ? 1901 : outcome === 'timeout' ? 1900 : 1825);
+    const grant = h.context(7);
+    if (outcome === 'stale') grant.observedAgeMs = 200;
+    h.calls[1].reply(
+      outcome === 'timeout'
+        ? { returnValue: false, bridgeTimeout: true }
+        : grant
+    );
+    assert.equal(h.calls.length, 2);
+    assert.deepEqual(
+      h.events,
+      outcome === 'fresh'
+        ? ['show']
+        : ['blur', 'pagehide'].includes(outcome)
+          ? []
+          : ['hide']
+    );
+  }
 });
 
 test('#1084: Back, blur, pagehide and replacement revoke a pending readiness reply', () => {
@@ -757,27 +798,41 @@ test('#1084: Back, blur, pagehide and replacement revoke a pending readiness rep
 
 test('#1084: a newer grant before WAM relaunch cannot reveal or prematurely hide the window', () => {
   for (const relaunch of [true, false]) {
-    const h = coldHome();
-    h.advance(2500);
-    h.calls[0].reply({ returnValue: true });
-    h.advance(25);
-    h.calls[1].reply(h.context(8));
-    assert.deepEqual(h.events, []);
-    if (relaunch) {
-      h.advance(9);
-      h.send('webOSRelaunch', h.physical(8));
-      h.calls[2].reply(h.context(8));
+    for (const timedOut of [true, false]) {
+      const h = coldHome();
+      h.advance(2500);
+      h.calls[0].reply(
+        timedOut
+          ? { returnValue: false, bridgeTimeout: true }
+          : { returnValue: true }
+      );
+      assert.equal(h.calls[1].timeout, 1300);
+      h.advance(25);
+      h.calls[1].reply(h.context(8));
+      assert.deepEqual(h.events, []);
+      if (relaunch) {
+        h.advance(9);
+        h.send('webOSRelaunch', h.physical(8));
+        h.calls[2].reply(h.context(8));
+      }
+      h.advance(1300);
+      assert.deepEqual(h.events, [relaunch ? 'show' : 'hide']);
     }
-    h.advance(1300);
-    assert.deepEqual(h.events, [relaunch ? 'show' : 'hide']);
   }
 });
 
 test('#1084: failed, clock-reversed or late readiness cannot authorize presentation', () => {
-  for (const ms of [10, -1, 3800]) {
+  for (const [ms, reply] of [
+    [10, { returnValue: false }],
+    [1900, { returnValue: false, errorText: 'denied' }],
+    [1899, { returnValue: false, bridgeTimeout: true }],
+    [-1, { returnValue: true }],
+    [3800, { returnValue: true }],
+    [3800, { returnValue: false, bridgeTimeout: true }]
+  ]) {
     const h = coldHome();
     h.advance(ms);
-    h.calls[0].reply({ returnValue: ms !== 10 });
+    h.calls[0].reply(reply);
     assert.deepEqual(h.events, ['hide']);
     assert.equal(h.calls.length, 1);
   }
