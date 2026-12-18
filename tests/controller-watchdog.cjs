@@ -1912,6 +1912,55 @@ const homeWindow = (id) => ({
   windowType: '_WEBOS_WINDOW_TYPE_HOME'
 });
 const card = { appId: app, windowType: '_WEBOS_WINDOW_TYPE_CARD' };
+test('a visible app in front of resident fullhome vetoes a stale LG wake retry', () => {
+  const tv = modeledTV();
+  const c = controller({ ssap: tv, automatic: false, explicitStart: true });
+  tv.register();
+  tv.reply('power', { state: 'Suspend' });
+  tv.reply('foreground', { appId: 'com.webos.app.livetv' });
+  tv.reply('power', { state: 'Active' });
+  c.advance(400);
+  tv.reply(tv.sent.at(-1).id, { appId: 'com.webos.app.livetv' });
+  tv.reply('foreground', { appId: full });
+  c.advance(5200);
+  const probe = tv.sent.at(-1);
+  assert.equal(probe.payload.extraInfo, true);
+  tv.reply(probe.id, {
+    appId: full,
+    foregroundAppInfo: [homeWindow(full), card]
+  });
+  c.advance(30000);
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  assert.equal(tv.sent.at(-1), probe);
+});
+test('wake retry preserves the popup over an LG card and recovers a later takeover', () => {
+  const tv = modeledTV();
+  const c = controller({ ssap: tv, automatic: false, explicitStart: true });
+  const home = 'com.gathin.tvhome';
+  const lgCard = { ...card, appId: stock };
+  const popup = { appId: home, windowType: '_WEBOS_WINDOW_TYPE_POPUP' };
+  tv.register();
+  tv.reply('power', { state: 'Active Standby' });
+  tv.reply('foreground', { appId: 'com.webos.app.livetv' });
+  tv.reply('power', { state: 'Active' });
+  c.advance(400);
+  tv.reply(tv.sent.at(-1).id, { appId: 'com.webos.app.livetv' });
+  assert.deepEqual(c.launches, [home]);
+  tv.reply('foreground', { appId: stock });
+  c.advance(5200);
+  const probe = tv.sent.at(-1);
+  assert.equal(probe.payload.extraInfo, true);
+  tv.reply(probe.id, { appId: stock, foregroundAppInfo: [lgCard, popup] });
+  c.advance(6000);
+  assert.deepEqual(c.launches, [home], 'the wake launch succeeded');
+  assert.equal(tv.sent.at(-1), probe, 'no polling after seeing the popup');
+  tv.reply('foreground', { appId: home });
+  tv.reply('foreground', { appId: stock });
+  c.advance(1800);
+  assert.notEqual(tv.sent.at(-1), probe);
+  tv.reply(tv.sent.at(-1).id, { appId: stock, foregroundAppInfo: [lgCard] });
+  assert.deepEqual(c.launches, [home, home]);
+});
 for (const id of [stock, full]) {
   test('scalar watched exit to ' + id, () => {
     const tv = modeledTV();

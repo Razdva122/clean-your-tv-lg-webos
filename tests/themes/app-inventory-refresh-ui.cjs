@@ -9,7 +9,7 @@ const { assert, chromium, stage, open, fs, path } = require('./browser.cjs');
   });
   try {
     for (const edition of ['launcher', 'root-launcher']) {
-      const context = await browser.newContext();
+      const context = await browser.newContext({ locale: 'en-US' });
       const { page, errors } = await open(context, site, edition);
       await page.clock.install({ time: new Date('2026-10-28T12:00:00Z') });
       await page.reload();
@@ -155,6 +155,69 @@ const { assert, chromium, stage, open, fs, path } = require('./browser.cjs');
         fresh
       );
       assert(await hasAdded(), 'selection persists after restart');
+      // Changing the filter during the lookup must survive both a late reply
+      // from a cancelled dialog and an offline fallback for the new one.
+      const add = page.locator('.add-app');
+      const filters = page.locator('#appPickerFilters button');
+      const action = page.locator('#appPickerAction');
+      const rows = page.locator('#appPickerList .app-choice');
+      const status = page.locator('#appPickerStatus');
+      await add.evaluate((el) => el.click());
+      await page.keyboard.press('Escape');
+      await add.evaluate((el) => el.click());
+      await filters.nth(1).click();
+      await page.evaluate(() => replies[1]([], []));
+      assert.match(await status.textContent(), /Checking installed/);
+      await page.evaluate(() => replies[2](null));
+      assert(await hasAdded(), 'discard the cancelled authoritative result');
+      assert.match(await status.textContent(), /saved list/);
+      assert.match(await status.textContent(), /No hidden items/);
+      assert.equal(await rows.count(), 0);
+      assert(await action.isDisabled());
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await rows.count(), 4);
+      assert.match(await status.textContent(), /saved list/);
+      if (edition === 'root-launcher') {
+        // A foreground Root snapshot can rename, reorder or remove a port
+        // between a mark and confirmation. Keep identity by ID, never index.
+        const snapshot = (devices) =>
+          page.evaluate((devices) => {
+            window.PREVIEW_INPUT_STATUS = devices;
+            window.dispatchEvent(new Event('focus'));
+          }, devices);
+        const port = (n, label) => ({
+          id: 'HDMI_' + n,
+          appId: 'preview.hdmi' + n,
+          label
+        });
+        await action.click();
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await snapshot([port(1, 'TV box'), port(2, 'Console')]);
+        await rows.first().filter({ hasText: 'Console' }).waitFor();
+        assert.equal(
+          await rows.first().evaluate((el) => el === document.activeElement),
+          true
+        );
+        assert.equal(await rows.first().getAttribute('aria-pressed'), 'true');
+        assert.equal(await action.textContent(), 'Add (2)');
+        await page.keyboard.press('ArrowRight');
+        await snapshot([port(1, 'TV box')]);
+        await action.filter({ hasText: 'Add (1)' }).waitFor();
+        assert.match(await status.textContent(), /Review your selection/);
+        assert.equal(
+          await action.evaluate((el) => el === document.activeElement),
+          false
+        );
+        await snapshot([
+          { id: 'AUDIO', appId: 'preview.audio', label: 'Audio' }
+        ]);
+        await status.filter({ hasText: 'No HDMI inputs' }).waitFor();
+        assert.equal(await rows.count(), 0);
+        assert(await action.isDisabled());
+      }
+      await page.keyboard.press('Escape');
       assert.deepEqual(errors, []);
       await context.close();
     }

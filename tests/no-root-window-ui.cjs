@@ -125,6 +125,20 @@ async function home(browser, userAgent) {
           }
           const payload = JSON.parse(raw);
           native.calls.push({ uri, payload });
+          if (uri.endsWith('/presentationHandoff')) {
+            const lease = {
+              returnValue: true,
+              subscribed: payload.subscribe,
+              session: payload.session || 'a'.repeat(32),
+              generation: payload.generation ?? 0
+            };
+            const send = (reply) =>
+              this.onservicecallback(JSON.stringify(reply));
+            native.external = () => send({ ...lease, observedAt: Date.now() });
+            this.cancel = () => delete native.external;
+            send(lease);
+            return;
+          }
           let reply = {
             returnValue: false,
             errorText: 'Service not registered'
@@ -562,6 +576,53 @@ async function appHandoff(browser, userAgent = webOS6UA) {
     await page.close();
   }
 }
+async function externalHandoff(browser) {
+  const { page, errors } = await home(browser);
+  try {
+    await start(page, { reason: 'startup' });
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !!tvFixture.replyToLaunch);
+    await page.evaluate(() => {
+      tvFixture.external();
+      tvFixture.replyToLaunch(false);
+    });
+    await mode(page, 'full');
+    assert.equal(
+      await page.evaluate(
+        () =>
+          tvFixture.calls.filter((c) => c.uri.endsWith('/presentationHandoff'))
+            .length
+      ),
+      2,
+      'rearm after a rejected tile launch'
+    );
+    for (const generation of [0, 27]) {
+      if (generation) {
+        await physical(page, generation, false, { handoffSupported: true });
+        await mode(page, 'full');
+      }
+      assert.equal((await paint(page)).min, 255);
+      await page.evaluate(() => tvFixture.external());
+      await mode(page, 'closed');
+      assert.equal(
+        (await paint(page)).max,
+        0,
+        'external app is no longer covered'
+      );
+      assert.equal(await page.evaluate(() => !!tvFixture.external), false);
+    }
+    assert.deepEqual(
+      await page.evaluate(() => [tvFixture.hides, tvFixture.closes]),
+      [2, 0]
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS #1136 external app handoff after startup and physical Home'
+    );
+  } finally {
+    await page.close();
+  }
+}
 async function stockHomeHandoff(browser, ribbon = false) {
   const { page, errors } = await home(browser);
   const counters = () =>
@@ -776,6 +837,7 @@ async function video(browser) {
       (browser) => appHandoff(browser, webOS2UA),
       (browser) => appHandoff(browser, webOS5UA),
       appHandoff,
+      externalHandoff,
       stockHomeHandoff,
       (browser) => stockHomeHandoff(browser, true),
       lifecycle,

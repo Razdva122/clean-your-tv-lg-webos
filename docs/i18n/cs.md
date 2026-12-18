@@ -111,6 +111,8 @@ Chcete-li aktualizovat prostředí automatického spuštění stávající Root 
 
 Chcete-li připnout vstup HDMI, vyberte ho v nabídce **+ / Přidat aplikaci**. Tlačítkem OK přepnete na tento vstup. Podržením OK můžete dlaždici přesunout nebo skrýt.
 
+V nabídce **+ / Přidat aplikaci** přejděte ze seznamu k filtrům šipkou ←. Šipkami ← a → zvolte **Vše**, **Skryté** nebo **Vstupy HDMI**. Šipkou ↓ se vraťte do seznamu. Chcete-li přidat více dlaždic, stiskněte na řádku →, zvolte **Vybrat více** a označte položky tlačítkem OK. Výběr se zachová i při změně filtru. Stiskněte → a potvrďte **Přidat (N)**, nebo výběr zrušte tlačítkem Zpět.
+
 Pokud v edici Root televizor hlásí připojený zdroj bez obrazu, vstup zobrazí **Bez signálu**. Vstup stále můžete otevřít tlačítkem OK.
 
 Šipky vybírají aplikaci, **OK** ji otevře. Podržením OK můžete měnit pořadí. Krátké **Zpět** zachová navigaci aplikace. Krátké **Home** otevře Clean Your TV při zapnutém ovládání Home.
@@ -130,6 +132,10 @@ Na televizorech, kde se LG Home otevírá jako panel, může zapnutí nebo vypnu
 Po návratu k předchozí verzi Home uvolníte místo v nabídce **Nastavení → Motivy**. U nedostupného staženého motivu zvolte **Odstranit** a potvrďte.
 
 ## Potřebujete pomoc?
+
+V instalátoru na počítači stiskněte **Ctrl+F** (na Macu **⌘F**) a zadejte slovo nebo kód chyby, který chcete najít v podrobnostech operace. Enter přejde na další shodu, Shift+Enter na předchozí. Esc hledání vymaže.
+
+Pokud se při odstraňování No-root přerušilo první přihlášení do Developer Mode, otevřete na stejném počítači možnosti obnovení pro tentýž uložený televizor. Na výzvu zapněte Key Server a zadejte aktuální kód z televizoru. Při chybě `ssh-key-file` ověřte přístup k původnímu místnímu klíči a ponechte uložený profil.
 
 Pokud se zobrazí chyba `ssh-identity-changed`, zastavte se a ověřte klíč televizoru. [Obnova po změně klíče SSH](../RECOVERY.md#ssh-identity-changed)
 
@@ -170,6 +176,8 @@ Pokud instalátor nemůže ověřit požadovaný úplný restart, uložte a při
 Když se na počítači zobrazí **Odebrání Clean Your TV je ověřeno.**, můžete instalátor ukončit tlačítkem **Zavřít**. Tlačítko **Nastavit televizor** spustí novou instalaci na stejném televizoru se stejným připojením a edicí.
 
 **Přeinstalace Root:** S uloženým připojením zvolte **Nastavit televizor → Root** a potvrďte **Přeinstalovat Root?**. Instalátor obnoví LG Home a zcela odstraní Clean Your TV včetně aktualizátorů, Home Helper a uložených předvoleb. Po ověření odstranění nainstaluje a aktivuje balíčky a prostředí Root dodané v tomto instalátoru. Ostatní aplikace TV a stávající přístup root/SSH zůstanou zachovány. Pokud se průvodce v počítači zastaví, otevřete stejný instalátor a zvolte **Pokračovat v přeinstalaci Root**. Po ověření odstranění zvolte **Pokračovat v instalaci Root**. Samotné **Odinstalovat Clean Your TV** nikdy nespustí novou instalaci.
+
+Pokud vás instalační program požádá o obnovení LG Home, zvolte se stejným připojením Root možnost **Údržba → Návrat k LG Home**. Po potvrzení spusťte instalaci znovu.
 
 Pokud průvodce během čištění požádá o úplný restart, odpojte televizor od napájení, znovu jej připojte a zapněte. Po spuštění zvolte **Televizor jsem restartoval — ověřit a pokračovat**.
 

@@ -60,6 +60,15 @@ def confirmed_uninstall(pending):
     return operation if isinstance(operation, str) and re.fullmatch(r'[0-9a-f]{32}', operation) else None
 
 
+def unfinished_developer_login(profile, pending):
+    """Only a standalone removal requested before the first SSH login can finish it."""
+    operation = confirmed_uninstall(pending)
+    return (operation is not None and profile['edition'] == 'no-root' and not profile.get('connection')
+            and pending.get('connection_pending') is True and pending.get('stage') == 'requested'
+            and pending.get('product_operation') == operation
+            and 'previous' not in pending and 'original_receipt' not in pending)
+
+
 def active_operation_plan(write, profile, *, failure=None):
     from .failure_help import GUIDES
 

@@ -26,6 +26,93 @@ class SSHConnectionDiagnosticsTests(unittest.TestCase):
         self.assertNotIn('192.0.2.55', text)
         return json.loads(text)
 
+    def test_bad_saved_developer_key_stops_cleanup_without_network_retry(self):
+        import paramiko
+        profile = state.target('192.0.2.55', 'no-root')
+        self.store.save(profile)
+        directory = self.store.device_path(profile)
+        pin = paramiko.ECDSAKey.generate()
+        known = directory / 'known_hosts'
+        known.write_text(f"[{profile['host']}]:9922 {pin.get_name()} {pin.get_base64()}\n")
+        key = directory / 'developer-key.pem'
+        key.write_bytes(b'PRIVATE corrupted client key')
+        pending = self.store.request_clean_removal(profile)
+        original = (known.read_bytes(), key.read_bytes())
+        output = []
+        with (patch('cytv.cli.package.verify_payload', return_value={'files': {}}),
+              patch('cytv.transport.Path.home', return_value=directory),
+              patch('cytv.transport.developer_key') as fetch,
+              patch('paramiko.SSHClient.connect') as connect, patch('cytv.cli.sleep') as delay,
+              patch('cytv.cli.Installer') as installer):
+            code = cli.main(['recover', '--host', profile['host'], '--edition', 'no-root',
+                             '--data-dir', self.tmp.name, '--language', 'en'], write=output.append)
+        delay.assert_not_called()
+        connect.assert_not_called()
+        fetch.assert_not_called()
+        installer.assert_not_called()
+        self.assertEqual(code, 2)
+        self.assertIn('Check the local SSH key', '\n'.join(output))
+        report = json.loads(next(Path(self.tmp.name).glob('reports/*.json')).read_text())
+        self.assertEqual(report['reason_code'], 'ssh-key-file')
+        self.assertEqual(report['guidance'], {'code': 'ssh-key-file', 'pending': True})
+        self.assertNotIn('connection', report)
+        self.assertNotIn('PRIVATE', str(output) + json.dumps(report))
+        self.assertEqual((known.read_bytes(), key.read_bytes()), original)
+        self.assertEqual(self.store.pending(profile), pending)
+
+    def test_existing_or_observed_removal_never_replaces_missing_credentials(self):
+        import paramiko
+        profile = state.target('192.0.2.55', 'no-root')
+        self.store.save(profile)
+        directory = self.store.device_path(profile)
+        pending = self.store.request_clean_removal(profile)
+        pin = paramiko.ECDSAKey.generate()
+        known = directory / 'known_hosts'
+        known.write_text(f"[{profile['host']}]:9922 {pin.get_name()} {pin.get_base64()}\n")
+        for args, changes in (
+                (['status', '--read-only'], {}),
+                (['doctor'], {}),
+                (['recover', '--non-interactive'], {}),
+                (['recover'], {'connection_pending': False}),
+                (['recover'], {'stage': 'controls-restored'}),
+                (['recover'], {'previous': {'action': 'install'}}),
+                (['recover'], {'original_receipt': 'removal-original.json'}),
+                (['recover'], {'product_operation': 'a' * 32})):
+            with (self.subTest(args=args, changes=changes),
+                  patch('cytv.cli.package.verify_payload', return_value={'files': {}}),
+                  patch('cytv.transport.Path.home', return_value=directory),
+                  patch('cytv.transport.developer_key') as fetch,
+                  patch('paramiko.SSHClient.connect') as connect):
+                receipt = dict(pending, **changes)
+                state.private_write(directory / 'operation.json', json.dumps(receipt).encode())
+                prompt = Mock(return_value='PRIVATE')
+                code = cli.main([*args, '--host', profile['host'], '--edition', 'no-root',
+                                 '--data-dir', self.tmp.name, '--language', 'en'],
+                                ask=prompt, secret=prompt, write=lambda _: None)
+                self.assertEqual(code, 2)
+                prompt.assert_not_called()
+                fetch.assert_not_called()
+                connect.assert_not_called()
+                self.assertEqual(self.store.pending(profile), receipt)
+                self.assertFalse((directory / 'developer-key.pem').exists())
+
+    def test_external_connector_cannot_finish_the_desktop_first_login(self):
+        profile = state.target('192.0.2.55', 'no-root')
+        self.store.save(profile)
+        directory = self.store.device_path(profile)
+        pending = self.store.request_clean_removal(profile)
+        (directory / 'known_hosts').write_text('external connector pin')
+        connector = Mock()
+        with patch('cytv.cli.package.verify_payload', return_value={'files': {}}):
+            code = cli.main(['recover', '--host', profile['host'], '--edition', 'no-root',
+                             '--data-dir', self.tmp.name, '--language', 'en'],
+                            ask=lambda _: 'n', write=lambda _: None, connect=connector)
+        self.assertEqual(code, 0)
+        connector.assert_called_once()
+        self.assertFalse(connector.call_args.kwargs['persist'])
+        self.assertEqual(self.store.pending(profile), pending)
+        self.assertFalse((directory / 'developer-key.pem').exists())
+
     def test_interrupted_clean_remove_labels_only_the_local_checkpoint(self):
         from cytv.errors import TVCommandError
         self.store.begin(self.profile, 'uninstall')

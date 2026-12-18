@@ -190,6 +190,14 @@ restart again. Before connection, during review or after cancellation, the
 wizard asks to check the TV state instead of repeating an old power-cycle
 instruction. Recovery receipts and device-side cleanup guards remain intact.
 
+During a check, the wizard names the running step and groups the totals by
+status. Read the results for packages, startup and the Home button separately.
+If an error includes a code, you can select it and read the suggested next step.
+When **Details** is available, press **Ctrl+F** (**⌘F** on Mac) and type a
+word or code. Search ignores case. Enter and Shift+Enter cycle through matches,
+and Esc clears the search. Collapsing **Details** clears it too. Searching
+does not filter the saved report. Search is unavailable during secret entry.
+
 If Root setup offers **Replace the current Home integration?**, confirm to
 restore LG Home and continue. The installer rechecks LG Home before installing.
 Declining keeps the current Home in use. If a supported handoff cannot be

@@ -9,6 +9,7 @@ function setup(withPower, secure = true) {
     timers = new Map(),
     logs = [],
     events = [],
+    cards = [],
     power = [],
     resets = 0,
     reads = 0;
@@ -89,7 +90,10 @@ function setup(withPower, secure = true) {
   let watcher = sandbox.module.exports(
     '/state',
     (x) => logs.push(x),
-    (x) => events.push(x),
+    (x, popup) => {
+      events.push(x);
+      if (popup) cards.push(popup);
+    },
     () => resets++,
     withPower ? (x) => power.push(x) : undefined
   );
@@ -98,6 +102,7 @@ function setup(withPower, secure = true) {
     WS,
     logs,
     events,
+    cards,
     power,
     timers,
     resets: () => resets,
@@ -227,8 +232,26 @@ console.log(
 
 t = setup(true);
 s = t.WS.last;
+s.emit(
+  'message',
+  JSON.stringify({
+    id: 'power',
+    type: 'response',
+    payload: { state: 'Suspend' }
+  })
+);
 s.emit('message', JSON.stringify({ type: 'registered' }));
 a.equal(s.sent[1].id, 'power');
+for (const flags of [{ subscribed: false }, { returnValue: false }])
+  s.emit(
+    'message',
+    JSON.stringify({
+      id: 'power',
+      type: 'response',
+      payload: { state: 'Suspend', ...flags }
+    })
+  );
+a.deepEqual(t.power, [], 'a rejected subscription cannot arm a wake');
 s.emit(
   'message',
   JSON.stringify({
@@ -700,6 +723,72 @@ const popup = {
   appId: 'com.gathin.tvhome',
   windowType: '_WEBOS_WINDOW_TYPE_POPUP'
 };
+// An extended subscription replaces scalar foreground on some TVs. A
+// visible card under CYTV is evidence for handoff only, never for Back.
+{
+  const c = setup();
+  const socket = c.WS.last;
+  socket.emit('message', JSON.stringify({ type: 'registered' }));
+  sendWindows(socket, 'home-layout');
+  sendWindows(socket, 'home-windows');
+  const player = windows[0];
+  const owner = { ...popup, params: { cytvHome: { generation: 42 } } };
+  for (const list of [
+    [player, { ...owner, hidden: true }],
+    [player, { ...owner, displayId: 2 }],
+    [player, { ...owner, appId: 'another.popup' }],
+    [player, owner, lg],
+    [player, owner, owner],
+    [{ ...player, pip: true }, owner],
+    [{ ...player, multiview: true }, owner],
+    [player, { ...owner, params: { cytvHome: {} } }],
+    [{ ...player, visible: false }, owner]
+  ])
+    sendWindows(socket, 'home-windows', list);
+  a.deepEqual(c.cards, []);
+  sendWindows(socket, 'home-windows', [owner, player, windows[1]]);
+  a.equal(c.events.at(-1), null);
+  a.equal(c.cards.length, 1);
+  a.equal(c.cards[0].appId, player.appId);
+  a.equal(c.cards[0].generation, 42);
+  c.watcher.close();
+}
+// G6 can initially report only the CYTV popup as the primary app. Do not
+// require a preceding fullhome HOME layout or change the routing stream.
+{
+  const c = setup();
+  const socket = c.WS.last;
+  socket.emit('message', JSON.stringify({ type: 'registered' }));
+  const changes = [];
+  c.watcher.setPopupObserver((card) => changes.push(card.appId));
+  const first = socket.sent.at(-1);
+  a.equal(first.type, 'subscribe');
+  a.equal(first.payload.extraInfo, true);
+  sendWindows(socket, first.id, [lg, popup]);
+  sendWindows(socket, first.id, [windows[0], popup]);
+  a.deepEqual(changes, [lg.appId, windows[0].appId]);
+  c.watcher.setPopupObserver(null);
+  a.deepEqual(socket.sent.at(-1), { type: 'unsubscribe', id: first.id });
+  sendWindows(socket, first.id, [lg, popup]);
+  a.equal(changes.length, 2);
+  c.watcher.setPopupObserver(() => a.fail('denied observation'));
+  const next = socket.sent.at(-1);
+  a.notEqual(next.id, first.id);
+  socket.emit(
+    'message',
+    JSON.stringify({ type: 'error', id: next.id, error: '403' })
+  );
+  a.equal(socket.ended, undefined);
+  c.watcher.setPopupObserver(() => {});
+  const active = socket.sent.at(-1);
+  sendWindows(socket, active.id, [lg]);
+  a.equal(socket.sent.at(-1), active, 'WAM can still be opening');
+  sendWindows(socket, active.id, [lg, popup]);
+  sendWindows(socket, active.id, [lg]);
+  a.deepEqual(socket.sent.at(-1), { type: 'unsubscribe', id: active.id });
+  a.deepEqual(c.events, []);
+  c.watcher.close();
+}
 let answer;
 function probe() {
   answer = undefined;

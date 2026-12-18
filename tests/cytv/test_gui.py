@@ -851,6 +851,194 @@ class GuiTests(unittest.TestCase):
         self.assertTrue(w.check_panel.isHidden())
         self.assertEqual(w.check_panel.toPlainText(), '')
 
+    def test_check_progress_uses_latest_status_and_keeps_unknown_separate(self):
+        w = Wizard()
+        self.addCleanup(w.close)
+        w.running = True
+        self.addCleanup(setattr, w, 'running', False)
+        w.receive('step', (3, 'Prepare the TV connection', True))
+        self.assertIn('Current step', w.step_numbers[2].accessibleName())
+        self.assertIn('Finished', w.step_numbers[1].accessibleName())
+        self.assertIn('Not started', w.step_numbers[3].accessibleName())
+        self.assertEqual(w.progress.accessibleName(), 'Prepare the TV connection')
+
+        def check(name, status):
+            w.receive('check', dict(id=name, label=name, status=status, detail=''))
+
+        check('SSH', 'running')
+        self.assertFalse(w.progress_message.isHidden())
+        self.assertIn('SSH', w.progress_message.text())
+        self.assertEqual(w.progress.accessibleDescription(), w.progress_message.text())
+        check('SSH', 'pass')
+        self.assertTrue(w.progress_message.isHidden())
+        check('Runtime', 'unknown')
+        check('Pairing', 'fail')
+        check('Inventory', 'pending')
+        for label in ('Passed 1', 'Could not verify 1', 'Failed 1', 'Not checked 1'):
+            self.assertIn(label, w.check_panel.toPlainText())
+            self.assertIn(label, w.check_panel.accessibleDescription())
+        self.assertNotIn('Checking…', w.check_panel.toPlainText())
+        w.receive('done', 1)
+        self.assertIn('Failed · Pairing', w.subtitle.text())
+        self.assertIn('Could not verify · Runtime', w.subtitle.text())
+        self.assertIn('Failed', w.step_numbers[2].accessibleName())
+        w.home()
+        self.assertTrue(w.progress_message.isHidden())
+        self.assertNotIn('SSH', w.progress.accessibleDescription())
+
+    def test_details_search_navigates_literal_unicode_matches_without_changing_report(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        w = Wizard()
+        self.addCleanup(w.close)
+        w.resize(900, 680)
+        w.show()
+        w.activateWindow()
+        w.preview.hide()
+        w.content.clear()
+        w.receive('text', '📺 <ssh> Москва [TV].')
+        for index in range(60):
+            w.receive('text', f'Log entry {index}')
+        w.receive('text', 'Москва TV! is not a literal match')
+        w.receive('text', '⚙ МОСКВА [tv].')
+        report = Path(self.directory.name) / 'report.json'
+        original = b'{"action":"doctor","checks":{}}'
+        report.write_bytes(original)
+        w.receive('report', report)
+        w.receive('done', 1)
+        self.app.processEvents()
+        focused = self.app.focusWidget()
+        w.details_toggle.setChecked(True)
+        self.app.processEvents()
+        self.assertIs(focused, self.app.focusWidget())
+        w.details_toggle.setChecked(False)
+        QTest.keyClick(w, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+        self.app.processEvents()
+        search = w.details_search
+        self.assertTrue(search.field.hasFocus())
+        self.assertTrue(w.details.isVisible())
+        markup = w.details.toHtml()
+
+        def match(expected, counter):
+            self.app.processEvents()
+            self.assertEqual(search.count.text(), counter)
+            selection, = w.details.extraSelections()
+            self.assertEqual(selection.cursor.selectedText(), expected)
+            position = w.details.viewport().mapTo(w.reading.viewport(), w.details.cursorRect(selection.cursor).center())
+            self.assertTrue(w.reading.viewport().rect().contains(position), position)
+
+        search.field.setText('москва [tv].')
+        match('Москва [TV].', '1 / 2')
+        QTest.keyClick(search.field, Qt.Key.Key_Return)
+        match('МОСКВА [tv].', '2 / 2')
+        search.next.click()
+        match('Москва [TV].', '1 / 2')
+        QTest.keyClick(search.field, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+        match('МОСКВА [tv].', '2 / 2')
+        search.previous.click()
+        match('Москва [TV].', '1 / 2')
+        search.field.setText('Details')
+        self.assertEqual(search.count.text(), 'No matches')
+        self.assertFalse(search.next.isEnabled())
+        self.assertFalse(search.previous.isEnabled())
+        self.assertEqual(w.details.extraSelections(), [])
+        QTest.keyClick(search.field, Qt.Key.Key_Escape)
+        self.assertEqual(search.field.text(), '')
+        self.assertEqual(search.count.text(), '')
+        search.field.setText('<SSH>')
+        match('<ssh>', '1 / 1')
+        self.assertEqual(w.details.toHtml(), markup)
+        saved = report.with_name('export.json')
+        with patch('cytv.gui.QFileDialog.getSaveFileName', return_value=(str(saved), 'JSON')):
+            w.save_report()
+        self.assertEqual(saved.read_bytes(), original)
+        self.assertEqual(report.read_bytes(), original)
+        w.details_toggle.click()
+        self.assertEqual(search.field.text(), '')
+        self.assertEqual(w.details.extraSelections(), [])
+        self.assertTrue(search.isHidden())
+
+    def test_details_search_follows_new_matches_and_never_takes_password_focus(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        w = Wizard()
+        self.addCleanup(w.close)
+        w.show()
+        w.activateWindow()
+        w.preview.hide()
+        self.app.processEvents()
+        w.receive('text', 'Earlier operation')
+        w.details_toggle.click()
+        search = w.details_search
+        search.field.setText('retry')
+        self.assertEqual(search.count.text(), 'No matches')
+        w.receive('text', 'Retry now or retry later')
+        self.app.processEvents()
+        search.next.click()
+        w.receive('text', 'Retry after restart')
+        self.app.processEvents()
+        self.assertEqual(search.count.text(), '2 / 3')
+        w.receive('done', 0)
+        self.app.processEvents()
+        self.assertTrue(search.field.hasFocus())
+        QTest.keyClick(search.field, Qt.Key.Key_Return)
+        self.assertEqual(search.count.text(), '3 / 3')
+        search.clear.click()
+        self.assertTrue(search.field.hasFocus())
+        self.assertEqual(w.details.extraSelections(), [])
+        search.field.setText('retry')
+        w.show_prompt(Prompt('Developer Mode passphrase: ', secret=True))
+        self.app.processEvents()
+        secret = w.form.findChild(QLineEdit)
+        self.assertTrue(secret.hasFocus())
+        QTest.keyClick(secret, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+        self.assertTrue(secret.hasFocus())
+        w.details_toggle.setChecked(True)
+        self.assertTrue(w.details.isVisible())
+        self.assertTrue(search.isHidden())
+        QTest.keyClicks(secret, 'secret')
+        self.assertEqual(secret.text(), 'secret')
+        self.assertEqual(search.field.text(), '')
+        self.assertNotIn('secret', w.details.toPlainText())
+
+    def test_failure_advice_and_details_controls_fit_translated_small_window(self):
+        from cytv import i18n
+        from cytv.failure_help import GUIDES
+        code = 'foreign-home-handoff-required'
+        title, detail, next_step, edit = GUIDES[code]
+        for language in set(i18n.LANGUAGES) - {'auto'}:
+            with self.subTest(language=language), patch('cytv.i18n.system_languages', return_value=[language]):
+                w = Wizard()
+                try:
+                    w.resize(900, 680)
+                    w.show()
+                    w.preview.hide()
+                    w.receive('text', detail)
+                    w.receive('failure-help', dict(code=code, title=title, detail=detail,
+                                                   next_step=next_step, can_edit_connection=edit))
+                    w.receive('done', 1)
+                    self.assertIn(code, w.badge.text())
+                    self.assertIn(i18n.translate('Next step'), w.subtitle.text())
+                    self.assertTrue(w.subtitle.property('advice'))
+                    w.details_toggle.click()
+                    search = w.details_search
+                    search.field.setText('xyz0123')
+                    self.app.processEvents()
+                    self.assertEqual(w.width(), 900)
+                    self.assertEqual(w.height(), 680)
+                    self.assertGreater(w.reading.height(), 24)
+                    self.assertEqual(search.field.accessibleName(), i18n.translate('Find in details'))
+                    self.assertEqual(search.count.text(), i18n.translate('No matches'))
+                    for button in (search.previous, search.next, search.clear):
+                        self.assertTrue(search.rect().contains(button.geometry()))
+                        self.assertTrue(button.accessibleName())
+                    w.home()
+                    self.assertFalse(w.subtitle.property('advice'))
+                    self.assertNotIn(code, w.badge.text())
+                    self.assertEqual(search.field.text(), '')
+                finally:
+                    w.close()
+
     def test_error_text_is_red_and_escaped_without_coloring_progress(self):
         w = Wizard()
         self.addCleanup(w.close)

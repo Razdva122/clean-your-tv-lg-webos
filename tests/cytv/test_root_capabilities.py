@@ -216,6 +216,58 @@ class CapabilityTests(unittest.TestCase):
             self.assertNotIn(entry['file'], raw)
             self.assertNotIn(entry['handler'], raw)
 
+    def test_existing_home_filter_explains_how_to_prepare_reinstall_without_admitting_it(self):
+        from cytv.cli import explain_failure
+        from cytv.desktop import DesktopConsole
+        from cytv.failure_help import HOME_RECHECK, REPORT, for_error
+        from cytv.root_capabilities import RootCapabilityError, verify
+
+        missing = dict(returnValue=False, errorCode=-1,
+                       errorText='Service does not exist: com.webos.service.systemprofile.')
+        identity = dict(returnValue=True, modelName='OLED55C15LA', firmwareVersion='03.51.15', sdkVersion='6.5.0')
+        stock = {'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}
+        own = {'file': '/var/lib/clean-your-tv-root/runtime/c1-home-filter.js', 'handler': 'cytvC1HomeKey'}
+        foreign = {'file': '/var/lib/luma-home/home-filter.js', 'handler': 'lumaHomeKey'}
+        profile = {'edition': 'root'}
+        for chain, states, recognized in (
+                ([own, stock], ['present'], True),
+                ([own, stock], ['missing'], False),
+                ([own, stock], ['unknown'], False),
+                ([foreign, stock], ['present'], False),
+                ([own, foreign, stock], ['present', 'present'], False),
+                ([own, own, stock], ['present', 'present'], False),
+                ([dict(own, handler='other'), stock], ['present'], False),
+                ([dict(own, changed=True), stock], ['present'], False),
+                ([stock, own], ['present'], False),
+                ([own], ['present'], False)):
+            with self.subTest(chain=chain, states=states):
+                remote = Mock()
+                remote.luna.side_effect = [missing, identity, {'returnValue': True, 'configs': {
+                    'com.webos.surfacemanager.keyFilters': chain}}]
+                remote.run.return_value = json.dumps(states)
+                info = {}
+                with self.assertRaises(RootCapabilityError) as failure:
+                    verify(remote, CheckList(), info, allow_compositor=True)
+                self.assertEqual(info['root_compositor_failure'], 'keyfilters-incompatible')
+                self.assertNotIn('home_backend', info)
+                remote.run.assert_called_once()
+                events = []
+                write = DesktopConsole(lambda kind, data: events.append((kind, data)))
+                explain_failure(write, Mock(diagnostic_pending=None), profile, 'inspect-installation', failure.exception)
+                help = dict(events)['failure-help']
+                self.assertEqual(help['code'], 'root-home-unconfirmed')
+                if recognized:
+                    self.assertIn('Open Clean Your TV with the Home button', help['detail'])
+                    self.assertIn('Maintenance → Return to LG Home', help['detail'])
+                    self.assertIn('cytv restore --edition root', help['detail'])
+                    self.assertIn('Reinstalling Root deletes your Clean Your TV preferences.', help['next_step'])
+                    self.assertIn('Set up my TV → Root', help['next_step'])
+                    self.assertIn('cytv install --edition root', help['next_step'])
+                    pending = for_error(failure.exception, 'inspect-installation', profile, {'action': 'install'})
+                    self.assertEqual(pending['next_step'], REPORT)
+                else:
+                    self.assertEqual(help['next_step'], HOME_RECHECK)
+
     def test_keyfilter_stat_failures_do_not_claim_missing_files(self):
         from cytv.root_capabilities import keyfilter_entries
         remote = Mock()

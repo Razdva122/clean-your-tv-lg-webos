@@ -76,6 +76,9 @@ class HomeDiagnosticsTests(unittest.TestCase):
                      'launchSequence':2,'contextState':'PAIRINGKEY'},
                     {'event':'home-diagnostic','session':session,'trigger':'home-pause','pauseState':'refused','launchSequence':2},
                     {'event':'home-diagnostic','session':session,'trigger':'home-pause','pauseState':'PAIRINGKEY'},
+                    {'event':'home-diagnostic','session':session,'trigger':'power','powerState':'Standby'},
+                    {'event':'home-diagnostic','session':session,'trigger':'power','powerState':'Power Off'},
+                    {'event':'home-diagnostic','session':session,'trigger':'power','powerState':'PAIRINGKEY'},
                     {'event':'home-diagnostic','session':session,'trigger':'expired','time':2},
                 ])
         with tempfile.TemporaryDirectory() as tmp:
@@ -99,7 +102,9 @@ class HomeDiagnosticsTests(unittest.TestCase):
             self.assertTrue(value['helper_diagnostics']['complete'])
             self.assertEqual(value['helper_diagnostics']['home_button'], 'not-tested')
             records = value['helper_diagnostics']['records']
-            self.assertEqual(len(records), 10)
+            self.assertEqual(len(records), 13)
+            self.assertEqual([r.get('powerState') for r in records if r['trigger'] == 'power'],
+                             ['Standby', 'Power Off', None])
             self.assertEqual(records[7]['pauseState'], 'refused')
             self.assertNotIn('pauseState', records[8])
             self.assertEqual(records[5]['launchSequence'], 1)

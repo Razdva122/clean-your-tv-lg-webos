@@ -1196,6 +1196,7 @@ function prepare(directory, log, initializeControl) {
 // with no historical bound are not given a new speculative cap.
 var records = {
   'presentation-outcome': ['presentation-outcome.json', 432, 'channel', 256],
+  'presentation-handoff': ['presentation-handoff.json', 432, 'channel', 256],
   control: ['control.json', 432, 'app'],
   'home-preference': ['home-control.json', 432, 'app', 65536],
   'screensaver-preference': ['screensaver-preference.json', 432, 'app', 4096],
@@ -1357,6 +1358,22 @@ prepare.channelRequestHints = function (directory, seen) {
       });
       s.check();
       return hints;
+    }
+  );
+};
+// A change is only a hint to repeat the checked read. Keep the watcher
+// on the selected channel directory across atomic file replacements.
+prepare.watchChannelRecord = function (directory, kind, changed) {
+  if (kind !== 'presentation-handoff' || typeof changed !== 'function') fail();
+  return channelSession(
+    directory,
+    { role: 'channel', operation: 'record' },
+    false,
+    function (s) {
+      s.check();
+      return fs.watch('.', function (event, name) {
+        if (!name || String(name) === records[kind][0]) changed();
+      });
     }
   );
 };
