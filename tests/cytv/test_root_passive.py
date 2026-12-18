@@ -311,6 +311,8 @@ if(activity)process.on('exit',finish);else finish();
         self.write(self.base+'/request-'+self.identifier+'.json',json.dumps(self.request).encode())
         failure = self.collect(pending=pending)['failure']['root_driver']
         self.assertEqual((failure['exception_type'],failure['luna_error_code']),('InstallReplyRejected',-102))
+        child.update(exception_type='CalledProcessError', exit_status=1, activity_create='accepted')
+        self.records()
         self.assertEqual(self.collect(foreign=True,pending=pending)['status'],'unsafe')
         lease['id']='c'*32
         self.write(self.base+'/operation.json',json.dumps(lease).encode())
@@ -449,7 +451,7 @@ if(activity)process.on('exit',finish);else finish();
         root = '/var/lib/clean-your-tv-root/'
         def write_record(path, value):
             self.write(path, json.dumps(value).encode())
-        def check(expected, passive_status='read', checkpoint=None):
+        def check(expected, passive_status='read', checkpoint=None, create=None):
             snapshot = lambda: {p:p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
             before = snapshot()
             remote = Mock()
@@ -473,7 +475,11 @@ if(activity)process.on('exit',finish);else finish();
                 beta = value['tv']['root_beta_state']
                 self.assertEqual(beta['deployment_stage'], checkpoint)
                 self.assertEqual(beta['unbound_finalize_failure'], {'phase':'status', 'reason':'timeout'})
-                self.assertEqual(value['status']['product']['stage'], 'root-deploy')
+                product = value['status']['product']
+                self.assertEqual(product['stage'], 'root-deploy')
+                self.assertEqual(product['failure']['root_driver'].get('activity_create'), create)
+                self.assertNotIn('activityId', str(lines))
+                self.assertFalse(product.get('can_resume'))
                 self.assertNotIn('PRIVATE', str(lines))
                 self.assertEqual(snapshot(), before)
                 remote.upload.assert_not_called()
@@ -485,6 +491,8 @@ if(activity)process.on('exit',finish);else finish();
             self.assertEqual(product['passive']['status'], passive_status)
             if passive_status == 'read':
                 self.assertEqual(product['failure']['root_driver']['frames'][0]['line'], 97)
+            else:
+                self.assertNotIn('activity_create', str(lines))
             self.assertEqual(product['passive'].get('package_evidence', {}), expected)
             self.assertEqual(snapshot(), before)
             remote.upload.assert_not_called()
@@ -535,6 +543,17 @@ if(activity)process.on('exit',finish);else finish();
         write_record(root+'deploy.json', dict(version=1, app=app, stage=checkpoint))
         write_record(root+'recovery-failure.json', dict(schema=1, phase='status', reason='timeout', text='PRIVATE'))
         check({}, checkpoint=checkpoint)
+        # The legacy unbound file cannot override a later request or supply a missing reply.
+        write_record(root+'recovery-failure.json', dict(schema=1, phase='status', reason='timeout',
+                                                       activity_create='accepted', attempt='PRIVATE'))
+        child = self.request['failure']['root_driver']
+        child.update(exception_type='CalledProcessError', exit_status=1, activityId='PRIVATE')
+        self.records()
+        check({}, checkpoint=checkpoint)
+        for reply in ('no-reply', 'negative-reply', 'PRIVATE', 'accepted'):
+            child['activity_create'] = reply
+            self.records()
+            check({}, checkpoint=checkpoint, create=None if reply=='PRIVATE' else reply)
         self.request['operation'] = 'd' * 32
         self.records()
         check({}, 'inconsistent')
@@ -551,7 +570,10 @@ if(activity)process.on('exit',finish);else finish();
                     product_operation=self.identifier)
         remote = Mock()
         reply = dict(operation=self.identifier, state='recovery_required', stage='root-deploy',
-                     code='installation_requires_recovery', home_changed=False)
+                     code='installation_requires_recovery', home_changed=False,
+                     failure={'exception_type':'CalledProcessError', 'root_driver':{
+                         'exception_type':'CalledProcessError', 'exit_status':1, 'frames':[],
+                         'activity_create':'accepted', 'activityId':'PRIVATE', 'errorText':'PRIVATE'}})
         remote.run.return_value = json.dumps(reply)
         installer = operations.Installer(remote, store, profile, self.root, {})
         installer._select_python = lambda **kwargs: '/fixture/python'
@@ -566,6 +588,9 @@ if(activity)process.on('exit',finish);else finish();
             self.assertEqual(report['recovery']['category'], 'interrupted-install')
             self.assertEqual(report['recovery']['reason'], reason)
             self.assertEqual(report['recovery']['state'], 'blocked')
+            driver = report['status']['product']['failure']['root_driver']
+            self.assertEqual(driver.get('activity_create'), 'accepted' if identifier == self.identifier else None)
+            self.assertNotIn('PRIVATE', json.dumps(report))
             self.assertNotIn(self.identifier, json.dumps(report))
 
     def test_complete_first_worker_line_is_classified_but_tail_fragments_are_not(self):

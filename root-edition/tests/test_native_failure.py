@@ -62,10 +62,90 @@ class NativeFailureTests(unittest.TestCase):
             self.assertEqual(driver.native_install('c'*32,base),result)
             self.assertEqual(owner.store.read('request-'+'c'*32),saved)
 
+    def test_beta_finalize_records_only_current_create_reply_in_original_request(self):
+        import deploy
+        from install_driver import Coordinator
+
+        # Run both private subprocesses. The fixture supplies LS2 replies on a
+        # real pipe and leaves the registration/readback and failure path intact.
+        for reply, expected in (
+                ('{"returnValue":false,"errorText":"PRIVATE"}', 'negative-reply'),
+                ('', 'no-reply'),
+                ('{"returnValue":true,"activityId":17}', 'accepted'),
+                ('{"returnValue":true,"activityId":true}', None),
+                ('{"returnValue":true,"activityId":17,"errorText":"PRIVATE"}', None),
+                ('{"returnValue":true}', None),
+                ('PRIVATE', None)):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as folder:
+                base=Path(folder).resolve()
+                bundle=base/'root'
+                bundle.mkdir()
+                for name in deploy.SUPPORT_FILES:
+                    target=bundle/name
+                    target.parent.mkdir(parents=True,exist_ok=True)
+                    shutil.copyfile(ROOT/name,target)
+                (bundle/'release.json').write_text(json.dumps({'routing':'compositor-keyfilter-v1'}))
+                (bundle/'service').mkdir()
+                shutil.copyfile(ROOT/'service/activity.json',bundle/'service/activity.json')
+                (bundle/'recovery-provision.pending.json').write_text('{}')
+                (bundle/'recovery-failure.json').write_text('{"activity_create":"accepted","attempt":"PRIVATE"}')
+                with (bundle/'deploy.py').open('a') as out:
+                    out.write("""
+STATE = Path(__file__).parent
+LEGACY_NODE_BETA = True
+experimental_admission = lambda *a, **kw: {}
+def install(*a, **kw):
+    return command([sys.executable, str(STATE/'provision.py'), 'finalize'])
+""")
+                fixture = """
+import activity, sys
+STATE = activity.STATE = Path(__file__).parent
+LEGACY_NODE_BETA = True
+os.geteuid = lambda: 0
+secure = Path.read_bytes
+manifest = lambda: {}
+prepare_stock_home = lambda: None
+_luna_reply = lambda *a, **kw: {'root':True}
+(STATE/'ls2-provision-snapshot.json').write_bytes(encoded(dict(capabilities=PALM_RECOVERY_CAPABILITIES)))
+launch = subprocess.Popen
+def reply_to(args, **kw):
+    method = args[-2].split('/')[-1]
+    assert method in ('create', 'list')
+    with (STATE/'calls').open('a') as f:
+        print(method, file=f)
+    text = CREATE_REPLY if method=='create' else '{"returnValue":true,"activities":[]}'
+    return launch([sys.executable, '-c', 'import sys;sys.stdout.write(sys.argv[1])', text], **kw)
+activity.subprocess.Popen = reply_to
+"""
+                source=bundle/'provision.py'
+                marker="if __name__ == '__main__':"
+                source.write_text(source.read_text().replace(marker,fixture.replace('CREATE_REPLY',repr(reply))+marker))
+                device=LocalDevice()
+                device.preflight=lambda *a,**kw:None
+                device.log=lambda error:None
+                def fresh():
+                    return Coordinator(device,Ownership(Store(base/'state',uid=os.getuid())),read=lambda _:None)
+                operation='e'*32
+                # Discard the reply. Reopen the durable request as a new client.
+                fresh().native_install(operation,base)
+                saved=fresh().status(operation)
+                self.assertEqual((saved['stage'],saved['state']),('root-deploy','recovery_required'))
+                detail=saved['failure']['root_driver']
+                self.assertEqual(detail.get('activity_create'),expected)
+                for private in ('PRIVATE','activityId','attempt',str(base)):
+                    self.assertNotIn(private,json.dumps(detail))
+                self.assertEqual(fresh().native_install(operation,base),saved)
+                calls=(bundle/'calls').read_text().splitlines()
+                self.assertEqual(calls,['list','create']+(['list'] if '"returnValue":true' in reply else []))
+                self.assertTrue((bundle/'activity-registration.json').is_file())
+                self.assertFalse((bundle/'recovery-provision.json').exists())
+
     def test_unbound_or_oversized_child_output_never_becomes_diagnostic_evidence(self):
         from types import SimpleNamespace
         device=LocalDevice();device.ownership=SimpleNamespace(fd=0);device.operation={'id':'a'*32}
         for raw in (b'PRIVATE',b'x'*4097,json.dumps({'returnValue':False,'root_install_failure':{
+                'schema':1,'attempt':'b'*32,'exception_type':'CalledProcessError','exit_status':1,
+                'frames':[],'activity_create':'accepted'}}).encode(),json.dumps({'returnValue':False,'root_install_failure':{
                 'schema':1,'attempt':'b'*32,'exception_type':'PermissionError','errno':13,'frames':[]}}).encode()):
             error=subprocess.CalledProcessError(1,['PRIVATE'],output=raw,stderr=b'PRIVATE')
             with self.subTest(size=len(raw)),patch('install_device.subprocess.run',side_effect=error):

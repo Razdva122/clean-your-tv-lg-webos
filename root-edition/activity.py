@@ -19,9 +19,16 @@ def call(method,payload,*,sender=SENDER):
             if len(data)>2097152:raise ValueError('Activity reply too large')
             try:reply=json.loads(data)
             except ValueError:continue
-            if reply.get('returnValue') is not True:raise ValueError('Activity '+method+': '+str(reply))
+            if reply.get('returnValue') is not True:
+                error = ValueError('Activity '+method+': '+str(reply))
+                if method == 'create' and sender == 'com.palm.lunasend' and reply.get('returnValue') is False:
+                    error.activity_create = 'negative-reply'
+                raise error
             return reply
-        raise TimeoutError('Activity '+method)
+        error = TimeoutError('Activity '+method)
+        if method == 'create' and sender == 'com.palm.lunasend' and not data:
+            error.activity_create = 'no-reply'
+        raise error
     finally:
         if p.poll() is None:p.terminate()
         try:p.communicate(timeout=1)
@@ -57,8 +64,18 @@ def manage(method,secure,write,*,sender=SENDER):
     if sender!=SENDER and matches and not receipt.exists():raise ValueError('Missing recovery activity owner')
     if receipt.exists() and json.loads(secure(receipt))!=expected:raise ValueError('Activity receipt drift')
     if not receipt.exists():write(receipt,json.dumps(expected).encode())
-    if method=='register' and not matches:call('create',{'activity':spec,'start':True,'replace':False},sender=sender)
+    created = None
+    if method=='register' and not matches:
+        created=call('create',{'activity':spec,'start':True,'replace':False},sender=sender)
     if method=='unregister' and matches:call('cancel',{'activityId':matches[0]['activityId']},sender=sender)
-    found=listing()
-    if bool(found)!=(method=='register'):raise ValueError('Activity readback mismatch')
+    try:
+        found=listing()
+        if bool(found)!=(method=='register'):raise ValueError('Activity readback mismatch')
+    except Exception as error:
+        # Only this call's reply, never a prior intent file or a matching inventory row.
+        if (sender == 'com.palm.lunasend' and isinstance(created, dict) and created.get('returnValue') is True
+                and type(created.get('activityId')) is int and created['activityId'] > 0
+                and 'errorCode' not in created and 'errorText' not in created):
+            error.activity_create = 'accepted'
+        raise
     return {'returnValue':True,'root':True,'registered':bool(found),'activityName':spec['name']}

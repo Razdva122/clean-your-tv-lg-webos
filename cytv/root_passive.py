@@ -170,6 +170,9 @@ PROGRAM = READERS + r'''
     detail.root_driver.home_conflict_paths=known.filter(function(p){return paths.indexOf(p)!==-1;});
    if(integer(child.errno,0,4095))detail.root_driver.errno=child.errno;
    if(integer(child.exit_status,-255,255))detail.root_driver.exit_status=child.exit_status;
+   if(child.exception_type==='CalledProcessError'&&child.exit_status===1&&
+      ['negative-reply','no-reply','accepted'].indexOf(child.activity_create)!==-1)
+    detail.root_driver.activity_create=child.activity_create;
    if(child.exception_type==='InstallReplyRejected'&&integer(child.luna_error_code,-2147483648,2147483647))
     detail.root_driver.luna_error_code=child.luna_error_code;
   }
@@ -625,7 +628,7 @@ def collect(remote, operation, pending=None):
                             worker='not-applicable',stage='root-deploy')
                 if facts := package_evidence(value.get('package_evidence')):
                     result['package_evidence'] = facts
-                if value.get('failure'):result['failure']=worker_summary(value['failure'])
+                if value.get('failure'):result['failure']=worker_summary(value['failure'], native_install=True)
                 return result
             return dict(schema=1,status='unsafe')
         fields = {'schema','status','operation','worker','python'}
