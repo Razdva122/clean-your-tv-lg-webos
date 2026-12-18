@@ -130,14 +130,17 @@ Paths:
   off (guardian inactive, intent disabled). C1: stock proof, no own mount, no
   healthy filter, no guardian, intent disabled. A legacy bounded trial with
   `profile-trial.json` and a live guardian is refused.
-- Admission: only in this mode, installation reads Home Chooser state first
-  (installed app directory, choice file `/var/lib/webosbrew/homechooser/home`,
-  bind mount over `/usr/bin/com.webos.app.home`) and stops while another
-  launcher is selected. If the first admission saw Home Chooser's launcher as a
-  Home conflict and the owner then selects LG Home during the recheck,
-  admission runs again instead of keeping the stale conflict. It never changes
-  or removes Home Chooser. The existing foreign launcher check stays in place
-  for CYTV Home Replace.
+- Admission on desktop, console and Android (#875). When all nonstandard
+  KeyFilters point to existing files under the Home Chooser directory, setup
+  checks for the installed app and asks the owner to select LG Home before
+  proceeding. In [Home Chooser 0.3.0](https://github.com/webosbrew/home-chooser/blob/v0.3.0/app/src/views/useHomeChooser.js#L241-L254)
+  this restores the stock list and removes the Home key hook. Several handlers
+  can share [one generated script](https://github.com/webosbrew/home-chooser/blob/v0.3.0/service/src/homekey.c#L418-L427).
+  Wait for both the state directory and Home mount to disappear, then repeat
+  full admission, including any verified-removal check. A mixed chain, missing
+  target or failed recheck stops setup. The generic takeover action cannot
+  replace these filters. Home Chooser mode also requires the app and checks
+  the choice file and Home mount during normal admission.
 - Physical Home check: after installation, the host compares Home Chooser's
   [stored app ID](https://github.com/webosbrew/home-chooser/blob/v0.3.0/service/src/policy.c)
   with `com.cleanyourtv.root.preview` (display title **Clean Your TV Home**).

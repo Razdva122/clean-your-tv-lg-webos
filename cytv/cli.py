@@ -1028,12 +1028,12 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write(NOTICE)
                     if args.non_interactive or not prompts.confirm('Install experimental Root Beta?', ask, write):
                         raise EOFError
+                from . import home_chooser
                 if args.home_manager and profile['edition'] == 'root':
                     # Home Chooser mode (#997) requested by option: bound before every
                     # install path, including reinstallation and its continuation after
                     # verified cleanup. Admission checks it; a missing Home Chooser is
                     # an unmet prerequisite, never a fallback to Change Home.
-                    from . import home_chooser
                     installer.home_manager = args.home_manager
                     if not args.non_interactive:
                         installer.home_chooser_wait = home_chooser.waiter(ask, write)
@@ -1044,7 +1044,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if saved_home is not None:
                     # Home Chooser mode (#997): the Home button choice saved with the
                     # removal receipt stays binding when the reinstall continues.
-                    from . import home_chooser
                     if args.home_manager and args.home_manager != saved_home:
                         raise UserError('Continue Root reinstallation with the Home button choice made before removal. '
                                         'Omit --home-manager. Installation has not started.')
@@ -1053,6 +1052,28 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         if not args.non_interactive:
                             installer.home_chooser_wait = home_chooser.waiter(ask, write)
                     installer.root_reinstall_home = saved_home
+                from .root_capabilities import NativeHomeScriptError, RootCapabilityError
+
+                def inspect_root():
+                    options = {'after_verified_removal': True} if continue_after_cleanup else {}
+                    try:
+                        installer.preflight(install=True, home_interfaces=True, **options)
+                    except RootCapabilityError as error:
+                        if profile.get('root_variant'):
+                            raise
+                        wait = None if args.non_interactive else home_chooser.waiter(ask, write)
+                        if home_chooser.wait_for_filter_release(installer, tv_info, error, wait):
+                            # Home Chooser restores its own filters. Only a fresh admission
+                            # can authorize setup or discover an existing Root installation.
+                            installer.preflight(install=True, home_interfaces=True, **options)
+                            return None
+                        mount_conflict = tv_info.get('root_compositor_failure') in (
+                            'keyfilters-incompatible', 'native-home-incompatible')
+                        if continue_after_cleanup or not (mount_conflict or isinstance(error, NativeHomeScriptError)):
+                            raise
+                        return error
+                    return None
+
                 if continue_after_cleanup:
                     phase = 'inspect-installation'
                     write('Clean Your TV removal is verified.')
@@ -1060,7 +1081,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         return 130
                     installer.select_graphics()
                     try:
-                        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
+                        inspect_root()
                     except ExistingRoot:
                         raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.',
                                         reason_code='root-operation-unconfirmed') from None
@@ -1068,23 +1089,14 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 elif profile['edition'] == 'root' and not resume:
                     installer.select_graphics()
                     phase = 'inspect-installation'
-                    from .root_capabilities import (
-                        ExistingHomeFilterError, NativeHomeScriptError, NoRootAlternativeError, RootCapabilityError,
-                    )
+                    from .root_capabilities import ExistingHomeFilterError, NoRootAlternativeError
                     from .root_runtime import offer
                     try:
                         if replacing_activation:
                             reinstall = 'installed'
                         else:
                             try:
-                                installer.preflight(install=True, home_interfaces=True)
-                            except RootCapabilityError as error:
-                                mount_conflict = tv_info.get('root_compositor_failure') in (
-                                    'keyfilters-incompatible', 'native-home-incompatible',
-                                )
-                                if profile.get('root_variant') or not (mount_conflict or isinstance(error, NativeHomeScriptError)):
-                                    raise
-                                home_conflict = error
+                                home_conflict = inspect_root()
                             except UserError as error:
                                 if (error.reason_code != 'root-requirements' or profile.get('root_variant')
                                         or tv_info.get('root_requirements', {}).get('node-version') != 'fail'):
@@ -1118,7 +1130,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         # Do not offer a fresh package set or a foreign Home takeover.
                         if isinstance(home_conflict, ExistingHomeFilterError) and not home_pending:
                             raise home_conflict
-                from .home_chooser import show_choice
                 home_choice = installer.home_manager
                 if (profile['edition'] == 'root' and not resume and saved_home is None
                         and installer.home_manager is None and not args.non_interactive and not args.yes):
@@ -1127,7 +1138,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     # removed), including after verified cleanup without a saved
                     # choice. Shown only while Home Chooser is installed; otherwise
                     # the standard setup is unchanged.
-                    from . import home_chooser
                     home_choice = home_chooser.offer(installer, ask, write)
                     if reinstall:
                         installer.root_reinstall_home = home_choice
@@ -1151,7 +1161,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write.heading('Versions on the TV → versions in this installer')
                     for row in installer.version_summary():
                         write(row)
-                    show_choice(home_choice, write)
+                    home_chooser.show_choice(home_choice, write)
                     write.heading('Reinstall Root using this installer')
                     write('LG Home will be restored. Clean Your TV, its updaters, Home Helper and saved preferences will be removed.')
                     write('After removal is verified, the packages and Root runtime in this installer will be installed and activated. Your other TV apps and existing root access stay in place.')
@@ -1169,7 +1179,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write.heading('Versions on the TV → versions in this installer')
                     for row in installer.version_summary():
                         write(row)
-                    show_choice(home_choice, write)
+                    home_chooser.show_choice(home_choice, write)
                     if not args.yes and not prompts.confirm('Install these versions?', ask, write, default=True):
                         write(REMOVED_BEFORE_INSTALL if tv_info.get('previous_no_root_removed')
                               else 'Cancelled. No TV changes were made.')

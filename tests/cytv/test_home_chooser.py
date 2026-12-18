@@ -94,6 +94,30 @@ class ObservationTests(unittest.TestCase):
             choice.symlink_to('target')
             check(False)
 
+    @unittest.skipUnless(os.name == 'posix', 'runs the TV shell probe')
+    def test_filter_release_requires_absent_state_and_gate_and_readable_mounts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            marker, mounts = root/'state', root/'mountinfo'
+            command = (home_chooser.RELEASE_PROBE.replace(home_chooser.INSTALLED, str(root))
+                       .replace(home_chooser.STATE_DIR, str(marker)).replace('/proc/self/mountinfo', str(mounts)))
+
+            def probe():
+                return subprocess.check_output(['sh', '-c', command], text=True)
+
+            with self.assertRaises(subprocess.CalledProcessError):
+                probe()
+            mounts.write_text('1 0 0:1 / / ro - squashfs root ro\n')
+            marker.mkdir()
+            self.assertEqual(probe(), 'CYTV_HOME_CHOOSER 1 1 0')
+            marker.rmdir()
+            marker.symlink_to(root/'absent')
+            self.assertEqual(probe(), 'CYTV_HOME_CHOOSER 1 1 0')
+            marker.unlink()
+            self.assertEqual(probe(), 'CYTV_HOME_CHOOSER 1 0 0')
+            mounts.write_text('2 1 0:2 /gate /usr/bin/com.webos.app.home rw - tmpfs tmpfs rw\n')
+            self.assertEqual(probe(), 'CYTV_HOME_CHOOSER 1 0 1')
+
     def test_choice_file_or_gate_mount_means_launcher_active(self):
         for reply in ('CYTV_HOME_CHOOSER 1 1 0', 'CYTV_HOME_CHOOSER 1 0 1', 'CYTV_HOME_CHOOSER 1 1 1\n'):
             with self.subTest(reply=reply):

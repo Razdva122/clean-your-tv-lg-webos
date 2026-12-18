@@ -13,7 +13,8 @@ from .errors import UserError
 MANAGER = 'home-chooser'
 STANDARD = 'cytv'  # CYTV Home Replace chosen in the Home button step
 APP = 'org.webosbrew.homechooser'
-CHOICE = '/var/lib/webosbrew/homechooser/home'
+STATE_DIR = '/var/lib/webosbrew/homechooser'
+CHOICE = STATE_DIR + '/home'
 ROOT_APP = 'com.cleanyourtv.root.preview'
 
 # Home Chooser stores the app ID, not its display title. Return only a boolean,
@@ -37,11 +38,19 @@ INSTALLED = '/media/developer/apps/usr/palm/applications/' + APP
 # The choice file and the bind mount exist only while a launcher is selected.
 # With "LG Home" selected, Home Chooser removes both and restores the stock
 # key filter list.
-PROBE = ('a=0; c=0; g=0; '
-         '[ -d ' + INSTALLED + ' ] && a=1; '
-         '{ [ -e ' + CHOICE + ' ] || [ -L ' + CHOICE + ' ]; } && c=1; '
-         "grep -qs ' " + GATE_TARGET + " ' /proc/self/mountinfo && g=1; "
-         "printf 'CYTV_HOME_CHOOSER %s %s %s' \"$a\" \"$c\" \"$g\"")
+def probe_command(marker):
+    return ('a=0; c=0; g=0; '
+            '[ -d ' + INSTALLED + ' ] && a=1; '
+            '{ [ -e ' + marker + ' ] || [ -L ' + marker + ' ]; } && c=1; '
+            "grep -qs ' " + GATE_TARGET + " ' /proc/self/mountinfo; "
+            'case $? in 0) g=1;; 1) ;; *) exit 1;; esac; '
+            "printf 'CYTV_HOME_CHOOSER %s %s %s' \"$a\" \"$c\" \"$g\"")
+
+
+PROBE = probe_command(CHOICE)
+# On webOS 6-9 the choice can disappear before the watcher finishes restoring
+# KeyFilters. The Root device guard also rejects a remaining state directory.
+RELEASE_PROBE = probe_command(STATE_DIR)
 
 LAUNCHER_ACTIVE = ('Home Chooser is using another launcher. Select LG Home in Home Chooser first, '
                    'then check again. Installation has not started.')
@@ -63,10 +72,10 @@ CHOOSER_DETAIL = 'Clean Your TV runs as a launcher through Home Chooser.'
 PROMPT = 'Home button [1]: '
 
 
-def observe(remote):
+def observe(remote, *, releasing=False):
     """Read-only: is Home Chooser installed, and is one of its launchers active?"""
     try:
-        reply = remote.run(PROBE, timeout=10)
+        reply = remote.run(RELEASE_PROBE if releasing else PROBE, timeout=10)
     except Exception as error:
         raise UserError(UNVERIFIED, reason_code='root-requirements') from error
     match = re.fullmatch(r'CYTV_HOME_CHOOSER ([01]) ([01]) ([01])', reply.strip() if isinstance(reply, str) else '')
@@ -133,7 +142,7 @@ def waiter(ask, write):
     return wait
 
 
-def require_lg_home(installer, *, required=False, wait=None):
+def require_lg_home(installer, *, required=False, wait=None, releasing=False):
     """Stop until no Home Chooser launcher is active.
 
     With `required`, a missing Home Chooser is an unmet prerequisite: never a
@@ -141,13 +150,31 @@ def require_lg_home(installer, *, required=False, wait=None):
     returns True to check again.
     """
     while True:
-        state = observe(installer.remote)
+        state = observe(installer.remote, releasing=releasing)
         if required and not state['installed']:
+            if releasing:
+                raise UserError(UNVERIFIED, reason_code='root-requirements')
             raise UserError(NOT_INSTALLED, reason_code='home-chooser-missing')
         if not state['launcher_active']:
             return state
         if wait is None or not wait():
             raise UserError(LAUNCHER_ACTIVE, reason_code='home-chooser-launcher-active')
+
+
+def wait_for_filter_release(installer, info, error, wait):
+    """Offer a read-only retry only for a complete set of live Chooser targets."""
+    probe = info.get('root_keyfilters_probe', {})
+    entries = probe.get('entries', [])
+    if (probe.get('state') != 'incompatible' or probe.get('predicate') != 'path-outside-contract'
+            or not any(row['source'] == 'home-chooser-directory' for row in entries)):
+        return False
+    # A directory match never authorizes the generic Home takeover. Preserve the
+    # original refusal if another integration or an unverified target is present.
+    if not all(row['source'] == 'home-chooser-directory' and row['file_state'] == 'present'
+               for row in entries):
+        raise error
+    require_lg_home(installer, required=True, wait=wait, releasing=True)
+    return True
 
 
 def record(installer):
