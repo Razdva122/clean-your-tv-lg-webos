@@ -768,6 +768,35 @@ only recognized categories from the last readable recovery failure. It may
 predate this operation. Missing or unsafe records leave the checkpoint visible.
 Neither field proves package state or authorizes continuation.
 
+## Inspect the current Root Beta startup task (#410)
+
+For an interrupted embedded Root Beta install after verified removal, the
+maintainer can use the original installer account and its pinned SSH profile.
+This is an explicit live service query. Ordinary passive status stays unchanged.
+
+```sh
+cytv status --read-only --edition root --root-variant node012-beta --check-root-activity
+```
+
+The check requires the saved operation and both original manifest hashes.
+It checks the matching open product lease, request, finalize checkpoint,
+private activity definition, intent and pending proof before and after one
+Activity Manager inventory read. The stock client uses its default identity.
+Only the category leaves the TV. No restart, installation, registration,
+cancellation, file update or recovery action is requested.
+
+| `startup_activity` | Meaning at the time of the read |
+| --- | --- |
+| `matched` | One task has the expected creator, name, callback, trigger, parameters and required type flags. |
+| `absent` | A nonempty, valid inventory contains no task of that name. |
+| `mismatch` | The same name has a different owner or definition. |
+| `unavailable` | The binding, local evidence, service reply or uniqueness check was insufficient. |
+
+A match permits investigating finalization without resubmission. It cannot
+identify which request created the task, establish callback execution or
+authorize recovery. Absence cannot distinguish a failed submission from a
+later disappearance. Preserve the original operation in every case.
+
 ## Candidate: retained Root activation observations (#334)
 
 `tv.root_diagnostics` is an additive, revalidated projection. It contains only

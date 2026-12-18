@@ -78,6 +78,8 @@ def parser(desktop=False):
     result.add_argument('--identity', type=Path, help=i18n.translate('Existing Root SSH private key'))
     result.add_argument('--data-dir', type=Path, help=i18n.translate('Private local profile directory'))
     result.add_argument('--result-json', action='store_true', help='Print one JSON result and never prompt')
+    result.add_argument('--check-root-activity', action='store_true',
+                        help=i18n.translate('Check the saved Root Beta startup task'))
     result.add_argument('--read-only', action='store_true', help=i18n.translate('Check status without saving changes'))
     result.add_argument('--non-interactive', action='store_true', help=i18n.translate('Never prompt; needs a saved, trusted connection'))
     result.add_argument('--use-bundled-version', action='store_true', help=i18n.translate('Non-interactive install: explicitly use this installer even if a newer version is available'))
@@ -378,6 +380,11 @@ def main(argv=None, ask=input, write=print, connect=None, secret=getpass.getpass
     if args.read_only and (args.command != 'status' or args.reconnect_after_reset
                            or args.prepare_python_runtime or args.report or args.check_payload):
         parser().error('--read-only requires status')
+    if args.check_root_activity:
+        if (not args.read_only or args.edition != 'root' or args.root_variant != 'node012-beta'
+                or args.host or args.port is not None or args.identity or args.connection or args.result_json):
+            parser().error('--check-root-activity requires status --read-only and a saved Root Beta profile.')
+        args.no_discovery = True
     args.non_interactive |= args.result_json
     if args.result_json:
         write = ResultConsole(write)
@@ -800,6 +807,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     **({'create': False} if read_only or args.command in ('migrate-gen2', 'update-root') else {}))
                 if reinstall_step:
                     profile = state.target(**dict(profile, root_variant=reinstall_step.variant))
+            if args.check_root_activity:
+                from . import root_activity
+                original = store.pending(profile)
+                if partial or not recovering or not root_activity.eligible(profile, original):
+                    write.status_result({'startup_activity': 'unavailable'})
+                    return 0
+                pin = hashlib.sha256((store.device_path(profile) / 'known_hosts').read_bytes()).hexdigest()
             # An explicit sign-in key may change; the saved TV identity and pin
             # must still be resolved and verified before using it.
             if (recovering and not saved_review and args.identity and (reinstall_step or args.command in ('uninstall', 'recover', 'restore')
@@ -872,6 +886,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write('Connecting to the TV…')
                     sleep(attempt + 1)
             checks.update('ssh', 'pass')
+            if args.check_root_activity:
+                def still_bound():
+                    return (store.connection_profile(profile, expected_pin=pin, create=False) == (profile, True)
+                            and store.pending(profile) == original)
+                category = root_activity.observe(remote, profile, original) if still_bound() else 'unavailable'
+                write.status_result({'startup_activity': category if still_bound() else 'unavailable'})
+                return 0
             if resume_login:
                 if store.pending(profile) != receipt:
                     raise UserError('Recovery evidence changed. Check recovery again; recovery data was kept.',
