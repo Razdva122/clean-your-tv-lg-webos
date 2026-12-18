@@ -65,8 +65,8 @@ function host(
     doc.dispatchEvent(Object.assign(new Event(type), { detail }));
   const physical = (n) => ({ cytvHome: { reason: 'home', generation: n } });
   if (beforeInstall) beforeInstall(doc, win, send);
-  const controller = win.installNoRootWindow((uri, args, reply) =>
-    calls.push({ uri, args, reply })
+  const controller = win.installNoRootWindow((uri, args, reply, timeout) =>
+    calls.push({ uri, args, reply, timeout })
   );
   function render() {
     win.RootLauncherRendered = true;
@@ -109,7 +109,11 @@ function popup(physical = true, theme = 'builtin:classic') {
   const h = host('{}', theme, undefined, { Date: { now: () => now } });
   h.send('webOSLaunch', physical ? h.physical(4) : { reason: 'startup' });
   h.render();
-  if (physical) h.calls[0].reply({ ...h.context(4), handoffSupported: true });
+  if (physical) {
+    assert.match(h.calls[0].uri, /status$/);
+    h.calls.shift().reply({ returnValue: true });
+    h.calls[0].reply({ ...h.context(4), handoffSupported: true });
+  }
   assert.equal(h.mode(), theme === 'builtin:ribbon' ? 'overlay' : 'full');
   const stream = h.handoffs[0];
   assert.ok(stream, 'observe external launches while the popup is visible');
@@ -299,6 +303,8 @@ test('a visibility change before the first launch does not consume that launch',
     send('webOSLaunch', { cytvHome: { reason: 'home', generation: 12 } });
   });
   h.render();
+  assert.match(h.calls[0].uri, /status$/);
+  h.calls.shift().reply({ returnValue: true });
   assert.equal(
     h.calls[0]?.uri,
     'luna://com.gathin.tvhome.renewal/ribbonPresentationContext'
@@ -361,6 +367,8 @@ test('#1084: a cold context timeout gets one fresh lookup without hiding the pop
     });
     h.send('webOSLaunch', h.physical(4));
     h.render();
+    assert.match(h.calls[0].uri, /status$/);
+    h.calls.shift().reply({ returnValue: true });
     now += 1900;
     h.calls[0].reply({ returnValue: false, bridgeTimeout: true });
     assert.equal(h.calls.length, 2);
@@ -407,6 +415,8 @@ test('#1079: a busy Helper can release its channel after the first Home lookup b
     });
     h.send('webOSLaunch', h.physical(21));
     h.render();
+    assert.match(h.calls[0].uri, /status$/);
+    h.calls.shift().reply({ returnValue: true });
     const busy = { returnValue: false, errorText: 'Home control busy' };
     now += 1820;
     h.calls[0].reply(busy);
@@ -684,5 +694,91 @@ test('#1121: only diagnostic launches report the renderer outcome', () => {
       h.mode(),
       ['overlay', 'full'].includes(outcome) ? outcome : 'closed'
     );
+  }
+});
+
+function coldHome() {
+  let now = 0,
+    timer;
+  const h = host(
+    '{"cytvHome":{"reason":"home","generation":7}}',
+    undefined,
+    null,
+    {
+      Date: { now: () => now },
+      setTimeout(fn, delay) {
+        return (timer = { fn, at: now + delay });
+      },
+      clearTimeout(id) {
+        if (id === timer) timer = null;
+      }
+    }
+  );
+  h.render();
+  h.advance = (ms) => {
+    now += ms;
+    if (timer && now >= timer.at) timer.fn();
+  };
+  return h;
+}
+
+test('#1084: cold registration waits without holding Home control and leaves only the original budget', () => {
+  const h = coldHome();
+  assert.match(h.calls[0].uri, /\/status$/);
+  assert.equal(h.calls[0].timeout, 3800);
+  h.advance(3500);
+  assert.equal(h.calls.length, 1);
+  h.calls[0].reply({ returnValue: true });
+  assert.equal(h.mode(), 'closed');
+  assert.match(h.calls[1].uri, /\/ribbonPresentationContext$/);
+  assert.equal(h.calls[1].timeout, 300);
+  h.advance(200);
+  h.calls[1].reply(h.context(7));
+  assert.deepEqual(h.events, ['show']);
+});
+
+test('#1084: Back, blur, pagehide and replacement revoke a pending readiness reply', () => {
+  for (const action of ['Back', 'blur', 'pagehide', 'replace']) {
+    const h = coldHome();
+    if (action === 'Back') {
+      assert.ok(h.controller.acceptsInput(461));
+      h.controller.dismiss();
+    } else if (action === 'replace') h.send('webOSRelaunch', h.physical(8));
+    else h.win.dispatchEvent(new Event(action));
+    h.calls[0].reply({ returnValue: true });
+    assert.equal(h.calls.length, action === 'replace' ? 2 : 1);
+    assert.equal(h.mode(), 'closed');
+    if (action === 'replace') {
+      h.calls[1].reply(h.context(8));
+      assert.deepEqual(h.events, ['show']);
+    }
+  }
+});
+
+test('#1084: a newer grant before WAM relaunch cannot reveal or prematurely hide the window', () => {
+  for (const relaunch of [true, false]) {
+    const h = coldHome();
+    h.advance(2500);
+    h.calls[0].reply({ returnValue: true });
+    h.advance(25);
+    h.calls[1].reply(h.context(8));
+    assert.deepEqual(h.events, []);
+    if (relaunch) {
+      h.advance(9);
+      h.send('webOSRelaunch', h.physical(8));
+      h.calls[2].reply(h.context(8));
+    }
+    h.advance(1300);
+    assert.deepEqual(h.events, [relaunch ? 'show' : 'hide']);
+  }
+});
+
+test('#1084: failed, clock-reversed or late readiness cannot authorize presentation', () => {
+  for (const ms of [10, -1, 3800]) {
+    const h = coldHome();
+    h.advance(ms);
+    h.calls[0].reply({ returnValue: ms !== 10 });
+    assert.deepEqual(h.events, ['hide']);
+    assert.equal(h.calls.length, 1);
   }
 });

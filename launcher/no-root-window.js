@@ -17,6 +17,7 @@
   var revision = 0,
     activation = 0,
     pending,
+    coldRevision,
     route,
     clearView,
     checking = false,
@@ -94,7 +95,7 @@
       finish(null);
     }
   }
-  function receive(raw) {
+  function receive(raw, cold) {
     var request = params(raw) || {};
     if (request.cytvPrepareHome === true) {
       // A late background launch must leave a newer physical request alone.
@@ -118,6 +119,7 @@
     pending = request;
     ++activation;
     ++revision;
+    if (cold) coldRevision = revision;
     if (route) route();
   }
   // WAM can hide a document before profile restoration loads the renderer.
@@ -141,7 +143,7 @@
   var initial = params(native && native.launchParams);
   if (!native || (initial && Object.keys(initial).length)) {
     coldReceived = true;
-    receive(initial);
+    receive(initial, true);
   }
   document.addEventListener(
     'webOSLaunch',
@@ -149,7 +151,7 @@
       if (coldReceived) return;
       // Visibility can change before WAM delivers the first launch request.
       coldReceived = true;
-      receive(event.detail || (native && native.launchParams));
+      receive(event.detail || (native && native.launchParams), true);
     },
     true
   );
@@ -400,7 +402,8 @@
       // Never reveal the previous wallpaper while a physical request is pending.
       paint('closed');
       checking = true;
-      var started = Date.now(),
+      var cold = current === coldRevision && !closeOnDismiss,
+        started = Date.now(),
         limit = 1900,
         deadline = started + 2 * limit,
         retried = false;
@@ -461,6 +464,28 @@
               else query();
               return;
             }
+            // Helper may see the next press before WAM delivers its relaunch.
+            // Never use its grant or hide its window during that handoff.
+            if (
+              cold &&
+              reply &&
+              reply.generation > hint.generation &&
+              elapsed <= limit &&
+              now < deadline &&
+              window.HomePresentation.nativeContext(
+                reply,
+                reply.generation,
+                elapsed
+              ) &&
+              typeof reply.session === 'string' &&
+              /^[a-f0-9]{32}$/.test(reply.session)
+            ) {
+              report('superseded');
+              retry = setTimeout(function () {
+                dismiss(current);
+              }, deadline - now);
+              return;
+            }
             var fact = window.HomePresentation.nativeContext(
               reply,
               hint.generation,
@@ -498,7 +523,37 @@
           remaining
         );
       }
-      query();
+      if (!cold) return query();
+      // A timed-out call can still reach a starting service and occupy the
+      // single Home channel. Queue only a read until renewal is listening.
+      // Readiness grants nothing. Fetch fresh context within the same deadline.
+      call(
+        service + 'status',
+        {},
+        function (reply) {
+          if (current !== revision) return;
+          var now = Date.now();
+          if (
+            !reply ||
+            reply.returnValue !== true ||
+            now < started ||
+            now >= deadline
+          ) {
+            report(
+              reply && reply.bridgeTimeout === true
+                ? 'timeout'
+                : now >= deadline
+                  ? 'late'
+                  : 'invalid'
+            );
+            return dismiss(current);
+          }
+          started = now;
+          limit = Math.min(limit, deadline - now);
+          query();
+        },
+        deadline - started
+      );
     };
     paint('closed');
     document.addEventListener('ribbon-rendered', function () {
