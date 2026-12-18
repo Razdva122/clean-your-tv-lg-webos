@@ -225,19 +225,41 @@
   font-size: 48px;
   font-weight: 500;
 }
+#appPickerPosition,
+#appPickerFilters,
+#appPicker .app-picker-actions button {
+  font-size: 30px;
+  font-weight: 500;
+}
 #appPickerStatus {
-  font-size: 25px;
-  color: #c4c7d0;
+  font-size: 27px;
+  color: #d3d5de;
+}
+#appPickerHint.notice {
+  color: #ffda92;
+}
+#appPickerEmpty {
+  font-size: 32px;
 }
 #appPicker .app-choice {
-  font-size: 30px;
+  font-size: 32px;
+}
+#appPicker .app-choice:focus {
+  font-weight: 700;
+}
+.app-choice-detail {
+  font-size: 26px;
+  font-weight: 400;
 }
 .app-choice img {
   border-radius: 12px;
 }
-#appPickerClose {
-  font-size: 26px;
+#appPicker button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
-#appPicker #appPickerClose {
-  font-size: 26px;
+#appPickerFilters button[aria-pressed='true']:not(:focus),
+#appPickerAction:enabled:not(:focus) {
+  background: #394d69;
+  color: #fff;
 }

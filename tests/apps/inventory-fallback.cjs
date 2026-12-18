@@ -253,3 +253,25 @@ test('only Root accepts a matching unchanged token, and older services still del
   full.reply(0, { returnValue: true, apps: [], catalogToken: token });
   assert.equal(full.token, token);
 });
+
+test('a malformed token or incomplete raw inventory cannot authorize pruning', () => {
+  const root = fixture(true, [], 'invalid');
+  root.reply(0, {
+    returnValue: true,
+    unchanged: true,
+    catalogToken: 'invalid'
+  });
+  assert.equal(root.token, undefined);
+  assert.equal(root.completed, 1);
+  const partial = fixture();
+  partial.reply(0, {
+    returnValue: true,
+    apps: [
+      { id: 'hidden', title: 'Hidden', hidden: true },
+      { id: 'visible', title: 'Visible' }
+    ],
+    installedIds: ['visible']
+  });
+  assert.equal(partial.result.length, 1);
+  assert.equal(partial.installedIds, undefined);
+});

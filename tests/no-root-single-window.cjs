@@ -18,6 +18,7 @@ function host(
     body = {},
     events = [],
     permits = [],
+    handoffs = [],
     calls = [];
   win.document = doc;
   win.navigator = { userAgent };
@@ -28,14 +29,22 @@ function host(
   win.close = () => events.push('close');
   win.localStorage = { getItem: () => null };
   win.PalmServiceBridge = class {
-    call(uri) {
+    call(uri, raw) {
+      if (uri === 'luna://com.gathin.tvhome.renewal/presentationHandoff') {
+        this.args = JSON.parse(raw);
+        this.reply = (result) => this.onservicecallback(JSON.stringify(result));
+        handoffs.push(this);
+        return;
+      }
       assert.equal(
         uri,
         'luna://com.gathin.tvhome.renewal/ribbonPresentationContext'
       );
       permits.push(this);
     }
-    cancel() {}
+    cancel() {
+      this.cancelled = true;
+    }
   };
   win.webOSSystem = {
     launchParams: initial,
@@ -84,10 +93,144 @@ function host(
     context,
     calls,
     permits,
+    handoffs,
     events,
     mode: () => body['data-home-presentation']
   };
 }
+const lease = {
+  returnValue: true,
+  subscribed: true,
+  session: 'a'.repeat(32),
+  generation: 4
+};
+function popup(physical = true, theme = 'builtin:classic') {
+  let now = 5000;
+  const h = host('{}', theme, undefined, { Date: { now: () => now } });
+  h.send('webOSLaunch', physical ? h.physical(4) : { reason: 'startup' });
+  h.render();
+  if (physical) {
+    assert.match(h.calls[0].uri, /status$/);
+    h.calls.shift().reply({ returnValue: true });
+    h.calls[0].reply({ ...h.context(4), handoffSupported: true });
+  }
+  assert.equal(h.mode(), theme === 'builtin:ribbon' ? 'overlay' : 'full');
+  const stream = h.handoffs[0];
+  assert.ok(stream, 'observe external launches while the popup is visible');
+  assert.deepEqual(
+    stream.args,
+    physical
+      ? { subscribe: true, session: lease.session, generation: 4 }
+      : { subscribe: true }
+  );
+  stream.reply(lease);
+  assert.deepEqual(h.events, ['show'], 'subscription is not a transition');
+  h.transition = (extra = {}) =>
+    stream.reply({ ...lease, observedAt: ++now, ...extra });
+  return h;
+}
+test('#1136: a confirmed external streaming launch uncovers the new app without Back', () => {
+  for (const [physical, theme] of [
+    [true, 'builtin:classic'],
+    [true, 'builtin:ribbon'],
+    [false, 'builtin:classic']
+  ]) {
+    const h = popup(physical, theme);
+    h.win.dispatchEvent(new Event('blur'));
+    assert.deepEqual(h.events, ['show'], 'blur alone is inconclusive');
+    h.transition();
+    assert.equal(h.mode(), 'closed');
+    assert.equal(h.handoffs[0].cancelled, true);
+    assert.deepEqual(h.events, ['show', 'hide']);
+    if (physical) {
+      assert.match(h.calls.at(-1).uri, /presentationDismissed$/);
+      assert.equal(h.calls.at(-1).args.generation, 4);
+    } else assert.deepEqual(h.calls, []);
+    h.transition();
+    assert.deepEqual(h.events, ['show', 'hide']);
+  }
+});
+test('#1136: another launch, stale notice or revoked subscription cannot dismiss Home', () => {
+  for (const bad of [
+    { observedAt: 5000 },
+    { observedAt: 10000 },
+    { observedAt: 1 },
+    { observedAt: '5001' },
+    { generation: 7 },
+    { session: 'b'.repeat(32) },
+    { subscribed: false },
+    { returnValue: false }
+  ]) {
+    const h = popup();
+    h.transition(bad);
+    assert.equal(h.mode(), 'full', JSON.stringify(bad));
+  }
+  for (const exit of ['hidden', 'pagehide', 'back', 'relaunch']) {
+    const h = popup();
+    if (exit === 'hidden') {
+      h.doc.hidden = true;
+      h.send('visibilitychange');
+    }
+    if (exit === 'pagehide') h.win.dispatchEvent(new Event('pagehide'));
+    if (exit === 'back') h.controller.dismiss();
+    if (exit === 'relaunch') h.send('webOSRelaunch', {});
+    assert.equal(h.handoffs[0].cancelled, true, exit);
+    const events = h.events.slice();
+    h.transition();
+    assert.deepEqual(h.events, events, exit);
+  }
+});
+test('#1136: unsupported Helper and an invalid first reply preserve ordinary Home and Back', () => {
+  for (const first of [
+    { returnValue: false },
+    { ...lease, observedAt: 5500 },
+    { ...lease, session: 'invalid' }
+  ]) {
+    const h = host('{"reason":"startup"}', 'builtin:classic', undefined, {
+      Date: { now: () => 6000 }
+    });
+    h.render();
+    const stream = h.handoffs[0];
+    stream.reply(first);
+    assert.ok(stream.cancelled);
+    assert.equal(h.mode(), 'full');
+    assert.equal(h.controller.dismiss(), true);
+    h.send('webOSRelaunch', h.physical(4));
+    h.calls[0].reply(h.context(4));
+    assert.equal(h.handoffs.length, 1, 'old Helper does not advertise support');
+    assert.deepEqual(h.events, ['show', 'hide', 'show']);
+  }
+});
+test('#1136: the tile acknowledgement still owns an in-flight launch', () => {
+  const h = popup();
+  const launch = h.controller.beginLaunch();
+  const secondLaunch = h.controller.beginLaunch();
+  h.transition();
+  assert.equal(h.mode(), 'full');
+  h.controller.launchFailed(launch);
+  assert.equal(h.handoffs.length, 1, 'another tile still owns the handoff');
+  h.controller.launchFailed(secondLaunch);
+  assert.equal(h.handoffs[0].cancelled, true);
+  assert.deepEqual(h.handoffs[1].args, { subscribe: true });
+  h.transition();
+  assert.equal(h.mode(), 'full', 'late notice from the failed launch');
+  const fresh = { ...lease, session: 'b'.repeat(32) };
+  h.handoffs[1].reply(fresh);
+  h.handoffs[1].reply({ ...fresh, observedAt: 5002 });
+  assert.deepEqual(h.events, ['show', 'hide']);
+  const success = popup();
+  const second = success.controller.beginLaunch();
+  success.transition();
+  assert.equal(success.controller.dismissAfterLaunch(second), true);
+  assert.deepEqual(success.events, ['show', 'hide']);
+  const newer = popup();
+  const old = newer.controller.beginLaunch();
+  newer.send('webOSRelaunch', {});
+  newer.controller.beginLaunch();
+  newer.controller.launchFailed(old);
+  assert.equal(newer.handoffs.length, 2);
+  assert.ok(!newer.handoffs[1].cancelled);
+});
 test('ordinary launch renders once after appearance is ready; physical relaunch uses only own context', () => {
   const h = host('{}');
   h.send('webOSLaunch', {});

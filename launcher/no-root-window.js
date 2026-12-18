@@ -167,6 +167,7 @@
   window.installNoRootWindow = function (call, readFocus, restoreFocus) {
     var mode = 'closed',
       generation = null,
+      handoff,
       underlay = false,
       retry;
     var ready = !!window.RootLauncherRendered,
@@ -198,6 +199,7 @@
     }
     clearView = function () {
       clearTimeout(retry);
+      stopHandoff();
       finishBoot(visibleBoot);
       underlay = false;
       generation = null;
@@ -241,7 +243,69 @@
       var theme = window.ThemeManager && window.ThemeManager.current();
       return theme && theme.id === 'builtin:ribbon' && !theme.trial;
     }
-    function show(next) {
+    function stopHandoff() {
+      var owner = handoff;
+      handoff = null;
+      if (owner)
+        try {
+          owner.bridge.cancel();
+        } catch (_) {}
+    }
+    // Dedicated remote buttons launch outside our SAM callback. A still-visible
+    // popup can uncover that app only on a fresh transition for this activation.
+    function watchHandoff(context, current) {
+      if (!native || revision !== current || mode === 'closed') return;
+      var request = { subscribe: true };
+      if (context) {
+        if (context.handoffSupported !== true) return;
+        request.session = context.session;
+        request.generation = context.generation;
+      }
+      var owner = (handoff = { since: Date.now(), launches: 0 });
+      try {
+        var bridge = (owner.bridge = new window.PalmServiceBridge());
+        bridge.onservicecallback = function (raw) {
+          if (handoff !== owner || current !== revision) return;
+          var reply = params(raw);
+          if (
+            !reply ||
+            reply.returnValue !== true ||
+            reply.subscribed !== true ||
+            typeof reply.session !== 'string' ||
+            !/^[a-f0-9]{32}$/.test(reply.session) ||
+            !Number.isSafeInteger(reply.generation) ||
+            reply.generation < 0 ||
+            (context &&
+              (reply.session !== context.session ||
+                reply.generation !== context.generation))
+          )
+            return stopHandoff();
+          if (!owner.ready) {
+            // Ordinary launches acquire their session asynchronously. The
+            // subscription acknowledgement never describes an app switch.
+            if (reply.observedAt !== undefined) return stopHandoff();
+            context = reply;
+            owner.ready = true;
+            return;
+          }
+          if (!Number.isSafeInteger(reply.observedAt)) return;
+          var age = Date.now() - reply.observedAt;
+          if (
+            !owner.launches &&
+            !window.HomePageVisibility.isHidden() &&
+            reply.observedAt > owner.since &&
+            age >= 0 &&
+            age <= 1500
+          )
+            dismiss(current);
+        };
+        bridge.call(service + 'presentationHandoff', JSON.stringify(request));
+      } catch (_) {
+        if (handoff === owner) stopHandoff();
+      }
+    }
+    function show(next, context) {
+      var current = revision;
       var boot = deferredBoot;
       deferredBoot = null;
       if (boot && boot.theme === window.ThemeManager.current().id) {
@@ -268,6 +332,7 @@
         }
       } catch (_) {}
       if (native && typeof native.activate === 'function') native.activate();
+      watchHandoff(context, current);
       if (boot)
         window.requestAnimationFrame(function () {
           window.requestAnimationFrame(function () {
@@ -288,6 +353,7 @@
       var request = pending,
         current = revision;
       pending = null;
+      stopHandoff();
       settingsFromOverlay = false;
       checking = false;
       clearTimeout(retry);
@@ -451,7 +517,7 @@
             checking = false;
             generation = hint.generation;
             underlay = fact.content !== false;
-            show(fact.eligible && ribbon() ? 'overlay' : 'full');
+            show(fact.eligible && ribbon() ? 'overlay' : 'full', reply);
             if (current === revision && mode !== 'closed') report(mode);
           },
           remaining
@@ -546,6 +612,19 @@
       },
       token: function () {
         return { activation: activation, generation: generation };
+      },
+      beginLaunch: function () {
+        if (handoff) handoff.launches++;
+        return this.token();
+      },
+      launchFailed: function (launch) {
+        if (handoff && launch.activation === activation && handoff.launches) {
+          if (--handoff.launches) return;
+          // Helper reports at most one transition per session. A pending
+          // tile could have consumed it even though SAM refused the launch.
+          stopHandoff();
+          watchHandoff(null, revision);
+        }
       },
       dismissAfterLaunch: function (launch, closePopup) {
         // An external app can hide Home before SAM acknowledges its launch.

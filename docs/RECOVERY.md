@@ -148,6 +148,18 @@ current result screen. To review an interrupted operation later, open
 On Android, open **Maintenance** to find **Review recovery options**,
 **Installation status**, **Restore LG Home** and **Uninstall Clean Your TV**.
 
+If the first No-root removal stopped after you accepted the TV's SSH key
+but before Developer Mode sign-in finished, use **Review recovery options**
+on the same computer with that saved TV. In the console, use `cytv recover`
+interactively. If prompted, open Developer Mode on the TV, enable Key Server
+and enter the current passphrase. The installer checks the saved TV identity
+before requesting the key. Review the removal separately before continuing.
+
+If you see `ssh-key-file`, keep the saved profile and recovery data. Check
+that the installer can read the original local key. Repeated network retries
+cannot repair a damaged key. For a different TV host key, follow
+[the SSH identity instructions](#ssh-identity-changed).
+
 <a id="interrupted-setup-or-removal-in-110"></a>
 <a id="interrupted-no-root-installation-in-the-unpublished-140-candidate"></a>
 <a id="root-setup-is-unfinished-and-its-deployment-record-is-missing"></a>

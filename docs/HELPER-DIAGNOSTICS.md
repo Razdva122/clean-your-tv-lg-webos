@@ -232,9 +232,39 @@ wake window, Helper logs
 `resume-foreground-unavailable` and skips the automatic launch. The Home
 button and triple-Home emergency release are unchanged.
 
+In the development build, closing an app while the TV is going to sleep
+cannot trigger an automatic return between a confirmed power-off indication
+and settled Active. A rejected power subscription cannot start a cycle.
+The recorder also accepts the fixed state names `Standby` and `Power Off`.
+
+LG Home can remain the primary app underneath a visible Clean Your TV popup.
+After a stable LG Home observation, Helper checks the windows before opening
+Home on wake and before a delayed retry. A visible popup keeps its place.
+An app in front of LG Home cancels the retry. On firmware without window
+information, Helper uses a fresh foreground read. An inconclusive retry waits
+for another LG Home observation. A manual Home launch cancels outstanding
+automatic retries. See the [standby replay](history/2026-12-17-home-standby.md).
+
 The switch is stored as `keepSource: true` in the existing Home preference
-record (`home-control.json`) only while it is on; turning it off restores the
+record (`home-control.json`) only while it is on. Turning it off restores the
 original record. Changing it logs `keep-source`. Home settings show the switch
 only when the running Helper reports the value, so an older Helper keeps its
 previous wake behavior. Root Edition has no late wake launch and does not use
 this setting.
+
+## Streaming shortcuts while Home is visible
+
+In the development build, the No-root window subscribes to
+`presentationHandoff` on its own renewal service. Helper watches the
+foreground on its existing SSAP connection. A second, optional view of the
+windows can identify a changed streaming card under the CYTV popup even
+when the primary ID stays on CYTV. This observation cannot launch an app
+or trigger Home routing. No shortcut key is intercepted.
+
+The checked Home channel carries a single replaceable
+`presentation-handoff.json` record with a session, generation and timestamp.
+It contains no app ID. The service watches the channel directory while
+subscribed and rechecks the record on changes. A different session, a stale
+event, an unchanged player or a hidden window cannot dismiss Home. A paired
+development Home and Helper are required. If the event cannot be confirmed,
+Back remains available. See the [G6 replay and limits](history/2026-12-17-c1-boot-g6-shortcuts.md).

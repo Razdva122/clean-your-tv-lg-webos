@@ -57,6 +57,12 @@ class RootCapabilityError(UserError):
         self.experimental_failure = experimental_failure
 
 
+class ExistingHomeFilterError(RootCapabilityError):
+    """A reinstallation hint only. The filter remains a failed admission check."""
+    def __init__(self):
+        super().__init__('Installation stopped before package submission.', experimental_failure='keyfilters-incompatible')
+
+
 class NativeHomeScriptError(RootCapabilityError):
     reason = 'native-home-script'
     detail = 'The Home executable path currently points to a script.'
@@ -337,11 +343,14 @@ function fileState(path) {
 """
 
 
+HOME_FILTER = {'file': '/var/lib/clean-your-tv-root/runtime/c1-home-filter.js', 'handler': 'cytvC1HomeKey'}
+
+
 def keyfilter_source(path, handler):
     if path == '/var/lib/luma-home/home-filter.js' and handler == 'lumaHomeKey':
         return 'luma'
-    if handler == 'cytvC1HomeKey' and path in (
-            '/var/lib/clean-your-tv-root/runtime/c1-home-filter.js',
+    if handler == HOME_FILTER['handler'] and path in (
+            HOME_FILTER['file'],
             '/var/lib/clean-your-tv-root/runtime/c1-ribbon-filter.js'):
         return 'cytv'
     if path.startswith('/var/lib/webosbrew/homechooser/'):
@@ -495,7 +504,14 @@ def compositor_failure(remote, info=None, *, read_headers=None):
     if predicate is not None:
         keyfilter_probe(info, 'incompatible', predicate=predicate)
         if info is not None and predicate == 'path-outside-contract':
-            info['root_keyfilters_probe']['entries'] = keyfilter_entries(remote, entries)
+            probe = info['root_keyfilters_probe']
+            probe['entries'] = keyfilter_entries(remote, entries)
+            # Only the exact prepended entry with a present file and an otherwise
+            # valid stock chain merits a restore hint. Never strip it for admission.
+            if (entries[0] == HOME_FILTER and probe['entries'] == [{'source': 'cytv', 'file_state': 'present'}]
+                    and keyfilters_structure_failure({key: entries[1:]}, key) is None
+                    and all(entry['handler'] != HOME_FILTER['handler'] for entry in entries[1:])):
+                probe['existing_home_filter'] = True
         return 'keyfilters-incompatible'
     keyfilter_probe(info, 'readable')
     failure = probe_native_home(remote, info, read_headers=read_headers)
@@ -604,6 +620,10 @@ def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, a
                 keyfilters_rejected and info.get('root_native_home_probe') == 'unavailable')
             if failure == 'native-home-script':
                 admission_error = native_home_script_error(info)
+                detail = str(admission_error)
+            elif (not diagnose and failure == 'keyfilters-incompatible'
+                  and info.get('root_keyfilters_probe', {}).get('existing_home_filter')):
+                admission_error = ExistingHomeFilterError()
                 detail = str(admission_error)
             elif native_unavailable:
                 detail = NATIVE_HOME_UNAVAILABLE_MESSAGE

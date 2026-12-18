@@ -59,6 +59,34 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
     fs.writeFileSync(file, 'x'.repeat(257));
     assert.throws(() => storage.readChannelRecord(dir, 'presentation-outcome'));
     fs.unlinkSync(file);
+    // The checked channel may live below the service directory. Watch the
+    // directory used for atomic replacement, not the original file inode.
+    for (const mode of [0o2770, 0o775]) {
+      fs.chmodSync(dir, mode);
+      const kind = 'presentation-handoff';
+      if (mode === 0o775) storage.atomicRecord(dir, 'ribbon-request', '{}');
+      storage.atomicRecord(dir, kind, '{}');
+      let watcher;
+      let timer;
+      try {
+        await new Promise((resolve, reject) => {
+          timer = setTimeout(() => reject(Error('missed handoff')), 2000);
+          watcher = storage.watchChannelRecord(dir, kind, () => {
+            if (storage.readChannelRecord(dir, kind) === '{"test":1}')
+              resolve();
+          });
+          watcher.on('error', reject);
+          storage.atomicRecord(dir, kind, '{"test":1}');
+        });
+      } finally {
+        clearTimeout(timer);
+        if (watcher) watcher.close();
+      }
+      storage.atomicRecord(dir, kind, 'x'.repeat(257));
+      assert.throws(() => storage.readChannelRecord(dir, kind));
+    }
+    fs.chmodSync(dir, 0o2770);
+    assert.throws(() => storage.watchChannelRecord(dir, 'pid', () => {}));
     const seen = {};
     let reads = 0;
     for (const prefix of ['home', 'input', 'catalog', 'ribbon']) {

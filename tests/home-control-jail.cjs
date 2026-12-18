@@ -7,6 +7,8 @@ const assert = require('node:assert/strict'),
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'home-service-jail-'));
 const own = '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal';
 const methods = {},
+  cancels = {},
+  watches = [],
   writes = [];
 // Model the service mount namespace: its own package exists; the Helper app
 // remains absent even though a native controller can access it outside this jail.
@@ -31,6 +33,19 @@ const jailed = {
     fs.renameSync(local(a), local(b));
     if (/\/(home|input|catalog|ribbon)-request[.]json$/.test(b)) {
       const request = JSON.parse(fs.readFileSync(local(b), 'utf8'));
+      if (request.method === 'handoffSession') {
+        fs.writeFileSync(
+          local(b.replace('-request', '-response')),
+          JSON.stringify({
+            id: request.id,
+            returnValue: true,
+            handoffSupported: true,
+            session: 'b'.repeat(32),
+            generation: 9
+          })
+        );
+        return;
+      }
       const response =
         request.method === 'ribbonSession'
           ? {
@@ -76,22 +91,40 @@ const jailed = {
   }
 };
 function Service() {
-  this.register = (n, f) => {
+  this.register = (n, f, cancel) => {
     methods[n] = f;
+    cancels[n] = cancel;
   };
   this.call = () => {
     throw Error('Home must use its installed same-package service');
   };
 }
 fs.mkdirSync(root + '/state/home-control', { recursive: true });
+let clock;
 vm.runInNewContext(fs.readFileSync('renewal-service/service.js', 'utf8'), {
   __dirname: own,
+  Date: class extends Date {
+    static now() {
+      return clock ?? Date.now();
+    }
+  },
   setTimeout,
   clearTimeout,
   require(n) {
     if (n === 'fs') return jailed;
-    if (n === './state-permissions')
-      return require('./storage-fixture.cjs').create(jailed);
+    if (n === './state-permissions') {
+      const storage = require('./storage-fixture.cjs').create(jailed);
+      storage.watchChannelRecord = (dir, kind, callback) => {
+        assert.equal(dir, own + '/state/home-control');
+        assert.equal(kind, 'presentation-handoff');
+        const watch = new (require('node:events').EventEmitter)();
+        watch.changed = callback;
+        watch.close = () => (watch.closed = true);
+        watches.push(watch);
+        return watch;
+      };
+      return storage;
+    }
     if (n === 'webos-service') return Service;
     if (n === './home-control') {
       const storage = require('./storage-fixture.cjs').create(jailed);
@@ -115,6 +148,137 @@ function call(app, method = 'homeStatus', payload = {}) {
       respond: resolve
     })
   );
+}
+async function handoff() {
+  const file = root + '/state/home-control/presentation-handoff.json';
+  const current = { generation: 7, session: 'a'.repeat(32) };
+  const request = { ...current, subscribe: true };
+  const initial = { ...current, subscribed: true, returnValue: true };
+  const app = 'com.gathin.tvhome';
+  const cancelled = [];
+  const subscribe = (payload, caller = app, token = 'first') => {
+    const replies = [];
+    methods.presentationHandoff({
+      payload,
+      isSubscription: true,
+      uniqueToken: token,
+      ls2Message: { applicationID: () => caller },
+      cancel(reply) {
+        cancelled.push(token);
+        replies.push({ ...reply, subscribed: false });
+      },
+      respond(reply) {
+        replies.push({ ...reply });
+      }
+    });
+    return replies;
+  };
+  assert.equal(typeof methods.presentationHandoff, 'function');
+  const before = writes.length;
+  assert.equal(subscribe(request, 'other.app')[0].returnValue, false);
+  assert.deepEqual(cancelled, ['first'], 'retire an unauthorized LS2 activity');
+  assert.equal(
+    (await call(app, 'presentationHandoff', request)).returnValue,
+    false
+  );
+  for (const payload of [
+    { ...request, session: 'bad' },
+    { ...request, generation: -1 },
+    { ...request, other: 1 },
+    { ...request, subscribe: false }
+  ])
+    assert.equal(subscribe(payload)[0].returnValue, false);
+  assert.equal(watches.length, 0);
+  clock = 5000;
+  fs.writeFileSync(file, JSON.stringify({ ...current, observedAt: clock - 1 }));
+  const messages = subscribe(request);
+  assert.equal(writes.length, before, 'reuse the confirmed physical session');
+  const watcher = watches[0];
+  clock += 3000;
+  for (const bad of [
+    { observedAt: 5100 },
+    { observedAt: clock + 1 },
+    { session: 'b'.repeat(32) },
+    { generation: 8 },
+    { observedAt: String(clock) }
+  ]) {
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ ...current, observedAt: clock, ...bad })
+    );
+    watcher.changed();
+  }
+  assert.deepEqual(messages, [initial], 'no snapshot, stale or foreign event');
+  fs.writeFileSync(file, JSON.stringify({ ...current, observedAt: clock }));
+  watcher.changed();
+  watcher.changed();
+  assert.deepEqual(messages, [initial, { ...initial, observedAt: clock }]);
+  const ordinary = subscribe({ subscribe: true }, app, 'ordinary');
+  await new Promise(setImmediate);
+  assert.equal(watcher.closed, true);
+  assert.equal(messages.at(-1).subscribed, false);
+  assert.equal(
+    JSON.parse(
+      fs.readFileSync(root + '/state/home-control/ribbon-request.json')
+    ).method,
+    'handoffSession'
+  );
+  assert.deepEqual(ordinary, [
+    { ...initial, session: 'b'.repeat(32), generation: 9 }
+  ]);
+  cancels.presentationHandoff({ uniqueToken: 'first' });
+  assert.ok(!watches[1].closed);
+  watches[1].emit('error', Error('watch unavailable'));
+  assert.equal(watches[1].closed, true);
+  assert.equal(ordinary.at(-1).returnValue, false);
+  assert.equal(cancelled.at(-1), 'ordinary');
+  subscribe(request);
+  cancels.presentationHandoff({ uniqueToken: 'first' });
+  assert.equal(watches[2].closed, true);
+  methods.presentationHandoff({
+    payload: request,
+    isSubscription: true,
+    uniqueToken: 'gone',
+    ls2Message: { applicationID: () => app },
+    respond() {
+      throw Error('subscriber gone');
+    }
+  });
+  assert.equal(
+    watches[3].closed,
+    true,
+    'dead subscriber cannot leak a watcher'
+  );
+}
+async function olderHelper() {
+  // An old Helper may ignore the optional method. The physical Home lookup
+  // must still issue immediately and exclusively own its response.
+  const queue = [];
+  let request, response;
+  const open = require('./storage-fixture.cjs').load(
+    path.resolve('renewal-service/home-control.js'),
+    {
+      atomicRecord(dir, kind, value) {
+        request = JSON.parse(value);
+      },
+      readChannelRecord() {
+        return JSON.stringify(response);
+      }
+    }
+  );
+  const ribbon = open(jailed, own, {
+    ribbon: true,
+    later: (fn) => queue.push(fn)
+  });
+  const ordinary = ribbon('handoffSession', {});
+  const physical = ribbon('presentationContext', {});
+  assert.equal(request.method, 'presentationContext');
+  queue.shift()();
+  assert.equal((await ordinary).returnValue, false);
+  assert.equal((await ribbon('handoffSession', {})).returnValue, false);
+  response = { id: request.id, returnValue: true };
+  queue.shift()();
+  assert.equal((await physical).returnValue, true);
 }
 (async () => {
   try {
@@ -338,6 +502,8 @@ function call(app, method = 'homeStatus', payload = {}) {
       writes.slice(-2).every((p) => p.startsWith(own + '/state/home-control/')),
       'presentation uses only the existing HOME jail path'
     );
+    await handoff();
+    await olderHelper();
     console.log(
       'PASS actual service Home RPC in a service-only filesystem namespace'
     );

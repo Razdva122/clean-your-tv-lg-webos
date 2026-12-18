@@ -1069,3 +1069,101 @@ failed at startup. GitHub refused a rerun and the current workflow on main
 lacks a manual trigger. The trusted main validator passed the integration
 target locally. The new diagnostic has no physical TV result yet.
 The cause of the owner's setup failure remains open.
+
+## 2026-12-17 Home and installer feedback (#1137)
+
+All times are UTC+05:00. Coordination started at 19:07:52.
+[PR #1137](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1137)
+opened at 19:09:54 from `9353afdd` on top of `35da3db8`.
+The [installer and app library](2026-12-17-product-review.md),
+[standby replays](2026-12-17-home-standby.md) and
+[C1 and G6 checks](2026-12-17-c1-boot-g6-shortcuts.md) cover the inputs
+to this integration. The records include the reported configurations,
+reproductions, firmware limits and remaining physical checks.
+Active analysis, implementation and verification minutes per issue are
+unknown. CI and download times overlap. No owner wait was measured.
+
+| Activity | Start | End | Elapsed | Result |
+| --- | --- | --- | --- | --- |
+| [Website](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50072133582) | 17 Dec 19:09:58 | 19:12:35 | 2m 37s | Build passed. Deployment skipped. |
+| [Packaged runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50072133670) | 17 Dec 19:09:58 | 19:16:47 | 6m 49s | Windows and Intel macOS passed. |
+| [First PR tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50072133863/attempts/1) | 17 Dec 19:09:58 | 19:59:31 | 49m 33s | macOS shard 3 failed in the simulated interrupted No-root install. Two Mac jobs cancelled. |
+| [Feedback build and validation, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073046591/attempts/1) | 17 Dec 19:14:25 | 20:09:20 | 54m 55s | All nine installer packages built. A cancelled macOS validation job blocked the aggregate checks. |
+| [Independent download audit](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50203264364) | 18 Dec 06:41:33 | 06:43:15 | 1m 42s | All nine archives passed. |
+| [Superseded PR retry](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50072133863/attempts/2) | 18 Dec 06:42:43 | 06:45:01 | 2m 18s | Cancelled after the new PR head. |
+| [Feedback validation retry](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073046591/attempts/2) | 18 Dec 06:42:19 | 06:59:02 | 16m 43s | Passed. All nine artifact IDs and SHA-256 values matched the original audit. |
+| [Combined website](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50203639581) | 18 Dec 06:44:20 | 06:47:33 | 3m 13s | Build passed. |
+| [Combined packaged runtime](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50203639474) | 18 Dec 06:44:20 | 06:50:18 | 5m 58s | Windows and Intel macOS passed. |
+| [Combined tests](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50203639486) | 18 Dec 06:44:20 | 07:12:30 | 28m 10s | Passed, including the affected macOS shard. |
+
+The [open](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50072133786)
+and [ready](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073189972)
+policy triggers failed at startup at 19:09:58 and 19:15:08.
+The [synchronization trigger](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50203636293)
+failed the same way on 18 December at 06:44:18. GitHub rejected
+all three retries with HTTP 403. The trusted workflow on
+`main` lacks manual dispatch. The validator from `676869aa` checked
+both live PR revisions locally and accepted the integration target.
+This leaves the hosted policy failure visible. No protection changed.
+
+The first macOS failure was a missing simulated request log in
+`test_recovery_finishes_configuration_with_unusable_staging`. It passed
+locally against the combined code. Its cause is unconfirmed.
+[PR #1139](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1139)
+merged independently at 22:18:28 on 17 December. The CLI conflict was
+resolved from 06:43 to 06:44 on 18 December in `3bc02ab9`.
+The explicit read-only Root activity check returns before the No-root
+cleanup branch. The CLI, passive status, translations and interrupted
+install checks passed locally (134 passed in 19.447 seconds, one
+omitted until the exact Node 0.12.2 run passed separately in 1.302 seconds).
+
+The feedback build covers the product changes from #1137 at `9353afdd`.
+It predates the independent Root Beta startup task observation for #410
+in #1139. This command has no part in the four Home scenarios. The Home,
+Helper and Root changes are identical across the two PR revisions.
+
+[Read-only archive audit](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50203264364)
+used the source of the [feedback build](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/ffaf3617944c5099de871f490edd60f7e2a60552)
+on an isolated branch. The first local downloads were stopped at
+19:31 on 17 December due to low throughput. No installer ran locally.
+The audit checked ZIP digests and sizes from GitHub, component versions,
+every payload hash, the Android signer report and embedded provenance.
+It found the popup and service handoff in both graphics variants and
+the observer in the original Helper. The packaged shutdown controller
+and C1 boot code matched the source in both resolutions. Home 1.25.0,
+Helper 0.11.13 and Root 0.30.0 keep their development labels. The
+desktop installer is 0.28.137. The version, notes and README changes
+stay on the test branch. Stable downloads and feeds remain unchanged.
+
+| Archive | Payload entries | GitHub ZIP SHA-256 |
+| --- | ---: | --- |
+
+| [cytv-macos-arm64](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073046591/artifacts/17128203166) | 642 | `50b6d98098637ea786f2fe2b3f0998bd0651550bc12bb850c4d4aa9eef757fa0` |
+| [cytv-macos-arm64-desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073046591/artifacts/17126634707) | 642 | `cbc7886159d8d4a13253a160f6aea940ad1d2203431c5b766fbce9a23a3d54d3` |
+| [cytv-windows-x64](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073046591/artifacts/17126142358) | 644 | `fcbbb5f4d373e8d51a40ff71dfc221a46024dcd81125a0b91b87d8aed95344b1` |
+| [cytv-windows-x64-desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073046591/artifacts/17125982564) | 644 | `36980a228ea2906785b016a424d6fddf4a9852270f7823213656ae720a6e805d` |
+| [cytv-linux-x64](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073046591/artifacts/17126607713) | 642 | `9a450e330671ae5b92a0695b115053f3e591693fdf81773e35996d346820bb35` |
+| [cytv-linux-x64-desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073046591/artifacts/17127861513) | 642 | `829e7da74d506650ea1021e34b7018ff00e652d7b5fef6ebbd36d09aa728669f` |
+| [cytv-macos-x64](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073046591/artifacts/17129236296) | 642 | `6d88beb359b2432dd452ac7bfd79cd278885f21b4fd0a612d8437161251357e5` |
+| [cytv-macos-x64-desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073046591/artifacts/17128846840) | 642 | `b7039a30f88ab1ed22d2ae8e27fb2ce3cdbe68381277819a3cc2b633fbbe7c80` |
+| [cytv-android-arm64](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50073046591/artifacts/17127195242) | 642 | `d1e58c7f7762611b35e4dcf0f265805e6aa86ec3b93ecf71faba604322761a8c` |
+
+[Merge `3f0eeb19`](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/3f0eeb19844fc745173608357ab3d80b5ac7f423)
+at 07:13:09 on 18 December preserved the tested tree. All 22 executed
+PR checks passed and six were skipped. The separate hosted policy
+startup failure is recorded above. Four comments were posted from
+07:14:02 to 07:14:20. Readback confirmed the links and one status per
+issue. All four keep `bug` and `status:needs-info` pending previously
+requested evidence.
+
+| Issue | Feedback scope and remaining evidence |
+| --- | --- |
+| [#923](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/923#issuecomment-7827844388) | Root C1. Bounded standby work. Cold boot still needs an eligible schema 3 installation and physical Home. The original schema 2 session cannot be automatically rearmed. |
+| [#983](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/983#issuecomment-7827846302) | Root UR78. Preserve a proven shutdown through Suspend. First Home and subsequent recovery on that TV remain unverified. |
+| [#1036](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1036#issuecomment-7827847891) | No-root C1. Wait for settled wake and cancel stale retries. The physical key failure before sleep and HDMI status are separate. No reinstall requested. |
+| [#1136](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1136#issuecomment-7827842649) | No-root G6. Close the popup on an observed streaming transition. The active Helper, hardware keys, launch delay and actual wake result remain open. |
+
+No TV change or new device result was part of this handoff. No freeze,
+build pin or release acceptance changed. The new Helper still needs the
+published Home compatibility probe before a full candidate dispatch.
+The issue build cannot establish hardware, OTA or rollback acceptance.
