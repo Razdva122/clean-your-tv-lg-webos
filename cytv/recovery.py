@@ -545,6 +545,10 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                     error_type = _RemovalRestartRequired if completed.get('restart_required') is True else UserError
                     raise error_type('Removal is still in progress. Recovery data and the remaining cleanup step were kept.',
                                      reason_code='pending-operation')
+                installer.tv_info['status'] = {
+                    key: completed[key] for key in ('removed', 'verified_clean', 'private_cleanup_verified')
+                    if type(completed.get(key)) is bool
+                }
             else:write(KEPT)
             return
         if pending and pending.get('recovery_protocol')=='no-root-original-stream-v1':
