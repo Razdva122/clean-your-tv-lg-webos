@@ -77,7 +77,11 @@ function popupCard(payload) {
       (!hint || !Number.isSafeInteger(hint.generation) || hint.generation < 0)
     )
       return;
-    return { appId: id, generation: hint ? hint.generation : undefined };
+    return {
+      appId: id,
+      displayId: popup.displayId,
+      generation: hint ? hint.generation : undefined
+    };
   }
 }
 // Return only a routing fact. Do not retain the list or log other apps.
@@ -163,6 +167,7 @@ module.exports = function (
     pauseReplies = [],
     popupRequest = null,
     cardId = null,
+    cardRead = null,
     cardObserver = null,
     popupSeen = false,
     displacedId = null,
@@ -345,7 +350,37 @@ module.exports = function (
       } catch (ignore) {}
     }
   }
+  function cancelCardRead() {
+    if (cardRead) clearTimeout(cardRead.timer);
+    cardRead = null;
+  }
+  // A subscription is a change hint. A separate request on the same
+  // connection must confirm the same visible pair before we use it.
+  function confirmCard(hint) {
+    var read = {
+      id: cardPrefix + ++requestSequence,
+      hint: hint,
+      started: Date.now()
+    };
+    cardRead = read;
+    read.timer = setTimeout(function () {
+      if (cardRead === read) cancelCardRead();
+    }, 400);
+    try {
+      socket.send(
+        JSON.stringify({
+          type: 'request',
+          id: read.id,
+          uri: foregroundUri,
+          payload: { extraInfo: true }
+        })
+      );
+    } catch (ignore) {
+      cancelCardRead();
+    }
+  }
   function setPopupObserver(callback) {
+    cancelCardRead();
     unsubscribeWindows(cardId);
     popupSeen = false;
     cardId = callback ? subscribeWindows(cardPrefix) : null;
@@ -571,7 +606,31 @@ module.exports = function (
         m.id.indexOf(cardPrefix) === 0 &&
         !(m.payload && m.payload.pairingType)
       ) {
-        if (m.id !== cardId || !registered) return;
+        if (!registered || !cardObserver) return;
+        if (cardRead && m.id === cardRead.id) {
+          var read = cardRead;
+          cancelCardRead();
+          var age = Date.now() - read.started;
+          var current =
+            m.type === 'response' &&
+            m.payload &&
+            m.payload.returnValue !== false &&
+            popupCard(m.payload);
+          if (
+            age >= 0 &&
+            age <= 400 &&
+            current &&
+            current.appId === read.hint.appId &&
+            current.displayId === read.hint.displayId &&
+            current.generation === read.hint.generation
+          ) {
+            current.observedAt = read.started;
+            cardObserver(current);
+          }
+          return;
+        }
+        if (m.id !== cardId) return;
+        cancelCardRead();
         if (
           m.type === 'error' ||
           (m.payload &&
@@ -582,7 +641,7 @@ module.exports = function (
           var observed = popupCard(m.payload);
           if (observed) {
             popupSeen = true;
-            cardObserver(observed);
+            confirmCard(observed);
           } else if (
             popupSeen &&
             windowForeground(m.payload.foregroundAppInfo)
@@ -811,6 +870,7 @@ module.exports = function (
       retryHomeLayout = null;
       registered = false;
       socket = null;
+      cancelCardRead();
       cardId = cardObserver = null;
       pauseReplies.length = 0;
       settle(null);

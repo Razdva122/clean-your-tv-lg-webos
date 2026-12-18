@@ -281,59 +281,57 @@ function liveRibbonSession(issue) {
 }
 // A streaming shortcut is handled by webOS. Only the popup that requested
 // this observation can consume it. Never relay app IDs or press a key.
-var pendingHandoff = null,
-  lastCard = null;
+var pendingHandoff = null;
 function forgetHandoff() {
   if (pendingHandoff && screenWatch && screenWatch.setPopupObserver)
     screenWatch.setPopupObserver(null);
   pendingHandoff = null;
 }
-function watchHandoff(context, source) {
+function watchHandoff(context, physical) {
   context.handoffSupported = true;
-  pendingHandoff = {
+  var pending = (pendingHandoff = {
     session: context.session,
     generation: context.generation,
-    source:
-      source &&
-      source !== 'com.gathin.tvhome' &&
-      source !== 'com.webos.app.cpcover'
-        ? source
-        : lastCard
-  };
-  // Some TVs leave the scalar app ID on CYTV while the CARD changes.
-  // This optional stream never feeds the Back or Home routing policy.
+    source: null
+  });
+  // The shared foreground stream can deliver an earlier launch after Home
+  // reopens. Only this activation's private, checked CARD reads can hand off.
   if (screenWatch && screenWatch.setPopupObserver)
     screenWatch.setPopupObserver(function (popup) {
-      foregroundHandoff(null, popup);
+      if (
+        pending !== pendingHandoff ||
+        ((physical || popup.generation !== undefined) &&
+          popup.generation !== pending.generation)
+      )
+        return;
+      var id = popup.appId;
+      if (
+        !id ||
+        id === 'com.gathin.tvhome' ||
+        id === 'com.webos.app.cpcover' ||
+        id === 'com.webos.app.settings'
+      )
+        return;
+      // A first snapshot establishes the player already underneath Home.
+      // A system menu cannot establish a new streaming transition.
+      if (!pending.source) {
+        pending.source = popup;
+        return;
+      }
+      if (
+        id === pending.source.appId ||
+        popup.displayId !== pending.source.displayId ||
+        popup.generation !== pending.source.generation ||
+        ['youtube.leanback.v4', 'netflix', 'amazon', 'lovefilm.de'].indexOf(
+          id
+        ) === -1
+      )
+        return;
+      forgetHandoff();
+      publishHandoff(pending, popup.observedAt);
     });
 }
-function foregroundHandoff(id, popup) {
-  var pending = pendingHandoff;
-  if (popup) {
-    if (
-      popup.generation !== undefined &&
-      popup.generation !==
-        (pending ? pending.generation : presentation.generation())
-    )
-      return;
-    id = popup.appId;
-  }
-  if (!id || id === 'com.gathin.tvhome' || id === 'com.webos.app.cpcover')
-    return;
-  lastCard = id;
-  if (!pending) return;
-  if (!pending.source) {
-    pending.source = id;
-    return;
-  }
-  // LG can finish its own Home transition behind an already visible popup.
-  if (id === pending.source || isStockHome(id)) return;
-  forgetHandoff();
-  if (
-    ['youtube.leanback.v4', 'netflix', 'amazon', 'lovefilm.de'].indexOf(id) ===
-    -1
-  )
-    return;
+function publishHandoff(pending, observedAt) {
   try {
     if (!ribbonOwnerLive() || readStop()) return;
     storage.atomicRecord(
@@ -342,7 +340,7 @@ function foregroundHandoff(id, popup) {
       JSON.stringify({
         session: pending.session,
         generation: pending.generation,
-        observedAt: Date.now()
+        observedAt: observedAt
       })
     );
   } catch (ignore) {
@@ -604,10 +602,7 @@ function keepOpeningHome(id) {
 function invalidatePresentation(close, foregroundChange) {
   // An empty transition can retire decoder facts while the same popup
   // still covers the next card. Its own handoff ends on a real change.
-  if (!foregroundChange) {
-    forgetHandoff();
-    lastCard = null;
-  }
+  if (!foregroundChange) forgetHandoff();
   openingHome = null;
   if (presentation) presentation.invalidate();
   if (close) closeOwnedHome();
@@ -1469,7 +1464,7 @@ function handleHomeRequest(channel, request, respond) {
         generation: presentation.generation(),
         session: require('crypto').randomBytes(16).toString('hex')
       };
-      watchHandoff(grant, lastForeground);
+      watchHandoff(grant, false);
       respond(grant);
     } else if (channel.ribbonOnly && request.method === 'ribbonSession') {
       var session = liveRibbonSession();
@@ -1554,10 +1549,7 @@ function handleHomeRequest(channel, request, respond) {
                 : null;
           else context.session = liveRibbonSession(true);
           if (!preparedHome && context.session && presentation.active())
-            watchHandoff(
-              context,
-              (opening && opening.source) || foreground || lastForeground
-            );
+            watchHandoff(context, true);
           // Only the first live lookup for the physical launch can pause the
           // very same app. Never send a key to another app, source or LG Home.
           if (
@@ -2702,7 +2694,6 @@ var screenWatch = require('./screen-watch')(
   data,
   screenLog,
   function (id, popup) {
-    foregroundHandoff(id, popup);
     foregroundSequence++;
     if (
       diagnosticUntil &&
