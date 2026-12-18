@@ -764,8 +764,38 @@ const popup = {
   const first = socket.sent.at(-1);
   a.equal(first.type, 'subscribe');
   a.equal(first.payload.extraInfo, true);
-  sendWindows(socket, first.id, [lg, popup]);
-  sendWindows(socket, first.id, [windows[0], popup]);
+  const hint = (card) => {
+    sendWindows(socket, first.id, [card, popup]);
+    const read = socket.sent.at(-1);
+    a.equal(read.type, 'request');
+    a.equal(read.payload.extraInfo, true);
+    return read.id;
+  };
+  const stale = hint(windows[0]);
+  const baseline = hint(lg);
+  sendWindows(socket, stale, [windows[0], popup]);
+  a.deepEqual(changes, []);
+  sendWindows(socket, baseline, [lg, popup]);
+  sendWindows(socket, hint(windows[0]), [lg, popup]);
+  const expired = hint(windows[0]);
+  const timeout = [...c.timers.values()].find((t) => t.ms === 400);
+  a.ok(timeout);
+  timeout.f();
+  sendWindows(socket, expired, [windows[0], popup]);
+  const partial = hint(windows[0]);
+  socket.emit(
+    'message',
+    JSON.stringify({
+      id: partial,
+      type: 'response',
+      payload: { appId: windows[0].appId }
+    })
+  );
+  const interrupted = hint(windows[0]);
+  sendWindows(socket, first.id, [lg, popup, { ...popup, appId: 'settings' }]);
+  sendWindows(socket, interrupted, [windows[0], popup]);
+  a.deepEqual(changes, [lg.appId]);
+  sendWindows(socket, hint(windows[0]), [windows[0], popup]);
   a.deepEqual(changes, [lg.appId, windows[0].appId]);
   c.watcher.setPopupObserver(null);
   a.deepEqual(socket.sent.at(-1), { type: 'unsubscribe', id: first.id });

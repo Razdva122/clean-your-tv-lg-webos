@@ -80,8 +80,12 @@ foreground changes produced no handoff. The original window relied on its
 own launch callback or dismissal.
 
 The development Helper observes a change to YouTube, Netflix or Prime Video
-through its existing SSAP connection. An optional extended subscription
-can identify a single visible card under the same CYTV popup. Test IDs
+through its existing SSAP connection. The candidate requires an extended
+subscription and matching one-shot reads of a single visible card under
+the same CYTV popup. The first confirmed card only sets the baseline.
+The timestamp starts at the confirming request. A delayed scalar notification
+cannot establish the change. Missing popup generation on physical Home,
+an unavailable read or an ambiguous layout leaves Back available. Test IDs
 include [Amazon's common ID](https://driverstore.rticontrol.com/driver/lg-ip)
 and [a regional Prime Video ID](https://community.openhab.org/t/lg-webos-binding-list-of-apps/61092).
 The prior player, an ambiguous layout and other apps cannot trigger the

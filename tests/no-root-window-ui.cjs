@@ -616,6 +616,15 @@ async function externalHandoff(browser) {
       [2, 0]
     );
     assert.deepEqual(errors, []);
+    // Without a confirmed change the service sends no handoff. Back still
+    // belongs to the reopened Home and releases the visible popup once.
+    await physical(page, 28, false, { handoffSupported: true });
+    await mode(page, 'full');
+    await page.keyboard.press('Escape');
+    await mode(page, 'closed');
+    assert.equal((await paint(page)).max, 0);
+    assert.equal(await page.evaluate(() => tvFixture.hides), 3);
+    assert.deepEqual(errors, []);
     console.log(
       'PASS #1136 external app handoff after startup and physical Home'
     );

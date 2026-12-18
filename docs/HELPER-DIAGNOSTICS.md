@@ -256,10 +256,11 @@ this setting.
 
 In the development build, the No-root window subscribes to
 `presentationHandoff` on its own renewal service. Helper watches the
-foreground on its existing SSAP connection. A second, optional view of the
-windows can identify a changed streaming card under the CYTV popup even
-when the primary ID stays on CYTV. This observation cannot launch an app
-or trigger Home routing. No shortcut key is intercepted.
+foreground on its existing SSAP connection. Each popup gets a separate
+window subscription. A matching one-shot window read within 400 ms confirms
+the initial card. A later change requires another matching read on the same
+display. Physical Home also requires the popup generation in both observations.
+A primary app ID alone cannot dismiss Home. No shortcut key is intercepted.
 
 The checked Home channel carries a single replaceable
 `presentation-handoff.json` record with a session, generation and timestamp.

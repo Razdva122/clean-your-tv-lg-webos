@@ -1328,6 +1328,9 @@ function physicalPopup(c, source = LG) {
   assert.equal(result.generation, launch.request.params.cytvHome.generation);
   return result;
 }
+function observedCard(c, appId, generation) {
+  c.popupObserver()({ appId, generation, observedAt: c.clock.Date.now() });
+}
 test('#1136: only a new streaming foreground hands off the current Home popup once', () => {
   for (const id of [
     'youtube.leanback.v4',
@@ -1343,6 +1346,12 @@ test('#1136: only a new streaming foreground hands off the current Home popup on
     c.fg('');
     assert(!c.files.has(handoffPath));
     c.fg(id);
+    assert(
+      !c.files.has(handoffPath),
+      'scalar foreground has no popup identity'
+    );
+    observedCard(c, LG, reply.generation);
+    observedCard(c, id, reply.generation);
     const expected = {
       session: reply.session,
       generation: reply.generation,
@@ -1363,7 +1372,8 @@ test('#1136: an ordinary launch gets a fresh grant without a physical Home press
   const second = c.ribbonControl('handoffSession');
   assert.equal(second.handoffSupported, true);
   assert.notEqual(first.session, second.session);
-  c.fg('netflix');
+  observedCard(c, LG);
+  observedCard(c, 'netflix');
   assert.equal(JSON.parse(c.files.get(handoffPath)).session, second.session);
 });
 test('#1136: ordinary cold Home may request a handoff before the input relay is ready', () => {
@@ -1373,7 +1383,8 @@ test('#1136: ordinary cold Home may request a handoff before the input relay is 
   assert.equal(c.ribbonControl('handoffSession'), null);
   c.worker().stdout.emit('data', Buffer.from('READY\n'));
   c.advance(400);
-  c.fg('amazon');
+  observedCard(c, LG);
+  observedCard(c, 'amazon');
   assert(c.files.has(handoffPath));
 });
 test('#1136: foregrounding the popup before the context reply preserves its original player', () => {
@@ -1395,7 +1406,9 @@ test('#1136: foregrounding the popup before the context reply preserves its orig
     if (generation !== undefined) assert.equal(reply.generation, generation);
     c.fg(null, { appId: 'netflix', generation });
     assert(!c.files.has(handoffPath), mode);
-    c.fg(null, { appId: 'amazon', generation });
+    observedCard(c, 'netflix', generation);
+    assert(!c.files.has(handoffPath), mode);
+    observedCard(c, 'amazon', generation);
     assert(c.files.has(handoffPath), mode);
   }
 });
@@ -1421,7 +1434,18 @@ test('#1136: a verified card underneath the same popup is independent of Home ro
   const reply = physicalPopup(c);
   c.fg(null, { appId: 'amazon', generation: reply.generation + 1 });
   assert(!c.files.has(handoffPath));
+  observedCard(c, LG, reply.generation);
+  observedCard(c, 'amazon');
+  observedCard(c, 'amazon', reply.generation + 1);
+  c.popupObserver()({
+    appId: 'amazon',
+    generation: reply.generation,
+    displayId: 1,
+    observedAt: c.clock.Date.now()
+  });
   c.fg(null, { appId: 'amazon', generation: reply.generation });
+  assert(!c.files.has(handoffPath));
+  observedCard(c, 'amazon', reply.generation);
   assert.equal(
     JSON.parse(c.files.get(handoffPath)).generation,
     reply.generation
@@ -1435,8 +1459,30 @@ test('#1136: late LG foreground leaves the popup watching for its next shortcut'
   observe({ appId: 'netflix', generation });
   c.fg(LG);
   assert.equal(c.popupObserver(), observe);
-  observe({ appId: 'amazon', generation });
+  observedCard(c, 'amazon', generation);
   assert.equal(c.popupObserver(), null);
+  assert.equal(JSON.parse(c.files.get(handoffPath)).generation, generation);
+});
+test('#1136: a reopened Home ignores delayed scalar, old observer and first snapshot', () => {
+  const c = controller();
+  const first = physicalPopup(c);
+  const old = c.popupObserver();
+  observedCard(c, LG, first.generation);
+  c.advance(1000);
+  const { generation } = physicalPopup(c);
+  assert.notEqual(generation, first.generation);
+  old({
+    appId: 'netflix',
+    generation: first.generation,
+    observedAt: c.clock.Date.now()
+  });
+  c.fg('netflix');
+  observedCard(c, 'netflix', generation);
+  assert(!c.files.has(handoffPath));
+  c.fg('com.webos.app.settings');
+  observedCard(c, 'netflix', generation);
+  assert(!c.files.has(handoffPath));
+  observedCard(c, 'amazon', generation);
   assert.equal(JSON.parse(c.files.get(handoffPath)).generation, generation);
 });
 test('#1136: revoked presentations never signal an external launch', () => {
@@ -1449,8 +1495,11 @@ test('#1136: revoked presentations never signal an external launch', () => {
     (c) => c.files.set(c.dir + 'blocked', 'stopped')
   ]) {
     const c = controller();
-    physicalPopup(c);
+    const { generation } = physicalPopup(c);
+    const old = c.popupObserver();
+    observedCard(c, LG, generation);
     stop(c);
+    old({ appId: 'netflix', generation, observedAt: c.clock.Date.now() });
     c.fg('netflix');
     assert(!c.files.has(handoffPath));
   }
@@ -2230,7 +2279,8 @@ for (const timing of ['before', 'after'])
       assert.equal(mode, 'full');
       assert.equal(c.homeCalls().length, 2, 'one preload and one launch only');
       // The next shortcut is an independent operation on the same popup.
-      c.fg('netflix');
+      observedCard(c, LG, handoff.lease.generation);
+      observedCard(c, 'netflix', handoff.lease.generation);
       const event = JSON.parse(c.files.get(handoffPath));
       assert.equal(event.session, handoff.lease.session);
       assert.equal(event.generation, handoff.lease.generation);
