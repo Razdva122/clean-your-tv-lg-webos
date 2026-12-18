@@ -959,6 +959,92 @@ class CLITests(unittest.TestCase):
                 else:
                     getattr(operation, command).assert_called_once_with()
 
+    def test_home_chooser_filters_require_stock_readback_before_root_install(self):
+        import struct
+        from cytv import home_chooser
+        from cytv.errors import UserError
+        from cytv.root_capabilities import NATIVE_HEADERS
+        from tests.cytv.test_operations import Remote
+
+        class TV(Remote):
+            root = True
+            restored = False
+            reads = 0
+
+            def close(self):
+                pass
+
+            def run(self, command, data=None, **options):
+                if 'CYTV_HOME_CHOOSER' in command:
+                    if case == 'missing-app':
+                        return 'CYTV_HOME_CHOOSER 0 1 1'
+                    return 'CYTV_HOME_CHOOSER 1 0 0' if self.restored else 'CYTV_HOME_CHOOSER 1 1 1'
+                if 'function fileState' in command:
+                    return json.dumps(['present', 'present', 'missing' if case == 'stale' else 'present'])
+                if command == NATIVE_HEADERS:
+                    header = struct.pack('<16sHHIIIIIHHHHHH', b'\x7fELF\x01\x01\x01',
+                                         3, 40, 1, 64, 52, 0, 0, 52, 32, 2, 0, 0, 0)
+                    dump = ' '.join(map(str, header))
+                    return '0 1 755 50684\n'+dump+'\nCYTV_HOME_ELF\n'+dump
+                return super().run(command, data=data, **options)
+
+            def luna(self, uri, payload, **options):
+                if uri.endswith('/getSystemInfo'):
+                    return dict(returnValue=True, modelName='55UP8100PCB', firmwareVersion='03.60.96', sdkVersion='6.6.0')
+                if uri.endswith('/getProfiles'):
+                    return dict(returnValue=False, errorCode=-1,
+                                errorText='Service does not exist: com.webos.service.systemprofile.')
+                if uri.endswith('/getConfigs'):
+                    self.reads += 1
+                    path = '/var/lib/webosbrew/homechooser/systemUi-AbC123.js'
+                    if self.restored and case != 'filters-remain':
+                        path = '/usr/lib/qml/KeyFilters/systemUi.js'
+                    rows = [dict(file=path, handler=name) for name in ('handleSystemKeys', 'handleApps', 'handleInput')]
+                    if case == 'mixed':
+                        rows[-1]['file'] = '/private/another.js'
+                    return {'returnValue': True, 'configs': {'com.webos.surfacemanager.keyFilters': rows}}
+                return super().luna(uri, payload, **options)
+
+        manifest = {'root_backends': {'c1-native-gate': {'admission_schema': 3}}}
+        for case in ('cytv', 'chooser', 'cancel', 'filters-remain', 'missing-app', 'mixed', 'stale', 'unattended'):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp, \
+                    patch('cytv.cli.package.verify_payload', return_value=manifest), \
+                    patch('cytv.operations.Installer.select_graphics'), \
+                    patch('cytv.operations.Installer.version_summary', return_value=[]), \
+                    patch('cytv.operations.Installer.root_inventory', return_value={'apps': []}), \
+                    patch('cytv.home_handoff.takeover') as takeover, \
+                    patch('cytv.operations.Installer.install', autospec=True,
+                          side_effect=UserError('Reached install boundary')) as install:
+                (Path(tmp) / 'fallback.png').write_bytes(b'fixture')
+                remote = TV()
+                questions = []
+                def ask(prompt):
+                    questions.append(str(prompt))
+                    if 'Check Home Chooser again?' in prompt:
+                        if case == 'cancel':
+                            return 'n'
+                        remote.restored = True
+                        return 'y'
+                    if home_chooser.PROMPT.strip() in prompt:
+                        return '2' if case == 'chooser' else '1'
+                    return 'y'
+                args = ['install', '--host', '192.0.2.10', '--edition', 'root', '--data-dir', tmp, '--language', 'en']
+                if case == 'unattended':
+                    args.extend(['--non-interactive', '--yes'])
+                output = []
+                cli.main(args, ask=ask, write=output.append, connect=lambda *_: remote, payload_root=Path(tmp))
+                takeover.assert_not_called()
+                if case in ('cytv', 'chooser'):
+                    self.assertEqual(install.call_count, 1, (questions, output[-12:]))
+                    self.assertEqual(install.call_args.args[0].home_manager, 'home-chooser' if case == 'chooser' else None)
+                    self.assertEqual(remote.reads, 2)
+                    self.assertTrue(remote.restored)
+                else:
+                    install.assert_not_called()
+                    self.assertFalse(any('Install these versions?' in q for q in questions), questions)
+                    self.assertEqual(remote.reads, 2 if case == 'filters-remain' else 1)
+                self.assertFalse(remote.uploads)
+
     def test_root_setup_requires_owner_choice_for_verified_home_handoff(self):
         from cytv.errors import UserError
         from cytv.home_handoff import PENDING_CHECK, PROGRAM
