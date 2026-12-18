@@ -524,18 +524,23 @@
         );
       }
       if (!cold) return query();
-      // A timed-out call can still reach a starting service and occupy the
-      // single Home channel. Queue only a read until renewal is listening.
-      // Readiness grants nothing. Fetch fresh context within the same deadline.
+      // Queue only a read during the first budget. A timed-out context
+      // could still occupy the single Helper channel on service startup.
+      // Reserve the second budget for actual facts even if status is late.
       call(
         service + 'status',
         {},
         function (reply) {
           if (current !== revision) return;
           var now = Date.now();
+          var timedOut =
+            reply &&
+            reply.returnValue === false &&
+            reply.bridgeTimeout === true &&
+            now - started >= limit;
           if (
             !reply ||
-            reply.returnValue !== true ||
+            (reply.returnValue !== true && !timedOut) ||
             now < started ||
             now >= deadline
           ) {
@@ -548,11 +553,12 @@
             );
             return dismiss(current);
           }
+          if (timedOut) retried = true;
           started = now;
           limit = Math.min(limit, deadline - now);
           query();
         },
-        deadline - started
+        limit
       );
     };
     paint('closed');
