@@ -458,6 +458,20 @@
       "summary": "Check the current Root Beta startup task with an explicit read-only status option"
     },
     {
+      "pr": 1142,
+      "issues": [
+        1084
+      ],
+      "summary": "No-root: avoid competing Home lookups during cold renewal startup"
+    },
+    {
+      "pr": 1143,
+      "issues": [
+        875
+      ],
+      "summary": "Recheck LG Home before switching from Home Chooser to CYTV during Root setup"
+    },
+    {
       "pr": 1144,
       "issues": [
         1136
