@@ -20,9 +20,16 @@ def call(method,payload,*,sender=SENDER):
             try:reply=json.loads(data)
             except ValueError:continue
             if reply.get('returnValue') is not True:
-                error = ValueError('Activity '+method+': '+str(reply))
-                if method == 'create' and sender == 'com.palm.lunasend' and reply.get('returnValue') is False:
-                    error.activity_create = 'negative-reply'
+                if method != 'create' or sender != 'com.palm.lunasend':
+                    raise ValueError('Activity '+method+': '+str(reply))
+                error = ValueError('Activity create failed')
+                if reply.get('returnValue') is False:
+                    # W17M uses the same denial for the callback and the
+                    # trigger. Never infer which check failed from its wording.
+                    denied = (type(reply.get('errorCode')) is int and reply == {
+                        'returnValue': False, 'errorCode': 13,
+                        'errorText': "Activity creator doesn't have rights to call its callback"})
+                    error.activity_create = 'access-denied' if denied else 'negative-reply'
                 raise error
             return reply
         error = TimeoutError('Activity '+method)

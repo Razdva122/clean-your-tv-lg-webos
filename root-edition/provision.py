@@ -1163,6 +1163,6 @@ if __name__ == '__main__':
         # Private child pipe only. The existing failure file is not operation-bound.
         outcome = getattr(error, 'activity_create', None)
         if (LEGACY_NODE_BETA and sys.argv[1:] == ['finalize']
-                and outcome in ('negative-reply', 'no-reply', 'accepted')):
+                and outcome in ('negative-reply', 'access-denied', 'no-reply', 'accepted')):
             print('activity-create=' + outcome, flush=True)
         raise

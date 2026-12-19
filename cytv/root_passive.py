@@ -171,7 +171,7 @@ PROGRAM = READERS + r'''
    if(integer(child.errno,0,4095))detail.root_driver.errno=child.errno;
    if(integer(child.exit_status,-255,255))detail.root_driver.exit_status=child.exit_status;
    if(child.exception_type==='CalledProcessError'&&child.exit_status===1&&
-      ['negative-reply','no-reply','accepted'].indexOf(child.activity_create)!==-1)
+      ['negative-reply','access-denied','no-reply','accepted'].indexOf(child.activity_create)!==-1)
     detail.root_driver.activity_create=child.activity_create;
    if(child.exception_type==='InstallReplyRejected'&&integer(child.luna_error_code,-2147483648,2147483647))
     detail.root_driver.luna_error_code=child.luna_error_code;

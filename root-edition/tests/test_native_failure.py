@@ -68,7 +68,13 @@ class NativeFailureTests(unittest.TestCase):
 
         # Run both private subprocesses. The fixture supplies LS2 replies on a
         # real pipe and leaves the registration/readback and failure path intact.
+        denied = dict(returnValue=False, errorCode=13,
+                      errorText="Activity creator doesn't have rights to call its callback")
         for reply, expected in (
+                (json.dumps(denied), 'access-denied'),
+                (json.dumps(dict(denied, errorCode=13.0)), 'negative-reply'),
+                (json.dumps(dict(denied, errorText='PRIVATE')), 'negative-reply'),
+                (json.dumps(dict(denied, activityId=17)), 'negative-reply'),
                 ('{"returnValue":false,"errorText":"PRIVATE"}', 'negative-reply'),
                 ('', 'no-reply'),
                 ('{"returnValue":true,"activityId":17}', 'accepted'),
@@ -132,7 +138,7 @@ activity.subprocess.Popen = reply_to
                 self.assertEqual((saved['stage'],saved['state']),('root-deploy','recovery_required'))
                 detail=saved['failure']['root_driver']
                 self.assertEqual(detail.get('activity_create'),expected)
-                for private in ('PRIVATE','activityId','attempt',str(base)):
+                for private in ('PRIVATE','activityId','attempt',str(base),denied['errorText']):
                     self.assertNotIn(private,json.dumps(detail))
                 self.assertEqual(fresh().native_install(operation,base),saved)
                 calls=(bundle/'calls').read_text().splitlines()

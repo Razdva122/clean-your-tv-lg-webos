@@ -519,7 +519,7 @@ def worker_summary(value, *, native_install=False):
     if driver:
         outcome = mapping(value.get('root_driver')).get('activity_create')
         if (native_install and driver['exception_type'] == 'CalledProcessError' and driver.get('exit_status') == 1
-                and outcome in ('negative-reply', 'no-reply', 'accepted')):
+                and outcome in ('negative-reply', 'access-denied', 'no-reply', 'accepted')):
             driver['activity_create'] = outcome
         result['root_driver'] = driver
     return result

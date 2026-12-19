@@ -550,7 +550,7 @@ if(activity)process.on('exit',finish);else finish();
         child.update(exception_type='CalledProcessError', exit_status=1, activityId='PRIVATE')
         self.records()
         check({}, checkpoint=checkpoint)
-        for reply in ('no-reply', 'negative-reply', 'PRIVATE', 'accepted'):
+        for reply in ('no-reply', 'negative-reply', 'access-denied', 'PRIVATE', 'accepted'):
             child['activity_create'] = reply
             self.records()
             check({}, checkpoint=checkpoint, create=None if reply=='PRIVATE' else reply)
