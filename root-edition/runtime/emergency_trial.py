@@ -86,6 +86,7 @@ def supervise(transaction):
     r, w = os.pipe(); observer = None
     new_trial = False
     readiness_attempted = False
+    timeout_frame = None
 
     def stop_observer():
         nonlocal observer
@@ -123,10 +124,11 @@ def supervise(transaction):
         sequence = 0
 
         def ping(waiting_since=None):
-            nonlocal sequence, readiness_attempted
+            nonlocal sequence, readiness_attempted, timeout_frame
             if not bound: return
             started = time.monotonic()
             if new_trial and not readiness_attempted and started >= deadline:
+                timeout_frame = 'wait' if waiting_since is not None else 'late-ping'
                 raise RuntimeError('Input not ready within guarded startup deadline')
             gate = waiting(transaction)
             if gate:
@@ -179,6 +181,16 @@ def supervise(transaction):
         # Before readiness, the normal activation owner still holds the locks
         # and will restore stock as soon as the failed supervisor exits.
         stop_observer()
+        if timeout_frame is not None:
+            # Only after refusal and observer shutdown. Never log the invocation ID.
+            try:
+                import hashlib, re
+                attempt = os.environ.get('CYTV_ROOT_ENABLE_ATTEMPT', '')
+                if re.fullmatch('[a-f0-9]{32}', attempt):
+                    tag = hashlib.sha256(('input-deadline:v1:' + attempt + ':' + timeout_frame).encode())
+                    record({'event':'input-deadline', 'tag':tag.hexdigest()}, error=True)
+            except Exception:
+                pass  # Evidence cannot replace the failed trial.
         if not new_trial or readiness_attempted:
             recover(transaction, 'supervisor_error')
         raise

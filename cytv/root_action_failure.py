@@ -41,6 +41,9 @@ ENABLE_TYPES = (
 )
 
 
+DEADLINE_FRAMES = ('wait', 'late-ping')
+
+
 def enable_failure_details(value):
     """Project only fixed categories and one project callsite."""
     if (not isinstance(value, dict) or value.get('reason') not in ENABLE_REASONS

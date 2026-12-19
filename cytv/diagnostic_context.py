@@ -765,9 +765,12 @@ def failure_summary(value):
             result.setdefault('ssh_command', {})[key] = command[key]
     ssh = result.get('ssh_command', {})
     if (ssh.get('root_action'), ssh.get('root_boundary'), ssh.get('exit_status')) == ('enable', 'driver', 1):
-        from .root_action_failure import enable_failure_details
-        detail = enable_failure_details(command.get('enable_failure'))
+        from .root_action_failure import DEADLINE_FRAMES, enable_failure_details
+        original = command.get('enable_failure')
+        detail = enable_failure_details(original)
         if detail:
+            if detail['reason'] == 'observer-not-ready' and 'deadline_frame' in original:
+                detail['deadline_frame'] = choice(original['deadline_frame'], DEADLINE_FRAMES)
             ssh['enable_failure'] = detail
     if 'tv' in value:
         result['tv'] = tv_summary(value['tv'])

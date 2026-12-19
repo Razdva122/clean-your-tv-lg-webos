@@ -299,6 +299,9 @@ def snapshot(root=ROOT, installed=INSTALLED, uid=0, cursor=None):
         supervisor_transaction = None
         decision = None
         ambiguous = False
+        # Compare only inside the existing bounded read. Neither the private
+        # marker nor a log line is part of the response, including its cursor.
+        deadlines = []
         for line in lines:
             if line==b'ValueError: Inactive or stale health context':health['health_refusal']='generic'
             try:value=unique_json(line)
@@ -306,6 +309,8 @@ def snapshot(root=ROOT, installed=INSTALLED, uid=0, cursor=None):
             if type(value) is not dict:continue
             event, reason = value.get('event'), value.get('reason')
             transaction = value.get('transaction')
+            if event == 'input-deadline':
+                deadlines.append(value)
             if event=='health-context-rejected' and type(reason) is str and reason in REASONS:
                 health['health_refusal']=reason
             if event=='emergency-recovery':
@@ -331,9 +336,17 @@ def snapshot(root=ROOT, installed=INSTALLED, uid=0, cursor=None):
             health['bound_exit_decision'] = decision
         out['health_log']=health
         out['cursor']={'device':info.st_dev,'inode':info.st_ino,'size':end,'start':end-min(4096,len(raw)),'digest':hashlib.sha256(raw[-4096:]).hexdigest(),'line_boundary':not end or raw.endswith(b'\n'),'mtime_ns':info.st_mtime_ns,'ctime_ns':info.st_ctime_ns}
+        fresh_log = type(cursor) is dict and cursor.get('log_missing') is True and not start
+        if ((same or fresh_log) and len(deadlines) == 1 and data.endswith(b'\n')
+                and set(deadlines[0]) == {'event', 'tag'} and type(deadlines[0]['tag']) is str):
+            frame = globals().get('DEADLINE_TAGS', {}).get(deadlines[0]['tag'])
+            if frame:
+                out['cursor']['deadline_frame'] = frame
     except FileNotFoundError:out['health_log']={'status':'missing'}
     except (OSError,ValueError,TypeError):out['health_log']={'status':'unsafe'}
     out['compositor'], identity = compositor(root/'c1-keyfilter', uid, cursor)
+    if out['health_log']['status'] == 'missing':
+        out.setdefault('cursor', {})['log_missing'] = True
     if identity is not None:
         out.setdefault('cursor', {})['compositor'] = identity
     return out
@@ -380,10 +393,17 @@ def launcher_lifetime(remote):
     return result
 
 
-def collect(remote, python, cursor=None):
+def collect(remote, python, cursor=None, *, deadline_attempt=None):
     # Absolute, already selected/verified interpreter; no retained runtime imports.
     import shlex
     source=PROGRAM.encode()
+    if deadline_attempt:
+        import hashlib
+        from .root_action_failure import DEADLINE_FRAMES
+        tags = {hashlib.sha256(('input-deadline:v1:' + deadline_attempt + ':' + frame).encode()).hexdigest(): frame
+                for frame in DEADLINE_FRAMES}
+        # Send only the expected digests via the existing interpreter stdin.
+        source = ('DEADLINE_TAGS = ' + repr(tags) + '\n').encode() + source
     raw=remote.run('env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 '+shlex.quote(python)+' -I -B - '+shlex.quote(json.dumps(cursor)),data=source,timeout=15)
     if len(raw)>16384:raise ValueError('oversized observation')
     value=json.loads(raw)
