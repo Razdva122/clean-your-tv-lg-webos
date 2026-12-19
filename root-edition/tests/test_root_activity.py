@@ -4,6 +4,17 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).parents[1]))
 import activity as a
 class Tests(unittest.TestCase):
+ def test_palm_create_error_does_not_repeat_the_response(self):
+  launch=a.subprocess.Popen
+  def reply(args,**kw):
+   self.assertEqual(args[-2],'luna://com.palm.activitymanager/create')
+   text=json.dumps(dict(returnValue=False,errorCode=13,errorText='PRIVATE'))
+   return launch([sys.executable,'-c','import sys;print(sys.argv[1])',text],**kw)
+  with patch.object(a.subprocess,'Popen',side_effect=reply):
+   with self.assertRaises(ValueError) as caught:a.call('create',{},sender='com.palm.lunasend')
+  self.assertEqual(caught.exception.activity_create,'negative-reply')
+  self.assertNotIn('PRIVATE',str(caught.exception))
+
  def test_palm_sender_needs_receipt_and_matching_creator(self):
   sender='com.palm.lunasend'
   spec=json.loads((Path(__file__).parents[1]/'service/activity.json').read_text())

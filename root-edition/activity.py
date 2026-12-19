@@ -19,9 +19,23 @@ def call(method,payload,*,sender=SENDER):
             if len(data)>2097152:raise ValueError('Activity reply too large')
             try:reply=json.loads(data)
             except ValueError:continue
-            if reply.get('returnValue') is not True:raise ValueError('Activity '+method+': '+str(reply))
+            if reply.get('returnValue') is not True:
+                if method != 'create' or sender != 'com.palm.lunasend':
+                    raise ValueError('Activity '+method+': '+str(reply))
+                error = ValueError('Activity create failed')
+                if reply.get('returnValue') is False:
+                    # W17M uses the same denial for the callback and the
+                    # trigger. Never infer which check failed from its wording.
+                    denied = (type(reply.get('errorCode')) is int and reply == {
+                        'returnValue': False, 'errorCode': 13,
+                        'errorText': "Activity creator doesn't have rights to call its callback"})
+                    error.activity_create = 'access-denied' if denied else 'negative-reply'
+                raise error
             return reply
-        raise TimeoutError('Activity '+method)
+        error = TimeoutError('Activity '+method)
+        if method == 'create' and sender == 'com.palm.lunasend' and not data:
+            error.activity_create = 'no-reply'
+        raise error
     finally:
         if p.poll() is None:p.terminate()
         try:p.communicate(timeout=1)
@@ -55,15 +69,26 @@ def _activity_id(row):
     return value
 
 
+def _palm_readback(proof):
+    expected, identifier, accepted = proof
+    try:
+        found = _listing(expected['activity'], expected['creator'])
+        if not found or _activity_id(found[0]) != identifier:
+            raise ValueError('Recovery activity changed during registration')
+        return found
+    except Exception as error:
+        if accepted:
+            error.activity_create = 'accepted'
+        raise
+
+
 def verify_palm_registration(secure, proof):
     # Local to this finalize call. An ID is not a durable boot or retry token.
-    expected, identifier = proof
+    expected, _, _ = proof
     if (json.loads(secure(STATE/'activity-registration.json')) != expected
             or json.loads(secure(STATE/'service/activity.json')) != expected['activity']):
         raise ValueError('Recovery registration changed')
-    found = _listing(expected['activity'], expected['creator'])
-    if not found or _activity_id(found[0]) != identifier:
-        raise ValueError('Recovery activity changed before publication')
+    _palm_readback(proof)
 
 
 def manage(method,secure,write,*,sender=SENDER):
@@ -78,17 +103,20 @@ def manage(method,secure,write,*,sender=SENDER):
     if sender!=SENDER and matches and not receipt.exists():raise ValueError('Missing recovery activity owner')
     if receipt.exists() and json.loads(secure(receipt))!=expected:raise ValueError('Activity receipt drift')
     if not receipt.exists():write(receipt,json.dumps(expected).encode())
+    proof = None
     if method=='register':
         source = matches[0] if matches else call('create',{'activity':spec,'start':True,'replace':False},sender=sender)
         if sender == 'com.palm.lunasend':
-            identifier = _activity_id(source)
+            # Only a clean positive reply from this create is diagnostic evidence.
+            # An existing row still needs identity checks on both readbacks.
+            accepted = (not matches and source.get('returnValue') is True
+                        and 'errorCode' not in source and 'errorText' not in source)
+            proof = (expected, _activity_id(source), accepted)
     if method=='unregister' and matches:call('cancel',{'activityId':matches[0]['activityId']},sender=sender)
-    found=_listing(spec, sender)
+    found = _palm_readback(proof) if proof else _listing(spec, sender)
     if bool(found)!=(method=='register'):raise ValueError('Activity readback mismatch')
     result = {'returnValue':True,'root':True,'registered':bool(found),'activityName':spec['name']}
 
-    if method == 'register' and sender == 'com.palm.lunasend':
-        if _activity_id(found[0]) != identifier:
-            raise ValueError('Recovery activity changed during registration')
-        result['palm_registration'] = (expected, identifier)
+    if proof:
+        result['palm_registration'] = proof
     return result

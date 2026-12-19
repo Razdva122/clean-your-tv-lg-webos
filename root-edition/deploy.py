@@ -579,6 +579,13 @@ def install_failure(error, *, attempt=None):
     if isinstance(error,OSError) and type(error.errno) is int and 0<=error.errno<=4095:result['errno']=error.errno
     if isinstance(error,subprocess.CalledProcessError) and type(error.returncode) is int and -255<=error.returncode<=255:
         result['exit_status']=error.returncode
+        # Only the failed finalize subprocess of this invocation can supply this
+        # signal. The parent validates the attempt before journaling the category.
+        if (LEGACY_NODE_BETA and error.returncode == 1 and isinstance(error.cmd, list)
+                and len(error.cmd) == 3 and error.cmd[1:] == [str(STATE/'provision.py'), 'finalize']):
+            for outcome in ('negative-reply', 'access-denied', 'no-reply', 'accepted'):
+                if error.stdout == ('activity-create=' + outcome + '\n').encode():
+                    result['activity_create'] = outcome
     if isinstance(error,InstallReplyRejected) and error.error_code is not None:
         result['luna_error_code']=error.error_code
     if hasattr(error, 'home_conflict_paths'):
@@ -607,6 +614,9 @@ def install_failure_details(value, attempt=None):
         number=value.get(key)
         if type(number) is int and low<=number<=high:result[key]=number
     code=value.get('luna_error_code')
+    if (result['exception_type'] == 'CalledProcessError' and result.get('exit_status') == 1
+            and value.get('activity_create') in ('negative-reply', 'access-denied', 'no-reply', 'accepted')):
+        result['activity_create'] = value['activity_create']
     if result['exception_type']=='InstallReplyRejected' and type(code) is int and -(2**31)<=code<2**31:
         result['luna_error_code']=code
     if 'home_conflict_paths' in value:

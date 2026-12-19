@@ -453,8 +453,13 @@ class PalmFinalizationTests(unittest.TestCase):
                     self.assertEqual(ready.read_bytes(), pending.read_bytes())
                     self.assertEqual(calls, prefix + ['list','hook','list'])
                 else:
-                    with self.assertRaises((ValueError, TimeoutError)):
+                    with self.assertRaises((ValueError, TimeoutError)) as caught:
                         p.main()
+                    # A replaced or missing row on either readback must not
+                    # erase a successful create reply from this attempt.
+                    accepted = not existing and scenario not in ('lost','no-id','receipt')
+                    self.assertEqual(getattr(caught.exception, 'activity_create', None),
+                                     'accepted' if accepted else None)
                     optional.assert_not_called()
                     self.assertEqual(output.getvalue(), '')
                     self.assertFalse(ready.exists())

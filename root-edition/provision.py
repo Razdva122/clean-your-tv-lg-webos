@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 import stat
 import select
+import sys
 import time
 import subprocess
 from python_binding import verify_binding
@@ -1165,4 +1166,12 @@ def main():
         finally: os.close(fd)
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception as error:
+        # Private child pipe only. The existing failure file is not operation-bound.
+        outcome = getattr(error, 'activity_create', None)
+        if (LEGACY_NODE_BETA and sys.argv[1:] == ['finalize']
+                and outcome in ('negative-reply', 'access-denied', 'no-reply', 'accepted')):
+            print('activity-create=' + outcome, flush=True)
+        raise

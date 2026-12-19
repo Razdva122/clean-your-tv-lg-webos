@@ -461,7 +461,7 @@ def checks_summary(value):
             if key in LABELS and key != 'python-runtime'}
 
 
-def worker_summary(value):
+def worker_summary(value, *, native_install=False):
     value = mapping(value)
     result = {'exception_type': choice(value.get('exception_type'),
               ('CalledProcessError', 'TimeoutExpired', 'ValueError', 'RuntimeError', 'OSError',
@@ -516,7 +516,12 @@ def worker_summary(value):
         if type(code) is int and -(2**31)<=code<2**31:result['luna']['error_code']=code
     from .errors import root_driver_details
     driver=root_driver_details(value.get('root_driver'))
-    if driver:result['root_driver']=driver
+    if driver:
+        outcome = mapping(value.get('root_driver')).get('activity_create')
+        if (native_install and driver['exception_type'] == 'CalledProcessError' and driver.get('exit_status') == 1
+                and outcome in ('negative-reply', 'access-denied', 'no-reply', 'accepted')):
+            driver['activity_create'] = outcome
+        result['root_driver'] = driver
     return result
 
 
@@ -540,7 +545,10 @@ def product_summary(value):
     result = {key: choice(value[key], allowed) for key, allowed in
               (('state', STATES), ('stage', STAGES), ('code', CODES)) if key in value}
     for key in ('failure','last_failure'):
-        if key in value:result[key] = worker_summary(value[key])
+        if key in value:
+            native = (key == 'failure' and value.get('stage') == 'root-deploy'
+                      and value.get('state') == 'recovery_required' and value.get('home_changed') is False)
+            result[key] = worker_summary(value[key], native_install=native)
     if 'cleanup_error' in value:
         result['cleanup_error'] = choice(value['cleanup_error'], CLEANUP_ERRORS)
         if result['cleanup_error'] == 'owned-process-still-used':

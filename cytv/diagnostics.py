@@ -97,6 +97,15 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
     report['reason_code'] = context.choice(reason, context.REASONS)
     if status is not None:
         report['status'] = context.status_summary(status)
+        # A saved report may be generated after the host has changed operations.
+        product = report['status'].get('product', {})
+        driver = product.get('failure', {}).get('root_driver', {})
+        if 'activity_create' in driver:
+            from .root_passive import is_native_pending
+            observed = context.mapping(context.mapping(status).get('device')).get('product')
+            if (not is_native_pending(context.mapping(pending))
+                    or context.mapping(observed).get('operation') != pending['product_operation']):
+                driver.pop('activity_create')
     if isinstance(error, TVConnectionError):
         report['connection'] = {'protocol': 'ssap', 'close_code': error.close_code, 'reason_code': error.reason_code}
     if isinstance(error, DeveloperKeyError):
