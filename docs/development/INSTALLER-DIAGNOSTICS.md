@@ -805,8 +805,20 @@ later disappearance. Preserve the original operation in every case.
 App metadata and release metadata are observations, not verification of private
 runtime bytes. Existing recovery integrity/current-product checks remain separate.
 Product readback merges its result into the retained status rather than erasing
-runtime/readiness observations. A retained pre-enable status is explicitly marked
-`observation_phase: before-enable`; it is not a post-failure readback. Root activation receives the advisory
+runtime/readiness observations. The `status.observation_phase` field dates the
+runtime observation only. The product summary can come from an earlier read.
+
+- `before-enable` retains the last runtime observation before the enable attempt.
+  Older installers could keep this label after replacing the runtime fields
+  during recovery. Treat the timing in those reports as uncertain.
+- `after-enable-attempt` means a subsequent status reply returned observable
+  fields. During recovery these can already reflect restored LG Home. Assess
+  recovery from its separate verification result. A later inactive guardian
+  cannot establish why startup stopped.
+- `after-enable-unconfirmed` means the subsequent read failed, was refused or
+  lacked a usable observation. Preserve the original enable error for analysis.
+
+Root activation receives the advisory
 `root-activation-pending` recovery category instead of `other-edition`.
 
 For an installed recovery-only Root, status/doctor/recovery sends a bounded,
