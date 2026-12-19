@@ -1037,9 +1037,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     installer.home_manager = args.home_manager
                     if not args.non_interactive:
                         installer.home_chooser_wait = home_chooser.waiter(ask, write)
-                    if replacing_activation:
-                        # No fresh admission runs before replacing the unfinished activation.
-                        home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
                 saved_home = reinstall_step.home if continue_after_cleanup and profile['edition'] == 'root' else None
                 if saved_home is not None:
                     # Home Chooser mode (#997): the Home button choice saved with the
@@ -1130,6 +1127,21 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         # Do not offer a fresh package set or a foreign Home takeover.
                         if isinstance(home_conflict, ExistingHomeFilterError) and not home_pending:
                             raise home_conflict
+                if reinstall:
+                    if args.migrate_home:
+                        raise UserError('For Root reinstallation, omit --migrate-home. The installer reads a fresh TV inventory before replacing Root.')
+                    if args.non_interactive:
+                        write.command_outcome('owner-input-required', 'confirm-reinstallation')
+                        raise UserError('Root is already installed or recovery state remains. Run the installer interactively to confirm reinstallation. --yes does not approve replacing Root.')
+                    write.heading('Versions on the TV → versions in this installer')
+                    for row in installer.version_summary():
+                        write(row)
+                    if not prompts.confirm('Reinstall Root using this installer', ask, write):
+                        write('Existing Root and recovery data left unchanged.')
+                        return 130 if desktop_install else 0
+                    if replacing_activation and installer.home_manager == home_chooser.MANAGER:
+                        # Replacing an unfinished activation skips fresh admission.
+                        home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
                 home_choice = installer.home_manager
                 if (profile['edition'] == 'root' and not resume and saved_home is None
                         and installer.home_manager is None and not args.non_interactive):
@@ -1153,16 +1165,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if reinstall and installer.home_manager is not None:
                     installer.root_reinstall_home = installer.home_manager
                 if reinstall:
-                    if args.migrate_home:
-                        raise UserError('For Root reinstallation, omit --migrate-home. The installer reads a fresh TV inventory before replacing Root.')
-                    if args.non_interactive:
-                        write.command_outcome('owner-input-required', 'confirm-reinstallation')
-                        raise UserError('Root is already installed or recovery state remains. Run the installer interactively to confirm reinstallation. --yes does not approve replacing Root.')
-                    write.heading('Versions on the TV → versions in this installer')
-                    for row in installer.version_summary():
-                        write(row)
                     home_chooser.show_choice(home_choice, write)
-                    write.heading('Reinstall Root using this installer')
                     write('LG Home will be restored. Clean Your TV, its updaters, Home Helper and saved preferences will be removed.')
                     write('After removal is verified, the packages and Root runtime in this installer will be installed and activated. Your other TV apps and existing root access stay in place.')
                     write('Earlier recovery records are kept on this computer. If removal cannot finish, the new installation will not start.')

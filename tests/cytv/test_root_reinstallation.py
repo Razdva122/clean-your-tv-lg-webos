@@ -47,6 +47,8 @@ class RootReinstallationFlowTests(unittest.TestCase):
             self.output = output
             def ask(question):
                 questions.append(str(question))
+                if 'Reinstall Root using this installer' in question:
+                    return 'y'
                 if answer is not None:
                     return answer(str(question))
                 return ('y' if approve else 'n') if 'Reinstall Root?' in question else 'n'
