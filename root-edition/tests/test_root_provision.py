@@ -433,10 +433,14 @@ class PalmFinalizationTests(unittest.TestCase):
                     return {'activities':[dict(row, activityId=18)]}
                 if scenario == 'unavailable' and 'hook' in calls:
                     raise TimeoutError()
+                if rows and calls.count('list') == 2 and scenario.startswith('early-'):
+                    return {'activities':[dict(row, state=scenario[6:])]}
                 return {'activities':list(rows)}
 
             def install(*args):
                 calls.append('hook')
+                if scenario in ('complete','cancelling','stopping','running','waiting'):
+                    rows[0] = dict(row, state=scenario)
                 if scenario == 'completed':
                     rows.clear()
                 if scenario == 'replacement':
@@ -458,7 +462,7 @@ class PalmFinalizationTests(unittest.TestCase):
                     patch.object(p, 'register_firmware_access', return_value=False) as optional, \
                     patch.object(sys, 'argv', ['provision.py', 'finalize']), patch('sys.stdout', new_callable=io.StringIO) as output:
                 prefix = ['list'] if existing else ['list','create']
-                if scenario == 'stable':
+                if scenario in ('stable','running','waiting'):
                     p.main()
                     result = json.loads(output.getvalue())
                     optional.assert_called_once_with()
@@ -480,7 +484,8 @@ class PalmFinalizationTests(unittest.TestCase):
                     self.assertEqual(json.loads((root/'recovery-failure.json').read_bytes())['phase'], 'register')
                     self.assertEqual(calls.count('create'), int(not existing))
                     self.assertNotIn('cancel', calls)
-                    self.assertEqual('hook' in calls, scenario not in ('substitution','lost','no-id'))
+                    before_hook = scenario.startswith('early-') or scenario in ('substitution','lost','no-id')
+                    self.assertEqual('hook' in calls, not before_hook)
                 self.assertEqual(json.loads(pending.read_bytes()), {'version':1})
                 if scenario != 'receipt':
                     self.assertEqual(json.loads(receipt.read_bytes()), intent)
@@ -488,6 +493,13 @@ class PalmFinalizationTests(unittest.TestCase):
     def test_create_and_existing_registration_are_bound_only_within_finalize(self):
         for existing in (False, True):
             for scenario in ('stable','substitution','completed','replacement'):
+                with self.subTest(existing=existing, scenario=scenario):
+                    self.finalize(scenario, existing=existing)
+
+    def test_visible_termination_invalidates_either_palm_readback(self):
+        for existing in (False, True):
+            for scenario in ('running','waiting','complete','cancelling','stopping',
+                             'early-complete','early-cancelling','early-stopping'):
                 with self.subTest(existing=existing, scenario=scenario):
                     self.finalize(scenario, existing=existing)
 
