@@ -102,6 +102,15 @@ def support_stages(uid=0):
 def sha(raw): return hashlib.sha256(raw).hexdigest()
 
 
+def chooser_requires_restart():
+    # Limit the workaround to the factory hub verified on W21U 03.53.45.
+    try:
+        hub = safe_bytes('/usr/sbin/ls-hubd', uid=0)
+    except FileNotFoundError:
+        return False
+    return sha(hub) == '943d1c6c55aa723d00f288b019fd7424765f24a1e1a3f727937743da25bbb987'
+
+
 def single_tile_installed():
     from package_identity import SINGLE_TILE_ORIGINAL
     return os.path.lexists(ROOT / SINGLE_TILE_ORIGINAL)
@@ -1123,6 +1132,13 @@ class LocalDevice:
                     record['cleanup_boot_id']=current_boot
                     record.pop('cleanup_verified_boot_id',None);save(record['stage'])
                 restarted=current_boot!=record['cleanup_boot_id']
+            if (restarted and 'chooser_rollback_sha256' in record and record['stage']=='restart-required'
+                    and 'controls-restored' in record['done'] and 'package-removal' not in record['done']):
+                # The restart was observed. A subsequent readback failure must
+                # offer continuation, not another restart for the same proof.
+                record.pop('result', None)
+                record['reason'] = 'controls-unverified'
+                save('controls-restored')
             self.clean_quiescent(record)
             with cleanup_step('private-inventory'):
                 private=self.shared_cleanup('inventory',record)
@@ -1369,20 +1385,20 @@ class LocalDevice:
                 triggers.append('resident-installer-evidence')
             if not restarted and private.get('external_update_hint'):
                 triggers.append('updater-transaction-unresolved')
-            if triggers:
-                save('restart-required')
-                return {'removed':False, 'verified_clean':False, 'restart_required':True, 'restart_triggers':triggers}
             present = None
-            # A queued scan is not evidence that the hub has retired our
-            # registration. Recheck even on resume after controls-restored.
             chooser_removal = not provision.LEGACY_NODE_BETA and os.path.lexists(ROOT/'external-home.json')
-            if chooser_removal:
+            if chooser_removal or 'chooser_rollback_sha256' in record:
                 present = self.apps()
                 if APP in present:
                     with cleanup_step('provision-rollback'):
-                        snapshot = read_journal(ROOT/'ls2-provision-snapshot.json')
-                        provision.verify_chooser_removal_registration(
-                            self.rpc, snapshot, refreshed=refreshed_provision)
+                        if not chooser_removal:
+                            raise ValueError('provision_evidence_changed')
+                        if self.chooser_restart_pending(record, refreshed_provision, current_boot,
+                                                        other_restart=bool(triggers)):
+                            triggers.append('package-removal-unverified')
+            if triggers:
+                save('restart-required')
+                return {'removed':False, 'verified_clean':False, 'restart_required':True, 'restart_triggers':triggers}
             if provision.LEGACY_NODE_BETA:
                 present = self.apps()
                 if preview_boot:
@@ -1484,6 +1500,42 @@ class LocalDevice:
             save('private-cleanup')
         return {'removed':True,'verified_clean':True,'applications_services_startup_removed':True,'private_cleanup_verified':True,
                 'temporary_files_retained':self.has_untracked_support(record)}
+
+    def chooser_restart_pending(self, record, refreshed, current_boot, *, other_restart):
+        """On the affected hub, load the restored registration at boot before removal."""
+        import provision
+        from clean_removal import boot_format
+        snapshot = read_journal(ROOT/'ls2-provision-snapshot.json')
+        if 'chooser_rollback_sha256' in record:
+            if (not isinstance(snapshot, dict) or refreshed is not None
+                    or sha(provision.encoded(snapshot)) != record['chooser_rollback_sha256']
+                    or provision.snapshot_capabilities(snapshot) != provision.COMPOSITOR_CAPABILITIES):
+                raise ValueError('provision_evidence_changed')
+            baseline = record.get('cleanup_boot_id')
+            if boot_format(baseline) != 'session' or boot_format(current_boot) != 'session':
+                raise ValueError('boot_id_unavailable')
+            if current_boot == baseline or other_restart:
+                return True
+            # The new hub read the original files at startup. A full scan here
+            # would undo the benefit of the restart. Still check files on both
+            # sides of the live alias probe on every attempt.
+            provision.verify_embedded_activation_retired(snapshot, already_refreshed=True)
+            return False
+
+        needs_restart = (isinstance(snapshot, dict)
+                         and provision.snapshot_capabilities(snapshot) == provision.COMPOSITOR_CAPABILITIES
+                         and chooser_requires_restart())
+        if not other_restart or needs_restart:
+            provision.verify_chooser_removal_registration(self.rpc, snapshot, refreshed=refreshed)
+        if not needs_restart:
+            return False
+        if boot_format(current_boot) != 'session':
+            raise ValueError('boot_id_unavailable')
+        # A restart earlier in the removal cannot cover this rollback.
+        record['cleanup_boot_id'] = current_boot
+        record.pop('cleanup_verified_boot_id', None)
+        record['chooser_rollback_sha256'] = sha(provision.encoded(snapshot))
+        return True
 
     def verify_beta_rollback(self, record, snapshot):
         import provision

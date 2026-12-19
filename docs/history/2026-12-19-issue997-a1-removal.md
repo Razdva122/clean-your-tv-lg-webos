@@ -70,7 +70,7 @@ owner action was requested.
 The `PartialDeviceRemoval` fixture exercises the actual cleanup coordinator,
 with modeled files, registration replies and package operations. The exact
 missing-service reply above led to two full scan requests before removal on
-both `b6241373` and integration base `4669671d`. The updated path requests
+both `b6241373` and integration base `4669671d`. The path at `5a6e081d` requests
 one scan after rollback. It checks the restored files on both sides of the
 live probe. With a lost package reply, a new invocation scans again before
 checking the alias, even at the controls-restored checkpoint. A changed
@@ -80,6 +80,37 @@ Run from the checkout root with the project's Python environment:
 
 ```sh
 PYTHONPATH=root-edition:root-edition/runtime:root-edition/tests \
-  .venv-cytv/bin/python -m unittest test_clean_removal test_root_provision \
-  test_install_home_chooser test_external_home
+  .venv-cytv/bin/python -m unittest test_clean_removal test_simple_removal \
+  test_root_provision test_install_home_chooser test_external_home \
+  test_install_driver test_update_setup
 ```
+
+## W21U restart and continuation
+
+The earlier scan check did not cover removal of the restored registration.
+For standard Root with Home Chooser, a compositor snapshot and the exact
+factory hub digest above, the coordinator now pauses before package removal.
+It saves the digest of the restored snapshot in the existing removal journal
+and binds the restart to the session that completed rollback. The installer
+uses its existing restart prompt. It does not reboot the TV automatically.
+
+Continuing in the same session leaves the package in place. In a new session
+the coordinator checks the snapshot digest, both file readbacks and the live
+alias without issuing another full scan. A failed readback blocks removal
+and allows another check without repeating the restart. No new permission or
+network endpoint is needed. Other hub builds retain their previous scan path.
+
+The offline check used two separate QEMU ARM 7.2.22 boots with Linux
+6.1.0-58-armmp, the read-only LG filesystem above, private ARM Python
+3.13.17 and the packaged Root Updater coordinator. In the first guest,
+rollback restored the modeled SDK registration, the factory scan ran once
+and the coordinator withheld removal on both attempts. The second guest
+loaded the restored files at startup and resumed the first guest's journal.
+The factory service acknowledged deregistration, the preview method was
+absent on readback and the hub still answered a separate query.
+
+The harness used the factory LS2 client for deregistration. It modeled
+the app installer, catalogue, package terminal and unrelated TV services.
+This verifies the registration step and the coordinator's restart handling.
+The cause inside the firmware remains unknown. A complete removal through
+the TV installer and the physical A1 restart behavior remain unverified.
