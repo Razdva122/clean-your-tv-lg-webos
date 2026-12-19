@@ -175,6 +175,7 @@ class Installer:
         self.helper_retry = lambda: False
         self.storage_preflight_review = None
         self.before_no_root_staging = None
+        self.confirm_lightweight = None
         self.reconnect = None
         self.root_reinstall_payload = None
         self.root_reinstall_home = None  # Home button choice saved with the removal receipt (#997)
@@ -1137,6 +1138,31 @@ printf '%s' "$cytv_state"
         from .no_root_observer import inspect_root_ssh_storage
         inspect_root_ssh_storage(self, bundles, ramfs)
 
+    def _no_root_packages(self, bundles):
+        """Select once, before computing receipt hashes or stopping Helper."""
+        root_ssh = self.profile.get('connection') == 'root-ssh'
+        handoff = bool(getattr(self, '_root_handoff', None))
+        if (root_ssh or handoff or self.manifest.get('lightweight_media') != 1
+                or package.SCREENSAVER_IPK not in bundles):
+            return bundles, storage.install(self.remote, bundles, self.progress,
+                                            root=root_ssh and handoff, no_root_root_ssh=root_ssh and not handoff)
+        try:
+            return bundles, storage.install(self.remote, bundles, self.progress)
+        except storage.TVStorageShortfall:
+            from .lightweight import compact, fresh
+            if self.confirm_lightweight is None or not fresh(self):
+                raise
+            self.progress('Checking space for No-root with 1080p videos and still images instead of 4K videos.')
+            selected = compact(bundles)
+            storage.install(self.remote, selected, self.progress)
+            self.progress('An interruption may require a separate uninstall. Only verified packages from this setup can be removed.')
+            if self.confirm_lightweight() is not True:
+                raise EOFError
+            # Recheck after the user has reviewed the offer.
+            if not fresh(self):
+                raise
+            return selected, storage.install(self.remote, selected, lambda _: None)
+
     def install(self, inventory, ssap_key=None, migrate=False, reinstall=None):
         # All local validation precedes the durable mutation receipt.
         pending = self.store.pending(self.profile)
@@ -1189,6 +1215,8 @@ printf '%s' "$cytv_state"
             archive, version = ribbon
             bundles[package.RIBBON_IPK], _ = package.personalize(archive, package.RIBBON_APP, inventory)
             versions[package.RIBBON_APP] = version
+        original = bundles
+        bundles, ramfs = self._no_root_packages(original)
         expected = {}
         for data in bundles.values():
             for name, content in package.data_files(data).items():
@@ -1200,13 +1228,14 @@ printf '%s' "$cytv_state"
         expected[HELPER_STATE + '/ssap-key.json'] = hashlib.sha256(key_data).hexdigest()
         expected[HELPER_STATE + '/apps.json'] = hashlib.sha256(apps_data).hexdigest()
         root_ssh = self.profile.get('connection') == 'root-ssh'
-        handoff = bool(getattr(self, '_root_handoff', None))
-        ramfs = storage.install(self.remote, bundles, self.progress,
-                                root=root_ssh and handoff, no_root_root_ssh=root_ssh and not handoff)
         from . import no_root_observer
         pending = no_root_observer.begin(self, 'install', bundles, versions, expected,
             {'ssap-key.json': key_data, 'apps.json': apps_data}, setup_activation=True, ramfs=ramfs)
-        result = self.continue_no_root(pending)
+        if bundles is not original:
+            # Only this uninterrupted call may submit new lightweight slots.
+            result = no_root_observer.continue_operation(self, pending, initial=True)
+        else:
+            result = self.continue_no_root(pending)
         if tile and root_ssh:
             if result.get('installed') != 'no-root' or self.store.pending(self.profile):
                 raise UserError('Verify the original No-root installation before setting up updates.',
@@ -2741,7 +2770,13 @@ print('CYTV_PROJECT_REMOVED')
             raise UserError('LG Home routing could not be verified. Keep recovery data.') from None
 
     def uninstall_project(self):
-        pending=self.store.request_clean_removal(self.profile)
+        from .lightweight import possible_hd_install, removal_scope
+        original = self.store.pending(self.profile)
+        if possible_hd_install(original or {}):
+            slots = removal_scope(self, original)
+            pending = self.store.request_clean_removal(self.profile, hd_slots=slots)
+        else:
+            pending = self.store.request_clean_removal(self.profile)
         return self.continue_clean_removal(pending)
 
     def continue_clean_removal(self, expected_pending):
@@ -2968,8 +3003,7 @@ print('CYTV_PROJECT_REMOVED')
 
     def uninstall(self, full_project=False):
         if full_project:
-            pending=self.store.request_clean_removal(self.profile)
-            return self.continue_clean_removal(pending)
+            return self.uninstall_project()
         pending = self.store.pending(self.profile)
         if self.profile['edition']=='no-root' and (not pending or pending.get('recovery_protocol')=='no-root-original-stream-v1'):
             from . import no_root_observer

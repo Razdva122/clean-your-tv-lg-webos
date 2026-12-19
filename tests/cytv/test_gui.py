@@ -822,6 +822,30 @@ class GuiTests(unittest.TestCase):
         w.show_prompt(Prompt('Alternative edition [0]: ', [('1', BETA_TITLE, NOTICE), ('0', 'Cancel', '')]))
         self.assertIn('Try Root Beta', [button.text() for button in w.form.findChildren(QPushButton)])
 
+    def test_lightweight_confirmation_defaults_to_cancel(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from cytv.desktop import Channel
+        from cytv.prompts import HD_PROMPT
+        for action, answer in [('enter', 'n'), ('cancel', 'n'), ('accept', 'y')]:
+            w = Wizard()
+            self.addCleanup(w.close)
+            w.channel = Channel(lambda *_: None)
+            w.show()
+            self.app.processEvents()
+            w.show_prompt(Prompt(HD_PROMPT + ' [y/N]: '))
+            self.app.processEvents()
+            self.assertEqual(w.form.findChild(QLabel, 'promptTitle').text(), HD_PROMPT)
+            yes, no = w.form.findChildren(QPushButton)
+            self.assertTrue(no.isDefault())
+            self.assertTrue(no.hasFocus())
+            if action == 'enter':
+                QTest.keyClick(no, Qt.Key.Key_Return)
+            else:
+                (no if action == 'cancel' else yes).click()
+            self.assertEqual(w.channel.answers.get_nowait(), answer)
+            w.close()
+
     def test_beta_confirmation_names_the_action_and_cancel(self):
         from cytv.desktop import Channel
         for choice, action in (('y','Try Root Beta'),('n','Cancel')):

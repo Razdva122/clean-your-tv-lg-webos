@@ -459,7 +459,7 @@
         el.setAttribute('data-wallpaper-id', item.id);
         mediaCard(el, item.title, 'video', {
           url: 'wallpapers/ribbon-preview.jpg',
-          qualities: ['4k', '1080p']
+          qualities: item.qualities
         });
         var credit = node('small', el);
         credit.textContent = t('Video by') + ' ' + item.author;

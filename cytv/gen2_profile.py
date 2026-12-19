@@ -32,6 +32,12 @@ _CURRENT = dict(_COMMON, **{
     'browser-profile.js': '87fb9954f55ddcf12fbc778f72d85eb013dc63a5f18558772239679a940925c6',
     'user-data.js': 'b90116a492451f7e0d6dd2b4670d8e09190a9ea432ace81ee92c5f2fc59d428e',
 })
+# The bundled video selectors now also support 1080p-only media. Profile
+# serialization is unchanged. Accept the new selectors only as a reviewed pair.
+_MEDIA_READERS = dict(_CURRENT, **{
+    'screensaver-config.js': '54186a6c92d66fe199e7dd90a5f7435147287b7fb97669d6056e2f79a220b401',
+    'wallpaper-library.js': '20a5866a8422e30ef2931f1685796c6ecfcdb9fe06457f3e2a4ec63ad4a3358d',
+})
 # The later build changes quota error reporting for installing a theme.
 # Both use the same IndexedDB schema, readProfileRecords and replaceProfileRecords.
 _THEME_STORES = {'8eac2cf2d38eb2beae515aa4309d93cde10559e0148edd1be02dd2fd1dc5e2a2',
@@ -68,12 +74,12 @@ def _target(installer, resolution):
     _require(info['id'] == HOME and info['main'] == 'index.html' and info['type'] == 'web'
              and info['cytvProductGeneration'] == 2 and info['resolution'] == resolution)
     readers = {name: hashlib.sha256(files[prefix + name]).hexdigest() for name in _COMMON}
-    _require(readers in (_COMMON, _CURRENT))
+    _require(readers in (_COMMON, _CURRENT, _MEDIA_READERS))
     _require(hashlib.sha256(files[prefix + 'theme-store.js']).hexdigest() in _THEME_STORES)
     _require(hashlib.sha256(files[prefix + 'theme-data.js']).hexdigest() in _THEME_DATA)
     _require(hashlib.sha256(files[prefix + 'profile-bootstrap.js']).hexdigest() in _PROFILE_BOOTSTRAPS)
     wallpaper = hashlib.sha256(files[prefix + 'personal-wallpaper.js']).hexdigest()
-    if readers == _CURRENT:
+    if readers != _COMMON:
         _require(wallpaper == '00981de7a00f6808400b7baf6546f53005c7d396d22edf9593e6b2e73c534f4a')
     else:
         _require(wallpaper in _PERSONAL_WALLPAPERS)

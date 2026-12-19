@@ -77,6 +77,9 @@ function at(p,expected,fn){
  finally{fs.closeSync(fd);process.chdir(prior);if(!same(priorStat,fs.statSync('.')))fail();}
 }
 function remove(p,expected,emptyOnly){
+ // Scoped cancellation leaves package files and registrations to the vendor.
+ // Only the original staging directory can be swept by this operation.
+ if(input.hd_stage&&input.action==='sweep'&&path.dirname(p)!==publicRoot+'/cytv-'+input.hd_stage)fail();
  var chain=ancestry(path.dirname(p)),leaf=path.basename(p);
  var count=0;
  function walk(name,pin,depth){if(depth>32)fail();at(name,pin,function(fd){fs.readdirSync('.').forEach(function(child){
@@ -331,7 +334,7 @@ if(input.guard_owner){
   if(selected){
    var cancellationInput={root:selected,public_root:input.public_root,plan:input.plan,goal:input.removal,
                           finalizing:input.finalizing,retire:input.action==='history',
-                          inspect:input.action==='binding',receipt:receipt};
+                          inspect:input.action==='binding'||input.inspect_only===true,receipt:receipt};
    try{owned=/* CYTV_OWNED_CANCELLATION */null;}
    catch(e){
     // Old history is optional once both reservation paths are absent.
@@ -356,6 +359,7 @@ if(input.action==='binding'){
 installerRoots.forEach(function(root){try{privateInstaller(root);var operations=(root===rootInstaller?rootPrivate:root)+'/operations';if(exists(operations)){ancestry(operations);var ids=fs.readdirSync(operations);reply.resident_installer=reply.resident_installer||ids.length>0;ids.forEach(function(id){if(/^[a-f0-9]{32}$/.test(id)&&reply.staging_ids.indexOf(id)<0)reply.staging_ids.push(id);});if(reply.staging_ids.length>128)fail();}}catch(e){blocked('installer-private',e);}});
 if(input.action==='history'){
  installerRoots.forEach(function(root){try{
+  if(input.hd_stage&&selected!==root)return;
   privateInstaller(root);
   // Releasing the owned reservation opens ordinary installation again.
   // Retire its exact operation only, without sweeping any successor's root.
@@ -664,6 +668,7 @@ function controlIdentity(file,done){var fd,stat,raw;
  }catch(e){finish(e);}});unzip.end(raw);
 }
 var stages=[];try{if(exists(publicRoot)){ancestry(publicRoot);stages=fs.readdirSync(publicRoot).filter(function(name){return /^cytv-[a-f0-9]{32}$/.test(name);});}}catch(e){blocked('installer-staging',e);}
+if(input.hd_stage)stages=stages.filter(function(name){return name==='cytv-'+input.hd_stage;});
 function next(){if(!stages.length){process.stdout.write(JSON.stringify(reply));return;}var stage=stages.shift(),dir=publicRoot+'/'+stage,known=reply.staging_ids.indexOf(stage.slice(5))>=0,pin,files,owned=false;
  try{pin=fs.lstatSync(dir);if(!pin.isDirectory()||pin.isSymbolicLink()){if(known)visit(dir,'installer-staging');next();return;}files=fs.readdirSync(dir);}catch(e){if(known)blocked('installer-staging',e);next();return;}
  function retire(name,expected){if(!expected)return;owned=true;try{if(!same(pin,fs.lstatSync(dir)))fail();if(input.action==='sweep')remove(dir+'/'+name,expected);if(exists(dir+'/'+name))reply.present.push('installer-staging '+name);}catch(e){blocked('installer-staging',e);}}
@@ -762,7 +767,7 @@ _PRIOR_OPERATION_RESTART = 'prior-operation-unresolved'
 _BOOT_PROOF_KINDS = {1: 'volatile-marker', 2: 'kernel-only', 3: 'kernel-uptime'}
 
 
-def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=False, guard=False,
+def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=False, guard=False, inspect_only=False,
             allow_empty_dirs=False, pending=None, drain_services=(), allow_home_app=False,
             allow_helper_app=False, allow_ribbon_app=False):
     if pending is None:
@@ -781,6 +786,10 @@ def _device(installer, action, proof=None, *, after_stop=False, wait_for_idle=Fa
         from . import no_root_observer
         from .errors import connection_interrupted
         request['guard_owner'] = True
+        if inspect_only:
+            request['inspect_only'] = True
+        if 'hd_slots' in pending:
+            request['hd_stage'] = pending['previous']['observer_operation']
         if (allow_empty_dirs and action in ('inventory', 'sweep', 'stop')
                 and pending.get('removals', {}).get(APPS[0]) == 'terminal'):
             request['allow_empty_helper'] = True
@@ -1023,6 +1032,9 @@ def remove_single_tile(installer, *, check_only=False):
         raise UserError('The TV package result could not be verified. Review recovery options before continuing.',
                         reason_code='pending-operation')
     installed = any(row.get('id') == TILE_APP for row in installer.installed_apps())
+    if 'hd_slots' in pending and installed:
+        from .no_root_observer import refuse
+        refuse()
     if not installed:
         if 'single_tile' in manifest or status is not None:
             installer.verify_absent(TILE_APP)
@@ -1181,6 +1193,14 @@ def continue_removal(installer, expected_pending):
     pending = installer.store.pending(installer.profile)
     if pending != expected_pending or not pending or pending.get('recovery_protocol') != 'clean-removal-v1':
         raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
+    from .lightweight import possible_hd_install, removal_scope
+    from .no_root_observer import refuse
+    original = pending.get('previous') or {}
+    scoped = possible_hd_install(original)
+    if scoped != ('hd_slots' in pending):
+        refuse()
+    if scoped and pending.get('stage') != 'verified-clean':
+        removal_scope(installer, original, pending)
     # A mismatched installer cannot begin dismantling the daily product and
     # discover only at the last step that it cannot remove the entry it owns.
     remove_single_tile(installer, check_only=True)
@@ -1545,6 +1565,8 @@ def continue_removal(installer, expected_pending):
                 targets.add(app)
                 sam_readback.add(app)
 
+    if scoped and not targets.intersection(APPS).issubset(pending['hd_slots']):
+        refuse()
     configuration_pending = cancellation.get('eim_pending') or cancellation.get('launch_pending')
     configuration_settled = False
     if configuration_pending:
@@ -1760,6 +1782,11 @@ def continue_removal(installer, expected_pending):
                 if RIBBON_APP in listed:
                     raise catalog_conflict(listed)
         installer.progress(message)
+        if scoped:
+            live = store.pending(profile)
+            if (not live or live.get('previous') != original or live.get('removal_operation') != pending['removal_operation']
+                    or app not in removal_scope(installer, original, live)):
+                refuse()
         removals[app] = 'submitted'
         checkpoint = {'stage': 'package-removal', 'removals': removals}
         if guard and 'package-removal-unverified' in boot_triggers:

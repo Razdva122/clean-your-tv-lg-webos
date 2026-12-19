@@ -538,6 +538,9 @@ class SSAP:
                 raise
             installed = None
         apps = installed.get('apps') if isinstance(installed, dict) and installed.get('returnValue') is not False else None
+        # Retain only a decision. Hidden entries disappear from the UI inventory.
+        from .lightweight import clear_catalog
+        self.clear_media_catalogs = clear_catalog(points) and clear_catalog(apps)
         if not inputs_available:
             # A second required read confirms pairing and transport still work
             # after the optional queries. Use the latest application list.

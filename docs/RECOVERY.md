@@ -359,6 +359,22 @@ alone does not finish removal. The removal confirmation cannot be bypassed with
 
 ### Uncertain No-root package operations (#201)
 
+If you chose the smaller No-root package with 1080p videos, keep the saved
+connection and recovery files. Recovery can finish configuration once all
+original package requests have succeeded and installed versions and files
+match. Otherwise recovery stops without sending more packages. An empty
+app list cannot establish that an unsent package is absent. Save the
+diagnostic report if recovery is blocked.
+
+**Return to LG Home** keeps the installation pending. To cancel a partial
+1080p installation, use **Maintenance → Uninstall Clean Your TV** or
+`cytv uninstall --edition no-root` with the original saved connection. This
+is a separate destructive choice and removes preferences with the verified
+packages. The installer checks the original operation, successful requests,
+installed versions, files and package paths. If a package appeared independently,
+evidence is incomplete or a request is unresolved, stop and retain the report.
+After verified cleanup, a new installation requires a fresh choice.
+
 If desktop No-root setup reports a [storage estimate](DESKTOP_INSTALL.md#desktop-installation-storage-estimate),
 include the existing `Storage estimate` line in your report with its location,
 required space, available space and shortfall. Keep any unknown values as shown.
