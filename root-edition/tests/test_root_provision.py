@@ -177,6 +177,20 @@ class ProvisionTests(unittest.TestCase):
             self.assertEqual(verify.call_count, 2)
             self.assertEqual(rpc.call_count, 4)
 
+    def test_chooser_scan_cannot_replace_live_absence_or_cover_a_changed_snapshot(self):
+        saved = {'phase':'rolled-back', 'capabilities':p.COMPOSITOR_CAPABILITIES}
+        denied = {'returnValue':False, 'errorCode':-1, 'errorText':'Permission denied'}
+        with patch.object(p, 'verify_restored_files'), patch.object(p, 'refresh') as refresh, \
+                patch.object(p, '_luna_reply', return_value=denied) as probe, \
+                patch.object(p.time, 'monotonic', side_effect=[0, 0, 4]), patch.object(p.time, 'sleep'):
+            with self.assertRaisesRegex(ValueError, 'provision_evidence_changed'):
+                p.verify_chooser_removal_registration(MagicMock(), dict(saved, capabilities=[]), refreshed=saved)
+            probe.assert_not_called()
+            with self.assertRaisesRegex(ValueError, 'activation retirement unverified'):
+                p.verify_chooser_removal_registration(MagicMock(), saved, refreshed=saved)
+            probe.assert_called_once()
+            refresh.assert_not_called()
+
     def test_stale_embedded_adapter_permission_blocks_beta_package_removal(self):
         rpc = MagicMock(return_value={'returnValue':True, 'api':{'/c1AdapterStatus':[p.LEASE_NAME+'.adapter-status']}})
         with patch.object(p, 'refresh') as refresh, patch.object(p.time, 'monotonic', side_effect=[0, 4]):
