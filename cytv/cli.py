@@ -1140,7 +1140,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     # the standard setup is unchanged.
                     # A reinstallation starts from the mode recorded on the TV; --yes keeps it,
                     # or asks when it cannot be read.
-                    current_home = home_chooser.recorded(installer.remote) if reinstall else None
+                    current_home = home_chooser.recorded(installer) if reinstall else None
                     if not args.yes or current_home is not None:
                         home_choice = home_chooser.offer(installer, ask, write, current=current_home, keep=args.yes)
                     if reinstall:

@@ -12,7 +12,7 @@ from cytv import cli, state
 
 class RootReinstallationFlowTests(unittest.TestCase):
     def run_install(self, pending=False, approve=True, non_interactive=False, native=False, extra=(), manifest=None,
-                    preflight=None, yes=True, answer=None, home_record=''):
+                    preflight=None, yes=True, answer=None, home_record='CYTV_HOME absent'):
         with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.Installer') as cls, \
                 patch('cytv.cli.package.verify_payload', return_value=manifest or {}):
             (Path(tmp) / 'fallback.png').write_bytes(b'fallback')
@@ -206,6 +206,16 @@ class RootReinstallationFlowTests(unittest.TestCase):
                 self.assertEqual(inst.root_reinstall_home, recorded)
                 self.assertEqual(selected.call_count, 1 if recorded else 0)
 
+    def test_yes_keeps_verified_mode_but_still_requires_reinstall_approval(self):
+        from cytv import home_chooser
+        with patch.object(home_chooser, 'observe', return_value={'installed': True, 'launcher_active': False}):
+            code, inst, questions, _ = self.run_install(home_record='CYTV_HOME home-chooser\n', approve=False)
+        self.assertEqual(code, 0)
+        self.assertEqual(inst.home_manager, home_chooser.MANAGER)
+        self.assertTrue(any('Reinstall Root?' in q for q in questions))
+        self.assertFalse(any('Home button' in q for q in questions))
+        inst.install.assert_not_called()
+
     def test_yes_asks_for_the_home_mode_when_the_record_is_unreadable(self):
         from cytv import home_chooser
         for answer, manager in (('1', None), ('2', home_chooser.MANAGER)):
@@ -217,7 +227,7 @@ class RootReinstallationFlowTests(unittest.TestCase):
                 return 'y' if 'Reinstall Root?' in question else 'n'
             with self.subTest(answer=answer), \
                     patch.object(home_chooser, 'observe', return_value={'installed': True, 'launcher_active': False}):
-                code, inst, _, output = self.run_install(home_record='{', answer=reply)
+                code, inst, _, output = self.run_install(home_record='CYTV_HOME invalid', answer=reply)
                 self.assertEqual(code, 0, str(output))
                 self.assertEqual(len(asked), 1)
                 self.assertEqual(inst.home_manager, manager)
