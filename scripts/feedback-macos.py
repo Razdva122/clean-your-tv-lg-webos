@@ -36,6 +36,10 @@ def check(bundle, fields, component):
             raise ValueError('Wrong packaged identity: ' + key)
 
 
+def verify_arm64(executable):
+    subprocess.run(['lipo', executable, '-verify_arch', 'arm64'], check=True)
+
+
 def package(version, source):
     fields = identity(version, source)
     archive = Path('dist/cytv-macos-arm64.zip')
@@ -52,7 +56,7 @@ def package(version, source):
         check(final, fields, component)
         subprocess.run(['codesign', '--verify', '--deep', '--strict', final], check=True)
         executable = final / 'Contents/MacOS/cytv'
-        subprocess.run(['lipo', '-verify_arch', 'arm64', executable], check=True)
+        verify_arm64(executable)
         for flag in ('--check-payload', '--check-runtime', '--smoke-test'):
             subprocess.run([executable.resolve(), flag], check=True,
                            env=dict(os.environ, QT_QPA_PLATFORM='offscreen'))

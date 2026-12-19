@@ -142,7 +142,9 @@ activity.subprocess.Popen = reply_to
                     self.assertNotIn(private,json.dumps(detail))
                 self.assertEqual(fresh().native_install(operation,base),saved)
                 calls=(bundle/'calls').read_text().splitlines()
-                self.assertEqual(calls,['list','create']+(['list'] if '"returnValue":true' in reply else []))
+                # Missing or non-integer IDs stop registration before readback.
+                readback = '"returnValue":true' in reply and '"activityId":17' in reply
+                self.assertEqual(calls,['list','create']+(['list'] if readback else []))
                 self.assertTrue((bundle/'activity-registration.json').is_file())
                 self.assertFalse((bundle/'recovery-provision.json').exists())
 
