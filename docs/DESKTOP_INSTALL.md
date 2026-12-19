@@ -342,16 +342,25 @@ Developer commands and offline screenshots: [desktop build reference](developmen
 <!-- Anchors retained for links to earlier guide headings. -->
 <a id="offline-interface-previews"></a>
 
-## Storage estimates in candidate builds
+## Desktop installation storage estimate
 
-CYTV desktop installation reports **required / available / shortfall** in MiB before
-submitting packages, separately for each target filesystem. Requirements sharing
-a filesystem are added together. The conservative budget uses unpacked IPK file
-sizes rounded to 4 KiB, staging/recovery copies and a 16 MiB reserve per filesystem.
-It retains existing files rather than subtracting space that might later be freed.
-This is an estimate: firmware installer scratch usage and existing device-specific
-backups can still require more. If capacity cannot be read, package submission
-stops with the required estimate and explicitly unknown available/shortfall values.
+The No-root desktop installer in v1.34.0 checks TV storage before submitting
+packages. Each `Storage estimate` line names a location such as `/media/developer`
+and shows **required**, **available** and **shortfall** in MiB for that filesystem.
+A positive shortfall stops installation before package submission. Free space
+on another filesystem cannot cover the gap.
+
+CYTV adds requirements that share a filesystem. The estimate includes unpacked
+IPK entries rounded to 4 KiB blocks, staging and recovery copies, and a 16 MiB
+reserve per filesystem. It assumes existing files stay in place. The TV installer
+may need extra temporary space or larger backups.
+
+If CYTV says available space and shortfall could not be determined, the check
+stopped because it could not read the capacity. This does not establish a
+shortfall. If an operation is pending, keep the saved connection and follow
+[interrupted setup or removal](RECOVERY.md#interrupted-setup-or-removal).
+
+## Storage estimates in candidate builds
 
 Personal wallpapers show separate estimates for computer temporary storage, TV
 video cache and TV app storage. CYTV keeps these figures visible after transfer;
