@@ -205,19 +205,24 @@ class OfferTests(unittest.TestCase):
 
     def test_the_owner_chooses_when_the_mode_or_home_chooser_is_unreadable(self):
         manager, unreadable = home_chooser.MANAGER, home_chooser.UNREADABLE
-        for reply, current, default in (('CYTV_HOME_CHOOSER 1 0 0', unreadable, home_chooser.STANDARD),
-                                        (OSError('ssh'), unreadable, home_chooser.STANDARD),
-                                        (OSError('ssh'), manager, manager)):
+        standard = home_chooser.STANDARD
+        for reply, current in [('CYTV_HOME_CHOOSER 1 0 0', unreadable), (OSError('ssh'), manager),
+                               (OSError('ssh'), standard), ('CYTV_HOME_CHOOSER 0 0 0', manager),
+                               ('CYTV_HOME_CHOOSER 0 1 0', standard), ('CYTV_HOME_CHOOSER 1 1 0', standard)]:
             for keep in (False, True):
                 with self.subTest(reply=reply, current=current, keep=keep):
                     installer = SimpleNamespace(remote=ProbeRemote(reply))
-                    for answer, expected in (('', default), ('1', home_chooser.STANDARD), ('2', manager)):
-                        self.assertEqual(home_chooser.offer(installer, lambda prompt: answer, self.console(),
+                    for answer, expected in [('1', standard), ('2', manager)]:
+                        replies = iter(['', answer])
+                        self.assertEqual(home_chooser.offer(installer, lambda _: next(replies), self.console(),
                                                             current=current, keep=keep), expected)
-        # After Home Chooser itself was removed, the standard setup applies.
-        for current in (manager, unreadable):
-            installer = SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 0 0 0'))
-            self.assertIsNone(home_chooser.offer(installer, self.fail, self.console(), current=current))
+                        self.assertIsNone(next(replies, None))
+
+    def test_absent_chooser_and_standard_record_need_no_choice(self):
+        installer = SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 0 0 0'))
+        for keep in (False, True):
+            self.assertIsNone(home_chooser.offer(installer, self.fail, self.console(),
+                                                current=home_chooser.STANDARD, keep=keep))
 
     def test_only_explicit_absence_skips_the_reinstall_question(self):
         for reply in ('', 'unexpected', 'CYTV_HOME absent\nextra', OSError('ssh'), UserError('denied')):
@@ -245,6 +250,7 @@ class OfferTests(unittest.TestCase):
             check(None)
             valid = '{"schema":1,"manager":"home-chooser"}'
             for value in ('', '{', '[]', valid.replace('1', 'true'), valid.replace('1', '1.0'),
+                          '{"schema":1,"manager":"other","manager":"home-chooser"}',
                           valid.replace('home-chooser', 'other'), valid[:-1] + ',"extra":1}', valid + ' '*65536):
                 with self.subTest(sample=value[:64]):
                     path.write_text(value)

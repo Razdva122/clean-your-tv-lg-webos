@@ -64,7 +64,12 @@ def read_mode():
         raw = stream.read(65537)
     if len(raw) > 65536:
         return "invalid"
-    value = json.loads(raw.decode("utf-8"))
+    def unique_fields(pairs):
+        value = dict(pairs)
+        if len(value) != len(pairs):
+            raise ValueError("duplicate field")
+        return value
+    value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
     if value == {"schema": 1, "manager": "home-chooser"} and type(value["schema"]) is int:
         return "home-chooser"
     return "invalid"
@@ -171,19 +176,27 @@ def offer(installer, ask, write, *, current=None, keep=False):
     from . import prompts
     from .terminal import console
     try:
-        if not observe(installer.remote)['installed']:
-            return None
+        state = observe(installer.remote)
     except UserError:
         if current is None:
             return None
-        keep = False
-    if keep and current == MANAGER:
-        return current
+        current = UNREADABLE
+    else:
+        if not state['installed']:
+            if current is None or (current == STANDARD and not state['launcher_active']):
+                return None
+            current = UNREADABLE
+        elif current == STANDARD and state['launcher_active']:
+            current = UNREADABLE
+        if keep and current in (MANAGER, STANDARD):
+            return current
     write = console(write)
     write.heading(HEADING)
     write.option(1, CYTV_TITLE, CYTV_DETAIL)
     write.option(2, CHOOSER_TITLE, CHOOSER_DETAIL)
     prompt, default = (KEEP_PROMPT, 2) if current == MANAGER else (PROMPT, 1)
+    if current == UNREADABLE:
+        prompt, default = HEADING, None
     choice = MANAGER if prompts.number(ask, write, prompt, 1, 2, default=default) == 2 else STANDARD
     write(CHOOSER_TITLE if choice == MANAGER else CYTV_TITLE)
     return choice

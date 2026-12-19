@@ -1493,7 +1493,8 @@ class CLITests(unittest.TestCase):
             self.assertFalse(list(Path(tmp).glob('reports/*.json')))
             self.assertIsNone(state.Store(tmp).pending(state.target('192.0.2.10','root')))
             ssap.assert_not_called()
-            self.assertFalse(any('uninstall' in command for command in remote.calls))
+            self.assertFalse(any('uninstall' in command or 'CYTV_HOME_CHOOSER' in command
+                                 or 'external-home.json' in command for command in remote.calls))
         for flags, answers, expected in [(['--yes'], [''], 0), (['--yes','--non-interactive'], [], 2)]:
             with self.subTest(flags=flags), tempfile.TemporaryDirectory() as tmp, \
                  patch('cytv.cli.Installer.version_summary', return_value=['Root: 0.1.4 → 0.1.5 (Update)']), \
@@ -1503,7 +1504,8 @@ class CLITests(unittest.TestCase):
                 code, output, _ = self.run_cli(['--host','192.0.2.10','--edition','root','--data-dir',tmp]+flags, answers, remote=remote)
                 self.assertEqual(code, expected, output)
                 ssap.assert_not_called()
-                self.assertFalse(any('uninstall' in command for command in remote.calls))
+                self.assertFalse(any('uninstall' in command or 'CYTV_HOME_CHOOSER' in command
+                                 or 'external-home.json' in command for command in remote.calls))
 
     def test_install_checks_pending_state_and_offers_inline_completion(self):
         from unittest.mock import MagicMock

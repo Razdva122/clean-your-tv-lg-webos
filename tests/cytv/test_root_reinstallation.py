@@ -25,7 +25,8 @@ class RootReinstallationFlowTests(unittest.TestCase):
             inst = cls.return_value
             inst.home_manager = None  # Installer default; a Mock attribute would read as a mode.
             inst.root_reinstall_home = None
-            inst.remote.run.return_value = home_record
+            from cytv.home_chooser import PROBE
+            inst.remote.run.side_effect = lambda cmd, **kw: 'CYTV_HOME_CHOOSER 0 0 0' if cmd == PROBE else home_record
             inst.manifest = manifest or {}
             if native:
                 def retained_native(**_):
@@ -46,6 +47,8 @@ class RootReinstallationFlowTests(unittest.TestCase):
             self.output = output
             def ask(question):
                 questions.append(str(question))
+                if 'Reinstall Root using this installer' in question:
+                    return 'y'
                 if answer is not None:
                     return answer(str(question))
                 return ('y' if approve else 'n') if 'Reinstall Root?' in question else 'n'
@@ -188,9 +191,9 @@ class RootReinstallationFlowTests(unittest.TestCase):
         from cytv import home_chooser
         manager = home_chooser.MANAGER
         for recorded, yes, expected in ((manager, False, {'current': manager, 'keep': False}),
-                                        (None, False, {'current': None, 'keep': False}),
+                                        (None, False, {'current': home_chooser.STANDARD, 'keep': False}),
                                         (manager, True, {'current': manager, 'keep': True}),
-                                        (None, True, None)):
+                                        (None, True, {'current': home_chooser.STANDARD, 'keep': True})):
             with self.subTest(recorded=recorded, yes=yes), \
                     patch.object(home_chooser, 'recorded', return_value=recorded), \
                     patch.object(home_chooser, 'offer', return_value=recorded) as offer, \
@@ -198,10 +201,7 @@ class RootReinstallationFlowTests(unittest.TestCase):
                 code, inst, _, output = self.run_install(
                     yes=yes, answer=lambda question: 'y' if 'Reinstall Root?' in question else '')
                 self.assertEqual(code, 0, str(output))
-                if expected is None:
-                    offer.assert_not_called()
-                else:
-                    self.assertEqual(offer.call_args.kwargs, expected)
+                self.assertEqual(offer.call_args.kwargs, expected)
                 self.assertEqual(inst.home_manager, recorded)
                 self.assertEqual(inst.root_reinstall_home, recorded)
                 self.assertEqual(selected.call_count, 1 if recorded else 0)

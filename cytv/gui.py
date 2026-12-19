@@ -22,6 +22,7 @@ from cytv.checks import STATUS
 from cytv.i18n import translate as tr
 from cytv.desktop import EXPLICIT_TV_CHOICE, Channel, SSH_COMMAND_PROMPT, RETRY_STORAGE_CHECK, RETRY_STORAGE_PROMPT
 from cytv.errors import LocalRecoveryError
+from cytv.home_chooser import HEADING as HOME_MODE_QUESTION
 from cytv.outcomes import EXTERNAL_HOME_SELECT, HOME_RESULT_PROMPT
 from cytv.prompts import EXTENDED_ACTION, EXTENDED_SEARCH
 from cytv.root_runtime import BETA_TITLE
@@ -1905,9 +1906,11 @@ class Wizard(QMainWindow):
                                   lambda: self.submit(choices.currentData()), True)
             if network_choice:
                 self.button('Back', lambda: self.submit('0'))
-            if network_choice or prompt.label == EXPLICIT_TV_CHOICE:
+            if network_choice or prompt.label in (EXPLICIT_TV_CHOICE, HOME_MODE_QUESTION):
                 if network_choice:
                     placeholder = 'Choose a network'
+                elif prompt.label == HOME_MODE_QUESTION:
+                    placeholder = HOME_MODE_QUESTION
                 elif ('0', 'Enter an IP address manually', '') in prompt.options:
                     placeholder = 'Found TVs — choose yours'
                 else:
