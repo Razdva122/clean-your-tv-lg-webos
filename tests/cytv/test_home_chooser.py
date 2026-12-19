@@ -191,6 +191,83 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(home_chooser.offer(installer, lambda prompt: '1', self.console()), home_chooser.STANDARD)
         self.assertEqual(home_chooser.offer(installer, lambda prompt: '2', self.console()), 'home-chooser')
 
+    def test_recorded_mode_becomes_the_default_for_a_reinstallation(self):
+        installer = SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 1 0 0'))
+        prompts = []
+        ask = lambda prompt: prompts.append(prompt) or ''
+        manager = home_chooser.MANAGER
+        self.assertEqual(home_chooser.offer(installer, ask, self.console(), current=manager), manager)
+        from cytv.desktop import Prompt
+        self.assertEqual((Prompt(prompts[0]).default, Prompt(prompts[0]).title), ('2', 'Home button'))
+        self.assertEqual(home_chooser.offer(installer, lambda prompt: '1', self.console(), current=manager),
+                         home_chooser.STANDARD)
+        self.assertEqual(home_chooser.offer(installer, self.fail, self.console(), current=manager, keep=True), manager)
+
+    def test_the_owner_chooses_when_the_mode_or_home_chooser_is_unreadable(self):
+        manager, unreadable = home_chooser.MANAGER, home_chooser.UNREADABLE
+        for reply, current, default in (('CYTV_HOME_CHOOSER 1 0 0', unreadable, home_chooser.STANDARD),
+                                        (OSError('ssh'), unreadable, home_chooser.STANDARD),
+                                        (OSError('ssh'), manager, manager)):
+            for keep in (False, True):
+                with self.subTest(reply=reply, current=current, keep=keep):
+                    installer = SimpleNamespace(remote=ProbeRemote(reply))
+                    for answer, expected in (('', default), ('1', home_chooser.STANDARD), ('2', manager)):
+                        self.assertEqual(home_chooser.offer(installer, lambda prompt: answer, self.console(),
+                                                            current=current, keep=keep), expected)
+        # After Home Chooser itself was removed, the standard setup applies.
+        for current in (manager, unreadable):
+            installer = SimpleNamespace(remote=ProbeRemote('CYTV_HOME_CHOOSER 0 0 0'))
+            self.assertIsNone(home_chooser.offer(installer, self.fail, self.console(), current=current))
+
+    def test_only_explicit_absence_skips_the_reinstall_question(self):
+        for reply in ('', 'unexpected', 'CYTV_HOME absent\nextra', OSError('ssh'), UserError('denied')):
+            with self.subTest(reply=reply):
+                installer = selection_installer(ProbeRemote(reply))
+                self.assertEqual(home_chooser.recorded(installer), home_chooser.UNREADABLE)
+
+    @unittest.skipUnless(os.name == 'posix', 'runs the TV record reader')
+    def test_record_probe_distinguishes_absence_from_damaged_or_unsafe_files(self):
+        import shlex
+        import sys
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)/'state'
+            path = root/'external-home.json'
+            def run(command, timeout):
+                args = [arg.replace('/var/lib/clean-your-tv-root', str(root))
+                        .replace('EXPECTED_UID = 0', f'EXPECTED_UID = {os.getuid()}')
+                        for arg in shlex.split(command)]
+                return subprocess.check_output(args, text=True, timeout=timeout)
+            installer = selection_installer(SimpleNamespace(run=run), sys.executable)
+            def check(expected):
+                self.assertEqual(home_chooser.recorded(installer), expected)
+            check(None)
+            root.mkdir(mode=0o700)
+            check(None)
+            valid = '{"schema":1,"manager":"home-chooser"}'
+            for value in ('', '{', '[]', valid.replace('1', 'true'), valid.replace('1', '1.0'),
+                          valid.replace('home-chooser', 'other'), valid[:-1] + ',"extra":1}', valid + ' '*65536):
+                with self.subTest(sample=value[:64]):
+                    path.write_text(value)
+                    check(home_chooser.UNREADABLE)
+            path.write_text(valid)
+            path.chmod(0o600)
+            check(home_chooser.MANAGER)
+            path.chmod(0o622)
+            check(home_chooser.UNREADABLE)
+            path.chmod(0o600)
+            root.chmod(0o722)
+            check(home_chooser.UNREADABLE)
+            root.chmod(0o700)
+            other = root/'copy'
+            os.link(path, other)
+            check(home_chooser.UNREADABLE)
+            path.unlink()
+            path.symlink_to(other)
+            check(home_chooser.UNREADABLE)
+            path.unlink()
+            path.mkdir()
+            check(home_chooser.UNREADABLE)
+
     def test_option_details_stay_short(self):
         # The desktop list is as wide as its longest entry.
         # Change Home stays off in Home Chooser mode, so that option does not name it.

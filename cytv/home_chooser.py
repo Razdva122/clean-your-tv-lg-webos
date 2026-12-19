@@ -34,6 +34,47 @@ print("CYTV_SELECTED", int(match))
 """
 GATE_TARGET = '/usr/bin/com.webos.app.home'
 INSTALLED = '/media/developer/apps/usr/palm/applications/' + APP
+UNREADABLE = 'unreadable'  # A recorded mode that could not be read; never saved.
+# Mirror runtime/cli.external_home_read without importing the old installation.
+# Only a missing directory or file is evidence of absence. Never export its contents.
+RECORD_SCRIPT = """import json, os, stat
+EXPECTED_UID = 0
+
+def read_mode():
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        directory = os.open("/var/lib/clean-your-tv-root", flags | os.O_DIRECTORY)
+    except FileNotFoundError:
+        return "absent"
+    try:
+        parent = os.fstat(directory)
+        if parent.st_uid != EXPECTED_UID or parent.st_mode & 0o022:
+            return "invalid"
+        try:
+            fd = os.open("external-home.json", flags, dir_fd=directory)
+        except FileNotFoundError:
+            return "absent"
+    finally:
+        os.close(directory)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != EXPECTED_UID
+                or info.st_mode & 0o022 or info.st_nlink != 1 or info.st_size > 65536):
+            return "invalid"
+        raw = stream.read(65537)
+    if len(raw) > 65536:
+        return "invalid"
+    value = json.loads(raw.decode("utf-8"))
+    if value == {"schema": 1, "manager": "home-chooser"} and type(value["schema"]) is int:
+        return "home-chooser"
+    return "invalid"
+
+try:
+    mode = read_mode()
+except (OSError, ValueError, RecursionError):
+    mode = "invalid"
+print("CYTV_HOME", mode)
+"""
 
 # The choice file and the bind mount exist only while a launcher is selected.
 # With "LG Home" selected, Home Chooser removes both and restores the stock
@@ -70,6 +111,7 @@ CYTV_DETAIL = 'Clean Your TV controls the Home button itself with Change Home.'
 CHOOSER_TITLE = 'Home Chooser Home Replace'
 CHOOSER_DETAIL = 'Clean Your TV runs as a launcher through Home Chooser.'
 PROMPT = 'Home button [1]: '
+KEEP_PROMPT = 'Home button [2]: '
 
 
 def observe(remote, *, releasing=False):
@@ -99,11 +141,32 @@ def selected(installer):
     return isinstance(reply, str) and reply.strip() == 'CYTV_SELECTED 1'
 
 
-def offer(installer, ask, write):
+def recorded(installer):
+    """Read-only: the mode recorded by the installation that is being replaced.
+
+    None without a record; UNREADABLE when it is damaged or cannot be read.
+    """
+    try:
+        command = installer._python_command([installer._python(), '-I', '-B', '-c', RECORD_SCRIPT])
+        reply = installer.remote.run(command, timeout=10).strip()
+        if reply == 'CYTV_HOME absent':
+            return None
+        if reply == 'CYTV_HOME home-chooser':
+            return MANAGER
+    except Exception:
+        pass
+    return UNREADABLE
+
+
+def offer(installer, ask, write, *, current=None, keep=False):
     """Interactive fresh Root install: a separate Home button step.
 
     Shown only while Home Chooser is installed. Without it, or when the
     read-only probe cannot tell, the standard Root setup continues unchanged.
+
+    A reinstallation passes the recorded mode as `current`: it becomes the
+    default, and `keep` retains it without a question. If that mode or the state
+    of Home Chooser cannot be read, the owner always chooses.
     """
     from . import prompts
     from .terminal import console
@@ -111,12 +174,17 @@ def offer(installer, ask, write):
         if not observe(installer.remote)['installed']:
             return None
     except UserError:
-        return None
+        if current is None:
+            return None
+        keep = False
+    if keep and current == MANAGER:
+        return current
     write = console(write)
     write.heading(HEADING)
     write.option(1, CYTV_TITLE, CYTV_DETAIL)
     write.option(2, CHOOSER_TITLE, CHOOSER_DETAIL)
-    choice = MANAGER if prompts.number(ask, write, PROMPT, 1, 2, default=1) == 2 else STANDARD
+    prompt, default = (KEEP_PROMPT, 2) if current == MANAGER else (PROMPT, 1)
+    choice = MANAGER if prompts.number(ask, write, prompt, 1, 2, default=default) == 2 else STANDARD
     write(CHOOSER_TITLE if choice == MANAGER else CYTV_TITLE)
     return choice
 

@@ -119,6 +119,10 @@ class Remote:
     def run(self, command, data=None, timeout=30):
         self.calls.append(('run', command))
         self.run_inputs.append((command, data, timeout))
+        if 'external-home.json' in command and 'CYTV_HOME' in command:
+            return 'CYTV_HOME absent'
+        if 'CYTV_HOME_CHOOSER' in command:
+            return 'CYTV_HOME_CHOOSER 0 0 0'
         if 'CYTV_REMAINS' in command:
             return 'CYTV_ABSENT'
         if data and b'CYTV_SELECTED_RUNTIME_VERIFIED' in data:

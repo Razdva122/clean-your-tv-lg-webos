@@ -1469,6 +1469,7 @@ class CLITests(unittest.TestCase):
                 if 'CYTV_EXISTING_ROOT' in command: return 'CYTV_EXISTING_ROOT'
                 if 'CYTV_EXISTING_UPDATER' in command: return ''
                 if 'CYTV_C1_GATE' in command: return ''
+                if 'external-home.json' in command: return 'CYTV_HOME absent'
                 if 'deploy.json' in command: return '{"stage":"installed-recovery-only"}'
                 if 'deploy.py status' in command:
                     return '{"returnValue":true,"result":{"recovery":{"integrity_verified":true},"intent":null}}'

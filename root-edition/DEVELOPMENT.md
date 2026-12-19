@@ -83,13 +83,20 @@ Paths:
 - Desktop/console/Android: an interactive Root install or reinstallation reads
   whether Home Chooser is installed. Only then it shows a separate step, **How
   should the Home button work?**, with **CYTV Home Replace** (default, standard
-  Change Home setup) and **Home Chooser Home Replace**. A reinstallation asks
-  before anything is removed and saves the answer in the host removal receipt
+  Change Home setup) and **Home Chooser Home Replace**. A reinstallation reads
+  `external-home.json` first: with a valid record, Home Chooser Home Replace is
+  the default and `--yes` keeps it. Without a record the default stays CYTV Home
+  Replace. If the record or, with a record, the Home Chooser state cannot be
+  read, the step is shown even with `--yes` unless Home Chooser is confirmed
+  absent. The installer uses its selected Python to read only a regular,
+  root-owned record in the protected state directory. Empty, unsafe and
+  malformed records require a choice. Only desktop reinstallation saves
+  the answer before removal in the host removal receipt
   (`root_reinstall_home`: `cytv` or `home-chooser`); continuing after verified
   removal uses the saved answer without asking again and refuses a different
   `--home-manager`. A continuation without a saved answer shows the step.
-  Without Home Chooser, or when the read-only probe cannot tell, there is no
-  step and no install prompt. `--home-manager home-chooser` selects
+  Without Home Chooser, or when the read-only probe cannot tell and no
+  mode is recorded, there is no step and no install prompt. `--home-manager home-chooser` selects
   the mode without a prompt; it is bound before the install paths branch, so it
   also applies to replacing an unfinished `activate-root` receipt and to the
   continuation after verified cleanup. With the option a missing Home Chooser is
@@ -163,7 +170,7 @@ New persistent state:
   It lives in the Root state directory and is removed with it by normal
   removal.
 - Host: the pending install receipt carries `home_manager`, so a resumed setup
-  records the mode instead of activating. A Root reinstall's removal receipt
+  records the mode instead of activating. A desktop Root reinstall's removal receipt
   carries `root_reinstall_home` with the choice made before removal. The Homebrew submission and request
   records carry the same field; the request result carries `external_home`.
 
