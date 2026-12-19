@@ -14,6 +14,7 @@ class Tests(unittest.TestCase):
     row=json.loads(json.dumps(spec).replace('luna://','palm://'))
     row['type']['bus']='private'
     items.append(dict(row,creator={'serviceId':sender},activityId=4))
+    return {'returnValue':True,'activityId':4}
    if method=='cancel':
     self.assertEqual(payload,dict(activityId=4))
     items.clear()

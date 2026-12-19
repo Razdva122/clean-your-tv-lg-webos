@@ -516,6 +516,15 @@ def finalize(*, record_failure=True, firmware_permissions=True, writer=None):
         phase = 'startup-hook'
         import startup_hook
         startup_hook.install(secure,writer or write)
+        # Installing the hook can take long enough for the boot callback to
+        # finish. Check the same Palm activity again without recreating it.
+        phase = 'register'
+        registration = reply.pop('palm_registration', None)
+        if palm_recovery_selected() != (registration is not None):
+            raise ValueError('Recovery activity selection changed')
+        if registration is not None:
+            import activity
+            activity.verify_palm_registration(secure, registration)
         phase = 'publish'
         (writer or write)(STATE/'recovery-provision.json',encoded(expected))
         phase = 'firmware-permissions'
