@@ -394,8 +394,9 @@ if(activity)process.on('exit',finish);else finish();
         proofs = {path:digest}
         for leaf in ('home-backend.json','run-recovery-service','service/boot-recover.sh','service/service.js',
                      'service/handlers.js','python_boot.js','runtime/cli.py','runtime/c1_gate.py','runtime/c1_keyfilter.py'):
-            boot = self.write(root+leaf,content)
-            proofs[root+leaf] = fingerprint
+            payload = b'x'*2715713 if leaf=='service/service.js' else content
+            boot = self.write(root+leaf,payload)
+            proofs[root+leaf] = hashlib.sha256(payload).hexdigest()
         record('recovery-provision.pending', dict(version=1,mode='recovery-only',files=proofs))
         check([other], 'absent', registration_files='match', recovery_files='match')
         registered.write_bytes(b'changed')

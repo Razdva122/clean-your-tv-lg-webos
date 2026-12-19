@@ -67,6 +67,11 @@ PROGRAM = READERS + r"""
  }
  // Compare only fixed CYTV paths against the pending installer's own receipts.
  // A match says nothing about effective LS2 policy or previous callback delivery.
+ function snapshot(p){
+  // The transpiled Node 0.12 service includes its dependencies (about 2.6 MiB).
+  var item=optional(p,p===root+'service/service.js'?4194304:1048576,18);
+  return item?sha(item.bytes):null;
+ }
  function compare(paths,proof){
   try{
    var first=proof(), result='match', snapshots=[];
@@ -74,13 +79,12 @@ PROGRAM = READERS + r"""
    paths.forEach(function(p){
     var expected=first[p];
     requireTrue(digest(expected));
-    var item=optional(p,1048576,18), hash=item?sha(item.bytes):null;
+    var hash=snapshot(p);
     if(hash!==expected)result='different';
     snapshots.push(hash);
    });
    requireTrue(same(first,proof())&&paths.every(function(p,i){
-    var item=optional(p,1048576,18);
-    return snapshots[i]===(item?sha(item.bytes):null);
+    return snapshots[i]===snapshot(p);
    }));
    return result;
   }catch(_){return 'unavailable';}
@@ -174,7 +178,7 @@ def observe(remote, profile, pending):
         source = PROGRAM.replace('HOST_BINDING', json.dumps(binding))
         try:
             raw = remote.run('env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node',
-                             data=source.encode(), timeout=12)
+                             data=source.encode(), timeout=20)
             if isinstance(raw, str) and len(raw) <= 64:
                 fields = raw.strip().split(' ')
                 if fields in (['matched'], ['mismatch']):
