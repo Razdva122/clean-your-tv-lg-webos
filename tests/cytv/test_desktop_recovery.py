@@ -627,6 +627,19 @@ class DesktopRecoveryTests(unittest.TestCase):
                 w.close()
 
     def test_doctor_continues_to_root_reinstall_review_and_cancel_keeps_root(self):
+        self.check_reinstall_choice('absent', '0 0 0')
+
+    def test_ambiguous_home_mode_requires_an_explicit_combo_selection(self):
+        self.check_reinstall_choice('home-chooser', '0 1 0', default=None, select='1')
+
+    def test_recorded_chooser_is_selected_and_can_be_changed(self):
+        self.check_reinstall_choice('home-chooser', '1 0 0', default='2', select='1')
+
+    def test_standard_home_is_selected_and_can_be_changed(self):
+        self.check_reinstall_choice('absent', '1 0 0', default='1', select='2')
+
+    def check_reinstall_choice(self, record, probe, *, default=None, select=None):
+        from cytv import home_chooser
         self.store.finish(self.profile)
         self.profile = state.target('192.0.2.10', 'root', 2222)
         self.store.save(self.profile)
@@ -634,6 +647,10 @@ class DesktopRecoveryTests(unittest.TestCase):
         original = self.remote.run
 
         def run(command, **kwargs):
+            if 'external-home.json' in command and 'CYTV_HOME' in command:
+                return 'CYTV_HOME ' + record
+            if command in (home_chooser.PROBE, home_chooser.RELEASE_PROBE):
+                return 'CYTV_HOME_CHOOSER ' + probe
             if 'deploy.json' in command:
                 return '{"stage":"installed-recovery-only"}'
             if 'CYTV_EXISTING_ROOT' in command:
@@ -651,7 +668,18 @@ class DesktopRecoveryTests(unittest.TestCase):
             self.button(w, 'Continue').click()
             self.pump(lambda: w.pending is not None or not w.running)
             self.assertIsNotNone(w.pending, w.content.toPlainText())
+            if select:
+                self.assertEqual(w.pending.kind, 'choice')
+                combo = w.form.findChild(QComboBox)
+                proceed = self.button(w, 'Continue')
+                self.assertEqual(combo.currentData(), default)
+                self.assertEqual(proceed.isEnabled(), default is not None)
+                combo.setCurrentIndex(combo.findData(select))
+                self.assertTrue(proceed.isEnabled())
+                proceed.click()
+                self.pump(lambda: w.pending is not None or not w.running)
             self.assertEqual(w.pending.title, 'Reinstall Root?')
+            self.assertEqual(w.pending.default, 'n')
             self.button(w, 'No, go back / cancel this operation').click()
             self.pump(lambda: not w.running)
         self.assertEqual(w.title.text(), 'Cancelled')

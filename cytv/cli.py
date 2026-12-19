@@ -1133,15 +1133,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 home_choice = installer.home_manager
                 if (profile['edition'] == 'root' and not resume and saved_home is None
                         and installer.home_manager is None and not args.non_interactive):
-                    # Home Chooser mode (#997): a separate Home button step for an
-                    # interactive Root install or reinstallation (before anything is
-                    # removed), including after verified cleanup without a saved
-                    # choice. Shown only while Home Chooser is installed; otherwise
-                    # the standard setup is unchanged.
-                    # A reinstallation starts from the mode recorded on the TV; --yes keeps it,
-                    # or asks when it cannot be read.
-                    current_home = home_chooser.recorded(installer) if reinstall else None
-                    if not args.yes or current_home is not None:
+                    # A missing external-manager record is the standard Root mode.
+                    current_home = None
+                    if reinstall:
+                        current_home = home_chooser.recorded(installer) or home_chooser.STANDARD
+                    if reinstall or not args.yes:
                         home_choice = home_chooser.offer(installer, ask, write, current=current_home, keep=args.yes)
                     if reinstall:
                         installer.root_reinstall_home = home_choice
