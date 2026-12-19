@@ -243,12 +243,12 @@ preserves the rollback evidence for retry.
 The [A1 reinstall report](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1085#issuecomment-7717063168)
 on Windows feedback build 1.34.1095 recorded an ls-hubd SIGSEGV during package
 removal. After restart the package was absent and continuation succeeded.
-The [exact OLED48A19LA 03.53.45 image investigation](../docs/history/2026-11-26-issue830-edition-transition.md)
-identifies W21U but did not capture the live LS2 registry. Its extracted hub
-was unavailable in this workspace. The [older stock ARM hub replay](../docs/history/2026-11-20-embedded-home-adapter.md)
-supports the missing-service check only. Host fixtures cover stale registration,
-lost replies and resume. Neither a stale registration at the time of the
-crash nor prevention of the restart on webOS 6.5.3 has been established.
+The [OLED48A19LA 03.53.45 LS2 replay](../docs/history/2026-12-19-issue997-a1-removal.md)
+showed that one scan after restoring the modeled registration retired the
+lease alias on the factory W21U hub. The same removal attempt uses that scan
+only for the matching snapshot and still checks live absence. A new attempt
+after controls were restored requests a fresh scan for the compositor package.
+The earlier A1 restart predates the redundant scan. Its cause remains unknown.
 
 Verification: host tests only (`tests/cytv/test_home_chooser.py`,
 `tests/cytv/test_root_reinstallation.py`,

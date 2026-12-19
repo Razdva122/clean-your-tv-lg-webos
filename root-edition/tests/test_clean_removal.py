@@ -2216,12 +2216,198 @@ def luna(uri, payload):
         import json
         return Coordinator(device,owner,read),identifier,root,updater,payload,calls,present
 
+    def chooser_fixture(self):
+        import install_device, json
+        driver, identifier, root, _, _, calls, present = self.fixture()
+        import provision
+        (root/'external-home.json').write_text(json.dumps({'schema':1, 'manager':'home-chooser'}))
+        store = Store(root, uid=os.getuid())
+        saved = {'capabilities':provision.COMPOSITOR_CAPABILITIES}
+        store.write('ls2-provision-snapshot', saved)
+        restored = dict(saved, phase='rolled-back')
+        missing = {'returnValue':False, 'errorCode':-1,
+                   'errorText':'Service does not exist: '+provision.LEASE_NAME+'.'}
+        events = []
+
+        # Use a local, known different hub for ordinary chooser fixtures.
+        hub = root/'fixture-hub'
+        hub.write_bytes(b'other factory hub')
+        reader = install_device.safe_bytes
+        def read(path, **kwargs):
+            if path == '/usr/sbin/ls-hubd':
+                return reader(hub, **dict(kwargs, uid=os.getuid()))
+            return reader(path, **kwargs)
+        self.enterContext(patch.object(install_device, 'safe_bytes', side_effect=read))
+
+        def rollback(**kwargs):
+            events.append('rollback')
+            store.write('ls2-provision-snapshot', restored)
+
+        def verify(snapshot):
+            self.assertEqual(snapshot, restored)
+            events.append('files')
+
+        def probe(uri, payload, *, timeout):
+            self.assertEqual((uri, payload), ('luna://'+provision.LEASE_NAME+'/c1AdapterStatus', {}))
+            self.assertIn(install_device.APP, present)
+            events.append('probe')
+            return missing
+
+        self.enterContext(patch.object(provision, 'rollback', side_effect=rollback))
+        self.enterContext(patch.object(provision, 'refresh', side_effect=lambda: events.append('scan')))
+        self.enterContext(patch.object(provision, 'verify_restored_files', side_effect=verify))
+        self.enterContext(patch.object(provision, '_luna_reply', side_effect=probe))
+        return driver, identifier, root, calls, present, events
+
+    def test_chooser_unknown_hub_blocks_before_package_request(self):
+        import install_device
+        driver, identifier, root, calls, present, _ = self.chooser_fixture()
+        hub = root/'fixture-hub'
+        hub.unlink()
+        for case in ('missing', 'empty', 'short'):
+            with self.subTest(case=case):
+                if case == 'empty':
+                    hub.write_bytes(b'')
+                if case == 'short':
+                    hub.write_bytes(b'other hub')
+                real_fdopen = os.fdopen
+                def fdopen(fd, *args, **kwargs):
+                    stream = real_fdopen(fd, *args, **kwargs)
+                    if case == 'short' and os.path.samestat(os.fstat(fd), hub.stat()):
+                        stream.read = lambda size: b'other'
+                    return stream
+                with patch.object(os, 'fdopen', side_effect=fdopen):
+                    result = driver.clean_remove(identifier)
+                self.assertEqual(result['last_failure']['cleanup_step'], 'provision-rollback')
+                self.assertIn(install_device.APP, present)
+                self.assertNotIn('remove-'+install_device.APP, calls)
+
+    def test_chooser_scans_once_per_attempt_and_checks_the_alias_before_removal(self):
+        import install_device, observed_install
+        driver, identifier, _, calls, _, events = self.chooser_fixture()
+        with patch.object(observed_install, 'remove', side_effect=OSError('lost reply')) as remove:
+            result = driver.clean_remove(identifier)
+            remove.assert_called_once_with(install_device.APP, timeout=150)
+        self.assertIn('controls-restored', result['done'])
+        self.assertEqual(events, ['rollback', 'scan', 'files', 'probe', 'files'])
+        events.clear()
+        driver.clean_remove(identifier)
+        self.assertEqual(events, ['files', 'scan', 'probe', 'files'])
+        self.assertIn('remove-'+install_device.APP, calls)
+
+    def test_chooser_on_w21u_requires_a_new_session_after_rollback(self):
+        import install_device
+        driver, identifier, root, calls, present, events = self.chooser_fixture()
+        original = driver.store.read('request-'+identifier)
+        driver.store.write('request-'+identifier, dict(original, state='complete'))
+        with patch.object(install_device, 'chooser_requires_restart', return_value=True):
+            first = driver.clean_remove(identifier)
+            self.assertEqual(first['stage'], 'restart-required')
+            self.assertIn('controls-restored', first['done'])
+            self.assertNotIn('package-removal', first['done'])
+            self.assertIn(install_device.APP, present)
+            self.assertTrue((root/'external-home.json').exists())
+            self.assertEqual(driver.clean_remove(identifier)['stage'], 'restart-required')
+            self.assertNotIn('remove-'+install_device.APP, calls)
+            self.assertEqual(events.count('scan'), 1)
+            events.clear()
+            driver.device.current_boot = '22222222-2222-2222-2222-222222222222'
+            final = driver.clean_remove(identifier)
+            self.assertEqual(events, ['files', 'probe', 'files'])
+            self.assertEqual(final['stage'], 'verified-clean')
+            self.assertEqual(calls.count('remove-'+install_device.APP), 1)
+            self.assertNotIn(install_device.APP, present)
+
+    def test_chooser_on_w21u_blocks_changed_rollback_and_missing_manager(self):
+        import install_device
+        driver, identifier, root, calls, present, events = self.chooser_fixture()
+        with patch.object(install_device, 'chooser_requires_restart', return_value=True):
+            self.assertEqual(driver.clean_remove(identifier)['stage'], 'restart-required')
+        self.assertIn(install_device.APP, present)
+        store = Store(root, uid=os.getuid())
+        saved = store.read('ls2-provision-snapshot')
+        driver.device.current_boot = '22222222-2222-2222-2222-222222222222'
+        store.write('ls2-provision-snapshot', dict(saved, changed=True))
+        events.clear()
+        failed = driver.clean_remove(identifier)
+        self.assertEqual(failed['last_failure']['cleanup_step'], 'provision-rollback')
+        store.write('ls2-provision-snapshot', saved)
+        (root/'external-home.json').unlink()
+        failed = driver.clean_remove(identifier)
+        self.assertEqual(failed['last_failure']['cleanup_step'], 'provision-rollback')
+        self.assertEqual(events, [])
+        self.assertNotIn('remove-'+install_device.APP, calls)
+        self.assertIn(install_device.APP, present)
+
+    def test_chooser_on_w21u_rechecks_live_alias_after_restart_and_lost_reply(self):
+        import install_device, observed_install
+        driver, identifier, root, calls, present, events = self.chooser_fixture()
+        import provision
+        with patch.object(install_device, 'chooser_requires_restart', return_value=True):
+            first = driver.clean_remove(identifier)
+        self.assertEqual(first['stage'], 'restart-required')
+        # A cold start can restore the same kernel UUID with a new session.
+        driver.device.boot_id = lambda: driver.device.current_boot+':session-'+'b'*32
+        events.clear()
+        with patch.object(provision, '_luna_reply', side_effect=OSError('no reply')):
+            failed = driver.clean_remove(identifier)
+        self.assertEqual(failed['last_failure']['cleanup_step'], 'provision-rollback')
+        self.assertNotEqual(failed['stage'], 'restart-required')
+        self.assertFalse(failed.get('result', {}).get('restart_required'))
+        self.assertEqual(events, ['files'])
+        self.assertIn(install_device.APP, present)
+        events.clear()
+        with patch.object(observed_install, 'remove', side_effect=OSError('lost reply')):
+            failed = driver.clean_remove(identifier)
+        self.assertEqual(failed['packages'][install_device.APP]['state'], 'removing')
+        self.assertTrue((root/'ls2-provision-snapshot.json').is_file())
+        self.assertEqual(driver.clean_remove(identifier)['stage'], 'verified-clean')
+        self.assertEqual(events, ['files', 'probe', 'files'] * 2)
+        self.assertEqual(calls.count('remove-'+install_device.APP), 1)
+
+    def test_chooser_on_w21u_shares_a_pending_restart_with_other_cleanup(self):
+        import install_device
+        driver, identifier, _, calls, present, events = self.chooser_fixture()
+        shared = driver.device.shared_cleanup
+        def cleanup(action, record, **kwargs):
+            result = shared(action, record, **kwargs)
+            if action == 'inventory':
+                result['resident_installer'] = True
+            return result
+        driver.device.shared_cleanup = cleanup
+        with patch.object(install_device, 'chooser_requires_restart', return_value=True):
+            first = driver.clean_remove(identifier)
+            self.assertEqual(first['result']['restart_triggers'],
+                             ['resident-installer-evidence', 'package-removal-unverified'])
+            self.assertIn(install_device.APP, present)
+            driver.device.current_boot = '22222222-2222-2222-2222-222222222222'
+            self.assertEqual(driver.clean_remove(identifier)['stage'], 'verified-clean')
+        self.assertEqual(events.count('scan'), 1)
+        self.assertEqual(calls.count('remove-'+install_device.APP), 1)
+
+    def test_other_chooser_hubs_defer_the_live_probe_while_restart_is_pending(self):
+        import install_device
+        driver, identifier, _, calls, present, events = self.chooser_fixture()
+        shared = driver.device.shared_cleanup
+        def cleanup(action, record, **kwargs):
+            result = shared(action, record, **kwargs)
+            if action == 'inventory':
+                result['resident_installer'] = True
+            return result
+        driver.device.shared_cleanup = cleanup
+        first = driver.clean_remove(identifier)
+        self.assertEqual(first['result']['restart_triggers'], ['resident-installer-evidence'])
+        self.assertIn(install_device.APP, present)
+        self.assertEqual(events, ['rollback', 'scan'])
+        self.assertNotIn('remove-'+install_device.APP, calls)
+
     def test_chooser_waits_for_live_rollback_on_resume_and_keeps_evidence_on_lost_reply(self):
         import install_device, json, observed_install
         driver, identifier, root, _, _, calls, present = self.fixture()
         import provision
         manager = root/'external-home.json'
         manager.write_text(json.dumps({'schema':1, 'manager':'home-chooser'}))
+        self.enterContext(patch.object(install_device, 'chooser_requires_restart', return_value=False))
         # Simulate the controls-restored checkpoint preceding the A1 failure.
         blocked = driver.clean_remove(identifier)
         self.assertIn('controls-restored', blocked['done'])
@@ -2234,7 +2420,7 @@ def luna(uri, payload):
                           side_effect=[ValueError('stale'), None, None]) as check:
             blocked = driver.clean_remove(identifier)
             self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
-            check.assert_called_once_with(saved)
+            check.assert_called_once_with(saved, already_refreshed=False)
             self.assertNotIn('remove-'+install_device.APP, calls)
             with patch.object(observed_install, 'remove', side_effect=OSError('lost reply')):
                 driver.clean_remove(identifier)
