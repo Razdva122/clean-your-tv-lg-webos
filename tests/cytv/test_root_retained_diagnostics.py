@@ -94,6 +94,56 @@ class RetainedDiagnosticTests(unittest.TestCase):
             self.assertEqual(report['tv']['root_diagnostics']['health_log']['health_refusal'],'unknown')
             self.assertNotIn('PRIVATE',json.dumps(report))
 
+    def test_enable_failure_and_compensation_distinguish_runtime_observations(self):
+        from unittest.mock import patch
+        from cytv.errors import UserError
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = state.Store(tmp)
+            profile = state.target('tv.local', 'root')
+            store.begin(profile, 'install')
+            store.checkpoint(profile, action='activate-root', stage='enable')
+            remote = MagicMock()
+            inst = operations.Installer(remote, store, profile, Path(tmp), {})
+            inst._selected_python = '/usr/bin/python3'
+            stock = 'com.webos.app.home'
+            result = dict(guardian_active=False, intent=dict(enabled=False),
+                          recovery=dict(integrity_verified=True),
+                          effective=dict(sam_home=stock, profiles=dict(
+                              idleApp=dict(appId=stock), defaultApps=dict(categories=dict(home=stock)))))
+            failure = TVCommandError(1)
+            remote.run.side_effect = [
+                json.dumps(dict(returnValue=True, result=dict(guardian_active=True))),
+                failure, json.dumps(dict(returnValue=True, result=result)),
+                json.dumps(dict(returnValue=False, result=dict(guardian_active=True))),
+                json.dumps(dict(returnValue=True, result={}, product=dict(state="complete"))),
+                TVCommandError(1)]
+            inst.root_action('status')
+            with patch.object(inst, 'collect_root_diagnostics'):
+                with self.assertRaises(TVCommandError) as caught:
+                    inst.root_action('enable')
+            self.assertIs(caught.exception, failure)
+            status = inst.tv_info['status']
+            self.assertEqual(status['observation_phase'], 'before-enable')
+            self.assertTrue(inst.recover_failed_activation())
+            self.assertEqual(remote.run.call_count, 3)
+            report = json.loads(diagnostics.create_report(
+                store, 'install', profile, 'activate-root', failure, inst.tv_info, status=status).read_text())
+            for record in (report, report['first_failure']):
+                self.assertEqual(record['status']['observation_phase'], 'after-enable-attempt')
+                self.assertIs(record['status']['guardian_active'], False)
+                self.assertIs(record['status']['home_enabled'], False)
+            with self.assertRaises(UserError):
+                inst.root_action('status')
+            self.assertEqual(status['observation_phase'], 'after-enable-unconfirmed')
+            inst.root_action('status')
+            self.assertNotIn('guardian_active', status['device'])
+            self.assertEqual(status['observation_phase'], 'after-enable-unconfirmed')
+            with self.assertRaises(TVCommandError):
+                inst.root_action('status')
+            self.assertEqual(status['observation_phase'], 'after-enable-unconfirmed')
+            self.assertEqual(remote.run.call_count, 6)
+
     def test_failed_enable_exports_only_new_observation_without_masking_error(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:

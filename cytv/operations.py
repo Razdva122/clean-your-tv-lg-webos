@@ -674,9 +674,14 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                     timeout=None, read_only=False, retry_token=None):
         if action == 'status':
             # A failed new read must not advertise an earlier runtime observation.
-            observed = self.tv_info.setdefault('status', {}).setdefault('device', {})
-            for key in ('result', 'native_root', 'guardian_active', 'journal_exists',
-                        'recovery_integrity_verified', 'home_enabled'):
+            status = self.tv_info.setdefault('status', {})
+            observed = status.setdefault('device', {})
+            if 'observation_phase' in status:
+                # The next runtime read supersedes pre-enable evidence even on failure.
+                status['observation_phase'] = 'after-enable-unconfirmed'
+            runtime_fields = ('native_root', 'guardian_active', 'journal_exists',
+                              'recovery_integrity_verified', 'home_enabled')
+            for key in ('result', *runtime_fields):
                 observed.pop(key, None)
         driver = (bundle or ROOT_STATE) + '/deploy.py'
         args = [self._python(ROOT_STATE), driver, action]
@@ -748,7 +753,12 @@ with os.fdopen(f,'rb') as stream:
                                reason_code='pending-operation')
         if action == 'status' and isinstance(reply, dict):
             # Retain only bounded data, even in the in-memory diagnostic context.
-            observed.update(diagnostics.context.status_summary({'device': reply}))
+            snapshot = diagnostics.context.status_summary({'device': reply})
+            observed.update(snapshot)
+            if ('observation_phase' in status and reply.get('returnValue') is True
+                    and isinstance(reply.get('result'), dict)
+                    and any(key in snapshot for key in runtime_fields)):
+                status['observation_phase'] = 'after-enable-attempt'
         if not isinstance(reply, dict) or reply.get('returnValue') is not True:
             raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.', reason_code='root-operation-unconfirmed')
         return reply

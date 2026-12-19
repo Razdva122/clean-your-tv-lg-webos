@@ -673,7 +673,8 @@ def status_summary(value):
                 components[name] = app['version']
         result['components'] = components
     if 'observation_phase' in value:
-        result['observation_phase']=choice(value['observation_phase'],('before-enable',))
+        result['observation_phase'] = choice(value['observation_phase'], (
+            'before-enable', 'after-enable-attempt', 'after-enable-unconfirmed'))
     if 'helper_state' in device:
         result['helper_state'] = choice(device['helper_state'], HELPER_STATES)
     if 'home_input' in device:
