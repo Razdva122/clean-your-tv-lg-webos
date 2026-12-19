@@ -383,7 +383,9 @@
     },
     {
       "pr": 1126,
-      "issues": [],
+      "issues": [
+        997
+      ],
       "summary": "Label the installer checkpoint in interrupted Root removal diagnostics"
     },
     {
@@ -458,11 +460,103 @@
       "summary": "Check the current Root Beta startup task with an explicit read-only status option"
     },
     {
+      "pr": 1140,
+      "issues": [
+        410
+      ],
+      "summary": "Root Beta: verify the same Palm recovery activity before publishing readiness"
+    },
+    {
+      "pr": 1141,
+      "issues": [
+        997
+      ],
+      "summary": "Report verified removal after Continue completes"
+    },
+    {
+      "pr": 1142,
+      "issues": [
+        1084
+      ],
+      "summary": "No-root: avoid competing Home lookups during cold renewal startup"
+    },
+    {
+      "pr": 1143,
+      "issues": [
+        875
+      ],
+      "summary": "Recheck LG Home before switching from Home Chooser to CYTV during Root setup"
+    },
+    {
       "pr": 1144,
       "issues": [
         1136
       ],
       "summary": "Protect reopened No-root Home from delayed streaming notifications"
+    },
+    {
+      "pr": 1145,
+      "issues": [],
+      "summary": "Review an owner-merged request path for macOS ARM64 feedback builds"
+    },
+    {
+      "pr": 1146,
+      "issues": [],
+      "summary": "Request one Apple Silicon feedback pilot 1.34.1145"
+    },
+    {
+      "pr": 1147,
+      "issues": [
+        1136
+      ],
+      "summary": "Explain No-root popup handoff decisions in opt-in Home diagnostics"
+    },
+    {
+      "pr": 1148,
+      "issues": [
+        1084
+      ],
+      "summary": "No-root: reserve time for fresh Home context when renewal starts slowly"
+    },
+    {
+      "pr": 1149,
+      "issues": [
+        410
+      ],
+      "summary": "Keep bounded ActivityManager create outcomes if Root Beta setup fails"
+    },
+    {
+      "pr": 1150,
+      "issues": [
+        1089
+      ],
+      "summary": "Keep Root runtime observation timing accurate after enable and recovery"
+    },
+    {
+      "pr": 1152,
+      "issues": [
+        1084
+      ],
+      "summary": "Request macOS Apple Silicon test build 1.34.1148 for #1084 on 4ea86048"
+    },
+    {
+      "pr": 1153,
+      "issues": [],
+      "summary": "Fix Apple lipo argument order for reviewed Mac feedback"
+    },
+    {
+      "pr": 1155,
+      "issues": [
+        1154
+      ],
+      "summary": "Docs: clarify No-root desktop storage estimates and recovery reporting"
+    },
+    {
+      "pr": 1156,
+      "issues": [
+        997
+      ],
+      "summary": "Keep the recorded Home mode on Root reinstall and ask when it cannot be verified"
     }
   ],
   "excluded": [],

@@ -1194,3 +1194,49 @@ Physical G6 acceptance is open. The original Helper needs a matching visible
 card and popup on the extended subscription and a separate read. Physical
 Home requires its generation in the popup. Support for these observations,
 Helper attribution, standby and startup delay remain unverified.
+
+## 2026-12-19 Root setup and Home Chooser integration
+
+- [#1140](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1140)
+  (`370261b0`) binds the Palm recovery activity ID across registration and
+  the final check. [#1149](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1149)
+  (`4899183e`) preserves a bounded create outcome across both checks. A
+  matching pre-existing row never establishes that this attempt created it.
+  The combined regression first failed in seven cases without the outcome.
+  106 tests passed across registration, provisioning, native failure, startup
+  guard, passive status and diagnostics, including the Node 0.12.2 test run
+  separately. The outstanding #410 recovery evidence is still required.
+- [#1155](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1155)
+  (`3c80fde4`) documents No-root desktop storage estimates and reporting
+  in DESKTOP_INSTALL and RECOVERY. It does not reduce package size (#1154).
+- [#1156](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1156)
+  (`df41a0c7`) uses the selected Python to distinguish missing, valid and
+  unreadable Home mode records before removal. Reviewed CLI, INSTALL, the
+  Root developer guide, all 13 localized reinstall instructions and the
+  desktop-only continuation guarantee. On the host, 181 installer and
+  translation tests passed. Windows exposed two stale simulated TV responses.
+  With explicit absence in the fixture, 158 desktop recovery, maintenance and
+  operation tests passed locally. The physical A1 restart in #997 remains open.
+
+Runs and merges in December 2026 (UTC+05:00)
+
+| PR | Head | Tests | Elapsed | PR checks | Merge |
+| --- | --- | --- | --- | --- | --- |
+| #1140 | `370261b0` | [12-17 23:41:03 to 12-18 12:31:11](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50128960788) | 12:50:08 | 18 passed, 6 skipped | 12-19 14:01:11 `278b78c2` |
+| #1155 | `3c80fde4` | [12-19 13:14:22 to 12-19 13:14:58](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50464066118) | 00:00:36 | 9 passed, 10 skipped | 12-19 14:01:22 `5ef32fed` |
+| #1156 | `64408950` | [12-19 14:03:11 to 12-19 14:07:54](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50468485207) | 00:04:43 | Windows fixture failed, run cancelled | Superseded |
+| #1149 | `4899183e` | [12-19 14:04:55 to 12-19 14:26:13](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50468639682) | 00:21:18 | 22 passed, 7 skipped | 12-19 14:27:15 `3a0d7272` |
+| #1156 | `df41a0c7` | [12-19 14:07:05 to 12-19 14:39:23](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50468848546) | 00:32:18 | 19 passed, 9 skipped | 12-19 14:40:36 `bfcca410` |
+
+Check totals use GitHub's PR rollup at the reviewed heads. The linked Tests
+runs have overlapping wall times including queueing. The separate hosted
+[Release PR policy](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/50468682908)
+failed at startup without running jobs. The trusted `check_pr` from
+`origin/main` at `676869aa` passed locally for all four heads targeting
+`release/next`. No protection change or status override.
+
+The inventory also catches up with the previously merged #1141–#1143,
+#1145–#1148, #1150, #1152 and #1153. See the draft's scope table for
+the affected issues. No new acceptance is attributed to these changes.
+The exact integration handoff time and per-issue active minutes are unknown.
+No owner wait, hardware operation, candidate selection or release in this pass.
