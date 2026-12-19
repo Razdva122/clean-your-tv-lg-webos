@@ -359,6 +359,13 @@ alone does not finish removal. The removal confirmation cannot be bypassed with
 
 ### Uncertain No-root package operations (#201)
 
+If desktop No-root setup reports a [storage estimate](DESKTOP_INSTALL.md#desktop-installation-storage-estimate),
+include the existing `Storage estimate` line in your report with its location,
+required space, available space and shortfall. Keep any unknown values as shown.
+Include the release, installer version and TV firmware if known. Do not repeat
+installation to collect these details. If an operation is pending, follow
+[interrupted setup or removal](#interrupted-setup-or-removal).
+
 If No-root setup says the TV storage check failed before any package request,
 use **Retry storage check** when offered to repeat the read-only check on the
 same TV. Confirm installation separately after it passes. Keep the saved TV
