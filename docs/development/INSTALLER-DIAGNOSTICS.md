@@ -782,7 +782,7 @@ The check requires the saved operation and both original manifest hashes.
 It checks the matching open product lease, request, finalize checkpoint,
 private activity definition, intent and pending proof before and after one
 Activity Manager inventory read. The stock client uses its default identity.
-Only the category leaves the TV. No restart, installation, registration,
+Only the categories leave the TV. No restart, installation, registration,
 cancellation, file update or recovery action is requested.
 
 | `startup_activity` | Meaning at the time of the read |
@@ -791,6 +791,14 @@ cancellation, file update or recovery action is requested.
 | `absent` | A nonempty, valid inventory contains no task of that name. |
 | `mismatch` | The same name has a different owner or definition. |
 | `unavailable` | The binding, local evidence, service reply or uniqueness check was insufficient. |
+
+For an absent task, `registration_files` compares the four current project
+LS2 files to the recorded installed hashes. `recovery_files` compares the saved
+Home descriptor, service runner, boot wrapper, service scripts, Python
+bootstrap, CLI and Home adapters to the pending manifest. Each reports
+`match` for matching sampled bytes, `different` for missing or changed files,
+or `unavailable` for insufficient evidence. No path from a receipt is opened.
+Matching bytes establish neither live permissions nor successful startup.
 
 A match permits investigating finalization without resubmission. It cannot
 identify which request created the task, establish callback execution or

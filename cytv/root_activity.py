@@ -65,6 +65,53 @@ PROGRAM = READERS + r"""
     same(record(root+'activity-registration.json'),{creator:creator,activity:spec})&&unchanged());
   return spec;
  }
+ // Compare only fixed CYTV paths against the pending installer's own receipts.
+ // A match says nothing about effective LS2 policy or previous callback delivery.
+ function compare(paths,proof){
+  try{
+   var first=proof(), result='match', snapshots=[];
+   requireTrue(object(first));
+   paths.forEach(function(p){
+    var expected=first[p];
+    requireTrue(digest(expected));
+    var item=optional(p,1048576,18), hash=item?sha(item.bytes):null;
+    if(hash!==expected)result='different';
+    snapshots.push(hash);
+   });
+   requireTrue(same(first,proof())&&paths.every(function(p,i){
+    var item=optional(p,1048576,18);
+    return snapshots[i]===(item?sha(item.bytes):null);
+   }));
+   return result;
+  }catch(_){return 'unavailable';}
+ }
+ function registration(){
+  var prefix='/var/luna-service2-dev/',name=app+'.service';
+  var paths=['services.d/'+name+'.service','roles.d/'+name+'.service.json',
+   'client-permissions.d/'+name+'.service.json','api-permissions.d/'+name+'.api.json'].map(function(s){return prefix+s;});
+  return compare(paths,function(){
+   var saved=parse(read(root+'ls2-provision-snapshot.json',1048576)), result={};
+   requireTrue(saved.version===1&&saved.service===name&&!('phase' in saved)&&
+    same(saved.capabilities,['theme-receiver-v1','wallpaper-media-v1','c1-keyfilter-v2','palm-lunasend-v1'])&&
+    object(saved.files)&&Object.keys(saved.files).length===paths.length);
+   paths.forEach(function(p){
+    var entry=saved.files[p];
+    requireTrue(object(entry)&&entry.uid===0&&typeof entry.original==='string'&&
+     sha(entry.original)===entry.original_sha256&&!('previous_installed_sha256' in entry));
+    result[p]=entry.installed_sha256;
+   });
+   return result;
+  });
+ }
+ function recovery(){
+  var paths=['home-backend.json','run-recovery-service','service/boot-recover.sh','service/service.js',
+    'service/handlers.js','python_boot.js','runtime/cli.py','runtime/c1_gate.py','runtime/c1_keyfilter.py'];
+  return compare(paths.map(function(p){return root+p;}),function(){
+   var p=root+'recovery-provision.pending.json',raw=read(p,1048576);
+   requireTrue(sha(raw.bytes)===samples[p].hash);
+   return parse(raw).files;
+  });
+ }
  function classify(reply,spec){
   requireTrue(object(reply)&&reply.returnValue===true&&Object.keys(reply).length===2&&
     Array.isArray(reply.activities)&&reply.activities.length>0);
@@ -108,7 +155,11 @@ PROGRAM = READERS + r"""
    clearTimeout(timer);
    var status='unavailable';
    try{
-    if(!failed&&!signal&&code===0&&unchanged())status=classify(JSON.parse(Buffer.concat(chunks).toString()),spec);
+    if(!failed&&!signal&&code===0&&unchanged()){
+     var result=classify(JSON.parse(Buffer.concat(chunks).toString()),spec);
+     if(result==='absent')result+=' '+registration()+' '+recovery();
+     if(unchanged())status=result;
+    }
    }catch(_){}
    console.log(status);
   });
@@ -124,8 +175,13 @@ def observe(remote, profile, pending):
         try:
             raw = remote.run('env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node',
                              data=source.encode(), timeout=12)
-            if isinstance(raw, str) and len(raw) <= 32 and raw.strip() in ('matched', 'absent', 'mismatch'):
-                return raw.strip()
+            if isinstance(raw, str) and len(raw) <= 64:
+                fields = raw.strip().split(' ')
+                if fields in (['matched'], ['mismatch']):
+                    return {'startup_activity': fields[0]}
+                if (len(fields) == 3 and fields[0] == 'absent'
+                        and all(x in ('match', 'different', 'unavailable') for x in fields[1:])):
+                    return dict(startup_activity='absent', registration_files=fields[1], recovery_files=fields[2])
         except (OSError, RuntimeError, ValueError, TypeError):
             pass
-    return 'unavailable'
+    return {'startup_activity': 'unavailable'}

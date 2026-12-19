@@ -358,7 +358,7 @@ if(activity)process.on('exit',finish);else finish();
         palm = json.loads(json.dumps(row).replace('luna://','palm://'))
         other = dict(name='PRIVATE', activityId=12)
         remote = Mock()
-        def check(items, expected, mode='ok', calls=1):
+        def check(items, expected, mode='ok', calls=1, **extra):
             def run(command, *, data, timeout):
                 self.assertEqual(command, 'env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node')
                 return self.collect(source=data.decode(), activity=dict(items=items, mode=mode, calls=calls))
@@ -372,12 +372,43 @@ if(activity)process.on('exit',finish);else finish();
                                   connect=lambda *args: remote,write=lines.append)
             self.assertEqual(result, 0, lines)
             self.assertEqual(json.loads(next(line for line in lines if line.startswith('{'))),
-                             {'startup_activity':expected})
+                             {'startup_activity':expected, **extra})
             self.assertEqual(store.pending(profile), pending)
             self.assertEqual(known.read_bytes(), b'fixture pin')
         check([other,palm], 'matched')
         check([row], 'matched')
-        check([other], 'absent')
+        check([other], 'absent', registration_files='unavailable', recovery_files='unavailable')
+        name = app+'.service'
+        registrations = {}
+        content = b'PRIVATE'
+        fingerprint = hashlib.sha256(content).hexdigest()
+        for leaf in ('services.d/'+name+'.service','roles.d/'+name+'.service.json',
+                     'client-permissions.d/'+name+'.service.json','api-permissions.d/'+name+'.api.json'):
+            file = '/var/luna-service2-dev/'+leaf
+            registered = self.write(file, content)
+            registered.chmod(0o644)
+            registrations[file] = dict(uid=0,original='PRIVATE', original_sha256=fingerprint,installed_sha256=fingerprint)
+        snapshot = dict(version=1, service=name, files=registrations, capabilities=[
+            'theme-receiver-v1','wallpaper-media-v1','c1-keyfilter-v2','palm-lunasend-v1'])
+        record('ls2-provision-snapshot',snapshot)
+        proofs = {path:digest}
+        for leaf in ('home-backend.json','run-recovery-service','service/boot-recover.sh','service/service.js',
+                     'service/handlers.js','python_boot.js','runtime/cli.py','runtime/c1_gate.py','runtime/c1_keyfilter.py'):
+            boot = self.write(root+leaf,content)
+            proofs[root+leaf] = fingerprint
+        record('recovery-provision.pending', dict(version=1,mode='recovery-only',files=proofs))
+        check([other], 'absent', registration_files='match', recovery_files='match')
+        registered.write_bytes(b'changed')
+        check([other], 'absent', registration_files='different', recovery_files='match')
+        registered.write_bytes(content)
+        boot.unlink()
+        check([other], 'absent', registration_files='match', recovery_files='different')
+        boot.symlink_to(registered)
+        record('ls2-provision-snapshot',dict(snapshot,service='foreign'))
+        check([other], 'absent', registration_files='unavailable', recovery_files='unavailable')
+        check([other], 'unavailable', mode='lease-change')
+        boot.unlink()
+        boot.write_bytes(content)
         check([dict(row, creator={'serviceId':'PRIVATE'})], 'mismatch')
         check([dict(row, callback=dict(spec['callback'],params={}))], 'mismatch')
         check([dict(row, type=dict(spec['type'],persist=1))], 'mismatch')
@@ -398,12 +429,12 @@ if(activity)process.on('exit',finish);else finish();
         record('bundle',{})
         check([row], 'unavailable', calls=0)
         remote.run.side_effect = None
-        for invalid in ('matched PRIVATE', 'matched'*8, None, b'absent'):
+        for invalid in ('matched PRIVATE', 'matched'*8, 'absent match PRIVATE', 'absent', None, b'absent'):
             remote.run.return_value = invalid
-            self.assertEqual(root_activity.observe(remote, profile, pending), 'unavailable')
+            self.assertEqual(root_activity.observe(remote, profile, pending), {'startup_activity':'unavailable'})
         remote.reset_mock()
         for invalid in [dict(product_operation='bad'),dict(migrate=True),dict(release_sha=None)]:
-            self.assertEqual(root_activity.observe(remote, profile, dict(pending,**invalid)), 'unavailable')
+            self.assertEqual(root_activity.observe(remote, profile, dict(pending,**invalid)), {'startup_activity':'unavailable'})
         remote.run.assert_not_called()
 
         def concurrent_host_change(*args, **kwargs):
