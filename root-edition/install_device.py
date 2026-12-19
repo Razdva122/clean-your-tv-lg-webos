@@ -1169,6 +1169,7 @@ class LocalDevice:
             self.close_running_ribbons(self.apps())
             startup_failed=bool(record.get('cleanup_startup_unavailable')) and not restarted
             checked_routes = None
+            refreshed_provision = None
             if 'controls-restored' not in record['done']:
                 save('original-writers-fenced')
                 with cleanup_step('routing-inverse'):
@@ -1279,6 +1280,9 @@ class LocalDevice:
                                 startup_hook.remove(provision.secure)
                             else:
                                 provision.rollback(restored=restored)
+                                # Only this invocation scans these restored files.
+                                # A saved checkpoint cannot attest to a live hub.
+                                refreshed_provision = dict(snapshot, phase='rolled-back')
                             provision.refresh()
                     else:
                         if any(os.path.lexists(ROOT/name) for name in ('recovery-provision.json','recovery-provision.pending.json')):
@@ -1377,7 +1381,8 @@ class LocalDevice:
                 if APP in present:
                     with cleanup_step('provision-rollback'):
                         snapshot = read_journal(ROOT/'ls2-provision-snapshot.json')
-                        provision.verify_chooser_removal_registration(self.rpc, snapshot)
+                        provision.verify_chooser_removal_registration(
+                            self.rpc, snapshot, refreshed=refreshed_provision)
             if provision.LEGACY_NODE_BETA:
                 present = self.apps()
                 if preview_boot:

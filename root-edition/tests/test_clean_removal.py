@@ -2216,6 +2216,47 @@ def luna(uri, payload):
         import json
         return Coordinator(device,owner,read),identifier,root,updater,payload,calls,present
 
+    def test_chooser_scans_once_per_attempt_and_checks_the_alias_before_removal(self):
+        import install_device, json, observed_install
+        driver, identifier, root, _, _, calls, present = self.fixture()
+        import provision
+        (root/'external-home.json').write_text(json.dumps({'schema':1, 'manager':'home-chooser'}))
+        store = Store(root, uid=os.getuid())
+        saved = {'capabilities':provision.COMPOSITOR_CAPABILITIES}
+        store.write('ls2-provision-snapshot', saved)
+        restored = dict(saved, phase='rolled-back')
+        missing = {'returnValue':False, 'errorCode':-1,
+                   'errorText':'Service does not exist: '+provision.LEASE_NAME+'.'}
+        events = []
+
+        def rollback(**kwargs):
+            events.append('rollback')
+            store.write('ls2-provision-snapshot', restored)
+
+        def verify(snapshot):
+            self.assertEqual(snapshot, restored)
+            events.append('files')
+
+        def probe(uri, payload, *, timeout):
+            self.assertEqual((uri, payload), ('luna://'+provision.LEASE_NAME+'/c1AdapterStatus', {}))
+            self.assertIn(install_device.APP, present)
+            events.append('probe')
+            return missing
+
+        with patch.object(provision, 'rollback', side_effect=rollback), \
+             patch.object(provision, 'refresh', side_effect=lambda: events.append('scan')), \
+             patch.object(provision, 'verify_restored_files', side_effect=verify), \
+             patch.object(provision, '_luna_reply', side_effect=probe):
+            with patch.object(observed_install, 'remove', side_effect=OSError('lost reply')) as remove:
+                result = driver.clean_remove(identifier)
+                remove.assert_called_once_with(install_device.APP, timeout=150)
+            self.assertIn('controls-restored', result['done'])
+            self.assertEqual(events, ['rollback', 'scan', 'files', 'probe', 'files'])
+            events.clear()
+            driver.clean_remove(identifier)
+            self.assertEqual(events, ['files', 'scan', 'probe', 'files'])
+            self.assertIn('remove-'+install_device.APP, calls)
+
     def test_chooser_waits_for_live_rollback_on_resume_and_keeps_evidence_on_lost_reply(self):
         import install_device, json, observed_install
         driver, identifier, root, _, _, calls, present = self.fixture()
@@ -2234,7 +2275,7 @@ def luna(uri, payload):
                           side_effect=[ValueError('stale'), None, None]) as check:
             blocked = driver.clean_remove(identifier)
             self.assertEqual(blocked['last_failure']['cleanup_step'], 'provision-rollback')
-            check.assert_called_once_with(saved)
+            check.assert_called_once_with(saved, already_refreshed=False)
             self.assertNotIn('remove-'+install_device.APP, calls)
             with patch.object(observed_install, 'remove', side_effect=OSError('lost reply')):
                 driver.clean_remove(identifier)

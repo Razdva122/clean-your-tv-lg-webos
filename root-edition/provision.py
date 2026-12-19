@@ -979,7 +979,7 @@ def verify_unapplied_embedded_provision(fenced_deploy):
     return raw
 
 
-def verify_embedded_activation_retired(saved, *, fenced_deploy=None):
+def verify_embedded_activation_retired(saved, *, fenced_deploy=None, already_refreshed=False):
     """Prove restored files and no live/activatable lease alias, not API grants.
 
     Some hubs reject queryServicePermissions locally in LSCall. An ordinary
@@ -992,7 +992,8 @@ def verify_embedded_activation_retired(saved, *, fenced_deploy=None):
         initial = verify_unapplied_embedded_provision(fenced_deploy)
     else:
         verify_restored_files(saved)
-    refresh()
+    if not already_refreshed:
+        refresh()
     deadline = time.monotonic() + 3
     expected = dict(returnValue=False, errorCode=-1,
                     errorText='Service does not exist: '+LEASE_NAME+'.')
@@ -1012,14 +1013,16 @@ def verify_embedded_activation_retired(saved, *, fenced_deploy=None):
         time.sleep(min(.1, remaining))
 
 
-def verify_chooser_removal_registration(rpc, saved):
+def verify_chooser_removal_registration(rpc, saved, *, refreshed=None):
     """Verify live LS2 rollback before removing a Home Chooser launcher."""
     if saved is None:
         raise ValueError('Restored LS2 snapshot required')
+    if refreshed is not None and encoded(saved) != encoded(refreshed):
+        raise ValueError('provision_evidence_changed')
     if snapshot_capabilities(saved) == COMPOSITOR_CAPABILITIES:
-        # This contract installs the lease alias. Check the live activation
-        # table even though Home Chooser never enabled our key filter.
-        return verify_embedded_activation_retired(saved)
+        # A scan after rollback is enough for this attempt. Still prove the
+        # live alias is gone, even when Home Chooser never used our filter.
+        return verify_embedded_activation_retired(saved, already_refreshed=refreshed is not None)
     verify_permission_rollback(rpc, saved, check_control=True)
     verify_restored_files(saved)
 
@@ -1073,8 +1076,8 @@ def verify_permission_rollback(rpc, saved, *, check_control=False):
 
     if restored():
         return
-    # scan-services only queues a signal. On a retry the controls checkpoint
-    # may already be present, so request a fresh scan when readback is stale.
+    # A successful scan exit does not prove registration. Request a fresh
+    # scan when readback is stale, including on a controls-restored retry.
     refresh()
     deadline = time.monotonic() + 3
     while not restored():
