@@ -1137,6 +1137,33 @@ printf '%s' "$cytv_state"
         from .no_root_observer import inspect_root_ssh_storage
         inspect_root_ssh_storage(self, bundles, ramfs)
 
+    def _no_root_packages(self, bundles):
+        """Select once, before computing receipt hashes or stopping Helper."""
+        root_ssh = self.profile.get('connection') == 'root-ssh'
+        handoff = bool(getattr(self, '_root_handoff', None))
+        if (root_ssh or handoff or self.manifest.get('lightweight_media') != 1
+                or package.SCREENSAVER_IPK not in bundles):
+            return bundles, storage.install(self.remote, bundles, self.progress,
+                                            root=root_ssh and handoff, no_root_root_ssh=root_ssh and not handoff)
+        messages = []
+        try:
+            return bundles, storage.install(self.remote, bundles, messages.append)
+        except storage.TVStorageShortfall:
+            # Do not silently replace an existing same-version component.
+            apps = (HOME, HELPER, package.SCREENSAVER_APP, package.RIBBON_APP)
+            if any(row['id'] in apps for row in self.installed_apps()):
+                raise
+            for app in apps:
+                self.verify_absent(app)
+            messages.clear()  # Display only the estimates for the selected files.
+        finally:
+            for message in messages:
+                self.progress(message)
+        from .lightweight import compact
+        self.progress('Checking space for No-root with 1080p videos and still images instead of 4K videos.')
+        bundles = compact(bundles)
+        return bundles, storage.install(self.remote, bundles, self.progress)
+
     def install(self, inventory, ssap_key=None, migrate=False, reinstall=None):
         # All local validation precedes the durable mutation receipt.
         pending = self.store.pending(self.profile)
@@ -1189,6 +1216,7 @@ printf '%s' "$cytv_state"
             archive, version = ribbon
             bundles[package.RIBBON_IPK], _ = package.personalize(archive, package.RIBBON_APP, inventory)
             versions[package.RIBBON_APP] = version
+        bundles, ramfs = self._no_root_packages(bundles)
         expected = {}
         for data in bundles.values():
             for name, content in package.data_files(data).items():
@@ -1200,9 +1228,6 @@ printf '%s' "$cytv_state"
         expected[HELPER_STATE + '/ssap-key.json'] = hashlib.sha256(key_data).hexdigest()
         expected[HELPER_STATE + '/apps.json'] = hashlib.sha256(apps_data).hexdigest()
         root_ssh = self.profile.get('connection') == 'root-ssh'
-        handoff = bool(getattr(self, '_root_handoff', None))
-        ramfs = storage.install(self.remote, bundles, self.progress,
-                                root=root_ssh and handoff, no_root_root_ssh=root_ssh and not handoff)
         from . import no_root_observer
         pending = no_root_observer.begin(self, 'install', bundles, versions, expected,
             {'ssap-key.json': key_data, 'apps.json': apps_data}, setup_activation=True, ramfs=ramfs)

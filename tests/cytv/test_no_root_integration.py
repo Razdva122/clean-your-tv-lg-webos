@@ -605,6 +605,75 @@ apps=json.loads"""))
         self.assertCountEqual(removals, requests)
         self.assertIsNone(self.store.pending(self.profile))
 
+    def test_lightweight_interrupted_staging_only_reuses_verified_capsule(self):
+        from cytv.errors import LocalRecoveryError
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        run = self.remote.run
+
+        def interrupt(command, data=None, timeout=30):
+            if data and data.startswith(b'!<arch>'):
+                raise BrokenPipeError('upload interrupted')
+            return run(command, data=data, timeout=timeout)
+
+        self.remote.run = interrupt
+        with self.assertRaises(RuntimeError):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        capsule = self.store._capsule_path(self.profile, pending['observer_operation'])
+        original = capsule.read_bytes()
+        capsule.write_bytes(original + b' ')
+        self.remote.run = run
+        with self.assertRaises(LocalRecoveryError):
+            self.installer.continue_no_root(pending)
+        self.assertFalse((self.root / 'requests').exists())
+        self.assertEqual(self.store.pending(self.profile), pending)
+        capsule.write_bytes(original)
+        self.installer.continue_no_root(pending)
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), [*observer.APPS, package.SCREENSAVER_APP])
+        self.assertIsNone(self.store.pending(self.profile))
+
+    def test_lightweight_resume_keeps_exact_package_after_home_disconnection(self):
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        self.remote.cut_slot = 1
+        self.remote.cut = True
+        with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), list(observer.APPS))
+        # A new installer or more free space cannot change the pending operation.
+        staging = self.root / 'public' / ('cytv-' + pending['observer_operation'])
+        capsule = self.store._capsule_path(self.profile, pending['observer_operation'])
+        self.assertTrue(staging.is_dir())
+        self.assertTrue(capsule.is_file())
+        resumed = operations.Installer(self.remote, self.store, self.profile, self.root / 'missing', {}, lambda *_: None)
+        resumed.continue_no_root(pending)
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), [*observer.APPS, package.SCREENSAVER_APP])
+        saver = Path(self.base) / 'applications' / package.SCREENSAVER_APP / 'backgrounds'
+        self.assertTrue((saver / 'ribbon-video-1080p.mp4').is_file())
+        self.assertFalse((saver / 'ribbon-video.mp4').exists())
+        self.assertFalse(staging.exists())
+        self.assertFalse(capsule.exists())
+        self.assertIsNone(self.store.pending(self.profile))
+
+    def test_lightweight_cancellation_after_lost_capsule_removes_only_original_slots(self):
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        (self.root / 'proc').mkdir()
+        self.remote.cut_slot = 2
+        self.remote.cut = True
+        with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        self.store._capsule_path(self.profile, pending['observer_operation']).unlink()
+        self.store.request_clean_removal(self.profile)
+        self.assertTrue(self.installer.uninstall_project()['verified_clean'])
+        requests = (self.root / 'requests').read_text().splitlines()
+        self.assertEqual(requests, [*observer.APPS, package.SCREENSAVER_APP])
+        self.assertCountEqual([c[2]['id'] for c in self.remote.calls if c[1].endswith('/dev/remove')], requests)
+        self.assertIsNone(self.store.pending(self.profile))
+
     def test_screensaver_install_resumes_without_submitting_the_companion_twice(self):
         app = self.include_screensaver_companion()
 

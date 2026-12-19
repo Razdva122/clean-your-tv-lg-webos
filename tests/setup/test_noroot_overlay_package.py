@@ -14,6 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class NoRootWindowPackageTests(unittest.TestCase):
     def test_real_home_packages_use_one_persistent_home_origin(self):
+        from cytv import lightweight, storage
+        from scripts.screensaver_package import build as screensaver_package
+        saver = screensaver_package()
+        support = runpy.run_path(str(ROOT / 'root-edition/updater/package.py'))
         builder = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
         for resolution in ('1920x1080', '1280x720'):
             with self.subTest(resolution=resolution):
@@ -103,6 +107,21 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 recipe = json.loads(files[home_prefix + 'ribbon-companion/manifest.json'])
                 self.assertEqual(recipe['version'], installed['version'])
                 inventory = {'apps': [{'id': 'example.player', 'title': 'Player'}]}
+                dev_home, _ = package.personalize(home, 'com.gathin.tvhome', inventory,
+                                                   no_root_connection='developer-mode')
+                dev_popup, _ = package.personalize(popup, package.RIBBON_APP, inventory)
+                full = {'launcher.ipk': dev_home, package.SCREENSAVER_IPK: saver, package.RIBBON_IPK: dev_popup}
+                light = lightweight.compact(full)
+                self.assertLess(storage.install_budget(light).requirements['/media/developer'],
+                                storage.install_budget(full).requirements['/media/developer'])
+                reduced = package.data_files(light['launcher.ipk'])
+                self.assertEqual(reduced[home_prefix + 'appinfo.json'], files[home_prefix + 'appinfo.json'])
+                for app, name in ((package.SCREENSAVER_APP, package.SCREENSAVER_IPK),
+                                  (package.RIBBON_APP, package.RIBBON_IPK)):
+                    recipe = support['companion_files'](reduced, home_prefix, app)
+                    self.assertEqual(recipe[1], package.data_files(light[name]))
+                    rebuilt = support['companion_archive'](*recipe, app_id=app)
+                    self.assertEqual(package.data_files(rebuilt), package.data_files(light[name]))
                 _, selected = package.personalize(home, 'com.gathin.tvhome', inventory,
                                                   no_root_connection='root-ssh')
                 _, personalized = package.personalize(popup, 'com.gathin.tvhome.ribbon', inventory)

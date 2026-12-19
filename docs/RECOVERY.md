@@ -359,6 +359,11 @@ alone does not finish removal. The removal confirmation cannot be bypassed with
 
 ### Uncertain No-root package operations (#201)
 
+In builds offering automatic selection of smaller No-root packages, recovery
+keeps the original package files even if more space becomes available. Keep
+the saved connection and recovery files. Use the offered continuation or
+confirmed cleanup for that operation. Starting another setup cannot resume it.
+
 If desktop No-root setup reports a [storage estimate](DESKTOP_INSTALL.md#desktop-installation-storage-estimate),
 include the existing `Storage estimate` line in your report with its location,
 required space, available space and shortfall. Keep any unknown values as shown.

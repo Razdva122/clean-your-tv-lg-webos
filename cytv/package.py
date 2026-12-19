@@ -180,13 +180,18 @@ def normalize_tv_name(value):
     return name
 
 
-def personalize(data, app, inventory, *, no_root_connection=None):
+def repack(data, files, *, shared_directories):
     parts = read_ar(data)
-    files = data_files(data)
     # Preserve execution from the validated regular files; tgz normalizes all
     # permissions to 0755/0644, without retaining setuid or other special bits.
     with tarfile.open(fileobj=io.BytesIO(parts['data.tar.gz']), mode='r:gz') as archive:
         executable = {member.name for member in archive if member.isfile() and member.mode & 0o111}
+    parts['data.tar.gz'] = tgz(files, executable=executable, directories=True, shared_directories=shared_directories)
+    return ar(parts)
+
+
+def personalize(data, app, inventory, *, no_root_connection=None):
+    files = data_files(data)
     script = inventory_script(inventory)
     if app == 'com.gathin.tvhome':
         popup_inventory = 'usr/palm/applications/' + app + '/ribbon-companion/files/apps.js'
@@ -197,9 +202,7 @@ def personalize(data, app, inventory, *, no_root_connection=None):
         if len(script) > MAX_INVENTORY_BYTES:
             raise ValueError('TV inventory exceeds the 16 MiB package limit')
     files['usr/palm/applications/' + app + '/apps.js'] = script
-    parts['data.tar.gz'] = tgz(files, executable=executable, directories=True,
-                             shared_directories=app in ('com.gathin.tvhome', RIBBON_APP))
-    return ar(parts), files
+    return repack(data, files, shared_directories=app in ('com.gathin.tvhome', RIBBON_APP)), files
 
 
 def personalize_root(bundle, inventory):

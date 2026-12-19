@@ -34,6 +34,18 @@
     }
   ];
 
+  // Both the standalone popup and the inline fallback use the same HD asset.
+  var html = typeof document !== 'undefined' && document.documentElement;
+  if (
+    html &&
+    html.getAttribute &&
+    html.getAttribute('data-cytv-video') === '1080p'
+  ) {
+    backgrounds.forEach(function (item) {
+      if (item.hdFile) item.file = item.hdFile;
+    });
+  }
+
   function background(mode, id) {
     for (var i = 0; i < backgrounds.length; i++) {
       var item = backgrounds[i];

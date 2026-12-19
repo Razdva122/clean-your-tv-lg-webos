@@ -218,6 +218,68 @@ Video author: **Xecutioner**. Non-commercial use with explicit attribution is pe
 
 `wallpaper-stream.js` recognizes only the pinned Black Hole UHD digest, checks the packaged fragment bytes against their SHA256, and appends them in MSE sequence mode on an infinite timeline. It retains a complete previous cycle before removing old GOPs, buffers future cycles, and disposes requests, timers and object URLs before detach. Unsupported MSE uses the ordinary MP4; streaming/decode failure uses the existing FHD/image cascade. External themes cannot supply executable streaming code or a new streaming URL. Ordinary MP4 validation is unchanged.
 
+### Smaller Developer Mode installation (#1154, unreleased)
+
+For a new No-root installation, the host checks the full personalized IPKs
+first. A measured shortfall can trigger one smaller selection before the
+installer stops Helper, creates an operation or uploads anything. This requires
+an installer with the matching media readers and no existing Home, Helper,
+Ribbon or screensaver. Root SSH and maintenance keep their normal packages.
+Unknown capacity stops setup. Both selections use the same per-filesystem
+checks, staging and rollback allowances, and 16 MiB reserve.
+
+The host derives the smaller packages locally. Home keeps the static posters,
+credits and 1080p assets. Its Ribbon descriptor, inventory and registry digest
+match those files. The ordinary screensaver and the embedded fallback use the
+same HD paths. The No-root screensaver recipe uses schema 2 with exactly the
+two UHD entries removed. The original schema still requires the complete set.
+The existing recovery capsule binds the selected IPKs and installed file
+hashes. Recovery never chooses a package again.
+
+#### Offline storage audit, 2026-12-19
+
+The four local IPKs were Home, Helper, screensaver and Ribbon. For each regular
+DATA file, group by SHA-256 and count bytes after the first occurrence. These
+are unpacked file sizes before personalization. The budget row uses a small
+synthetic inventory and a separate temporary filesystem.
+
+| Measure (MiB) | Full | Smaller |
+| --- | ---: | ---: |
+| MP4 files | 39.81 | 5.66 |
+| Repeated MP4 bytes | 14.56 | 2.83 |
+| Repeated bytes across all file types | 17.99 | 6.26 |
+| Compressed IPKs for staging | 48.14 | 13.99 |
+| Unpacked block estimate, including directory entries | 60.75 | 26.60 |
+| Estimated space on `/media/developer` | 185.7 | 83.2 |
+
+The installer budgets staged bytes plus twice the unpacked block estimate
+and the reserve. It charges the largest unpacked package to `/tmp`, combining
+requirements when both paths share a filesystem. This peak estimate is not
+the size left on disk. After verified completion, the installer normally
+removes the TV staging directory and the computer's private recovery capsule.
+
+Home and the standalone screensaver each need offline access to their own
+files. Home already shares Ribbon assets with the inline screensaver. Other
+repeats include photos, compatibility scripts in separate execution contexts
+and service code. Within individual IPKs the repeats total only 0.88 MiB,
+with no exact MP4 duplicates. No duplicate font files were found in the
+selected set. The two Helper pairing bitmaps total 4.70 MiB and contain
+different languages.
+
+The desktop payload also contains a second display resolution. Comparing the
+two Home builds by path and content, 36.92 MiB of unpacked files match. Only
+two `appinfo.json` files differ. Only one resolution goes to the TV. Generating
+both resolutions from shared data would reduce the installer download but
+would not change the TV budget.
+
+The ordinary UHD Black Hole MP4 and the MSE fragment have different hashes.
+Their concatenated `mdat` payloads are identical (11,201,156 bytes). The full
+package retains both for native fallback and seamless playback. Removing
+both and the UHD screensaver resources saves about 34.15 MiB in media alone.
+Staging and rollback account for the larger change in the installation estimate.
+Actual space depends on the inventory and filesystem layout. The offline checks
+do not establish installation or playback on a physical TV.
+
 ### First-frame handoff
 
 The poster remains opaque above the decoding plane after `playing`. Where available, `requestVideoFrameCallback` and the following animation frame confirm a presented video frame before the Home surface becomes transparent. The video also uses the same poster URL. Hardware engines may expose but suppress the presented-frame callback while the poster occludes video. After dimensions have been validated, two advancing media-time samples with decoded-frame readiness provide a separate presentation path. Both paths cross two animation frames and retain the native poster. Progress without decoded frames does not renew the startup deadline. Older engines retain the native poster plus animation-frame fallback. Detach cancels the pending video-frame callback; generation checks reject queued stale presentation work. The existing startup/stall watchdog and FHD/image cascade remain bounded.
