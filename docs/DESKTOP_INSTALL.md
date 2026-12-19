@@ -362,15 +362,19 @@ shortfall. If an operation is pending, keep the saved connection and follow
 
 ## Storage estimates in candidate builds
 
-For a fresh No-root installation through Developer Mode, the installer tries
-the full package first. If the measured space is insufficient, it checks a
-smaller package with 1080p videos and still images. Only bundled 4K videos
-are omitted. The screen resolution and recovery reserve stay the same.
-The displayed estimate applies to the selected package. If it still exceeds
-the available space, setup stops before any package request.
-Keep the saved connection after an interruption and use
-[recovery](RECOVERY.md#interrupted-setup-or-removal) to continue the original
-installation. Root, root SSH and existing installations keep their usual packages.
+For a fresh No-root installation through Developer Mode, CYTV checks the
+full package first. After a measured shortfall, interactive setup can show
+a second estimate for 1080p videos and still images without bundled 4K videos.
+Screen resolution and the recovery reserve stay the same. The smaller package
+requires explicit confirmation. Enter cancels the offer. With `--yes` or in
+non-interactive mode, setup stops at the original shortfall. Existing installs,
+Root and root SSH keep their usual packages.
+
+An interruption can prevent completion. Keep the saved connection and follow
+[recovery](RECOVERY.md#interrupted-setup-or-removal). For the smaller package,
+recovery can finish configuration only after verifying every original package.
+If delivery stopped earlier, a separate cancellation may be needed. See
+[the limits on removal](RECOVERY.md#interrupted-setup-or-removal) before deciding.
 
 Personal wallpapers show separate estimates for computer temporary storage, TV
 video cache and TV app storage. CYTV keeps these figures visible after transfer;

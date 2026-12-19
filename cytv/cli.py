@@ -822,7 +822,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 profile = dict(profile, identity=str(args.identity.expanduser().resolve()))
             if args.command=='uninstall':
                 if not recovering:store.save(profile)
-                store.request_clean_removal(profile)
+                from .lightweight import possible_hd_install
+                # Check the interrupted media installation over the pinned
+                # connection before replacing its receipt with a removal goal.
+                if not possible_hd_install(store.pending(profile) or {}):
+                    store.request_clean_removal(profile)
             from .recovery import removal_plan, unfinished_developer_login
             receipt = None if partial or args.reconnect_after_reset else store.pending(profile)
             cleanup = (receipt or {}).get('recovery_protocol') == 'clean-removal-v1'
@@ -1271,6 +1275,12 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                         if type(icon_counts) is dict:
                                             tv_info['icon_inventory'] = icon_counts
                                     key = tv.key
+                                    if (not args.non_interactive and not args.yes
+                                            and write.frontend in ('console', 'desktop')
+                                            and getattr(tv, 'clear_media_catalogs', False) is True
+                                            and getattr(tv, 'inputs_available', False) is True):
+                                        installer.confirm_lightweight = lambda: prompts.confirm(
+                                            prompts.HD_PROMPT, ask, write, default=False)
                                     if getattr(tv, 'inputs_available', None) is False:
                                         checks.update('inventory', 'unknown', 'Warning: TV inputs could not be read. Continuing with applications only.')
                                     else:
@@ -1521,7 +1531,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         if outcome := command_outcome(assess(profile, pending, result)):
                             write.command_outcome(*outcome)
                 elif args.command == 'uninstall':
-                    if not args.non_interactive:
+                    if not args.non_interactive and not possible_hd_install(store.pending(profile)):
                         debloat.offer_restore(remote, store, profile, ask, write)
                     result = installer.uninstall(full_project=True)
                 else:

@@ -12,6 +12,115 @@ RIBBON = 'themes/ribbon/'
 OMITTED = ('backgrounds/alpine-video.mp4', 'backgrounds/ribbon-video.mp4')
 
 
+def _project_apps():
+    from .no_root_cleanup import APPS
+    return (*APPS, package.TILE_APP, package.ROOT_APP, 'com.cleanyourtv.root.updater',
+            'com.cleanyourtv.system.updater', 'com.cleanyourtv.root.ribbon.popup')
+
+
+def clear_catalog(rows):
+    excluded = _project_apps()
+    return (isinstance(rows, list) and 0 < len(rows) <= 300
+            and all(isinstance(row, dict) and isinstance(row.get('id'), str)
+                    and row['id'] and row['id'] == row['id'].strip() and row['id'] not in excluded
+                    for row in rows))
+
+
+def fresh(installer):
+    from .no_root_cleanup import _device
+    if installer.store.pending(installer.profile):
+        return False
+    listed = installer.installed_apps()
+    # The dev catalog may legitimately be empty. Require independent checks
+    # of the fixed app, service and package paths and installer reservations.
+    if listed and not clear_catalog(listed):
+        return False
+    for app in _project_apps():
+        installer.verify_absent(app)
+    observed = _device(installer, 'inventory', guard=True, pending={})
+    return (all(observed.get(k) == [] for k in ('present', 'blocked', 'root_present',
+                'footprints', 'protected_targets', 'startup_services', 'staging_ids', 'legacy_registered'))
+            and observed.get('resident_installer') is False
+            and not observed.get('legacy_registrations_unverified')
+            and observed.get('external_update_hint', False) is None)
+
+
+def possible_hd_install(pending):
+    # A missing capsule cannot authenticate a mode. This hint only blocks
+    # fallback to cleanup, and never authorizes a request.
+    if not isinstance(pending, dict):
+        return False
+    if pending.get('action') == 'install' and pending.get('hd_only') is True:
+        return True
+    paths = pending.get('expected')
+    return (pending.get('action') == 'install' and isinstance(paths, dict)
+            and any(p.endswith('/' + SAVER + 'backgrounds/ribbon-video-1080p.mp4') for p in paths)
+            and not any(p.endswith('/' + SAVER + 'backgrounds/ribbon-video.mp4') for p in paths))
+
+
+def removal_scope(installer, original, removal=None):
+    """Only the verified successful prefix can be a cleanup target.
+
+    Read the original reservation without publishing a cancellation fence
+    before accepting a new goal. Never infer delivery from catalog presence.
+    """
+    from . import no_root_observer as observer
+    from .no_root_cleanup import _device
+
+    value = observer.capsule(installer, original)
+    if not value.get('hd_only'):
+        observer.refuse()
+    status = observer.snapshot(installer, value)
+    if (status['reservation'] not in (('active', 'prepared', 'busy') if removal else ('active', 'prepared'))
+            or 'unknown' in status['configuration'].values()):
+        observer.refuse()
+    confirmed = {}
+    gap = False
+    for index, slot in enumerate(status['slots']):
+        if slot.get('reason'):
+            observer.refuse()
+        if slot['submission'] == 'prepared' and slot['terminal'] == 'none':
+            gap = True
+            continue
+        if gap or slot['submission'] != 'claimed-possibly-submitted' or slot['terminal'] != 'success':
+            observer.refuse()
+        confirmed[value['plan']['slots'][index]['app']] = index
+
+    if removal and removal.get('hd_slots') != list(confirmed):
+        observer.refuse()
+    removed = (removal or {}).get('removals', {})
+    if any(app not in confirmed or state != 'terminal' for app, state in removed.items()):
+        observer.refuse()
+    remaining = set(confirmed).difference(removed)
+    project = _project_apps()
+    listed = installer.installed_apps()
+    if any(row['id'] != row['id'].strip() for row in listed):
+        observer.refuse()
+    rows = [row for row in listed if row['id'] in project]
+    if len(rows) != len(remaining) or {row['id'] for row in rows} != remaining:
+        observer.refuse()
+    for app in project:
+        if app in remaining:
+            observer.readback(installer, value, confirmed[app])
+        else:
+            installer.verify_absent(app)
+
+    # inspect_only validates the original owner without publishing a fence.
+    probe = removal or {'previous': original, 'removal_operation': original['observer_operation']}
+    observed = _device(installer, 'inventory', guard=True, pending=probe, inspect_only=True)
+    if (not observed.get('cancellation', {}).get('reservation')
+            or observed['cancellation'].get('interrupted')
+            or observed.get('blocked') != [] or observed.get('root_present') != []
+            or observed.get('legacy_registrations_unverified') or observed.get('external_update_hint')
+            or set(observed['footprints']) != remaining
+            or not set(observed['legacy_registered']).issubset(remaining)
+            or not set(observed['staging_ids']).issubset({original['observer_operation']})):
+        observer.refuse()
+    if installer.store.pending(installer.profile) != (removal or original):
+        observer.refuse()
+    return list(confirmed)
+
+
 def _encoded(value):
     return (json.dumps(value, indent=2) + '\n').encode()
 

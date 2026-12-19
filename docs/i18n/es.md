@@ -66,7 +66,7 @@ El asistente de escritorio usa inicialmente el idioma del sistema y guarda una s
 3. No-root: introduce el código de Developer Mode y acepta la solicitud en el TV. Root: usa tus credenciales SSH. Acepta una nueva identidad SSH solo para tu propio TV en una red de confianza. Si cambia una clave guardada, detente e investiga.
 4. Sigue el asistente. Mantén el TV encendido, la misma red y CYTV abierto hasta que termine. No fuerces el cierre de la app Android.
 
-Si falta espacio al instalar No-root por primera vez con Developer Mode, CYTV comprueba automáticamente si cabe el paquete reducido con vídeos de 1080p e imágenes estáticas. Si se interrumpe la instalación, conserva la conexión guardada y sigue las instrucciones de recuperación.
+Si falta espacio para el paquete completo en la primera instalación de No-root con Developer Mode, CYTV puede mostrar dos estimaciones. Confirma solo si quieres vídeos 1080p e imágenes fijas sin los vídeos 4K incluidos. Enter cancela. Si se interrumpe la instalación, conserva la conexión guardada y los datos de recuperación. Solo se puede finalizar tras verificar todos los paquetes. Una interrupción puede requerir una desinstalación aparte. Solo se pueden quitar los paquetes verificados de esta instalación.
 
 Si la descarga de iconos tarda, selecciona «Omitir los iconos restantes» en el ordenador para continuar.
 

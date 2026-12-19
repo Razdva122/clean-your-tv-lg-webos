@@ -605,7 +605,7 @@ apps=json.loads"""))
         self.assertCountEqual(removals, requests)
         self.assertIsNone(self.store.pending(self.profile))
 
-    def test_lightweight_interrupted_staging_only_reuses_verified_capsule(self):
+    def test_lightweight_interrupted_staging_never_replays_unsubmitted_packages(self):
         from cytv.errors import LocalRecoveryError
         from tests.cytv.test_lightweight import install_media
         install_media(self.installer, 45000)
@@ -621,6 +621,8 @@ apps=json.loads"""))
             self.installer.install(self.inventory, 'original-secret')
         pending = self.store.pending(self.profile)
         capsule = self.store._capsule_path(self.profile, pending['observer_operation'])
+        from cytv.lightweight import possible_hd_install
+        self.assertTrue(possible_hd_install(pending))
         original = capsule.read_bytes()
         capsule.write_bytes(original + b' ')
         self.remote.run = run
@@ -629,19 +631,38 @@ apps=json.loads"""))
         self.assertFalse((self.root / 'requests').exists())
         self.assertEqual(self.store.pending(self.profile), pending)
         capsule.write_bytes(original)
-        self.installer.continue_no_root(pending)
-        self.assertEqual((self.root / 'requests').read_text().splitlines(), [*observer.APPS, package.SCREENSAVER_APP])
-        self.assertIsNone(self.store.pending(self.profile))
+        with self.assertRaisesRegex(RuntimeError, 'cannot safely continue'):
+            self.installer.continue_no_root(pending)
+        self.assertFalse((self.root / 'requests').exists())
+        self.assertEqual(self.store.pending(self.profile), pending)
 
-    def test_lightweight_resume_keeps_exact_package_after_home_disconnection(self):
+    def test_lightweight_partial_install_never_trusts_catalog_absence(self):
         from tests.cytv.test_lightweight import install_media
         install_media(self.installer, 45000)
-        self.remote.cut_slot = 1
+        self.remote.cut_slot = 0
         self.remote.cut = True
         with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
             self.installer.install(self.inventory, 'original-secret')
         pending = self.store.pending(self.profile)
-        self.assertEqual((self.root / 'requests').read_text().splitlines(), list(observer.APPS))
+        for apps in ([], None, [{'id': operations.HOME, 'version': '9.9.9'}],
+                     [{'id': operations.HOME, 'version': self.installer.manifest['home_version']}]):
+            with patch.object(self.installer, 'installed_apps', return_value=apps) as catalog:
+                self.assertTrue(observer.observe(self.installer, pending)['hd_resume_blocked'])
+                with self.assertRaisesRegex(RuntimeError, 'cannot safely continue'):
+                    self.installer.continue_no_root(pending)
+                catalog.assert_not_called()
+                self.assertEqual(self.store.pending(self.profile), pending)
+                self.assertEqual((self.root / 'requests').read_text().splitlines(), [operations.HELPER])
+
+    def test_lightweight_resume_only_finishes_configuration_after_last_package(self):
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        self.remote.cut_slot = 2
+        self.remote.cut = True
+        with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), [*observer.APPS, package.SCREENSAVER_APP])
         # A new installer or more free space cannot change the pending operation.
         staging = self.root / 'public' / ('cytv-' + pending['observer_operation'])
         capsule = self.store._capsule_path(self.profile, pending['observer_operation'])
@@ -657,7 +678,46 @@ apps=json.loads"""))
         self.assertFalse(capsule.exists())
         self.assertIsNone(self.store.pending(self.profile))
 
-    def test_lightweight_cancellation_after_lost_capsule_removes_only_original_slots(self):
+    def test_lightweight_cleanup_rejects_unsent_and_changed_targets(self):
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        (self.root / 'proc').mkdir()
+        self.remote.cut_slot = 0
+        self.remote.cut = True
+        with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        self.assertTrue(pending['hd_only'])
+        catalog = self.root / 'installed.json'
+        original = catalog.read_bytes()
+        apps = json.loads(original)
+        hidden = Path(self.base) / 'applications' / operations.HOME
+        helper = Path(self.base) / 'applications' / operations.HELPER / 'appinfo.json'
+        info = helper.read_bytes()
+
+        def refused():
+            with self.assertRaises(RuntimeError):
+                self.installer.uninstall(full_project=True)
+            self.assertEqual(self.store.pending(self.profile), pending)
+            self.assertFalse(any(c[1].endswith('/dev/remove') for c in self.remote.calls))
+            self.assertFalse((self.root / 'private/active/cancel-removal.json').exists())
+
+        for version in (self.installer.manifest['home_version'], '9.9.9'):
+            catalog.write_text(json.dumps({**apps, operations.HOME: version}))
+            refused()
+        catalog.write_bytes(original)
+        hidden.mkdir()
+        refused()
+        hidden.rmdir()
+        helper.write_bytes(info + b' ')
+        refused()
+        helper.write_bytes(info)
+        self.assertTrue(self.installer.uninstall(full_project=True)['verified_clean'])
+        self.assertEqual([c[2]['id'] for c in self.remote.calls if c[1].endswith('/dev/remove')],
+                         [operations.HELPER])
+        self.assertIsNone(self.store.pending(self.profile))
+
+    def test_lightweight_cancellation_requires_authenticated_original_slots(self):
         from tests.cytv.test_lightweight import install_media
         install_media(self.installer, 45000)
         (self.root / 'proc').mkdir()
@@ -667,12 +727,10 @@ apps=json.loads"""))
             self.installer.install(self.inventory, 'original-secret')
         pending = self.store.pending(self.profile)
         self.store._capsule_path(self.profile, pending['observer_operation']).unlink()
-        self.store.request_clean_removal(self.profile)
-        self.assertTrue(self.installer.uninstall_project()['verified_clean'])
-        requests = (self.root / 'requests').read_text().splitlines()
-        self.assertEqual(requests, [*observer.APPS, package.SCREENSAVER_APP])
-        self.assertCountEqual([c[2]['id'] for c in self.remote.calls if c[1].endswith('/dev/remove')], requests)
-        self.assertIsNone(self.store.pending(self.profile))
+        with self.assertRaises(RuntimeError):
+            self.installer.uninstall_project()
+        self.assertEqual(self.store.pending(self.profile), pending)
+        self.assertFalse(any(c[1].endswith('/dev/remove') for c in self.remote.calls))
 
     def test_screensaver_install_resumes_without_submitting_the_companion_twice(self):
         app = self.include_screensaver_companion()

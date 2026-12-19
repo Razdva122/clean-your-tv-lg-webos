@@ -36,6 +36,11 @@ def plan(write, state, summary, next_step=KEPT, actions=None):
     write.recovery_plan(value)
 
 
+def _blocked_hd_plan(write):
+    message = 'The interrupted 1080p installation cannot safely send more packages. Keep the saved connection and recovery data.'
+    plan(write, 'blocked', message, 'Save diagnostic report…')
+
+
 def _finish_home_off(installer, pending, ask, write, *, failed_token=None):
     kept = 'Home control will stay off. Installed packages and recovery data will be kept.'
     write(kept)
@@ -423,6 +428,9 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                     diagnostics.create_report(installer.store, 'recover', installer.profile, 'recover', error)
                 except (OSError, ValueError, TypeError):
                     pass
+                from .lightweight import possible_hd_install
+                if possible_hd_install(pending):
+                    return _blocked_hd_plan(write)
                 if no_root_package_check_plan(write, installer.profile, pending, error=error):
                     return
                 next_step = KEPT
@@ -552,6 +560,8 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             else:write(KEPT)
             return
         if pending and pending.get('recovery_protocol')=='no-root-original-stream-v1':
+            if result.get('hd_resume_blocked'):
+                return _blocked_hd_plan(write)
             if no_root_package_check_plan(write, installer.profile, pending, assessment):
                 return
             if 'continue-no-root' not in assessment['actions']:

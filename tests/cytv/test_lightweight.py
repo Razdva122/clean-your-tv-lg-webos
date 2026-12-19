@@ -44,6 +44,7 @@ def install_media(installer, available_kib):
     saver = {SAVER + name: raw for name, raw in popup.items()}
     saver['usr/palm/packages/com.cleanyourtv.screensaver/packageinfo.json'] = json.dumps(
         dict(id=info['id'], version=info['version'], app=info['id'], services=[])).encode()
+    installer.confirm_lightweight = lambda: True
     manifest.update(screensaver='screensaver.ipk', screensaver_version=info['version'], lightweight_media=1)
     for name, data in [('launcher.ipk', package.ipk(operations.HOME, manifest['home_version'], files)),
                        ('screensaver.ipk', package.ipk(info['id'], info['version'], saver))]:
@@ -65,6 +66,12 @@ class LightweightTests(unittest.TestCase):
         self.addCleanup(fixture.doCleanups)
         self.installer = fixture.installer(test_operations.Remote())
         self.inventory = fixture.inventory
+        inventory = dict(present=[], blocked=[], root_present=[], footprints=[], startup_services=[],
+                         staging_ids=[], legacy_registered=[], resident_installer=False,
+                         protected_targets=[], external_update_hint=None)
+        device = patch('cytv.no_root_cleanup._device', return_value=inventory)
+        device.start()
+        self.addCleanup(device.stop)
         self.messages = []
         self.installer.progress = self.messages.append
 
@@ -74,7 +81,8 @@ class LightweightTests(unittest.TestCase):
     def selected(self, kib):
         install_media(self.installer, kib)
         self.installer.continue_no_root = lambda pending: pending
-        with patch.object(observer, 'begin', side_effect=lambda i, a, bundles, *args, **kw: bundles):
+        with patch.object(observer, 'begin', side_effect=lambda i, a, bundles, *args, **kw: bundles), \
+                patch.object(observer, 'continue_operation', side_effect=lambda i, pending, **kw: pending):
             selected = self.installer.install(self.inventory, 'paired')
         return {name: package.data_files(raw) for name, raw in selected.items()}
 
@@ -109,7 +117,33 @@ class LightweightTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             support['companion_files']({**home, HOME + 'index.html': b'<html></html>'}, HOME)
         self.assertTrue(any('1080p' in line for line in self.messages))
-        self.assertFalse(any('shortfall' in line and 'shortfall 0.0' not in line for line in self.messages))
+        self.assertTrue(any('shortfall' in line and 'shortfall 0.0' not in line for line in self.messages))
+
+    def test_consent_required_before_receipt(self):
+        install_media(self.installer, 45000)
+        for callback, error in [(None, storage.TVStorageShortfall), (lambda: False, EOFError)]:
+            self.installer.confirm_lightweight = callback
+            with self.assertRaises(error):
+                self.installer.install(self.inventory, 'paired')
+            self.assertIsNone(self.pending())
+            self.assertFalse(self.installer.remote.uploads)
+
+        def changed():
+            self.installer.remote.installed.append({'id': operations.HOME, 'version': '9.9.9'})
+            return True
+        self.installer.confirm_lightweight = changed
+        with self.assertRaises(storage.TVStorageShortfall):
+            self.installer.install(self.inventory, 'paired')
+        self.assertIsNone(self.pending())
+        self.assertFalse(self.installer.remote.uploads)
+
+    def test_root_dispatch_never_selects_no_root_media(self):
+        self.installer.profile['edition'] = 'root'
+        self.installer.confirm_lightweight = lambda: self.fail('unexpected media offer')
+        with patch.object(self.installer, 'select_graphics'), patch.object(self.installer, 'preflight'), \
+                patch.object(self.installer, 'install_root', return_value='root') as root:
+            self.assertEqual(self.installer.install(self.inventory), 'root')
+            root.assert_called_once_with(self.inventory, False, None)
 
     def test_normal_capacity_retains_4k(self):
         artifacts = self.selected(160000)

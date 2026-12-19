@@ -221,7 +221,7 @@ Video author: **Xecutioner**. Non-commercial use with explicit attribution is pe
 ### Smaller Developer Mode installation (#1154, unreleased)
 
 For a new No-root installation, the host checks the full personalized IPKs
-first. A measured shortfall can trigger one smaller selection before the
+first. A measured shortfall can trigger an opt-in offer before the
 installer stops Helper, creates an operation or uploads anything. This requires
 an installer with the matching media readers and no existing Home, Helper,
 Ribbon or screensaver. Root SSH and maintenance keep their normal packages.
@@ -234,7 +234,16 @@ match those files. The ordinary screensaver and the embedded fallback use the
 same HD paths. The No-root screensaver recipe uses schema 2 with exactly the
 two UHD entries removed. The original schema still requires the complete set.
 The existing recovery capsule binds the selected IPKs and installed file
-hashes. Recovery never chooses a package again.
+hashes. Recovery never chooses a package again. For the 1080p
+variant, only the original uninterrupted install can submit packages. On
+recovery the original terminal replies and installed contents must all be
+verified before configuration can finish. Explicit cancellation pins the
+successful prefix to the original observer. It checks the live catalog and
+fixed filesystem paths before recording a removal goal and again before each
+vendor removal. An unsent target, altered files or missing evidence blocks
+removal. Only the original staging area is eligible for filesystem cleanup.
+The package manager still operates by ID and cannot guarantee atomicity
+against a simultaneous installation by a different client.
 
 #### Offline storage audit, 2026-12-19
 

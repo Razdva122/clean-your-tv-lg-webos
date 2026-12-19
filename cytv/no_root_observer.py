@@ -907,9 +907,11 @@ def begin(installer, action, artifacts, versions, expected, configuration, setup
             start_cancelled = True
             generation = None
     setup_start = {'generation': generation} if setup_activation else None
+    from .lightweight import possible_hd_install
+    hd = possible_hd_install({'action': action, 'expected': expected})
     installer.store.begin(installer.profile, 'install' if action == 'install' else 'uninstall',
                           recovery_protocol=PROTOCOL, observer_operation=operation,
-                          expected=expected, versions=versions)
+                          expected=expected, versions=versions, **({'hd_only': True} if hd else {}))
     pending = installer.store.pending(installer.profile)
     config_hash=hashlib.sha256(canonical({name:hashlib.sha256(raw).hexdigest() for name,raw in configuration.items()}).encode()).hexdigest()
     configuration_directory = HELPER_STATE if expanded_state else None
@@ -1019,6 +1021,15 @@ def capsule(installer, pending):
             for name, raw in value['configuration'].items():
                 if hashlib.sha256(raw.encode()).hexdigest() != value['expected'][HELPER_STATE+'/'+name]:
                     refuse()
+        # Derive the mode from the authenticated original bytes, also for
+        # capsules created before a fresh-only recovery policy existed.
+        if (plan['action'] == 'install' and plan.get('screensaver') and not plan.get('maintenance')
+                and 'launcher.ipk' in artifacts and not any(
+                    name.endswith('/wallpapers/black-hole-stream.mp4') for name in value['expected'])):
+            from . import package
+            index = package.data_files(artifacts['launcher.ipk']).get(
+                'usr/palm/applications/com.gathin.tvhome/index.html', b'')
+            value['hd_only'] = index.startswith(b'<!DOCTYPE html><html data-cytv-video="1080p"')
         return value
     except (KeyError, ValueError, TypeError):
         refuse()
@@ -1201,6 +1212,14 @@ def _install_packages_complete(plan, result):
             and all(slot['terminal'] == 'success' and not slot.get('reason') for slot in result['slots']))
 
 
+def _blocked_media_resume(value, result):
+    # No supported catalog proves continued absence of every unsent target.
+    # Only allow configuration after every original request has succeeded.
+    return value.get('hd_only') and any(
+        slot['submission'] != 'claimed-possibly-submitted' or slot['terminal'] != 'success'
+        or slot.get('reason') for slot in result['slots'])
+
+
 def observe(installer, pending, *, read_only=False):
     value=capsule(installer,pending)
     if 'root_handoff' in value['plan']:
@@ -1214,6 +1233,12 @@ def observe(installer, pending, *, read_only=False):
             return dict(device={'observer':{'operation':value['plan']['operation']}},pending=pending,
                         reconciled=None,can_resume_root_setup=False,no_root_ready=True,no_root_reason='original-work-remaining')
     result=snapshot(installer,value)
+    if _blocked_media_resume(value, result):
+        return dict(device={'observer': result}, pending=pending, reconciled=None,
+                    can_resume_root_setup=False, no_root_ready=False, hd_resume_blocked=True,
+                    no_root_reason='original-terminal-unknown' if any(
+                        s['submission']=='claimed-possibly-submitted' and s['terminal']=='none'
+                        for s in result['slots']) else 'original-readback-unverified')
     ready=True
     reason='original-work-remaining'
     if result.get('reservation') not in ('active','prepared','closed'):
@@ -1248,6 +1273,7 @@ def observe(installer, pending, *, read_only=False):
     configuration_remaining = (ready and _install_packages_complete(value['plan'], result)
                                and 'prepared' in result['configuration'].values())
     return dict(device={'observer':result},pending=pending,reconciled=None,can_resume_root_setup=False,
+                **({"hd_resume_blocked": True} if value.get("hd_only") and not ready else {}),
                 no_root_ready=ready,no_root_reason=reason,no_root_configuration_remaining=configuration_remaining)
 
 
@@ -1502,7 +1528,7 @@ def package_rejection(request, slot):
     return error
 
 
-def continue_operation(installer, expected_pending):
+def continue_operation(installer, expected_pending, *, initial=False):
     pending=installer.store.pending(installer.profile)
     if pending!=expected_pending:
         refuse()
@@ -1514,6 +1540,8 @@ def continue_operation(installer, expected_pending):
             invoke(installer.remote,plan,'prepare',source=value['source'])
     result=snapshot(installer,value)
     if installer.store.pending(installer.profile)!=pending:
+        refuse()
+    if not initial and _blocked_media_resume(value, result):
         refuse()
     if not result.get('closed'):
         # An attached install with all vendor replies can finish from the
@@ -1539,6 +1567,8 @@ def continue_operation(installer, expected_pending):
                     installer.verify_absent(plan['slots'][index]['app'])
                     invoke(installer.remote,plan,'seal',index)
                 else:
+                    if not initial and value.get('hd_only'):
+                        refuse()
                     invoke(installer.remote,plan,'start',index)
                     deadline=time.monotonic()+155
                     while True:

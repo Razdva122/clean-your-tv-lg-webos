@@ -131,6 +131,18 @@ class InventoryTests(unittest.TestCase):
                 session.inventory(b'fallback')
         self.assertEqual(session.icon_diagnostics['skipped_apps'], 1)
 
+    def test_media_offer_requires_both_unfiltered_application_lists(self):
+        session = SSAP('192.0.2.10', '.')
+        player = {'id': 'player', 'title': 'Player'}
+        hidden = {'id': 'com.gathin.tvhome', 'hidden': True}
+        for points, apps, expected in [
+                ([player], [player], True), ([player], None, False), ([player], [], False),
+                ([player, hidden], [player], False), ([player], [player, hidden], False)]:
+            with patch.object(session, 'call', side_effect=[
+                    {'launchPoints': points}, {'devices': []}, {'apps': apps}]):
+                session.inventory(b'fallback')
+            self.assertIs(session.clear_media_catalogs, expected)
+
     def test_ssap_retains_icon_diagnostics_on_inventory_failure(self):
         session = object.__new__(SSAP)
         session.host = '192.0.2.10'
