@@ -334,7 +334,7 @@ def sync_root_companions(installed, targets, previous, store, work, tx, rollback
                        uid=store.uid, app_id=app_id)
 
 
-def safe_bytes(path, limit=32*1024*1024, uid=None):
+def safe_bytes(path, limit=32*1024*1024, uid=None, *, require_complete=False):
     path = Path(path)
     if any(p.is_symlink() for p in (path, *path.parents)): raise ValueError('Indirect file path')
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -344,6 +344,11 @@ def safe_bytes(path, limit=32*1024*1024, uid=None):
             raise ValueError('Unsafe file')
         raw = f.read(limit+1)
         if len(raw) > limit: raise ValueError('File too large')
+        if require_complete:
+            final = os.fstat(f.fileno())
+            if (not raw or len(raw) != st.st_size or final.st_size != st.st_size
+                    or final.st_ctime_ns != st.st_ctime_ns):
+                raise ValueError('Incomplete or changed file')
         return raw
 
 

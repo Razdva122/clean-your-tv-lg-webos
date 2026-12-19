@@ -104,10 +104,7 @@ def sha(raw): return hashlib.sha256(raw).hexdigest()
 
 def chooser_requires_restart():
     # Limit the workaround to the factory hub verified on W21U 03.53.45.
-    try:
-        hub = safe_bytes('/usr/sbin/ls-hubd', uid=0)
-    except FileNotFoundError:
-        return False
+    hub = safe_bytes('/usr/sbin/ls-hubd', uid=0, require_complete=True)
     return sha(hub) == '943d1c6c55aa723d00f288b019fd7424765f24a1e1a3f727937743da25bbb987'
 
 

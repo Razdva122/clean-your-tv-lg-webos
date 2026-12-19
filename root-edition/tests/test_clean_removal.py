@@ -2229,6 +2229,16 @@ def luna(uri, payload):
                    'errorText':'Service does not exist: '+provision.LEASE_NAME+'.'}
         events = []
 
+        # Use a local, known different hub for ordinary chooser fixtures.
+        hub = root/'fixture-hub'
+        hub.write_bytes(b'other factory hub')
+        reader = install_device.safe_bytes
+        def read(path, **kwargs):
+            if path == '/usr/sbin/ls-hubd':
+                return reader(hub, **dict(kwargs, uid=os.getuid()))
+            return reader(path, **kwargs)
+        self.enterContext(patch.object(install_device, 'safe_bytes', side_effect=read))
+
         def rollback(**kwargs):
             events.append('rollback')
             store.write('ls2-provision-snapshot', restored)
@@ -2248,6 +2258,29 @@ def luna(uri, payload):
         self.enterContext(patch.object(provision, 'verify_restored_files', side_effect=verify))
         self.enterContext(patch.object(provision, '_luna_reply', side_effect=probe))
         return driver, identifier, root, calls, present, events
+
+    def test_chooser_unknown_hub_blocks_before_package_request(self):
+        import install_device
+        driver, identifier, root, calls, present, _ = self.chooser_fixture()
+        hub = root/'fixture-hub'
+        hub.unlink()
+        for case in ('missing', 'empty', 'short'):
+            with self.subTest(case=case):
+                if case == 'empty':
+                    hub.write_bytes(b'')
+                if case == 'short':
+                    hub.write_bytes(b'other hub')
+                real_fdopen = os.fdopen
+                def fdopen(fd, *args, **kwargs):
+                    stream = real_fdopen(fd, *args, **kwargs)
+                    if case == 'short' and os.path.samestat(os.fstat(fd), hub.stat()):
+                        stream.read = lambda size: b'other'
+                    return stream
+                with patch.object(os, 'fdopen', side_effect=fdopen):
+                    result = driver.clean_remove(identifier)
+                self.assertEqual(result['last_failure']['cleanup_step'], 'provision-rollback')
+                self.assertIn(install_device.APP, present)
+                self.assertNotIn('remove-'+install_device.APP, calls)
 
     def test_chooser_scans_once_per_attempt_and_checks_the_alias_before_removal(self):
         import install_device, observed_install
@@ -2374,6 +2407,7 @@ def luna(uri, payload):
         import provision
         manager = root/'external-home.json'
         manager.write_text(json.dumps({'schema':1, 'manager':'home-chooser'}))
+        self.enterContext(patch.object(install_device, 'chooser_requires_restart', return_value=False))
         # Simulate the controls-restored checkpoint preceding the A1 failure.
         blocked = driver.clean_remove(identifier)
         self.assertIn('controls-restored', blocked['done'])
