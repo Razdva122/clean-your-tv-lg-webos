@@ -342,9 +342,10 @@ without it the option is an unmet prerequisite and installation does not start.
 The option also applies to Root reinstallation and to continuing it after
 verified removal. Interactive Root installs and reinstallations show the same
 choice as a separate step only while Home Chooser is installed; a
-reinstallation asks before removal, saves the answer and keeps it when you
-continue after verified removal (a different `--home-manager` is refused). With the single-tile setup,
-choose it on the TV review screen instead.
+reinstallation asks before removal, preselects the mode recorded on the TV
+(`--yes` keeps it, or asks if it cannot be read), saves the answer and keeps it
+when you continue after verified removal (a different `--home-manager` is
+refused). With the single-tile setup, choose it on the TV review screen instead.
 
 Before daily use check arrows/OK, short Home, in-app Back and exit confirmation,
 volume/pointer, standby/wake and cold boot. Both editions use three short Home presses within two seconds for emergency exit.

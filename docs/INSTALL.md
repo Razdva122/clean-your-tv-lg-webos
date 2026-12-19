@@ -125,10 +125,11 @@ diagnostic report and keep recovery files. [Recovery](RECOVERY.md).
 Channel app that decides which launcher the Home button opens. When it is
 installed, Root setup and Root reinstallation show a separate step, **How should
 the Home button work?**, with two choices. A reinstallation asks before
-anything is removed and keeps the answer if you continue it later:
+anything is removed, preselects the choice recorded on the TV and keeps the
+answer if you continue it later:
 
-- **CYTV Home Replace** (default): Clean Your TV controls the Home button itself
-  with Change Home, as in the standard Root setup.
+- **CYTV Home Replace** (default for a new installation): Clean Your TV controls
+  the Home button itself with Change Home, as in the standard Root setup.
 - **Home Chooser Home Replace**: Home Chooser manages the Home button and Clean
   Your TV never turns on Change Home.
 

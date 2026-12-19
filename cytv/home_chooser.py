@@ -6,6 +6,7 @@ on. Admission is unchanged. Read-only observations check eligibility before
 installation and the selected app before the physical Home test. The installer
 never changes or removes Home Chooser.
 """
+import json
 import re
 
 from .errors import UserError
@@ -34,6 +35,9 @@ print("CYTV_SELECTED", int(match))
 """
 GATE_TARGET = '/usr/bin/com.webos.app.home'
 INSTALLED = '/media/developer/apps/usr/palm/applications/' + APP
+UNREADABLE = 'unreadable'  # A recorded mode that could not be read; never saved.
+# Written by the Root runtime in Home Chooser mode; removed with the Root state directory.
+RECORD = '/var/lib/clean-your-tv-root/external-home.json'
 
 # The choice file and the bind mount exist only while a launcher is selected.
 # With "LG Home" selected, Home Chooser removes both and restores the stock
@@ -70,6 +74,7 @@ CYTV_DETAIL = 'Clean Your TV controls the Home button itself with Change Home.'
 CHOOSER_TITLE = 'Home Chooser Home Replace'
 CHOOSER_DETAIL = 'Clean Your TV runs as a launcher through Home Chooser.'
 PROMPT = 'Home button [1]: '
+KEEP_PROMPT = 'Home button [2]: '
 
 
 def observe(remote, *, releasing=False):
@@ -99,11 +104,32 @@ def selected(installer):
     return isinstance(reply, str) and reply.strip() == 'CYTV_SELECTED 1'
 
 
-def offer(installer, ask, write):
+def recorded(remote):
+    """Read-only: the mode recorded by the installation that is being replaced.
+
+    None without a record; UNREADABLE when it is damaged or cannot be read.
+    """
+    try:
+        reply = remote.run('if [ -f ' + RECORD + ' ] && [ ! -L ' + RECORD + ' ]; then head -c 257 ' + RECORD + '; fi',
+                           timeout=10)
+        if reply == '':
+            return None
+        if json.loads(reply if len(reply) <= 256 else '') == {'schema': 1, 'manager': MANAGER}:
+            return MANAGER
+    except Exception:
+        pass
+    return UNREADABLE
+
+
+def offer(installer, ask, write, *, current=None, keep=False):
     """Interactive fresh Root install: a separate Home button step.
 
     Shown only while Home Chooser is installed. Without it, or when the
     read-only probe cannot tell, the standard Root setup continues unchanged.
+
+    A reinstallation passes the recorded mode as `current`: it becomes the
+    default, and `keep` retains it without a question. If that mode or the state
+    of Home Chooser cannot be read, the owner always chooses.
     """
     from . import prompts
     from .terminal import console
@@ -111,12 +137,17 @@ def offer(installer, ask, write):
         if not observe(installer.remote)['installed']:
             return None
     except UserError:
-        return None
+        if current is None:
+            return None
+        keep = False
+    if keep and current == MANAGER:
+        return current
     write = console(write)
     write.heading(HEADING)
     write.option(1, CYTV_TITLE, CYTV_DETAIL)
     write.option(2, CHOOSER_TITLE, CHOOSER_DETAIL)
-    choice = MANAGER if prompts.number(ask, write, PROMPT, 1, 2, default=1) == 2 else STANDARD
+    prompt, default = (KEEP_PROMPT, 2) if current == MANAGER else (PROMPT, 1)
+    choice = MANAGER if prompts.number(ask, write, prompt, 1, 2, default=default) == 2 else STANDARD
     write(CHOOSER_TITLE if choice == MANAGER else CYTV_TITLE)
     return choice
 

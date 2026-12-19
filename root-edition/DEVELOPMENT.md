@@ -83,13 +83,17 @@ Paths:
 - Desktop/console/Android: an interactive Root install or reinstallation reads
   whether Home Chooser is installed. Only then it shows a separate step, **How
   should the Home button work?**, with **CYTV Home Replace** (default, standard
-  Change Home setup) and **Home Chooser Home Replace**. A reinstallation asks
+  Change Home setup) and **Home Chooser Home Replace**. A reinstallation reads
+  `external-home.json` first: with a valid record, Home Chooser Home Replace is
+  the default and `--yes` keeps it. Without a record the default stays CYTV Home
+  Replace. If the record or, with a record, the Home Chooser state cannot be
+  read, the step is always shown, also with `--yes`. A reinstallation asks
   before anything is removed and saves the answer in the host removal receipt
   (`root_reinstall_home`: `cytv` or `home-chooser`); continuing after verified
   removal uses the saved answer without asking again and refuses a different
   `--home-manager`. A continuation without a saved answer shows the step.
-  Without Home Chooser, or when the read-only probe cannot tell, there is no
-  step and no install prompt. `--home-manager home-chooser` selects
+  Without Home Chooser, or when the read-only probe cannot tell and no
+  mode is recorded, there is no step and no install prompt. `--home-manager home-chooser` selects
   the mode without a prompt; it is bound before the install paths branch, so it
   also applies to replacing an unfinished `activate-root` receipt and to the
   continuation after verified cleanup. With the option a missing Home Chooser is

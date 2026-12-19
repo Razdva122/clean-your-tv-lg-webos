@@ -12,7 +12,7 @@ from cytv import cli, state
 
 class RootReinstallationFlowTests(unittest.TestCase):
     def run_install(self, pending=False, approve=True, non_interactive=False, native=False, extra=(), manifest=None,
-                    preflight=None, yes=True, answer=None):
+                    preflight=None, yes=True, answer=None, home_record=''):
         with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.Installer') as cls, \
                 patch('cytv.cli.package.verify_payload', return_value=manifest or {}):
             (Path(tmp) / 'fallback.png').write_bytes(b'fallback')
@@ -25,6 +25,7 @@ class RootReinstallationFlowTests(unittest.TestCase):
             inst = cls.return_value
             inst.home_manager = None  # Installer default; a Mock attribute would read as a mode.
             inst.root_reinstall_home = None
+            inst.remote.run.return_value = home_record
             inst.manifest = manifest or {}
             if native:
                 def retained_native(**_):
@@ -166,7 +167,7 @@ class RootReinstallationFlowTests(unittest.TestCase):
         for choice, manager in ((home_chooser.MANAGER, home_chooser.MANAGER), (home_chooser.STANDARD, None)):
             with self.subTest(choice=choice):
                 order = []
-                def offer(installer, ask, write):
+                def offer(installer, ask, write, **_):
                     order.append('offer')
                     return choice
                 def answer(question):
@@ -181,6 +182,46 @@ class RootReinstallationFlowTests(unittest.TestCase):
                 self.assertEqual(inst.home_manager, manager)
                 self.assertEqual(inst.root_reinstall_home, choice)
                 self.assertEqual(selected.call_count, 1 if manager else 0)
+                self.assertEqual(inst.install.call_args.kwargs, {'reinstall': 'installed'})
+
+    def test_recorded_home_mode_is_offered_first_and_kept_with_yes(self):
+        from cytv import home_chooser
+        manager = home_chooser.MANAGER
+        for recorded, yes, expected in ((manager, False, {'current': manager, 'keep': False}),
+                                        (None, False, {'current': None, 'keep': False}),
+                                        (manager, True, {'current': manager, 'keep': True}),
+                                        (None, True, None)):
+            with self.subTest(recorded=recorded, yes=yes), \
+                    patch.object(home_chooser, 'recorded', return_value=recorded), \
+                    patch.object(home_chooser, 'offer', return_value=recorded) as offer, \
+                    patch.object(home_chooser, 'require_lg_home') as selected:
+                code, inst, _, output = self.run_install(
+                    yes=yes, answer=lambda question: 'y' if 'Reinstall Root?' in question else '')
+                self.assertEqual(code, 0, str(output))
+                if expected is None:
+                    offer.assert_not_called()
+                else:
+                    self.assertEqual(offer.call_args.kwargs, expected)
+                self.assertEqual(inst.home_manager, recorded)
+                self.assertEqual(inst.root_reinstall_home, recorded)
+                self.assertEqual(selected.call_count, 1 if recorded else 0)
+
+    def test_yes_asks_for_the_home_mode_when_the_record_is_unreadable(self):
+        from cytv import home_chooser
+        for answer, manager in (('1', None), ('2', home_chooser.MANAGER)):
+            asked = []
+            def reply(question):
+                if 'Home button' in question:
+                    asked.append(question)
+                    return answer
+                return 'y' if 'Reinstall Root?' in question else 'n'
+            with self.subTest(answer=answer), \
+                    patch.object(home_chooser, 'observe', return_value={'installed': True, 'launcher_active': False}):
+                code, inst, _, output = self.run_install(home_record='{', answer=reply)
+                self.assertEqual(code, 0, str(output))
+                self.assertEqual(len(asked), 1)
+                self.assertEqual(inst.home_manager, manager)
+                self.assertEqual(inst.root_reinstall_home, manager or home_chooser.STANDARD)
                 self.assertEqual(inst.install.call_args.kwargs, {'reinstall': 'installed'})
 
     def test_home_button_choice_is_shown_before_the_confirmation(self):
