@@ -1,0 +1,200 @@
+diff --git a/app-library.js b/app-library.js
+--- a/app-library.js
++++ b/app-library.js
+@@ -134,22 +134,24 @@
+       throw Error('Invalid saved layout');
+     return saved;
+   }
+-  function create(storage, inventory, config, readInputs, packaged) {
++  function readLayout(storage) {
++    try {
++      var raw = storage.getItem(KEY);
++      return raw === null ? null : parseLayout(raw);
++    } catch (_) {
++      return null;
++    }
++  }
++  function create(storage, inventory, config, readInputs, packaged, options) {
+     var catalog = clean(inventory),
+       hidden = unique(config.hiddenApps || []),
+       ids,
+-      saved,
++      saved = readLayout(storage),
+       showAddApp = true,
+       catalogConfirmed = false;
+     var usage = readUsage(storage),
+       usageSorted = usage.enabled,
+       counts = Object.create(null);
+-    try {
+-      var raw = storage.getItem(KEY);
+-      saved = raw === null ? null : parseLayout(raw);
+-    } catch (_) {
+-      saved = null;
+-    }
+     if (saved) {
+       showAddApp = saved.showAddApp !== false;
+       catalogConfirmed = saved.catalogConfirmed === true;
+@@ -158,6 +160,12 @@
+       );
+       hidden = unique(saved.hidden);
+       ids = unique(saved.ids);
++    } else if (options && Array.isArray(options.initialIds)) {
++      ids = unique(options.initialIds);
++      catalog.forEach(function (app) {
++        if (ids.indexOf(app.id) < 0 && hidden.indexOf(app.id) < 0)
++          hidden.push(app.id);
++      });
+     } else {
+       var legacy;
+       try {
+@@ -383,7 +391,8 @@
+         if (authoritative) {
+           catalogConfirmed = true;
+           try {
+-            save(
++            if (options && options.retainMissingIds) save(positions, hidden);
++            else save(
+               positions.filter(function (id) {
+                 return inputId(id) || installedIds.indexOf(id) >= 0;
+               }),
+@@ -496,6 +505,7 @@
+   }
+   return {
+     create: create,
++    readLayout: readLayout,
+     installed: installed,
+     key: KEY,
+     replaceFallbackIcons: replaceFallbackIcons,
+diff --git a/app.js b/app.js
+--- a/app.js
++++ b/app.js
+@@ -1118,6 +1118,11 @@
+     pickerButtons.push(pickerClose);
+     focusPicker(next);
+   }
++  function installedApps(callback) {
++    window.PilotHome.installed(function (apps, ids) {
++      callback(apps, ids);
++    });
++  }
+   function openPicker() {
+     if (window.RibbonPopup) {
+       window.RibbonPopup.openHome(callLuna, { ribbonEdit: null });
+@@ -1138,7 +1143,7 @@
+     focusPicker(0);
+     setFocusZone('picker');
+     refreshInputStatus();
+-    AppLibrary.installed(function (apps, installedIds, token) {
++    installedApps(function (apps, installedIds, token) {
+       if (!pickerOpen || generation !== pickerGeneration) {
+         return;
+       }
+@@ -1181,11 +1186,7 @@
+   var inventoryRequests = 0,
+     appliedCatalogToken;
+   function applyInstalledApps(apps, installedIds, token) {
+-    library.refresh(
+-      apps,
+-      installedIds,
+-      !document.querySelector('script[src="root-settings.js"]')
+-    );
++    library.refresh(apps, installedIds);
+     appliedCatalogToken = token;
+   }
+   function canRefreshVisibleCatalog() {
+@@ -1208,7 +1209,7 @@
+     var generation = pickerGeneration,
+       knownToken = passive ? appliedCatalogToken : undefined;
+     inventoryRequests++;
+-    AppLibrary.installed(
++    installedApps(
+       function (apps, installedIds, token) {
+         inventoryRequests--;
+         if (apps === null && !token && appliedCatalogToken === knownToken)
+@@ -1278,13 +1279,7 @@
+     return true;
+   }
+   function initializeApps() {
+-    library = AppLibrary.create(
+-      localStorage,
+-      (window.TV_APPS && TV_APPS.apps) || [],
+-      CONFIG,
+-      inputSources && inputSources.list,
+-      window.HomePackagedInventory
+-    );
++    library = window.PilotHome.library;
+     var firstInput = library.firstInput();
+     if (firstInput && !library.input(firstInput))
+       initialInputFocus = firstInput;
+@@ -1449,9 +1444,7 @@
+       true
+     );
+     rebuild();
+-    refreshInstalledApps();
+-    // External installs and removals can happen without relaunching Home.
+-    setInterval(refreshVisibleCatalog, 60000);
++    // The pilot reads the catalog at bootstrap and when the owner opens the picker.
+   }
+   // Tile rendering, icon colors and grid geometry.
+   function createTile(app) {
+@@ -2436,7 +2429,7 @@
+       if (tile.input.appId === focusedId) next = index;
+     });
+     shelf.hidden = !shelfTiles.length;
+-    topButtons[0].hidden = !shelf.hidden;
++    topButtons[0].hidden = !shelf.hidden || !inputSources;
+     if (topButtons[0].hidden && focusZone === 'inputs') closeInputs();
+     if (topButtons[0].hidden && focusZone === 'top' && focusedTopButton === 0)
+       focusTopButton(1);
+diff --git a/theme-panel.js b/theme-panel.js
+--- a/theme-panel.js
++++ b/theme-panel.js
+@@ -382,16 +382,6 @@
+           }
+           appendRemove(item, row);
+         });
+-        var actions = node('div');
+-        actions.className = 'theme-picker-actions';
+-        card.appendChild(actions);
+-        function entryAction(label, fn, id) {
+-          var b = button(label, fn, id);
+-          b.className = 'theme-entry-action';
+-          actions.appendChild(b);
+-        }
+-        entryAction('Theme showcase', catalog, 'themeCatalog');
+-        entryAction('Add theme', addMethods, 'themeAdd');
+         if (!inlineHost) button('Back', close);
+         var selected = Array.prototype.slice
+           .call(installed.querySelectorAll('button[data-theme-id]'))
+diff --git a/wallpaper-panel.js b/wallpaper-panel.js
+--- a/wallpaper-panel.js
++++ b/wallpaper-panel.js
+@@ -508,6 +508,7 @@
+         }
+       }
+     );
++    uploadControl.hidden = true;
+     function uploadBack(event) {
+       if (
+         [8, 27, 461].indexOf(event.keyCode) < 0 ||
+diff --git a/weather.js b/weather.js
+--- a/weather.js
++++ b/weather.js
+@@ -4,7 +4,7 @@
+   const formats = root.WeatherData.formats,
+     store = root.WeatherData.create({
+       language: root.HomeI18n.language(),
+-      metRequest: root.HomeWeatherTransport.met
++      metRequest: root.HomeWeatherTransport && root.HomeWeatherTransport.met
+     }),
+     doc = root.document;
+   let options = store.state(),
+@@ -604,6 +604,8 @@
+         )
+         .join('') +
+       '</div><p class="weather-settings-note"></p></div></div><div class="weather-right"><div class="weather-provider" role="group" aria-labelledby="weather-provider-label"><div id="weather-provider-label" class="weather-provider-label"></div><div class="weather-provider-choices"><button type="button" data-weather-provider="auto"></button><button type="button" data-weather-provider="met-no"></button><button type="button" data-weather-provider="open-meteo"></button></div><div class="weather-actual-source" role="status"></div></div><div class="weather-live-preview"><div class="weather-live-title"></div><div class="weather-preview-window" aria-hidden="true"><div id="weatherPreviewSurface" class="weather-preview-surface ctv-home"><div id="weatherPreview" class="weather-preview home-weather ctv-weather"></div></div></div></div></div>';
++    if (!root.HomeWeatherTransport)
++      settingsHost.querySelector('[data-weather-provider="met-no"]').remove();
+     settingsHost
+       .querySelectorAll('[data-weather-provider]')
+       .forEach((button) => {
