@@ -163,6 +163,19 @@ class Feedback(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mac['identity'](version, 'a' * 40)
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'Requires Apple lipo and clang')
+    def test_native_lipo_accepts_arm64_and_rejects_intel_only(self):
+        verify = runpy.run_path(str(ROOT / 'scripts/feedback-macos.py'))['verify_arm64']
+        for arch in ('arm64', 'x86_64'):
+            obj = Path.cwd() / (arch + ' fixture.o')
+            subprocess.run(['xcrun', 'clang', '-arch', arch, '-x', 'c', '-c', '-', '-o', obj],
+                           input=b'int fixture;', check=True)
+            if arch == 'arm64':
+                verify(obj)
+            else:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    verify(obj)
+
     def test_feedback_zip_is_verified_after_repack(self):
         mac = runpy.run_path(str(ROOT / 'scripts/feedback-macos.py'))
         Path('dist').mkdir()
@@ -175,7 +188,11 @@ class Feedback(unittest.TestCase):
 
         def simulate(command, **options):
             self.assertTrue(options['check'])
-            calls.append(command[1])
+            if command[0] == 'lipo':
+                executable = command[1]
+                self.assertEqual(executable.parts[-5:], ('verified', 'cytv.app', 'Contents', 'MacOS', 'cytv'))
+                self.assertEqual(command[2:], ['-verify_arch', 'arm64'])
+            calls.append('lipo' if command[0] == 'lipo' else command[1])
             if command[:2] == ['ditto', '-x']:
                 with zipfile.ZipFile(command[-2]) as source:
                     source.extract(name, command[-1])
@@ -189,7 +206,7 @@ class Feedback(unittest.TestCase):
             info = plistlib.loads(result.read(name))
         self.assertEqual(info['CFBundleShortVersionString'], '1.34.1142')
         self.assertEqual(info['CYTVFeedbackSource'], 'a' * 40)
-        self.assertEqual(calls, ['-x', '--force', '-c', '-x', '--verify', '-verify_arch',
+        self.assertEqual(calls, ['-x', '--force', '-c', '-x', '--verify', 'lipo',
                                  '--check-payload', '--check-runtime', '--smoke-test'])
 
     def test_workflow_uses_draft_validation_and_fresh_desktop_checks(self):
