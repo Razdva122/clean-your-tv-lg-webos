@@ -445,10 +445,15 @@ release version. A final plan looks like:
 }
 ```
 
-The required **Release policy** status is produced by a trusted
-`pull_request_target` workflow executing policy from `main`. Feature PRs receive a separate **Integration policy** status, so their checks
-cannot satisfy the release gate on another PR with the same SHA. Candidate commits
-are fetched and read as data; their scripts are never executed by this workflow.
+The required **Release policy** status is produced by the trusted workflow on
+`main`. PR changes trigger an unprivileged signal workflow. The policy runs on
+`workflow_run` and resolves the current PR through the GitHub API using the
+signal's source repository, branch and head SHA. Feature PRs receive a separate
+**Integration policy** status so it cannot satisfy the release gate on another
+PR with the same SHA. The policy reads candidate commits as data and executes
+only the validator from `main`. For an existing PR, manually run **Release PR
+policy** from `main` with its `pr_number`. This refreshes the status without
+rebuilding artifacts.
 It rejects:
 
 - A PR to `main` from any branch other than this repository's `release/next`.
@@ -694,7 +699,17 @@ release PR, included implementation PRs, their issues and delivered summaries.
 The asset is included in checksums. Notification scope comes from this frozen
 inventory, not from later edits to PR descriptions.
 
-After successful publication and final verification, automation comments on
+During the first ten minutes after merge, keep normal publication progress
+on the release PR. The release coordinator checks for failures immediately
+and rechecks publication at the deadline before posting a delay notice.
+Follow the [issue update rules](../AGENTS.md#required-updates-when-a-release-candidate-merges)
+for failures, delays and confirmation requests. The ten-minute window does
+not delay verified shipping notices.
+
+After successful publication and final verification, a separate follow-up job
+starts the next cycle and sends shipping notices. GitHub’s `release-signing`
+environment reports the signing and publication job. Follow-up failures appear
+in the follow-up job. The automation comments on
 every included implementation PR, every listed issue and the release PR. A
 shared issue receives one comment listing all of its delivered changes.
 Excluded PRs receive no shipping notice. Notices describe the delivered portion

@@ -36,6 +36,28 @@ def retained_retry_token(device, *, phase='disabled'):
     return None
 
 
+def failed_home_token(pending, observation):
+    """Identify a stopped launch for local Home-off completion only, never retry."""
+    if (not retained_retry_receipt(pending)
+            or observation.get('deployment_stage') != 'installed-recovery-only'
+            or observation.get('pending') != pending or observation.get('active_operation') is not None):
+        return None
+    reply = observation.get('device')
+    if not isinstance(reply, dict) or reply.get('returnValue') is not True:
+        return None
+    device = reply.get('result')
+    from .root_gate import native_proof
+    effective = native_proof(device)
+    if not effective or effective.get('routing') != 'compositor-keyfilter-v1':
+        return None
+    intent, token = device.get('intent'), effective.get('token')
+    if (effective.get('state') == 'stopped' and effective['stopped'] and effective.get('reason') == 'home_failed'
+            and isinstance(intent, dict) and intent.get('phase') == 'disabled' and intent.get('token') == token
+            and isinstance(token, str) and re.fullmatch('[a-f0-9]{32}', token)):
+        return token
+    return None
+
+
 def retained_filter_token(device):
     from .root_gate import native_proof
     effective = native_proof(device)

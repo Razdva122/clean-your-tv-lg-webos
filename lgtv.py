@@ -9,9 +9,11 @@ import os
 import ssl
 import sys
 import tempfile
-from time import sleep
+from time import monotonic, sleep
 
 import websockets
+
+from cytv.tv import tv_context
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = os.path.join(HERE, ".lgtv-key.json")
@@ -27,14 +29,6 @@ PERMISSIONS = [
     "READ_COUNTRY_INFO", "CONTROL_INPUT_TEXT", "CONTROL_MOUSE_AND_KEYBOARD", "READ_INSTALLED_APPS",
     "READ_SETTINGS", "READ_STORAGE_DEVICE_LIST",
 ]
-
-
-def insecure_ctx():
-    # The TV uses a certificate from LG's own CA.
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
 
 
 def _read_keys():
@@ -100,10 +94,22 @@ def _save_key(host, key):
         os.close(lock)
 
 
+async def _reply(ws, deadline):
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise asyncio.TimeoutError
+    return json.loads(await asyncio.wait_for(ws.recv(), remaining))
+
+
 async def session(host, **connect_args):
     saved_key = load_keys().get(host)
-    ws = await websockets.connect(f"wss://{host}:3001", ssl=insecure_ctx(), open_timeout=10, max_size=None,
-                                  **connect_args)
+    url = f"wss://{host}:3001"
+    options = dict(open_timeout=10, max_size=None, **connect_args)
+    try:
+        ws = await websockets.connect(url, ssl=tv_context(), **options)
+    except (ssl.SSLError, ConnectionResetError):
+        # Some older TVs reset the socket instead of returning a TLS alert.
+        ws = await websockets.connect(url, ssl=tv_context(compatible=True), **options)
     try:
         payload = {
             "forcePairing": False,
@@ -115,8 +121,9 @@ async def session(host, **connect_args):
         else:
             print("Accept the prompt on the TV...")
         await ws.send(json.dumps({"type": "register", "id": "register_0", "payload": payload}))
+        deadline = monotonic() + 60
         while True:
-            msg = json.loads(await asyncio.wait_for(ws.recv(), 60))
+            msg = await _reply(ws, deadline)
             if msg["type"] == "registered":
                 break
             if msg["type"] == "error":
@@ -137,8 +144,9 @@ async def call(ws, uri, payload=None, n=[0], *, strict=False):
     n[0] += 1
     rid = f"c{n[0]}"
     await ws.send(json.dumps({"type": "request", "id": rid, "uri": uri, "payload": payload or {}}))
+    deadline = monotonic() + 20
     while True:
-        msg = json.loads(await asyncio.wait_for(ws.recv(), 20))
+        msg = await _reply(ws, deadline)
         if msg.get("id") == rid:
             reply = msg.get("payload", {})
             if strict and (msg.get("type", "response") != "response" or

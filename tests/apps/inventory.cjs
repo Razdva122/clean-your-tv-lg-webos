@@ -156,7 +156,8 @@ const query = require('../../native/service/app-inventory');
     'READ_POWER_STATE',
     'CONTROL_POWER',
     'READ_INSTALLED_APPS',
-    'READ_INPUT_DEVICE_LIST'
+    'READ_INPUT_DEVICE_LIST',
+    'CONTROL_INPUT_MEDIA_PLAYBACK'
   ]);
   assert.deepEqual(devices, [
     {

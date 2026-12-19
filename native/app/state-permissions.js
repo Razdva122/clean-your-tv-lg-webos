@@ -1195,6 +1195,8 @@ function prepare(directory, log, initializeControl) {
 // Fixed file classes only. Existing protocol payload bounds are retained; outputs
 // with no historical bound are not given a new speculative cap.
 var records = {
+  'presentation-outcome': ['presentation-outcome.json', 432, 'channel', 256],
+  'presentation-handoff': ['presentation-handoff.json', 432, 'channel', 256],
   control: ['control.json', 432, 'app'],
   'home-preference': ['home-control.json', 432, 'app', 65536],
   'screensaver-preference': ['screensaver-preference.json', 432, 'app', 4096],
@@ -1202,7 +1204,8 @@ var records = {
   pid: ['controller.pid', 420, 'app', 128],
   logger: ['controller.log', 420, 'app', 131072]
 };
-['home', 'input', 'catalog', 'ribbon'].forEach(function (prefix) {
+var channelPrefixes = ['home', 'input', 'catalog', 'ribbon'];
+channelPrefixes.forEach(function (prefix) {
   records[prefix + '-request'] = [prefix + '-request.json', 432, 'channel'];
   records[prefix + '-response'] = [prefix + '-response.json', 432, 'channel'];
 });
@@ -1328,7 +1331,53 @@ function channelSession(directory, settings, create, action) {
     return session(channel, settings, action);
   });
 }
-prepare.readChannelRecord = function (directory, kind) {
+// Hints only skip work. Atomic replacement changes the inode. Bound skips
+// for legacy filesystems with coarse timestamps or recycled inode numbers.
+// Only a successful checked read can populate the caller's snapshot.
+prepare.channelRequestHints = function (directory, seen) {
+  return channelSession(
+    directory,
+    { role: 'channel', operation: 'record' },
+    false,
+    function (s) {
+      var hints = {};
+      channelPrefixes.forEach(function (prefix) {
+        try {
+          var kind = prefix + '-request';
+          var stat = fs.lstatSync(records[kind][0]);
+          var prior = seen && seen[kind];
+          if (prior && prior.skips < 5 && unchanged(prior.stat, stat)) {
+            prior.skips++;
+            return;
+          }
+          hints[prefix] = true;
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+          if (seen) delete seen[kind];
+        }
+      });
+      s.check();
+      return hints;
+    }
+  );
+};
+// A change is only a hint to repeat the checked read. Keep the watcher
+// on the selected channel directory across atomic file replacements.
+prepare.watchChannelRecord = function (directory, kind, changed) {
+  if (kind !== 'presentation-handoff' || typeof changed !== 'function') fail();
+  return channelSession(
+    directory,
+    { role: 'channel', operation: 'record' },
+    false,
+    function (s) {
+      s.check();
+      return fs.watch('.', function (event, name) {
+        if (!name || String(name) === records[kind][0]) changed();
+      });
+    }
+  );
+};
+prepare.readChannelRecord = function (directory, kind, seen) {
   var record =
     Object.prototype.hasOwnProperty.call(records, kind) && records[kind];
   if (!record || record[2] !== 'channel') fail();
@@ -1337,12 +1386,13 @@ prepare.readChannelRecord = function (directory, kind) {
     { role: 'channel', operation: 'record' },
     false,
     function (s) {
-      var value = s.read(record[0], 2 * 1024 * 1024);
+      var value = s.read(record[0], record[3] || 2 * 1024 * 1024);
       if (!value) {
         var error = Error('channel record unavailable');
         error.code = 'ENOENT';
         throw error;
       }
+      if (seen) seen[kind] = { stat: value.stat, skips: 0 };
       return value.bytes.toString('utf8');
     }
   );

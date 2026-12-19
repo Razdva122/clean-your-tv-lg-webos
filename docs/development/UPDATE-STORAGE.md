@@ -12,6 +12,19 @@ unsafe ownership/links or changed references disable the sweep. This is not an
 age-based policy or a fixed byte quota; protected recovery sets may still fill
 storage. Duplicate blobs referenced in both stores remain available in both.
 
+Root app updates retire the previous confirmed profile after saving the next transaction.
+System Updater reservations keep the current engine and product snapshots.
+After committing a successor, the bootstrap can retire its superseded terminal
+snapshot and the preceding product snapshot after Home recovery. It verifies
+journal identity and both profile digests. Unattributed files remain untouched.
+Cache validation keeps digests and package references instead of retaining all
+decoded profiles between passes.
+
+Gen2 reserves up to 6 MiB of serialized downloaded themes separately from
+the 3 MiB browser state budget. The rest of the profile remains limited to
+4 MiB. A set of large themes can still exceed the limit. Older installed
+updaters retain their own limits until upgraded.
+
 New product submissions seal their staging inventory in the existing submission
 receipt. Only verified completion under that request's terminal product lease
 retires those exact payload files. Logs, operational journals, profiles, private

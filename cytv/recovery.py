@@ -14,6 +14,8 @@ REVIEW = 'Review recovery options'
 SAVED_CONNECTION_PROMPT = 'Review recovery options for this saved connection?'
 KEPT = 'Recovery data kept. Installation has not restarted.'
 BLOCKED = 'Recovery could not be verified. Save the diagnostic report and keep recovery data. Do not repeat removal.'
+UPDATE_SETUP_SUMMARY = 'Updates and rollback still need setup.'
+UPDATE_SETUP_STEP = 'On a computer, use the saved root SSH connection and run cytv enable-system-updates. Do not reinstall Home.'
 SEPARATE = 'Recovery finished. Start a new setup separately when you are ready.'
 
 
@@ -34,6 +36,25 @@ def plan(write, state, summary, next_step=KEPT, actions=None):
     write.recovery_plan(value)
 
 
+def _blocked_hd_plan(write):
+    message = 'The interrupted 1080p installation cannot safely send more packages. Keep the saved connection and recovery data.'
+    plan(write, 'blocked', message, 'Save diagnostic report…')
+
+
+def _finish_home_off(installer, pending, ask, write, *, failed_token=None):
+    kept = 'Home control will stay off. Installed packages and recovery data will be kept.'
+    write(kept)
+    if not prompts.confirm('Finish Root setup with Home control off?', ask, write):
+        write(KEPT)
+        return
+    kwargs = {'failed_token': failed_token} if failed_token is not None else {}
+    installer.finish_root_setup_disabled(expected_pending=pending, **kwargs)
+    write.recovery_plan({'state':'complete','disposition':'home-off',
+        'summary':'Root setup finished with LG Home and Home control off.',
+        'next_step': (kept if pending.get('home_backend') == 'c1-native-gate' else
+                      'Prepare updates for all TV components separately, then open Software updates. Compatibility and rollback checks still apply.')})
+
+
 def confirmed_uninstall(pending):
     """Return the identity of a saved explicit Uninstall goal."""
     if (type(pending) is not dict or pending.get('recovery_protocol') != 'clean-removal-v1'
@@ -42,6 +63,15 @@ def confirmed_uninstall(pending):
         return None
     operation = pending.get('removal_operation')
     return operation if isinstance(operation, str) and re.fullmatch(r'[0-9a-f]{32}', operation) else None
+
+
+def unfinished_developer_login(profile, pending):
+    """Only a standalone removal requested before the first SSH login can finish it."""
+    operation = confirmed_uninstall(pending)
+    return (operation is not None and profile['edition'] == 'no-root' and not profile.get('connection')
+            and pending.get('connection_pending') is True and pending.get('stage') == 'requested'
+            and pending.get('product_operation') == operation
+            and 'previous' not in pending and 'original_receipt' not in pending)
 
 
 def active_operation_plan(write, profile, *, failure=None):
@@ -277,6 +307,9 @@ def cancelled(write, store, profile, action, phase, tv_info=None, checks=None, *
     """Stopping host interaction does not cancel an accepted TV request."""
     pending = store.pending(profile) if profile else None
     if not pending:
+        if (tv_info or {}).get('previous_no_root_removed'):
+            write('The previous No-root installation was removed. The new installation has not started.')
+            return
         write('Cancelled. Installation has not started.' if action == 'install'
               else 'Cancelled. If an installation was submitted, run cytv status before retrying.')
         return
@@ -395,6 +428,9 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                     diagnostics.create_report(installer.store, 'recover', installer.profile, 'recover', error)
                 except (OSError, ValueError, TypeError):
                     pass
+                from .lightweight import possible_hd_install
+                if possible_hd_install(pending):
+                    return _blocked_hd_plan(write)
                 if no_root_package_check_plan(write, installer.profile, pending, error=error):
                     return
                 next_step = KEPT
@@ -421,7 +457,35 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             from .recovery_evidence import summary as evidence_summary
             write.recovery_evidence(evidence_summary(installer.profile, pending, result, installer.tv_info,
                                                       assessment, removal=result.get('removal')))
+        from . import root_gate
+        if root_gate.completed_native_setup(installer.profile, pending, result):
+            if not prompts.confirm('Check the original Root operation using verified support code?', ask, write):
+                write(KEPT)
+                return
+            token = root_gate.check_c3_setup(installer, pending)
+            plan(write, 'ready', 'Installed packages are verified.')
+            if not prompts.confirm('Finish Root setup and turn on Home control?', ask, write):
+                write(KEPT)
+                return
+            root_gate.finish_c3_setup(installer, pending, token)
+            installer.outcome.review_home(ask, write)
+            plan(write, 'complete', 'Review TV checks', 'Save diagnostic report…')
+            return
+        if (installer.profile['edition'] == 'root' and pending and pending.get('action') == 'install'
+                and pending.get('home_backend') == 'c1-native-gate' and not pending.get('product_operation')
+                and result.get('deployment_stage') in ('install-submitting', 'install-accepted')):
+            plan(write, 'blocked', 'Recovery cannot verify the earlier package operation on this TV.',
+                 KEPT, actions=['check', 'retain-evidence'])
+            return
         if retained_retry_receipt(pending):
+            if 'finish-home-off' in assessment['actions']:
+                from .root_activation import failed_home_token
+                failed_token = failed_home_token(pending, result)
+                if not failed_token:
+                    raise UserError(BLOCKED, reason_code='pending-operation')
+                plan(write, 'ready', 'LG Home is restored.', actions=assessment['actions'])
+                _finish_home_off(installer, pending, ask, write, failed_token=failed_token)
+                return
             token = installer.retained_activation_token(pending, result)
             if not token:
                 token = installer.retained_activation_token(pending, result, routing_restore=True)
@@ -489,9 +553,15 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                     error_type = _RemovalRestartRequired if completed.get('restart_required') is True else UserError
                     raise error_type('Removal is still in progress. Recovery data and the remaining cleanup step were kept.',
                                      reason_code='pending-operation')
+                installer.tv_info['status'] = {
+                    key: completed[key] for key in ('removed', 'verified_clean', 'private_cleanup_verified')
+                    if type(completed.get(key)) is bool
+                }
             else:write(KEPT)
             return
         if pending and pending.get('recovery_protocol')=='no-root-original-stream-v1':
+            if result.get('hd_resume_blocked'):
+                return _blocked_hd_plan(write)
             if no_root_package_check_plan(write, installer.profile, pending, assessment):
                 return
             if 'continue-no-root' not in assessment['actions']:
@@ -506,8 +576,14 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 question = 'Continue the original No-root operation?'
             if prompts.confirm(question, ask, write):
                 completed = installer.continue_no_root(pending)
-                next_step = START_HELPER if completed.get('activation_cancelled') is True else SEPARATE
-                plan(write, 'complete', 'Recovery record finished. Original evidence was archived.', next_step)
+                stopped = completed.get('activation_cancelled') is True
+                if (completed.get('installed') == 'no-root' and installer.profile.get('connection') == 'root-ssh'
+                        and installer.store.needs_update_setup(installer.profile) is True):
+                    plan(write, 'complete', UPDATE_SETUP_SUMMARY,
+                         (START_HELPER + ' ' if stopped else '') + UPDATE_SETUP_STEP)
+                else:
+                    plan(write, 'complete', 'Recovery record finished. Original evidence was archived.',
+                         START_HELPER if stopped else SEPARATE)
             else:write(KEPT)
             return
         if 'inspect-support' in assessment['actions']:
@@ -555,8 +631,15 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 write(KEPT)
             return
         actions = setup_actions(installer.profile, pending, result)
+        if actions == ['finish-home-off'] and result.get('can_finish_home_off') is True:
+            plan(write, 'ready', 'Installed packages are verified.', actions=assessment['actions'])
+            _finish_home_off(installer, pending, ask, write)
+            return
         if 'continue-setup' in actions:
-            plan(write, 'ready', 'Root and Root Updater are installed and verified. Continue to stop the old Helper, turn on Home control and open Clean Your TV Home.', actions=assessment['actions'])
+            native = pending.get('home_backend') == 'c1-native-gate'
+            summary = ('Installed packages are verified.' if native else
+                       'Root and Root Updater are installed and verified. Continue to stop the old Helper, turn on Home control and open Clean Your TV Home.')
+            plan(write, 'ready', summary, actions=assessment['actions'])
             write.option(0, 'Keep recovery data and exit')
             write.option(1, 'Continue setup and turn on Home control')
             home_off = 'finish-home-off' in actions
@@ -571,14 +654,13 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
                 installer.outcome.review_home(ask, write)
                 plan(write, 'complete', 'Review TV checks', 'Save diagnostic report…')
             elif choice == 2:
-                write('Home control will stay off. Installed packages and recovery data will be kept.')
-                if prompts.confirm('Finish Root setup with Home control off?', ask, write):
-                    installer.finish_root_setup_disabled(expected_pending=pending)
-                    write.recovery_plan({'state':'complete','disposition':'home-off',
-                        'summary':'Root setup finished with LG Home and Home control off.',
-                        'next_step':'Prepare updates for all TV components separately, then open Software updates. Compatibility and rollback checks still apply.'})
+                _finish_home_off(installer, pending, ask, write)
             return
         if not pending:
+            if (installer.profile.get('connection') == 'root-ssh'
+                    and installer.store.needs_update_setup(installer.profile) is True):
+                plan(write, 'complete', UPDATE_SETUP_SUMMARY, UPDATE_SETUP_STEP)
+                return
             verified_removal = (result.get('reconciled') == 'product-removal-verified' and
                                 result.get('device', {}).get('product', {}).get('state') == 'complete' and
                                 result.get('device', {}).get('product', {}).get('current') is True)

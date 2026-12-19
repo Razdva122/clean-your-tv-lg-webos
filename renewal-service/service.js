@@ -220,6 +220,136 @@ var inputControl = require('./home-control')(fs, dir + '/home-control', {
 var catalogControl = require('./home-control')(fs, dir + '/home-control', {
   catalog: true
 });
+function authorizedCaller(message, caller) {
+  var raw = message.ls2Message,
+    id = raw && raw.applicationID && raw.applicationID();
+  return typeof id === 'string' && id.split(' ')[0] === caller;
+}
+// One visible canonical popup. Only changes to the checked channel record
+// matter; an idle Home never polls Helper or the foreground app.
+var handoff;
+function rejectHandoff(message) {
+  var refused = { returnValue: false, subscribed: false };
+  try {
+    if (message.isSubscription && typeof message.cancel === 'function')
+      message.cancel(refused);
+    else message.respond(refused);
+  } catch (_) {
+    // The WAM client may already be gone.
+  }
+}
+function stopHandoff(cancelled) {
+  var owner = handoff;
+  handoff = null;
+  if (!owner) return;
+  if (owner.watcher) owner.watcher.close();
+  if (!cancelled) rejectHandoff(owner.message);
+}
+service.register(
+  'presentationHandoff',
+  function (message) {
+    var p = message.payload;
+    function validLease(value) {
+      return (
+        typeof value.session === 'string' &&
+        /^[a-f0-9]{32}$/.test(value.session) &&
+        Number.isSafeInteger(value.generation) &&
+        value.generation >= 0
+      );
+    }
+    if (
+      !authorizedCaller(message, 'com.gathin.tvhome') ||
+      !message.isSubscription ||
+      typeof message.uniqueToken !== 'string' ||
+      !message.uniqueToken ||
+      !p ||
+      p.subscribe !== true ||
+      (Object.keys(p).length !== 1 &&
+        !(Object.keys(p).length === 3 && validLease(p)))
+    )
+      return rejectHandoff(message);
+    stopHandoff();
+    var owner = (handoff = { message: message });
+    var since = Date.now();
+    function failed() {
+      if (handoff !== owner) return;
+      stopHandoff();
+    }
+    function listen(lease) {
+      if (handoff !== owner) return;
+      if (!lease || !validLease(lease)) return failed();
+      var channel = dir + '/home-control';
+      var storage = require('./state-permissions');
+      function notify(observedAt) {
+        var result = {
+          returnValue: true,
+          subscribed: true,
+          session: lease.session,
+          generation: lease.generation
+        };
+        if (observedAt !== undefined) result.observedAt = observedAt;
+        try {
+          if (message.respond(result) === false) failed();
+        } catch (_) {
+          failed();
+        }
+      }
+      function changed() {
+        if (handoff !== owner) return;
+        var event;
+        try {
+          event = JSON.parse(
+            storage.readChannelRecord(channel, 'presentation-handoff')
+          );
+        } catch (_) {
+          return;
+        }
+        var now = Date.now();
+        if (
+          !event ||
+          event.session !== lease.session ||
+          event.generation !== lease.generation ||
+          !Number.isSafeInteger(event.observedAt) ||
+          event.observedAt <= since ||
+          event.observedAt > now ||
+          now - event.observedAt > 1500
+        )
+          return;
+        since = event.observedAt;
+        notify(since);
+      }
+      try {
+        owner.watcher = storage.watchChannelRecord(
+          channel,
+          'presentation-handoff',
+          changed
+        );
+        owner.watcher.on('error', failed);
+        owner.watcher.on('close', failed);
+      } catch (_) {
+        return failed();
+      }
+      notify();
+      changed(); // Include a transition that raced subscription setup.
+    }
+    if (p.session) return listen(p);
+    // Ordinary startup has no physical launch hint. Ask for the live owner
+    // without consuming a concurrent Home press's presentation or Pause intent.
+    ribbonControl('handoffSession', {}).then(function (reply) {
+      if (
+        !reply ||
+        reply.returnValue !== true ||
+        reply.handoffSupported !== true
+      )
+        return failed();
+      listen(reply);
+    }, failed);
+  },
+  function (message) {
+    if (handoff && message.uniqueToken === handoff.message.uniqueToken)
+      stopHandoff(true);
+  }
+);
 // One bounded physical-Home attempt. The popup receives only a yes/no permit.
 var ribbonDisplay = null;
 function finishDisplay(attempt, shown) {
@@ -302,11 +432,13 @@ function displayRequest(method, message) {
   'listApps',
   'presentationContext',
   'ribbonPresentationContext',
+  'fullscreenHomeContext',
   'ribbonSession',
   'waitRibbonDisplay',
   'ribbonDisplayPermit',
   'ribbonDisplayResult',
   'presentationDismissed',
+  'presentationOutcome',
   'screensaverStatus',
   'screensaverConfigure',
   'screensaverPreview',
@@ -315,15 +447,13 @@ function displayRequest(method, message) {
   'screensaverStop'
 ].forEach(function (method) {
   service.register(method, function (m) {
-    var raw = m.ls2Message,
-      id = raw && raw.applicationID && raw.applicationID();
     var caller =
       method === 'ribbonSession' ||
       method === 'ribbonDisplayPermit' ||
       method === 'ribbonDisplayResult'
         ? 'com.gathin.tvhome.ribbon'
         : 'com.gathin.tvhome';
-    if (typeof id !== 'string' || id.split(' ')[0] !== caller) {
+    if (!authorizedCaller(m, caller)) {
       m.respond({
         returnValue: false,
         errorText: 'caller-not-authorized',
@@ -339,6 +469,42 @@ function displayRequest(method, message) {
       method === 'ribbonDisplayResult'
     )
       return displayRequest(method, m);
+    if (method === 'presentationOutcome') {
+      // One best-effort diagnostic record, independent of the control queues.
+      var report = m.payload;
+      var saved = false;
+      if (
+        report &&
+        Object.keys(report).length === 2 &&
+        typeof report.trace === 'string' &&
+        /^[a-f0-9]{32}$/.test(report.trace) &&
+        [
+          'full',
+          'overlay',
+          'timeout',
+          'busy',
+          'superseded',
+          'invalid',
+          'late'
+        ].indexOf(report.outcome) >= 0
+      ) {
+        try {
+          saved = require('./state-permissions').atomicRecord(
+            dir + '/home-control',
+            'presentation-outcome',
+            JSON.stringify({ trace: report.trace, outcome: report.outcome })
+          );
+        } catch (ignore) {}
+      }
+      m.respond({ returnValue: !!saved });
+      return;
+    }
+    if (method === 'fullscreenHomeContext') {
+      ribbonControl(method, m.payload).then(function (reply) {
+        m.respond(reply);
+      });
+      return;
+    }
     if (method === 'ribbonPresentationContext' || method === 'ribbonSession') {
       ribbonControl(
         method === 'ribbonSession' ? method : 'presentationContext',

@@ -95,11 +95,20 @@ The Back button follows the current app and LG firmware. To visit LG Home once,
 choose **Open LG Home once** in Home settings. In No-root, Clean Your TV releases its
 popup after LG Home accepts the request. The next Home visit restores your saved
 card focus. Use triple Home to stop Home control.
+In [Home Chooser mode](INSTALL.md#home-chooser), select **Clean Your TV Home**
+in Home Chooser. Settings hides **Change Home** and its startup choices. To switch
+back, choose **Restore LG Home in Home Chooser** and select **LG Home**.
+
 On the [experimental C1 native gate](development/C1-NATIVE-GATE.md),
 **Restore LG Home** leaves CYTV routing off until you enable **Change Home** again.
 
 The No-root Helper can return to the launcher after watched apps exit, and LG Home
 may briefly appear.
+
+In **Home settings → Screensaver**, choose **Clock only** for time and date
+on a dark background. **Ambient glow** rotates through four clock styles every
+15 minutes and dims from 23:00 to 06:00 TV time. Open **Preview screensaver**
+to see the current selection. Press **Back** to return to the preview button.
 
 On No-root TVs where webOS denies closing the CYTV screensaver window, preview
 and idle playback stay inside Clean Your TV. Other apps use LG's screensaver.
@@ -118,7 +127,7 @@ works as usual. See [wake from standby](HELPER-DIAGNOSTICS.md#wake-from-standby)
 In Root 1.7.0, **Home settings → Open Clean Your TV first**
 chooses two native startup sources: LG Channels / Live TV defaults on and
 YouTube defaults off. There is no HDMI startup switch; a source switched off
-leaves startup to firmware. See the [global startup-setting dependency](../root-edition/README.md#candidate-native-startup-choices). With **Change Home** off these choices remain visible, muted
+leaves startup to firmware. See the [global startup-setting dependency](../root-edition/README.md#candidate-native-startup-choices). In standard Root mode with **Change Home** off, these choices remain visible, muted
 and disabled with an explanation; saved values remain. Late boot/wake launches
 are removed. See [1.7.0 acceptance and limits](RELEASE-1.7.0.md) for the
 recorded first-screen and control scope; no universal compatibility is implied.

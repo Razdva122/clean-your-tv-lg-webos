@@ -23,6 +23,11 @@ try {
   assert(!build.includes('fix-updater-data.py'));
   assert(!build.includes('state/.keep'));
 
+  assert.throws(
+    () => store.write('profile', { layout: '家'.repeat(1800000) }),
+    /state-too-large/
+  );
+  assert.deepEqual(store.read('profile'), { schema: 1 });
   assert.throws(() => store.write('../outside', {}));
   fs.writeFileSync(path.join(dir, 'state/profile.json'), 'bad');
   assert.throws(() => store.read('profile'));

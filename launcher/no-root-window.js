@@ -4,17 +4,20 @@
   var native = window.webOSSystem || window.PalmSystem;
   var service = 'luna://com.gathin.tvhome.renewal/';
   // On webOS TV 2.x the popup plane releases focus on surface removal.
-  // TV 6.x can also retain input focus after a popup is hidden.
+  // TV 5.x and 6.x can also retain input focus after a popup is hidden.
   var closeOnDismiss =
     native &&
     window.navigator &&
-    /\bWeb0S\b.*\b(?:AppleWebKit\/538\.2\b|Chrome\/79\.).*\bWebAppManager\b/.test(
+    /\bWeb0S\b.*\b(?:AppleWebKit\/538\.2\b|Chrome\/(?:68|79)\.).*\bWebAppManager\b/.test(
       window.navigator.userAgent
     );
+  var webOS5 =
+    closeOnDismiss && /\bChrome\/68\./.test(window.navigator.userAgent);
   var focusKey = 'tvhome.popup-return-focus.v1';
   var revision = 0,
     activation = 0,
     pending,
+    coldRevision,
     route,
     clearView,
     checking = false,
@@ -47,6 +50,10 @@
     prepareBridge = null;
     function finish(reply) {
       if (!passive || bridge !== prepareBridge) return;
+      // Helper can invalidate this read just before WAM delivers the
+      // physical relaunch. Stay passive until then or the original timeout.
+      if (reply && reply.returnValue === false && reply.superseded === true)
+        return;
       cancelPrepareCheck();
       var expected = session && reply ? reply.generation : generation;
       if (
@@ -88,7 +95,7 @@
       finish(null);
     }
   }
-  function receive(raw) {
+  function receive(raw, cold) {
     var request = params(raw) || {};
     if (request.cytvPrepareHome === true) {
       // A late background launch must leave a newer physical request alone.
@@ -112,6 +119,7 @@
     pending = request;
     ++activation;
     ++revision;
+    if (cold) coldRevision = revision;
     if (route) route();
   }
   // WAM can hide a document before profile restoration loads the renderer.
@@ -135,7 +143,7 @@
   var initial = params(native && native.launchParams);
   if (!native || (initial && Object.keys(initial).length)) {
     coldReceived = true;
-    receive(initial);
+    receive(initial, true);
   }
   document.addEventListener(
     'webOSLaunch',
@@ -143,7 +151,7 @@
       if (coldReceived) return;
       // Visibility can change before WAM delivers the first launch request.
       coldReceived = true;
-      receive(event.detail || (native && native.launchParams));
+      receive(event.detail || (native && native.launchParams), true);
     },
     true
   );
@@ -159,6 +167,7 @@
   window.installNoRootWindow = function (call, readFocus, restoreFocus) {
     var mode = 'closed',
       generation = null,
+      handoff,
       underlay = false,
       retry;
     var ready = !!window.RootLauncherRendered,
@@ -190,6 +199,7 @@
     }
     clearView = function () {
       clearTimeout(retry);
+      stopHandoff();
       finishBoot(visibleBoot);
       underlay = false;
       generation = null;
@@ -233,7 +243,69 @@
       var theme = window.ThemeManager && window.ThemeManager.current();
       return theme && theme.id === 'builtin:ribbon' && !theme.trial;
     }
-    function show(next) {
+    function stopHandoff() {
+      var owner = handoff;
+      handoff = null;
+      if (owner)
+        try {
+          owner.bridge.cancel();
+        } catch (_) {}
+    }
+    // Dedicated remote buttons launch outside our SAM callback. A still-visible
+    // popup can uncover that app only on a fresh transition for this activation.
+    function watchHandoff(context, current) {
+      if (!native || revision !== current || mode === 'closed') return;
+      var request = { subscribe: true };
+      if (context) {
+        if (context.handoffSupported !== true) return;
+        request.session = context.session;
+        request.generation = context.generation;
+      }
+      var owner = (handoff = { since: Date.now(), launches: 0 });
+      try {
+        var bridge = (owner.bridge = new window.PalmServiceBridge());
+        bridge.onservicecallback = function (raw) {
+          if (handoff !== owner || current !== revision) return;
+          var reply = params(raw);
+          if (
+            !reply ||
+            reply.returnValue !== true ||
+            reply.subscribed !== true ||
+            typeof reply.session !== 'string' ||
+            !/^[a-f0-9]{32}$/.test(reply.session) ||
+            !Number.isSafeInteger(reply.generation) ||
+            reply.generation < 0 ||
+            (context &&
+              (reply.session !== context.session ||
+                reply.generation !== context.generation))
+          )
+            return stopHandoff();
+          if (!owner.ready) {
+            // Ordinary launches acquire their session asynchronously. The
+            // subscription acknowledgement never describes an app switch.
+            if (reply.observedAt !== undefined) return stopHandoff();
+            context = reply;
+            owner.ready = true;
+            return;
+          }
+          if (!Number.isSafeInteger(reply.observedAt)) return;
+          var age = Date.now() - reply.observedAt;
+          if (
+            !owner.launches &&
+            !window.HomePageVisibility.isHidden() &&
+            reply.observedAt > owner.since &&
+            age >= 0 &&
+            age <= 1500
+          )
+            dismiss(current);
+        };
+        bridge.call(service + 'presentationHandoff', JSON.stringify(request));
+      } catch (_) {
+        if (handoff === owner) stopHandoff();
+      }
+    }
+    function show(next, context) {
+      var current = revision;
       var boot = deferredBoot;
       deferredBoot = null;
       if (boot && boot.theme === window.ThemeManager.current().id) {
@@ -260,6 +332,7 @@
         }
       } catch (_) {}
       if (native && typeof native.activate === 'function') native.activate();
+      watchHandoff(context, current);
       if (boot)
         window.requestAnimationFrame(function () {
           window.requestAnimationFrame(function () {
@@ -280,6 +353,7 @@
       var request = pending,
         current = revision;
       pending = null;
+      stopHandoff();
       settingsFromOverlay = false;
       checking = false;
       clearTimeout(retry);
@@ -310,28 +384,106 @@
         hide();
         return;
       }
+      function report(outcome) {
+        if (
+          typeof hint.trace !== 'string' ||
+          !/^[a-f0-9]{32}$/.test(hint.trace)
+        )
+          return;
+        try {
+          call(
+            service + 'presentationOutcome',
+            { trace: hint.trace, outcome: outcome },
+            function () {},
+            1200
+          );
+        } catch (ignore) {}
+      }
       // Never reveal the previous wallpaper while a physical request is pending.
       paint('closed');
       checking = true;
-      var started = Date.now(),
-        limit = 1900;
+      var cold = current === coldRevision && !closeOnDismiss,
+        started = Date.now(),
+        limit = 1900,
+        deadline = started + 2 * limit,
+        retried = false;
       function query() {
         if (revision !== current) return;
         var remaining = limit - (Date.now() - started);
-        if (remaining <= 0 || remaining > limit) return dismiss(current);
+        if (remaining <= 0 || remaining > limit) {
+          report('late');
+          return dismiss(current);
+        }
+        // Ask before activating the popup, while the player can still
+        // receive Pause. A trial or deferred theme does not establish intent.
+        var theme =
+          webOS5 &&
+          ready &&
+          !deferredTheme &&
+          window.ThemeManager &&
+          window.ThemeManager.current();
+        var fullscreen =
+          theme &&
+          !theme.trial &&
+          theme.id !== 'builtin:ribbon' &&
+          remaining >= 1500 &&
+          !window.HomePageVisibility.isHidden();
         call(
-          service + 'ribbonPresentationContext',
-          {},
+          service +
+            (fullscreen
+              ? 'fullscreenHomeContext'
+              : 'ribbonPresentationContext'),
+          fullscreen ? { generation: hint.generation } : {},
           function (reply) {
             if (current !== revision) return;
-            var elapsed = Date.now() - started;
-            if (
+            var now = Date.now(),
+              elapsed = now - started;
+            // Cold startup (#1084) or a previous request still owning the
+            // channel (#1079) may consume the first lookup. Spend at most one
+            // more budget on fresh facts, never on a stale or denied reply.
+            var busy =
               reply &&
-              reply.errorText === 'Home control busy' &&
-              elapsed >= 0 &&
-              elapsed + 120 < limit
-            ) {
+              reply.returnValue === false &&
+              reply.errorText === 'Home control busy';
+            if (busy && elapsed >= 0 && elapsed + 120 < limit) {
               retry = setTimeout(query, 120);
+              return;
+            }
+            if (
+              !retried &&
+              elapsed >= 0 &&
+              now + (busy ? 120 : 0) < deadline &&
+              reply &&
+              reply.returnValue === false &&
+              (reply.bridgeTimeout === true || busy)
+            ) {
+              retried = true;
+              started = now;
+              limit = Math.min(limit, deadline - now);
+              if (busy) retry = setTimeout(query, 120);
+              else query();
+              return;
+            }
+            // Helper may see the next press before WAM delivers its relaunch.
+            // Never use its grant or hide its window during that handoff.
+            if (
+              cold &&
+              reply &&
+              reply.generation > hint.generation &&
+              elapsed <= limit &&
+              now < deadline &&
+              window.HomePresentation.nativeContext(
+                reply,
+                reply.generation,
+                elapsed
+              ) &&
+              typeof reply.session === 'string' &&
+              /^[a-f0-9]{32}$/.test(reply.session)
+            ) {
+              report('superseded');
+              retry = setTimeout(function () {
+                dismiss(current);
+              }, deadline - now);
               return;
             }
             var fact = window.HomePresentation.nativeContext(
@@ -345,6 +497,17 @@
               typeof reply.session !== 'string' ||
               !/^[a-f0-9]{32}$/.test(reply.session)
             ) {
+              report(
+                busy
+                  ? 'busy'
+                  : reply && reply.bridgeTimeout === true
+                    ? 'timeout'
+                    : reply && reply.superseded === true
+                      ? 'superseded'
+                      : elapsed > limit
+                        ? 'late'
+                        : 'invalid'
+              );
               dismiss(current);
               return;
             }
@@ -354,12 +517,49 @@
             checking = false;
             generation = hint.generation;
             underlay = fact.content !== false;
-            show(fact.eligible && ribbon() ? 'overlay' : 'full');
+            show(fact.eligible && ribbon() ? 'overlay' : 'full', reply);
+            if (current === revision && mode !== 'closed') report(mode);
           },
           remaining
         );
       }
-      query();
+      if (!cold) return query();
+      // Queue only a read during the first budget. A timed-out context
+      // could still occupy the single Helper channel on service startup.
+      // Reserve the second budget for actual facts even if status is late.
+      call(
+        service + 'status',
+        {},
+        function (reply) {
+          if (current !== revision) return;
+          var now = Date.now();
+          var timedOut =
+            reply &&
+            reply.returnValue === false &&
+            reply.bridgeTimeout === true &&
+            now - started >= limit;
+          if (
+            !reply ||
+            (reply.returnValue !== true && !timedOut) ||
+            now < started ||
+            now >= deadline
+          ) {
+            report(
+              reply && reply.bridgeTimeout === true
+                ? 'timeout'
+                : now >= deadline
+                  ? 'late'
+                  : 'invalid'
+            );
+            return dismiss(current);
+          }
+          if (timedOut) retried = true;
+          started = now;
+          limit = Math.min(limit, deadline - now);
+          query();
+        },
+        limit
+      );
     };
     paint('closed');
     document.addEventListener('ribbon-rendered', function () {
@@ -418,6 +618,19 @@
       },
       token: function () {
         return { activation: activation, generation: generation };
+      },
+      beginLaunch: function () {
+        if (handoff) handoff.launches++;
+        return this.token();
+      },
+      launchFailed: function (launch) {
+        if (handoff && launch.activation === activation && handoff.launches) {
+          if (--handoff.launches) return;
+          // Helper reports at most one transition per session. A pending
+          // tile could have consumed it even though SAM refused the launch.
+          stopHandoff();
+          watchHandoff(null, revision);
+        }
       },
       dismissAfterLaunch: function (launch, closePopup) {
         // An external app can hide Home before SAM acknowledges its launch.

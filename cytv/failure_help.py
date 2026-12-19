@@ -7,7 +7,7 @@ from .recovery_state import REMOVAL_FAILURE_PHASES, REMOVAL_REASONS, unsubmitted
 from .root_action_failure import ACTIVATION_CODES, ACTIVATION_DETAILS
 from .root_capabilities import (
     LEGACY_RIBBON, NATIVE_HOME_UNAVAILABLE_MESSAGE, UNSUPPORTED_EXPERIMENTAL_HOME,
-    ForeignHomeHandoffRequired, NativeHomeScriptError, RootCapabilityError,
+    ExistingHomeFilterError, ForeignHomeHandoffRequired, NativeHomeScriptError, RootCapabilityError,
 )
 from .storage import TVStorageShortfall
 
@@ -203,7 +203,8 @@ def for_error(error, phase, profile=None, pending=None, *, has_reset_source=None
     elif phase == 'ssh-connect' or removal_ssh_error:
         if 'AuthenticationException' in names:
             code = 'ssh-auth-root' if root_ssh else 'ssh-auth-no-root'
-        elif phase == 'ssh-connect' and (isinstance(error,PermissionError) and getattr(error,'filename',None)
+        elif phase == 'ssh-connect' and (reason == 'ssh-key-file'
+                                        or isinstance(error,PermissionError) and getattr(error,'filename',None)
                                         or root_ssh and isinstance(error,(FileNotFoundError,ValueError))):
             code = 'ssh-key-file'
         elif 'SSHException' in names:
@@ -237,7 +238,14 @@ def for_error(error, phase, profile=None, pending=None, *, has_reset_source=None
         if pending:
             next_step = REPORT
         elif phase == 'inspect-installation':
-            detail += '\n' + HOME_NOT_SUBMITTED
+            if isinstance(error, ExistingHomeFilterError):
+                title = 'Restore LG Home before Root setup'
+                detail = ('Turn off “Open Clean Your TV with the Home button” in Home settings or choose '
+                          'Maintenance → Return to LG Home in the installer. In the console, run cytv restore --edition root.')
+                next_step = ('Reinstalling Root deletes your Clean Your TV preferences. '
+                             'To proceed, choose Set up my TV → Root or run cytv install --edition root.')
+            else:
+                detail += '\n' + HOME_NOT_SUBMITTED
             if isinstance(error.__cause__, UserError) and getattr(error.__cause__, 'root_alternative_retained', False):
                 detail += '\n' + 'Previous Root installation needs recovery.'
                 next_step = 'Choose Review recovery options for the same saved TV connection.'

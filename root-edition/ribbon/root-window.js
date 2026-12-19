@@ -18,16 +18,15 @@
       return {};
     }
   }
-  function homeRequest(params, relaunch) {
-    var length = Object.keys(params).length;
+  function homeRequest(params) {
+    // WAM also sends empty relaunch parameters for ordinary app launches.
     return (
-      (length === 2 &&
-        params.launchType === 'homeKey' &&
-        params.activateType === 'home') ||
-      (relaunch && length === 0)
+      Object.keys(params).length === 2 &&
+      params.launchType === 'homeKey' &&
+      params.activateType === 'home'
     );
   }
-  function receive(raw, relaunch) {
+  function receive(raw) {
     var params = parameters(raw);
     if (params.preload || params.ribbonPreload || params.ribbonDismiss) return;
     if (recovering) {
@@ -35,23 +34,22 @@
       return;
     }
     received = true;
-    pending = { home: homeRequest(params, relaunch) };
+    pending = { home: homeRequest(params) };
     if (route) route();
   }
   var initial = parameters(native && native.launchParams);
-  if (!native || Object.keys(initial).length) receive(initial, false);
+  if (!native || Object.keys(initial).length) receive(initial);
   document.addEventListener(
     'webOSLaunch',
     function (event) {
-      if (!received)
-        receive(event.detail || (native && native.launchParams), false);
+      if (!received) receive(event.detail || (native && native.launchParams));
     },
     true
   );
   document.addEventListener(
     'webOSRelaunch',
     function (event) {
-      receive(event.detail, true);
+      receive(event.detail);
     },
     true
   );
@@ -291,7 +289,7 @@
         return mode === 'full';
       },
       retainFocus: function (event) {
-        return !!source && homeRequest(parameters(event.detail), true);
+        return !!source && homeRequest(parameters(event.detail));
       },
       settings: function (open) {
         if (!source || settings === open) return;

@@ -81,6 +81,7 @@ _BROWSER_KEYS = frozenset('tvhome.' + name for name in (
     'language', 'layout', 'name', 'no-root-connection.v1', 'order', 'theme.choice.v1',
     'usage.v1', 'wallpaper.preferences.v1', 'weather.v1'))
 _BROWSER_LIMIT = 3 * 1024 * 1024
+_THEME_LIMIT = 6 * 1024 * 1024
 
 
 def _browser_require(condition):
@@ -134,7 +135,8 @@ def _wallpaper_key(envelope):
 def validate_browser_state(state):
     _browser_require(isinstance(state,dict) and set(state) == {'schema','local','themes','wallpapers'}
                      and type(state['schema']) is int and state['schema'] == 1
-                     and len(encode(state)) <= _BROWSER_LIMIT)
+                     and len(encode(dict(state, themes=[]))) <= _BROWSER_LIMIT
+                     and len(encode(state['themes'])) <= _THEME_LIMIT)
     local = state['local']
     _browser_require(isinstance(local,dict) and set(local) <= _BROWSER_KEYS)
     for key, value in local.items():
@@ -154,7 +156,7 @@ def validate_browser_state(state):
         for path, data in files.items():
             _browser_require(isinstance(path,str) and len(path) <= 240 and
                              re.fullmatch(r'[A-Za-z0-9_-]+(?:[./][A-Za-z0-9_-]+)*',path))
-            _browser_binary(data, _BROWSER_LIMIT)
+            _browser_binary(data, _THEME_LIMIT)
     records = state['wallpapers']
     _browser_require(isinstance(records,list) and len(records) <= 8)
     refs, keys = [], set()
@@ -212,7 +214,8 @@ def validate_profile(value,edition,*,captured=False):
         checked['renewal']=copy.deepcopy(renewal)
     if has_browser_state:
         checked['browserState'] = browser
-    if len(encode(checked))>4*1024*1024:raise ValueError('Profile too large')
+    base = dict(checked, browserState=dict(browser, themes=[])) if has_browser_state else checked
+    if len(encode(base)) > 4*1024*1024: raise ValueError('Profile too large')
     return checked
 
 

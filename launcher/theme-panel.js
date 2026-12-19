@@ -250,7 +250,7 @@
     if (ownsFocus) focusFirst();
     var loadingFocus = document.activeElement;
     Promise.all([
-      root.ThemeManager.list(),
+      root.ThemeManager.list(true),
       root.ThemeData.request('theme-catalog.json', 65536, true)
         .then(function (bytes) {
           return JSON.parse(root.ThemeData.decode(bytes)).themes || [];

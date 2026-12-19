@@ -289,6 +289,9 @@ class DesktopRecoveryTests(unittest.TestCase):
             w.submit('y')
             self.pump(lambda: w.pending is not None or not w.running)
             self.assertIsNotNone(w.pending, w.details.toPlainText())
+            self.assertEqual(w.pending.title, 'Reinstall Root using this installer')
+            w.submit('y')
+            self.pump(lambda: w.pending is not None)
             self.assertEqual(w.pending.title, 'Reinstall Root?')
             w.submit('y')
             self.pump(lambda: not w.running)
@@ -627,13 +630,37 @@ class DesktopRecoveryTests(unittest.TestCase):
                 w.close()
 
     def test_doctor_continues_to_root_reinstall_review_and_cancel_keeps_root(self):
+        self.check_reinstall_choice('absent', '0 0 0')
+
+    def test_ambiguous_home_mode_requires_an_explicit_combo_selection(self):
+        self.check_reinstall_choice('home-chooser', '0 1 0', default=None, select='1')
+
+    def test_recorded_chooser_is_selected_and_can_be_changed(self):
+        self.check_reinstall_choice('home-chooser', '1 0 0', default='2', select='1')
+
+    def test_standard_home_is_selected_and_can_be_changed(self):
+        self.check_reinstall_choice('absent', '1 0 0', default='1', select='2')
+
+    def test_existing_root_can_be_kept_before_home_mode_review(self):
+        self.check_reinstall_choice('invalid', '0 1 0', leave=True)
+
+    def check_reinstall_choice(self, record, probe, *, default=None, select=None, leave=False):
+        from cytv import home_chooser
         self.store.finish(self.profile)
         self.profile = state.target('192.0.2.10', 'root', 2222)
         self.store.save(self.profile)
         (self.store.device_dir(self.profile) / 'known_hosts').write_bytes(b'original pin')
         original = self.remote.run
 
+        mode_reads = []
+
         def run(command, **kwargs):
+            if 'external-home.json' in command and 'CYTV_HOME' in command:
+                mode_reads.append('record')
+                return 'CYTV_HOME ' + record
+            if command in (home_chooser.PROBE, home_chooser.RELEASE_PROBE):
+                mode_reads.append('probe')
+                return 'CYTV_HOME_CHOOSER ' + probe
             if 'deploy.json' in command:
                 return '{"stage":"installed-recovery-only"}'
             if 'CYTV_EXISTING_ROOT' in command:
@@ -651,8 +678,27 @@ class DesktopRecoveryTests(unittest.TestCase):
             self.button(w, 'Continue').click()
             self.pump(lambda: w.pending is not None or not w.running)
             self.assertIsNotNone(w.pending, w.content.toPlainText())
-            self.assertEqual(w.pending.title, 'Reinstall Root?')
-            self.button(w, 'No, go back / cancel this operation').click()
+            self.assertEqual(w.pending.title, 'Reinstall Root using this installer')
+            self.assertEqual(w.pending.default, 'n')
+            self.assertEqual(mode_reads, [])
+            if leave:
+                self.button(w, 'No, go back / cancel this operation').click()
+            else:
+                self.button(w, 'Continue').click()
+                self.pump(lambda: w.pending is not None or not w.running)
+                if select:
+                    self.assertEqual(w.pending.kind, 'choice')
+                    combo = w.form.findChild(QComboBox)
+                    proceed = self.button(w, 'Continue')
+                    self.assertEqual(combo.currentData(), default)
+                    self.assertEqual(proceed.isEnabled(), default is not None)
+                    combo.setCurrentIndex(combo.findData(select))
+                    self.assertTrue(proceed.isEnabled())
+                    proceed.click()
+                    self.pump(lambda: w.pending is not None or not w.running)
+                self.assertEqual(w.pending.title, 'Reinstall Root?')
+                self.assertEqual(w.pending.default, 'n')
+                self.button(w, 'No, go back / cancel this operation').click()
             self.pump(lambda: not w.running)
         self.assertEqual(w.title.text(), 'Cancelled')
         self.assertNotEqual(w.step_rows[-1].property('state'), 'complete')
@@ -769,7 +815,7 @@ class DesktopRecoveryTests(unittest.TestCase):
             w.submit('y')
         self.pump(lambda: not w.running)
 
-    def prepare_root_recovery(self, action='activate-root'):
+    def prepare_root_recovery(self, action='activate-root', binding='CYTV_ACTIVATION_RECOVERABLE'):
         self.profile = state.target('192.0.2.10', 'root')
         self.store.save(self.profile)
         (self.store.device_dir(self.profile)/'known_hosts').write_bytes(b'original pin')
@@ -795,7 +841,7 @@ class DesktopRecoveryTests(unittest.TestCase):
             elif 'CYTV_ROOT_FILES_OK' in command:
                 reply = 'CYTV_ROOT_FILES_OK'
             elif 'CYTV_ACTIVATION_RECOVERABLE' in command:
-                reply = 'CYTV_ACTIVATION_RECOVERABLE'
+                reply = binding
             else:
                 return original_run(command, **kwargs)
             self.remote.calls.append(('run', command))
@@ -1062,6 +1108,47 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.pump(lambda: not w.running)
         self.assertEqual(receipt.read_bytes(), before)
         self.assertEqual(list(receipt.parent.glob('recovery-*.json')), [])
+        self.assert_no_root_mutation()
+
+    def test_retired_trial_only_offers_home_off(self):
+        receipt = self.prepare_root_recovery(binding='CYTV_ACTIVATION_HOME_OFF_ONLY')
+        original = json.loads(receipt.read_bytes())
+        w = self.open_root_review()
+        self.assertIn('Home control off?', w.pending.label)
+        self.assertEqual(w.pending.default, 'n')
+        self.assertTrue(self.button(w, 'No, go back / cancel this operation').isDefault())
+        self.button(w, 'Continue').click()
+        self.pump(lambda: not w.running)
+        saved = [json.loads(path.read_bytes()) for path in receipt.parent.glob('recovery-*.json')]
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]['previous'], original)
+        self.assertFalse(receipt.exists())
+        self.assertEqual(w.title.text(), 'Root setup finished with LG Home and Home control off.')
+        self.assert_no_root_mutation()
+
+    def test_native_home_failed_offers_only_explicit_completion_with_lg_home(self):
+        receipt = self.prepare_root_recovery()
+        self.store.finish(self.profile)
+        self.store.begin(self.profile, 'activate-root', stage='enable', home_backend='c1-native-gate',
+                         activation_restore='verified', activation_restore_pending=False,
+                         requires_updater=False, migrate=False, release_sha='b'*64, bundle_sha='c'*64)
+        original = json.loads(receipt.read_bytes())
+        self.remote.active = dict(backend='c1-native-gate', recovery=dict(integrity_verified=True),
+            intent=dict(enabled=False, phase='disabled', token='a'*32),
+            effective=dict(returnValue=True, backend='c1-native-gate', routing='compositor-keyfilter-v1',
+                profiles=None, mounted=False, stock_verified=True, healthy=False, stopped=True,
+                token='a'*32, guardian_pid=0, state='stopped', reason='home_failed',
+                filter_installed=False, routing_active=False))
+        w = self.open_root_review()
+        self.assertIn('Home control off?', w.pending.label)
+        self.assertEqual(w.pending.default, 'n')
+        self.assertTrue(receipt.exists())
+        self.button(w, 'Continue').click()
+        self.pump(lambda: not w.running)
+        saved, = receipt.parent.glob('recovery-*.json')
+        self.assertEqual(json.loads(saved.read_bytes())['previous'], original)
+        self.assertFalse(receipt.exists())
+        self.assertEqual(w.title.text(), 'Root setup finished with LG Home and Home control off.')
         self.assert_no_root_mutation()
 
     def test_root_home_off_confirmation_archives_original_and_completes(self):

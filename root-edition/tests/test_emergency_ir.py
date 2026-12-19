@@ -177,6 +177,25 @@ class InfraredRecoveryTests(unittest.TestCase):
                     os.close(health)
         return messages, reopen.call_count
 
+    def test_channel_appearing_after_start_is_observed_without_losing_first_stream(self):
+        for first, later in ((IR, MAGIC), (MAGIC, IR)):
+            with self.subTest(first=first), self.channels((first,)) as (remote, writes), self.channels() as (new, extra):
+                original = remote.devices[first]
+                clock = [0.]
+                def ready(fds, *args):
+                    clock[0] += .6
+                    self.assertIn(original, fds)
+                    if len(fds) == 1:
+                        os.write(writes[0], taps(2))
+                    else:
+                        os.write(extra[(MAGIC, IR).index(later)], taps(3))
+                    return [], [], []
+                with patch.object(reader.time, 'monotonic', side_effect=lambda: clock[0]):
+                    messages, scans = self.replay(remote, ready, [new])
+                self.assertEqual(messages, [b'READY', b'PING', b'ESCAPE'])
+                self.assertEqual(scans, 1)
+                self.assertEqual(remote.devices[first], original)
+
     def test_either_channel_loss_waits_for_the_whole_validated_set_before_ir_escape(self):
         for lost in (0, 1):
             with self.subTest(lost=lost), self.channels() as (remote, writes), \
@@ -205,13 +224,91 @@ class InfraredRecoveryTests(unittest.TestCase):
             self.assertRegex(messages[1], rb'^WAIT [0-9]+$')
             self.assertEqual(messages[2:], [b'LOST'])
 
+    def test_profile_cursor_notification_does_not_hold_input_in_wait(self):
+        with self.channels() as (remote, writes):
+            held = {remote.devices[MAGIC]: (1198,)}
+            def ready(*args):
+                os.write(writes[0], taps(3))
+                return [], [], []
+            messages, _ = self.replay(remote, ready, pressed=held, profile=True)
+            self.assertEqual(messages, [b'READY', b'ESCAPE'])
+
+    def test_late_magic_channel_with_cursor_does_not_lose_ir_or_mask_home(self):
+        for flags, result in (((1198,), True), ((1198, 773), False)):
+            with self.subTest(flags=flags), self.channels((IR,)) as (remote, _), self.channels() as (new, _):
+                original = remote.devices[IR]
+                bits = bytearray(256)
+                for code in flags:
+                    bits[code // 8] |= 1 << (code % 8)
+                with patch.object(reader, 'open_remote', return_value=new), \
+                        patch.object(reader, 'query', return_value=bits):
+                    if result:
+                        self.assertTrue(remote.discover_missing())
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'held key'):
+                            remote.discover_missing()
+                self.assertEqual(MAGIC in remote.devices, result)
+                self.assertEqual(remote.devices[IR], original)
+
+    def test_cursor_exclusion_is_per_magic_channel_and_never_masks_a_button(self):
+        for channel, code in ((IR, 1198), (IR, 773), (MAGIC, 773), (MAGIC, 412),
+                              (MAGIC, 352), (MAGIC, 1199)):
+            with self.subTest(channel=channel, code=code), self.channels() as (remote, writes):
+                held = {remote.devices[MAGIC]: [1198]}
+                held.setdefault(remote.devices[channel], []).append(code)
+                rounds = []
+                def release(*args):
+                    rounds.append(True)
+                    if len(rounds) == 2:
+                        held.clear()
+                    if len(rounds) == 4:
+                        os.write(writes[0], taps(3))
+                    return [], [], []
+                messages, _ = self.replay(remote, release, pressed=held, profile=True)
+                self.assertEqual([frame.split()[0] for frame in messages],
+                                 [b'WAIT', b'CHECK', b'PING', b'ESCAPE'])
+
+    def test_enable_waits_for_confirm_release_and_still_recognizes_escape(self):
+        for key in (28, 352):
+            with self.subTest(key=key), self.channels() as (remote, writes):
+                held = {remote.devices[IR]: (key,)}
+                elapsed = [0.]
+                def clock():
+                    elapsed[0] += .1
+                    if elapsed[0] >= 1.1:
+                        held.clear()
+                    return elapsed[0]
+                def ready(*args):
+                    self.assertFalse(held)
+                    os.write(writes[1], taps(3))
+                    return [], [], []
+                with patch.object(reader.time, 'monotonic', side_effect=clock):
+                    messages, _ = self.replay(remote, ready, pressed=held)
+                self.assertEqual(messages, [b'READY', b'ESCAPE'])
+
     def test_held_ir_key_cannot_publish_readiness(self):
         from itertools import count
-        with self.channels() as (remote, _):
-            clock = count(100., .3)
-            with patch.object(reader.time, 'monotonic', side_effect=lambda: next(clock)):
-                messages, _ = self.replay(remote, lambda *args: ([], [], []),
-                                          pressed={remote.devices[IR]: (773,)})
+        for held in ((773,), (28,), (352,), (28, 773)):
+            with self.subTest(held=held), self.channels() as (remote, _):
+                clock = count(100., .3)
+                with patch.object(reader.time, 'monotonic', side_effect=lambda: next(clock)):
+                    messages, _ = self.replay(remote, lambda *args: ([], [], []),
+                                              pressed={remote.devices[IR]: held})
+                self.assertEqual(messages, [b'LOST'])
+
+    def test_home_during_extended_ok_release_cancels_enable(self):
+        with self.channels() as (remote, writes):
+            held = {remote.devices[IR]: (28,)}
+            elapsed = [0.]
+            def clock():
+                elapsed[0] += .1
+                if elapsed[0] >= 1.1 and held:
+                    held.clear()
+                    os.write(writes[1], taps(1))
+                return elapsed[0]
+            with patch.object(reader.time, 'monotonic', side_effect=clock):
+                messages, _ = self.replay(remote, lambda *args: ([], [], []), pressed=held)
+            self.assertFalse(held)
             self.assertEqual(messages, [b'LOST'])
 
     def test_ir_enodev_reopens_and_processes_fresh_escape_before_health(self):

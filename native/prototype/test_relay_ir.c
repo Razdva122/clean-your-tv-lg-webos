@@ -31,7 +31,8 @@ static ssize_t fake_read(int,void*,size_t),fake_write(int,const void*,size_t);
 #include "relay.c"
 #undef main
 static uint64_t now;static int grabbed,ir_grabbed,step,irhome,lost,hangup,polls;static char pending;
-static int waiting_ir,returned_ir;
+static int waiting_ir,returned_ir,magic_batch;
+static int home_held,forwarded[8],forward_count;
 static const struct ev *batch;
 static size_t batch_size;
 /* One step per 100 ms poll. Code -1 = idle, 'D'/'E' = controller command on stdin.
@@ -63,7 +64,9 @@ static int fake_ioctl(int fd,unsigned long request,...){
  if(request==GRAB){int on=va_arg(a,int);va_end(a);if(fd==12||fd==13)ir_grabbed=1;if(fd==10)grabbed=on;return 0;}
  void*b=va_arg(a,void*);va_end(a);
  if(request==NAME(256)){strcpy(b,fd==10?"LGE M-RCU - Builtin [0]":fd==11?"LGE M-RCU - Builtin [1]":"LGE RCU");return 0;}
- memset(b,0,request==_IOR('E',0x40,int[6])||request==_IOR('E',0x41,int[6])?sizeof(int)*6:256);return 0;
+ memset(b,0,request==_IOR('E',0x40,int[6])||request==_IOR('E',0x41,int[6])?sizeof(int)*6:256);
+ if(fd==11&&request==KEYSTATE(256)&&home_held)((unsigned char*)b)[773/8]|=1<<(773%8);
+ return 0;
 }
 /* Each poll: heartbeat (or scripted command) on stdin plus the next scripted IR event. */
 static int fake_poll(struct pollfd*p,nfds_t n,int timeout){(void)timeout;if(n==1){now+=50;p->revents=POLLIN;pending='P';return 1;}/* startup heartbeat */
@@ -81,20 +84,27 @@ static int fake_poll(struct pollfd*p,nfds_t n,int timeout){(void)timeout;if(n==1
  assert(p[2].fd==12);if(step>=steps){stop=1;return 1;}if(!grabbed)return 1;
  if(script[step][0]==-1){step++;return 1;}
  if(script[step][0]=='D'||script[step][0]=='E'){pending=(char)script[step][0];step++;return 1;}
- p[2].revents=POLLIN;return 1;}
+ p[magic_batch?0:2].revents=POLLIN;return 1;}
 static ssize_t fake_read(int fd,void*b,size_t size){(void)size;if(fd==0){*(char*)b=pending;return 1;}
  if(hangup==2&&fd==12&&waiting_ir){errno=ENODEV;return -1;}
  if(fd==13&&returned_ir<=3){
   /* Orphaned key-up first, then one fresh press and release. */
   struct ev ev={0,0,1,773,returned_ir==2};memcpy(b,&ev,sizeof ev);return sizeof ev;
  }
- if(fd==12&&grabbed&&batch){
+ if(fd==(magic_batch?10:12)&&grabbed&&batch&&step<steps){
   assert(size>=batch_size);memcpy(b,batch,batch_size);step=steps;return batch_size;
  }
- if(fd==12&&grabbed&&step<steps){struct ev e={0,0,script[step][0]<0?0:1,(uint16_t)(script[step][0]==-2?3:script[step][0]==-3?0:script[step][0]),script[step][1]};step++;memcpy(b,&e,sizeof e);return sizeof e;}errno=EAGAIN;return -1;}
+ if(fd==(magic_batch?10:12)&&grabbed&&step<steps){struct ev e={0,0,script[step][0]<0?0:1,(uint16_t)(script[step][0]==-2?3:script[step][0]==-3?0:script[step][0]),script[step][1]};step++;memcpy(b,&e,sizeof e);return sizeof e;}errno=EAGAIN;return -1;}
 static ssize_t fake_write(int fd,const void*b,size_t size){
  if(fd==1){if(size==7&&!memcmp(b,"IRHOME\n",7))irhome++;if(size==8&&!memcmp(b,"IR_LOST\n",8))lost++;}
- if(fd==11){const struct ev*e=b;for(size_t i=0;i<size/sizeof*e;i++)assert(e[i].code!=773);}/* only key releases at exit */
+ if(fd==11){
+  const struct ev*e=b;
+  for(size_t i=0;i<size/sizeof*e;i++)if(e[i].code==773){
+   assert(magic_batch&&forward_count<LENGTH(forwarded));
+   forwarded[forward_count++]=e[i].value;
+   home_held=e[i].value!=0;
+  }
+ }
  return (ssize_t)size;}
 /* Simulate several already queued events being delivered by a single read. */
 static void queued(const struct ev *events,size_t size,int expected,int reason){
@@ -123,6 +133,22 @@ static void queued_cases(void){
  queued(unstamped,sizeof unstamped,0,0); /* no evidence of duration */
  queued(hold,sizeof hold,0,0);
  queued(taps,sizeof taps,2,27);
+ magic_batch=1;
+ queued(taps,sizeof taps,0,27);
+ queued(hold,sizeof hold,0,0);
+ assert(forward_count==0);
+ /* Switch both directions while Home is held. Stop while the third
+  * forwarded press is still down, so cleanup must send the last up. */
+ static const int modes[][2]={{'D',0},{773,1},{'E',0},{773,2},{773,0},
+   {773,1},{'D',0},{773,2},{773,0},{773,1},{'E',0}};
+ script=modes;steps=LENGTH(modes);
+ stop=grabbed=polls=step=0;
+ char *args[]={"relay",NULL};
+ assert(relay_main(1,args)==0);
+ assert(!home_held&&forward_count==5);
+ assert(forwarded[0]==1&&forwarded[1]==2&&forwarded[2]==0);
+ assert(forwarded[3]==1&&forwarded[4]==0);
+ magic_batch=0;script=baseline;steps=LENGTH(baseline);
  queued(wall,sizeof wall,1,0);
  queued(invalid,sizeof invalid,1,0);
 }

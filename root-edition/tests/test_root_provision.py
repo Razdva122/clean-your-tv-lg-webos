@@ -11,6 +11,50 @@ p = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(p)
 
 class RecoveryManifestTests(unittest.TestCase):
+    def test_completed_c3_setup_rechecks_original_package_and_registration_before_home(self):
+        import deploy
+        import installation
+        import package_identity
+        from runtime import c1_keyfilter, update_guard
+        operation, token, pins = 'a'*32, 'f'*32, ('1'*64, '2'*64)
+        owner = MagicMock()
+        lease = dict(terminal=True, stage='complete', owner='product', journal='product-'+operation+'.json')
+        owner.status.return_value = lease
+        owner.store.read.return_value = dict(clean_predecessor='c'*32)
+        with self.fixture(3), ExitStack() as stack:
+            def replace(obj, name, **kwargs):
+                return stack.enter_context(patch.object(obj, name, **kwargs))
+            replace(update_guard, 'control')
+            replace(c1_keyfilter, 'operation')
+            replace(installation, 'Ownership', return_value=owner)
+            replace(installation, 'pending_journals')
+            verified = replace(p, 'verify_retained_support', return_value={'routing':c1_keyfilter.ROUTING})
+            install = replace(package_identity, '_verify_compositor_install')
+            receipt = replace(package_identity, 'bootstrap_inventory')
+            payload = replace(deploy, 'verify_payload')
+            runtime = replace(p, 'verify_native_runtime')
+            registration = replace(p, 'verify_retained_repair_registration')
+            stop = replace(c1_keyfilter, 'check_setup_stop', return_value=token)
+            (p.STATE/'deploy.json').write_text(json.dumps(dict(version=1, app=deploy.APP, stage='installed-recovery-only')))
+            p.RUNNER.write_bytes(p.runner_bytes(local_activity=True))
+            (p.STATE/'recovery-provision.json').write_text(json.dumps(p.manifest()))
+            for attempt in (None, token):
+                reply = p.check_c3_setup(operation, pins, attempt)
+                self.assertEqual(reply, dict(returnValue=True, operation=operation, token=token, home_changed=False))
+                stop.assert_called_with(p.STATE, 0, attempt)
+                verified.assert_called_with(pins)
+            stop.reset_mock()
+            with patch.dict(lease, terminal=False):
+                self.assertEqual(p.check_c3_setup(operation, pins, token), dict(returnValue=False, check='operation'))
+            for check, stage in ((verified,'package'), (install,'package'), (receipt,'package'), (payload,'package'),
+                                 (runtime,'recovery'), (registration,'recovery')):
+                check.side_effect = ValueError('sensitive raw data')
+                self.assertEqual(p.check_c3_setup(operation, pins, token), dict(returnValue=False, check=stage))
+                check.side_effect = None
+            owner.status.side_effect = [lease, dict(lease, journal='changed')]
+            self.assertEqual(p.check_c3_setup(operation, pins, token), dict(returnValue=False, check='operation'))
+            stop.assert_not_called()
+
     @contextmanager
     def fixture(self, schema, embedded=False):
         with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
@@ -122,6 +166,17 @@ class ProvisionTests(unittest.TestCase):
         with patch.object(p,'secure',return_value=b'{}'),patch.object(p,'manifest',return_value={'changed':True}),patch.object(p,'rpc') as rpc:
             with self.assertRaises(ValueError):p.finalize()
             rpc.assert_not_called()
+    def test_chooser_without_alias_waits_for_private_control_grants_to_clear(self):
+        saved = {'files': {str(p.FILES['api']): {'original': '{}'}}}
+        clean = {'returnValue': True, 'api': {'/*':['all']}}
+        stale = {'returnValue': True, 'api': {'/status':[p.NAME+'.control']}}
+        rpc = MagicMock(side_effect=[clean, stale, clean, clean])
+        with patch.object(p, 'verify_restored_files') as verify, patch.object(p, 'refresh') as refresh:
+            p.verify_chooser_removal_registration(rpc, saved)
+            refresh.assert_called_once_with()
+            self.assertEqual(verify.call_count, 2)
+            self.assertEqual(rpc.call_count, 4)
+
     def test_stale_embedded_adapter_permission_blocks_beta_package_removal(self):
         rpc = MagicMock(return_value={'returnValue':True, 'api':{'/c1AdapterStatus':[p.LEASE_NAME+'.adapter-status']}})
         with patch.object(p, 'refresh') as refresh, patch.object(p.time, 'monotonic', side_effect=[0, 4]):
@@ -132,13 +187,13 @@ class ProvisionTests(unittest.TestCase):
         rpc.assert_called_with('com.webos.service.bus/queryServicePermissions', {'service':p.LEASE_NAME})
 
     def test_embedded_removal_requires_snapshot_and_exact_live_activation_absence(self):
-        from runtime import c1_gate, transport
+        from runtime import c1_gate
         missing = {'returnValue': False, 'errorCode': -1,
                    'errorText': 'Service does not exist: '+p.LEASE_NAME+'.'}
         with tempfile.TemporaryDirectory() as folder:
             state = Path(folder)
             (state/'home-backend.json').write_text('trusted fixture selection')
-            with patch.object(p, 'STATE', state), patch.object(c1_gate, 'selection', return_value={'schema':4}), patch.object(p, 'verify_restored_files') as verify, patch.object(p, 'refresh') as refresh, patch.object(transport, 'call', return_value=missing) as call:
+            with patch.object(p, 'STATE', state), patch.object(c1_gate, 'selection', return_value={'schema':4}), patch.object(p, 'verify_restored_files') as verify, patch.object(p, 'refresh') as refresh, patch.object(p, '_luna_reply', return_value=missing) as call:
                 with self.assertRaisesRegex(ValueError, 'snapshot'):
                     p.verify_beta_removal_registration(MagicMock())
                 call.assert_not_called()
@@ -147,11 +202,10 @@ class ProvisionTests(unittest.TestCase):
                 verify.assert_called_with(saved)
                 refresh.assert_called_once_with()
                 self.assertEqual(call.call_args.args, ('luna://'+p.LEASE_NAME+'/c1AdapterStatus', {}))
-                self.assertTrue(call.call_args.kwargs['named'])
-                self.assertTrue(call.call_args.kwargs['allow_failure'])
+                self.assertLessEqual(call.call_args.kwargs['timeout'], 1)
 
     def test_embedded_removal_rejects_denied_malformed_and_resident_alias(self):
-        from runtime import c1_gate, transport
+        from runtime import c1_gate
         for reply in ({'returnValue':False,'errorCode':-1,'errorText':'Permission denied'},
                       {'returnValue':True,'adapter':'embedded-qml-v1','attached':False},
                       {'returnValue':False,'errorCode':False,'errorText':'Service does not exist: '+p.LEASE_NAME+'.'},
@@ -159,12 +213,12 @@ class ProvisionTests(unittest.TestCase):
             with self.subTest(reply=reply), tempfile.TemporaryDirectory() as folder:
                 state = Path(folder)
                 (state/'home-backend.json').write_text('trusted fixture selection')
-                with patch.object(p, 'STATE', state), patch.object(c1_gate, 'selection', return_value={'schema':4}), patch.object(p, 'verify_restored_files'), patch.object(p, 'refresh'), patch.object(transport, 'call', return_value=reply), patch.object(p.time, 'monotonic', side_effect=[0,0,4]), patch.object(p.time, 'sleep'):
+                with patch.object(p, 'STATE', state), patch.object(c1_gate, 'selection', return_value={'schema':4}), patch.object(p, 'verify_restored_files'), patch.object(p, 'refresh'), patch.object(p, '_luna_reply', return_value=reply), patch.object(p.time, 'monotonic', side_effect=[0,0,4]), patch.object(p.time, 'sleep'):
                     with self.assertRaisesRegex(ValueError, 'activation retirement unverified'):
                         p.verify_beta_removal_registration(MagicMock(), {'phase':'rolled-back'})
 
     def test_ribbon_removal_without_snapshot_requires_pre_provision_fence(self):
-        from runtime import c1_gate, transport
+        from runtime import c1_gate
         missing = dict(returnValue=False, errorCode=-1, errorText='Service does not exist: '+p.LEASE_NAME+'.')
         with tempfile.TemporaryDirectory() as folder:
             state = Path(folder)
@@ -176,7 +230,7 @@ class ProvisionTests(unittest.TestCase):
             with patch.object(p, 'STATE', state), \
                     patch.object(c1_gate, 'selection', return_value={'schema':5}), \
                     patch.object(p, 'secure', side_effect=lambda path: Path(path).read_bytes()), \
-                    patch.object(p, 'refresh'), patch.object(transport, 'call', return_value=missing) as call:
+                    patch.object(p, 'refresh'), patch.object(p, '_luna_reply', return_value=missing) as call:
                 p.verify_beta_removal_registration(MagicMock(), fenced_deploy=earlier)
                 self.assertEqual(call.call_args.args[0], 'luna://'+p.LEASE_NAME+'/c1AdapterStatus')
                 with self.assertRaisesRegex(ValueError, 'Pre-provisioning'):
@@ -320,3 +374,110 @@ class ProvisionTests(unittest.TestCase):
             self.assertIn(p.STATE/'recovery-provision.pending.json',data)
             data[files[0][1]]=b'foreign edit'
             with self.assertRaisesRegex(ValueError,'drift'):p.resume_pending()
+
+
+class PalmFinalizationTests(unittest.TestCase):
+    def finalize(self, scenario, *, existing=False):
+        import io
+        import sys
+        import activity as a
+        import startup_hook
+
+        spec = json.loads((Path(a.__file__).parent/'service/activity.json').read_bytes())
+        row = dict(spec, creator={'serviceId':p.PALM_SENDER}, activityId=17)
+        row = json.loads(json.dumps(row).replace('luna://', 'palm://'))
+        row['type']['bus'] = 'private'
+        rows = [row] if existing else []
+        calls = []
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root/'service').mkdir()
+            (root/'service/activity.json').write_bytes(p.encoded(spec))
+            snapshot = root/'ls2-provision-snapshot.json'
+            snapshot.write_bytes(p.encoded(dict(capabilities=p.PALM_RECOVERY_CAPABILITIES)))
+            pending = root/'recovery-provision.pending.json'
+            pending.write_bytes(p.encoded({'version':1}))
+            ready = root/'recovery-provision.json'
+            receipt = root/'activity-registration.json'
+            intent = dict(creator=p.PALM_SENDER, activity=spec)
+            if existing:
+                receipt.write_bytes(p.encoded(intent))
+
+            def call(method, payload, *, sender):
+                self.assertEqual(sender, p.PALM_SENDER)
+                self.assertFalse(ready.exists())
+                calls.append(method)
+                if method == 'create':
+                    self.assertEqual(json.loads(receipt.read_bytes()), intent)
+                    self.assertEqual(payload, dict(activity=spec, start=True, replace=False))
+                    rows.append(row)
+                    if scenario == 'lost':
+                        raise TimeoutError()
+                    return {'returnValue':True,'activityId':None if scenario == 'no-id' else 17}
+                self.assertEqual(method, 'list')
+                if scenario == 'substitution' and calls.count('list') == 2:
+                    return {'activities':[dict(row, activityId=18)]}
+                if scenario == 'unavailable' and 'hook' in calls:
+                    raise TimeoutError()
+                return {'activities':list(rows)}
+
+            def install(*args):
+                calls.append('hook')
+                if scenario == 'completed':
+                    rows.clear()
+                if scenario == 'replacement':
+                    rows[0] = dict(row, activityId=18)
+                if scenario == 'invalid':
+                    rows[0] = dict(row, activityId=17.0)
+                if scenario == 'duplicate':
+                    rows.append(dict(row, activityId=18))
+                if scenario == 'foreign':
+                    rows[0] = dict(row, creator={'serviceId':'other'})
+                if scenario == 'receipt':
+                    receipt.write_bytes(b'{}')
+
+            with patch.object(a, 'STATE', root), patch.object(p, 'STATE', root), \
+                    patch.object(a.os, 'geteuid', return_value=0), patch.object(a, 'call', side_effect=call), \
+                    patch.object(p, 'secure', Path.read_bytes), patch.object(p, 'manifest', return_value={'version':1}), \
+                    patch.object(p, 'prepare_stock_home'), patch.object(p, '_luna_reply', return_value={'root':True}), \
+                    patch.object(startup_hook, 'install', side_effect=install), \
+                    patch.object(p, 'register_firmware_access', return_value=False) as optional, \
+                    patch.object(sys, 'argv', ['provision.py', 'finalize']), patch('sys.stdout', new_callable=io.StringIO) as output:
+                prefix = ['list'] if existing else ['list','create']
+                if scenario == 'stable':
+                    p.main()
+                    result = json.loads(output.getvalue())
+                    optional.assert_called_once_with()
+                    self.assertEqual(result['activity'], dict(returnValue=True, root=True,
+                                     activityName=spec['name'], registered=True))
+                    self.assertEqual(ready.read_bytes(), pending.read_bytes())
+                    self.assertEqual(calls, prefix + ['list','hook','list'])
+                else:
+                    with self.assertRaises((ValueError, TimeoutError)) as caught:
+                        p.main()
+                    # A replaced or missing row on either readback must not
+                    # erase a successful create reply from this attempt.
+                    accepted = not existing and scenario not in ('lost','no-id','receipt')
+                    self.assertEqual(getattr(caught.exception, 'activity_create', None),
+                                     'accepted' if accepted else None)
+                    optional.assert_not_called()
+                    self.assertEqual(output.getvalue(), '')
+                    self.assertFalse(ready.exists())
+                    self.assertEqual(json.loads((root/'recovery-failure.json').read_bytes())['phase'], 'register')
+                    self.assertEqual(calls.count('create'), int(not existing))
+                    self.assertNotIn('cancel', calls)
+                    self.assertEqual('hook' in calls, scenario not in ('substitution','lost','no-id'))
+                self.assertEqual(json.loads(pending.read_bytes()), {'version':1})
+                if scenario != 'receipt':
+                    self.assertEqual(json.loads(receipt.read_bytes()), intent)
+
+    def test_create_and_existing_registration_are_bound_only_within_finalize(self):
+        for existing in (False, True):
+            for scenario in ('stable','substitution','completed','replacement'):
+                with self.subTest(existing=existing, scenario=scenario):
+                    self.finalize(scenario, existing=existing)
+
+    def test_uncertain_registration_never_recreates_or_publishes(self):
+        for scenario in ('lost','no-id','invalid','unavailable','foreign','duplicate','receipt'):
+            with self.subTest(scenario=scenario):
+                self.finalize(scenario)

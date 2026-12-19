@@ -532,7 +532,7 @@ def _prepare_payload(payload, work, versions, *, single_tile=False):
                     target.write_bytes(path.read_bytes())
     manifest = {'schema': 1, 'launcher': 'launcher.ipk', 'helper': 'helper.ipk', 'graphics': GRAPHICS,
                 'legacy_root_beta': 'legacy-root-beta', 'ribbon': package.RIBBON_FILES,
-                'screensaver': package.SCREENSAVER_IPK,
+                'screensaver': package.SCREENSAVER_IPK, 'lightweight_media': 1,
                 'screensaver_version': json.loads((ROOT / 'screensaver/appinfo.json').read_text())['version'],
                 'home_version': json.loads(launcher['appinfo.json'])['version'],
                 'helper_version': versions['helper'],

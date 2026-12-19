@@ -62,6 +62,13 @@ def matches(expected, root='/var/lib/clean-your-tv-root', uid=0):
 
 def verify(installer):
     """Fail closed on old support while preserving transport/storage failures."""
+    # Recovery opens without a payload so LG Home restoration stays available.
+    # Only a confirmed activation needs the current installer's verified bytes.
+    if not installer.manifest:
+        try:
+            installer.manifest = package.verify_payload(installer.payload)
+        except (OSError, ValueError, KeyError, TypeError):
+            raise UserError(INVALID) from None
     if not getattr(installer,'_graphics_paths',None):
         installer.select_graphics()
     folder=package.safe_name(installer._graphics_paths['root'])

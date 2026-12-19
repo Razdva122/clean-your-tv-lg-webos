@@ -15,3 +15,5 @@ android/tests/restart-result.cjs browser-core
 android/tests/ui.cjs browser-core
 android/tests/connection-first.cjs browser-core
 android/tests/localization.cjs browser-core
+tests/screensaver-settings-ui.cjs browser-core
+tests/screensaver-clock-styles.cjs browser-core

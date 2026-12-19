@@ -17,6 +17,44 @@ from cytv.errors import TVNotReady, TVConnectionError
 
 
 class InventoryTests(unittest.TestCase):
+    def test_catalog_budget_preserves_app_list_and_room_for_marker(self):
+        from cytv import package
+        png = b'\x89PNG\r\n\x1a\n' + bytes(197132)
+        apps = [{'id': f'example.{i}', 'title': 'Video', 'icon': 'http://192.0.2.10/icon'} for i in range(65)]
+        inventory = Inventory('192.0.2.10', b'fallback', lambda _: png)
+        result = inventory.build(apps, [])
+        self.assertEqual([app['id'] for app in result['apps']], [app['id'] for app in apps])
+        self.assertEqual(inventory.icon_diagnostics['fallback'], 2)
+        script = package.inventory_script(result) + package.connection_marker('developer-mode')
+        self.assertLessEqual(len(script), package.MAX_INVENTORY_BYTES)
+
+    def test_icon_timeout_is_shared_by_the_whole_inventory(self):
+        elapsed = [0]
+        def timeout(url):
+            elapsed[0] += 5
+            raise TimeoutError()
+        apps = [{'id': f'example.{i}', 'title': 'Video', 'icon': 'http://192.0.2.10/icon'} for i in range(50)]
+        with patch('cytv.tv.time.monotonic', side_effect=lambda: elapsed[0]):
+            inventory = Inventory('192.0.2.10', b'fallback', timeout)
+            result = inventory.build(apps, [])
+        self.assertEqual(elapsed[0], 30)
+        self.assertEqual(len(result['apps']), 50)
+        self.assertEqual(inventory.icon_diagnostics['fallback'], 50)
+
+    def test_skip_icons_interrupts_a_slow_read(self):
+        import threading
+        release = threading.Event()
+        def fetch(url):
+            inventory.skip_icons.set()
+            release.wait(2)
+            return b'\x89PNG\r\n\x1a\noriginal'
+        inventory = Inventory('192.0.2.10', b'fallback', fetch)
+        try:
+            self.assertEqual(inventory.icon_data({'icon': 'http://192.0.2.10/icon'}), (b'fallback', 'png'))
+            self.assertTrue(inventory.skip_icons.is_set())
+        finally:
+            release.set()
+
     def test_interrupted_icon_download_retains_application(self):
         png = b'\x89PNG\r\n\x1a\noriginal'
         app = {'id': 'org.example.video', 'title': 'Video',
@@ -92,6 +130,18 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'No usable apps were read'):
                 session.inventory(b'fallback')
         self.assertEqual(session.icon_diagnostics['skipped_apps'], 1)
+
+    def test_media_offer_requires_both_unfiltered_application_lists(self):
+        session = SSAP('192.0.2.10', '.')
+        player = {'id': 'player', 'title': 'Player'}
+        hidden = {'id': 'com.gathin.tvhome', 'hidden': True}
+        for points, apps, expected in [
+                ([player], [player], True), ([player], None, False), ([player], [], False),
+                ([player, hidden], [player], False), ([player], [player, hidden], False)]:
+            with patch.object(session, 'call', side_effect=[
+                    {'launchPoints': points}, {'devices': []}, {'apps': apps}]):
+                session.inventory(b'fallback')
+            self.assertIs(session.clear_media_catalogs, expected)
 
     def test_ssap_retains_icon_diagnostics_on_inventory_failure(self):
         session = object.__new__(SSAP)

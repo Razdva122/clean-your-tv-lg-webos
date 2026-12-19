@@ -26,6 +26,8 @@ class RootTailWire(unittest.TestCase):
     def test_expected_intent_reaches_both_node_entrypoints_and_reply_is_bound(self):
         commands=[]
         def run(command,**kwargs):
+            if command == "LC_ALL=C stat -c '%u %f' /tmp":
+                return '0 43ff'
             commands.append(shlex.split(command))
             if 'inspect' in commands[-1]:
                 return json.dumps({'operation':'a'*32,'removal':'d'*32,'state':'tail-ready'})
@@ -61,6 +63,8 @@ process.stdout.write(JSON.stringify({
         modes = []
 
         def run(command, **kwargs):
+            if command == "LC_ALL=C stat -c '%u %f' /tmp":
+                return '0 43ff'
             args = shlex.split(command)
             if '/usr/bin/node' not in args:
                 return ''
@@ -78,6 +82,35 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(modes, ['tail-ready', 'complete'])
         self.assertEqual(reply['descriptors'], ['3', '4', '5'])
         self.assertEqual(reply['gate'], hashlib.sha256(b'current verified gate').hexdigest())
+
+    def test_untrusted_temporary_parent_preserves_existing_tail_receipts(self):
+        self.pending['root_tail_stages'] = ['/tmp/cytv-root-tail-' + 'c' * 32]
+        self.installer.remote.run.side_effect = [
+            json.dumps({'operation': 'a' * 32, 'removal': 'd' * 32, 'state': 'tail-ready'}),
+            '0 41ff',
+            'ef53',
+        ]
+        with self.assertRaises(UserError) as error:
+            resume(self.installer, self.pending)
+        self.assertEqual(error.exception.reason_code, 'cleanup-scratch-unverified')
+        self.installer.store.checkpoint.assert_not_called()
+        self.installer.remote.upload.assert_not_called()
+        self.assertEqual(self.installer.remote.run.call_count, 3)
+
+    def test_reconnect_on_nonsticky_ramfs_preserves_both_stage_families(self):
+        from cytv.root_staging import ROOT
+        prior = ['/tmp/cytv-root-tail-' + 'b'*32, ROOT+'/cytv-root-tail-'+'e'*32]
+        self.pending['root_tail_stages'] = prior
+        reply = dict(operation='a'*32, removal='d'*32)
+        self.installer.remote.run.side_effect = [
+            json.dumps(dict(reply, state='tail-ready')), '0 41ff', '858458f6',
+            'ef53', 'CYTV_ROOT_STAGE_READY', 'disk 90000 100 89900 1% /var',
+            'CYTV_ROOT_STAGE_READY', json.dumps(dict(reply, state='complete'))]
+        self.assertEqual(resume(self.installer, self.pending)['state'], 'complete')
+        stage = self.installer.remote.upload.call_args.args[0].rsplit('/', 1)[0]
+        self.assertRegex(stage, ROOT + '/cytv-root-tail-[a-f0-9]{32}$')
+        self.assertEqual(self.installer.store.checkpoint.call_args.kwargs['root_tail_stages'], prior+[stage])
+        self.assertIn(','.join(prior+[stage]), self.installer.remote.run.call_args.args[0])
 
     def test_changed_cleanup_source_refuses_before_remote_execution(self):
         (self.installer.payload / 'root-updater' / 'cleanup_tail.js').write_bytes(b'changed')
@@ -115,6 +148,8 @@ process.stdout.write(JSON.stringify({
         def run(command,**kwargs):
             if 'inspect' in shlex.split(command):
                 return json.dumps({'operation':'a'*32,'removal':'d'*32,'state':'tail-ready'})
+            if command == "LC_ALL=C stat -c '%u %f' /tmp":
+                return '0 43ff'
             if 'finish' in shlex.split(command):raise TVCommandError(1)
             return ''
         self.installer.remote.run.side_effect=run

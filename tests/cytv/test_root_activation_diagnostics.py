@@ -46,6 +46,59 @@ class ActivationSnapshotTests(unittest.TestCase):
         empty=self.snapshot(result['cursor'])
         self.assertNotIn('health_refusal',empty['health_log'])
 
+    def test_supervisor_decision_is_correlated_and_redacted(self):
+        from cytv.diagnostic_context import root_diagnostics_summary
+        incident = dict(event='emergency-recovery', reason='supervisor_error',
+                        transaction='PRIVATE-transaction', pid=88, uptime=92)
+        expected = dict(phase='active', enabled=True, shutdown=False,
+                        home_present=True, failsafe_present=True, same_session=False)
+        decision = dict(incident, event='bound-exit-decision', **expected, extra='PRIVATE')
+        base = dict(status='read', scope='historical-tail', supervisor_error=True)
+        for records, match in (
+                ([incident, decision], expected),
+                ([decision, incident], None),
+                ([incident, dict(decision, transaction='other')], None),
+                ([incident, dict(decision, reason='device_removed')], None),
+                ([incident, dict(decision, phase='PRIVATE')], None),
+                ([incident, dict(decision, shutdown=0)], None),
+                ([incident, decision, dict(incident, transaction='new')], None),
+                ([incident, decision, dict(decision, shutdown=True)], None),
+                ([incident, dict(incident, reason='observer_exit'), decision], None),
+        ):
+            with self.subTest(records=records):
+                self.log.write_text(''.join(json.dumps(row) + '\n' for row in records))
+                snapshot = self.snapshot()
+                report = dict(base, bound_exit_decision=match) if match is not None else base
+                self.assertEqual(snapshot['health_log'], report)
+                self.assertEqual(root_diagnostics_summary(snapshot)['health_log'], report)
+                self.assertNotIn('PRIVATE', json.dumps(snapshot))
+
+        self.log.write_text(json.dumps(incident) + '\n')
+        cursor = self.snapshot()['cursor']
+        with self.log.open('a') as log:
+            log.write(json.dumps(decision) + '\n')
+        self.assertNotIn('bound_exit_decision', self.snapshot(cursor)['health_log'])
+
+        self.log.write_text('prior log entry\n')
+        cursor = self.snapshot()['cursor']
+        nullable = dict(expected, failsafe_present=None, same_session=None)
+        with self.log.open('a') as log:
+            log.write(json.dumps(incident) + '\n')
+            log.write(json.dumps(dict(decision, **nullable)) + '\n')
+        observed = self.snapshot(cursor)['health_log']
+        self.assertEqual(observed, dict(base, scope='since-enable', bound_exit_decision=nullable))
+        self.assertEqual(root_diagnostics_summary({'health_log':observed})['health_log'], observed)
+
+        self.log.write_text(json.dumps(incident) + '\n'
+                            + json.dumps(decision)[:-1] + ', "transaction":"PRIVATE-transaction"}\n')
+        self.assertNotIn('bound_exit_decision', self.snapshot()['health_log'])
+
+        for value in (dict(expected, phase='PRIVATE'), dict(expected, enabled=1)):
+            unsafe = {'health_log':dict(base, bound_exit_decision=value)}
+            self.assertNotIn('bound_exit_decision', root_diagnostics_summary(unsafe)['health_log'])
+        sanitized = {'health_log':dict(base, bound_exit_decision=dict(expected, token='PRIVATE'))}
+        self.assertEqual(root_diagnostics_summary(sanitized)['health_log']['bound_exit_decision'], expected)
+
     def test_rotation_and_truncation_never_attribute_history_to_new_attempt(self):
         before=self.snapshot()
         self.log.write_text('x\n')

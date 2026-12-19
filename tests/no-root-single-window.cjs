@@ -9,7 +9,8 @@ function host(
   theme = 'builtin:ribbon',
   beforeInstall,
   clock = {},
-  prefixedVisibility = false
+  prefixedVisibility = false,
+  userAgent = ''
 ) {
   const doc = new EventTarget();
   const win = new EventTarget();
@@ -17,8 +18,10 @@ function host(
     body = {},
     events = [],
     permits = [],
+    handoffs = [],
     calls = [];
   win.document = doc;
+  win.navigator = { userAgent };
   doc.documentElement = { setAttribute: (k, v) => (root[k] = v) };
   doc.body = { setAttribute: (k, v) => (body[k] = v) };
   doc[prefixedVisibility ? 'webkitHidden' : 'hidden'] = false;
@@ -26,14 +29,22 @@ function host(
   win.close = () => events.push('close');
   win.localStorage = { getItem: () => null };
   win.PalmServiceBridge = class {
-    call(uri) {
+    call(uri, raw) {
+      if (uri === 'luna://com.gathin.tvhome.renewal/presentationHandoff') {
+        this.args = JSON.parse(raw);
+        this.reply = (result) => this.onservicecallback(JSON.stringify(result));
+        handoffs.push(this);
+        return;
+      }
       assert.equal(
         uri,
         'luna://com.gathin.tvhome.renewal/ribbonPresentationContext'
       );
       permits.push(this);
     }
-    cancel() {}
+    cancel() {
+      this.cancelled = true;
+    }
   };
   win.webOSSystem = {
     launchParams: initial,
@@ -54,8 +65,8 @@ function host(
     doc.dispatchEvent(Object.assign(new Event(type), { detail }));
   const physical = (n) => ({ cytvHome: { reason: 'home', generation: n } });
   if (beforeInstall) beforeInstall(doc, win, send);
-  const controller = win.installNoRootWindow((uri, args, reply) =>
-    calls.push({ uri, args, reply })
+  const controller = win.installNoRootWindow((uri, args, reply, timeout) =>
+    calls.push({ uri, args, reply, timeout })
   );
   function render() {
     win.RootLauncherRendered = true;
@@ -82,10 +93,144 @@ function host(
     context,
     calls,
     permits,
+    handoffs,
     events,
     mode: () => body['data-home-presentation']
   };
 }
+const lease = {
+  returnValue: true,
+  subscribed: true,
+  session: 'a'.repeat(32),
+  generation: 4
+};
+function popup(physical = true, theme = 'builtin:classic') {
+  let now = 5000;
+  const h = host('{}', theme, undefined, { Date: { now: () => now } });
+  h.send('webOSLaunch', physical ? h.physical(4) : { reason: 'startup' });
+  h.render();
+  if (physical) {
+    assert.match(h.calls[0].uri, /status$/);
+    h.calls.shift().reply({ returnValue: true });
+    h.calls[0].reply({ ...h.context(4), handoffSupported: true });
+  }
+  assert.equal(h.mode(), theme === 'builtin:ribbon' ? 'overlay' : 'full');
+  const stream = h.handoffs[0];
+  assert.ok(stream, 'observe external launches while the popup is visible');
+  assert.deepEqual(
+    stream.args,
+    physical
+      ? { subscribe: true, session: lease.session, generation: 4 }
+      : { subscribe: true }
+  );
+  stream.reply(lease);
+  assert.deepEqual(h.events, ['show'], 'subscription is not a transition');
+  h.transition = (extra = {}) =>
+    stream.reply({ ...lease, observedAt: ++now, ...extra });
+  return h;
+}
+test('#1136: a confirmed external streaming launch uncovers the new app without Back', () => {
+  for (const [physical, theme] of [
+    [true, 'builtin:classic'],
+    [true, 'builtin:ribbon'],
+    [false, 'builtin:classic']
+  ]) {
+    const h = popup(physical, theme);
+    h.win.dispatchEvent(new Event('blur'));
+    assert.deepEqual(h.events, ['show'], 'blur alone is inconclusive');
+    h.transition();
+    assert.equal(h.mode(), 'closed');
+    assert.equal(h.handoffs[0].cancelled, true);
+    assert.deepEqual(h.events, ['show', 'hide']);
+    if (physical) {
+      assert.match(h.calls.at(-1).uri, /presentationDismissed$/);
+      assert.equal(h.calls.at(-1).args.generation, 4);
+    } else assert.deepEqual(h.calls, []);
+    h.transition();
+    assert.deepEqual(h.events, ['show', 'hide']);
+  }
+});
+test('#1136: another launch, stale notice or revoked subscription cannot dismiss Home', () => {
+  for (const bad of [
+    { observedAt: 5000 },
+    { observedAt: 10000 },
+    { observedAt: 1 },
+    { observedAt: '5001' },
+    { generation: 7 },
+    { session: 'b'.repeat(32) },
+    { subscribed: false },
+    { returnValue: false }
+  ]) {
+    const h = popup();
+    h.transition(bad);
+    assert.equal(h.mode(), 'full', JSON.stringify(bad));
+  }
+  for (const exit of ['hidden', 'pagehide', 'back', 'relaunch']) {
+    const h = popup();
+    if (exit === 'hidden') {
+      h.doc.hidden = true;
+      h.send('visibilitychange');
+    }
+    if (exit === 'pagehide') h.win.dispatchEvent(new Event('pagehide'));
+    if (exit === 'back') h.controller.dismiss();
+    if (exit === 'relaunch') h.send('webOSRelaunch', {});
+    assert.equal(h.handoffs[0].cancelled, true, exit);
+    const events = h.events.slice();
+    h.transition();
+    assert.deepEqual(h.events, events, exit);
+  }
+});
+test('#1136: unsupported Helper and an invalid first reply preserve ordinary Home and Back', () => {
+  for (const first of [
+    { returnValue: false },
+    { ...lease, observedAt: 5500 },
+    { ...lease, session: 'invalid' }
+  ]) {
+    const h = host('{"reason":"startup"}', 'builtin:classic', undefined, {
+      Date: { now: () => 6000 }
+    });
+    h.render();
+    const stream = h.handoffs[0];
+    stream.reply(first);
+    assert.ok(stream.cancelled);
+    assert.equal(h.mode(), 'full');
+    assert.equal(h.controller.dismiss(), true);
+    h.send('webOSRelaunch', h.physical(4));
+    h.calls[0].reply(h.context(4));
+    assert.equal(h.handoffs.length, 1, 'old Helper does not advertise support');
+    assert.deepEqual(h.events, ['show', 'hide', 'show']);
+  }
+});
+test('#1136: the tile acknowledgement still owns an in-flight launch', () => {
+  const h = popup();
+  const launch = h.controller.beginLaunch();
+  const secondLaunch = h.controller.beginLaunch();
+  h.transition();
+  assert.equal(h.mode(), 'full');
+  h.controller.launchFailed(launch);
+  assert.equal(h.handoffs.length, 1, 'another tile still owns the handoff');
+  h.controller.launchFailed(secondLaunch);
+  assert.equal(h.handoffs[0].cancelled, true);
+  assert.deepEqual(h.handoffs[1].args, { subscribe: true });
+  h.transition();
+  assert.equal(h.mode(), 'full', 'late notice from the failed launch');
+  const fresh = { ...lease, session: 'b'.repeat(32) };
+  h.handoffs[1].reply(fresh);
+  h.handoffs[1].reply({ ...fresh, observedAt: 5002 });
+  assert.deepEqual(h.events, ['show', 'hide']);
+  const success = popup();
+  const second = success.controller.beginLaunch();
+  success.transition();
+  assert.equal(success.controller.dismissAfterLaunch(second), true);
+  assert.deepEqual(success.events, ['show', 'hide']);
+  const newer = popup();
+  const old = newer.controller.beginLaunch();
+  newer.send('webOSRelaunch', {});
+  newer.controller.beginLaunch();
+  newer.controller.launchFailed(old);
+  assert.equal(newer.handoffs.length, 2);
+  assert.ok(!newer.handoffs[1].cancelled);
+});
 test('ordinary launch renders once after appearance is ready; physical relaunch uses only own context', () => {
   const h = host('{}');
   h.send('webOSLaunch', {});
@@ -158,6 +303,8 @@ test('a visibility change before the first launch does not consume that launch',
     send('webOSLaunch', { cytvHome: { reason: 'home', generation: 12 } });
   });
   h.render();
+  assert.match(h.calls[0].uri, /status$/);
+  h.calls.shift().reply({ returnValue: true });
   assert.equal(
     h.calls[0]?.uri,
     'luna://com.gathin.tvhome.renewal/ribbonPresentationContext'
@@ -205,6 +352,95 @@ test('blur cancels a stale lookup even if WAM keeps the document visible', () =>
   assert.equal(h.mode(), 'closed');
   assert.equal(h.events.filter((x) => x === 'show').length, 1);
 });
+test('#1084: a cold context timeout gets one fresh lookup without hiding the popup', () => {
+  for (const result of [
+    'valid',
+    'stale',
+    'back',
+    'timeout',
+    'superseded',
+    'blur'
+  ]) {
+    let now = 807;
+    const h = host('{}', 'builtin:classic', undefined, {
+      Date: { now: () => now }
+    });
+    h.send('webOSLaunch', h.physical(4));
+    h.render();
+    assert.match(h.calls[0].uri, /status$/);
+    h.calls.shift().reply({ returnValue: true });
+    now += 1900;
+    h.calls[0].reply({ returnValue: false, bridgeTimeout: true });
+    assert.equal(h.calls.length, 2);
+    assert.deepEqual(h.events, []);
+    assert.equal(h.mode(), 'closed');
+    if (result === 'back') h.controller.dismiss();
+    if (result === 'blur') h.win.dispatchEvent(new Event('blur'));
+    if (result === 'superseded') h.send('webOSRelaunch', h.physical(5));
+    now += result === 'timeout' ? 1900 : 173;
+    h.calls[1].reply(
+      result === 'timeout'
+        ? { returnValue: false, bridgeTimeout: true }
+        : h.context(result === 'stale' ? 3 : 4)
+    );
+    assert.equal(h.mode(), result === 'valid' ? 'full' : 'closed');
+    if (result === 'superseded') h.calls[2].reply(h.context(5));
+    assert.deepEqual(
+      h.events,
+      result === 'valid' || result === 'superseded'
+        ? ['show']
+        : result === 'blur'
+          ? []
+          : ['hide']
+    );
+  }
+});
+
+test('#1079: a busy Helper can release its channel after the first Home lookup budget', () => {
+  for (const outcome of ['fresh', 'stale', 'busy', 'back', 'hidden']) {
+    let now = 1000,
+      wake;
+    const h = host('{}', 'builtin:classic', undefined, {
+      Date: { now: () => now },
+      setTimeout: (fn, delay) => {
+        wake = () => {
+          now += delay;
+          fn();
+        };
+        return 1;
+      },
+      clearTimeout() {
+        wake = null;
+      }
+    });
+    h.send('webOSLaunch', h.physical(21));
+    h.render();
+    assert.match(h.calls[0].uri, /status$/);
+    h.calls.shift().reply({ returnValue: true });
+    const busy = { returnValue: false, errorText: 'Home control busy' };
+    now += 1820;
+    h.calls[0].reply(busy);
+    assert.deepEqual(h.events, [], 'do not hide the popup on contention');
+    assert.equal(h.mode(), 'closed');
+    wake();
+    if (outcome === 'back') h.controller.dismiss();
+    if (outcome === 'hidden') {
+      h.doc.hidden = true;
+      h.send('visibilitychange');
+    }
+    if (outcome === 'busy') now = 4730;
+    h.calls[1].reply(
+      outcome === 'busy' ? busy : h.context(outcome === 'stale' ? 20 : 21)
+    );
+    assert.deepEqual(
+      h.events,
+      outcome === 'fresh' ? ['show'] : outcome === 'hidden' ? [] : ['hide']
+    );
+    assert.equal(h.calls.length, 2);
+    assert.equal(h.mode(), outcome === 'fresh' ? 'full' : 'closed');
+  }
+});
+
 test('a busy lookup that wakes after its deadline releases the focused window', () => {
   let now = 1000,
     wake;
@@ -339,6 +575,29 @@ test('ordinary startup keeps crash recovery but an orderly hide clears only its 
   }
 });
 
+test('superseded preload still expires without an actual relaunch', () => {
+  let expire;
+  const h = host(
+    '{"cytvPrepareHome":true,"cytvPrepareGeneration":7}',
+    'builtin:classic',
+    null,
+    {
+      setTimeout(fn, ms) {
+        assert.equal(ms, 1800);
+        expire = fn;
+        return 1;
+      },
+      clearTimeout() {
+        expire = null;
+      }
+    }
+  );
+  h.permits[0].onservicecallback('{"returnValue":false,"superseded":true}');
+  assert.deepEqual(h.events, []);
+  expire();
+  assert.deepEqual(h.events, ['close']);
+});
+
 test('a stopped or replaced preparation owner closes only the still passive instance', () => {
   const params = '{"cytvPrepareHome":true,"cytvPrepareGeneration":7}';
   const stopped = host(params);
@@ -364,4 +623,217 @@ test('a stopped or replaced preparation owner closes only the still passive inst
     JSON.stringify({ ...changed.context(9), session: 'b'.repeat(32) })
   );
   assert.deepEqual(changed.events, ['close']);
+});
+
+test('#1079: only a webOS 5 fullscreen physical Home requests playback pause', () => {
+  for (const [chrome, theme, pause] of [
+    [68, 'builtin:classic', true],
+    [68, 'builtin:liquid-glass', true],
+    [68, 'builtin:ribbon', false],
+    [79, 'builtin:classic', false]
+  ]) {
+    const h = host(
+      '{}',
+      theme,
+      undefined,
+      {},
+      false,
+      'Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/' + chrome + '.0 WebAppManager'
+    );
+    h.send('webOSLaunch', {});
+    h.render();
+    assert.equal(h.calls.length, 0);
+    h.send('webOSRelaunch', h.physical(9));
+    const request = h.calls[0];
+    assert.equal(
+      request.uri.split('/').pop(),
+      pause ? 'fullscreenHomeContext' : 'ribbonPresentationContext'
+    );
+    assert.deepEqual({ ...request.args }, pause ? { generation: 9 } : {});
+    request.reply(h.context(9));
+    assert.equal(h.mode(), theme === 'builtin:ribbon' ? 'overlay' : 'full');
+    h.controller.settings(true);
+    assert.equal(h.calls.length, 1);
+  }
+});
+
+test('#1121: only diagnostic launches report the renderer outcome', () => {
+  for (const outcome of [
+    'overlay',
+    'full',
+    'timeout',
+    'invalid',
+    'superseded'
+  ]) {
+    const h = host(
+      '{}',
+      outcome === 'full' ? 'builtin:classic' : 'builtin:ribbon'
+    );
+    h.render();
+    const params = h.physical(4);
+    params.cytvHome.trace = 'a'.repeat(32);
+    h.send('webOSRelaunch', params);
+    if (outcome === 'timeout') {
+      const timeout = { returnValue: false, bridgeTimeout: true };
+      h.calls[0].reply(timeout);
+      h.calls[1].reply(timeout);
+    } else
+      h.calls[0].reply(
+        outcome === 'invalid'
+          ? {}
+          : outcome === 'superseded'
+            ? { returnValue: false, superseded: true }
+            : h.context(4)
+      );
+    assert.match(h.calls.at(-1).uri, /presentationOutcome$/);
+    assert.deepEqual(
+      { ...h.calls.at(-1).args },
+      { trace: params.cytvHome.trace, outcome }
+    );
+    assert.equal(
+      h.mode(),
+      ['overlay', 'full'].includes(outcome) ? outcome : 'closed'
+    );
+  }
+});
+
+function coldHome() {
+  let now = 0,
+    timer;
+  const h = host(
+    '{"cytvHome":{"reason":"home","generation":7}}',
+    undefined,
+    null,
+    {
+      Date: { now: () => now },
+      setTimeout(fn, delay) {
+        return (timer = { fn, at: now + delay });
+      },
+      clearTimeout(id) {
+        if (id === timer) timer = null;
+      }
+    }
+  );
+  h.render();
+  h.advance = (ms) => {
+    now += ms;
+    if (timer && now >= timer.at) timer.fn();
+  };
+  return h;
+}
+
+test('#1084: cold registration waits without holding Home control and leaves only the original budget', () => {
+  const h = coldHome();
+  assert.match(h.calls[0].uri, /\/status$/);
+  assert.equal(h.calls[0].timeout, 1900);
+  h.advance(3500);
+  assert.equal(h.calls.length, 1);
+  h.calls[0].reply({ returnValue: true });
+  assert.equal(h.mode(), 'closed');
+  assert.match(h.calls[1].uri, /\/ribbonPresentationContext$/);
+  assert.equal(h.calls[1].timeout, 300);
+  h.advance(200);
+  h.calls[1].reply(h.context(7));
+  assert.deepEqual(h.events, ['show']);
+});
+
+test('#1084: slow cold registration leaves one bounded context lookup after the readiness timeout', () => {
+  for (const outcome of [
+    'fresh',
+    'stale',
+    'back',
+    'blur',
+    'pagehide',
+    'timeout',
+    'late'
+  ]) {
+    const h = coldHome();
+    // Registration at 3400 ms, 125 ms each way, 200 ms of Helper work.
+    // Waiting for the readiness reply at 3525 would postpone facts to 3975.
+    h.advance(1900);
+    h.calls[0].reply({ returnValue: false, bridgeTimeout: true });
+    assert.equal(h.mode(), 'closed');
+    assert.match(h.calls[1].uri, /\/ribbonPresentationContext$/);
+    assert.equal(h.calls[1].timeout, 1900);
+    if (outcome === 'back') h.controller.dismiss();
+    if (outcome === 'blur' || outcome === 'pagehide')
+      h.win.dispatchEvent(new Event(outcome));
+    h.advance(outcome === 'late' ? 1901 : outcome === 'timeout' ? 1900 : 1825);
+    const grant = h.context(7);
+    if (outcome === 'stale') grant.observedAgeMs = 200;
+    h.calls[1].reply(
+      outcome === 'timeout'
+        ? { returnValue: false, bridgeTimeout: true }
+        : grant
+    );
+    assert.equal(h.calls.length, 2);
+    assert.deepEqual(
+      h.events,
+      outcome === 'fresh'
+        ? ['show']
+        : ['blur', 'pagehide'].includes(outcome)
+          ? []
+          : ['hide']
+    );
+  }
+});
+
+test('#1084: Back, blur, pagehide and replacement revoke a pending readiness reply', () => {
+  for (const action of ['Back', 'blur', 'pagehide', 'replace']) {
+    const h = coldHome();
+    if (action === 'Back') {
+      assert.ok(h.controller.acceptsInput(461));
+      h.controller.dismiss();
+    } else if (action === 'replace') h.send('webOSRelaunch', h.physical(8));
+    else h.win.dispatchEvent(new Event(action));
+    h.calls[0].reply({ returnValue: true });
+    assert.equal(h.calls.length, action === 'replace' ? 2 : 1);
+    assert.equal(h.mode(), 'closed');
+    if (action === 'replace') {
+      h.calls[1].reply(h.context(8));
+      assert.deepEqual(h.events, ['show']);
+    }
+  }
+});
+
+test('#1084: a newer grant before WAM relaunch cannot reveal or prematurely hide the window', () => {
+  for (const relaunch of [true, false]) {
+    for (const timedOut of [true, false]) {
+      const h = coldHome();
+      h.advance(2500);
+      h.calls[0].reply(
+        timedOut
+          ? { returnValue: false, bridgeTimeout: true }
+          : { returnValue: true }
+      );
+      assert.equal(h.calls[1].timeout, 1300);
+      h.advance(25);
+      h.calls[1].reply(h.context(8));
+      assert.deepEqual(h.events, []);
+      if (relaunch) {
+        h.advance(9);
+        h.send('webOSRelaunch', h.physical(8));
+        h.calls[2].reply(h.context(8));
+      }
+      h.advance(1300);
+      assert.deepEqual(h.events, [relaunch ? 'show' : 'hide']);
+    }
+  }
+});
+
+test('#1084: failed, clock-reversed or late readiness cannot authorize presentation', () => {
+  for (const [ms, reply] of [
+    [10, { returnValue: false }],
+    [1900, { returnValue: false, errorText: 'denied' }],
+    [1899, { returnValue: false, bridgeTimeout: true }],
+    [-1, { returnValue: true }],
+    [3800, { returnValue: true }],
+    [3800, { returnValue: false, bridgeTimeout: true }]
+  ]) {
+    const h = coldHome();
+    h.advance(ms);
+    h.calls[0].reply(reply);
+    assert.deepEqual(h.events, ['hide']);
+    assert.equal(h.calls.length, 1);
+  }
 });

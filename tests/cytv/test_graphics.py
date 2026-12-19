@@ -1,4 +1,4 @@
-"""Graphics selection trusts the explicit UHD capability, never display geometry."""
+"""Check mandatory UHD capability and optional No-root compositor output."""
 import unittest
 from unittest.mock import Mock
 
@@ -50,6 +50,28 @@ class GraphicsTests(unittest.TestCase):
                 self.assertEqual(info, {'graphics_probe': outcome})
                 remote.luna.assert_called_once_with(graphics.URI, {'keys': ['UHD']})
                 remote.channel.return_value.close.assert_called_once_with()
+
+    def test_compositor_output_protocol(self):
+        import subprocess
+        from pathlib import Path
+        from cytv import popup_output
+        subprocess.run(['node', str(Path(__file__).with_name('popup-output.cjs'))],
+                       input=popup_output.PROGRAM.encode(), check=True, timeout=15)
+
+    def test_unknown_popup_output_keeps_hd_and_redacts_raw_data(self):
+        from cytv import diagnostic_context, graphics
+        for reply in ['1280x720', '1920x1080 extra', 'secret', '1920x1080\n', None, TimeoutError(), OSError(), RuntimeError()]:
+            with self.subTest(reply=reply):
+                remote = Mock()
+                if isinstance(reply, Exception):
+                    remote.run.side_effect = reply
+                else:
+                    remote.run.return_value = reply
+                info = {}
+                self.assertEqual(graphics.popup_resolution('1280x720', {'edition': 'no-root'}, remote, info), '1280x720')
+                self.assertEqual(info['popup_output'], '1280x720' if reply == '1280x720' else 'unavailable')
+                self.assertEqual(diagnostic_context.tv_summary(info)['popup_output'], info['popup_output'])
+        self.assertEqual(diagnostic_context.tv_summary({'popup_output': 'secret'})['popup_output'], 'unknown')
 
 
 if __name__ == '__main__': unittest.main()

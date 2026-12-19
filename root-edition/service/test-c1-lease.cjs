@@ -1007,6 +1007,7 @@ assert.strictEqual(
 [
   'com.webos.surfacemanager',
   'com.attacker',
+  'com.palm.lunasend-bogus',
   'com.webos.lunasend',
   'com.webos.lunasend-',
   'com.webos.lunasend-test/forged',
@@ -1021,6 +1022,9 @@ assert.strictEqual(
   );
   assert.strictEqual(locked.calls.length, 0);
 });
+var palmProbe = fixture(undefined, embeddedMarker);
+palmProbe.adapterStatus('com.palm.lunasend');
+assert.strictEqual(palmProbe.replies.at(-1).returnValue, true);
 [{ subscribe: true }, { command: '--home' }, null, []].forEach(
   function (payload) {
     var locked = fixture(undefined, embeddedMarker);

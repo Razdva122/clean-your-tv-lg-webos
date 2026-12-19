@@ -13,6 +13,7 @@ EXTENDED_SEARCH = 'Extended search'
 EXTENDED_ACTION = '/extended'
 RETRY_STORAGE_CHECK = 'Retry storage check'
 RETRY_STORAGE_PROMPT = 'Retry storage check?'
+HD_PROMPT = 'Install No-root with 1080p videos and still images, without bundled 4K videos?'
 
 
 def answer(ask, prompt):

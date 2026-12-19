@@ -18,6 +18,11 @@ INPUT_TIMEOUT_PHASES = ('waiting-for-ready', 'waiting-for-ping', 'waiting-for-in
 ACTIVATION_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASES + (
     'waiting-for-controller', 'waiting-for-broker', 'activation-deadline')
 
+BOUND_EXIT_PHASES = ('disabled', 'trial', 'active', 'stopping', 'recovering', 'starting')
+BOUND_EXIT_FLAGS = ('enabled', 'shutdown', 'home_present')
+BOUND_EXIT_NULLABLE_FLAGS = ('failsafe_present', 'same_session')
+
+
 PROGRAM = r'''
 import hashlib
 import json
@@ -36,6 +41,9 @@ COMPOSITOR_STOPS = COMPOSITOR_STOP_VALUES
 HOME_FAILURE_REASONS = HOME_FAILURE_VALUES
 INPUT_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASE_VALUES
 ACTIVATION_TIMEOUT_PHASES = ACTIVATION_TIMEOUT_PHASE_VALUES
+BOUND_EXIT_PHASES = BOUND_EXIT_PHASE_VALUES
+BOUND_EXIT_FLAGS = BOUND_EXIT_FLAG_VALUES
+BOUND_EXIT_NULLABLE_FLAGS = BOUND_EXIT_NULLABLE_FLAG_VALUES
 COMPONENTS = {'root':'com.cleanyourtv.root.preview',
               'root_updater':'com.cleanyourtv.root.updater',
               'system_updater':'com.cleanyourtv.system.updater'}
@@ -286,15 +294,41 @@ def snapshot(root=ROOT, installed=INSTALLED, uid=0, cursor=None):
             lines=lines[1:]
         lines=lines[:-1]  # Only complete terminated records.
         health={'status':'read','scope':scope}
+        # Only the latest supervisor recovery in this log window can supply a
+        # decision. Keep its transaction private and decline conflicting retries.
+        supervisor_transaction = None
+        decision = None
+        ambiguous = False
         for line in lines:
             if line==b'ValueError: Inactive or stale health context':health['health_refusal']='generic'
-            try:value=json.loads(line)
-            except (ValueError,UnicodeError):continue
+            try:value=unique_json(line)
+            except (ValueError,UnicodeError,RecursionError):continue
             if type(value) is not dict:continue
-            reason=value.get('reason')
-            if value.get('event')=='health-context-rejected' and type(reason) is str and reason in REASONS:
+            event, reason = value.get('event'), value.get('reason')
+            transaction = value.get('transaction')
+            if event=='health-context-rejected' and type(reason) is str and reason in REASONS:
                 health['health_refusal']=reason
-            if value.get('event')=='emergency-recovery' and reason=='supervisor_error':health['supervisor_error']=True
+            if event=='emergency-recovery':
+                if reason=='supervisor_error':
+                    health['supervisor_error']=True
+                    supervisor_transaction = transaction if type(transaction) is str and 0 < len(transaction) <= 128 else None
+                    decision, ambiguous = None, False
+                elif transaction == supervisor_transaction:
+                    supervisor_transaction = None
+            if (event=='bound-exit-decision' and reason=='supervisor_error'
+                    and supervisor_transaction is not None and transaction == supervisor_transaction):
+                phase = value.get('phase')
+                if (phase not in BOUND_EXIT_PHASES
+                        or any(type(value.get(k)) is not bool for k in BOUND_EXIT_FLAGS)
+                        or any(k not in value or (value[k] is not None and type(value[k]) is not bool)
+                               for k in BOUND_EXIT_NULLABLE_FLAGS)):
+                    continue
+                candidate = {k:value[k] for k in (*BOUND_EXIT_FLAGS, *BOUND_EXIT_NULLABLE_FLAGS)}
+                candidate['phase'] = phase
+                ambiguous = ambiguous or (decision is not None and decision != candidate)
+                decision = candidate
+        if decision is not None and not ambiguous:
+            health['bound_exit_decision'] = decision
         out['health_log']=health
         out['cursor']={'device':info.st_dev,'inode':info.st_ino,'size':end,'start':end-min(4096,len(raw)),'digest':hashlib.sha256(raw[-4096:]).hexdigest(),'line_boundary':not end or raw.endswith(b'\n'),'mtime_ns':info.st_mtime_ns,'ctime_ns':info.st_ctime_ns}
     except FileNotFoundError:out['health_log']={'status':'missing'}
@@ -311,7 +345,10 @@ if __name__=='__main__':
 '''.replace('COMPOSITOR_STOP_VALUES', repr(COMPOSITOR_STOPS)).replace(
     'HOME_FAILURE_VALUES', repr(HOME_FAILURE_REASONS)).replace(
     'INPUT_TIMEOUT_PHASE_VALUES', repr(INPUT_TIMEOUT_PHASES)).replace(
-    'ACTIVATION_TIMEOUT_PHASE_VALUES', repr(ACTIVATION_TIMEOUT_PHASES))
+    'ACTIVATION_TIMEOUT_PHASE_VALUES', repr(ACTIVATION_TIMEOUT_PHASES)).replace(
+    'BOUND_EXIT_PHASE_VALUES', repr(BOUND_EXIT_PHASES)).replace(
+    'BOUND_EXIT_FLAG_VALUES', repr(BOUND_EXIT_FLAGS)).replace(
+    'BOUND_EXIT_NULLABLE_FLAG_VALUES', repr(BOUND_EXIT_NULLABLE_FLAGS))
 
 
 ROOT_LAUNCHER = 'com.cleanyourtv.root.preview'

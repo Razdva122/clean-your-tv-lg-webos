@@ -30,6 +30,15 @@ STOCK = 'com.webos.app.home'
 LIVE_TV = 'com.webos.app.livetv'
 # Identical stock short-Home handler in LG W20P and W20H firmware 04.64.00.
 WEBOS5_RIBBON_SYSTEM_UI_SHA256 = 'c61f1a202c8237eeb9ad51fa49b26f23d21d39af9aa5639a69e5a1c504585e67'
+# Direct Home-key dispatch replayed on LG W21 firmware (#687, #954).
+W21_SYSTEM_UI_SHA256 = frozenset({
+    'abbe33ff0b1bc44126f7115cdb51cb7bd5c5d51066504f61a15a19913010e3db',
+    '3e6a31ecb65cac7a55adb38ae5c6ceed96675a13d2ae18212a825ccebc0d5743',
+})
+# W23O build 2604 sends homeKey directly to LG Home (issue 133).
+C3_SYSTEM_UI_SHA256 = 'dcd028507bfe9c81061aa70141c34a6ade08bac68fe9cc0dbb6771db7cf5e4b3'
+C3_NATIVE_HOME_SHA256 = 'faf9a0fa17c9daab3c7cb353b360ca057b71918a10d9d95b6719574fa361a160'
+C3_FILTERS_SHA256 = 'ef2b65c31a67b6d50c66b066ffa3285d00875574a0b35d7785ec964cc5f375a8'
 CARD = '_WEBOS_WINDOW_TYPE_CARD'
 HOME = '_WEBOS_WINDOW_TYPE_HOME'
 SCREENSAVER = ('com.webos.app.screensaver', '_WEBOS_WINDOW_TYPE_SCREENSAVER')
@@ -159,13 +168,56 @@ def reboot_resume_supported(descriptor, root=STATE, uid=0):
             and probe in proof['shutdown_probes'])
 
 
-def stock_home_setting_check(selector):
+def c3_home(admission):
+    return (isinstance(admission, dict) and
+            (admission.get('model'), admission.get('firmware'), admission.get('webos')) ==
+            ('OLED55C37LA', '23.20.54', '9.2.1'))
+
+
+def factory_home_handler(chain, uid):
+    # Compare every entry, including order and vendor metadata. Only the
+    # independently verified direct-launch script may replace a Settings value.
+    factory = json.loads(secure(FACTORY_FILTERS, uid, 65536))
+    if not isinstance(factory, dict):
+        return None
+    def encoded(entries):
+        return json.dumps(stock_chain(entries), sort_keys=True, separators=(',', ':'), allow_nan=False)
+    if encoded(factory.get('keyFilters')) != encoded(chain):
+        return None
+    path = next(e['file'] for e in chain if e['file'].endswith('/systemUi.js')
+                and e['handler'] == 'handleSystemKeys')
+    return hashlib.sha256(vendor_script(path)).hexdigest()
+
+
+def c3_factory_route(admission, chain, uid):
+    return (c3_home(admission) and admission['target']['size'] == 54780
+            and isinstance(chain, list) and len(chain) == 18
+            and factory_home_handler(chain, uid) == C3_SYSTEM_UI_SHA256)
+
+
+def webos6_home(admission):
+    return isinstance(admission, dict) and admission.get('webos', '').startswith('6.')
+
+
+def stock_home_setting_check(selector, *, strict=False, distinguish_absent=False):
     reply = luna('luna://com.webos.settingsservice/getSystemSettings',
                  {'category': 'general', **selector}, allow_failure=True)
-    if reply.get('returnValue') is not True:
+    # LG uses a negative reply for an undefined DB key. An ACL failure,
+    # a conflicting value or a partially successful reply cannot stand in for it.
+    if (distinguish_absent and reply.get('returnValue') is False
+            and reply.get('errorText') == 'There is no matched result from DB'
+            and reply.get('errorCode') is None
+            and reply.keys() <= {'returnValue', 'errorText', 'errorCode', 'category', 'method', 'subscribed'}
+            and reply.get('method', 'getSystemSettings') == 'getSystemSettings'
+            and reply.get('category', 'general') == 'general' and reply.get('subscribed', False) is False):
+        return 'setting-not-found'
+    if reply.get('returnValue') is not True or (strict or distinguish_absent) and any(
+            key in reply for key in ('errorCode', 'errorText', 'errorMessage')):
         return 'settings-rejected'
     settings = reply.get('settings')
     defaults = settings.get('defaultApps') if isinstance(settings, dict) else None
+    if strict and not isinstance(defaults, dict):
+        return 'invalid-home'
     if isinstance(defaults, str):
         try:
             defaults = json.loads(defaults)
@@ -174,22 +226,88 @@ def stock_home_setting_check(selector):
     home = defaults.get('home') if isinstance(defaults, dict) else None
     if home in (STOCK, 'com.webos.app.fullhome'):
         return None
+    if strict and 'home' in defaults and home in (None, ''):
+        return 'invalid-home'
     if defaults is None or isinstance(defaults, dict) and home in (None, ''):
         return 'home-missing'
     return 'home-overridden' if isinstance(home, str) else 'invalid-home'
 
 
-def require_stock_home_destination():
+def stock_home_route(recovery_admission, chain, uid):
+    """Return 'settings' for explicit LG, otherwise the verified factory script hash."""
     # The factory webOS 5.6.2 SAM uses the singular key selector for defaultApps.
-    # Try it when the bulk query omits the value. Both require explicit LG Home.
-    check = stock_home_setting_check({'keys': ['defaultApps']})
-    if check == 'home-missing':
-        check = stock_home_setting_check({'key': 'defaultApps'})
+    # Try it when the bulk query omits the value.
+    c3 = c3_home(recovery_admission)
+    w21 = webos6_home(recovery_admission)
+    check = stock_home_setting_check({'keys': ['defaultApps']}, strict=c3, distinguish_absent=w21)
+    if w21 and check == 'setting-not-found':
+        single = stock_home_setting_check({'key': 'defaultApps'}, distinguish_absent=True)
+        if single == 'setting-not-found':
+            handler = factory_home_handler(chain, uid)
+            if handler in W21_SYSTEM_UI_SHA256:
+                return handler
+            check = 'home-missing'
+        else:
+            check = single or 'settings-rejected'
+    elif check == 'home-missing':
+        check = stock_home_setting_check({'key': 'defaultApps'}, strict=c3, distinguish_absent=w21)
+        if check == 'setting-not-found':
+            check = 'home-missing'
+        if check == 'home-missing' and c3 and c3_factory_route(recovery_admission, chain, uid):
+            return C3_SYSTEM_UI_SHA256
     if check is None:
-        return
+        return 'settings'
     error = ValueError('Explicit LG Home destination not verified')
     error.destination_check = check
     raise error
+
+
+def require_stock_home_destination(*, recovery_admission=None, chain=None, uid=0):
+    return stock_home_route(recovery_admission, chain, uid) == 'settings'
+
+
+def check_c3_recovery(admission, uid=0, *, expected=None):
+    if c3_home(admission):
+        chain = stock_chain(read_chain())
+        if expected is not None and chain != expected:
+            raise ValueError('LG Home chain changed before verification')
+        explicit = require_stock_home_destination(recovery_admission=admission, chain=chain, uid=uid)
+        if read_chain() != chain:
+            raise ValueError('LG Home destination changed during verification')
+        return explicit
+
+
+def c3_resume_route(admission, chain, uid):
+    if check_c3_recovery(admission, uid, expected=chain):
+        return 'settings'
+    # Recovery accepts the device's own base. Automatic reactivation additionally
+    # pins the exact native executable and all ordered W23O build 2604 entries.
+    encoded = json.dumps(chain, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+    if (c3_home(admission) and admission['target_sha256'] == C3_NATIVE_HOME_SHA256
+            and hashlib.sha256(encoded).hexdigest() == C3_FILTERS_SHA256):
+        return 'factory'
+    return None
+
+
+def verified_resume_route(admission, chain, uid):
+    if c3_home(admission):
+        return c3_resume_route(admission, chain, uid)
+    route = stock_home_route(admission, chain, uid)
+    if read_chain() != chain:
+        raise ValueError('LG Home chain changed during verification')
+    if route == 'settings':
+        return 'settings'
+    # Pin this TV's admitted native Home and ordered factory chain at Enable.
+    evidence = json.dumps([admission['target_sha256'], chain, route], sort_keys=True,
+                          separators=(',', ':'), allow_nan=False).encode()
+    return hashlib.sha256(evidence).hexdigest()
+
+
+def resume_receipt(admission, token, session, route):
+    # Keep intent.json readable by older recovery runtimes. This receipt is inert
+    # without the matching active, enabled intent and its one-use boot session.
+    family = 'C3' if c3_home(admission) else 'W21'
+    return f'CYTV-{family}-HOME-1\n{token}\n{session}\n{route}\n'.encode('ascii')
 
 
 def boot_session():
@@ -500,11 +618,12 @@ def controller_filter_present(root, uid, token):
             raise
 
 
-def change_chain(root, enabled, uid=0):
+def change_chain(root, enabled, uid=0, *, resume_route=None):
     adapter = embedded_adapter(root, uid)
     if adapter:
         return adapter.install(root, uid) if enabled else adapter.remove(root)
-    schema = selection(root,uid)['schema']
+    descriptor = selection(root,uid)
+    schema = descriptor['schema']
     generic = schema in (3, 4, 5)
     ribbon = schema == 5
     directory=private_directory(root,uid)
@@ -526,6 +645,8 @@ def change_chain(root, enabled, uid=0):
 
     if reset is None:
         before=read_chain()
+        if resume_route is not None and verified_resume_route(descriptor['admission'], before, uid) != resume_route:
+            raise ValueError('Home changed during activation')
         after=reconcile(before,root,enabled,ribbon=ribbon)
         if enabled:
             if ribbon:
@@ -595,7 +716,7 @@ def probe(*, removed_apps=None, retire_orphan=False):
         before=legacy.TARGET.stat()
         data=legacy.native_home()
     except FileNotFoundError:
-        return embedded_module().probe()
+        return embedded_module().probe(require_stock=removed_apps is not None)
     info=luna('luna://com.webos.service.tv.systemproperty/getSystemInfo',
               {'keys':['modelName','firmwareVersion','sdkVersion']})
     value={key:info.get(field) for key,field in (('model','modelName'),('firmware','firmwareVersion'),('webos','sdkVersion'))} if isinstance(info,dict) else {}
@@ -720,6 +841,13 @@ def binary(root=STATE, uid=0, *, capabilities=False, features=None):
     return path
 
 
+class HomeReconnecting(ValueError):
+    """The guardian refused a Home launch while retaining supervision."""
+    def __init__(self, guardian_pid):
+        super().__init__('Home launch refused during reconnection')
+        self.guardian_pid = guardian_pid
+
+
 def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
     helper = binary(root, uid, capabilities=True) if args == ['--capabilities'] else binary(root, uid)
     reply=subprocess.run([str(helper),*args],stdin=subprocess.DEVNULL,
@@ -728,7 +856,8 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
         raise ValueError('Native compositor recovery failed; retain evidence')
     if reply.returncode:
         error = ValueError('Native compositor recovery failed; retain evidence')
-        if args not in (['--restore'], ['--restore-routing'], ['--status']):
+        home = reply.returncode == 1 and len(args) == 2 and args[0] == '--home'
+        if not home and args not in (['--restore'], ['--restore-routing'], ['--status']):
             raise error
         try:
             value = json.loads(reply.stdout)
@@ -738,9 +867,25 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
                 or value.get('backend') != BACKEND or value.get('routing') != ROUTING):
             raise error
         reason = value.get('reason')
+        if home:
+            if (reason != 'home_refused' or value.get('state') != 'reconnecting'
+                    or value.get('token') != args[1]):
+                raise error
+            # Validate the remaining fields as a suspended status. This is
+            # still a refused launch, including for the boot startup caller.
+            validate_native(dict(value, returnValue=True, reason='none'))
+            raise HomeReconnecting(value['guardian_pid'])
         error.native_reason = reason
         if args != ['--restore'] or not allow_ui_failure or reply.returncode != 1:
             raise error
+        # Older guardians omit this diagnostic. Only recognize the optional
+        # extension on a refused UI release, without relaxing the proof schema.
+        close_result = None
+        if reason == 'ui_release_failed' and 'close_result' in value:
+            close_result = value.pop('close_result')
+            if not isinstance(close_result, str) or not re.fullmatch(
+                    r'command-failed|invalid-reply|legacy-not-running-no-code|legacy-no-app-description|rejected(?:--?[0-9]{1,4})?', close_result):
+                raise error
         try:
             validate_native(dict(value, returnValue=True))
         except ValueError as invalid:
@@ -757,6 +902,8 @@ def native(args, root=STATE, uid=0, timeout=12, *, allow_ui_failure=False):
             error.native_reason = reason
             error.restore_check = 'native-stop-unverified'
             raise error
+        if close_result is not None:
+            value['close_result'] = close_result
         return value
     value=json.loads(reply.stdout)
     if args==['--capabilities']:
@@ -787,8 +934,18 @@ def validate_native(value):
     return value
 
 
+def recovery_status():
+    # finalize asks the service for status before publishing the recovery
+    # manifest. A status read must never authorize enable or hide route drift.
+    try:
+        return verify_ready()
+    except (OSError,ValueError,RuntimeError,ImportError):
+        return {'integrity_verified':False}
+
+
 def status(root=STATE, uid=0):
-    if selection(root,uid) is None: raise ValueError('Compositor backend not selected')
+    selected = selection(root, uid)
+    if selected is None: raise ValueError('Compositor backend not selected')
     value=dict(validate_native(native(['--status'],root,uid)))
     adapter = embedded_adapter(root, uid)
     if adapter:
@@ -802,9 +959,9 @@ def status(root=STATE, uid=0):
         if reconnecting: view['phase'] = 'input-reconnecting'
         return dict(backend=BACKEND, routing=ROUTING, experimental=True,
                     effective=value, intent=view,
-                    recovery=verify_ready(), candidate=APP,
+                    recovery=recovery_status(), candidate=APP,
                     update_home_resume_available=False, persistent_enable_available=False)
-    ribbon = selection(root, uid)['schema'] == 5
+    ribbon = selected['schema'] == 5
     chain=read_chain()
     clean=reconcile(chain,root,False,ribbon=ribbon)==chain
     installed = (ribbon_filter_attached(chain, root) if ribbon
@@ -814,13 +971,15 @@ def status(root=STATE, uid=0):
     value['filter_installed']=not clean
     value['routing_active']=value['healthy'] and not value['stopped']
     intent=read_intent(root,uid)
+    if intent['phase'] == 'recovering' and selected['schema'] == 3 and c3_home(selected['admission']):
+        # A stopped guard cannot finish an interrupted destination readback.
+        value['stock_verified'] = False
     active=value['healthy'] and not value['stopped'] and intent['token']==value['token'] and intent['phase'] in ('active','trial')
     reconnecting = (value['state']=='reconnecting' and installed
                     and intent['phase']=='active' and intent['enabled'] and value['token']==intent['token'])
     phase=(intent['phase'] if active else 'input-reconnecting' if reconnecting
            else 'disabled' if value['stock_verified'] else 'recovering')
-    try: recovery=verify_ready()
-    except (OSError,ValueError,RuntimeError,ImportError): recovery={'integrity_verified':False}
+    recovery=recovery_status()
     return dict(backend=BACKEND,routing=ROUTING,experimental=True,effective=value,
         intent=dict(intent,phase=phase,enabled=bool((active or reconnecting) and intent['enabled'])),recovery=recovery,
         candidate=APP,update_home_resume_available=False,persistent_enable_available=recovery.get('integrity_verified') is True)
@@ -880,8 +1039,10 @@ class ReturnPolicy:
 def can_return(surfaces,power,proof,token,foreground=None):
     try: validate_native(proof)
     except ValueError: return False
+    # tvpower can still report Active while preparing for standby or wake.
     if (not proof['healthy'] or proof['stopped'] or proof['token']!=token
             or not isinstance(power,dict) or power.get('returnValue') is not True or power.get('state')!='Active'
+            or power.get('onOff', 'on') != 'on' or power.get('processing')
             or not isinstance(surfaces,dict) or surfaces.get('returnValue') is not True): return False
     if (not isinstance(foreground,dict) or foreground.get('returnValue') is not True
             or not isinstance(foreground.get('appId'),str) or foreground['appId'] not in ('',STOCK)):
@@ -965,6 +1126,46 @@ def stopped_stock(proof):
             and not proof['healthy'] and proof['guardian_pid'] == 0)
 
 
+def check_setup_stop(root, uid, expected=None):
+    """Under both setup and routing locks, finish only a never-armed C3 readback."""
+    selected = selection(root, uid)
+    if not selected or selected['schema'] != 3 or not c3_home(selected['admission']):
+        raise ValueError('Original C3 Home selection required')
+    directory = private_directory(root, uid)
+    intent = read_intent(root, uid)
+    token = intent['token']
+    if (intent['enabled'] or intent['phase'] not in ('disabled', 'recovering')
+            or 'session' in intent or expected is not None and token != expected):
+        raise ValueError('Original inactive setup required')
+
+    def stopped():
+        if any(os.path.lexists(directory/name) for name in
+               ('pending.json', 'ownership.json', 'controller.json', 'active')):
+            raise ValueError('Previous Home attempt requires recovery')
+        off = (token + ' explicit_off\n').encode()
+        if any(secure(directory/name, uid, 160) != off for name in ('stopped', 'outcome')):
+            raise ValueError('Home stop changed')
+        proof = validate_native(native(['--status'], root, uid))
+        if not stopped_stock(proof) or proof['reason'] != 'explicit_off' or proof['token'] != token:
+            raise ValueError('Stock Home identity unverified')
+
+    stopped()
+    if probe() != selected['admission']:
+        raise ValueError('C3 Home admission changed')
+    chain = read_chain()
+    if reconcile(chain, root, False) != chain:
+        raise ValueError('Home filter still present')
+    check_c3_recovery(selected['admission'], uid)
+    stopped()
+    if (chain != read_chain() or selection(root, uid) != selected or read_intent(root, uid) != intent):
+        raise ValueError('C3 Home changed during setup check')
+    # No filter or Settings write, no new Home token and no clearing a latch.
+    # A passive check never finishes the interrupted record.
+    if expected is not None and intent['phase'] == 'recovering':
+        write_intent(root, False, token, 'disabled', uid)
+    return token
+
+
 def uses_webos5_ribbon_handler(chain):
     for entry in stock_chain(chain):
         if entry['file'].endswith('/systemUi.js') and entry['handler'] == 'handleSystemKeys':
@@ -1004,9 +1205,9 @@ def wait_for_webos5_ribbon(background):
         time.sleep(min(.1, max(0, deadline - time.monotonic())))
 
 
-def restore_for_removal(root, uid):
+def restore_for_removal(root, uid, *, missing_preview=None):
     with operation(root, uid):
-        return restore_locked(root, uid, for_removal=True)
+        return restore_locked(root, uid, for_removal=True, missing_preview=missing_preview)
 
 
 def has_resume_session(root, uid):
@@ -1026,7 +1227,7 @@ def can_restore_routing_only(root, uid):
         return False
 
 
-def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routing_only=False):
+def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routing_only=False, missing_preview=None):
     adapter = embedded_adapter(root, uid)
     selected = selection(root, uid)
     embedded_ribbon = selected is not None and selected['schema'] == 5
@@ -1075,6 +1276,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             if not for_removal:
                 check = 'stock-home-unverified'
             raise ValueError('Home identity changed; owned filter removed, recovery evidence retained')
+        c3 = selected['schema'] == 3 and c3_home(selected.get('admission'))
         if adapter or embedded_ribbon:
             # Embedded LG Home has no standalone SAM app or configd chain.
             # The launch transaction already restores the stock entry point;
@@ -1087,16 +1289,27 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             if not stopped_stock(current) or current['token'] != after['token']:
                 raise ValueError('Stock embedded guardian retirement unverified; retain evidence')
             if ui_failure is not None:
-                # Routing recovery must still run on boot when an LS2 close
-                # fails. Keep removal blocked until owned-window cleanup is
-                # acknowledged; stock routing alone is not full UI cleanup.
                 check = 'stock-surface-unverified'
-                raise ValueError('Stock embedded routing restored; Root window cleanup unverified; retain evidence')
-        elif verify_destination:
-            stock_chain(read_chain())
+                # No instance is not proof of package absence. Only the
+                # coordinator can drain queued launches across a new session.
+                if (not for_removal or not adapter or missing_preview not in ('checkpoint', 'restarted')
+                        or ui_failure.get('close_result') not in ('legacy-no-app-description', 'legacy-not-running-no-code')
+                        or not adapter.matches(selected['admission'])):
+                    raise ValueError('Stock embedded routing restored; Root window cleanup unverified; retain evidence')
+                if missing_preview == 'checkpoint':
+                    return ('preview-no-instance' if ui_failure['close_result']=='legacy-not-running-no-code'
+                            else 'preview-restart-required')
+        elif verify_destination and not c3:
+            stock = stock_chain(read_chain())
             if routing_only:
                 check = 'stock-destination-readback-unverified'
-            require_stock_home_destination()
+            admission = selected.get('admission') if selected['schema'] == 3 else None
+            if webos6_home(admission):
+                if not require_stock_home_destination(recovery_admission=admission, chain=stock, uid=uid):
+                    if probe() != admission or read_chain() != stock:
+                        raise ValueError('Native Home changed during recovery')
+            else:
+                require_stock_home_destination()
             if routing_only:
                 check = 'native-stop-unverified'
             current = validate_native(native(['--status'], root, uid))
@@ -1182,10 +1395,21 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
                     or reconcile(chain, root, False) != chain
                     or (ribbon or overlay or ribbon_launch_chain is not None) and read_chain() != chain):
                 raise ValueError('Stock LG Home routing unverified; retain evidence')
+        if c3:
+            # Only after retirement, including the independent UI check above.
+            check = 'stock-destination-readback-unverified'
+            if probe() != selected['admission']:
+                raise ValueError('Native Home changed during recovery')
+            check_c3_recovery(selected['admission'], uid)
+            check = 'native-stop-unverified'
+            current = validate_native(native(['--status'], root, uid))
+            if not stopped_stock(current) or current['token'] != after['token']:
+                raise ValueError('Stock LG Home routing unverified; retain evidence')
     except Exception as error:
         if ui_failure is not None:
             error.native_reason = ui_failure['reason']
-        if ui_failure is not None or not for_removal:
+            error.close_result = ui_failure.get('close_result')
+        if ui_failure is not None or not for_removal or check == 'stock-destination-readback-unverified':
             error.restore_check = check
         raise
     try:
@@ -1264,7 +1488,7 @@ def rotate_boot_config(root, uid, admission, prior_token, token):
         write_config(root, admission, token, uid)
 
 
-def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
+def enable_locked(root,uid,seconds, *, session=None, resume_token=None, prior_session=None):
     descriptor=selection(root,uid)
     if descriptor is None: raise ValueError('Compositor backend not selected')
     if verify_ready().get('integrity_verified') is not True:
@@ -1284,15 +1508,32 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
     resumable = reboot_resume_supported(descriptor, root, uid)
     if session is not None and not resumable:
         raise ValueError('Compositor boot resume capability changed')
-    if resumable:
+    admission = descriptor['admission']
+    route = None
+    if descriptor['schema'] == 3 and c3_home(admission):
+        route = c3_resume_route(admission, before, uid)
+        if route is None:
+            if resume_token is not None:
+                raise ValueError('C3 factory Home unverified')
+            session = None
+    elif resumable:
         try:
-            require_stock_home_destination()
+            if webos6_home(admission) and descriptor['schema'] == 3:
+                route = verified_resume_route(admission, before, uid)
+            else:
+                require_stock_home_destination()
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
             if resume_token is not None or uses_webos5_ribbon_handler(before):
                 raise
             # Existing generic same-session activation still has guard leases
             # and emergency Stop. It has no authority to arm on another boot.
             session = None
+    if route is not None:
+        receipt_path = private_directory(root, uid)/('c3-home-resume' if c3_home(admission) else 'w21-home-resume')
+        if resume_token is not None:
+            receipt = secure(receipt_path, uid, 256)
+            if receipt != resume_receipt(admission, resume_token, prior_session, route):
+                raise ValueError('Home destination proof changed')
     from helper_bridge import require_idle
     require_idle()
     guard_features = {}
@@ -1311,7 +1552,10 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
     write_intent(root,seconds==0,token,'starting',uid)
     fds=[]; children=[]
     try:
-        change_chain(root,True,uid)
+        if route is not None:
+            change_chain(root, True, uid, resume_route=route)
+        else:
+            change_chain(root,True,uid)
         if ribbon:
             deadline = time.monotonic() + 5
             while not filter_present(root, uid, timeout=.5):
@@ -1363,6 +1607,8 @@ def enable_locked(root,uid,seconds, *, session=None, resume_token=None):
         after=validate_native(native(['--status'],root,uid))
         if after['token']!=token or not (after['healthy'] or wait_input and after['state']=='reconnecting'):
             raise ValueError('Guardian stopped during activation')
+        if route is not None and session is not None:
+            atomic(receipt_path, resume_receipt(admission, token, session, route), uid, raw=True)
         write_intent(root,seconds==0,token,'trial' if seconds else 'active',uid,session=session)
         result=status(root,uid)
         if not (result['effective']['healthy'] or wait_input and result['intent']['phase']=='input-reconnecting'):
@@ -1401,7 +1647,8 @@ def resume_after_boot(root, uid, intent, session):
             or retired['guardian_pid']):
         raise ValueError('Previous compositor guardian retirement unverified')
     stop_controller(root, uid, allow_reused_pid=True)
-    return enable_locked(root, uid, 0, session=session, resume_token=intent['token'])
+    return enable_locked(root, uid, 0, session=session, resume_token=intent['token'],
+                         prior_session=intent['session'])
 
 
 def boot_resume_observation(root, uid):
@@ -1419,12 +1666,42 @@ def boot_resume_observation(root, uid):
     return None, None, False
 
 
+def boot_input_ready(root, uid, intent):
+    # lginput2 can still be starting at core-boot-done. Wait outside the
+    # operation lock, before consuming the old session. Admission opens and
+    # verifies the input again under lock. Never retry an ambiguous device.
+    from emergency_reader import DISCONNECTED, InputUnavailable, close_remote, open_remote
+    deadline = time.monotonic() + 8
+    try:
+        while read_intent(root, uid) == intent:
+            try:
+                remote = open_remote()
+            except (InputUnavailable, OSError) as exc:
+                # An enumerated event node can disappear during the key query.
+                if isinstance(exc, OSError) and exc.errno not in DISCONNECTED:
+                    return False
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                time.sleep(min(.25, remaining))
+            else:
+                close_remote(remote)
+                return True
+    except (OSError, ValueError):
+        return False
+    return False
+
+
 def execute(mode,transaction=None,root=STATE,uid=0):
     if mode=='status': return status(root,uid)
     selected = selection(root, uid) if mode in ('boot', 'enable') else None
     resumable = mode in ('boot', 'enable') and reboot_resume_supported(selected, root, uid)
     previous, session, normal = (boot_resume_observation(root, uid)
                                  if mode == 'boot' and resumable else (None, None, False))
+    if normal and selected['schema'] == 3:
+        admission = selected['admission']
+        if c3_home(admission) or legacy.admission_valid(admission):
+            normal = boot_input_ready(root, uid, previous)
     resumed = None
     with operation(root,uid):
         if mode=='boot' and not os.path.lexists(Path(root)/'c1-keyfilter/pending.json'):
@@ -1610,11 +1887,11 @@ def startup_after_boot(result, root=STATE, uid=0):
 def return_ready(root,uid,token,changed):
     schema = selection(root,uid)['schema']
     if schema in (4, 5): return False
-    deadline = time.monotonic() + .4 if schema == 3 else None
+    # Retained C1 controllers share the same two-second guardian lease.
+    # A slow wake readback may drop a return hint, never spend that lease.
+    deadline = time.monotonic() + .4
 
     def timeout(limit, *, cleanup=False):
-        if deadline is None:
-            return limit
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('Optional Home readback budget exhausted')
@@ -1719,7 +1996,15 @@ def watch(token,control,ready,root=STATE,uid=0):
                 changed=lambda: generation!=policy.generation or bool(buffer.strip()) or bool(select.select([child.stdout],[],[],0)[0])
                 if return_ready(root,uid,token,changed):
                     send(b'PING\n')
-                    launch_return(root,uid,token)
+                    try:
+                        launch_return(root,uid,token)
+                    except HomeReconnecting as wait:
+                        # Input or broker loss can race the optional launch.
+                        # Drop the hint. The next loop still requires fresh
+                        # independent proofs before sending another pulse.
+                        if (intent['phase'] != 'active' or not intent['enabled']
+                                or wait.guardian_pid != proof['guardian_pid']):
+                            raise
     finally:
         try: send(b'LOST\n')
         except OSError: pass

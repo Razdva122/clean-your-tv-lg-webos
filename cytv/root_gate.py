@@ -6,6 +6,7 @@ import re
 import shlex
 import tempfile
 import tarfile
+import time
 import uuid
 
 from . import package, root_staging
@@ -84,6 +85,9 @@ def source_bundle(installer, resolution=None):
     if release.get('runtime_variant') != installer.profile.get('root_variant'):
         raise ValueError('Home backend runtime does not match the selected Root variant')
     schema = installer.tv_info.get('home_backend_schema')
+    if (schema == 4 and release.get('runtime_variant') == 'node012-beta'
+            and release.get('embedded_install_receipt') != 'private-ipk-v1'):
+        raise ValueError('Embedded Home requires a private package observer')
     if release.get('routing') != 'compositor-keyfilter-v1' or release.get('compositor_admission') != 3:
         raise ValueError('Generic compositor admission requires a matching mount-free payload')
     if schema in (4, 5):
@@ -116,14 +120,29 @@ def beta_repair_available(installer, result):
 def stage_recovery_support(installer):
     # Only stage the authenticated recovery support. Graphics and the IPK
     # belong to the installed package, which the device checks in place.
+    if not installer.manifest:
+        # A saved-connection review starts without loading install payloads.
+        installer.manifest = package.verify_payload(installer.payload)
     data = source_bundle(installer, resolution='1920x1080')
-    stage = '/tmp/cytv-c1-root-'+uuid.uuid4().hex
-    installer.remote.run('umask 077; mkdir '+shlex.quote(stage))
     selected = [name for name in data if not name.endswith('.ipk')]
+    stage = root_staging.create(installer.remote, 'c1-root', support_only=True,
+                                required=sum(len(data[name]) for name in selected))
+    if stage.startswith(root_staging.ROOT+'/'):
+        installer._product_digests[stage] = {name:digest(data[name]) for name in selected}
     root_staging.create_parents(installer.remote, stage, selected)
     for name in selected:
         installer.remote.upload(stage+'/'+name, data[name], mode=0o600)
     return stage
+
+
+def remove_support(installer, stage):
+    if stage.startswith(root_staging.ROOT+'/'):
+        root_staging.retire(installer.remote,stage,digests=installer._product_digests.pop(stage))
+        return
+    try:
+        installer.remote.run('rm -rf '+shlex.quote(stage))
+    except (OSError, RuntimeError):
+        pass  # The TV can retire the verified temporary support on restart.
 
 
 def verify_repair_reply(installer, stage, reply, *, operation=None):
@@ -133,11 +152,66 @@ def verify_repair_reply(installer, stage, reply, *, operation=None):
     if reply != expected:
         raise UserError('Root recovery status could not be verified. Keep recovery data.',
                         reason_code='root-operation-unconfirmed')
-    try:
-        installer.remote.run('rm -rf '+shlex.quote(stage))
-    except (OSError, RuntimeError):
-        pass  # The TV can retire the verified temporary support on restart.
+    remove_support(installer, stage)
     return reply
+
+
+def completed_native_setup(profile, pending, result):
+    from .root_passive import is_native_pending
+    if (profile['edition'] != 'root' or profile.get('root_variant') or not is_native_pending(pending)
+            or result.get('active_operation') is not None or result.get('pending') != pending
+            or pending.get('requires_updater') is not False or pending.get('migrate') is not False
+            or any(key in pending for key in ('previous', 'activation_restore_pending', 'recovery_protocol',
+                                             'home_manager', 'home_token', 'native_payload'))
+            or not root_staging.product_path(pending.get('product_payload'))
+            or not all(isinstance(pin, str) and re.fullmatch('[a-f0-9]{64}', pin)
+                       for pin in (pending.get('release_sha'), pending.get('bundle_sha')))):
+        return False
+    product = result.get('device', {}).get('product')
+    return (isinstance(product, dict) and product.get('operation') == pending['product_operation']
+            and product.get('passive') == {'schema': 1, 'status': 'native-complete'})
+
+
+def check_c3_setup(installer, pending, expected=None):
+    from .root_install_recovery import run
+    operation = pending['product_operation']
+    args = ['check_c3_setup', pending['release_sha'], pending['bundle_sha'], '--product-operation', operation]
+    if expected is not None:
+        args += ['--confirm-stop', expected]
+    if installer.store.pending(installer.profile) != pending:
+        raise UserError('Recovery evidence changed. Check recovery again; recovery data was kept.', reason_code='pending-operation')
+    installer.tv_info['root_c3_setup'] = 'support'
+    stage = stage_recovery_support(installer)
+    # Leave support in place on transport loss while the TV may still be reading it.
+    raw = run(installer, stage, 'provision.py', args, timeout=180)
+    remove_support(installer, stage)
+    reply = json.loads(raw)
+    if isinstance(reply, dict):
+        token = reply.get('token')
+        if (reply.get('returnValue') is True and reply.get('operation') == operation
+                and reply.get('home_changed') is False and isinstance(token, str)
+                and re.fullmatch('[a-f0-9]{32}', token) and (expected is None or token == expected)
+                and installer.store.pending(installer.profile) == pending):
+            installer.tv_info['root_c3_setup'] = 'verified'
+            return token
+        if reply.get('check') in ('operation', 'package', 'recovery', 'home'):
+            installer.tv_info['root_c3_setup'] = reply['check']
+    raise UserError('Root setup could not be verified for continuation. Recovery data was kept.', reason_code='pending-operation')
+
+
+def finish_c3_setup(installer, pending, token):
+    check_c3_setup(installer, pending, token)
+    reply = installer.root_action('status')
+    device = reply.get('result', {}) if isinstance(reply, dict) and reply.get('returnValue') is True else {}
+    if (not stock_proof(device) or c3_stopped_token(device, 'disabled') != token
+            or installer.store.pending(installer.profile) != pending):
+        installer.tv_info['root_c3_setup'] = 'readback'
+        raise UserError('Root setup could not be verified for continuation. Recovery data was kept.', reason_code='pending-operation')
+    installer.outcome.begin()
+    installer.outcome.packages_verified()
+    record_native_installation(installer)
+    installer.store.checkpoint(installer.profile, action='activate-root', stage='stop-helper', updates_ready=False)
+    installer.activate_root()
 
 
 
@@ -228,6 +302,46 @@ def stock_proof(device):
                 and not value['healthy'] and value['guardian_pid'] == 0)
 
 
+def c3_stopped_token(device, phase):
+    value = native_proof(device)
+    if not value or not isinstance(device.get('recovery'), dict) or device['recovery'].get('integrity_verified') is not True:
+        return None
+    intent, token = device.get('intent'), value.get('token')
+    if (value.get('routing') == 'compositor-keyfilter-v1' and value.get('state') == 'stopped'
+            and value['stopped'] and value.get('reason') == 'explicit_off' and not value['guardian_pid']
+            and not value['filter_installed'] and not value['routing_active'] and not value['healthy']
+            and isinstance(intent, dict) and intent.get('phase') == phase and intent.get('enabled') is False
+            and isinstance(token, str) and re.fullmatch('[a-f0-9]{32}', token) and intent.get('token') == token):
+        return token
+    return None
+
+
+def setup_status(installer):
+    # Registering the boot activity can start a stock readback on an already
+    # booted TV. Do not treat its intermediate "recovering" as a final answer.
+    # Retry only status, on the same stopped attempt, never the deployment.
+    info = installer.tv_info
+    c3 = (info.get('modelName'), info.get('firmwareVersion'), info.get('sdkVersion'),
+          info.get('home_backend_schema')) == ('OLED55C37LA', '23.20.54', '9.2.1', 3)
+    expected = None
+    for delay in (0, .25, .5, 1, 2, 3):
+        if delay:
+            time.sleep(delay)
+        status = installer.root_action('status')
+        device = status.get('result', {}) if isinstance(status, dict) and status.get('returnValue') is True else {}
+        if not c3:
+            return device
+        if stock_proof(device):
+            if expected and c3_stopped_token(device, 'disabled') != expected:
+                return {}
+            return device
+        token = c3_stopped_token(device, 'recovering')
+        if not token or expected and token != expected:
+            break
+        expected = token
+    return {}
+
+
 def install(installer, inventory, migrate=False, reinstall=None):
     """One component submission; uncertainty retains the host/device receipts.
 
@@ -239,6 +353,7 @@ def install(installer, inventory, migrate=False, reinstall=None):
         raise UserError('Experimental Home setup requires a fresh installation without migration. Existing recovery data was kept.')
     if installer.store.pending(installer.profile):
         raise UserError('Previous operation is unresolved. Run cytv status or cytv restore; do not retry installation.', reason_code='pending-operation')
+    manager = getattr(installer, 'home_manager', None)  # Home Chooser mode (#997)
     try:
         data = source_bundle(installer)
         with tempfile.TemporaryDirectory(prefix='cytv-c1-root-') as folder:
@@ -250,19 +365,15 @@ def install(installer, inventory, migrate=False, reinstall=None):
             validate_bundle(prepared, installer.tv_info['graphics_resolution'])
     except (OSError, ValueError, KeyError, TypeError, AttributeError, EOFError, tarfile.TarError) as error:
         raise UserError('Experimental Home packages are missing or invalid. Use a complete installer build. Installation has not started.') from error
-    if reinstall:
-        installer.prepare_root_reinstall()
-        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
-        if not getattr(installer, '_native_clean_install', False):
-            raise UserError('The previous cleanup could not be verified. Installation has not started.',
-                            reason_code='clean-handoff-refused')
-    continuation = installer.store.root_reinstall_lineage(installer.profile, installer.root_reinstall_payload)
     from . import storage
-    storage.install(installer.remote, prepared, installer.progress, root=True)
+    from .operations import prepare_root_delivery
+    budget = storage.install_budget(prepared, root=True)
+    continuation = prepare_root_delivery(installer, budget, reinstall, native=True)
     installer.progress('Experimental compositor Home: physical controls and power recovery are unverified.')
     installer.store.begin(installer.profile, 'install', release_sha=digest(prepared['release.json']),
                           bundle_sha=digest(prepared['bundle.json']), migrate=False, requires_updater=False,
-                          home_backend=BACKEND, stage='upload', **continuation)
+                          home_backend=BACKEND, stage='upload', **continuation,
+                          **({'home_manager': manager} if manager else {}))
     installer.progress('Uploading Root and recovery runtime…')
     if getattr(installer,'_native_clean_install',False):
         with tempfile.TemporaryDirectory(prefix='cytv-c1-root-') as folder:
@@ -281,7 +392,8 @@ def install(installer, inventory, migrate=False, reinstall=None):
         result=reply.get('result')
     else:
         stage = root_staging.create(installer.remote, 'c1-root', required=sum(map(len, prepared.values())))
-        installer.store.checkpoint(installer.profile, native_payload=stage)
+        installer.store.checkpoint(installer.profile, native_payload=stage,
+            **root_staging.retirement_receipt(stage, {name: digest(raw) for name, raw in prepared.items()}))
         root_staging.create_parents(installer.remote, stage, prepared)
         for name, raw in prepared.items():
             installer.remote.upload(stage+'/'+name, raw, mode=0o600)
@@ -290,8 +402,7 @@ def install(installer, inventory, migrate=False, reinstall=None):
     if (not isinstance(result, dict) or result.get('returnValue') is not True
             or result.get('installed') != package.ROOT_APP or result.get('home_changed') is not False):
         raise UserError('C1 installation was not confirmed. Keep recovery state and run cytv status.')
-    status = installer.root_action('status')
-    device = status.get('result', {}) if isinstance(status, dict) else {}
+    device = setup_status(installer)
     if not stock_proof(device) or not isinstance(device.get('recovery'), dict) or device['recovery'].get('integrity_verified') is not True:
         raise UserError('C1 recovery could not be verified. Run cytv status; activation has not started.')
     if getattr(installer, '_native_clean_install', False):
@@ -300,6 +411,9 @@ def install(installer, inventory, migrate=False, reinstall=None):
         root_staging.retire(installer.remote, stage, prepared)
     installer.outcome.packages_verified()
     record_native_installation(installer)
+    if manager:
+        # Home Chooser mode (#997): no guardian, broker lease or key filter.
+        return dict(result, **installer.record_home_manager(), updates_ready=False, beta=True, backend=BACKEND)
     installer.store.checkpoint(installer.profile, action='activate-root', stage='stop-helper',
                                requires_updater=False, home_backend=BACKEND)
     launched = installer.activate_root()

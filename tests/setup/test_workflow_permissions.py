@@ -39,6 +39,23 @@ class ReleasePermissions(unittest.TestCase):
         self.assertEqual(checked.count('plan'), 2, 'Inspect source resolution and release planning')
         self.assertEqual(checked.count('assemble'), 2, 'Inspect final assembly and unpublished-draft planning')
 
+    def test_publication_environment_excludes_post_release_work(self):
+        workflow = (ROOT / '.github/workflows/publish-release.yml').read_text()
+        jobs = dict(re.findall(r'^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)', workflow, re.M | re.S))
+        publish = jobs['publish']
+        self.assertIn('environment: release-signing', publish)
+        self.assertNotIn('scripts/release-flow.py notify', publish)
+        self.assertNotIn('scripts/release-flow.py start-cycle', publish)
+        self.assertIn('verified: ${{ steps.publication.outputs.verified }}', publish)
+        self.assertLess(publish.index('--check-only'), publish.index('verified=true'))
+
+        follow_up = jobs['post-release']
+        self.assertNotIn('environment:', follow_up)
+        self.assertIn('needs: publish', follow_up)
+        self.assertIn("needs.publish.outputs.verified == 'true'", follow_up)
+        self.assertIn('scripts/release-flow.py start-cycle', follow_up)
+        self.assertIn('scripts/release-flow.py notify', follow_up)
+
     def test_release_caller_allows_callee_job_permissions(self):
         caller = (ROOT / '.github/workflows/release.yml').read_text()
         publish = re.search(r'^  publish:\n(.*?)(?=^  [\w-]+:|\Z)', caller, re.M | re.S).group(1)

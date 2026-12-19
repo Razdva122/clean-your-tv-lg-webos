@@ -190,6 +190,14 @@ restart again. Before connection, during review or after cancellation, the
 wizard asks to check the TV state instead of repeating an old power-cycle
 instruction. Recovery receipts and device-side cleanup guards remain intact.
 
+During a check, the wizard names the running step and groups the totals by
+status. Read the results for packages, startup and the Home button separately.
+If an error includes a code, you can select it and read the suggested next step.
+When **Details** is available, press **Ctrl+F** (**⌘F** on Mac) and type a
+word or code. Search ignores case. Enter and Shift+Enter cycle through matches,
+and Esc clears the search. Collapsing **Details** clears it too. Searching
+does not filter the saved report. Search is unavailable during secret entry.
+
 If Root setup offers **Replace the current Home integration?**, confirm to
 restore LG Home and continue. The installer rechecks LG Home before installing.
 Declining keeps the current Home in use. If a supported handoff cannot be
@@ -334,16 +342,39 @@ Developer commands and offline screenshots: [desktop build reference](developmen
 <!-- Anchors retained for links to earlier guide headings. -->
 <a id="offline-interface-previews"></a>
 
+## Desktop installation storage estimate
+
+The No-root desktop installer in v1.34.0 checks TV storage before submitting
+packages. Each `Storage estimate` line names a location such as `/media/developer`
+and shows **required**, **available** and **shortfall** in MiB for that filesystem.
+A positive shortfall stops installation before package submission. Free space
+on another filesystem cannot cover the gap.
+
+CYTV adds requirements that share a filesystem. The estimate includes unpacked
+IPK entries rounded to 4 KiB blocks, staging and recovery copies, and a 16 MiB
+reserve per filesystem. It assumes existing files stay in place. The TV installer
+may need extra temporary space or larger backups.
+
+If CYTV says available space and shortfall could not be determined, the check
+stopped because it could not read the capacity. This does not establish a
+shortfall. If an operation is pending, keep the saved connection and follow
+[interrupted setup or removal](RECOVERY.md#interrupted-setup-or-removal).
+
 ## Storage estimates in candidate builds
 
-CYTV desktop installation reports **required / available / shortfall** in MiB before
-submitting packages, separately for each target filesystem. Requirements sharing
-a filesystem are added together. The conservative budget uses unpacked IPK file
-sizes rounded to 4 KiB, staging/recovery copies and a 16 MiB reserve per filesystem.
-It retains existing files rather than subtracting space that might later be freed.
-This is an estimate: firmware installer scratch usage and existing device-specific
-backups can still require more. If capacity cannot be read, package submission
-stops with the required estimate and explicitly unknown available/shortfall values.
+For a fresh No-root installation through Developer Mode, CYTV checks the
+full package first. After a measured shortfall, interactive setup can show
+a second estimate for 1080p videos and still images without bundled 4K videos.
+Screen resolution and the recovery reserve stay the same. The smaller package
+requires explicit confirmation. Enter cancels the offer. With `--yes` or in
+non-interactive mode, setup stops at the original shortfall. Existing installs,
+Root and root SSH keep their usual packages.
+
+An interruption can prevent completion. Keep the saved connection and follow
+[recovery](RECOVERY.md#interrupted-setup-or-removal). For the smaller package,
+recovery can finish configuration only after verifying every original package.
+If delivery stopped earlier, a separate cancellation may be needed. See
+[the limits on removal](RECOVERY.md#interrupted-setup-or-removal) before deciding.
 
 Personal wallpapers show separate estimates for computer temporary storage, TV
 video cache and TV app storage. CYTV keeps these figures visible after transfer;

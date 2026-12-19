@@ -13,10 +13,12 @@
           : '{' + key + '}';
       });
     }
+    var HOME_CHOOSER = 'org.webosbrew.homechooser';
     var panel,
       message,
       buttons,
       visitHint,
+      chooserHint,
       selected = 0,
       busy = false,
       okDown = false,
@@ -34,8 +36,23 @@
       sourceUnavailable = false,
       sourceKeys = ['tv', 'youtube'];
     var sources = { tv: true, youtube: false };
+    // Keep the last verified manager across refreshes so unavailable controls
+    // stay hidden while the new status is pending.
+    var externalHome = null;
+    // Until the first status reply, the Home manager is unknown. Launching LG
+    // Home then would only restart Clean Your TV in Home Chooser mode.
+    var homeManagerChecked = false;
+    function homeChooserManaged() {
+      return externalHome === 'home-chooser';
+    }
     function renderSources() {
+      var managed = !homeManagerChecked || homeChooserManaged();
+      sourceGroup.hidden = managed;
+      sourceKeys.forEach(function (key, index) {
+        buttons[15 + index].hidden = managed;
+      });
       var enabled =
+        !managed &&
         !busy &&
         !!sourceStatus &&
         sourceStatus.active === true &&
@@ -220,15 +237,20 @@
         }
       });
     }
-    function launch(id) {
+    function launch(id, failure) {
       return request(
         'luna://com.webos.applicationManager/launch',
         { id: id },
         10000
       ).then(function (r) {
         if (r.returnValue !== true)
-          throw new Error('Could not open LG Home. Try again.');
+          throw new Error(failure || 'Could not open LG Home. Try again.');
       });
+    }
+    // Home Chooser is a side panel. This window stays open behind it: without a
+    // foreground app the TV starts the selected Home again and closes the panel.
+    function openHomeChooser() {
+      return launch(HOME_CHOOSER, 'Could not open Home Chooser. Try again.');
     }
     function leaveHome() {
       var ticket = windowGeneration;
@@ -255,11 +277,21 @@
           reply.returnValue !== true ||
           !reply.result ||
           reply.result.returnValue !== true
-        )
-          throw new Error(
-            (reply && reply.errorText) ||
-              'Root control did not confirm success. Check status before retrying.'
+        ) {
+          var response = reply && (reply.errorText ? reply : reply.result);
+          var locked =
+            response && response.errorCode === 'concurrent-status-read';
+          var error = new Error(
+            locked
+              ? 'Response timed out. Check status before retrying.'
+              : (response && response.errorText === 'Recovery busy'
+                  ? response.errorText
+                  : reply && reply.errorText) ||
+                  'Root control did not confirm success. Check status before retrying.'
           );
+          error.recoveryBusy = locked;
+          throw error;
+        }
         return reply.result.result;
       });
     }
@@ -302,16 +334,24 @@
     }
     function setRoutingStatus(status) {
       rootStatus = status;
-      var restore = visitRestoresHome();
+      buttons[1].disabled = !homeManagerChecked;
+      var managed = homeChooserManaged();
+      var restore = !managed && visitRestoresHome();
       buttons[1].textContent = t(
-        !status
-          ? 'Open LG Home'
-          : restore
-            ? 'Restore LG Home'
-            : 'Open LG Home once'
+        managed
+          ? 'Restore LG Home in Home Chooser'
+          : !status
+            ? 'Open LG Home'
+            : restore
+              ? 'Restore LG Home'
+              : 'Open LG Home once'
       );
+      buttons[3].hidden = !homeManagerChecked || managed;
       visitHint.hidden = !restore;
+      chooserHint.hidden = !managed;
       if (restore) buttons[1].setAttribute('aria-describedby', visitHint.id);
+      else if (managed)
+        buttons[1].setAttribute('aria-describedby', chooserHint.id);
       else buttons[1].removeAttribute('aria-describedby');
     }
     function invalidateMode() {
@@ -329,7 +369,8 @@
     function refreshMode() {
       invalidateMode();
       var generation = statusGeneration,
-        remainingPolls = 10;
+        remainingPolls = 10,
+        busyRetries = 12;
 
       message.textContent = t('Checking Home control…');
       function read() {
@@ -340,8 +381,8 @@
           busy
         )
           return;
-        return refreshSources(generation)
-          .then(function () {
+        return control('status')
+          .then(function (status) {
             if (
               generation !== statusGeneration ||
               panel.hidden ||
@@ -349,7 +390,16 @@
               busy
             )
               return;
-            return control('status');
+            if (
+              !status ||
+              typeof status !== 'object' ||
+              !('intent' in status) ||
+              'external_home' in status
+            )
+              return status;
+            return refreshSources(generation).then(function () {
+              return status;
+            });
           })
           .then(function (status) {
             if (
@@ -367,6 +417,9 @@
                 (!status.intent || typeof status.intent.phase !== 'string'))
             )
               throw new Error('Invalid service response');
+            externalHome = status.external_home;
+            homeManagerChecked =
+              !('external_home' in status) || externalHome === 'home-chooser';
             setRoutingStatus(status);
             renderSources();
             var phase = status.intent && status.intent.phase,
@@ -380,28 +433,31 @@
                 effective.stopped === true &&
                 effective.filter_installed === true &&
                 effective.routing_active === false;
-            buttons[3].disabled =
+            var changing =
               !!phase &&
               phase !== 'active' &&
               phase !== 'disabled' &&
               !pendingResume;
+            buttons[3].disabled = homeChooserManaged() || changing;
             showHomeChoice(
-              buttons[3].disabled ? 'checking' : 'known',
+              changing ? 'checking' : 'known',
               active || pendingResume
             );
             message.textContent = t(
-              active
-                ? 'Home and return from apps open Clean Your TV.'
-                : needsStockRestore
-                  ? 'Open LG Home to finish Home control recovery.'
-                  : buttons[3].disabled
-                    ? 'Changing Home control…'
-                    : 'Home and return from apps open LG Home.'
+              homeChooserManaged() && (!phase || phase === 'disabled')
+                ? 'Home opens the launcher selected in Home Chooser.'
+                : active
+                  ? 'Home and return from apps open Clean Your TV.'
+                  : needsStockRestore
+                    ? 'Open LG Home to finish Home control recovery.'
+                    : changing
+                      ? 'Changing Home control…'
+                      : 'Home and return from apps open LG Home.'
             );
             if (needsStockRestore) {
               buttons[12].hidden = false;
               buttons[12].disabled = false;
-            } else if (buttons[3].disabled || phase === 'input-reconnecting') {
+            } else if (changing || phase === 'input-reconnecting') {
               if (!remainingPolls--) {
                 if (phase === 'input-reconnecting') return;
                 throw new Error(
@@ -436,6 +492,14 @@
               busy
             )
               return;
+            // Another Settings window may still own the service lock.
+            if (e.recoveryBusy && busyRetries-- > 0) {
+              statusTimer = setTimeout(function () {
+                statusTimer = null;
+                refreshTail = refreshTail.then(read, read);
+              }, 500);
+              return;
+            }
             setRoutingStatus(null);
             sourceStatus = null;
             renderSources();
@@ -470,6 +534,11 @@
       var turnOff =
         (rootStatus.intent && rootStatus.intent.phase === 'active') ||
         standbyResumePending(rootStatus);
+      if (homeChooserManaged() && !turnOff) {
+        // Never request enable; the runtime refuses it as well.
+        message.textContent = t('Home button is managed by Home Chooser.');
+        return;
+      }
       stopModePoll();
       busy = true;
       buttons.forEach(function (b) {
@@ -538,7 +607,7 @@
       if (previous && previous.focus) previous.focus();
     }
     function activate(index) {
-      if (busy || buttons[index].disabled) return;
+      if (busy || buttons[index].disabled || buttons[index].hidden) return;
       if (index === 2) return close();
       if (index === 20 && window.RootPostInstall) {
         close();
@@ -647,25 +716,57 @@
       }
       stopModePoll();
       busy = true;
-      buttons.forEach(function (b) {
+      var disabledBeforeLaunch = buttons.map(function (b) {
+        var disabled = b.disabled;
         b.disabled = true;
+        return disabled;
       });
-      message.textContent = t('Opening LG Home…');
-      (visitRestoresHome() ? exit() : leaveHome())
+      var managed = homeChooserManaged(),
+        launchGeneration = statusGeneration,
+        failure = '';
+      message.textContent = t(
+        managed ? 'Opening Home Chooser…' : 'Opening LG Home…'
+      );
+      (managed ? openHomeChooser() : visitRestoresHome() ? exit() : leaveHome())
         .then(function () {
           busy = false;
-          close();
+          if (!managed) close();
         })
         .catch(function (e) {
           busy = false;
-          message.textContent = t(e.message);
+          failure = e.message;
+          message.textContent = t(failure);
         })
         .finally(function () {
-          buttons.forEach(function (b) {
-            b.disabled = false;
+          var keepStatus =
+            managed &&
+            launchGeneration === statusGeneration &&
+            rootStatus &&
+            (!rootStatus.intent || rootStatus.intent.phase === 'disabled');
+          buttons.forEach(function (b, index) {
+            b.disabled = keepStatus ? disabledBeforeLaunch[index] : false;
           });
           if (!panel.hidden) {
-            refreshMode();
+            if (keepStatus) {
+              focus(1);
+              if (!failure) {
+                statusTimer = setTimeout(function () {
+                  statusTimer = null;
+                  if (launchGeneration === statusGeneration && !busy)
+                    message.textContent = t(
+                      'Home opens the launcher selected in Home Chooser.'
+                    );
+                }, 1500);
+              }
+              return;
+            }
+            var refreshed = refreshMode(),
+              generation = statusGeneration;
+            refreshed.then(function () {
+              // The refreshed status must not hide why nothing opened.
+              if (failure && generation === statusGeneration)
+                message.textContent = t(failure);
+            });
             focus(1);
           }
         });
@@ -709,6 +810,14 @@
       );
       visitHint.id = 'rootHomeVisitHint';
       visitHint.hidden = true;
+      chooserHint = text(
+        home,
+        'p',
+        'Select LG Home in Home Chooser.',
+        'home-visit-hint'
+      );
+      chooserHint.id = 'rootHomeChooserHint';
+      chooserHint.hidden = true;
       sourceGroup = document.createElement('section');
       sourceGroup.className = 'startup-sources';
       sourceGroup.setAttribute('aria-label', t('Open Clean Your TV first'));
