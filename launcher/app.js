@@ -16,6 +16,15 @@
   function ht(markup) {
     return window.HomeI18n ? HomeI18n.html(markup) : markup;
   }
+  // Limit costly repaints to the affected webOS 3.x application host.
+  if (
+    (window.PalmSystem || window.webOSSystem) &&
+    window.navigator &&
+    /\bWeb0S\b.*\bChrome\/38\..*\bWebAppManager\b/.test(
+      window.navigator.userAgent
+    )
+  )
+    document.documentElement.classList.add('ctv-light-effects');
   window.RootLauncherRendered = false;
   // Shared layout, focus and remote-control state.
   var layoutState = window.HomeLayout
