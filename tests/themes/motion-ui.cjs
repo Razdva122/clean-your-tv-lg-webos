@@ -4,6 +4,58 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
 const fixture = require('./fixtures/valid-manifest.json');
 const CURVE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
+// Model the WAM identity, not Chromium 38 rendering speed. Reload to remove
+// the browser fixture's global transition override before measuring styles.
+async function checkLegacyEffects(browser, site, edition) {
+  const { page, errors } = await open(browser, site, edition);
+  try {
+    await page.addInitScript(() => {
+      window.PalmSystem = {};
+      Object.defineProperty(navigator, 'userAgent', {
+        value: sessionStorage.testAgent
+      });
+    });
+    for (const [agent, reduced] of [
+      ['Web0S Chrome/53.0 WebAppManager', false],
+      ['Web0S Chrome/38.0 Safari/537.36', false],
+      ['Web0S Chrome/38.0 Safari/537.36 WebAppManager', true]
+    ]) {
+      await page.evaluate((ua) => {
+        sessionStorage.testAgent = ua;
+      }, agent);
+      await page.reload();
+      const tile = page.locator('#tiles .focused');
+      await tile.waitFor();
+      const before = await tile.getAttribute('data-app-id');
+      assert.equal(
+        await tile
+          .locator('.card')
+          .evaluate((el) => getComputedStyle(el).transitionDuration === '0s'),
+        reduced,
+        agent
+      );
+      await page.keyboard.press('ArrowRight');
+      assert.notEqual(await tile.getAttribute('data-app-id'), before);
+      await page.locator('#btnSettings').click();
+      const panel = page.locator(
+        edition === 'launcher'
+          ? '#renewalPanel .settings-main'
+          : '.root-settings .settings-main'
+      );
+      await panel.waitFor();
+      assert.equal(
+        await panel.evaluate((el) => getComputedStyle(el).boxShadow === 'none'),
+        reduced,
+        agent
+      );
+      assert.deepEqual(errors, []);
+    }
+    console.log('PASS WAM effects and navigation: ' + edition);
+  } finally {
+    await page.close();
+  }
+}
+
 (async () => {
   const site = stage(),
     browser = await chromium.launch({
@@ -718,6 +770,8 @@ const CURVE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
         await page.close();
       }
     }
+    for (const edition of ['launcher', 'root-launcher'])
+      await checkLegacyEffects(browser, site, edition);
   } finally {
     await browser.close();
   }
