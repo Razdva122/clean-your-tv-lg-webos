@@ -176,6 +176,7 @@ class Installer:
         self.storage_preflight_review = None
         self.before_no_root_staging = None
         self.confirm_lightweight = None
+        self.lightweight_blocker = None
         self.reconnect = None
         self.root_reinstall_payload = None
         self.root_reinstall_home = None  # Home button choice saved with the removal receipt (#997)
@@ -1157,20 +1158,33 @@ printf '%s' "$cytv_state"
                                             root=root_ssh and handoff, no_root_root_ssh=root_ssh and not handoff)
         try:
             return bundles, storage.install(self.remote, bundles, self.progress)
-        except storage.TVStorageShortfall:
+        except storage.TVStorageShortfall as full:
             from .lightweight import compact, fresh
-            if self.confirm_lightweight is None or not fresh(self):
+            if self.confirm_lightweight is None:
+                full.media_blocker = self.lightweight_blocker
+                raise
+            if not fresh(self):
+                full.media_blocker = 'installation-state'
                 raise
             self.progress('Checking space for No-root with 1080p videos and still images instead of 4K videos.')
             selected = compact(bundles)
-            storage.install(self.remote, selected, self.progress)
+
+            def check_compact(progress):
+                try:
+                    return storage.install(self.remote, selected, progress)
+                except storage.TVStorageShortfall as small:
+                    small.media_blocker = 'compact-shortfall'
+                    raise
+
+            check_compact(self.progress)
             self.progress('An interruption may require a separate uninstall. Only verified packages from this setup can be removed.')
             if self.confirm_lightweight() is not True:
                 raise EOFError
             # Recheck after the user has reviewed the offer.
             if not fresh(self):
+                full.media_blocker = 'installation-state'
                 raise
-            return selected, storage.install(self.remote, selected, lambda _: None)
+            return selected, check_compact(lambda _: None)
 
     def install(self, inventory, ssap_key=None, migrate=False, reinstall=None):
         # All local validation precedes the durable mutation receipt.

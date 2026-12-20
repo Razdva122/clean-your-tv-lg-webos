@@ -14,12 +14,30 @@ SUMMARY = 'Storage estimate ({location}): required {required} MiB; available {av
 UNKNOWN = 'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.'
 
 
+MEDIA_BLOCKERS = {
+    'app-catalogs': '1080p unavailable. The TV app lists could not confirm a fresh installation.',
+    'tv-inputs': '1080p unavailable. The TV input list could not be verified.',
+    'installation-state': '1080p unavailable. Developer Mode checks could not confirm a fresh installation.',
+    'compact-shortfall': 'The 1080p package also needs more space. The shortfall shown is for 1080p.',
+}
+
+
+def media_blocker(value):
+    return value if type(value) is str and value in MEDIA_BLOCKERS else None
+
+
 class TVStorageShortfall(UserError):
     """Measured shortfalls formatted from installer-owned locations and budgets."""
 
     def __init__(self, estimates, measurements):
+        self.media_blocker = None
         self.measurements = measurements
         super().__init__('\n'.join(estimates), reason_code='tv-storage-full')
+
+    def __str__(self):
+        message = super().__str__()
+        reason = media_blocker(self.media_blocker)
+        return MEDIA_BLOCKERS[reason] + '\n' + message if reason else message
 
 
 def mib(value, up=True):

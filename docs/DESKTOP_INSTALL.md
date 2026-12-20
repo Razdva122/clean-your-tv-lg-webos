@@ -370,6 +370,12 @@ requires explicit confirmation. Enter cancels the offer. With `--yes` or in
 non-interactive mode, setup stops at the original shortfall. Existing installs,
 Root and root SSH keep their usual packages.
 
+A successful inventory can still leave the 1080p option unavailable. The TV
+app lists, input list and Developer Mode checks have separate requirements.
+If a check cannot confirm eligibility, the estimate is for the full package.
+This does not prove an earlier installation exists. If the smaller package
+also exceeds available space, the error identifies the 1080p estimate.
+
 An interruption can prevent completion. Keep the saved connection and follow
 [recovery](RECOVERY.md#interrupted-setup-or-removal). For the smaller package,
 recovery can finish configuration only after verifying every original package.
