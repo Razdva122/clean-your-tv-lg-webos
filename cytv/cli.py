@@ -894,8 +894,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 def still_bound():
                     return (store.connection_profile(profile, expected_pin=pin, create=False) == (profile, True)
                             and store.pending(profile) == original)
-                category = root_activity.observe(remote, profile, original) if still_bound() else 'unavailable'
-                write.status_result({'startup_activity': category if still_bound() else 'unavailable'})
+                unknown = {'startup_activity': 'unavailable'}
+                observation = root_activity.observe(remote, profile, original) if still_bound() else unknown
+                write.status_result(observation if still_bound() else unknown)
                 return 0
             if resume_login:
                 if store.pending(profile) != receipt:

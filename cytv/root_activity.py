@@ -58,7 +58,8 @@ PROGRAM = READERS + r"""
     release.runtime_variant==='node012-beta'&&release.embedded_install_receipt==='private-ipk-v1');
   var path=root+'service/activity.json', spec=record(path), pending=record(root+'recovery-provision.pending.json',1048576);
   requireTrue(spec.name===app+'.service.recovery'&&spec.callback.method==='luna://'+app+'.service/boot'&&
-    spec.trigger.method==='luna://com.webos.bootManager/getBootStatus'&&
+    same(spec.trigger,{method:'luna://com.webos.bootManager/getBootStatus',params:{subscribe:true},
+     where:{op:'=',prop:['signals','core-boot-done'],val:true}})&&
     same(spec.type,{continuous:true,foreground:true,persist:true})&&
     samples[path].hash===release.files['usr/palm/services/'+app+'.service/activity.json']&&
     pending.version===1&&pending.mode==='recovery-only'&&pending.files[path]===samples[path].hash&&
@@ -88,30 +89,64 @@ PROGRAM = READERS + r"""
   }
   return (!('bus' in item.type)||item.type.bus==='private')&&
    same(item.creator,{serviceId:creator})&&method('callback')&&method('trigger')&&
-   Object.keys(spec.type).every(function(k){return item.type[k]===spec.type[k];})?'matched':'mismatch';
+   Object.keys(spec.type).every(function(k){return item.type[k]===spec.type[k];})?
+   (['complete','cancelling','stopping'].indexOf(item.state)>=0?'terminating':'matched'):'mismatch';
  }
- function stop(){failed=true;child.kill('SIGKILL');}
- try{
-  var spec=original(), child=require('child_process').spawn('/usr/bin/luna-send',
-   ['-n','1','luna://com.palm.activitymanager/list',
-    JSON.stringify({details:true,subscribers:true,current:false,internal:false})],{stdio:['pipe','pipe','pipe']});
+ // Version 3 writes this private receipt after successful registration
+ // readback, before it publishes the startup file. Never follow its path.
+ function hookReceipt(){
+  var raw=optional(root+'startup-hook.json',4096);
+  if(!raw)return 'absent';
+  var code=root.slice(0,-1);
+  var content='#!/bin/sh\nunset NODE_OPTIONS NODE_PATH PYTHONHOME PYTHONPATH\n'+
+    'exec /usr/bin/node '+root+'python_boot.js '+code+' '+root+'startup_guard.py '+app+'\n';
+  return same(parse(raw),{version:3,path:'/var/lib/webosbrew/init.d/50-clean-your-tv-root',
+   owner_app:app,sha256:sha(content)})?'recorded':'different';
+ }
+ function once(uri,payload,limit,done){
+  var child=require('child_process').spawn('/usr/bin/luna-send',
+   ['-n','1',uri,JSON.stringify(payload)],{stdio:['pipe','pipe','pipe']});
   var chunks=[],size=0,failed=false,timer=setTimeout(stop,8000);
+  function stop(){failed=true;child.kill('SIGKILL');}
   child.on('error',function(){failed=true;});
   [child.stdin,child.stdout,child.stderr].forEach(function(s){s.on('error',stop);});
   child.stderr.on('data',stop);
   child.stdout.on('data',function(chunk){
    size+=chunk.length;
-   if(size>2097152)stop();
+   if(size>limit)stop();
    else if(!failed)chunks.push(chunk);
   });
   child.on('close',function(code,signal){
    clearTimeout(timer);
-   var status='unavailable';
-   try{
-    if(!failed&&!signal&&code===0&&unchanged())status=classify(JSON.parse(Buffer.concat(chunks).toString()),spec);
-   }catch(_){}
-   console.log(status);
+   var reply=null;
+   try{if(!failed&&!signal&&code===0)reply=JSON.parse(Buffer.concat(chunks).toString());}catch(_){}
+   done(reply);
   });
+ }
+ function trigger(reply){
+  if(!object(reply)||reply.returnValue!==true||'errorCode' in reply||'errorText' in reply||
+     ('subscribed' in reply&&reply.subscribed!==false))return 'unavailable';
+  if(!object(reply.signals)||typeof reply.signals['core-boot-done']!=='boolean')return 'unexpected';
+  return reply.signals['core-boot-done']?'satisfied':'unsatisfied';
+ }
+ try{
+  var spec=original();
+  once('luna://com.palm.activitymanager/list',
+   {details:true,subscribers:true,current:false,internal:false},2097152,function(reply){
+    try{
+     requireTrue(unchanged());
+     var category=classify(reply,spec);
+     if(category!=='absent'){console.log(category);return;}
+     var hook=hookReceipt();
+     // One ordinary status read. Do not copy the subscription from the task.
+     once('luna://com.webos.bootManager/getBootStatus',{},65536,function(boot){
+      try{
+       requireTrue(hook===hookReceipt()&&unchanged());
+       console.log('absent '+hook+' '+trigger(boot));
+      }catch(_){console.log('unavailable');}
+     });
+    }catch(_){console.log('unavailable');}
+   });
  }catch(_){console.log('unavailable');}
 }());
 """
@@ -123,9 +158,15 @@ def observe(remote, profile, pending):
         source = PROGRAM.replace('HOST_BINDING', json.dumps(binding))
         try:
             raw = remote.run('env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node',
-                             data=source.encode(), timeout=12)
-            if isinstance(raw, str) and len(raw) <= 32 and raw.strip() in ('matched', 'absent', 'mismatch'):
-                return raw.strip()
+                             data=source.encode(), timeout=20)
+            if isinstance(raw, str) and len(raw) <= 64:
+                fields = raw.strip().split(' ')
+                if fields in (['matched'], ['mismatch'], ['terminating']):
+                    return {'startup_activity': fields[0]}
+                if (len(fields) == 3 and fields[0] == 'absent'
+                        and fields[1] in ('absent', 'recorded', 'different')
+                        and fields[2] in ('satisfied', 'unsatisfied', 'unexpected', 'unavailable')):
+                    return dict(startup_activity='absent', hook_receipt=fields[1], boot_trigger=fields[2])
         except (OSError, RuntimeError, ValueError, TypeError):
             pass
-    return 'unavailable'
+    return {'startup_activity': 'unavailable'}

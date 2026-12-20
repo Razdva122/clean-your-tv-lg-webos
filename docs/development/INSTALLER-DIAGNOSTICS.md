@@ -782,15 +782,32 @@ The check requires the saved operation and both original manifest hashes.
 It checks the matching open product lease, request, finalize checkpoint,
 private activity definition, intent and pending proof before and after one
 Activity Manager inventory read. The stock client uses its default identity.
-Only the category leaves the TV. No restart, installation, registration,
+For this feedback build an absent task triggers one additional read of
+`com.webos.bootManager/getBootStatus` without a subscription. The check also
+reads the project’s private hook receipt twice without following its stored path.
+It checks the operation binding again before reporting any result.
+Only fixed categories leave the TV. No restart, installation, registration,
 cancellation, file update or recovery action is requested.
 
 | `startup_activity` | Meaning at the time of the read |
 | --- | --- |
 | `matched` | One task has the expected creator, name, callback, trigger, parameters and required type flags. |
+| `terminating` | The matching task is completing, cancelling or stopping. |
 | `absent` | A nonempty, valid inventory contains no task of that name. |
 | `mismatch` | The same name has a different owner or definition. |
 | `unavailable` | The binding, local evidence, service reply or uniqueness check was insufficient. |
+
+When the task is absent, `boot_trigger` reports whether the current
+`signals.core-boot-done` boolean satisfies the saved condition. Values are
+`satisfied`, `unsatisfied`, `unexpected` for an unexpected result shape, and
+`unavailable` for a failed read. The original task subscription may have
+observed a different result. The ordinary client cannot prove what the
+activity manager is allowed to see.
+
+The `hook_receipt` value is `recorded`, `absent` or `different`. Setup normally
+writes this receipt after its registration check, before writing the hook.
+This file has no operation ID and cannot establish when it was written,
+whether the hook exists, or whether the callback ever ran.
 
 A match permits investigating finalization without resubmission. It cannot
 identify which request created the task, establish callback execution or

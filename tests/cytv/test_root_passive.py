@@ -51,19 +51,29 @@ var activity=JSON.parse(process.argv[4]),calls=0,clock;
 function spawn(file,args){
  var E=require('events').EventEmitter,child=new E();
  calls++;
- require('assert').deepEqual([file,args],['/usr/bin/luna-send',['-n','1','luna://com.palm.activitymanager/list',
+ var boot=calls===2;
+ if(boot)require('assert').deepEqual([file,args],['/usr/bin/luna-send',['-n','1','luna://com.webos.bootManager/getBootStatus','{}']]);
+ else require('assert').deepEqual([file,args],['/usr/bin/luna-send',['-n','1','luna://com.palm.activitymanager/list',
   '{"details":true,"subscribers":true,"current":false,"internal":false}']]);
  child.stdin=new E();child.stdout=new E();child.stderr=new E();child.kill=function(){};
  child.on('newListener',function(event){
   if(event!=='close')return;
   process.nextTick(function(){
    var mode=activity.mode;
+   if(mode.indexOf('boot-')===0)mode=boot?mode.slice(5):'ok';
    if(mode==='timeout')clock();
    if(mode==='lease-change'){
     var read=ro.readSync;
     ro.readSync=function(fd,b){var n=read.apply(null,arguments);if(b.toString().indexOf('"owner": "product"')>=0)b[0]=32;return n;};
    }
    var raw=JSON.stringify({returnValue:mode!=='denied',activities:activity.items});
+   if(boot){
+    var reply={returnValue:mode!=='denied',signals:{'core-boot-done':mode==='wrong-type'?1:mode!=='off'},extra:'PRIVATE'};
+    if(mode==='conflict')reply.errorCode=13;
+    if(mode==='subscribed')reply.subscribed=true;
+    if(mode==='stderr')child.stderr.emit('data',new Buffer('PRIVATE'));
+    raw=JSON.stringify(reply);
+   }
    child.stdout.emit('data',mode==='oversized'?new Buffer(2097153):new Buffer(mode==='invalid'?'PRIVATE':raw));
    child.emit('close',mode==='failed'?1:0,null);
   });
@@ -360,7 +370,7 @@ if(activity)process.on('exit',finish);else finish();
         palm = json.loads(json.dumps(row).replace('luna://','palm://'))
         other = dict(name='PRIVATE', activityId=12)
         remote = Mock()
-        def check(items, expected, mode='ok', calls=1):
+        def check(items, expected, mode='ok', calls=1, **extra):
             def run(command, *, data, timeout):
                 self.assertEqual(command, 'env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node')
                 return self.collect(source=data.decode(), activity=dict(items=items, mode=mode, calls=calls))
@@ -374,12 +384,30 @@ if(activity)process.on('exit',finish);else finish();
                                   connect=lambda *args: remote,write=lines.append)
             self.assertEqual(result, 0, lines)
             self.assertEqual(json.loads(next(line for line in lines if line.startswith('{'))),
-                             {'startup_activity':expected})
+                             {'startup_activity':expected, **extra})
             self.assertEqual(store.pending(profile), pending)
             self.assertEqual(known.read_bytes(), b'fixture pin')
         check([other,palm], 'matched')
         check([row], 'matched')
-        check([other], 'absent')
+        for terminal in ('complete','cancelling','stopping'):
+            check([dict(palm, state=terminal)], 'terminating')
+        check([other], 'absent', calls=2, hook_receipt='absent', boot_trigger='satisfied')
+        check([other], 'absent', 'boot-off', 2, hook_receipt='absent', boot_trigger='unsatisfied')
+        check([other], 'absent', 'boot-wrong-type', 2, hook_receipt='absent', boot_trigger='unexpected')
+        for mode in ('denied','conflict','subscribed','invalid','timeout','failed','oversized','stderr'):
+            check([other], 'absent', 'boot-'+mode, 2, hook_receipt='absent', boot_trigger='unavailable')
+        check([other], 'unavailable','boot-lease-change',2)
+        content = ('#!/bin/sh\nunset NODE_OPTIONS NODE_PATH PYTHONHOME PYTHONPATH\n'
+                   'exec /usr/bin/node '+root+'python_boot.js '+root[:-1]+' '+root+'startup_guard.py '+app+'\n')
+        hook = dict(version=3, owner_app=app, path='/var/lib/webosbrew/init.d/50-clean-your-tv-root',
+                    sha256=hashlib.sha256(content.encode()).hexdigest())
+        record('startup-hook',hook)
+        check([other], 'absent', calls=2, hook_receipt='recorded', boot_trigger='satisfied')
+        record('startup-hook',dict(hook,path='PRIVATE'))
+        check([other], 'absent', calls=2, hook_receipt='different', boot_trigger='satisfied')
+        self.write(root+'startup-hook.json',b'PRIVATE')
+        check([other], 'unavailable')
+
         check([dict(row, creator={'serviceId':'PRIVATE'})], 'mismatch')
         check([dict(row, callback=dict(spec['callback'],params={}))], 'mismatch')
         check([dict(row, type=dict(spec['type'],persist=1))], 'mismatch')
@@ -400,12 +428,12 @@ if(activity)process.on('exit',finish);else finish();
         record('bundle',{})
         check([row], 'unavailable', calls=0)
         remote.run.side_effect = None
-        for invalid in ('matched PRIVATE', 'matched'*8, None, b'absent'):
+        for invalid in ('matched PRIVATE', 'matched'*8, 'absent', 'absent recorded PRIVATE', None, b'absent'):
             remote.run.return_value = invalid
-            self.assertEqual(root_activity.observe(remote, profile, pending), 'unavailable')
+            self.assertEqual(root_activity.observe(remote, profile, pending), {'startup_activity':'unavailable'})
         remote.reset_mock()
         for invalid in [dict(product_operation='bad'),dict(migrate=True),dict(release_sha=None)]:
-            self.assertEqual(root_activity.observe(remote, profile, dict(pending,**invalid)), 'unavailable')
+            self.assertEqual(root_activity.observe(remote, profile, dict(pending,**invalid)), {'startup_activity':'unavailable'})
         remote.run.assert_not_called()
 
         def concurrent_host_change(*args, **kwargs):
