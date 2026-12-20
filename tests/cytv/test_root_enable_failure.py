@@ -67,6 +67,72 @@ class EnableFailureTests(unittest.TestCase):
             self.assertNotIn('PRIVATE', json.dumps(data))
             self.assertNotIn(self.attempt, json.dumps(data))
 
+    @unittest.skipUnless(os.name == 'posix', 'Local private log model')
+    def test_deadline_frame_requires_current_enable_and_one_complete_marker(self):
+        import hashlib
+        from unittest.mock import patch
+        import shlex
+        from cytv.root_activation_diagnostics import collect as passive_read
+        root = self.store.device_dir(self.profile).resolve()
+        log = root / 'emergency.log'
+        def marker(attempt, frame):
+            tag = hashlib.sha256(('input-deadline:v1:' + attempt + ':' + frame).encode()).hexdigest()
+            return json.dumps(dict(event='input-deadline', tag=tag)) + '\n'
+
+        del self.installer.collect_root_diagnostics
+        def collect(remote, python, cursor, **options):
+            def run(command, data, timeout):
+                namespace = {'__name__': 'fixture'}
+                exec(data, namespace)
+                before = json.loads(shlex.split(command)[-1])
+                result = namespace['snapshot'](root, root, os.getuid(), before)
+                if mode == 'race' and options:
+                    log.write_text(marker(self.attempt, 'wait'))
+                for tag in namespace.get('DEADLINE_TAGS', {}):
+                    self.assertNotIn(tag, command)
+                    self.assertNotIn(tag, json.dumps(result))
+                self.assertNotIn('input-deadline', json.dumps(result))
+                return json.dumps(result)
+            return passive_read(Mock(run=run), python, cursor, **options)
+        for mode in ('wait', 'late-ping', 'old', 'wrong', 'partial', 'conflict', 'duplicate',
+                     'parallel', 'race', 'rotated', 'append', 'unrelated'):
+            with self.subTest(mode=mode), patch('cytv.root_activation_diagnostics.collect', side_effect=collect) as read:
+                log.unlink(missing_ok=True)
+                if mode in ('old', 'rotated', 'append'):
+                    log.write_text(marker(ATTEMPT, 'wait'))
+                    log.chmod(0o600)
+                def response(attempt):
+                    self.attempt = attempt
+                    if mode == 'rotated':
+                        log.replace(root / 'previous.log')
+                    record = marker(attempt, 'wait')
+                    content = {'old': '', 'race': '', 'wrong': marker(ATTEMPT, 'wait'),
+                               'parallel': marker(ATTEMPT, 'late-ping') + record, 'partial': record.rstrip(),
+                               'duplicate': record * 2, 'conflict': record + marker(attempt, 'late-ping'),
+                               'late-ping': marker(attempt, 'late-ping')}.get(mode, record)
+                    with log.open('a') as output:
+                        output.write(content)
+                    log.chmod(0o600)
+                    detail = dict(DETAIL, reason='observer-not-ready', deadline_frame='wait',
+                                  attempt=ATTEMPT if mode == 'unrelated' else attempt)
+                    return json.dumps(dict(returnValue=False, root_enable_failure=detail)).encode()
+
+                error = self.fail(response)
+                self.assertEqual(read.call_count, 2)
+                if mode == 'unrelated':
+                    self.assertFalse(hasattr(error, 'root_enable_failure'))
+                    continue
+                expected = {'wait': 'wait', 'late-ping': 'late-ping', 'append': 'wait'}.get(mode, 'unknown')
+                self.assertEqual(error.root_enable_failure['deadline_frame'], expected)
+                report = json.loads(diagnostics.create_report(self.store, 'install', self.profile,
+                    'activate-root', error, self.installer.tv_info).read_text())
+                self.assertEqual(report['ssh_command']['enable_failure']['deadline_frame'], expected)
+                self.assertEqual(report['first_failure']['ssh_command']['enable_failure']['deadline_frame'], 'wait')
+                self.assertNotIn(self.attempt, json.dumps(report))
+                self.assertNotIn('deadline_tags', json.dumps(report))
+                self.assertNotRegex(json.dumps(report), '[a-f0-9]{64}')
+                self.assertEqual(report['reason_code'], 'ssh-command-failed')
+
     def test_unrelated_or_malformed_failures_keep_the_original_error(self):
         for action, response in (
                 ('status', lambda _: dict(returnValue=False, root_enable_failure=dict(DETAIL, attempt=ATTEMPT))),
@@ -85,6 +151,13 @@ class EnableFailureTests(unittest.TestCase):
                                            attempt=ATTEMPT, raw='PRIVATE'))
         safe = failure_summary({'ssh_command': command})['ssh_command']
         self.assertEqual(safe['enable_failure'], dict(DETAIL, file='emergency_trial.py', line=208, errno=13))
+        legacy = dict(DETAIL, reason='observer-not-ready')
+        original = dict(command, enable_failure=legacy)
+        self.assertEqual(failure_summary({'ssh_command': original})['ssh_command'], original)
+        for reason, expected in [('observer-not-ready', 'unknown'), ('guardian-expired', None)]:
+            invalid = dict(command, enable_failure=dict(DETAIL, reason=reason, deadline_frame='PRIVATE'))
+            projected = failure_summary({'ssh_command': invalid})['ssh_command']['enable_failure']
+            self.assertEqual(projected.get('deadline_frame'), expected)
         for change in (dict(root_action='restore'), dict(root_boundary='python-select'),
                        dict(exit_status=True), dict(enable_failure=dict(DETAIL, exception_type='PRIVATE'))):
             self.assertNotIn('enable_failure', failure_summary({'ssh_command': dict(command, **change)})['ssh_command'])

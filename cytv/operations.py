@@ -638,11 +638,14 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             for name in ('home-backend.json','c1-gate','c1-keyfilter','runtime/c1-home-gate','runtime/c1-keyfilter-guard','runtime/c1_gate.py','runtime/c1_keyfilter.py'))
         return self.remote.run(script+'; then printf CYTV_C1_GATE; fi').strip() == 'CYTV_C1_GATE'
 
-    def collect_root_diagnostics(self, cursor=None):
+    def collect_root_diagnostics(self, cursor=None, *, deadline_attempt=None):
         try:
             from .root_activation_diagnostics import collect
             python = getattr(self, '_selected_python', None) or '/usr/bin/python3'
-            value=collect(self.remote,python,cursor)
+            if deadline_attempt:
+                value = collect(self.remote, python, cursor, deadline_attempt=deadline_attempt)
+            else:
+                value = collect(self.remote, python, cursor)
             self.tv_info['root_diagnostics']=diagnostics.context.root_diagnostics_summary(value)
             return value.get('cursor')
         except Exception:
@@ -719,8 +722,14 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             if enable_attempt and enable and enable[0] == enable_attempt:
                 error.root_enable_failure = enable[1]
             if action == 'enable':
-                self.collect_root_diagnostics(cursor)
-                from .root_action_failure import apply_activation_reason
+                from .root_action_failure import DEADLINE_FRAMES, apply_activation_reason
+                if (enable_attempt and enable and enable[0] == enable_attempt
+                        and enable[1].get('reason') == 'observer-not-ready'):
+                    after = self.collect_root_diagnostics(cursor, deadline_attempt=enable_attempt)
+                    frame = after.get('deadline_frame') if isinstance(after, dict) else None
+                    error.root_enable_failure['deadline_frame'] = diagnostics.context.choice(frame, DEADLINE_FRAMES)
+                else:
+                    self.collect_root_diagnostics(cursor)
                 apply_activation_reason(error, self.tv_info)
             error.root_action = action
             error.root_boundary = 'driver'
