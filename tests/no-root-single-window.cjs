@@ -625,20 +625,23 @@ test('a stopped or replaced preparation owner closes only the still passive inst
   assert.deepEqual(changed.events, ['close']);
 });
 
+const webOS4UA =
+  'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/53.0.2785.34 Safari/537.36 WebAppManager';
+
 test('webOS 4 popup closes on dismiss so focus returns to the app', () => {
   let now = 5000;
-  const ua =
-    'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/53.0.2785.34 Safari/537.36 WebAppManager';
   const h = host(
     '{}',
     'builtin:classic',
     undefined,
     { Date: { now: () => now } },
     false,
-    ua
+    webOS4UA
   );
   h.send('webOSLaunch', h.physical(4));
   h.render();
+  assert.match(h.calls[0].uri, /status$/);
+  h.calls.shift().reply({ returnValue: true });
   assert.match(h.calls[0].uri, /ribbonPresentationContext$/);
   h.calls[0].reply({ ...h.context(4), handoffSupported: true });
   const stream = h.handoffs[0];
@@ -721,7 +724,7 @@ test('#1121: only diagnostic launches report the renderer outcome', () => {
   }
 });
 
-function coldHome() {
+function coldHome(userAgent) {
   let now = 0,
     timer;
   const h = host(
@@ -736,7 +739,9 @@ function coldHome() {
       clearTimeout(id) {
         if (id === timer) timer = null;
       }
-    }
+    },
+    false,
+    userAgent
   );
   h.render();
   h.advance = (ms) => {
@@ -820,10 +825,11 @@ test('#1084: Back, blur, pagehide and replacement revoke a pending readiness rep
   }
 });
 
-test('#1084: a newer grant before WAM relaunch cannot reveal or prematurely hide the window', () => {
+function newerColdGrant(userAgent, expired) {
   for (const relaunch of [true, false]) {
     for (const timedOut of [true, false]) {
-      const h = coldHome();
+      const h = coldHome(userAgent);
+      assert.match(h.calls[0].uri, /status$/);
       h.advance(2500);
       h.calls[0].reply(
         timedOut
@@ -840,9 +846,17 @@ test('#1084: a newer grant before WAM relaunch cannot reveal or prematurely hide
         h.calls[2].reply(h.context(8));
       }
       h.advance(1300);
-      assert.deepEqual(h.events, [relaunch ? 'show' : 'hide']);
+      assert.deepEqual(h.events, [relaunch ? 'show' : expired]);
     }
   }
+}
+
+test('#1164: webOS 4 waits for a newer cold Home and closes on expiry', () => {
+  newerColdGrant(webOS4UA, 'close');
+});
+
+test('#1084: a newer grant before WAM relaunch cannot reveal or prematurely hide the window', () => {
+  newerColdGrant('', 'hide');
 });
 
 test('#1084: failed, clock-reversed or late readiness cannot authorize presentation', () => {

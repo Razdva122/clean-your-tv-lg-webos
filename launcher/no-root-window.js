@@ -11,6 +11,9 @@
     /\bWeb0S\b.*\b(?:AppleWebKit\/538\.2\b|Chrome\/(?:53|68|79)\.).*\bWebAppManager\b/.test(
       window.navigator.userAgent
     );
+  // webOS 4 still needs the cold readiness and superseded-grant checks.
+  var webOS4 =
+    closeOnDismiss && /\bChrome\/53\./.test(window.navigator.userAgent);
   var webOS5 =
     closeOnDismiss && /\bChrome\/68\./.test(window.navigator.userAgent);
   var focusKey = 'tvhome.popup-return-focus.v1';
@@ -402,7 +405,7 @@
       // Never reveal the previous wallpaper while a physical request is pending.
       paint('closed');
       checking = true;
-      var cold = current === coldRevision && !closeOnDismiss,
+      var cold = current === coldRevision && (!closeOnDismiss || webOS4),
         started = Date.now(),
         limit = 1900,
         deadline = started + 2 * limit,
