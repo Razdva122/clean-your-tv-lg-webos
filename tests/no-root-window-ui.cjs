@@ -14,6 +14,8 @@ let origin;
 const contextURI = 'luna://com.gathin.tvhome.renewal/ribbonPresentationContext';
 const webOS2UA =
   'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/538.2 (KHTML, like Gecko) Large Screen WebAppManager Safari/538.2';
+const webOS4UA =
+  'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/53.0.2785.34 Safari/537.36 WebAppManager';
 const webOS5UA =
   'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager';
 const webOS6UA =
@@ -844,6 +846,7 @@ async function video(browser) {
     const failures = [];
     const scenarios = [
       (browser) => appHandoff(browser, webOS2UA),
+      (browser) => appHandoff(browser, webOS4UA),
       (browser) => appHandoff(browser, webOS5UA),
       appHandoff,
       externalHandoff,

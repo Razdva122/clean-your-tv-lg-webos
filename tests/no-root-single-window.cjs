@@ -625,6 +625,30 @@ test('a stopped or replaced preparation owner closes only the still passive inst
   assert.deepEqual(changed.events, ['close']);
 });
 
+test('webOS 4 popup closes on dismiss so focus returns to the app', () => {
+  let now = 5000;
+  const ua =
+    'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/53.0.2785.34 Safari/537.36 WebAppManager';
+  const h = host(
+    '{}',
+    'builtin:classic',
+    undefined,
+    { Date: { now: () => now } },
+    false,
+    ua
+  );
+  h.send('webOSLaunch', h.physical(4));
+  h.render();
+  assert.match(h.calls[0].uri, /ribbonPresentationContext$/);
+  h.calls[0].reply({ ...h.context(4), handoffSupported: true });
+  const stream = h.handoffs[0];
+  stream.reply(lease);
+  stream.reply({ ...lease, observedAt: ++now });
+  assert.equal(h.mode(), 'closed');
+  assert.deepEqual(h.events, ['show', 'close']);
+  assert.match(h.calls.at(-1).uri, /presentationDismissed$/);
+});
+
 test('#1079: only a webOS 5 fullscreen physical Home requests playback pause', () => {
   for (const [chrome, theme, pause] of [
     [68, 'builtin:classic', true],
