@@ -14,6 +14,9 @@ function read(file,limit){
   return bytes.toString('utf8');}
  finally{fs.closeSync(fd);}
 }
+function clearExit(){
+ delete out.relay_exit_code;delete out.relay_release;delete out.relay_exit_age_seconds;
+}
 try{
  var pid=null;
  try{
@@ -26,18 +29,25 @@ try{
   if(item.event==='start'){
    startPid=String(item.pid);current=item.startupSchema===1&&/^[1-9][0-9]{0,8}$/.test(startPid)&&(!pid||pid===startPid);
    out.state=current?((!expected||item.generation===expected)?'starting':'generation-changed'):'unavailable';
-   delete out.home_enabled;delete out.relay_exit_code;return;
+   delete out.home_enabled;clearExit();return;
   }
   if(!current||out.state==='generation-changed')return;
-  if(item.event==='worker-start'){out.state='starting';delete out.home_enabled;delete out.relay_exit_code;}
+  if(item.event==='worker-start'){out.state='starting';delete out.home_enabled;clearExit();}
   if(item.event==='worker'&&item.message==='INPUT_WAIT'){out.state='starting';delete out.home_enabled;}
   if(item.event==='worker'&&/^EXIT [0-9]+$/.test(item.message)){out.state='stopped';delete out.home_enabled;}
   if(item.event==='worker-ready'){
    out.state='ready';if(typeof item.homeEnabled==='boolean')out.home_enabled=item.homeEnabled;
   }
   if(item.event==='worker-exit'){
+   clearExit();
    out.state=item.code===0?'stopped':'failed';delete out.home_enabled;
    if(typeof item.code==='number'&&item.code%1===0&&item.code>=0&&item.code<=255)out.relay_exit_code=item.code;
+   if(item.code===27){
+    if(item.release==='triple-home'||item.release==='sync-dropped')out.relay_release=item.release;
+    var now=Date.now();
+    if(typeof item.time==='number'&&item.time%1===0&&item.time>0&&item.time<=now)
+     out.relay_exit_age_seconds=Math.min(86400,Math.floor((now-item.time)/1000));
+   }
   }
  });
  if(current&&!pid)out.controller_running=false;
@@ -51,7 +61,7 @@ try{
   if(!preference||typeof preference.enabled!=='boolean')out.state='unavailable';else out.home_enabled=preference.enabled;
  }
  if(out.state!=='failed'&&(fs.existsSync(state+'/blocked')||fs.existsSync(state+'/watchdog')))out.state='stopped';
-}catch(e){out.state='unavailable';delete out.home_enabled;}
+}catch(e){out.state='unavailable';delete out.home_enabled;clearExit();}
 process.stdout.write(JSON.stringify(out));
 '''
 
@@ -64,8 +74,15 @@ def summary(value):
         if type(value.get(key)) is bool:
             result[key] = value[key]
     code = value.get('relay_exit_code')
-    if type(code) is int and 0 <= code <= 255:
+    if result['state'] != 'unavailable' and type(code) is int and 0 <= code <= 255:
         result['relay_exit_code'] = code
+        if code == 27 and result['state'] == 'failed':
+            release = value.get('relay_release')
+            if release in ('triple-home', 'sync-dropped'):
+                result['relay_release'] = release
+            age = value.get('relay_exit_age_seconds')
+            if type(age) is int and 0 <= age <= 86400:
+                result['relay_exit_age_seconds'] = age
     return result
 
 

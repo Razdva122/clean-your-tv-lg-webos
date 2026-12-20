@@ -1846,7 +1846,12 @@ function finish(decision) {
   cancelResume();
   if (screenWatch) screenWatch.close();
   clearInterval(timer);
-  log({ event: 'worker-exit', code: code, signal: signal });
+  log({
+    event: 'worker-exit',
+    code: code,
+    signal: signal,
+    release: decision.release
+  });
   if (
     decision.action === 'terminal' &&
     (code || signal) &&
@@ -1977,6 +1982,7 @@ function workerClosed(worker, code, signal) {
   buffer = '';
   waitingForInput = false;
   if (decision.action === 'terminal') {
+    if (code === 27 && worker.reason === 27) decision.release = worker.release;
     if (decision.retryLimit) log({ event: 'worker-restart-limit' });
     finish(decision);
     return;
@@ -2058,9 +2064,13 @@ function start(recovering) {
         lastAck = monotonic();
         continue;
       }
+      // Keep the terminal fence and policy on the original numeric announcement.
+      var release = /^EXIT 27 (triple-home|sync-dropped)$/.exec(line);
+      if (release) line = 'EXIT 27';
       log({ event: 'worker', message: line });
       if (/^EXIT [0-9]+$/.test(line)) {
         worker.reason = Number(line.slice(5));
+        worker.release = release ? release[1] : undefined;
         cancelIrHome();
       }
       if (worker.reason !== undefined || worker.watchdogKill || worker.exited)

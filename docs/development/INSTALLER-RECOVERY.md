@@ -118,7 +118,13 @@ Input loss invalidates READY until the relay signals readiness again. An exit
 announcement ends readiness immediately. The final Stop generation check wins.
 A negative process scan remains reportable when newer telemetry is unavailable.
 Physical Home is recorded separately. Standard reports export fixed startup
-states, booleans and a bounded numeric relay exit code.
+states, booleans and a bounded numeric relay exit code. For exit 27,
+`relay_release` identifies the observed filter decision (`triple-home` or
+`sync-dropped`) when available. `relay_exit_age_seconds` measures the age of
+the saved worker exit at observation on the TV clock, capped at 86400 (one
+day or older). Missing or future timestamps give no age. Even a recent exit
+does not establish that it belongs to the recording or prove a physical
+button press. Older Helpers can report 27 without a category.
 
 No-root supports only existing pending install and pending/removing uninstall
 receipts. Except for the pre-submission case below, offering removal requires a positive bounded ten-second
