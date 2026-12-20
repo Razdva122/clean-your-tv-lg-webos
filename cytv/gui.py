@@ -681,6 +681,7 @@ class Wizard(QMainWindow):
         advanced = self.button('Advanced', lambda: panel.setVisible(advanced.isChecked()), layout=navigation)
         advanced.setObjectName('advancedMaintenance')
         advanced.setCheckable(True)
+        self.button('Check storage only', self.show_storage_preview, layout=navigation)
         navigation.addStretch()
         controls = QVBoxLayout(panel)
         actions = Select()
@@ -703,6 +704,29 @@ class Wizard(QMainWindow):
         self.form_layout.addWidget(panel)
         panel.hide()
         self.button('Back to start', self.home, layout=navigation)
+
+    def show_storage_preview(self):
+        from .storage_preview import eligible
+        self.clear_form()
+        self.maintenance_space.show()
+        self.title.setText(tr('Check storage only'))
+        self.rail_note.setText(tr('Estimates only. No packages will be sent.'))
+        self.subtitle.show()
+        self.subtitle.setText(tr('Choose a paired No-root TV (Developer Mode).'))
+        choices = Select()
+        choices.setAccessibleName(tr('Choose a saved TV'))
+        choices.addItem(tr('Choose a saved TV'), None)
+        for profile in Store().profiles(on_profile_error=lambda _: None):
+            if eligible(profile):
+                choices.addItem(f"{profile['host']}:{profile['port']}", profile)
+        if choices.count() > 1:
+            self.form_layout.addWidget(choices)
+            check = self.button('Check storage only', lambda: self.start('storage-preview', choices.currentData()))
+            check.setEnabled(False)
+            choices.currentIndexChanged.connect(lambda index: check.setEnabled(index > 0))
+        else:
+            self.form_layout.addWidget(WrappedLabel(tr('No saved No-root TV (Developer Mode).')))
+        self.button('Cancel', self.show_maintenance, True).setFocus()
 
     def toggle_diagnostics(self):
         diagnostics = self.diagnostics_toggle.isChecked()
@@ -857,6 +881,8 @@ class Wizard(QMainWindow):
         self.operation_title = next((label for label, key, *_ in
                                      PRIMARY_MAINTENANCE_ACTIONS + ADVANCED_MAINTENANCE_ACTIONS + DIAGNOSTIC_ACTIONS
                                      if key == command), 'Set up my TV')
+        if command == 'storage-preview':
+            self.operation_title = 'Check storage only'
         self.preview.hide()
         self.subtitle.show()
         self.steps.setVisible(command == 'install')
@@ -892,6 +918,25 @@ class Wizard(QMainWindow):
         self.cancel.setEnabled(False)
         self.progress.show()
         self.channel = Channel(self.events.event.emit)
+        if command == 'storage-preview':
+            from . import storage_preview
+            self.subtitle.setText(tr('Estimates only. No packages will be sent.'))
+            self.rail_note.setText(self.subtitle.text())
+            self.preview_stop = threading.Event()
+            self.cancel.setEnabled(True)
+
+            def preview():
+                try:
+                    code = storage_preview.run(Store(), profile, cli.payload_dir(), self.channel.console, self.preview_stop)
+                except Exception:
+                    self.channel.console.error('Could not start this operation')
+                    code = 2
+                self.events.event.emit('done', code)
+
+            self.worker = threading.Thread(target=preview, name='cytv-storage', daemon=False)
+            self.worker.start()
+            return
+
         def work():
             try:
                 args = [command, '--report'] if command == 'doctor' else [command]
@@ -1059,6 +1104,14 @@ class Wizard(QMainWindow):
             self.cancel.setText(tr('Close'))
             self.cancel.setEnabled(True)
             self.clear_form()
+            if self.command == 'storage-preview':
+                self.set_error_state(value not in (0, 130))
+                self.title.setText(tr('Finished' if value == 0 else 'Cancelled' if value == 130 else 'Failed'))
+                self.subtitle.setText(tr('Estimates only. No packages will be sent.'))
+                self.badge.setText(tr('Check storage only'))
+                self.button('Back to start', self.home, True).setFocus()
+                self.reading.verticalScrollBar().setValue(0)
+                return
             plan = self.recovery_plan or {}
             resume_root_reinstall = (self.reinstalling_root and self.selected_profile is not None
                                      and plan.get('disposition') != 'operation-active'
@@ -2125,6 +2178,11 @@ class Wizard(QMainWindow):
             return
         if self.running:
             event.ignore()
+            if self.command == 'storage-preview':
+                self.preview_stop.set()
+                self.cancel.setEnabled(False)
+                self.subtitle.setText(tr('Cancelling…'))
+                return
             if self.pending:
                 self.submit(None)
             else:

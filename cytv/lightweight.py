@@ -26,6 +26,14 @@ def clear_catalog(rows):
                     for row in rows))
 
 
+def inventory_blocker(tv):
+    if getattr(tv, 'clear_media_catalogs', False) is not True:
+        return 'app-catalogs'
+    if getattr(tv, 'inputs_available', False) is not True:
+        return 'tv-inputs'
+    return None
+
+
 def fresh(installer):
     from .no_root_cleanup import _device
     if installer.store.pending(installer.profile):

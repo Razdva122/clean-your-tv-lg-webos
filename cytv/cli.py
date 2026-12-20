@@ -1280,12 +1280,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                     key = tv.key
                                     if (not args.non_interactive and not args.yes
                                             and write.frontend in ('console', 'desktop')):
+                                        from .lightweight import inventory_blocker
                                         installer.confirm_lightweight = None
-                                        if getattr(tv, 'clear_media_catalogs', False) is not True:
-                                            installer.lightweight_blocker = 'app-catalogs'
-                                        elif getattr(tv, 'inputs_available', False) is not True:
-                                            installer.lightweight_blocker = 'tv-inputs'
-                                        else:
+                                        installer.lightweight_blocker = inventory_blocker(tv)
+                                        if installer.lightweight_blocker is None:
                                             installer.confirm_lightweight = lambda: prompts.confirm(
                                                 prompts.HD_PROMPT, ask, write, default=False)
                                     if getattr(tv, 'inputs_available', None) is False:

@@ -1316,7 +1316,7 @@ class GuiTests(unittest.TestCase):
         buttons = {b.text(): b for b in w.form.findChildren(QPushButton) if b.isVisible()}
         self.assertEqual(set(buttons), {
             'Check TV status', 'Return to LG Home', 'Uninstall Clean Your TV',
-            'Advanced', 'Back to start'})
+            'Advanced', 'Check storage only', 'Back to start'})
         self.assertTrue(buttons['Check TV status'].hasFocus())
         for label in ('Check TV status', 'Return to LG Home', 'Uninstall Clean Your TV'):
             button = buttons[label]
