@@ -1148,6 +1148,31 @@ printf '%s' "$cytv_state"
         from .no_root_observer import inspect_root_ssh_storage
         inspect_root_ssh_storage(self, bundles, ramfs)
 
+    def no_root_bundles(self, inventory, companion):
+        """Assemble personalized package bytes locally for setup or preview."""
+        launcher, _ = package.personalize(
+            (self.payload / self._graphics_paths['launcher']).read_bytes(), HOME, inventory,
+            no_root_connection=self.profile.get('connection') or 'developer-mode',
+        )
+        helper = (self.payload / self.manifest['helper']).read_bytes()
+        bundles = {'helper.ipk': helper, 'launcher.ipk': launcher}
+        versions = {HOME: self.manifest['home_version'], HELPER: self.manifest['helper_version']}
+        tile = package.tile_payload(self.payload, self.manifest, 'no-root')
+        if tile or getattr(self, 'homebrew_entry', False):
+            self.require_fresh_single_tile()
+        if tile:
+            bundles[package.TILE_FILES['no-root']], versions[package.TILE_APP] = tile
+        if companion:
+            archive, version = companion
+            bundles[package.SCREENSAVER_IPK] = archive
+            versions[package.SCREENSAVER_APP] = version
+        ribbon = package.ribbon_payload(self.payload, self.manifest, self.tv_info['graphics_resolution'])
+        if ribbon:
+            archive, version = ribbon
+            bundles[package.RIBBON_IPK], _ = package.personalize(archive, package.RIBBON_APP, inventory)
+            versions[package.RIBBON_APP] = version
+        return bundles, versions, tile
+
     def _no_root_packages(self, bundles):
         """Select once, before computing receipt hashes or stopping Helper."""
         root_ssh = self.profile.get('connection') == 'root-ssh'
@@ -1217,27 +1242,7 @@ printf '%s' "$cytv_state"
             return self.install_root(inventory, migrate, reinstall)
         if not ssap_key:
             raise ValueError('Remote-control pairing is required for No-root.')
-        launcher, _ = package.personalize(
-            (self.payload / self._graphics_paths['launcher']).read_bytes(), HOME, inventory,
-            no_root_connection=self.profile.get('connection') or 'developer-mode',
-        )
-        helper = (self.payload / self.manifest['helper']).read_bytes()
-        bundles = {'helper.ipk': helper, 'launcher.ipk': launcher}
-        versions = {HOME: self.manifest['home_version'], HELPER: self.manifest['helper_version']}
-        tile = package.tile_payload(self.payload, self.manifest, 'no-root')
-        if tile or getattr(self, 'homebrew_entry', False):
-            self.require_fresh_single_tile()
-        if tile:
-            bundles[package.TILE_FILES['no-root']], versions[package.TILE_APP] = tile
-        if companion:
-            archive, version = companion
-            bundles[package.SCREENSAVER_IPK] = archive
-            versions[package.SCREENSAVER_APP] = version
-        ribbon = package.ribbon_payload(self.payload, self.manifest, self.tv_info['graphics_resolution'])
-        if ribbon:
-            archive, version = ribbon
-            bundles[package.RIBBON_IPK], _ = package.personalize(archive, package.RIBBON_APP, inventory)
-            versions[package.RIBBON_APP] = version
+        bundles, versions, tile = self.no_root_bundles(inventory, companion)
         original = bundles
         bundles, ramfs = self._no_root_packages(original)
         expected = {}

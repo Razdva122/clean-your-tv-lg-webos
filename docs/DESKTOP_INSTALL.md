@@ -362,6 +362,18 @@ shortfall. If an operation is pending, keep the saved connection and follow
 
 ## Storage estimates in candidate builds
 
+For a saved No-root Developer Mode connection, open **Maintenance → Check storage only**.
+Select the paired TV and choose **Check storage only** again.
+**Cancel** leaves the selection screen without connecting. If the TV is missing,
+the saved keys no longer work or an operation is pending, stop here. The preview
+requires existing credentials and cannot pair again or resume an operation.
+
+The preview reads the TV inventory and free space. It calculates personalized
+package sizes in memory on the computer. It leaves TV settings unchanged
+and sends no packages. Even when everything fits, the result screen offers
+only **Back to start**. Available space, downloaded icons and installer
+overhead can change the result during actual setup.
+
 For a fresh No-root installation through Developer Mode, CYTV checks the
 full package first. After a measured shortfall, interactive setup can show
 a second estimate for 1080p videos and still images without bundled 4K videos.

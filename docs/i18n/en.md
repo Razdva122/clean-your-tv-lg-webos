@@ -66,6 +66,8 @@ The desktop wizard selects your system language automatically; its language sele
 3. For No-root, enter the code from Developer Mode and approve the TV prompt. For Root, use your existing SSH credentials; approve a new SSH identity only for your own TV on a trusted network. If a saved key has changed, stop and investigate.
 4. Follow the wizard. Keep the TV on, stay on the same network and leave CYTV open until it finishes. Do not force-stop the Android app.
 
+**Maintenance → Check storage only**. Choose a paired No-root TV (Developer Mode). Estimates only. No packages will be sent.
+
 For a first No-root installation in Developer Mode, CYTV may show two storage estimates if the full package does not fit. Confirm only if you want 1080p videos and still images without bundled 4K videos. Enter cancels. If interrupted, keep the saved connection and recovery data. Recovery can finish setup only if every package is verified. An interruption may require a separate uninstall. Only verified packages from this setup can be removed.
 
 If icon downloads are slow on desktop, skip the remaining icons to continue setup.
