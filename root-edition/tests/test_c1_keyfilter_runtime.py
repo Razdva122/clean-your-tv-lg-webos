@@ -1885,6 +1885,41 @@ class RuntimeTests(unittest.TestCase):
         self.admission = dict(self.generic(), model='OLED48A19LA', firmware='03.53.45', webos='6.5.3')
         self.check_ui_failure_recovery(lambda: self.k.restore_for_removal(self.root, self.uid))
 
+    def test_webos6_removal_surface_result_only_uses_existing_calls(self):
+        self.admission = dict(self.generic(), model='55UP8100PCB', firmware='03.60.96', webos='6.6.0')
+        self.prepare()
+        chain = [{'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]
+        failure = dict(self.proof(), returnValue=False, reason='ui_release_failed', close_result='rejected-1')
+        home = dict(appId=self.k.STOCK, windowType=self.k.HOME)
+        project = dict(appId=self.k.APP, windowType=self.k.CARD, visible=True)
+        for rows, expected in (
+                ([home, project], 'cytv-visible'), ([], 'home-unconfirmed'),
+                ([dict(home, visible=False)], 'home-unconfirmed'),
+                ([home, dict(project, appId='private.example')], 'other-visible'),
+                ([project, dict(project, visible=False)], 'unknown'),
+                ([home, dict(project, displayId=1)], 'unknown'),
+                ([project, None], 'unreadable'), (None, 'unreadable'), ([home], None)):
+            with self.subTest(expected=expected), patch.object(self.k, 'native', side_effect=[
+                    failure, self.proof(), self.proof()]) as native, patch.object(
+                    self.k, 'read_chain', return_value=chain), patch.object(self.k, 'luna', side_effect=[
+                        dict(returnValue=True, appId=self.k.STOCK),
+                        dict(returnValue=True, foregroundAppInfo=rows)]) as luna:
+                if expected is None:
+                    self.assertEqual(self.k.restore_for_removal(self.root, self.uid), 'restored')
+                else:
+                    with self.assertRaises(ValueError) as caught:
+                        self.k.restore_for_removal(self.root, self.uid)
+                    error = caught.exception
+                    self.assertEqual(error.surface_result, expected)
+                    self.assertEqual(error.restore_check, 'stock-surface-unavailable' if rows is None
+                                     else 'stock-surface-unverified')
+                    self.assertEqual(error.close_result, 'rejected-1')
+                self.assertEqual([call[0][0] for call in luna.call_args_list], [
+                    'luna://com.webos.applicationManager/getForegroundAppInfo',
+                    'luna://com.webos.surfacemanager/getForegroundAppInfo'])
+                self.assertEqual(native.call_count, 3 if expected is None else 2)
+
+
     def test_webos6_removal_with_home_over_content(self):
         self.admission = dict(self.generic(), model='65NANO926PB', firmware='03.34.55', webos='6.3.2')
         work = self.root

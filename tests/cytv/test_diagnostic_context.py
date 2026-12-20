@@ -117,6 +117,26 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(later['first_failure']['status']['product']['last_failure']['cleanup_probe'],expected)
         self.assertNotIn('PRIVATE',json.dumps([report,later]))
 
+    def test_surface_result_in_saved_removal_report_is_scoped_and_fixed(self):
+        self.profile = state.target('192.0.2.55', 'root')
+        self.store.begin(self.profile, 'install')
+        self.store.request_clean_removal(self.profile)
+        for value in ('cytv-visible', 'home-unconfirmed', 'other-visible', 'unknown', 'unreadable',
+                      'PRIVATE/window', {'id': 'PRIVATE'}, False):
+            for check in ('stock-surface-unverified', 'stock-surface-unavailable', 'stock-routing-unverified'):
+                probe = dict(exception_type='ValueError', native_reason='ui_release_failed',
+                             restore_check=check, surface_result=value, rows=['PRIVATE'])
+                failure = dict(cleanup_step='runtime-restore', cleanup_probe=probe, exception_type='ValueError')
+                report = self.report('uninstall', 'uninstall', UserError('blocked'),
+                                     status={'device': {'product': {'last_failure': failure}}})
+                detail = report['status']['product']['last_failure']['cleanup_probe']
+                self.assertEqual(detail['restore_check'], check)
+                allowed = (check == 'stock-surface-unverified' and type(value) is str and 'PRIVATE' not in value
+                           or check == 'stock-surface-unavailable' and value == 'unreadable')
+                self.assertEqual(detail.get('surface_result'), value if allowed else None)
+                self.assertNotIn('PRIVATE', json.dumps(report))
+
+
     def test_runtime_restore_diagnostic_preserves_native_and_proof_causes(self):
         self.profile = state.target('192.0.2.55', 'root')
         self.store.begin(self.profile, 'install')
