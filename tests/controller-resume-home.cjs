@@ -2478,3 +2478,21 @@ test('#1084: LG Home overtaking a pending foreground read cannot pause the old p
   assert.equal(reply.eligible, false);
   assert.equal(reply.content, null);
 });
+
+test('#1136: a primary Home card switching to another app stays there', () => {
+  for (const target of ['youtube.leanback.v4', 'disneyplus', 'other.app']) {
+    const c = controller();
+    c.fg('stremio');
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls().at(-1);
+    launch.reply();
+    c.fg(HOME);
+    const reply = c.ribbonControl('presentationContext');
+    assert.equal(reply.generation, launch.request.params.cytvHome.generation);
+    const count = c.homeCalls().length;
+    c.fg(target);
+    c.advance(10000);
+    assert.equal(c.homeCalls().length, count);
+    assert(!c.files.has(handoffPath));
+  }
+});

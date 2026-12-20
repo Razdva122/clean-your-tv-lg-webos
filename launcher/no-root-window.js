@@ -1,6 +1,8 @@
 // Canonical No-root Home renders its wallpaper or Ribbon in one WAM window.
 (function () {
   'use strict';
+  // Selected together with the opaque CARD manifest, never via launch params.
+  var fullscreenCard = false;
   var native = window.webOSSystem || window.PalmSystem;
   var service = 'luna://com.gathin.tvhome.renewal/';
   // On webOS TV 2.x the popup plane releases focus on surface removal.
@@ -20,6 +22,7 @@
     coldRevision,
     route,
     clearView,
+    suspendCard,
     checking = false,
     backgrounded = false,
     passive = false,
@@ -131,7 +134,9 @@
     if (clearView) clearView();
   }
   window.HomePageVisibility.onChange(function () {
-    if (window.HomePageVisibility.isHidden()) hide();
+    if (!window.HomePageVisibility.isHidden()) return;
+    if (fullscreenCard && suspendCard && suspendCard()) return;
+    hide();
   });
   window.addEventListener('pagehide', function () {
     coldReceived = true;
@@ -197,6 +202,14 @@
       wallpaper('decoder-context', underlay);
       wallpaper('no-root-window', next !== 'full');
     }
+    // WAM may restore a suspended card by visibility alone. Retain the
+    // rendered view and its focus, but revoke outstanding tile callbacks.
+    suspendCard = function () {
+      if (mode !== 'full' || checking || pending) return false;
+      ++activation;
+      finishBoot(visibleBoot);
+      return true;
+    };
     clearView = function () {
       clearTimeout(retry);
       stopHandoff();
@@ -225,7 +238,7 @@
           1200
         );
       if (native) {
-        if (closeOnDismiss || closePopup) {
+        if (fullscreenCard || closeOnDismiss || closePopup) {
           if (ready)
             try {
               window.localStorage.setItem(
@@ -332,7 +345,7 @@
         }
       } catch (_) {}
       if (native && typeof native.activate === 'function') native.activate();
-      watchHandoff(context, current);
+      if (!fullscreenCard) watchHandoff(context, current);
       if (boot)
         window.requestAnimationFrame(function () {
           window.requestAnimationFrame(function () {
@@ -516,8 +529,9 @@
             if (resumeTheme(request)) return;
             checking = false;
             generation = hint.generation;
-            underlay = fact.content !== false;
-            show(fact.eligible && ribbon() ? 'overlay' : 'full', reply);
+            underlay = !fullscreenCard && fact.content !== false;
+            var overlay = !fullscreenCard && fact.eligible && ribbon();
+            show(overlay ? 'overlay' : 'full', reply);
             if (current === revision && mode !== 'closed') report(mode);
           },
           remaining
@@ -581,6 +595,8 @@
     return {
       dismiss: dismiss,
       acceptsInput: function (code) {
+        if (fullscreenCard && window.HomePageVisibility.isHidden())
+          return false;
         return (
           (ready && mode !== 'closed') ||
           (checking && (code === 461 || code === 27))

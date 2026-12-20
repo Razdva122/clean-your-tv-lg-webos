@@ -10,7 +10,8 @@ function host(
   beforeInstall,
   clock = {},
   prefixedVisibility = false,
-  userAgent = ''
+  userAgent = '',
+  source
 ) {
   const doc = new EventTarget();
   const win = new EventTarget();
@@ -58,7 +59,8 @@ function host(
     { window: win, document: doc }
   );
   vm.runInNewContext(
-    fs.readFileSync(require.resolve('../launcher/no-root-window'), 'utf8'),
+    source ||
+      fs.readFileSync(require.resolve('../launcher/no-root-window'), 'utf8'),
     { window: win, document: doc, Date, setTimeout, clearTimeout, ...clock }
   );
   const send = (type, detail) =>
@@ -836,4 +838,108 @@ test('#1084: failed, clock-reversed or late readiness cannot authorize presentat
     assert.deepEqual(h.events, ['hide']);
     assert.equal(h.calls.length, 1);
   }
+});
+
+// Exercise the actual source transformation without compiling the retired
+// companion, producing an IPK or assuming access to a TV.
+function windowProfiles() {
+  const script = `
+import json, runpy
+from pathlib import Path
+from unittest.mock import patch
+builder = runpy.run_path('scripts/build-cytv.py')['no_root_web_apps']
+launcher = {p.name: p.read_bytes() for p in Path('launcher').iterdir() if p.is_file()}
+launcher['apps.js'] = launcher['config.js'] = b'void 0;'
+def profile(**options):
+    app, _ = builder(launcher, '1920x1080', **options)
+    return dict(info=json.loads(app['appinfo.json']), source=app['no-root-window.js'].decode())
+with patch.dict(builder.__globals__, compile_web=lambda files: files):
+    standard = profile(single_tile=True)
+    card = profile(single_tile=True, fullscreen_card=True)
+    assert standard['info'].pop('cytvPreparesHome') is True
+    assert card['info'] == dict(standard['info'], defaultWindowType='card', transparent=False)
+    print(json.dumps([profile(), profile(fullscreen_card=True)]))
+`;
+  return JSON.parse(
+    require('node:child_process').execFileSync(
+      'python3',
+      ['-B', '-c', script],
+      {
+        cwd: require('node:path').resolve(__dirname, '..')
+      }
+    )
+  );
+}
+function openPhysical(profile, theme) {
+  const h = host('{}', theme, undefined, {}, false, '', profile.source);
+  h.send('webOSLaunch', h.physical(4));
+  h.render();
+  h.calls.shift().reply({ returnValue: true });
+  h.calls.shift().reply({ ...h.context(4), handoffSupported: true });
+  h.visibility = (hidden) => {
+    h.doc.hidden = hidden;
+    h.send('visibilitychange');
+  };
+  return h;
+}
+test('#1136: model WAM replacing a CARD while the original POPUP survives', () => {
+  const [popup, card] = windowProfiles();
+  assert.equal(popup.info.defaultWindowType, 'popup');
+  assert.equal(popup.info.transparent, true);
+  assert.deepEqual(card.info, {
+    ...popup.info,
+    defaultWindowType: 'card',
+    transparent: false
+  });
+  for (const profile of [popup, card]) {
+    for (const target of ['YouTube', 'Disney+']) {
+      const h = openPhysical(profile, 'builtin:classic');
+      assert.equal(h.mode(), 'full');
+      // The OS owns this step. No paired handoff is published on this trace.
+      if (profile.info.defaultWindowType === 'card') h.visibility(true);
+      assert.equal(h.controller.acceptsInput(), profile === popup, target);
+      assert.deepEqual(h.events, ['show']);
+      if (profile === popup) {
+        assert.equal(h.controller.dismiss(), true);
+        assert.deepEqual(h.events, ['show', 'hide']);
+        continue;
+      }
+      assert.equal(h.handoffs.length, 0);
+      h.visibility(false);
+      assert.equal(h.controller.acceptsInput(), true);
+      assert.deepEqual(h.events, ['show'], 'resume must not force activation');
+    }
+  }
+});
+test('#1136: fullscreen Ribbon, panel, re-open, late replies and Back', () => {
+  const [, card] = windowProfiles();
+  const h = openPhysical(card, 'builtin:ribbon');
+  assert.equal(h.mode(), 'full');
+  h.win.dispatchEvent(new Event('blur'));
+  h.send('visibilitychange');
+  assert.equal(h.controller.acceptsInput(461), true);
+  const old = h.controller.beginLaunch();
+  h.visibility(true);
+  h.send('webOSRelaunch', h.physical(5));
+  h.send('webOSRelaunch', h.physical(6));
+  h.calls[1].reply(h.context(6));
+  h.visibility(false);
+  h.calls[0].reply(h.context(5));
+  assert.equal(h.controller.dismissAfterLaunch(old), false);
+  assert.equal(h.controller.token().generation, 6);
+  assert.deepEqual(h.events, ['show', 'show']);
+  assert.equal(h.controller.acceptsInput(461), true);
+  assert.equal(h.controller.dismiss(), true);
+  assert.deepEqual(h.events, ['show', 'show', 'close']);
+  assert.equal(h.calls.at(-1).args.generation, 6);
+});
+test('#1136: a suspended card revokes tile callbacks even without relaunch', () => {
+  const [, card] = windowProfiles();
+  const h = openPhysical(card, 'builtin:classic');
+  const token = h.controller.beginLaunch();
+  h.visibility(true);
+  h.visibility(false);
+  assert.equal(h.controller.dismissAfterLaunch(token), false);
+  assert.equal(h.controller.acceptsInput(461), true);
+  assert.deepEqual(h.events, ['show']);
 });

@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -380,7 +381,7 @@ def retired_no_root_companion(app, info):
     })
 
 
-def no_root_web_apps(launcher, resolution, *, single_tile=False, version=None):
+def no_root_web_apps(launcher, resolution, *, single_tile=False, version=None, fullscreen_card=False):
     from ribbon.package_home import encoded
     from scripts.screensaver_package import settings_script
 
@@ -389,11 +390,19 @@ def no_root_web_apps(launcher, resolution, *, single_tile=False, version=None):
     if info.get('id') != 'com.gathin.tvhome' or info.get('type') != 'web' or info.get('main') != 'index.html':
         raise ValueError('Unexpected canonical No-root Home identity')
     info.update(resolution=resolution, defaultWindowType='popup', transparent=True, handlesRelaunch=True, keepAlive=True)
+    # Experimental No-root profile for #1136. A CARD cannot overlay a player
+    # or be prepared as an invisible popup. Never select it by default.
+    if fullscreen_card:
+        info.update(defaultWindowType='card', transparent=False)
+        app['no-root-window.js'] = replace_home_source(
+            app['no-root-window.js'], b'var fullscreenCard = false;', b'var fullscreenCard = true;')
     info.pop('splashBackground', None)
     if version is not None and version != info['version']:
         info.update(version=version, themeEngineVersion=info.get('themeEngineVersion', info['version']))
     if single_tile:
-        info.update(visible=False, cytvProductGeneration=2, cytvPreparesHome=True)
+        info.update(visible=False, cytvProductGeneration=2)
+        if not fullscreen_card:
+            info['cytvPreparesHome'] = True
     app['appinfo.json'] = encoded(info)
     app['screensaver-config.js'] = settings_script()
     popup = retired_no_root_companion(app, info)
@@ -420,9 +429,10 @@ def add_no_root_companions(files, ribbon):
         add_companion_resources(files, prefix, 'ribbon-companion', json.loads(ribbon['appinfo.json']), ribbon)
 
 
-def build_no_root_home(launcher, renewal, resolution, *, single_tile=False, version=None):
+def build_no_root_home(launcher, renewal, resolution, *, single_tile=False, version=None, fullscreen_card=False):
     from ribbon.package_home import encoded
-    app, popup = no_root_web_apps(launcher, resolution, single_tile=single_tile, version=version)
+    app, popup = no_root_web_apps(launcher, resolution, single_tile=single_tile, version=version,
+                                  fullscreen_card=fullscreen_card)
     if version is not None and version != json.loads(launcher['appinfo.json'])['version']:
         service = json.loads(renewal['package.json'])
         renewal = {**renewal, 'package.json': encoded(dict(service, version=version))}
@@ -447,7 +457,13 @@ def stage_sdk_home(output, resolution):
     return companion
 
 
-def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratch):
+def feedback_card(versions, desktop, single_tile):
+    # Unpublished #1136 desktop experiment. No release, SDK or mobile builds.
+    return (versions['release'] == '1.34.2136' and desktop and not single_tile
+            and sys.platform == 'darwin' and platform.machine() == 'arm64')
+
+
+def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratch, desktop=False):
     helper = None if single_tile else helper_baseline(versions['helper'])
     if helper is None:
         import ziglang
@@ -477,19 +493,20 @@ def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratc
     (payload / 'screensaver.ipk').write_bytes(screensaver_package())
     launcher, renewal = no_root_home_sources()
     for resolution, paths in GRAPHICS.items():
-        home, popup = build_no_root_home(launcher, renewal, resolution, single_tile=single_tile)
+        home, popup = build_no_root_home(launcher, renewal, resolution, single_tile=single_tile,
+                                         fullscreen_card=feedback_card(versions, desktop, single_tile))
         (payload / paths['launcher']).write_bytes(home)
         (payload / package.RIBBON_FILES[resolution]).write_bytes(popup)
     (payload / 'fallback.png').write_bytes(launcher['brand-v2-icon.png'])
     return launcher
 
 
-def _prepare_payload(payload, work, versions, *, single_tile=False):
+def _prepare_payload(payload, work, versions, *, single_tile=False, desktop=False):
     # Compiler intermediates stay local to this attempt. Only Zig's own caches
     # are shared, so a child left running cannot write into a later attempt.
     scratch = payload.parent
     stage_installer_support(payload, work)
-    launcher = stage_no_root_packages(payload, work, versions, single_tile=single_tile, scratch=scratch)
+    launcher = stage_no_root_packages(payload, work, versions, single_tile=single_tile, scratch=scratch, desktop=desktop)
     from scripts.chinese_fonts import with_fonts
     launcher = with_fonts(launcher)
     (payload / 'fonts').mkdir()
@@ -545,7 +562,7 @@ def _prepare_payload(payload, work, versions, *, single_tile=False):
 
 
 @contextmanager
-def _payload_build(*, single_tile=False):
+def _payload_build(*, single_tile=False, desktop=False):
     work = ROOT / 'build/cytv'
     workspace = work / '.cytv-payload-build'
     if workspace.resolve() != workspace:
@@ -579,7 +596,7 @@ def _payload_build(*, single_tile=False):
             if single_tile:
                 _prepare_payload(staged, work, versions, single_tile=True)
             else:
-                _prepare_payload(staged, work, versions)
+                _prepare_payload(staged, work, versions, desktop=desktop)
             package.verify_payload(staged)
             verify_release_versions(staged, versions)
             # Replace whole directories. Unlocked readers can briefly see
@@ -610,7 +627,7 @@ def main():
     parser.add_argument('--desktop', action='store_true', help='Also build the Windows GUI ZIP, macOS app or Debian package')
     parser.add_argument('--single-tile', action='store_true', help='Build the single-entry candidate installer payload')
     args = parser.parse_args()
-    with _payload_build(single_tile=args.single_tile) as payload:
+    with _payload_build(single_tile=args.single_tile, desktop=args.desktop) as payload:
         print('Public TV payload verified:', payload)
         if not args.payload_only:
             build_host(payload, args.desktop)
