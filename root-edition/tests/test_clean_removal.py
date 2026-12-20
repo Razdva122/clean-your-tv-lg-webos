@@ -1072,6 +1072,18 @@ class PackageRemoval(unittest.TestCase):
 
 
 class PartialDeviceRemoval(unittest.TestCase):
+    def test_surface_result_revalidated_at_child_boundary(self):
+        from install_driver import cleanup_probe_details
+        for reason, check, value in (
+                ('effect_busy', 'stock-surface-unverified', 'cytv-visible'),
+                ('ui_release_failed', 'stock-routing-unverified', 'unknown'),
+                ('ui_release_failed', 'stock-surface-unavailable', 'cytv-visible'),
+                ('ui_release_failed', 'stock-surface-unverified', ['PRIVATE']),
+                ('ui_release_failed', 'stock-surface-unverified', 'cytv-visible/PRIVATE')):
+            detail = cleanup_probe_details(dict(exception_type='ValueError', native_reason=reason,
+                                                restore_check=check, surface_result=value))
+            self.assertNotIn('surface_result', detail)
+
     def test_isolated_embedded_rollback_requires_live_alias_retirement(self):
         driver, identifier, *_ = self.fixture(fresh=True)
         import provision, hashlib, json
@@ -1467,6 +1479,10 @@ def luna(uri, payload):
                     probe = blocked['last_failure']['cleanup_probe']
                     self.assertEqual('ui_release_failed', probe['native_reason'])
                     self.assertEqual(expected, probe['restore_check'])
+                    if content_home and refusal == surface_refusal:
+                        self.assertEqual(probe['surface_result'], 'unreadable')
+                    else:
+                        self.assertNotIn('surface_result', probe)
                     self.assertEqual(probe.get('close_result'), 'rejected-41')
                     self.assertNotIn('PRIVATE', str(probe))
                     self.assertTrue(present)
@@ -1486,6 +1502,12 @@ def luna(uri, payload):
                     probe = blocked['last_failure']['cleanup_probe']
                     self.assertEqual(probe['native_reason'], 'ui_release_failed')
                     self.assertEqual(probe['restore_check'], 'stock-surface-unverified')
+                    if not content_home:
+                        self.assertNotIn('surface_result', probe)
+                    elif surfaces == []:
+                        self.assertEqual(probe['surface_result'], 'home-unconfirmed')
+                    elif surfaces == [stock, dict(stock, appId=backend.APP)]:
+                        self.assertEqual(probe['surface_result'], 'cytv-visible')
                     self.assertTrue(present)
                     self.assertFalse(any(call.startswith('remove-') for call in calls))
                     self.assertEqual(driver.ownership.store.read('request-'+identifier), original)

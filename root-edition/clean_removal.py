@@ -301,6 +301,7 @@ def _cleanup_child_report(action, *args, **kwargs):
         detail['native_reason']=getattr(error,'native_reason',None)
         detail['close_result']=getattr(error,'close_result',None)
         detail['restore_check']=getattr(error,'restore_check',None)
+        detail['surface_result']=getattr(error,'surface_result',None)
         detail['frames']=[{'file':Path(frame.filename).name,'line':frame.lineno}
             for frame in traceback.extract_tb(error.__traceback__)][-8:]
         return {'returnValue':False,'cleanup_probe':cleanup_probe_details(detail)}
@@ -727,6 +728,7 @@ def compact_audit(record, store):
                     detail.pop('native_reason', None)
                     detail.pop('close_result', None)
                     detail.pop('restore_check', None)
+                    detail.pop('surface_result', None)
                 result[key]=detail
         luna=value.get('luna')
         if (type(luna) is dict and luna.get('call') in (*CALLS.values(),'other')

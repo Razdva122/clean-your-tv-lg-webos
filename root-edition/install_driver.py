@@ -50,6 +50,12 @@ def cleanup_probe_details(value):
                 'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
                 'stock-routing-unverified'):
             result['restore_check']=check
+            surface = value.get('surface_result')
+            if type(surface) is str and (
+                    check == 'stock-surface-unavailable' and surface == 'unreadable'
+                    or check == 'stock-surface-unverified' and surface in (
+                        'cytv-visible', 'home-unconfirmed', 'other-visible', 'unknown', 'unreadable')):
+                result['surface_result'] = surface
     return result
 
 
