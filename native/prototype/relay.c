@@ -163,6 +163,18 @@ static int compatible(int in, int out) {
 static int startup_in, startup_out, home_disabled, allow_absent;
 static uint64_t startup_ack;
 static struct filter pending_keys;
+/* Observe the triggering edge only after the filter has decided to release.
+ * This tag has no role in stop, cleanup, or the process exit status. */
+static const char *release_tag;
+static int observe_filter(struct filter *f, const struct ev *e, uint64_t t) {
+  int action = filter_event(f, e, t);
+  if (action == RELEASE) {
+    if (e->type == 0 && e->code == 3) release_tag = " sync-dropped";
+    else if (e->type == 1 && e->code == 773 && e->value == 0) release_tag = " triple-home";
+    else release_tag = "";
+  }
+  return action;
+}
 enum { INPUT_REMOVED=33 };
 /* Inspect already-queued edges without forwarding them. Anchor kernel event
  * spacing to the monotonic clock used by the running filter. */
@@ -176,7 +188,7 @@ static int queued_emergency(struct filter *filter,const struct ev *events,int co
   uint64_t t=(uint64_t)e->sec*1000+e->usec/1000;
   uint64_t ago=t<=end?end-t:0;
   if(!grabbed&&e->type==0&&e->code==3){memset(filter,0,sizeof *filter);continue;}
-  if(filter_event(filter,e,grabbed?(ago<now?now-ago:0):t)==RELEASE)return 1;
+  if(observe_filter(filter,e,grabbed?(ago<now?now-ago:0):t)==RELEASE)return 1;
  }
  return 0;
 }
@@ -259,7 +271,7 @@ static int magic_event(struct magic_input *m, struct filter *f, const struct ev 
   /* Cursor notifications and unrelated key releases in a queued batch
    * must not advance gesture time. Other key presses still interrupt it. */
   if (e->type == 1 && e->code != 773 && (e->code == 1198 || !e->value)) return PASS;
-  return filter_event(f, e, t);
+  return observe_filter(f, e, t);
 }
 /* The source is grabbed. Every exit goes through key-up, ungrab and close. */
 static int forward_input(int in,int out,int ir){
@@ -298,7 +310,7 @@ static int forward_input(int in,int out,int ir){
     irClock = clock;
     if (clock == IR_INVALID) continue;
    }
-   if(filter_event(&irf,e+i,t)==RELEASE){reason=27;stop=1;break;}
+   if(observe_filter(&irf,e+i,t)==RELEASE){reason=27;stop=1;break;}
    if(e[i].code!=773)continue;
    if(e[i].value==1&&!irDown)irDown=t;
    else if (e[i].value == 0 && irDown) {
@@ -424,6 +436,7 @@ static int attach_inputs(int reconnecting, int *source, int *destination, int *i
 }
 
 int main(int argc, char **argv) {
+  release_tag = "";
   setup_generation = NULL;
   generation_cancelled = 0;
   home_disabled = argc > 1 && !strcmp(argv[argc - 1], "--home-off");
@@ -500,7 +513,9 @@ int main(int argc, char **argv) {
     generation_cancelled = 1;
     latch_stop(29);
   }
-  if (report("EXIT %d\n", reason) < 0 && reason != 31 && reason != 30) {
+  /* Only extend the existing terminal write for a compatible controller. */
+  const char *detail = reason == 27 ? getenv("CYTV_RELAY_RELEASE_V1") : NULL;
+  if (report("EXIT %d%s\n", reason, detail && !strcmp(detail, "1") ? release_tag : "") < 0 && reason != 31 && reason != 30) {
     latch_stop(30);
     reason = 30;
   }

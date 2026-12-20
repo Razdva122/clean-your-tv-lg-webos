@@ -1,6 +1,8 @@
 import errno
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -531,7 +533,63 @@ class HomeDiagnosticsTests(unittest.TestCase):
             self.assertEqual(remote.commands[-1]['cmd'],'diagnostics-stop')
             path = diagnostics.create_report(store, 'home-diagnostics', profile, 'home-diagnostics', failure.exception)
             self.assertEqual(json.loads(path.read_text()).get('helper_diagnostics'),
-                             {'failure_stage': 'start-unacknowledged', 'scenario': 'usual-home'})
+                             {'failure_stage': 'start-unacknowledged', 'scenario': 'usual-home',
+                              'startup': {'state': 'unavailable'}})
+
+    @unittest.skipUnless(shutil.which('node'), 'requires Node')
+    def test_unacknowledged_recording_reports_only_saved_release_category_and_age(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / 'state'
+            directory.mkdir()
+            log = directory / 'controller.log'
+            start = dict(event='start', startupSchema=1, pid=1234, generation='PRIVATE')
+            failed = dict(state='failed', controller_running=False, relay_exit_code=27)
+            remote = Mock()
+
+            def run(command, timeout=None):
+                if timeout is None:
+                    return ''
+                _, flag, program, generation = shlex.split(command)
+                program = program.replace("'/media/developer/apps/usr/palm/applications/com.local.nativehome'",
+                                          json.dumps(Path(tmp).as_posix()))
+                return subprocess.check_output(['node', flag, 'Date.now=function(){return 200000000};' + program,
+                                                generation], text=True)
+
+            remote.run.side_effect = run
+            store = state.Store(tmp)
+            profile = state.target('192.0.2.55', 'no-root')
+
+            def capture(*events):
+                log.write_text(''.join(json.dumps(item) + '\n' for item in (start, *events)))
+                with patch('time.sleep'), patch('time.monotonic', side_effect=[0, 0, 1, 6]):
+                    with self.assertRaises(UserError) as failure:
+                        diagnostics.collect_home_report(remote, store, profile, Mock())
+                self.assertEqual(json.loads(remote.upload.call_args.args[1])['cmd'], 'diagnostics-stop')
+                path = diagnostics.create_report(store, 'home-diagnostics', profile, 'home-diagnostics', failure.exception)
+                result = json.loads(path.read_text())['helper_diagnostics']
+                self.assertEqual(result['failure_stage'], 'start-unacknowledged')
+                return result['startup']
+
+            exit_record = dict(event='worker-exit', code=27)
+            for tag in ('triple-home', 'sync-dropped'):
+                saved = dict(exit_record, release=tag, time=199940000)
+                self.assertEqual(capture(saved), dict(failed, relay_release=tag, relay_exit_age_seconds=60))
+            self.assertEqual(capture(exit_record), failed)
+            for timestamp in (None, -1, 0, True, 'PRIVATE', 200000001):
+                self.assertEqual(capture(dict(saved, time=timestamp)), dict(failed, relay_release=tag))
+            for newer in (dict(event='worker-ready'), dict(event='worker', message='INPUT_WAIT'),
+                          dict(event='worker', message='EXIT 17')):
+                self.assertEqual(capture(saved, newer), dict(state='stopped', controller_running=False))
+            self.assertEqual(capture(dict(exit_record, time=199999500)), dict(failed, relay_exit_age_seconds=0))
+            self.assertEqual(capture(saved, start), dict(state='stopped', controller_running=False))
+            self.assertEqual(capture(dict(saved, code=17)), dict(failed, relay_exit_code=17))
+            self.assertEqual(capture(dict(exit_record, release='PRIVATE', time=200000001)), failed)
+            self.assertEqual(capture(dict(exit_record, time=1)), dict(failed, relay_exit_age_seconds=86400))
+            self.assertEqual(capture(saved, {'event': 'worker-start'}, exit_record), failed)
+            self.assertEqual(capture(saved, {'event': 'worker-exit', 'code': None}),
+                             dict(state='failed', controller_running=False))
+            remote.run.side_effect = lambda command, **kw: 'unreadable' if kw else ''
+            self.assertEqual(capture(saved), {'state': 'unavailable'})
 
     def test_cli_exports_failed_control_upload_separately_from_log_read_failure(self):
         from cytv import cli

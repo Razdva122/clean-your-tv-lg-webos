@@ -575,7 +575,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                 from .helper_startup import observe_remote
                 error.home_startup_observation = observe_remote(remote)
             except Exception:
-                pass  # Keep the original diagnostics failure if observation fails.
+                error.home_startup_observation = {'state': 'unavailable'}
         if failure_stage == 'start-upload' and isinstance(error, TVCommandError):
             error.home_diagnostic_directory = _observe_home_diagnostic_directory(remote, directory)
         raise
