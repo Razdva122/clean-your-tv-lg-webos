@@ -459,7 +459,7 @@ def stage_sdk_home(output, resolution):
 
 def feedback_card(versions, desktop, single_tile):
     # Unpublished #1136 desktop experiment. No release, SDK or mobile builds.
-    return (versions['release'] == '1.34.2136' and desktop and not single_tile
+    return (versions.get('release') == '1.34.2136' and desktop and not single_tile
             and sys.platform == 'darwin' and platform.machine() == 'arm64')
 
 
@@ -595,8 +595,10 @@ def _payload_build(*, single_tile=False, desktop=False):
             versions = json.loads((ROOT / 'release-versions.json').read_text())
             if single_tile:
                 _prepare_payload(staged, work, versions, single_tile=True)
+            elif feedback_card(versions, desktop, single_tile):
+                _prepare_payload(staged, work, versions, desktop=True)
             else:
-                _prepare_payload(staged, work, versions, desktop=desktop)
+                _prepare_payload(staged, work, versions)
             package.verify_payload(staged)
             verify_release_versions(staged, versions)
             # Replace whole directories. Unlocked readers can briefly see
@@ -627,7 +629,10 @@ def main():
     parser.add_argument('--desktop', action='store_true', help='Also build the Windows GUI ZIP, macOS app or Debian package')
     parser.add_argument('--single-tile', action='store_true', help='Build the single-entry candidate installer payload')
     args = parser.parse_args()
-    with _payload_build(single_tile=args.single_tile, desktop=args.desktop) as payload:
+    options = {'single_tile': args.single_tile}
+    if args.desktop and not args.payload_only:
+        options['desktop'] = True
+    with _payload_build(**options) as payload:
         print('Public TV payload verified:', payload)
         if not args.payload_only:
             build_host(payload, args.desktop)

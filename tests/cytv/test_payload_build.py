@@ -160,6 +160,25 @@ class PayloadBuildTests(unittest.TestCase):
         self.assertTrue(self.output.is_symlink())
         self.assertEqual(package.verify_payload(external), self.original_manifest)
 
+    def test_card_feedback_only_for_the_selected_mac_desktop(self):
+        for system, cpu, args, expected in (
+                ('darwin', 'arm64', ['--desktop'], True),
+                ('darwin', 'x86_64', ['--desktop'], False),
+                ('linux', 'arm64', ['--desktop'], False),
+                ('darwin', 'arm64', ['--payload-only'], False),
+                ('darwin', 'arm64', [], False)):
+            with self.subTest(system=system, cpu=cpu, args=args), tempfile.TemporaryDirectory() as name:
+                root = Path(name).resolve()
+                (root / 'release-versions.json').write_text('{"release":"1.34.2136"}')
+                def prepare(payload, work, versions, *, desktop=False):
+                    self.assertEqual(desktop, expected)
+                    write_payload(payload, {'selection.txt': str(desktop).encode()})
+                with (self.prepared(prepare), patch.dict(self.namespace, {'ROOT': root, 'build_host': Mock()}),
+                      patch.object(sys, 'platform', system), patch('platform.machine', return_value=cpu),
+                      patch.object(sys, 'argv', ['build-cytv.py', *args])):
+                    self.namespace['main']()
+                    self.assertEqual((root / 'build/cytv/payload/selection.txt').read_text(), str(expected))
+
     def test_cli_holds_build_lock_through_host_packaging(self):
         def build_host(payload, desktop):
             self.assertEqual(payload, self.output)
