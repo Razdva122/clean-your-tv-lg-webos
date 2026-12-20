@@ -450,12 +450,15 @@ int main(void){
  closed_output_cleanup(0);closed_output_cleanup(2);closed_output_cleanup(5);
  for(int mode=0;mode<=6;mode++){output_backpressure(mode,0);}
  output_backpressure(1,7);
- for(int dropped=0;dropped<2;dropped++){
+ for(int tagged=0;tagged<2;tagged++)for(int dropped=0;dropped<2;dropped++){
+  if(tagged)assert(setenv("CYTV_RELAY_RELEASE_V1","1",1)==0);
+  else assert(unsetenv("CYTV_RELAY_RELEASE_V1")==0);
   reset();scenario=2;fault=0;sync_drop=dropped;exit_reports=0;
-  expected_exit=dropped?"EXIT 27 sync-dropped\n":"EXIT 27 triple-home\n";
+  expected_exit=!tagged?"EXIT 27\n":dropped?"EXIT 27 sync-dropped\n":"EXIT 27 triple-home\n";
   char*args[]={"relay",NULL};
   assert(relay_main(1,args)==27&&exit_reports==1);
  }
+ assert(unsetenv("CYTV_RELAY_RELEASE_V1")==0);
  sync_drop=0;expected_exit=NULL;
  for(scenario=0;scenario<4;scenario++){
   reset();fault=0;

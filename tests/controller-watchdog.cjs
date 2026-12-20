@@ -98,7 +98,7 @@ function controller({
     };
   }
   const cp = {
-    spawn(file, args) {
+    spawn(file, args, options) {
       assert(file.endsWith('/relay'));
       if (args[0] !== 'cleanup' && workers.length)
         synchronousMs += recoverySpawnMs;
@@ -110,6 +110,7 @@ function controller({
       c.kills = [];
       c.ack = true;
       c.args = args;
+      c.env = options.env;
       c.stdin.write = (b) => {
         c.writes.push(b);
         if (b === 'P' && c.ack) c.stdout.emit('data', Buffer.from('P\n'));
@@ -629,6 +630,7 @@ for (const tag of ['triple-home', 'sync-dropped']) {
       const c = controller(),
         w = c.workers[0],
         before = c.launches.length;
+      assert.equal(w.env.CYTV_RELAY_RELEASE_V1, '1');
       w.stdout.emit('data', Buffer.from('EXIT 27 ' + tag + '\nHOME\nREADY\n'));
       assert.equal(c.launches.length, before);
       c.close(27, null, w, null);

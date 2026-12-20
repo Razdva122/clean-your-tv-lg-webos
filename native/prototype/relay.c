@@ -513,7 +513,9 @@ int main(int argc, char **argv) {
     generation_cancelled = 1;
     latch_stop(29);
   }
-  if (report("EXIT %d%s\n", reason, reason == 27 ? release_tag : "") < 0 && reason != 31 && reason != 30) {
+  /* Only extend the existing terminal write for a compatible controller. */
+  const char *detail = reason == 27 ? getenv("CYTV_RELAY_RELEASE_V1") : NULL;
+  if (report("EXIT %d%s\n", reason, detail && !strcmp(detail, "1") ? release_tag : "") < 0 && reason != 31 && reason != 30) {
     latch_stop(30);
     reason = 30;
   }

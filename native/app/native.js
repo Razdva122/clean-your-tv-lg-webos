@@ -2029,6 +2029,8 @@ function start(recovering) {
   if (startGeneration) args.push(startGeneration);
   if (!homeControl.enabled()) args.push('--home-off');
   var worker = cp.spawn(root + '/relay', args, {
+    // Older relays ignore this. Older controllers require plain numeric EXIT.
+    env: Object.assign({}, process.env, { CYTV_RELAY_RELEASE_V1: '1' }),
     stdio: ['pipe', 'pipe', 'pipe']
   });
   // Synchronous setup and spawn can stall during a power transition.

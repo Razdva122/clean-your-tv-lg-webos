@@ -575,6 +575,11 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 saved = dict(exit_record, release=tag, time=199940000)
                 self.assertEqual(capture(saved), dict(failed, relay_release=tag, relay_exit_age_seconds=60))
             self.assertEqual(capture(exit_record), failed)
+            for timestamp in (None, -1, 0, True, 'PRIVATE', 200000001):
+                self.assertEqual(capture(dict(saved, time=timestamp)), dict(failed, relay_release=tag))
+            for newer in (dict(event='worker-ready'), dict(event='worker', message='INPUT_WAIT'),
+                          dict(event='worker', message='EXIT 17')):
+                self.assertEqual(capture(saved, newer), dict(state='stopped', controller_running=False))
             self.assertEqual(capture(dict(exit_record, time=199999500)), dict(failed, relay_exit_age_seconds=0))
             self.assertEqual(capture(saved, start), dict(state='stopped', controller_running=False))
             self.assertEqual(capture(dict(saved, code=17)), dict(failed, relay_exit_code=17))

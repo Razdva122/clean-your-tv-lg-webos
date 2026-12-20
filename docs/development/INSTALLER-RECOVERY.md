@@ -124,7 +124,9 @@ states, booleans and a bounded numeric relay exit code. For exit 27,
 the saved worker exit at observation on the TV clock, capped at 86400 (one
 day or older). Missing or future timestamps give no age. Even a recent exit
 does not establish that it belongs to the recording or prove a physical
-button press. Older Helpers can report 27 without a category.
+button press. Older Helpers can report 27 without a category. Only controllers
+that set `CYTV_RELAY_RELEASE_V1=1` on their relay child receive a tagged exit.
+Either mixed-version pairing retains the original numeric announcement.
 
 No-root supports only existing pending install and pending/removing uninstall
 receipts. Except for the pre-submission case below, offering removal requires a positive bounded ten-second

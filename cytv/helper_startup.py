@@ -33,10 +33,10 @@ try{
   }
   if(!current||out.state==='generation-changed')return;
   if(item.event==='worker-start'){out.state='starting';delete out.home_enabled;clearExit();}
-  if(item.event==='worker'&&item.message==='INPUT_WAIT'){out.state='starting';delete out.home_enabled;}
-  if(item.event==='worker'&&/^EXIT [0-9]+$/.test(item.message)){out.state='stopped';delete out.home_enabled;}
+  if(item.event==='worker'&&item.message==='INPUT_WAIT'){out.state='starting';delete out.home_enabled;clearExit();}
+  if(item.event==='worker'&&/^EXIT [0-9]+$/.test(item.message)){out.state='stopped';delete out.home_enabled;clearExit();}
   if(item.event==='worker-ready'){
-   out.state='ready';if(typeof item.homeEnabled==='boolean')out.home_enabled=item.homeEnabled;
+   clearExit();out.state='ready';if(typeof item.homeEnabled==='boolean')out.home_enabled=item.homeEnabled;
   }
   if(item.event==='worker-exit'){
    clearExit();
