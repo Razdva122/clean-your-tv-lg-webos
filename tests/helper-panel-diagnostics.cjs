@@ -692,3 +692,13 @@ if (process.argv.includes('--browser'))
     console.error(error);
     process.exitCode = 1;
   });
+{
+  const ui = panel();
+  assert.equal(ui.snapshot().home_focus, undefined);
+  const history = [
+    'launch visible inactive unfocused',
+    'shown visible active focused'
+  ];
+  ui.window.NoRootHomeWindow = { focusHistory: () => history };
+  assert.deepEqual(view(ui).home_focus, history);
+}

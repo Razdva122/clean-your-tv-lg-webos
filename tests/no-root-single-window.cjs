@@ -10,7 +10,8 @@ function host(
   beforeInstall,
   clock = {},
   prefixedVisibility = false,
-  userAgent = ''
+  userAgent = '',
+  usePalm = false
 ) {
   const doc = new EventTarget();
   const win = new EventTarget();
@@ -46,7 +47,7 @@ function host(
       this.cancelled = true;
     }
   };
-  win.webOSSystem = {
+  win[usePalm ? 'PalmSystem' : 'webOSSystem'] = {
     launchParams: initial,
     activate: () => events.push('show'),
     hide: () => events.push('hide')
@@ -874,4 +875,81 @@ test('#1084: failed, clock-reversed or late readiness cannot authorize presentat
     assert.deepEqual(h.events, ['hide']);
     assert.equal(h.calls.length, 1);
   }
+});
+
+const wam38 = 'Web0S Chrome/38.0 Safari/537.36 WebAppManager';
+function firstHome(ua = wam38) {
+  const h = host('{}', 'builtin:classic', undefined, {}, false, ua, true);
+  h.win.PalmSystem.isActivated = false;
+  h.doc.hasFocus = () => false;
+  h.send('webOSLaunch', h.physical(4));
+  h.render();
+  assert.match(h.calls[0].uri, /status$/);
+  h.calls.shift().reply({ returnValue: true });
+  h.calls.shift().reply(h.context(4));
+  assert.equal(h.mode(), 'full');
+  assert.deepEqual(h.events, ['show']);
+  return h;
+}
+test('WAM 38 separates a visible first Home from activation on second Home', () => {
+  const h = firstHome();
+  h.win.PalmSystem.activate = () => {
+    h.events.push('show');
+    h.win.PalmSystem.isActivated = true;
+    h.doc.hasFocus = () => true;
+  };
+  h.send('webOSRelaunch', h.physical(5));
+  h.calls.shift().reply(h.context(5));
+  assert.deepEqual(h.events, ['show', 'show']);
+  assert.equal(h.calls.length, 0);
+  assert.deepEqual(Array.from(h.controller.focusHistory()), [
+    'launch visible inactive unfocused',
+    'shown visible inactive unfocused',
+    'relaunch visible inactive unfocused',
+    'shown visible active focused'
+  ]);
+});
+test('late focus and app switch leave no active observer after hide', () => {
+  const h = firstHome();
+  h.win.PalmSystem.isActivated = true;
+  h.doc.hasFocus = () => true;
+  h.win.dispatchEvent(new Event('focus'));
+  h.doc.hasFocus = () => false;
+  h.win.dispatchEvent(new Event('blur'));
+  h.doc.hidden = true;
+  h.send('visibilitychange');
+  h.win.dispatchEvent(new Event('focus'));
+  assert.equal(h.mode(), 'closed');
+  assert.deepEqual(h.events, ['show']);
+  assert.equal(h.calls.length, 0);
+  assert.deepEqual(Array.from(h.controller.focusHistory()), [
+    'launch visible inactive unfocused',
+    'shown visible inactive unfocused',
+    'focus visible active focused',
+    'blur visible active unfocused',
+    'visibility hidden active unfocused'
+  ]);
+});
+test('focus history is bounded, category-only and limited to WAM 38', () => {
+  for (const ua of [wam38.replace('38.', '53.'), 'Web0S Chrome/38.0']) {
+    assert.equal(firstHome(ua).controller.focusHistory(), null);
+  }
+  const h = firstHome();
+  Object.defineProperty(h.win.PalmSystem, 'isActivated', {
+    get() {
+      throw Error('private data');
+    }
+  });
+  h.doc.hasFocus = () => 'private data';
+  for (let i = 0; i < 15; i++) h.win.dispatchEvent(new Event('focus'));
+  assert.deepEqual(
+    Array.from(h.controller.focusHistory()),
+    Array(12).fill('focus visible activation-unknown focus-unknown')
+  );
+  h.send('webOSRelaunch', { showHelper: true });
+  h.win.dispatchEvent(new Event('blur'));
+  assert.equal(
+    h.controller.focusHistory()[11],
+    'focus visible activation-unknown focus-unknown'
+  );
 });
