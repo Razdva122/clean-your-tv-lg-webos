@@ -4,13 +4,16 @@
   var native = window.webOSSystem || window.PalmSystem;
   var service = 'luna://com.gathin.tvhome.renewal/';
   // On webOS TV 2.x the popup plane releases focus on surface removal.
-  // TV 5.x and 6.x can also retain input focus after a popup is hidden.
+  // TV 4.x, 5.x and 6.x can also retain input focus after a popup is hidden.
   var closeOnDismiss =
     native &&
     window.navigator &&
-    /\bWeb0S\b.*\b(?:AppleWebKit\/538\.2\b|Chrome\/(?:68|79)\.).*\bWebAppManager\b/.test(
+    /\bWeb0S\b.*\b(?:AppleWebKit\/538\.2\b|Chrome\/(?:53|68|79)\.).*\bWebAppManager\b/.test(
       window.navigator.userAgent
     );
+  // webOS 4 still needs the cold readiness and superseded-grant checks.
+  var webOS4 =
+    closeOnDismiss && /\bChrome\/53\./.test(window.navigator.userAgent);
   var webOS5 =
     closeOnDismiss && /\bChrome\/68\./.test(window.navigator.userAgent);
   var focusKey = 'tvhome.popup-return-focus.v1';
@@ -402,7 +405,7 @@
       // Never reveal the previous wallpaper while a physical request is pending.
       paint('closed');
       checking = true;
-      var cold = current === coldRevision && !closeOnDismiss,
+      var cold = current === coldRevision && (!closeOnDismiss || webOS4),
         started = Date.now(),
         limit = 1900,
         deadline = started + 2 * limit,

@@ -14,6 +14,8 @@ let origin;
 const contextURI = 'luna://com.gathin.tvhome.renewal/ribbonPresentationContext';
 const webOS2UA =
   'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/538.2 (KHTML, like Gecko) Large Screen WebAppManager Safari/538.2';
+const webOS4UA =
+  'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/53.0.2785.34 Safari/537.36 WebAppManager';
 const webOS5UA =
   'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager';
 const webOS6UA =
@@ -151,6 +153,8 @@ async function home(browser, userAgent) {
               return;
             }
           }
+          if (native.helperReady && uri.endsWith('/status'))
+            reply = { returnValue: true };
           if (uri === dismissURI) reply = { returnValue: true };
           if (uri.endsWith('/homeStatus'))
             reply = { returnValue: true, enabled: true };
@@ -499,6 +503,52 @@ async function lifecycle(browser) {
     await page.close();
   }
 }
+async function webOS4ColdRelaunch(browser) {
+  const { page, errors } = await home(browser, webOS4UA);
+  try {
+    await page.waitForFunction(() => !!tvFixture.releaseStartup);
+    await page.evaluate(() => {
+      tvFixture.helperReady = true;
+      tvFixture.holdContext = true;
+    });
+    await event(
+      page,
+      'webOSLaunch',
+      { cytvHome: { reason: 'home', generation: 7 } },
+      {
+        returnValue: true,
+        eligible: true,
+        content: true,
+        generation: 8,
+        observedAgeMs: 1,
+        session: 'a'.repeat(32),
+        sourceRevision: 1
+      }
+    );
+    await page.evaluate(() => tvFixture.releaseStartup());
+    await page.waitForFunction(() => !!tvFixture.releaseContext);
+    await page.evaluate(() => {
+      tvFixture.holdContext = false;
+      tvFixture.releaseContext();
+    });
+    await mode(page, 'closed');
+    assert.deepEqual(
+      await page.evaluate(() => [
+        tvFixture.shows,
+        tvFixture.hides,
+        tvFixture.closes
+      ]),
+      [0, 0, 0]
+    );
+    await physical(page, 8, true);
+    await mode(page, 'full');
+    await page.locator('#tiles .focused').waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
 async function appHandoff(browser, userAgent = webOS6UA) {
   const { page, errors } = await home(browser, userAgent);
   const counters = () =>
@@ -844,6 +894,8 @@ async function video(browser) {
     const failures = [];
     const scenarios = [
       (browser) => appHandoff(browser, webOS2UA),
+      webOS4ColdRelaunch,
+      (browser) => appHandoff(browser, webOS4UA),
       (browser) => appHandoff(browser, webOS5UA),
       appHandoff,
       externalHandoff,
