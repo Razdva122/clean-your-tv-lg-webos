@@ -396,15 +396,23 @@ class PalmFinalizationTests(unittest.TestCase):
         import sys
         import activity as a
         import startup_hook
+        from runtime import c1_gate, c1_keyfilter
 
         spec = json.loads((Path(a.__file__).parent/'service/activity.json').read_bytes())
         row = dict(spec, creator={'serviceId':p.PALM_SENDER}, activityId=17)
         row = json.loads(json.dumps(row).replace('luna://', 'palm://'))
         row['type']['bus'] = 'private'
+        if scenario in ('running','waiting'):
+            row['state'] = scenario
         rows = [row] if existing else []
         calls = []
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            selected = dict(routing='compositor-keyfilter-v1', admission={'fixture':True})
+            stock = dict(returnValue=True, backend='c1-native-gate', routing=selected['routing'],
+                         state='stopped', mounted=False, healthy=False, stock_verified=True,
+                         stopped=True, token='1'*32, guardian_pid=0, reason='', profiles=None)
+            (root/'home-backend.json').write_bytes(p.encoded(selected))
             (root/'service').mkdir()
             (root/'service/activity.json').write_bytes(p.encoded(spec))
             snapshot = root/'ls2-provision-snapshot.json'
@@ -433,10 +441,14 @@ class PalmFinalizationTests(unittest.TestCase):
                     return {'activities':[dict(row, activityId=18)]}
                 if scenario == 'unavailable' and 'hook' in calls:
                     raise TimeoutError()
+                if rows and calls.count('list') == 2 and scenario.startswith('early-'):
+                    return {'activities':[dict(row, state=scenario[6:])]}
                 return {'activities':list(rows)}
 
             def install(*args):
                 calls.append('hook')
+                if scenario in ('complete','cancelling','stopping'):
+                    rows[0] = dict(row, state=scenario)
                 if scenario == 'completed':
                     rows.clear()
                 if scenario == 'replacement':
@@ -453,12 +465,15 @@ class PalmFinalizationTests(unittest.TestCase):
             with patch.object(a, 'STATE', root), patch.object(p, 'STATE', root), \
                     patch.object(a.os, 'geteuid', return_value=0), patch.object(a, 'call', side_effect=call), \
                     patch.object(p, 'secure', Path.read_bytes), patch.object(p, 'manifest', return_value={'version':1}), \
-                    patch.object(p, 'prepare_stock_home'), patch.object(p, '_luna_reply', return_value={'root':True}), \
+                    patch.object(c1_gate, 'selection', return_value=selected), \
+                    patch.object(c1_keyfilter, 'probe', return_value=selected['admission']), \
+                    patch.object(c1_keyfilter, 'native', return_value=stock) as native, \
+                    patch.object(p, '_luna_reply', return_value={'root':True}) as luna, \
                     patch.object(startup_hook, 'install', side_effect=install), \
                     patch.object(p, 'register_firmware_access', return_value=False) as optional, \
                     patch.object(sys, 'argv', ['provision.py', 'finalize']), patch('sys.stdout', new_callable=io.StringIO) as output:
                 prefix = ['list'] if existing else ['list','create']
-                if scenario == 'stable':
+                if scenario in ('stable','running','waiting'):
                     p.main()
                     result = json.loads(output.getvalue())
                     optional.assert_called_once_with()
@@ -480,7 +495,13 @@ class PalmFinalizationTests(unittest.TestCase):
                     self.assertEqual(json.loads((root/'recovery-failure.json').read_bytes())['phase'], 'register')
                     self.assertEqual(calls.count('create'), int(not existing))
                     self.assertNotIn('cancel', calls)
-                    self.assertEqual('hook' in calls, scenario not in ('substitution','lost','no-id'))
+                    before_hook = scenario.startswith('early-') or scenario in ('substitution','lost','no-id')
+                    self.assertEqual('hook' in calls, not before_hook)
+                    if scenario.startswith('early-') or scenario in ('complete','cancelling','stopping'):
+                        self.assertEqual(calls, prefix + (['list'] if before_hook else ['list','hook','list']))
+                native.assert_called_once_with(['--status'], root)
+                luna.assert_called_once_with('luna://'+p.NAME+'/status', {}, timeout=45)
+                self.assertEqual((root/'home-backend.json').read_bytes(), p.encoded(selected))
                 self.assertEqual(json.loads(pending.read_bytes()), {'version':1})
                 if scenario != 'receipt':
                     self.assertEqual(json.loads(receipt.read_bytes()), intent)
@@ -488,6 +509,13 @@ class PalmFinalizationTests(unittest.TestCase):
     def test_create_and_existing_registration_are_bound_only_within_finalize(self):
         for existing in (False, True):
             for scenario in ('stable','substitution','completed','replacement'):
+                with self.subTest(existing=existing, scenario=scenario):
+                    self.finalize(scenario, existing=existing)
+
+    def test_visible_termination_invalidates_either_palm_readback(self):
+        for existing in (False, True):
+            for scenario in ('running','waiting','complete','cancelling','stopping',
+                             'early-complete','early-cancelling','early-stopping'):
                 with self.subTest(existing=existing, scenario=scenario):
                     self.finalize(scenario, existing=existing)
 

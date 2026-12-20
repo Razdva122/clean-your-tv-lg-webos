@@ -75,6 +75,10 @@ def _palm_readback(proof):
         found = _listing(expected['activity'], expected['creator'])
         if not found or _activity_id(found[0]) != identifier:
             raise ValueError('Recovery activity changed during registration')
+        # W17M may still list a terminating activity with the original ID.
+        # Neither readback may use that row to publish recovery readiness.
+        if found[0].get('state') in ('complete', 'cancelling', 'stopping'):
+            raise ValueError('Recovery activity terminating during registration')
         return found
     except Exception as error:
         if accepted:
