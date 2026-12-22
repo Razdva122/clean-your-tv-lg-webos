@@ -206,6 +206,14 @@ through the paired local screen connection. It opens Home over LG Home or the
 startup cover. An already visible Clean Your TV Home remains in place. An app
 such as YouTube keeps the foreground while Helper starts its input handling.
 
+webOS can run the boot activity while the TV is still suspended and reject the
+Home launch with `cannot launch in suspend mode`. Helper then waits for the
+settled `Active` power state (`startup-wait-power`) and starts once the screen is
+on. While the power state is unknown, or if an active TV rejects the launch, it
+retries up to four times, three seconds apart (`startup-launch-retry`). If every
+attempt fails, it stops and writes `blocked` as before. Stop ends the wait, and an
+existing `blocked` or `watchdog` marker still prevents automatic startup.
+
 The query is separate from the foreground subscription, which can retain an old
 Home observation on some firmware. A newer app observation during the request
 also prevents a late startup launch. If the connection has not become ready,

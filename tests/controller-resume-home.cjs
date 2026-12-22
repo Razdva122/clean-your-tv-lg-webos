@@ -2478,3 +2478,65 @@ test('#1084: LG Home overtaking a pending foreground read cannot pause the old p
   assert.equal(reply.eligible, false);
   assert.equal(reply.content, null);
 });
+
+test('automatic start waits for the screen when webOS boots while suspended', () => {
+  const c = controller({ deferStartup: true });
+  c.power({ state: 'Suspend' });
+  c.calls[0].reply(false);
+  assert.equal(c.worker(), undefined);
+  assert.equal(c.files.has(c.dir + 'blocked'), false);
+  c.advance(60000);
+  assert.equal(c.homeCalls().length, 1, 'no launch while suspended');
+  c.power({ state: 'Active' });
+  c.advance(1000);
+  c.power({ state: 'Active', processing: 'Prepare Suspend', onOff: 'off' });
+  c.advance(5000);
+  assert.equal(c.homeCalls().length, 1, 'power-off cancels a pending start');
+  c.power({ state: 'Active' });
+  c.advance(1500);
+  assert.equal(c.homeCalls().length, 2);
+  c.homeCalls()[1].reply();
+  assert(c.worker(), 'relay starts after the accepted launch');
+  assert.equal(c.files.has(c.dir + 'blocked'), false);
+});
+
+test('automatic start retries a rejected launch before the power state is known', () => {
+  const c = controller({ deferStartup: true });
+  c.calls[0].reply(false);
+  assert.equal(c.files.has(c.dir + 'blocked'), false);
+  c.advance(3000);
+  assert.equal(c.homeCalls().length, 2);
+  c.homeCalls()[1].reply();
+  assert(c.worker());
+});
+
+test('Stop ends a start that is waiting for the screen', () => {
+  const c = controller({ deferStartup: true });
+  c.power({ state: 'Suspend' });
+  c.calls[0].reply(false);
+  assert.throws(
+    () => {
+      c.command('stop');
+      c.advance(10000);
+    },
+    (e) => e.exit === 0
+  );
+  assert.equal(c.files.has(c.dir + 'blocked'), true);
+  assert.equal(c.homeCalls().length, 1);
+});
+
+test('automatic start still latches Helper off after bounded rejected launches', () => {
+  const c = controller({ deferStartup: true });
+  c.power({ state: 'Active' });
+  assert.throws(
+    () => {
+      for (let i = 0; i < 5; i++) {
+        c.homeCalls()[i].reply(false);
+        c.advance(3000);
+      }
+    },
+    (e) => e.exit === 3
+  );
+  assert.equal(c.homeCalls().length, 5);
+  assert.equal(c.files.has(c.dir + 'blocked'), true);
+});

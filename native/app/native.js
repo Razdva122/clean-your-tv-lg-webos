@@ -159,6 +159,7 @@ process.on('uncaughtException', function (e) {
   } catch (ignore) {}
   stopping = true;
   clearTimeout(restartTimer);
+  clearTimeout(startupTimer);
   clearInterval(timer);
   log({ error: String(e), stack: e && e.stack });
   setTimeout(function () {
@@ -222,6 +223,10 @@ var child,
   resumeProbe = null;
 var restarts = [],
   restartTimer = null,
+  startupTimer = null,
+  startupAttempts = 0,
+  startupWaiting = null,
+  powerSettled = null,
   cleaning = false,
   waitingForInput = false,
   stopRequested = false,
@@ -1842,6 +1847,7 @@ function finish(decision) {
   terminalUI = decision.terminalUI;
   invalidatePresentation(!terminalUI);
   clearTimeout(restartTimer);
+  clearTimeout(startupTimer);
   cancelIrHome();
   cancelResume();
   if (screenWatch) screenWatch.close();
@@ -2573,8 +2579,35 @@ var timer = setInterval(function () {
     child.stdin.write('P');
   }
 }, 400);
+// webOS can run the boot activity while the TV is still suspended and reject the
+// Home launch. That is not a Helper failure: wait for the screen, or retry
+// briefly while the power state is unknown, before latching Helper off.
+function deferStartup(startup) {
+  if (!automatic) return false;
+  if (powerSettled === false) {
+    startupWaiting = startup;
+    log({ event: 'startup-wait-power' });
+    return true;
+  }
+  if (startupAttempts >= 4) return false;
+  startupAttempts++;
+  log({ event: 'startup-launch-retry', attempt: startupAttempts });
+  startupTimer = setTimeout(startup, 3000);
+  return true;
+}
+function startupPower(settled) {
+  powerSettled = settled;
+  if (!startupWaiting || stopping) return;
+  clearTimeout(startupTimer);
+  if (!settled) return;
+  startupTimer = setTimeout(function () {
+    var startup = startupWaiting;
+    startupWaiting = null;
+    startup();
+  }, 1500);
+}
 setTimeout(
-  function () {
+  function startup() {
     if (stopping || readStop()) {
       if (!stopping) finish(0);
       return;
@@ -2593,7 +2626,7 @@ setTimeout(
     launchHome('startup', function (ok) {
       if (stopping) return;
       if (ok) start();
-      else {
+      else if (!deferStartup(startup)) {
         block();
         afterBootOff(function () {
           process.exit(3);
@@ -2900,6 +2933,7 @@ var screenWatch = require('./screen-watch')(
       onOff: p.onOff
     });
     var power = powerPolicy.observe(p);
+    startupPower(power.settledActive);
     if (diagnosticUntil && diagnosticExpires) {
       var remaining = diagnosticExpires - Date.now();
       if (power.cancelPresentation) {
