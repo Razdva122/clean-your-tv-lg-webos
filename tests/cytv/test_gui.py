@@ -19,6 +19,61 @@ except ImportError:
 
 @unittest.skipUnless(HAS_QT, 'Desktop build dependencies are optional for CLI tests')
 class GuiTests(unittest.TestCase):
+    def test_home_recording_timeout_does_not_prescribe_update_or_restart(self):
+        import json
+        from unittest.mock import Mock
+        from cytv import cli, i18n
+        from cytv.desktop import DesktopConsole
+        for language, observation in (
+            ('ru', dict(state='failed', controller_running=False, relay_exit_code=27)),
+            ('en', dict(state='ready', controller_running=True)),
+            ('en', dict(state='stopped', controller_running=False)),
+            ('en', dict(state='unavailable')),
+            ('en', dict(state='unavailable', controller_running=False)),
+            ('en', dict(state='ready', controller_running=False)),
+            ('en', dict(state='failed', controller_running=True, relay_exit_code=27)),
+            ('en', dict(state='failed', relay_exit_code=27)),
+        ):
+            with self.subTest(observation=observation), tempfile.TemporaryDirectory() as tmp:
+                i18n.set_language(language)
+                window = Wizard()
+                self.addCleanup(window.close)
+                window.command = 'home-diagnostics'
+                window.operation_title = 'Home button diagnostics'
+                remote = Mock()
+                remote.run.side_effect = lambda command, **kw: json.dumps(observation) if 'node -e' in command else ''
+                with patch('cytv.diagnostics.time') as clock:
+                    clock.monotonic.side_effect = range(0, 150, 6)
+                    result = cli.main(['home-diagnostics', '--host', '192.0.2.55', '--edition', 'no-root',
+                                       '--home-scenario', 'usual-home', '--data-dir', tmp, '--language', language],
+                                      ask=lambda _: 'y', write=DesktopConsole(window.receive), connect=lambda *a: remote)
+                self.assertEqual(result, 2)
+                window.receive('done', result)
+                recording = json.loads(window.report.read_text())['helper_diagnostics']
+                self.assertEqual(recording['failure_stage'], 'start-unacknowledged')
+                self.assertEqual(recording['startup'], observation)
+                self.assertEqual(window.title.text(), i18n.translate('Let’s resolve this'))
+                self.assertEqual(remote.run.call_count, 2)
+                self.assertEqual([json.loads(c.args[1])['cmd'] for c in remote.upload.call_args_list],
+                                 ['diagnostics-start', 'diagnostics-stop'])
+                self.assertIn('SSH', window.subtitle.text())
+                self.assertNotIn('unknown', window.subtitle.text())
+                self.assertIsNotNone(window.form.findChild(QPushButton, 'resultReport'))
+                for panel in (window.content, window.details):
+                    text = panel.toPlainText()
+                    self.assertNotIn('Update to a release', text)
+                    self.assertNotIn('start Helper in Home settings', text)
+                    self.assertNotIn('try again', text)
+                    self.assertNotIn('Обновитесь', text)
+                    self.assertNotIn('запустите Helper', text)
+                    self.assertNotIn('повторите попытку', text)
+                    self.assertIn('не подтвердил начало записи' if language == 'ru' else 'did not confirm', text)
+                if language == 'ru':
+                    self.assertIn('На момент проверки Home Helper не работал', window.subtitle.text())
+                else:
+                    self.assertIn('Recording start unconfirmed', window.subtitle.text())
+                    self.assertEqual('not running' in window.subtitle.text(), observation['state'] == 'stopped')
+
     def test_save_report_after_continuing_verified_root_removal(self):
         import json
         from cytv.operations import Installer
