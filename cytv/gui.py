@@ -517,7 +517,7 @@ class Wizard(QMainWindow):
         self.progress_message.setText(text)
         self.progress_message.setVisible(bool(text) and self.running and self.pending is None)
 
-    def render_checks(self):
+    def render_checks(self, startup_note=None):
         self.show_running_check()
         counts = Counter(item['status'] for item in self.check_results.values())
         colors = {'fail': '#ff9690', 'unknown': '#e8c17d', 'running': '#fff3de',
@@ -534,6 +534,8 @@ class Wizard(QMainWindow):
                              key=lambda item: priority.get(item['id'], order[item['status']])):
             status = result['status']
             label, detail = html.escape(tr(result['label'])), html.escape(tr(result['detail']))
+            if startup_note and result['id'] == 'startup':
+                detail = html.escape(tr(startup_note)) + '<br>' + detail
             marker = {'pass': '✓', 'fail': '!', 'unknown': '?', 'running': '…', 'pending': '·'}[status]
             background = {'running': '#393229', 'fail': '#382624', 'unknown': '#322d22'}.get(status, '#1d1c1a')
             rows.append(f'<tr bgcolor="{background}"><td width="24" valign="top" style="color:{colors[status]}">{marker}</td>'
@@ -1371,6 +1373,17 @@ class Wizard(QMainWindow):
                 report = diagnostics.load_report(self.report)
                 if report:
                     self.subtitle.setText(self.subtitle.text() + '\n' + diagnostics.result_observation(report))
+                    if (failed and self.command == 'install' and report.get('edition') == 'root'
+                            and report.get('action') == 'install' and report.get('phase') == 'activate-root'
+                            and self.check_results.get('startup', {}).get('status') == 'unknown'
+                            and diagnostics.context.mapping(report.get('checks')).get('startup') == 'unknown'):
+                        # Only the current failure can qualify this result. Keep the check unverified.
+                        command = diagnostics.context.failure_summary(report).get('ssh_command', {})
+                        frame = command.get('enable_failure', {}).get('deadline_frame')
+                        if frame == 'wait':
+                            self.render_checks('At timeout, the input monitor reported it was waiting.')
+                        elif frame == 'late-ping':
+                            self.render_checks('A signal from the input monitor was processed after the startup deadline.')
 
             if failed and self.failure_help and not self.recovery_plan and not connection_help:
                 self.subtitle.setText(self.advice_html(self.subtitle.text()))
