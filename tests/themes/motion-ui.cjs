@@ -7,23 +7,22 @@ const CURVE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 // Model the WAM identity, not Chromium 38 rendering speed. Reload to remove
 // the browser fixture's global transition override before measuring styles.
 async function checkLegacyEffects(browser, site, edition) {
-  const { page, errors } = await open(browser, site, edition);
-  try {
-    await page.addInitScript(() => {
-      window.PalmSystem = {};
-      Object.defineProperty(navigator, 'userAgent', {
-        value: sessionStorage.testAgent
-      });
-    });
-    for (const [agent, reduced] of [
-      ['Web0S Chrome/53.0 WebAppManager', false],
-      ['Web0S Chrome/38.0 Safari/537.36', false],
-      ['Web0S Chrome/38.0 Safari/537.36 WebAppManager', true]
-    ]) {
-      await page.evaluate((ua) => {
-        sessionStorage.testAgent = ua;
+  for (const [agent, reduced] of [
+    ['Web0S Chrome/53.0 WebAppManager', false],
+    ['Web0S Chrome/38.0 Safari/537.36', false],
+    ['Web0S Chrome/38.0 Safari/537.36 WebAppManager', true]
+  ]) {
+    // Each host starts without another case's settings, pointer or storage.
+    const { page, errors } = await open(browser, site, edition);
+    try {
+      await page.addInitScript((ua) => {
+        window.PalmSystem = {};
+        Object.defineProperty(navigator, 'userAgent', { value: ua });
       }, agent);
       await page.reload();
+      // The first focused tile exists before presentation restores the layout.
+      await page.waitForFunction(() => window.RootLauncherRendered === true);
+      assert.equal(await page.evaluate(() => navigator.userAgent), agent);
       const tile = page.locator('#tiles .focused');
       await tile.waitFor();
       const before = await tile.getAttribute('data-app-id');
@@ -49,11 +48,11 @@ async function checkLegacyEffects(browser, site, edition) {
         agent
       );
       assert.deepEqual(errors, []);
+    } finally {
+      await page.close();
     }
-    console.log('PASS WAM effects and navigation: ' + edition);
-  } finally {
-    await page.close();
   }
+  console.log('PASS WAM effects and navigation: ' + edition);
 }
 
 (async () => {
