@@ -1349,3 +1349,58 @@ failure on four Mac jobs. Its completed individual tests passed. The
 reviewed test-only diff at 0961944d keeps every assertion. No branch
 protection requires a separate PR matrix. The replacement candidate
 must pass all gates before selection.
+
+### Replacement build 51385029118, 23 December UTC
+
+[98-PR source 929e4875](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/929e4875727ed8b4f13b1f5e4b1b4d2cac52c4cb).
+Only the WAM test, release plan and ledger differ from the first run.
+[Both WAM cases passed on Linux](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/job/158765018657)
+by 16:46:48. All browser checks passed. The Linux runtime matrix and
+macOS runtime shard 2 passed. All five platform package jobs passed.
+
+| Attempt | UTC interval | Outcome |
+| --- | --- | --- |
+| [1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/attempts/1) | 16:42:57–17:09:05 (26m08s) | Windows, Linux and Android built. Both Mac packages and four Mac runtime shards could not acquire hosted runners. |
+| [2](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/attempts/2) | 17:09:48–17:35:50 (26m02s) | Apple Silicon package and Mac runtime shard 2 passed. |
+| [3](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/attempts/3) | 17:36:06–18:08:41 (32m35s to observed completion) | Intel Mac package passed. |
+| [4](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/attempts/4) | 18:08:48–18:24:17 (15m29s) | No runner acquired for Mac runtime shards 1, 3 or 4. |
+| [5](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/attempts/5) | 18:24:32–18:40:00 (15m28s) | Same three jobs cancelled before execution. Both aggregate tests jobs and full-release failed. |
+
+Retries targeted failed jobs only. Times include queuing, with retries
+timed from dispatch observation. Attempt 5 ended with 21 successful jobs,
+3 skips, 3 runner cancellations and 3 dependent failures. Resume with
+`gh run rerun 51385029118 --failed` when hosted macOS capacity returns.
+Do not start a new build or repeat P00 for unchanged packages.
+
+**Artifact audit.** Each downloaded Actions ZIP matched the GitHub digest.
+The assembly validators checked component versions, graphics and file hashes
+in each extracted installer, including Android build metadata and signer
+identity. These hashes are for the inner downloads, before public signing
+or distribution.
+
+| Installer | Files verified | SHA-256 |
+| --- | ---: | --- |
+| Apple Silicon CLI | 642 | `a8e1fc403ac1bbfdb83f17a4d880bdb157e260189837c7e81449dbdfd092f9d2` |
+| cytv-macos-arm64.zip | 642 | `2a0cc20c0c5e44de91d34aeedb94421ff74b723cf807eb68e9a2e09195b7aa51` |
+| cytv-macos-x64.zip | 642 | `9a0e3d4390a477a0e1c5e91ea92b96735428e7861ab5dd2e9f5abcd24103f760` |
+| cytv-windows-x64-desktop.zip | 644 | `7cf043d3de3f1e593211b4c85dcbf34ccae0afc711ba07d4e27ad68925632e44` |
+| cytv-linux-x64.deb | 642 | `83f7ebe0ba54a77b9d3a476bb8f18f5acfa3613e14f52f7655dd0406d9f26dc4` |
+| cytv-android-arm64.apk | 642 | `d9ff38f93c73d33afb1f99b25711678b70b06cd0d5efd73ca20b9915c80775aa` |
+
+At 17:56:39 all 642 Apple Silicon CLI payload entries matched the locally
+prepared TV build. The exact Helper IPK and canonical archive matched P00.
+The real-package Helper transition passed again. Desktop ARM64 audit passed
+at 18:09:08, Android at 18:24:26, Intel and Linux at 18:28:45 and Windows
+at 18:38:56. No additional device change. The project C3 remains on No-root
+Home 1.25.0 and Helper 0.11.13 stopped, with LG Home verified.
+
+[Original plan](#selected-verification-and-acceptance) and
+[additional cases](#final-artifact-checks-still-open) retained. Of 16 cases,
+UI and ENGINE passed, DIAG, ROUTING, PULSE and TV-ROLLBACK reuse earlier
+evidence within its scope, 0 current observed case failures, 10 blocked,
+0 approved deferrals and 0 independent untested cases on this attempt.
+The three missing macOS shards separately block CI. The same ten final
+device cases listed in the [failure inventory](#first-candidate-failure-inventory-23-december-utc)
+remain blocked on a successful pin and, for the updater cases, protected
+candidate signing. Physical owner checks remain unavailable. This is not
+release acceptance. No stable publication or shipping notifications.
