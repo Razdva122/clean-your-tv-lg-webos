@@ -53,3 +53,41 @@ console.log(
     sources.length +
     ' UI strings × fourteen TV languages'
 );
+
+// Hungarian covers the shared launcher catalogs. Edition-specific keys fall back to English.
+for (const file of [
+  'catalogs',
+  'theme-locales',
+  'wallpaper-locales',
+  'weather-locales'
+]) {
+  const values = {};
+  const scope = {
+    HomeI18n: {
+      add(entries) {
+        for (const [locale, items] of Object.entries(entries))
+          Object.assign(values[locale] || (values[locale] = {}), items);
+      }
+    }
+  };
+  scope.window = scope;
+  vm.runInNewContext(
+    fs.readFileSync('launcher/' + file + '.js', 'utf8'),
+    scope
+  );
+  const table = scope.HomeWallpaperLocales || scope.WeatherLocales || values;
+  // Wallpaper uses English source keys without a separate English dictionary.
+  const keys = Object.keys(table.en || table.ro).sort();
+  assert.deepEqual(Object.keys(table.hu).sort(), keys, file);
+  for (const key of keys) {
+    const text = table.hu[key];
+    assert(text.trim(), key);
+    assert.doesNotMatch(text, /[<>]/, key);
+    assert.deepEqual(
+      (text.match(/\{\w+\}/g) || []).sort(),
+      (key.match(/\{\w+\}/g) || []).sort(),
+      key
+    );
+  }
+  console.log('PASS Hungarian ' + file + ' (' + keys.length + ')');
+}
