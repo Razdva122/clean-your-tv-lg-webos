@@ -1305,3 +1305,47 @@ release), RC1053-ENGINE-RECOVERY (own-package recovery), RC1053-OLD-CLIENT
 the prior system). Check both launch surfaces, app opening, controls and
 audio where applicable. This is a preflight record. No final acceptance,
 approved deferral, publication or evidence for other TV models.
+
+### First candidate failure inventory, 23 December UTC
+
+[Full run 51374352665, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51374352665)
+started at 15:53:16 on `a75ea923`. [The original cases](#selected-verification-and-acceptance)
+and [six additional cases](#final-artifact-checks-still-open) remain selected.
+The scope report covers controls, startup, UI and update/recovery.
+
+| Case IDs (RC1053 prefix) | Count | Result and reason |
+| --- | --- | --- |
+| ENGINE, TV-ROLLBACK | 2 | Observed passes. Engine transition and P00 above. Reuse requires matching Engine and Helper archives. |
+| DIAG, ROUTING, PULSE | 3 | Existing focused host evidence in the original table. Input and timing changes still need the complete CI matrix, including the missing macOS shards. |
+| UI | 1 | Failed in browser-themes (2). The reduced transition assertion saw a normal transition on simulated WAM 38. The aggregate browser and release jobs inherited the failure. |
+| TV-HOME, TV-SAVER, TV-PULSE, TV-BOOT, SETUP | 5 | Blocked for final acceptance. The unsuccessful run cannot be pinned. ARM64 installer unavailable. Earlier C3 observations cover only P00. Physical Home, visible preview focus, sound, standby and AC startup also need the owner, currently away. |
+| ROOT-UPDATE, NR-UPDATE, ENGINE-RECOVERY, OLD-CLIENT, SYSTEM-ROLLBACK | 5 | The protected System signer requires a successful pinned run. No signed candidate catalog, engine or update set exists for these cases. No substitution with the public channel. |
+
+Exit for this attempt only, 16 selected, 2 observed passes, 3 with previous
+host evidence, 1 observed failure, 10 blocked, 0 approved deferrals and 0
+remaining independent untested cases on this attempt. Acceptance remains
+open. Revisit all blocked cases on the first eligible pin.
+
+The [failing browser job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51374352665/job/158727764203)
+ended at 15:56:11. On macOS ARM64 Playwright 1.64.1 the original test
+failed at the subsequent navigation assertion. Isolating identities alone
+did not fix it. Instrumentation observed ArrowRight while RootLauncherRendered
+was false for all three agents. HomeUIReady was insufficient. Waiting for the
+actual guard and injecting each user agent in a separate context passed
+both editions at 16:03:33, including styles, navigation and settings shadows.
+The Linux style failure needs fresh CI confirmation.
+[PR #1186](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1186)
+changes only tests/themes/motion-ui.cjs. The test file is a guarded release
+input. One replacement full run is required. No package or TV change is
+justified solely by this test edit.
+
+GitHub reported that no hosted runner acquired the ARM64 build and macOS
+runtime shards 1, 2 and 4 after multiple attempts. The Linux shards passed.
+The aggregate tests jobs saw the abandoned runtime matrix and browser failure.
+
+The run ended at 16:41:37 after 48m21s. Windows, Linux, Intel Mac and
+Android packaging passed. PR #1186 had the same hosted-runner acquisition
+failure on four Mac jobs. Its completed individual tests passed. The
+reviewed test-only diff at 0961944d keeps every assertion. No branch
+protection requires a separate PR matrix. The replacement candidate
+must pass all gates before selection.
