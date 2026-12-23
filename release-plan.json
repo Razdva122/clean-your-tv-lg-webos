@@ -655,6 +655,11 @@
         1175
       ],
       "summary": "Restore app tile launches and visible refreshes in Root Home"
+    },
+    {
+      "pr": 1186,
+      "issues": [],
+      "summary": "Wait for Home input readiness in the WAM effects test"
     }
   ],
   "excluded": [],
