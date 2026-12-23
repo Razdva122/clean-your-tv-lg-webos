@@ -1240,3 +1240,68 @@ The inventory also catches up with the previously merged #1141–#1143,
 the affected issues. No new acceptance is attributed to these changes.
 The exact integration handoff time and per-issue active minutes are unknown.
 No owner wait, hardware operation, candidate selection or release in this pass.
+
+## 2026-12-23 Candidate preparation and C3 rollback probe
+
+Times in UTC. Handoff 15:36:03. Integration source `0ab18b84` after
+v1.34.0 at `676869aa`. The 97 merged PRs match the inventory. Version
+commit `cb9fba45` includes the revised Updater code and Android installer.
+Single-package Homebrew remains outside this candidate.
+
+- RC1053-ENGINE. The packaged Engine changed at 1.2.25. The signed
+  transition from 1.2.25 to 1.2.26 passed with candidate SHA-256
+  `84f78326a5e33fedf594dc980c89ccf0c11d4778063b102fee91dd6c2fa107e6`.
+- Both signed v1.34.0 System catalogs authenticated the FHD and HD Home
+  packages and the previous Helper. The legacy update feed targets an older
+  release and was excluded from this comparison.
+- Local macOS ARM64 cytv 0.29.0. The first dependency download required
+  network access. The initial local TV build passed. The second incorporated
+  Screensaver 0.0.8 and kept the identical Helper IPK. At 15:44 the frozen
+  console smoke check hit a sandbox semaphore denial. The same binary passed
+  outside the sandbox. Console and desktop verified 642 payload files and
+  runtime. Desktop ZIP integrity passed. Four README tests and the policy
+  from main passed. These local builds do not establish release acceptance.
+- RC1053-TV-ROLLBACK (P00). Project OLED55C3RLA, firmware 43.21.71,
+  SDK 11.2.0, saved Root SSH and paired network remote. Initially restored
+  Root 0.30.0, LG Home, no pending operation. At 15:43:33 ordinary removal
+  began. At 15:44:01 support upload failed before clean-target. Free space
+  was sufficient. The same receipt resumed at 15:44:55 with a stable payload
+  and requested a restart for process-idle verification. At 15:46:08 a
+  software reboot reset uptime from 1222.51 to 34.03 seconds and cleared
+  the temporary marker. Ordinary continuation confirmed complete removal.
+  At 15:47:38 installation began with published FHD Home 1.25.0, its
+  embedded companion resources and candidate Helper 0.11.14.
+  At 15:49:39 installation completed. Readback matched 283 static application
+  and service files, excluding the personalized inventory, mutable state and
+  package records. No pending operation. With Helper running, a paired
+  network HOME from Media Player produced a CYTV popup on two foreground
+  reads a second apart. The compositor confirmed the popup separately.
+  Focus and visual appearance were unavailable. The Back probe did not
+  issue a key because the underlay was not identified. At 15:50:24 ordinary
+  restore stopped Helper. Network HOME from Media Player reached LG Home
+  and stayed there for a second.
+  From 15:50:36 to 15:52:24 the installer restored the published Home and
+  Helper 0.11.13 pair. All 283 files matched again. The saved Stop remained
+  in place, no operation was pending and the same HOME test reached LG Home.
+  The user action to start Helper was deliberately left available.
+  At 15:52:27 verify_helper_transition passed against the actual IPKs.
+  [Archive approval](../../native/helper-rollback-compatibility.json).
+- Scope preflight passed two guardian shutdown cases and ten release input
+  tests. No Homebrew approval selected. Owner approved ordinary removal,
+  restart and QA installs before the operation. Exact approval wait and
+  per-issue active minutes unknown. No user action requested for unattended QA.
+
+### Final artifact checks still open
+
+Retain RC1053-DIAG, UI, ROUTING, PULSE and ENGINE from the original table
+and review the full run against changed inputs. P00 covers RC1053-TV-ROLLBACK
+only for the matching archive. RC1053-TV-HOME, RC1053-TV-SAVER,
+RC1053-TV-PULSE and RC1053-TV-BOOT need the final selected packages.
+Keep the physical Remote, standby, AC startup and visual portions separate
+from network checks. Add RC1053-SETUP (both installer paths and cleanup),
+RC1053-ROOT-UPDATE and RC1053-NR-UPDATE (signed updates from the prior
+release), RC1053-ENGINE-RECOVERY (own-package recovery), RC1053-OLD-CLIENT
+(unchanged supervisor and client), and RC1053-SYSTEM-ROLLBACK (restore
+the prior system). Check both launch surfaces, app opening, controls and
+audio where applicable. This is a preflight record. No final acceptance,
+approved deferral, publication or evidence for other TV models.
