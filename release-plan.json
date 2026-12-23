@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": null,
+  "version": "1.35.0",
   "changes": [
     {
       "pr": 1054,
@@ -557,6 +557,104 @@
         997
       ],
       "summary": "Keep the recorded Home mode on Root reinstall and ask when it cannot be verified"
+    },
+    {
+      "pr": 1157,
+      "issues": [
+        1154
+      ],
+      "summary": "Fit a fresh No-root installation on low-storage TVs with 1080p media"
+    },
+    {
+      "pr": 1158,
+      "issues": [
+        997
+      ],
+      "summary": "Root Home Chooser removal: wait for a verified restart on the affected W21U hub"
+    },
+    {
+      "pr": 1159,
+      "issues": [
+        997
+      ],
+      "summary": "Require an explicit Home choice when Root reinstall state is ambiguous"
+    },
+    {
+      "pr": 1160,
+      "issues": [
+        410
+      ],
+      "summary": "Root Beta: reject terminating Palm activities before publishing recovery readiness"
+    },
+    {
+      "pr": 1162,
+      "issues": [
+        1089
+      ],
+      "summary": "Report the input frame at the Root startup deadline for the current attempt"
+    },
+    {
+      "pr": 1165,
+      "issues": [
+        1164
+      ],
+      "summary": "Fix No-root popup focus retention on webOS 4.x (Chrome 53)"
+    },
+    {
+      "pr": 1168,
+      "issues": [
+        1164
+      ],
+      "summary": "Restore remote focus after No-root Home launches apps on webOS 4"
+    },
+    {
+      "pr": 1169,
+      "issues": [
+        1167
+      ],
+      "summary": "Distinguish saved Home Helper release causes and report exit age"
+    },
+    {
+      "pr": 1170,
+      "issues": [
+        1154
+      ],
+      "summary": "Explain missing No-root 1080p offers after a storage shortfall"
+    },
+    {
+      "pr": 1171,
+      "issues": [
+        1154
+      ],
+      "summary": "Preview No-root storage from Desktop without starting setup"
+    },
+    {
+      "pr": 1172,
+      "issues": [
+        1154
+      ],
+      "summary": "Reduce Home panel shadows and navigation transitions on webOS Chromium 38"
+    },
+    {
+      "pr": 1173,
+      "issues": [
+        875
+      ],
+      "summary": "Report the existing LG Home window check on failed webOS 6 Root removal"
+    },
+    {
+      "pr": 1174,
+      "issues": [
+        1154
+      ],
+      "summary": "Show first Home focus and visibility in No-root Helper diagnostics on webOS Chromium 38"
+    },
+    {
+      "pr": 1176,
+      "issues": [
+        1175
+      ],
+      "summary": "Restore app tile launches and visible refreshes in Root Home"
     }
   ],
   "excluded": [],
