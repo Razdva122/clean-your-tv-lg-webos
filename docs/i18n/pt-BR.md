@@ -170,7 +170,7 @@ No diagnóstico do botão Home para No-root no computador ou no Android, escolha
 
 Se o instalador de desktop verificar os pacotes, mas o botão Home não abrir o Clean Your TV, escolha **Diagnóstico do botão Home** para No-root ou **Verificar status da TV** para Root na tela de resultados. O No-root mostra o resultado já registrado. Use **Salvar relatório de diagnóstico** para guardar uma cópia.
 
-Para guardar uma cópia no computador, escolha **Salvar relatório de diagnóstico…** na tela de resultados. Se precisar de ajuda, selecione **Relatar um problema**, revise o rascunho e escolha **Copiar rascunho** e **Abrir formulário**. Cole o rascunho e anexe o relatório salvo, se disponível.
+Para guardar uma cópia no computador, escolha **Salvar relatório de diagnóstico…** na tela de resultados. Se precisar de ajuda, selecione **Relatar um problema**, revise o rascunho e escolha **Copiar rascunho** e **Abrir formulário**. Cole o texto do rascunho em **What is visible now?**. Se tiver salvo o arquivo JSON, anexe-o em **Saved diagnostic report**.
 
 Ao pedir ajuda, informe a operação, a etapa e a última verificação bem-sucedida que aparecem na tela de resultados. Se você executou o Doctor depois que a instalação parou, a tela mostra o resultado desse diagnóstico. O rascunho lista a falha anterior da instalação separadamente.
 

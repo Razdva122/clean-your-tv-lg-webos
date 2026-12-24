@@ -2109,8 +2109,11 @@ class Wizard(QMainWindow):
         dialog.setWindowTitle(tr('Issue draft'))
         dialog.resize(640, 440)
         layout = QVBoxLayout(dialog)
-        hint = WrappedLabel(tr('Copy the draft into the issue form. Only you can submit it.'))
-        layout.addWidget(hint)
+        # Match the field labels in .github/ISSUE_TEMPLATE/cytv.yml in every locale.
+        hint = tr('On GitHub, describe your goal in “{goal}” and paste the draft text into the “{result}” field. '
+                  'Only you can submit the issue.').format(
+                      goal='What were you trying to do?', result='What is visible now?')
+        layout.addWidget(WrappedLabel(hint))
 
         title = QLineEdit(draft['title'])
         title.setMaxLength(256)
@@ -2125,14 +2128,17 @@ class Wizard(QMainWindow):
         layout.addWidget(editor)
 
         has_report = self.report is not None and self.report.is_file()
-        instructions = ('Attach this diagnostic report' if has_report else
-                        'Include the visible error when opening an issue.')
-        layout.addWidget(WrappedLabel(tr(instructions)))
-        fallback_message = 'Could not open the browser. Open the displayed link manually.'
+        if has_report:
+            instructions = tr('Attach the saved JSON file under “{report}”.').format(report='Saved diagnostic report')
+        else:
+            instructions = tr('Include the visible error when opening an issue.')
+        layout.addWidget(WrappedLabel(instructions))
+        fallback_message = tr('Could not open the browser. Open the link manually, then choose “{copy}” again.').format(
+            copy=tr('Copy draft'))
         fallback = QWidget()
         fallback_layout = QVBoxLayout(fallback)
         fallback_layout.setContentsMargins(0, 0, 0, 0)
-        fallback_layout.addWidget(WrappedLabel(tr(fallback_message)))
+        fallback_layout.addWidget(WrappedLabel(fallback_message))
         link = QLineEdit()
         link.setAccessibleName(tr('Issue form link'))
         link.setReadOnly(True)

@@ -266,9 +266,12 @@ and recovery data if the TV's state remains uncertain.
 To keep the result locally, choose **Save diagnostic report…** when offered. If
 you want help, choose **Open an issue** on the results screen to review the
 editable draft. Choose **Copy draft**, then **Open issue form** when ready.
-Paste the draft and attach the saved diagnostic report. If the report could
-not be created, include the visible error. If the browser cannot open, copy
-the link from the draft window. You submit the issue yourself.
+If the browser cannot open, open the displayed link manually and choose
+**Copy draft** again. Copying the link replaces the draft on the clipboard.
+On GitHub, describe your goal in **What were you trying to do?** and paste
+the draft text into **What is visible now?** Attach the saved JSON file
+under **Saved diagnostic report**. If you have no report, include the visible
+error and leave the attachment field blank. You submit the issue yourself.
 
 ## Remove the project from a rooted TV
 

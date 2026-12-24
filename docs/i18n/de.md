@@ -170,7 +170,7 @@ Wählen Sie in der Home-Tastendiagnose für No-root auf dem Computer oder unter 
 
 Wenn das Desktop-Installationsprogramm die Pakete geprüft hat, die Home-Taste aber Clean Your TV nicht öffnet, wählen Sie auf der Ergebnisseite bei No-root **Home-Taste diagnostizieren** und bei Root **TV-Status prüfen**. Bei No-root wird das bereits erfasste Ergebnis angezeigt. Den Bericht können Sie über **Diagnosebericht speichern** sichern.
 
-Sichern Sie den Bericht am Computer mit **Diagnosebericht speichern…** auf der Ergebnisseite. Wenn Sie Hilfe brauchen, wählen Sie **Problem melden**, prüfen den Entwurf und wählen **Entwurf kopieren** und **Meldeformular öffnen**. Fügen Sie den Entwurf ein und hängen Sie den gespeicherten Bericht an, falls vorhanden.
+Sichern Sie den Bericht am Computer mit **Diagnosebericht speichern…** auf der Ergebnisseite. Wenn Sie Hilfe brauchen, wählen Sie **Problem melden**, prüfen den Entwurf und wählen **Entwurf kopieren** und **Meldeformular öffnen**. Fügen Sie den Entwurf in das Feld **What is visible now?** ein. Hängen Sie unter **Saved diagnostic report** die gespeicherte JSON-Datei an, falls vorhanden.
 
 Geben Sie bei einer Hilfsanfrage den Vorgang, die Phase und die letzte bestandene Prüfung von der Ergebnisseite an. Wenn Sie nach einem abgebrochenen Setup Doctor ausgeführt haben, sehen Sie dort das Ergebnis dieser Prüfung. Der Entwurf führt den früheren Installationsfehler getrennt auf.
 
