@@ -185,7 +185,7 @@ change.
   at **Finish Root setup with Home control off?**. If **Check TV status** says
   **Ready to reinstall Root**, choose **Back to start**, then **Set up my TV**
   with the same saved connection and confirm **Reinstall Root?**. C1 Beta uses
-  its own [Root Beta recovery](#repair-an-interrupted-root-beta-setup).
+  its own [Root recovery](#repair-an-interrupted-root-beta-setup).
 - **Removal offered:** If the installer offers **Remove remaining Clean Your TV
   packages?**, continue only if you want to start over. For Root with a missing
   deployment record, removal covers both editions, including No-root Home and
@@ -493,9 +493,17 @@ are retained. For Root routing recovery, use the
 
 ## Interrupted standalone Root update
 
+Check which step Root Updater reports as unconfirmed. While it checks the
+launcher and saved settings, keep the TV on. If the **rollback result is
+unknown**, keep the journal, profile and packages. Do not retry the update,
+start another rollback or reinstall Home. **Refresh status** can read the
+saved result, but the displayed version alone cannot confirm a rollback.
+The [rollback readiness procedure](#standalone-root-updater-rollback-readiness)
+requires a confirmed rollback installation.
+
 Use **Maintenance → Advanced → Recover interrupted Root update** in the computer
 installer with the same trusted Root connection when an on-TV Root update
-was interrupted by a restart and Recovery reports an unknown installer outcome.
+was interrupted by a restart and the original **update result is unknown**.
 Keep the TV on LG Home and retain the saved update profile and journal.
 
 The command requires a verified restart since Home control was suspended, an
@@ -667,29 +675,33 @@ verifying the installed files, the recovery service and stock Home. This path
 finishes with LG Home in control. The saved connection and device recovery
 records remain available.
 
-## Repair an interrupted Root Beta setup
+<a id="repair-an-interrupted-root-beta-setup"></a>
 
-If Root Beta stopped while preparing its recovery service, use the saved Root
+## Repair interrupted Root setup on Node.js 0.12.2
+
+If Root stopped while preparing its recovery service, use the saved Root
 connection with the complete installer and run:
 
 ```sh
-cytv recover --edition root --root-variant node012-beta
+cytv recover --edition root
 ```
 
-Confirm **Repair the existing Root Beta recovery service?** if the installer
+Confirm **Repair the existing Root recovery service?** if the installer
 offers it. This checks the service and keeps the existing app installed with
 LG Home selected. Home activation is a separate action. If the installer cannot
 verify recovery or offers a different action, save its diagnostic report and
 keep the existing recovery records.
 
-### Finish a saved Root Beta removal
+<a id="finish-a-saved-root-beta-removal"></a>
+
+### Finish a saved Root removal on Node.js 0.12.2
 
 Keep the original computer account, TV profile and data directory. If you
 already chose to remove Clean Your TV, continue that removal with the same
 connection. In the CLI, run the following command and confirm the TV shown.
 
 ```sh
-cytv uninstall --edition root --root-variant node012-beta --no-discovery
+cytv uninstall --edition root --no-discovery
 ```
 
 If the installer requests a full restart, follow its instructions and run

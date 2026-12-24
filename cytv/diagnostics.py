@@ -112,6 +112,10 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
         report['connection'] = {'protocol': 'ssap', 'close_code': error.close_code, 'reason_code': error.reason_code}
     if isinstance(error, DeveloperKeyError):
         report['connection'] = {'protocol': 'developer-key', 'reason_code': error.reason_code}
+    if (action == 'install' and phase == 'install-root' and report['edition'] == 'root'
+            and report['reason_code'] == 'operation-timeout'
+            and getattr(error, 'root_boundary', None) in context.ROOT_UPLOAD_BOUNDARIES):
+        report['ssh_command'] = {'root_action': 'install', 'root_boundary': error.root_boundary}
     if isinstance(error, TVCommandError):
         report['ssh_command'] = {}
         if error.exit_status != -1:
@@ -263,12 +267,30 @@ def _helper_issue_lines(capture):
     return lines
 
 
+def _shell_issue_probe(report, summary):
+    """A failed check alone can also mean the SSH command was interrupted."""
+    checks = context.mapping(report.get('checks'))
+    tv = context.mapping(report.get('tv'))
+    abi = context.choice(tv.get('userland_abi'), ('arm64', 'other', 'unknown'), None)
+    if (summary['edition'] == 'no-root' and summary['reason'] == 'unknown'
+            and (summary['action'], summary['phase']) in (('install', 'inspect-installation'), ('doctor', 'preflight'))
+            and report.get('error_type') == 'UserError' and report.get('reason_code') == 'user-error'
+            and checks.get('ssh') == 'pass' and checks.get('architecture') == 'fail'
+            and tv.get('arm32_supported') is False and abi is not None):
+        kernel = context.choice(tv.get('kernel_arch'), KERNEL_ARCHES)
+        return kernel, abi
+
+
 def issue_draft(report):
     """Return a title and editable plain text from a local diagnostic export."""
     from .checks import LABELS
     summary = context.issue_summary(report)
     edition = {'no-root': 'No-root', 'root': 'Root'}.get(summary['edition'], 'unknown')
     action, phase, reason = (summary[key] for key in ('action', 'phase', 'reason'))
+    shell_probe = _shell_issue_probe(context.mapping(report), summary)
+    if shell_probe:
+        kernel, abi = shell_probe
+        reason = 'shell-abi-unconfirmed' if abi == 'unknown' else 'shell-elf-not-arm32'
     subject = action.replace('-', ' ') if action != 'unknown' else 'Installer'
     if edition != 'unknown':
         subject = edition + ' ' + subject
@@ -308,6 +330,8 @@ def issue_draft(report):
             lines.append(f"Storage shortfall ({row['location']}): {mib(row['shortfall_bytes'])} MiB")
     if summary['failed_checks']:
         lines.append('Failed checks: ' + ', '.join(LABELS[name] for name in summary['failed_checks']))
+    if shell_probe:
+        lines.extend(['Kernel architecture: ' + kernel, '/bin/sh ABI: ' + abi])
     if summary['detail']:
         lines.append('Failure detail: ' + summary['detail'])
     if summary['home_check_failed']:
@@ -329,8 +353,16 @@ def result_observation(report):
     summary = context.issue_summary(report)
     check = LABELS.get(summary['last_passed_check'], 'Unknown')
     if summary['last_passed_check'] == 'node-version' and context.mapping(report).get('root_variant') == 'node012-beta':
-        check = 'TV Node.js 0.12.2 — Beta'
+        check = 'TV Node.js 0.12.2'
     reason = summary['reason']
+    # Describe what the current recording observed. A saved relay exit may be older.
+    recording = context.mapping(context.mapping(report).get('helper_diagnostics'))
+    if (summary['action'] == summary['phase'] == 'home-diagnostics'
+            and recording.get('failure_stage') == 'start-unacknowledged' and reason == 'unknown'):
+        reason = tr('Recording start unconfirmed')
+        startup = context.mapping(recording.get('startup'))
+        if startup.get('state') in ('failed', 'stopped') and startup.get('controller_running') is False:
+            reason = tr('Recording start unconfirmed. Home Helper was not running when checked')
     if reason == 'root-requirements' and summary['detail']:
         reason += ' (' + tr(summary['detail']) + ')'
     return tr('Current operation: {action} / {phase}. Reason: {reason}. Last passed check: {check}.').format(
@@ -521,7 +553,8 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                     if item.get('handoffState') in (
                             'subscribing', 'unavailable', 'rejected', 'layout-unconfirmed', 'retired',
                             'read-timeout', 'read-failed', 'read-invalid', 'read-replaced', 'read-mismatch',
-                            'missing-generation', 'wrong-generation', 'baseline', 'unchanged',
+                            'missing-generation', 'missing-generation-card-changed',
+                            'wrong-generation', 'baseline', 'unchanged',
                             'pair-changed', 'unsupported-player', 'published', 'write-failed'):
                         clean['handoffState'] = item['handoffState']
                 if clean['trigger'] == 'presentation-outcome' and item.get('outcome') in (

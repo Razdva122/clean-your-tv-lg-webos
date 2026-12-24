@@ -15,9 +15,10 @@ ROOT_REQUIREMENTS = ('root-user', 'python3', 'luna-send', 'apps-directory',
                      'luna-services-directory', 'python-json', 'python-fcntl', 'python-version', 'node-version')
 
 ROOT_ACTIONS = ('inspect', 'install', 'status', 'remove', 'enable', 'restore', 'uninstall', 'clean-remove', 'clean-status')
+ROOT_UPLOAD_BOUNDARIES = ('upload-staging', 'upload-open', 'upload-stalled', 'upload-deadline', 'upload-receipt')
 ROOT_COMMAND_DETAILS = (
     ('root_action', ROOT_ACTIONS),
-    ('root_boundary', ('coordinator-stage', 'python-select', 'driver')),
+    ('root_boundary', ('coordinator-stage', 'python-select', 'driver', *ROOT_UPLOAD_BOUNDARIES)),
     ('root_interpreter', ('system-python', 'private-python')),
 )
 
@@ -45,7 +46,7 @@ CLEANUP_ERRORS = (
 REASONS = ('unknown', 'user-error', 'ssh-command-failed', 'ssh-exit-status-missing',
            'ssh-unreachable', 'ssh-access-denied', 'ssh-refused', 'ssh-timeout',
            'ssh-authentication', 'ssh-identity-changed', 'ssh-trust-record', 'ssh-identity-unverified', 'ssh-key-file', 'host-runtime',
-           'helper-running', 'helper-state-unverified', 'root-requirements',
+           'helper-running', 'helper-state-unverified', 'root-requirements', 'no-root-ribbon-reinstall',
            'pending-operation', 'root-operation-unconfirmed', 'project-apps-remain', 'version-mismatch',
            'inventory-unavailable', 'graphics-unverified', 'root-home-interfaces', 'native-home-script', 'foreign-home-handoff-required',
            'root-worker-busy', 'root-access-required', 'removal-failed',
@@ -58,7 +59,7 @@ REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-r
             'home-chooser-launcher-active', 'home-chooser-missing', 'system-updates-incomplete')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
            'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access',
-           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'update-root', 'migrate-root-beta', 'migrate-gen2', 'clean-wam-cache', 'debloat')
+           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'update-root', 'migrate-root-beta', 'migrate-root-startup', 'migrate-gen2', 'clean-wam-cache', 'debloat')
 PENDING_ACTIONS = (*ACTIONS, 'activate-root', 'setup-root-updater', 'archive-root-state')
 PHASES = ('launch-helper', 'verify-home-button', 'select-tv', 'inspect-tv', 'select-edition', 'prepare-payload', 'ssh-connect',
           'inspect-installation', 'pair-tv', 'read-inventory', 'install-packages',
@@ -266,6 +267,12 @@ def tv_summary(value):
     if 'root_input_readiness' in value:
         from .doctor_mrcu import readiness_summary
         result['root_input_readiness'] = readiness_summary(value['root_input_readiness'])
+    if 'root_input_sysfs' in value:
+        from .doctor_mrcu import sysfs_summary
+        result['root_input_sysfs'] = sysfs_summary(value['root_input_sysfs'])
+    if 'root_webos6_home' in value:
+        from .doctor_webos6 import summary
+        result['root_webos6_home'] = summary(value['root_webos6_home'])
     if 'root_beta_state' in value:
         from .root_passive import beta_summary
         result['root_beta_state'] = beta_summary(value['root_beta_state'])
@@ -461,11 +468,13 @@ def checks_summary(value):
             if key in LABELS and key != 'python-runtime'}
 
 
+WORKER_EXCEPTIONS = ('CalledProcessError', 'TimeoutExpired', 'ValueError', 'RuntimeError', 'OSError',
+                     'PermissionError', 'FileNotFoundError', 'TypeError', 'KeyError', 'TimeoutError', 'AttributeError')
+
+
 def worker_summary(value, *, native_install=False):
     value = mapping(value)
-    result = {'exception_type': choice(value.get('exception_type'),
-              ('CalledProcessError', 'TimeoutExpired', 'ValueError', 'RuntimeError', 'OSError',
-               'PermissionError', 'FileNotFoundError', 'TypeError', 'KeyError', 'TimeoutError', 'AttributeError'))}
+    result = {'exception_type': choice(value.get('exception_type'), WORKER_EXCEPTIONS)}
     for key, low, high in (('exit_status', -255, 255), ('errno', 0, 4095)):
         item = value.get(key)
         if type(item) is int and low <= item <= high:
@@ -975,6 +984,16 @@ def issue_summary(value):
     value = mapping(value)
     current = _issue_observation(value)
     pending = mapping(value.get('pending'))
+    # A successful Status exchange can still leave the saved request unverified.
+    # Keep the initiating failure in history, including any earlier upload timeout.
+    product = mapping(mapping(value.get('status')).get('product'))
+    if (current['action'] == 'status' and current['reason'] == 'unknown' and value.get('error_type') is None
+            and value.get('edition') == 'root' and value.get('root_variant') != 'node012-beta'
+            and pending.get('action') == 'install' and pending.get('stage') == 'coordinator-submitted'
+            and mapping(value.get('recovery')).get('reason') == 'observation-unverified'
+            and product.get('stage') == 'blocked' and product.get('can_resume') is False
+            and mapping(product.get('passive')).get('status') in ('missing', 'unsafe', 'inconsistent', 'unavailable')):
+        current['reason'] = 'root-operation-unconfirmed'
     first = mapping(value.get('first_failure'))
     previous = mapping(value.get('previous_attempt_failure'))
     goal = current['action']

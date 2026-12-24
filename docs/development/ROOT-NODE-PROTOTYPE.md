@@ -2,7 +2,9 @@
 
 <a id="unreleased-installer-beta"></a>
 
-## Release 1.12.0 installer Beta
+<a id="release-1120-installer-beta"></a>
+
+## Root installer compatibility build
 
 The separate `--legacy-node-beta` build mode enables exact Node 0.12.2 admission
 in generated device code. The original `--legacy-node-prototype` mode below
@@ -12,32 +14,34 @@ The common installer also includes a Node 0.12.2 build of the existing mount-fre
 KeyFilters Home backend. Its source and selection are shared with ordinary Root;
 only the Node compatibility build/runtime policy differ. Selection still requires
 explicitly absent System Profile and supported firmware/device capabilities.
-Admission uses verified capabilities rather than an SDK
-number. It still requires a stock native Home executable; in-compositor Home
-ribbons are unsupported. SDK 3.9.0 fixture success is not target-TV acceptance. See
+The compositor path requires a verified native Home, embedded Home or factory
+ribbon adapter. Only the embedded Home adapter can use the private IPK receipt
+on 0.12.2 after the installer checks the reader and idle subscription. Other
+paths retain the [measured installer veto](TV-DEVELOPMENT.md#w17p-root-beta-package-completion).
+SDK 3.9.0 fixture success is not target-TV acceptance. See
 [shared Home backend and recovery limits](C1-NATIVE-GATE.md#shared-root-runtime-variants-unpublished-beta-packaging).
 
-The common installer stages Beta under `legacy-root-beta/`, containing both
+The common installer stages the compatibility build under `legacy-root-beta/`, containing both
 graphics variants, the complete Root Updater/coordinator and System Updater.
 All source transformations occur before bundle, IPK and outer payload hashes.
-Beta marks `release.json` with `runtime_variant: node012-beta`; normal deployment
+The build marks `release.json` with `runtime_variant: node012-beta`; normal deployment
 drivers reject that bundle. Generated Root and System setup accept only exact
 0.12.2, and both updater Python entrypoints refuse `check` and new `install`
 before network/transaction work. Status, restoration and original recovery remain
 available. The normal shipping Root graph retains its Node 8+ gate.
 
-Node 0.12.2 rejects Node's `--require` option. Its Beta recovery runner retains
+Node 0.12.2 rejects Node's `--require` option. Its recovery runner retains
 the unchanged firmware bootstrap as the main script and initializes diagnostics
 when entering project service code. Failures before project entry are therefore
 not covered by that diagnostic file. Passive original-operation reads use
 legacy Buffer APIs and never execute retained code.
 
-Before any install submission, the shared CLI offers a default-cancel choice
-after an identified ordinary Root Node refusal. Beta needs an additional
-default-no confirmation; `--yes` cannot choose it. Other old Node versions offer
-No-root only, subject to Helper requirements. Both editions' local pending work
-and retained Root device state prevent a switch. All frontends reuse these
-choices and persist the transport/variant for later maintenance.
+For fresh setup the shared CLI reads the system Node version before selecting
+graphics. Exactly 0.12.2 requires interactive confirmation, defaulting to cancel.
+`--yes` cannot confirm it. Unsupported older versions can offer No-root over
+existing root SSH after Helper checks. Pending work and retained Root state
+prevent an automatic switch. The computer and Android installers preserve
+the transport and runtime identifier for later maintenance.
 
 No-root over root SSH uses the existing root authentication and pinned host key,
 the private Luna sender, a distinct root-owned observer namespace and protected
@@ -56,9 +60,9 @@ NODE012=/absolute/path/to/node-v0.12.2/bin/node .venv-cytv/bin/python tests/root
 NODE012=/absolute/path/to/node-v0.12.2/bin/node .venv-cytv/bin/python -m unittest tests.cytv.test_legacy_beta_build tests.cytv.test_root_runtime tests.cytv.test_root_passive
 ```
 
-CLI maintenance can explicitly select `--edition no-root --connection root-ssh`
-or `--edition root --root-variant node012-beta`; normal saved-profile selection
-retains these fields. Beta feedback uses the existing local report and manual
+For CLI maintenance use the saved connection with `--edition root` or
+`--edition no-root --connection root-ssh`. The old `--root-variant node012-beta`
+option remains valid. Feedback uses the existing local report and manual
 [feedback guide](../FEEDBACK.md), including model, firmware/webOS, remote,
 installer platform, exact versions, expected/actual tests and attempted recovery.
 Untested fields remain untested. No automatic uploads or issue comments occur.

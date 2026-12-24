@@ -17,6 +17,7 @@ module.exports = function (service, options) {
     revision = 0,
     disposed = false,
     polling = false,
+    pendingStatus = null,
     queue = Promise.resolve(),
     monitor = null;
   var binding = null,
@@ -49,6 +50,7 @@ module.exports = function (service, options) {
         (observation.foregroundOwn === true && observation.popupOwn !== true) ||
         (observation.popupOwn === true &&
           binding &&
+          binding.local &&
           observation.owner &&
           binding.generation === observation.owner.generation &&
           now() < binding.expires)) &&
@@ -140,9 +142,14 @@ module.exports = function (service, options) {
         id !== 'com.cleanyourtv.screensaver'
       )
         return done(false);
-      var launchRevision = revision,
-        launchPersonal = personal,
-        settled = false;
+      var launch = {
+        generation: params.generation,
+        sessionId: params.sessionId,
+        local: localForeground(),
+        expires: now() + 10000
+      };
+      binding = launch;
+      var settled = false;
       function completed(message) {
         if (settled) return;
         settled = true;
@@ -151,12 +158,7 @@ module.exports = function (service, options) {
           message.payload &&
           message.payload.returnValue === true
         );
-        if (
-          !accepted &&
-          launchRevision === revision &&
-          launchPersonal === personal
-        )
-          stop();
+        if (!accepted && binding === launch) stop();
         done(accepted);
       }
       try {
@@ -168,6 +170,11 @@ module.exports = function (service, options) {
       } catch (_) {
         completed(null);
       }
+    },
+    released: function (sessionId) {
+      if (!binding || binding.sessionId !== sessionId) return;
+      binding = null;
+      personal = null;
     }
   });
   function stop() {
@@ -235,20 +242,49 @@ module.exports = function (service, options) {
           : 0;
     }
     adapter.reconcile();
+    var ready = canStart();
+    if (
+      ready &&
+      binding &&
+      binding.preview &&
+      observation.popupOwn === true &&
+      binding.generation === observation.owner.generation
+    )
+      binding.popupObserved = true;
     if (globalMode() && state.enabled) {
       // Keep watching the saved opt-in even when boot or standby temporarily
       // prevents the runtime from attesting an owner.
       startMonitor();
-      if (canStart()) adapter.enable(observation.owner.generation);
+      if (ready) adapter.enable(observation.owner.generation);
       else {
         personal = null;
-        binding = null;
+        // A brief status gap can retain the renderer. Its RELEASE event
+        // clears the matching binding when the controller actually exits.
         adapter.reconcile();
       }
-    } else if (!canStart()) stop();
+    } else if (!ready) stop();
     return true;
   }
   function execute(command, payload, expected) {
+    // Share an in-flight check across the monitor, focus refresh and Preview.
+    // Recheck if the runtime sampled the foreground before this request.
+    if (
+      command === 'status' &&
+      pendingStatus &&
+      pendingStatus.revision === expected
+    ) {
+      var requested = now();
+      return pendingStatus.promise.then(function (snapshot) {
+        if (
+          snapshot &&
+          snapshot.observedAtMs < requested &&
+          expected === revision &&
+          !disposed
+        )
+          return execute('status', null, expected);
+        return snapshot;
+      });
+    }
     var began;
     queue = queue
       .catch(function () {})
@@ -278,6 +314,13 @@ module.exports = function (service, options) {
           return null;
         }
       );
+    if (command === 'status') {
+      var read = { revision: expected, promise: queue };
+      pendingStatus = read;
+      queue.then(function () {
+        if (pendingStatus === read) pendingStatus = null;
+      });
+    }
     return queue;
   }
   function response(ok, started) {
@@ -294,7 +337,7 @@ module.exports = function (service, options) {
     if (monitor !== null) return;
     if (globalMode() && options.hold) releaseHold = options.hold();
     monitor = schedule(function () {
-      if (binding) {
+      if (binding && binding.local) {
         var session = adapter.getSession();
         if (
           session &&
@@ -351,8 +394,8 @@ module.exports = function (service, options) {
         return;
       }
       var payload = message.payload || {},
-        activation =
-          method === 'screensaverPreview' || method === 'screensaverEligible',
+        preview = method === 'screensaverPreview',
+        activation = preview || method === 'screensaverEligible',
         hasMedia = Object.prototype.hasOwnProperty.call(payload, 'mediaUrl');
       if (hasMedia && !activation) {
         revision += 1;
@@ -391,7 +434,8 @@ module.exports = function (service, options) {
             !value ||
             !adapter.enable(value.generation)
           ) {
-            if (activation && !globalMode()) stop();
+            if (activation && !globalMode() && !(value && observation.popupOwn))
+              stop();
             message.respond(response(activation, false));
             return;
           }
@@ -412,6 +456,22 @@ module.exports = function (service, options) {
               current.generation !== value.generation
             ) {
               message.respond(response(false, false));
+              return;
+            }
+            // A duplicate must leave the pending launch and its media alone.
+            if (
+              binding &&
+              (!preview ||
+                !binding.preview ||
+                binding.generation !== value.generation ||
+                observation.popupOwn !== false ||
+                !adapter.retirePreview(
+                  value.generation,
+                  observation.observedAtMs,
+                  binding.popupObserved
+                ))
+            ) {
+              message.respond(response(true, false));
               return;
             }
             personal = null;
@@ -435,16 +495,11 @@ module.exports = function (service, options) {
               message.respond(response(false, false));
               return;
             }
-            var started =
-              method === 'screensaverPreview'
-                ? adapter.preview(value.generation)
-                : adapter.eligible(value.generation);
-            if (started)
-              binding = {
-                generation: value.generation,
-                expires: now() + 10000
-              };
-            else stop();
+            var started = preview
+              ? adapter.preview(value.generation)
+              : adapter.eligible(value.generation);
+            if (started && binding) binding.preview = preview;
+            if (!started) stop();
             message.respond(response(true, started));
           });
         }

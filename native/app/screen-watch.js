@@ -3,6 +3,7 @@ var fs = require('fs'),
   os = require('os'),
   WebSocket = require('./websocket'),
   foregroundUri = 'ssap://com.webos.applicationManager/getForegroundAppInfo',
+  backPrefix = 'home-layout-after-back-',
   pausePrefix = 'cytv-home-pause-',
   popupPrefix = 'cytv-ir-popup-',
   cardPrefix = 'cytv-popup-card-',
@@ -83,6 +84,36 @@ function popupCard(payload) {
       generation: hint ? hint.generation : undefined
     };
   }
+}
+// Only the popup's private observer may use a settings overlay. The shared
+// foreground stream must never turn it into an app switch or Back origin.
+function handoffWindow(payload) {
+  var list = payload.foregroundAppInfo;
+  // A resident LG HOME may accompany the single CARD and CYTV popup.
+  if (!Array.isArray(list) || list.length < 3 || list.length > 4)
+    return popupCard(payload);
+  for (var i = 0; i < list.length; i++) {
+    var item = list[i];
+    if (!item || item.windowType !== '_WEBOS_WINDOW_TYPE_OVERLAY') continue;
+    if (
+      (item.appId !== 'com.palm.app.settings' &&
+        item.appId !== 'com.webos.app.quicksettings') ||
+      item.hidden === true ||
+      item.visible === false ||
+      item.obscured === true
+    )
+      return;
+    var pair = list.slice();
+    pair.splice(i, 1);
+    var card = popupCard({
+      appId: payload.appId === item.appId ? undefined : payload.appId,
+      foregroundAppInfo: pair
+    });
+    if (!card || card.displayId !== item.displayId) return;
+    card.settingsOverlay = item.appId;
+    return card;
+  }
+  return popupCard(payload);
 }
 // Return only a routing fact. Do not retain the list or log other apps.
 function currentHomePopup(payload, generation) {
@@ -480,15 +511,19 @@ module.exports = function (
       probeTimer = null,
       scalarForeground = null,
       backProbeCanRoute = false,
+      backProbeCurrent = null,
+      backProbed = false,
       windowStream = false,
       usingWindows = false;
     function clearHomeLayoutProbe() {
       clearTimeout(probeTimer);
       probeId = null;
+      backProbeCurrent = null;
     }
-    function requestHomeLayout(id) {
+    function requestHomeLayout(id, current) {
       clearHomeLayoutProbe();
       probeId = id;
+      backProbeCurrent = current;
       probeTimer = setTimeout(function () {
         if (probeId === id) clearHomeLayoutProbe();
       }, 1000);
@@ -505,23 +540,26 @@ module.exports = function (
         clearHomeLayoutProbe();
       }
     }
-    retryHomeLayout = function () {
+    retryHomeLayout = function (current) {
       if (
         closed ||
         socket !== s ||
         !registered ||
         windowStreamRejected ||
-        windowStream
+        windowStream ||
+        (backProbed && !current)
       )
         return;
-      retryHomeLayout = null;
+      // Discovery still runs once. Only a new watched-app gesture can
+      // request another observation on this connection.
+      backProbed = true;
       backProbeCanRoute =
         !!scalarForeground &&
         scalarForeground !== stockHome &&
         scalarForeground !== fullHome &&
         scalarForeground !== 'com.gathin.tvhome' &&
         scalarForeground !== 'com.webos.app.cpcover';
-      requestHomeLayout('home-layout-after-back');
+      requestHomeLayout(backPrefix + ++requestSequence, current);
     };
     cleanup = function () {
       clearTimeout(deadline);
@@ -625,12 +663,13 @@ module.exports = function (
             m.type === 'response' &&
             m.payload &&
             m.payload.returnValue !== false &&
-            popupCard(m.payload);
+            handoffWindow(m.payload);
           if (
             age >= 0 &&
             age <= 400 &&
             current &&
             current.appId === read.hint.appId &&
+            current.settingsOverlay === read.hint.settingsOverlay &&
             current.displayId === read.hint.displayId &&
             current.generation === read.hint.generation
           ) {
@@ -657,7 +696,7 @@ module.exports = function (
           cardState('rejected');
           cardId = cardObserver = cardDiagnostic = null;
         } else if (m.type === 'response' && m.payload) {
-          var observed = popupCard(m.payload);
+          var observed = handoffWindow(m.payload);
           if (!observed) cardState('layout-unconfirmed');
           if (observed) {
             popupSeen = true;
@@ -719,19 +758,25 @@ module.exports = function (
         if (!(payload && payload.pairingType)) return;
       }
       if (
-        (m.id === 'home-layout' || m.id === 'home-layout-after-back') &&
+        (m.id === 'home-layout' ||
+          (typeof m.id === 'string' && m.id.indexOf(backPrefix) === 0)) &&
         !(m.payload && m.payload.pairingType)
       ) {
         if (m.id !== probeId) return;
+        var checkTap = backProbeCurrent;
         clearHomeLayoutProbe();
+        if (checkTap && !checkTap()) return;
         var layout = m.payload && m.payload.foregroundAppInfo,
           layoutForeground = windowForeground(layout);
         if (
-          registered &&
-          m.type === 'response' &&
-          m.payload &&
-          m.payload.returnValue !== false &&
-          layoutForeground &&
+          !registered ||
+          m.type !== 'response' ||
+          !m.payload ||
+          m.payload.returnValue === false ||
+          !layoutForeground
+        )
+          return;
+        if (
           layout.some(function (item) {
             return (
               item.appId === fullHome &&
@@ -748,16 +793,28 @@ module.exports = function (
               payload: { extraInfo: true }
             })
           );
-          // A fresh Home-only read after short Back can fill the missing scalar
-          // observation. Startup and later subscription snapshots reset origin.
-          if (
-            m.id === 'home-layout-after-back' &&
-            backProbeCanRoute &&
-            layout.length === 1 &&
-            layoutForeground === fullHome &&
-            (!m.payload.appId || m.payload.appId === fullHome)
-          )
-            onForeground(fullHome);
+        }
+        // A single visible LG window can fill a missing scalar exit.
+        // Ordinary Home is a CARD and does not require changing streams.
+        if (
+          m.id !== 'home-layout' &&
+          backProbeCanRoute &&
+          layout.length === 1 &&
+          (m.payload.appId === undefined ||
+            m.payload.appId === layoutForeground) &&
+          (layout[0].displayId === undefined || layout[0].displayId === 0) &&
+          (layout[0].viewType === undefined ||
+            layout[0].viewType === 'normal') &&
+          layout[0].pip !== true &&
+          layout[0].multiview !== true &&
+          ((layoutForeground === fullHome &&
+            layout[0].windowType === '_WEBOS_WINDOW_TYPE_HOME') ||
+            (checkTap &&
+              layoutForeground === stockHome &&
+              layout[0].windowType === '_WEBOS_WINDOW_TYPE_CARD'))
+        ) {
+          scalarForeground = layoutForeground;
+          onForeground(layoutForeground);
         }
         return;
       }
@@ -909,8 +966,8 @@ module.exports = function (
     setPopupObserver: setPopupObserver,
     readDiagnosticWindows: readDiagnosticWindows,
     pausePlayback: pausePlayback,
-    probeHomeLayout: function () {
-      if (retryHomeLayout) retryHomeLayout();
+    probeHomeLayout: function (current) {
+      if (retryHomeLayout) retryHomeLayout(current);
     },
     setForegroundDiagnostics: setForegroundDiagnostics,
     close: function () {

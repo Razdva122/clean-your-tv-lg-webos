@@ -185,7 +185,8 @@ async function home(browser, userAgent) {
             reply = { returnValue: true, UHD: false };
           if (
             uri === 'luna://com.webos.applicationManager/launch' &&
-            JSON.parse(raw).id.startsWith('test.window.')
+            (payload.id.startsWith('test.window.') ||
+              payload.id === 'com.palm.app.settings')
           ) {
             native.replyToLaunch = (returnValue) => {
               delete native.replyToLaunch;
@@ -549,6 +550,37 @@ async function webOS4ColdRelaunch(browser) {
   }
 }
 
+async function lgSettingsHandoff(browser) {
+  const { page, errors } = await home(browser);
+  try {
+    await start(page, {});
+    await theme(page, 'builtin:liquid-glass');
+    for (const result of ['refused', 'stale', 'accepted']) {
+      await page.locator('#btnSettings').click();
+      await page.locator('[data-category="advanced"]').click();
+      await page.locator('#renewalTV').click();
+      await page.waitForFunction(() => !!tvFixture.replyToLaunch);
+      if (result === 'stale') await event(page, 'webOSRelaunch', {});
+      await page.evaluate(
+        (ok) => tvFixture.replyToLaunch(ok),
+        result !== 'refused'
+      );
+      if (result === 'refused') await page.locator('#toast.shown').waitFor();
+      await mode(page, result === 'accepted' ? 'closed' : 'full');
+      assert.equal(
+        await page.evaluate(() => tvFixture.hides),
+        result === 'accepted' ? 1 : 0
+      );
+    }
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS LG TV settings from Liquid Glass: refused, stale and accepted launch'
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function appHandoff(browser, userAgent = webOS6UA) {
   const { page, errors } = await home(browser, userAgent);
   const counters = () =>
@@ -898,6 +930,7 @@ async function video(browser) {
       (browser) => appHandoff(browser, webOS4UA),
       (browser) => appHandoff(browser, webOS5UA),
       appHandoff,
+      lgSettingsHandoff,
       externalHandoff,
       stockHomeHandoff,
       (browser) => stockHomeHandoff(browser, true),

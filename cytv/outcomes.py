@@ -10,6 +10,7 @@ FIELDS = {
 }
 UNTESTED = 'The physical Home button has not been checked. A launch acknowledgement does not verify it.'
 REVIEW = 'Review TV checks'
+HOME_TEST_HEADING = 'Check the physical Home button'
 HOME_RESULT_PROMPT = 'Home button result [4]: '
 START_HELPER = 'Packages verified. Open Home Helper on the TV and choose Start Helper when ready.'
 EXTERNAL_HOME = 'Home Chooser manages the Home button. Change Home stays off.'
@@ -149,7 +150,7 @@ class SetupOutcome:
         if self.external and not self.wait_for_selection(ask, write):
             write.heading(REVIEW)
             return
-        write.heading('Check the physical Home button')
+        write.heading(HOME_TEST_HEADING)
         write(HOME_START)
         write(HOME_PRESS)
         destination = ask_home_result(ask, write)

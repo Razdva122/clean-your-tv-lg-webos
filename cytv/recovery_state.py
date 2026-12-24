@@ -307,6 +307,16 @@ def unsubmitted_removal(profile, pending):
             and pending.get('removals', {}) == {})
 
 
+def root_install_checkpoint(profile, pending):
+    """Local progress only. The submitted checkpoint precedes the call to the TV."""
+    if (profile.get('edition') == 'root' and profile.get('root_variant') != 'node012-beta'
+            and isinstance(pending, dict) and pending.get('action') == 'install' and 'previous' not in pending
+            and pending.get('recovery_protocol') == 'root-final-readback-v1'
+            and pending.get('stage') in ('coordinator-upload', 'coordinator-submitted')):
+        return pending['stage']
+    return None
+
+
 def summary(profile, pending):
     category = 'unknown-journal'
     removals = pending.get('removals', {}) if isinstance(pending, dict) else {}
@@ -315,6 +325,8 @@ def summary(profile, pending):
         key in known and value in ('submitted', 'terminal', 'done') for key, value in removals.items()))
     if not pending:
         category = 'none'
+    elif root_install_checkpoint(profile, pending):
+        category = 'interrupted-install'
     elif (profile.get('edition') == 'root' and isinstance(pending, dict)
           and pending.get('action') == 'activate-root'
           and pending.get('stage') in ('stop-helper', 'enable', 'launch')):

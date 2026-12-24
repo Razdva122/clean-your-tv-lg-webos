@@ -1083,3 +1083,77 @@ test('only an uninterrupted app observation can make a Back probe emit Home', ()
     watch.watcher.close();
   }
 });
+
+test('#1182: only a confirmed LG settings overlay on the popup display is a handoff hint', () => {
+  const c = setup(),
+    socket = c.WS.last,
+    seen = [];
+  socket.emit('message', JSON.stringify({ type: 'registered' }));
+  c.watcher.setPopupObserver((x) => seen.push(x.settingsOverlay));
+  const subscription = socket.sent.at(-1).id;
+  for (const appId of [
+    'com.palm.app.settings',
+    'com.webos.app.quicksettings'
+  ]) {
+    const overlay = { appId, windowType: '_WEBOS_WINDOW_TYPE_OVERLAY' };
+    for (const invalid of [
+      { hidden: true },
+      { visible: false },
+      { obscured: true },
+      { displayId: 2 },
+      { appId: 'other' },
+      { windowType: '_WEBOS_WINDOW_TYPE_CARD' }
+    ]) {
+      const before = socket.sent.length;
+      sendWindows(socket, subscription, [
+        lg,
+        popup,
+        { ...overlay, ...invalid }
+      ]);
+      a.equal(socket.sent.length, before);
+    }
+    sendWindows(socket, subscription, [lg, popup, overlay]);
+    const read = socket.sent.at(-1);
+    a.equal(read.type, 'request');
+    sendWindows(socket, read.id, [lg, popup]);
+    a.ok(!seen.includes(appId));
+    sendWindows(socket, subscription, [lg, popup, overlay]);
+    sendWindows(socket, socket.sent.at(-1).id, [overlay, popup, lg]);
+    a.equal(seen.at(-1), appId);
+  }
+  a.equal(seen.length, 2);
+  a.deepEqual(c.events, []);
+  c.watcher.close();
+});
+
+test('#1182: settings over one card and resident LG Home still require a matching display and overlay', () => {
+  const c = setup(),
+    socket = c.WS.last,
+    seen = [];
+  socket.emit('message', JSON.stringify({ type: 'registered' }));
+  c.watcher.setPopupObserver((x) => seen.push(x.settingsOverlay));
+  const subscription = socket.sent.at(-1).id;
+  const overlay = {
+    appId: 'com.webos.app.quicksettings',
+    windowType: '_WEBOS_WINDOW_TYPE_OVERLAY'
+  };
+  for (const extra of [lg, popup, overlay, { ...windows[1], displayId: 2 }]) {
+    const before = socket.sent.length;
+    sendWindows(socket, subscription, [windows[0], popup, overlay, extra]);
+    a.equal(socket.sent.length, before);
+  }
+  const stack = [...windows, popup, overlay];
+  sendWindows(socket, subscription, stack);
+  a.equal(socket.sent.at(-1).type, 'request');
+  sendWindows(socket, socket.sent.at(-1).id, [
+    ...windows,
+    popup,
+    { ...overlay, appId: 'com.palm.app.settings' }
+  ]);
+  a.deepEqual(seen, []);
+  sendWindows(socket, subscription, stack);
+  sendWindows(socket, socket.sent.at(-1).id, stack.slice().reverse());
+  a.deepEqual(seen, [overlay.appId]);
+  a.deepEqual(c.events, []);
+  c.watcher.close();
+});

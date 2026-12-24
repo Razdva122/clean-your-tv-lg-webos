@@ -88,6 +88,8 @@ For candidate testing on webOS 11 or later, use
 [Homebrew Channel 0.8.0](https://github.com/webosbrew/webos-homebrew-channel/releases/tag/v0.8.0)
 or later. Version 0.8.0 is the first published release that includes #233.
 Verify access by opening the Installer app on the TV and checking its status.
+If Homebrew denies access during removal, update Homebrew and choose
+**Check status**. This reads the saved removal request without submitting it again.
 If access remains denied, use the published computer or Android installer.
 
 The list of checks shows what passed, the current installation stage and any
@@ -107,8 +109,9 @@ requires an existing trusted root execution path; it is not an Installer `exec`
 permission solution. No Homebrew/shared ACL, appinfo permission experiment,
 root-check relaxation or automatic service restart is added here.
 
-The candidate package ID is `io.github.razdva122.cytvinstaller`. Earlier TV
-observations cover the draft ID `com.cleanyourtv.installer`. Homebrew treats
+The candidate package ID is `io.github.razdva122.cytvinstaller`. The original
+[access report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/116)
+covered the draft ID `com.cleanyourtv.installer`. Homebrew treats
 the new ID as a separate application, with its own installation and removal.
 Homebrew updates the tile and its setup client. Product updates use the signed
 release for the installed edition.

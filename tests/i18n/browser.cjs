@@ -11,6 +11,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
       es: 'Ajustes',
       'pt-BR': 'Configurações',
       fr: 'Paramètres',
+      hu: 'Beállítások',
       it: 'Impostazioni',
       ko: '설정',
       hi: 'सेटिंग्स',
@@ -24,7 +25,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
       for (const [locale, label] of Object.entries(samples)) {
         const context = await browser.newContext({
           viewport: { width: 1920, height: 1080 },
-          locale
+          locale: locale === 'hu' ? 'hu-HU' : locale
         });
         const page = await context.newPage(),
           errors = [];
@@ -147,7 +148,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
         await page.locator('[data-category=language]').click();
         assert.equal(
           await page.locator('#settingsLanguageChoices button').count(),
-          15,
+          16,
           'languages are directly available in the category'
         );
         assert.equal(
@@ -215,7 +216,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
           ),
           'language'
         );
-        const target = locale === 'ro' ? 'cs' : 'ro';
+        const target = locale === 'en' ? 'hu' : locale === 'ro' ? 'cs' : 'ro';
         await page.locator('[data-language="' + target + '"]').click();
         await page.waitForFunction(
           (code) => document.documentElement.lang === code,
@@ -249,7 +250,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
         await context.close();
       }
     console.log(
-      'PASS fourteen TV languages, app name preservation, inline remote navigation, persisted override and automatic reset'
+      'PASS fifteen TV languages, app name preservation, inline remote navigation, persisted override and automatic reset'
     );
     for (const edition of ['launcher', 'root-launcher']) {
       const context = await browser.newContext({

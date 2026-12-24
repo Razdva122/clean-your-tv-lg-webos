@@ -167,11 +167,13 @@ See the [localized installation, use and recovery guides](LANGUAGES.md).
   to continue setup with the same saved connection.
   If a first No-root setup warns that it could not read HDMI inputs, you can
   continue with the applications it found.
-- Root checks Python 3.9+, TV Node.js 8+, root/Homebrew services and input support.
+- Root checks Python 3.9+, TV Node.js 8+ or exactly 0.12.2, root/Homebrew services and input support.
   Eligible ARMv7 TVs without suitable Python can receive a separate pinned runtime
-  over SSH; this does not certify older-TV compatibility. Root activates Home
-  control and opens Clean Your TV Home immediately. There is
-  no trial countdown or Keep confirmation.
+  over SSH. On Node.js 0.12.2, read the warning and choose **Continue Root
+  installation** only if you accept the limitations. This runtime and experimental
+  compositor Home offer recovery without signed TV or computer product updates.
+  Root normally activates Home control and opens Clean Your TV Home immediately.
+  If you select Home Chooser, Change Home stays off.
 
 For a TV you have already set up, open **Maintenance**. Choose **Check TV status**
 to see what is installed, **Return to LG Home** to restore the stock Home screen,
@@ -226,6 +228,12 @@ physical Home-button result separately. For the Home check, start with an app
 or TV input on screen. Briefly press Home once on the physical remote and
 select what appeared. If you used a phone or network remote, choose **Skip**.
 
+If Root setup shows **Could not verify** for **Startup readback**, the
+installer may say that the input monitor was still waiting or that it
+processed a signal after the deadline. Either way, startup remains
+unconfirmed. Choose **Save diagnostic report** for this attempt and
+keep the saved TV connection for recovery.
+
 If Clean Your TV Home appears, you can continue using it. If LG Home appears,
 check whether Home control is active. If the screen stays the same, keep the
 current setup and save the diagnostic report.
@@ -266,9 +274,12 @@ and recovery data if the TV's state remains uncertain.
 To keep the result locally, choose **Save diagnostic report…** when offered. If
 you want help, choose **Open an issue** on the results screen to review the
 editable draft. Choose **Copy draft**, then **Open issue form** when ready.
-Paste the draft and attach the saved diagnostic report. If the report could
-not be created, include the visible error. If the browser cannot open, copy
-the link from the draft window. You submit the issue yourself.
+If the browser cannot open, open the displayed link manually and choose
+**Copy draft** again. Copying the link replaces the draft on the clipboard.
+On GitHub, describe your goal in **What were you trying to do?** and paste
+the draft text into **What is visible now?** Attach the saved JSON file
+under **Saved diagnostic report**. If you have no report, include the visible
+error and leave the attachment field blank. You submit the issue yourself.
 
 ## Remove the project from a rooted TV
 
@@ -415,15 +426,15 @@ These changes require rebuilt candidate Home/services and desktop CYTV packages.
 They do not change published downloads. Host/browser tests are not physical-TV
 acceptance; model/firmware-specific storage and installer behavior remain untested.
 
-Run `cytv migrate-root-beta --edition root --root-variant node012-beta` with the
+For an eligible existing Node.js 0.12.2 compositor installation, run `cytv migrate-root-startup --edition root` with the
 saved Root SSH connection and **Change Home** off. Confirm the migration once.
 If an earlier removal stopped before package removal, the installer checks the
-TV's saved records and restores the Root Beta service as needed. It verifies
+TV's saved records and restores the Root service as needed. It verifies
 that the service responds and keeps the existing app and preferences.
 
 If the connection drops during migration, run the same command with the same
 installer build. The installer uses the saved progress. For a migration that
-started with a working recovery service, `--rollback-beta-startup` restores
+started with a working recovery service, `--rollback-root-startup` restores
 the prior private runtime with **Change Home** off. Recovery records remain
 on the TV.
 

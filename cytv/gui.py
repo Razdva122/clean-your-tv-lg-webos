@@ -23,9 +23,8 @@ from cytv.i18n import translate as tr
 from cytv.desktop import EXPLICIT_TV_CHOICE, Channel, SSH_COMMAND_PROMPT, RETRY_STORAGE_CHECK, RETRY_STORAGE_PROMPT
 from cytv.errors import LocalRecoveryError
 from cytv.home_chooser import HEADING as HOME_MODE_QUESTION
-from cytv.outcomes import EXTERNAL_HOME_SELECT, HOME_RESULT_PROMPT
+from cytv.outcomes import EXTERNAL_HOME_SELECT, HOME_RESULT_PROMPT, HOME_TEST_HEADING, REVIEW
 from cytv.prompts import EXTENDED_ACTION, EXTENDED_SEARCH
-from cytv.root_runtime import BETA_TITLE
 from cytv.state import Store
 from cytv.gui_style import STYLE, TVPreview, Select, EditionOption, BrandSignature, WrappedLabel, ThemeCard, ToggleSwitch
 
@@ -505,6 +504,7 @@ class Wizard(QMainWindow):
         self.progress_message.hide()
         self.progress.setAccessibleName(tr('Operation in progress'))
         self.progress.setAccessibleDescription('')
+        self.home_test_start = self.home_test_end = None
         self.check_results.clear()
         self.check_panel.setAccessibleDescription('')
         self.check_panel.clear()
@@ -517,7 +517,7 @@ class Wizard(QMainWindow):
         self.progress_message.setText(text)
         self.progress_message.setVisible(bool(text) and self.running and self.pending is None)
 
-    def render_checks(self):
+    def render_checks(self, startup_note=None):
         self.show_running_check()
         counts = Counter(item['status'] for item in self.check_results.values())
         colors = {'fail': '#ff9690', 'unknown': '#e8c17d', 'running': '#fff3de',
@@ -534,6 +534,8 @@ class Wizard(QMainWindow):
                              key=lambda item: priority.get(item['id'], order[item['status']])):
             status = result['status']
             label, detail = html.escape(tr(result['label'])), html.escape(tr(result['detail']))
+            if startup_note and result['id'] == 'startup':
+                detail = html.escape(tr(startup_note)) + '<br>' + detail
             marker = {'pass': '✓', 'fail': '!', 'unknown': '?', 'running': '…', 'pending': '·'}[status]
             background = {'running': '#393229', 'fail': '#382624', 'unknown': '#322d22'}.get(status, '#1d1c1a')
             rows.append(f'<tr bgcolor="{background}"><td width="24" valign="top" style="color:{colors[status]}">{marker}</td>'
@@ -1035,7 +1037,12 @@ class Wizard(QMainWindow):
             scroll = self.reading.verticalScrollBar()
             if self.running and scroll.value() == self.progress_scroll_position():
                 QTimer.singleShot(0, self, self.follow_progress)
-            self.content.append(markup)
+            install_heading = kind == 'heading' and self.command == 'install' and not self.recovery_plan
+            if install_heading and value == HOME_TEST_HEADING:
+                # Track only the prompt, leaving settings notices and later advice in place.
+                self.home_test_start = self.content.document().characterCount() - 1
+            if not (install_heading and value == REVIEW and self.content.document().lastBlock().text() == text):
+                self.content.append(markup)
             if kind.startswith('error'):
                 self.content.document().lastBlock().setUserState(1)
             self.details.append(markup)
@@ -1189,7 +1196,15 @@ class Wizard(QMainWindow):
                 confirmed = all(self.check_results.get(key, {}).get('status') == 'pass'
                                 for key in ('packages', 'startup', 'home-button'))
                 setup_review = not confirmed
-                self.title.setText(tr('Home button confirmed by you' if confirmed else 'Review TV checks'))
+                if confirmed and self.command == 'install':
+                    if self.home_test_start is not None and self.home_test_end is not None:
+                        cursor = QTextCursor(self.content.document())
+                        cursor.setPosition(self.home_test_start)
+                        cursor.setPosition(self.home_test_end, QTextCursor.MoveMode.KeepAnchor)
+                        cursor.removeSelectedText()
+                    self.title.setText(tr('Installation complete'))
+                else:
+                    self.title.setText(tr('Home button confirmed by you' if confirmed else REVIEW))
                 self.subtitle.setText(tr('Package verification, startup readback and your Home-button observation are separate results.'))
                 self.badge.setText(self.title.text())
             if resume_root_reinstall:
@@ -1371,6 +1386,17 @@ class Wizard(QMainWindow):
                 report = diagnostics.load_report(self.report)
                 if report:
                     self.subtitle.setText(self.subtitle.text() + '\n' + diagnostics.result_observation(report))
+                    if (failed and self.command == 'install' and report.get('edition') == 'root'
+                            and report.get('action') == 'install' and report.get('phase') == 'activate-root'
+                            and self.check_results.get('startup', {}).get('status') == 'unknown'
+                            and diagnostics.context.mapping(report.get('checks')).get('startup') == 'unknown'):
+                        # Only the current failure can qualify this result. Keep the check unverified.
+                        command = diagnostics.context.failure_summary(report).get('ssh_command', {})
+                        frame = command.get('enable_failure', {}).get('deadline_frame')
+                        if frame == 'wait':
+                            self.render_checks('At timeout, the input monitor reported it was waiting.')
+                        elif frame == 'late-ping':
+                            self.render_checks('A signal from the input monitor was processed after the startup deadline.')
 
             if failed and self.failure_help and not self.recovery_plan and not connection_help:
                 self.subtitle.setText(self.advice_html(self.subtitle.text()))
@@ -1869,7 +1895,6 @@ class Wizard(QMainWindow):
         elif prompt.kind == 'confirm':
             from .recovery import SAVED_CONNECTION_PROMPT
             trust_prompt = prompt.label.startswith('Connect and remember this TV?')
-            beta_prompt = prompt.label.startswith('Install experimental Root Beta?')
             if prompt.label.startswith((debloat.RESTORE_PROMPT, debloat.CONFIRM_ONE)):
                 yes_label, no_label = debloat.RESTORE_LABEL, debloat.SKIP_RESTORE
             elif prompt.title == SAVED_CONNECTION_PROMPT:
@@ -1877,8 +1902,8 @@ class Wizard(QMainWindow):
             elif prompt.title == 'Continue Root installation?':
                 yes_label, no_label = 'Continue Root installation', 'Cancel'
             else:
-                yes_label = 'Connect and remember' if trust_prompt else 'Try Root Beta' if beta_prompt else 'Continue'
-                no_label = 'Cancel' if beta_prompt else 'No, go back / cancel this operation'
+                yes_label = 'Connect and remember' if trust_prompt else 'Continue'
+                no_label = 'No, go back / cancel this operation'
             yes = self.button(yes_label, lambda: self.submit('y'), prompt.default == 'y')
             no = self.button(no_label, lambda: self.submit('n'), prompt.default == 'n')
             (yes if prompt.default == 'y' else no).setFocus()
@@ -1936,8 +1961,7 @@ class Wizard(QMainWindow):
                 description = WrappedLabel(tr(detail))
                 description.setObjectName('choiceDetail')
                 column.addWidget(description)
-                action = 'Try Root Beta' if name == BETA_TITLE else 'Install No-root'
-                self.button(action, lambda _checked=False, selected=key: self.submit(selected), layout=column)
+                self.button('Install No-root', lambda _checked=False, selected=key: self.submit(selected), layout=column)
                 rows.addWidget(card)
             cancel = self.button('Cancel', lambda: self.submit('0'))
             cancel.setDefault(True)
@@ -2080,6 +2104,7 @@ class Wizard(QMainWindow):
             self.subtitle.hide()
         elif self.pending.label == HOME_RESULT_PROMPT:
             self.subtitle.hide()
+            self.home_test_end = self.content.document().characterCount() - 1
         self.pending = None
         if self.check_results and not ssh_command:
             self.check_panel.show()
@@ -2096,8 +2121,11 @@ class Wizard(QMainWindow):
         dialog.setWindowTitle(tr('Issue draft'))
         dialog.resize(640, 440)
         layout = QVBoxLayout(dialog)
-        hint = WrappedLabel(tr('Copy the draft into the issue form. Only you can submit it.'))
-        layout.addWidget(hint)
+        # Match the field labels in .github/ISSUE_TEMPLATE/cytv.yml in every locale.
+        hint = tr('On GitHub, describe your goal in “{goal}” and paste the draft text into the “{result}” field. '
+                  'Only you can submit the issue.').format(
+                      goal='What were you trying to do?', result='What is visible now?')
+        layout.addWidget(WrappedLabel(hint))
 
         title = QLineEdit(draft['title'])
         title.setMaxLength(256)
@@ -2112,14 +2140,17 @@ class Wizard(QMainWindow):
         layout.addWidget(editor)
 
         has_report = self.report is not None and self.report.is_file()
-        instructions = ('Attach this diagnostic report' if has_report else
-                        'Include the visible error when opening an issue.')
-        layout.addWidget(WrappedLabel(tr(instructions)))
-        fallback_message = 'Could not open the browser. Open the displayed link manually.'
+        if has_report:
+            instructions = tr('Attach the saved JSON file under “{report}”.').format(report='Saved diagnostic report')
+        else:
+            instructions = tr('Include the visible error when opening an issue.')
+        layout.addWidget(WrappedLabel(instructions))
+        fallback_message = tr('Could not open the browser. Open the link manually, then choose “{copy}” again.').format(
+            copy=tr('Copy draft'))
         fallback = QWidget()
         fallback_layout = QVBoxLayout(fallback)
         fallback_layout.setContentsMargins(0, 0, 0, 0)
-        fallback_layout.addWidget(WrappedLabel(tr(fallback_message)))
+        fallback_layout.addWidget(WrappedLabel(fallback_message))
         link = QLineEdit()
         link.setAccessibleName(tr('Issue form link'))
         link.setReadOnly(True)

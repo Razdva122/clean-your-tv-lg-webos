@@ -2,14 +2,17 @@
 function isStockHome(id) {
   return id === 'com.webos.app.home' || id === 'com.webos.app.fullhome';
 }
-module.exports = function (apps) {
+module.exports = function (apps, canTap) {
   var previous = null,
     gapSince = null,
     backSince = null,
+    backSource = null,
+    tap = null,
     backUntil = 0,
     backConsumed = false;
   function clearBack() {
     backSince = null;
+    backSource = tap = null;
     backUntil = 0;
     backConsumed = false;
   }
@@ -20,10 +23,15 @@ module.exports = function (apps) {
       clearBack();
     },
     clearBack: clearBack,
+    recentTap: function (now) {
+      return tap && now <= tap.until ? tap : null;
+    },
     back: function (down, now) {
       if (down) {
         if (backSince === null) {
           backSince = now;
+          backSource = previous;
+          tap = null;
           backUntil = 0;
           backConsumed = false;
         }
@@ -34,7 +42,11 @@ module.exports = function (apps) {
       if (!backConsumed && elapsed >= 700 && elapsed <= 10000)
         backUntil = now + 2500;
       backSince = null;
-      return elapsed >= 0 && elapsed < 700;
+      if (elapsed < 0 || elapsed >= 700 || !backSource) return false;
+      if (canTap && canTap(backSource))
+        tap = { app: backSource, until: now + 2500 };
+      backSource = null;
+      return true;
     },
     next: function (id, now, onUnknownExit) {
       // webOS briefly reports no foreground app between app exit and LG Home.
@@ -63,9 +75,25 @@ module.exports = function (apps) {
           source !== '' &&
           !isStockHome(source) &&
           (gapSince === null || now - gapSince <= 2500);
+      // LG can replace the app before key-up. Wait for the gesture's
+      // duration, even if dismissal protection expires in the meantime.
+      var waitForRelease =
+        exited &&
+        backSince !== null &&
+        now - backSince < 700 &&
+        backSource === source &&
+        canTap &&
+        canTap(source);
+      if (id !== previous) {
+        tap = null;
+        if (!waitForRelease && !(isStockHome(previous) && isStockHome(id)))
+          backSource = null;
+      }
       previous = id;
       gapSince = null;
-      if (!exited) return false;
+      // This Home already accounts for the gesture if it becomes a hold.
+      if (waitForRelease) backConsumed = true;
+      if (!exited || waitForRelease) return false;
       if (apps.indexOf(source) !== -1) return true;
       if (onUnknownExit) onUnknownExit(source);
       return false;

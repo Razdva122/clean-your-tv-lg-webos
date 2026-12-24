@@ -1364,7 +1364,11 @@ prepare.channelRequestHints = function (directory, seen) {
 // A change is only a hint to repeat the checked read. Keep the watcher
 // on the selected channel directory across atomic file replacements.
 prepare.watchChannelRecord = function (directory, kind, changed) {
-  if (kind !== 'presentation-handoff' || typeof changed !== 'function') fail();
+  if (
+    (kind !== 'presentation-handoff' && kind !== 'ribbon-request') ||
+    typeof changed !== 'function'
+  )
+    fail();
   return channelSession(
     directory,
     { role: 'channel', operation: 'record' },

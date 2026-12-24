@@ -86,6 +86,9 @@ class HomeDiagnosticsTests(unittest.TestCase):
                      'foreground':'PAIRINGKEY','id':'PAIRINGKEY'},
                     {'event':'home-diagnostic','session':session,'trigger':'popup-handoff',
                      'handoffState':'PAIRINGKEY','generation':'PAIRINGKEY'},
+                    {'event':'home-diagnostic','session':session,'trigger':'popup-handoff',
+                     'handoffState':'missing-generation-card-changed','id':'PAIRINGKEY',
+                     'foreground':'PAIRINGKEY','displayId':123,'generation':456,'appId':'PAIRINGKEY'},
                     {'event':'home-diagnostic','session':session,'trigger':'expired','time':2},
                 ])
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,7 +112,9 @@ class HomeDiagnosticsTests(unittest.TestCase):
             self.assertTrue(value['helper_diagnostics']['complete'])
             self.assertEqual(value['helper_diagnostics']['home_button'], 'not-tested')
             records = value['helper_diagnostics']['records']
-            self.assertEqual(len(records), 15)
+            self.assertEqual(len(records), 16)
+            self.assertEqual(records[14]['handoffState'], 'missing-generation-card-changed')
+            self.assertFalse({'appId', 'foreground', 'id', 'displayId', 'generation'} & records[14].keys())
             self.assertEqual(records[12]['handoffState'], 'missing-generation')
             self.assertNotIn('handoffState', records[13])
             self.assertEqual([r.get('powerState') for r in records if r['trigger'] == 'power'],

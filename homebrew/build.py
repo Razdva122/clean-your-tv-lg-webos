@@ -28,13 +28,13 @@ NO_ROOT_PACKAGES = {*NO_ROOT_HOMES, 'helper.ipk', package.SCREENSAVER_IPK}
 NO_ROOT_FILES = {*NO_ROOT_PACKAGES, 'fallback.png'}
 NO_ROOT_MODULES = (
     '__init__', 'checks', 'contract_events', 'debloat', 'debloat_policy', 'diagnostic_context',
-    'diagnostics', 'doctor_mrcu', 'errors', 'failure_help', 'firmware_access', 'graphics',
+    'diagnostics', 'doctor_mrcu', 'doctor_webos6', 'errors', 'failure_help', 'firmware_access', 'graphics',
     'helper_startup', 'helper_stop', 'i18n', 'legacy_permissions_remove', 'no_root_cancellation',
     'no_root_cleanup', 'no_root_observer', 'operations', 'outcomes', 'package', 'prompts',
     'python_runtime', 'recovery', 'recovery_state', 'recovery_ui', 'rollback_recovery_sources',
     'root_action_failure', 'root_activation', 'root_activation_diagnostics', 'root_activation_recovery',
     'root_archive', 'root_capabilities', 'root_catalog', 'root_clean_tail', 'root_gate',
-    'root_install_recovery', 'root_no_root_handoff', 'root_passive', 'root_restore_footprint',
+    'root_install_recovery', 'root_no_root_handoff', 'root_passive', 'root_policy', 'root_restore_footprint',
     'root_rollback_recovery', 'root_runtime', 'root_runtime_contract', 'root_staging',
     'single_tile_maintenance', 'single_tile_setup', 'ssh_identity_review', 'startup_remove',
     'state', 'storage', 'system_bootstrap', 'system_rollback_recovery', 'system_updater_remove',
