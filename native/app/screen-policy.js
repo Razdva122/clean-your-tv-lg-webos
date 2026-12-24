@@ -2,7 +2,7 @@
 function isStockHome(id) {
   return id === 'com.webos.app.home' || id === 'com.webos.app.fullhome';
 }
-module.exports = function (apps) {
+module.exports = function (apps, canTap) {
   var previous = null,
     gapSince = null,
     backSince = null,
@@ -43,7 +43,7 @@ module.exports = function (apps) {
         backUntil = now + 2500;
       backSince = null;
       if (elapsed < 0 || elapsed >= 700 || !backSource) return false;
-      if (apps.indexOf(backSource) !== -1)
+      if (canTap && canTap(backSource))
         tap = { app: backSource, until: now + 2500 };
       backSource = null;
       return true;
@@ -75,15 +75,25 @@ module.exports = function (apps) {
           source !== '' &&
           !isStockHome(source) &&
           (gapSince === null || now - gapSince <= 2500);
+      // LG can replace the app before key-up. Wait for the gesture's
+      // duration, even if dismissal protection expires in the meantime.
+      var waitForRelease =
+        exited &&
+        backSince !== null &&
+        now - backSince < 700 &&
+        backSource === source &&
+        canTap &&
+        canTap(source);
       if (id !== previous) {
         tap = null;
-        // The exit can precede key-up. Keep the pressed app only across
-        // that exact transition, never across a switch to another app.
-        if (!exited) backSource = null;
+        if (!waitForRelease && !(isStockHome(previous) && isStockHome(id)))
+          backSource = null;
       }
       previous = id;
       gapSince = null;
-      if (!exited) return false;
+      // This Home already accounts for the gesture if it becomes a hold.
+      if (waitForRelease) backConsumed = true;
+      if (!exited || waitForRelease) return false;
       if (apps.indexOf(source) !== -1) return true;
       if (onUnknownExit) onUnknownExit(source);
       return false;

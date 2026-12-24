@@ -2771,7 +2771,9 @@ try {
   watchedApps = [];
   needsWatchCatalog = retryWatchCatalog = true;
 }
-var screenPolicy = createScreenPolicy(watchedApps);
+var screenPolicy = createScreenPolicy(watchedApps, function (id) {
+  return canWatchApp(id) && !shouldResumeLaunch.source(id);
+});
 function canWatchApp(id) {
   return (
     typeof id === 'string' &&
@@ -2828,18 +2830,32 @@ function refreshWatchCatalog() {
 }
 function watchedTap() {
   var tap = screenPolicy.recentTap(monotonic());
-  return tap && canWatchApp(tap.app) && !shouldResumeLaunch.source(tap.app)
-    ? tap
-    : null;
+  return tap && watchedApps.indexOf(tap.app) !== -1 ? tap : null;
+}
+function waitForCatalogExit(source, tap) {
+  if (!watchCatalogPending || !canWatchApp(source)) return;
+  var generation = presentation.generation(),
+    id = lastForeground,
+    until = monotonic() + 2500;
+  watchCatalogPending.then(function () {
+    if (
+      monotonic() <= until &&
+      lastForeground === id &&
+      generation === presentation.generation() &&
+      watchedApps.indexOf(source) !== -1 &&
+      (!tap || tap === watchedTap())
+    )
+      returnAfterExit(tap);
+  });
 }
 function probeBackExit(worker) {
-  var tap = watchedTap();
-  if (!tap) return screenWatch.probeHomeLayout();
-  if (isStockHome(lastForeground)) {
-    // Outside the dismissal window the subscription already handled it.
-    if (monotonic() <= dismissedUntil) returnAfterExit(tap);
+  var tap = screenPolicy.recentTap(monotonic());
+  if (tap && isStockHome(lastForeground)) {
+    if (watchedApps.indexOf(tap.app) !== -1) returnAfterExit(tap);
+    else waitForCatalogExit(tap.app, tap);
     return;
   }
+  if (!watchedTap()) return screenWatch.probeHomeLayout();
   var sequence = foregroundSequence,
     generation = presentation.generation();
   function current() {
@@ -3000,20 +3016,7 @@ var screenWatch = require('./screen-watch')(
     if (changed || diagnosticUntil) log({ event: 'foreground', id: id });
     diagnostic('foreground');
     var tap = watchedTap();
-    var exited = screenPolicy.next(id, monotonic(), function (source) {
-      if (!watchCatalogPending || !canWatchApp(source)) return;
-      var generation = presentation.generation(),
-        until = monotonic() + 2500;
-      watchCatalogPending.then(function () {
-        if (
-          monotonic() <= until &&
-          lastForeground === id &&
-          generation === presentation.generation() &&
-          watchedApps.indexOf(source) !== -1
-        )
-          returnAfterExit();
-      });
-    });
+    var exited = screenPolicy.next(id, monotonic(), waitForCatalogExit);
     if (exited) returnAfterExit(tap);
   },
   function () {

@@ -233,8 +233,9 @@ For **Back when exiting an app**, distinguish a foreground change from a
 successful launch. In the development Helper, a watched app can return to
 Clean Your TV during the seven seconds after popup dismissal only if Helper
 observes the app after dismissal and receives a short Back tap in it. The tap
-can precede LG Home by up to 2.5 seconds. An explicit LG Home visit retains
-its own protection.
+can precede LG Home by up to 2.5 seconds. If LG Home appears while Back is
+still down, Helper waits for the release to distinguish a tap from a hold.
+An explicit LG Home visit retains its own protection.
 
 On the scalar foreground stream, if the app remains current for 250 ms after
 the last tap, Helper can request one window snapshot on its paired connection.

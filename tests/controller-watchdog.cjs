@@ -2006,24 +2006,38 @@ test('#1034: a new watched app can exit by short Back during popup dismissal pro
   assert.deepEqual(c.launches, [cytv, cytv]);
 });
 
-test('#1034: LG can arrive before Back release during dismissal', () => {
-  for (const change of ['tap', 'hold', 'different']) {
-    const { c, fg, input } = youtubeExit(1200);
-    input('BACK_DOWN');
-    c.advance(50);
-    fg(stock);
-    assert.deepEqual(c.launches, [cytv]);
-    if (change === 'different') fg('another.player');
-    c.advance(change === 'hold' ? 800 : 50);
-    input('BACK_UP');
-    c.advance(32000);
-    assert.deepEqual(
-      c.launches,
-      change === 'tap' ? [cytv, cytv] : [cytv],
-      change
-    );
-  }
-});
+for (const dwell of [1200, 6920, 8000]) {
+  test(
+    '#1034: LG before Back release at ' + dwell + ' ms waits for a tap',
+    () => {
+      for (const change of [
+        'tap',
+        'hold',
+        'different',
+        'switch',
+        'stop',
+        'missing'
+      ]) {
+        const { c, fg, input } = youtubeExit(dwell);
+        input('BACK_DOWN');
+        c.advance(50);
+        fg(stock);
+        assert.deepEqual(c.launches, [cytv]);
+        if (change === 'different') fg('another.player');
+        if (change === 'switch') fg(full);
+        if (change === 'stop') input('EXIT 27 triple-home');
+        c.advance(change === 'hold' ? 800 : 50);
+        if (change !== 'missing') input('BACK_UP');
+        c.advance(32000);
+        assert.deepEqual(
+          c.launches,
+          change === 'tap' || change === 'switch' ? [cytv, cytv] : [cytv],
+          change
+        );
+      }
+    }
+  );
+}
 
 for (const window of [stockCard, homeWindow(full)]) {
   test(
@@ -2116,6 +2130,15 @@ test('#1034: a tile dismissal stays protected without a fresh tap in that app', 
       action
     );
   }
+});
+
+test('#1034: a delayed LG event cannot return after emergency release', () => {
+  const { c, fg, input, back } = youtubeExit();
+  back();
+  input('EXIT 27 triple-home');
+  fg(stock);
+  c.advance(32000);
+  assert.deepEqual(c.launches, [cytv]);
 });
 
 test('#1034: a Back begun in YouTube cannot exit the next app', () => {
@@ -2347,6 +2370,40 @@ test('routing inventory does not fetch icons or discard saved input hints', asyn
   assert.deepEqual(c.launches, ['com.gathin.tvhome']);
   assert.ok(queries.length);
   assert.ok(queries.every((details) => details !== true));
+});
+
+test('#1034: fullhome before a new app is confirmed still waits for Back release', async () => {
+  for (const change of ['tap', 'hold', 'pending', 'switch']) {
+    const tv = modeledTV();
+    let confirm;
+    const c = controller({
+      ssap: tv,
+      automatic: false,
+      explicitStart: true,
+      appsConfig: '["fixture.old"]',
+      inputQuery: () => new Promise((resolve) => (confirm = resolve))
+    });
+    const key = (name) =>
+      c.workers[0].stdout.emit('data', Buffer.from(name + '\n'));
+    tv.register();
+    tv.reply('foreground', { appId: app });
+    await new Promise((r) => setImmediate(r));
+    key('BACK_DOWN');
+    tv.reply('foreground', { appId: full });
+    if (change !== 'pending') confirm([{ id: app }]);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(c.launches, [], 'Back still down');
+    if (change === 'switch') tv.reply('foreground', { appId: youtube });
+    c.advance(change === 'hold' ? 800 : 50);
+    key('BACK_UP');
+    if (change === 'pending') confirm([{ id: app }]);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(
+      c.launches,
+      ['tap', 'pending'].includes(change) ? [cytv] : [],
+      change
+    );
+  }
 });
 
 test('a fast Back can wait for positive catalog confirmation of a new app', async () => {
