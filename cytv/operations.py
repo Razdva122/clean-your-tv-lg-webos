@@ -2650,32 +2650,21 @@ print('CYTV_BOOTSTRAP_IDLE')
             raise UserError('Application, service or package files remain on the TV. Keep recovery evidence; removal is not complete.')
 
     def read_eim(self, *, timeout=30):
+        from .no_root_cleanup import home_input_state
         try:
             reply = self.remote.luna('com.webos.service.eim/getAllInputStatus', {}, timeout=timeout)
-            if not isinstance(reply, dict) or reply.get('returnValue') is not True:
-                return 'unknown'
-            devices = reply.get('devices')
-            if not isinstance(devices, list):
-                return 'unknown'
-            # One exact match proves presence. Only a complete list proves absence.
-            if any(isinstance(row, dict) and HOME in (row.get('appId'), row.get('id')) for row in devices):
-                return True
-            if not all(isinstance(row, dict) and any(
-                    isinstance(row.get(key), str) and row[key].strip() for key in ('id', 'appId'))
-                    for row in devices):
-                return 'unknown'
-            return False
         except (OSError, RuntimeError, ValueError):
             return 'unknown'
+        return home_input_state(reply)
 
     def _delete_home_input(self, live_eim):
+        from .no_root_cleanup import home_input_cleared
         try:
-            self.remote.luna('com.webos.service.eim/deleteDevice', {'appId': HOME})
+            reply = self.remote.luna('com.webos.service.eim/deleteDevice', {'appId': HOME})
         except (OSError, RuntimeError, ValueError):
-            return self.read_eim(timeout=5) is False
-        # Accept the acknowledgement alone only where neither list is available.
-        remaining = self.read_eim(timeout=5)
-        return remaining is False or (live_eim == 'unknown' and remaining == 'unknown')
+            reply = None
+        return home_input_cleared(self.read_eim(timeout=5), observed=live_eim is True,
+                                  acknowledged=isinstance(reply, dict) and reply.get('returnValue') is True)
 
     def save_eim(self, value):
         from .state import private_write
