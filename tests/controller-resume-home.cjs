@@ -1150,6 +1150,9 @@ test('#1182: physical Home from Live TV survives a late LG takeover before the c
     'gap',
     'cover',
     'cover-back',
+    'gap-cover',
+    'cover-gap',
+    'gap-cover-expired',
     'other',
     'late',
     'back',
@@ -1161,6 +1164,16 @@ test('#1182: physical Home from Live TV survives a late LG takeover before the c
     const launch = c.homeCalls()[1];
     launch.reply();
     if (transition === 'gap') c.fg('');
+    if (transition.startsWith('gap-cover')) {
+      c.fg('');
+      c.advance(2300);
+      c.fg(COVER);
+      if (transition === 'gap-cover-expired') c.advance(200);
+    }
+    if (transition === 'cover-gap') {
+      c.fg(COVER);
+      c.fg('');
+    }
     if (transition === 'cover' || transition === 'cover-back') c.fg(COVER);
     if (transition === 'other') c.fg('youtube.leanback.v4');
     if (transition === 'back' || transition === 'cover-back')
@@ -1171,7 +1184,7 @@ test('#1182: physical Home from Live TV survives a late LG takeover before the c
     const reply = c.ribbonControl('presentationContext');
     assert.equal(
       reply.generation === launch.request.params.cytvHome.generation,
-      ['direct', 'gap', 'cover'].includes(transition),
+      ['direct', 'gap', 'cover', 'gap-cover', 'cover-gap'].includes(transition),
       transition
     );
     assert.equal(reply.eligible, false);

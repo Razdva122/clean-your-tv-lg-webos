@@ -1125,3 +1125,35 @@ test('#1182: only a confirmed LG settings overlay on the popup display is a hand
   a.deepEqual(c.events, []);
   c.watcher.close();
 });
+
+test('#1182: settings over one card and resident LG Home still require a matching display and overlay', () => {
+  const c = setup(),
+    socket = c.WS.last,
+    seen = [];
+  socket.emit('message', JSON.stringify({ type: 'registered' }));
+  c.watcher.setPopupObserver((x) => seen.push(x.settingsOverlay));
+  const subscription = socket.sent.at(-1).id;
+  const overlay = {
+    appId: 'com.webos.app.quicksettings',
+    windowType: '_WEBOS_WINDOW_TYPE_OVERLAY'
+  };
+  for (const extra of [lg, popup, overlay, { ...windows[1], displayId: 2 }]) {
+    const before = socket.sent.length;
+    sendWindows(socket, subscription, [windows[0], popup, overlay, extra]);
+    a.equal(socket.sent.length, before);
+  }
+  const stack = [...windows, popup, overlay];
+  sendWindows(socket, subscription, stack);
+  a.equal(socket.sent.at(-1).type, 'request');
+  sendWindows(socket, socket.sent.at(-1).id, [
+    ...windows,
+    popup,
+    { ...overlay, appId: 'com.palm.app.settings' }
+  ]);
+  a.deepEqual(seen, []);
+  sendWindows(socket, subscription, stack);
+  sendWindows(socket, socket.sent.at(-1).id, stack.slice().reverse());
+  a.deepEqual(seen, [overlay.appId]);
+  a.deepEqual(c.events, []);
+  c.watcher.close();
+});

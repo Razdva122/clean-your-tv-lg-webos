@@ -88,7 +88,9 @@ function popupCard(payload) {
 // foreground stream must never turn it into an app switch or Back origin.
 function handoffWindow(payload) {
   var list = payload.foregroundAppInfo;
-  if (!Array.isArray(list) || list.length !== 3) return popupCard(payload);
+  // A resident LG HOME may accompany the single CARD and CYTV popup.
+  if (!Array.isArray(list) || list.length < 3 || list.length > 4)
+    return popupCard(payload);
   for (var i = 0; i < list.length; i++) {
     var item = list[i];
     if (!item || item.windowType !== '_WEBOS_WINDOW_TYPE_OVERLAY') continue;

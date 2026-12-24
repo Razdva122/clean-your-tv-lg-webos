@@ -610,58 +610,43 @@ function keepOpeningHome(id) {
   var opening = openingHome;
   if (!opening || opening.generation !== presentation.generation())
     return false;
-  // Live TV can expose stock Home while the physical popup is starting.
-  // Keep the original request through the short transition, never replay it.
+  if (monotonic() >= opening.gapUntil) return false;
   var live = opening.source === 'com.webos.app.livetv';
-  var cover = 'com.webos.app.cpcover';
+  function inGap(app) {
+    return app === '' || (live && app === 'com.webos.app.cpcover');
+  }
+  var fromSource = lastForeground === opening.source;
+  if (!fromSource && !inGap(lastForeground)) return false;
+  // Live TV and IR can expose LG Home after our dispatch (#1084, #1182).
+  // Keep the launch but discard the old player's Pause intent.
   if (
-    live &&
     isStockHome(id) &&
-    (lastForeground === opening.source ||
-      lastForeground === '' ||
-      lastForeground === cover) &&
-    monotonic() < opening.gapUntil
+    (live ||
+      (irHomeGuard &&
+        irHomeGuard.generation === opening.generation &&
+        irHomeGuard.source === opening.source))
   ) {
     openingHome = null;
     return true;
   }
-  // The same IR key also launches LG Home. Its subscription event can
-  // arrive after our fallback dispatch but before the popup asks for its
-  // context (#1084). Keep the launch, discard the old player's Pause intent.
-  if (
-    irHomeGuard &&
-    irHomeGuard.generation === opening.generation &&
-    irHomeGuard.source === opening.source &&
-    isStockHome(id) &&
-    (lastForeground === opening.source || lastForeground === '') &&
-    monotonic() < opening.gapUntil
-  ) {
-    openingHome = null;
+  if (inGap(id)) {
+    // An empty snapshot and a cover can alternate during one transition.
+    // The first timer owns the original deadline, even when the gap changes.
+    if (fromSource)
+      setTimeout(
+        function () {
+          if (
+            openingHome === opening &&
+            inGap(lastForeground) &&
+            opening.generation === presentation.generation()
+          )
+            invalidatePresentation(false);
+        },
+        Math.max(0, opening.gapUntil - monotonic())
+      );
     return true;
   }
-  if (
-    (id === '' || (live && id === cover)) &&
-    lastForeground === opening.source &&
-    monotonic() < opening.gapUntil
-  ) {
-    setTimeout(
-      function () {
-        if (
-          openingHome === opening &&
-          lastForeground === id &&
-          opening.generation === presentation.generation()
-        )
-          invalidatePresentation(false);
-      },
-      Math.max(0, opening.gapUntil - monotonic())
-    );
-    return true;
-  }
-  return (
-    (lastForeground === '' || (live && lastForeground === cover)) &&
-    id === opening.source &&
-    monotonic() < opening.gapUntil
-  );
+  return !fromSource && id === opening.source;
 }
 function invalidatePresentation(close, foregroundChange) {
   // An empty transition can retire decoder facts while the same popup
