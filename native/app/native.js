@@ -993,7 +993,15 @@ function observeHomeLaunch(sequence, capture, hint) {
   function sample(index) {
     if (!current()) return;
     readOutcome();
-    if (index === 3) return;
+    if (index === 3) {
+      // WAM may deliver Home after all three window samples. Allow one
+      // more renderer budget for its local result, without another SSAP read.
+      if (trace)
+        setTimeout(function () {
+          if (current()) readOutcome();
+        }, 3800);
+      return;
+    }
     function record(windows) {
       if (!current()) return;
       var state = 'unavailable';

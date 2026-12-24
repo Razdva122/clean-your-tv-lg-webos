@@ -2286,7 +2286,9 @@ test('a controller crash turns off the power-on start before exiting', () => {
   assert.equal(c.exit, 2);
 });
 
-test('#1121: sample popup over a cached player without changing routing', () => {
+const outcomeFile =
+  '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control/presentation-outcome.json';
+function recordedHomePress() {
   const tv = modeledTV();
   let hint;
   const c = controller({
@@ -2312,6 +2314,11 @@ test('#1121: sample popup over a cached player without changing routing', () => 
   );
   c.advance(500);
   c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+  return { c, tv, hint, samples, records };
+}
+
+test('#1121: sample popup over a cached player without changing routing', () => {
+  const { c, tv, hint, samples, records } = recordedHomePress();
   c.advance(900);
   assert.equal(samples().length, 1);
   const popup = {
@@ -2321,9 +2328,10 @@ test('#1121: sample popup over a cached player without changing routing', () => 
   };
   tv.reply(samples()[0].id, { appId: app, foregroundAppInfo: [card, popup] });
   assert.match(hint.trace, /^[a-f0-9]{32}$/);
-  const file =
-    '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control/presentation-outcome.json';
-  c.files.set(file, JSON.stringify({ trace: hint.trace, outcome: 'timeout' }));
+  c.files.set(
+    outcomeFile,
+    JSON.stringify({ trace: hint.trace, outcome: 'timeout' })
+  );
   c.advance(1400);
   tv.reply(samples()[1].id, { foregroundAppInfo: [card] });
   c.advance(2450);
@@ -2347,4 +2355,55 @@ test('#1121: sample popup over a cached player without changing routing', () => 
     c.logs.filter((m) => m.trigger === 'presentation-outcome').length,
     1
   );
+});
+
+test('#1121: record a late renderer decision even when no sample listed Home', () => {
+  for (const scenario of [
+    'full',
+    'timeout',
+    'absent',
+    'wrong trace',
+    'stop',
+    'new press',
+    'expired'
+  ]) {
+    const { c, tv, hint, samples, records } = recordedHomePress();
+    for (const delay of [900, 1400, 2000]) {
+      c.advance(delay);
+      tv.reply(samples().at(-1).id, { foregroundAppInfo: [card] });
+    }
+    assert.deepEqual(
+      records().map((r) => r.windowState),
+      Array(3).fill('not-listed')
+    );
+    const launch = c.logs.find((r) => r.trigger === 'launch-result');
+    assert.equal(launch.returnValue, true);
+    c.advance(2950); // Renderer finishes at +7250 ms, after the three window samples.
+    if (scenario === 'stop') c.command('diagnostics-stop');
+    if (scenario === 'new press')
+      c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+    if (scenario === 'expired') c.advance(3000);
+    if (scenario !== 'absent')
+      c.files.set(
+        outcomeFile,
+        JSON.stringify({
+          trace: scenario === 'wrong trace' ? 'another-launch' : hint.trace,
+          outcome: scenario === 'timeout' ? 'timeout' : 'full'
+        })
+      );
+    c.advance(11000);
+    const outcomes = c.logs.filter((r) => r.trigger === 'presentation-outcome');
+    assert.deepEqual(
+      outcomes.map((r) => [r.launchSequence, r.outcome]),
+      ['full', 'timeout'].includes(scenario)
+        ? [[launch.launchSequence, scenario]]
+        : [],
+      scenario
+    );
+    assert.ok(!JSON.stringify(outcomes).includes(hint.trace));
+    if (scenario !== 'new press') {
+      assert.equal(samples().length, 3);
+      assert.equal(c.launches.length, 1);
+    }
+  }
 });
