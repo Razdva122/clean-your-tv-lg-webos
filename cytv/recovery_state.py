@@ -307,16 +307,13 @@ def unsubmitted_removal(profile, pending):
             and pending.get('removals', {}) == {})
 
 
-def summary(profile, pending, observation=None):
-    assessment = assess(profile, pending, observation)
+def summary(profile, pending):
     category = 'unknown-journal'
     removals = pending.get('removals', {}) if isinstance(pending, dict) else {}
     known = REMOVAL_COMPONENTS
     valid_removals = (type(removals) is dict and all(
         key in known and value in ('submitted', 'terminal', 'done') for key, value in removals.items()))
-    if pending is None and assessment['reason'] == 'root-submission-unverified':
-        category = 'interrupted-install'
-    elif not pending:
+    if not pending:
         category = 'none'
     elif (profile.get('edition') == 'root' and isinstance(pending, dict)
           and pending.get('action') == 'activate-root'
@@ -342,9 +339,18 @@ def summary(profile, pending, observation=None):
         elif (pending.get('action') == 'uninstall' and pending.get('stage') == 'removing'
               and set(pending) <= {'action', 'stage', 'diagnostic_id', 'eim_registered', 'removals'}):
             category = 'removal-started'
-    return {**assessment, 'category': category,
+    return {'category': category,
             'next_action': ('none' if category == 'none' else 'review-recovery'
                             if category in ('removal-not-submitted', 'root-activation-pending','no-root-original-stream') else 'retain-evidence'),
             'removals': {known[key]: value for key, value in removals.items()
                          if key in known and value in ('submitted', 'terminal', 'done')}
                         if type(removals) is dict else {}}
+
+
+def report_summary(profile, pending, observation):
+    """Combine the local journal with the current TV observation for export."""
+    details = summary(profile, pending)
+    assessment = assess(profile, pending, observation)
+    if assessment['reason'] == 'root-submission-unverified':
+        details.update(category='interrupted-install', next_action='retain-evidence')
+    return {**details, **assessment}
