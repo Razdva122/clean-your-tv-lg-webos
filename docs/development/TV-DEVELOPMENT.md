@@ -141,6 +141,26 @@ Home control with stock routing. It repeats the checks after confirmation
 before archiving the host receipt. This path does not install, remove or
 activate anything. Older unresolved submissions without this proof stay pending.
 
+### Replay interrupted W17P and W17M observations
+
+Set `ROOT_DIAGNOSTIC_NODE` to a local Node.js 0.12.2 executable. From the
+repository root with the project virtual environment active, run
+
+```sh
+PYTHONPATH=tests/cytv:. python -m unittest test_root_passive \
+  -k direct_manifest -k direct_native_request -k product_manifest \
+  -k beta_status_cli -k interrupted_beta_startup
+```
+
+The W17P fixture models an unreadable app manifest with a writable file.
+That reproduces the [saved categories](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1069#issuecomment-7650377279)
+but cannot identify the original filesystem condition. A matching file still
+leaves the submission open. The W17M fixture models the later finalize
+checkpoint after removal, with a synthetic paired receipt and Activity Manager
+inventory. The [reported absence](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/410#issuecomment-7895217789)
+with a satisfied trigger and missing hook receipt cannot establish whether the
+task was created or ran. Neither replay exercises physical Home or boot.
+
 ## Compile UI without a TV
 
 ```sh

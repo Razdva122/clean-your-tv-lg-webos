@@ -2,7 +2,7 @@
 import json
 import re
 
-from .root_passive import READERS, is_native_pending
+from .root_passive import PRIVATE_RECEIPT, READERS, is_native_pending
 from .root_staging import product_path
 
 
@@ -20,7 +20,7 @@ def eligible(profile, pending):
 # getDetails looks up a name under the caller's bus identity on W17M.
 # Use the same ordinary inventory read as clean_removal.activities, without
 # naming a sender. No inventory, paths or service errors leave the TV.
-PROGRAM = READERS + r"""
+PROGRAM = READERS + PRIVATE_RECEIPT + r"""
  var host=HOST_BINDING, base='/var/lib/clean-your-tv-installation/', root='/var/lib/clean-your-tv-root/';
  var app='com.cleanyourtv.root.preview', creator='com.palm.lunasend', samples={};
  function object(v){return v!==null&&typeof v==='object'&&!Array.isArray(v);}
@@ -53,9 +53,14 @@ PROGRAM = READERS + r"""
     l.id===r.lease&&l.journal==='product-'+host.op+'.json'&&l.stage===r.stage&&l.terminal===false);
   requireTrue(same(record(root+'deploy.json'),{version:1,app:app,stage:'provision-finalize-starting'}));
   var release=record(root+'release.json',1048576);
-  record(root+'bundle.json',1048576);
+  var bundle=record(root+'bundle.json',1048576);
   requireTrue(samples[root+'release.json'].hash===host.release&&samples[root+'bundle.json'].hash===host.bundle&&
     release.runtime_variant==='node012-beta'&&release.embedded_install_receipt==='private-ipk-v1');
+  // Two setups can have identical manifests. Only the original upload and
+  // its paired installer receipt tie this checkpoint to the pending setup.
+  var terminal=record(root+'install-terminal.json');
+  requireTrue(rootPackage(bundle.package)&&
+    terminal.package===host.upload+'/root/'+bundle.package&&privateReceipt(app,terminal));
   var path=root+'service/activity.json', spec=record(path), pending=record(root+'recovery-provision.pending.json',1048576);
   requireTrue(spec.name===app+'.service.recovery'&&spec.callback.method==='luna://'+app+'.service/boot'&&
     spec.trigger.method==='luna://com.webos.bootManager/getBootStatus'&&
@@ -80,6 +85,8 @@ PROGRAM = READERS + r"""
   requireTrue(matches.length===1);
   var item=matches[0];
   requireTrue(object(item.creator)&&object(item.trigger)&&object(item.callback)&&object(item.type));
+  // Palm can still list an activity that either finalize readback would reject.
+  requireTrue(['complete','cancelling','stopping'].indexOf(item.state)===-1);
   function method(k){
    if(same(item[k],spec[k]))return true;
    var expected=JSON.parse(JSON.stringify(spec[k]));
@@ -119,7 +126,8 @@ PROGRAM = READERS + r"""
 
 def observe(remote, profile, pending):
     if eligible(profile, pending):
-        binding = dict(op=pending['product_operation'], release=pending['release_sha'], bundle=pending['bundle_sha'])
+        binding = dict(op=pending['product_operation'], upload=pending['product_payload'],
+                       release=pending['release_sha'], bundle=pending['bundle_sha'])
         source = PROGRAM.replace('HOST_BINDING', json.dumps(binding))
         try:
             raw = remote.run('env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node',

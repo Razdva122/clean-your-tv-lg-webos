@@ -858,6 +858,20 @@ receipt, a matching active TV request can explain the failure while the
 `foreign-operation` restriction remains. These observations cannot prove package
 completion, authorize a retry or change Home routing.
 
+For a direct native install, `current_app_manifest: present` requires the
+expected app ID and the installed `appinfo.json` digest from the pinned release.
+A different file with the same ID yields `other`. An unsafe read or missing
+pin yields `unavailable`. The post-removal product reader reports conflicting
+bytes as `manifest_read: inconsistent`. Older product records without a host
+release digest can show only that the ID was present. A matched manifest
+cannot supply either installer event.
+
+For client-bound installations, a terminal event must agree with the
+acceptance on both client and IPK path. Older journals may keep the upload
+path and acceptance together in the deployment checkpoint. When the terminal
+also records these fields, both must agree. A private submission requires its
+own paired receipt even if client fields are present.
+
 For Root on Node.js 0.12.2, `status --read-only` preserves the start and completion of
 `apply`, `refresh` and `finalize` in `tv.root_beta_state.deployment_stage`.
 A start checkpoint precedes the child process and cannot establish its outcome.
@@ -881,7 +895,9 @@ cytv status --read-only --edition root --check-root-activity
 The check requires the saved operation and both original manifest hashes.
 It checks the matching open product lease, request, finalize checkpoint,
 private activity definition, intent and pending proof before and after one
-Activity Manager inventory read. The stock client uses its default identity.
+Activity Manager inventory read. It also checks the paired private IPK receipt
+against the original upload on both reads. The stock client uses its default
+identity.
 Only the category leaves the TV. No restart, installation, registration,
 cancellation, file update or recovery action is requested.
 
@@ -890,7 +906,7 @@ cancellation, file update or recovery action is requested.
 | `matched` | One task has the expected creator, name, callback, trigger, parameters and required type flags. |
 | `absent` | A nonempty, valid inventory contains no task of that name. |
 | `mismatch` | The same name has a different owner or definition. |
-| `unavailable` | The binding, local evidence, service reply or uniqueness check was insufficient. |
+| `unavailable` | The binding, local evidence, service reply or uniqueness check was insufficient, or the task was already `complete`, `cancelling` or `stopping`. |
 
 A match permits investigating finalization without resubmission. It cannot
 identify which request created the task, establish callback execution or
