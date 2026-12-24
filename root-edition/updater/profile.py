@@ -14,6 +14,7 @@ LANGUAGES = (
     'es',
     'pt-BR',
     'fr',
+    'hu',
     'it',
     'ko',
     'hi',
