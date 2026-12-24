@@ -337,24 +337,29 @@ function watchHandoff(context, physical) {
           id === 'com.webos.app.settings'
         )
           return;
-        // A first snapshot establishes the player already underneath Home.
-        // A system menu cannot establish a new streaming transition.
+        // Establish a CARD baseline without a system overlay. Settings
+        // changes the overlay, whereas a streaming shortcut changes the CARD.
         if (!pending.source) {
+          if (popup.settingsOverlay) return;
           pending.source = popup;
           return report('baseline');
         }
-        if (id === pending.source.appId) return report('unchanged');
         if (
           popup.displayId !== pending.source.displayId ||
           popup.generation !== pending.source.generation
         )
           return report('pair-changed');
-        if (
-          ['youtube.leanback.v4', 'netflix', 'amazon', 'lovefilm.de'].indexOf(
-            id
-          ) === -1
-        )
-          return report('unsupported-player');
+        if (popup.settingsOverlay) {
+          if (id !== pending.source.appId) return;
+        } else {
+          if (id === pending.source.appId) return report('unchanged');
+          if (
+            ['youtube.leanback.v4', 'netflix', 'amazon', 'lovefilm.de'].indexOf(
+              id
+            ) === -1
+          )
+            return report('unsupported-player');
+        }
         forgetHandoff();
         publishHandoff(
           pending,
@@ -606,43 +611,43 @@ function keepOpeningHome(id) {
   var opening = openingHome;
   if (!opening || opening.generation !== presentation.generation())
     return false;
-  // The same IR key also launches LG Home. Its subscription event can
-  // arrive after our fallback dispatch but before the popup asks for its
-  // context (#1084). Keep the launch, discard the old player's Pause intent.
+  if (monotonic() >= opening.gapUntil) return false;
+  var live = opening.source === 'com.webos.app.livetv';
+  function inGap(app) {
+    return app === '' || (live && app === 'com.webos.app.cpcover');
+  }
+  var fromSource = lastForeground === opening.source;
+  if (!fromSource && !inGap(lastForeground)) return false;
+  // Live TV and IR can expose LG Home after our dispatch (#1084, #1182).
+  // Keep the launch but discard the old player's Pause intent.
   if (
-    irHomeGuard &&
-    irHomeGuard.generation === opening.generation &&
-    irHomeGuard.source === opening.source &&
     isStockHome(id) &&
-    (lastForeground === opening.source || lastForeground === '') &&
-    monotonic() < opening.gapUntil
+    (live ||
+      (irHomeGuard &&
+        irHomeGuard.generation === opening.generation &&
+        irHomeGuard.source === opening.source))
   ) {
     openingHome = null;
     return true;
   }
-  if (
-    id === '' &&
-    lastForeground === opening.source &&
-    monotonic() < opening.gapUntil
-  ) {
-    setTimeout(
-      function () {
-        if (
-          openingHome === opening &&
-          lastForeground === '' &&
-          opening.generation === presentation.generation()
-        )
-          invalidatePresentation(false);
-      },
-      Math.max(0, opening.gapUntil - monotonic())
-    );
+  if (inGap(id)) {
+    // An empty snapshot and a cover can alternate during one transition.
+    // The first timer owns the original deadline, even when the gap changes.
+    if (fromSource)
+      setTimeout(
+        function () {
+          if (
+            openingHome === opening &&
+            inGap(lastForeground) &&
+            opening.generation === presentation.generation()
+          )
+            invalidatePresentation(false);
+        },
+        Math.max(0, opening.gapUntil - monotonic())
+      );
     return true;
   }
-  return (
-    lastForeground === '' &&
-    id === opening.source &&
-    monotonic() < opening.gapUntil
-  );
+  return !fromSource && id === opening.source;
 }
 function invalidatePresentation(close, foregroundChange) {
   if (magicWatch) magicWatch.close();
@@ -2098,7 +2103,13 @@ function start(recovering) {
       if (line === 'IR_LOST' && irHomeGuard) cancelIrHome();
       if (waitingForInput && line !== 'READY') continue;
       if (line === 'BACK_DOWN') {
-        if (openingHome && lastForeground === '') invalidatePresentation(false);
+        if (
+          openingHome &&
+          (lastForeground === '' ||
+            (openingHome.source === 'com.webos.app.livetv' &&
+              lastForeground === 'com.webos.app.cpcover'))
+        )
+          invalidatePresentation(false);
         openingHome = null;
         cancelIrHome();
         cancelResume();
