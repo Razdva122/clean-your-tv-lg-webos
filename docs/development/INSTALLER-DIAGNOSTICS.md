@@ -208,6 +208,44 @@ set during a previous attempt. No raw bitmaps, button identities, event
 history or device paths are exported. The observations never authorize
 activation, recovery or a retry.
 
+For webOS 6, if the Python input sample is unavailable, Root Doctor can
+still report `tv.root_input_sysfs`. It reads the kernel's
+[input modalias](https://codebrowser.dev/linux/linux/drivers/input/input.c.html#1269)
+for each named channel. The `magic` and `ir` fields distinguish
+`home-back`, `home-only`, `back-only`, `neither`, `missing`, `ambiguous`
+and `unavailable`. These are advertised capabilities. They cannot establish
+whether an event node opens, a key was released, Qt received a press or
+the emergency gesture worked. This fallback never opens an input device.
+
+## Root Doctor on webOS 6 (#440, #315)
+
+Use **Diagnostics → Check connection and create a diagnostic report** with
+the existing Root connection and no pending operation. The installed
+compositor status and the fresh native compositor check normally skip
+Settings. Doctor adds separate observations in `tv.root_webos6_home` for
+these paths, including when a fresh check fails only on Python requirements.
+
+- `bulk` and `single` describe the `keys` and `key` reads of
+  `general.defaultApps`. Only `db-miss` on both matches the two negative
+  replies required by the W21 factory fallback. `missing` is a successful
+  read without a Home value. `lg`, `other`, `rejected`, `invalid` and
+  `unavailable` distinguish the other outcomes. No app ID is retained.
+- `chain` compares the ordered live filter list, including metadata, with
+  the factory base. `factory` means an exact match. `cytv-over-factory`
+  identifies the exact CYTV prefix before an otherwise matching list.
+  `different` and `unavailable` leave the match unconfirmed. `handler`
+  classifies the base system script as `known-w21`, `other` or `unavailable`.
+- On an existing installation, `marker`, `failsafe` and `receipt` describe
+  the presence of the normal boot marker, failsafe flag and W21 resume file.
+  `session` describes the saved session field in the current status. Each
+  is `present`, `absent` or `unavailable`. No marker or receipt is created,
+  and these fields cannot prove that a previous boot consumed a valid receipt.
+
+The report omits raw replies, filenames, hashes and session identifiers.
+The TV still checks its own protected files, active intent and recovery state.
+These observations have no effect on setup, automatic restart or emergency Stop.
+The first physical Home destination after restart remains a device-only result.
+
 ## Root Home activation failures (#1089)
 
 For a failed `deploy.py enable`, inspect `ssh_command.enable_failure` in the
@@ -657,6 +695,8 @@ checks can create and remove temporary smoke-test files.
 - `tv.root_native_home_probe` distinguishes a readable native executable,
   a failed request or unavailable path, and a specific validation failure
   (output, metadata, size, filesystem, mode, shell header, or Home header).
+  A `readable` result includes the existing single-hard-link check
+  (`stat %h`). A group ID (`stat %g`) cannot establish this condition.
   A script is reported as `home-script`. A mode rejection can retain
   four octal digits in `tv.root_native_home_mode`.
 

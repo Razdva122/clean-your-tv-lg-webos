@@ -266,6 +266,12 @@ def tv_summary(value):
     if 'root_input_readiness' in value:
         from .doctor_mrcu import readiness_summary
         result['root_input_readiness'] = readiness_summary(value['root_input_readiness'])
+    if 'root_input_sysfs' in value:
+        from .doctor_mrcu import sysfs_summary
+        result['root_input_sysfs'] = sysfs_summary(value['root_input_sysfs'])
+    if 'root_webos6_home' in value:
+        from .doctor_webos6 import summary
+        result['root_webos6_home'] = summary(value['root_webos6_home'])
     if 'root_beta_state' in value:
         from .root_passive import beta_summary
         result['root_beta_state'] = beta_summary(value['root_beta_state'])

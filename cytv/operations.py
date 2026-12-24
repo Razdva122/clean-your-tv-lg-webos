@@ -797,6 +797,7 @@ with os.fdopen(f,'rb') as stream:
         from .root_capabilities import CALLS, clear_home_observations, verify
         self.tv_info.pop('root_mrcu_probe', None)
         self.tv_info.pop('root_input_readiness', None)
+        self.tv_info.pop('root_input_sysfs', None)
         clear_home_observations(self.tv_info)
         for name in CALLS:
             if name in self.checks.results:
@@ -855,6 +856,11 @@ with os.fdopen(f,'rb') as stream:
                     command = self._python_command([python, '-I', '-B', '-'])
                     self.tv_info['root_mrcu_probe'] = doctor_mrcu.observe(self.remote, command)
                     self.tv_info['root_input_readiness'] = doctor_mrcu.readiness(self.remote, command)
+                readiness = self.tv_info.get('root_input_readiness')
+                if (home_interfaces and checks['root-user'] == 'pass'
+                        and str(self.tv_info.get('sdkVersion')).startswith('6.')
+                        and (not readiness or readiness.get('state') == 'unavailable')):
+                    self.tv_info['root_input_sysfs'] = doctor_mrcu.sysfs_capabilities(self.remote)
             python_result = python_status()
             other_requirements_pass = all(result == 'pass' for name, result in checks.items()
                                           if name not in PYTHON_REQUIREMENTS)
@@ -871,6 +877,10 @@ with os.fdopen(f,'rb') as stream:
                 if other_requirements_pass:
                     if not install and self.native_root_present():
                         device = self.root_action('status').get('result', {})
+                        if (diagnose and str(self.tv_info.get('sdkVersion')).startswith('6.')
+                                and device.get('backend') == 'c1-native-gate'):
+                            from .doctor_webos6 import observe
+                            self.tv_info['root_webos6_home'] = observe(self.remote, device=device)
                         status = self.tv_info.setdefault('status', {})
                         status.setdefault('device', {})['native_root'] = diagnostics.context.native_root_summary(device)
                         # Diagnostics also accept verified Home Chooser ownership (#997);

@@ -28,7 +28,7 @@ NO_ROOT_PACKAGES = {*NO_ROOT_HOMES, 'helper.ipk', package.SCREENSAVER_IPK}
 NO_ROOT_FILES = {*NO_ROOT_PACKAGES, 'fallback.png'}
 NO_ROOT_MODULES = (
     '__init__', 'checks', 'contract_events', 'debloat', 'debloat_policy', 'diagnostic_context',
-    'diagnostics', 'doctor_mrcu', 'errors', 'failure_help', 'firmware_access', 'graphics',
+    'diagnostics', 'doctor_mrcu', 'doctor_webos6', 'errors', 'failure_help', 'firmware_access', 'graphics',
     'helper_startup', 'helper_stop', 'i18n', 'legacy_permissions_remove', 'no_root_cancellation',
     'no_root_cleanup', 'no_root_observer', 'operations', 'outcomes', 'package', 'prompts',
     'python_runtime', 'recovery', 'recovery_state', 'recovery_ui', 'rollback_recovery_sources',
