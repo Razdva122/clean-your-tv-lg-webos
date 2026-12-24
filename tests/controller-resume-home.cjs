@@ -1955,6 +1955,39 @@ test('#1079: one pause for the same watched app, never after Back, Stop, a stale
   }
 });
 
+test('#1079: a delayed fullscreen lookup leaves one Pause for the next physical Home', () => {
+  let pauses = 0;
+  const c = controller({
+    pausePlayback() {
+      pauses++;
+      return true;
+    }
+  });
+  c.fg('com.example.video');
+  function press() {
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls().at(-1);
+    c.advance(144);
+    launch.reply();
+    return {
+      pauseGeneration: launch.request.params.cytvHome.generation,
+      pauseUntil: c.clock.Date.now() + 1500
+    };
+  }
+  // Both launches were accepted before Helper read the first window request.
+  const first = press();
+  const second = press();
+  const stale = c.ribbonControl('presentationContext', first);
+  assert.equal(pauses, 0);
+  const current = c.ribbonControl('presentationContext', second);
+  assert.equal(current.generation, second.pauseGeneration);
+  assert.equal(pauses, 1);
+  assert.equal(stale.superseded, true);
+  assert.equal(stale.session, undefined);
+  c.ribbonControl('presentationContext', second);
+  assert.equal(pauses, 1);
+});
+
 test('#1079: a late Pause reply keeps the original press and launch in the capture', () => {
   const replies = [];
   const c = controller({
