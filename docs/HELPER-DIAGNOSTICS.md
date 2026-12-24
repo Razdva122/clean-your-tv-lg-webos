@@ -207,12 +207,15 @@ startup cover. An already visible Clean Your TV Home remains in place. An app
 such as YouTube keeps the foreground while Helper starts its input handling.
 
 webOS can run the boot activity while the TV is still suspended and reject the
-Home launch with `cannot launch in suspend mode`. Helper then waits for the
-settled `Active` power state (`startup-wait-power`) and starts once the screen is
-on. While the power state is unknown, or if an active TV rejects the launch, it
-retries up to four times, three seconds apart (`startup-launch-retry`). If every
-attempt fails, it stops and writes `blocked` as before. Stop ends the wait, and an
-existing `blocked` or `watchdog` marker still prevents automatic startup.
+Home launch with `cannot launch in suspend mode`. After a confirmed rejection,
+Helper waits while the TV is asleep (`startup-wait-power`) and tries again
+1.5 seconds after the first settled `Active` observation. Going back to sleep
+cancels the timer. If the TV is already active or the power state is unknown,
+Helper waits three seconds before retrying. Losing the screen connection
+discards the last power observation. Helper makes at most four retries
+(`startup-launch-retry`). If all fail, or a launch times out with an unknown
+outcome, Helper stops and writes `blocked`. Stop ends the wait, and an existing
+`blocked` or `watchdog` marker still prevents automatic startup.
 
 The query is separate from the foreground subscription, which can retain an old
 Home observation on some firmware. A newer app observation during the request

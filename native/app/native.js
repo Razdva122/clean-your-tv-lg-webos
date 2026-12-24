@@ -2582,29 +2582,34 @@ var timer = setInterval(function () {
 // webOS can run the boot activity while the TV is still suspended and reject the
 // Home launch. That is not a Helper failure: wait for the screen, or retry
 // briefly while the power state is unknown, before latching Helper off.
-function deferStartup(startup) {
-  if (!automatic) return false;
+function scheduleStartup(delay) {
+  clearTimeout(startupTimer);
+  startupTimer = null;
   if (powerSettled === false) {
-    startupWaiting = startup;
     log({ event: 'startup-wait-power' });
-    return true;
+    return;
   }
-  if (startupAttempts >= 4) return false;
-  startupAttempts++;
-  log({ event: 'startup-launch-retry', attempt: startupAttempts });
-  startupTimer = setTimeout(startup, 3000);
+  startupTimer = setTimeout(function () {
+    var startup = startupWaiting;
+    startupTimer = startupWaiting = null;
+    startupAttempts++;
+    log({ event: 'startup-launch-retry', attempt: startupAttempts });
+    startup();
+  }, delay);
+}
+function deferStartup(startup) {
+  if (!automatic || startupAttempts >= 4) return false;
+  startupWaiting = startup;
+  scheduleStartup(3000);
   return true;
 }
 function startupPower(settled) {
+  var previous = powerSettled;
   powerSettled = settled;
-  if (!startupWaiting || stopping) return;
-  clearTimeout(startupTimer);
-  if (!settled) return;
-  startupTimer = setTimeout(function () {
-    var startup = startupWaiting;
-    startupWaiting = null;
-    startup();
-  }, 1500);
+  if (!startupWaiting || stopping || previous === settled) return;
+  // Keep the existing retry deadline unless sleep interrupts it or ends.
+  if (settled === false || previous === false)
+    scheduleStartup(settled === true ? 1500 : 3000);
 }
 setTimeout(
   function startup() {
@@ -2623,10 +2628,11 @@ setTimeout(
       start();
       return;
     }
-    launchHome('startup', function (ok) {
+    launchHome('startup', function (ok, known) {
       if (stopping) return;
       if (ok) start();
-      else if (!deferStartup(startup)) {
+      // A timed-out SAM request may still open Home after emergency release.
+      else if (!known || !deferStartup(startup)) {
         block();
         afterBootOff(function () {
           process.exit(3);
@@ -2898,6 +2904,7 @@ var screenWatch = require('./screen-watch')(
     if (exited) returnAfterExit();
   },
   function () {
+    startupPower(null);
     screensaverPowerActive = false;
     stopScreensaver();
     invalidatePresentation(false);
@@ -2933,7 +2940,9 @@ var screenWatch = require('./screen-watch')(
       onOff: p.onOff
     });
     var power = powerPolicy.observe(p);
-    startupPower(power.settledActive);
+    startupPower(
+      power.knownState || power.cancelPresentation ? power.settledActive : null
+    );
     if (diagnosticUntil && diagnosticExpires) {
       var remaining = diagnosticExpires - Date.now();
       if (power.cancelPresentation) {

@@ -2540,3 +2540,110 @@ test('automatic start still latches Helper off after bounded rejected launches',
   assert.equal(c.homeCalls().length, 5);
   assert.equal(c.files.has(c.dir + 'blocked'), true);
 });
+
+test('Suspend cancels an already scheduled retry without spending its budget', () => {
+  const c = controller({ deferStartup: true });
+  c.calls[0].reply(false);
+  c.advance(2900);
+  c.power({ state: 'Suspend' });
+  c.advance(5000);
+  assert.equal(c.homeCalls().length, 1);
+  c.power({ state: 'Active' });
+  c.advance(1500);
+  assert.equal(c.homeCalls().length, 2);
+  for (let i = 1; i < 4; i++) {
+    c.homeCalls()[i].reply(false);
+    c.advance(3000);
+  }
+  c.homeCalls()[4].reply();
+  assert(c.worker());
+});
+
+test('duplicate Active observations do not postpone startup', () => {
+  const c = controller({ deferStartup: true });
+  c.power({ state: 'Suspend' });
+  c.calls[0].reply(false);
+  c.power({ state: 'Active' });
+  c.advance(1000);
+  c.power({ state: 'Active' });
+  c.advance(500);
+  assert.equal(c.homeCalls().length, 2);
+});
+
+test('a monitor reset retires stale Suspend even without a new power subscription', () => {
+  const c = controller({ deferStartup: true });
+  c.power({ state: 'Suspend' });
+  c.calls[0].reply(false);
+  c.reset();
+  c.fg(LG);
+  c.advance(3000);
+  assert.equal(c.homeCalls().length, 2);
+  c.calls[1].reply();
+  assert(c.worker());
+});
+
+test('an unrecognized power state uses bounded retry instead of waiting forever', () => {
+  const c = controller({ deferStartup: true });
+  c.power({ state: 'Unknown' });
+  c.calls[0].reply(false);
+  c.advance(3000);
+  assert.equal(c.homeCalls().length, 2);
+});
+
+test('a timed-out launch cannot retry and arm a relay with unresolved Home ownership', () => {
+  const c = controller({ deferStartup: true });
+  assert.throws(
+    () => c.advance(3000),
+    (e) => e.exit === 3
+  );
+  assert(c.files.has(c.dir + 'blocked'));
+  c.calls[0].reply();
+  assert.equal(c.worker(), undefined);
+  assert.equal(c.homeCalls().length, 1);
+});
+
+test('triple Home still requests LG Home after a confirmed rejection and successful retry', () => {
+  const c = controller({ deferStartup: true });
+  c.calls[0].reply(false);
+  c.advance(3000);
+  c.calls[1].reply();
+  const worker = c.worker();
+  worker.stdout.emit('data', Buffer.from('READY\nEXIT 27 triple-home\n'));
+  worker.emit('exit', 27, null);
+  worker.emit('close', 27, null);
+  assert.notEqual(c.worker(), worker);
+  c.worker().emit('close', 0, null);
+  assert.equal(c.calls.at(-1).id, LG);
+  c.calls.at(-1).reply();
+  assert.throws(
+    () => c.advance(300),
+    (e) => e.exit === 27
+  );
+  assert(c.files.has(c.dir + 'blocked'));
+});
+
+test('Stop just before the retry deadline prevents a second launch', () => {
+  const c = controller({ deferStartup: true });
+  c.calls[0].reply(false);
+  c.advance(2999);
+  c.command('stop');
+  assert.equal(c.calls.at(-1).id, LG);
+  c.calls.at(-1).reply();
+  assert.throws(
+    () => c.advance(300),
+    (e) => e.exit === 0
+  );
+  assert.equal(c.homeCalls().length, 1);
+  assert(c.files.has(c.dir + 'blocked'));
+});
+
+test('startup checks the foreground again after wake and preserves a restored app', () => {
+  const c = controller({ deferStartup: true });
+  c.power({ state: 'Suspend' });
+  c.calls[0].reply(false);
+  c.power({ state: 'Active' });
+  c.fg('com.example.video');
+  c.advance(1500);
+  assert.equal(c.homeCalls().length, 1);
+  assert(c.worker());
+});

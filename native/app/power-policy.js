@@ -44,12 +44,8 @@ module.exports = function () {
       'Request Power On'
     ];
     var preparingOff = preparing.indexOf(p.state) !== -1;
-    if (
-      p.state !== undefined &&
-      !sleeping &&
-      !preparingOff &&
-      states.indexOf(p.state) < 0
-    )
+    var knownState = sleeping || preparingOff || states.indexOf(p.state) !== -1;
+    if (p.state !== undefined && !knownState)
       unknown('state', p.state, 'power-state');
     if (p.onOff !== undefined && p.onOff !== 'on' && p.onOff !== 'off')
       unknown('onOff', p.onOff, 'power-on-off');
@@ -74,6 +70,7 @@ module.exports = function () {
       asleep = false;
     }
     return {
+      knownState: knownState,
       settledActive: settledActive,
       resumed: resumed,
       cancelPresentation: p.onOff === 'off' || sleeping,
