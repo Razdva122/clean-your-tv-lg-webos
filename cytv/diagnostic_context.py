@@ -8,7 +8,7 @@ import stat
 from .state import private_write, sync_directory
 from .errors import LUNA_STATES, PACKAGE_FAILURE_REASONS, ROOT_UPDATE_RECOVERY_REASONS
 from .root_action_failure import ACTIVATION_CODES
-from .recovery_state import REMOVAL_COMPONENTS, RETAINED_DIR_FLAGS
+from .recovery_state import REMOVAL_COMPONENTS, RETAINED_DIR_FLAGS, ROOT_SUBMISSION_STAGES
 
 KERNEL_ARCHES = ('armv7l', 'armv7', 'armv8l', 'aarch64', 'arm64', 'x86_64', 'i686', 'unknown')
 ROOT_REQUIREMENTS = ('root-user', 'python3', 'luna-send', 'apps-directory',
@@ -696,7 +696,8 @@ def status_summary(value):
     if 'product' in device:
         result['product'] = product_summary(device['product'])
     if 'deployment_stage' in value or 'deployment_stage' in device:
-        result['deployment_stage'] = choice(value.get('deployment_stage', device.get('deployment_stage')), STAGES)
+        result['deployment_stage'] = choice(value.get('deployment_stage', device.get('deployment_stage')),
+                                            (*STAGES, *ROOT_SUBMISSION_STAGES))
     if type(value.get('can_resume_root_setup')) is bool:
         result['can_resume_root_setup'] = value['can_resume_root_setup']
     updater = mapping(device.get('system_updater'))

@@ -14,6 +14,7 @@ STEPS = {
     'launch':'Open Clean Your TV on the TV to continue setup?', 'setup':'Finish Root setup?', 'verify':'Final installation check',
 }
 TERMINAL = 'The terminal result of the original package request is missing.'
+UNVERIFIED_ROOT_SUBMISSION = 'Recovery cannot verify the earlier package operation on this TV.'
 CHECKS = {
     'original-terminal-unknown':TERMINAL, 'package-terminal-unverified':TERMINAL,
     'root-update-install-outcome-unknown':TERMINAL,
@@ -61,9 +62,12 @@ def home_destination(edition, device):
 
 def summary(profile, pending, observation, tv_info, assessment, *, reason=None, failed=False,
             update=False, removal=None, public_status=None, cleanup_readback=None):
-    """The local receipt supplies the remaining step. Only TV observations supply results."""
+    """Only TV observations supply results. A checkpoint alone cannot verify them."""
     observation = mapping(observation)
     active = observation.get('active_operation')
+    if pending is None and assessment['reason'] == 'root-submission-unverified':
+        return dict(home='Home routing is unknown.', packages='Package state is unknown.',
+                    remaining='Install', check=UNVERIFIED_ROOT_SUBMISSION, next_step='Save diagnostic report…')
     if not pending and not active and not (update and failed) and not removal:
         return None
     if 'pending' in observation and observation['pending'] != pending:

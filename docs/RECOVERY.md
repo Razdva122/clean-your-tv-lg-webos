@@ -673,6 +673,15 @@ LG Home selected. Home activation is a separate action. If the installer cannot
 verify recovery or offers a different action, save its diagnostic report and
 keep the existing recovery records.
 
+### Check an unverified package request
+
+If status shows `install-submitting` or `install-accepted`, the installer cannot
+verify the package result. A report with `pending: null` means the computer
+has no pending operation for this connection. The TV can still have an
+unfinished installation record. Keep the saved connection and recovery data.
+Use `cytv status --read-only` on that connection to check the record.
+Do not delete it or retry installation in either edition.
+
 ### Finish a saved Root Beta removal
 
 Keep the original computer account, TV profile and data directory. If you

@@ -60,14 +60,14 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
             report['root_variant'] = 'node012-beta'
         if profile.get('connection') == 'root-ssh':
             report['connection_mode'] = 'root-ssh'
-    from .recovery_state import assess, summary
+    from .recovery_state import summary
     if pending and pending.get('activation_restore') in ('verified', 'unverified'):
         report['activation_recovery'] = {'lg_home':pending['activation_restore'],
                                          'retry_required':pending.get('activation_restore_pending') is True}
     partial = context.mapping(tv_info).get('partial_profile_observation') is True
     removal = None
     if profile and not partial:
-        report['recovery'] = {**summary(profile, pending), **assess(profile, pending, status)}
+        report['recovery'] = summary(profile, pending, status)
         removal = pending or (getattr(store, 'diagnostic_removal', None)
                               if action in ('uninstall', 'recover') else None)
     if removal and removal.get('recovery_protocol')=='clean-removal-v1':

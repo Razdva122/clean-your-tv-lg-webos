@@ -1,7 +1,9 @@
-"""Local journal classification. Exported summaries are advice, never authority."""
+"""Recovery journal classification. Exported summaries are advice, never authority."""
 
+ROOT_SUBMISSION_STAGES = ('install-submitting', 'install-accepted')
 STATES = ('idle', 'pre-submission', 'waiting', 'setup-ready', 'product-ready', 'cancellation-ready', 'terminal-verified', 'blocked')
 REASONS = ('no-pending-operation', 'removal-not-submitted', 'terminal-evidence-missing',
+           'root-submission-unverified',
            'inherited-operation', 'unsupported-receipt', 'foreign-operation', 'operation-live',
            'packages-verified', 'observation-unverified', 'root-deployment-missing', 'removal-verified', 'activation-verified', 'final-readback-verified', 'cancellation-verified',
            'original-work-remaining', 'original-vendor-failure', 'original-terminal-unknown', 'original-readback-unverified',
@@ -175,6 +177,12 @@ def assess(profile, pending, observation=None):
     if observation.get('active_operation') is not None:
         return result('blocked', 'foreign-operation', 'check', 'retain-evidence')
     if pending is None:
+        # A TV checkpoint can outlive the local receipt. It cannot establish
+        # whether a package was submitted or authorize a new operation.
+        if (profile.get('edition') == 'root' and profile.get('root_variant') == 'node012-beta'
+                and observation.get('pending') is None
+                and observation.get('deployment_stage', device.get('deployment_stage')) in ROOT_SUBMISSION_STAGES):
+            return result('blocked', 'root-submission-unverified', 'check', 'retain-evidence')
         return result('idle', 'no-pending-operation')
     if type(pending) is not dict or pending.get('action') not in (
             'install', 'uninstall', 'activate-root', 'setup-root-updater', 'enable-system-updates', 'archive-root-state'):
@@ -299,13 +307,16 @@ def unsubmitted_removal(profile, pending):
             and pending.get('removals', {}) == {})
 
 
-def summary(profile, pending):
+def summary(profile, pending, observation=None):
+    assessment = assess(profile, pending, observation)
     category = 'unknown-journal'
     removals = pending.get('removals', {}) if isinstance(pending, dict) else {}
     known = REMOVAL_COMPONENTS
     valid_removals = (type(removals) is dict and all(
         key in known and value in ('submitted', 'terminal', 'done') for key, value in removals.items()))
-    if not pending:
+    if pending is None and assessment['reason'] == 'root-submission-unverified':
+        category = 'interrupted-install'
+    elif not pending:
         category = 'none'
     elif (profile.get('edition') == 'root' and isinstance(pending, dict)
           and pending.get('action') == 'activate-root'
@@ -331,7 +342,7 @@ def summary(profile, pending):
         elif (pending.get('action') == 'uninstall' and pending.get('stage') == 'removing'
               and set(pending) <= {'action', 'stage', 'diagnostic_id', 'eim_registered', 'removals'}):
             category = 'removal-started'
-    return {'category': category,
+    return {**assessment, 'category': category,
             'next_action': ('none' if category == 'none' else 'review-recovery'
                             if category in ('removal-not-submitted', 'root-activation-pending','no-root-original-stream') else 'retain-evidence'),
             'removals': {known[key]: value for key, value in removals.items()
