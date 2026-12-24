@@ -1,11 +1,18 @@
 {
   "schema": 1,
-  "version": null,
+  "version": "1.36.0",
   "changes": [
     {
       "pr": 1076,
       "issues": [],
       "summary": "Select the Root package automatically and check versions. Keep signed product updates disabled on Node.js 0.12.2 and compositor Home."
+    },
+    {
+      "pr": 1077,
+      "issues": [
+        997
+      ],
+      "summary": "Keep Home Chooser in control during TV-managed Root setup and verify ownership of private startup hooks"
     },
     {
       "pr": 1163,
@@ -243,6 +250,13 @@
         1072
       ],
       "summary": "Allow slow standard Root file uploads while bounding stalls, file duration and acknowledgement waits"
+    },
+    {
+      "pr": 1219,
+      "issues": [
+        133
+      ],
+      "summary": "Reconnect after an interrupted Root reinstall and continue only after verifying the original removal and its outcome"
     }
   ],
   "excluded": [],

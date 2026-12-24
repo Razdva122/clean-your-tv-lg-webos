@@ -5,7 +5,8 @@
 The published base is [v1.35.0](../RELEASE-1.35.0.md) at `f7938e98`.
 Integration began on `492239df`. The [release plan](../../release-plan.json)
 owns the PR and issue inventory. All times below are UTC+00:00.
-These are development checks. There is no selected release build or TV acceptance.
+The [versioned preparation](#versioned-preparation-on-24-december) below
+includes the later pre-dispatch TV check and the plan for the selected artifacts.
 
 The first ten implementation heads are ancestors of [`d9b78284`](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/d9b78284edc33ed6760d2ef9e9f40df2d55fff8e).
 The collector and first-parent history agree on ten merges and seven issue
@@ -155,7 +156,7 @@ The 26 additional issues have distinct outcomes. #1189 awaits release and
 still needs repeated Preview checks with the physical remote. #116 tracks
 separate Homebrew distribution and acceptance. #997 retains the earlier
 confirmed result. #1206 documents the choice of update or reinstall for
-#133. Recovery after losing the removal reply is separate work. The
+#133. The later #1219 integration covers a lost removal reply. The
 diagnostic changes for #946, #1072 and #1185 preserve evidence without
 establishing the original package outcome. The offline replay for #863 and
 #1105 cannot establish which package failed on either reporter's device.
@@ -171,3 +172,119 @@ TV session, acceptance or publication was selected during this extension.
 The [release timings](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1193) track the hosted checks
 and retries separately. Time per issue remains unknown. There was no
 owner wait.
+
+## Versioned preparation on 24 December
+
+The maintainer requested #1219 and #1077 and the next build at 15:53:43 UTC.
+The scoped C3 authorization covers the Helper compatibility test and rollback.
+The final two merges match rehearsal tree `4bfbdc64a8b3e80060a94aec319af6c8ccbc1719`.
+The 37 PRs in [the plan](../../release-plan.json) have 37 links to 33
+distinct issues. The version target is v1.36.0. No Homebrew catalog
+promotion is selected. #1077 is included in source. Its Homebrew hardware
+matrix and human review remain separate.
+
+### RC1193-PAIR pre-dispatch plan
+
+The Helper now contains new IR Home, Pause and Back handling. The previous
+P00 approval covered Helper 0.11.14 and cannot establish compatibility for
+0.11.15. Test only this transition on the project OLED55C3RLA, firmware
+43.21.71, SDK 11.2.0, using the macOS ARM64 source installer 0.30.0 and
+its existing No-root connection through Root SSH. Physical remote unknown.
+Both saved profiles have no pending operations. LG Home was in front and
+no CYTV applications were registered. No initial removal or reboot needed.
+
+| Case | Required observation |
+| --- | --- |
+| P00-A | Verify the signed v1.35.0 Home and Helper, the new Helper archive and the paired companions. Install published FHD Home 1.26.0 with Helper 0.11.15 and compare the static application and service files. |
+| P00-B | With Helper running, send one network Home from Media Player. Expect the CYTV Home popup to remain for at least one second. Check the surface separately. |
+| P00-C | Restore through the installer. Expect stopped Helper and one network Home from Media Player to reach stable LG Home. |
+| P00-D | Return to published Home 1.26.0 with Helper 0.11.14. Recheck files, retained Stop, pending operation state, stock Home from Media Player and the transition verifier. |
+
+P00 precedes release assembly. It cannot cover the separately versioned
+Home 1.27.0, physical keys, standby, AC restart or an update over the air.
+
+### Pre-dispatch results
+
+Both new PRs passed Integration policy. All four Linux jobs passed on
+each PR. The #1219 Mac runner did not acquire the job and the aggregates
+failed. Only failed jobs were retried. The combined tree passed 87 desktop
+and recovery checks, nine native Mac checks, Home Chooser browser fixtures,
+the TV Installer in 13 languages at two resolutions and changed-file Prettier.
+Of 421 combined Root and installation checks, 418 passed. Two require an
+exact legacy Node and one needs Linux process file descriptors. All three
+were skipped locally. Both edition package sets were checked for FHD and HD.
+Guardian shutdown inputs match main. Ten release input and four README
+tests passed. The [release notes](../RELEASE-1.36.0.md) record the bumps.
+
+The source of the stable v1.35.0 ZIP matched `f7938e98`. Verified the
+signed System catalogs for both editions, the additional HD No-root
+catalog and the hashes of Home, Helper, Updater and both Ribbon projections.
+The supervisor IPK matched the published bytes. Screensaver 0.0.8 had the
+same 18 app files as the signed projection and equivalent package metadata.
+The installer Engine 1.2.27 matched the archive checked by
+`python scripts/check-engine-transition.py` against signed 1.2.26.
+
+| Input | SHA-256 |
+| --- | --- |
+| Published Home 1.26.0 FHD | `57de82d8fa0225e88507404b7e87e97ef3c632710dca2cf793c44eeb93644d76` |
+| Published Helper 0.11.14 | `994315c7c4cd8c40c5c74b044f1fe7248e77f2ec6db88542a9f44a6a569ba668` |
+| Helper 0.11.15 IPK built locally | `039c3957374e960a71cdde3c883dcd97e7af4f3b0983b2d4c7b6e28f97597f19` |
+| Helper 0.11.15 canonical archive | `783e6f2da999bec1679fcb511e0da32f65084ef0d0610701040a0dee008d9fce` |
+| Published Engine 1.2.26 | `84f78326a5e33fedf594dc980c89ccf0c11d4778063b102fee91dd6c2fa107e6` |
+| Installer Engine 1.2.27 | `432a996c8e395152cc258562c1553ec98e1ad56f2fd7f268d89043a33d71ceaa` |
+
+- P00-A, 16:04:46–16:06:45. The ordinary install completed. All 310
+  static application and service files matched the prepared set. Excluded
+  personalized inventories, mutable state and package records. Helper was
+  running. No operation was pending.
+- P00-B, 16:07:01–16:09:02. SSAP timed out waiting for CYTV as a card.
+  Two compositor reads showed its popup above LG Home. The popup was
+  still present over Media Player on preparation for a controlled test.
+  A network Back did not clear it. Neither setup attempt sent another Home.
+  Closing only that window through the application manager left Media
+  Player alone. One network Home reached LG Home, then the compositor
+  reported the CYTV popup at 2.126 seconds and through 3.376 seconds.
+  SSAP continued to name LG Home. The popup transition passed. Foreground
+  ID alone could not verify it. Focus and physical Back remain unverified.
+- P00-C, 16:09:10–16:09:30. Ordinary Restore stopped Helper with no
+  pending operation. Closed the previous popup before the independent
+  stock check. One network Home from Media Player reached LG Home at
+  0.355 seconds and remained there through 1.545 seconds.
+- P00-D, 16:09:40–16:11:54. The installer returned to Home 1.26.0 with
+  Helper 0.11.14. All 310 static files matched. The installer correctly
+  offered Start. Helper was stopped and no operation was pending. Network
+  Home from Media Player reached LG Home at 0.383 seconds and stayed
+  there through 1.541 seconds, without a CYTV overlay. The real-package
+  `verify_helper_transition` check passed with the
+  [archive approval](../../native/helper-rollback-compatibility.json).
+
+[Pre-dispatch plan](#rc1193-pair-pre-dispatch-plan) reconciliation
+at 16:11:54 UTC covers four selected cases. Four observed passes,
+zero final failures, zero reused, blocked, deferred or independently
+untested cases. The SSAP-only timeout and unsuccessful popup dismissal
+are retained above. The pre-dispatch cases establish the Helper transition
+only. They cannot establish final release acceptance.
+
+### Selected artifact checks for v1.36.0
+
+Keep the dependencies in [the original plan](#before-freeze-and-device-acceptance).
+Apply these checks to the exact selected run and attempt. Record each
+artifact digest, input state and result here. Product changes remain on
+hold. No acceptance or publication is implied by dispatch.
+
+| Case | Changed input and minimum evidence | State before dispatch |
+| --- | --- | --- |
+| RC1193-ENGINE | Changed shared updater code could prevent recovery. Verify signed bootstrap, canonical installer Engine and supervisor identity. | Preflight passed. Compare packaged bytes after download. |
+| RC1193-DELIVERY | Version and launcher changes could drift across installers. Validate full Linux, browser and native jobs, ARM Python, Android and four desktop artifacts. Check package hashes, versions and locales against the manifest. | Needs the complete workflow and artifact audit. |
+| RC1193-HOME | Controller, IR, Back and Pause changes can lose focus or audio. On the final No-root pair verify Media Player, playback, Live TV, physical Home, Settings handoff, Back, audio, input release and triple Home. | Needs final Helper and Home. P00 used the previous Home. Network input cannot verify the hardware path. |
+| RC1193-POWER | Suspended activation can suppress Helper. Exercise standby, restart and cold power-on separately. Verify Stop is preserved. | Needs final pair, reproducible power states and physical input. |
+| RC1193-ROOT | Changed installers, window and private startup hooks can break routing. Check setup, closed-window relaunch, repeated Preview, Home Chooser ownership, emergency release and clean removal. Use the supported runtime and backend matrix. | Needs the final Root payload. Keep legacy and compositor product update refusal tests separate. |
+| RC1193-PROFILE | New language and migration readers could discard preferences. Verify Magyar, preserved settings and the firmware-specific Ribbon reinstall guard. | Host checks above cover the guard. Verify settings on the selected package. |
+| RC1193-UPDATE | Engine and package receipts affect both editions. Check the unchanged published client, both update directions allowed by the feeds, interrupted receipt recovery, own-package recovery, rollback and usable Home after the transition. Include the unconfirmed rollback UI. | Needs verified signed artifacts, retained state and eligible devices. Never submit twice on an unknown result. |
+
+The opt-in Homebrew Installer is outside the public delivery set. Retain
+[its separate review and hardware cases](../development/HOMEBREW-INSTALL-ACCEPTANCE.md#home-chooser-integration).
+For #133, #1219 addresses resuming an interrupted reinstall. The cause
+of the original disconnect and the reported Home behavior remain open.
+The original Home Chooser result in #997 stays separate from the TV-only
+installer work.
