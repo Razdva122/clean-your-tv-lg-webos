@@ -50,6 +50,16 @@ registrations keep removal pending. `empty_service_dirs_retained` records the
 result alongside the existing `empty_helper_dirs_retained` flag. Package install
 continues through the vendor endpoint and can repopulate retained directories.
 
+For [#1105](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1105),
+Developer Mode can also retain an empty package directory after an access
+denial. Only the exact package with its own terminal removal qualifies. Even
+one nested directory, a symlink, an unreadable directory or a remaining
+`packageinfo.json` prevents this exception. Cleanup checks the same inode
+twice and repeats inventory, catalog, registration and process checks before
+completion and on interrupted completion. The result records
+`empty_package_dirs_retained`. The package service receives no repeat request
+for a terminal package. No permission change or privileged cleanup is added.
+
 For `process-idle-unverified`, an observed kernel change can settle opaque
 individual processes once every remaining project target has its own terminal
 removal. This applies to retained Helper and service trees; unrelated installed
@@ -108,7 +118,15 @@ Input loss invalidates READY until the relay signals readiness again. An exit
 announcement ends readiness immediately. The final Stop generation check wins.
 A negative process scan remains reportable when newer telemetry is unavailable.
 Physical Home is recorded separately. Standard reports export fixed startup
-states, booleans and a bounded numeric relay exit code.
+states, booleans and a bounded numeric relay exit code. For exit 27,
+`relay_release` identifies the observed filter decision (`triple-home` or
+`sync-dropped`) when available. `relay_exit_age_seconds` measures the age of
+the saved worker exit at observation on the TV clock, capped at 86400 (one
+day or older). Missing or future timestamps give no age. Even a recent exit
+does not establish that it belongs to the recording or prove a physical
+button press. Older Helpers can report 27 without a category. Only controllers
+that set `CYTV_RELAY_RELEASE_V1=1` on their relay child receive a tagged exit.
+Either mixed-version pairing retains the original numeric announcement.
 
 No-root supports only existing pending install and pending/removing uninstall
 receipts. Except for the pre-submission case below, offering removal requires a positive bounded ten-second

@@ -85,6 +85,16 @@ class SystemBootstrapTests(unittest.TestCase):
             self.assertTrue(installer.enable_system_updates()['installed'])
         self.assertFalse((work/'__pycache__').exists(),'Native bootstrap created an unclassified cache that blocks full removal')
 
+    def test_compositor_refuses_standard_bootstrap_before_staging_or_provisioning(self):
+        from unittest.mock import patch
+        remote = Remote()
+        installer = self.installer(remote)
+        with patch.object(installer, 'native_root_present', return_value=True), \
+                self.assertRaisesRegex(UserError, 'unavailable'):
+            installer.enable_system_updates()
+        self.assertFalse(remote.calls)
+        self.assertIsNone(self.store.pending(self.profile))
+
     def test_bootstrap_uploads_verified_bundle_without_reinstalling_home(self):
         remote=Remote();result=self.installer(remote).enable_system_updates()
         self.assertTrue(result['installed'])
@@ -270,6 +280,30 @@ class SystemBootstrapTests(unittest.TestCase):
         with self.assertRaisesRegex(UserError,'unresolved'):self.installer(remote).enable_system_updates()
         self.assertEqual(len(remote.calls),before)
 
+    def test_ramfs_bootstrap_reply_lost_retries_verified_retirement_before_finish(self):
+        from unittest.mock import patch, Mock
+        from cytv import root_staging
+        stage = root_staging.ROOT + '/cytv-system-updater-' + 'b' * 32
+        remote = Remote(confirmed=False)
+        inst = self.installer(remote)
+        with patch.object(root_staging, 'create', return_value=stage), self.assertRaises(UserError):
+            inst.enable_system_updates()
+        pending = self.store.pending(self.profile)
+        expected = {call[1][len(stage) + 1:]: hashlib.sha256(call[2]).hexdigest()
+                    for call in remote.calls if call[0] == 'upload'}
+        self.assertEqual(pending['staging_digests'], expected)
+        inst = self.installer(remote)
+        inst.system_updater_cleanup = Mock(return_value={'present': True, 'bootstrap_complete': True, 'disabled': False})
+        with patch.object(root_staging, 'retire', side_effect=[UserError('retirement lost'), None]) as retire:
+            inst.status(read_only=True)
+            retire.assert_not_called()
+            with self.assertRaisesRegex(UserError, 'retirement lost'):
+                inst.status()
+            self.assertEqual(self.store.pending(self.profile), pending)
+            self.assertEqual(inst.status()['reconciled'], 'system-updater-bootstrap-verified')
+            retire.assert_called_with(remote, stage, digests=expected)
+        self.assertIsNone(self.store.pending(self.profile))
+
     def test_lost_bootstrap_reply_reconciles_only_verified_complete_setup(self):
         from unittest.mock import MagicMock
         for complete in (False,True):
@@ -286,6 +320,8 @@ class SystemBootstrapTests(unittest.TestCase):
         from unittest.mock import Mock
         self.profile=state.target('192.0.2.10','no-root',connection='root-ssh')
         inst=self.installer(Remote())
+        marker = self.store.device_dir(self.profile) / 'update-setup-needed.json'
+        marker.write_text('{}')
         self.store.begin(self.profile,'enable-system-updates',stage='setup',bootstrap_digest='b'*64)
         report=dict(present=True,bootstrap_complete=True,disabled=False,ownership_verified=True,
                     edition='no-root',product_schema=2,bootstrap_digest='b'*64,setup_id=self.store.pending(self.profile)['diagnostic_id'])
@@ -293,8 +329,10 @@ class SystemBootstrapTests(unittest.TestCase):
             inst.system_updater_cleanup=Mock(return_value=bad)
             self.assertIsNone(inst.status()['reconciled'])
             self.assertTrue(self.store.pending(self.profile))
+            self.assertTrue(marker.exists())
         inst.system_updater_cleanup=Mock(return_value=report)
         self.assertEqual(inst.status()['reconciled'],'system-updater-bootstrap-verified')
+        self.assertFalse(marker.exists())
         self.assertIsNone(self.store.pending(self.profile))
 
     def test_verified_not_started_bootstrap_releases_local_receipt(self):

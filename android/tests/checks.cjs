@@ -122,7 +122,6 @@ const path = require('node:path');
         defaultChoice: '0',
         options: [
           { value: '1', label: 'No-root via root SSH' },
-          { value: '2', label: 'Root Beta for Node.js 0.12.2' },
           { value: '0', label: 'Cancel' }
         ]
       });
@@ -160,7 +159,9 @@ const path = require('node:path');
         }
       });
     });
-    assert.match(await page.locator('.target').textContent(), /Root Beta/);
+    const target = await page.locator('.target').textContent();
+    assert.match(target, /Root/);
+    assert.doesNotMatch(target, /Beta/);
     assert.deepEqual(errors, []);
     console.log(
       'Android checks: updates, retained failures, pending steps, escaping and reset passed.'

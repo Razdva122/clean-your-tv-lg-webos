@@ -311,35 +311,64 @@ def bootstrap_inventory(root,*,uid=0, fenced_deploy=None):
     return dict(_inventory(ROOT,release.get('files')))
 
 
-def verify_standalone_beta_boot(states, installation, installed, *, uid=0):
-    """Use the original terminal install only for a completed private Beta migration."""
+def _verify_compositor_install(root, release, lease, installation, uid):
+    """Fresh compositor installs have no updater. Only their original writer can attest completion."""
+    if (release.get('home_backend') != 'c1-native-gate' or release.get('experimental') is not True
+            or release.get('compositor_admission') != 3 or 'runtime_variant' in release
+            or 'product_generation' in release or os.path.lexists(root/'beta-startup-migration.json')):
+        raise ValueError('Standalone compositor release required')
+    from runtime import c1_keyfilter
+    selected = c1_keyfilter.selection(root, uid)
+    if not selected or selected['schema'] != 3 or selected['native_sha256'] != release.get('native_sha256'):
+        raise ValueError('Compositor selection changed')
+    if (lease['owner'], lease['journal'], lease['stage']) == ('deploy', 'deploy.json', 'installed-recovery-only'):
+        return
+    # A fresh install after verified removal runs under the product coordinator.
+    match = re.fullmatch(r'product-([a-f0-9]{32})\.json', lease['journal'])
+    if lease['owner'] != 'product' or lease['stage'] != 'complete' or not match:
+        raise ValueError('Completed compositor installation required')
+    request = _record(installation, 'request-'+match[1], uid)
+    if (not isinstance(request, dict) or request.get('operation') != match[1]
+            or request.get('lease') != lease['id'] or request.get('action') != 'install'
+            or request.get('stage') != 'complete' or request.get('state') != 'complete'
+            or request.get('code') != 'verified' or request.get('home_changed') is not False
+            or encode(request.get('result')) != encode(dict(returnValue=True, installed=ROOT, home_changed=False))):
+        raise ValueError('Unverified compositor install request')
+
+
+def verify_standalone_boot(states, installation, installed, *, uid=0):
+    """Verify the original package for the private boot marker only, never for updater admission."""
+    from installation import Ownership
     from updater.package import safe_bytes
     root = Path(states[ROOT])
     if any(os.path.lexists(path) for path in (states[UPDATER], states[SYSTEM], root/SINGLE_TILE_ORIGINAL)):
-        raise ValueError('Standalone Root Beta boot required')
-    migration = _record(root, 'beta-startup-migration', uid)
-    if (not isinstance(migration, dict) or migration.get('schema') != 1
-            or migration.get('phase') != 'complete' or not isinstance(migration.get('lease'), str)
-            or not re.fullmatch('[a-f0-9]{32}', migration['lease'])):
-        raise ValueError('Completed Root Beta migration required')
-    lease = {'schema': 1, 'id': migration['lease'], 'owner': 'beta-startup', 'journal': 'beta-startup-migration.json',
-             'stage': 'complete', 'terminal': True}
-    if _record(installation, 'operation', uid) != lease:
-        raise ValueError('Root Beta boot ownership changed')
+        raise ValueError('Standalone Root boot required')
+    ownership = Ownership(store(installation, uid))
+    lease = ownership.status()
+    if not lease or not lease['terminal']:
+        raise ValueError('Completed Root operation required')
     if _record(root, 'deploy', uid) != {'version': 1, 'app': ROOT, 'stage': 'installed-recovery-only'}:
-        raise ValueError('Completed Root Beta deployment required')
+        raise ValueError('Completed Root deployment required')
     files = bootstrap_inventory(root, uid=uid)
     release = _record(root, 'release', uid)
-    if (release.get('runtime_variant'), release.get('routing')) != ('node012-beta', 'compositor-keyfilter-v1'):
-        raise ValueError('Standalone Root Beta runtime required')
+    if not isinstance(release, dict) or release.get('routing') != 'compositor-keyfilter-v1':
+        raise ValueError('Standalone compositor runtime required')
+    if release.get('runtime_variant') == 'node012-beta':
+        migration = _record(root, 'beta-startup-migration', uid)
+        if (lease['owner'] != 'beta-startup' or lease['journal'] != 'beta-startup-migration.json'
+                or lease['stage'] != 'complete' or not isinstance(migration, dict) or migration.get('schema') != 1
+                or migration.get('phase') != 'complete' or migration.get('lease') != lease['id']):
+            raise ValueError('Completed Root migration required')
+    else:
+        _verify_compositor_install(root, release, lease, installation, uid)
     for name, sha256 in files.items():
         read_verified(Path(installed)/name, sha256=sha256, installed=installed, uid=uid, limit=32*1024*1024)
     os.close(store(root/'service', uid)._directory())
     if digest(safe_bytes(root/'service/boot-recover.sh', uid=uid)) != files.get(
             'usr/palm/services/'+ROOT+'.service/boot-recover.sh'):
-        raise ValueError('Root Beta private boot callback changed')
-    if _record(installation, 'operation', uid) != lease:
-        raise ValueError('Root Beta boot ownership changed')
+        raise ValueError('Root private boot callback changed')
+    if ownership.status() != lease:
+        raise ValueError('Root boot ownership changed')
 
 
 SINGLE_TILE_ORIGINAL = 'single-tile-original.ipk'

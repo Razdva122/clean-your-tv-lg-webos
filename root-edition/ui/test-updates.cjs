@@ -176,6 +176,29 @@ function harness({
   };
 }
 (async () => {
+  for (const system of [true, false]) {
+    const control = harness();
+    control.window.CYTVRootRecoveryOnly = true;
+    let request;
+    if (system)
+      control.window.SystemUpdates = {
+        open(options) {
+          request = options;
+        }
+      };
+    control.api.open();
+    await tick();
+    if (system) {
+      assert.strictEqual(request.recovery, true);
+      request.fallback();
+      await tick();
+    }
+    assert.deepStrictEqual(
+      control.calls.map((call) => call[0]),
+      ['status']
+    );
+    assert(control.button('Refresh status'));
+  }
   const b = harness();
   b.window.CYTVProductGeneration = 2;
   let external;

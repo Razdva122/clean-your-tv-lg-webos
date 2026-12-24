@@ -24,6 +24,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Update complete. Your apps and settings are preserved.',
       'Recovery': 'Recovery',
+      'Recovery busy': 'Recovery busy',
       'Rollback version: {version}': 'Rollback version: {version}',
       'No saved update is available to roll back.':
         'No saved update is available to roll back.',
@@ -285,6 +286,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Update abgeschlossen. Deine Apps und Einstellungen bleiben erhalten.',
       'Recovery': 'Wiederherstellung',
+      'Recovery busy': 'Wiederherstellungsdienst ist beschäftigt',
       'Rollback version: {version}': 'Version für die Rückkehr: {version}',
       'No saved update is available to roll back.':
         'Kein gespeichertes Update für die Rückkehr verfügbar.',
@@ -552,6 +554,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Actualización completada. Tus aplicaciones y ajustes se han conservado.',
       'Recovery': 'Recuperación',
+      'Recovery busy': 'El servicio de recuperación está ocupado',
       'Rollback version: {version}': 'Versión para restaurar: {version}',
       'No saved update is available to roll back.':
         'No hay una actualización guardada para restaurar.',
@@ -819,6 +822,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Atualização concluída. Seus aplicativos e configurações foram preservados.',
       'Recovery': 'Recuperação',
+      'Recovery busy': 'O serviço de recuperação está ocupado',
       'Rollback version: {version}': 'Versão para restaurar: {version}',
       'No saved update is available to roll back.':
         'Não há atualização salva para reverter.',
@@ -1084,6 +1088,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Mise à jour terminée. Vos applications et réglages sont conservés.',
       'Recovery': 'Récupération',
+      'Recovery busy': 'Le service de récupération est occupé',
       'Rollback version: {version}': 'Version à restaurer : {version}',
       'No saved update is available to roll back.':
         'Aucune mise à jour enregistrée ne permet un retour en arrière.',
@@ -1347,6 +1352,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Aggiornamento completato. App e impostazioni sono state conservate.',
       'Recovery': 'Ripristino',
+      'Recovery busy': 'Il servizio di ripristino è occupato',
       'Rollback version: {version}': 'Versione da ripristinare: {version}',
       'No saved update is available to roll back.':
         'Nessun aggiornamento salvato disponibile per il ripristino.',
@@ -1612,6 +1618,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         '업데이트가 완료되었습니다. 앱과 설정이 보존되었습니다.',
       'Recovery': '복구',
+      'Recovery busy': '복구 서비스가 사용 중입니다',
       'Rollback version: {version}': '복원할 버전: {version}',
       'No saved update is available to roll back.':
         '되돌릴 수 있는 저장된 업데이트가 없습니다.',
@@ -1869,6 +1876,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'अपडेट पूरा हुआ। आपके ऐप और सेटिंग सुरक्षित हैं।',
       'Recovery': 'रिकवरी',
+      'Recovery busy': 'रिकवरी सेवा व्यस्त है',
       'Rollback version: {version}': 'वापस जाने का संस्करण: {version}',
       'No saved update is available to roll back.':
         'वापस जाने के लिए कोई सहेजा गया अपडेट उपलब्ध नहीं है।',
@@ -2130,6 +2138,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Aktualizacja zakończona. Aplikacje i ustawienia zostały zachowane.',
       'Recovery': 'Odzyskiwanie',
+      'Recovery busy': 'Usługa odzyskiwania jest zajęta',
       'Rollback version: {version}': 'Wersja do przywrócenia: {version}',
       'No saved update is available to roll back.':
         'Brak zapisanego uaktualnienia do cofnięcia.',
@@ -2391,6 +2400,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Обновление завершено. Приложения и настройки сохранены.',
       'Recovery': 'Восстановление',
+      'Recovery busy': 'Служба восстановления занята',
       'Rollback version: {version}': 'Версия для отката: {version}',
       'No saved update is available to roll back.':
         'Нет сохранённого обновления для отката.',
@@ -2659,6 +2669,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         '更新完成。应用和设置已保留。',
       'Recovery': '恢复',
+      'Recovery busy': '恢复服务正忙',
       'Rollback version: {version}': '可回退版本：{version}',
       'No saved update is available to roll back.':
         '没有已保存的更新可供回退。',
@@ -2906,6 +2917,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         '更新完成。應用程式和設定已保留。',
       'Recovery': '還原',
+      'Recovery busy': '還原服務忙碌中',
       'Rollback version: {version}': '可回復的版本：{version}',
       'No saved update is available to roll back.':
         '沒有已儲存的更新可供回復舊版。',
@@ -3375,6 +3387,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Aktualizace dokončena. Aplikace a nastavení byly zachovány.',
       'Recovery': 'Obnovení',
+      'Recovery busy': 'Služba obnovení je zaneprázdněná',
       'Rollback version: {version}': 'Verze pro návrat: {version}',
       'No saved update is available to roll back.':
         'Není uložena žádná aktualizace, ke které se lze vrátit.',
@@ -4072,6 +4085,7 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Actualizare finalizată. Aplicațiile și setările tale au fost păstrate.',
       'Recovery': 'Recuperare',
+      'Recovery busy': 'Serviciul de recuperare este ocupat',
       'Rollback version: {version}': 'Versiune pentru revenire: {version}',
       'No saved update is available to roll back.':
         'Nu există nicio actualizare salvată la care să revii.',
@@ -4162,11 +4176,12 @@ if (window.HomeI18n)
         'Se restaurează LG Home înainte de instalare…',
       'Installing Root update. Keep the TV powered on.':
         'Se instalează actualizarea Root. Lasă televizorul pornit.',
-      'Opening the updated Root launcher…': 'Se deschide Home Root actualizat…',
+      'Opening the updated Root launcher…':
+        'Se deschide Clean Your TV Home actualizat…',
       'Restoring the previous Root package and saved profile…':
         'Se restaurează pachetul Root anterior și profilul salvat…',
       'Checking the restored Root launcher and saved profile…':
-        'Se verifică aplicația Home Root restaurată și profilul salvat…',
+        'Se verifică aplicația Clean Your TV Home restaurată și profilul salvat…',
       'Recovery required. LG Home remains selected. Recover status first; rollback stays blocked until the installer has definitely stopped.':
         'Este necesară recuperarea. LG Home rămâne selectat. Recuperează mai întâi starea. Revenirea rămâne blocată până când programul de instalare s-a oprit complet.',
       'Update stopped before replacement. Check status before trying again.':
@@ -4370,7 +4385,7 @@ if (window.HomeI18n)
 if (window.HomeI18n)
   window.HomeI18n.add({
     en: {
-      'LG Home via Home Chooser': 'LG Home via Home Chooser',
+      'Restore LG Home in Home Chooser': 'Restore LG Home in Home Chooser',
       'Select LG Home in Home Chooser.': 'Select LG Home in Home Chooser.',
       'Opening Home Chooser…': 'Opening Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4381,7 +4396,7 @@ if (window.HomeI18n)
         'Home opens the launcher selected in Home Chooser.'
     },
     cs: {
-      'LG Home via Home Chooser': 'LG Home přes Home Chooser',
+      'Restore LG Home in Home Chooser': 'Obnovit LG Home v Home Chooser',
       'Select LG Home in Home Chooser.': 'V Home Chooser vyberte LG Home.',
       'Opening Home Chooser…': 'Otevírání Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4392,7 +4407,8 @@ if (window.HomeI18n)
         'Tlačítko Home otevře spouštěč vybraný v Home Chooser.'
     },
     de: {
-      'LG Home via Home Chooser': 'LG Home über Home Chooser',
+      'Restore LG Home in Home Chooser':
+        'LG Home über Home Chooser wiederherstellen',
       'Select LG Home in Home Chooser.':
         'Wählen Sie in Home Chooser LG Home aus.',
       'Opening Home Chooser…': 'Home Chooser wird geöffnet…',
@@ -4404,7 +4420,7 @@ if (window.HomeI18n)
         'Die Home-Taste öffnet den in Home Chooser ausgewählten Launcher.'
     },
     es: {
-      'LG Home via Home Chooser': 'LG Home con Home Chooser',
+      'Restore LG Home in Home Chooser': 'Restaurar LG Home en Home Chooser',
       'Select LG Home in Home Chooser.': 'Selecciona LG Home en Home Chooser.',
       'Opening Home Chooser…': 'Abriendo Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4415,7 +4431,7 @@ if (window.HomeI18n)
         'El botón Home abre el launcher seleccionado en Home Chooser.'
     },
     'pt-BR': {
-      'LG Home via Home Chooser': 'LG Home pelo Home Chooser',
+      'Restore LG Home in Home Chooser': 'Restaurar o LG Home no Home Chooser',
       'Select LG Home in Home Chooser.': 'Selecione o LG Home no Home Chooser.',
       'Opening Home Chooser…': 'Abrindo Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4426,7 +4442,7 @@ if (window.HomeI18n)
         'O botão Home abre o launcher selecionado no Home Chooser.'
     },
     fr: {
-      'LG Home via Home Chooser': 'LG Home via Home Chooser',
+      'Restore LG Home in Home Chooser': 'Restaurer LG Home dans Home Chooser',
       'Select LG Home in Home Chooser.':
         'Sélectionnez LG Home dans Home Chooser.',
       'Opening Home Chooser…': 'Ouverture de Home Chooser…',
@@ -4438,7 +4454,7 @@ if (window.HomeI18n)
         'Le bouton Home ouvre le lanceur sélectionné dans Home Chooser.'
     },
     it: {
-      'LG Home via Home Chooser': 'LG Home tramite Home Chooser',
+      'Restore LG Home in Home Chooser': 'Ripristina LG Home in Home Chooser',
       'Select LG Home in Home Chooser.': 'Seleziona LG Home in Home Chooser.',
       'Opening Home Chooser…': 'Apertura di Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4449,7 +4465,7 @@ if (window.HomeI18n)
         'Il tasto Home apre il launcher selezionato in Home Chooser.'
     },
     ko: {
-      'LG Home via Home Chooser': 'Home Chooser로 LG Home',
+      'Restore LG Home in Home Chooser': 'Home Chooser에서 LG Home 복원',
       'Select LG Home in Home Chooser.':
         'Home Chooser에서 LG Home을 선택하세요.',
       'Opening Home Chooser…': 'Home Chooser를 여는 중…',
@@ -4461,7 +4477,7 @@ if (window.HomeI18n)
         'Home 버튼을 누르면 Home Chooser에서 선택한 런처가 열립니다.'
     },
     hi: {
-      'LG Home via Home Chooser': 'Home Chooser से LG Home',
+      'Restore LG Home in Home Chooser': 'Home Chooser में LG Home बहाल करें',
       'Select LG Home in Home Chooser.': 'Home Chooser में LG Home चुनें।',
       'Opening Home Chooser…': 'Home Chooser खोला जा रहा है…',
       'Could not open Home Chooser. Try again.':
@@ -4472,7 +4488,7 @@ if (window.HomeI18n)
         'Home बटन Home Chooser में चुना गया लॉन्चर खोलता है।'
     },
     pl: {
-      'LG Home via Home Chooser': 'LG Home przez Home Chooser',
+      'Restore LG Home in Home Chooser': 'Przywróć LG Home w Home Chooser',
       'Select LG Home in Home Chooser.': 'Wybierz LG Home w Home Chooser.',
       'Opening Home Chooser…': 'Otwieranie Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4483,7 +4499,7 @@ if (window.HomeI18n)
         'Przycisk Home otwiera launcher wybrany w Home Chooser.'
     },
     ro: {
-      'LG Home via Home Chooser': 'LG Home prin Home Chooser',
+      'Restore LG Home in Home Chooser': 'Restabilește LG Home în Home Chooser',
       'Select LG Home in Home Chooser.': 'Selectează LG Home în Home Chooser.',
       'Opening Home Chooser…': 'Se deschide Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4494,7 +4510,7 @@ if (window.HomeI18n)
         'Butonul Home deschide launcherul selectat în Home Chooser.'
     },
     ru: {
-      'LG Home via Home Chooser': 'LG Home через Home Chooser',
+      'Restore LG Home in Home Chooser': 'Восстановить LG Home в Home Chooser',
       'Select LG Home in Home Chooser.': 'Выберите LG Home в Home Chooser.',
       'Opening Home Chooser…': 'Открытие Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4505,7 +4521,7 @@ if (window.HomeI18n)
         'Кнопка Home открывает лаунчер, выбранный в Home Chooser.'
     },
     'zh-Hans': {
-      'LG Home via Home Chooser': '通过 Home Chooser 返回 LG Home',
+      'Restore LG Home in Home Chooser': '在 Home Chooser 中恢复 LG Home',
       'Select LG Home in Home Chooser.': '请在 Home Chooser 中选择 LG Home。',
       'Opening Home Chooser…': '正在打开 Home Chooser…',
       'Could not open Home Chooser. Try again.':
@@ -4516,7 +4532,7 @@ if (window.HomeI18n)
         'Home 键会打开在 Home Chooser 中选择的启动器。'
     },
     'zh-Hant': {
-      'LG Home via Home Chooser': '透過 Home Chooser 返回 LG Home',
+      'Restore LG Home in Home Chooser': '在 Home Chooser 中還原 LG Home',
       'Select LG Home in Home Chooser.': '請在 Home Chooser 中選擇 LG Home。',
       'Opening Home Chooser…': '正在開啟 Home Chooser…',
       'Could not open Home Chooser. Try again.':

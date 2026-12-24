@@ -1,5 +1,6 @@
 """A failed enable can be reviewed without installing either package again."""
 import copy
+import hashlib
 import json
 import tempfile
 import unittest
@@ -101,6 +102,52 @@ class ActivationRecoveryTests(unittest.TestCase):
 
     def eligible(self):
         return self.installer.can_resume_root_setup(self.store.pending(self.profile), self.device)
+
+    def test_resume_loads_verified_payload_before_selecting_graphics(self):
+        installer = self.installer
+        installer.observe_recovery = MagicMock(return_value={'can_resume_root_setup': True})
+        root = installer.payload / 'root'
+        root.mkdir()
+        files = {}
+        for name in ('deploy.py', 'python_binding.py', 'runtime/cli.py', 'runtime/device_adapter.py',
+                     'runtime/persistent_health.py', 'runtime/emergency_trial.py', 'root.ipk', 'release.json'):
+            path = root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b'{"version":"0.30.0"}' if name == 'release.json' else b'fixture')
+            files[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        bundle = root / 'bundle.json'
+        bundle.write_text(json.dumps({'package': 'root.ipk', 'files': files}))
+        files['bundle.json'] = hashlib.sha256(bundle.read_bytes()).hexdigest()
+        manifest = {'files': {'root/' + name: digest for name, digest in files.items()},
+                    'graphics': {'1920x1080': {'launcher': 'launcher.ipk', 'root': 'root'},
+                                 '1280x720': {'launcher': 'launcher-720p.ipk', 'root': 'root-720p'}}}
+        (installer.payload / 'payload.json').write_text(json.dumps(manifest))
+        info = {'id': operations.package.ROOT_APP, 'version': '0.30.0', 'resolution': '1920x1080'}
+        contents = {'usr/palm/applications/' + info['id'] + '/appinfo.json': json.dumps(info)}
+        self.remote.run.return_value = 'CYTV_SELECTED_RUNTIME_VERIFIED'
+        installer.root_action = MagicMock(return_value={'result': self.device})
+        with patch('cytv.package.data_files', return_value=contents), \
+                patch('cytv.graphics.probe', return_value='1920x1080'), \
+                patch.object(installer, 'stop_root_helper_for_activation'), \
+                patch.object(installer, '_root_activation_verified', return_value=True):
+            installer.resume_root_setup(expected_pending=self.store.pending(self.profile))
+        self.assertEqual(installer.tv_info['graphics_resolution'], '1920x1080')
+        self.assertEqual([call.args[0] for call in installer.root_action.call_args_list], ['status', 'enable'])
+        self.assertIsNone(self.store.pending(self.profile))
+        self.remote.upload.assert_not_called()
+
+    def test_resume_invalid_payload_preserves_receipt_before_enable(self):
+        installer = self.installer
+        installer.observe_recovery = MagicMock(return_value={'can_resume_root_setup': True})
+        installer.root_action = MagicMock()
+        before = self.store.pending(self.profile)
+        with patch('cytv.package.verify_payload', side_effect=ValueError), \
+                patch.object(installer, 'select_graphics') as select:
+            with self.assertRaisesRegex(operations.UserError, 'Root runtime support'):
+                installer.resume_root_setup(expected_pending=before)
+        select.assert_not_called()
+        installer.root_action.assert_not_called()
+        self.assertEqual(self.store.pending(self.profile), before)
 
     def test_restored_activation_can_be_reviewed_without_enabling(self):
         before = self.store.pending(self.profile)
@@ -211,6 +258,37 @@ class ActivationRecoveryTests(unittest.TestCase):
         self.assertEqual(saved[0]['previous'],before)
         self.assertFalse(any(call.args[0]=='enable' for call in self.installer.root_action.call_args_list))
         self.remote.upload.assert_not_called()
+
+    def test_retired_unpublished_trial_only_allows_confirmed_home_off(self):
+        from cytv.recovery_state import setup_actions
+        before = self.store.pending(self.profile)
+        self.installer.root_action = MagicMock(return_value={'returnValue': True, 'result': self.device})
+        self.remote.run.side_effect = lambda cmd, **kw: ('{"stage":"installed-recovery-only"}'
+            if 'deploy.json' in cmd else 'CYTV_ACTIVATION_HOME_OFF_ONLY')
+        result = self.installer.observe_recovery()
+        self.assertFalse(result['can_resume_root_setup'])
+        self.assertEqual(setup_actions(self.profile, before, result), ['finish-home-off'])
+        with self.assertRaises(RuntimeError): self.installer.resume_root_setup(expected_pending=before)
+        self.assertEqual(before, self.store.pending(self.profile))
+        answers = iter(('y', 'y'))
+        recover(self.installer, lambda _:next(answers), Console(lambda *_:None))
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertTrue(all(call.args[0]=='status' for call in self.installer.root_action.call_args_list))
+        self.remote.upload.assert_not_called()
+
+    def test_retired_trial_denial_or_failed_recheck_preserves_original(self):
+        before = self.store.pending(self.profile)
+        self.installer.root_action = MagicMock(return_value={'returnValue': True, 'result': self.device})
+        replies = iter(['CYTV_ACTIVATION_HOME_OFF_ONLY']*2 + ['CYTV_ACTIVATION_BLOCKED baseline'])
+        self.remote.run.side_effect = lambda cmd, **kw: ('{"stage":"installed-recovery-only"}'
+            if 'deploy.json' in cmd else next(replies))
+        answers = iter(('y','n','y','y'))
+        recover(self.installer, lambda _:next(answers), Console(lambda *_:None))
+        self.assertEqual(self.store.pending(self.profile),before)
+        with self.assertRaises(RuntimeError):
+            recover(self.installer, lambda _:next(answers), Console(lambda *_:None))
+        self.assertEqual(self.store.pending(self.profile),before)
+        self.assertFalse(list(self.store.device_dir(self.profile).glob('recovery-*.json')))
 
     def test_disabled_completion_rechecks_before_archiving_or_resolving(self):
         self.installer.observe_recovery=MagicMock(return_value={'can_resume_root_setup':False})

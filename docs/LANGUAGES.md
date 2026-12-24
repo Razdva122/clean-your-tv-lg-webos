@@ -62,3 +62,11 @@ The Automatic option recognizes Romanian system locales such as `ro-RO` and
 selected language. The standalone Home and Root updaters can use Romanian from
 the TV's system language. The desktop, console, Android and Homebrew installers
 have their own language options.
+
+## Hungarian in Home
+
+In a build that lists **Magyar**, choose **Home settings → Language → Magyar**
+on either TV edition. Automatic selection recognizes `hu` and `hu-HU`.
+The shared Home menus, themes, wallpaper and weather use Hungarian.
+Some edition-specific and screensaver text can still appear in English.
+The installer keeps its own language selection.

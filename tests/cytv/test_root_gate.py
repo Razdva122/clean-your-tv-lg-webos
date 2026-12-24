@@ -19,6 +19,8 @@ class Remote:
     def __init__(self):self.calls=[];self.uploads={}
     def run(self,command, timeout=30):
         self.calls.append(command)
+        if command == "LC_ALL=C stat -c '%u %f' /tmp":
+            return '0 43ff'
         if command.startswith('LC_ALL=C df -Pk '):
             return 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/test 10000000 0 10000000 0% /shared'
     def upload(self,path,data,mode=0o600):self.calls.append(('upload',path,mode));self.uploads[path]=data
@@ -218,9 +220,41 @@ class RootGateTests(unittest.TestCase):
         if self.failure=='activation':raise RuntimeError('activation interrupted')
         self.store.finish(self.profile)
         return True
+    def test_c3_recovery_loads_verified_support_for_saved_connection_without_ipk(self):
+        i = self.installer
+        i.manifest = {}
+        self.store.begin(self.profile, 'install', stage='setup', product_operation='a'*32,
+                         release_sha='c'*64, bundle_sha='d'*64)
+        pending = self.store.pending(self.profile)
+        reply = json.dumps(dict(returnValue=True, operation='a'*32, token='b'*32, home_changed=False))
+        with patch.object(package, 'verify_payload', return_value=self.manifest) as verify, \
+                patch('cytv.root_install_recovery.run', return_value=reply) as support:
+            self.assertEqual(root_gate.check_c3_setup(i, pending), 'b'*32)
+            verify.assert_called_once_with(i.payload)
+            self.assertEqual(support.call_args.args[3], ['check_c3_setup', 'c'*64, 'd'*64, '--product-operation', 'a'*32])
+        self.assertTrue(self.remote.uploads)
+        self.assertFalse(any(name.endswith('.ipk') for name in self.remote.uploads))
+
+    def test_c3_transient_boot_restore_requires_same_attempt_and_new_proof(self):
+        self.installer.tv_info.update(modelName='OLED55C37LA', firmwareVersion='23.20.54',
+                                      sdkVersion='9.2.1', home_backend_schema=3)
+        def reply(verified, token):
+            device = self.action('status')['result']
+            device['intent'] = dict(enabled=False, token=token, phase='disabled' if verified else 'recovering')
+            device['effective'].update(routing='compositor-keyfilter-v1', token=token, state='stopped',
+                                       stopped=True, reason='explicit_off', stock_verified=verified,
+                                       filter_installed=False, routing_active=False)
+            return dict(returnValue=True, result=device)
+        self.installer.root_action = Mock(side_effect=[
+            dict(returnValue=True, installed=package.ROOT_APP, home_changed=False),
+            reply(False, '1'*32), reply(True, '1'*32)])
+        self.assertTrue(root_gate.install(self.installer, self.inventory)['home_changed'])
+        self.assertEqual([call.args[0] for call in self.installer.root_action.call_args_list],
+                         ['install', 'status', 'status'])
+
     def test_intended_flow_personalizes_and_uses_only_native_component(self):
         result=root_gate.install(self.installer,self.inventory,False,None)
-        self.assertEqual([a for a,_ in self.actions],['install','status']);self.assertTrue(result['home_changed']);self.assertFalse(result['updates_ready']);self.assertTrue(result['beta']);self.assertEqual(result['backend'],BACKEND)
+        self.assertEqual([a for a,_ in self.actions],['install','status']);self.assertTrue(result['home_changed']);self.assertFalse(result['updates_ready']);self.assertNotIn('beta',result);self.assertEqual(result['backend'],BACKEND)
         self.assertIsNone(self.store.pending(self.profile));self.installer.outcome.packages_verified.assert_called_once()
         self.assertIn(NOTICE,self.progress)
         self.assertEqual(self.remote.calls.count('LC_ALL=C df -Pk /tmp'), 1)
@@ -240,6 +274,8 @@ class RootGateTests(unittest.TestCase):
         self.assertEqual([a for a,_ in self.actions],['install','status'])
         self.assertEqual((result['external_home'],result['home_changed'],result['launch_requested'],result['backend']),
                          ('home-chooser',False,False,BACKEND))
+        self.assertFalse(result['updates_ready'])
+        self.assertNotIn('beta', result)
         self.installer.activate_root.assert_not_called()
         self.assertIsNone(self.store.pending(self.profile))
     def ramfs_remote(self):

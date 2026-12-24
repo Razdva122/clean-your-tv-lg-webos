@@ -153,7 +153,13 @@ class Manager:
                   'oldRoute': None, 'rollbackAttempted': False,
                   'installEvidence': {'submitted': None, 'terminal': None},
                   'rollbackEvidence': {'submitted': None, 'terminal': None}}
-            return self._save(tx)
+            saved = self._save(tx)
+            if current:
+                try:
+                    self.store.retire_profile(current, saved)
+                except (OSError, ValueError):
+                    pass  # The new transaction is already durable.
+            return saved
 
     @staticmethod
     def _success(evidence):

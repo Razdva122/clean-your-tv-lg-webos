@@ -4,6 +4,7 @@ import json
 from pathlib import PurePosixPath
 import re
 import shlex
+import stat
 import uuid
 
 from .errors import UserError
@@ -43,6 +44,8 @@ if(input.name){
 if(input.retire){
  var stage=input.root+'/'+input.retire,crypto=require('crypto'),seen=Object.create(null),dirs=[],expectedDirs=Object.create(null);
  if(!/^cytv-(product|coordinator|system-updater|c1-root|root-tail)-[a-f0-9]{32}$/.test(input.retire))throw Error('root-staging-name');
+ // A previous retirement can succeed on the TV while its SSH reply is lost.
+ if(!present(stage)){process.stdout.write('CYTV_ROOT_STAGE_READY');return;}
  directory(stage,true);
  Object.keys(input.files).forEach(function(key){for(var p=path.dirname(key);p!=='.';p=path.dirname(p))expectedDirs[p]=true;});
  var scan=function(folder,prefix){
@@ -85,24 +88,48 @@ def inspect(remote):
     _run(remote)
 
 
-def create(remote, kind, *, required=0, clean_removal=False):
+def check_cleanup_scratch(remote, *, ramfs=None):
+    """Choose a parent without adopting anything below a writable /tmp."""
+    reply = remote.run("LC_ALL=C stat -c '%u %f' /tmp", timeout=5)
+    # BusyBox stat without -L observes the entry itself, including its file type.
+    # Match the final tail's narrow exception for root-owned sticky /tmp.
+    if isinstance(reply, str) and re.fullmatch(r'0 [0-9a-fA-F]{4}\n?', reply):
+        mode = int(reply[2:], 16)
+        if stat.S_ISDIR(mode) and (not mode & 0o022 or stat.S_IMODE(mode) == 0o1777):
+            return '/tmp'
+        if mode == stat.S_IFDIR | 0o777:
+            from . import storage
+            if ramfs is True or (ramfs is None and storage._tmp_is_ramfs(remote, strict=True)):
+                return ROOT
+    raise UserError('The TV temporary folder could not be verified for removal. Recovery data was kept.',
+                    reason_code='cleanup-scratch-unverified')
+
+
+def create(remote, kind, *, required=0, clean_removal=False, support_only=False, before_create=None):
     if kind not in KINDS or type(required) is not int or required < 0:
         raise ValueError('Invalid Root staging kind')
     from . import storage
     name = 'cytv-'+kind+'-'+uuid.uuid4().hex
     ramfs = remote.__dict__.get('_cytv_root_ramfs')
-    if type(ramfs) is not bool:
+    if type(ramfs) is not bool and not support_only:
         ramfs = storage._tmp_is_ramfs(remote, strict=True)
-    if ramfs and clean_removal:
-        # Cleanup must work even when the installation fills internal storage.
-        storage.ramfs_budget(remote, required, lambda _: None, clean_removal=True)
-    elif ramfs:
+    if clean_removal or support_only:
+        parent = check_cleanup_scratch(remote, ramfs=ramfs)
+    else:
+        parent = ROOT if ramfs else '/tmp'
+    stage = parent+'/'+name
+    if parent == ROOT:
         inspect(remote)
         storage.check(remote, {'/var/lib': required}, lambda _: None)
+    elif ramfs and clean_removal:
+        # Preserve low-disk recovery where volatile scratch is safe.
+        storage.ramfs_budget(remote, required, lambda _: None, clean_removal=True)
+    if before_create is not None:
+        before_create(stage)
+    if parent == ROOT:
         _run(remote, name)
-        return ROOT+'/'+name
-    stage = '/tmp/'+name
-    remote.run('umask 077; mkdir '+shlex.quote(stage))
+    else:
+        remote.run('umask 077; mkdir '+shlex.quote(stage))
     return stage
 
 
@@ -115,6 +142,33 @@ def create_parents(remote, stage, names):
 def product_path(value):
     return isinstance(value, str) and re.fullmatch(
         r'(?:/tmp|'+re.escape(ROOT)+r')/cytv-product-[a-f0-9]{32}', value) is not None
+
+
+def retirement_receipt(stage, digests):
+    # Personalized IPKs cannot be reconstructed reliably after a restart.
+    return {'staging_digests': digests} if stage.startswith(ROOT + '/') else {}
+
+
+def retire_completed(installer, pending):
+    '''Retry persistent cleanup only after the caller verifies terminal success.'''
+    stage = pending.get('native_payload') or pending.get('support_upload')
+    if not stage or not isinstance(stage, str) or not stage.startswith(ROOT + '/'):
+        return
+    updater = pending.get('action') == 'enable-system-updates'
+    kind = 'system-updater' if updater else 'c1-root' if pending.get('native_payload') else 'product'
+    digests = pending.get('staging_digests')
+    if not re.fullmatch(re.escape(ROOT) + '/cytv-' + kind + '-[a-f0-9]{32}', stage):
+        raise UserError('Root staging retirement could not be verified. Recovery data was kept.', reason_code='pending-operation')
+    if digests is None and updater:
+        # Legacy supervisor receipts predate the digest list. An exact match
+        # against the local installer still authenticates every staged file.
+        bundle = installer.payload / 'system-updater'
+        manifest = (bundle / 'bundle.json').read_bytes()
+        digests = dict(json.loads(manifest)['files'])
+        digests['bundle.json'] = hashlib.sha256(manifest).hexdigest()
+    if not isinstance(digests, dict) or not digests:
+        raise UserError('Root staging retirement could not be verified. Recovery data was kept.', reason_code='pending-operation')
+    retire(installer.remote, stage, digests=digests)
 
 
 def retire(remote, stage, files=None, *, digests=None):

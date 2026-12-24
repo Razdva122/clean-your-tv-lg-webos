@@ -59,6 +59,28 @@ class UpdateGuardTests(unittest.TestCase):
             self.assertIsNone(owner.status())
             self.assertFalse((Path(folder)/'ownership/operation.json').exists())
 
+    def test_issue133_refuses_an_unverified_destination_before_reservation(self):
+        from unittest.mock import patch
+        import deploy
+        from runtime import c1_keyfilter as backend
+        from installation import device_operation, Ownership
+        from updater.store import Store
+        fresh = dict(supported=True, packages_match=False, receipts_match=False,
+                     pending=False, retained=False, complete=False, migration_supported=False)
+        admission = dict(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1', target_sha256='e'*64,
+                         target=dict(dev=1, ino=2, size=54780, mtime_ns=3))
+        stock = [{'file':'/usr/lib/qml/KeyFilters/systemUi.js', 'handler':'handleSystemKeys'}]
+        with tempfile.TemporaryDirectory() as folder, patch('installation.device_snapshot', return_value=fresh), \
+                patch.object(backend, 'probe', return_value=admission), \
+                patch.object(backend, 'read_chain', return_value=stock), \
+                patch.object(backend, 'luna', return_value={'returnValue':True, 'settings':{'defaultApps':{}}}):
+            owner = Ownership(Store(Path(folder).resolve()/'ownership', uid=os.getuid()))
+            with self.assertRaisesRegex(ValueError, 'LG Home destination'):
+                with device_operation('deploy', ownership=owner, read=lambda path:None,
+                                      check=lambda: deploy.experimental_admission(backend.ROUTING)):
+                    self.fail('unverified factory route allowed installation')
+            self.assertIsNone(owner.status())
+
     def test_c1_admission_rejects_orphan_components_before_probe(self):
         from unittest.mock import patch
         import deploy

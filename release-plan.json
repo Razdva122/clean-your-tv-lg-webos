@@ -3,124 +3,68 @@
   "version": null,
   "changes": [
     {
-      "pr": 1054,
+      "pr": 1076,
       "issues": [],
-      "summary": "Separate release signing from post-publication notifications"
+      "summary": "Select the Root package automatically and check versions. Keep signed product updates disabled on Node.js 0.12.2 and compositor Home."
     },
     {
-      "pr": 1056,
+      "pr": 1163,
       "issues": [
-        875
+        1161
       ],
-      "summary": "Identify nonstandard Root KeyFilters and missing script files in installer reports"
+      "summary": "Refresh same-attempt Root launch diagnostics after LG Home recovery. The original launch failure remains open."
     },
     {
-      "pr": 1057,
+      "pr": 1166,
       "issues": [
-        859
+        1136
       ],
-      "summary": "Include the matching Root supervisor recovery decision in diagnostics"
+      "summary": "Record a confirmed card change when a popup has no generation ID during opt-in Home diagnostics. Keep dismissal rules unchanged."
     },
     {
-      "pr": 1058,
+      "pr": 1177,
+      "issues": [
+        1089
+      ],
+      "summary": "Explain input waits and late responses in desktop Startup readback without treating startup as verified."
+    },
+    {
+      "pr": 1178,
+      "issues": [
+        1167
+      ],
+      "summary": "Explain an unconfirmed Home recording without prescribing a Helper restart. The underlying routing issue remains open."
+    },
+    {
+      "pr": 1181,
       "issues": [],
-      "summary": "Open full Root Home on ordinary relaunch"
+      "summary": "Wait for active power or retry a refused automatic Home launch without clearing a safety stop."
     },
     {
-      "pr": 1059,
+      "pr": 1183,
+      "issues": [
+        1180
+      ],
+      "summary": "Add Hungarian to shared Home menus, themes, wallpaper and weather. Accept the new profile readers at both resolutions."
+    },
+    {
+      "pr": 1187,
+      "issues": [
+        1179
+      ],
+      "summary": "Reduce No-root Magic Home polling delay and preserve valid wake and opening transitions. Overall TV performance remains unverified."
+    },
+    {
+      "pr": 1188,
+      "issues": [
+        1182
+      ],
+      "summary": "Hand off No-root Home to LG Settings and preserve a Home press from Live TV. Physical remote behavior still needs confirmation."
+    },
+    {
+      "pr": 1192,
       "issues": [],
-      "summary": "Improve screensaver selection and preview controls"
-    },
-    {
-      "pr": 1060,
-      "issues": [],
-      "summary": "Fix Root guardian pulse snapshot races"
-    },
-    {
-      "pr": 1061,
-      "issues": [
-        410
-      ],
-      "summary": "Include measured storage shortfalls in installer diagnostic exports"
-    },
-    {
-      "pr": 1062,
-      "issues": [],
-      "summary": "Rotate ambient glow clock styles and dim them at night"
-    },
-    {
-      "pr": 1063,
-      "issues": [
-        686
-      ],
-      "summary": "Turn off the power-on start when Home Helper stops"
-    },
-    {
-      "pr": 1064,
-      "issues": [],
-      "summary": "Restore Integration policy without pull_request_target"
-    },
-    {
-      "pr": 1065,
-      "issues": [
-        410
-      ],
-      "summary": "Preserve Root install identity and report passive package evidence"
-    },
-    {
-      "pr": 1066,
-      "issues": [
-        410,
-        859,
-        875
-      ],
-      "summary": "Integrate and verify the combined screensaver and Root changes"
-    },
-    {
-      "pr": 1068,
-      "issues": [
-        410
-      ],
-      "summary": "Preserve independent package evidence in passive Root Status"
-    },
-    {
-      "pr": 1070,
-      "issues": [
-        410
-      ],
-      "summary": "Preserve explicit webOS install rejections in Root diagnostics"
-    },
-    {
-      "pr": 1071,
-      "issues": [
-        1069
-      ],
-      "summary": "Guard Root Beta installs on the verified W17P appinstalld"
-    },
-    {
-      "pr": 1073,
-      "issues": [
-        410,
-        1069
-      ],
-      "summary": "Integrate Root installation diagnostics and legacy firmware preflight"
-    },
-    {
-      "pr": 1074,
-      "issues": [
-        410,
-        1033,
-        1034,
-        1036
-      ],
-      "summary": "Check Root replacements before cleanup and group recurring installer issues"
-    },
-    {
-      "pr": 1075,
-      "issues": [
-        1069
-      ],
-      "summary": "Inspect interrupted Root installs without writes and preserve LG Home during verified recovery"
+      "summary": "Run shared CI on Linux and keep native macOS checks on relevant PRs and desktop builders."
     }
   ],
   "excluded": [],

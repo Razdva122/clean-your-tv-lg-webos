@@ -19,6 +19,7 @@ from .core import IDENTITIES, SETS, release_set, version
 from .support.package import archive, members, safe_bytes, verify_payload
 from .support.luna import call
 
+LEGACY_NODE_BETA = False
 STATE=Path('/var/lib/clean-your-tv-system-updater')
 ROOT_STATE=Path('/var/lib/clean-your-tv-root')
 ROOT_UPDATER=Path('/var/lib/clean-your-tv-root-updater')
@@ -124,6 +125,10 @@ class Device:
 
     def fetch(self,method,payload=None,binary=False):
         if method not in ('offer','verify','package'):raise ValueError('Invalid verifier operation')
+        if LEGACY_NODE_BETA:
+            proof = payload.get('proof') if isinstance(payload, dict) else None
+            if method != 'verify' or not isinstance(proof, dict) or set(proof) != {'payload', 'signature'}:
+                raise ValueError('Root delivery requires an offline compatibility proof')
         verifier=self.code/'system_updater/policy.js'
         if method=='offer' and (self.state/'engine-state').is_dir():
             from .bootstrap import Bootstrap
@@ -223,6 +228,12 @@ class Device:
         name='root' if candidate['edition']=='root' else 'home'
         component=next(c for c in candidate['components'] if c['name']==name)
         suffix='_720p' if resolution=='1280x720' else ''
+        if LEGACY_NODE_BETA:
+            if (candidate['edition'] != 'root' or candidate.get('runtime') != '0.12.2'
+                    or candidate.get('homeBackend') != 'system-profile'
+                    or candidate.get('resolution') != resolution):
+                raise ValueError('Signed Root runtime or graphics mismatch')
+            suffix = '_node012' + suffix
         expected='https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/'+candidate['release']+'/'+IDENTITIES[name]+'_'+component['version']+suffix+'_all.ipk'
         if component.get('url')!=expected:raise ValueError('Signed graphics variant mismatch')
 

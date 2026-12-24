@@ -516,8 +516,8 @@ for (const label of [
 ])
   assert.equal(
     catalogs.filter((locale) => Object.hasOwn(locale, label)).length,
-    14,
-    'reuse all fourteen locale strings'
+    15,
+    'reuse all fifteen locale strings'
   );
 
 // A delayed status reply must not steal focus from read-only diagnostics.
@@ -682,7 +682,7 @@ if (process.argv.includes('--browser'))
             width +
             'x' +
             height +
-            ', all fourteen locales'
+            ', all fifteen locales'
         );
       }
     } finally {
@@ -692,3 +692,13 @@ if (process.argv.includes('--browser'))
     console.error(error);
     process.exitCode = 1;
   });
+{
+  const ui = panel();
+  assert.equal(ui.snapshot().home_focus, undefined);
+  const history = [
+    'launch visible inactive unfocused',
+    'shown visible active focused'
+  ];
+  ui.window.NoRootHomeWindow = { focusHistory: () => history };
+  assert.deepEqual(view(ui).home_focus, history);
+}

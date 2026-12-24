@@ -34,7 +34,7 @@ NO_ROOT_MODULES = (
     'python_runtime', 'recovery', 'recovery_state', 'recovery_ui', 'rollback_recovery_sources',
     'root_action_failure', 'root_activation', 'root_activation_diagnostics', 'root_activation_recovery',
     'root_archive', 'root_capabilities', 'root_catalog', 'root_clean_tail', 'root_gate',
-    'root_install_recovery', 'root_no_root_handoff', 'root_passive', 'root_restore_footprint',
+    'root_install_recovery', 'root_no_root_handoff', 'root_passive', 'root_policy', 'root_restore_footprint',
     'root_rollback_recovery', 'root_runtime', 'root_runtime_contract', 'root_staging',
     'single_tile_maintenance', 'single_tile_setup', 'ssh_identity_review', 'startup_remove',
     'state', 'storage', 'system_bootstrap', 'system_rollback_recovery', 'system_updater_remove',

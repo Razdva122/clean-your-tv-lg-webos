@@ -1257,3 +1257,93 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Fragment nevalid al temei primite'
   }
 });
+
+HomeI18n.add({
+  'hu': {
+    'Add theme': 'Téma hozzáadása',
+    'Installed themes': 'Telepített témák',
+    '{size} MB': '{size} MB',
+    'Video wallpaper': 'Videó háttérkép',
+    'Remove theme?': 'Eltávolítod a témát?',
+    'Classic will be restored.': 'A Classic téma áll vissza.',
+    'Theme network error': 'Hálózati hiba a téma letöltésekor',
+    'Could not download theme': 'Nem sikerült letölteni a témát',
+    'Theme file not found': 'A témafájl nem található',
+    'Theme download timed out': 'A téma letöltése túllépte az időkorlátot',
+    'Switch to another theme before removing this version':
+      'A verzió eltávolítása előtt válts másik témára',
+    'This is a browser preview. The receiver runs on your TV.':
+      'Ez böngészős előnézet. A fogadó a TV-den fut.',
+    'On your TV, open Settings → Themes → Add theme → Receive from computer. Then use Send to TV on this computer.':
+      'A TV-n nyisd meg: Beállítások → Témák → Téma hozzáadása → Fogadás számítógépről. Ezután használd a Küldés TV-re opciót a számítógépen.',
+    'Community themes': 'Közösségi témák',
+    'Send a theme from your computer': 'Téma küldése számítógépről',
+    'More options': 'További lehetőségek',
+    'Themes': 'Témák',
+    'Built-in': 'Beépített',
+    'Downloaded': 'Letöltött',
+    'Unavailable downloaded theme': 'Nem elérhető letöltött téma',
+    'Selected': 'Kiválasztva',
+    'Remove': 'Eltávolítás',
+    'Add by ID': 'Hozzáadás azonosítóval',
+    'Restore Classic': 'Classic visszaállítása',
+    'Clear downloaded themes': 'Letöltött témák törlése',
+    'Clear': 'Törlés',
+    'Cancel': 'Mégse',
+    'Back': 'Vissza',
+    'Theme ID': 'Téma azonosító',
+    'Will open: {url}': 'Megnyitás: {url}',
+    'Load': 'Betöltés',
+    'Choose a theme': 'Téma kiválasztása',
+    'Keep this theme?': 'Megtartod ezt a témát?',
+    'Keep theme': 'Téma megtartása',
+    'Revert': 'Visszaállítás',
+    'Loading themes…': 'Témák betöltése…',
+    'Preparing theme…': 'Téma előkészítése…',
+    'Downloading theme…': 'Téma letöltése…',
+    'Checking theme source…': 'Témaforrás ellenőrzése…',
+    'This collection is empty': 'Ez a gyűjtemény üres',
+    'Reverting in {count} seconds': 'Visszaállítás {count} másodperc múlva',
+    'Downloading file {count} of {total}': '{count} / {total}. fájl letöltése',
+    'Choose a theme for Home. Settings stay standard.':
+      'Válassz témát a kezdőlaphoz. A beállítások kinézete változatlan marad.',
+    'Enter the theme ID, for example 102300a209.':
+      'Add meg a téma azonosítóját, például: 102300a209.',
+    'Classic will be restored. Downloaded themes will be removed.':
+      'A Classic téma áll vissza. A letöltött témák törlődnek.',
+    'Reverting…': 'Visszaállítás…',
+    'Theme showcase': 'Témabemutató',
+    'Choose a preview to see details.': 'Válassz előnézetet a részletekhez.',
+    'Try theme': 'Téma kipróbálása',
+    'Download theme': 'Téma letöltése',
+    'Receive from computer': 'Fogadás számítógépről',
+    'On the same home network, open Send to TV in the computer preview.':
+      'Ugyanazon az otthoni hálózaton nyisd meg a Küldés TV-re opciót a számítógépes előnézetben.',
+    'Six-digit PIN': 'Hatjegyű PIN-kód',
+    'Only share on a trusted home network. The PIN expires after 10 minutes.':
+      'Csak megbízható otthoni hálózaton oszd meg. A PIN-kód 10 perc után lejár.',
+    'Try again': 'Újra',
+    'Refresh': 'Frissítés',
+    'Showing bundled themes. Live catalogue could not be refreshed.':
+      'Beépített témák láthatók. Az online katalógust nem sikerült frissíteni.',
+    'Apply theme': 'Téma alkalmazása',
+    'All available themes are already installed':
+      'Minden elérhető téma már telepítve van',
+    'Starting TV receiver…': 'TV-fogadó indítása…',
+    'Enter this TV address and PIN in Send to TV on your computer.':
+      'Add meg ezt a TV-címet és PIN-kódot a számítógépen a Küldés TV-re ablakban.',
+    'TV address': 'TV-cím',
+    'PIN expires at {time}': 'A PIN-kód lejár: {time}',
+    'Waiting for computer…': 'Várakozás a számítógépre…',
+    'Receiving theme…': 'Téma fogadása…',
+    'Checking received theme…': 'Fogadott téma ellenőrzése…',
+    'Theme receiver session expired. Try again.':
+      'A témafogadó munkamenet lejárt. Próbáld újra.',
+    'Theme receiver stopped. Try again.': 'A témafogadó leállt. Próbáld újra.',
+    'Theme receiver unavailable. Update Home and its service, then try again.':
+      'A témafogadó nem érhető el. Frissítsd a Home-ot és a szolgáltatását, majd próbáld újra.',
+    'Invalid theme receiver response': 'Érvénytelen válasz a témafogadótól',
+    'Invalid received theme size': 'Érvénytelen méretű fogadott téma',
+    'Invalid received theme chunk': 'Érvénytelen fogadott témaadat-részlet'
+  }
+});

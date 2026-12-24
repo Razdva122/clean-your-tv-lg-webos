@@ -1,9 +1,9 @@
 {
-  "from_helper": "0.11.12",
-  "to_helper": "0.11.13",
-  "rollback_home": "1.24.1",
-  "rollback_sha256": "36e228a35d7c4e895e2a2c248717a797171b5af3be8349e7c791ca8ac5e378b2",
-  "prior_helper_sha256": "7a0dcd31f100f12abfcd24b28eaf2277ae90187272cf475cc64dc7b4fb51f34a",
-  "candidate_archive_sha256": "13e8769b2864b5ecf9b9c4efc13b6178256e00d92736ca64450735363be930fa",
-  "acceptance": "2026-12-07 P00 on project LG OLED55C3RLA, firmware 43.21.71 / webOS SDK 11.2.0, macOS ARM64. Production-signed v1.33.1 FHD and HD catalogs authenticated Home 1.24.1 and Helper 0.11.12. Published cytv 0.27.0 verified ordinary Root removal after a measured software restart. Source cytv 0.27.2 used saved Root SSH. Published FHD Home with candidate Helper 0.11.13 (IPK SHA-256 a7bf844c57dab35cfccd26aaca8b2f0fb00b0f0f3916dfe8c9b849de4891ec5e) matched 285 immutable files with Helper running and no pending operation. Paired network HOME from Media Player reached the visible, focused CYTV popup for one second. Ordinary Stop restored paired network Home to LG Home. Ordinary reinstallation of the authenticated v1.33.1 payload restored Helper 0.11.12, preserved Stop and left no pending operation. Paired network HOME from Media Player again reached LG Home. Physical Magic Remote, HD hardware, standby, AC cold boot and OTA were outside P00. See #1019."
+  "from_helper": "0.11.13",
+  "to_helper": "0.11.14",
+  "rollback_home": "1.25.0",
+  "rollback_sha256": "b95028206c9af1e16ac95506b282c42ec7b52777d5417dd08a7901921f204fb9",
+  "prior_helper_sha256": "a7bf844c57dab35cfccd26aaca8b2f0fb00b0f0f3916dfe8c9b849de4891ec5e",
+  "candidate_archive_sha256": "7a28d77ae8a948087f7426c6e4c14f2ff10682cb7bf4af138c113f9b7f7a9347",
+  "acceptance": "2026-12-23 P00, project OLED55C3RLA 43.21.71 / SDK 11.2.0, macOS ARM64 cytv 0.29.0 via saved Root SSH. Both signed v1.34.0 System catalogs authenticated Home 1.25.0 and Helper 0.11.13. After verified Root removal and software restart, FHD Home with candidate Helper 0.11.14 (IPK SHA-256 994315c7c4cd8c40c5c74b044f1fe7248e77f2ec6db88542a9f44a6a569ba668) matched 283 static application/service files. Helper running, no pending operation. Paired network HOME from Media Player produced a CYTV foreground popup on two reads a second apart. Window focus not reported. Ordinary restore stopped Helper and returned network HOME to LG Home. Reinstallation with published Home and Helper restored 0.11.13, matched 283 files, preserved Stop and left no pending operation. Network HOME from Media Player reached LG Home again. Physical keys, HD hardware, standby, AC startup and OTA untested. See #1053."
 }

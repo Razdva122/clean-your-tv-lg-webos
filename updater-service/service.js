@@ -267,4 +267,6 @@ register('healthy', function (p) {
   return manager.healthy(p.version);
 });
 
-register('rollback', manager.rollback);
+register('rollback', function (p) {
+  return manager.rollback(p.transaction);
+});

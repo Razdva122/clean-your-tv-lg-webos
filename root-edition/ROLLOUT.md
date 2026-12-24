@@ -53,7 +53,7 @@ press Home three times within two seconds
 (Helper through 0.6.13: hold Home about two seconds). Release all buttons.
 Root refuses activation while Helper is present and never clears its safety latch.
 
-Open **Home Root → Home settings → Change Home** and turn it on.
+Open **Clean Your TV Home → Home settings → Change Home** and turn it on.
 Activation checks input, the independent guardian and actual routing before
 saving permanent intent. No countdown or second confirmation is required.
 Check arrows/OK, short Home and Back on your TV.

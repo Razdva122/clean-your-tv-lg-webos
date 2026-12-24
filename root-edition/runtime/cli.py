@@ -287,11 +287,12 @@ EXTERNAL_HOME_LOCKED = ('enable', 'setup-enable', 'intent-trial', 'confirm', 'tr
 STOCK_HOME = 'com.webos.app.home'
 # On webOS 6-9 Home Chooser bind-mounts its own gate here while a launcher is selected.
 EXTERNAL_HOME_GATE = '/usr/bin/com.webos.app.home'
-# The bind source is Home Chooser's staged copy <runtime>/home-gate on the runtime
-# directory's filesystem; Home Chooser itself matches its mounts by that root name
-# and device, not by path alone.
+# The bind source is Home Chooser's staged copy on the runtime directory's
+# filesystem: <runtime>/home-gate itself, or the file inside that directory
+# (seen with 0.3.0). Home Chooser matches its mounts by root name and device too.
 EXTERNAL_HOME_RUNTIME = '/tmp/homechooser-runtime'
-EXTERNAL_HOME_GATE_ROOT = '/homechooser-runtime/home-gate'
+EXTERNAL_HOME_GATE_ROOTS = ('/homechooser-runtime/home-gate',
+                            '/homechooser-runtime/home-gate/homechooser-home-gate')
 MOUNTINFO = '/proc/self/mountinfo'
 
 
@@ -389,7 +390,7 @@ def external_home_gate_verified(path=None, runtime=None):
             for line in stream:
                 fields = line.split()
                 if len(fields) > 4 and fields[4] == EXTERNAL_HOME_GATE:
-                    if fields[2] != device or not fields[3].endswith(EXTERNAL_HOME_GATE_ROOT):
+                    if fields[2] != device or not fields[3].endswith(EXTERNAL_HOME_GATE_ROOTS):
                         return False
                     found = True
         return found
@@ -697,15 +698,17 @@ def main(mode, transaction=None, operation=None):
                 # Home Chooser mode: Change Home can never be switched on.
                 external_home_refuse(mode)
                 if mode == 'setup-enable': return setup_enable(transaction)
+                if mode == 'boot': startup_deadline = time.monotonic() + 35
                 owned = external_home_boot() if mode == 'boot' else None
                 result = execute(mode,transaction) if owned is None else owned
                 if mode == 'boot' and os.path.lexists(d.STATE/'domain-blocking.hosts'):
                     try:
                         import boot_gate
-                        # A verified Home Chooser gate skips the backend's boot and with
-                        # it any wait for the normal-start marker; wait for it here.
-                        if (boot_gate.observation() == (True, False) if owned is None
-                                else boot_gate.wait(boot_gate.observation)):
+                        # Compositor recovery without a prior resume session and
+                        # Home Chooser can both finish before the startup marker.
+                        # Share the startup budget with any wait in the backend.
+                        remaining = max(0, startup_deadline - time.monotonic())
+                        if boot_gate.wait(boot_gate.observation, timeout=remaining):
                             domain_blocking('boot', d.STATE)
                     except (OSError, ValueError, subprocess.SubprocessError):
                         pass  # Optional resolver changes never block Home recovery.
@@ -816,6 +819,9 @@ UNSET = object()
 COMMANDS = ('status', 'enable', 'disable', 'restart-earc', 'restore-hdmi', 'restore-setting', 'boot', 'worker')
 
 
+OBSERVER_DIR = Path('/tmp/clean-your-tv-root-audio')
+
+
 class Store:
     def __init__(self, root=d.STATE):
         d.trusted_dir(Path(root))
@@ -823,22 +829,38 @@ class Store:
         self.root.mkdir(mode=0o700, exist_ok=True)
         d.trusted_dir(self.root)
 
+    def directory(self, name, create=False):
+        if name != 'observer': return self.root
+        # The heartbeat is a short lease, never durable intent or a recovery receipt.
+        if create: OBSERVER_DIR.mkdir(mode=0o700, exist_ok=True)
+        d.trusted_dir(OBSERVER_DIR)
+        if stat.S_IMODE(OBSERVER_DIR.lstat().st_mode) != 0o700:
+            raise ValueError('Unsafe audio observer directory')
+        return OBSERVER_DIR
+
     def read(self, name):
-        try: return d.safe_json(self.root/(name+'.json'))
+        try: return d.safe_json(self.directory(name)/(name+'.json'))
         except FileNotFoundError: return None
 
     def save(self, name, value):
-        fd, temporary = tempfile.mkstemp(dir=self.root, prefix='.audio-')
+        directory = self.directory(name, create=True)
+        fd, temporary = tempfile.mkstemp(dir=directory, prefix='.audio-')
         try:
             with os.fdopen(fd, 'w') as stream:
-                json.dump(value, stream); stream.flush(); os.fsync(stream.fileno())
-            os.replace(temporary, self.root/(name+'.json')); d.sync(self.root)
+                json.dump(value, stream)
+                if name != 'observer':
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            os.replace(temporary, directory/(name+'.json'))
+            if name != 'observer': d.sync(directory)
         finally:
             if os.path.lexists(temporary): os.unlink(temporary)
 
     def remove(self, name):
         if self.read(name) is not None:
-            (self.root/(name+'.json')).unlink(); d.sync(self.root)
+            directory = self.directory(name)
+            (directory/(name+'.json')).unlink()
+            if name != 'observer': d.sync(directory)
 
     @contextmanager
     def lock(self, name):
@@ -936,7 +958,7 @@ class Engine:
         # No guessed default, and no arbitrary selection from multiple routes.
         configured = configured[0] if isinstance(configured, list) and len(configured) == 1 else None
         persisted = settings.get('settings', {}).get('soundOutput')
-        if configured is None: configured = persisted
+        if 'settingsSoundOutputs' not in output: configured = persisted
         elif persisted is not None and persisted != configured: configured = None
         return dict(current=output.get('soundOutput'), configured=configured,
                     earc=settings.get('settings', {}).get('eArcSupport'))
@@ -990,15 +1012,22 @@ class Engine:
                     return self.result('route-restored')
                 if before != dict(current='external_arc',configured='external_arc',earc='on'):
                     return self.result('unsupported')
-                # Serialize the cancellation check and first write with policy changes.
-                # A failed disable request is never reported as a successful cancellation.
-                uncertain = False
-                with self.store.lock('policy'):
-                    if self.blocked() or self.store.policy() != policy:
-                        return self.result('canceled')
-                    self.store.save('pending', dict(schema=1, original='on'))
-                    try: self.write('off')
-                    except Exception: uncertain = True
+                # The operation lock owns the receipt. Disable can still win
+                # while it is syncing. Only serialize the final check and first
+                # effect with policy changes, never block Home emergency Stop.
+                if self.blocked() or self.store.policy() != policy:
+                    return self.result('canceled')
+                self.store.save('pending', dict(schema=1, original='on'))
+                submitted = uncertain = False
+                try:
+                    with self.store.lock('policy'):
+                        if self.blocked() or self.store.policy() != policy:
+                            return self.result('canceled')
+                        submitted = True
+                        try: self.write('off')
+                        except Exception: uncertain = True
+                finally:
+                    if not submitted: self.store.remove('pending')
                 if not uncertain:
                     if self.sound() != dict(current='external_arc',configured='external_arc',earc='off'):
                         return self.result('needs-restore')
@@ -1154,7 +1183,9 @@ def audio_main(command, generation=None, boot=False):
         launch(store, boot=True); return dict(returnValue=True)
     if command == 'status': return engine.status()
     if command == 'disable':
-        store.stop(); return engine.status()
+        with store.lock('policy'):
+            store.stop()
+        return engine.status()
     # Snapshot before permission/readiness calls: newer emergency or disable wins.
     initial_policy, initial_stop = store.policy(), store.stop_token()
     from update_guard import control
@@ -1352,6 +1383,9 @@ def domain_blocking(action, root, *, required=False):
 
 
 def runtime_failure(mode, error):
+    if mode == 'enable':
+        from transport import enable_failure
+        return {'returnValue': False, 'root_enable_failure': enable_failure(error)}
     if mode == 'ribbon-retire':
         return {'returnValue': False, 'error': 'Ribbon retirement unavailable'}
     reply = {'returnValue': False, 'error': str(error)}

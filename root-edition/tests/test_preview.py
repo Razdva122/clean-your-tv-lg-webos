@@ -23,7 +23,7 @@ class PreviewTests(unittest.TestCase):
             info = json.loads((app / 'appinfo.json').read_text())
             self.assertEqual(info['id'], 'com.cleanyourtv.root.preview')
             self.assertEqual(info['appCategory'], ['home'])
-            self.assertEqual(info['title'], 'Home Root')
+            self.assertEqual(info['title'], 'Clean Your TV Home')
             self.assertEqual(info['defaultWindowType'], 'card')
             self.assertIs(info['transparent'], False)
             self.assertNotIn('handlesRelaunch', info)

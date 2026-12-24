@@ -422,7 +422,15 @@
     )
       return failed();
     activate(session);
-    session.mediaTimer = root.setTimeout(failed, 8000);
+    // The standalone owner closes an unready launch at 10 s. Reserve time
+    // for the handoff and heartbeat, and share the remainder across decoders.
+    var timeout = 8000;
+    if (!embedded && session.launchDeadline) {
+      timeout = Math.max(0, session.launchDeadline - now());
+      if (bundled && bundled.hdFile && assetPath !== bundled.hdFile)
+        timeout /= 2;
+    }
+    session.mediaTimer = root.setTimeout(failed, timeout);
     function ready() {
       if (!live(session, epoch)) return;
       root.clearTimeout(session.mediaTimer);
@@ -472,6 +480,7 @@
   }
 
   function reportMedia(session, state) {
+    session.launchDeadline = null;
     session.mediaState = state;
     if (embedded) {
       root.parent.postMessage('cytv-screensaver-rendered', '*');
@@ -553,6 +562,7 @@
     var session = {
       sessionId: params.sessionId,
       generation: params.generation,
+      launchDeadline: now() + 8000,
       endpoint: params.endpoint,
       mediaState: 'loading',
       contentEpoch: 0,
@@ -650,6 +660,7 @@
     held = {};
     dismissing = false;
     owner = {
+      launchDeadline: now() + 8000,
       sessionId: params.sessionId,
       generation: params.generation,
       endpoint: params.endpoint,

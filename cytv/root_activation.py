@@ -36,6 +36,28 @@ def retained_retry_token(device, *, phase='disabled'):
     return None
 
 
+def failed_home_token(pending, observation):
+    """Identify a stopped launch for local Home-off completion only, never retry."""
+    if (not retained_retry_receipt(pending)
+            or observation.get('deployment_stage') != 'installed-recovery-only'
+            or observation.get('pending') != pending or observation.get('active_operation') is not None):
+        return None
+    reply = observation.get('device')
+    if not isinstance(reply, dict) or reply.get('returnValue') is not True:
+        return None
+    device = reply.get('result')
+    from .root_gate import native_proof
+    effective = native_proof(device)
+    if not effective or effective.get('routing') != 'compositor-keyfilter-v1':
+        return None
+    intent, token = device.get('intent'), effective.get('token')
+    if (effective.get('state') == 'stopped' and effective['stopped'] and effective.get('reason') == 'home_failed'
+            and isinstance(intent, dict) and intent.get('phase') == 'disabled' and intent.get('token') == token
+            and isinstance(token, str) and re.fullmatch('[a-f0-9]{32}', token)):
+        return token
+    return None
+
+
 def retained_filter_token(device):
     from .root_gate import native_proof
     effective = native_proof(device)
@@ -179,6 +201,7 @@ def activate(installer, *, retry_token=None):
     installer.progress('Turning on Root Home control…')
     token = None
     home_may_be_open = False
+    pending_keyfilter_launch = None
     try:
         details = {}
         token = proof(installer, 'enable', active=True, details=details, retry_token=retry_token)
@@ -201,8 +224,12 @@ def activate(installer, *, retry_token=None):
             installer.store.checkpoint(installer.profile, stage='launch-submitting')
             installer.outcome.launch_submitted()
             home_may_be_open = True
-            launched = (launch_keyfilter(installer, token) if details.get('routing') == 'compositor-keyfilter-v1'
-                        else installer.remote.luna('com.webos.applicationManager/launch', {'id':package.ROOT_APP}))
+            if details.get('routing') == 'compositor-keyfilter-v1':
+                pending_keyfilter_launch = token
+                launched = launch_keyfilter(installer, token)
+                pending_keyfilter_launch = None
+            else:
+                launched = installer.remote.luna('com.webos.applicationManager/launch', {'id':package.ROOT_APP})
             if not isinstance(launched,dict) or launched.get('returnValue') is not True:
                 raise UserError('C1 Home launch was not confirmed. Run cytv status or cytv restore.')
             installer.outcome.launch_accepted()
@@ -231,6 +258,8 @@ def activate(installer, *, retry_token=None):
                                                         stock_only=token is None)
         except Exception:
             pass  # Retain the original activation failure even if storage is full.
+        if pending_keyfilter_launch is not None:
+            installer.collect_root_diagnostics(launch_token=pending_keyfilter_launch)
         raise
     installer.store.finish(installer.profile)
     return requested

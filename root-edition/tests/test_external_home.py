@@ -25,6 +25,8 @@ C1_OFF = {'backend': 'c1-native-gate', 'intent': {'phase': 'disabled', 'enabled'
 ROUTING_MODES = ('enable', 'setup-enable', 'intent-trial', 'confirm', 'trial', 'emergency-trial')
 OPERATION = 'c' * 32
 GATE = '/usr/bin/com.webos.app.home'
+# The line read on a TV with Home Chooser 0.3.0 (device replaced): home-gate is a directory there.
+GATE_030 = '398 47 {device} /homechooser-runtime/home-gate/homechooser-home-gate ' + GATE + ' rw,relatime - tmpfs tmpfs rw'
 
 
 def load_cli():
@@ -293,6 +295,9 @@ class ExternalHomeCliTests(ExternalHomeCase):
             # Only Home Chooser's own staged gate counts, never another mount at that path.
             for lines in (['36 25 {device} / /tmp rw - tmpfs tmpfs rw'],
                           ['36 25 {device} /other/home-gate ' + GATE + ' rw - tmpfs tmpfs rw'],
+                          ['36 25 {device} /homechooser-runtime/home-gate/other ' + GATE + ' rw - tmpfs tmpfs rw'],
+                          [GATE_030.replace('{device}', '0:9999')],
+                          [GATE_030, '399 398 {device} /other/homechooser-home-gate ' + GATE + ' rw - tmpfs tmpfs rw'],
                           ['36 25 0:9999 /homechooser-runtime/home-gate ' + GATE + ' rw - tmpfs tmpfs rw'],
                           ['36 25 {device} /homechooser-runtime/home-gate ' + GATE + ' rw - tmpfs tmpfs rw',
                            '37 36 0:9999 /third-party ' + GATE + ' rw - tmpfs tmpfs rw']):
@@ -300,6 +305,10 @@ class ExternalHomeCliTests(ExternalHomeCase):
                     self.home_chooser_gate(stack, lines=lines)
                     self.assertEqual(self.cli.execute('status')['intent']['phase'], 'recovering')
             self.assertTrue(device)
+            # Home Chooser 0.3.0 mounts the file inside its home-gate directory.
+            self.home_chooser_gate(stack, lines=[GATE_030])
+            result = self.cli.execute('status')
+            self.assertEqual((result['intent']['phase'], result['external_home_active']), ('disabled', True))
 
     def test_native_gate_status_is_annotated(self):
         self.cli.external_home_record('home-chooser', OFF)
@@ -354,13 +363,14 @@ class ExternalHomeCompositorBootTests(ExternalHomeCase):
         return result, native, restore
 
     def test_verified_home_chooser_gate_is_kept_at_boot(self):
-        with ExitStack() as stack:
-            self.home_chooser_gate(stack)
-            result, native, restore = self.boot(stack, self.vendor)
-        restore.assert_not_called()
-        self.assertEqual([call.args[0] for call in native.call_args_list], [['--status']])
-        self.assertEqual((result['intent']['phase'], result['external_home_active']), ('disabled', True))
-        self.assertEqual(result['external_home'], 'home-chooser')
+        for name, gate in (('staged file', None), ('Home Chooser 0.3.0', [GATE_030])):
+            with self.subTest(name=name), ExitStack() as stack:
+                self.home_chooser_gate(stack, lines=gate)
+                result, native, restore = self.boot(stack, self.vendor)
+                restore.assert_not_called()
+                self.assertEqual([call.args[0] for call in native.call_args_list], [['--status']])
+                self.assertEqual((result['intent']['phase'], result['external_home_active']), ('disabled', True))
+                self.assertEqual(result['external_home'], 'home-chooser')
 
     def test_residual_clean_your_tv_routing_still_recovers_at_boot(self):
         own = self.k.filter_entry(self.root)
@@ -392,8 +402,8 @@ class ExternalHomeCompositorBootTests(ExternalHomeCase):
             stack.enter_context(patch.object(boot_gate, 'observation', side_effect=observed))
             real = boot_gate.wait
             clock = iter(range(1000))
-            stack.enter_context(patch.object(boot_gate, 'wait', side_effect=lambda observe: real(
-                observe, timeout=5, clock=lambda: next(clock), sleep=lambda seconds: None)))
+            stack.enter_context(patch.object(boot_gate, 'wait', side_effect=lambda observe, timeout: real(
+                observe, timeout=min(5, timeout), clock=lambda: next(clock), sleep=lambda seconds: None)))
             result, _, restore = self.boot(stack, self.vendor)
         return result, restore, blocking
 
@@ -422,7 +432,7 @@ class ExternalHomeCompositorBootTests(ExternalHomeCase):
 
     def test_domain_blocking_after_ordinary_recovery_is_unchanged(self):
         unrelated = ['36 25 0:9999 /third-party ' + GATE + ' rw - tmpfs tmpfs rw']
-        result, restore, blocking = self.boot_with_table([(True, False)], gate=unrelated)
+        result, restore, blocking = self.boot_with_table([(False, False), (True, False)], gate=unrelated)
         self.assertEqual(result, 'restored')
         restore.assert_called_once()
         blocking.assert_called_once_with('boot', self.root)

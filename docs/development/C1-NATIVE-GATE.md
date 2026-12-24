@@ -26,18 +26,20 @@ requires `admission_schema:3` and a mount-free release with
 
 ### Shared Root runtime variants
 
-Ordinary Root packages this alternative. The common installer also embeds
-it in the explicitly selected Node 0.12.2 Root Beta payload. Both variants use
+The common installer selects the Root package for Node.js 8+ or exactly
+0.12.2. The latter requires explicit interactive confirmation. Both builds use
 the same host selector, device admission, Python backend, QML filter and native
-guardian source. The guardian is compiled once and reused; only the Node closure
-and its authenticated runtime policy differ. The QML filter is not a Node
-module and remains byte-identical, without Node compatibility shims.
+guardian source. The guardian is compiled once and reused. The QML filter
+remains byte-identical, without Node compatibility shims. On 0.12.2, schema 4
+also requires the [private package receipt](TV-DEVELOPMENT.md#w17p-root-beta-package-completion).
+All compositor variants remain fresh-install only with signed product updates
+disabled on both the TV and computer.
 
 Successful Home profile reads retain the normal profile backend. Only the exact
 absent-System-Profile reply permits alternative admission; permission errors,
-timeouts and malformed replies never authorize it. Beta and ordinary bundles
+timeouts and malformed replies never authorize it. The two runtime bundles
 cannot be substituted for each other. The host-only legacy prototype and old
-mount backend remain excluded from the combined Beta build. Schema3 admission
+mount backend remain excluded from the 0.12.2 build. Schema3 admission
 now uses capabilities at every boundary (host preflight, device selection and
 lease broker), without a numeric SDK floor. Schema2 retains its historical C1
 identity rule. ARM32, input, ownership and foreign-state checks remain required.
@@ -57,6 +59,14 @@ must be unique and its opened character-device descriptor must advertise Home
 (773) and Back (412). ABI, nonblocking/no-follow opens and capability checks
 apply to both channels. An inaccessible, ambiguous or incompatible channel
 refuses admission.
+
+When only one channel is present, the observer checks for the other every
+half second. It keeps the original descriptor, queued events and any partial
+gesture while adding a validated, released channel. A failed validation
+reports input loss. The guardian still checks deadlines at its 20 ms poll
+interval. It reads at most one available frame per channel per pass and
+rewrites the health file only when the timestamps or routing mode change
+or the file needs to be republished.
 
 Each channel has its own triple-Home state. Events from different channels and
 different device instances cannot combine into a gesture. Held keys on either
@@ -156,6 +166,114 @@ claim stock proof or delete evidence.
 If configd resets the volatile filter, the lifecycle controller stops its lease
 and cancels return; it never automatically reinstalls the filter.
 
+### C3 with no Settings Home override
+
+The candidate checks the return route on OLED55C37LA, firmware 23.20.54,
+SDK 9.2.1, before reserving a fresh Root deployment, before enabling Home
+and after retiring the owned filter. The desktop connection check reports
+the bulk and single-key Settings observations and the destination under
+`tv.root_c3_home`. Only fixed categories are exported. The TV checks the
+protected files independently.
+
+The [factory replay for #133](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7192861173)
+identified a direct LG Home launch. If both Settings requests return valid
+`defaultApps` objects without a `home` key, the device requires the matching
+native Home size, the live 18 filters in factory order and the exact factory
+system-key script digest. An explicit foreign value, a null value, a failed
+read or changed handler cannot use that path. CYTV does not write Settings.
+This recovery proof alone only permits the current session. For automatic
+continuation the candidate also pins the SHA-256 of the native executable
+and the complete ordered filter list from W23O build 2604. The list uses
+compact JSON with sorted object keys. Enable checks the handler again before
+installing the volatile filter. Changes to both the base and live list cannot
+grant boot authority.
+
+On successful persistent activation the private `c1-keyfilter/c3-home-resume`
+receipt binds the route (explicit LG or direct handler) to the active token
+and startup session. A previous receipt alone has no authority. The intent
+format stays compatible with older recovery tools. A C3 installation without
+a matching receipt needs one explicit Enable on the updated TV runtime.
+Switching between explicit LG and the direct handler during boot also
+requires explicit Enable.
+
+After the normal startup marker, the C3 callback allows up to eight seconds
+for an absent remote to appear. It waits outside the operation lock and
+checks the intent again under lock. Existing startup, failsafe, shutdown,
+retirement and emergency input requirements still apply. The previous grant
+is consumed before the new filter transaction. A successful activation
+rotates the token and session. A duplicate callback does not repeat activation.
+Manual Off, triple Home or lost input veto automatic continuation. The user
+can explicitly enable Home control again after a verified return to LG.
+During manual activation the persistent input observer allows one extra
+750 ms interval to release a lone Enter or OK key. New Home activity cancels
+activation, and input health still requires all keys released.
+
+Recovery rechecks the native identity, environment, chain and stopped guardian.
+A failed readback leaves the intent recovering. Removal still needs the
+original inverse, live compositor checks, package absence and private cleanup.
+The [device report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7674665012)
+covers a connection check on an already clean TV. The owner later confirmed
+[physical Home and loss of routing after a power cut](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7701126541)
+and [manual reactivation](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7708665629).
+[Remote power-on and a subsequent triple press](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7711011766)
+are separate observations. The owner saw delayed recovery on normal power-on
+and could not re-enable after the three presses. The exact input failure and
+the behavior of the new code on this TV remain unverified.
+
+The [next setup report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/133#issuecomment-7695524894)
+stopped before activation. A boot restore can expose a stopped guardian
+while the C3 destination check is still running. Setup briefly polls status
+for that same attempt. An unverified native identity also produces this
+observation and must still block activation.
+
+For a completed native install after cleanup, **Review recovery options**
+can check the original operation. A matching terminal record only authorizes
+inspection. Fresh support checks the saved hashes, package, recovery files,
+registration, inactive guardian and factory route under the operation locks.
+After confirmation it checks the same attempt again before finishing an
+interrupted readback. The installed runtime must independently report stock
+routing before normal activation. No package is resubmitted. The report field
+`tv.root_c3_setup` identifies the check without file names or attempt IDs.
+
+### webOS 6 without a defaultApps setting
+
+On schema 3, some webOS 6 systems have no System Profile service and
+return an undefined-key error for `general/defaultApps`. The candidate
+distinguishes LG's exact database-miss reply from a permissions error.
+Both the bulk and single-key reads must agree. For this path, the entire
+live filter chain must match the protected factory list, and the system
+key handler must match a W21 script verified to launch LG Home directly.
+If any proof is missing, a generic manual activation can still work for
+the current session. A denied read never grants automatic continuation.
+
+Enable rechecks the route before the volatile filter write. The private
+`c1-keyfilter/w21-home-resume` receipt binds the active token and session
+to either explicit LG settings or a digest of native Home, the ordered
+filter chain and the verified handler. The next boot needs the same proof,
+a new normal session and successful retirement of the previous guardian.
+Off and emergency stops still veto continuation. Recovery checks the LG
+destination after removing the owned filter. No Settings value is written.
+See the [#440 evidence and device limits](../history/2026-11-20-issue440-stock-home-overlay.md).
+
+#### C1 cold starts
+
+In the development build, a fresh schema 3 installation on a recognized
+webOS 6 C1 can wait up to eight seconds for the remote before consuming its
+previous authorization. The wait starts after the normal boot marker. It
+allows a missing input or a device node that vanished during discovery.
+An ambiguous remote, permission failure or other I/O error ends the attempt.
+The wait runs outside the operation lock so Off can win. Admission checks
+the session, marker, stock route and input again before enabling control.
+The separate first-screen policy still decides whether to open the UI.
+
+The [C1 boot replay](../history/2026-12-17-c1-boot-g6-shortcuts.md)
+also covers direct deployment without Root Updater. The startup guard
+requires the matching completed private installation. A retained schema 2
+installation still restores the original LG route. Reinstalling after
+restoring LG Home requires explicit confirmation and removes preferences.
+
+### webOS 5 ribbon
+
 On LG 65NANO913NA with firmware 04.64.00 and SDK 5.6.2, an explicit Enable
 can authorize one rearm after a verified normal startup. The active intent
 records the existing volatile startup session alongside the kernel boot ID.
@@ -168,8 +286,8 @@ veto continuation. The callback consumes the previous authorization
 before starting a new guarded activation. The filter remains volatile. Any refusal or activation failure takes the boot path back
 to stock routing without requesting a foreground app change. Explicit Off
 and native safety stops require another explicit Enable. An older intent with
-no startup session grants no automatic rearm. Other schema3 devices keep
-restore-only boot reconciliation.
+no startup session grants no automatic rearm. The C3 direct-handler proof
+above does not apply to this ribbon.
 
 On this firmware the factory short-Home handler follows the Settings Service
 `general/defaultApps.home` value. Enable and automatic rearm require an explicit
@@ -237,20 +355,55 @@ When the native Home launch latches `home_failed`, Doctor can add
 `home_failure_reason` beside `original_stop` in `tv.root_diagnostics.compositor`.
 Check the same path under `first_failure` for the saved activation attempt.
 
-| Reason | Observation |
-| --- | --- |
-| `launch-rejected` | The launch reply contained `returnValue: false`. |
-| `launch-timeout` | The launch command exceeded its two-second deadline. |
-| `launch-invalid-reply` | The output was malformed, exceeded the read limit or lacked a boolean acknowledgement. |
-| `launch-command-failed` | The command could not run, could not be collected or exited unsuccessfully. |
-| `interrupted` | A signal interrupted the Home operation. |
-| `post-launch-unhealthy` | webOS acknowledged launch, then the routing health check failed. |
+If the initial keyfilter launch fails, the installer tries to restore LG Home
+first, then reads the stop record again. It updates only the compositor summary
+for the matching attempt. A stop recorded by Restore itself (`explicit_off`),
+a different attempt or an unavailable read leaves the earlier snapshot intact.
+The original launch error and recovery result are preserved.
+
+| Reason                  | Observation                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------- |
+| `launch-rejected`       | The launch reply contained `returnValue: false`.                                       |
+| `launch-timeout`        | The launch command exceeded its two-second deadline.                                   |
+| `launch-invalid-reply`  | The output was malformed, exceeded the read limit or lacked a boolean acknowledgement. |
+| `launch-command-failed` | The command could not run, could not be collected or exited unsuccessfully.            |
+| `interrupted`           | A signal interrupted the Home operation.                                               |
+| `post-launch-unhealthy` | webOS acknowledged launch, then the routing health check failed.                       |
 
 The guardian replaces a single private `home-failure` file (0600) after
 recording the stop. Doctor accepts only a listed reason for the same token
 and boot. Neither identifier nor the raw launch reply is exported. Older
 guardians and missing or unverifiable records leave the reason absent.
 This observation cannot authorize recovery or confirm that Home appeared.
+
+#### Retained launch failure on 32LQ63006LA
+
+The [#971 recovery report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/971#issuecomment-7784787417)
+from Windows x64 (cytv 0.28.0) retains the earlier cytv 0.26.3 / Root 0.28.2
+activation. It stops at `enable` before the installer's own launch request.
+The stock route is verified and the filter is absent. In v1.34.0 the recovery
+branch accepts only `input_expired` for a retained retry, so `home_failed`
+cannot get past the token check. A verified stopped launch can now finish
+locally with LG Home still selected.
+The installer rechecks the disabled intent, matching attempt, inactive
+routing, recovery integrity and pinned files after confirmation. It archives
+the receipt without granting the old runtime another activation attempt.
+
+On 2026-12-17 the [LG support download](https://www.lg.com/uk/support/product-support/cs-32LQ63006LA.AEK/)
+for 04.60.91 (ZIP SHA-256 `a23e5ca07d114bb18e26f792e703166c92c5e92c2df9ab95525f9bc95ed3d891`)
+passed ZIP integrity checks. The K8AP image identifies itself as
+`04.60.91.01-HE_DTV_W22L_AFAAATAA`, SDK 7.6.0.
+`epk2extract -s -n` at `a0ccd8a4b4f48d05675a4cddd233f8780ee36767`
+reported 241 successful verifications. Inspection with dissect.squashfs 1.12
+found the expected native Home, the privileged luna-send role, the SAM
+service alias and the launch schema requiring a string ID.
+
+The host guardian fixture at `02eecba4` used the factory Home file and mode
+for identity checks. Simulated SAM success produced `home_launched`.
+Both rejection and malformed output produced `home_failed`. The image
+cannot establish the live SAM reply, lease timing or the installed app's
+registration. The old runtime did not save a detailed reason. Physical
+Home routing and activation remain unverified.
 
 The activation diagnostic records `activation_timeout_phase` when the guardian
 hits its startup deadline before acknowledging activation. The first missing or
@@ -268,6 +421,16 @@ stop. An optional return-to-Home check skips the return when its filter read
 times out.
 The durable `input_expired` stop still drives the existing recovery contract.
 Older reports can also use `waiting-for-ping` for a startup deadline.
+
+In the development build, schema 2 shares the schema 3 budget of 400 ms
+for optional return checks. A timeout skips this return. The two-second
+controller lease is unchanged. An Active snapshot during power preparation
+cannot authorize the return. When input disappears during the launch, only
+a native `home_refused` response identifying the same reconnecting guardian
+and active attempt can leave supervision running. The controller discards
+that launch and checks health again before its next heartbeat. This path
+cannot restart a retired controller or clear a stop. See the
+[standby replay](../history/2026-12-17-home-standby.md).
 
 Persistent compositor routing, including the embedded Home adapter, can wait
 through device removal in the same guardian process. The reader reports
@@ -382,6 +545,14 @@ vendor chain, exact missing service, mount layout and foreign Home integrations
 before retirement and final acknowledgement. The cleanup recheck validates the
 same immutable BSP layers and device identities as the Python stock probe.
 Later read-only inspection uses the same current proof; it cannot delete anything.
+
+When No-root removal recorded an absent `general/defaultApps` setting,
+capture and cleanup still require absence. After verified removal, selecting
+LG Home in Home Chooser can leave exactly `{"home":"com.webos.app.home"}`.
+The native LG Home recheck accepts that value without rewriting the receipt.
+Additional fields, other launchers, unverified settings and conflicting Home
+state still block the handoff. The binary, mount, manifest, profile service
+and vendor filter checks still apply.
 
 For a retained native installation, successful restoration keeps its backend and
 inverse journals as evidence. Those journals must not be interpreted as an

@@ -15,6 +15,7 @@ class RemoteTree:
         self.parent_commands = []
         self.file_digests = {}
     def run(self,command,**kwargs):
+        if command == "LC_ALL=C stat -c '%u %f' /tmp":return '0 43ff'
         if command == "LC_ALL=C stat -f -c '%t' /tmp":return 'ef53'
         if command.startswith('LC_ALL=C df -Pk '):
             return 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/test 10000000 0 10000000 0% /shared'
@@ -24,6 +25,7 @@ class RemoteTree:
         elif command.startswith('umask 077; mkdir '):
             directory=shlex.split(command)[-1];self.stage=directory
         elif command.startswith('mkdir -p '):directory=shlex.split(command)[-1]
+        elif command.endswith('; then printf CYTV_C1_GATE; fi'):return ''  # System Profile, no compositor Home.
         elif 'CYTV_SYSTEM_ROOT_READY' in command:return 'CYTV_SYSTEM_ROOT_READY'
         elif 'CYTV_PYTHON_READY' in command:return 'CYTV_PYTHON_READY'
         elif 'setup-system-updater.py' in command:return '{"installed":true}'

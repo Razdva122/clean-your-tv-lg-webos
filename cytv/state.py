@@ -496,13 +496,24 @@ class Store:
                 completed.unlink()
                 sync_directory(path.parent)
 
+    def needs_update_setup(self, profile):
+        # Advisory only. Never authorize an upload or a retry from this marker.
+        return (profile.get('edition') == 'no-root' and profile.get('connection') == 'root-ssh'
+                and (self.device_path(profile) / 'update-setup-needed.json').is_file())
+
+    def clear_update_setup(self, profile):
+        if self.needs_update_setup(profile):
+            path = self.device_path(profile) / 'update-setup-needed.json'
+            path.unlink(missing_ok=True)
+            sync_directory(path.parent)
+
     def finish(self, profile):
         path = self.device_dir(profile) / 'operation.json'
         path.unlink(missing_ok=True)
         sync_directory(path.parent)
 
     def request_clean_removal(self, profile, *, root_reinstall_payload=None, removal_operation=None,
-                              root_reinstall_home=None):
+                              root_reinstall_home=None, hd_slots=None):
         """Record desired absence under the host lock, without TV authority."""
         directory = self.device_path(profile)
         operation_path = directory / 'operation.json'
@@ -530,6 +541,11 @@ class Store:
                  'recovery_protocol':'clean-removal-v1', 'removal_operation':identifier,
                  'product_operation':identifier, 'diagnostic_id':uuid.uuid4().hex,
                  'stage':'requested', 'removal_reason':'removal-requested'}
+        from .lightweight import possible_hd_install
+        if possible_hd_install(previous or {}):
+            if hd_slots is None:
+                raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
+            value['hd_slots'] = hd_slots
         if root_reinstall_payload is not None:
             if profile['edition'] != 'root' or not re.fullmatch('[a-f0-9]{64}', root_reinstall_payload):
                 raise ValueError('Invalid Root reinstall payload')
@@ -575,6 +591,7 @@ class Store:
                 or value.get('result',{}).get('restart_required') is True):
             raise UserError('Removal is not verified. Recovery data was kept.')
         private_write(self.device_dir(profile) / 'clean-removal.json', json.dumps(value).encode())
+        self.clear_update_setup(profile)
         self.finish(profile)
         self.diagnostic_removal=value
 

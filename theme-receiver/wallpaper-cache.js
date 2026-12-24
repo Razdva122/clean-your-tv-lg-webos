@@ -98,6 +98,16 @@ exports.create = function (options) {
     }
     return s;
   }
+  function checkDirectory() {
+    var stat = fs.lstatSync(base);
+    if (
+      !stat.isDirectory() ||
+      stat.isSymbolicLink() ||
+      stat.mode & 63 ||
+      (typeof process.getuid === 'function' && stat.uid !== process.getuid())
+    )
+      throw error('unsafe directory');
+  }
   function start(p) {
     return Promise.resolve().then(function () {
       if (Object.keys(sessions).length + starting >= 2) throw error('busy');
@@ -158,13 +168,45 @@ exports.create = function (options) {
         });
       });
       if (total > 33554432) throw error('busy');
+      var exists = fs.existsSync(base);
+      if (exists) {
+        checkDirectory();
+        // Recover bounded private leftovers after an interrupted service process.
+        fs.readdirSync(base).forEach(function (id) {
+          if (!/^[a-f0-9]{48}$/.test(id) || sessions[id]) return;
+          var dir = path.join(base, id),
+            entry = fs.lstatSync(dir);
+          if (!entry.isDirectory() || entry.isSymbolicLink())
+            throw error('unsafe directory');
+          var stale = Date.now() - entry.mtime.getTime() >= ttl;
+          ['4k.mp4', '1080p.mp4', 'photo.jpg', 'photo.png'].forEach(
+            function (filename) {
+              var name = path.join(dir, filename),
+                file;
+              try {
+                file = fs.lstatSync(name);
+              } catch (e) {
+                if (e.code === 'ENOENT') return;
+                throw e;
+              }
+              if (!file.isFile() || file.isSymbolicLink())
+                throw error('unsafe file');
+              if (stale) fs.unlinkSync(name);
+              else total += file.size;
+            }
+          );
+          if (stale)
+            try {
+              fs.rmdirSync(dir);
+            } catch (_) {}
+        });
+      }
+      if (total > 33554432) throw error('busy');
+
       starting++;
       reserved += ownSize;
       return exports
-        .space(
-          needed + 1048576,
-          fs.existsSync(base) ? base : path.dirname(base)
-        )
+        .space(needed + 1048576, exists ? base : path.dirname(base))
         .then(
           function (storage) {
             starting--;
@@ -180,46 +222,7 @@ exports.create = function (options) {
             } catch (e) {
               if (e.code !== 'EEXIST') throw e;
             }
-            var stat = fs.lstatSync(base);
-            if (
-              !stat.isDirectory() ||
-              stat.isSymbolicLink() ||
-              stat.mode & 63 ||
-              (typeof process.getuid === 'function' &&
-                stat.uid !== process.getuid())
-            )
-              throw error('unsafe directory');
-            // Recover bounded private leftovers after an interrupted service process.
-            fs.readdirSync(base).forEach(function (id) {
-              if (!/^[a-f0-9]{48}$/.test(id) || sessions[id]) return;
-              var dir = path.join(base, id),
-                entry = fs.lstatSync(dir);
-              if (!entry.isDirectory() || entry.isSymbolicLink())
-                throw error('unsafe directory');
-              var stale = Date.now() - entry.mtime.getTime() >= ttl;
-              ['4k.mp4', '1080p.mp4', 'photo.jpg', 'photo.png'].forEach(
-                function (filename) {
-                  var name = path.join(dir, filename),
-                    file;
-                  try {
-                    file = fs.lstatSync(name);
-                  } catch (e) {
-                    if (e.code === 'ENOENT') return;
-                    throw e;
-                  }
-                  if (!file.isFile() || file.isSymbolicLink())
-                    throw error('unsafe file');
-                  if (stale) fs.unlinkSync(name);
-                  else total += file.size;
-                }
-              );
-              if (stale)
-                try {
-                  fs.rmdirSync(dir);
-                } catch (_) {}
-            });
-            if (total > 33554432) throw error('busy');
-
+            checkDirectory();
             var id = crypto.randomBytes(24).toString('hex'),
               s = {
                 id: id,

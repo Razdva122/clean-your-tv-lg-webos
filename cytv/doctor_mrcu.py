@@ -1,8 +1,7 @@
 """Passive Root Doctor observation of the compositor emergency input channel."""
 
-# Sent to the existing TV Python over SSH stdin. Only EVIOCGNAME and
-# EVIOCGBIT(EV_KEY) are queried. Keep the matching descriptor through both.
-PROBE = """
+# Shared read-only ioctl helper. Neither probe consumes events.
+_QUERY = """
 import errno
 import fcntl
 import os
@@ -12,7 +11,9 @@ def query(fd, number, size):
     buffer = bytearray(size)
     fcntl.ioctl(fd, 0x80000000 | (size << 16) | (ord('E') << 8) | number, buffer, True)
     return buffer
+"""
 
+PROBE = _QUERY + """
 def unregistered_character_node(path):
     if not os.path.isdir('/sys/dev/char'):
         return False
@@ -63,6 +64,67 @@ def observe():
 
 print(observe())
 """
+
+# Sample the same two channels as the profile reader. Never export button
+# identities, device names, event streams or raw bitmaps.
+READINESS = _QUERY + """
+import time
+names = (b'LGE M-RCU - Builtin [0]', b'LGE RCU')
+
+def sample():
+    states = {}
+    for entry in os.listdir('/dev/input'):
+        if not entry.startswith('event'):
+            continue
+        try:
+            fd = os.open('/dev/input/' + entry, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        except OSError as exc:
+            if exc.errno in (errno.ENODEV, errno.ENXIO, errno.ENOENT):
+                continue
+            raise
+        try:
+            if not stat.S_ISCHR(os.fstat(fd).st_mode):
+                raise ValueError()
+            name = bytes(query(fd, 6, 256)).split(bytes(1), 1)[0]
+            if name not in names:
+                continue
+            if name in states:
+                states[name] = 'ambiguous'
+                continue
+            keys = query(fd, 0x21, 128)
+            if not all(keys[k // 8] & (1 << (k % 8)) for k in (773, 412)):
+                states[name] = 'unsupported'
+                continue
+            flags = int.from_bytes(query(fd, 0x18, 256), 'little')
+            states[name] = ('released' if not flags else
+                            'cursor-only' if name == names[0] and flags == 1 << 1198 else 'held')
+        finally:
+            os.close(fd)
+    return [states.get(name, 'missing') for name in names]
+
+try:
+    first = sample()
+    time.sleep(1)
+    print(*[a if a == b else 'changed' for a, b in zip(first, sample())])
+except (OSError, ValueError):
+    print('unavailable')
+"""
+
+
+def readiness_summary(value):
+    allowed = ('released', 'held', 'missing', 'unsupported', 'ambiguous', 'changed')
+    if (isinstance(value, dict) and value.get('magic') in (*allowed, 'cursor-only')
+            and value.get('ir') in allowed):
+        return {key: value[key] for key in ('magic', 'ir')}
+    return {'state': 'unavailable'}
+
+
+def readiness(remote, command):
+    try:
+        magic, ir = remote.run(command, data=READINESS.encode(), timeout=6).split()
+        return readiness_summary({'magic': magic, 'ir': ir})
+    except Exception:
+        return {'state': 'unavailable'}
 
 
 def observe(remote, command):

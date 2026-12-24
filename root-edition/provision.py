@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 import stat
 import select
+import sys
 import time
 import subprocess
 from python_binding import verify_binding
@@ -26,6 +27,26 @@ RECEIVER_CAPABILITIES = ['theme-receiver-v1']
 WALLPAPER_CAPABILITIES = RECEIVER_CAPABILITIES + ['wallpaper-media-v1']
 COMPOSITOR_CAPABILITIES = WALLPAPER_CAPABILITIES + ['c1-keyfilter-v1']
 LEGACY_NODE_COMPOSITOR_CAPABILITIES = WALLPAPER_CAPABILITIES + ['c1-keyfilter-v2']
+PALM_RECOVERY_CAPABILITIES = LEGACY_NODE_COMPOSITOR_CAPABILITIES + ['palm-lunasend-v1']
+PALM_SENDER = 'com.palm.lunasend'
+
+
+def palm_recovery_supported():
+    if not LEGACY_NODE_BETA:
+        return False
+    try:
+        description = json.loads(secure(Path('/usr/share/ls2/roles/prv/com.palm.lunasend.json')))
+    except FileNotFoundError:
+        return False
+    role = description['role']
+    return (role.get('exeName') == '/usr/bin/luna-send' and role.get('type') == 'privileged'
+            and [entry['service'] for entry in description['permissions']] == [PALM_SENDER])
+
+
+def palm_recovery_selected():
+    snapshot = STATE/'ls2-provision-snapshot.json'
+    return (os.path.lexists(snapshot)
+            and snapshot_capabilities(json.loads(secure(snapshot))) == PALM_RECOVERY_CAPABILITIES)
 
 def snapshot_capabilities(saved):
     capabilities = saved.get('capabilities', [])
@@ -33,7 +54,7 @@ def snapshot_capabilities(saved):
     # An OTA can retain an older registration contract. Add only the
     # screensaver methods and keep that contract intact for rollback.
     with_screensaver = tuple(base + ['screensaver-v1'] for base in ordinary)
-    if capabilities not in ordinary + (COMPOSITOR_CAPABILITIES, LEGACY_NODE_COMPOSITOR_CAPABILITIES) + with_screensaver:
+    if capabilities not in ordinary + (COMPOSITOR_CAPABILITIES, LEGACY_NODE_COMPOSITOR_CAPABILITIES, PALM_RECOVERY_CAPABILITIES) + with_screensaver:
         raise ValueError('Unknown recovery capabilities')
     return capabilities
 SYSTEM_FILES = tuple(Path(x) for x in ('/usr/bin/node','/usr/palm/services/jsservicelauncher/bootstrap-node.js','/usr/palm/services/jsservicelauncher/bootstrap.js'))
@@ -147,7 +168,7 @@ def plan(original, capabilities=None):
         clients[NAME].append('application.launcher')
         role['permissions'][0]['outbound'] += ['com.webos.applicationManager','com.webos.service.tvpower']
     apis = {NAME+'.control':[NAME+'/'+x for x in control],'activities.callbacks':[NAME+'/boot'],NAME+'.admin':[NAME+'/'+x for x in ('status','restore','register','unregister')]}
-    compositor = capabilities in (COMPOSITOR_CAPABILITIES, LEGACY_NODE_COMPOSITOR_CAPABILITIES)
+    compositor = capabilities in (COMPOSITOR_CAPABILITIES, LEGACY_NODE_COMPOSITOR_CAPABILITIES, PALM_RECOVERY_CAPABILITIES)
     if compositor:
         names=[line for line in original['service'].splitlines() if line.startswith('Name=')]
         if names not in (['Name='+NAME],['Name='+NAME+';']):
@@ -160,10 +181,21 @@ def plan(original, capabilities=None):
         apis['all'] = [LEASE_NAME+'/c1Lease', LEASE_NAME+'/c1Home']
         apis[LEASE_NAME+'.adapter-status'] = [LEASE_NAME+'/c1AdapterStatus']
         clients['com.webos.lunasend-*'] = [LEASE_NAME+'.adapter-status']
-        if capabilities == LEGACY_NODE_COMPOSITOR_CAPABILITIES:
+        if capabilities in (LEGACY_NODE_COMPOSITOR_CAPABILITIES, PALM_RECOVERY_CAPABILITIES):
             # W19's stock legacy LS2 role reaches these methods via 'private'.
             # The alias and broker still accept only the two compositor senders.
             apis['private'] = apis['all']
+        if capabilities == PALM_RECOVERY_CAPABILITIES:
+            # Only the vendor's exact client may inspect the adapter and
+            # request recovery. Never add it to the compositor sender set.
+            for entry in role['permissions']:
+                entry['inbound'].append(PALM_SENDER)
+            group = NAME+'.recovery-check'
+            clients[PALM_SENDER] = [group]
+            # The activity creator must itself be allowed to invoke its
+            # callback. Do not grant the shared activities.callbacks group.
+            apis[group] = [NAME+'/status', NAME+'/restore', NAME+'/boot', LEASE_NAME+'/c1AdapterStatus']
+            role['permissions'][0]['inbound'].append('com.palm.activitymanager')
     result = {'service': original['service'].replace(expected,'Exec='+str(RUNNER)).encode(),
             'role':encoded(role), 'client':encoded(clients), 'api':encoded(apis)}
     if compositor:
@@ -208,6 +240,11 @@ def apply():
     original = {key:secure(path).decode() for key,path in FILES.items()}
     release = json.loads(secure(STATE/'release.json'))
     capabilities = snapshot_capabilities(release)
+    if (capabilities == LEGACY_NODE_COMPOSITOR_CAPABILITIES
+            and release.get('embedded_install_receipt') == 'private-ipk-v1'
+            and json.loads(secure(STATE/'home-backend.json')).get('schema') == 4
+            and palm_recovery_supported()):
+        capabilities = PALM_RECOVERY_CAPABILITIES
     updated = plan(original, capabilities)
     STATE.mkdir(mode=0o700, exist_ok=True)
     snapshot = STATE/'ls2-provision-snapshot.json'
@@ -278,7 +315,8 @@ def startup_record():
 def rpc(method, *, writer=None):
     if method in ('register','unregister'):
         import activity
-        return activity.manage(method,secure,writer or write)
+        sender = PALM_SENDER if palm_recovery_selected() else activity.SENDER
+        return activity.manage(method,secure,writer or write,sender=sender)
     home_calls = {
         'home-read': ('com.webos.settingsservice/getSystemSettings', {'category':'general','keys':['defaultApps']}),
         'home-profiles': ('com.webos.service.systemprofile/getProfiles', {'names':['defaultApps','idleApp'],'subscribe':False}),
@@ -287,15 +325,25 @@ def rpc(method, *, writer=None):
     if method not in ('status','restore') and method not in home_calls:
         raise ValueError('Unsupported recovery method')
     uri, payload = home_calls.get(method, (NAME+'/'+method, {}))
-    uri = 'luna://'+uri
+    timeout = 610 if method == 'restore' else 5 if method in home_calls else 45
+    return _luna_reply('luna://'+uri, payload, timeout=timeout)
+
+
+def _luna_reply(uri, payload, *, timeout):
+    # The isolated removal worker only has Root Updater support. Keep the
+    # named read here and expose negative replies solely for this exact probe.
+    lease_probe = uri == 'luna://'+LEASE_NAME+'/c1AdapterStatus' and payload == {}
+    identity = ['-m', 'com.webos.lunasend-cytv-adapter-'+str(os.getpid())] if lease_probe else []
+    if (lease_probe or uri in ('luna://'+NAME+'/status', 'luna://'+NAME+'/restore')) and palm_recovery_selected():
+        identity = ['-m', PALM_SENDER]
     try:
-        process = subprocess.Popen(['/usr/bin/luna-send','-n','1',uri,json.dumps(payload)],
+        process = subprocess.Popen(['/usr/bin/luna-send',*identity,'-n','1',uri,json.dumps(payload)],
                                    stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     except OSError as error:
         raise RecoveryRPCError('client-start-failed') from error
     try:
         # This TV exits luna-send early if stdin closes before its first reply.
-        deadline = time.monotonic()+(610 if method == 'restore' else 5 if method in home_calls else 45)
+        deadline = time.monotonic()+timeout
         data, total = b'', 0
         streams = [process.stdout, process.stderr]
         while time.monotonic() < deadline:
@@ -317,7 +365,7 @@ def rpc(method, *, writer=None):
                 except ValueError: continue
                 if not isinstance(reply,dict) or type(reply.get('returnValue')) is not bool:
                     raise RecoveryRPCError('invalid-reply')
-                if reply['returnValue'] is False:
+                if reply['returnValue'] is False and not lease_probe:
                     error = RecoveryRPCError('negative-reply', reply.get('errorCode'))
                     text = reply.get('errorText')
                     text = text[:1024].lower() if isinstance(text, str) else ''
@@ -469,6 +517,15 @@ def finalize(*, record_failure=True, firmware_permissions=True, writer=None):
         phase = 'startup-hook'
         import startup_hook
         startup_hook.install(secure,writer or write)
+        # Installing the hook can take long enough for the boot callback to
+        # finish. Check the same Palm activity again without recreating it.
+        phase = 'register'
+        registration = reply.pop('palm_registration', None)
+        if palm_recovery_selected() != (registration is not None):
+            raise ValueError('Recovery activity selection changed')
+        if registration is not None:
+            import activity
+            activity.verify_palm_registration(secure, registration)
         phase = 'publish'
         (writer or write)(STATE/'recovery-provision.json',encoded(expected))
         phase = 'firmware-permissions'
@@ -560,6 +617,75 @@ def verify_retained_support(pins):
     return json.loads(release)
 
 
+def verify_native_runtime(release):
+    # Bind the installed service and runtime to the original host receipt,
+    # independently of the mutable recovery manifest.
+    files = json.loads(secure(STATE/'bundle.json'))['files']
+    runtime = {str(path.relative_to(STATE)) for path in RUNTIME.glob('*.py')}
+    if runtime != {name for name in files if name.startswith('runtime/') and name.endswith('.py')}:
+        raise ValueError('Original Root runtime inventory changed')
+    runtime.update(('runtime/c1-keyfilter-guard', 'runtime/c1-home-filter.js'))
+    for name in runtime:
+        if sha(secure(STATE/name)) != files.get(name):
+            raise ValueError('Original Root runtime changed')
+    for name in PRIVATE_FILES:
+        expected = release['files'].get('usr/palm/services/'+NAME+'/'+name)
+        if sha(secure(PRIVATE_SERVICE/name)) != expected:
+            raise ValueError('Original private Root service changed')
+
+
+def check_c3_setup(operation, pins, expected=None):
+    """Recheck a finished native package request without ever submitting it again."""
+    from deploy import APP, verify_payload
+    from installation import Ownership, STATE as product, pending_journals
+    from package_identity import bootstrap_inventory, _verify_compositor_install
+    from runtime import c1_keyfilter as gate, update_guard
+
+    check = 'operation'
+    try:
+        with update_guard.control(STATE, 0), gate.operation(STATE, 0):
+            owner = Ownership()
+            lease = owner.status()
+            if (LEGACY_NODE_BETA or not lease or not lease['terminal']
+                    or lease['owner'] != 'product' or lease['stage'] != 'complete'
+                    or lease['journal'] != 'product-'+operation+'.json'):
+                raise ValueError('Original completed native operation required')
+            pending_journals('product')
+            request = owner.store.read('request-'+operation)
+            predecessor = request.get('clean_predecessor')
+            if (not isinstance(predecessor, str) or not re.fullmatch('[a-f0-9]{32}', predecessor)
+                    or predecessor == operation or any(key in request for key in
+                    ('failure', 'home_manager', 'tv_activation', 'submission'))):
+                raise ValueError('Original clean handoff required')
+            check = 'package'
+            release = verify_retained_support(pins)
+            if (release.get('routing') != gate.ROUTING or
+                    json.loads(secure(STATE/'deploy.json')) !=
+                    {'version':1, 'app':APP, 'stage':'installed-recovery-only'}):
+                raise ValueError('Completed compositor deployment required')
+            _verify_compositor_install(STATE, release, lease, product, 0)
+            bootstrap_inventory(STATE)
+            verify_payload(release)
+            check = 'recovery'
+            verify_native_runtime(release)
+            if (manifest() != json.loads(secure(STATE/'recovery-provision.json'))
+                    or secure(RUNNER) not in (runner_bytes(local_activity=True), runner_bytes(local_activity=False))
+                    or any(os.path.lexists(STATE/name) for name in
+                           ('external-home.json', 'profile-trial.json', 'persistent-intent.json',
+                            'persistent-binding.json', 'boot-continuation.json', 'profile-candidate.stage'))):
+                raise ValueError('Recovery state changed')
+            verify_retained_repair_registration()
+            check = 'operation'
+            if owner.status() != lease or owner.store.read('request-'+operation) != request:
+                raise ValueError('Original operation changed')
+            check = 'home'
+            token = gate.check_setup_stop(STATE, 0, expected)
+            return dict(returnValue=True, operation=operation, token=token, home_changed=False)
+    except Exception:
+        # Never export a file, process, exception text or raw Settings reply.
+        return dict(returnValue=False, check=check)
+
+
 def repair_beta_recovery(checkpoint=lambda stage: None):
     return repair_retained_recovery(checkpoint)
 
@@ -607,20 +733,7 @@ def repair_retained_recovery(checkpoint, *, pins=None, native_product=False):
     if not beta:
         verify_payload(release)
     if native_product:
-        # Authenticate the historical runtime and its private service copy
-        # independently of the mutable recovery-provision manifest.
-        files = json.loads(secure(STATE/'bundle.json'))['files']
-        runtime = {str(path.relative_to(STATE)) for path in RUNTIME.glob('*.py')}
-        if runtime != {name for name in files if name.startswith('runtime/') and name.endswith('.py')}:
-            raise ValueError('Original Root runtime inventory changed')
-        runtime.update(('runtime/c1-keyfilter-guard', 'runtime/c1-home-filter.js'))
-        for name in runtime:
-            if sha(secure(STATE/name)) != files.get(name):
-                raise ValueError('Original Root runtime changed')
-        for name in PRIVATE_FILES:
-            expected = release['files'].get('usr/palm/services/'+NAME+'/'+name)
-            if sha(secure(PRIVATE_SERVICE/name)) != expected:
-                raise ValueError('Original private Root service changed')
+        verify_native_runtime(release)
     checkpoint('ls2-registration')
     verify_retained_repair_registration()
     checkpoint('runner')
@@ -866,7 +979,7 @@ def verify_unapplied_embedded_provision(fenced_deploy):
     return raw
 
 
-def verify_embedded_activation_retired(saved, *, fenced_deploy=None):
+def verify_embedded_activation_retired(saved, *, fenced_deploy=None, already_refreshed=False):
     """Prove restored files and no live/activatable lease alias, not API grants.
 
     Some hubs reject queryServicePermissions locally in LSCall. An ordinary
@@ -879,8 +992,8 @@ def verify_embedded_activation_retired(saved, *, fenced_deploy=None):
         initial = verify_unapplied_embedded_provision(fenced_deploy)
     else:
         verify_restored_files(saved)
-    from runtime.transport import call
-    refresh()
+    if not already_refreshed:
+        refresh()
     deadline = time.monotonic() + 3
     expected = dict(returnValue=False, errorCode=-1,
                     errorText='Service does not exist: '+LEASE_NAME+'.')
@@ -888,8 +1001,7 @@ def verify_embedded_activation_retired(saved, *, fenced_deploy=None):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise ValueError('LS2 alias activation retirement unverified')
-        reply = call('luna://com.webos.cleanyourtv.root.lease/c1AdapterStatus', {},
-                     timeout=min(1, remaining), named=True, allow_failure=True)
+        reply = _luna_reply('luna://'+LEASE_NAME+'/c1AdapterStatus', {}, timeout=min(1, remaining))
         if (isinstance(reply, dict) and reply == expected
                 and reply.get('returnValue') is False
                 and type(reply.get('errorCode')) is int):
@@ -901,6 +1013,20 @@ def verify_embedded_activation_retired(saved, *, fenced_deploy=None):
         time.sleep(min(.1, remaining))
 
 
+def verify_chooser_removal_registration(rpc, saved, *, refreshed=None):
+    """Verify live LS2 rollback before removing a Home Chooser launcher."""
+    if saved is None:
+        raise ValueError('Restored LS2 snapshot required')
+    if refreshed is not None and encoded(saved) != encoded(refreshed):
+        raise ValueError('provision_evidence_changed')
+    if snapshot_capabilities(saved) == COMPOSITOR_CAPABILITIES:
+        # A scan after rollback is enough for this attempt. Still prove the
+        # live alias is gone, even when Home Chooser never used our filter.
+        return verify_embedded_activation_retired(saved, already_refreshed=refreshed is not None)
+    verify_permission_rollback(rpc, saved, check_control=True)
+    verify_restored_files(saved)
+
+
 def verify_beta_removal_registration(rpc, saved=None, *, fenced_deploy=None):
     """Check the live hub before submitting a legacy preview package removal."""
     if os.path.lexists(STATE/'home-backend.json'):
@@ -910,6 +1036,10 @@ def verify_beta_removal_registration(rpc, saved=None, *, fenced_deploy=None):
             return verify_embedded_activation_retired(saved, fenced_deploy=fenced_deploy)
         if selected and selected['schema'] == 4:
             return verify_embedded_activation_retired(saved)
+    verify_permission_rollback(rpc, saved)
+
+
+def verify_permission_rollback(rpc, saved, *, check_control=False):
     expected = {}
     if saved is not None:
         verify_restored_files(saved)
@@ -932,15 +1062,22 @@ def verify_beta_removal_registration(rpc, saved=None, *, fenced_deploy=None):
         # W19P reports generic wildcard grants even for an absent alias.
         if {'/c1Lease', '/c1Home', '/c1AdapterStatus'}.intersection(api(LEASE_NAME)):
             return False
-        if not expected:
+        if not expected and not check_control:
             return True
         actual = api(NAME)
+        if check_control:
+            # Standard installations without the alias still grant access to
+            # the private controller. Those grants must have disappeared.
+            for method, groups in actual.items():
+                private = {NAME+'.control', NAME+'.admin'}.intersection(groups)
+                if private.difference(expected.get(method, ())):
+                    return False
         return all(groups.issubset(actual.get(method, ())) for method, groups in expected.items())
 
     if restored():
         return
-    # scan-services only queues a signal. On a retry the controls checkpoint
-    # may already be present, so request a fresh scan when readback is stale.
+    # A successful scan exit does not prove registration. Request a fresh
+    # scan when readback is stale, including on a controls-restored retry.
     refresh()
     deadline = time.monotonic() + 3
     while not restored():
@@ -994,15 +1131,18 @@ def rollback(restored=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['plan','apply','refresh','finalize','rollback','repair_pending','resume_pending','repair_beta_recovery','repair_root_recovery'])
+    parser.add_argument('command', choices=['plan','apply','refresh','finalize','rollback','repair_pending','resume_pending','repair_beta_recovery','repair_root_recovery','check_c3_setup'])
     parser.add_argument('pins', nargs='*')
     parser.add_argument('--product-operation')
+    parser.add_argument('--confirm-stop')
     args = parser.parse_args()
     command = args.command
-    if args.product_operation is not None and (command != 'repair_root_recovery'
+    if args.confirm_stop is not None and (command != 'check_c3_setup' or not re.fullmatch('[0-9a-f]{32}', args.confirm_stop)):
+        parser.error('Original stopped Home attempt required')
+    if args.product_operation is not None and (command not in ('repair_root_recovery', 'check_c3_setup')
             or not re.fullmatch('[0-9a-f]{32}', args.product_operation)):
         parser.error('Original native Root operation required')
-    if command == 'repair_root_recovery':
+    if command in ('repair_root_recovery', 'check_c3_setup'):
         if len(args.pins) != 2 or any(not re.fullmatch('[0-9a-f]{64}', pin) for pin in args.pins):
             parser.error('Original Root release and bundle digests required')
     elif args.pins:
@@ -1017,6 +1157,10 @@ def main():
         retained_repair_command()
     elif command == 'repair_root_recovery':
         retained_repair_command(tuple(args.pins), product_operation=args.product_operation)
+    elif command == 'check_c3_setup':
+        if not args.product_operation:
+            parser.error('Original native Root operation required')
+        print(json.dumps(check_c3_setup(args.product_operation, tuple(args.pins), args.confirm_stop)))
     else:
         fd = os.open(STATE/'provision.lock', os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW, 0o600)
         try:
@@ -1025,4 +1169,12 @@ def main():
         finally: os.close(fd)
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception as error:
+        # Private child pipe only. The existing failure file is not operation-bound.
+        outcome = getattr(error, 'activity_create', None)
+        if (LEGACY_NODE_BETA and sys.argv[1:] == ['finalize']
+                and outcome in ('negative-reply', 'access-denied', 'no-reply', 'accepted')):
+            print('activity-create=' + outcome, flush=True)
+        raise

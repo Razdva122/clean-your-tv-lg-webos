@@ -246,4 +246,5 @@ class CIProfiles(unittest.TestCase):
         self.assertNotIn('  push:', candidate)
         self.assertIn('  cancel-in-progress: false', candidate)
         preview = (ROOT / '.github/workflows/preview-pages.yml').read_text()
+        self.assertIn("if: github.event_name == 'push' || needs.scope.outputs.preview == 'true'", preview)
         self.assertNotIn('scripts/test.sh preview', preview)

@@ -1,5 +1,14 @@
 # Release history and device evidence
 
+- [Candidate #1193 verification, 2026-12-24](2026-12-24-candidate-1193-verification.md) records integration checks, open device cases and limits on reuse.
+
+- [C1 cold boot and G6 streaming shortcuts, 2026-12-17](2026-12-17-c1-boot-g6-shortcuts.md) covers guarded Root startup and No-root popup dismissal.
+- [Home after standby, 2026-12-17](2026-12-17-home-standby.md) separates No-root presentation, Root shutdown evidence and C1 supervision failures.
+- [Home and installer product review, 2026-12-17](2026-12-17-product-review.md) covers the 30-day issue sample, alternatives, development scope and outcome measures.
+- [W17M Root Beta installation and removal, 2026-12-17](2026-12-17-issue410-root-cycle.md) records the #410 scratch directory, package subscriptions and recovery service checks.
+
+- [No-root IR Home from an app, 2026-12-16](2026-12-16-issue1084-ir-handoff.md) covers a late LG foreground update and the first popup activation in #1084.
+- [No-root popup sizing, 2026-12-15](2026-12-15-issue1096-popup.md) covers W22L factory scaling, the Wayland output probe and the remaining HD device checks.
 - [LG 49UF8507-ZB No-root removal and Home, 2026-12-06](2026-12-06-issue985-no-root.md) records the stock opkg failure, recovery test and Home replay.
 - [No-root IR Home timing and window recovery, 2026-12-05](2026-12-05-issue970-ir-home.md) records the C6 report, offline verification and remaining device checks.
 - [LG 65SK8000PLB Root Home preflight, 2026-12-05](2026-12-05-issue964-root-home.md) records the exact firmware replay and installer draft correction.

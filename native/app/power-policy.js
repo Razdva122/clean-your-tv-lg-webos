@@ -25,49 +25,55 @@ module.exports = function () {
       unknown('payload', p, 'power-object');
       p = {};
     }
-    var offStates = [
+    var sleeping =
+      ['Active Standby', 'Standby', 'Suspend', 'Power Off'].indexOf(p.state) !==
+      -1;
+    var preparing = [
       'Request Power Off',
       'Request Active Standby',
       'Prepare Active Standby',
-      'Active Standby',
       'Request Suspend',
-      'Prepare Power Off',
-      'Suspend'
+      'Prepare Power Off'
     ];
-    var states = offStates.concat([
+    var states = [
       'Active',
+      'Screen Saver',
       'Screen Off',
       'Screen On',
       'Prepare Power On',
       'Request Power On'
-    ]);
-    if (p.state !== undefined && states.indexOf(p.state) < 0)
+    ];
+    var preparingOff = preparing.indexOf(p.state) !== -1;
+    var knownState = sleeping || preparingOff || states.indexOf(p.state) !== -1;
+    if (p.state !== undefined && !knownState)
       unknown('state', p.state, 'power-state');
     if (p.onOff !== undefined && p.onOff !== 'on' && p.onOff !== 'off')
       unknown('onOff', p.onOff, 'power-on-off');
     if (
       p.processing !== undefined &&
       typeof p.processing !== 'boolean' &&
-      ['Request Power Off', 'Screen On', 'Prepare Power On'].indexOf(
+      preparing.indexOf(p.processing) < 0 &&
+      ['Screen On', 'Prepare Power On', 'LastInput Ready'].indexOf(
         p.processing
       ) < 0
     )
       unknown('processing', p.processing, 'firmware-processing');
-    poweringOff = p.onOff === 'off' || offStates.indexOf(p.state) !== -1;
-    var settledActive = !poweringOff && p.state === 'Active' && !p.processing;
+    poweringOff = p.onOff === 'off' || sleeping || preparingOff;
+    var settledActive =
+      p.state === 'Active' &&
+      (p.onOff === undefined || p.onOff === 'on') &&
+      !p.processing;
     var resumed = false;
-    if (p.state === 'Active Standby' || p.state === 'Suspend') asleep = true;
-    else if (p.state === 'Active' && !p.processing && p.onOff !== 'off') {
+    if (sleeping) asleep = true;
+    else if (settledActive) {
       resumed = asleep;
       asleep = false;
     }
     return {
+      knownState: knownState,
       settledActive: settledActive,
       resumed: resumed,
-      cancelPresentation:
-        p.onOff === 'off' ||
-        p.state === 'Active Standby' ||
-        p.state === 'Suspend',
+      cancelPresentation: p.onOff === 'off' || sleeping,
       diagnostics: diagnostics
     };
   }

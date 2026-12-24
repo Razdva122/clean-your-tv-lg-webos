@@ -58,7 +58,7 @@ class PowerTests(PowerFixture, unittest.TestCase):
   with patch.object(s.time,'monotonic',return_value=1314.386):self.assertTrue(s.stopping('tx'))
   with patch.object(s.time,'monotonic',return_value=1318):self.assertFalse(s.stopping('tx'))
  def test_initial_shutdown_unknown_and_unsubscribed_snapshots_fail_closed(self):
-  for state in ('Active Standby','Power Off','unknown'):
+  for state in ('Active Standby','Power Off','Suspend','unknown'):
    power=s.PowerState('tx','boot-a');self.event(power,state,True)
    self.event(power,'Active Standby');self.assertFalse(s.stopping('tx'))
   power=s.PowerState('tx','boot-a')
@@ -152,6 +152,25 @@ class SubscriptionTests(PowerFixture, unittest.TestCase):
 
 
 class ResumeTransitionTests(PowerFixture, unittest.TestCase):
+ def test_processing_active_never_primes_a_new_off_before_settling(self):
+  for stage in (True,'Prepare Power On','LastInput Ready','Screen On','unknown-stage'):
+   with self.subTest(stage=stage):
+    power=s.PowerState('tx','boot-a')
+    self.event(power,'Active',True);self.event(power,'Active Standby')
+    power.event(dict(returnValue=True,state='Active',processing=stage,onOff='on'))
+    self.assertFalse(s.stopping('tx'));self.assertEqual(power.wake_count,0)
+    self.event(power,'Active Standby')
+    self.assertFalse(s.stopping('tx'))
+    power.event(dict(returnValue=True,state='Active',processing=False,onOff='on'))
+    self.assertEqual(power.wake_count,1)
+    self.event(power,'Active Standby');self.assertTrue(s.stopping('tx'))
+    self.event(power,'Active')
+    self.assertEqual((power.off_count,power.wake_count),(2,2))
+ def test_initial_processing_is_not_an_active_baseline(self):
+  power=s.PowerState('tx','boot-a')
+  power.event(dict(returnValue=True,subscribed=True,state='Active',processing='Screen On'))
+  self.event(power,'Active Standby');self.assertFalse(s.stopping('tx'))
+  self.event(power,'Active');self.assertEqual(power.wake_count,0)
  def test_processing_active_retains_off_proof_until_completed_resume(self):
   power=s.PowerState('tx','boot-a')
   self.event(power,'Active',True);self.event(power,'Power Off')
@@ -245,8 +264,7 @@ class WakeDiagnosticTests(PowerFixture, unittest.TestCase):
    self.assertIsNone(power.event(dict(returnValue=True,state='Active')))
   self.assertEqual(power.wake_count,1);self.assertFalse(s.stopping('tx'))
 
-class FirmwarePowerStageTests(unittest.TestCase):
- setUp=PowerTests.setUp
+class FirmwarePowerStageTests(PowerFixture, unittest.TestCase):
  def off_stages(self,power):
   for stage in ('Request Power Off','Request Active Standby','Prepare Active Standby'):
    self.assertIsNone(power.event(dict(returnValue=True,state='Active',onOff='off',processing=stage)))
@@ -259,10 +277,58 @@ class FirmwarePowerStageTests(unittest.TestCase):
   self.assertTrue(s.stopping('tx'))
   for stage in ('Prepare Power On','LastInput Ready','Screen On'):
    self.assertIsNone(power.event(dict(returnValue=True,state='Active Standby',onOff='on',processing=stage)))
+   self.assertFalse(s.stopping('tx'))
   self.assertIsNone(power.event(dict(returnValue=True,state='Active')))
   self.assertEqual(power.off_count,1);self.assertEqual(power.wake_count,1)
   self.assertFalse(s.stopping('tx'))
   self.assertIsNone(power.event(dict(returnValue=True,state='Active')))
+ def test_suspend_keeps_only_the_original_off_deadline_across_cycles(self):
+  power=s.PowerState('tx','boot-a')
+  self.event(power,'Active',True)
+  for cycle in (1,2):
+   start=cycle*20
+   with patch.object(s.time,'monotonic',return_value=start):
+    self.event(power,'Active Standby')
+   with patch.object(s.time,'monotonic',return_value=start+4):
+    self.event(power,'Suspend');self.event(power,'Suspend')
+    self.assertTrue(s.cached_stopping('tx',before=start))
+    self.assertEqual(power.off_count,cycle)
+   with patch.object(s.time,'monotonic',return_value=start+5):
+    self.event(power,'Suspend')
+    self.assertFalse(s.stopping('tx'))
+    self.event(power,'Active');self.event(power,'Active')
+    self.assertEqual(power.wake_count,cycle)
+ def test_suspend_and_power_on_alone_cannot_create_an_off_transition(self):
+  for state,on_off in (('Suspend','off'),('Suspend','on'),('Active Standby','on'),
+                       ('Power Off','on'),('Active Standby','unknown'),('Active','unknown')):
+   power=s.PowerState('tx','boot-a')
+   self.event(power,'Active',True)
+   power.event(dict(returnValue=True,state=state,onOff=on_off))
+   self.assertFalse(s.stopping('tx'))
+   self.event(power,'Active Standby');self.assertFalse(s.stopping('tx'))
+   self.event(power,'Active')
+   self.assertEqual((power.off_count,power.wake_count),(0,0))
+ def test_power_on_stage_without_direction_cannot_keep_shutdown_proof(self):
+  for state in ('Active Standby','Suspend'):
+   power=s.PowerState('tx','boot-a')
+   self.event(power,'Active',True);self.event(power,'Active Standby')
+   power.event(dict(returnValue=True,state=state,processing='Prepare Power On'))
+   self.assertFalse(s.stopping('tx'))
+   self.event(power,'Active');self.assertEqual(power.wake_count,1)
+ def test_suspend_cannot_recover_proof_after_stream_loss_or_wake_started(self):
+  for interruption in ('closed','unknown','malformed','power-on'):
+   power=s.PowerState('tx','boot-a')
+   self.event(power,'Active',True);self.event(power,'Active Standby')
+   if interruption=='closed':power.close()
+   elif interruption=='unknown':self.event(power,'unknown')
+   elif interruption=='malformed':power.event(dict(returnValue=True,state='Suspend',onOff='invalid'))
+   else:
+    power.event(dict(returnValue=True,state='Active Standby',onOff='on'))
+    self.event(power,'Active Standby')
+   self.event(power,'Suspend')
+   self.assertFalse(s.stopping('tx'))
+   self.event(power,'Active')
+   self.assertEqual(power.wake_count,int(interruption=='power-on'))
  def test_off_request_without_explicit_standby_never_counts_wake(self):
   power=s.PowerState('tx','boot-a')
   power.event(dict(returnValue=True,subscribed=True,state='Active'))

@@ -1,4 +1,5 @@
 """Windowed cytv wizard. Run with python -m cytv.gui."""
+from collections import Counter
 import html
 import json
 import math
@@ -9,19 +10,21 @@ import sys
 import threading
 from time import monotonic
 
-from PySide6.QtCore import QEvent, QObject, Signal, QUrl, QTimer, Qt
-from PySide6.QtGui import QDesktopServices, QIcon, QFontDatabase, QFont, QPixmap, QTextCursor
+from PySide6.QtCore import QEvent, QObject, QRegularExpression, Signal, QUrl, QTimer, Qt
+from PySide6.QtGui import (QColor, QDesktopServices, QIcon, QFontDatabase, QFont,
+                           QKeySequence, QPixmap, QShortcut, QTextCursor)
 from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout,
                               QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar,
-                              QPushButton, QTextBrowser, QPlainTextEdit, QVBoxLayout, QWidget, QButtonGroup, QDialog, QScrollArea, QLayout, QCheckBox)
+                              QPushButton, QTextBrowser, QTextEdit, QPlainTextEdit, QVBoxLayout, QWidget, QButtonGroup, QDialog, QScrollArea, QLayout, QCheckBox)
 
 from cytv import __version__, cli, debloat, diagnostics, i18n, package
+from cytv.checks import STATUS
 from cytv.i18n import translate as tr
 from cytv.desktop import EXPLICIT_TV_CHOICE, Channel, SSH_COMMAND_PROMPT, RETRY_STORAGE_CHECK, RETRY_STORAGE_PROMPT
 from cytv.errors import LocalRecoveryError
-from cytv.outcomes import HOME_RESULT_PROMPT
+from cytv.home_chooser import HEADING as HOME_MODE_QUESTION
+from cytv.outcomes import EXTERNAL_HOME_SELECT, HOME_RESULT_PROMPT
 from cytv.prompts import EXTENDED_ACTION, EXTENDED_SEARCH
-from cytv.root_runtime import BETA_TITLE
 from cytv.state import Store
 from cytv.gui_style import STYLE, TVPreview, Select, EditionOption, BrandSignature, WrappedLabel, ThemeCard, ToggleSwitch
 
@@ -58,6 +61,113 @@ DIAGNOSTIC_ACTIONS = (
 
 class Events(QObject):
     event = Signal(str, object)
+
+
+class DetailsSearch(QWidget):
+    """Search the rendered log without editing its document or the diagnostic report."""
+
+    def __init__(self, details, reading):
+        super().__init__()
+        self.details = details
+        self.reading = reading
+        self.matches = []
+        self.index = 0
+        self.setObjectName('detailsSearch')
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        self.field = QLineEdit()
+        self.field.installEventFilter(self)
+        self.field.textChanged.connect(self.search)
+        row.addWidget(self.field, 1)
+        self.count = QLabel()
+        row.addWidget(self.count)
+        self.previous = QPushButton('↑')
+        self.next = QPushButton('↓')
+        self.clear = QPushButton('×')
+        for button in (self.previous, self.next, self.clear):
+            button.setEnabled(False)
+            button.setFixedSize(38, 36)
+            row.addWidget(button)
+        self.previous.clicked.connect(lambda: self.move_match(-1))
+        self.next.clicked.connect(lambda: self.move_match(1))
+        self.clear.clicked.connect(self.clear_search)
+        clear = QShortcut(Qt.Key.Key_Escape, self)
+        clear.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        clear.activated.connect(self.clear_search)
+        # Coalesce bursts from the worker and wait for the shared viewport to reflow.
+        self.refresh = QTimer(self)
+        self.refresh.setSingleShot(True)
+        self.refresh.timeout.connect(lambda: self.search(keep_position=True))
+        details.textChanged.connect(self.log_changed)
+
+    def set_expanded(self, expanded):
+        self.field.setReadOnly(not expanded)
+        self.setVisible(expanded)
+        if not expanded:
+            self.refresh.stop()
+            self.field.clear()
+            return
+        hint = tr('Find in details')
+        shortcut = QKeySequence(QKeySequence.StandardKey.Find).toString(QKeySequence.SequenceFormat.NativeText)
+        self.field.setAccessibleName(hint)
+        self.field.setPlaceholderText(f'{hint}  ({shortcut})')
+        for button, label, keys in ((self.previous, 'Previous match', 'Shift+Enter'),
+                                    (self.next, 'Next match', 'Enter'), (self.clear, 'Clear search', 'Esc')):
+            button.setAccessibleName(tr(label))
+            button.setToolTip(f'{tr(label)} ({keys})')
+
+    def clear_search(self):
+        self.field.clear()
+        self.field.setFocus()
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.move_match(-1 if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1)
+            return True
+        return super().eventFilter(watched, event)
+
+    def log_changed(self):
+        if self.field.text():
+            self.refresh.start(0)
+
+    def search(self, *, keep_position=False):
+        query = self.field.text()
+        self.matches.clear()
+        if query:
+            # Qt offsets use UTF-16 like QTextCursor. Skip the permanent Details heading.
+            pattern = QRegularExpression(QRegularExpression.escape(query),
+                                         QRegularExpression.PatternOption.CaseInsensitiveOption)
+            results = pattern.globalMatch(self.details.toPlainText(), self.details.document().firstBlock().length())
+            while results.hasNext():
+                match = results.next()
+                self.matches.append((match.capturedStart(), match.capturedEnd()))
+        if not keep_position or self.index >= len(self.matches):
+            self.index = 0
+        self.previous.setEnabled(bool(self.matches))
+        self.next.setEnabled(bool(self.matches))
+        self.clear.setEnabled(bool(query))
+        self.move_match(0)
+
+    def move_match(self, delta):
+        if not self.matches:
+            self.details.setExtraSelections([])
+            self.count.setText(tr('No matches') if self.field.text() else '')
+        else:
+            self.index = (self.index + delta) % len(self.matches)
+            self.count.setText(f'{self.index + 1} / {len(self.matches)}')
+            start, end = self.matches[self.index]
+            selection = QTextEdit.ExtraSelection()
+            selection.cursor = QTextCursor(self.details.document())
+            selection.cursor.setPosition(start)
+            selection.cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+            selection.format.setBackground(QColor('#f2d6a5'))
+            selection.format.setForeground(QColor('#211d18'))
+            self.details.setExtraSelections([selection])
+            rect = self.details.cursorRect(selection.cursor)
+            point = self.details.viewport().mapTo(self.reading.widget(), rect.center())
+            self.reading.verticalScrollBar().setValue(point.y() - self.reading.viewport().height() // 2)
+        self.field.setAccessibleDescription(self.count.text())
 
 
 class Wizard(QMainWindow):
@@ -151,6 +261,7 @@ class Wizard(QMainWindow):
         header = QHBoxLayout()
         self.badge = QLabel()
         self.badge.setObjectName('badge')
+        self.badge.setTextFormat(Qt.TextFormat.PlainText)
         header.addWidget(self.badge)
         header.addStretch()
         self.language = Select()
@@ -184,7 +295,6 @@ class Wizard(QMainWindow):
         reading_layout.setContentsMargins(0, 0, 0, 0)
         reading_layout.setSpacing(12)
         self.reading.setWidget(reading_body)
-        layout.addWidget(self.reading, 1)
         self.evidence_panel = WrappedLabel('')
         self.evidence_panel.setTextFormat(Qt.TextFormat.PlainText)
         self.evidence_panel.hide()
@@ -204,13 +314,19 @@ class Wizard(QMainWindow):
         self.check_panel.hide()
         reading_layout.addWidget(self.check_panel)
         self.progress_message = WrappedLabel('')
+        self.progress_message.setObjectName('progressMessage')
+        self.progress_message.setTextFormat(Qt.TextFormat.PlainText)
         self.progress_message.hide()
-        layout.addWidget(self.progress_message)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setTextVisible(False)
         self.progress.setFixedHeight(5)
         self.progress.hide()
+        self.details = QTextBrowser()
+        self.details_search = DetailsSearch(self.details, self.reading)
+        layout.addWidget(self.details_search)
+        layout.addWidget(self.reading, 1)
+        layout.addWidget(self.progress_message)
         layout.addWidget(self.progress)
         self.form = QWidget()
         self.form.setObjectName('form')
@@ -226,11 +342,12 @@ class Wizard(QMainWindow):
         self.details_toggle.setObjectName('detailsToggle')
         self.details_toggle.setMinimumHeight(36)
         self.details_toggle.toggled.connect(self.toggle_details)
-        self.details = QTextBrowser()
+        self.details_toggle.clicked.connect(self.find_details)
+        self.find_shortcut = QShortcut(QKeySequence.StandardKey.Find, self.details_toggle)
+        self.find_shortcut.activated.connect(self.find_details)
         self.details.setOpenExternalLinks(False)
         self.details.setOpenLinks(False)
         self.details.anchorClicked.connect(self.open_content_link)
-        self.details.setAccessibleName(tr('Details'))
         reading_layout.addWidget(self.details)
         reading_layout.addStretch()
         for panel in (self.content, self.check_panel, self.details):
@@ -245,6 +362,11 @@ class Wizard(QMainWindow):
         footer = QHBoxLayout()
         footer.addWidget(self.details_toggle)
         footer.addStretch()
+        self.skip_icons = QPushButton()
+        self.skip_icons.hide()
+        self.skip_icons.clicked.connect(self.skip_icon_downloads)
+        self.icon_stop = None
+        footer.addWidget(self.skip_icons)
         self.cancel = QPushButton(tr('Close'))
         self.cancel.setObjectName('close')
         self.cancel.clicked.connect(self.close)
@@ -305,7 +427,8 @@ class Wizard(QMainWindow):
         self.cancel.setText(tr('Close'))
         self.home()
 
-    def clear_form(self):
+    def clear_form(self, *, visible=True):
+        self.form.setVisible(visible)
         self.maintenance_space.hide()
 
         def clear(layout):
@@ -332,6 +455,7 @@ class Wizard(QMainWindow):
 
     def update_steps(self, number=0, result=None):
         self.current_step = number
+        states = {'complete': 'Finished', 'current': 'Current step', 'error': 'Failed', 'upcoming': 'Not started'}
         for index, row in enumerate(self.step_rows, 1):
             state = 'complete' if index < number else 'current' if index == number else 'upcoming'
             if result == 0:
@@ -339,7 +463,10 @@ class Wizard(QMainWindow):
             elif index == number and result is not None:
                 state = 'error' if result != 130 else 'upcoming'
             row.setProperty('state', state)
-            self.step_numbers[index - 1].setText('✓' if state == 'complete' else '!' if state == 'error' else str(index))
+            marker = self.step_numbers[index - 1]
+            marker.setText('✓' if state == 'complete' else '!' if state == 'error' else str(index))
+            description = 'Cancelled' if result == 130 and index == number else states[state]
+            marker.setAccessibleName(tr(f'Step {index} of 6') + ' · ' + tr(description))
             row.style().unpolish(row)
             row.style().polish(row)
             for label in (self.step_numbers[index - 1], self.step_names[index - 1]):
@@ -348,10 +475,25 @@ class Wizard(QMainWindow):
             row.update()
 
     def set_error_state(self, failed):
+        self.badge.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.set_advice_style(False)
         for widget in (self.title, self.badge):
             widget.setProperty('state', 'error' if failed else '')
             widget.style().unpolish(widget)
             widget.style().polish(widget)
+
+    def set_advice_style(self, enabled):
+        self.subtitle.setProperty('advice', enabled)
+        self.subtitle.style().unpolish(self.subtitle)
+        self.subtitle.style().polish(self.subtitle)
+        margins = (15, 8, 12, 8) if enabled else (0, 0, 0, 0)
+        self.subtitle.setContentsMargins(*margins)
+
+    @staticmethod
+    def advice_html(text):
+        heading = html.escape(tr('Next step'))
+        return (f'<b style="color:#e8c17d">{heading}</b><br>'
+                + html.escape(text).replace('\n', '<br>'))
 
     def error_dialog(self, title, message):
         dialog = QMessageBox(QMessageBox.Icon.Warning, tr(title), tr(message), parent=self)
@@ -360,9 +502,49 @@ class Wizard(QMainWindow):
 
     def reset_checks(self):
         self.progress_message.hide()
+        self.progress.setAccessibleName(tr('Operation in progress'))
+        self.progress.setAccessibleDescription('')
         self.check_results.clear()
+        self.check_panel.setAccessibleDescription('')
         self.check_panel.clear()
         self.check_panel.hide()
+
+    def show_running_check(self):
+        names = [tr(item['label']) for item in self.check_results.values() if item['status'] == 'running']
+        text = f"{tr(STATUS['running'])}  {' · '.join(names)}" if names else ''
+        self.progress.setAccessibleDescription(text)
+        self.progress_message.setText(text)
+        self.progress_message.setVisible(bool(text) and self.running and self.pending is None)
+
+    def render_checks(self, startup_note=None):
+        self.show_running_check()
+        counts = Counter(item['status'] for item in self.check_results.values())
+        colors = {'fail': '#ff9690', 'unknown': '#e8c17d', 'running': '#fff3de',
+                  'pass': '#90cfad', 'pending': '#c0b5a5'}
+        summary = [f'<span style="color:{color}">{html.escape(tr(STATUS[key]))}&nbsp;<b>{counts[key]}</b></span>'
+                   for key, color in colors.items() if counts[key]]
+        self.check_panel.setAccessibleName(tr('TV checks'))
+        self.check_panel.setAccessibleDescription(' · '.join(
+            f'{tr(STATUS[key])} {counts[key]}' for key in colors if counts[key]))
+        priority = {'packages': 0, 'startup': 1, 'home-button': 2}
+        rows = []
+        order = {status: rank for rank, status in enumerate(colors, len(priority))}
+        for result in sorted(self.check_results.values(),
+                             key=lambda item: priority.get(item['id'], order[item['status']])):
+            status = result['status']
+            label, detail = html.escape(tr(result['label'])), html.escape(tr(result['detail']))
+            if startup_note and result['id'] == 'startup':
+                detail = html.escape(tr(startup_note)) + '<br>' + detail
+            marker = {'pass': '✓', 'fail': '!', 'unknown': '?', 'running': '…', 'pending': '·'}[status]
+            background = {'running': '#393229', 'fail': '#382624', 'unknown': '#322d22'}.get(status, '#1d1c1a')
+            rows.append(f'<tr bgcolor="{background}"><td width="24" valign="top" style="color:{colors[status]}">{marker}</td>'
+                        f'<td>{label}' + (f'<br><small>{detail}</small>' if detail else '') + '</td>'
+                        f'<td valign="top" align="right" style="color:{colors[status]}">{html.escape(tr(STATUS[status]))}</td></tr>')
+        self.check_panel.setHtml('<h3>' + html.escape(tr('TV checks')) + '</h3><p>'
+                                 + ' &nbsp;·&nbsp; '.join(summary) + '</p>'
+                                 + '<table width="100%" cellpadding="6" cellspacing="0" style="margin-top:8px">'
+                                 + ''.join(rows) + '</table>')
+        self.check_panel.show()
 
     @staticmethod
     def saved_root_reinstall(store, profile):
@@ -500,6 +682,7 @@ class Wizard(QMainWindow):
         advanced = self.button('Advanced', lambda: panel.setVisible(advanced.isChecked()), layout=navigation)
         advanced.setObjectName('advancedMaintenance')
         advanced.setCheckable(True)
+        self.button('Check storage only', self.show_storage_preview, layout=navigation)
         navigation.addStretch()
         controls = QVBoxLayout(panel)
         actions = Select()
@@ -523,6 +706,29 @@ class Wizard(QMainWindow):
         panel.hide()
         self.button('Back to start', self.home, layout=navigation)
 
+    def show_storage_preview(self):
+        from .storage_preview import eligible
+        self.clear_form()
+        self.maintenance_space.show()
+        self.title.setText(tr('Check storage only'))
+        self.rail_note.setText(tr('Estimates only. No packages will be sent.'))
+        self.subtitle.show()
+        self.subtitle.setText(tr('Choose a paired No-root TV (Developer Mode).'))
+        choices = Select()
+        choices.setAccessibleName(tr('Choose a saved TV'))
+        choices.addItem(tr('Choose a saved TV'), None)
+        for profile in Store().profiles(on_profile_error=lambda _: None):
+            if eligible(profile):
+                choices.addItem(f"{profile['host']}:{profile['port']}", profile)
+        if choices.count() > 1:
+            self.form_layout.addWidget(choices)
+            check = self.button('Check storage only', lambda: self.start('storage-preview', choices.currentData()))
+            check.setEnabled(False)
+            choices.currentIndexChanged.connect(lambda index: check.setEnabled(index > 0))
+        else:
+            self.form_layout.addWidget(WrappedLabel(tr('No saved No-root TV (Developer Mode).')))
+        self.button('Cancel', self.show_maintenance, True).setFocus()
+
     def toggle_diagnostics(self):
         diagnostics = self.diagnostics_toggle.isChecked()
         self.preview.setVisible(not diagnostics)
@@ -532,6 +738,7 @@ class Wizard(QMainWindow):
 
     def toggle_details(self, expanded):
         self.details.setVisible(expanded)
+        self.details_search.set_expanded(expanded and not (self.pending and self.pending.secret))
         self.details_toggle.setText(tr('Details') + ('  ▾' if expanded else '  ▸'))
         if expanded:
             QTimer.singleShot(0, self, self.reveal_details)
@@ -539,8 +746,14 @@ class Wizard(QMainWindow):
             self.reading.verticalScrollBar().setValue(0)
 
     def reveal_details(self):
-        if self.details_toggle.isChecked():
+        if self.details_toggle.isChecked() and not self.details_search.matches:
             self.reading.verticalScrollBar().setValue(self.details.y())
+
+    def find_details(self, expanded=True):
+        if expanded and self.details_toggle.isVisible() and not (self.pending and self.pending.secret):
+            self.details_toggle.setChecked(True)
+            self.details_search.field.setFocus()
+            self.details_search.field.selectAll()
 
     def progress_scroll_position(self):
         return max(0, self.content.y() + self.content.height() - self.reading.viewport().height())
@@ -550,6 +763,7 @@ class Wizard(QMainWindow):
             self.reading.verticalScrollBar().setValue(self.progress_scroll_position())
 
     def reset_details(self):
+        self.details.setAccessibleName(tr('Details'))
         self.details.setHtml('<h3>' + html.escape(tr('Details')) + '</h3>')
         self.details_toggle.setChecked(False)
         self.toggle_details(False)
@@ -668,6 +882,8 @@ class Wizard(QMainWindow):
         self.operation_title = next((label for label, key, *_ in
                                      PRIMARY_MAINTENANCE_ACTIONS + ADVANCED_MAINTENANCE_ACTIONS + DIAGNOSTIC_ACTIONS
                                      if key == command), 'Set up my TV')
+        if command == 'storage-preview':
+            self.operation_title = 'Check storage only'
         self.preview.hide()
         self.subtitle.show()
         self.steps.setVisible(command == 'install')
@@ -696,13 +912,32 @@ class Wizard(QMainWindow):
         self.reset_details()
         self.content.clear()
         self.content.show()
-        self.clear_form()
+        self.clear_form(visible=False)
         self.title.setText(tr('Connecting to your TV' if command == 'install' else self.operation_title))
         self.subtitle.setText(tr('Keep your TV on and watch for a pairing request.'))
         self.cancel.setText(tr('Cancel'))
         self.cancel.setEnabled(False)
         self.progress.show()
         self.channel = Channel(self.events.event.emit)
+        if command == 'storage-preview':
+            from . import storage_preview
+            self.subtitle.setText(tr('Estimates only. No packages will be sent.'))
+            self.rail_note.setText(self.subtitle.text())
+            self.preview_stop = threading.Event()
+            self.cancel.setEnabled(True)
+
+            def preview():
+                try:
+                    code = storage_preview.run(Store(), profile, cli.payload_dir(), self.channel.console, self.preview_stop)
+                except Exception:
+                    self.channel.console.error('Could not start this operation')
+                    code = 2
+                self.events.event.emit('done', code)
+
+            self.worker = threading.Thread(target=preview, name='cytv-storage', daemon=False)
+            self.worker.start()
+            return
+
         def work():
             try:
                 args = [command, '--report'] if command == 'doctor' else [command]
@@ -736,6 +971,11 @@ class Wizard(QMainWindow):
         self.worker = threading.Thread(target=work, name='cytv-install', daemon=False)
         self.worker.start()
 
+    def skip_icon_downloads(self):
+        if self.icon_stop is not None:
+            self.icon_stop.set()
+            self.skip_icons.hide()
+
     def receive(self, kind, value):
         if kind == 'removal-reconnect':
             stop, result = value
@@ -744,6 +984,10 @@ class Wizard(QMainWindow):
         elif kind == 'root-reinstall':
             self.reinstalling_root = True
             self.rail_title.setText(tr('Reinstall Root using this installer'))
+        elif kind == 'icon-downloads':
+            self.icon_stop = value
+            self.skip_icons.setText(tr('Skip remaining icons'))
+            self.skip_icons.setVisible(value is not None)
         elif kind == 'ssh-command-result':
             self.ssh_command_result = value
         elif kind == 'debloat-guide':
@@ -762,29 +1006,11 @@ class Wizard(QMainWindow):
             if isinstance(value.get('tv_name'), str):
                 self.install_settings_current['tv_name'] = value['tv_name']
         elif kind == 'check':
-            self.check_panel.setAccessibleName(tr('TV checks'))
             self.check_results[value['id']] = dict(value)
-            from .checks import STATUS
-            if value['id'] == 'startup':
-                checking = value['status'] == 'running'
-                if checking:
-                    self.progress_message.setText(f"{tr(value['label'])} · {tr(STATUS['running'])}")
-                self.progress_message.setVisible(checking)
-            colors = {'pass': '#90cfad', 'fail': '#ff8580', 'unknown': '#e8c17d',
-                      'running': '#eddbc2', 'pending': '#c0b5a5'}
-            rows = []
-            priority = {'packages':0, 'startup':1, 'home-button':2}
-            for result in sorted(self.check_results.values(), key=lambda item: priority.get(item['id'],3 if item['status'] in ('fail','unknown') else 4)):
-                status = result['status']
-                label, detail = html.escape(tr(result['label'])), html.escape(tr(result['detail']))
-                marker = {'pass': '✓', 'fail': '!', 'unknown': '?', 'running': '…', 'pending': '·'}[status]
-                rows.append(f'<tr><td width="24" valign="top" style="color:{colors[status]};padding:5px">{marker}</td>'
-                            f'<td style="padding:5px">{label}' + (f'<br><small>{detail}</small>' if detail else '') + '</td>'
-                            f'<td style="color:{colors[status]};padding:5px">{html.escape(tr(STATUS[status]))}</td></tr>')
-            self.check_panel.setHtml('<h3>' + html.escape(tr('TV checks')) + '</h3><table width="100%">' + ''.join(rows) + '</table>')
-            self.check_panel.show()
+            self.render_checks()
         elif kind == 'step':
             number, title, clear = value
+            self.progress.setAccessibleName(tr(title))
             self.collect_preparation = number == 3
             if self.collect_preparation:
                 self.preparation = []
@@ -862,6 +1088,11 @@ class Wizard(QMainWindow):
             self.reset_checks()
         elif kind == 'prompt':
             self.show_prompt(value)
+        elif kind == 'chooser-selected' and self.pending is value:
+            self.submit('selected')
+        elif kind == 'chooser-paused' and self.pending is value:
+            self.subtitle.hide()
+            self.button('Check Home Chooser again?', lambda: self.submit('retry'), True).setFocus()
         elif kind == 'done':
             self.running = False
             if value == 0 and self.command == 'uninstall' and self.recovery_plan is None:
@@ -874,6 +1105,14 @@ class Wizard(QMainWindow):
             self.cancel.setText(tr('Close'))
             self.cancel.setEnabled(True)
             self.clear_form()
+            if self.command == 'storage-preview':
+                self.set_error_state(value not in (0, 130))
+                self.title.setText(tr('Finished' if value == 0 else 'Cancelled' if value == 130 else 'Failed'))
+                self.subtitle.setText(tr('Estimates only. No packages will be sent.'))
+                self.badge.setText(tr('Check storage only'))
+                self.button('Back to start', self.home, True).setFocus()
+                self.reading.verticalScrollBar().setValue(0)
+                return
             plan = self.recovery_plan or {}
             resume_root_reinstall = (self.reinstalling_root and self.selected_profile is not None
                                      and plan.get('disposition') != 'operation-active'
@@ -1071,13 +1310,20 @@ class Wizard(QMainWindow):
                         and not continue_removal and not resume_root_reinstall and not status_refresh and not retry_setup
                         and not ((failed or setup_review) and self.report),
                         layout=report_actions if retry_removal else None)
-            failed_checks = [result for result in self.check_results.values() if result['status'] in ('fail', 'unknown')]
-            if failed and failed_checks:
-                self.subtitle.setText(tr('Failed') + ': ' + ', '.join(tr(result['label']) for result in failed_checks) + '\n' + self.subtitle.text())
+            if failed and not self.failure_help:
+                issues = []
+                for status in ('fail', 'unknown'):
+                    labels = [tr(item['label']) for item in self.check_results.values() if item['status'] == status]
+                    if labels:
+                        issues.append(tr(STATUS[status]) + ' · ' + ', '.join(labels))
+                if issues:
+                    self.subtitle.setText('\n'.join([*issues, self.subtitle.text()]))
             if failed and self.failure_help:
                 if not self.recovery_plan:
                     self.title.setText(tr(self.failure_help['title']))
-                    self.badge.setText(self.title.text())
+                    self.badge.setText(tr('Error code') + ' · ' + self.failure_help['code'])
+                    self.badge.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
+                                                       | Qt.TextInteractionFlag.TextSelectableByKeyboard)
                 messages = [self.failure_help['next_step']]
                 if self.failure_help['code'] in ('root-home-unsupported', 'root-home-unconfirmed',
                                                  'pairing-connection-refused'):
@@ -1118,7 +1364,7 @@ class Wizard(QMainWindow):
                     app = next((p.name for p in Path(sys.executable).parents if p.suffix == '.app'), 'cytv')
                     mac_help = tr('In System Settings → Privacy & Security → Local Network, allow {app}. macOS may show an older copy’s name. Fully quit cytv and reopen it after changing access.').format(app=app)
                     messages = [mac_help] if self.failure_help['code'] == 'ssh-access-denied' else [*messages, mac_help]
-                self.content.setHtml(''.join('<p>'+html.escape(tr(message))+'</p>' for message in messages))
+                self.content.setHtml(self.advice_html('\n\n'.join(tr(message) for message in messages)))
                 self.content.moveCursor(self.content.textCursor().MoveOperation.Start)
                 self.check_panel.hide()
 
@@ -1126,9 +1372,27 @@ class Wizard(QMainWindow):
                 report = diagnostics.load_report(self.report)
                 if report:
                     self.subtitle.setText(self.subtitle.text() + '\n' + diagnostics.result_observation(report))
+                    if (failed and self.command == 'install' and report.get('edition') == 'root'
+                            and report.get('action') == 'install' and report.get('phase') == 'activate-root'
+                            and self.check_results.get('startup', {}).get('status') == 'unknown'
+                            and diagnostics.context.mapping(report.get('checks')).get('startup') == 'unknown'):
+                        # Only the current failure can qualify this result. Keep the check unverified.
+                        command = diagnostics.context.failure_summary(report).get('ssh_command', {})
+                        frame = command.get('enable_failure', {}).get('deadline_frame')
+                        if frame == 'wait':
+                            self.render_checks('At timeout, the input monitor reported it was waiting.')
+                        elif frame == 'late-ping':
+                            self.render_checks('A signal from the input monitor was processed after the startup deadline.')
+
+            if failed and self.failure_help and not self.recovery_plan and not connection_help:
+                self.subtitle.setText(self.advice_html(self.subtitle.text()))
+                self.set_advice_style(True)
 
             if removal_reconnect and retry_button is not None:
                 self.watch_removal_tv(profile, removal_reconnect, retry_button)
+            elif self.details_search.field.hasFocus():
+                # Enter still belongs to Find if the worker finishes mid-search.
+                self.details_search.log_changed()
             else:
                 # QMainWindow buttons need focus for Return to activate the default.
                 default_action = next((button for button in self.form.findChildren(QPushButton)
@@ -1232,6 +1496,8 @@ class Wizard(QMainWindow):
         self.clear_form()
         self.set_error_state(False)
         self.title.setText(tr('Connection details'))
+        if not removal:
+            self.badge.setText(tr('Diagnostics'))
         self.subtitle.setText(tr('Review the selected edition and SSH port against your existing trusted access. Do not weaken SSH security or disable host verification.'))
         if removal and self.failure_help:
             self.subtitle.setText(tr(self.failure_help['next_step']))
@@ -1549,6 +1815,12 @@ class Wizard(QMainWindow):
         self.cancel.setEnabled(True)
         self.clear_form()
         self.details_toggle.setChecked(False)
+        if prompt.label == EXTERNAL_HOME_SELECT:
+            self.subtitle.setText(tr('Waiting for Home Chooser…'))
+            self.subtitle.show()
+            self.content.setPlainText(tr(EXTERNAL_HOME_SELECT))
+            self.button('Later', lambda: self.submit('later')).setFocus()
+            return
         if prompt.label == HOME_RESULT_PROMPT:
             self.subtitle.setText(tr('Waiting for your Home button result'))
             self.subtitle.show()
@@ -1609,7 +1881,6 @@ class Wizard(QMainWindow):
         elif prompt.kind == 'confirm':
             from .recovery import SAVED_CONNECTION_PROMPT
             trust_prompt = prompt.label.startswith('Connect and remember this TV?')
-            beta_prompt = prompt.label.startswith('Install experimental Root Beta?')
             if prompt.label.startswith((debloat.RESTORE_PROMPT, debloat.CONFIRM_ONE)):
                 yes_label, no_label = debloat.RESTORE_LABEL, debloat.SKIP_RESTORE
             elif prompt.title == SAVED_CONNECTION_PROMPT:
@@ -1617,8 +1888,8 @@ class Wizard(QMainWindow):
             elif prompt.title == 'Continue Root installation?':
                 yes_label, no_label = 'Continue Root installation', 'Cancel'
             else:
-                yes_label = 'Connect and remember' if trust_prompt else 'Try Root Beta' if beta_prompt else 'Continue'
-                no_label = 'Cancel' if beta_prompt else 'No, go back / cancel this operation'
+                yes_label = 'Connect and remember' if trust_prompt else 'Continue'
+                no_label = 'No, go back / cancel this operation'
             yes = self.button(yes_label, lambda: self.submit('y'), prompt.default == 'y')
             no = self.button(no_label, lambda: self.submit('n'), prompt.default == 'n')
             (yes if prompt.default == 'y' else no).setFocus()
@@ -1676,8 +1947,7 @@ class Wizard(QMainWindow):
                 description = WrappedLabel(tr(detail))
                 description.setObjectName('choiceDetail')
                 column.addWidget(description)
-                action = 'Try Root Beta' if name == BETA_TITLE else 'Install No-root'
-                self.button(action, lambda _checked=False, selected=key: self.submit(selected), layout=column)
+                self.button('Install No-root', lambda _checked=False, selected=key: self.submit(selected), layout=column)
                 rows.addWidget(card)
             cancel = self.button('Cancel', lambda: self.submit('0'))
             cancel.setDefault(True)
@@ -1699,9 +1969,11 @@ class Wizard(QMainWindow):
                                   lambda: self.submit(choices.currentData()), True)
             if network_choice:
                 self.button('Back', lambda: self.submit('0'))
-            if network_choice or prompt.label == EXPLICIT_TV_CHOICE:
+            if network_choice or prompt.label in (EXPLICIT_TV_CHOICE, HOME_MODE_QUESTION):
                 if network_choice:
                     placeholder = 'Choose a network'
+                elif prompt.label == HOME_MODE_QUESTION:
+                    placeholder = HOME_MODE_QUESTION
                 elif ('0', 'Enter an IP address manually', '') in prompt.options:
                     placeholder = 'Found TVs — choose yours'
                 else:
@@ -1777,6 +2049,7 @@ class Wizard(QMainWindow):
         self.subtitle.setText(target)
         self.content.hide()
         self.check_panel.hide()
+        self.details_toggle.setChecked(False)
         self.details_toggle.hide()
         self.details.hide()
         code = result.exit_code if result.exit_code is not None else tr('Unknown')
@@ -1807,16 +2080,21 @@ class Wizard(QMainWindow):
         if ssh_command and value is not None:
             self.content.setPlainText(tr('Running SSH command…'))
         if self.pending.secret:
+            self.details_toggle.setChecked(False)
             self.content.clear()
             self.title.setText(tr('Connecting to your TV'))
         elif self.pending.title == RETRY_STORAGE_PROMPT:
             self.title.setText(tr('Review and install'))
+        elif self.pending.label == EXTERNAL_HOME_SELECT:
+            self.content.clear()
+            self.subtitle.hide()
         elif self.pending.label == HOME_RESULT_PROMPT:
             self.subtitle.hide()
         self.pending = None
         if self.check_results and not ssh_command:
             self.check_panel.show()
-        self.clear_form()
+            self.show_running_check()
+        self.clear_form(visible=False)
         self.cancel.setEnabled(False)
         self.progress.show()
         self.channel.answer(value)
@@ -1910,6 +2188,11 @@ class Wizard(QMainWindow):
             return
         if self.running:
             event.ignore()
+            if self.command == 'storage-preview':
+                self.preview_stop.set()
+                self.cancel.setEnabled(False)
+                self.subtitle.setText(tr('Cancelling…'))
+                return
             if self.pending:
                 self.submit(None)
             else:

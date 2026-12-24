@@ -21,6 +21,41 @@ class Capture(Console):
 
 
 class CleanupConnectionWire(unittest.TestCase):
+    def test_read_only_beta_status_distinguishes_saved_tv_progress_without_resuming(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store=state.Store(tmp)
+            profile=state.target('192.0.2.50','root',root_variant='node012-beta')
+            store.save(profile)
+            (store.device_dir(profile)/'known_hosts').write_bytes(b'original pin')
+            store.request_clean_removal(profile)
+            store.checkpoint(profile,stage='controls-restored',removal_target_operation='a'*32,
+                             removal_target_lease='b'*32,removal_target_intent='c'*32)
+            before=store.pending(profile)
+            snapshot=dict(status='matched',stage='package-removal',preview_record='removing',
+                          support_record='unknown',lock_files='regular')
+            remote=Mock()
+            def run(cmd,*,data,timeout):
+                self.assertEqual(cmd,'env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node')
+                self.assertIn(b'clean-removal-',data)
+                return json.dumps(dict(snapshot,path='PRIVATE',operation='a'*32))
+            remote.run.side_effect=run
+            lines=[]
+            with patch('cytv.package.verify_payload',return_value={}), \
+                    patch('cytv.root_runtime.select_payload',side_effect=lambda p,m:(p,m)), \
+                    patch('cytv.root_passive.collect_beta',return_value={}), \
+                    patch('cytv.diagnostic_context.collect_node_version'), \
+                    patch.object(cli.Installer,'collect_root_diagnostics'):
+                code=cli.main(['status','--read-only','--data-dir',tmp,'--edition','root',
+                               '--root-variant','node012-beta'],write=lines.append,connect=lambda *_:remote)
+            self.assertEqual(code,0,lines)
+            self.assertEqual([call[0] for call in remote.mock_calls],['run','close'])
+            self.assertEqual(store.pending(profile),before)
+            result=json.loads(next(line for line in lines if line.startswith('{')))
+            self.assertEqual(result['status']['saved_tv_removal'],snapshot)
+            self.assertEqual(result['status']['removal']['stage'],'controls-restored')
+            self.assertNotIn('PRIVATE',str(lines))
+            self.assertNotIn('a'*32,str(lines))
+
     def test_unreadable_operation_stops_before_ssh_with_local_diagnostic(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = state.Store(tmp)

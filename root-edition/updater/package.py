@@ -113,10 +113,23 @@ def companion_files(files, prefix=PREFIX, app_id=SCREENSAVER):
             raise ValueError('Routed No-root Home is missing its Ribbon recipe')
         return None
     spec = json.loads(recipe)
+    # Only the Developer Mode HD recipe omits the two UHD videos. Never
+    # accept an incomplete original recipe or a reduced Root companion.
     if (not isinstance(spec, dict) or set(spec) != {'schema', 'version', 'files'}
-            or type(spec['schema']) is not int or spec['schema'] != 1
-            or not isinstance(spec['files'], dict) or (app_id == SCREENSAVER and set(spec['files']) != SCREENSAVER_FILES)):
+            or type(spec['schema']) is not int or not isinstance(spec['files'], dict)):
         raise ValueError('Invalid Root screensaver recipe')
+    expected = SCREENSAVER_FILES
+    if spec['schema'] == 2:
+        if (app_id != SCREENSAVER or prefix != 'usr/palm/applications/com.gathin.tvhome/'
+                or not files.get(prefix + 'index.html', b'').startswith(b'<!DOCTYPE html><html data-cytv-video="1080p"')
+                or spec['files'].get('index.html') != prefix + 'screensaver-companion/files/index.html'
+                or not files.get(spec['files']['index.html'], b'').startswith(b'<!DOCTYPE html><html data-cytv-video="1080p"')):
+            raise ValueError('Invalid No-root HD screensaver recipe')
+        expected = expected - {'backgrounds/alpine-video.mp4', 'backgrounds/ribbon-video.mp4'}
+    elif spec['schema'] != 1:
+        raise ValueError('Unsupported companion recipe')
+    if app_id == SCREENSAVER and set(spec['files']) != expected:
+        raise ValueError('Invalid screensaver resource set')
     version = spec['version']
     import re
     if not isinstance(version, str) or not re.fullmatch(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}', version):
@@ -334,7 +347,7 @@ def sync_root_companions(installed, targets, previous, store, work, tx, rollback
                        uid=store.uid, app_id=app_id)
 
 
-def safe_bytes(path, limit=32*1024*1024, uid=None):
+def safe_bytes(path, limit=32*1024*1024, uid=None, *, require_complete=False):
     path = Path(path)
     if any(p.is_symlink() for p in (path, *path.parents)): raise ValueError('Indirect file path')
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -344,6 +357,11 @@ def safe_bytes(path, limit=32*1024*1024, uid=None):
             raise ValueError('Unsafe file')
         raw = f.read(limit+1)
         if len(raw) > limit: raise ValueError('File too large')
+        if require_complete:
+            final = os.fstat(f.fileno())
+            if (not raw or len(raw) != st.st_size or final.st_size != st.st_size
+                    or final.st_ctime_ns != st.st_ctime_ns):
+                raise ValueError('Incomplete or changed file')
         return raw
 
 

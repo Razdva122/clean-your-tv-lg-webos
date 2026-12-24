@@ -2,10 +2,15 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from cytv import i18n
 from cytv.prompts import identity_path, confirm, root_credentials, trust_tv
 
 
 class PromptTests(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(i18n.set_language, i18n.language_choice())
+        i18n.set_language('en')
+
     def test_identity_path_accepts_quoted_dragged_file_after_invalid_path(self):
         with tempfile.TemporaryDirectory(prefix='cytv key ') as tmp:
             key = Path(tmp) / 'private key'

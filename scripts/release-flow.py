@@ -110,6 +110,7 @@ def related_issues(body):
     body = re.sub(r'<!--.*?-->', '', body or '', flags=re.S)
     return {int(n) for line in body.splitlines()
             if re.match(r'^Related issues:\s*', line, re.I)
+            if not re.fullmatch(r'Related issues:\s*none\s*(?:\([^()]*\))?\s*\.?\s*', line, re.I)
             for n in re.findall(r'(?<![\w/])#([1-9]\d*)\b', line)}
 
 

@@ -45,6 +45,23 @@ class BrowserProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.validate(self.profile)
 
+    def test_theme_budget_is_separate_from_media_and_journal_limits(self):
+        import base64, hashlib
+        descriptor = b'descriptor'
+        theme = dict(digest=hashlib.sha256(descriptor).hexdigest(),
+                     descriptor=base64.b64encode(descriptor).decode(),
+                     files={'image.jpg':base64.b64encode(b'a'*4100749).decode()})
+        self.state['themes'] = [theme]
+        checked = self.validate(self.profile)
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory).resolve()/'data', uid=os.getuid())
+            name = 'profile-' + 'a'*32
+            store.write(name, checked)
+            self.assertEqual(store.read(name), checked)
+            with self.assertRaises(ValueError): store.write('transaction', checked)
+        theme['files']['more.jpg'] = theme['files']['image.jpg']
+        with self.assertRaises(ValueError): self.validate(self.profile)
+
     def test_unknown_keys_incomplete_refs_and_oversized_values_fail(self):
         for invalid in (
                 {'local':{'foreign.key':'value'}},

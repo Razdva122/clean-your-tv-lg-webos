@@ -43,7 +43,7 @@ def require_node():
             return
     except (OSError, subprocess.TimeoutExpired):
         pass
-    raise RuntimeError('Root Beta requires TV Node.js 0.12.2' if LEGACY_NODE_BETA else 'Root requires TV Node.js 8+')
+    raise RuntimeError('Root requires TV Node.js 0.12.2' if LEGACY_NODE_BETA else 'Root requires TV Node.js 8+')
 
 
 def checked_file(root, name):
@@ -157,6 +157,29 @@ def command(args):
 
 def runtime(mode, run=command):
     return run([python_command(STATE), str(STATE / 'runtime/cli.py'), mode])
+
+
+def enable_failure(error):
+    """Keep the original enable refusal across the failed runtime subprocess."""
+    import re
+    from runtime.transport import enable_failure as describe, enable_failure_details
+    detail = {}
+    if isinstance(error, subprocess.CalledProcessError):
+        if error.returncode == 1 and isinstance(error.stdout, bytes) and len(error.stdout) <= 4096:
+            try:
+                reply = json.loads(error.stdout)
+            except (ValueError, RecursionError):
+                reply = None
+            if isinstance(reply, dict) and reply.get('returnValue') is False:
+                detail = enable_failure_details(reply.get('root_enable_failure'))
+        if not detail:
+            detail = describe(error, 'child-no-diagnostic')
+    else:
+        detail = describe(error, 'driver-error')
+    attempt = os.environ.get('CYTV_ROOT_ENABLE_ATTEMPT', '')
+    if re.fullmatch('[a-f0-9]{32}', attempt):
+        detail['attempt'] = attempt
+    return detail
 
 
 def restore(run=command):
@@ -285,7 +308,7 @@ def require_compositor_bundle(release, migrate=False):
         raise ValueError('Experimental Home setup requires a current compositor bundle and a fresh installation')
 
 
-def observe_root_package(package, observe, experimental_c1_gate):
+def observe_root_package(package, observe, experimental_c1_gate, *, private_submission=False):
     acceptance = None
 
     def accepted(event):
@@ -295,7 +318,11 @@ def observe_root_package(package, observe, experimental_c1_gate):
 
     terminal = observe(APP, package, timeout=120,
             on_ready=lambda: write_stage('install-submitting', package=package),
-            on_accepted=accepted)
+            on_accepted=accepted, **({'private_submission': True} if private_submission else {}))
+    if private_submission:
+        from installation import terminal_install
+        if not terminal_install(terminal,APP) or acceptance is None or acceptance != terminal.get('acceptance'):
+            raise OutcomeUnknown('Private IPK receipt unconfirmed')
     if terminal is not None:
         # Later provisioning stages replace deploy.json. Retain the original
         # upload and the matched acceptance beside the independent completion.
@@ -310,6 +337,7 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
     if STATE.exists() or STATE.is_symlink() or any(p.exists() or p.is_symlink() for p in installed_paths()):
         raise FileExistsError('Candidate or state already exists; inspect and recover, never retry blindly')
     admission = None
+    private_submission = False
     if experimental_c1_gate:
         manifest = verify_bundle(bundle, allow_experimental=True)
         release = json.loads(checked_file(Path(bundle).resolve(), 'release.json'))
@@ -367,13 +395,14 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
         target = STATE / 'runtime' / helper
         target.write_bytes(checked_file(Path(bundle).resolve(), 'runtime/' + helper)); target.chmod(0o700)
         from runtime import c1_keyfilter as backend
-        backend.prepare(STATE, release['native_sha256'], admission)
+        selected = backend.prepare(STATE, release['native_sha256'], admission)
+        private_submission = LEGACY_NODE_BETA and selected['schema'] == 4
         check = backend.native(['--selfcheck'], STATE)
         if check.get('backend') != 'c1-native-gate' or check.get('selfcheck') is not True:
             raise ValueError('Native C1 executable selfcheck failed before package submission')
     install_launcher(STATE, write_binding)
     package = str(Path(bundle).resolve() / manifest['package'])
-    observe_root_package(package, observe, experimental_c1_gate)
+    observe_root_package(package, observe, experimental_c1_gate, private_submission=private_submission)
     write_stage('install-observed')
     release = json.loads((Path(bundle) / 'release.json').read_text())
     verify_payload(release)
@@ -475,7 +504,9 @@ def experimental_admission(routing, owned_operation=None):
     if routing != 'compositor-keyfilter-v1':
         raise ValueError('Only compositor Home is available for fresh experimental installations')
     from runtime import c1_keyfilter
-    return c1_keyfilter.probe()
+    admission = c1_keyfilter.probe()
+    c1_keyfilter.check_c3_recovery(admission)
+    return admission
 
 
 def main():
@@ -551,6 +582,13 @@ def install_failure(error, *, attempt=None):
     if isinstance(error,OSError) and type(error.errno) is int and 0<=error.errno<=4095:result['errno']=error.errno
     if isinstance(error,subprocess.CalledProcessError) and type(error.returncode) is int and -255<=error.returncode<=255:
         result['exit_status']=error.returncode
+        # Only the failed finalize subprocess of this invocation can supply this
+        # signal. The parent validates the attempt before journaling the category.
+        if (LEGACY_NODE_BETA and error.returncode == 1 and isinstance(error.cmd, list)
+                and len(error.cmd) == 3 and error.cmd[1:] == [str(STATE/'provision.py'), 'finalize']):
+            for outcome in ('negative-reply', 'access-denied', 'no-reply', 'accepted'):
+                if error.stdout == ('activity-create=' + outcome + '\n').encode():
+                    result['activity_create'] = outcome
     if isinstance(error,InstallReplyRejected) and error.error_code is not None:
         result['luna_error_code']=error.error_code
     if hasattr(error, 'home_conflict_paths'):
@@ -579,6 +617,9 @@ def install_failure_details(value, attempt=None):
         number=value.get(key)
         if type(number) is int and low<=number<=high:result[key]=number
     code=value.get('luna_error_code')
+    if (result['exception_type'] == 'CalledProcessError' and result.get('exit_status') == 1
+            and value.get('activity_create') in ('negative-reply', 'access-denied', 'no-reply', 'accepted')):
+        result['activity_create'] = value['activity_create']
     if result['exception_type']=='InstallReplyRejected' and type(code) is int and -(2**31)<=code<2**31:
         result['luna_error_code']=code
     if 'home_conflict_paths' in value:
@@ -593,6 +634,11 @@ def entrypoint():
         reply={'returnValue':False,'instruction':'Stop; retain state and inspect. Do not repeat installation.'}
         detail=install_failure(exc)
         if detail is not None:reply['root_install_failure']=detail
+        elif sys.argv[1:2] == ['enable']:
+            try:
+                reply['root_enable_failure'] = enable_failure(exc)
+            except Exception:
+                pass  # Missing runtime support must not replace the original exit.
         elif getattr(exc, 'root_restore_failure', None):
             reply['root_restore_failure'] = exc.root_restore_failure
         else:reply['error']=str(exc)

@@ -8,6 +8,22 @@ from cytv import cli, diagnostics, state
 
 
 class DiagnosticTests(unittest.TestCase):
+    def test_update_action_and_incomplete_bootstrap_survive_history_and_draft(self):
+        from cytv.errors import UserError
+        with tempfile.TemporaryDirectory() as tmp:
+            store = state.Store(tmp)
+            profile = state.target('tv.local', 'root')
+            for action, reason in [('update-root', 'pending-operation'), ('install', 'system-updates-incomplete')]:
+                report = json.loads(diagnostics.create_report(store, action, profile, action,
+                                    UserError('PRIVATE', reason_code=reason)).read_text())
+                self.assertEqual(report['reason_code'], reason)
+                history = diagnostics.context.failure_summary(report)
+                self.assertEqual((history['action'], history['phase'], history['reason_code']), (action, action, reason))
+                draft = diagnostics.issue_draft(report)['body']
+                self.assertIn('Observed operation: ' + action, draft)
+                self.assertIn('Reason: ' + reason, draft)
+                self.assertNotIn('PRIVATE', draft)
+
     def test_restart_observations_are_allowlisted_in_saved_and_status_reports(self):
         from cytv.recovery_state import removal_summary
         with tempfile.TemporaryDirectory() as tmp:

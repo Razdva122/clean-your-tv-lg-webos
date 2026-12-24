@@ -462,6 +462,18 @@ def no_root_cleanup_details(value):
             components = [component for component in ('helper', 'home', 'updater', 'screensaver', 'ribbon') if component in apps]
             if components:
                 result['blocked_apps'] = components
+        packages = value.get('packages')
+        if action == 'sweep' and 'package' in result['blocked_areas'] and type(packages) is list:
+            fields = {'operation': ('open', 'lstat', 'stat', 'chdir', 'scandir', 'readdir', 'unlink', 'rmdir', 'fsync'),
+                      'code': ('EACCES', 'EPERM'), 'residue': ('empty', 'metadata', 'other')}
+            rows = []
+            for row in packages[:5]:
+                if type(row) is not dict or row.get('component') not in ('helper', 'home', 'updater', 'screensaver', 'ribbon'):
+                    continue
+                rows.append({'component': row['component'], **{
+                    key: row[key] if row.get(key) in allowed else 'unknown' for key, allowed in fields.items()}})
+            if rows:
+                result['packages'] = rows
         if value.get('reason') == 'unsafe-path':
             result['reason'] = 'unsafe-path'
         return result

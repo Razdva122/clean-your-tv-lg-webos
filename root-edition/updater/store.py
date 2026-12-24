@@ -1,6 +1,7 @@
 """Small root-owned JSON store. All operations are anchored to a checked dir fd."""
 from contextlib import contextmanager
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -9,6 +10,12 @@ import stat
 import uuid
 
 MAX_BYTES = 4 * 1024 * 1024
+
+def _record_limit(name):
+    # Only the immutable update snapshot may carry the extra theme budget.
+    return 10 * 1024 * 1024 if re.fullmatch(r'profile-[a-f0-9]{32}\.json', name) else MAX_BYTES
+
+
 _ROOT_HEALTH_PREFIXES = {
     ('ready', False): 'ready',
     ('confirm', False): 'confirm',
@@ -92,11 +99,11 @@ class Store:
             raise ValueError('unsafe store name')
         return name if name.endswith('.json') else name + '.json'
 
-    def _check(self, info):
+    def _check(self, info, name=''):
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != self.uid
                 or info.st_mode & 0o022 or info.st_nlink != 1):
             raise ValueError('unsafe store file')
-        if info.st_size > MAX_BYTES: raise ValueError('store file too large')
+        if info.st_size > _record_limit(name): raise ValueError('store file too large')
 
     def read(self, name):
         return self._read(self._name(name))
@@ -113,9 +120,9 @@ class Store:
             except OSError as error:
                 raise ValueError('unsafe store file') from error
             with os.fdopen(fd, 'rb') as source:
-                self._check(os.fstat(source.fileno()))
-                raw = source.read(MAX_BYTES + 1)
-            if len(raw) > MAX_BYTES: raise ValueError('store file too large')
+                self._check(os.fstat(source.fileno()), name)
+                raw = source.read(_record_limit(name) + 1)
+            if len(raw) > _record_limit(name): raise ValueError('store file too large')
             try:
                 value = json.loads(raw.decode('utf-8'), object_pairs_hook=_unique,
                                    parse_constant=lambda value: (_ for _ in ()).throw(ValueError('invalid number')))
@@ -130,7 +137,7 @@ class Store:
         name = self._name(name)
         if value is None: raise ValueError('null is not a stored record')
         raw = encode(value)
-        if len(raw) > MAX_BYTES: raise ValueError('store value too large')
+        if len(raw) > _record_limit(name): raise ValueError('store value too large')
         directory = self._directory()
         temporary = '.write-' + uuid.uuid4().hex
         try:
@@ -157,6 +164,36 @@ class Store:
             except FileNotFoundError: pass
             os.close(directory)
         return value
+
+    def retire_profile(self, previous, current):
+        """Under device ownership, retire only an authenticated, superseded snapshot."""
+        if not previous or not current or previous.get('phase') not in ('complete','rolled-back','aborted'):
+            return False
+        name = previous.get('profile')
+        if (not isinstance(name,str) or not re.fullmatch('profile-[a-f0-9]{32}', name)
+                or name != 'profile-' + str(previous.get('id'))
+                or not re.fullmatch('[a-f0-9]{32}', str(current.get('id')))
+                or current.get('profile') != 'profile-' + str(current.get('id'))
+                or current['profile'] == name or self.read('transaction') != current):
+            return False
+        successor = self.read(current['profile'])
+        if successor is None or hashlib.sha256(encode(successor)).hexdigest() != current.get('profileDigest'):
+            return False
+        del successor
+        directory = self._directory()
+        try:
+            filename = self._name(name)
+            info = os.stat(filename, dir_fd=directory, follow_symlinks=False)
+            self._check(info, filename)
+            if (hashlib.sha256(encode(self.read(name))).hexdigest() != previous.get('profileDigest')
+                    or self.read('transaction') != current
+                    or _cache_identity(info) != _cache_identity(os.stat(filename, dir_fd=directory, follow_symlinks=False))):
+                return False
+            os.unlink(filename, dir_fd=directory)
+            os.fsync(directory)
+            return True
+        finally:
+            os.close(directory)
 
     @contextmanager
     def lock(self, blocking=True):
@@ -187,6 +224,21 @@ def _cache_descriptor(value):
             or any(not isinstance(item, dict) or not isinstance(item.get('sha256'), str)
                    or not re.fullmatch('[a-f0-9]{64}', item['sha256']) for item in items)):
         raise ValueError('unknown cache references')
+
+
+def _references(value):
+    hashes = set()
+    def collect(item):
+        if isinstance(item, str) and re.fullmatch('[a-f0-9]{64}', item):
+            hashes.add(item)
+        elif isinstance(item, dict):
+            for key, child in item.items():
+                collect(key)
+                collect(child)
+        elif isinstance(item, list):
+            for child in item: collect(child)
+    collect(value)
+    return hashes
 
 
 def _cache_snapshot(stores, product_complete=False):
@@ -267,6 +319,11 @@ def _cache_snapshot(stores, product_complete=False):
                     if phase == 'rolled-back' and not any((component['rollbackEvidence']['terminal'] or {}).get('success') is True for component in components):
                         raise ValueError('missing rollback terminal proof')
                     terminal_seen = True
+                if name.startswith('profile-'):
+                    # Retain hashes used by the package sweep without retaining
+                    # every decoded binary envelope across validation passes.
+                    hashes = _references(value)
+                    value = [hashlib.sha256(encode(value)).hexdigest(), sorted(hashes)]
                 records.append((store.root, filename, value))
         finally:
             os.close(directory)
@@ -328,13 +385,7 @@ def prune_update_caches(stores, *, product_complete=False):
     try:
         before = _cache_snapshot(stores, product_complete)
         protected = set()
-        def references(value):
-            if isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value): protected.add(value)
-            elif isinstance(value, dict):
-                for key, item in value.items(): references(key); references(item)
-            elif isinstance(value, list):
-                for item in value: references(item)
-        for _, _, value in before: references(value)
+        for _, _, value in before: protected.update(_references(value))
         with ExitStack() as stack:
             plan = []
             for store in stores:

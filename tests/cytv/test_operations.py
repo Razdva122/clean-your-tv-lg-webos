@@ -119,6 +119,12 @@ class Remote:
     def run(self, command, data=None, timeout=30):
         self.calls.append(('run', command))
         self.run_inputs.append((command, data, timeout))
+        if 'external-home.json' in command and 'CYTV_HOME' in command:
+            return 'CYTV_HOME absent'
+        if 'CYTV_HOME_CHOOSER' in command:
+            return 'CYTV_HOME_CHOOSER 0 0 0'
+        if 'CYTV_REMAINS' in command:
+            return 'CYTV_ABSENT'
         if data and b'CYTV_SELECTED_RUNTIME_VERIFIED' in data:
             return 'CYTV_SELECTED_RUNTIME_VERIFIED'
         if 'CYTV_SYSTEM_PYTHON' in command and 'CYTV_ROOT_READY' not in command:
@@ -183,6 +189,8 @@ class Remote:
             if 'CYTV_SETUP_GENERATION' in code:return json.dumps('I'+'1'*32)
             if code==no_root_observer.STATE_CHECK:return 'CYTV_CONFIGURATION_PRIVATE'
         if 'CYTV_STOP_RETAINED' in command:return 'CYTV_START_ALLOWED'
+        if command == "LC_ALL=C stat -c '%u %f' /tmp":
+            return '0 43ff'
         if command == "LC_ALL=C stat -f -c '%t' /tmp":
             return 'ef53'
         if command.startswith('LC_ALL=C df -Pk '):
@@ -687,6 +695,8 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(removals, [operations.HELPER, operations.HOME])
 
     def test_version_review_distinguishes_update_reinstall_downgrade_and_missing(self):
+        self.addCleanup(operations.i18n.set_language, operations.i18n.language_choice())
+        operations.i18n.set_language('en')
         for current, expected in [('1.2.1', '1.2.1 → 1.2.2 (Update)'),
                                   ('1.2.2', '1.2.2 → 1.2.2 (Reinstall)'),
                                   ('1.10.0', '1.10.0 → 1.2.2 (Downgrade)'),
@@ -702,6 +712,8 @@ class OperationTests(unittest.TestCase):
                 self.assertTrue(all(call[0] == 'luna' and call[1].endswith('/listApps') for call in remote.calls))
 
     def test_single_tile_version_review_shows_one_product(self):
+        self.addCleanup(operations.i18n.set_language, operations.i18n.language_choice())
+        operations.i18n.set_language('en')
         remote = Remote()
         remote.installed = [{'id': operations.package.TILE_APP, 'version': '1.2.0'}]
         installer = self.installer(remote)
@@ -709,6 +721,8 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(installer.version_summary(), ['Clean Your TV: 1.2.0 → 1.3.0 (Update)'])
 
     def test_root_version_review_reads_versions_from_bundled_packages(self):
+        self.addCleanup(operations.i18n.set_language, operations.i18n.language_choice())
+        operations.i18n.set_language('en')
         installer = self.installer(Remote(), 'root')
         root = self.payload / 'root'
         root.mkdir(exist_ok=True)
@@ -804,7 +818,7 @@ class OperationTests(unittest.TestCase):
                 cleaned.append(True)
             if 'CYTV_REMAINS' in command and operations.HELPER in command and not cleaned:
                 return 'CYTV_REMAINS'
-            return ''
+            return 'CYTV_ABSENT' if 'CYTV_REMAINS' in command else ''
         remote.run = run
         original = remote.luna
         remote.luna = lambda uri, payload, **kwargs: ({'returnValue': True, 'status': {'apps': []}} if uri == 'com.webos.appInstallService/status' else original(uri, payload, **kwargs))
@@ -960,9 +974,10 @@ class OperationTests(unittest.TestCase):
 
     def test_removal_readback_rejects_leftover_service(self):
         installer = self.installer(Remote())
-        installer.remote.run = lambda *args, **kwargs: 'CYTV_REMAINS'
-        with self.assertRaisesRegex(RuntimeError, 'remain'):
-            installer.verify_absent(operations.HELPER)
+        for reply in ('CYTV_REMAINS', '', 'CYTV_ABSENT extra'):
+            installer.remote.run = lambda *args, **kwargs: reply
+            with self.assertRaisesRegex(RuntimeError, 'remain'):
+                installer.verify_absent(operations.HELPER)
 
     def test_root_completed_install_receipt_is_reconciled_from_driver_and_recovery(self):
         installer = self.installer(Remote(), 'root')
@@ -1319,6 +1334,69 @@ class OperationTests(unittest.TestCase):
         installed = next(data for path, data in remote.uploads.items() if path.endswith('/launcher.ipk'))
         files = package.data_files(installed)
         self.assertEqual(json.loads(files['usr/palm/applications/'+operations.HOME+'/appinfo.json'])['resolution'], '1280x720')
+
+    def test_popup_output_selects_once_before_personalization_without_model_metadata(self):
+        from unittest.mock import patch
+        remote = Remote()
+        original = remote.luna
+        remote.luna = lambda uri, payload, **kw: ({'returnValue': True, 'UHD': False}
+            if uri.endswith('/getSystemInfo') else original(uri, payload, **kw))
+        installer = self.installer(remote)
+        run = remote.run
+        def read_output(command, data=None, **kw):
+            if data and b'wl_output' in data:
+                self.assertFalse(remote.uploads)
+                return '1920x1080'
+            return run(command, data=data, **kw)
+        with patch.object(remote, 'run', side_effect=read_output) as execute:
+            installer.select_graphics()
+            installer.install(self.inventory, 'secret')
+        probes = [call for call in execute.call_args_list if b'wl_output' in (call.kwargs.get('data') or b'')]
+        self.assertEqual(len(probes), 1)
+        installed = next(data for path, data in remote.uploads.items() if path.endswith('/launcher.ipk'))
+        app = json.loads(package.data_files(installed)['usr/palm/applications/'+operations.HOME+'/appinfo.json'])
+        self.assertEqual(app['resolution'], '1920x1080')
+        self.assertEqual(installer.tv_info['graphics_resolution'], app['resolution'])
+        self.assertEqual(installer.tv_info['popup_output'], app['resolution'])
+        self.assertEqual(installer.tv_info['graphics_probe'], 'verified')
+        self.assertEqual(installer._graphics_paths['launcher'], 'launcher.ipk')
+
+    def test_popup_output_does_not_promote_by_identity_or_change_root_ssh(self):
+        from unittest.mock import Mock
+        info = {'modelName': '32LQ631C0ZA', 'sdkVersion': '7.6.0', 'firmwareVersion': '04.60.92'}
+        manifest_path = 'usr/palm/applications/' + operations.HOME + '/appinfo.json'
+        hd = package.ipk(operations.HOME, '1.2.2', {manifest_path: json.dumps({
+            'id': operations.HOME, 'version': '1.2.2', 'resolution': '1280x720'}).encode()})
+        (self.payload / 'launcher-720p.ipk').write_bytes(hd)
+        self.manifest['files']['launcher-720p.ipk'] = hashlib.sha256(hd).hexdigest()
+        for connection, output in [(None, '1280x720'), (None, ''), ('root-ssh', '1920x1080')]:
+            with self.subTest(connection=connection, output=output):
+                remote = Mock()
+                remote.luna.return_value = {'returnValue': True, 'UHD': 'false'}
+                remote.run.return_value = output
+                installer = self.installer(remote)
+                installer.tv_info.update(info)
+                if connection:
+                    installer.profile['connection'] = connection
+                installer.select_graphics()
+                self.assertEqual(installer.tv_info['graphics_resolution'], '1280x720')
+                self.assertEqual(installer._graphics_paths['launcher'], 'launcher-720p.ipk')
+                self.assertEqual(remote.run.call_count, 0 if connection else 1)
+
+    def test_popup_output_never_bypasses_uhd_or_package_verification(self):
+        from unittest.mock import Mock
+        remote = Mock()
+        remote.run.return_value = '1920x1080'
+        remote.luna.return_value = {'returnValue': True}
+        with self.assertRaisesRegex(UserError, 'graphics capability'):
+            self.installer(remote).select_graphics()
+        remote.run.assert_not_called()
+        remote.luna.return_value = {'returnValue': True, 'UHD': False}
+        self.manifest['files']['launcher.ipk'] = '0'*64
+        with self.assertRaisesRegex(UserError, 'graphics packages'):
+            self.installer(remote).select_graphics()
+        remote.run.assert_called_once()
+        remote.upload.assert_not_called()
 
     def test_hd_root_selection_preserves_baseline_bytes_and_hashes(self):
         import hashlib, shutil
@@ -1749,10 +1827,12 @@ class OperationTests(unittest.TestCase):
         self.assertTrue(all(path.startswith('/tmp/cytv-') for path in remote.uploads))
         self.assertTrue(any(c[0] == 'luna' and c[1] == 'com.cleanyourtv.root.updater.service/status' for c in remote.calls))
 
-    def ramfs_remote(self, *, fail=None, unsafe=False, full=False, low_ram=False):
+    def ramfs_remote(self, *, fail=None, unsafe=False, full=False, low_ram=False, nonsticky=False):
         remote = Remote(fail=fail)
         original = remote.run
         def run(command, data=None, timeout=30):
+            if command == "LC_ALL=C stat -c '%u %f' /tmp" and nonsticky:
+                return '0 41ff'
             if command == "LC_ALL=C stat -f -c '%t' /tmp":
                 return '858458f6'
             if command == 'LC_ALL=C df -Pk /tmp':
@@ -1768,6 +1848,16 @@ class OperationTests(unittest.TestCase):
             return original(command, data=data, timeout=timeout)
         remote.run = run
         return remote
+
+    def test_nonsticky_ramfs_never_executes_coordinator_from_tmp(self):
+        from cytv.root_staging import ROOT
+        self.root_bundle()
+        remote = self.ramfs_remote(nonsticky=True)
+        installer = self.installer(remote, 'root')
+        self.assertEqual(installer.root_installation()['state'], 'fresh')
+        self.assertTrue(remote.uploads)
+        self.assertTrue(all(path.startswith(ROOT+'/cytv-coordinator-') for path in remote.uploads))
+        self.assertIsNone(installer._coordinator_code)
 
     def test_root_ramfs_install_stages_product_on_disk_and_coordinator_in_tmp(self):
         from cytv.root_staging import ROOT

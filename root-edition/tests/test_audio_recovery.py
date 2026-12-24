@@ -17,6 +17,7 @@ class AudioTests(unittest.TestCase):
         self.a=importlib.util.module_from_spec(spec);spec.loader.exec_module(self.a)
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.uid=patch.object(self.a.d,'EXPECTED_UID',__import__('os').getuid());self.uid.start();self.addCleanup(self.uid.stop)
+        self.a.OBSERVER_DIR=Path(self.tmp.name)/'volatile'
         self.store=self.a.Store(Path(self.tmp.name))
         self.now=0.;self.writes=[];self.output='external_arc';self.configured='external_arc';self.earc='on';self.power='Active';self.after_sleep=None;self.fail_write=False
         self.engine=self.a.Engine(self.store,self.call,self.sleep,lambda:self.now,lambda:False)
@@ -35,6 +36,67 @@ class AudioTests(unittest.TestCase):
         self.now+=seconds
         if self.after_sleep:
             action,self.after_sleep=self.after_sleep,None;action()
+    def test_observer_lease_is_volatile_but_receipts_are_durable(self):
+        with patch.object(self.a.os, 'fsync') as sync:
+            self.store.save('observer', {'sequence': 1})
+            self.assertFalse((self.store.root/'observer.json').exists())
+            self.assertEqual(self.store.read('observer'), {'sequence': 1})
+            self.store.remove('observer')
+            sync.assert_not_called()
+            self.store.save('pending', dict(schema=1, original='on'))
+            self.assertEqual(sync.call_count, 2)
+            self.assertTrue((self.store.root/'pending.json').exists())
+
+    def test_observer_requires_matching_live_process_and_current_boot(self):
+        import intent_runtime,os
+        policy=self.store.configure(True)
+        ready=dict(pid=123,start='10',boot='test',uptime=100,generation=policy['generation'],kind='watch')
+        self.store.save('observer',ready)
+        proc=Path(self.tmp.name)/'proc'
+        (proc/'123').mkdir(parents=True)
+        args=[sys.executable,self.a.__file__,'audio','worker',str(policy['generation']),'watch','']
+        (proc/'123/cmdline').write_bytes(b'\0'.join(os.fsencode(arg) for arg in args))
+        with patch.object(self.a.d,'PROC',proc), patch.object(self.a.time,'monotonic',return_value=101), \
+                patch.object(intent_runtime,'boot_identity',return_value='test') as boot, \
+                patch.object(self.a.d,'process_start',return_value='10') as start:
+            reopened=self.a.Store(Path(self.tmp.name))
+            self.assertTrue(self.a.observer_live(reopened))
+            start.return_value='11'
+            self.assertFalse(self.a.observer_live(reopened))
+            start.return_value='10'
+            boot.return_value='next'
+            self.assertFalse(self.a.observer_live(reopened))
+            reopened.remove('observer')
+            self.a.OBSERVER_DIR.rmdir()
+            self.assertFalse(self.a.observer_live(reopened))
+            self.assertTrue(reopened.policy()['enabled'])
+
+    def test_stop_during_receipt_sync_prevents_first_effect(self):
+        policy=self.store.configure(True)
+        save=self.store.save
+        def stop(name, value):
+            save(name, value)
+            if name=='pending':
+                with self.store.lock('policy'): self.store.stop()
+        with patch.object(self.store,'save',side_effect=stop):
+            self.assertEqual(self.engine.perform('restart-earc', generation=policy['generation']), 'canceled')
+        self.assertFalse(self.writes)
+        self.assertIsNone(self.store.pending())
+        self.assertFalse(self.store.policy()['enabled'])
+
+    def test_ambiguous_routes_never_use_legacy_fallback(self):
+        for choices in ([], ['external_arc', 'bt_soundbar'], [None], None, 'external_arc'):
+            def call(uri, payload):
+                reply=self.call(uri, payload)
+                if uri.endswith('/getSoundOutput'): reply['settingsSoundOutputs']=choices
+                return reply
+            self.engine.call=call
+            self.output='external_arc'
+            self.assertEqual(self.engine.perform('restart-earc'), 'unsupported')
+            self.output='tv_speaker'
+            self.assertEqual(self.engine.perform('restore-hdmi'), 'unsupported')
+        self.assertFalse(self.writes)
+
     def test_manual_reset_restores_setting_without_touching_other_system_settings(self):
         result=self.engine.perform('restart-earc')
         self.assertEqual(self.writes,['off','on']);self.assertEqual(result,'settings-restored')
