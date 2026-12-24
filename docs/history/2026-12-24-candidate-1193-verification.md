@@ -7,7 +7,7 @@ Integration began on `492239df`. The [release plan](../../release-plan.json)
 owns the PR and issue inventory. All times below are UTC+00:00.
 These are development checks. There is no selected release build or TV acceptance.
 
-All ten implementation heads are ancestors of [`d9b78284`](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/d9b78284edc33ed6760d2ef9e9f40df2d55fff8e).
+The first ten implementation heads are ancestors of [`d9b78284`](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/d9b78284edc33ed6760d2ef9e9f40df2d55fff8e).
 The collector and first-parent history agree on ten merges and seven issue
 links. The [nine-PR integration](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/f4406398e29d41c49969c0974a063a6a0ba17d3a)
 matched the first rehearsal. The final tree `5d96e3e94c4fccfc5431480092724e5928969cd4`
@@ -112,3 +112,62 @@ Do not infer a device result from any of the development checks.
 Active minutes per issue were not measured separately. CI intervals are in the
 [release timings](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1193) and overlap local work.
 No owner action was requested.
+
+## Additional integration on 24 December
+
+Work on #1194 through #1218 began at 10:59:19 UTC on `4c8d0083`.
+The original ten PRs and their evidence above remain part of the draft.
+The additional 25 PRs link to 26 more issues. #946 has two related changes
+and so does #1072. The release plan contains 35 implementation PRs and
+33 distinct issues. No build is selected. All timestamps below use UTC.
+
+### Combined checks
+
+The first rehearsal of this batch used tree `36be62f7357cad836b46e239e09aea1d038033c2`.
+Resolving #1202 retained both the standard Root upload limits and the
+passive check for an earlier submission without a local receipt. The
+updated diagnostics distinguish TV observations from local checkpoints.
+That change affected only `cytv/diagnostics.py`
+and `cytv/recovery_state.py` in the rehearsal. The diagnostics guide retains
+the sections on both matched requests and interrupted submissions.
+
+The reviewed tree `99b0c79a83becfafdfec621c57063f08a50da7e7` and
+[the merged result](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/f7509406818e0458e945bb701e3d5c26b2898dcd)
+differ only in the observer test described below. All 35 reviewed heads
+are in the history. The collector and the first-parent merge list agree.
+
+| Case | Expected behavior | Observed development evidence |
+| --- | --- | --- |
+| RC1193-INPUT | Preserve IR Home across repeated LG Home reports, reject stale Pause requests and recognize genuine exits after short Back taps. | Controller, watchdog, Helper diagnostics and screensaver suites passed 284 tests in one run. Additional Home, IR, resume, keep-source and compiled Helper replays passed on Node 23.11.0. |
+| RC1193-WINDOW2 | A closed window and a stale launch failure must not affect a newer Root Home. | All six entries in the packaged Root window suite passed with Chrome, simulated TV services and a synthetic profile. Root window and update dialog checks also passed. |
+| RC1193-ACCESS | Keep recovery available after the Homebrew access denial without submitting another request. | The Homebrew browser fixture passed the denial, saved operation, navigation and diagnostics cases. The installer settings fixture passed for both editions. |
+| RC1193-REMOVAL | Distinguish a visible overlay, missing Home reply and a failed final foreground read. Preserve the completion receipt across observer shutdown. | 347 Root tests passed across the removal, key filter and installation driver modules. Direct module loading initially omitted the test helper directory. Only the 39 import errors were retried with that directory on the Python path. Another 22 recovery cases passed. |
+| RC1193-DESKTOP2 | Report setup, local checkpoints, storage limits and removal outcomes without assuming an unobserved result. | 872 cases across the affected desktop and support modules. 870 passed on the first run. The full-partition case passed after adding the fixture directory to the import path. The exact legacy Node case was skipped. |
+| RC1193-RECEIPTS | Keep the local checkpoint and the observed TV submission distinct, preserve upload limits and require matching receipts. | After [#1202](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1202) changed, 122 focused cases passed on `499b3a20`. On the combined tree, 60 of 61 related cases passed. The same optional Node.js 0.12.2 test was skipped. [#1211](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1211) records a separate legacy runtime replay. These sets overlap. |
+| RC1193-RETRY | Retry an incomplete claim once after 100 ms. Keep a persistent empty claim unresolved. | [Linux shard 4](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51570559179/job/159388360317) counted subprocess polling delays. Two simulated pauses of 1 and 2 ms reproduced the failure. [The test fix](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/6f9095cf59419bb756a891f9c7b52d53f887cd74) limits the clock mock to the observer module. The simulation and both ordinary cases passed without changing the product or the assertion. |
+| RC1193-PACKAGES2 | Include the updated Helper, launch handling, Preview and rollback UI in the development packages. | `python scripts/build-cytv.py --payload-only` passed. Inspection found the changed JavaScript in all eight Root IPKs and the expected input checks in Helper. Both Updater bootstrap files matched the reviewed source. The early completion callback remains conditional on standard Root. |
+| RC1193-MAC2 | Check native Mac behavior after integrating the installer changes. | All nine cases in `python -m scripts.test_macos` passed locally. A [hosted job on #1196](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51552190247/job/159384432401) received HTTP 429 downloading a font for two package fixtures. Both are in the local suite. Some other hosted Mac jobs could not acquire runners. |
+| RC1193-GUIDES2 | Retain localized anchors and installation guidance. | Checked the 13 localized guides for Root update choices, attaching the JSON report and the Ribbon warning. Browser fixtures checked the TV Installer in 13 languages at both resolutions. Reviewed the completion screen guidance and [offline Ribbon evidence](2026-12-24-no-root-ribbon-reinstall.md). |
+
+### Remaining evidence
+
+The 26 additional issues have distinct outcomes. #1189 awaits release and
+still needs repeated Preview checks with the physical remote. #116 tracks
+separate Homebrew distribution and acceptance. #997 retains the earlier
+confirmed result. #1206 documents the choice of update or reinstall for
+#133. Recovery after losing the removal reply is separate work. The
+diagnostic changes for #946, #1072 and #1185 preserve evidence without
+establishing the original package outcome. The offline replay for #863 and
+#1105 cannot establish which package failed on either reporter's device.
+Keep requests for outstanding device results on their original issues.
+
+Retain the six dependencies above. Add IR Home, repeated Back, stale Pause,
+repeated screensaver Preview, closing and reopening Root Home, delayed
+Root upload, an interrupted Updater receipt, unconfirmed rollback and
+the Ribbon reinstall guard to the corresponding affected scenarios at
+freeze. The physical scope report still selects controls, startup, UI
+controls and update recovery. No release artifact, Homebrew promotion,
+TV session, acceptance or publication was selected during this extension.
+The [release timings](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1193) track the hosted checks
+and retries separately. Time per issue remains unknown. There was no
+owner wait.

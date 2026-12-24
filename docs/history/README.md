@@ -1,6 +1,7 @@
 # Release history and device evidence
 
 - [Candidate #1193 verification, 2026-12-24](2026-12-24-candidate-1193-verification.md) records integration checks, open device cases and limits on reuse.
+- [No-root Ribbon reinstall on 05.40.97, 2026-12-24](2026-12-24-no-root-ribbon-reinstall.md) compares the reported package rejections with an offline firmware replay.
 
 - [C1 cold boot and G6 streaming shortcuts, 2026-12-17](2026-12-17-c1-boot-g6-shortcuts.md) covers guarded Root startup and No-root popup dismissal.
 - [Home after standby, 2026-12-17](2026-12-17-home-standby.md) separates No-root presentation, Root shutdown evidence and C1 supervision failures.

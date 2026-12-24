@@ -65,6 +65,184 @@
       "pr": 1192,
       "issues": [],
       "summary": "Run shared CI on Linux and keep native macOS checks on relevant PRs and desktop builders."
+    },
+    {
+      "pr": 1194,
+      "issues": [
+        1084
+      ],
+      "summary": "Preserve an in-flight IR Home check across repeated reports of the same LG Home foreground"
+    },
+    {
+      "pr": 1195,
+      "issues": [
+        946
+      ],
+      "summary": "Keep the matched Root Updater failure visible during setup and subsequent status checks"
+    },
+    {
+      "pr": 1196,
+      "issues": [
+        875
+      ],
+      "summary": "Identify a visible Root overlay above matching content during webOS 6 removal diagnostics"
+    },
+    {
+      "pr": 1197,
+      "issues": [
+        892
+      ],
+      "summary": "Show unconfirmed standalone Root rollback steps and refresh status without retrying the operation"
+    },
+    {
+      "pr": 1198,
+      "issues": [
+        1189
+      ],
+      "summary": "Recover Root screensaver Preview after dismissal and share overlapping status checks"
+    },
+    {
+      "pr": 1199,
+      "issues": [
+        949
+      ],
+      "summary": "Verify No-root input removal after incomplete replies and keep recovery open if the input remains"
+    },
+    {
+      "pr": 1200,
+      "issues": [
+        1154
+      ],
+      "summary": "Keep storage estimates consistent near a capacity limit and explain compact setup eligibility when old files remain"
+    },
+    {
+      "pr": 1201,
+      "issues": [
+        1031
+      ],
+      "summary": "Identify the missing or invalid Home readback in the Root removal summary"
+    },
+    {
+      "pr": 1202,
+      "issues": [
+        1185
+      ],
+      "summary": "Keep an unverified Root submission visible on Node.js 0.12.2 even without a local pending operation"
+    },
+    {
+      "pr": 1203,
+      "issues": [
+        1072
+      ],
+      "summary": "Distinguish local standard Root installation checkpoints from verified TV progress"
+    },
+    {
+      "pr": 1204,
+      "issues": [
+        1079
+      ],
+      "summary": "Preserve the next No-root Home press\u2019s Pause opportunity after a stale fullscreen lookup"
+    },
+    {
+      "pr": 1205,
+      "issues": [
+        116
+      ],
+      "summary": "Show denied Homebrew access during TV Installer removal and preserve the original request"
+    },
+    {
+      "pr": 1206,
+      "issues": [
+        133
+      ],
+      "summary": "Explain when Root supports in-place updates and when a fresh installation would erase preferences"
+    },
+    {
+      "pr": 1207,
+      "issues": [
+        1175
+      ],
+      "summary": "Ignore tile actions on a closed Root Home window and stale launch failures after reopening"
+    },
+    {
+      "pr": 1208,
+      "issues": [
+        1121
+      ],
+      "summary": "Check once more for a late renderer decision during opt-in No-root Home diagnostics"
+    },
+    {
+      "pr": 1209,
+      "issues": [
+        143
+      ],
+      "summary": "Report the final foreground read failure separately from an unverified Home route during Root removal"
+    },
+    {
+      "pr": 1210,
+      "issues": [
+        1184
+      ],
+      "summary": "Identify the issue form fields for pasting the desktop draft and attaching the saved diagnostic report"
+    },
+    {
+      "pr": 1211,
+      "issues": [
+        410,
+        1069
+      ],
+      "summary": "Check package receipts and startup observations for interrupted Root Beta installations"
+    },
+    {
+      "pr": 1212,
+      "issues": [
+        1016
+      ],
+      "summary": "Distinguish missing shell ABI evidence from an unsupported shell in No-root issue drafts"
+    },
+    {
+      "pr": 1213,
+      "issues": [
+        1034
+      ],
+      "summary": "Confirm No-root app exits after repeated short Back taps while preserving hold behavior"
+    },
+    {
+      "pr": 1214,
+      "issues": [
+        315,
+        440
+      ],
+      "summary": "Report webOS 6 Root startup, settings and remote input observations in Doctor"
+    },
+    {
+      "pr": 1215,
+      "issues": [
+        863,
+        1105
+      ],
+      "summary": "Block a same-version No-root reinstall that could break Ribbon on firmware 05.40.97 with SDK 4.10.0"
+    },
+    {
+      "pr": 1216,
+      "issues": [
+        997
+      ],
+      "summary": "Show Installation complete after successful desktop setup when package, startup and Home checks all pass"
+    },
+    {
+      "pr": 1217,
+      "issues": [
+        946
+      ],
+      "summary": "Record confirmed standard Root Updater installation before observer shutdown can interrupt the receipt"
+    },
+    {
+      "pr": 1218,
+      "issues": [
+        1072
+      ],
+      "summary": "Allow slow standard Root file uploads while bounding stalls, file duration and acknowledgement waits"
     }
   ],
   "excluded": [],

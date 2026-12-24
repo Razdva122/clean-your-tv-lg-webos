@@ -228,6 +228,11 @@ physical Home-button result separately. For the Home check, start with an app
 or TV input on screen. Briefly press Home once on the physical remote and
 select what appeared. If you used a phone or network remote, choose **Skip**.
 
+When setup succeeds and all three results are confirmed, the installer
+shows **Installation complete**. Open **Details** to review your Home
+answer. If you skipped the check or Home opened somewhere else, follow
+the guidance beside that result.
+
 If Root setup shows **Could not verify** for **Startup readback**, the
 installer may say that the input monitor was still waiting or that it
 processed a signal after the deadline. Either way, startup remains
