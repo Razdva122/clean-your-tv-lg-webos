@@ -242,6 +242,13 @@ the record exists and another launcher is selected in Home Chooser, the installe
 screen offers **Check status** instead of **Restore LG Home**: only Home Chooser
 can bring LG Home back then.
 
+For reinstallation after LG Home is reselected, the Homebrew edition
+reader recognizes an explicit null override with stock profiles, supported
+idle Home and an installed Chooser with no selection. The coordinator verifies
+the launcher gate as well. Only a pending product request bound to Home
+Chooser can initialize this null override through the existing one-shot LG
+Home setup journal. An unrelated or inactive request cannot authorize it.
+
 During removal, Home Chooser can clear the settings service's
 `defaultApps.home` override to explicit JSON null. The coordinator accepts
 this only with the external manager record, no local routing evidence,
