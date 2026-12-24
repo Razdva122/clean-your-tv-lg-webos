@@ -288,3 +288,9 @@ Mit Aktuelle Einstellungen beibehalten überspringst du die Anpassung. Der Schal
 ## Updates auf einem Fernseher mit Root
 
 Wenn ein selbstaktualisierender System Updater eingerichtet ist, nutzen Sie **Softwareupdates → Update-Center öffnen → Alles aktualisieren** für Root oder No-root auf einem Fernseher mit Root. Lassen Sie den Fernseher bis zum Abschluss eingeschaltet. Zur Reparatur nur des Updaters öffnen Sie Home und wählen **Softwareupdates → Update-Center öffnen → Wiederherstellung → System Updater neu installieren**; Home und Einstellungen bleiben erhalten. No-root ohne Root-Zugriff verwendet weiterhin die Installation über den Computer. Verwenden Sie für ein No-root-Update mit Ribbon diese vollständige Aktualisierung oder das Installationsprogramm auf dem Computer. Ein älterer eigenständiger Home Updater kann melden, dass das signierte Update nicht verfügbar ist.
+
+- Wenn der Installer **Root (experimentell)** angezeigt hat, überspringen Sie TV-Updates und die Einrichtung des System Updaters. Eine neue Version lässt sich nur über eine Neuinstallation vom Computer aus einspielen. Bestätigen Sie **Root neu installieren?** nur, wenn Sie Ihre CYTV-Einstellungen löschen möchten.
+- Bei der Standardinstallation von Root wählen Sie **Alles aktualisieren** nur, wenn die Schaltfläche aktiv ist und die Liste den Eintrag **Home-Steuerungsumgebung** enthält.
+- Der ältere eigenständige **Root-Updater** aktualisiert nur Home. Für ein vollständiges Update der Standardinstallation [richten Sie zuerst den System Updater ein](../UPDATES.md#update-an-older-root-installation-from-a-computer) und wählen dann **Root von diesem Computer aktualisieren**.
+
+Bei unklarer Installationsart, fehlendem Update oder ausstehender Wiederherstellung halten Sie an. Wählen Sie am Computer mit der gespeicherten Verbindung **Wartung → TV-Status prüfen**.

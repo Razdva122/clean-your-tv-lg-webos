@@ -290,3 +290,9 @@ Mantieni le impostazioni attuali salta la personalizzazione. L’interruttore mo
 ## Aggiornamenti su un televisore con root
 
 Se è configurato System Updater con aggiornamento autonomo, usa **Aggiornamenti software → Apri il centro aggiornamenti → Aggiorna tutto** per Root o No-root su un televisore con root. Lascia il televisore acceso fino al termine. Per riparare solo l’aggiornatore, apri Home e scegli **Aggiornamenti software → Apri il centro aggiornamenti → Ripristino → Reinstalla System Updater**; Home e le impostazioni vengono conservati. No-root senza accesso root continua a usare l’installazione dal computer. Per aggiornare No-root con Ribbon, usa questo aggiornamento completo o il programma di installazione sul computer. Una vecchia versione autonoma di Home Updater potrebbe indicare che l’aggiornamento firmato non è disponibile.
+
+- Se il programma di installazione indicava **Root (sperimentale)**, salta gli aggiornamenti dal TV e la configurazione di System Updater. Per cambiare versione devi reinstallare Root dal computer. Conferma **Reinstallare Root?** solo se accetti di perdere le impostazioni di CYTV.
+- Per un’installazione standard di Root, scegli **Aggiorna tutto** solo se il pulsante è attivo e l’elenco include **Ambiente di controllo di Home**.
+- Il vecchio strumento autonomo **Aggiornamento Root** aggiorna solo Home. Per aggiornare l’intera installazione standard di Root, [configura prima System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) e poi scegli **Aggiorna Root da questo computer**.
+
+Se non sai quale installazione hai, l’aggiornamento non è disponibile o c’è un ripristino in sospeso, fermati. Sul computer scegli **Manutenzione → Controlla lo stato della TV** e usa la connessione salvata.

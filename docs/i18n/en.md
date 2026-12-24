@@ -292,3 +292,9 @@ Choose Keep current settings to skip customization. The mode switch shows its cu
 ## Updates on a rooted TV
 
 If a self-updating System Updater has been set up, use **Software updates → Open update center → Update all** for Root or No-root on a rooted TV. Keep the TV powered on until it finishes. To repair only the updater, open Home and choose **Software updates → Open update center → Recovery → Reinstall System Updater**; Home and your settings stay unchanged. No-root without root still uses the computer installation method. For a No-root update that includes Ribbon, use this complete update or the computer installer. An older standalone Home Updater may report that the signed update is unavailable.
+
+- If the installer showed **Root (experimental)**, skip TV updates and System Updater setup. Changing versions requires a fresh installation. On your computer, confirm **Reinstall Root?** only if you accept losing your CYTV settings.
+- For standard Root, use **Update all** only when the button is enabled and the update includes **Home control runtime**.
+- The older standalone **Root Updater** updates only Home. For a full update of standard Root, [prepare System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) before choosing **Update Root from this computer**.
+
+Stop if you’re unsure which installation you have, the update is unavailable or recovery is pending. On your computer, choose **Maintenance → Check TV status** with the saved connection.

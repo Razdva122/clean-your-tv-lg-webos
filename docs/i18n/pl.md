@@ -289,3 +289,9 @@ Zachowaj obecne ustawienia pomija dostosowanie. Przełącznik pokazuje obecny st
 ## Aktualizacje na telewizorze z rootem
 
 Jeśli skonfigurowano System Updater z funkcją samodzielnej aktualizacji, użyj **Aktualizacje oprogramowania → Otwórz centrum aktualizacji → Aktualizuj wszystko** dla Root lub No-root na telewizorze z rootem. Pozostaw telewizor włączony do zakończenia. Aby naprawić tylko aktualizator, otwórz Home i wybierz **Aktualizacje oprogramowania → Otwórz centrum aktualizacji → Odzyskiwanie → Zainstaluj ponownie System Updater**; Home i ustawienia zostaną zachowane. No-root bez roota nadal wymaga instalacji z komputera. Aby zaktualizować No-root z motywem Ribbon, użyj tej pełnej aktualizacji lub instalatora na komputerze. Starszy samodzielny Home Updater może wyświetlić komunikat, że podpisana aktualizacja jest niedostępna.
+
+- Jeśli instalator wyświetlił **Root (eksperymentalny)**, pomiń aktualizacje z telewizora i konfigurację narzędzia System Updater. Aby zmienić wersję, zainstaluj Root ponownie z komputera. Potwierdź **Zainstalować Root ponownie?** tylko wtedy, gdy zgadzasz się na usunięcie ustawień CYTV.
+- W standardowej instalacji Root wybierz **Aktualizuj wszystko** tylko wtedy, gdy przycisk jest aktywny, a na liście widnieje **Środowisko sterowania Home**.
+- Starszy samodzielny **Aktualizator Root** aktualizuje tylko Home. Aby zaktualizować całą standardową instalację Root, [najpierw skonfiguruj System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer), a następnie wybierz **Zaktualizuj Root z tego komputera**.
+
+Jeśli nie wiesz, jaki masz typ instalacji, aktualizacja jest niedostępna lub trwa odzyskiwanie, zatrzymaj się. Na komputerze wybierz **Konserwacja → Sprawdź stan telewizora** i użyj zapisanego połączenia.

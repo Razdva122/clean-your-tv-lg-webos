@@ -113,6 +113,11 @@ repeating power cycles or clear the unfinished operation manually.
 
 ### Root reinstallation through the installer
 
+For an update that keeps your preferences, first [check which Root update
+method applies](UPDATES.md#choose-your-update-method). If setup showed
+**Root (experimental)**, changing the Root version requires a fresh installation
+after verified removal. Cancel the reinstallation if you want to keep your settings.
+
 If setup asks you to restore LG Home first, choose **Maintenance → Return to
 LG Home** with the same Root connection or run `cytv restore --edition root`.
 Wait for confirmation before starting setup again. Returning to LG Home
@@ -132,7 +137,7 @@ starts installation. Earlier recovery records remain on the computer. A retained
 runtime cannot be silently activated as the newly selected runtime: both the
 worker and pre-activation checks compare actual code against the installer bundle.
 Fresh, recognized activation refusals have specific explanations; historical logs
-are not attributed to a new attempt. Native C1 remains fresh-install-only.
+are not attributed to a new attempt.
 
 The following manual steps are for the source installations described above.
 

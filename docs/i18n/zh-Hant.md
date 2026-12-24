@@ -288,3 +288,9 @@ Developer Mode 的 No-root 提供自動續期；請繼續檢查官方計時器�
 ## 已 root 電視上的更新
 
 如果已設定可自行更新的 System Updater，已 root 電視上的 Root 或 No-root 可使用 **軟體更新 → 開啟更新中心 → 全部更新**。完成前請保持電視開機。若要僅修復更新工具，請開啟 Home，選擇 **軟體更新 → 開啟更新中心 → 復原 → 重新安裝 System Updater**；Home 和設定將保留。沒有 root 權限的 No-root 仍需透過電腦安裝。更新含有 Ribbon 的 No-root 時，請使用上述完整更新或電腦安裝程式。舊版獨立 Home Updater 可能會提示簽署的更新無法使用。
+
+- 如果安裝時顯示 **Root（實驗性）**，請略過電視端更新，也不要設定 System Updater。若要更換版本，需從電腦重新安裝 Root。只有在同意清除 CYTV 設定時，才確認 **重新安裝 Root？**
+- 標準版 Root 使用者請先查看更新清單。只有清單中包含 **Home 控制執行環境** 且 **全部更新** 按鈕可用時，才按下該按鈕。
+- 舊版獨立的 **Root Updater** 只能更新 Home。若要完整更新標準版 Root，請[先設定 System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer)，再選擇 **從這台電腦更新 Root**。
+
+如果不確定安裝類型、更新無法使用或復原尚未完成，請先停止操作。在電腦上選擇 **維護 → 檢查電視狀態**，使用已儲存的連線。

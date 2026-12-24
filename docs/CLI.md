@@ -143,18 +143,22 @@ Do not disable system-wide security settings.
 
 ## Root updates included
 
-The Root installer includes Root Updater. In the same installation it installs
-Root Home, prepares its exact package as the rollback baseline, registers the
-independent updater and boot recovery worker, and verifies the service before
-enabling Root Home. No separate updater command is needed. Subsequent compatible
-edition release sets install from Settings → Software updates after the separate
-System Updater bootstrap described below.
+If the version summary shows **Root (experimental)**, skip
+`enable-system-updates` and `update-root`. Read the [experimental Root
+instructions](UPDATES.md#experimental-root) before choosing a reinstallation.
+
+Standard Root setup installs Root Home and Root Updater. It saves the exact
+Home package for rollback, registers the independent updater and boot recovery
+worker, and verifies the service before enabling Root Home. No separate command
+is needed to install Root Updater. For complete updates from **Settings →
+Software updates**, first set up System Updater as described below.
 
 If updater setup or verification fails, activation stops with LG Home selected
 and the operation receipt retained. Run `cytv status` and inspect the retained
 setup state before retrying; an interrupted setup is not automatically replayed.
-Existing updater installations are not overwritten by reinstall: their recovery
-runtime is pinned. Use TV updates, or reviewed recovery if the updater is broken.
+Use [the update method for your installation](UPDATES.md#choose-your-update-method)
+or recovery if the updater is broken. A confirmed Root reinstallation removes
+the previous installation and saved preferences.
 Infrastructure migrations can still require a computer. This combined flow needs
 real-TV acceptance; automated tests do not establish hardware compatibility.
 
@@ -193,7 +197,11 @@ six-character Developer Mode passphrase exactly, including letter case; if the
 failure persists, compare key retrieval with LG's official CLI. Do not attach
 private keys or passphrases to an issue.
 
-After connecting, cytv reads the installed TV versions and shows current → bundled version for Home and Home Helper (No-root), or Root and Root Updater. Review and confirm before installation. First installs, reinstalls and downgrades are labeled separately; `--yes` skips confirmation but still prints the versions.
+After connecting, cytv shows the installed and bundled versions for Home and
+Home Helper (No-root), Root and Root Updater (standard Root), or just
+**Root (experimental)**. Review the versions before installation. Even when
+the version row says **Update**, a **Reinstall Root?** prompt means full
+replacement. It requires separate confirmation even with `--yes`.
 
 The wizard separates steps with headings, whitespace and numbered options.
 On an interactive terminal each major step starts a fresh screen; scrollback is
@@ -425,7 +433,7 @@ TV pairing may still be required for installation; use the wizard for first setu
 
 ## Enable whole-edition updates (1.1.0)
 
-For Root with an existing trusted root SSH connection, use
+For standard Root with an existing trusted root SSH connection, use
 `cytv enable-system-updates --edition root`. For the No-root edition on a rooted
 TV, use the manual supervisor bootstrap with `--edition no-root` and a root SSH
 alias in the linked guide; a cytv No-root profile connects as `prisoner`.
