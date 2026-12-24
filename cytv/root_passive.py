@@ -254,7 +254,12 @@ PROGRAM = READERS + r'''
   lines.forEach(function(line){
    if(/^(?:(?:subprocess|builtins)[.])?(ValueError|RuntimeError|CalledProcessError|OSError|PermissionError|FileNotFoundError|TypeError|KeyError):/.test(line))out.worker='exception-recorded';
   });
-  if(failedUpdater){out.stage='root-updater';out.updater_failure=updaterFailure(worker,lines);}
+  if(failedUpdater){
+   out.stage='root-updater';out.updater_failure=updaterFailure(worker,lines);
+   // The request retains the original exception even if the log tail has no complete traceback.
+   if(request.failure&&WORKER_EXCEPTIONS.indexOf(request.failure.exception_type)!==-1)
+    out.failure={exception_type:request.failure.exception_type};
+  }
   out.python=python();
   // Detect record replacement during the other reads; this is still no lock or
   // proof of quiescence, code execution, full inventory or cancellation safety.
@@ -569,6 +574,7 @@ def collect_beta(remote, pending=None):
 
 
 def program(operation, pending=None):
+    from .diagnostic_context import WORKER_EXCEPTIONS
     from .errors import HOME_CONFLICT_PATHS
     if not isinstance(operation,str) or not re.fullmatch('[a-f0-9]{32}',operation):
         raise ValueError('original_operation_required')
@@ -586,6 +592,7 @@ def program(operation, pending=None):
     stage = (pending or {}).get('product_payload')
     return (PROGRAM.replace('PRODUCT_STAGE', json.dumps(stage if product_path(stage) else None)).replace('OPERATION',json.dumps(operation)).replace('STATES',json.dumps(states))
             .replace('HOME_CONFLICT_PATHS', json.dumps(HOME_CONFLICT_PATHS))
+            .replace('WORKER_EXCEPTIONS', json.dumps(WORKER_EXCEPTIONS))
             .replace('NATIVE_REQUEST',json.dumps(is_native_pending(pending))))
 
 
@@ -638,9 +645,16 @@ def collect(remote, operation, pending=None):
                 and value['python'] in ('system-default-unverified','private-bytes-match-unexecuted')):
             if set(value) == fields:
                 return value
-            if set(value) == fields | {'stage', 'updater_failure'} and value['stage'] == 'root-updater':
-                from .diagnostic_context import updater_failure_summary
-                if value['updater_failure'] == updater_failure_summary(value['updater_failure']):
+            if value.get('stage') == 'root-updater':
+                from .diagnostic_context import WORKER_EXCEPTIONS, updater_failure_summary
+                if 'failure' in value:
+                    failure = value['failure']
+                    if (not isinstance(failure, dict) or set(failure) != {'exception_type'}
+                            or failure['exception_type'] not in WORKER_EXCEPTIONS):
+                        return dict(schema=1,status='unsafe')
+                    fields.add('failure')
+                if (set(value) == fields | {'stage', 'updater_failure'} and
+                        value['updater_failure'] == updater_failure_summary(value['updater_failure'])):
                     return value
     except (TypeError,ValueError):pass
     return dict(schema=1,status='unsafe')

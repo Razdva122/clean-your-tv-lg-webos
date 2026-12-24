@@ -1,5 +1,5 @@
 """Current recovery readbacks for display and export. Never admission evidence."""
-from .diagnostic_context import choice, mapping, status_summary
+from .diagnostic_context import WORKER_EXCEPTIONS, choice, mapping, status_summary, updater_failure_summary
 from .recovery_ui import REMOVAL_BLOCKERS, REMOVAL_STAGES, removal_milestones
 
 LABELS = {'home':'Home destination', 'packages':'Package evidence', 'remaining':'Unfinished step',
@@ -57,6 +57,17 @@ def home_destination(edition, device):
         except (AttributeError, TypeError):
             pass  # An incomplete optional status cannot identify the destination.
     return 'Home routing is unknown.'
+
+
+def _updater_failure(product):
+    if (product.get('stage') != 'root-updater' or product.get('state') != 'recovery_required'
+            or product.get('home_changed') is not False or product.get('can_resume') is True):
+        return None
+    # A global bootstrap phase alone cannot identify the failed check.
+    trace = updater_failure_summary(product.get('updater_failure'))
+    if 'boundary' in trace and 'check' in trace:
+        return '{boundary}, {check}'.format(**trace)
+    return choice(mapping(product.get('failure')).get('exception_type'), WORKER_EXCEPTIONS, None)
 
 
 def summary(profile, pending, observation, tv_info, assessment, *, reason=None, failed=False,
@@ -139,6 +150,12 @@ def summary(profile, pending, observation, tv_info, assessment, *, reason=None, 
         if removal and code != 'restart-required' and choice(code, REMOVAL_BLOCKERS, None) and REMOVAL_BLOCKERS[code]:
             check = REMOVAL_BLOCKERS[code]
             break
+    if profile['edition'] == 'root' and not removal and not update and (detail := _updater_failure(product)):
+        message = 'Root Updater setup failed ({detail}).'.format(detail=detail)
+        if assessment['reason'] == 'foreign-operation':
+            check = CHECKS['foreign-operation'] + ' ' + message
+        elif check in (None, TERMINAL):
+            check = message
     # The standard export already validates the check/cause pair and removes
     # raw TV replies. Present its exact failure even when a generic guard failed.
     if cleanup_readback:

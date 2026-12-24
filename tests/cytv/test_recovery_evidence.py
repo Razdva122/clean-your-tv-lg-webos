@@ -63,6 +63,38 @@ class RecoveryEvidenceTests(unittest.TestCase):
                 self.assertEqual(facts['packages'], 'Package state is unknown.')
                 self.assertNotIn('PRIVATE', json.dumps(facts))
 
+    def test_updater_check_requires_a_matching_operation_and_a_known_traceback(self):
+        pending = dict(action='install', stage='coordinator-submitted', product_operation='a' * 32)
+        product = dict(operation='a' * 32, state='recovery_required', stage='root-updater',
+                       home_changed=False, can_resume=False)
+        observed = {'device': {'product': product}, 'pending': pending}
+        for detail in ({'journal':'complete'}, {'check':'stock-home-routing'},
+                       {'boundary':'preflight', 'check':'PRIVATE'}):
+            product['updater_failure'] = detail
+            facts = self.report(pending, observed, action='status')
+            self.assertNotIn('stock-home-routing', facts['check'])
+            self.assertNotIn('PRIVATE', json.dumps(facts))
+            self.assertEqual(facts['packages'], 'Package state is unknown.')
+        product['updater_failure'] = {'boundary':'preflight', 'check':'stock-home-routing'}
+        facts = self.report(pending, observed, action='status')
+        self.assertIn('stock-home-routing', facts['check'])
+        product['operation'] = 'b' * 32
+        facts = self.report(pending, observed, action='status')
+        self.assertNotIn('stock-home-routing', facts['check'])
+        self.assertIn('reservation', facts['check'])
+
+    def test_active_updater_refusal_displays_only_the_known_exception_type(self):
+        product = dict(operation='a' * 32, state='recovery_required', stage='root-updater',
+                       home_changed=False, can_resume=False, failure={'exception_type':'PRIVATE'})
+        observed = {'device': {'product': product}, 'pending': None, 'active_operation': 'a' * 32}
+        facts = self.report(status=observed, action='status')
+        self.assertNotIn('PRIVATE', json.dumps(facts))
+        product['failure'] = {'exception_type':'ValueError', 'message':'PRIVATE'}
+        facts = self.report(status=observed, action='status')
+        self.assertIn('ValueError', facts['check'])
+        self.assertIn('reservation', facts['check'])
+        self.assertNotIn('PRIVATE', json.dumps(facts))
+
     def test_receipt_mismatch_cannot_lend_old_readback_or_continuation(self):
         old = {'action':'activate-root', 'stage':'enable'}
         pending = dict(old, stage='launch')
