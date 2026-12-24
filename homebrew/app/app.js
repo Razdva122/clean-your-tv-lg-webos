@@ -116,6 +116,8 @@
     hint.textContent = t('navigation');
   }
   function observedChecks() {
+    if (cleanOperation)
+      return progress.observe(inspected, cleanResult, cleanFailure);
     return progress.observe(
       inspected,
       job,
@@ -285,7 +287,7 @@
         code
       );
     }
-    if (data && !hideAdvice && code !== 'homebrew_exec_denied') {
+    if (data && !hideAdvice) {
       var description = element('div');
       diagnostics.explain(description, data, t);
       content.insertBefore(description, actions);
@@ -429,7 +431,7 @@
       cleanVerified() ||
         result.restart_required === true ||
         (canContinueClean() && result.code === 'removal-pending') ||
-        !!cleanTileResult
+        (!!cleanTileResult && cleanFailure !== 'homebrew_exec_denied')
     );
     focus(tileRemoved ? 'close' : 'refresh');
     if (
@@ -515,7 +517,7 @@
       var denied = controls();
       button(denied, 'refresh', t('refresh'), refresh);
       button(denied, 'close', t('close'), close);
-      addDiagnostics(job, 'homebrew_exec_denied');
+      addDiagnostics(job, 'homebrew_exec_denied', true);
       focus('refresh');
       return;
     }

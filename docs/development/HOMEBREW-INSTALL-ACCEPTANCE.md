@@ -2,12 +2,14 @@
 
 The [Installer 0.1.0 C3 session](../history/2026-11-28-homebrew-installer-0.1.0.md) records the verified package update, blocked Root review and remaining device cases.
 
-The candidate package ID is `io.github.razdva122.cytvinstaller`. The October
-and November device observations below used the earlier draft ID
-`com.cleanyourtv.installer`. Their exact artifacts, hashes and outcomes remain
-part of the historical record. Acceptance of the new ID requires a selected
-IPK and tests of its package registration, foreground identity, app-originated
-access, and removal. Record its product workflow against those same bytes.
+The [original access report](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/116)
+and the first HB08 run at `1337f4c6` used `com.cleanyourtv.installer`.
+The [clean setup](#c3-clean-install-and-removal-with-setup-checks-2026-11-26)
+at `506e70e8` and [TV removal](#c3-full-removal-from-the-tv-installer-2026-11-27)
+at `9b7ce111` used `io.github.razdva122.cytvinstaller` with stock Homebrew
+Channel 0.8.0. These results cover their respective development IPKs.
+Verify package registration, foreground identity, app-originated access,
+the product workflow and removal on the exact IPK selected for publication.
 
 The [October catalog record](https://github.com/Razdva122/clean-your-tv-lg-webos/blob/edd4053f495cebf14f49ff5d9d9df1d60402a72b/homebrew/catalog/SUBMISSION.md)
 records the earlier package's isolated installation and webOS 11/Homebrew
