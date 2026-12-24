@@ -228,6 +228,12 @@ physical Home-button result separately. For the Home check, start with an app
 or TV input on screen. Briefly press Home once on the physical remote and
 select what appeared. If you used a phone or network remote, choose **Skip**.
 
+If Root setup shows **Could not verify** for **Startup readback**, the
+installer may say that the input monitor was still waiting or that it
+processed a signal after the deadline. Either way, startup remains
+unconfirmed. Choose **Save diagnostic report** for this attempt and
+keep the saved TV connection for recovery.
+
 If Clean Your TV Home appears, you can continue using it. If LG Home appears,
 check whether Home control is active. If the screen stays the same, keep the
 current setup and save the diagnostic report.

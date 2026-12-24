@@ -1,7 +1,72 @@
 {
   "schema": 1,
   "version": null,
-  "changes": [],
+  "changes": [
+    {
+      "pr": 1076,
+      "issues": [],
+      "summary": "Select the Root package automatically and check versions. Keep signed product updates disabled on Node.js 0.12.2 and compositor Home."
+    },
+    {
+      "pr": 1163,
+      "issues": [
+        1161
+      ],
+      "summary": "Refresh same-attempt Root launch diagnostics after LG Home recovery. The original launch failure remains open."
+    },
+    {
+      "pr": 1166,
+      "issues": [
+        1136
+      ],
+      "summary": "Record a confirmed card change when a popup has no generation ID during opt-in Home diagnostics. Keep dismissal rules unchanged."
+    },
+    {
+      "pr": 1177,
+      "issues": [
+        1089
+      ],
+      "summary": "Explain input waits and late responses in desktop Startup readback without treating startup as verified."
+    },
+    {
+      "pr": 1178,
+      "issues": [
+        1167
+      ],
+      "summary": "Explain an unconfirmed Home recording without prescribing a Helper restart. The underlying routing issue remains open."
+    },
+    {
+      "pr": 1181,
+      "issues": [],
+      "summary": "Wait for active power or retry a refused automatic Home launch without clearing a safety stop."
+    },
+    {
+      "pr": 1183,
+      "issues": [
+        1180
+      ],
+      "summary": "Add Hungarian to shared Home menus, themes, wallpaper and weather. Accept the new profile readers at both resolutions."
+    },
+    {
+      "pr": 1187,
+      "issues": [
+        1179
+      ],
+      "summary": "Reduce No-root Magic Home polling delay and preserve valid wake and opening transitions. Overall TV performance remains unverified."
+    },
+    {
+      "pr": 1188,
+      "issues": [
+        1182
+      ],
+      "summary": "Hand off No-root Home to LG Settings and preserve a Home press from Live TV. Physical remote behavior still needs confirmation."
+    },
+    {
+      "pr": 1192,
+      "issues": [],
+      "summary": "Run shared CI on Linux and keep native macOS checks on relevant PRs and desktop builders."
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }

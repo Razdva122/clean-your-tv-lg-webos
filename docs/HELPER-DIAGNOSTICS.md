@@ -13,6 +13,12 @@ Choose the TV and No-root connection using the existing connection flow.
 3. Select **Save report** (desktop: **Save diagnostic report…**) and attach the
    resulting single JSON file to the issue. Say which app stayed visible.
 
+If the desktop installer cannot confirm the start of recording, leave the
+remote untouched. Choose **Save diagnostic report…** on that result screen.
+The installer may show that Helper was stopped when checked. A saved exit
+can belong to an earlier session. Keep the current setup while the report
+is reviewed.
+
 No terminal commands, manual log collection or separate C5 Helper are required.
 
 ### Capture a problem after waking the TV
@@ -118,7 +124,9 @@ JSON file. No credentials, addresses, full app inventory, raw logs or arbitrary
 error text are copied. The report does include the observed application IDs and
 timing. `complete` means the window expired, not that Home worked; check for an
 actual Home event and usable foreground observations before drawing conclusions.
-A missing start acknowledgement tells the user to update/start Helper.
+The desktop installer reports a missing start acknowledgement as unconfirmed.
+It reports an inactive Helper only when a failed or stopped state agrees
+with an explicit indication that the controller was not running.
 
 ## Draft reply for #12 — send only after the RC is available
 
@@ -310,9 +318,10 @@ Correlate handoffState with launchSequence and the existing window timeline.
   missing-generation-card-changed records at most once when the physical
   popup observer confirms a non-player-list card and then a listed player,
   both without a generation on the default display (zero or unspecified).
-  Each observation requires a matching read. The shared foreground stream
-  cannot set this flag. Other transitions can go unreported. This does not
-  identify the opening, establish a baseline or authorize dismissal.
+  Each observation requires a matching read. Neither a Settings overlay nor
+  the shared foreground stream can set this flag. Other transitions can go
+  unreported. The flag cannot identify the opening, establish a baseline
+  or authorize dismissal.
   baseline establishes the initial card. unchanged, pair-changed and
   unsupported-player cannot trigger dismissal.
 - published confirms only a successful channel write. It does not prove

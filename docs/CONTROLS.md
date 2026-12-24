@@ -62,6 +62,13 @@ confirmed missing signal keep static tiles.
 Firmware can still play audio or switch HDR despite element mute; silence is not
 guaranteed. Home does not change global TV mute/HDR settings automatically.
 
+## Open LG TV settings
+
+On No-root, choose **Home settings → Advanced → TV settings**. When webOS
+accepts the request, Home steps aside. If the panel stays hidden,
+check which app is on screen and use the remote’s Settings button there.
+The TV handles that button.
+
 ## Return to LG Home
 
 **Press Home three times within two seconds.** Home interception stops and LG
