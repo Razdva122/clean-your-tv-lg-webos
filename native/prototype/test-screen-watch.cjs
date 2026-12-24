@@ -1083,3 +1083,45 @@ test('only an uninterrupted app observation can make a Back probe emit Home', ()
     watch.watcher.close();
   }
 });
+
+test('#1182: only a confirmed LG settings overlay on the popup display is a handoff hint', () => {
+  const c = setup(),
+    socket = c.WS.last,
+    seen = [];
+  socket.emit('message', JSON.stringify({ type: 'registered' }));
+  c.watcher.setPopupObserver((x) => seen.push(x.settingsOverlay));
+  const subscription = socket.sent.at(-1).id;
+  for (const appId of [
+    'com.palm.app.settings',
+    'com.webos.app.quicksettings'
+  ]) {
+    const overlay = { appId, windowType: '_WEBOS_WINDOW_TYPE_OVERLAY' };
+    for (const invalid of [
+      { hidden: true },
+      { visible: false },
+      { obscured: true },
+      { displayId: 2 },
+      { appId: 'other' },
+      { windowType: '_WEBOS_WINDOW_TYPE_CARD' }
+    ]) {
+      const before = socket.sent.length;
+      sendWindows(socket, subscription, [
+        lg,
+        popup,
+        { ...overlay, ...invalid }
+      ]);
+      a.equal(socket.sent.length, before);
+    }
+    sendWindows(socket, subscription, [lg, popup, overlay]);
+    const read = socket.sent.at(-1);
+    a.equal(read.type, 'request');
+    sendWindows(socket, read.id, [lg, popup]);
+    a.ok(!seen.includes(appId));
+    sendWindows(socket, subscription, [lg, popup, overlay]);
+    sendWindows(socket, socket.sent.at(-1).id, [overlay, popup, lg]);
+    a.equal(seen.at(-1), appId);
+  }
+  a.equal(seen.length, 2);
+  a.deepEqual(c.events, []);
+  c.watcher.close();
+});

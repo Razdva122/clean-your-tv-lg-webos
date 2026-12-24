@@ -1144,6 +1144,71 @@ test('IR Home starts immediately when LG Home arrives during the delay', () => {
   c.advance(500);
   assert.equal(c.homeCalls().length, 2, 'cancel the original delay');
 });
+test('#1182: physical Home from Live TV survives a late LG takeover before the context read', () => {
+  for (const transition of [
+    'direct',
+    'gap',
+    'cover',
+    'cover-back',
+    'other',
+    'late',
+    'back',
+    'reset'
+  ]) {
+    const c = controller();
+    c.fg(LIVE_TV);
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    if (transition === 'gap') c.fg('');
+    if (transition === 'cover' || transition === 'cover-back') c.fg(COVER);
+    if (transition === 'other') c.fg('youtube.leanback.v4');
+    if (transition === 'back' || transition === 'cover-back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (transition === 'reset') c.reset();
+    c.advance(transition === 'late' ? 2600 : 150);
+    c.fg(LG);
+    const reply = c.ribbonControl('presentationContext');
+    assert.equal(
+      reply.generation === launch.request.params.cytvHome.generation,
+      ['direct', 'gap', 'cover'].includes(transition),
+      transition
+    );
+    assert.equal(reply.eligible, false);
+    assert.equal(c.homeCalls().length, 2);
+  }
+});
+test('#1182: a verified settings overlay releases only the matching popup over its original card', () => {
+  for (const mode of [
+    'physical',
+    'ordinary',
+    'stale',
+    'different',
+    'initial',
+    'display'
+  ]) {
+    const c = controller();
+    const ordinary = mode === 'ordinary';
+    const reply = ordinary
+      ? c.ribbonControl('handoffSession')
+      : physicalPopup(c);
+    const generation = ordinary ? undefined : reply.generation;
+    if (mode !== 'initial') observedCard(c, LG, generation);
+    c.popupObserver()({
+      appId: mode === 'different' ? LIVE_TV : LG,
+      generation: mode === 'stale' ? generation + 1 : generation,
+      displayId: mode === 'display' ? 1 : undefined,
+      settingsOverlay: 'com.palm.app.settings',
+      observedAt: c.clock.Date.now()
+    });
+    assert.equal(
+      c.files.has(handoffPath),
+      ordinary || mode === 'physical',
+      mode
+    );
+  }
+});
+
 test('IR Home from Live TV waits for the reported late LG foreground', () => {
   const c = controller();
   c.fg(LIVE_TV);
