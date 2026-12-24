@@ -529,7 +529,8 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                     if item.get('handoffState') in (
                             'subscribing', 'unavailable', 'rejected', 'layout-unconfirmed', 'retired',
                             'read-timeout', 'read-failed', 'read-invalid', 'read-replaced', 'read-mismatch',
-                            'missing-generation', 'wrong-generation', 'baseline', 'unchanged',
+                            'missing-generation', 'missing-generation-card-changed',
+                            'wrong-generation', 'baseline', 'unchanged',
                             'pair-changed', 'unsupported-player', 'published', 'write-failed'):
                         clean['handoffState'] = item['handoffState']
                 if clean['trigger'] == 'presentation-outcome' and item.get('outcome') in (

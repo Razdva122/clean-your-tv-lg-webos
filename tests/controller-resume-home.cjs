@@ -1459,6 +1459,50 @@ test('#1136: opt-in popup evidence distinguishes missing generation and an unkno
     'published'
   ]);
 });
+test('#1136: only the private observer reports a confirmed unbound card change', () => {
+  const c = controller();
+  const player = 'youtube.leanback.v4';
+  const changes = () =>
+    c.logs.filter((x) => x.handoffState === 'missing-generation-card-changed');
+  physicalPopup(c);
+  observedCard(c, 'com.example.private', undefined);
+  observedCard(c, player, undefined);
+  assert.equal(changes().length, 0);
+  c.advance(1000);
+  c.command('diagnostics-start');
+  const { generation } = physicalPopup(c);
+  const old = c.popupObserver();
+  const overlay = { settingsOverlay: 'com.palm.app.settings' };
+  old({ ...overlay, appId: 'com.example.private' });
+  observedCard(c, player, undefined);
+  assert.equal(changes().length, 0);
+  observedCard(c, 'com.example.private', undefined);
+  old({ ...overlay, appId: player });
+  assert.equal(changes().length, 0);
+  assert(!c.files.has(handoffPath));
+  c.fg(player);
+  observedCard(c, 'com.example.private', undefined);
+  old({ appId: player, displayId: 1 });
+  assert.equal(changes().length, 0);
+  for (let i = 0; i < 3; i++) observedCard(c, player, undefined);
+  assert.equal(changes().length, 1);
+  assert.equal(changes()[0].foreground, null);
+  assert(!JSON.stringify(c.logs).includes('com.example.private'));
+  observedCard(c, player, generation);
+  assert.equal(c.logs.at(-1).handoffState, 'baseline');
+  assert(!c.files.has(handoffPath));
+  c.advance(1000);
+  physicalPopup(c);
+  old({ appId: player });
+  observedCard(c, player, undefined);
+  assert.equal(changes().length, 1);
+  observedCard(c, 'com.example.private', undefined);
+  c.command('diagnostics-stop');
+  c.command('diagnostics-start');
+  observedCard(c, player, undefined);
+  assert.equal(changes().length, 1);
+  assert(!c.files.has(handoffPath));
+});
 test('#1136: a delayed observation cannot enter a replacement recording', () => {
   const c = controller();
   c.command('diagnostics-start');

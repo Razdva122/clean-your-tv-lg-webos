@@ -307,6 +307,12 @@ Correlate handoffState with launchSequence and the existing window timeline.
 - read-replaced, read-timeout, read-failed, read-invalid and read-mismatch
   describe the separate confirmation request.
 - missing-generation and wrong-generation cannot identify this opening.
+  missing-generation-card-changed records at most once when the physical
+  popup observer confirms a non-player-list card and then a listed player,
+  both without a generation on the default display (zero or unspecified).
+  Each observation requires a matching read. The shared foreground stream
+  cannot set this flag. Other transitions can go unreported. This does not
+  identify the opening, establish a baseline or authorize dismissal.
   baseline establishes the initial card. unchanged, pair-changed and
   unsupported-player cannot trigger dismissal.
 - published confirms only a successful channel write. It does not prove

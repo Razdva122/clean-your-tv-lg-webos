@@ -293,6 +293,12 @@ function forgetHandoff() {
     screenWatch.setPopupObserver(null);
   pendingHandoff = null;
 }
+function handoffPlayer(id) {
+  return (
+    ['youtube.leanback.v4', 'netflix', 'amazon', 'lovefilm.de'].indexOf(id) !==
+    -1
+  );
+}
 function watchHandoff(context, physical) {
   context.handoffSupported = true;
   var pending = (pendingHandoff = {
@@ -305,6 +311,9 @@ function watchHandoff(context, physical) {
   var capture = diagnosticUntil && diagnosticSession;
   var sequence = launchSequence;
   var seen = Object.create(null);
+  // Diagnostic only. A change of class proves different cards without
+  // retaining either ID or granting an unbound observation to pending.source.
+  var sawOtherCard = false;
   function report(state) {
     if (
       !capture ||
@@ -325,6 +334,22 @@ function watchHandoff(context, physical) {
     screenWatch.setPopupObserver(
       function (popup) {
         if (pending !== pendingHandoff) return;
+        if (
+          capture &&
+          capture === diagnosticSession &&
+          diagnosticUntil &&
+          physical &&
+          !popup.settingsOverlay &&
+          popup.generation === undefined &&
+          (popup.displayId === undefined || popup.displayId === 0) &&
+          popup.appId &&
+          popup.appId !== 'com.gathin.tvhome' &&
+          popup.appId !== 'com.webos.app.cpcover' &&
+          popup.appId !== 'com.webos.app.settings'
+        ) {
+          if (!handoffPlayer(popup.appId)) sawOtherCard = true;
+          else if (sawOtherCard) report('missing-generation-card-changed');
+        }
         if (
           (physical || popup.generation !== undefined) &&
           popup.generation !== pending.generation
@@ -358,12 +383,7 @@ function watchHandoff(context, physical) {
           if (id !== pending.source.appId) return;
         } else {
           if (id === pending.source.appId) return report('unchanged');
-          if (
-            ['youtube.leanback.v4', 'netflix', 'amazon', 'lovefilm.de'].indexOf(
-              id
-            ) === -1
-          )
-            return report('unsupported-player');
+          if (!handoffPlayer(id)) return report('unsupported-player');
         }
         forgetHandoff();
         publishHandoff(
