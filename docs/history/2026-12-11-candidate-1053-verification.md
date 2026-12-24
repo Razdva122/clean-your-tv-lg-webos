@@ -1404,3 +1404,40 @@ device cases listed in the [failure inventory](#first-candidate-failure-inventor
 remain blocked on a successful pin and, for the updater cases, protected
 candidate signing. Physical owner checks remain unavailable. This is not
 release acceptance. No stable publication or shipping notifications.
+
+## 24 December UTC, hosted runner recovery
+
+Handoff 02:59:15. Same [full run](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118)
+and installer hashes as above. No new package build. At 03:03:55 all 98
+inventory entries and 26 linked issues passed link validation.
+
+| UTC | Work and evidence |
+| --- | --- |
+| 02:59:56–03:15:48 | Attempt 6, failed jobs only. GitHub could not allocate hosted macOS runners to shards 1, 3 and 4. No steps ran on those jobs. |
+| 03:16:41–03:38:27 | Attempt 7 with debug logging. macOS 4 and 1 passed. [Shard 3](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/job/159152463646) was cancelled before its first step with the same allocation error. |
+| 03:38:49 | Requested just that job and its dependents. [Attempt 8, shard 3](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/job/159163223911) started at 03:43:56. |
+
+Local macOS ARM64 diagnosis while waiting, shards 1, 3 and 4 sequentially
+03:00:05–03:28:20. The first runs had 30 distinct failing tests confined to
+two modules. Firmware access rejects a writable temporary parent and storage
+preview inherited the system locale. In an owner-controlled checkout with
+English locale all 44 tests in those modules passed at 03:11:08. Another
+54 Android checks passed. No change to product behavior or CI requirements.
+At 03:05:27 both resolutions of both packaged launchers passed browser
+navigation and launch rejection followed by a successful launch with a
+simulated service bridge. No physical input or actual app launch inferred.
+
+On the same C3 after network wake, published No-root Home 1.25.0 and Helper
+0.11.13 remained stopped with no operation pending. Media Player to LG Home
+via a single network HOME took approximately 0.30 s and held for one second.
+This is the rollback precondition only. The published v1.34.0 macOS ARM64 CLI
+was staged for recovery with verified SHA-256
+`cdba42678fe6a78f8faae27200cd6746194124ba4b31af05352ea1063669acfb`.
+Its signed bootstrap catalog passed both policy versions for all four variants.
+
+Shard 3 completed successfully at 04:00:26, both aggregate test gates
+by 04:00:37 and full-release at 04:00:55. Selected 51385029118:8,
+source `929e4875727ed8b4f13b1f5e4b1b4d2cac52c4cb`. All previous
+installer checks remain applicable. Protected System signing is now
+required for the five update cases. The final ARM64 installer is needed
+for SETUP and the four open TV cases. No prior device run covers it.
