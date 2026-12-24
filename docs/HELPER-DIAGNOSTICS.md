@@ -96,7 +96,10 @@ PID and launch sequence.
   window can lose its final message. The same-package renewal service
   overwrites one private channel record, `presentation-outcome.json`,
   with a per-launch random identifier and the fixed outcome only. Helper
-  checks for a match for up to about 6.2 seconds. The identifier stays
+  checks for a match through about 6.2 seconds after dispatch. If the result
+  is still missing, it checks the local record once more at about 10 seconds.
+  This allows for a late renderer decision without another window request.
+  The observation time is when Helper read the result. The identifier stays
   out of the export. New presses or launches retire pending observations.
 - `presentation-dismissed` means Helper accepted a dismissal for the
   active generation. A failed lookup can close before a generation is granted.
