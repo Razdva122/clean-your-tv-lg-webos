@@ -97,7 +97,15 @@ def failure_summary(error):
         result['package_rejected']=True
     detail=summary(getattr(error,'luna',None))
     if detail:result['luna']=detail
-    result.update(cleanup_readback_details(getattr(error, 'cleanup_readback', None)))
+    readback = getattr(error, 'cleanup_readback', None)
+    if (readback is None and step == 'home-readback'
+            and detail.get('call') in ('home-settings', 'home-profiles')
+            and detail.get('reason') in ('timeout', 'malformed-reply')):
+        # A failed Luna read never reaches the route validators. Keep its
+        # transport detail and identify the same check in the recovery summary.
+        readback = {'check': detail['call'],
+                    'reason': 'timeout' if detail['reason'] == 'timeout' else 'invalid-reply'}
+    result.update(cleanup_readback_details(readback))
     result.update(home_conflict_details(getattr(error, 'home_conflict_paths', None)))
     probe=cleanup_probe_details(getattr(error,'cleanup_probe',None))
     if probe:result['cleanup_probe']=probe

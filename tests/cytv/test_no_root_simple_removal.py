@@ -1067,6 +1067,93 @@ fs.readFileSync=function(file){
         self.reboot()
         self.assertTrue(self.remove()['verified_clean'])
 
+    def test_partial_input_list_cannot_hide_a_surviving_home_shortcut(self):
+        self.check_unconfirmed_input('partial')
+
+    def test_deferred_input_delete_requires_readback_after_acknowledgement(self):
+        self.check_unconfirmed_input('deferred')
+
+    def test_deferred_input_delete_is_unnecessary_when_absence_is_confirmed(self):
+        (self.root / 'proc').mkdir()
+        original = self.remote.luna
+        reads = iter(([{'id': operations.HOME}], []))
+        deletes = []
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/getAllInputStatus'):
+                return {'returnValue': True, 'devices': next(reads)}
+            if uri.endswith('/deleteDevice'):
+                deletes.append(payload)
+                raise TVRejected('Unavailable', {'returnValue': False, 'errorCode': -1}, uri)
+            return original(uri, payload, **kwargs)
+
+        self.remote.luna = luna
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertEqual(deletes, [{'appId': operations.HOME}])
+        self.assertFalse(self.store.diagnostic_removal['cleanup_inputs_pending'])
+
+    def test_restart_does_not_forget_an_observed_input_pending_confirmation(self):
+        self.remote.apps = {operations.HOME}
+        original = self.remote.luna
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/getAllInputStatus'):
+                if self.remote.apps:
+                    return {'returnValue': True, 'devices': [{'id': operations.HOME}]}
+                raise TVRejected('Unavailable', {'returnValue': False, 'errorCode': -1}, uri)
+            return original(uri, payload, **kwargs)
+
+        self.remote.luna = luna
+        self.assertTrue(self.remove()['restart_required'])
+        self.assertTrue(self.store.pending(self.profile)['cleanup_inputs_pending'])
+        self.reboot()
+        with self.assertRaises(UserError) as caught:
+            self.remove()
+        self.assertEqual(caught.exception.reason_code, 'controls-unverified')
+        self.remote.luna = original
+        self.assertTrue(self.remove()['verified_clean'])
+
+    def test_observed_input_needs_confirmation_when_final_list_is_unavailable(self):
+        self.check_unconfirmed_input('unavailable')
+
+    def test_no_root_over_root_ssh_checks_for_a_surviving_home_shortcut(self):
+        from cytv.root_runtime import FRESH_PROBE
+        self.profile.update(connection='root-ssh', port=22)
+        run = self.remote.run
+        self.remote.run = lambda command, **kw: 'CYTV_FRESH_ROOT' if command == FRESH_PROBE else run(command, **kw)
+        self.check_unconfirmed_input('present')
+
+    def check_unconfirmed_input(self, mode):
+        (self.root / 'proc').mkdir()
+        original = self.remote.luna
+        deletes = []
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/getAllInputStatus'):
+                if mode == 'unavailable' and deletes:
+                    raise TVRejected('Unavailable', {'returnValue': False, 'errorCode': -1}, uri)
+                devices = [{'appId': operations.HOME}]
+                if mode == 'partial':
+                    devices.insert(0, {})
+                return {'returnValue': True, 'devices': devices}
+            if uri.endswith('/deleteDevice'):
+                self.assertEqual(payload, {'appId': operations.HOME})
+                deletes.append(payload)
+                if mode == 'deferred' and len(deletes) == 1:
+                    raise TVRejected('Unavailable', {'returnValue': False, 'errorCode': -1}, uri)
+            return original(uri, payload, **kwargs)
+
+        self.remote.luna = luna
+        with self.assertRaises(UserError) as caught:
+            self.remove()
+        self.assertEqual(caught.exception.reason_code, 'controls-unverified')
+        self.assertTrue(self.store.pending(self.profile)['cleanup_inputs_pending'])
+        self.assertEqual(len(deletes), 2 if mode == 'deferred' else 1)
+        self.assertIn(('com.webos.applicationManager/launch', {'id': 'com.webos.app.home'}), self.remote.calls)
+        self.remote.luna = original
+        self.assertTrue(self.remove()['verified_clean'])
+        self.assertIsNone(self.store.pending(self.profile))
+
     def test_input_service_failure_defers_only_registration_and_never_claims_clean(self):
         self.remote.apps={'com.gathin.tvhome'}
         original=self.remote.luna

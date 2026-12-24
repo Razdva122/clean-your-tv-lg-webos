@@ -85,6 +85,16 @@ class SystemBootstrapTests(unittest.TestCase):
             self.assertTrue(installer.enable_system_updates()['installed'])
         self.assertFalse((work/'__pycache__').exists(),'Native bootstrap created an unclassified cache that blocks full removal')
 
+    def test_compositor_refuses_standard_bootstrap_before_staging_or_provisioning(self):
+        from unittest.mock import patch
+        remote = Remote()
+        installer = self.installer(remote)
+        with patch.object(installer, 'native_root_present', return_value=True), \
+                self.assertRaisesRegex(UserError, 'unavailable'):
+            installer.enable_system_updates()
+        self.assertFalse(remote.calls)
+        self.assertIsNone(self.store.pending(self.profile))
+
     def test_bootstrap_uploads_verified_bundle_without_reinstalling_home(self):
         remote=Remote();result=self.installer(remote).enable_system_updates()
         self.assertTrue(result['installed'])

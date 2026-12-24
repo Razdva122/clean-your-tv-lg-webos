@@ -5,12 +5,63 @@ import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 from cytv.errors import UserError
 from cytv.transport import SSH
 
 
 class FileUploadTests(unittest.TestCase):
+    def test_timed_file_upload_distinguishes_stalls_limits_and_missing_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'asset'
+            path.write_bytes(b'file')
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            for case, expected in (('open', 'upload-open'), ('stall', 'upload-stalled'),
+                                   ('deadline', 'upload-deadline'), ('no-receipt', 'upload-receipt'),
+                                   ('late-receipt', 'upload-receipt')):
+                with self.subTest(case=case):
+                    now = 0
+                    channel = Mock(closed=False, eof_received=False)
+                    channel.recv_ready.return_value = channel.recv_stderr_ready.return_value = False
+                    ssh = SSH(None)
+                    ssh.channel = Mock(return_value=channel)
+                    if case == 'open':
+                        ssh.channel.side_effect = TimeoutError('PRIVATE')
+
+                    def send(data):
+                        nonlocal now
+                        self.assertEqual(channel.settimeout.call_args.args[0], min(30, 100 - now))
+                        if case == 'stall' and now:
+                            raise TimeoutError('PRIVATE')
+                        now += 25 if case == 'deadline' else 5
+                        return 1
+
+                    def advance(delay):
+                        nonlocal now
+                        now += 1
+
+                    def late_reply(connection, timeout):
+                        nonlocal now
+                        self.assertEqual(timeout, 80)  # Only the remaining file budget.
+                        now += timeout + 1
+                        return [b'CYTV_UPLOAD_OK']
+
+                    if case == 'late-receipt':
+                        ssh.chunks = late_reply
+                    channel.send.side_effect = send
+                    with patch('cytv.transport.time.monotonic', side_effect=lambda: now), \
+                            patch('cytv.transport.time.sleep', side_effect=advance), self.assertRaises(UserError) as caught:
+                        ssh.upload_file('/tmp/asset', path, timeout=100, ack_timeout=90, expected_digest=digest)
+                    self.assertEqual(caught.exception.reason_code, 'operation-timeout')
+                    self.assertEqual(caught.exception.upload_boundary, expected)
+                    self.assertEqual(ssh.channel.call_count, 1)
+                    self.assertEqual(ssh.channel.call_args.args[1], 90)
+                    self.assertEqual(channel.close.call_count, int(case != 'open'))
+                    self.assertEqual(channel.shutdown_write.call_count, int(expected == 'upload-receipt'))
+                    if case in ('no-receipt', 'deadline'):
+                        self.assertEqual(now, 100)
+
     def test_streams_file_and_requires_verified_receipt(self):
         class Channel:
             def __init__(self): self.sent = []; self.closed = False; self.eof = False
@@ -42,7 +93,6 @@ class FileUploadTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == 'nt', 'Runs the actual POSIX TV upload command')
     def test_pinned_digest_accepts_only_matching_bytes_before_replacing_destination(self):
-        from unittest.mock import Mock, patch
         from cytv.errors import TVCommandError
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -67,11 +117,11 @@ class FileUploadTests(unittest.TestCase):
                     dest.write_bytes(b'original')
                     with patch('cytv.package.stream_sha256', side_effect=AssertionError('Repeated asset prehash')):
                         if digest == expected:
-                            remote.upload_file(dest, source, expected_digest=digest)
+                            remote.upload_file(dest, source, expected_digest=digest, ack_timeout=90)
                             self.assertEqual(dest.read_bytes(), source.read_bytes())
                         else:
                             with self.assertRaises(TVCommandError):
-                                remote.upload_file(dest, source, expected_digest=digest)
+                                remote.upload_file(dest, source, expected_digest=digest, ack_timeout=90)
                             self.assertEqual(dest.read_bytes(), b'original')
                     self.assertEqual(list(Path(tmp).glob('.cytv.*')), [])
                     channel.close.assert_called_once_with()

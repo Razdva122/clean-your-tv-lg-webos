@@ -56,6 +56,7 @@ class LanguageTests(unittest.TestCase):
                 self.assertNotEqual(lang.translate(prompt).strip(), prompt.strip())
                 self.assertNotEqual(lang.translate(title), title)
                 self.assertNotEqual(lang.translate(waiting), waiting)
+                self.assertNotEqual(lang.translate('Installation complete'), 'Installation complete')
 
     def test_desktop_typed_credentials_survive_all_localized_labels(self):
         from cytv.desktop import Channel

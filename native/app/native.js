@@ -293,6 +293,12 @@ function forgetHandoff() {
     screenWatch.setPopupObserver(null);
   pendingHandoff = null;
 }
+function handoffPlayer(id) {
+  return (
+    ['youtube.leanback.v4', 'netflix', 'amazon', 'lovefilm.de'].indexOf(id) !==
+    -1
+  );
+}
 function watchHandoff(context, physical) {
   context.handoffSupported = true;
   var pending = (pendingHandoff = {
@@ -305,6 +311,9 @@ function watchHandoff(context, physical) {
   var capture = diagnosticUntil && diagnosticSession;
   var sequence = launchSequence;
   var seen = Object.create(null);
+  // Diagnostic only. A change of class proves different cards without
+  // retaining either ID or granting an unbound observation to pending.source.
+  var sawOtherCard = false;
   function report(state) {
     if (
       !capture ||
@@ -325,6 +334,22 @@ function watchHandoff(context, physical) {
     screenWatch.setPopupObserver(
       function (popup) {
         if (pending !== pendingHandoff) return;
+        if (
+          capture &&
+          capture === diagnosticSession &&
+          diagnosticUntil &&
+          physical &&
+          !popup.settingsOverlay &&
+          popup.generation === undefined &&
+          (popup.displayId === undefined || popup.displayId === 0) &&
+          popup.appId &&
+          popup.appId !== 'com.gathin.tvhome' &&
+          popup.appId !== 'com.webos.app.cpcover' &&
+          popup.appId !== 'com.webos.app.settings'
+        ) {
+          if (!handoffPlayer(popup.appId)) sawOtherCard = true;
+          else if (sawOtherCard) report('missing-generation-card-changed');
+        }
         if (
           (physical || popup.generation !== undefined) &&
           popup.generation !== pending.generation
@@ -358,12 +383,7 @@ function watchHandoff(context, physical) {
           if (id !== pending.source.appId) return;
         } else {
           if (id === pending.source.appId) return report('unchanged');
-          if (
-            ['youtube.leanback.v4', 'netflix', 'amazon', 'lovefilm.de'].indexOf(
-              id
-            ) === -1
-          )
-            return report('unsupported-player');
+          if (!handoffPlayer(id)) return report('unsupported-player');
         }
         forgetHandoff();
         publishHandoff(
@@ -973,7 +993,15 @@ function observeHomeLaunch(sequence, capture, hint) {
   function sample(index) {
     if (!current()) return;
     readOutcome();
-    if (index === 3) return;
+    if (index === 3) {
+      // WAM may deliver Home after all three window samples. Allow one
+      // more renderer budget for its local result, without another SSAP read.
+      if (trace)
+        setTimeout(function () {
+          if (current()) readOutcome();
+        }, 3800);
+      return;
+    }
     function record(windows) {
       if (!current()) return;
       var state = 'unavailable';
@@ -1173,6 +1201,7 @@ function launch(id, done, params, timeout) {
   );
 }
 var visitingLG = false,
+  dismissedUntil = 0,
   suppressReturnUntil = 0;
 function visitLG(done) {
   cancelIrHome();
@@ -1560,6 +1589,14 @@ function handleHomeRequest(channel, request, respond) {
       request.method === 'presentationContext'
     ) {
       var generation = presentation.generation();
+      // Another Home press can win before we even read the previous
+      // fullscreen request. Leave the new launch and its watcher intact.
+      if (
+        channel.ribbonOnly &&
+        request.pauseGeneration !== undefined &&
+        request.pauseGeneration !== generation
+      )
+        return respond({ returnValue: false, superseded: true });
       if (channel.ribbonOnly && magicWatch) magicWatch.close();
       var capture = diagnosticUntil && diagnosticSession;
       var sequence = launchSequence,
@@ -1669,7 +1706,7 @@ function handleHomeRequest(channel, request, respond) {
         cancelIrHome();
         cancelResume();
         screenPolicy.reset();
-        suppressReturnUntil = monotonic() + 7000;
+        dismissedUntil = monotonic() + 7000;
       }
       respond({
         returnValue: dismissed,
@@ -2131,7 +2168,7 @@ function start(recovering) {
         screenWatch &&
         typeof screenWatch.probeHomeLayout === 'function'
       )
-        screenWatch.probeHomeLayout();
+        probeBackExit(worker);
       if (line === 'HOME' || line === 'IRHOME') {
         screenPolicy.clearBack();
         homeSequence++;
@@ -2308,12 +2345,14 @@ function irProbeDue(guard, now) {
   );
 }
 function checkIrRetry(guard) {
-  var sequence = foregroundSequence;
+  // The stock card can be reported again while the popup read is in
+  // flight. Only a window change should invalidate that read (#1084).
+  var sequence = stockWindowSequence;
   guard.checking = true;
   function decide(visible) {
     guard.checking = false;
     var now = monotonic();
-    if (sequence !== foregroundSequence || !irProbeDue(guard, now)) return;
+    if (sequence !== stockWindowSequence || !irProbeDue(guard, now)) return;
     if (visible === 'other') return cancelIrHome();
     // A popup can be foreground over an unchanged LG card (#970).
     // Earlier probes only allow recovery after sustained, explicit loss.
@@ -2361,7 +2400,7 @@ function openHome(worker) {
     launching
   )
     return;
-  suppressReturnUntil = 0;
+  dismissedUntil = suppressReturnUntil = 0;
   if (resumeGuardUntil) cancelResume();
   if (irHomeGuard) {
     irHomeGuard.lastLaunch = monotonic();
@@ -2770,7 +2809,9 @@ try {
   watchedApps = [];
   needsWatchCatalog = retryWatchCatalog = true;
 }
-var screenPolicy = createScreenPolicy(watchedApps);
+var screenPolicy = createScreenPolicy(watchedApps, function (id) {
+  return canWatchApp(id) && !shouldResumeLaunch.source(id);
+});
 function canWatchApp(id) {
   return (
     typeof id === 'string' &&
@@ -2825,7 +2866,60 @@ function refreshWatchCatalog() {
     }
   );
 }
-function returnAfterExit() {
+function watchedTap() {
+  var tap = screenPolicy.recentTap(monotonic());
+  return tap && watchedApps.indexOf(tap.app) !== -1 ? tap : null;
+}
+function waitForCatalogExit(source, tap) {
+  if (!watchCatalogPending || !canWatchApp(source)) return;
+  var generation = presentation.generation(),
+    id = lastForeground,
+    until = monotonic() + 2500;
+  watchCatalogPending.then(function () {
+    if (
+      monotonic() <= until &&
+      lastForeground === id &&
+      generation === presentation.generation() &&
+      watchedApps.indexOf(source) !== -1 &&
+      (!tap || tap === watchedTap())
+    )
+      returnAfterExit(tap);
+  });
+}
+function probeBackExit(worker) {
+  var tap = screenPolicy.recentTap(monotonic());
+  if (tap && isStockHome(lastForeground)) {
+    if (watchedApps.indexOf(tap.app) !== -1) returnAfterExit(tap);
+    else waitForCatalogExit(tap.app, tap);
+    return;
+  }
+  if (!watchedTap()) return screenWatch.probeHomeLayout();
+  var sequence = foregroundSequence,
+    generation = presentation.generation();
+  function current() {
+    return (
+      tap === watchedTap() &&
+      tap.app === lastForeground &&
+      sequence === foregroundSequence &&
+      generation === presentation.generation() &&
+      worker === child &&
+      worker.reason === undefined &&
+      !worker.exited &&
+      !worker.watchdogKill &&
+      !stopping &&
+      !stopRequested &&
+      !visitingLG &&
+      ready &&
+      homeControl.enabled()
+    );
+  }
+  // Give the normal subscription first chance. A burst of Back taps needs
+  // only one read, after the last release, and never an idle poll.
+  setTimeout(function () {
+    if (current()) screenWatch.probeHomeLayout(current);
+  }, 250);
+}
+function returnAfterExit(tap) {
   if (
     irHomeGuard ||
     resumeWaitingForActive ||
@@ -2833,6 +2927,9 @@ function returnAfterExit() {
     !homeControl.enabled() ||
     visitingLG ||
     monotonic() <= suppressReturnUntil ||
+    // A tile handoff also dismisses the popup. Only a fresh short Back
+    // from a subsequently observed app may bypass that dismissal guard.
+    (!tap && monotonic() <= dismissedUntil) ||
     !ready ||
     stopping ||
     stopRequested ||
@@ -2956,21 +3053,9 @@ var screenWatch = require('./screen-watch')(
     }
     if (changed || diagnosticUntil) log({ event: 'foreground', id: id });
     diagnostic('foreground');
-    var exited = screenPolicy.next(id, monotonic(), function (source) {
-      if (!watchCatalogPending || !canWatchApp(source)) return;
-      var generation = presentation.generation(),
-        until = monotonic() + 2500;
-      watchCatalogPending.then(function () {
-        if (
-          monotonic() <= until &&
-          lastForeground === id &&
-          generation === presentation.generation() &&
-          watchedApps.indexOf(source) !== -1
-        )
-          returnAfterExit();
-      });
-    });
-    if (exited) returnAfterExit();
+    var tap = watchedTap();
+    var exited = screenPolicy.next(id, monotonic(), waitForCatalogExit);
+    if (exited) returnAfterExit(tap);
   },
   function () {
     startupPower(null);

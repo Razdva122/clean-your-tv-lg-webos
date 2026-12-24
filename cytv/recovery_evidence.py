@@ -1,6 +1,7 @@
 """Current recovery readbacks for display and export. Never admission evidence."""
-from .diagnostic_context import choice, mapping, status_summary
+from .diagnostic_context import WORKER_EXCEPTIONS, choice, mapping, status_summary, updater_failure_summary
 from .recovery_ui import REMOVAL_BLOCKERS, REMOVAL_STAGES, removal_milestones
+from .recovery_state import root_install_checkpoint
 
 LABELS = {'home':'Home destination', 'packages':'Package evidence', 'remaining':'Unfinished step',
           'check':'Required check', 'next_step':'Next step'}
@@ -59,6 +60,17 @@ def home_destination(edition, device):
     return 'Home routing is unknown.'
 
 
+def _updater_failure(product):
+    if (product.get('stage') != 'root-updater' or product.get('state') != 'recovery_required'
+            or product.get('home_changed') is not False or product.get('can_resume') is True):
+        return None
+    # A global bootstrap phase alone cannot identify the failed check.
+    trace = updater_failure_summary(product.get('updater_failure'))
+    if 'boundary' in trace and 'check' in trace:
+        return '{boundary}, {check}'.format(**trace)
+    return choice(mapping(product.get('failure')).get('exception_type'), WORKER_EXCEPTIONS, None)
+
+
 def summary(profile, pending, observation, tv_info, assessment, *, reason=None, failed=False,
             update=False, removal=None, public_status=None, cleanup_readback=None):
     """The local receipt supplies the remaining step. Only TV observations supply results."""
@@ -100,9 +112,12 @@ def summary(profile, pending, observation, tv_info, assessment, *, reason=None, 
                                             'setup-root-updater'), None)
     remaining = {'install':'Install', 'activate-root':'Set up Home control', 'uninstall':'Uninstall Clean Your TV',
                  'enable-system-updates':'System Updater setup', 'setup-root-updater':'Root Updater setup'}.get(action, 'Unknown')
-    stage = choice(product.get('stage'), STEPS, None) or choice(pending.get('stage'), STEPS, None)
-    if stage:
-        remaining = STEPS[stage]
+    checkpoint = root_install_checkpoint(profile, pending)
+    stage = choice(product.get('stage'), STEPS, None)
+    if checkpoint and not stage:
+        remaining = 'Uploading Root and recovery runtime…' if checkpoint == 'coordinator-upload' else 'Unknown'
+    else:
+        remaining = STEPS.get(stage or choice(pending.get('stage'), STEPS, None), remaining)
     if update and not pending:
         remaining = 'Recover interrupted Root update'
 
@@ -139,11 +154,24 @@ def summary(profile, pending, observation, tv_info, assessment, *, reason=None, 
         if removal and code != 'restart-required' and choice(code, REMOVAL_BLOCKERS, None) and REMOVAL_BLOCKERS[code]:
             check = REMOVAL_BLOCKERS[code]
             break
+    if profile['edition'] == 'root' and not removal and not update and (detail := _updater_failure(product)):
+        message = 'Root Updater setup failed ({detail}).'.format(detail=detail)
+        if assessment['reason'] == 'foreign-operation':
+            check = CHECKS['foreign-operation'] + ' ' + message
+        elif check in (None, TERMINAL):
+            check = message
     # The standard export already validates the check/cause pair and removes
     # raw TV replies. Present its exact failure even when a generic guard failed.
     if cleanup_readback:
         check = 'TV readback: {check} ({reason})'.format(check=cleanup_readback['check'],
                                                          reason=cleanup_readback['reason'])
+    if check is None and checkpoint:
+        if checkpoint == 'coordinator-upload' and reason == 'operation-timeout':
+            check = 'TV operation timed out.'
+        elif checkpoint == 'coordinator-upload' and not product:
+            check = 'TV upload could not be verified.'
+        else:
+            check = 'Root operation was not confirmed.'
     if check is None and (pending.get('stage') == 'coordinator-submitted'
                           or assessment['reason'] == 'terminal-evidence-missing'):
         check = TERMINAL

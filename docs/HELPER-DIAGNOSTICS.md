@@ -13,6 +13,12 @@ Choose the TV and No-root connection using the existing connection flow.
 3. Select **Save report** (desktop: **Save diagnostic report…**) and attach the
    resulting single JSON file to the issue. Say which app stayed visible.
 
+If the desktop installer cannot confirm the start of recording, leave the
+remote untouched. Choose **Save diagnostic report…** on that result screen.
+The installer may show that Helper was stopped when checked. A saved exit
+can belong to an earlier session. Keep the current setup while the report
+is reviewed.
+
 No terminal commands, manual log collection or separate C5 Helper are required.
 
 ### Capture a problem after waking the TV
@@ -96,7 +102,10 @@ PID and launch sequence.
   window can lose its final message. The same-package renewal service
   overwrites one private channel record, `presentation-outcome.json`,
   with a per-launch random identifier and the fixed outcome only. Helper
-  checks for a match for up to about 6.2 seconds. The identifier stays
+  checks for a match through about 6.2 seconds after dispatch. If the result
+  is still missing, it checks the local record once more at about 10 seconds.
+  This allows for a late renderer decision without another window request.
+  The observation time is when Helper read the result. The identifier stays
   out of the export. New presses or launches retire pending observations.
 - `presentation-dismissed` means Helper accepted a dismissal for the
   active generation. A failed lookup can close before a generation is granted.
@@ -118,7 +127,9 @@ JSON file. No credentials, addresses, full app inventory, raw logs or arbitrary
 error text are copied. The report does include the observed application IDs and
 timing. `complete` means the window expired, not that Home worked; check for an
 actual Home event and usable foreground observations before drawing conclusions.
-A missing start acknowledgement tells the user to update/start Helper.
+The desktop installer reports a missing start acknowledgement as unconfirmed.
+It reports an inactive Helper only when a failed or stopped state agrees
+with an explicit indication that the controller was not running.
 
 ## Draft reply for #12 — send only after the RC is available
 
@@ -227,6 +238,24 @@ An explicit manual start keeps its requested Home opening.
 A diagnostic capture records `startup-foreground` with the query result in
 `id`. The usual `foreground` field still describes the subscription cache.
 
+## Returning after an app exits
+
+For **Back when exiting an app**, distinguish a foreground change from a
+successful launch. In the development Helper, a watched app can return to
+Clean Your TV during the seven seconds after popup dismissal only if Helper
+observes the app after dismissal and receives a short Back tap in it. The tap
+can precede LG Home by up to 2.5 seconds. If LG Home appears while Back is
+still down, Helper waits for the release to distinguish a tap from a hold.
+An explicit LG Home visit retains its own protection.
+
+On the scalar foreground stream, if the app remains current for 250 ms after
+the last tap, Helper can request one window snapshot on its paired connection.
+Only a single visible LG Home CARD or Full Home HOME window can fill a missing
+exit event. A newer foreground observation, Home or Back invalidates the pending
+read. The read expires after one second. A silent response, a popup over LG
+Home or an app in front of resident Full Home cannot confirm the exit.
+Normal app navigation and exit dialogs remain with webOS.
+
 ## Wake from standby
 
 When the TV wakes from standby with Home control on, Helper checks the current
@@ -307,6 +336,13 @@ Correlate handoffState with launchSequence and the existing window timeline.
 - read-replaced, read-timeout, read-failed, read-invalid and read-mismatch
   describe the separate confirmation request.
 - missing-generation and wrong-generation cannot identify this opening.
+  missing-generation-card-changed records at most once when the physical
+  popup observer confirms a non-player-list card and then a listed player,
+  both without a generation on the default display (zero or unspecified).
+  Each observation requires a matching read. Neither a Settings overlay nor
+  the shared foreground stream can set this flag. Other transitions can go
+  unreported. The flag cannot identify the opening, establish a baseline
+  or authorize dismissal.
   baseline establishes the initial card. unchanged, pair-changed and
   unsupported-player cannot trigger dismissal.
 - published confirms only a successful channel write. It does not prove

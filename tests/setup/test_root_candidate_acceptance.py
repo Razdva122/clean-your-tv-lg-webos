@@ -75,6 +75,22 @@ with LegacyOTA() as f:
  assert 'profile' not in json.dumps(result)
 ''')
 
+    def test_compatibility_supervisor_refuses_candidate_before_store_access(self):
+        self.scenario('''
+from contextlib import contextmanager
+from types import SimpleNamespace
+@contextmanager
+def compatibility(state, uid):
+ yield SimpleNamespace(cli=SimpleNamespace(LEGACY_NODE_BETA=True))
+with LegacyOTA() as f, patch.object(a, 'supervisor', compatibility):
+ before=snapshot(f)
+ for action in ('preflight','install'):
+  try:accept(f,request(f,action))
+  except ValueError as error:assert 'offline verification' in str(error), error
+  else:raise AssertionError(action)
+ assert snapshot(f)==before
+''')
+
     def test_refuses_invalid_requests_and_trust_without_writes(self):
         self.scenario('''
 for damage in ('signature','edition','release','hash','unknown-field','profile','code','missing-source','cache','unfinished','pending-home','ownership','legacy-receipt','package'):

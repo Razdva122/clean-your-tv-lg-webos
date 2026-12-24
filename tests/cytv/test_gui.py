@@ -221,7 +221,7 @@ class GuiTests(unittest.TestCase):
             editor.appendPlainText('My own observation')
             buttons = {button.text(): button for button in dialog.findChildren(QPushButton)}
             buttons['Copy draft'].click()
-            self.assertIn('My own observation', QApplication.clipboard().text())
+            self.assertEqual(QApplication.clipboard().text(), editor.toPlainText())
             browser.assert_not_called()
 
             exported = report.with_name('exported.json')
@@ -241,8 +241,33 @@ class GuiTests(unittest.TestCase):
             self.assertTrue(fallback.isVisible())
             self.assertEqual(parse_qs(urlparse(fallback.text()).query), parse_qs(parsed.query))
             self.assertTrue(dialog.isVisible())
+            self.assertTrue(any('Copy draft' in label.text() and label.isVisible()
+                                for label in dialog.findChildren(QLabel)))
+            fallback.selectAll()
+            fallback.copy()
+            self.assertEqual(QApplication.clipboard().text(), fallback.text())
+            buttons['Copy draft'].click()
+            self.assertEqual(QApplication.clipboard().text(), editor.toPlainText())
+            browser.assert_called_once()
         self.assertEqual(report.read_bytes(), previous_report)
         self.assertEqual(calls, [])
+
+    def test_issue_draft_points_to_the_github_fields_in_every_language(self):
+        from cytv import i18n
+        w = Wizard()
+        self.addCleanup(w.close)
+        w.report = Path(self.directory.name) / 'diagnostic.json'
+        w.report.write_text('{"action":"install","phase":"ssh-connect"}', encoding='utf-8')
+        for language in set(i18n.LANGUAGES) - {'auto'}:
+            with self.subTest(language=language):
+                i18n.set_language(language)
+                w.show_issue_draft()
+                dialog = next(d for d in w.findChildren(QDialog) if d.isVisible())
+                hints = [label.text() for label in dialog.findChildren(QLabel) if label.isVisible()]
+                dialog.reject()
+                self.assertTrue(any('What were you trying to do?' in text and 'What is visible now?' in text
+                                    for text in hints), hints)
+                self.assertTrue(any('JSON' in text and 'Saved diagnostic report' in text for text in hints), hints)
 
     def test_issue_draft_handles_a_missing_diagnostic(self):
         from PySide6.QtWidgets import QPlainTextEdit
@@ -260,6 +285,8 @@ class GuiTests(unittest.TestCase):
             self.assertIn('Reason: unknown', dialog.findChild(QPlainTextEdit).toPlainText())
             self.assertTrue(any('Include the visible error' in label.text()
                                 for label in dialog.findChildren(QLabel)))
+            self.assertFalse(any('Saved diagnostic report' in label.text()
+                                 for label in dialog.findChildren(QLabel)))
             browser.assert_not_called()
 
     def test_successful_doctor_continues_setup_with_the_checked_connection(self):
@@ -837,16 +864,16 @@ class GuiTests(unittest.TestCase):
     def test_runtime_alternatives_are_visible_direct_actions_with_separate_cancel(self):
         from cytv import i18n
         from cytv.desktop import Channel
-        from cytv.root_runtime import NOTICE, NO_ROOT_TITLE, NO_ROOT_DETAIL, BETA_TITLE
+        from cytv.root_runtime import NO_ROOT_TITLE, NO_ROOT_DETAIL
         for language in ('en', 'ru', 'de'):
-            for choice, action in (('1', 'Install No-root'), ('2', 'Try Root Beta'), ('0', 'Cancel')):
+            for choice, action in (('1', 'Install No-root'), ('0', 'Cancel')):
                 with self.subTest(language=language, choice=choice):
                     w=Wizard()
                     self.addCleanup(w.close)
                     i18n.set_language(language)
                     w.channel=Channel(lambda *_:None)
                     w.show_prompt(Prompt('Alternative edition [0]: ',[
-                        ('1',NO_ROOT_TITLE,NO_ROOT_DETAIL),('2',BETA_TITLE,NOTICE),('0','Cancel','')]))
+                        ('1',NO_ROOT_TITLE,NO_ROOT_DETAIL),('0','Cancel','')]))
                     self.assertFalse(w.form.findChildren(QComboBox),'Alternatives must be visible without opening a list')
                     buttons=w.form.findChildren(QPushButton)
                     self.assertFalse(any(button.text()==i18n.translate('Continue') for button in buttons))
@@ -854,7 +881,7 @@ class GuiTests(unittest.TestCase):
                     cancel=next(button for button in buttons if button.text()==i18n.translate('Cancel'))
                     self.assertTrue(cancel.isDefault())
                     self.assertTrue(all(not button.isDefault() for button in buttons if button!=cancel))
-                    self.assertTrue(any(label.wordWrap() and label.text()==i18n.translate(NOTICE)
+                    self.assertTrue(any(label.wordWrap() and label.text()==i18n.translate(NO_ROOT_DETAIL)
                                         for label in w.form.findChildren(QLabel)))
                     selected.click()
                     self.assertEqual(w.channel.answers.get_nowait(),choice)
@@ -867,15 +894,6 @@ class GuiTests(unittest.TestCase):
             ('0','Cancel','')]))
         self.assertFalse(w.form.findChildren(QComboBox))
         self.assertEqual(len(w.form.findChildren(QPushButton)),2)
-
-    def test_only_beta_alternative_uses_beta_action(self):
-        from cytv import i18n
-        from cytv.root_runtime import BETA_TITLE, NOTICE
-        w = Wizard()
-        self.addCleanup(w.close)
-        i18n.set_language('en')
-        w.show_prompt(Prompt('Alternative edition [0]: ', [('1', BETA_TITLE, NOTICE), ('0', 'Cancel', '')]))
-        self.assertIn('Try Root Beta', [button.text() for button in w.form.findChildren(QPushButton)])
 
     def test_lightweight_confirmation_defaults_to_cancel(self):
         from PySide6.QtCore import Qt
@@ -901,20 +919,20 @@ class GuiTests(unittest.TestCase):
             self.assertEqual(w.channel.answers.get_nowait(), answer)
             w.close()
 
-    def test_beta_confirmation_names_the_action_and_cancel(self):
+    def test_compatibility_confirmation_names_the_action_and_cancel(self):
         from cytv.desktop import Channel
-        for choice, action in (('y','Try Root Beta'),('n','Cancel')):
+        for choice, action in (('y','Continue Root installation'),('n','Cancel')):
             w=Wizard()
             self.addCleanup(w.close)
             w.channel=Channel(lambda *_:None)
-            w.show_prompt(Prompt('Install experimental Root Beta? [y/N]: '))
+            w.show_prompt(Prompt('Continue Root installation? [y/N]: '))
             button=next(button for button in w.form.findChildren(QPushButton) if button.text()==action)
             button.click()
             self.assertEqual(w.channel.answers.get_nowait(),choice)
 
     def test_runtime_choices_keep_full_descriptions_visible_in_all_languages(self):
         from cytv import i18n
-        from cytv.root_runtime import NOTICE, NO_ROOT_TITLE, NO_ROOT_DETAIL, BETA_TITLE
+        from cytv.root_runtime import NO_ROOT_TITLE, NO_ROOT_DETAIL
         for language in set(i18n.LANGUAGES)-{'auto'}:
             with self.subTest(language=language):
                 w=Wizard()
@@ -923,12 +941,12 @@ class GuiTests(unittest.TestCase):
                 w.preview.hide()
                 w.resize(900,680)
                 w.show_prompt(Prompt('Alternative edition [0]: ',[
-                    ('1',NO_ROOT_TITLE,NO_ROOT_DETAIL),('2',BETA_TITLE,NOTICE),('0','Cancel','')]))
+                    ('1',NO_ROOT_TITLE,NO_ROOT_DETAIL),('0','Cancel','')]))
                 w.show()
                 for _ in range(3): self.app.processEvents()
                 scroll=w.form.findChild(QScrollArea,'runtimeChoices')
                 descriptions=[label for label in w.form.findChildren(QLabel) if label.objectName() in ('choiceDetail','promptTitle') and label.isVisible()]
-                self.assertEqual(len(descriptions),4)
+                self.assertEqual(len(descriptions),2)
                 for label in descriptions:
                     self.assertGreaterEqual(label.height(),label.heightForWidth(label.width()))
                     self.assertTrue(label.parentWidget().rect().contains(label.geometry()))
@@ -2016,7 +2034,45 @@ class GuiTests(unittest.TestCase):
 
         outcome.review_home(lambda _: '1', Console(lambda _: None))
         w.receive('done', 0)
-        self.assertEqual(w.title.text(), 'Home button confirmed by you')
+        self.assertEqual(w.title.text(), 'Installation complete')
+
+    def test_completed_home_chooser_install_replaces_instructions_with_results(self):
+        from cytv.checks import CheckList
+        from cytv.outcomes import HOME_PRESS, HOME_START, SetupOutcome
+
+        note = 'Root is installed. Home Chooser manages the Home button; Change Home stays off.'
+
+        def runner(argv, ask, secret, write):
+            outcome = SetupOutcome(CheckList(write.check), {})
+            outcome.begin()
+            outcome.packages_verified()
+            outcome.external_home(lambda: True)
+            write('Optional appearance settings could not be confirmed.')
+            outcome.review_home(ask, write)
+            write.heading('Review TV checks')
+            write(note)
+            return 0
+
+        w = Wizard(run=runner)
+        self.addCleanup(w.close)
+        w.start('install')
+        self.pump(lambda: w.pending is not None)
+        self.assertIn(HOME_PRESS, w.content.toPlainText())
+        choices = w.form.findChild(QComboBox)
+        choices.setCurrentIndex(choices.findText('Clean Your TV Home opened'))
+        next(b for b in w.form.findChildren(QPushButton) if b.text() == 'Continue').click()
+        self.pump(lambda: not w.running)
+        self.assertEqual(w.title.text(), 'Installation complete')
+        self.assertEqual(w.badge.text(), w.title.text())
+        self.assertNotIn(HOME_START, w.content.toPlainText())
+        self.assertNotIn(HOME_PRESS, w.content.toPlainText())
+        self.assertIn(HOME_PRESS, w.details.toPlainText())
+        self.assertIn('Optional appearance settings could not be confirmed.', w.content.toPlainText())
+        self.assertEqual(w.content.toPlainText().count('Review TV checks'), 1)
+        self.assertIn(note, w.content.toPlainText())
+        self.assertFalse(w.check_panel.isHidden())
+        for label in ('Installed packages', 'Startup readback', 'Home button — your observation'):
+            self.assertIn(label, w.check_panel.toPlainText())
 
     def test_setup_result_keeps_accepted_launch_separate_from_home(self):
         from cytv.checks import CheckList

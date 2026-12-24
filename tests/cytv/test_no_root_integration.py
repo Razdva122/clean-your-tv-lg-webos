@@ -576,6 +576,38 @@ apps=json.loads"""))
     def test_popup_output_installs_full_size_pair(self):
         self.check_popup_output_pair('1920x1080')
 
+    def test_ribbon_appearing_after_review_stops_before_helper_or_package_changes(self):
+        from cytv.errors import UserError
+
+        app = self.include_ribbon_companion()
+        self.installer.tv_info.update(firmwareVersion='05.40.97', sdkVersion='4.10.0')
+        self.installer.version_summary()
+        catalog = self.root / 'installed.json'
+        original = json.dumps({operations.HOME: '1.2.2', app: '1.2.2'})
+        catalog.write_text(original)
+        with patch.object(self.installer, 'before_no_root_staging') as stop_helper:
+            with self.assertRaisesRegex(UserError, 'Ribbon'):
+                self.installer.install(self.inventory, 'paired')
+            stop_helper.assert_not_called()
+        self.assertEqual(catalog.read_text(), original)
+        self.assertEqual(self.installer.tv_info['components']['ribbon'], '1.2.2')
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertFalse((self.root / 'requests').exists())
+        self.assertFalse(any((self.root / 'public').iterdir()))
+        self.assertFalse(any(call[1].endswith('/dev/remove') for call in self.remote.calls))
+
+    def test_ribbon_upgrade_on_sdk_410_still_submits_all_four_packages(self):
+        saver = self.include_screensaver_companion()
+        app = self.include_ribbon_companion()
+        self.installer.tv_info.update(firmwareVersion='05.40.97', sdkVersion='4.10.0')
+        catalog = self.root / 'installed.json'
+        catalog.write_text(json.dumps({operations.HOME: '1.2.1', app: '1.2.1'}))
+        self.installer.version_summary()
+        self.installer.install(self.inventory, 'paired')
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), [*observer.APPS, saver, app])
+        self.assertEqual(json.loads(catalog.read_text())[app], '1.2.2')
+        self.assertIsNone(self.store.pending(self.profile))
+
     def test_ribbon_is_installed_once_with_the_same_catalog_as_home(self):
         tile = self.include_tile()
         saver = self.include_screensaver_companion()

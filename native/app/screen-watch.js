@@ -3,6 +3,7 @@ var fs = require('fs'),
   os = require('os'),
   WebSocket = require('./websocket'),
   foregroundUri = 'ssap://com.webos.applicationManager/getForegroundAppInfo',
+  backPrefix = 'home-layout-after-back-',
   pausePrefix = 'cytv-home-pause-',
   popupPrefix = 'cytv-ir-popup-',
   cardPrefix = 'cytv-popup-card-',
@@ -510,15 +511,19 @@ module.exports = function (
       probeTimer = null,
       scalarForeground = null,
       backProbeCanRoute = false,
+      backProbeCurrent = null,
+      backProbed = false,
       windowStream = false,
       usingWindows = false;
     function clearHomeLayoutProbe() {
       clearTimeout(probeTimer);
       probeId = null;
+      backProbeCurrent = null;
     }
-    function requestHomeLayout(id) {
+    function requestHomeLayout(id, current) {
       clearHomeLayoutProbe();
       probeId = id;
+      backProbeCurrent = current;
       probeTimer = setTimeout(function () {
         if (probeId === id) clearHomeLayoutProbe();
       }, 1000);
@@ -535,23 +540,26 @@ module.exports = function (
         clearHomeLayoutProbe();
       }
     }
-    retryHomeLayout = function () {
+    retryHomeLayout = function (current) {
       if (
         closed ||
         socket !== s ||
         !registered ||
         windowStreamRejected ||
-        windowStream
+        windowStream ||
+        (backProbed && !current)
       )
         return;
-      retryHomeLayout = null;
+      // Discovery still runs once. Only a new watched-app gesture can
+      // request another observation on this connection.
+      backProbed = true;
       backProbeCanRoute =
         !!scalarForeground &&
         scalarForeground !== stockHome &&
         scalarForeground !== fullHome &&
         scalarForeground !== 'com.gathin.tvhome' &&
         scalarForeground !== 'com.webos.app.cpcover';
-      requestHomeLayout('home-layout-after-back');
+      requestHomeLayout(backPrefix + ++requestSequence, current);
     };
     cleanup = function () {
       clearTimeout(deadline);
@@ -750,19 +758,25 @@ module.exports = function (
         if (!(payload && payload.pairingType)) return;
       }
       if (
-        (m.id === 'home-layout' || m.id === 'home-layout-after-back') &&
+        (m.id === 'home-layout' ||
+          (typeof m.id === 'string' && m.id.indexOf(backPrefix) === 0)) &&
         !(m.payload && m.payload.pairingType)
       ) {
         if (m.id !== probeId) return;
+        var checkTap = backProbeCurrent;
         clearHomeLayoutProbe();
+        if (checkTap && !checkTap()) return;
         var layout = m.payload && m.payload.foregroundAppInfo,
           layoutForeground = windowForeground(layout);
         if (
-          registered &&
-          m.type === 'response' &&
-          m.payload &&
-          m.payload.returnValue !== false &&
-          layoutForeground &&
+          !registered ||
+          m.type !== 'response' ||
+          !m.payload ||
+          m.payload.returnValue === false ||
+          !layoutForeground
+        )
+          return;
+        if (
           layout.some(function (item) {
             return (
               item.appId === fullHome &&
@@ -779,16 +793,28 @@ module.exports = function (
               payload: { extraInfo: true }
             })
           );
-          // A fresh Home-only read after short Back can fill the missing scalar
-          // observation. Startup and later subscription snapshots reset origin.
-          if (
-            m.id === 'home-layout-after-back' &&
-            backProbeCanRoute &&
-            layout.length === 1 &&
-            layoutForeground === fullHome &&
-            (!m.payload.appId || m.payload.appId === fullHome)
-          )
-            onForeground(fullHome);
+        }
+        // A single visible LG window can fill a missing scalar exit.
+        // Ordinary Home is a CARD and does not require changing streams.
+        if (
+          m.id !== 'home-layout' &&
+          backProbeCanRoute &&
+          layout.length === 1 &&
+          (m.payload.appId === undefined ||
+            m.payload.appId === layoutForeground) &&
+          (layout[0].displayId === undefined || layout[0].displayId === 0) &&
+          (layout[0].viewType === undefined ||
+            layout[0].viewType === 'normal') &&
+          layout[0].pip !== true &&
+          layout[0].multiview !== true &&
+          ((layoutForeground === fullHome &&
+            layout[0].windowType === '_WEBOS_WINDOW_TYPE_HOME') ||
+            (checkTap &&
+              layoutForeground === stockHome &&
+              layout[0].windowType === '_WEBOS_WINDOW_TYPE_CARD'))
+        ) {
+          scalarForeground = layoutForeground;
+          onForeground(layoutForeground);
         }
         return;
       }
@@ -940,8 +966,8 @@ module.exports = function (
     setPopupObserver: setPopupObserver,
     readDiagnosticWindows: readDiagnosticWindows,
     pausePlayback: pausePlayback,
-    probeHomeLayout: function () {
-      if (retryHomeLayout) retryHomeLayout();
+    probeHomeLayout: function (current) {
+      if (retryHomeLayout) retryHomeLayout(current);
     },
     setForegroundDiagnostics: setForegroundDiagnostics,
     close: function () {

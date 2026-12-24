@@ -148,3 +148,50 @@ def summary(value):
         if state == 'unique' and all(type(value.get(key)) is bool for key in ('home', 'back')):
             return {key: value[key] for key in ('state', 'home', 'back')}
     return {'state': 'unavailable'}
+
+
+# Without a working TV Python, read only the kernel's advertised key codes.
+# The modalias uses comma-terminated hexadecimal codes (773 = 305, 412 = 19C).
+# Keep names, identifiers and all other keys on the TV. Never open event nodes.
+SYSFS = r'''
+export LC_ALL=C
+capabilities() {
+    IFS= read -r alias < "$1/modalias" || { echo unavailable; return; }
+    printf '%s\n' "$alias" | awk '
+    /^input:b[0-9A-F]+v[0-9A-F]+p[0-9A-F]+e[0-9A-F]+-e([0-9A-F]+,)*k([0-9A-F]+,)*r/ {
+        split($0, parts, /-e|k|r/)
+        if (("," parts[2]) !~ /,1,/) {print "unavailable"; exit}
+        home = ("," parts[3]) ~ /,305,/
+        back = ("," parts[3]) ~ /,19C,/
+        print home ? (back ? "home-back" : "home-only") : (back ? "back-only" : "neither")
+        exit
+    }
+    {print "unavailable"}'
+}
+magic=missing
+ir=missing
+for device in /sys/class/input/event[0-9]*/device; do
+    IFS= read -r name < "$device/name" || exit 1
+    case "$name" in
+        'LGE M-RCU - Builtin [0]')
+            if [ "$magic" = missing ]; then magic=$(capabilities "$device"); else magic=ambiguous; fi ;;
+        'LGE RCU')
+            if [ "$ir" = missing ]; then ir=$(capabilities "$device"); else ir=ambiguous; fi ;;
+    esac
+done
+printf '%s %s\n' "$magic" "$ir"
+'''
+
+
+def sysfs_summary(value):
+    from .diagnostic_context import choice, mapping
+    allowed = ('missing', 'ambiguous', 'home-back', 'home-only', 'back-only', 'neither')
+    return {key: choice(mapping(value).get(key), allowed, 'unavailable') for key in ('magic', 'ir')}
+
+
+def sysfs_capabilities(remote):
+    try:
+        magic, ir = remote.run(SYSFS, timeout=5).split()
+        return sysfs_summary({'magic': magic, 'ir': ir})
+    except Exception:
+        return sysfs_summary({})

@@ -1459,6 +1459,50 @@ test('#1136: opt-in popup evidence distinguishes missing generation and an unkno
     'published'
   ]);
 });
+test('#1136: only the private observer reports a confirmed unbound card change', () => {
+  const c = controller();
+  const player = 'youtube.leanback.v4';
+  const changes = () =>
+    c.logs.filter((x) => x.handoffState === 'missing-generation-card-changed');
+  physicalPopup(c);
+  observedCard(c, 'com.example.private', undefined);
+  observedCard(c, player, undefined);
+  assert.equal(changes().length, 0);
+  c.advance(1000);
+  c.command('diagnostics-start');
+  const { generation } = physicalPopup(c);
+  const old = c.popupObserver();
+  const overlay = { settingsOverlay: 'com.palm.app.settings' };
+  old({ ...overlay, appId: 'com.example.private' });
+  observedCard(c, player, undefined);
+  assert.equal(changes().length, 0);
+  observedCard(c, 'com.example.private', undefined);
+  old({ ...overlay, appId: player });
+  assert.equal(changes().length, 0);
+  assert(!c.files.has(handoffPath));
+  c.fg(player);
+  observedCard(c, 'com.example.private', undefined);
+  old({ appId: player, displayId: 1 });
+  assert.equal(changes().length, 0);
+  for (let i = 0; i < 3; i++) observedCard(c, player, undefined);
+  assert.equal(changes().length, 1);
+  assert.equal(changes()[0].foreground, null);
+  assert(!JSON.stringify(c.logs).includes('com.example.private'));
+  observedCard(c, player, generation);
+  assert.equal(c.logs.at(-1).handoffState, 'baseline');
+  assert(!c.files.has(handoffPath));
+  c.advance(1000);
+  physicalPopup(c);
+  old({ appId: player });
+  observedCard(c, player, undefined);
+  assert.equal(changes().length, 1);
+  observedCard(c, 'com.example.private', undefined);
+  c.command('diagnostics-stop');
+  c.command('diagnostics-start');
+  observedCard(c, player, undefined);
+  assert.equal(changes().length, 1);
+  assert(!c.files.has(handoffPath));
+});
 test('#1136: a delayed observation cannot enter a replacement recording', () => {
   const c = controller();
   c.command('diagnostics-start');
@@ -1955,6 +1999,39 @@ test('#1079: one pause for the same watched app, never after Back, Stop, a stale
   }
 });
 
+test('#1079: a delayed fullscreen lookup leaves one Pause for the next physical Home', () => {
+  let pauses = 0;
+  const c = controller({
+    pausePlayback() {
+      pauses++;
+      return true;
+    }
+  });
+  c.fg('com.example.video');
+  function press() {
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls().at(-1);
+    c.advance(144);
+    launch.reply();
+    return {
+      pauseGeneration: launch.request.params.cytvHome.generation,
+      pauseUntil: c.clock.Date.now() + 1500
+    };
+  }
+  // Both launches were accepted before Helper read the first window request.
+  const first = press();
+  const second = press();
+  const stale = c.ribbonControl('presentationContext', first);
+  assert.equal(pauses, 0);
+  const current = c.ribbonControl('presentationContext', second);
+  assert.equal(current.generation, second.pauseGeneration);
+  assert.equal(pauses, 1);
+  assert.equal(stale.superseded, true);
+  assert.equal(stale.session, undefined);
+  c.ribbonControl('presentationContext', second);
+  assert.equal(pauses, 1);
+});
+
 test('#1079: a late Pause reply keeps the original press and launch in the capture', () => {
   const replies = [];
   const c = controller({
@@ -2223,6 +2300,46 @@ test('a real primary CYTV to LG transition still recovers if extraInfo stops wor
   c.fg(LG);
   c.advance(1100);
   assert.equal(c.homeCalls().length, 3);
+});
+
+test('#1084: repeated LG Home snapshots cannot exhaust the first IR recovery window', () => {
+  for (const result of ['lost', 'visible', 'other']) {
+    let start,
+      switched = false;
+    const c = controller({
+      homePopup(done) {
+        if (!switched) c.clock.setTimeout(() => c.fg(LG), 50);
+        c.clock.setTimeout(() => {
+          const elapsed = c.clock.Date.now() - start;
+          if (elapsed < 3588) return done(false);
+          if (elapsed < 7492 || result === 'visible') return done(true);
+          if (result === 'other' && !switched) {
+            switched = true;
+            return done('other');
+          }
+          done(false);
+        }, 110);
+      }
+    });
+    c.fg('com.example.video');
+    start = c.clock.Date.now();
+    irPress(c);
+    // The later recording shows LG at +2319 ms and the first popup
+    // listed at +3588, absent at +7492. Duplicate notices are simulated.
+    c.advance(1431);
+    c.homeCalls()[1].reply();
+    c.advance(2319 - 1431);
+    c.fg(LG);
+    c.advance(10000 - 2319);
+    assert.equal(c.homeCalls().length, result === 'lost' ? 3 : 2, result);
+    if (result !== 'lost') continue;
+    const retry = c.homeCalls()[2];
+    assert.ok(retry.at - start >= 7492 + 600, 'confirm sustained loss');
+    assert.ok(retry.at - start < 10000, 'stay within the original guard');
+    retry.reply();
+    c.advance(10000);
+    assert.equal(c.homeCalls().length, 3);
+  }
 });
 
 test('#1084: sustained early popup loss recovers before the cold retry', () => {

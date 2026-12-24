@@ -32,6 +32,27 @@ class BetaBuild(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
+    def test_system_profile_has_the_same_companions_on_both_runtimes(self):
+        from cytv import package
+        from updater.package import COMPANIONS, root_companions
+        import hashlib
+        normal = self.base/'normal-profile'
+        self.builder.build(normal)
+        companions = []
+        for folder in (normal, self.base/'beta'):
+            release = json.loads((folder/'release.json').read_bytes())
+            self.assertIn('screensaver-v1', release['capabilities'])
+            raw = next(folder.glob('*.ipk')).read_bytes()
+            files = package.data_files(raw)
+            service = 'usr/palm/services/' + package.ROOT_APP + '.service/'
+            self.assertEqual(json.loads(files[service+'package.json'])['screensaverProtocol'], 1)
+            selected = root_companions(raw, {'version': release['version'], 'size': len(raw),
+                                             'sha256': hashlib.sha256(raw).hexdigest()})
+            self.assertEqual(set(selected), set(COMPANIONS))
+            self.assertTrue(all(selected.values()))
+            companions.append(selected)
+        self.assertEqual(companions[0], companions[1])
+
     def test_compositor_script_stays_outside_node_compatibility_runtime(self):
         from scripts.root_node_build import compile_root_beta, compile_root_node
         paths = {
@@ -159,8 +180,44 @@ class BetaBuild(unittest.TestCase):
             exec(source[start:end], context)
             for method, payload in [('check', {} if name=='root' else {'edition':'root'}),
                                     ('install', {'version':'1.0.0','profile':{}} if name=='root' else {'edition':'root','release':'v1.0.0','profile':{}})]:
-                with self.assertRaisesRegex(ValueError, 'Beta'):
+                with self.assertRaisesRegex(ValueError, 'Root automatic updates are unavailable'):
                     context['handle'](method, payload, None, None)
+                # Both CLIs validate before entering the operation lock.
+                with self.assertRaisesRegex(ValueError, 'Root automatic updates are unavailable'):
+                    context['validate_request'](method, payload)
+            if name == 'system' and os.name == 'posix':
+                self.check_bootstrap_dispatch(folder)
+
+    def check_bootstrap_dispatch(self, folder):
+        # Load the generated permanent dispatcher, independent of source imports.
+        program = r'''
+import sys
+from unittest.mock import Mock
+sys.path.insert(0, sys.argv[1])
+from system_updater.bootstrap import Bootstrap
+
+runtime = object.__new__(Bootstrap)
+runtime.active_transition = Mock(side_effect=AssertionError('unexpected journal access'))
+runtime.offer = runtime.reserve = Mock(side_effect=AssertionError('unexpected delivery'))
+for edition in ('root', 'no-root'):
+    for method, extra in [('check', {}), ('install', {'release': 'v1.0.0', 'profile': {}}),
+                          ('repair', {'profile': {}})]:
+        try:
+            runtime.handle(method, dict(extra, edition=edition))
+        except ValueError as error:
+            assert 'Root automatic updates are unavailable' in str(error), error
+        else:
+            raise AssertionError(method)
+runtime.active_transition = runtime.transaction = Mock(return_value=None)
+runtime.slots = Mock()
+runtime.code = 'bundled'
+runtime.call = Mock(return_value=None)
+for method, payload in [('status', {}), ('restoreProfile', {'edition':'root'}), ('rollback', {})]:
+    runtime.handle(method, payload)
+    runtime.call.assert_called_with(runtime.slots.active(), method, payload)
+runtime.offer.assert_not_called()
+'''
+        subprocess.run([sys.executable, '-I', '-B', '-c', program, str(folder)], check=True, timeout=30)
 
 
 if __name__ == '__main__':

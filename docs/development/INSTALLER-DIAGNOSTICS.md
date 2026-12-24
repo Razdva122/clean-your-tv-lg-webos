@@ -165,10 +165,13 @@ different calls. Older reports may contain only the generic cleanup error.
 
 When Root removal reports `cleanup-check-failed` at `home-readback`, its Python
 coordinator can also identify `home-settings` or `home-profiles`. It records
-`invalid-reply` for an unusable reply, `destination-unverified` for a rejected
-route, or `stock-proof-ineligible` when the retained operation cannot use the
-alternate stock proof. These reasons describe the refusal and never authorize
-cleanup. The report excludes route values, raw replies and exception messages.
+`timeout` when the Luna client returns no data, `invalid-reply` for a malformed
+or incomplete reply, `destination-unverified` for a rejected route, or
+`stock-proof-ineligible` when the retained operation cannot use the
+alternate stock proof. If the settings query times out, the coordinator stops
+before querying profiles. Each reason describes one failed check and never
+authorizes cleanup. The report excludes route values, raw replies and
+exception messages.
 
 ## Root removal journal inspection (#896)
 
@@ -204,6 +207,44 @@ These are present-time observations. They cannot establish which flags were
 set during a previous attempt. No raw bitmaps, button identities, event
 history or device paths are exported. The observations never authorize
 activation, recovery or a retry.
+
+For webOS 6, if the Python input sample is unavailable, Root Doctor can
+still report `tv.root_input_sysfs`. It reads the kernel's
+[input modalias](https://codebrowser.dev/linux/linux/drivers/input/input.c.html#1269)
+for each named channel. The `magic` and `ir` fields distinguish
+`home-back`, `home-only`, `back-only`, `neither`, `missing`, `ambiguous`
+and `unavailable`. These are advertised capabilities. They cannot establish
+whether an event node opens, a key was released, Qt received a press or
+the emergency gesture worked. This fallback never opens an input device.
+
+## Root Doctor on webOS 6 (#440, #315)
+
+Use **Diagnostics → Check connection and create a diagnostic report** with
+the existing Root connection and no pending operation. The installed
+compositor status and the fresh native compositor check normally skip
+Settings. Doctor adds separate observations in `tv.root_webos6_home` for
+these paths, including when a fresh check fails only on Python requirements.
+
+- `bulk` and `single` describe the `keys` and `key` reads of
+  `general.defaultApps`. Only `db-miss` on both matches the two negative
+  replies required by the W21 factory fallback. `missing` is a successful
+  read without a Home value. `lg`, `other`, `rejected`, `invalid` and
+  `unavailable` distinguish the other outcomes. No app ID is retained.
+- `chain` compares the ordered live filter list, including metadata, with
+  the factory base. `factory` means an exact match. `cytv-over-factory`
+  identifies the exact CYTV prefix before an otherwise matching list.
+  `different` and `unavailable` leave the match unconfirmed. `handler`
+  classifies the base system script as `known-w21`, `other` or `unavailable`.
+- On an existing installation, `marker`, `failsafe` and `receipt` describe
+  the presence of the normal boot marker, failsafe flag and W21 resume file.
+  `session` describes the saved session field in the current status. Each
+  is `present`, `absent` or `unavailable`. No marker or receipt is created,
+  and these fields cannot prove that a previous boot consumed a valid receipt.
+
+The report omits raw replies, filenames, hashes and session identifiers.
+The TV still checks its own protected files, active intent and recovery state.
+These observations have no effect on setup, automatic restart or emergency Stop.
+The first physical Home destination after restart remains a device-only result.
 
 ## Root Home activation failures (#1089)
 
@@ -418,6 +459,15 @@ appear as history. Doctor records prerequisite checks under `preflight` and its
 subsequent status read under `status`. Its completion does not verify setup.
 `last_passed_check` identifies the most recent checklist pass still valid at
 export. Older reports with multiple passes have no evidence of completion order.
+
+For a failed No-root architecture check during installation or Doctor, the
+editable draft can distinguish two results of inspecting `/bin/sh`.
+`shell-abi-unconfirmed` means the probe could not identify the ABI.
+`shell-elf-not-arm32` means the shell header matched ARM64 or another ELF
+format. The draft reports the kernel architecture separately. Neither result
+establishes which other binaries the TV can run. An interrupted probe keeps
+its original reason. These draft labels do not change the saved report or
+the Home Helper requirements.
 
 For No-root Home recordings, the editable issue draft includes the selected
 scenario, recording completeness when available, the owner's answer and counts
@@ -645,6 +695,8 @@ checks can create and remove temporary smoke-test files.
 - `tv.root_native_home_probe` distinguishes a readable native executable,
   a failed request or unavailable path, and a specific validation failure
   (output, metadata, size, filesystem, mode, shell header, or Home header).
+  A `readable` result includes the existing single-hard-link check
+  (`stat %h`). A group ID (`stat %g`) cannot establish this condition.
   A script is reported as `home-script`. A mode rejection can retain
   four octal digits in `tv.root_native_home_mode`.
 
@@ -692,6 +744,31 @@ This installer-only correction does not fix or identify the original device
 failure in [#282](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/282).
 See the [investigation and verification record](../history/2026-11-04-root-activation-evidence.md).
 
+## Standard Root upload timeouts
+
+During `coordinator-upload`, the computer budgets each verified file at
+16 KiB/s plus two 90-second acknowledgements, with a 10-minute minimum and
+a one-hour maximum. The rate sets the budget. The installer does not discard
+a slow packet solely because it falls below that rate. Every SSH write can
+wait up to 30 seconds for progress. Opening the command and receiving the
+verified upload reply each have up to 90 seconds within the same file limit.
+
+An `operation-timeout` can include `ssh_command.root_boundary` in the
+original failure and its retained history. Older reports lack this detail.
+
+| Boundary | Last host operation |
+| --- | --- |
+| `upload-staging` | Preparing storage or creating directories |
+| `upload-open` | Opening the SSH command for a file |
+| `upload-stalled` | Waiting for the channel to accept more bytes |
+| `upload-deadline` | Reaching the absolute file deadline while sending |
+| `upload-receipt` | Finishing input or waiting for the verified reply and exit status |
+
+The receiver still checks the file mode and SHA-256 before replacing its
+destination. Sending the last byte cannot establish that the receiver
+finished. A timeout keeps the receipt pending and stops before submitting
+the package request. The transfer is never replayed automatically.
+
 ## New Root worker evidence
 
 Newly built Root coordinator code retains only a fixed worker exception category
@@ -704,6 +781,19 @@ operation for the report. This is a source/runtime change requiring rebuilt Root
 coordinator packages and installer payloads at candidate freeze. Old coordinators
 cannot retrospectively supply these fields. Even a subprocess exit code does not
 establish the child's detailed cause or authorize recovery.
+
+## Root upload and request checkpoints
+
+The ordinary desktop Root installer saves `coordinator-upload` before uploading
+the payload and `coordinator-submitted` after upload, **before** calling the TV
+coordinator. Both are local checkpoints of an interrupted install. Neither can
+establish that a package request reached the TV or advanced to final readback.
+Use a matching TV observation for the device step. A passive `missing` result
+can refer to any required record and leaves the TV step unknown.
+
+An upload timeout in `first_failure` belongs to that saved attempt. A later Status
+report with a different initiating failure cannot determine how the timed-out
+attempt ended. Keep the current check and the saved history separate.
 
 ## Primary versus later failures
 
@@ -759,6 +849,15 @@ bytes are not execution proof and a later status cannot identify the original
 SSH-127 deployment cause. See [the passive contract](ROOT-PASSIVE-DIAGNOSTICS.md#original-operation-bootstrap-and-path-selection)
 and [dated checks/limits](../history/2026-11-02-root-pinned-passive-inspection.md).
 
+For an ordinary Root install, the desktop installer keeps the matched request
+ID in memory until it selects the failed step for the recovery summary. The
+export omits that ID. At `root-updater`, Status can report the original request's
+exception type and a recognized check from the bound worker traceback.
+A bootstrap journal phase alone cannot identify that check. Without the local
+receipt, a matching active TV request can explain the failure while the
+`foreign-operation` restriction remains. These observations cannot prove package
+completion, authorize a retry or change Home routing.
+
 For a direct native install, `current_app_manifest: present` requires the
 expected app ID and the installed `appinfo.json` digest from the pinned release.
 A different file with the same ID yields `other`. An unsafe read or missing
@@ -773,7 +872,7 @@ path and acceptance together in the deployment checkpoint. When the terminal
 also records these fields, both must agree. A private submission requires its
 own paired receipt even if client fields are present.
 
-For Root Beta, `status --read-only` preserves the start and completion of
+For Root on Node.js 0.12.2, `status --read-only` preserves the start and completion of
 `apply`, `refresh` and `finalize` in `tv.root_beta_state.deployment_stage`.
 A start checkpoint precedes the child process and cannot establish its outcome.
 At `provision-finalize-starting`, optional `unbound_finalize_failure` contains
@@ -781,14 +880,16 @@ only recognized categories from the last readable recovery failure. It may
 predate this operation. Missing or unsafe records leave the checkpoint visible.
 Neither field proves package state or authorizes continuation.
 
-## Inspect the current Root Beta startup task (#410)
+<a id="inspect-the-current-root-beta-startup-task-410"></a>
 
-For an interrupted embedded Root Beta install after verified removal, the
+## Inspect the current Root startup task on Node.js 0.12.2 (#410)
+
+For an interrupted embedded Root installation after verified removal, the
 maintainer can use the original installer account and its pinned SSH profile.
 This is an explicit live service query. Ordinary passive status stays unchanged.
 
 ```sh
-cytv status --read-only --edition root --root-variant node012-beta --check-root-activity
+cytv status --read-only --edition root --check-root-activity
 ```
 
 The check requires the saved operation and both original manifest hashes.
@@ -1102,6 +1203,13 @@ stdout/stderr and local variables are excluded. Invalid, oversized or unavailabl
 child diagnostics leave the existing generic failure. Import/launch failures
 before the reporting wrapper may remain generic.
 
+After webOS 5 ribbon recovery or when webOS 6 shows LG Home over content,
+removal rechecks the foreground app. If that final application manager call
+fails, `cleanup_probe.restore_check` records `stock-foreground-unavailable`.
+A successful reply with a missing or changed app ID yields
+`stock-foreground-unverified`. A later routing mismatch still yields
+`stock-routing-unverified`. All three failures keep removal pending.
+
 When runtime restoration fails with ui_release_failed, a supporting guardian
 can include cleanup_probe.close_result for the owned window close. Values are
 command-failed, invalid-reply or rejected, optionally followed in the rejection
@@ -1114,12 +1222,14 @@ launch can leave this field absent. Absence does not prove a successful close.
 
 On webOS 6, a failed Root removal can also include `cleanup_probe.surface_result`
 from the existing Surface Manager check. `cytv-visible` means the foreground
-list reports the Root window. `home-unconfirmed` means no visible LG Home
-was established. `other-visible` records another visible window alongside
-LG Home. Unavailable or malformed replies yield `unreadable`. Ambiguous or
-conflicting observations yield `unknown`. These categories describe one
-readback and cannot establish whether a close or launch succeeded. The field
-contains no window details and requires no additional calls.
+list reports the Root window. This includes a visible Root overlay paired
+with a single card matching the application manager's foreground app.
+`home-unconfirmed` means no visible LG Home was established. `other-visible`
+records another visible window alongside LG Home. Unavailable or malformed
+replies yield `unreadable`. Ambiguous observations, such as a Root card
+competing with the foreground content card, yield `unknown`. These categories
+describe one readback and cannot establish whether a close or launch succeeded.
+The field contains no window details and requires no additional calls.
 
 Only the same child invocation's bounded failed reply supplies this context. It
 still exits unsuccessfully and propagates the original subprocess exception; it

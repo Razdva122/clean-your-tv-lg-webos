@@ -26,18 +26,20 @@ requires `admission_schema:3` and a mount-free release with
 
 ### Shared Root runtime variants
 
-Ordinary Root packages this alternative. The common installer also embeds
-it in the explicitly selected Node 0.12.2 Root Beta payload. Both variants use
+The common installer selects the Root package for Node.js 8+ or exactly
+0.12.2. The latter requires explicit interactive confirmation. Both builds use
 the same host selector, device admission, Python backend, QML filter and native
-guardian source. The guardian is compiled once and reused; only the Node closure
-and its authenticated runtime policy differ. The QML filter is not a Node
-module and remains byte-identical, without Node compatibility shims.
+guardian source. The guardian is compiled once and reused. The QML filter
+remains byte-identical, without Node compatibility shims. On 0.12.2, schema 4
+also requires the [private package receipt](TV-DEVELOPMENT.md#w17p-root-beta-package-completion).
+All compositor variants remain fresh-install only with signed product updates
+disabled on both the TV and computer.
 
 Successful Home profile reads retain the normal profile backend. Only the exact
 absent-System-Profile reply permits alternative admission; permission errors,
-timeouts and malformed replies never authorize it. Beta and ordinary bundles
+timeouts and malformed replies never authorize it. The two runtime bundles
 cannot be substituted for each other. The host-only legacy prototype and old
-mount backend remain excluded from the combined Beta build. Schema3 admission
+mount backend remain excluded from the 0.12.2 build. Schema3 admission
 now uses capabilities at every boundary (host preflight, device selection and
 lease broker), without a numeric SDK floor. Schema2 retains its historical C1
 identity rule. ARM32, input, ownership and foreign-state checks remain required.

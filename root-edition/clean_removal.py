@@ -435,7 +435,8 @@ def routes(device, record=None, *, retire_orphan=False):
         missing_settings = True
         default_apps = {}
     else:
-        default_apps = settings.get('settings', {}).get('defaultApps')
+        values = settings.get('settings')
+        default_apps = values.get('defaultApps') if isinstance(values, dict) else None
         if settings.get('returnValue') is not True or not isinstance(default_apps, dict):
             raise home_readback_error('home-settings', 'invalid-reply')
     home = default_apps.get('home')
@@ -467,8 +468,11 @@ def routes(device, record=None, *, retire_orphan=False):
     if reply.get('returnValue') is not True:
         if never:return {'mode':'never-applied','home':home}
         raise home_readback_error('home-profiles', 'invalid-reply')
-    profiles=reply['profiles']
-    result=[home,profiles['defaultApps']['categories']['home'],profiles['idleApp']['appId']]
+    try:
+        profiles = reply['profiles']
+        result = [home, profiles['defaultApps']['categories']['home'], profiles['idleApp']['appId']]
+    except (KeyError, TypeError):
+        raise home_readback_error('home-profiles', 'invalid-reply') from None
     if stock_profiles:
         if result[1:] != [STOCK_HOME, STOCK_HOME]:
             raise home_readback_error('home-profiles', 'destination-unverified')

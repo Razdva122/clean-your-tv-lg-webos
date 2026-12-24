@@ -5626,3 +5626,376 @@ HomeI18n.add({
     'Added to Home ({count})': '已新增至首頁 ({count})'
   }
 });
+
+HomeI18n.add({
+  'hu': {
+    'The backup is too large. To update, remove a downloaded theme or personal wallpaper you no longer need.':
+      'A biztonsági mentés túl nagy. A frissítéshez távolíts el egy letöltött témát vagy saját háttérképet, amelyre már nincs szükséged.',
+    'Finish or cancel your theme preview before updating.':
+      'Frissítés előtt fejezd be vagy szakítsd meg a téma előnézetét.',
+    'A signed Home update is available.': 'Elérhető egy aláírt Home frissítés.',
+    'Add app': 'Alkalmazás hozzáadása',
+    'All installed apps are already on Home.':
+      'Minden telepített alkalmazás már szerepel a kezdőlapon.',
+    'App hidden. Restore it with Add app.':
+      'Alkalmazás elrejtve. Az Alkalmazás hozzáadása menüben állíthatod vissza.',
+    'Auto-renewal enabled': 'Automatikus megújítás bekapcsolva',
+    'Auto-renewal off': 'Automatikus megújítás kikapcsolva',
+    'Automatic (system language)': 'Automatikus (rendszernyelv)',
+    'Back': 'Vissza',
+    'Back to Home': 'Vissza a kezdőlapra',
+    'Keep checking the timer in the official Developer Mode app.':
+      'Továbbra is figyeld az időzítőt a hivatalos Developer Mode alkalmazásban.',
+    "Can't open {app}": 'Nem sikerült megnyitni: {app}',
+    'Change Home': 'Kezdőlap módosítása',
+    'Change was not confirmed. Check the switch and try again.':
+      'A módosítást nem sikerült megerősíteni. Ellenőrizd a kapcsolót, és próbáld újra.',
+    'Changing Home control…': 'Kezdőlap-vezérlés módosítása…',
+    'Check failed': 'Sikertelen ellenőrzés',
+    'Check pending': 'Ellenőrzés folyamatban',
+    'Check session': 'Munkamenet ellenőrzése',
+    'Checking Home control…': 'Kezdőlap-vezérlés ellenőrzése…',
+    'Checking auto-renewal…': 'Automatikus megújítás ellenőrzése…',
+    'Checking for updates…': 'Frissítések keresése…',
+    'Checking installed apps…': 'Telepített alkalmazások ellenőrzése…',
+    'Choose a language. Home will reload.':
+      'Válassz nyelvet. A kezdőlap újratöltődik.',
+    'Choose an app or input to add to Home.':
+      'Válassz egy alkalmazást vagy bemenetet a kezdőlapra.',
+    'Choose where Home and return from apps take you.':
+      'Válaszd ki, hova vigyen a Home gomb és az alkalmazásokból való kilépés.',
+    'Confirm update': 'Frissítés megerősítése',
+    'Connection failed — retry scheduled':
+      'Sikertelen csatlakozás — újrapróbálkozás ütemezve',
+    'Could not open LG Home. Check Home Helper and try again.':
+      'Nem sikerült megnyitni az LG Home-ot. Ellenőrizd a Home Helpert, és próbáld újra.',
+    'Could not save language. Please try again.':
+      'Nem sikerült menteni a nyelvet. Próbáld újra.',
+    'Could not save state': 'Nem sikerült menteni az állapotot',
+    'Could not save your complete profile. Nothing was installed.':
+      'Nem sikerült menteni a teljes profilt. Nem történt telepítés.',
+    "Couldn't restore app. Please try again.":
+      'Nem sikerült visszaállítani az alkalmazást. Próbáld újra.',
+    "Couldn't save changes. Please try again.":
+      'Nem sikerült menteni a módosításokat. Próbáld újra.',
+    'Developer Mode auto-renewal': 'Developer Mode automatikus megújítása',
+    'Developer Mode keeps Home installed. Auto-renewal tries to extend its session while your TV is on and online.':
+      'A Developer Mode tartja telepítve a Home-ot. Az automatikus megújítás megpróbálja meghosszabbítani a munkamenetet, amíg a TV be van kapcsolva és csatlakozik az internethez.',
+    'Disable could not be saved. Retry before restarting the service.':
+      'A kikapcsolást nem sikerült menteni. Próbáld újra a szolgáltatás újraindítása előtt.',
+    'Ethernet': 'Vezetékes hálózat',
+    'Good afternoon': 'Jó napot',
+    'Good evening': 'Jó estét',
+    'Good morning': 'Jó reggelt',
+    'Good night': 'Jó éjszakát',
+    'Hide diagnostics': 'Diagnosztika elrejtése',
+    'Hide from Home': 'Elrejtés a kezdőlapról',
+    'Hold Back for 1.2 seconds to open LG Home. Your settings stay saved.':
+      'Tartsd lenyomva a Vissza gombot 1,2 másodpercig az LG Home megnyitásához. A beállításaid megmaradnak.',
+    'Home': 'Kezdőlap',
+    'Home status is unknown. The Home button may still work.':
+      'A kezdőlap állapota ismeretlen. A Home gomb ettől még működhet.',
+    'Home and return from apps open Clean Your TV.':
+      'A Home gomb és az alkalmazásokból való kilépés a Clean Your TV-t nyitja meg.',
+    'Home and return from apps open LG Home.':
+      'A Home gomb és az alkalmazásokból való kilépés az LG Home-ot nyitja meg.',
+    'Home is up to date.': 'A Home naprakész.',
+    'Home settings': 'Kezdőlap beállításai',
+    'Home will close during installation. Your app list and settings will be saved first. Press Confirm update to continue.':
+      'A Home bezárul a telepítés alatt. Az alkalmazáslistád és a beállításaid előtte mentésre kerülnek. A folytatáshoz nyomd meg a Frissítés megerősítése gombot.',
+    'Inputs': 'Bemenetek',
+    'Installed Home {installed} · Available {available}':
+      'Telepített Home {installed} · Elérhető {available}',
+    'Installing Home… Keep the TV on. If this screen closes, open Home again or use Home Updater for recovery.':
+      'Home telepítése… Tartsd bekapcsolva a TV-t. Ha ez a képernyő bezárul, nyisd meg újra a Home-ot, vagy használd a Home Updatert helyreállításhoz.',
+    'LG response could not confirm renewal':
+      'Az LG válasza nem erősítette meg a megújítást',
+    'Language': 'Nyelv',
+    'Last checked: {date}': 'Utoljára ellenőrizve: {date}',
+    'Last confirmed renewal: {date}': 'Utolsó megerősített megújítás: {date}',
+    'Live TV': 'Élő TV',
+    'Manage Home, software updates and your TV.':
+      'Kezdőlap, szoftverfrissítések és a TV kezelése.',
+    'Network settings': 'Hálózati beállítások',
+    'No inputs found': 'Nem találhatók bemenetek',
+    'No readable Developer Mode session':
+      'Nincs olvasható Developer Mode munkamenet',
+    'No recovery result available. Your helper has not been changed.':
+      'Nincs elérhető helyreállítási eredmény. A Helper változatlan maradt.',
+    'Not yet': 'Még nem',
+    'Offline': 'Nincs internetkapcsolat',
+    'Open LG Home': 'LG Home megnyitása',
+    'This button opens LG Home once. Your Home screen choice and settings stay saved.':
+      'Ez a gomb egyszer megnyitja az LG Home-ot. A kezdőlap-beállításaid megmaradnak.',
+    'Recovery': 'Helyreállítás',
+    'Recovery state: {status}. Use Home Updater to restore the previous version if offered.':
+      'Helyreállítás állapota: {status}. Ha elérhető, a Home Updaterrel visszaállíthatod az előző verziót.',
+    'Renewal confirmed': 'Megújítás megerősítve',
+    'Saving apps, icons and settings…':
+      'Alkalmazások, ikonok és beállítások mentése…',
+    'Service unavailable. Install the complete Home package and try again. Manage your Developer Mode timer manually.':
+      'A szolgáltatás nem érhető el. Telepítsd a teljes Home csomagot, majd próbáld újra. Addig kezeld kézzel a Developer Mode időzítőjét.',
+    'Session changed — retry scheduled':
+      'A munkamenet megváltozott — újrapróbálkozás ütemezve',
+    'Session checked': 'Munkamenet ellenőrizve',
+    'Session expired — open Developer Mode':
+      'A munkamenet lejárt — nyisd meg a Developer Mode-ot',
+    'Settings': 'Beállítások',
+    'Setup error: {error}. Use Developer Mode manually.':
+      'Beállítási hiba: {error}. Használd kézzel a Developer Mode-ot.',
+    'Share this with your TV model and firmware at:':
+      'Oszd meg ezt a TV típusával és firmware verziójával itt:',
+    'Show diagnostics': 'Diagnosztika megjelenítése',
+    'Showing the saved list. Could not refresh apps from the TV.':
+      'A mentett lista látható. Nem sikerült frissíteni az alkalmazásokat a TV-ről.',
+    'Software updates': 'Szoftverfrissítések',
+    'TV settings': 'TV-beállítások',
+    'LG Notifications': 'LG értesítések',
+    'Try again': 'Újra',
+    'Turn off auto-renewal': 'Automatikus megújítás kikapcsolása',
+    'Turn on auto-renewal': 'Automatikus megújítás bekapcsolása',
+    'Undo': 'Visszavonás',
+    'Update Home': 'Home frissítése',
+    'Update Home Helper using the installation guide first.':
+      'Először frissítsd a Home Helpert a telepítési útmutató alapján.',
+    'Update Home or open LG settings for picture, sound and network.':
+      'Frissítsd a Home-ot, vagy nyisd meg az LG kép-, hang- és hálózati beállításait.',
+    'Update available, but a verified recovery package for your installed version is missing.':
+      'Elérhető frissítés, de hiányzik a jelenlegi verzió ellenőrzött helyreállító csomagja.',
+    'Update available. Without root, install it from a computer using the guide.':
+      'Elérhető frissítés. Root nélkül számítógépről telepítsd az útmutató alapján.',
+    'Update outcome is not confirmed. Open Home Updater → Recovery before retrying.':
+      'A frissítés eredménye nem megerősített. Újrapróbálkozás előtt nyisd meg: Home Updater → Helyreállítás.',
+    'Update service or signed release unavailable. Install the separate Home Updater package once, then retry. Your current Home is unchanged.':
+      'A frissítőszolgáltatás vagy az aláírt kiadás nem érhető el. Telepítsd egyszer a különálló Home Updater csomagot, majd próbáld újra. A jelenlegi Home változatlan.',
+    'Update state: {status}. Reopen Home when installation finishes.':
+      'Frissítés állapota: {status}. A telepítés befejezése után nyisd meg újra a Home-ot.',
+    'Updates and TV': 'Frissítések és TV',
+    'Working…': 'Folyamatban…',
+    'Clock format': 'Óraformátum',
+    'Automatic (TV locale)': 'Automatikus (TV területi beállítása)',
+    '12-hour': '12 órás',
+    '24-hour': '24 órás',
+    'Your Home screen': 'A kezdőlapod',
+    'Your installed Home is newer than this release.':
+      'A telepített Home újabb ennél a kiadásnál.',
+    '{app} added': '{app} hozzáadva',
+    '{hours} hours remaining (estimate)': 'Kb. {hours} óra van hátra',
+    '← ↑ ↓ → Move   ·   OK Place   ·   Back Cancel   ·   ↓ Below last row to hide':
+      '← ↑ ↓ → Mozgatás   ·   OK Elhelyezés   ·   Vissza Mégse   ·   ↓ Utolsó sor alá az elrejtéshez',
+    'No-root Edition': 'No-root kiadás',
+    'Cancel': 'Mégse',
+    'Install Home update?': 'Telepíted a Home frissítését?',
+    'Restore previous Home?': 'Visszaállítod az előző Home verziót?',
+    'Home will close during installation. Your apps and settings will be saved.':
+      'A Home bezárul a telepítés alatt. Az alkalmazásaid és beállításaid mentve maradnak.',
+    'The previous Home version and saved settings will be restored.':
+      'Az előző Home verzió és a mentett beállítások visszaállnak.',
+    'Install update': 'Frissítés telepítése',
+    'Restore previous Home': 'Előző Home visszaállítása',
+    'Release notes': 'Kiadási megjegyzések',
+    '↑ ↓ Read notes · ← → Choose action · Back Close':
+      '↑ ↓ Olvasás · ← → Művelet választása · Vissza Bezárás',
+    '← → Choose action · Back Open Home':
+      '← → Művelet választása · Vissza Home megnyitása',
+    'Home control could not be restored automatically. Open Home settings.':
+      'A kezdőlap-vezérlést nem sikerült automatikusan visszaállítani. Nyisd meg a Kezdőlap beállításait.',
+    'Your previous Home screen choice has been restored.':
+      'A korábbi kezdőlap-választásod visszaállt.',
+    'Home control remains off because it was disabled during the update.':
+      'A kezdőlap-vezérlés kikapcsolva marad, mert a frissítés alatt le volt tiltva.',
+    'Rollback remains available until the next update.':
+      'A visszaállítás a következő frissítésig elérhető marad.',
+    'Previous Root version and profile restored.':
+      'Az előző Root verzió és profil visszaállt.',
+    'Installed: {version}': 'Telepítve: {version}',
+    'Available: {version}': 'Elérhető: {version}',
+    'Software updates. Update available.':
+      'Szoftverfrissítések. Új frissítés érhető el.',
+    'Open LG Home once, keeping your Home choice.':
+      'LG Home megnyitása egyszer, a kezdőlap-beállítás megtartásával.',
+    'Hold Back for 1.2 seconds to open LG Home.':
+      'Tartsd lenyomva a Vissza gombot 1,2 másodpercig az LG Home megnyitásához.',
+    'Developer Mode': 'Developer Mode',
+    'Home Helper': 'Home Helper',
+    'Home button settings': 'Home gomb beállításai',
+    'Start Helper': 'Helper indítása',
+    'Start Helper?': 'Elindítod a Helpert?',
+    'Helper is running. Home control status is unavailable.':
+      'A Helper fut. A kezdőlap-vezérlés állapota nem érhető el.',
+    'Start request accepted. Helper status could not be verified.':
+      'Indítási kérés elfogadva. A Helper állapotát nem sikerült ellenőrizni.',
+    'Starting Helper…': 'Helper indítása…',
+    'Helper opens Home with your remote and helps you return to Home after turning on the TV.':
+      'A Helper a távirányítóval megnyitja a Home-ot, és segít visszatérni rá a TV bekapcsolása után.',
+    'Helper is unavailable. Reinstall the complete Home package from your computer.':
+      'A Helper nem érhető el. Telepítsd újra a teljes Home csomagot számítógépről.',
+    'Helper was stopped for safety. Start it only when you are ready to use Home control again.':
+      'A Helper biztonsági okból leállt. Csak akkor indítsd el, ha újra használni szeretnéd a kezdőlap-vezérlést.',
+    'Helper is stopped. Start it to use the Home button and return from apps.':
+      'A Helper leállt. Indítsd el a Home gomb és az alkalmazásokból való visszatérés használatához.',
+    'Start Helper to use Home control again. Your saved Home screen choice will be used.':
+      'Indítsd el a Helpert a kezdőlap-vezérlés újbóli használatához. A mentett kezdőlap-beállításod lesz aktív.',
+    'Status is unavailable.': 'Az állapot nem érhető el.',
+    'Home Helper is stopped.': 'A Home Helper leállt.',
+    'Could not check which screen the Home button opens.':
+      'Nem sikerült ellenőrizni, melyik képernyőt nyitja meg a Home gomb.',
+    'Could not check screensaver availability.':
+      'Nem sikerült ellenőrizni a képernyővédő elérhetőségét.',
+    'Could not start Home Helper.': 'Nem sikerült elindítani a Home Helpert.',
+    'Try refreshing. If this continues, reinstall the complete Home package from your computer.':
+      'Próbáld meg frissíteni. Ha a hiba fennáll, telepítsd újra a teljes Home csomagot számítógépről.',
+    'No recovery needed.': 'Nincs szükség helyreállításra.',
+    'Open Home to continue.': 'A folytatáshoz nyisd meg a Home-ot.',
+    'Open Home to continue. If the update caused a problem, you can restore the previous version.':
+      'A folytatáshoz nyisd meg a Home-ot. Ha a frissítés problémát okozott, visszaállíthatod az előző verziót.',
+    'Recovery needs attention.': 'A helyreállítás beavatkozást igényel.',
+    'Refresh status first. If recovery remains unavailable, use the installer on your computer.':
+      'Először frissítsd az állapotot. Ha a helyreállítás továbbra sem érhető el, használd a számítógépes telepítőt.',
+    'An update is in progress.': 'Frissítés folyamatban.',
+    'Keep the TV powered on. Status will refresh automatically.':
+      'Tartsd bekapcsolva a TV-t. Az állapot automatikusan frissül.',
+    'Could not open Home.': 'Nem sikerült megnyitni a Home-ot.',
+    'If Home stops working after an update, use this app to restore the previous version. For regular updates, open Home settings.':
+      'Ha a Home frissítés után nem működik, ezzel az alkalmazással visszaállíthatod az előző verziót. Normál frissítésekhez nyisd meg a Kezdőlap beállításait.',
+    'Open Home': 'Home megnyitása',
+    'Refresh status': 'Állapot frissítése',
+    'System updater removal is in progress. Continue removal from the computer.':
+      'A rendszerfrissítő eltávolítása folyamatban van. Folytasd az eltávolítást a számítógépen.',
+    'Update information could not be verified.':
+      'A frissítési adatok nem ellenőrizhetők.',
+    'Could not connect to the update server. Nothing was installed.':
+      'Nem sikerült csatlakozni a frissítési szerverhez. Nem történt telepítés.',
+    'Update information is not available yet. Nothing was installed.':
+      'A frissítési adatok még nem érhetők el. Nem történt telepítés.',
+    'No previous update is saved for rollback yet.':
+      'Még nincs mentett előző frissítés a visszaállításhoz.',
+    'Update information is not available yet. Try again later.':
+      'A frissítési adatok még nem érhetők el. Próbáld meg később.',
+    'Could not connect to check for updates. Check your connection and try again.':
+      'Nem sikerült csatlakozni a frissítések ellenőrzéséhez. Ellenőrizd a hálózatot, és próbáld újra.',
+    'Update information could not be verified. Nothing was installed.':
+      'A frissítési adatok nem ellenőrizhetők. Nem történt telepítés.',
+    'System updater operation failed. Open Recovery.':
+      'A rendszerfrissítő művelete sikertelen. Nyisd meg a Helyreállítást.',
+    'Updater response timed out. Open Recovery to check status.':
+      'A frissítő válasza túllépte az időkorlátot. Nyisd meg a Helyreállítást az állapot ellenőrzéséhez.',
+    'Invalid updater response. Open Recovery.':
+      'Érvénytelen válasz a frissítőtől. Nyisd meg a Helyreállítást.',
+    'Home Updater': 'Home Updater',
+    'Root Home': 'Root Home',
+    'Root Updater': 'Root Updater',
+    'Home control runtime': 'Kezdőlap-vezérlő futtatókörnyezet',
+    'Update complete. Your apps and settings are preserved.':
+      'A frissítés kész. Az alkalmazásaid és beállításaid megmaradtak.',
+    'Previous version and profile restored.':
+      'Az előző verzió és profil visszaállt.',
+    'Update stopped before replacement. Check status before trying again.':
+      'A frissítés a csere előtt leállt. Újrapróbálkozás előtt ellenőrizd az állapotot.',
+    'Recovery required. Refresh status before trying again. Rollback is blocked until the installer has definitely stopped.':
+      'Helyreállítás szükséges. Újrapróbálkozás előtt frissítsd az állapotot. A visszaállítás addig zárolva van, amíg a telepítő biztosan le nem állt.',
+    'Checking the updated launcher and restored settings…':
+      'A frissített indító és a visszaállított beállítások ellenőrzése…',
+    'Checking the restored launcher and saved profile…':
+      'A visszaállított indító és a mentett profil ellenőrzése…',
+    'Restoring previous components and saved profile…':
+      'Korábbi összetevők és mentett profil visszaállítása…',
+    'Update state: {status}. Keep the TV powered on.':
+      'Frissítés állapota: {status}. Tartsd bekapcsolva a TV-t.',
+    'A signed system update is available.':
+      'Elérhető egy aláírt rendszerfrissítés.',
+    'Your apps and settings stay saved.':
+      'Az alkalmazásaid és beállításaid mentve maradnak.',
+    'All components are up to date.': 'Minden összetevő naprakész.',
+    'A verified recovery package for this version is missing. Run the one-time computer setup.':
+      'Hiányzik ennek a verziónak az ellenőrzött helyreállító csomagja. Futtasd az egyszeri számítógépes telepítést.',
+    'Update unavailable: {reason}': 'A frissítés nem érhető el: {reason}',
+    'For regular updates, open Home settings.':
+      'Normál frissítésekhez nyisd meg a Kezdőlap beállításait.',
+    'Recovery belongs to the other installed edition.':
+      'A helyreállítás a másik telepített kiadáshoz tartozik.',
+    'Install system update?': 'Telepíted a rendszerfrissítést?',
+    'Update all': 'Összes frissítése',
+    'Roll back': 'Visszaállítás',
+    'Restore previous system?': 'Visszaállítod az előző rendszert?',
+    'Restore all previous components and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
+      'Minden korábbi összetevő és a frissítés előtti beállítások visszaállnak. A frissítés utáni módosítások elvesznek. Tartsd bekapcsolva a TV-t.',
+    'Restore previous system': 'Előző rendszer visszaállítása',
+    'Helper status could not be checked on this TV. Start Helper only when you are ready to use Home control again.':
+      'A Helper állapota nem ellenőrizhető ezen a TV-n. Csak akkor indítsd el, ha újra használni szeretnéd a kezdőlap-vezérlést.',
+    'Keep Developer Mode active: open it before the timer runs out and press EXTEND while the TV is online. If it expires, LG can remove these apps.':
+      'Tartsd aktívan a Developer Mode-ot: az időzítő lejárta előtt nyisd meg, és online állapotban nyomd meg az EXTEND gombot. Ha lejár, az LG eltávolíthatja ezeket az alkalmazásokat.',
+    'Home is your app screen. Home Helper makes the Home button open it.':
+      'A Home az alkalmazás-képernyőd. A Home Helper gondoskodik róla, hogy a Home gomb ezt nyissa meg.',
+    'This update requires a computer migration. Keep recovery records.':
+      'Ez a frissítés számítógépes átállást igényel. Őrizd meg a helyreállítási adatokat.',
+    'Columns': 'Oszlopok',
+    'By theme ({count})': 'Téma szerint ({count})',
+    'Choose 1–8 columns. Your choice overrides the theme.':
+      'Válassz 1–8 oszlopot. A választásod felülírja a téma beállítását.',
+    'Columns: {count}': 'Oszlopok: {count}',
+    'Could not save columns. Please try again.':
+      'Nem sikerült menteni az oszlopszámot. Próbáld újra.',
+    'Show Add app tile': 'Alkalmazás hozzáadása csempe megjelenítése',
+    'Show inputs on Home': 'Bemenetek megjelenítése a kezdőlapon',
+    'Preview inputs on focus': 'Bemenetek előnézete kijelöléskor',
+    'Not connected': 'Nincs csatlakoztatva',
+    'Connected': 'Csatlakoztatva',
+    'No signal': 'Nincs jel',
+    'Reinstall System Updater': 'Rendszerfrissítő újratelepítése',
+    'Reinstall System Updater?': 'Újratelepíted a Rendszerfrissítőt?',
+    'Reinstall only System Updater. Home and your settings will stay unchanged. Keep the TV powered on.':
+      'Csak a Rendszerfrissítő települ újra. A Home és a beállításaid változatlanok maradnak. Tartsd bekapcsolva a TV-t.',
+    'Cancel updater operation': 'Frissítési művelet megszakítása',
+    'Cancel updater operation?': 'Megszakítod a frissítési műveletet?',
+    'Cancel this updater operation and keep Home and your settings unchanged.':
+      'A frissítési művelet megszakad, a Home és a beállításaid változatlanok maradnak.',
+    'Sort by most used': 'Rendezés leggyakoribbak szerint',
+    'Frequently opened apps move up in the grid. The dock keeps its order.':
+      'A gyakran használt alkalmazások előrébb kerülnek a rácsban. A dock sorrendje változatlan marad.',
+    'Resume Home control': 'Kezdőlap-vezérlés folytatása',
+    'Use your saved Home button setting again?':
+      'Újra használod a mentett Home gomb beállításodat?',
+    'Home control is paused.': 'A kezdőlap-vezérlés szünetel.',
+    'Stay on HDMI or Live TV when the TV wakes':
+      'Maradás HDMI-n vagy Élő TV-n ébredéskor',
+    'If your TV wakes from standby already showing a game console, Live TV, or another input, that screen stays open. The Home button works as usual.':
+      'Ha a TV készenlétből ébredve már játékkonzolt, Élő TV-t vagy más bemenetet mutat, az a képernyő nyitva marad. A Home gomb a szokásos módon működik.',
+    'Repair updates': 'Frissítések javítása',
+    'Update Clean Your TV': 'Clean Your TV frissítése',
+    'Continue in Clean Your TV on your computer or Android phone.':
+      'Folytasd a Clean Your TV alkalmazásban számítógépen vagy Android telefonon.',
+    'Home button': 'Home gomb',
+    'Tiles and grid': 'Csempék és rács',
+    'Columns on screen': 'Oszlopok száma',
+    'Open LG Home once': 'LG Home megnyitása egyszer',
+    'Restore LG Home': 'LG Home visszaállítása',
+    'After recovery, pressing Home or exiting an app opens LG Home.':
+      'Helyreállítás után a Home gomb vagy az alkalmazásokból való kilépés az LG Home-ot nyitja meg.',
+    'Open update center': 'Frissítési központ megnyitása',
+    'Open update center. Update available.':
+      'Frissítési központ megnyitása. Új frissítés érhető el.',
+    'LG firmware': 'LG firmware',
+    'Home Helper lets you choose which screen the Home button opens.':
+      'A Home Helper lehetővé teszi, hogy kiválaszd, melyik képernyőt nyissa meg a Home gomb.',
+    'Advanced': 'Haladó',
+    'Applications': 'Alkalmazások',
+    'Edit tiles': 'Csempék szerkesztése',
+    'OK Pick up   ·   Back Exit': 'OK Felvétel   ·   Vissza Kilépés',
+    'All': 'Összes',
+    'Hidden': 'Rejtett',
+    'Hidden from Home': 'A kezdőlapról elrejtve',
+    'HDMI inputs': 'HDMI-bemenetek',
+    'Select multiple': 'Több kijelölése',
+    'Add ({count})': 'Hozzáadás ({count})',
+    'OK selects or deselects. Back cancels.':
+      'OK – kijelölés vagy annak megszüntetése. Vissza – mégse.',
+    'No hidden items to add.': 'Nincsenek hozzáadható rejtett elemek.',
+    'No HDMI inputs to add.': 'Nincsenek hozzáadható HDMI-bemenetek.',
+    'No apps or inputs to add.':
+      'Nincsenek hozzáadható alkalmazások vagy bemenetek.',
+    'Some items are no longer available. Review your selection.':
+      'Néhány elem már nem érhető el. Ellenőrizd a kijelölést.',
+    'Added to Home ({count})': 'Hozzáadva a kezdőlaphoz ({count})'
+  }
+});

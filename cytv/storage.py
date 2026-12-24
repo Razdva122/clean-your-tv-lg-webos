@@ -3,6 +3,7 @@ import io
 import re
 import shlex
 import tarfile
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from typing import NamedTuple, Optional
 
 from . import package
@@ -40,9 +41,25 @@ class TVStorageShortfall(UserError):
         return MEDIA_BLOCKERS[reason] + '\n' + message if reason else message
 
 
+def _rounded_mib(value, up, places):
+    return (Decimal(value) / 1048576).quantize(
+        Decimal(1).scaleb(-places), rounding=ROUND_CEILING if up else ROUND_FLOOR)
+
+
 def mib(value, up=True):
-    units = (value * 10 + (1048575 if up else 0)) // 1048576
-    return f'{units / 10:.1f}'
+    return str(_rounded_mib(value, up, 1))
+
+
+def _disk_summary(location, needed, available):
+    # Keep both bounds conservative without displaying a deficit for a fit.
+    # df -Pk reports whole KiB, exactly representable in ten MiB decimals.
+    for places in range(1, 11):
+        required = _rounded_mib(needed, True, places)
+        free = _rounded_mib(available, False, places)
+        if needed > available or required <= free:
+            break
+    return SUMMARY.format(location=location, required=required, available=free,
+                          shortfall=mib(max(0, needed - available)))
 
 
 def unpacked(data):
@@ -104,8 +121,7 @@ def check(remote, requirements, progress, *, allow_tmp_ramfs=False, root_staging
     measurements = []
     for group in groups.values():
         needed, available = group['required'], group['available']
-        message = SUMMARY.format(location=group['location'], required=mib(needed),
-                                 available=mib(available, False), shortfall=mib(max(0, needed - available)))
+        message = _disk_summary(group['location'], needed, available)
         progress(message)
         if needed > available:
             failed.append(message)

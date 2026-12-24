@@ -358,7 +358,7 @@ def verify_standalone_boot(states, installation, installed, *, uid=0):
         if (lease['owner'] != 'beta-startup' or lease['journal'] != 'beta-startup-migration.json'
                 or lease['stage'] != 'complete' or not isinstance(migration, dict) or migration.get('schema') != 1
                 or migration.get('phase') != 'complete' or migration.get('lease') != lease['id']):
-            raise ValueError('Completed Root Beta migration required')
+            raise ValueError('Completed Root migration required')
     else:
         _verify_compositor_install(root, release, lease, installation, uid)
     for name, sha256 in files.items():

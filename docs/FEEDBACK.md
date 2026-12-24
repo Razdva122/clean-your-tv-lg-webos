@@ -11,8 +11,8 @@ with every TV using the same model name.
 For an installer, connection or recovery problem, use the [installer problem form](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/new?template=cytv.yml).
 For an existing problem, add new evidence to its issue instead of opening a duplicate.
 
-- Say what you were trying to do and what the installer or TV shows now. If you could not connect to the TV or save a report, describe where you got stuck and any visible error without private details.
-- Attach the report you already saved. If **Save diagnostic report** is still available for this attempt, use it to save and attach the report. Use what you already observed. Do not repeat installation or run another check to fill in the form.
+- Say what you were trying to do and what the installer or TV shows now. If you have an installer draft, paste its text into **What is visible now?** If you could not connect to the TV or save a report, describe where you got stuck and any visible error without private details.
+- Attach your saved JSON file under **Saved diagnostic report**. If **Save diagnostic report** is still available for this attempt, use it to save and attach the report. Use what you already observed. Do not repeat installation or run another check to fill in the form.
 - If the edition, installer version or platform, or TV model and firmware are missing from the report, include what you know. If you have no report, provide the same details if known. Leave out the TV serial number.
 
 Use the [installation result form](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/new?template=installation-result.yml)

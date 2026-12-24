@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
+const { test } = require('node:test');
 assert.ok(
   fs.existsSync(__dirname + '/screensaver-register.js'),
   'Root service screensaver registration must exist'
@@ -9,7 +10,7 @@ const register = require('./screensaver-register');
 const settings = require('../../screensaver/settings');
 const personalPhoto = 'http://127.0.0.1:38123/' + 'a'.repeat(32) + '/photo.jpg';
 const personalVideo = 'http://127.0.0.1:38123/' + 'a'.repeat(32) + '/1080p.mp4';
-function fixture(whenReady = () => Promise.resolve(true)) {
+function fixture(whenReady = () => Promise.resolve(true), createAdapter) {
   const methods = {},
     calls = [],
     monitors = [],
@@ -30,6 +31,7 @@ function fixture(whenReady = () => Promise.resolve(true)) {
       validForMs: 1500
     };
   let adapterOptions,
+    statusGate,
     deliveryMs = 0,
     launchOK = true,
     readFailed = false;
@@ -72,6 +74,7 @@ function fixture(whenReady = () => Promise.resolve(true)) {
     call(uri, payload, callback) {
       if (launchOK === 'throw') throw Error('Launch transport unavailable');
       calls.push(['luna', uri, payload]);
+      if (typeof launchOK === 'function') return launchOK(callback);
       callback({ payload: { returnValue: launchOK } });
     }
   };
@@ -84,7 +87,7 @@ function fixture(whenReady = () => Promise.resolve(true)) {
     },
     createAdapter(options) {
       adapterOptions = options;
-      return adapter;
+      return createAdapter ? createAdapter(options) : adapter;
     },
     controller: { monotonic: () => time },
     createLG() {},
@@ -97,7 +100,10 @@ function fixture(whenReady = () => Promise.resolve(true)) {
         return Promise.reject(new Error('Root status timed out'));
       const observedAtMs = snapshot.observedAtMs ?? time + deliveryMs;
       time += deliveryMs;
-      return Promise.resolve({ ...snapshot, observedAtMs });
+      const result = { ...snapshot, observedAtMs };
+      return statusGate
+        ? statusGate.then(() => result)
+        : Promise.resolve(result);
     },
     setInterval(fn) {
       monitors.push(fn);
@@ -128,6 +134,16 @@ function fixture(whenReady = () => Promise.resolve(true)) {
     api,
     monitors,
     canceled,
+    holdStatus() {
+      let release;
+      statusGate = new Promise((resolve) => {
+        release = resolve;
+      });
+      return () => {
+        statusGate = null;
+        release();
+      };
+    },
     setTime(n) {
       time = n;
     },
@@ -149,6 +165,224 @@ function fixture(whenReady = () => Promise.resolve(true)) {
     }
   };
 }
+// Exercise the real Root registration, adapter and popup state machine. Only
+// the TV's status command, SAM, LG subscription and loopback I/O are simulated.
+function popupFixture(t, failFirstListen = false) {
+  let update;
+  const f = fixture(undefined, (options) =>
+    require('./screensaver')({
+      ...options,
+      controller: require('../../screensaver/controller'),
+      createLG: () => ({
+        start() {},
+        stop() {},
+        status: () => ({ running: true })
+      }),
+      listen(current, receive, ready) {
+        if (failFirstListen) {
+          failFirstListen = false;
+          return ready(Error('Listener unavailable'));
+        }
+        update = receive;
+        ready(null, {
+          endpoint: 'http://127.0.0.1:12345/screensaver',
+          close() {}
+        });
+      }
+    })
+  );
+  t.after(() => f.api.dispose());
+  f.setSnapshot({
+    ...f.getSnapshot(),
+    state: settings.normalize({ enabled: true, mode: 'clock' }),
+    popupOwn: false
+  });
+  f.launches = () =>
+    f.calls
+      .filter(([name]) => name === 'luna')
+      .map(([, , payload]) => payload.params);
+  f.render = (params, mediaState = 'ready') =>
+    update({ schema: 1, ...params, visible: true, focused: true, mediaState });
+  return f;
+}
+
+test('Root accepts a repeat Preview after the visible popup exits without a final report', async (t) => {
+  const f = popupFixture(t);
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  const [first] = f.launches();
+  assert.equal(f.render(first).close, false);
+  f.setTime(1250);
+  await f.request('screensaverStatus'); // Home regained focus after OK or Back.
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  const [, second] = f.launches();
+  assert.notEqual(second.sessionId, first.sessionId);
+  assert.equal(f.render(first, 'closed').close, true);
+  assert.equal(f.render(second).close, false);
+});
+
+test('duplicate Preview while the popup is starting leaves the original launch intact', async (t) => {
+  const f = popupFixture(t);
+  const replies = await Promise.all([
+    f.request('screensaverPreview'),
+    f.request('screensaverPreview')
+  ]);
+  assert.deepEqual(
+    replies.map((reply) => reply.started),
+    [true, false]
+  );
+  assert.equal(f.launches().length, 1);
+  assert.equal(f.render(f.launches()[0]).close, false);
+});
+
+test('a late SAM rejection of a retired popup cannot stop its successor', async (t) => {
+  const f = popupFixture(t);
+  let firstReply;
+  f.setLaunchOK((reply) => {
+    firstReply = reply;
+  });
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  f.render(f.launches()[0], 'closed');
+  f.setLaunchOK(true);
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  firstReply({ payload: { returnValue: false } });
+  assert.equal(f.render(f.launches()[1]).close, false);
+});
+
+test('a popup dismissed before its first frame can reopen after a verified return to Home', async (t) => {
+  const f = popupFixture(t);
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  const home = f.getSnapshot();
+  f.setSnapshot({ ...home, popupOwn: true });
+  f.setTime(1200);
+  assert.equal((await f.request('screensaverPreview')).started, false);
+  assert.equal(f.launches().length, 1);
+  f.setTime(1450);
+  f.setSnapshot(home);
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  assert.equal(f.launches().length, 2);
+});
+
+test('a failed Root popup listener can recover on the next Preview', async (t) => {
+  const f = popupFixture(t, true);
+  assert.equal((await f.request('screensaverPreview')).started, false);
+  assert.equal(f.launches().length, 0);
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  assert.equal(f.launches().length, 1);
+});
+
+test('one fresh status read serves the Root poll, focus refresh and Preview', async (t) => {
+  const f = popupFixture(t);
+  await f.api.resume();
+  f.operations.length = 0;
+  f.setDeliveryMs(700);
+  f.monitors[0]();
+  const [, preview] = await Promise.all([
+    f.request('screensaverStatus'),
+    f.request('screensaverPreview')
+  ]);
+  assert.equal(preview.started, true);
+  assert.deepEqual(f.operations, ['status']);
+});
+
+test('a pre-click status cannot authorize a Preview after Home loses foreground', async (t) => {
+  const f = popupFixture(t);
+  const release = f.holdStatus();
+  const earlier = f.api.resume();
+  await new Promise((resolve) => setImmediate(resolve));
+  f.setTime(1100);
+  f.setSnapshot({
+    ...f.getSnapshot(),
+    foregroundOwn: false,
+    foregroundForeign: true
+  });
+  const preview = f.request('screensaverPreview');
+  release();
+  await earlier;
+  assert.equal((await preview).started, false);
+  assert.equal(f.launches().length, 0);
+  assert.deepEqual(f.operations, ['status', 'status']);
+});
+
+test('a heartbeat newer than the Home observation protects the live popup', async (t) => {
+  const f = popupFixture(t);
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  f.setTime(1100);
+  const release = f.holdStatus();
+  const duplicate = f.request('screensaverPreview');
+  await new Promise((resolve) => setImmediate(resolve));
+  f.setTime(1200);
+  const [first] = f.launches();
+  assert.equal(f.render(first).close, false);
+  release();
+  assert.equal((await duplicate).started, false);
+  assert.equal(f.launches().length, 1);
+  assert.equal(f.render(first).close, false);
+});
+
+test('a personal popup keeps its own media on a duplicate and drops it on close', async (t) => {
+  const f = popupFixture(t);
+  const state = settings.normalize({
+    enabled: true,
+    mode: 'photo',
+    assetId: 'personal-photo'
+  });
+  const home = { ...f.getSnapshot(), state };
+  f.setSnapshot(home);
+  const preview = () =>
+    f.request('screensaverPreview', { mediaUrl: personalPhoto });
+  assert.equal((await preview()).started, true);
+  const [first] = f.launches();
+  f.setSnapshot({ ...home, popupOwn: true });
+  assert.equal((await preview()).started, false);
+  assert.equal(f.render(first).content.cacheUrl, personalPhoto);
+  assert.equal(f.render(first, 'closed').close, true);
+  f.setSnapshot(home);
+  await f.request('screensaverStatus');
+  assert.equal(f.options().context().personalMediaUrl, '');
+  assert.equal((await preview()).started, true);
+  assert.equal(f.launches().length, 2);
+});
+
+test('Stop cancels a Preview waiting for the same status as a focus refresh', async (t) => {
+  const f = popupFixture(t);
+  const release = f.holdStatus();
+  const focus = f.request('screensaverStatus');
+  const preview = f.request('screensaverPreview');
+  await new Promise((resolve) => setImmediate(resolve));
+  await f.request('screensaverStop');
+  release();
+  assert.equal((await focus).returnValue, false);
+  assert.equal((await preview).started, false);
+  assert.equal(f.launches().length, 0);
+});
+
+test('incomplete foreground evidence cannot retire a visible preview', async (t) => {
+  const f = popupFixture(t);
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  const [first] = f.launches();
+  assert.equal(f.render(first).close, false);
+  f.setTime(1200);
+  f.setSnapshot({ ...f.getSnapshot(), popupOwn: undefined });
+  assert.equal((await f.request('screensaverPreview')).started, false);
+  assert.equal(f.render(first).close, false);
+});
+
+test('a briefly expired poll must not forget a retained preview', async (t) => {
+  const f = popupFixture(t);
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  const [first] = f.launches();
+  const home = f.getSnapshot();
+  assert.equal(f.render(first).close, false);
+  f.setSnapshot({ ...home, observedAtMs: 1100, validForMs: 100 });
+  f.setTime(1100);
+  f.setDeliveryMs(250);
+  assert.equal((await f.request('screensaverStatus')).available, false);
+  assert.equal(f.render(first).close, false);
+  f.setSnapshot(home);
+  assert.equal((await f.request('screensaverPreview')).started, true);
+  assert.equal(f.launches().length, 2);
+});
+
 (async () => {
   const startup = fixture();
   const saved = settings.normalize({
