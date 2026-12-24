@@ -164,6 +164,8 @@ module.exports = function (options) {
         clearInterval: unschedule,
         closePopup: function (effect) {
           active.closing = effect.type === 'CLOSE';
+          if (effect.type === 'RELEASE' && options.released)
+            options.released(effect.sessionId);
         },
         acquireMedia: function () {
           if (
@@ -226,8 +228,24 @@ module.exports = function (options) {
       var active = run;
       if (!matches(generation) || !active) return Promise.resolve(false);
       return active.controller.whenReady().then(function (ready) {
+        // A failed listener cannot become ready on a subsequent enable.
+        if (!ready && run === active) release();
         return ready && matches(generation) && run === active;
       });
+    },
+    retirePreview: function (generation, observedAtMs, popupObserved) {
+      if (!matches(generation) || !run || !context(run).previewEligible)
+        return false;
+      // The renderer sends CLOSED asynchronously just before window.close().
+      // A newer Home-only observation can confirm its exit. Never supersede
+      // a launch that has not yet shown a window or a focused frame.
+      var session = run.controller.getSession();
+      if (session) {
+        if (!(session.lastHeartbeatMs < observedAtMs)) return false;
+      } else if (!popupObserved && !run.closing) return false;
+      run.controller.stop();
+      run.controller.enable();
+      return true;
     },
     preview: function (generation) {
       return call(generation, 'preview');
