@@ -1,6 +1,7 @@
 """Current recovery readbacks for display and export. Never admission evidence."""
 from .diagnostic_context import choice, mapping, status_summary
 from .recovery_ui import REMOVAL_BLOCKERS, REMOVAL_STAGES, removal_milestones
+from .recovery_state import root_install_checkpoint
 
 LABELS = {'home':'Home destination', 'packages':'Package evidence', 'remaining':'Unfinished step',
           'check':'Required check', 'next_step':'Next step'}
@@ -100,9 +101,12 @@ def summary(profile, pending, observation, tv_info, assessment, *, reason=None, 
                                             'setup-root-updater'), None)
     remaining = {'install':'Install', 'activate-root':'Set up Home control', 'uninstall':'Uninstall Clean Your TV',
                  'enable-system-updates':'System Updater setup', 'setup-root-updater':'Root Updater setup'}.get(action, 'Unknown')
-    stage = choice(product.get('stage'), STEPS, None) or choice(pending.get('stage'), STEPS, None)
-    if stage:
-        remaining = STEPS[stage]
+    checkpoint = root_install_checkpoint(profile, pending)
+    stage = choice(product.get('stage'), STEPS, None)
+    if checkpoint and not stage:
+        remaining = 'Uploading Root and recovery runtime…' if checkpoint == 'coordinator-upload' else 'Unknown'
+    else:
+        remaining = STEPS.get(stage or choice(pending.get('stage'), STEPS, None), remaining)
     if update and not pending:
         remaining = 'Recover interrupted Root update'
 
@@ -144,6 +148,13 @@ def summary(profile, pending, observation, tv_info, assessment, *, reason=None, 
     if cleanup_readback:
         check = 'TV readback: {check} ({reason})'.format(check=cleanup_readback['check'],
                                                          reason=cleanup_readback['reason'])
+    if check is None and checkpoint:
+        if checkpoint == 'coordinator-upload' and reason == 'operation-timeout':
+            check = 'TV operation timed out.'
+        elif checkpoint == 'coordinator-upload' and not product:
+            check = 'TV upload could not be verified.'
+        else:
+            check = 'Root operation was not confirmed.'
     if check is None and (pending.get('stage') == 'coordinator-submitted'
                           or assessment['reason'] == 'terminal-evidence-missing'):
         check = TERMINAL

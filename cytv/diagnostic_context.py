@@ -974,6 +974,16 @@ def issue_summary(value):
     value = mapping(value)
     current = _issue_observation(value)
     pending = mapping(value.get('pending'))
+    # A successful Status exchange can still leave the saved request unverified.
+    # Keep the initiating failure in history, including any earlier upload timeout.
+    product = mapping(mapping(value.get('status')).get('product'))
+    if (current['action'] == 'status' and current['reason'] == 'unknown' and value.get('error_type') is None
+            and value.get('edition') == 'root' and value.get('root_variant') != 'node012-beta'
+            and pending.get('action') == 'install' and pending.get('stage') == 'coordinator-submitted'
+            and mapping(value.get('recovery')).get('reason') == 'observation-unverified'
+            and product.get('stage') == 'blocked' and product.get('can_resume') is False
+            and mapping(product.get('passive')).get('status') in ('missing', 'unsafe', 'inconsistent', 'unavailable')):
+        current['reason'] = 'root-operation-unconfirmed'
     first = mapping(value.get('first_failure'))
     previous = mapping(value.get('previous_attempt_failure'))
     goal = current['action']

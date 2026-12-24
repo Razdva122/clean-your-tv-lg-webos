@@ -87,6 +87,36 @@ class RecoveryEvidenceTests(unittest.TestCase):
         self.assertEqual(facts['next_step'], 'Save diagnostic report…')
         self.assertNotIn('PRIVATE', json.dumps(facts))
 
+    def test_root_submission_checkpoint_cannot_substitute_for_a_tv_stage(self):
+        pending = dict(action='install', stage='coordinator-submitted', product_operation='a' * 32,
+                       requires_updater=True, recovery_protocol='root-final-readback-v1')
+        product = dict(operation='a' * 32, state='recovery_required', stage='blocked', can_resume=False)
+        observed = {'device': {'product': product}, 'pending': pending}
+        for read in ('missing', 'unsafe', 'unavailable', 'inconsistent'):
+            with self.subTest(read=read):
+                product['passive'] = {'schema':1, 'status':read}
+                facts = self.report(pending, observed, action='status')
+                self.assertEqual(facts['remaining'], 'Unknown')
+                self.assertNotIn('terminal result', facts['check'])
+        product.pop('passive')
+        product.update(stage='readback', resume_reason='current-package-files-unverified')
+        facts = self.report(pending, observed)
+        self.assertEqual(facts['remaining'], 'Final installation check')
+        self.assertEqual(facts['check'], 'Installed applications could not be verified.')
+        product.update(operation='c' * 32)
+        facts = self.report(pending, observed)
+        self.assertEqual(facts['remaining'], 'Unknown')
+        self.assertIn('reservation', facts['check'])
+
+    def test_root_upload_has_no_terminal_or_timeout_evidence_by_itself(self):
+        pending = dict(action='install', stage='coordinator-upload', product_operation='a' * 32,
+                       requires_updater=True, recovery_protocol='root-final-readback-v1')
+        facts = self.report(pending)
+        self.assertIn('Uploading Root', facts['remaining'])
+        self.assertEqual(facts['check'], 'TV upload could not be verified.')
+        self.assertEqual(facts['next_step'], 'Check TV status')
+        self.assertEqual(facts['packages'], 'Package state is unknown.')
+
     def test_known_route_does_not_imply_package_or_physical_button_acceptance(self):
         pending = {'action':'activate-root', 'stage':'enable'}
         device = {'result':{'recovery':{'integrity_verified':True}, 'intent':{'enabled':False},
