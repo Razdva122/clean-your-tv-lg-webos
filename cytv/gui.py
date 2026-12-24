@@ -23,7 +23,8 @@ from cytv.i18n import translate as tr
 from cytv.desktop import EXPLICIT_TV_CHOICE, Channel, SSH_COMMAND_PROMPT, RETRY_STORAGE_CHECK, RETRY_STORAGE_PROMPT
 from cytv.errors import LocalRecoveryError
 from cytv.home_chooser import HEADING as HOME_MODE_QUESTION
-from cytv.outcomes import EXTERNAL_HOME_SELECT, HOME_RESULT_PROMPT, HOME_TEST_HEADING, REVIEW
+from cytv.outcomes import (EXTERNAL_HOME_SELECT, GITHUB_STAR, HOME_RESULT_PROMPT, HOME_TEST_HEADING,
+                           REVIEW, install_checks_passed)
 from cytv.prompts import EXTENDED_ACTION, EXTENDED_SEARCH
 from cytv.state import Store
 from cytv.gui_style import STYLE, TVPreview, Select, EditionOption, BrandSignature, WrappedLabel, ThemeCard, ToggleSwitch
@@ -1193,9 +1194,11 @@ class Wizard(QMainWindow):
             home_failed = self.check_results.get('home-button', {}).get('status') == 'fail'
             setup_review = False
             if value == 0 and not self.recovery_plan and 'packages' in self.check_results:
-                confirmed = all(self.check_results.get(key, {}).get('status') == 'pass'
-                                for key in ('packages', 'startup', 'home-button'))
+                installed = install_checks_passed(self.check_results)
+                confirmed = installed and self.check_results.get('home-button', {}).get('status') == 'pass'
                 setup_review = not confirmed
+                if installed and self.command == 'install' and not recover and not resume_root_reinstall:
+                    self.add_github_star_link()
                 if confirmed and self.command == 'install':
                     if self.home_test_start is not None and self.home_test_end is not None:
                         cursor = QTextCursor(self.content.document())
@@ -1413,6 +1416,26 @@ class Wizard(QMainWindow):
                                        if button.isDefault()), None)
                 if default_action is not None:
                     default_action.setFocus()
+
+    def add_github_star_link(self):
+        from .installer_update import REPOSITORY
+
+        label = tr(GITHUB_STAR)
+        link = WrappedLabel(f'<a href="{REPOSITORY}" style="color:#e8c17d;text-decoration:none">'
+                            f'★&nbsp; {html.escape(label)}&nbsp; ↗</a>')
+        link.setObjectName('githubStar')
+        link.setAccessibleName(label)
+        link.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        link.setToolTip(REPOSITORY)
+
+        def open_project():
+            if not QDesktopServices.openUrl(QUrl(REPOSITORY)):
+                link.setText(tr('Could not open the browser. Open the displayed link manually.') + '\n' + REPOSITORY)
+                link.setAccessibleName(link.text())
+
+        link.linkActivated.connect(open_project)
+        self.form_layout.addWidget(link)
 
     def watch_removal_tv(self, profile, reconnect, retry_button):
         from .recovery import wait_for_removal_tv

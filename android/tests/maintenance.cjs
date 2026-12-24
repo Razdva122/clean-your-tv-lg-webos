@@ -409,6 +409,14 @@ let browser;
       });
       receiveNative({
         kind: 'check',
+        checkId: 'startup',
+        status: 'pass',
+        label: 'Startup',
+        detail: '',
+        statusText: 'pass'
+      });
+      receiveNative({
+        kind: 'check',
         checkId: 'home-button',
         status: 'unknown',
         label: 'Home button',
@@ -428,10 +436,30 @@ let browser;
       await page.locator('h1').innerText(),
       'Root setup finished with LG Home and Home control off.'
     );
+    assert.equal(await page.locator('.github-star').count(), 0);
     assert.equal(await page.locator('.review-symbol').count(), 0);
     assert(
       (await page.locator('.tv-checks').innerText()).includes('Not tested')
     );
+    for (const [startup, code] of [
+      ['unknown', 0],
+      ['pass', 1],
+      ['pass', 130]
+    ]) {
+      await page.evaluate(
+        ([startup, code]) => {
+          receiveNative({
+            kind: 'started',
+            config: { host: '192.0.2.10', edition: 'root', action: 'install' }
+          });
+          receiveNative({ kind: 'check', checkId: 'packages', status: 'pass' });
+          receiveNative({ kind: 'check', checkId: 'startup', status: startup });
+          receiveNative({ kind: 'finished', code });
+        },
+        [startup, code]
+      );
+      assert.equal(await page.locator('.github-star').count(), 0);
+    }
     await page.close();
   }
   for (const [locale, dictionary] of Object.entries(words)) {
@@ -487,6 +515,15 @@ let browser;
         await page.locator('h1').innerText(),
         dictionary[homeStatus === 'pass' ? 'homeObserved' : 'tvChecksReview']
       );
+      const link = page.locator('.github-star');
+      assert.equal(
+        await link.getAttribute('href'),
+        'https://github.com/Razdva122/clean-your-tv-lg-webos'
+      );
+      assert.equal(
+        (await link.innerText()).replace(/\s+/g, ' '),
+        `★ ${dictionary.githubStar} ↗`
+      );
       assert.equal(
         await page.locator('.review-symbol').count(),
         homeStatus === 'pass' ? 0 : 1
@@ -531,6 +568,7 @@ let browser;
       receiveNative({ kind: 'finished', code: 0 });
     });
     assert.equal(await page.locator('h1').innerText(), dictionary.statusDone);
+    assert.equal(await page.locator('.github-star').count(), 0);
     assert.equal(await page.locator('.tv-checks').count(), 0);
     await page.close();
   }
