@@ -1354,8 +1354,9 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
         elif ui_failure is not None:
             check = 'stock-foreground-unavailable'
             ribbon_launch_chain = None
+            foreground_uri = 'luna://com.webos.applicationManager/getForegroundAppInfo'
             try:
-                foreground = luna('luna://com.webos.applicationManager/getForegroundAppInfo', {})
+                foreground = luna(foreground_uri, {})
                 if not isinstance(foreground, dict) or foreground.get('returnValue') is not True:
                     raise ValueError('LG application manager foreground unavailable; retain evidence')
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
@@ -1374,7 +1375,8 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
                 if not isinstance(launch, dict) or launch.get('returnValue') is not True:
                     raise ValueError('Stock LG Home ribbon launch unavailable; retain evidence')
                 # A successful launch does not prove a visible stock window.
-                foreground = luna('luna://com.webos.service.applicationmanager/getForegroundAppInfo', {})
+                foreground_uri = 'luna://com.webos.service.applicationmanager/getForegroundAppInfo'
+                foreground = luna(foreground_uri, {})
                 if not isinstance(foreground, dict) or foreground.get('returnValue') is not True:
                     raise ValueError('LG application manager foreground unavailable; retain evidence')
             check = 'stock-foreground-unverified'
@@ -1414,19 +1416,21 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             chain = read_chain()
             if ribbon or ribbon_launch_chain is not None:
                 verify_webos5_ribbon_route(chain)
-            if ribbon_launch_chain is not None:
-                if chain != ribbon_launch_chain:
-                    raise ValueError('Stock LG Home routing changed during ribbon recovery')
-                foreground = luna('luna://com.webos.service.applicationmanager/getForegroundAppInfo', {})
-                if (not isinstance(foreground, dict) or foreground.get('returnValue') is not True
-                        or foreground.get('appId') != app):
-                    raise ValueError('Stock LG Home foreground changed during ribbon recovery')
+            if ribbon_launch_chain is not None and chain != ribbon_launch_chain:
+                raise ValueError('Stock LG Home routing changed during ribbon recovery')
             if overlay:
                 stock_chain(chain)
-                foreground = luna('luna://com.webos.applicationManager/getForegroundAppInfo', {})
-                if (not isinstance(foreground, dict) or foreground.get('returnValue') is not True
-                        or foreground.get('appId') != app):
+            if ribbon_launch_chain is not None or overlay:
+                check = 'stock-foreground-unavailable'
+                foreground = luna(foreground_uri, {})
+                if not isinstance(foreground, dict) or foreground.get('returnValue') is not True:
+                    raise ValueError('LG application manager foreground unavailable; retain evidence')
+                check = 'stock-foreground-unverified'
+                if foreground.get('appId') != app:
+                    if ribbon_launch_chain is not None:
+                        raise ValueError('Stock LG Home foreground changed during ribbon recovery')
                     raise ValueError('Content foreground changed during stock Home verification')
+                check = 'stock-routing-unverified'
             current = native(['--status'], root, uid)
             if (not stopped_stock(current) or current['token'] != after['token']
                     or reconcile(chain, root, False) != chain

@@ -1930,7 +1930,7 @@ class RuntimeTests(unittest.TestCase):
         for case in ('home-over-content', 'home-only', 'content-only', 'hidden-home', 'wrong-home-type',
                      'other-card', 'extra-card', 'duplicate-home', 'project-card', 'helper-card',
                      'other-display', 'malformed-visible', 'foreign-filter', 'chain-drift',
-                     'foreground-changed', 'other-attempt', 'other-sdk', 'ordinary-restore'):
+                     'foreground-changed', 'foreground-rejected', 'other-attempt', 'other-sdk', 'ordinary-restore'):
             with self.subTest(case=case):
                 self.root = work/case; self.root.mkdir(mode=0o700)
                 self.admission['webos'] = '7.3.2' if case == 'other-sdk' else '6.3.2'
@@ -1962,6 +1962,8 @@ class RuntimeTests(unittest.TestCase):
                         sam_reads.append(uri)
                         if case == 'chain-drift' and len(sam_reads)>1:
                             chain.append({'file': '/foreign/home.js', 'handler': 'otherHome'})
+                        if case == 'foreground-rejected' and len(sam_reads) == 2:
+                            return {'returnValue': False}
                         app = 'other.content' if case == 'foreground-changed' and len(sam_reads)>1 else background
                         return {'returnValue': True, 'appId': app}
                     self.assertEqual(uri, 'luna://com.webos.surfacemanager/getForegroundAppInfo')
@@ -1984,12 +1986,18 @@ class RuntimeTests(unittest.TestCase):
                         self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
                         self.assertEqual(len(sam_reads), 2)
                     else:
-                        with self.assertRaises(ValueError):
+                        with self.assertRaises(ValueError) as caught:
                             if case == 'ordinary-restore':
                                 self.k.restore_locked(self.root, self.uid, explicit_restore=True)
                             else:
                                 self.k.restore_for_removal(self.root, self.uid)
                         self.assertNotEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
+                        if case in ('foreground-rejected', 'foreground-changed', 'chain-drift', 'other-attempt'):
+                            self.assertEqual(len(sam_reads), 2)
+                            self.assertEqual(caught.exception.restore_check, {
+                                'foreground-rejected': 'stock-foreground-unavailable',
+                                'foreground-changed': 'stock-foreground-unverified',
+                            }.get(case, 'stock-routing-unverified'))
 
 
     def test_removal_with_unchanged_boot_id_and_reused_controller_pid(self):
@@ -2210,7 +2218,8 @@ class RuntimeTests(unittest.TestCase):
         failure = dict(stopped, returnValue=False, reason='ui_release_failed')
         factory = b'factory-webos5-system-ui'
         for case in ('restored', 'foreign-home', 'foreign-handler', 'changed-guardian',
-                     'no-sam', 'no-stock-surface', 'stock-card', 'screensaver', 'chain-drift'):
+                     'no-sam', 'no-stock-surface', 'stock-card', 'screensaver', 'chain-drift',
+                     'final-sam-error', 'final-sam-empty'):
             with self.subTest(case=case):
                 self.root = work/case; self.root.mkdir(mode=0o700)
                 self.prepare()
@@ -2235,6 +2244,11 @@ class RuntimeTests(unittest.TestCase):
                         return {'returnValue': True}
                     if uri == alias:
                         self.assertIn(launch, calls)
+                        if calls.count(alias) == 2:
+                            if case == 'final-sam-error':
+                                raise RuntimeError('client-error')
+                            if case == 'final-sam-empty':
+                                return {'returnValue': True}
                         if case == 'chain-drift':
                             chain.append({'file': '/foreign/home.js', 'handler': 'otherHome'})
                         return {'returnValue': True, 'appId': self.k.STOCK}
@@ -2259,9 +2273,13 @@ class RuntimeTests(unittest.TestCase):
                         self.assertEqual(self.k.restore_for_removal(self.root, self.uid), 'restored')
                         self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
                     else:
-                        with self.assertRaises((ValueError, RuntimeError)):
+                        with self.assertRaises((ValueError, RuntimeError)) as caught:
                             self.k.restore_for_removal(self.root, self.uid)
                         self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'recovering')
+                        if case in ('final-sam-error', 'final-sam-empty'):
+                            self.assertEqual(calls.count(alias), 2)
+                            self.assertEqual(caught.exception.restore_check, 'stock-foreground-unavailable'
+                                             if case == 'final-sam-error' else 'stock-foreground-unverified')
                     should_launch = case not in ('foreign-home', 'foreign-handler', 'changed-guardian')
                     self.assertEqual(calls.count(launch), int(should_launch))
 
