@@ -1648,3 +1648,47 @@ Home resumed 05:07:18. Root 0.31.0, Root Updater 0.6.17 and infrastructure
 cache hashes unchanged. The actual launcher profile was byte-identical.
 Service status complete with retained rollback available. Physical controls,
 audio and emergency stop requested before changing this state.
+
+### 24 December UTC — Retained Root rollback and scheduling
+
+05:21:47 resumed with owner confirmation of physical controls, sound and
+emergency escape on updated Root. At 05:21:55 LG Home selected, guardian
+inactive and intent off. Reopened CYTV for the ordinary System Updater
+service without enabling Home. Status complete with rollback available.
+One request acknowledged rolling-back at 05:22:42. By 05:24:18 all three
+rollback legs had terminal evidence. Verifying at 05:24:53, rolled-back
+including Home handling at 05:25:29. Root 0.30.0, Root Updater 0.6.16
+and infrastructure 0.30.0 matched the original baseline. Profile, original
+cache and infrastructure hashes matched. Engine remained 1.2.26. The service
+no longer offered rollback. This verifies product rollback only.
+
+05:26:08 LG Home still selected with intent off. Network Home from Media
+Player reached LG Home, but the full CYTV window launched for health
+was still visible. Network app-close was denied. Back dismissed the window.
+From com.webos.app.mediadiscovery one network Home reached the expected
+com.webos.app.home and stayed there after one second without a CYTV popup.
+Physical controls after rollback requested separately.
+
+05:24:31 #1190 merged as 6d3c2223 with explicit maintainer direction to
+continue without waiting on optional PR macOS jobs. Three runtime shards
+and HEIC were queued at the last pre-merge check. Linux passed. The full
+candidate still needs native validation. The old pin cannot cover changes
+to root-edition/install_driver.py.
+
+05:29:33 #1191 merged as 8ecad398. Local CI suite passed 70 tests and
+the isolated full versus quarter receipt check passed. PR GitHub matrix
+selected one Mac runtime and four Linux runtimes, with HEIC separate.
+Hosted execution pending. The release-inputs comparison requires a new
+candidate for the driver, tests, runtime workflow and scope/evidence tools.
+P00 and the Helper transition verification above cover identical packages.
+No Homebrew approval selected. Engine preflight against signed v1.34.0
+passed, 1.2.25 to 1.2.26, candidate archive SHA-256
+`84f78326a5e33fedf594dc980c89ccf0c11d4778063b102fee91dd6c2fa107e6`.
+
+Interim reconciliation of the original 16 cases for attempt 8. Ten observed
+passes including ROOT-UPDATE with supported recovery, one reused P00, two
+observed failures (SETUP on the old CLI with focused recovery verified,
+TV-SAVER responsiveness #1189). Three open cases. SYSTEM-ROLLBACK requires
+physical controls on the restored version. NR-UPDATE and TV-BOOT require
+switching editions after that check. No cases removed. Final installer
+evidence and publication are pending.

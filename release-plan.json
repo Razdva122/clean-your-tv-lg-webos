@@ -660,13 +660,18 @@
       "pr": 1186,
       "issues": [],
       "summary": "Wait for Home input readiness in the WAM effects test"
+    },
+    {
+      "pr": 1190,
+      "issues": [],
+      "summary": "Allow clean removal after verified System Engine completion"
+    },
+    {
+      "pr": 1191,
+      "issues": [],
+      "summary": "Run all selected macOS runtime tests on one hosted Mac"
     }
   ],
   "excluded": [],
-  "acceptance": "",
-  "build": {
-    "run_id": 51385029118,
-    "attempt": 8,
-    "source": "929e4875727ed8b4f13b1f5e4b1b4d2cac52c4cb"
-  }
+  "acceptance": ""
 }
