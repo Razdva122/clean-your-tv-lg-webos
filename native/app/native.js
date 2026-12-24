@@ -1173,6 +1173,7 @@ function launch(id, done, params, timeout) {
   );
 }
 var visitingLG = false,
+  dismissedUntil = 0,
   suppressReturnUntil = 0;
 function visitLG(done) {
   cancelIrHome();
@@ -1669,7 +1670,7 @@ function handleHomeRequest(channel, request, respond) {
         cancelIrHome();
         cancelResume();
         screenPolicy.reset();
-        suppressReturnUntil = monotonic() + 7000;
+        dismissedUntil = monotonic() + 7000;
       }
       respond({
         returnValue: dismissed,
@@ -2131,7 +2132,7 @@ function start(recovering) {
         screenWatch &&
         typeof screenWatch.probeHomeLayout === 'function'
       )
-        screenWatch.probeHomeLayout();
+        probeBackExit(worker);
       if (line === 'HOME' || line === 'IRHOME') {
         screenPolicy.clearBack();
         homeSequence++;
@@ -2361,7 +2362,7 @@ function openHome(worker) {
     launching
   )
     return;
-  suppressReturnUntil = 0;
+  dismissedUntil = suppressReturnUntil = 0;
   if (resumeGuardUntil) cancelResume();
   if (irHomeGuard) {
     irHomeGuard.lastLaunch = monotonic();
@@ -2825,7 +2826,46 @@ function refreshWatchCatalog() {
     }
   );
 }
-function returnAfterExit() {
+function watchedTap() {
+  var tap = screenPolicy.recentTap(monotonic());
+  return tap && canWatchApp(tap.app) && !shouldResumeLaunch.source(tap.app)
+    ? tap
+    : null;
+}
+function probeBackExit(worker) {
+  var tap = watchedTap();
+  if (!tap) return screenWatch.probeHomeLayout();
+  if (isStockHome(lastForeground)) {
+    // Outside the dismissal window the subscription already handled it.
+    if (monotonic() <= dismissedUntil) returnAfterExit(tap);
+    return;
+  }
+  var sequence = foregroundSequence,
+    generation = presentation.generation();
+  function current() {
+    return (
+      tap === watchedTap() &&
+      tap.app === lastForeground &&
+      sequence === foregroundSequence &&
+      generation === presentation.generation() &&
+      worker === child &&
+      worker.reason === undefined &&
+      !worker.exited &&
+      !worker.watchdogKill &&
+      !stopping &&
+      !stopRequested &&
+      !visitingLG &&
+      ready &&
+      homeControl.enabled()
+    );
+  }
+  // Give the normal subscription first chance. A burst of Back taps needs
+  // only one read, after the last release, and never an idle poll.
+  setTimeout(function () {
+    if (current()) screenWatch.probeHomeLayout(current);
+  }, 250);
+}
+function returnAfterExit(tap) {
   if (
     irHomeGuard ||
     resumeWaitingForActive ||
@@ -2833,6 +2873,9 @@ function returnAfterExit() {
     !homeControl.enabled() ||
     visitingLG ||
     monotonic() <= suppressReturnUntil ||
+    // A tile handoff also dismisses the popup. Only a fresh short Back
+    // from a subsequently observed app may bypass that dismissal guard.
+    (!tap && monotonic() <= dismissedUntil) ||
     !ready ||
     stopping ||
     stopRequested ||
@@ -2956,6 +2999,7 @@ var screenWatch = require('./screen-watch')(
     }
     if (changed || diagnosticUntil) log({ event: 'foreground', id: id });
     diagnostic('foreground');
+    var tap = watchedTap();
     var exited = screenPolicy.next(id, monotonic(), function (source) {
       if (!watchCatalogPending || !canWatchApp(source)) return;
       var generation = presentation.generation(),
@@ -2970,7 +3014,7 @@ var screenWatch = require('./screen-watch')(
           returnAfterExit();
       });
     });
-    if (exited) returnAfterExit();
+    if (exited) returnAfterExit(tap);
   },
   function () {
     startupPower(null);

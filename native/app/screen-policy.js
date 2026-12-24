@@ -6,10 +6,13 @@ module.exports = function (apps) {
   var previous = null,
     gapSince = null,
     backSince = null,
+    backSource = null,
+    tap = null,
     backUntil = 0,
     backConsumed = false;
   function clearBack() {
     backSince = null;
+    backSource = tap = null;
     backUntil = 0;
     backConsumed = false;
   }
@@ -20,10 +23,15 @@ module.exports = function (apps) {
       clearBack();
     },
     clearBack: clearBack,
+    recentTap: function (now) {
+      return tap && now <= tap.until ? tap : null;
+    },
     back: function (down, now) {
       if (down) {
         if (backSince === null) {
           backSince = now;
+          backSource = previous;
+          tap = null;
           backUntil = 0;
           backConsumed = false;
         }
@@ -34,7 +42,11 @@ module.exports = function (apps) {
       if (!backConsumed && elapsed >= 700 && elapsed <= 10000)
         backUntil = now + 2500;
       backSince = null;
-      return elapsed >= 0 && elapsed < 700;
+      if (elapsed < 0 || elapsed >= 700 || !backSource) return false;
+      if (apps.indexOf(backSource) !== -1)
+        tap = { app: backSource, until: now + 2500 };
+      backSource = null;
+      return true;
     },
     next: function (id, now, onUnknownExit) {
       // webOS briefly reports no foreground app between app exit and LG Home.
@@ -63,6 +75,12 @@ module.exports = function (apps) {
           source !== '' &&
           !isStockHome(source) &&
           (gapSince === null || now - gapSince <= 2500);
+      if (id !== previous) {
+        tap = null;
+        // The exit can precede key-up. Keep the pressed app only across
+        // that exact transition, never across a switch to another app.
+        if (!exited) backSource = null;
+      }
       previous = id;
       gapSince = null;
       if (!exited) return false;

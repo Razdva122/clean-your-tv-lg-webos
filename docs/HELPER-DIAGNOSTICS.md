@@ -227,6 +227,23 @@ An explicit manual start keeps its requested Home opening.
 A diagnostic capture records `startup-foreground` with the query result in
 `id`. The usual `foreground` field still describes the subscription cache.
 
+## Returning after an app exits
+
+For **Back when exiting an app**, distinguish a foreground change from a
+successful launch. In the development Helper, a watched app can return to
+Clean Your TV during the seven seconds after popup dismissal only if Helper
+observes the app after dismissal and receives a short Back tap in it. The tap
+can precede LG Home by up to 2.5 seconds. An explicit LG Home visit retains
+its own protection.
+
+On the scalar foreground stream, if the app remains current for 250 ms after
+the last tap, Helper can request one window snapshot on its paired connection.
+Only a single visible LG Home CARD or Full Home HOME window can fill a missing
+exit event. A newer foreground observation, Home or Back invalidates the pending
+read. The read expires after one second. A silent response, a popup over LG
+Home or an app in front of resident Full Home cannot confirm the exit.
+Normal app navigation and exit dialogs remain with webOS.
+
 ## Wake from standby
 
 When the TV wakes from standby with Home control on, Helper checks the current
