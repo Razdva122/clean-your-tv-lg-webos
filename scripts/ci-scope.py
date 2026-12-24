@@ -228,8 +228,10 @@ def main():
                    full=installers and full_candidate(event, kind, ref),
                    macos=bool(selected & {'tv', 'tv-runtime', 'installer'}))
     lines = ''.join(f'{name}={str(value).lower()}\n' for name, value in outputs.items())
-    runtime_os = ['ubuntu-latest', 'macos-latest'] if outputs['macos'] else ['ubuntu-latest']
-    lines += 'runtime_os=' + json.dumps(runtime_os) + '\n'
+    matrix = [{'os': 'ubuntu-latest', 'shard': i} for i in range(1, 5)]
+    if outputs['macos']:
+        matrix.append({'os': 'macos-latest', 'shard': 1})
+    lines += 'runtime_matrix=' + json.dumps(matrix) + '\n'
     print(lines, end='')
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         output.write(lines)

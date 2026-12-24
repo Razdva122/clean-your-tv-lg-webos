@@ -20,6 +20,25 @@ HELPER = ROOT / 'scripts/ci-test-evidence.py'
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_single_mac_runtime_covers_union_without_reusing_a_quarter(self):
+        normalize = self.m['normalize']
+        units = 'tv android setup preview installer'
+        combined = set().union(*(normalize('runtime', units, f'{i}/4') for i in range(1, 5)))
+        self.assertEqual(set(normalize('runtime', units, '1/1')), combined)
+        mac = self.m['context']
+        full = mac('runtime', 'macos-latest', '1/1', units, {}, root=self.root)
+        quarter = mac('runtime', 'macos-latest', '1/4', units, {}, root=self.root)
+        self.assertNotEqual(full['artifact'], quarter['artifact'])
+        self.assertNotEqual(full['keys']['installer'], quarter['keys']['installer'])
+        self.assertIn('preview', combined)
+        self.assertIn('ui', combined)
+        self.assertNotEqual(normalize('runtime', units, '1/4'), sorted(combined))
+        with self.assertRaises(ValueError):
+            normalize('runtime', units, '2/1')
+        workflow = (ROOT / '.github/workflows/tests.yml').read_text().split('  runtime:\n', 1)[1].split('  weather:\n', 1)[0]
+        self.assertIn('include: ${{ fromJSON(needs.scope.outputs.runtime_matrix) }}', workflow)
+        self.assertEqual(workflow.count("SHARD: ${{ matrix.os == 'macos-latest' && '1/1' || format('{0}/4', matrix.shard) }}"), 1)
+
     def setUp(self):
         self.assertTrue(HELPER.exists(), 'PR successes need authenticated cross-workflow evidence')
         self.m = runpy.run_path(str(HELPER))
