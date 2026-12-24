@@ -246,7 +246,7 @@ def clear_home_observations(info):
     for name in ('root_capabilities', 'root_capability_codes', 'root_compositor_failure',
                  'root_compositor_observation', 'root_c1_probe', 'root_keyfilters_probe',
                  'root_ribbon_probe', 'root_native_home_probe', 'root_native_home_mode',
-                 'root_native_home_mount', 'root_c3_home', 'home_backend', 'home_backend_schema'):
+                 'root_native_home_mount', 'root_c3_home', 'root_webos6_home', 'home_backend', 'home_backend_schema'):
         info.pop(name, None)
 
 
@@ -452,7 +452,7 @@ def c3_recovery_observation(remote, entries):
     return result
 
 
-def compositor_failure(remote, info=None, *, read_headers=None):
+def compositor_failure(remote, info=None, *, read_headers=None, diagnose=False):
     """Return a diagnostic code for a failed host check, or None on success.
 
     Model and SDK are observations, not admission lists. Native Home and the
@@ -515,6 +515,9 @@ def compositor_failure(remote, info=None, *, read_headers=None):
         return 'keyfilters-incompatible'
     keyfilter_probe(info, 'readable')
     failure = probe_native_home(remote, info, read_headers=read_headers)
+    if diagnose and failure is None and info is not None and reply['sdkVersion'].startswith('6.'):
+        from .doctor_webos6 import observe
+        info['root_webos6_home'] = observe(remote, entries=entries)
     if (failure is None and info is not None
             and (reply['modelName'], reply['firmwareVersion'], reply['sdkVersion']) ==
             ('OLED55C37LA', '23.20.54', '9.2.1')):
@@ -571,7 +574,7 @@ def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, a
                 return header_reads[0]
 
             read = read_headers if diagnose else None
-            failure = compositor_failure(remote, info, read_headers=read)
+            failure = compositor_failure(remote, info, read_headers=read, diagnose=diagnose)
             supported = failure is None
             if (diagnose and not supported and
                     ('root_native_home_probe' not in info or
