@@ -251,6 +251,13 @@ removal. The final cleanup repeats the live checks against this receipt
 after private files retire. A missing settings key follows the existing
 stock-profile rules. Removal never writes a replacement Home setting.
 
+For the non-compositor Chooser setup, restoring the service files alone
+can leave optional feature APIs attached to the SDK manifest. Before checking
+live control grants, removal validates the manifest against its original
+layout, the saved permission receipts and the current API files. It detaches
+only those entries, refreshes registration and still requires live rollback
+verification. An interrupted attempt can resume from the baseline manifest.
+
 Root Home (also with `intent: null` on a never-activated legacy install, where
 the status line reads "Home opens the launcher selected in Home Chooser."):
 **Open LG Home** becomes **Restore LG Home in Home Chooser** with the hint

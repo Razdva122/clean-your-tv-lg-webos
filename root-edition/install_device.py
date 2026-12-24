@@ -1533,6 +1533,52 @@ class LocalDevice:
         return {'removed':True,'verified_clean':True,'applications_services_startup_removed':True,'private_cleanup_verified':True,
                 'temporary_files_retained':self.has_untracked_support(record)}
 
+    def detach_chooser_features(self, record, snapshot):
+        """Retire only receipt-backed API attachments before checking live grants."""
+        import provision
+        names = (('firmware', 'homebrew-configuration'), ('theme-receiver', 'theme-receiver'),
+                 ('wallpaper-media', 'wallpaper-media'), ('weather', 'weather'))
+        backup = self.ownership.store.read('routing-backup-'+record['operation'])
+        if not any(key+'-permissions.json' in backup for key, _ in names):
+            return
+        provision.verify_restored_files(snapshot)
+        path = BUS/'manifests.d'/(APP+'.json')
+        raw = provision.secure(path)
+        manifest = json.loads(raw)
+        version = manifest['version']
+        if not isinstance(version, str) or not re.fullmatch(r'\d{1,4}\.\d{1,4}\.\d{1,4}', version):
+            raise ValueError('Invalid SDK manifest version')
+        baseline = dict(id=APP, version=version, serviceFiles=[str(provision.FILES['service'])],
+                        apiPermissionFiles=[str(provision.FILES['api'])],
+                        roleFiles=[str(provision.FILES['role']), str(BUS/'roles.d'/(APP+'.app.json'))],
+                        clientPermissionFiles=[str(provision.FILES['client']), str(BUS/'client-permissions.d'/(APP+'.app.json'))])
+        if manifest == baseline:
+            return
+        attached = []
+        for key, filename in names:
+            api = ROOT/'permissions'/(filename+'.api.json')
+            if str(api) not in manifest['apiPermissionFiles']:
+                continue
+            receipt = key+'-permissions.json'
+            saved = provision.secure(ROOT/receipt)
+            item = json.loads(saved)
+            if (saved.decode() != backup.get(receipt) or item.get('schema') != 1
+                    or item.get('phase') not in ('enabled', 'enabling', 'disabling')
+                    or sha(provision.secure(api)) != item.get('api_sha256')
+                    or sha(item['original'].encode()) != item.get('original_sha256')
+                    or json.loads(item['original']) != dict(baseline, version=item['version'])):
+                raise ValueError('Feature permission evidence changed')
+            attached.append(str(api))
+        if not attached or manifest != dict(baseline, apiPermissionFiles=baseline['apiPermissionFiles']+attached):
+            raise ValueError('Unexpected SDK manifest')
+        meta = path.stat()
+        if provision.secure(path) != raw:
+            raise ValueError('SDK manifest changed')
+        provision.write(path, provision.encoded(baseline), stat.S_IMODE(meta.st_mode), gid=meta.st_gid)
+        if json.loads(provision.secure(path)) != baseline:
+            raise ValueError('SDK manifest readback failed')
+        provision.refresh()
+
     def chooser_restart_pending(self, record, refreshed, current_boot, *, other_restart):
         """On the affected hub, load the restored registration at boot before removal."""
         import provision
@@ -1554,6 +1600,8 @@ class LocalDevice:
             provision.verify_embedded_activation_retired(snapshot, already_refreshed=True)
             return False
 
+        if isinstance(snapshot, dict) and provision.snapshot_capabilities(snapshot) != provision.COMPOSITOR_CAPABILITIES:
+            self.detach_chooser_features(record, snapshot)
         needs_restart = (isinstance(snapshot, dict)
                          and provision.snapshot_capabilities(snapshot) == provision.COMPOSITOR_CAPABILITIES
                          and chooser_requires_restart())
