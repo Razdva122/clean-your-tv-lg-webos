@@ -615,6 +615,9 @@ body.editing #glass {
 #toast.shown {
   opacity: 1;
 }
+#toast:empty {
+  display: none;
+}
 #topButtons {
   flex-shrink: 0;
 }
@@ -727,40 +730,140 @@ body.editing #glass {
   justify-content: center;
 }
 .app-picker-card {
-  width: 1120px;
-  padding: 46px 52px;
+  width: 1220px;
+  padding: 38px 48px;
   border: 1px solid #434650;
 }
-.app-picker-card h2 {
-  margin-bottom: 14px;
+.app-picker-heading,
+#appPickerFilters,
+.app-picker-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#appPickerFilters {
+  margin: 22px 0 16px;
+  justify-content: flex-start;
+}
+.app-picker-key {
+  display: inline-block;
+  line-height: 36px;
+  width: 52px;
+  font-size: 30px;
+  text-align: center;
+  border: 2px solid currentColor;
+  border-radius: 10px;
+}
+.app-picker-actions .app-picker-key {
+  margin-left: auto;
+  margin-right: 14px;
+}
+#appPickerFilters button {
+  position: relative;
+  min-width: 154px;
+  padding: 12px 30px 16px;
+  margin-left: 14px;
+}
+#appPickerFilters button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  height: 5px;
+  left: 25%;
+  right: 25%;
+  bottom: 4px;
+  background: currentColor;
+  border-radius: 3px;
 }
 #appPickerStatus {
-  min-height: 68px;
-  line-height: 1.35;
-  margin-bottom: 20px;
+  line-height: 1.34;
+  margin-bottom: 12px;
+}
+#appPickerHint {
+  min-height: 38px;
+}
+#appPickerEmpty:not([hidden]) {
+  display: flex;
+  text-align: center;
+  justify-content: center;
+  align-items: center;
+}
+/* Keep the controls stationary as filters change the number of matches. */
+#appPickerList,
+#appPickerEmpty {
+  height: 318px;
+}
+#appPicker.long-list #appPickerList,
+#appPicker.long-list #appPickerEmpty {
+  height: 530px;
 }
 #appPickerList {
-  max-height: 580px;
+  position: relative;
   overflow-y: auto;
-  padding: 4px;
-  margin-bottom: 24px;
 }
 #appPicker .app-choice {
+  position: relative;
   display: flex;
   align-items: center;
   width: 100%;
   text-align: left;
-  min-height: 96px;
-  padding: 12px 22px;
+  height: 96px;
+  padding: 12px 24px;
   margin-bottom: 10px;
 }
+#appPicker .app-choice:focus::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 16px;
+  bottom: 16px;
+  width: 8px;
+  border-radius: 4px;
+  background: currentColor;
+}
 .app-choice img {
+  flex: none;
   width: 64px;
   height: 64px;
   object-fit: contain;
 }
-#appPickerClose {
-  padding: 16px 28px;
+.app-choice .ctv-label,
+.app-choice-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-choice .ctv-label {
+  flex: 1;
+  min-width: 0;
+}
+.app-choice-detail {
+  margin-left: 16px;
+  max-width: 36%;
+}
+.app-choice[aria-pressed]::after {
+  content: '';
+  flex: none;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  margin-left: 24px;
+  border: 3px solid currentColor;
+  border-radius: 8px;
+}
+.app-choice[aria-pressed='true']::after {
+  height: 32px;
+  width: 18px;
+  margin-right: 9px;
+  margin-left: 33px;
+  border-width: 0 6px 6px 0;
+  border-radius: 0;
+  transform: translateY(-4px) rotate(45deg);
+}
+.app-picker-actions {
+  margin-top: 16px;
+}
+.app-picker-actions button {
+  padding: 15px 28px;
 }
 #homeUsageSortHint {
   margin: 0 0 12px;
@@ -1445,5 +1548,26 @@ body.ribbon-editing #editHint {
 }
 
 #homeSurface.ctv-remote-navigation #hideApp {
+  transition: none !important;
+}
+
+/* Avoid software-painted panel blur and grid interpolation on Chromium 38.
+   Retain focus borders, reorder feedback and wallpaper/theme selection. */
+.ctv-light-effects .renewal-card,
+.ctv-light-effects .root-settings-card,
+.ctv-light-effects .confirmation-card,
+.ctv-light-effects .weather-city-card,
+.ctv-light-effects #homeThemePanel .theme-settings-card,
+.ctv-light-effects #homeSurface .item.moving .card {
+  box-shadow: none !important;
+}
+.ctv-light-effects #homeSurface #stage,
+.ctv-light-effects #homeSurface #glass,
+.ctv-light-effects #homeSurface .item,
+.ctv-light-effects #homeSurface .card,
+.ctv-light-effects #homeSurface .name,
+.ctv-light-effects #homeSurface .pill,
+.ctv-light-effects #homeSurface #inputShelfTrack,
+.ctv-light-effects #homeSurface .input-tile {
   transition: none !important;
 }

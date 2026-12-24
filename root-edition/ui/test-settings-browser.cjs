@@ -98,6 +98,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8879';
               b.fail
                 ? this.onservicecallback(JSON.stringify({ returnValue: false }))
                 : send({
+                    external_home: b.manager,
                     intent: { phase: b.phase },
                     effective: b.effective || {
                       sam_home: 'com.webos.app.home',
@@ -481,6 +482,20 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8879';
         !button.disabled && button.getAttribute('aria-checked') === 'false'
       );
     });
+    await page.evaluate(() => {
+      settingsBackend.manager = 'home-chooser';
+      document.dispatchEvent(new Event('webOSRelaunch'));
+    });
+    const restoreChooser = page.getByRole('button', {
+      name: 'Restore LG Home in Home Chooser'
+    });
+    await restoreChooser.waitFor();
+    assert.equal(await toggle.isVisible(), false);
+    assert.equal(await page.locator('.startup-sources').isVisible(), false);
+    await page.locator('#settings-pane-home').waitFor();
+    await page.getByRole('tab', { name: 'Home button' }).focus();
+    await page.keyboard.press('ArrowRight');
+    assert(await restoreChooser.evaluate((b) => document.activeElement === b));
     assert.deepEqual(errors, []);
     console.log(
       'PASS Root Settings: relaunch, delayed status, explicit enable and Off, C1 restore after safety stop'

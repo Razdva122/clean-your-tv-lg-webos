@@ -61,6 +61,15 @@ class ActivationDiagnosticTests(unittest.TestCase):
                 self.assertEqual(self.store.pending(self.profile),before)
         self.remote.upload.assert_not_called()
 
+    def test_binding_stage_is_allowlisted_and_never_grants_resume(self):
+        for suffix,expected in [('identity','identity'),('PRIVATE','unavailable'),('baseline','baseline')]:
+            self.remote.run.return_value = 'CYTV_ACTIVATION_BLOCKED ' + suffix
+            self.assertFalse(self.eligible())
+            detail = diagnostic_context.root_setup_summary(self.details())
+            self.assertEqual(detail['binding_step'], expected)
+            self.assertEqual(detail['reason'], 'binding-unverified')
+        self.assertEqual(diagnostic_context.root_setup_summary({'binding_step':'PRIVATE'})['binding_step'],'unknown')
+
     def test_restoration_pending_and_success_do_not_reuse_old_failure(self):
         self.store.checkpoint(self.profile, activation_restore_pending=True)
         self.assertFalse(self.eligible())

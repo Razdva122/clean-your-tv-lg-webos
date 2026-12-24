@@ -42,7 +42,7 @@
     'homebrew-remove-status': /^--operation [a-f0-9]{32}$/,
     'homebrew-remove-tile': /^--operation [a-f0-9]{32}$/,
     install:
-      /^--operation [a-f0-9]{32} (--resume|--candidate [a-f0-9]{64}( --prepare-supervisor)?( --migrate-packaged-home)?( --activate-after-install)?)$/,
+      /^--operation [a-f0-9]{32} (--resume|--candidate [a-f0-9]{64}( --prepare-supervisor)?( --migrate-packaged-home)?( --activate-after-install| --home-chooser)?)$/,
     remove: /^--operation [a-f0-9]{32} (--resume|--candidate [a-f0-9]{64})$/
   };
   function call(action, tokens) {
@@ -78,7 +78,9 @@
         }
         timer = setTimeout(function () {
           finish('homebrew_timeout');
-        }, 125000);
+          // Bootstrap can perform several checks before invoking the installer.
+          // Leave time for its shared execution deadline and private stage cleanup.
+        }, 180000);
         bridge.onservicecallback = function (raw) {
           try {
             var reply = JSON.parse(raw);
@@ -146,7 +148,8 @@
               'candidate',
               'prepareSupervisor',
               'migrate',
-              'activateAfterInstall'
+              'activateAfterInstall',
+              'homeChooser'
             ]
           : ['operation', 'candidate']
       );
@@ -157,14 +160,20 @@
       )
         fail();
       args.push('--candidate', value.candidate);
-      ['prepareSupervisor', 'migrate', 'activateAfterInstall'].forEach(
-        function (k) {
-          if (value[k] !== undefined && typeof value[k] !== 'boolean') fail();
-        }
-      );
+      [
+        'prepareSupervisor',
+        'migrate',
+        'activateAfterInstall',
+        'homeChooser'
+      ].forEach(function (k) {
+        if (value[k] !== undefined && typeof value[k] !== 'boolean') fail();
+      });
       if (value.prepareSupervisor) args.push('--prepare-supervisor');
       if (value.migrate) args.push('--migrate-packaged-home');
+      if (value.activateAfterInstall && value.homeChooser) fail();
       if (value.activateAfterInstall) args.push('--activate-after-install');
+      // Home Chooser mode (#997): never combined with activation.
+      if (value.homeChooser) args.push('--home-chooser');
       return call(action, args);
     });
   }

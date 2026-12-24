@@ -86,15 +86,19 @@ async function read(extra, points = [ordinary], mode = 'reply') {
     'only the confirmed tuner supplements launch points'
   );
   assert.equal(requests[2].uri, 'ssap://com.webos.applicationManager/listApps');
-  const library = create(
-    {
-      getItem: () =>
-        JSON.stringify({ version: 1, ids: [], hidden: [], catalog: [] }),
-      setItem: () => {}
-    },
-    apps,
-    {}
-  );
+  function emptyLayout() {
+    const settings = new Map([
+      [
+        'tvhome.layout',
+        JSON.stringify({ version: 1, ids: [], hidden: [], catalog: [] })
+      ]
+    ]);
+    return {
+      getItem: (key) => settings.get(key) ?? null,
+      setItem: (key, value) => settings.set(key, value)
+    };
+  }
+  const library = create(emptyLayout(), apps, {});
   assert.equal(library.available().find((a) => a.id === tv.id).title, tv.title);
   library.add(tv.id);
   assert.equal(library.visible()[0].id, tv.id);
@@ -168,15 +172,7 @@ async function read(extra, points = [ordinary], mode = 'reply') {
     () => 0
   );
   for (const catalog of [mixed, normalized]) {
-    const shared = create(
-      {
-        getItem: () =>
-          JSON.stringify({ version: 1, ids: [], hidden: [], catalog: [] }),
-        setItem() {}
-      },
-      catalog,
-      {}
-    );
+    const shared = create(emptyLayout(), catalog, {});
     assert.deepEqual(
       shared
         .available()

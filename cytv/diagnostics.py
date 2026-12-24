@@ -11,6 +11,7 @@ import uuid
 from urllib.parse import urlencode
 
 from . import __version__, debloat, diagnostic_context as context
+from .storage import MEDIA_BLOCKERS, TVStorageShortfall, media_blocker
 from .state import private_write
 from .terminal import console
 from .errors import TVConnectionError, DeveloperKeyError, UserError, TVCommandError, TVRejected, PythonPreflightError, PythonCacheError, connection_interrupted, root_recovery_details
@@ -40,6 +41,10 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
         'checks': context.checks_summary(checklist.results if checklist else checks),
         'privacy': 'No addresses, SSH identities, exception text, credentials, app inventory, environment or raw TV logs are collected.',
     }
+    if isinstance(error, TVStorageShortfall):
+        report.update(context.storage_shortfalls(error.measurements))
+        if media_blocker(error.media_blocker):
+            report['media_blocker'] = error.media_blocker
     if checklist:
         report['last_passed_check'] = next((name for name in reversed(checklist.passed_checks)
                                             if report['checks'].get(name) == 'pass'), 'unknown')
@@ -94,6 +99,15 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
     report['reason_code'] = context.choice(reason, context.REASONS)
     if status is not None:
         report['status'] = context.status_summary(status)
+        # A saved report may be generated after the host has changed operations.
+        product = report['status'].get('product', {})
+        driver = product.get('failure', {}).get('root_driver', {})
+        if 'activity_create' in driver:
+            from .root_passive import is_native_pending
+            observed = context.mapping(context.mapping(status).get('device')).get('product')
+            if (not is_native_pending(context.mapping(pending))
+                    or context.mapping(observed).get('operation') != pending['product_operation']):
+                driver.pop('activity_create')
     if isinstance(error, TVConnectionError):
         report['connection'] = {'protocol': 'ssap', 'close_code': error.close_code, 'reason_code': error.reason_code}
     if isinstance(error, DeveloperKeyError):
@@ -106,6 +120,13 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
             value = getattr(error, key, None)
             if isinstance(value, str) and value in allowed:
                 report['ssh_command'][key] = value
+        if (error.exit_status == -1 and report['pending']
+                and report['pending']['action'] == 'uninstall'
+                and report['ssh_command'].get('root_action') == 'clean-remove'
+                and report['ssh_command'].get('root_boundary') == 'driver'):
+            report['pending'].update(stage_source='installer-checkpoint', current_tv_stage='unknown')
+        if getattr(error, 'root_enable_failure', None):
+            report['ssh_command']['enable_failure'] = error.root_enable_failure
         recovery = root_recovery_details(getattr(error, 'root_recovery', None))
         if recovery: report['root_recovery'] = recovery
         from .errors import root_driver_details
@@ -214,6 +235,34 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
     return path
 
 
+def _helper_issue_lines(capture):
+    """Summarize only the selected recording. No app IDs or raw log values."""
+    from .home_scenarios import AUDIO, BACK_SCREENS, SCENARIOS
+    from .outcomes import HOME_RESULTS
+    capture = context.mapping(capture)
+    scenario = context.choice(capture.get('scenario'), SCENARIOS, None)
+    if not scenario:
+        return []
+    lines = ['Helper scenario: ' + scenario]
+    if type(capture.get('complete')) is bool:
+        lines.append('Recording: ' + ('complete' if capture['complete'] else 'incomplete'))
+    if scenario == 'back-exit':
+        lines.append('Screen after Back: ' + context.choice(capture.get('screen_after_back'), BACK_SCREENS))
+    else:
+        lines.append('Home destination: ' + context.choice(capture.get('home_destination'), HOME_RESULTS))
+        if scenario == 'background-audio':
+            lines.append('Audio under Home: ' + context.choice(capture.get('full_screen_audio'), AUDIO))
+    records = capture.get('records')
+    if isinstance(records, list) and records:
+        counts = dict.fromkeys(('home', 'launch-request', 'launch-result', 'launch-timeout', 'ir-home-unconfirmed'), 0)
+        for record in records:
+            trigger = context.choice(context.mapping(record).get('trigger'), counts, None)
+            if trigger:
+                counts[trigger] += 1
+        lines.append('Recorded events: ' + ', '.join(f'{name}={count}' for name, count in counts.items()))
+    return lines
+
+
 def issue_draft(report):
     """Return a title and editable plain text from a local diagnostic export."""
     from .checks import LABELS
@@ -241,6 +290,22 @@ def issue_draft(report):
         'Last passed check: ' + summary['last_passed_check'],
         'Last verified outcome: ' + summary['outcome'],
     ]
+    if action == 'home-diagnostics' and summary['edition'] == 'no-root':
+        lines.extend(_helper_issue_lines(report.get('helper_diagnostics')))
+    if action in ('uninstall', 'status', 'recover') and summary['edition'] == 'root':
+        product = context.mapping(context.mapping(report.get('status')).get('product'))
+        for key in ('failure', 'last_failure'):
+            failure = context.worker_summary(product.get(key))
+            close = failure.get('cleanup_probe', {}).get('close_result')
+            if close:
+                lines.append(f'Recorded Root window close ({key}): {close}')
+    if reason == 'tv-storage-full' and report.get('error_type') == 'TVStorageShortfall':
+        from .storage import mib
+        blocker = media_blocker(report.get('media_blocker'))
+        if blocker:
+            lines.append(MEDIA_BLOCKERS[blocker])
+        for row in context.storage_shortfalls(report.get('storage_shortfalls')).get('storage_shortfalls', []):
+            lines.append(f"Storage shortfall ({row['location']}): {mib(row['shortfall_bytes'])} MiB")
     if summary['failed_checks']:
         lines.append('Failed checks: ' + ', '.join(LABELS[name] for name in summary['failed_checks']))
     if summary['detail']:
@@ -347,7 +412,8 @@ def _observe_home_diagnostic_directory(remote, directory):
         return None  # Keep the original upload failure if this probe also fails.
 
 
-def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=None, scenario='usual-home'):
+def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=None, scenario='usual-home',
+                        tv_info=None, checks=None):
     """One bounded observation window, exported without raw logs or credentials."""
     from . import home_scenarios
     action = home_scenarios.SCENARIOS[scenario].action
@@ -381,7 +447,8 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     records = {}
     triggers = {'started', 'resumed', 'power', 'sample', 'home', 'launch-request', 'launch-result',
                 'launch-timeout', 'foreground', 'startup-foreground', 'foreground-windows',
-                'ir-home-unconfirmed',
+                'ir-home-unconfirmed', 'presentation-context', 'home-pause',
+                'home-window', 'presentation-dismissed', 'presentation-outcome', 'popup-handoff',
                 'monitor', 'monitor-reset', 'expired', 'stopped'}
     monitors = {'starting', 'reset', 'screen-watch-connected', 'screen-watch-unavailable',
                 'screen-watch-error', 'screen-watch-disconnected'}
@@ -443,11 +510,33 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                     clean['monitor'] = item['monitor']
                 if item.get('monitorReason') in (None, 'state-permissions', 'missing-pairing-key', 'pairing-required'):
                     clean['monitorReason'] = item.get('monitorReason')
-                if item.get('powerState') in ('Active', 'Suspend', 'Active Standby',
+                if item.get('powerState') in ('Active', 'Suspend', 'Active Standby', 'Standby', 'Power Off',
                         'Request Power Off', 'Prepare Power Off', 'Request Suspend',
                         'Request Active Standby', 'Prepare Active Standby'):
                     clean['powerState'] = item['powerState']
                 clean['foregroundSource'] = 'subscription-cache'
+                if clean['trigger'] == 'popup-handoff':
+                    clean.pop('foreground', None)
+                    clean.pop('id', None)
+                    if item.get('handoffState') in (
+                            'subscribing', 'unavailable', 'rejected', 'layout-unconfirmed', 'retired',
+                            'read-timeout', 'read-failed', 'read-invalid', 'read-replaced', 'read-mismatch',
+                            'missing-generation', 'wrong-generation', 'baseline', 'unchanged',
+                            'pair-changed', 'unsupported-player', 'published', 'write-failed'):
+                        clean['handoffState'] = item['handoffState']
+                if clean['trigger'] == 'presentation-outcome' and item.get('outcome') in (
+                        'full', 'overlay', 'timeout', 'busy', 'superseded', 'invalid', 'late'):
+                    clean['outcome'] = item['outcome']
+                if clean['trigger'] == 'home-window' and item.get('windowState') in (
+                        'unavailable', 'not-listed', 'hidden', 'popup', 'listed'):
+                    clean['windowState'] = item['windowState']
+                if clean['trigger'] == 'home-pause' and item.get('pauseState') in (
+                        'sent', 'send-failed', 'no-opening', 'no-session', 'ineligible',
+                        'source-changed', 'guard-skipped', 'refused', 'acknowledged', 'unknown-reply'):
+                    clean['pauseState'] = item['pauseState']
+                if clean['trigger'] == 'presentation-context' and item.get('contextState') in (
+                        'requested', 'superseded', 'replied', 'unavailable', 'write-failed'):
+                    clean['contextState'] = item['contextState']
                 if clean['trigger'] == 'ir-home-unconfirmed':
                     accepted = item.get('acceptedLaunches')
                     if type(accepted) is int and 1 <= accepted <= 3:
@@ -491,7 +580,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                 from .helper_startup import observe_remote
                 error.home_startup_observation = observe_remote(remote)
             except Exception:
-                pass  # Keep the original diagnostics failure if observation fails.
+                error.home_startup_observation = {'state': 'unavailable'}
         if failure_stage == 'start-upload' and isinstance(error, TVCommandError):
             error.home_diagnostic_directory = _observe_home_diagnostic_directory(remote, directory)
         raise
@@ -507,7 +596,11 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     # Only an actual start identifies the initial screen. A resumed capture can
     # begin in a different app. The last cached foreground may also be unknown.
     initial = next((event.get('foreground') for event in timeline if event['trigger'] == 'started'), None)
-    path = create_report(store, 'home-diagnostics', profile, 'home-diagnostics-complete')
+    # Keep the starting app untouched until recording and owner observations finish.
+    info = dict(tv_info or {})
+    if remote is not None:
+        context.collect_metadata(remote, info)
+    path = create_report(store, 'home-diagnostics', profile, 'home-diagnostics-complete', tv_info=info, checks=checks)
     report = json.loads(path.read_text())
     report['helper_diagnostics'] = {'schema': 1, 'scenario': scenario, 'complete': complete,
                                     'initial_cached_foreground': initial,

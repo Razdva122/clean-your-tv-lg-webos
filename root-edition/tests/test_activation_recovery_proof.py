@@ -8,7 +8,7 @@ from unittest.mock import patch
 import test_persistent_recovery as recovery_fixture
 import device_adapter as d
 import update_guard
-from cytv.root_activation_recovery import SCRIPT
+from cytv.root_activation_recovery import PROBE, SCRIPT
 
 
 class ProofTests(unittest.TestCase):
@@ -24,9 +24,9 @@ class ProofTests(unittest.TestCase):
         control=patch.object(update_guard,'product_control',side_effect=lambda root,uid:original(self.fixture.root/'root-state',uid))
         control.start();self.addCleanup(control.stop)
 
-    def proof(self):
+    def proof(self, script=SCRIPT):
         output=io.StringIO()
-        with contextlib.redirect_stdout(output):exec(compile(SCRIPT,'<activation-proof>','exec'),{})
+        with contextlib.redirect_stdout(output):exec(compile(script,'<activation-proof>','exec'),{})
         return output.getvalue().strip()
 
     def test_restored_journals_authorize_inspection_without_rewriting_them(self):
@@ -58,6 +58,38 @@ class ProofTests(unittest.TestCase):
             fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
             with self.assertRaises(BlockingIOError):self.proof()
         finally:os.close(fd)
+
+    def test_boot_after_unpublished_trial_can_only_finish_with_home_off(self):
+        f = self.fixture
+        # Run the actual trial, binding and rollback up to an input timeout.
+        from profile_plan import CANDIDATE
+        original = f.call
+        def call(uri, payload, **kw):
+            if uri.endswith('/getAppInfo'):
+                return {'appInfo':dict(id=CANDIDATE, type='web', version='1', appCategory=['home'])}
+            return original(uri, payload)
+        with patch('provision.verify'), patch('helper_bridge.require_idle'), patch.object(f,'call',side_effect=call), \
+                patch('emergency_trial.spawn_guarded',side_effect=RuntimeError('Input not ready')):
+            with self.assertRaisesRegex(RuntimeError,'Input not ready'):
+                f.c.enable(f.store.read(), 'boot-a', 'trial-b')
+        before = f.c.read_binding()
+        self.assertTrue(before['restored'])
+        self.assertEqual(self.proof(PROBE), 'CYTV_ACTIVATION_RECOVERABLE')
+        f.c.boot(f.store.read(), 'boot-b', 'attempt-b', False)
+        self.assertGreater(f.store.read()['generation'], before['generation'])
+        self.assertEqual(self.proof(PROBE), 'CYTV_ACTIVATION_HOME_OFF_ONLY')
+        self.assertEqual(f.c.read_binding(), before)
+        self.assertFalse(f.store.read()['enabled'])
+        with patch.object(d, 'read', return_value=dict(f.baseline, sam_home='changed')):
+            with self.assertRaises(ValueError): self.proof()
+
+    def test_published_prior_route_cannot_use_unpublished_trial_proof(self):
+        f = self.fixture
+        f.c.boot(f.store.read(), 'boot-b', 'attempt-b', False)
+        with self.assertRaises(ValueError): self.proof()
+        self.assertEqual(self.proof(PROBE), 'CYTV_ACTIVATION_BLOCKED identity')
+        with patch.object(f.c.__class__, 'read_binding', side_effect=ValueError('PRIVATE')):
+            self.assertEqual(self.proof(PROBE), 'CYTV_ACTIVATION_BLOCKED binding')
 
     def test_changed_stock_readback_denies_proof(self):
         current=self.fixture.read();current['sam_home']='other.home'

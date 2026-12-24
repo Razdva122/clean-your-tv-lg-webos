@@ -25,6 +25,11 @@
 #include <sys/prctl.h>
 #endif
 
+#if defined(CYTV_KEYFILTER_FIXTURE) && defined(__APPLE__)
+#include <libproc.h>
+#include <sys/proc.h>
+#endif
+
 #include "bounded-json.h"
 
 #ifdef CYTV_KEYFILTER_FIXTURE
@@ -323,20 +328,13 @@ static unsigned long long parse_proc_start(const char *b) {
 }
 static unsigned long long process_start(long pid) {
 #if defined(CYTV_KEYFILTER_FIXTURE) && defined(__APPLE__)
-  char cmd[128], b[256];
-  snprintf(cmd, sizeof(cmd), "/bin/ps -p %ld -o stat= -o lstart=", pid);
-  FILE *f = popen(cmd, "r");
-  if (!f) return 0;
-  char *ok = fgets(b, sizeof(b), f);
-  pclose(f);
-  if (!ok) return 0;
-  char *p = b;
-  while (*p == ' ' || *p == '\t') p++;
-  if (*p == 'Z' || *p == 'X') return 0;
-  while (*p && *p != ' ' && *p != '\t') p++;
-  unsigned long long hash = 1;
-  for (; *p; p++) hash = hash * 33 + (unsigned char)*p;
-  return hash;
+  /* Match the Linux fixture's PID/start validation without spawning ps
+   * under the state lock on every heartbeat or polling timeout. */
+  struct proc_bsdinfo info;
+  if (pid<=0 || pid>INT_MAX ||
+      proc_pidinfo((int)pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info))!=sizeof(info) ||
+      info.pbi_status==SZOMB || info.pbi_pid!=(uint32_t)pid) return 0;
+  return info.pbi_start_tvsec*1000000ULL + info.pbi_start_tvusec;
 #else
   char path[64], b[4096];
   snprintf(path, sizeof(path), "/proc/%ld/stat", pid);
@@ -501,8 +499,8 @@ static int pending(void) {
          (!i || fresh(i)) && (!c || fresh(c)) &&
          ((pulse_read("broker",&b,&u,&unused) && fresh(b)) || absent(VOLATILE "/broker"));
 }
-static int reply_with_timeout(int success, int valid, const char *reason,
-                              const char *timeout_key, const char *phase) {
+static int reply_with_detail(int success, int valid, const char *reason,
+                              const char *detail_key, const char *detail_value) {
   char why[64];
   int jr=valid ? active_read() : -1;
   int stopped=valid ? latch_read(why) : -1;
@@ -516,11 +514,11 @@ static int reply_with_timeout(int success, int valid, const char *reason,
          "\"stopped\":%s,\"token\":\"%s\",\"guardian_pid\":%ld,\"reason\":\"%s\",\"profiles\":null%s%s%s%s%s}\n",
          success&&valid ? "true":"false",state,healthy ? "true":"false",stock ? "true":"false",
          stopped!=0 ? "true":"false",cfg.token,jr>0 ? active.pid:0,reason,
-         phase ? ",\"":"", phase ? timeout_key:"", phase ? "\":\"":"", phase ? phase:"", phase ? "\"":"");
+         detail_value ? ",\"":"", detail_value ? detail_key:"", detail_value ? "\":\"":"", detail_value ? detail_value:"", detail_value ? "\"":"");
   return success&&valid ? 0:1;
 }
 static int reply(int success, int valid, const char *reason) {
-  return reply_with_timeout(success, valid, reason, NULL, NULL);
+  return reply_with_detail(success, valid, reason, NULL, NULL);
 }
 static int channel_fd(int fd, int output) {
   struct stat s; int flags=fcntl(fd,F_GETFL);
@@ -576,6 +574,17 @@ static const char *consume(int fd,struct channel *c,int controller) {
   c->line[c->len++]=ch;
   return NULL;
 }
+/* Consume at most one frame per channel before rechecking both deadlines.
+ * A partial write must never make this sole pipe reader wait for another byte. */
+static const char *consume_frame(int fd, struct channel *c, int controller) {
+  struct pollfd next={fd,POLLIN,0};
+  for (size_t i=0;i<sizeof(c->line);i++) {
+    const char *reason=consume(fd,c,controller);
+    if (reason || !c->len) return reason;
+    if (poll(&next,1,0)!=1 || !(next.revents&POLLIN)) break;
+  }
+  return NULL;
+}
 static const char *input_timeout_phase(const struct channel *c) {
   if (c->waiting) return "waiting-for-input-rescan";
   return c->ready ? "waiting-for-ping":"waiting-for-ready";
@@ -627,7 +636,17 @@ static int child_output(char *const args[], char *b, size_t limit, int *exit_sta
     for (unsigned long f = 3; f < max; f++)
       if ((int)f!=effect_fd) close((int)f);
     char *env[] = {"PATH=/usr/bin:/bin", "LANG=C", NULL};
+#if defined(CYTV_KEYFILTER_FIXTURE) && defined(__APPLE__)
+    /* The three fixture commands are generated /bin/sh scripts. On macOS
+     * the first exec of each temporary script can exceed the 500 ms probe
+     * budget on its own. Use their interpreter without changing deadlines. */
+    char *script[9] = {"/bin/sh"};
+    int i=0;
+    for (; args[i] && i<7; i++) script[i+1]=args[i];
+    if (!args[i]) execve(script[0], script, env);
+#else
     execve(args[0], args, env);
+#endif
     _exit(127);
   }
   setpgid(pid, pid);
@@ -738,15 +757,21 @@ static int normal_shutdown(void) {
   int shutdown=upstart_shutdown_job("shutdown");
   return shutdown==1 || (shutdown==0 && upstart_shutdown_job("reboot")==1);
 }
-static int luna(const char *method, const char *app, const char **failure) {
+/* Do not retain raw LS2 text. A no-instance reply cannot
+ * rule out a previously accepted launch that has not acquired a process. */
+struct close_detail { char result[32]; };
+static int luna(const char *method, const char *app, const char **failure,
+                struct close_detail *detail) {
   char payload[160], b[CYTV_JSON_LIMIT + 1];
   int status;
   snprintf(payload, sizeof(payload), "{\"id\":\"%s\"}", app);
   char *args[] = {LUNA, "-n", "1", (char *)method, payload, NULL};
+  if (detail) strcpy(detail->result,"command-failed");
   if (failure) *failure = "launch-command-failed";
   if (!child_output(args,b,CYTV_JSON_LIMIT,&status,2000,1,failure) || status)
     return 0;
   struct json j;
+  if (detail) strcpy(detail->result,"invalid-reply");
   if (failure) *failure = "launch-invalid-reply";
   if (!parse(&j,b)) return 0;
   if (literal(&j,field(&j,0,"returnValue"),"true")) return 1;
@@ -758,6 +783,24 @@ static int luna(const char *method, const char *app, const char **failure) {
       strcmp(app,"com.cleanyourtv.root.preview") ||
       !literal(&j,field(&j,0,"returnValue"),"false"))
     return 0;
+  if (detail) {
+    strcpy(detail->result,"rejected");
+    int id=field(&j,0,"errorCode");
+    if (cfg.embedded && id<0 && j.t[0].children==2) {
+      int text=field(&j,0,"errorText");
+      if (literal(&j,text,"\"app is not running\""))
+        strcpy(detail->result,"legacy-not-running-no-code");
+      else if (literal(&j,text,"\"no app description\""))
+        strcpy(detail->result,"legacy-no-app-description");
+    }
+    if (id>=0) {
+      const char *start=j.s+j.t[id].start;
+      size_t len=(size_t)(j.t[id].end-j.t[id].start);
+      size_t sign=(*start=='-');
+      if (len>sign && len-sign<=4 && digits(start+sign,len-sign))
+        snprintf(detail->result,sizeof(detail->result),"rejected-%.*s",(int)len,start);
+    }
+  }
   /* SAM PolicyManager::close uses ErrCode_CLOSE (40) and names the app. */
   if (literal(&j,field(&j,0,"errorCode"),"40") &&
       literal(&j,field(&j,0,"errorText"),
@@ -771,15 +814,16 @@ static int luna(const char *method, const char *app, const char **failure) {
 }
 /* Routing is already durably stopped before these bounded best-effort UI calls.
  * Replies establish LS2 acknowledgement only, never physical visibility. */
-static int release_ui(void) {
+static int release_ui(struct close_detail *detail) {
   interrupted=0;
   int closed=luna("luna://com.webos.applicationManager/closeByAppId",
-                  "com.cleanyourtv.root.preview",NULL);
+                  "com.cleanyourtv.root.preview",NULL,detail);
+  if (closed && detail) detail->result[0]=0;
   /* Embedded LG Home lives in the compositor. Revoking its QML lease leaves
    * the next Home pair with LG; launching a separate Home app is inapplicable. */
   if (cfg.embedded) return closed;
   int launched=luna("luna://com.webos.applicationManager/launch",
-                    "com.webos.app.home",NULL);
+                    "com.webos.app.home",NULL,NULL);
   return closed && launched;
 }
 static int guard(const char *token,int input,int control,int ready,int seconds,int lock,int resumable,int reconnect,int wait_input,int boot_wait) {
@@ -819,7 +863,7 @@ static int guard(const char *token,int input,int control,int ready,int seconds,i
     int z=poll(fds,2,20);
     if (z<0 && errno!=EINTR) { reason="input_lost"; break; }
     for (int x=0;x<2 && !reason;x++)
-      if (fds[x].revents) reason=consume(fds[x].fd,&channels[x],x);
+      if (fds[x].revents) reason=consume_frame(fds[x].fd,&channels[x],x);
     if (reason) break;
     lock=lock_wait(3000);
     if (lock<0) { reason="state_busy"; break; }
@@ -877,13 +921,18 @@ static int guard(const char *token,int input,int control,int ready,int seconds,i
       int mode=armed && channels[0].recheck ? (!channels[0].waiting && fresh(channels[0].last) ? 3 : 2) : armed;
       long long input_pulse,control_pulse;
       int old_mode;
-      if (armed && pulse_read("health",&input_pulse,&control_pulse,&old_mode) && old_mode==4) {
+      int observed=pulse_read("health",&input_pulse,&control_pulse,&old_mode);
+      if (armed && observed && old_mode==4) {
         struct pollfd queue={input,POLLIN,0};
         /* Health remains suspended until the guardian itself has drained input.
          * Lease readers never infer reattachment just from a timer expiring. */
         if (now<u || channels[0].len || poll(&queue,1,0)!=0) mode=4;
       }
-      if (!pulse_write("health",channels[0].last,channels[1].last,mode)) reason="journal_failed";
+      /* Identical pulses carry no new authority. Check live state each tick
+       * so a broker suspension or an expired lease still takes effect now. */
+      if ((!observed || old_mode!=mode || input_pulse!=channels[0].last ||
+           control_pulse!=channels[1].last) &&
+          !pulse_write("health",channels[0].last,channels[1].last,mode)) reason="journal_failed";
     }
     close(lock);
   }
@@ -940,12 +989,12 @@ static int guard(const char *token,int input,int control,int ready,int seconds,i
   if (ok && !delegated && strcmp(reason,"normal_shutdown")) {
     close(lock);
     effect_fd=private_lock("effect.lock",3000);
-    if (effect_fd<0 || !release_ui()) { ok=0; reason="ui_release_failed"; }
+    if (effect_fd<0 || !release_ui(NULL)) { ok=0; reason="ui_release_failed"; }
     if (effect_fd>=0) { close(effect_fd); effect_fd=-1; }
     lock=lock_state();
     if (lock<0) return reply(0,0,"recovery_busy");
   }
-  int rc=reply_with_timeout(ok,1,reason,timeout_key,timeout_phase); close(lock); return rc;
+  int rc=reply_with_detail(ok,1,reason,timeout_key,timeout_phase); close(lock); return rc;
 }
 static int restore(int lock, int routing_only) {
   int latched=stop("explicit_off"); /* Guardian observes this under its state lock. */
@@ -965,17 +1014,20 @@ static int restore(int lock, int routing_only) {
     }
   }
   int ok=same_config() && active_read()>=0 && !active_live() && erase("active");
+  struct close_detail detail={{0}};
   const char *reason=ok ? "explicit_off":"restore_blocked";
   if (ok) {
     close(lock);
     effect_fd=private_lock("effect.lock",3000);
     if (effect_fd<0) { ok=0; reason="effect_busy"; }
-    else if (!routing_only && !release_ui()) { ok=0; reason="ui_release_failed"; }
+    else if (!routing_only && !release_ui(&detail)) { ok=0; reason="ui_release_failed"; }
     if (effect_fd>=0) { close(effect_fd); effect_fd=-1; }
     lock=lock_state();
     if (lock<0) return reply(0,0,"recovery_busy");
   }
-  int rc=reply(ok,1,reason); close(lock); return rc;
+  int rc=reply_with_detail(ok,1,reason,"close_result",detail.result[0] ? detail.result:NULL);
+  close(lock);
+  return rc;
 }
 int main(int argc,char **argv) {
   umask(077);
@@ -1023,7 +1075,7 @@ int main(int argc,char **argv) {
     close(lock);
     const char *failure="interrupted";
     int launched=!interrupted && luna("luna://com.webos.applicationManager/launch",
-                                     "com.cleanyourtv.root.preview",&failure);
+                                     "com.cleanyourtv.root.preview",&failure,NULL);
     lock=lock_state();
     if (lock<0) { close(effect_fd); effect_fd=-1; return reply(0,0,"recovery_busy"); }
     int stopped=latch_read(why);
@@ -1041,7 +1093,7 @@ int main(int argc,char **argv) {
       if (launched) failure=current ? "post-launch-unhealthy":"interrupted";
       snprintf(detail,sizeof(detail),"%s %s %s\n",cfg.token,cfg.boot,failure);
       (void)save("home-failure",detail);
-      close(lock); release_ui(); lock=lock_state();
+      close(lock); release_ui(NULL); lock=lock_state();
       if (lock<0) { close(effect_fd); effect_fd=-1; return reply(0,0,"recovery_busy"); }
     }
     int rc=reply(ok,1,ok ? "home_launched":"home_failed");

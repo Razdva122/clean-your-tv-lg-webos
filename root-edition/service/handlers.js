@@ -133,7 +133,7 @@ module.exports = function (execute, audio, startup, presentation) {
           operation = 'configure';
         if (operation) {
           if (busy) return { returnValue: false, errorText: 'Recovery busy' };
-          busy = true;
+          busy = operation === 'status' ? 'read' : true;
           try {
             return {
               returnValue: true,
@@ -187,10 +187,17 @@ module.exports = function (execute, audio, startup, presentation) {
         : valid(payload, command === 'boot');
       if (!allowed)
         return { returnValue: false, errorText: 'Invalid recovery request' };
+      var statusRead = command === 'status' && !Object.keys(payload).length;
+      if (statusRead && busy === 'read')
+        return {
+          returnValue: false,
+          errorText: 'Recovery busy',
+          errorCode: 'concurrent-status-read'
+        };
       if (busy) return { returnValue: false, errorText: 'Recovery busy' };
       if (command === 'restore' && presentation && presentation.stop)
         presentation.stop();
-      busy = true;
+      busy = statusRead ? 'read' : true;
       try {
         return {
           returnValue: true,

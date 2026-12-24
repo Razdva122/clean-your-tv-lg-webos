@@ -42,12 +42,12 @@ static int report(const char *format,...){
 }
 static void stopped(int n){(void)n;stop=1;}
 static uint64_t ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return(uint64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
-/* ARM32 evdev timeval. Do not change the IR device or assume its clock.
+/* ARM32 evdev timeval. Do not change a device or assume its clock.
  * Accept only a recent stamp on either standard clock. Legacy zero stamps
  * retain receipt timing, but never mix clocks within a tap or emergency series. */
 enum ir_clock { IR_INVALID, IR_RECEIPT, IR_MONOTONIC, IR_REALTIME };
 
-static enum ir_clock ir_time(const struct ev *e, uint64_t now, uint64_t *t) {
+static enum ir_clock event_time(const struct ev *e, uint64_t now, uint64_t *t, int monotonic) {
   if (!e->sec && !e->usec) {
     *t = now;
     return IR_RECEIPT;
@@ -57,8 +57,13 @@ static enum ir_clock ir_time(const struct ev *e, uint64_t now, uint64_t *t) {
   if (*t <= now && now - *t <= 2000) return IR_MONOTONIC;
   struct timespec wall;
   if (clock_gettime(CLOCK_REALTIME, &wall)) return IR_INVALID;
-  now = (uint64_t)wall.tv_sec * 1000 + wall.tv_nsec / 1000000;
-  return *t <= now && now - *t <= 2000 ? IR_REALTIME : IR_INVALID;
+  uint64_t end = (uint64_t)wall.tv_sec * 1000 + wall.tv_nsec / 1000000;
+  if (end < *t || end - *t > 2000) return IR_INVALID;
+  if (monotonic) {
+    if (end - *t > now) return IR_INVALID;
+    *t = now - (end - *t);
+  }
+  return IR_REALTIME;
 }
 static int removed(int error) { return error == ENODEV || error == ENXIO; }
 /* Read the kernel name when evdev permissions hide a node. An inaccessible
@@ -158,6 +163,18 @@ static int compatible(int in, int out) {
 static int startup_in, startup_out, home_disabled, allow_absent;
 static uint64_t startup_ack;
 static struct filter pending_keys;
+/* Observe the triggering edge only after the filter has decided to release.
+ * This tag has no role in stop, cleanup, or the process exit status. */
+static const char *release_tag;
+static int observe_filter(struct filter *f, const struct ev *e, uint64_t t) {
+  int action = filter_event(f, e, t);
+  if (action == RELEASE) {
+    if (e->type == 0 && e->code == 3) release_tag = " sync-dropped";
+    else if (e->type == 1 && e->code == 773 && e->value == 0) release_tag = " triple-home";
+    else release_tag = "";
+  }
+  return action;
+}
 enum { INPUT_REMOVED=33 };
 /* Inspect already-queued edges without forwarding them. Anchor kernel event
  * spacing to the monotonic clock used by the running filter. */
@@ -171,7 +188,7 @@ static int queued_emergency(struct filter *filter,const struct ev *events,int co
   uint64_t t=(uint64_t)e->sec*1000+e->usec/1000;
   uint64_t ago=t<=end?end-t:0;
   if(!grabbed&&e->type==0&&e->code==3){memset(filter,0,sizeof *filter);continue;}
-  if(filter_event(filter,e,grabbed?(ago<now?now-ago:0):t)==RELEASE)return 1;
+  if(observe_filter(filter,e,grabbed?(ago<now?now-ago:0):t)==RELEASE)return 1;
  }
  return 0;
 }
@@ -229,10 +246,38 @@ static int pump_controller(int timeout){
  return stop?29:0;
 }
 static int startup_pump(void){return pump_controller(50);}
+/* Keep a physical pair on the same route even if preferences change mid-press.
+ * Keep event timestamps on the monotonic timeline also used for lost endpoints. */
+struct magic_input { int held, forward; enum ir_clock clock; };
+static int magic_event(struct magic_input *m, struct filter *f, const struct ev *e) {
+  uint64_t now = ms(), t = now;
+  if (e->type == 1 && e->code == 773) {
+    if (!m->held && e->value == 1) {
+      m->held = 1;
+      m->forward = f->disabled;
+    }
+    if (m->held) {
+      if (e->value == 0) m->held = 0;
+      if (m->forward) return PASS;
+      if (f->disabled) return DROP;
+    }
+    enum ir_clock clock = event_time(e, now, &t, 1);
+    if (clock == IR_INVALID || clock != m->clock) {
+      f->count = f->short_press = 0;
+      m->clock = clock;
+    }
+    if (clock == IR_INVALID) t = now;
+  }
+  /* Cursor notifications and unrelated key releases in a queued batch
+   * must not advance gesture time. Other key presses still interrupt it. */
+  if (e->type == 1 && e->code != 773 && (e->code == 1198 || !e->value)) return PASS;
+  return observe_filter(f, e, t);
+}
 /* The source is grabbed. Every exit goes through key-up, ungrab and close. */
 static int forward_input(int in,int out,int ir){
  struct filter f={0},irf={0};uint64_t last=ms(),irDown=0,irRetry=ir<0?last+1000:0;int reason=0,device_removed=0,irSyncLost=0;struct pollfd p[4]={{in,POLLIN,0},{0,POLLIN,0},{ir,POLLIN,0},{out,0,0}};
  enum ir_clock irClock = IR_INVALID;
+ struct magic_input magic = {0};
  f.disabled=irf.disabled=home_disabled;
  if(!generation_current()){reason=29;generation_cancelled=1;}else report("READY\n");
  while(!generation_cancelled&&!stop&&!output_failed){if(!generation_current()){reason=29;generation_cancelled=1;break;}uint64_t now=ms();if(now-last>2000){reason=20;break;}
@@ -244,7 +289,7 @@ static int forward_input(int in,int out,int ir){
  int r=poll(p,4,50);if(r<0){if(errno==EINTR)continue;reason=23;break;}
  if(!generation_current()){reason=29;generation_cancelled=1;break;}
  if(p[1].revents&(POLLHUP|POLLERR)){reason=24;break;}
- if(p[1].revents&POLLIN){char b[64];ssize_t n=read(0,b,sizeof b);if(n<=0){reason=24;break;}last=ms();for(int i=0;i<n;i++){if(b[i]=='D'){f.disabled=irf.disabled=1;f.home=irf.home=0;f.count=irf.count=0;irDown=0;}if(b[i]=='E'){f.disabled=irf.disabled=0;f.home=irf.home=0;f.count=irf.count=0;irDown=0;}home_disabled=f.disabled;if(b[i]=='Q')stop=1;if(b[i]=='S')raise(SIGSTOP);}if(report("P\n")<0)break;}
+ if(p[1].revents&POLLIN){char b[64];ssize_t n=read(0,b,sizeof b);if(n<=0){reason=24;break;}last=ms();for(int i=0;i<n;i++){if(b[i]=='D'&&!f.disabled){f.disabled=irf.disabled=1;f.home=irf.home=0;f.count=irf.count=0;irDown=0;}if(b[i]=='E'&&f.disabled){f.disabled=irf.disabled=0;f.home=irf.home=0;f.count=irf.count=0;irDown=0;}home_disabled=f.disabled;if(b[i]=='Q')stop=1;if(b[i]=='S')raise(SIGSTOP);}if(report("P\n")<0)break;}
  /* Losing the IR source only disables IR Home; M-RCU keeps working. */
  int lost_ir=p[2].fd>=0&&(p[2].revents&(POLLHUP|POLLERR|POLLNVAL));
  if(!lost_ir&&p[2].fd>=0&&p[2].revents&POLLIN){struct ev e[64];ssize_t n=read(p[2].fd,e,sizeof e);
@@ -258,14 +303,14 @@ static int forward_input(int in,int out,int ir){
    if(irSyncLost){if(e[i].type==0&&e[i].code==0)irSyncLost=0;continue;}
    if(e[i].type!=1)continue;
    uint64_t t = 0;
-   enum ir_clock clock = ir_time(e+i, received, &t);
+   enum ir_clock clock = event_time(e+i, received, &t, 0);
    if (clock == IR_INVALID || clock != irClock || t < irf.last) {
     irf.home = irf.short_press = irf.count = 0;
     irDown = irf.last = 0;
     irClock = clock;
     if (clock == IR_INVALID) continue;
    }
-   if(filter_event(&irf,e+i,t)==RELEASE){reason=27;stop=1;break;}
+   if(observe_filter(&irf,e+i,t)==RELEASE){reason=27;stop=1;break;}
    if(e[i].code!=773)continue;
    if(e[i].value==1&&!irDown)irDown=t;
    else if (e[i].value == 0 && irDown) {
@@ -292,7 +337,7 @@ static int forward_input(int in,int out,int ir){
  }
  if(p[0].revents&POLLIN){struct ev e[64];ssize_t n=read(in,e,sizeof e);if(n<0&&errno==EAGAIN)continue;if(n<=0||n%sizeof e[0]){device_removed=n==0||(n<0&&removed(errno));reason=device_removed?25:26;break;}for(int i=0;i<n/(int)sizeof e[0];i++){if(!generation_current()){reason=29;generation_cancelled=1;break;}/* Observe Back without consuming or changing its events. */
 if(e[i].type==1&&e[i].code==412){if(e[i].value==1)report("BACK_DOWN\n");if(e[i].value==0)report("BACK_UP\n");if(output_failed)break;}
-int a=filter_event(&f,e+i,ms());if(a==RELEASE){reason=27;stop=1;break;}if(!generation_current()){reason=29;generation_cancelled=1;break;}if(a==OPEN_HOME){if(report("HOME\n")<0)break;continue;}if(a==DROP)continue;ssize_t written=write(out,e+i,sizeof e[i]);if(written!=sizeof e[i]){device_removed=written<0&&removed(errno);reason=device_removed?25:28;
+int a=magic_event(&magic,&f,e+i);if(a==RELEASE){reason=27;stop=1;break;}if(!generation_current()){reason=29;generation_cancelled=1;break;}if(a==OPEN_HOME){if(report("HOME\n")<0)break;continue;}if(a==DROP)continue;ssize_t written=write(out,e+i,sizeof e[i]);if(written!=sizeof e[i]){device_removed=written<0&&removed(errno);reason=device_removed?25:28;
  if(device_removed)reason=loss_reason(in,&f,e+i+1,n/sizeof e[0]-i-1);
  break;}}}
  if(reason)break;
@@ -391,6 +436,7 @@ static int attach_inputs(int reconnecting, int *source, int *destination, int *i
 }
 
 int main(int argc, char **argv) {
+  release_tag = "";
   setup_generation = NULL;
   generation_cancelled = 0;
   home_disabled = argc > 1 && !strcmp(argv[argc - 1], "--home-off");
@@ -467,7 +513,9 @@ int main(int argc, char **argv) {
     generation_cancelled = 1;
     latch_stop(29);
   }
-  if (report("EXIT %d\n", reason) < 0 && reason != 31 && reason != 30) {
+  /* Only extend the existing terminal write for a compatible controller. */
+  const char *detail = reason == 27 ? getenv("CYTV_RELAY_RELEASE_V1") : NULL;
+  if (report("EXIT %d%s\n", reason, detail && !strcmp(detail, "1") ? release_tag : "") < 0 && reason != 31 && reason != 30) {
     latch_stop(30);
     reason = 30;
   }

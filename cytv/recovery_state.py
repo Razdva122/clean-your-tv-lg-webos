@@ -15,7 +15,7 @@ REMOVAL_REASONS = ('removal-requested', 'original-writer-active', 'ownership-con
                    'connection-interrupted','connection-unverified')
 RESTART_TRIGGERS = ('controller-still-running', 'protected-package-access', 'startup-disable-unverified',
                     'resident-installer-evidence', 'updater-transaction-unresolved', 'owned-process-still-used',
-                    'prior-operation-unresolved', 'process-idle-unverified',
+                    'prior-operation-unresolved', 'process-idle-unverified', 'volatile-cleanup-pending',
                     'invalid-helper-stop-record', 'catalog-helper-stop-unverified', 'package-removal-unverified',
                     'original-configuration-unverified', 'original-package-unverified', 'homebrew-request-unverified')
 STATES += ('cleanup-in-progress', 'verified-clean')
@@ -62,6 +62,7 @@ def restart_triggers(value):
 REMOVAL_COMPONENTS = {'com.local.nativehome': 'helper', 'com.gathin.tvhome': 'home',
                       'com.cleanyourtv.updater': 'updater', 'com.cleanyourtv.screensaver': 'screensaver',
                       'com.gathin.tvhome.ribbon': 'ribbon'}
+RETAINED_DIR_FLAGS = ('empty_helper_dirs_retained', 'empty_service_dirs_retained', 'empty_package_dirs_retained')
 REMOVAL_PROCESS_MATCHES = (*REMOVAL_COMPONENTS.values(), 'helper-service',
                            'renewal-service', 'updater-service', 'project-path', 'shell-command',
                            'installer', 'homebrew')
@@ -85,9 +86,10 @@ def restart_evidence(value):
         'process_cmdline_unreadable', 'process_links_unreadable', 'opaque_interpreter', 'process_limit_exceeded',
         'terminal_cleanup', 'all_targets_terminal', 'project_catalog_absent', 'previous_present',
         'resident_history', 'cancellation_present', 'configuration_pending', 'package_pending',
-        'older_pending', 'allow_opaque', 'empty_helper_dirs_retained', 'empty_service_dirs_retained')
+        'older_pending', 'allow_opaque', *RETAINED_DIR_FLAGS)
         if type(value.get(key)) is bool}
     for key, allowed in (
+            ('failed_install_component', (*REMOVAL_COMPONENTS.values(), 'tile')),
             ('proof_kind', ('none', 'volatile-marker', 'kernel-only', 'kernel-uptime', 'unknown')),
             ('phase', ('boot-probe', 'writers', 'before-stop', 'before-packages', 'after-packages', 'final-readback', 'finish-readback')),
             ('decision', ('observing', 'restart-requested', 'awaiting-restart', 'observation-blocked',
@@ -122,7 +124,7 @@ def removal_summary(pending):
         result['failure_phase'] = phase_reason
     proof = pending.get('result')
     if stage == 'verified-clean' and type(proof) is dict:
-        for key in ('empty_helper_dirs_retained', 'empty_service_dirs_retained'):
+        for key in RETAINED_DIR_FLAGS:
             if proof.get(key) is True:
                 result[key] = True
     if stage == 'restart-required' and (triggers := restart_triggers(pending.get('cleanup_restart_triggers'))):
@@ -188,7 +190,9 @@ def assess(profile, pending, observation=None):
         reason=observation.get('no_root_reason')
         return result('blocked',reason if reason in REASONS else 'observation-unverified','check','retain-evidence')
     if pending.get('product_operation') and product:
-        if product.get('operation') != pending['product_operation']:
+        if not product.get('operation'):
+            return result('blocked', 'observation-unverified', 'check', 'retain-evidence')
+        if product['operation'] != pending['product_operation']:
             return result('blocked', 'foreign-operation', 'check', 'retain-evidence')
         if product.get('state') == 'pending':
             return result('waiting', 'operation-live', 'check', 'retain-evidence')
@@ -217,13 +221,25 @@ def assess(profile, pending, observation=None):
         if observation.get('reconciliation') in ('product-removal-verified', 'root-activation-verified'):
             reason = 'removal-verified' if pending['action'] == 'uninstall' else 'activation-verified'
             return result('terminal-verified', reason, 'reconcile', 'retain-evidence')
+        if (observation.get('can_finish_home_off') is True and pending['action']=='activate-root'
+                and pending.get('stage')=='enable' and pending.get('home_backend')!='c1-native-gate'):
+            return result('setup-ready', 'packages-verified', 'finish-home-off', 'retain-evidence')
+        if observation.get('native_home_off_verified') is True:
+            from .root_activation import failed_home_token
+            if failed_home_token(pending, observation):
+                return result('setup-ready', 'packages-verified', 'finish-home-off', 'retain-evidence')
         if observation.get('can_resume_root_setup') is True:
             if (pending['action'] == 'uninstall' or
                     (pending['action'] == 'install' and pending.get('product_operation') and
                      (product.get('operation') != pending['product_operation']
                       or product.get('state') != 'complete' or product.get('current') is not True))):
                 return result('blocked', 'observation-unverified', 'check', 'retain-evidence')
-            return result('setup-ready', 'packages-verified', *_verified_setup_actions(pending), 'retain-evidence')
+            actions = _verified_setup_actions(pending)
+            if observation.get('native_home_off_verified') is True:
+                from .root_passive import direct_native
+                if direct_native(pending):
+                    actions.append('finish-home-off')
+            return result('setup-ready', 'packages-verified', *actions, 'retain-evidence')
     if unsubmitted_removal(profile, pending):
         return result('pre-submission', 'removal-not-submitted', 'check', 'retain-evidence')
     return result('blocked', 'terminal-evidence-missing' if profile.get('edition') == 'no-root'
@@ -295,6 +311,10 @@ def summary(profile, pending):
           and pending.get('action') == 'activate-root'
           and pending.get('stage') in ('stop-helper', 'enable', 'launch')):
         category = 'root-activation-pending'
+    elif (profile.get('edition') == 'root' and isinstance(pending, dict)
+          and pending.get('action') == 'install' and pending.get('stage') == 'setup'
+          and pending.get('home_backend') == 'c1-native-gate'):
+        category = 'interrupted-install'
     elif profile.get('edition') != 'no-root':
         category = 'other-edition'
     elif isinstance(pending, dict):

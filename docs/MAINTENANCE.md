@@ -63,6 +63,9 @@ same approved goal. Actual permission denial asks for Root access; an actual bus
 operation asks you to wait. Success appears only after final cleanup is verified.
 Keep keys and reports; do not reinstall or clear app data just to retry removal.
 Returning to LG Home remains a separate action.
+If you installed Root for [Home Chooser](INSTALL.md#home-chooser), select LG Home
+in Home Chooser before removal. The removal confirmation reminds you; removal
+never changes Home Chooser itself.
 See [removal](RECOVERY.md#next-candidate-original-operation-recovery-and-full-removal).
 
 <a id="unreleased-removal-and-reinstallation-continuation"></a>
@@ -109,6 +112,11 @@ repeating power cycles or clear the unfinished operation manually.
 <a id="root-reinstallation-through-the-installer-unreleased-355"></a>
 
 ### Root reinstallation through the installer
+
+If setup asks you to restore LG Home first, choose **Maintenance → Return to
+LG Home** with the same Root connection or run `cytv restore --edition root`.
+Wait for confirmation before starting setup again. Returning to LG Home
+keeps your installation. Reinstalling Root removes your saved preferences.
 
 Choose **Set up my TV** with the saved Root connection and confirm **Reinstall
 Root**. This also works after a failed profile-based Home activation. The installer

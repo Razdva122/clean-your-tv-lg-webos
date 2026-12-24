@@ -83,6 +83,7 @@ class PublicReservationTests(unittest.TestCase):
             request = dict(edition='no-root', release=target[1], profile=single_tile_profile())
             with patch.object(bootstrap, 'policy', side_effect=feed), \
                  patch.object(runtime, 'call', side_effect=engine_call), \
+                 patch.object(installation, 'Ownership', return_value=ownership), \
                  patch.object(installation, 'device_operation', side_effect=local_operation), \
                  patch.object(subprocess, 'run', side_effect=host_run), patch.object(runtime, 'wake') as wake:
                 offer = runtime.handle('check', {'edition': 'no-root'})

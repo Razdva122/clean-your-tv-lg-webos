@@ -9,6 +9,8 @@ from pathlib import Path
 import shlex
 import ssl
 import time
+import threading
+from concurrent.futures import Future, TimeoutError as FutureTimeout
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,6 +22,7 @@ from .errors import UserError, TVConnectionError, TVNotReady
 
 MAX_EMBEDDED_ICON = 256 * 1024
 MAX_ICON_DOWNLOAD = 8 * 1024 * 1024
+ICON_DOWNLOAD_SECONDS = 30
 ICON_DOWNLOAD_BUDGET = 24 * 1024 * 1024
 RESIZED_ICON_BUDGET = 512 * 1024
 MAX_ICON_DIMENSION = 2048
@@ -158,9 +161,35 @@ def include_tuner(launchpoints, installed):
     return launchpoints
 
 
+def _bounded_icon_fetch(url, limit, deadline, skip, fetch):
+    # urllib's socket timeout is per read. An endpoint trickling bytes
+    # must not hold setup past the shared deadline. The worker only reads
+    # artwork and cannot mutate installer state after it has been skipped.
+    result = Future()
+
+    def download():
+        try:
+            result.set_result(fetch(url) if fetch else fetch_icon(url, limit))
+        except Exception as error:
+            result.set_exception(error)
+
+    threading.Thread(target=download, name='cytv-icon', daemon=True).start()
+    while not result.done():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or skip.is_set():
+            raise TimeoutError('Icon download stopped')
+        try:
+            return result.result(timeout=min(.1, remaining))
+        except FutureTimeout:
+            continue
+    return result.result()
+
+
 class Inventory:
     def __init__(self, host, fallback, fetch=None):
         self.host, self.fallback, self.fetch = host, fallback, fetch
+        self.skip_icons = threading.Event()
+        self.icon_deadline = time.monotonic() + ICON_DOWNLOAD_SECONDS
         self.download_remaining = ICON_DOWNLOAD_BUDGET
         self.resize_remaining = RESIZED_ICON_BUDGET
         self._embedded_stock_tuner = False
@@ -173,6 +202,9 @@ class Inventory:
         return 'data:image/' + kind + ';base64,' + base64.b64encode(data).decode()
 
     def icon_data(self, app, alternatives=(), *, live_tv_remote=None):
+        if self.skip_icons.is_set() or time.monotonic() >= self.icon_deadline:
+            self.icon_diagnostics['fallback'] += 1
+            return self.fallback, 'png'
         limit = min(self.download_remaining, MAX_EMBEDDED_ICON)
         if live_tv_remote is not None and app.get('id') == LIVE_TV and limit > 0:
             stock = read_live_tv_icon(live_tv_remote, limit)
@@ -216,7 +248,9 @@ class Inventory:
             try:
                 if limit <= 0:
                     raise ValueError('Icon download budget exceeded')
-                fetched = self.fetch(url.geturl()) if self.fetch else fetch_icon(url.geturl(), limit)
+                if self.skip_icons.is_set() or time.monotonic() >= self.icon_deadline:
+                    break
+                fetched = _bounded_icon_fetch(url.geturl(), limit, self.icon_deadline, self.skip_icons, self.fetch)
                 self.download_remaining -= min(len(fetched), limit)
                 if not fetched or len(fetched) > limit:
                     raise ValueError('Invalid icon size')
@@ -248,16 +282,15 @@ class Inventory:
                     continue
                 format_name = 'png'
                 self.resize_remaining -= len(fetched)
-            data, kind = fetched, format_name
             counts['embedded'] += 1
-            break
-        else:
-            counts['fallback'] += 1
-            if not has_uri:
-                counts['missing_uri'] += 1
+            return fetched, format_name
+        counts['fallback'] += 1
+        if not has_uri:
+            counts['missing_uri'] += 1
         return data, kind
 
     def build(self, launchpoints, inputs, installed=None, *, live_tv_remote=None):
+        self.icon_deadline = time.monotonic() + ICON_DOWNLOAD_SECONDS
         self.download_remaining = ICON_DOWNLOAD_BUDGET
         self.resize_remaining = RESIZED_ICON_BUDGET
         self._embedded_stock_tuner = False
@@ -311,10 +344,28 @@ class Inventory:
                 continue
             label = device.get('label') or device.get('id') or device['appId']
             devices.append({'appId': device['appId'][:256], 'label': str(label)[:256]})
-        self.icon_diagnostics['status'] = 'complete'
+        from .package import MAX_INVENTORY_BYTES, connection_marker, inventory_script
         result = {'apps': apps, 'inputs': devices}
+        fallback = 'data:image/png;base64,' + base64.b64encode(self.fallback).decode()
         if self._embedded_stock_tuner or self.resize_remaining < RESIZED_ICON_BUDGET:
-            result['fallbackIcon'] = 'data:image/png;base64,' + base64.b64encode(self.fallback).decode()
+            result['fallbackIcon'] = fallback
+        # The icon strings are ASCII data URLs, without JSON escapes. Count
+        # the serialized metadata once, then replace only as many large icons
+        # as necessary. Keep all app IDs and leave room for the longer marker.
+        metadata = dict(result, apps=[dict(app, icon='') for app in apps])
+        size = len(inventory_script(metadata)) + len(connection_marker('developer-mode'))
+        size += sum(len(app['icon']) for app in apps)
+        for app in sorted(apps, key=lambda row: len(row['icon']), reverse=True):
+            if size <= MAX_INVENTORY_BYTES:
+                break
+            savings = len(app['icon']) - len(fallback)
+            if savings <= 0:
+                raise ValueError('TV inventory exceeds the 16 MiB package limit')
+            size -= savings
+            app['icon'] = fallback
+            self.icon_diagnostics['embedded'] -= 1
+            self.icon_diagnostics['fallback'] += 1
+        self.icon_diagnostics['status'] = 'complete'
         return result
 
 
@@ -327,7 +378,7 @@ class SSAP:
     # permissions for the key shared by inventory and screen-state clients.
     _HELPER_PERMISSIONS = (
         'READ_APP_STATUS', 'READ_RUNNING_APPS', 'READ_POWER_STATE', 'CONTROL_POWER',
-        'READ_INSTALLED_APPS', 'READ_INPUT_DEVICE_LIST',
+        'READ_INSTALLED_APPS', 'READ_INPUT_DEVICE_LIST', 'CONTROL_INPUT_MEDIA_PLAYBACK',
     )
 
     def __init__(self, host, directory, progress=print, *, settings_write=False, reuse_only=False,
@@ -369,7 +420,7 @@ class SSAP:
                                    logger=logger)
         try:
             self.ws = connect(url, ssl=tv_context(), **connect_options)
-        except ssl.SSLError:
+        except (ssl.SSLError, ConnectionResetError):
             # Retry only the TLS connection, before sending any pairing data.
             self.ws = connect(url, ssl=tv_context(compatible=True), **connect_options)
         try:
@@ -487,12 +538,22 @@ class SSAP:
                 raise
             installed = None
         apps = installed.get('apps') if isinstance(installed, dict) and installed.get('returnValue') is not False else None
+        # Retain only a decision. Hidden entries disappear from the UI inventory.
+        from .lightweight import clear_catalog
+        self.clear_media_catalogs = clear_catalog(points) and clear_catalog(apps)
         if not inputs_available:
             # A second required read confirms pairing and transport still work
             # after the optional queries. Use the latest application list.
             points = self.call(launch_points).get('launchPoints')
         inventory = Inventory(self.host, fallback)
         self.icon_diagnostics = inventory.icon_diagnostics
-        result = inventory.build(points, inputs, apps, live_tv_remote=live_tv_remote)
+        notify = getattr(getattr(self, 'progress', None), 'icon_downloads', None)
+        if notify:
+            notify(inventory.skip_icons)
+        try:
+            result = inventory.build(points, inputs, apps, live_tv_remote=live_tv_remote)
+        finally:
+            if notify:
+                notify(None)
         self.inputs_available = inputs_available
         return result

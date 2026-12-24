@@ -47,6 +47,24 @@ class InputChannels:
                 continue
         raise BlockingIOError
 
+    def discover_missing(self):
+        # Never replace an active descriptor here. Its queue and any partial
+        # gesture belong to that instance until the normal loss protocol runs.
+        try:
+            candidate = open_remote()
+        except InputUnavailable:
+            return False
+        try:
+            added = candidate.devices.keys() - self.devices.keys()
+            for name in added:
+                source = candidate.devices[name]
+                if any(button_state(name, source)):
+                    raise ValueError('New emergency input has a held key')
+                self.devices[name] = candidate.devices.pop(name)
+            return bool(added)
+        finally:
+            candidate.close()
+
     def close(self):
         devices, self.devices = self.devices, {}
         for source in devices.values():
@@ -70,10 +88,20 @@ def read_remote(remote):
     return remote, os.read(remote, EVENT.size * 64)
 
 
+def button_state(name, source):
+    bits = query(source, 0x18, 256)
+    if name == NAME:
+        # Magic Remote cursor-show is a notification, as in TripleHome.
+        # Filter before combining channels so no IR bit is ever cleared.
+        bits[1198 // 8] &= ~(1 << (1198 % 8))
+    return bits
+
+
 def pressed_keys(remote):
     result = bytearray(256)
-    for source in input_fds(remote):
-        for index, value in enumerate(query(source, 0x18, 256)):
+    sources = remote.devices.items() if isinstance(remote, InputChannels) else ((None, remote),)
+    for name, source in sources:
+        for index, value in enumerate(button_state(name, source)):
             result[index] |= value
     return result
 
@@ -278,9 +306,18 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
             monitor(True)
             return False
         release_deadline = time.monotonic() + .75
+        # A settings activation can start while the user still holds Enter
+        # or OK. Give only that selection key one more release interval.
+        allow_confirm = wait_input and not wait_at_start
         while not keys_released():
             remaining = release_deadline - time.monotonic()
-            if remaining <= 0: lost('startup', 'keys_held'); return False
+            if remaining <= 0:
+                if not allow_confirm or int.from_bytes(pressed_keys(fd), 'little') not in (1 << 28, 1 << 352):
+                    lost('startup', 'keys_held')
+                    return False
+                allow_confirm = False
+                release_deadline += .75
+                continue
             time.sleep(min(.02, remaining))
             if not drain(False): return False
         send(b'READY')
@@ -292,6 +329,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
         last_heartbeat = time.monotonic() if recheck_input else None
         last_recovery_home = None
         offered_at = None
+        next_scan = time.monotonic() + .5 if isinstance(fd, InputChannels) else None
         while True:
             reconnect_deadline = None
             # A scheduler gap may have expired the route even with a live descriptor.
@@ -304,6 +342,14 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                 awaiting_recheck = True
                 last_recovery_home = None
                 offered_at = None
+            if (next_scan is not None and len(fd.devices) < len(NAMES)
+                    and time.monotonic() >= next_scan):
+                next_scan = time.monotonic() + .5
+                try:
+                    fd.discover_missing()
+                except (OSError, ValueError):
+                    lost('active', 'new_channel_unverified')
+                    return
             reopened = False
             select.select(input_fds(fd), [], [], .1)
             for _ in range(64):

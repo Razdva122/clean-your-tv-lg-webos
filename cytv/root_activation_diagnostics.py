@@ -18,6 +18,11 @@ INPUT_TIMEOUT_PHASES = ('waiting-for-ready', 'waiting-for-ping', 'waiting-for-in
 ACTIVATION_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASES + (
     'waiting-for-controller', 'waiting-for-broker', 'activation-deadline')
 
+BOUND_EXIT_PHASES = ('disabled', 'trial', 'active', 'stopping', 'recovering', 'starting')
+BOUND_EXIT_FLAGS = ('enabled', 'shutdown', 'home_present')
+BOUND_EXIT_NULLABLE_FLAGS = ('failsafe_present', 'same_session')
+
+
 PROGRAM = r'''
 import hashlib
 import json
@@ -36,6 +41,9 @@ COMPOSITOR_STOPS = COMPOSITOR_STOP_VALUES
 HOME_FAILURE_REASONS = HOME_FAILURE_VALUES
 INPUT_TIMEOUT_PHASES = INPUT_TIMEOUT_PHASE_VALUES
 ACTIVATION_TIMEOUT_PHASES = ACTIVATION_TIMEOUT_PHASE_VALUES
+BOUND_EXIT_PHASES = BOUND_EXIT_PHASE_VALUES
+BOUND_EXIT_FLAGS = BOUND_EXIT_FLAG_VALUES
+BOUND_EXIT_NULLABLE_FLAGS = BOUND_EXIT_NULLABLE_FLAG_VALUES
 COMPONENTS = {'root':'com.cleanyourtv.root.preview',
               'root_updater':'com.cleanyourtv.root.updater',
               'system_updater':'com.cleanyourtv.system.updater'}
@@ -286,20 +294,59 @@ def snapshot(root=ROOT, installed=INSTALLED, uid=0, cursor=None):
             lines=lines[1:]
         lines=lines[:-1]  # Only complete terminated records.
         health={'status':'read','scope':scope}
+        # Only the latest supervisor recovery in this log window can supply a
+        # decision. Keep its transaction private and decline conflicting retries.
+        supervisor_transaction = None
+        decision = None
+        ambiguous = False
+        # Compare only inside the existing bounded read. Neither the private
+        # marker nor a log line is part of the response, including its cursor.
+        deadlines = []
         for line in lines:
             if line==b'ValueError: Inactive or stale health context':health['health_refusal']='generic'
-            try:value=json.loads(line)
-            except (ValueError,UnicodeError):continue
+            try:value=unique_json(line)
+            except (ValueError,UnicodeError,RecursionError):continue
             if type(value) is not dict:continue
-            reason=value.get('reason')
-            if value.get('event')=='health-context-rejected' and type(reason) is str and reason in REASONS:
+            event, reason = value.get('event'), value.get('reason')
+            transaction = value.get('transaction')
+            if event == 'input-deadline':
+                deadlines.append(value)
+            if event=='health-context-rejected' and type(reason) is str and reason in REASONS:
                 health['health_refusal']=reason
-            if value.get('event')=='emergency-recovery' and reason=='supervisor_error':health['supervisor_error']=True
+            if event=='emergency-recovery':
+                if reason=='supervisor_error':
+                    health['supervisor_error']=True
+                    supervisor_transaction = transaction if type(transaction) is str and 0 < len(transaction) <= 128 else None
+                    decision, ambiguous = None, False
+                elif transaction == supervisor_transaction:
+                    supervisor_transaction = None
+            if (event=='bound-exit-decision' and reason=='supervisor_error'
+                    and supervisor_transaction is not None and transaction == supervisor_transaction):
+                phase = value.get('phase')
+                if (phase not in BOUND_EXIT_PHASES
+                        or any(type(value.get(k)) is not bool for k in BOUND_EXIT_FLAGS)
+                        or any(k not in value or (value[k] is not None and type(value[k]) is not bool)
+                               for k in BOUND_EXIT_NULLABLE_FLAGS)):
+                    continue
+                candidate = {k:value[k] for k in (*BOUND_EXIT_FLAGS, *BOUND_EXIT_NULLABLE_FLAGS)}
+                candidate['phase'] = phase
+                ambiguous = ambiguous or (decision is not None and decision != candidate)
+                decision = candidate
+        if decision is not None and not ambiguous:
+            health['bound_exit_decision'] = decision
         out['health_log']=health
         out['cursor']={'device':info.st_dev,'inode':info.st_ino,'size':end,'start':end-min(4096,len(raw)),'digest':hashlib.sha256(raw[-4096:]).hexdigest(),'line_boundary':not end or raw.endswith(b'\n'),'mtime_ns':info.st_mtime_ns,'ctime_ns':info.st_ctime_ns}
+        fresh_log = type(cursor) is dict and cursor.get('log_missing') is True and not start
+        if ((same or fresh_log) and len(deadlines) == 1 and data.endswith(b'\n')
+                and set(deadlines[0]) == {'event', 'tag'} and type(deadlines[0]['tag']) is str):
+            frame = globals().get('DEADLINE_TAGS', {}).get(deadlines[0]['tag'])
+            if frame:
+                out['cursor']['deadline_frame'] = frame
     except FileNotFoundError:out['health_log']={'status':'missing'}
     except (OSError,ValueError,TypeError):out['health_log']={'status':'unsafe'}
     out['compositor'], identity = compositor(root/'c1-keyfilter', uid, cursor)
+    if out['health_log']['status'] == 'missing':
+        out.setdefault('cursor', {})['log_missing'] = True
     if identity is not None:
         out.setdefault('cursor', {})['compositor'] = identity
     return out
@@ -311,7 +358,10 @@ if __name__=='__main__':
 '''.replace('COMPOSITOR_STOP_VALUES', repr(COMPOSITOR_STOPS)).replace(
     'HOME_FAILURE_VALUES', repr(HOME_FAILURE_REASONS)).replace(
     'INPUT_TIMEOUT_PHASE_VALUES', repr(INPUT_TIMEOUT_PHASES)).replace(
-    'ACTIVATION_TIMEOUT_PHASE_VALUES', repr(ACTIVATION_TIMEOUT_PHASES))
+    'ACTIVATION_TIMEOUT_PHASE_VALUES', repr(ACTIVATION_TIMEOUT_PHASES)).replace(
+    'BOUND_EXIT_PHASE_VALUES', repr(BOUND_EXIT_PHASES)).replace(
+    'BOUND_EXIT_FLAG_VALUES', repr(BOUND_EXIT_FLAGS)).replace(
+    'BOUND_EXIT_NULLABLE_FLAG_VALUES', repr(BOUND_EXIT_NULLABLE_FLAGS))
 
 
 ROOT_LAUNCHER = 'com.cleanyourtv.root.preview'
@@ -343,10 +393,17 @@ def launcher_lifetime(remote):
     return result
 
 
-def collect(remote, python, cursor=None):
+def collect(remote, python, cursor=None, *, deadline_attempt=None):
     # Absolute, already selected/verified interpreter; no retained runtime imports.
     import shlex
     source=PROGRAM.encode()
+    if deadline_attempt:
+        import hashlib
+        from .root_action_failure import DEADLINE_FRAMES
+        tags = {hashlib.sha256(('input-deadline:v1:' + deadline_attempt + ':' + frame).encode()).hexdigest(): frame
+                for frame in DEADLINE_FRAMES}
+        # Send only the expected digests via the existing interpreter stdin.
+        source = ('DEADLINE_TAGS = ' + repr(tags) + '\n').encode() + source
     raw=remote.run('env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 '+shlex.quote(python)+' -I -B - '+shlex.quote(json.dumps(cursor)),data=source,timeout=15)
     if len(raw)>16384:raise ValueError('oversized observation')
     value=json.loads(raw)

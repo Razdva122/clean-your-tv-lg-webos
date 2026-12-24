@@ -14,6 +14,10 @@ let origin;
 const contextURI = 'luna://com.gathin.tvhome.renewal/ribbonPresentationContext';
 const webOS2UA =
   'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/538.2 (KHTML, like Gecko) Large Screen WebAppManager Safari/538.2';
+const webOS4UA =
+  'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/53.0.2785.34 Safari/537.36 WebAppManager';
+const webOS5UA =
+  'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager';
 const webOS6UA =
   'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Safari/537.36 WebAppManager';
 const dismissURI = 'luna://com.gathin.tvhome.renewal/presentationDismissed';
@@ -123,11 +127,25 @@ async function home(browser, userAgent) {
           }
           const payload = JSON.parse(raw);
           native.calls.push({ uri, payload });
+          if (uri.endsWith('/presentationHandoff')) {
+            const lease = {
+              returnValue: true,
+              subscribed: payload.subscribe,
+              session: payload.session || 'a'.repeat(32),
+              generation: payload.generation ?? 0
+            };
+            const send = (reply) =>
+              this.onservicecallback(JSON.stringify(reply));
+            native.external = () => send({ ...lease, observedAt: Date.now() });
+            this.cancel = () => delete native.external;
+            send(lease);
+            return;
+          }
           let reply = {
             returnValue: false,
             errorText: 'Service not registered'
           };
-          if (uri === contextURI) {
+          if (uri === contextURI || uri.endsWith('/fullscreenHomeContext')) {
             reply = native.reply;
             if (native.holdContext) {
               native.releaseContext = () =>
@@ -135,6 +153,8 @@ async function home(browser, userAgent) {
               return;
             }
           }
+          if (native.helperReady && uri.endsWith('/status'))
+            reply = { returnValue: true };
           if (uri === dismissURI) reply = { returnValue: true };
           if (uri.endsWith('/homeStatus'))
             reply = { returnValue: true, enabled: true };
@@ -259,7 +279,10 @@ async function start(page, reason, focused = '#tiles .focused') {
 }
 async function physical(page, generation, content, overrides = {}) {
   const before = await page.evaluate(
-    (uri) => tvFixture.calls.filter((c) => c.uri === uri).length,
+    (uri) =>
+      tvFixture.calls.filter(
+        (c) => c.uri === uri || c.uri.endsWith('/fullscreenHomeContext')
+      ).length,
     contextURI
   );
   await event(
@@ -281,7 +304,9 @@ async function physical(page, generation, content, overrides = {}) {
   );
   await page.waitForFunction(
     ({ before, uri }) =>
-      tvFixture.calls.filter((c) => c.uri === uri).length > before,
+      tvFixture.calls.filter(
+        (c) => c.uri === uri || c.uri.endsWith('/fullscreenHomeContext')
+      ).length > before,
     { before, uri: contextURI }
   );
 }
@@ -317,8 +342,23 @@ async function lifecycle(browser) {
       await page.evaluate(() => ThemeManager.current().id),
       'builtin:classic'
     );
+    // Replay #1084 with the first service reply withheld beyond the bridge
+    // timeout. A fresh lookup must recover this same popup before Helper retries.
+    const before = await page.evaluate(() => {
+      tvFixture.holdContext = true;
+      return tvFixture.hides;
+    });
     await physical(page, 1, true);
+    await mode(page, 'closed');
+    await page.evaluate(() => {
+      tvFixture.holdContext = false;
+    });
     await mode(page, 'full');
+    assert.equal(await page.evaluate(() => tvFixture.hides), before);
+    const scene = await page.locator('#homeSurface').boundingBox();
+    assert(
+      Math.abs(scene.width - width) < 1 && Math.abs(scene.height - height) < 1
+    );
     assert.equal(
       (await paint(page)).min,
       255,
@@ -463,6 +503,52 @@ async function lifecycle(browser) {
     await page.close();
   }
 }
+async function webOS4ColdRelaunch(browser) {
+  const { page, errors } = await home(browser, webOS4UA);
+  try {
+    await page.waitForFunction(() => !!tvFixture.releaseStartup);
+    await page.evaluate(() => {
+      tvFixture.helperReady = true;
+      tvFixture.holdContext = true;
+    });
+    await event(
+      page,
+      'webOSLaunch',
+      { cytvHome: { reason: 'home', generation: 7 } },
+      {
+        returnValue: true,
+        eligible: true,
+        content: true,
+        generation: 8,
+        observedAgeMs: 1,
+        session: 'a'.repeat(32),
+        sourceRevision: 1
+      }
+    );
+    await page.evaluate(() => tvFixture.releaseStartup());
+    await page.waitForFunction(() => !!tvFixture.releaseContext);
+    await page.evaluate(() => {
+      tvFixture.holdContext = false;
+      tvFixture.releaseContext();
+    });
+    await mode(page, 'closed');
+    assert.deepEqual(
+      await page.evaluate(() => [
+        tvFixture.shows,
+        tvFixture.hides,
+        tvFixture.closes
+      ]),
+      [0, 0, 0]
+    );
+    await physical(page, 8, true);
+    await mode(page, 'full');
+    await page.locator('#tiles .focused').waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
 async function appHandoff(browser, userAgent = webOS6UA) {
   const { page, errors } = await home(browser, userAgent);
   const counters = () =>
@@ -515,6 +601,12 @@ async function appHandoff(browser, userAgent = webOS6UA) {
     await start(page, {});
     await physical(page, 1, true);
     await mode(page, 'full');
+    const pauses = await page.evaluate(() =>
+      tvFixture.calls
+        .filter((c) => c.uri.endsWith('/fullscreenHomeContext'))
+        .map((c) => c.payload)
+    );
+    assert.deepEqual(pauses, userAgent === webOS5UA ? [{ generation: 1 }] : []);
     assert.equal(await page.locator('#tiles .focused').count(), 1);
     assert.equal(await page.locator('#tiles .focused').textContent(), focused);
     await page.locator('#btnSettings').hover();
@@ -529,6 +621,62 @@ async function appHandoff(browser, userAgent = webOS6UA) {
     console.log(
       'PASS app handoff, hidden keys, stale launch, restored focus, and Back',
       userAgent
+    );
+  } finally {
+    await page.close();
+  }
+}
+async function externalHandoff(browser) {
+  const { page, errors } = await home(browser);
+  try {
+    await start(page, { reason: 'startup' });
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !!tvFixture.replyToLaunch);
+    await page.evaluate(() => {
+      tvFixture.external();
+      tvFixture.replyToLaunch(false);
+    });
+    await mode(page, 'full');
+    assert.equal(
+      await page.evaluate(
+        () =>
+          tvFixture.calls.filter((c) => c.uri.endsWith('/presentationHandoff'))
+            .length
+      ),
+      2,
+      'rearm after a rejected tile launch'
+    );
+    for (const generation of [0, 27]) {
+      if (generation) {
+        await physical(page, generation, false, { handoffSupported: true });
+        await mode(page, 'full');
+      }
+      assert.equal((await paint(page)).min, 255);
+      await page.evaluate(() => tvFixture.external());
+      await mode(page, 'closed');
+      assert.equal(
+        (await paint(page)).max,
+        0,
+        'external app is no longer covered'
+      );
+      assert.equal(await page.evaluate(() => !!tvFixture.external), false);
+    }
+    assert.deepEqual(
+      await page.evaluate(() => [tvFixture.hides, tvFixture.closes]),
+      [2, 0]
+    );
+    assert.deepEqual(errors, []);
+    // Without a confirmed change the service sends no handoff. Back still
+    // belongs to the reopened Home and releases the visible popup once.
+    await physical(page, 28, false, { handoffSupported: true });
+    await mode(page, 'full');
+    await page.keyboard.press('Escape');
+    await mode(page, 'closed');
+    assert.equal((await paint(page)).max, 0);
+    assert.equal(await page.evaluate(() => tvFixture.hides), 3);
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS #1136 external app handoff after startup and physical Home'
     );
   } finally {
     await page.close();
@@ -746,7 +894,11 @@ async function video(browser) {
     const failures = [];
     const scenarios = [
       (browser) => appHandoff(browser, webOS2UA),
+      webOS4ColdRelaunch,
+      (browser) => appHandoff(browser, webOS4UA),
+      (browser) => appHandoff(browser, webOS5UA),
       appHandoff,
+      externalHandoff,
       stockHomeHandoff,
       (browser) => stockHomeHandoff(browser, true),
       lifecycle,

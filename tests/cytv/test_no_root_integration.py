@@ -124,7 +124,7 @@ sys.stdin.read()
             return reply
         if command.startswith('if ') and 'CYTV_REMAINS' in command:
             paths=[Path(word) for word in words if word.startswith(str(self.root_path))]
-            return 'CYTV_REMAINS' if any(path.exists() or path.is_symlink() for path in paths) else ''
+            return 'CYTV_REMAINS' if any(path.exists() or path.is_symlink() for path in paths) else 'CYTV_ABSENT'
         return super().run(command,data,timeout)
 
     def upload(self,path,data,mode=0o600):
@@ -186,6 +186,35 @@ class OriginalOperationIntegration(unittest.TestCase):
             patcher=patch.object(operations,name,value);patcher.start();self.addCleanup(patcher.stop)
         self.installer=operations.Installer(self.remote,self.store,self.profile,fixture.payload,fixture.manifest,lambda *_:None)
         self.inventory=fixture.inventory
+
+    def test_rejected_ipk_identifies_original_slot_across_recovery_without_resubmission(self):
+        from cytv import diagnostics
+        from cytv.errors import TVRejected
+        (self.root / 'proc').mkdir()
+        sender = self.remote.sender
+        sender.write_text(sender.read_text().replace("apps=json.loads", """
+if app=='com.gathin.tvhome':
+ print(json.dumps({'statusValue':24,'details':{'state':'install failed','errorCode':-5,
+       'reason':'FAILED_IPKG_INSTALL','packageId':'private-name'}}),flush=True)
+ sys.stdin.read()
+ sys.exit(0)
+apps=json.loads"""))
+        with self.assertRaises(TVRejected) as caught:
+            self.installer.install(self.inventory, 'secret')
+        report = diagnostics.create_report(self.store, 'install', self.profile, 'install-packages', caught.exception)
+        first = json.loads(report.read_text())['luna']
+        self.assertEqual((first['component'], first['reason'], first['details_error_code'], first['status_value']),
+                         ('home', 'FAILED_IPKG_INSTALL', -5, 24))
+        self.assertNotIn('private-name', report.read_text())
+        with self.assertRaises(TVRejected) as retry:
+            self.installer.continue_no_root(self.store.pending(self.profile))
+        self.assertEqual(retry.exception.luna, first)
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), list(observer.APPS))
+        self.store.request_clean_removal(self.profile)
+        from cytv import no_root_cleanup
+        observation = no_root_cleanup._device(self.installer, 'inventory', guard=True)
+        self.assertEqual(observation['cancellation']['failed_install_component'], 'home')
+        self.assertFalse(observation['cancellation']['package_pending'])
 
     def test_verified_removal_reconciles_other_profile_before_fresh_install(self):
         from cytv.errors import UserError
@@ -492,6 +521,11 @@ class OriginalOperationIntegration(unittest.TestCase):
 
     def test_matching_single_tile_repairs_missing_ribbon_with_original_inventory(self):
         from cytv import single_tile_maintenance
+        from cytv.tv import Inventory
+        png = b'\x89PNG\r\n\x1a\n' + bytes(197132)
+        self.inventory = Inventory('192.0.2.10', b'fallback', lambda _: png).build(
+            [{'id': f'example.{i}', 'title': 'Video', 'icon': 'http://192.0.2.10/icon'} for i in range(34)], [])
+        self.assertGreater(len(package.inventory_script(self.inventory)), 8 * 1024 * 1024)
         tile = self.include_tile()
         popup = self.include_ribbon_companion()
         self.installer.install(self.inventory, 'original-pairing')
@@ -509,6 +543,38 @@ class OriginalOperationIntegration(unittest.TestCase):
         self.assertEqual(script.read_bytes(), package.inventory_script(self.inventory))
         single_tile_maintenance.run(self.installer, self.installer.single_tile_source())
         self.assertEqual((self.root / 'requests').read_text().splitlines(), requests + [popup])
+
+    def check_popup_output_pair(self, mode):
+        app = self.include_ribbon_companion()
+        info = {'id': operations.HOME, 'version': self.installer.manifest['home_version'],
+                'resolution': '1280x720'}
+        raw = package.ipk(operations.HOME, info['version'], {
+            'usr/palm/applications/'+operations.HOME+'/appinfo.json': json.dumps(info).encode()})
+        (self.installer.payload / 'launcher-720p.ipk').write_bytes(raw)
+        self.installer.manifest['files']['launcher-720p.ipk'] = hashlib.sha256(raw).hexdigest()
+        luna = self.remote.luna
+        def system_info(uri, payload, **kw):
+            if uri == operations.graphics.URI:
+                return {'returnValue': True, 'UHD': False}
+            return luna(uri, payload, **kw)
+        with patch.object(self.remote, 'luna', side_effect=system_info), \
+                patch('cytv.popup_output.probe', return_value=mode) as read:
+            self.installer.install(self.inventory, 'paired')
+        read.assert_called_once_with(self.remote)
+        for package_id in (operations.HOME, app):
+            installed = Path(self.base) / 'applications' / package_id
+            self.assertEqual(json.loads((installed / 'appinfo.json').read_text())['resolution'], mode)
+            expected = package.inventory_script(self.inventory)
+            if package_id == operations.HOME:
+                expected += package.connection_marker('developer-mode')
+            self.assertEqual((installed / 'apps.js').read_bytes(), expected)
+        self.assertIsNone(self.store.pending(self.profile))
+
+    def test_popup_output_installs_hd_pair(self):
+        self.check_popup_output_pair('1280x720')
+
+    def test_popup_output_installs_full_size_pair(self):
+        self.check_popup_output_pair('1920x1080')
 
     def test_ribbon_is_installed_once_with_the_same_catalog_as_home(self):
         tile = self.include_tile()
@@ -538,6 +604,133 @@ class OriginalOperationIntegration(unittest.TestCase):
         removals = [call[2]['id'] for call in self.remote.calls if call[1].endswith('/dev/remove')]
         self.assertCountEqual(removals, requests)
         self.assertIsNone(self.store.pending(self.profile))
+
+    def test_lightweight_interrupted_staging_never_replays_unsubmitted_packages(self):
+        from cytv.errors import LocalRecoveryError
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        run = self.remote.run
+
+        def interrupt(command, data=None, timeout=30):
+            if data and data.startswith(b'!<arch>'):
+                raise BrokenPipeError('upload interrupted')
+            return run(command, data=data, timeout=timeout)
+
+        self.remote.run = interrupt
+        with self.assertRaises(RuntimeError):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        capsule = self.store._capsule_path(self.profile, pending['observer_operation'])
+        from cytv.lightweight import possible_hd_install
+        self.assertTrue(possible_hd_install(pending))
+        original = capsule.read_bytes()
+        capsule.write_bytes(original + b' ')
+        self.remote.run = run
+        with self.assertRaises(LocalRecoveryError):
+            self.installer.continue_no_root(pending)
+        self.assertFalse((self.root / 'requests').exists())
+        self.assertEqual(self.store.pending(self.profile), pending)
+        capsule.write_bytes(original)
+        with self.assertRaisesRegex(RuntimeError, 'cannot safely continue'):
+            self.installer.continue_no_root(pending)
+        self.assertFalse((self.root / 'requests').exists())
+        self.assertEqual(self.store.pending(self.profile), pending)
+
+    def test_lightweight_partial_install_never_trusts_catalog_absence(self):
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        self.remote.cut_slot = 0
+        self.remote.cut = True
+        with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        for apps in ([], None, [{'id': operations.HOME, 'version': '9.9.9'}],
+                     [{'id': operations.HOME, 'version': self.installer.manifest['home_version']}]):
+            with patch.object(self.installer, 'installed_apps', return_value=apps) as catalog:
+                self.assertTrue(observer.observe(self.installer, pending)['hd_resume_blocked'])
+                with self.assertRaisesRegex(RuntimeError, 'cannot safely continue'):
+                    self.installer.continue_no_root(pending)
+                catalog.assert_not_called()
+                self.assertEqual(self.store.pending(self.profile), pending)
+                self.assertEqual((self.root / 'requests').read_text().splitlines(), [operations.HELPER])
+
+    def test_lightweight_resume_only_finishes_configuration_after_last_package(self):
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        self.remote.cut_slot = 2
+        self.remote.cut = True
+        with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), [*observer.APPS, package.SCREENSAVER_APP])
+        # A new installer or more free space cannot change the pending operation.
+        staging = self.root / 'public' / ('cytv-' + pending['observer_operation'])
+        capsule = self.store._capsule_path(self.profile, pending['observer_operation'])
+        self.assertTrue(staging.is_dir())
+        self.assertTrue(capsule.is_file())
+        resumed = operations.Installer(self.remote, self.store, self.profile, self.root / 'missing', {}, lambda *_: None)
+        resumed.continue_no_root(pending)
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), [*observer.APPS, package.SCREENSAVER_APP])
+        saver = Path(self.base) / 'applications' / package.SCREENSAVER_APP / 'backgrounds'
+        self.assertTrue((saver / 'ribbon-video-1080p.mp4').is_file())
+        self.assertFalse((saver / 'ribbon-video.mp4').exists())
+        self.assertFalse(staging.exists())
+        self.assertFalse(capsule.exists())
+        self.assertIsNone(self.store.pending(self.profile))
+
+    def test_lightweight_cleanup_rejects_unsent_and_changed_targets(self):
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        (self.root / 'proc').mkdir()
+        self.remote.cut_slot = 0
+        self.remote.cut = True
+        with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        self.assertTrue(pending['hd_only'])
+        catalog = self.root / 'installed.json'
+        original = catalog.read_bytes()
+        apps = json.loads(original)
+        hidden = Path(self.base) / 'applications' / operations.HOME
+        helper = Path(self.base) / 'applications' / operations.HELPER / 'appinfo.json'
+        info = helper.read_bytes()
+
+        def refused():
+            with self.assertRaises(RuntimeError):
+                self.installer.uninstall(full_project=True)
+            self.assertEqual(self.store.pending(self.profile), pending)
+            self.assertFalse(any(c[1].endswith('/dev/remove') for c in self.remote.calls))
+            self.assertFalse((self.root / 'private/active/cancel-removal.json').exists())
+
+        for version in (self.installer.manifest['home_version'], '9.9.9'):
+            catalog.write_text(json.dumps({**apps, operations.HOME: version}))
+            refused()
+        catalog.write_bytes(original)
+        hidden.mkdir()
+        refused()
+        hidden.rmdir()
+        helper.write_bytes(info + b' ')
+        refused()
+        helper.write_bytes(info)
+        self.assertTrue(self.installer.uninstall(full_project=True)['verified_clean'])
+        self.assertEqual([c[2]['id'] for c in self.remote.calls if c[1].endswith('/dev/remove')],
+                         [operations.HELPER])
+        self.assertIsNone(self.store.pending(self.profile))
+
+    def test_lightweight_cancellation_requires_authenticated_original_slots(self):
+        from tests.cytv.test_lightweight import install_media
+        install_media(self.installer, 45000)
+        (self.root / 'proc').mkdir()
+        self.remote.cut_slot = 2
+        self.remote.cut = True
+        with self.assertRaisesRegex(RuntimeError, 'observation could not be verified'):
+            self.installer.install(self.inventory, 'original-secret')
+        pending = self.store.pending(self.profile)
+        self.store._capsule_path(self.profile, pending['observer_operation']).unlink()
+        with self.assertRaises(RuntimeError):
+            self.installer.uninstall_project()
+        self.assertEqual(self.store.pending(self.profile), pending)
+        self.assertFalse(any(c[1].endswith('/dev/remove') for c in self.remote.calls))
 
     def test_screensaver_install_resumes_without_submitting_the_companion_twice(self):
         app = self.include_screensaver_companion()
@@ -1587,6 +1780,7 @@ class OriginalOperationIntegration(unittest.TestCase):
         tile=self.include_tile()
         def bootstrap():
             self.assertIsNone(self.store.pending(self.profile))
+            self.assertTrue(self.store.needs_update_setup(self.profile))
             self.assertEqual((self.root/'requests').read_text().splitlines(), [tile,*observer.APPS])
             apps=Path(self.base)/'applications'/operations.HOME/'apps.js'
             self.assertTrue(apps.read_text().endswith('window.CYTVNoRootConnection = "root-ssh";\n'))
@@ -1594,6 +1788,28 @@ class OriginalOperationIntegration(unittest.TestCase):
         with patch.object(self.installer,'enable_system_updates',side_effect=bootstrap) as call:
             self.assertTrue(self.installer.install(self.inventory,'original-secret')['system_updates'])
             call.assert_called_once_with()
+
+    def test_root_ssh_tile_recovery_keeps_updater_step_without_reinstalling(self):
+        from cytv.recovery import recover
+        from cytv.desktop import DesktopConsole
+        self.use_root_ssh_observer()
+        tile = self.include_tile()
+        self.remote.cut_slot = 1
+        self.remote.cut = True
+        with self.assertRaises(RuntimeError):
+            self.installer.install(self.inventory, 'original-secret')
+        self.assertFalse(self.store.needs_update_setup(self.profile))
+        events = []
+        console = DesktopConsole(lambda kind, value: events.append((kind, value)))
+        recover(self.installer, lambda _: 'y', console, initial_observation=self.installer.observe_recovery())
+        plan = [v for k, v in events if k == 'recovery-plan'][-1]
+        self.assertIn('cytv enable-system-updates', plan['next_step'])
+        self.assertTrue(self.store.needs_update_setup(self.profile))
+        events.clear()
+        recover(self.installer, lambda _: 'y', console, initial_observation=self.installer.observe_recovery())
+        self.assertEqual([v for k, v in events if k == 'recovery-plan'][-1], plan)
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertEqual((self.root / 'requests').read_text().splitlines(), [tile, *observer.APPS])
 
     def test_root_ssh_ribbon_retry_requires_bound_receipt_and_submits_once(self):
         self.use_root_ssh_observer()

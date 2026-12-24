@@ -16,6 +16,58 @@ PROFILES={'returnValue':True,'profiles':{'defaultApps':{'categories':{'home':'co
 
 
 class CapabilityTests(unittest.TestCase):
+    def test_issue133_doctor_reports_both_settings_and_factory_route_before_setup(self):
+        import struct
+        from cytv.diagnostic_context import tv_summary
+        from cytv.root_capabilities import RootCapabilityError, verify
+        absent = dict(returnValue=False, errorCode=-1,
+                      errorText='Service does not exist: com.webos.service.systemprofile.')
+        identity = dict(returnValue=True, modelName='OLED55C37LA', firmwareVersion='23.20.54', sdkVersion='9.2.1')
+        header = struct.pack('<16sHHIIIIIHHHHHH', b'\x7fELF\x01\x01\x01', 3, 40, 1, 64, 52, 0, 0, 52, 32, 2, 0, 0, 0)
+        dump = ' '.join(map(str, header))
+        headers = '0 1 755 54780\n'+dump+'\nCYTV_HOME_ELF\n'+dump
+        script = '/usr/lib/qt5/qml/KeyFilters/systemUi.js'
+        entries = [{'file': '/usr/lib/qml/KeyFilters/k%d.js' % i, 'handler': 'key'} for i in range(17)]
+        entries.append({'file':script, 'handler':'handleSystemKeys'})
+        config = {'returnValue':True, 'configs':{'com.webos.surfacemanager.keyFilters':entries}}
+        digest = 'dcd028507bfe9c81061aa70141c34a6ade08bac68fe9cc0dbb6771db7cf5e4b3'
+        missing = {'returnValue':True, 'settings':{'defaultApps':{'MembershipApp':'PRIVATE'}}}
+        for case in ('factory', 'changed', 'reordered', 'timeout', 'foreign', 'null', 'malformed', 'explicit'):
+            second = {'timeout':TimeoutError('PRIVATE'), 'malformed':{'returnValue':True},
+                      'foreign':{'returnValue':True,'settings':{'defaultApps':{'home':'PRIVATE'}}},
+                      'null':{'returnValue':True,'settings':{'defaultApps':{'home':None}}},
+                      'explicit':{'returnValue':True,'settings':{'defaultApps':{'home':'com.webos.app.home'}}}}.get(case, missing)
+            for diagnose in (True, False):
+                with self.subTest(case=case, diagnose=diagnose):
+                    remote = Mock()
+                    remote.luna.side_effect = [absent, identity, config, missing, second]
+                    remote.run.side_effect = [headers, json.dumps({'keyFilters':entries[::-1] if case=='reordered' else entries}),
+                                              ('f'*64 if case=='changed' else digest)+'  '+script+'\n']
+                    info = {}
+                    checklist = CheckList()
+                    if diagnose or case in ('factory', 'explicit'):
+                        self.assertEqual(verify(remote, checklist, info, allow_compositor=True,
+                                                diagnose=diagnose), 'c1-native-gate')
+                    else:
+                        with self.assertRaises(RootCapabilityError):
+                            verify(remote, checklist, info, allow_compositor=True)
+                        self.assertNotIn('home_backend', info)
+                    self.assertEqual(checklist.results['home-settings']['status'],
+                                     'pass' if case in ('factory', 'explicit') else 'fail')
+                    self.assertEqual([c.args[1] for c in remote.luna.call_args_list[3:]], [
+                        {'category':'general', 'keys':['defaultApps']}, {'category':'general', 'key':'defaultApps'}])
+                    info['root_c3_home']['private'] = 'PRIVATE'
+                    summary = tv_summary(info)
+                    self.assertNotIn('PRIVATE', json.dumps(summary))
+                    self.assertNotIn(digest, json.dumps(summary))
+                    self.assertEqual(summary['root_c3_home']['bulk'], 'absent')
+                    self.assertEqual(summary['root_c3_home']['destination'],
+                                     {'factory':'factory-handler', 'explicit':'lg'}.get(case, 'unverified'))
+                    self.assertEqual(summary['root_capabilities']['home-settings'], 'readable')
+                    remote.luna.side_effect = [PROFILES, SETTINGS]
+                    verify(remote, CheckList(), info, allow_compositor=True)
+                    self.assertNotIn('root_c3_home', tv_summary(info))
+
     def test_w18h_volatile_keyfilter_uses_exact_compositor_without_private_ribbon_rpc(self):
         from cytv.diagnostic_context import tv_summary
         from cytv.errors import TVCommandError
@@ -102,15 +154,163 @@ class CapabilityTests(unittest.TestCase):
         with self.assertRaises(RootCapabilityError):
             verify(remote, CheckList(), info, allow_compositor=True, diagnose=True)
 
-        remote.run.assert_called_once_with(NATIVE_HEADERS, timeout=5)
+        self.assertEqual(remote.run.call_count, 2)
+        self.assertEqual(remote.run.call_args_list[-1], call(NATIVE_HEADERS, timeout=5))
         tv = tv_summary(info)
         self.assertEqual(tv['root_compositor_failure'], 'keyfilters-incompatible')
         self.assertEqual(tv['root_native_home_probe'], 'mode-invalid')
         self.assertEqual(tv['root_native_home_mode'], '0775')
         self.assertEqual(tv['root_keyfilters_probe'],
-                         {'state': 'incompatible', 'predicate': 'path-outside-contract'})
+                         {'state': 'incompatible', 'predicate': 'path-outside-contract',
+                          'nonstandard_count': 1, 'stale_count': 0,
+                          'entries': [{'source': 'unknown', 'file_state': 'unknown'}]})
         self.assertEqual(tv['root_capabilities']['home-settings'], 'readable')
         self.assertNotIn('/private/config.js', json.dumps(tv))
+
+    def test_install_report_identifies_nonstandard_filters_and_stale_entries(self):
+        from cytv.diagnostics import create_report
+        from cytv.root_capabilities import RootCapabilityError, verify
+
+        missing = dict(returnValue=False, errorCode=-1,
+                       errorText='Service does not exist: com.webos.service.systemprofile.')
+        identity = dict(returnValue=True, modelName='55UP8100PCB', firmwareVersion='03.60.96', sdkVersion='6.6.0')
+        entries = [
+            {'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'},
+            {'file': '/var/lib/luma-home/home-filter.js', 'handler': 'lumaHomeKey'},
+            {'file': '/var/lib/clean-your-tv-root/runtime/c1-home-filter.js', 'handler': 'cytvC1HomeKey'},
+            {'file': '/var/lib/webosbrew/homechooser/private.js', 'handler': 'privateHandler'},
+            {'file': '/private/other.js', 'handler': 'lumaHomeKey'},
+            {'file': '/var/lib/luma-home/home-filter.js', 'handler': 'other'},
+            {'file': '/var/lib/clean-your-tv-root/runtime/c1-ribbon-filter.js', 'handler': 'cytvC1HomeKey'},
+        ]
+        remote = Mock()
+        remote.luna.side_effect = [missing, identity, {'returnValue': True, 'configs': {
+            'com.webos.surfacemanager.keyFilters': entries}}]
+        remote.run.return_value = json.dumps(['missing', 'present', 'unknown', 'present', 'missing', 'not-file'])
+        info = {'frontend': 'android'}
+        with self.assertRaises(RootCapabilityError) as failure:
+            verify(remote, CheckList(), info, allow_compositor=True)
+        remote.run.assert_called_once()
+        self.assertNotIn('private.js', remote.run.call_args.args[0])
+        self.assertEqual(json.loads(remote.run.call_args.kwargs['data']), [e['file'] for e in entries[1:]])
+        with tempfile.TemporaryDirectory() as folder:
+            report = create_report(state.Store(folder), 'install', state.target('192.0.2.10', 'root'),
+                                   'inspect-installation', failure.exception, info)
+            raw = report.read_text()
+        saved = json.loads(raw)
+        self.assertEqual(saved['reason_code'], 'root-home-interfaces')
+        from cytv.diagnostic_context import failure_summary
+        self.assertEqual(failure_summary(saved)['tv']['root_keyfilters_probe'], saved['tv']['root_keyfilters_probe'])
+        self.assertEqual(saved['tv']['root_keyfilters_probe'], {
+            'state': 'incompatible', 'predicate': 'path-outside-contract',
+            'nonstandard_count': 6, 'stale_count': 2,
+            'entries': [
+                {'source': 'luma', 'file_state': 'missing'},
+                {'source': 'cytv', 'file_state': 'present'},
+                {'source': 'home-chooser-directory', 'file_state': 'unknown'},
+                {'source': 'unknown', 'file_state': 'present'},
+                {'source': 'unknown', 'file_state': 'missing'},
+                {'source': 'cytv', 'file_state': 'not-file'},
+            ]})
+        for entry in entries:
+            self.assertNotIn(entry['file'], raw)
+            self.assertNotIn(entry['handler'], raw)
+
+    def test_existing_home_filter_explains_how_to_prepare_reinstall_without_admitting_it(self):
+        from cytv.cli import explain_failure
+        from cytv.desktop import DesktopConsole
+        from cytv.failure_help import HOME_RECHECK, REPORT, for_error
+        from cytv.root_capabilities import RootCapabilityError, verify
+
+        missing = dict(returnValue=False, errorCode=-1,
+                       errorText='Service does not exist: com.webos.service.systemprofile.')
+        identity = dict(returnValue=True, modelName='OLED55C15LA', firmwareVersion='03.51.15', sdkVersion='6.5.0')
+        stock = {'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}
+        own = {'file': '/var/lib/clean-your-tv-root/runtime/c1-home-filter.js', 'handler': 'cytvC1HomeKey'}
+        foreign = {'file': '/var/lib/luma-home/home-filter.js', 'handler': 'lumaHomeKey'}
+        profile = {'edition': 'root'}
+        for chain, states, recognized in (
+                ([own, stock], ['present'], True),
+                ([own, stock], ['missing'], False),
+                ([own, stock], ['unknown'], False),
+                ([foreign, stock], ['present'], False),
+                ([own, foreign, stock], ['present', 'present'], False),
+                ([own, own, stock], ['present', 'present'], False),
+                ([dict(own, handler='other'), stock], ['present'], False),
+                ([dict(own, changed=True), stock], ['present'], False),
+                ([stock, own], ['present'], False),
+                ([own], ['present'], False)):
+            with self.subTest(chain=chain, states=states):
+                remote = Mock()
+                remote.luna.side_effect = [missing, identity, {'returnValue': True, 'configs': {
+                    'com.webos.surfacemanager.keyFilters': chain}}]
+                remote.run.return_value = json.dumps(states)
+                info = {}
+                with self.assertRaises(RootCapabilityError) as failure:
+                    verify(remote, CheckList(), info, allow_compositor=True)
+                self.assertEqual(info['root_compositor_failure'], 'keyfilters-incompatible')
+                self.assertNotIn('home_backend', info)
+                remote.run.assert_called_once()
+                events = []
+                write = DesktopConsole(lambda kind, data: events.append((kind, data)))
+                explain_failure(write, Mock(diagnostic_pending=None), profile, 'inspect-installation', failure.exception)
+                help = dict(events)['failure-help']
+                self.assertEqual(help['code'], 'root-home-unconfirmed')
+                if recognized:
+                    self.assertIn('Open Clean Your TV with the Home button', help['detail'])
+                    self.assertIn('Maintenance → Return to LG Home', help['detail'])
+                    self.assertIn('cytv restore --edition root', help['detail'])
+                    self.assertIn('Reinstalling Root deletes your Clean Your TV preferences.', help['next_step'])
+                    self.assertIn('Set up my TV → Root', help['next_step'])
+                    self.assertIn('cytv install --edition root', help['next_step'])
+                    pending = for_error(failure.exception, 'inspect-installation', profile, {'action': 'install'})
+                    self.assertEqual(pending['next_step'], REPORT)
+                else:
+                    self.assertEqual(help['next_step'], HOME_RECHECK)
+
+    def test_keyfilter_stat_failures_do_not_claim_missing_files(self):
+        from cytv.root_capabilities import keyfilter_entries
+        remote = Mock()
+        entries = [{'file': '/private/example.js'}, {'file': 'relative.js'},
+                   {'file': '/var/lib/webosbrew/homechooser/../private.js'}, {'file': '/bad\0.js'}]
+        for reply in (TimeoutError('private'), 'private', '[]', '["missing", "extra"]', '["private"]'):
+            remote.run.side_effect = [reply]
+            self.assertEqual(keyfilter_entries(remote, entries), [{'source': 'unknown', 'file_state': 'unknown'}]*4)
+            self.assertEqual(json.loads(remote.run.call_args.kwargs['data']), ['/private/example.js'])
+
+    def test_keyfilter_file_probe_reads_metadata_only(self):
+        import shutil
+        import subprocess
+        from cytv.root_capabilities import KEYFILTER_STAT
+
+        if not shutil.which('node'):
+            self.skipTest('Node is required')
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "private '$(exit 1).js"
+            script.write_text('throw Error("must not execute")')
+            directory = Path(folder) / 'directory.js'
+            directory.mkdir()
+            paths = [str(script), str(directory), str(Path(folder) / 'missing.js')]
+            for node in filter(None, ('node', os.environ.get('NODE012'))):
+                with self.subTest(node=node):
+                    raw = subprocess.check_output([node, '-e', KEYFILTER_STAT],
+                                                  input=json.dumps(paths).encode(), timeout=5)
+                    self.assertEqual(json.loads(raw), ['present', 'not-file', 'missing'])
+
+    def test_keyfilter_projection_bounds_and_recomputes_counts(self):
+        from cytv.diagnostic_context import tv_summary
+        def project(entries):
+            probe = {'state': 'incompatible', 'predicate': 'path-outside-contract', 'entries': entries,
+                     'nonstandard_count': 999, 'stale_count': 999}
+            return tv_summary({'root_keyfilters_probe': probe})['root_keyfilters_probe']
+        row = {'source': 'unknown', 'file_state': 'missing', 'file': 'PRIVATE'}
+        self.assertNotIn('PRIVATE', json.dumps(project([row])))
+        for state, predicate in (('readable', 'path-outside-contract'), ('incompatible', 'handler-invalid')):
+            probe = {'state': state, 'predicate': predicate, 'entries': [row]}
+            self.assertNotIn('entries', tv_summary({'root_keyfilters_probe': probe})['root_keyfilters_probe'])
+        self.assertEqual(project([row]*128)['stale_count'], 128)
+        for entries in ([row]*129, [None], [dict(row, source='PRIVATE')], [dict(row, file_state='PRIVATE')]):
+            self.assertEqual(project(entries), {'state': 'incompatible', 'predicate': 'path-outside-contract'})
 
     def test_projection_omits_injected_predicates_and_stale_details(self):
         from cytv.diagnostic_context import tv_summary

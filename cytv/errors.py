@@ -353,7 +353,7 @@ def root_driver_details(value, *, keep_attempt=False):
     """Fixed driver callsites only; no remote prose, paths or attempt in reports."""
     if not isinstance(value,dict) or type(value.get('schema',1)) is not int or value.get('schema',1)!=1:return {}
     names=('ValueError','RuntimeError','OSError','PermissionError','FileNotFoundError',
-           'FileExistsError','CalledProcessError','TimeoutExpired','TimeoutError','TypeError','KeyError','unknown')
+           'FileExistsError','CalledProcessError','TimeoutExpired','TimeoutError','TypeError','KeyError','InstallReplyRejected','unknown')
     if value.get('exception_type') not in names:return {}
     result={'exception_type':value['exception_type']}
     files=('deploy.py','installation.py','c1_gate.py','c1_keyfilter.py','package_data.py',
@@ -366,6 +366,9 @@ def root_driver_details(value, *, keep_attempt=False):
     for key,low,high in (('errno',0,4095),('exit_status',-255,255)):
         number=value.get(key)
         if type(number) is int and low<=number<=high:result[key]=number
+    code=value.get('luna_error_code')
+    if result['exception_type']=='InstallReplyRejected' and type(code) is int and -(2**31)<=code<2**31:
+        result['luna_error_code']=code
     result.update(home_conflict_details(value.get('home_conflict_paths')))
     if keep_attempt:
         attempt=value.get('attempt')
@@ -459,6 +462,18 @@ def no_root_cleanup_details(value):
             components = [component for component in ('helper', 'home', 'updater', 'screensaver', 'ribbon') if component in apps]
             if components:
                 result['blocked_apps'] = components
+        packages = value.get('packages')
+        if action == 'sweep' and 'package' in result['blocked_areas'] and type(packages) is list:
+            fields = {'operation': ('open', 'lstat', 'stat', 'chdir', 'scandir', 'readdir', 'unlink', 'rmdir', 'fsync'),
+                      'code': ('EACCES', 'EPERM'), 'residue': ('empty', 'metadata', 'other')}
+            rows = []
+            for row in packages[:5]:
+                if type(row) is not dict or row.get('component') not in ('helper', 'home', 'updater', 'screensaver', 'ribbon'):
+                    continue
+                rows.append({'component': row['component'], **{
+                    key: row[key] if row.get(key) in allowed else 'unknown' for key, allowed in fields.items()}})
+            if rows:
+                result['packages'] = rows
         if value.get('reason') == 'unsafe-path':
             result['reason'] = 'unsafe-path'
         return result

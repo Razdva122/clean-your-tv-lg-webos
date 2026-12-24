@@ -255,17 +255,25 @@ class RecoveryActionTests(unittest.TestCase):
                     installer.resume_root_setup.assert_not_called()
                     installer.finish_root_setup_disabled.assert_not_called()
 
-    def test_permitted_setup_actions_reach_all_frontends_without_new_home_off_path(self):
+    def test_permitted_setup_actions_reach_all_frontends_with_bound_native_home_off(self):
+        from cytv import i18n
+        self.addCleanup(i18n.set_language, i18n.language_choice())
+        i18n.set_language('en')
         bridge_path = Path(__file__).resolve().parents[2] / 'android/app/src/main/python/android_bridge.py'
         spec = importlib.util.spec_from_file_location('permitted_actions_bridge', bridge_path)
         bridge = importlib.util.module_from_spec(spec); spec.loader.exec_module(bridge)
         for frontend in ('cli','desktop','android'):
             for backend, expected in [('existing',['continue-setup','finish-home-off','retain-evidence']),
                                       ('c1-native-gate',['continue-setup','retain-evidence']),
+                                      ('bound-native',['continue-setup','finish-home-off','retain-evidence']),
                                       ('product',['continue-setup','finish-home-off','retain-evidence'])]:
                 with self.subTest(frontend=frontend,backend=backend), tempfile.TemporaryDirectory() as tmp:
                     store=state.Store(tmp); profile=state.target('tv.local','root')
                     if backend=='product': store.begin(profile,'install',product_operation='a'*32)
+                    elif backend == 'bound-native':
+                        store.begin(profile, 'install', stage='setup', home_backend='c1-native-gate',
+                                    migrate=False, requires_updater=False, native_payload='/tmp/cytv-c1-root-'+'a'*32,
+                                    release_sha='a'*64, bundle_sha='b'*64)
                     else: store.begin(profile,'activate-root',home_backend=backend)
                     installer=Mock(store=store,profile=profile)
                     output=[]; plans=[]
@@ -279,6 +287,8 @@ class RecoveryActionTests(unittest.TestCase):
                         plans.append(value); original_plan(value)
                     write.recovery_plan=capture
                     observation={'can_resume_root_setup':True,'device':{'result':{}}}
+                    if backend == 'bound-native':
+                        observation['native_home_off_verified'] = True
                     if backend=='product':
                         observation['device']={'product':{'operation':'a'*32,'state':'complete','current':True,
                             'result':{'installed':'com.cleanyourtv.root.preview','home_changed':False,
@@ -312,10 +322,11 @@ class RecoveryActionTests(unittest.TestCase):
                              'Verifying removal…')
             for current in (False,True):
                 with self.subTest(current=current):
-                    installer=Mock(store=store,profile=profile)
+                    installer=Mock(store=store, profile=profile, tv_info={'status': {'removal': removal_summary(pending)}})
                     def continue_removal(expected_pending):
                         if current: store.finish_clean_removal(profile)
-                        return {'removed':current,'verified_clean':current}
+                        return {'removed':current,'verified_clean':current,'private_cleanup_verified':current,
+                                'device': {'product': {'stage': 'requested'}}, 'raw': 'PRIVATE_SENTINEL'}
                     installer.continue_clean_removal.side_effect=continue_removal
                     plans=[]; write=Console(lambda text:None); write.recovery_plan=plans.append
                     if current:
@@ -325,9 +336,15 @@ class RecoveryActionTests(unittest.TestCase):
                         self.assertEqual(plans[-1].get('removal_action'),
                                          {'action':'none','condition':'complete','requires_change':False})
                         report=json.loads(diagnostics.create_report(store,'recover',profile,'recover',
-                            status={'removed':True,'verified_clean':True}).read_text())
+                            status=installer.tv_info['status']).read_text())
                         self.assertEqual(report['recovery']['state'],'idle')
-                        self.assertEqual(report['status'],{'removed':True,'verified_clean':True})
+                        self.assertEqual(report['removal']['state'], 'verified-clean')
+                        self.assertEqual(report['removal']['reason'], 'removal-verified')
+                        self.assertTrue(report['status']['verified_clean'])
+                        self.assertNotIn('product', report['status'])
+                        self.assertNotIn('PRIVATE_SENTINEL', json.dumps([report, plans]))
+                        self.assertEqual(set(installer.tv_info['status']),
+                                         {'removed', 'verified_clean', 'private_cleanup_verified'})
                     else:
                         with self.assertRaises(UserError):
                             recover(installer,lambda prompt:'y',write,initial_observation={})

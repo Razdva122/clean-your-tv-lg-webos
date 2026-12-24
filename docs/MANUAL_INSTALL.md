@@ -427,7 +427,7 @@ is active or an ambiguous old PID marker exists. Do not manually delete its
 `blocked` or PID files, or run two input handlers together.
 
 After the original shared setup status confirms `state: complete` and `current: true`,
-for persistent mode, open **Home Root → Home settings** and turn **Change Home** on, or run:
+for persistent mode, open **Clean Your TV Home → Home settings** and turn **Change Home** on, or run:
 
 ```bash
 python3 build/root-candidate/setup.py enable --ssh my-tv

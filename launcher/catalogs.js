@@ -5399,3 +5399,230 @@ HomeI18n.add({
     'Advanced': '進階'
   }
 });
+
+HomeI18n.add({
+  'en': {
+    'All': 'All',
+    'Hidden': 'Hidden',
+    'Hidden from Home': 'Hidden from Home',
+    'HDMI inputs': 'HDMI inputs',
+    'Select multiple': 'Select multiple',
+    'Add ({count})': 'Add ({count})',
+    'OK selects or deselects. Back cancels.':
+      'OK selects or deselects. Back cancels.',
+    'No hidden items to add.': 'No hidden items to add.',
+    'No HDMI inputs to add.': 'No HDMI inputs to add.',
+    'No apps or inputs to add.': 'No apps or inputs to add.',
+    'Some items are no longer available. Review your selection.':
+      'Some items are no longer available. Review your selection.',
+    'Added to Home ({count})': 'Added to Home ({count})'
+  },
+  'cs': {
+    'All': 'Vše',
+    'Hidden': 'Skryté',
+    'Hidden from Home': 'Skryto na Home',
+    'HDMI inputs': 'Vstupy HDMI',
+    'Select multiple': 'Vybrat více',
+    'Add ({count})': 'Přidat ({count})',
+    'OK selects or deselects. Back cancels.':
+      'Tlačítkem OK vyberete položku nebo zrušíte její výběr. Tlačítkem Zpět akci zrušíte.',
+    'No hidden items to add.': 'Žádné skryté položky k přidání.',
+    'No HDMI inputs to add.': 'Žádné vstupy HDMI k přidání.',
+    'No apps or inputs to add.': 'Žádné aplikace ani vstupy k přidání.',
+    'Some items are no longer available. Review your selection.':
+      'Některé položky už nejsou dostupné. Zkontrolujte svůj výběr.',
+    'Added to Home ({count})': 'Přidáno na domovskou obrazovku ({count})'
+  },
+  'de': {
+    'All': 'Alle',
+    'Hidden': 'Ausgeblendet',
+    'Hidden from Home': 'Auf Home ausgeblendet',
+    'HDMI inputs': 'HDMI-Eingänge',
+    'Select multiple': 'Mehrere auswählen',
+    'Add ({count})': 'Hinzufügen ({count})',
+    'OK selects or deselects. Back cancels.':
+      'Mit OK auswählen oder abwählen. Mit Zurück abbrechen.',
+    'No hidden items to add.': 'Keine ausgeblendeten Elemente zum Hinzufügen.',
+    'No HDMI inputs to add.': 'Keine HDMI-Eingänge zum Hinzufügen.',
+    'No apps or inputs to add.': 'Keine Apps oder Eingänge zum Hinzufügen.',
+    'Some items are no longer available. Review your selection.':
+      'Einige Elemente sind nicht mehr verfügbar. Überprüfe deine Auswahl.',
+    'Added to Home ({count})': 'Zum Startbildschirm hinzugefügt ({count})'
+  },
+  'es': {
+    'All': 'Todo',
+    'Hidden': 'Ocultos',
+    'Hidden from Home': 'Oculto en Inicio',
+    'HDMI inputs': 'Entradas HDMI',
+    'Select multiple': 'Seleccionar varios',
+    'Add ({count})': 'Añadir ({count})',
+    'OK selects or deselects. Back cancels.':
+      'Pulsa OK para marcar o desmarcar y Atrás para cancelar.',
+    'No hidden items to add.': 'No hay elementos ocultos para añadir.',
+    'No HDMI inputs to add.': 'No hay entradas HDMI para añadir.',
+    'No apps or inputs to add.': 'No hay aplicaciones ni entradas para añadir.',
+    'Some items are no longer available. Review your selection.':
+      'Algunos elementos ya no están disponibles. Revisa tu selección.',
+    'Added to Home ({count})': 'Se han añadido a Inicio ({count})'
+  },
+  'pt-BR': {
+    'All': 'Todos',
+    'Hidden': 'Ocultos',
+    'Hidden from Home': 'Oculto na tela inicial',
+    'HDMI inputs': 'Entradas HDMI',
+    'Select multiple': 'Selecionar vários',
+    'Add ({count})': 'Adicionar ({count})',
+    'OK selects or deselects. Back cancels.':
+      'Pressione OK para marcar ou desmarcar e Voltar para cancelar.',
+    'No hidden items to add.': 'Não há itens ocultos para adicionar.',
+    'No HDMI inputs to add.': 'Não há entradas HDMI para adicionar.',
+    'No apps or inputs to add.': 'Não há apps nem entradas para adicionar.',
+    'Some items are no longer available. Review your selection.':
+      'Alguns itens não estão mais disponíveis. Revise sua seleção.',
+    'Added to Home ({count})': 'Adicionados à tela inicial ({count})'
+  },
+  'fr': {
+    'All': 'Tout',
+    'Hidden': 'Masqués',
+    'Hidden from Home': 'Masqué sur l’accueil',
+    'HDMI inputs': 'Entrées HDMI',
+    'Select multiple': 'Sélection multiple',
+    'Add ({count})': 'Ajouter ({count})',
+    'OK selects or deselects. Back cancels.':
+      'Appuyez sur OK pour cocher ou décocher et sur Retour pour annuler.',
+    'No hidden items to add.': 'Aucun élément masqué à ajouter.',
+    'No HDMI inputs to add.': 'Aucune entrée HDMI à ajouter.',
+    'No apps or inputs to add.': 'Aucune application ni entrée à ajouter.',
+    'Some items are no longer available. Review your selection.':
+      'Certains éléments ne sont plus disponibles. Vérifiez votre sélection.',
+    'Added to Home ({count})': 'Ajout à l’accueil ({count})'
+  },
+  'it': {
+    'All': 'Tutti',
+    'Hidden': 'Nascosti',
+    'Hidden from Home': 'Nascosto in Home',
+    'HDMI inputs': 'Ingressi HDMI',
+    'Select multiple': 'Seleziona più elementi',
+    'Add ({count})': 'Aggiungi ({count})',
+    'OK selects or deselects. Back cancels.':
+      'Premi OK per selezionare o deselezionare e Indietro per annullare.',
+    'No hidden items to add.': 'Nessun elemento nascosto da aggiungere.',
+    'No HDMI inputs to add.': 'Nessun ingresso HDMI da aggiungere.',
+    'No apps or inputs to add.': 'Nessuna app o ingresso da aggiungere.',
+    'Some items are no longer available. Review your selection.':
+      'Alcuni elementi non sono più disponibili. Controlla la selezione.',
+    'Added to Home ({count})': 'Aggiunti alla schermata Home ({count})'
+  },
+  'ko': {
+    'All': '전체',
+    'Hidden': '숨김',
+    'Hidden from Home': '홈에서 숨김',
+    'HDMI inputs': 'HDMI 입력',
+    'Select multiple': '여러 개 선택',
+    'Add ({count})': '추가 ({count})',
+    'OK selects or deselects. Back cancels.':
+      'OK 버튼으로 선택하거나 해제하고 뒤로 버튼으로 취소하세요.',
+    'No hidden items to add.': '추가할 숨김 항목이 없습니다.',
+    'No HDMI inputs to add.': '추가할 HDMI 입력이 없습니다.',
+    'No apps or inputs to add.': '추가할 앱이나 입력이 없습니다.',
+    'Some items are no longer available. Review your selection.':
+      '일부 항목을 더 이상 사용할 수 없습니다. 선택한 항목을 확인하세요.',
+    'Added to Home ({count})': '홈에 추가됨 ({count})'
+  },
+  'hi': {
+    'All': 'सभी',
+    'Hidden': 'छिपे हुए',
+    'Hidden from Home': 'होम पर छिपा है',
+    'HDMI inputs': 'HDMI इनपुट',
+    'Select multiple': 'एक से अधिक चुनें',
+    'Add ({count})': 'जोड़ें ({count})',
+    'OK selects or deselects. Back cancels.':
+      'चुनने या चयन हटाने के लिए OK दबाएँ। रद्द करने के लिए वापस दबाएँ।',
+    'No hidden items to add.': 'जोड़ने के लिए कोई छिपा हुआ आइटम नहीं है।',
+    'No HDMI inputs to add.': 'जोड़ने के लिए कोई HDMI इनपुट नहीं है।',
+    'No apps or inputs to add.': 'जोड़ने के लिए कोई ऐप या इनपुट नहीं है।',
+    'Some items are no longer available. Review your selection.':
+      'कुछ आइटम अब उपलब्ध नहीं हैं। अपना चयन जाँचें।',
+    'Added to Home ({count})': 'होम पर जोड़े गए ({count})'
+  },
+  'pl': {
+    'All': 'Wszystkie',
+    'Hidden': 'Ukryte',
+    'Hidden from Home': 'Ukryto na ekranie głównym',
+    'HDMI inputs': 'Wejścia HDMI',
+    'Select multiple': 'Wybierz kilka',
+    'Add ({count})': 'Dodaj ({count})',
+    'OK selects or deselects. Back cancels.':
+      'Naciśnij OK, aby zaznaczyć lub odznaczyć. Naciśnij Wstecz, aby anulować.',
+    'No hidden items to add.': 'Brak ukrytych elementów do dodania.',
+    'No HDMI inputs to add.': 'Brak wejść HDMI do dodania.',
+    'No apps or inputs to add.': 'Brak aplikacji lub wejść do dodania.',
+    'Some items are no longer available. Review your selection.':
+      'Niektóre elementy nie są już dostępne. Sprawdź wybór.',
+    'Added to Home ({count})': 'Dodano do ekranu głównego ({count})'
+  },
+  'ro': {
+    'All': 'Toate',
+    'Hidden': 'Ascunse',
+    'Hidden from Home': 'Ascuns pe Home',
+    'HDMI inputs': 'Intrări HDMI',
+    'Select multiple': 'Selectează mai multe',
+    'Add ({count})': 'Adaugă ({count})',
+    'OK selects or deselects. Back cancels.':
+      'Apasă OK pentru a selecta sau deselecta și Înapoi pentru a anula.',
+    'No hidden items to add.': 'Nu există elemente ascunse de adăugat.',
+    'No HDMI inputs to add.': 'Nu există intrări HDMI de adăugat.',
+    'No apps or inputs to add.': 'Nu există aplicații sau intrări de adăugat.',
+    'Some items are no longer available. Review your selection.':
+      'Unele elemente nu mai sunt disponibile. Verifică selecția.',
+    'Added to Home ({count})': 'Adăugate pe ecranul de pornire ({count})'
+  },
+  'ru': {
+    'All': 'Все',
+    'Hidden': 'Скрытые',
+    'Hidden from Home': 'Скрыто',
+    'HDMI inputs': 'Входы HDMI',
+    'Select multiple': 'Выбрать несколько',
+    'Add ({count})': 'Добавить ({count})',
+    'OK selects or deselects. Back cancels.':
+      'OK ставит или снимает отметку. «Назад» отменяет выбор.',
+    'No hidden items to add.': 'Нет скрытых элементов для добавления.',
+    'No HDMI inputs to add.': 'Нет входов HDMI для добавления.',
+    'No apps or inputs to add.': 'Нет приложений или входов для добавления.',
+    'Some items are no longer available. Review your selection.':
+      'Некоторые элементы больше недоступны. Проверьте выбор.',
+    'Added to Home ({count})': 'Добавлено на главный экран ({count})'
+  },
+  'zh-Hans': {
+    'All': '全部',
+    'Hidden': '已隐藏',
+    'Hidden from Home': '已从主页隐藏',
+    'HDMI inputs': 'HDMI 输入',
+    'Select multiple': '多选',
+    'Add ({count})': '添加 ({count})',
+    'OK selects or deselects. Back cancels.':
+      '按 OK 键勾选或取消勾选，按返回键取消操作。',
+    'No hidden items to add.': '没有可添加的隐藏项目。',
+    'No HDMI inputs to add.': '没有可添加的 HDMI 输入。',
+    'No apps or inputs to add.': '没有可添加的应用或输入。',
+    'Some items are no longer available. Review your selection.':
+      '部分项目已不可用，请检查所选项目。',
+    'Added to Home ({count})': '已添加到主页 ({count})'
+  },
+  'zh-Hant': {
+    'All': '全部',
+    'Hidden': '已隱藏',
+    'Hidden from Home': '已從首頁隱藏',
+    'HDMI inputs': 'HDMI 輸入',
+    'Select multiple': '多選',
+    'Add ({count})': '新增 ({count})',
+    'OK selects or deselects. Back cancels.':
+      '按 OK 鍵勾選或取消勾選，按返回鍵取消操作。',
+    'No hidden items to add.': '沒有可新增的隱藏項目。',
+    'No HDMI inputs to add.': '沒有可新增的 HDMI 輸入。',
+    'No apps or inputs to add.': '沒有可新增的應用程式或輸入。',
+    'Some items are no longer available. Review your selection.':
+      '部分項目已無法使用，請檢查所選項目。',
+    'Added to Home ({count})': '已新增至首頁 ({count})'
+  }
+});

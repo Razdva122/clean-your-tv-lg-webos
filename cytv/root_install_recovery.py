@@ -131,6 +131,7 @@ def invoke(installer, action, pending, proof=None):
         if action=='remove':args+=['--proof-sha256',proof['proof_sha256']]
     elif action=='remove':raise ValueError('Reviewed proof required')
     reply=json.loads(run(installer,stage,'cancel_install.py',args,timeout=180))
+    installer.retire_coordinator(recovery=True)
     if (not isinstance(reply,dict) or reply.get('operation')!=operation
             or reply.get('code_sha256')!=pin or reply.get('home_changed') is not False):
         raise UserError('Root cancellation could not be verified. Recovery data was kept.', reason_code='pending-operation')

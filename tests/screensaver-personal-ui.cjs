@@ -24,11 +24,13 @@ const root = path.resolve(__dirname, '..');
       for (const file of [
         'theme-policy.js',
         'theme-data.js',
+        'browser-profile.js',
         'personal-wallpaper.js',
         'screensaver-personal.js'
       ])
         await page.addScriptTag({ path: path.join(root, 'launcher', file) });
       await page.evaluate(() => {
+        window.ThemeStore = { readProfileRecords: async () => {} };
         window.StorageBudget = {
           check: () => Promise.resolve({}),
           quotaFailure: (error) => Promise.reject(error)
@@ -120,6 +122,39 @@ const root = path.resolve(__dirname, '..');
       photo: false,
       video: false
     });
+    const inputs = await page.evaluate(() => ({
+      photoEnvelope,
+      videoEnvelope
+    }));
+    const videoOnly = await page.evaluate(async () => {
+      await PersonalWallpaper.receive({ ...videoEnvelope, mediaKind: 'video' });
+      await PersonalWallpaper.apply();
+      await PersonalWallpaper.select('theme');
+      if (await PersonalWallpaper.previewMedia('photo'))
+        throw Error('Video listed as photo');
+      await PersonalWallpaper.selectMedia('video');
+      return PersonalWallpaper.listMedia();
+    });
+    assert.deepEqual(videoOnly, { photo: false, video: true });
+    await assert.rejects(
+      page.evaluate(() => PersonalWallpaper.selectMedia('photo')),
+      /No saved media/
+    );
+    await assert.rejects(
+      page.evaluate(() => HomeBrowserProfile.capture()),
+      /too large/
+    );
+    await page.evaluate(() => PersonalWallpaper.remove());
+    await load();
+    await page.evaluate(async (inputs) => {
+      Object.assign(window, inputs);
+      await PersonalWallpaper.start();
+      if (PersonalWallpaper.state().installed)
+        throw Error('Removed wallpaper restored');
+      const profile = await HomeBrowserProfile.capture();
+      if (profile.wallpapers.length)
+        throw Error('Removed media retained in profile');
+    }, inputs);
     await page.evaluate(async () => {
       await ScreensaverPersonal.receive('photo', photoEnvelope);
       await ScreensaverPersonal.receive('video', videoEnvelope);
@@ -239,7 +274,13 @@ const root = path.resolve(__dirname, '..');
       if (!saver.mediaUrl.endsWith('/4k.mp4') || saver.mode !== 'video')
         throw Error('Reload lost new library UHD photo');
       await saver.dispose();
+      await PersonalWallpaper.remove();
     });
+    assert.deepEqual(
+      await page.evaluate(() => ScreensaverPersonal.start()),
+      { photo: true, video: true },
+      'deleting the pinned file preserves its newer replacement'
+    );
     await page.evaluate(() => {
       window.cancelled = false;
       WallpaperMediaCache.prepare = () =>
@@ -274,6 +315,32 @@ const root = path.resolve(__dirname, '..');
       'cancelled',
       'cancelled prepare releases in-flight acquisition'
     );
+    for (const [mode, envelope] of [
+      ['photo', inputs.photoEnvelope],
+      ['video', inputs.videoEnvelope],
+      ['photo', { ...inputs.videoEnvelope, mediaKind: 'photo' }]
+    ]) {
+      await page.evaluate(
+        (value) =>
+          PersonalWallpaper.replaceProfileRecords([
+            { key: 'slot', value: { source: 'personal', envelope: value } }
+          ]),
+        envelope
+      );
+      await load();
+      await page.evaluate(() => PersonalWallpaper.start());
+      const expected = { photo: mode === 'photo', video: mode === 'video' };
+      assert.deepEqual(
+        await page.evaluate(() => PersonalWallpaper.listMedia()),
+        expected
+      );
+      await page.evaluate((mode) => PersonalWallpaper.selectMedia(mode), mode);
+      assert.deepEqual(
+        await page.evaluate(() => PersonalWallpaper.listMedia()),
+        expected
+      );
+      await page.evaluate(() => PersonalWallpaper.remove());
+    }
     assert.deepEqual(errors, []);
     console.log(
       'PASS personal screensaver: validation, independent persistence, best quality and lease teardown'

@@ -24,6 +24,128 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
 }
 (async () => {
   try {
+    // One checked session per idle poll, independent of the four requests.
+    const open = fs.openSync;
+    let opens = 0;
+    fs.openSync = function (file, ...args) {
+      if (file === dir) opens++;
+      return open.call(fs, file, ...args);
+    };
+    try {
+      assert.deepEqual(storage.channelRequestHints(dir), {});
+      assert.equal(opens, 1);
+    } finally {
+      fs.openSync = open;
+    }
+    for (const prefix of ['home', 'input', 'catalog', 'ribbon']) {
+      const file = path.join(dir, prefix + '-request.json');
+      fs.writeFileSync(file, '{}');
+      assert.deepEqual(storage.channelRequestHints(dir), { [prefix]: true });
+      fs.unlinkSync(file);
+      assert.deepEqual(storage.channelRequestHints(dir), {});
+    }
+    const outcome = JSON.stringify({
+      trace: 'a'.repeat(32),
+      outcome: 'timeout'
+    });
+    storage.atomicRecord(dir, 'presentation-outcome', outcome);
+    assert.equal(
+      storage.readChannelRecord(dir, 'presentation-outcome'),
+      outcome
+    );
+    assert.deepEqual(storage.channelRequestHints(dir), {});
+    const file = path.join(dir, 'presentation-outcome.json');
+    assert.equal(fs.statSync(file).mode & 0o777, 0o660);
+    fs.writeFileSync(file, 'x'.repeat(257));
+    assert.throws(() => storage.readChannelRecord(dir, 'presentation-outcome'));
+    fs.unlinkSync(file);
+    // The checked channel may live below the service directory. Watch the
+    // directory used for atomic replacement, not the original file inode.
+    for (const mode of [0o2770, 0o775]) {
+      fs.chmodSync(dir, mode);
+      const kind = 'presentation-handoff';
+      if (mode === 0o775) storage.atomicRecord(dir, 'ribbon-request', '{}');
+      storage.atomicRecord(dir, kind, '{}');
+      let watcher;
+      let timer;
+      try {
+        await new Promise((resolve, reject) => {
+          timer = setTimeout(() => reject(Error('missed handoff')), 2000);
+          watcher = storage.watchChannelRecord(dir, kind, () => {
+            if (storage.readChannelRecord(dir, kind) === '{"test":1}')
+              resolve();
+          });
+          watcher.on('error', reject);
+          storage.atomicRecord(dir, kind, '{"test":1}');
+        });
+      } finally {
+        clearTimeout(timer);
+        if (watcher) watcher.close();
+      }
+      storage.atomicRecord(dir, kind, 'x'.repeat(257));
+      assert.throws(() => storage.readChannelRecord(dir, kind));
+    }
+    fs.chmodSync(dir, 0o2770);
+    assert.throws(() => storage.watchChannelRecord(dir, 'pid', () => {}));
+    const seen = {};
+    let reads = 0;
+    for (const prefix of ['home', 'input', 'catalog', 'ribbon']) {
+      storage.atomicRecord(dir, prefix + '-request', '{}');
+      storage.readChannelRecord(dir, prefix + '-request', seen);
+    }
+    for (let tick = 0; tick < 15; tick++) {
+      const hints = storage.channelRequestHints(dir, seen);
+      for (const prefix of Object.keys(hints)) {
+        storage.readChannelRecord(dir, prefix + '-request', seen);
+        reads++;
+      }
+    }
+    assert.equal(
+      reads,
+      8,
+      'two full rechecks per channel in fifteen quiet ticks'
+    );
+    storage.atomicRecord(dir, 'catalog-request', '[]');
+    assert.deepEqual(storage.channelRequestHints(dir, seen), { catalog: true });
+    assert.equal(storage.readChannelRecord(dir, 'catalog-request', seen), '[]');
+    for (const shift of [-3600000, 3600000]) {
+      let ticks = 0,
+        wall = 5000000,
+        next,
+        serial = 0;
+      const request = create(fs, dir, {
+        now: () => wall,
+        monotonic: () => ticks,
+        later: (fn) => {
+          next = fn;
+        },
+        nonce: () => String(++serial).padStart(32, 'a')
+      });
+      const first = request('homeStatus', {});
+      wall += shift;
+      ticks = shift < 0 ? 5000 : 100;
+      next();
+      assert.equal((await first).returnValue, false);
+      fs.writeFileSync(
+        path.join(dir, 'home-response.json'),
+        JSON.stringify({
+          id: '1'.padStart(32, 'a'),
+          returnValue: true,
+          enabled: true
+        })
+      );
+      const second = request('setHomeControl', { enabled: false });
+      fs.writeFileSync(
+        path.join(dir, 'home-response.json'),
+        JSON.stringify({
+          id: '2'.padStart(32, 'a'),
+          returnValue: true,
+          enabled: false
+        })
+      );
+      next();
+      assert.equal((await second).enabled, false);
+    }
     let now = 0,
       queue = [],
       seq = 0;
@@ -499,6 +621,8 @@ if ((fs.statSync(dir).mode & 0o7777) !== 0o2770) {
         const reply = call(method, {});
         assert.equal(fs.statSync(drifted).mode & 0o7777, 0o775);
         assert.equal(fs.statSync(privateDir).mode & 0o7777, 0o2770);
+        const hints = storage.channelRequestHints(drifted);
+        assert.equal(hints[prefix], true);
         const request = JSON.parse(
           storage.readChannelRecord(drifted, prefix + '-request')
         );

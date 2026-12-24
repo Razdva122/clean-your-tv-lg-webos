@@ -83,6 +83,11 @@ class KeyfilterGuardTests(unittest.TestCase):
         if boot_wait: mode = '--guard-boot-wait-input'
         elif wait_input: mode += '-wait-input'
         elif reconnect: mode += '-reconnect'
+        # On macOS the first launch of a newly built fixture can consume the
+        # broker's entire one-second startup window before guard() even runs.
+        # Complete host executable validation before timing the protocol.
+        if os.uname().sysname == 'Darwin':
+            self.assertEqual(self.run_guard('--selfcheck')[1], 0)
         p = subprocess.Popen([str(self.binary), mode, TOKEN, str(ir), str(cr), str(rw), str(seconds)],
                              pass_fds=(ir, cr, rw), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         for fd in (ir, cr, rw): os.close(fd)
@@ -133,6 +138,22 @@ class KeyfilterGuardTests(unittest.TestCase):
         out, err = p.communicate(timeout=7)
         self.assertEqual(err, '')
         return json.loads(out)
+    def test_idle_guard_keeps_identical_health_and_handles_partial_frames(self):
+        p, iw, cw = self.armed()
+        health = self.root/'volatile/health'
+        with health.open() as initial:
+            os.write(iw, b'PI')
+            time.sleep(.12)
+            self.assertTrue(os.path.samestat(os.fstat(initial.fileno()), health.stat()))
+            os.write(iw, b'NG\n')
+            deadline = time.monotonic() + 1
+            while os.path.samestat(os.fstat(initial.fileno()), health.stat()):
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.01)
+            os.write(cw, b'P')
+            os.write(iw, b'ESCAPE\n')
+            self.assertEqual(self.finish(p)['reason'], 'escape')
+
     def test_stock_identity_requires_immutable_home_for_nonroot_owners(self):
         # Interpose only kernel observations; execute the guardian's actual
         # identity check against the real configured file, including its inode.
@@ -881,6 +902,22 @@ int main(void) {
         s,rc=self.run_guard('--restore'); self.assertEqual(rc,0)
         self.assertTrue(s['stopped']); self.assertTrue((self.root/'luna-calls').is_file(),'standalone native restore must release UI')
         self.assertEqual(len((self.root/'luna-calls').read_text().splitlines()),2)
+    def test_restore_bounds_close_failure_details_and_keeps_refusals(self):
+        for raw, expected in (('bad PRIVATE', 'invalid-reply'), ('{}', 'invalid-reply'),
+                              ('{"returnValue":false,"errorCode":-42}', 'rejected--42'),
+                              ('{"returnValue":false,"errorCode":"42"}', 'rejected'),
+                              ('{"returnValue":false,"errorCode":12345,"errorText":"PRIVATE"}', 'rejected')):
+            with self.subTest(raw=raw):
+                (self.root/'luna-close-reply').write_text(raw)
+                result, rc = self.run_guard('--restore')
+                self.assertEqual(rc, 1)
+                self.assertEqual(result.get('close_result'), expected)
+                self.assertNotIn('PRIVATE', str(result))
+        (self.root/'luna').write_text('#!/bin/sh\nexit 1\n')
+        result, rc = self.run_guard('--restore')
+        self.assertEqual(rc, 1)
+        self.assertEqual(result.get('close_result'), 'command-failed')
+
     def test_restore_separates_ls2_failure_from_an_unverified_effect_lock(self):
         rejection = '{"returnValue":false,"errorCode":41}'
         for name in ('luna-close-reply', 'luna-reply'):
@@ -892,6 +929,7 @@ int main(void) {
                 result, rc = self.run_guard('--restore')
                 self.assertEqual(rc, 1)
                 self.assertEqual(result['reason'], 'ui_release_failed')
+                self.assertEqual(result.get('close_result'), 'rejected-41' if name == 'luna-close-reply' else None)
                 self.assertTrue(result['stopped'])
                 self.assertTrue(result['stock_verified'])
                 self.assertEqual(result['guardian_pid'], 0)

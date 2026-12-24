@@ -16,6 +16,15 @@
   function ht(markup) {
     return window.HomeI18n ? HomeI18n.html(markup) : markup;
   }
+  // Limit costly repaints to the affected webOS 3.x application host.
+  if (
+    (window.PalmSystem || window.webOSSystem) &&
+    window.navigator &&
+    /\bWeb0S\b.*\bChrome\/38\..*\bWebAppManager\b/.test(
+      window.navigator.userAgent
+    )
+  )
+    document.documentElement.classList.add('ctv-light-effects');
   window.RootLauncherRendered = false;
   // Shared layout, focus and remote-control state.
   var layoutState = window.HomeLayout
@@ -248,12 +257,13 @@
       done = false;
     function finish(result) {
       if (done) return;
-      if (!(params && params.subscribe)) {
+      var subscribed = params && params.subscribe;
+      if (!subscribed || !result || result.returnValue === false) {
         done = true;
         clearTimeout(timer);
         var index = activeBridges.indexOf(bridge);
         if (index >= 0) activeBridges.splice(index, 1);
-        if (timeout && bridge)
+        if ((timeout || subscribed) && bridge)
           try {
             bridge.cancel();
           } catch (_) {}
@@ -276,7 +286,7 @@
       activeBridges.push(bridge);
       if (timeout)
         timer = setTimeout(function () {
-          finish({ returnValue: false });
+          finish({ returnValue: false, bridgeTimeout: true });
         }, timeout);
       bridge.call(uri, JSON.stringify(params || {}));
     } catch (e) {
@@ -297,7 +307,7 @@
   }
   function launchApp(appId, title, params, fromTile) {
     var homeWindow = window.NoRootHomeWindow;
-    var launchToken = homeWindow && homeWindow.token();
+    var launchToken = homeWindow && homeWindow.beginLaunch();
     callLuna(
       'luna://com.webos.applicationManager/launch',
       {
@@ -310,6 +320,7 @@
         if (fromTile && n.returnValue === true) recordTileLaunch(appId);
         if (homeWindow && n.returnValue === true)
           homeWindow.dismiss(launchToken);
+        else if (homeWindow) homeWindow.launchFailed(launchToken);
         false === n.returnValue &&
           showToast(
             tr("Can't open {app}", {
@@ -376,21 +387,12 @@
     );
   }
   // App editing uses the existing grid positions and focus highlight.
-  var library,
-    hideButton,
-    editHint,
-    picker,
-    pickerList,
-    pickerStatus,
-    pickerClose;
+  var library, hideButton, editHint, picker;
   var pickerOpen = false,
     pickerGeneration = 0,
     inventoryRefreshPending = false,
     inputTilesDirty = false,
-    initialInputFocus = null,
-    pickerAppsFresh = false,
-    pickerIndex = 0,
-    pickerButtons = [];
+    initialInputFocus = null;
   var hideSelected = false,
     undoState = null,
     tileEditMode = false,
@@ -775,13 +777,17 @@
       launchApp(item.app.id, item.app.title, null, true);
     }
   }
-  function cancelHold() {
+  function cancelTileHold() {
     clearTimeout(okHoldTimer);
     okHoldTimer = null;
+    okTile = null;
+    clearPressed();
+  }
+  function cancelHold() {
+    cancelTileHold();
     clearTimeout(pointerTimer);
     pointerTimer = null;
     okPressed = false;
-    clearPressed();
   }
   function clearRibbonEditor() {
     if (moveState) {
@@ -1041,36 +1047,120 @@
       showToast(tr("Couldn't restore app. Please try again."));
     }
   }
-  function closePicker() {
-    if (!pickerOpen) {
-      return;
+  function createAppPicker() {
+    var dialog = document.createElement('section');
+    dialog.id = 'appPicker';
+    dialog.className = 'ctv-library';
+    dialog.hidden = true;
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'appPickerTitle');
+    dialog.setAttribute('aria-describedby', 'appPickerStatus');
+    dialog.innerHTML = ht(
+      '<div class="app-picker-card ctv-library-panel">' +
+        '<div class="app-picker-heading"><h2 id="appPickerTitle">Add app</h2><span id="appPickerPosition"></span></div>' +
+        '<div id="appPickerFilters"><span class="app-picker-key" aria-hidden="true">←</span>' +
+        '<button>All</button><button>Hidden</button><button>HDMI inputs</button></div>' +
+        '<div id="appPickerStatus" role="status"><p id="appPickerHint"></p><p id="appPickerEmpty"></p></div>' +
+        '<div id="appPickerList"></div>' +
+        '<div class="app-picker-actions"><button id="appPickerClose" class="ctv-library-close">Back to Home</button>' +
+        '<span class="app-picker-key" aria-hidden="true">→</span><button id="appPickerAction"></button></div></div>'
+    );
+    getElement('homeSurface').appendChild(dialog);
+    var filters = Array.prototype.slice.call(
+        getElement('appPickerFilters').querySelectorAll('button')
+      ),
+      position = getElement('appPickerPosition'),
+      list = getElement('appPickerList'),
+      hint = getElement('appPickerHint'),
+      empty = getElement('appPickerEmpty'),
+      close = getElement('appPickerClose'),
+      action = getElement('appPickerAction'),
+      active,
+      filter,
+      rows,
+      groups,
+      available,
+      remembered,
+      selected, // null for single-add, otherwise IDs in the order marked.
+      loading,
+      warning,
+      error;
+
+    function updatePosition(row) {
+      remembered[filter] = row && row.dataset.appId;
+      position.textContent = rows.length
+        ? rows.indexOf(row) + 1 + ' / ' + rows.length
+        : '';
     }
-    pickerOpen = false;
-    pickerGeneration++;
-    picker.hidden = true;
-    cancelHold();
-    var focusId = tiles[focusedTile] && tiles[focusedTile].app.id;
-    rebuild(focusId);
-    focusTile(library.showAddApp() ? tiles.length - 1 : focusedTile);
-  }
-  function focusPicker(index) {
-    pickerIndex = Math.max(0, Math.min(index, pickerButtons.length - 1));
-    pickerButtons[pickerIndex].focus();
-    pickerButtons[pickerIndex].scrollIntoView({
-      block: 'nearest'
-    });
-  }
-  function renderPicker(apps) {
-    if (pickerAppsFresh)
-      pickerStatus.textContent = apps.length
-        ? tr('Choose an app or input to add to Home.')
-        : tr('All installed apps are already on Home.');
-    var selected = pickerButtons.length > 1 && pickerButtons[pickerIndex],
-      selectedId = selected && selected.dataset.appId,
-      next = selected === pickerClose ? apps.length : 0;
-    pickerList.innerHTML = '';
-    pickerButtons = [];
-    apps.forEach(function (app) {
+    function currentRow() {
+      return (
+        rows.filter(function (row) {
+          return row.dataset.appId === remembered[filter];
+        })[0] || rows[0]
+      );
+    }
+    // On older TV engines scrollIntoView ignores the nearest-edge option.
+    function reveal(row) {
+      if (!row) return;
+      var top = row.offsetTop,
+        bottom = top + row.offsetHeight;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (bottom > list.scrollTop + list.clientHeight)
+        list.scrollTop = bottom - list.clientHeight;
+    }
+    function updateActions() {
+      hint.textContent =
+        error ||
+        warning ||
+        (loading
+          ? tr('Checking installed apps…')
+          : selected
+            ? tr('OK selects or deselects. Back cancels.')
+            : rows.length
+              ? tr('Choose an app or input to add to Home.')
+              : '');
+      hint.classList.toggle('notice', !!(warning || error));
+      action.textContent = selected
+        ? tr('Add ({count})', { count: selected.length })
+        : tr('Select multiple');
+      action.disabled = selected ? !selected.length : !rows.length;
+      close.textContent = selected ? tr('Cancel') : tr('Back to Home');
+    }
+    function finish(id) {
+      pickerOpen = false;
+      pickerGeneration++;
+      dialog.hidden = true;
+      cancelHold();
+      selected = null;
+      list.innerHTML = '';
+      available = groups = rows = active = null;
+      rebuild(id || (tiles[focusedTile] && tiles[focusedTile].app.id));
+      if (!id && library.showAddApp()) focusTile(tiles.length - 1);
+    }
+    function save(app) {
+      var ids = selected || [app.id];
+      var missingIcons = ids.filter(function (id) {
+        return !available[id].input && !available[id].icon;
+      });
+      try {
+        if (selected) library.addMany(ids);
+        else library.add(app.id);
+      } catch (_) {
+        error = tr("Couldn't save changes. Please try again.");
+        updateActions();
+        return;
+      }
+      finish(ids[0]);
+      if (window.ROOT_VERSION && missingIcons.length)
+        refreshInstalledApps(missingIcons);
+      showToast(
+        app
+          ? tr('{app} added', { app: app.title })
+          : tr('Added to Home ({count})', { count: ids.length })
+      );
+    }
+    function createRow(app, hidden) {
       var button = document.createElement('button');
       button.className = 'app-choice ctv-library-row';
       button.dataset.appId = app.id;
@@ -1086,37 +1176,207 @@
       title.textContent = app.title;
       button.appendChild(icon);
       button.appendChild(title);
-      button.addEventListener('focus', function () {
-        pickerIndex = pickerButtons.indexOf(button);
-        setPartState(button, 'focused', true);
-      });
-      button.addEventListener('blur', function () {
-        setPartState(button, 'focused', false);
-      });
-      button.addEventListener('click', function () {
-        try {
-          library.add(app.id);
-          closePicker();
-          rebuild(app.id);
-          if (!app.input && !app.icon && window.ROOT_VERSION)
-            refreshInstalledApps(app.id);
-          showToast(
-            tr('{app} added', {
-              app: app.title
-            })
+      if (hidden || app.input) {
+        var detail = document.createElement('span');
+        detail.className = 'app-choice-detail';
+        detail.textContent = hidden
+          ? tr('Hidden from Home')
+          : inputDetail(app.input);
+        button.appendChild(detail);
+      }
+      if (selected)
+        button.setAttribute(
+          'aria-pressed',
+          String(selected.indexOf(app.id) >= 0)
+        );
+      button.onclick = function () {
+        if (!pickerOpen || button.parentNode !== list) return;
+        if (!selected) return save(app);
+        var index = selected.indexOf(app.id);
+        if (index < 0) selected.push(app.id);
+        else selected.splice(index, 1);
+        button.setAttribute('aria-pressed', String(index < 0));
+        error = '';
+        updateActions();
+      };
+      return button;
+    }
+    function refresh() {
+      // Reuse the same buttons across groups. Changing a filter should not
+      // sort the entire TV catalog or restart hundreds of image loads.
+      groups = [[], [], []];
+      available = Object.create(null);
+      var hidden = library.hidden();
+      if (!loading)
+        library.available().forEach(function (app) {
+          var isHidden = hidden.indexOf(app.id) >= 0;
+          var row = createRow(app, isHidden);
+          available[app.id] = app;
+          groups[0].push(row);
+          if (isHidden) groups[1].push(row);
+          if (app.input) groups[2].push(row);
+        });
+      // Reconcile marks against all available items, including other filters.
+      if (selected && selected.length) {
+        var remaining = selected.filter(function (id) {
+          return available[id];
+        });
+        if (remaining.length !== selected.length) {
+          selected = remaining;
+          error = tr(
+            'Some items are no longer available. Review your selection.'
           );
-        } catch (error) {
-          pickerStatus.textContent = tr(
-            "Couldn't save changes. Please try again."
-          );
+          if (active === action) active = filters[filter];
         }
+      }
+      dialog.classList.toggle('long-list', groups[0].length > 3);
+      render();
+    }
+    function render() {
+      rows = groups[filter];
+      var fragment = document.createDocumentFragment();
+      rows.forEach(function (row) {
+        fragment.appendChild(row);
       });
-      if (app.id === selectedId) next = pickerButtons.length;
-      pickerList.appendChild(button);
-      pickerButtons.push(button);
+      filters.forEach(function (button, index) {
+        button.setAttribute('aria-pressed', String(index === filter));
+      });
+      list.innerHTML = '';
+      list.appendChild(fragment);
+      list.hidden = !rows.length;
+      empty.hidden = loading || !!rows.length;
+      empty.textContent = empty.hidden
+        ? ''
+        : filter === 1
+          ? tr('No hidden items to add.')
+          : filter === 2
+            ? tr('No HDMI inputs to add.')
+            : warning
+              ? tr('No apps or inputs to add.')
+              : tr('All installed apps are already on Home.');
+      updateActions();
+      var row = currentRow();
+      updatePosition(row);
+      reveal(row);
+      if (active && active.dataset.appId && !available[active.dataset.appId])
+        active = filters[filter];
+      if (!active || active.dataset.appId || active.disabled)
+        active = row || filters[filter];
+      active.focus();
+    }
+    function chooseFilter(index) {
+      filter = index;
+      active = filters[filter];
+      render();
+    }
+    filters.forEach(function (button, index) {
+      button.onclick = function () {
+        chooseFilter(index);
+      };
     });
-    pickerButtons.push(pickerClose);
-    focusPicker(next);
+    action.onclick = function () {
+      if (selected) return save();
+      selected = [];
+      groups[0].forEach(function (row) {
+        row.setAttribute('aria-pressed', 'false');
+      });
+      updateActions();
+      currentRow().focus();
+    };
+    close.onclick = function () {
+      finish();
+    };
+    dialog.addEventListener(
+      'focus',
+      function (event) {
+        active = event.target;
+        setPartState(active, 'focused', true);
+        if (active.dataset.appId) updatePosition(active);
+      },
+      true
+    );
+    dialog.addEventListener(
+      'blur',
+      function (event) {
+        setPartState(event.target, 'focused', false);
+      },
+      true
+    );
+    dialog.addEventListener('mousemove', function (event) {
+      if (!pointerNavigation) return;
+      var target = event.target;
+      while (target !== dialog && target.tagName !== 'BUTTON')
+        target = target.parentNode;
+      if (target !== dialog && target !== active) target.focus();
+    });
+
+    function keyDown(event) {
+      var key = event.keyCode,
+        tab = filters.indexOf(active),
+        row = rows.indexOf(active),
+        primary = action.disabled ? close : action;
+      if (key === 27 || key === 461) finish();
+      else if (key === 13 || key === 32) {
+        if (!event.repeat) active.click();
+      } else if (key === 9) {
+        var buttons = filters.concat(
+          rows,
+          close,
+          action.disabled ? [] : [action]
+        );
+        buttons[
+          (buttons.indexOf(active) +
+            (event.shiftKey ? -1 : 1) +
+            buttons.length) %
+            buttons.length
+        ].focus();
+      } else if (tab >= 0) {
+        if (key === 37 || key === 39)
+          chooseFilter(
+            (tab + (key === 37 ? -1 : 1) + filters.length) % filters.length
+          );
+        else if (key === 40) (currentRow() || primary).focus();
+      } else if (row >= 0) {
+        if (key === 37) filters[filter].focus();
+        if (key === 39) primary.focus();
+        if (key === 38 || key === 40) {
+          var next = rows[row + (key === 38 ? -1 : 1)];
+          reveal(next);
+          (next || (key === 38 ? filters[filter] : primary)).focus();
+        }
+      } else {
+        if (key === 37) close.focus();
+        if (key === 39) primary.focus();
+        if (key === 38) (currentRow() || filters[filter]).focus();
+      }
+    }
+    return {
+      open: function () {
+        filter = 0;
+        remembered = [];
+        selected = null;
+        loading = true;
+        error = warning = '';
+        active = close;
+        // A wide, fading toast can still intercept the next pointer action.
+        var toast = getElement('toast');
+        toast.classList.remove('shown');
+        toast.textContent = '';
+        dialog.hidden = false;
+        refresh();
+      },
+      loaded: function (message) {
+        loading = false;
+        warning = message;
+        if (active === close) active = null;
+        refresh();
+      },
+      refresh: function () {
+        if (!loading) refresh();
+      },
+      close: finish,
+      keyDown: keyDown
+    };
   }
   function openPicker() {
     if (window.RibbonPopup) {
@@ -1129,36 +1389,32 @@
     dismissUndo();
     cancelHold();
     pickerOpen = true;
-    pickerAppsFresh = false;
-    var generation = ++pickerGeneration;
-    picker.hidden = false;
-    pickerStatus.textContent = tr('Checking installed apps…');
-    pickerList.innerHTML = '';
-    pickerButtons = [pickerClose];
-    focusPicker(0);
+    var generation = ++pickerGeneration,
+      request = ++catalogRequest;
+    picker.open();
     setFocusZone('picker');
     refreshInputStatus();
     AppLibrary.installed(function (apps, installedIds, token) {
-      if (!pickerOpen || generation !== pickerGeneration) {
+      if (
+        !pickerOpen ||
+        generation !== pickerGeneration ||
+        request < appliedCatalogRequest
+      ) {
         return;
       }
-      if (apps !== null) {
-        try {
-          applyInstalledApps(apps, installedIds, token);
-        } catch (_) {
-          pickerStatus.textContent = tr(
-            "Couldn't save changes. Please try again."
-          );
-          renderPicker(library.available());
-          return;
-        }
-      }
-      pickerAppsFresh = apps !== null;
-      if (!pickerAppsFresh)
-        pickerStatus.textContent = tr(
-          'Showing the saved list. Could not refresh apps from the TV.'
+      if (apps === null) {
+        picker.loaded(
+          tr('Showing the saved list. Could not refresh apps from the TV.')
         );
-      renderPicker(library.available());
+        return;
+      }
+      try {
+        applyInstalledApps(request, apps, installedIds, token);
+      } catch (_) {
+        picker.loaded(tr("Couldn't save changes. Please try again."));
+        return;
+      }
+      picker.loaded('');
     }, visibleAppIds());
   }
   function visibleAppIds(first) {
@@ -1171,21 +1427,26 @@
         return app.id;
       });
     return first
-      ? [first].concat(
+      ? first.concat(
           ids.filter(function (id) {
-            return id !== first;
+            return first.indexOf(id) < 0;
           })
         )
       : ids;
   }
   var inventoryRequests = 0,
+    catalogRequest = 0,
+    appliedCatalogRequest = 0,
     appliedCatalogToken;
-  function applyInstalledApps(apps, installedIds, token) {
+  function applyInstalledApps(request, apps, installedIds, token) {
     library.refresh(
       apps,
       installedIds,
       !document.querySelector('script[src="root-settings.js"]')
     );
+    // A cancelled or failed picker lookup must not discard the only usable
+    // startup catalog. Only a newer applied result supersedes an older reply.
+    appliedCatalogRequest = request;
     appliedCatalogToken = token;
   }
   function canRefreshVisibleCatalog() {
@@ -1206,11 +1467,13 @@
   }
   function refreshInstalledApps(first, passive) {
     var generation = pickerGeneration,
+      request = ++catalogRequest,
       knownToken = passive ? appliedCatalogToken : undefined;
     inventoryRequests++;
     AppLibrary.installed(
       function (apps, installedIds, token) {
         inventoryRequests--;
+        if (request < appliedCatalogRequest) return;
         if (apps === null && !token && appliedCatalogToken === knownToken)
           appliedCatalogToken = undefined;
         if (
@@ -1221,11 +1484,12 @@
               canRefreshVisibleCatalog()))
         ) {
           try {
-            applyInstalledApps(apps, installedIds, token);
+            applyInstalledApps(request, apps, installedIds, token);
           } catch (_) {
             return;
           }
           inventoryRefreshPending = true;
+          if (pickerOpen) picker.refresh();
           // Keep inventory updates, but let the next normal rebuild render them
           // when a menu, edit or button hold already owns the interaction.
           if (
@@ -1352,28 +1616,7 @@
     undoButton.addEventListener('click', undoHide);
     undoBar.appendChild(undoButton);
     document.body.appendChild(undoBar);
-    picker = document.createElement('section');
-    picker.id = 'appPicker';
-    picker.hidden = true;
-    picker.setAttribute('role', 'dialog');
-    picker.setAttribute('aria-modal', 'true');
-    picker.setAttribute('aria-labelledby', 'appPickerTitle');
-    picker.innerHTML = ht(
-      '<div class="app-picker-card ctv-library-panel"><h2 id="appPickerTitle">Add app</h2><p id="appPickerStatus" role="status"></p><div id="appPickerList"></div><button id="appPickerClose" class="ctv-library-close">Back to Home</button></div>'
-    );
-    picker.className = 'ctv-library';
-    getElement('homeSurface').appendChild(picker);
-    pickerList = getElement('appPickerList');
-    pickerStatus = getElement('appPickerStatus');
-    pickerClose = getElement('appPickerClose');
-    pickerClose.addEventListener('click', closePicker);
-    pickerClose.addEventListener('focus', function () {
-      pickerIndex = pickerButtons.indexOf(pickerClose);
-      setPartState(pickerClose, 'focused', true);
-    });
-    pickerClose.addEventListener('blur', function () {
-      setPartState(pickerClose, 'focused', false);
-    });
+    picker = createAppPicker();
     document.addEventListener('mouseup', function () {
       clearTimeout(pointerTimer);
       pointerTimer = null;
@@ -1398,20 +1641,7 @@
         if (pickerOpen) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          if (key === 27 || key === 461) {
-            closePicker();
-          } else if (key === 13 && !event.repeat) {
-            pickerButtons[pickerIndex].click();
-          } else if (key === 38 || key === 37) {
-            focusPicker(pickerIndex - 1);
-          } else if (key === 40 || key === 39) {
-            focusPicker(pickerIndex + 1);
-          } else if (key === 9) {
-            focusPicker(
-              (pickerIndex + (event.shiftKey ? -1 : 1) + pickerButtons.length) %
-                pickerButtons.length
-            );
-          }
+          picker.keyDown(event);
         } else if (undoState) {
           event.preventDefault();
           event.stopImmediatePropagation();
@@ -1851,6 +2081,7 @@
           ? header.offsetTop + header.offsetHeight
           : 0;
       index = Math.max(0, Math.min(index, count - 1));
+      if (okHoldTimer && index !== focusedTile) cancelTileHold();
       setFocusZone('grid');
       tiles[focusedTile] &&
         setPartState(tiles[focusedTile].el, 'focused', false);
@@ -2125,6 +2356,7 @@
     setPartState(topButtons[focusedTopButton], 'focused', true);
   }
   function setFocusZone(zone) {
+    if (okHoldTimer && zone !== 'grid') cancelTileHold();
     if (tileEditMode && zone !== 'grid') setTileEditMode(false);
     // Some paths reset focusZone directly, so clear a shelf highlight and preview on every exit.
     if ('shelf' !== zone) {
@@ -2889,6 +3121,7 @@
   }
   // Short OK launches on release; holding OK enters tile editing instead.
   var okPressed = false,
+    okTile = null,
     okHoldTimer = null;
   function restoreFocus() {
     // Foreground restoration can dispatch hover for a new target at the old coordinates.
@@ -2912,7 +3145,7 @@
     )
       return;
     cancelHold();
-    closePicker();
+    if (pickerOpen) picker.close();
     dismissUndo();
     var wasEditing = tileEditMode;
     if (tileEditMode) setTileEditMode(false);
@@ -2950,11 +3183,15 @@
       return;
     }
     if (event.keyCode === KEY_OK && ((okPressed = false), okHoldTimer)) {
-      clearTimeout(okHoldTimer);
-      okHoldTimer = null;
-      clearPressed();
-      var tile = tiles[focusedTile];
-      'grid' === focusZone && tile && !moveState && activateTile(tile);
+      var tile = okTile;
+      cancelTileHold();
+      if (
+        focusZone === 'grid' &&
+        tile &&
+        tiles[focusedTile] === tile &&
+        !moveState
+      )
+        activateTile(tile);
     }
   });
   document.addEventListener('keydown', function (event) {
@@ -3123,10 +3360,13 @@
         } else if (key === KEY_OK && tileEditMode) {
           beginMoving(tiles[focusedTile]);
         } else if (key === KEY_OK) {
-          setPressed(tiles[focusedTile] && tiles[focusedTile].el, true);
+          okTile = tiles[focusedTile];
+          setPressed(okTile && okTile.el, true);
           okHoldTimer = setTimeout(function () {
-            okHoldTimer = null;
-            beginMoving(tiles[focusedTile]);
+            var held = okTile;
+            cancelTileHold();
+            if (focusZone === 'grid' && held && tiles[focusedTile] === held)
+              beginMoving(held);
           }, 600);
         } else if (key !== KEY_BACK) {
           return;
@@ -3308,6 +3548,8 @@
       if (
         layoutPreset !== 'scenic-grid' ||
         focusZone !== 'grid' ||
+        okHoldTimer ||
+        pointerTimer ||
         moveState ||
         pickerOpen ||
         undoState ||
@@ -3371,7 +3613,7 @@
   if (inputSources) {
     inputSources.onchange(function () {
       syncInputTiles();
-      if (pickerOpen) renderPicker(library.available());
+      if (pickerOpen) picker.refresh();
       renderShelf();
       if ('inputs' === focusZone) {
         var focusedId =

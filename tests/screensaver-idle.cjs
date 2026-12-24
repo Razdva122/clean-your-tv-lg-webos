@@ -136,6 +136,20 @@ test('construction and disabled mode do not observe input or request presentatio
   f.history[0].fn();
   assert.equal(f.requests.length, 0);
 });
+test('fractional activity and early callbacks preserve the original deadline', () => {
+  const f = fixture();
+  f.idle.enable();
+  f.advance(250.9);
+  f.document.emit('mousemove');
+  f.advance(749.1);
+  assert.equal(f.history[1].due, 1251);
+  f.setTime(1250.3);
+  f.history[1].fn();
+  assert.equal(f.requests.length, 0);
+  f.advance(1);
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0].epoch, 2);
+});
 test('one idle request per epoch; fresh activity is required for another', () => {
   const f = fixture();
   f.idle.enable();
@@ -197,7 +211,7 @@ test('pointer movement floods do not create a timer for every event', () => {
   }
   assert.equal(f.timerCount(), 1);
   assert.equal(f.timers.size, 1);
-  f.advance(1000);
+  f.advance(1001);
   assert.equal(f.requests.length, 1);
 });
 test('hidden and unfocused CYTV cannot request and regain starts a fresh interval', () => {

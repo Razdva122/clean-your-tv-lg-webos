@@ -218,6 +218,8 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     if legacy_node_beta:
         release['runtime_variant'] = 'node012-beta'
         release['automatic_updates'] = False
+        if keyfilter:
+            release['embedded_install_receipt'] = 'private-ipk-v1'
     if single_tile:
         release['product_generation'] = 2
     if screensaver_enabled:

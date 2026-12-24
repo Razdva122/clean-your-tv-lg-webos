@@ -170,26 +170,84 @@ class CandidateReuse(unittest.TestCase):
         git.assert_not_called()
         check.assert_not_called()
 
-    def test_workflow_preflight_blocks_only_open_prs(self):
-        # Execute the actual privileged preflight, including its closed-event guard.
-        import re
-        workflow = (ROOT / '.github/workflows/release-policy.yml').read_text()
-        script = re.search(r'          script: \|\n((?:            .*\n)+)', workflow)[1]
-        script = '\n'.join(line[12:] for line in script.splitlines())
-        harness = """
-const calls = [];
-const context = {repo:{owner:'owner',repo:'repo'},payload:{pull_request:{state:process.argv[1],head:{sha:'a'.repeat(40)},base:{ref:'release/next'}}},serverUrl:'https://github.com',runId:99};
-const github = {rest:{repos:{createCommitStatus:async p=>calls.push(p)}}};
-await (async()=>{ SCRIPT })();
-process.stdout.write(JSON.stringify(calls));
-""".replace('SCRIPT', script)
-        for state in ('open', 'closed'):
-            result = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', harness, state]))
-            with self.subTest(state=state):
-                if state == 'closed':
-                    self.assertEqual(result, [], 'Closed edits must not overwrite an open PR sharing its SHA/context')
-                else:
-                    self.assertEqual([(v['context'], v['state']) for v in result], [('Integration policy', 'pending')])
+    def test_signal_resolves_current_pr_from_server_without_fork_associations(self):
+        head = {'sha': self.head, 'ref': 'feature', 'repo': {'id': 42}}
+        pr = {'number': 7, 'state': 'open', 'base': {'ref': 'release/next'}, 'head': head}
+        decoy = dict(pr, number=8, head=dict(head, repo={'id': 99}))
+        signal = {'path': '.github/workflows/pr-policy-signal.yml', 'event': 'pull_request',
+                  'head_sha': self.head, 'head_branch': 'feature', 'head_repository': {'id': 42},
+                  'pull_requests': []}
+        writes = []
+        def provider(path, **kwargs):
+            if path.startswith('pulls?'):
+                self.assertTrue(kwargs['pages'])
+                return [pr, decoy]
+            if path == 'pulls/7':
+                return pr
+            if path.startswith('statuses/'):
+                writes.append(kwargs['data'])
+                return {}
+            raise AssertionError(path)
+        with patch.object(flow, 'api', side_effect=provider), patch.object(flow, 'git'), \
+                patch.dict(flow.os.environ, GITHUB_RUN_ID='99'):
+            flow.refresh_policy({'workflow_run': signal})
+            self.assertEqual([(row['context'], row['state']) for row in writes],
+                             [('Integration policy', 'pending'), ('Integration policy', 'success')])
+            writes.clear()
+            flow.refresh_policy({'workflow_run': dict(signal, head_sha='b' * 40)})
+            flow.refresh_policy({'workflow_run': dict(signal, event='push')})
+            self.assertEqual(writes, [])
+
+    def test_manual_policy_dispatch_and_pr_edits_do_not_publish_stale_success(self):
+        pr = {'number': 7, 'state': 'open', 'title': 'change', 'body': '',
+              'base': {'ref': 'release/next'}, 'head': {'sha': self.head}}
+        event = {'ref': 'refs/heads/main', 'inputs': {'pr_number': '7'}}
+        for updated in (dict(pr, body='edited'), dict(pr, base=dict(pr['base'], sha='b' * 40))):
+            with self.subTest(updated=updated), \
+                    patch.object(flow, 'api', side_effect=[pr, {}, updated]) as api, \
+                    patch.object(flow, 'git'), patch.dict(flow.os.environ, GITHUB_RUN_ID='99'):
+                flow.refresh_policy(event)
+                self.assertEqual([call.kwargs['data']['state'] for call in api.call_args_list
+                                  if call.args[0].startswith('statuses/')], ['pending'])
+        with patch.object(flow, 'api') as api:
+            with self.assertRaises(ValueError):
+                flow.refresh_policy(dict(event, ref='refs/heads/feature'))
+            api.assert_not_called()
+
+    def test_unsupported_target_cannot_overwrite_release_status_for_shared_sha(self):
+        head = {'sha': self.head, 'ref': 'release/next', 'repo': {'id': 42}}
+        candidate = {'number': 7, 'state': 'open', 'base': {'ref': 'main'}, 'head': head}
+        other = dict(candidate, number=8, base={'ref': 'other'})
+        signal = {'path': '.github/workflows/pr-policy-signal.yml', 'event': 'pull_request',
+                  'head_sha': self.head, 'head_branch': 'release/next', 'head_repository': {'id': 42}}
+        writes = []
+        def provider(path, **kwargs):
+            if path.startswith('pulls?'):
+                return [candidate, other]
+            if path.startswith('statuses/'):
+                writes.append(kwargs['data'])
+                return {}
+            return {'pulls/7': candidate, 'pulls/8': other}[path]
+        def check(event):
+            if event['pull_request']['number'] == 8:
+                raise ValueError('unsupported target')
+        with patch.object(flow, 'api', side_effect=provider), patch.object(flow, 'git'), \
+                patch.object(flow, 'check_pr', side_effect=check), patch.dict(flow.os.environ, GITHUB_RUN_ID='99'):
+            flow.refresh_policy({'workflow_run': signal})
+        self.assertEqual([(row['context'], row['state']) for row in writes], [
+            ('Release policy', 'pending'), ('Release policy', 'success'),
+            ('PR routing policy', 'pending'), ('PR routing policy', 'failure')])
+
+    def test_policy_workflows_separate_signal_and_trusted_dispatch(self):
+        policy = (ROOT / '.github/workflows/release-policy.yml').read_text()
+        signal = (ROOT / '.github/workflows/pr-policy-signal.yml').read_text()
+        self.assertNotIn('pull_request_target', policy)
+        self.assertIn('workflow_dispatch:', policy)
+        self.assertIn('ref: main', policy)
+        self.assertIn('pull_request:', signal)
+        self.assertIn('permissions: {}', signal)
+        self.assertNotIn('checkout', signal)
+        self.assertNotIn('secrets.', signal)
 
     def test_jobs_api_pagination_extracts_jobs_from_object_pages(self):
         raw = json.dumps([{'total_count': 2, 'jobs': [{'name': 'first'}]},

@@ -3,9 +3,9 @@ import hashlib
 import json
 import re
 import shlex
-import uuid
 
 from .errors import UserError, TVCommandError
+from . import root_staging
 
 
 # Node 0.12 rejects the "-" entry point. Drain the verified bytes before
@@ -47,17 +47,22 @@ def resume(installer, pending):
         shlex.join(inspect), data=source, timeout=30, cleanup_inspect=(operation, removal)))
     if observation.get('operation')!=operation or observation.get('removal')!=removal:raise UserError('Removal evidence changed. Recovery data was kept.')
     if observation.get('state')=='not-ready':return None
+    if observation.get('state')=='restart-required':
+        return dict(stage='restart-required',reason='restart-required',
+                    result=dict(restart_required=True,restart_triggers=['volatile-cleanup-pending']))
     if observation.get('state')=='coordinator-ready':return {'recheck_boot':True}
     if observation.get('state')!='tail-ready':
         raise UserError('Removal is still in progress. Recovery data and the remaining cleanup step were kept.',reason_code='pending-operation')
     raw,digest=gate_bytes(installer)
-    stage='/tmp/cytv-root-tail-'+uuid.uuid4().hex
     stages=list(pending.get('root_tail_stages',[]))
-    if any(not isinstance(item,str) or not re.fullmatch(r'/tmp/cytv-root-tail-[a-f0-9]{32}',item) for item in stages):
+    pattern = r'(?:/tmp|'+re.escape(root_staging.ROOT)+r')/cytv-root-tail-[a-f0-9]{32}'
+    if any(not isinstance(item,str) or not re.fullmatch(pattern,item) for item in stages):
         raise UserError('Removal evidence changed. Recovery data was kept.')
-    stages.append(stage)
-    installer.store.checkpoint(installer.profile,root_tail_stages=stages)
-    installer.remote.run('umask 077; mkdir '+stage)
+    def remember(stage):
+        stages.append(stage)
+        installer.store.checkpoint(installer.profile,root_tail_stages=stages)
+    stage = root_staging.create(installer.remote, 'root-tail', required=len(raw),
+                                support_only=True, before_create=remember)
     installer.remote.upload(stage+'/gate',raw,mode=0o755)
     command=[*env,stage+'/gate','root-clean-lock',*node,
              'finish',operation,','.join(stages),'3','4','5',digest,removal]

@@ -15,6 +15,26 @@ APPINFO = 'usr/palm/applications/com.cleanyourtv.root.preview/appinfo.json'
 
 
 class KeyfilterIntegrationTests(unittest.TestCase):
+    def test_factory_luna_sender_is_limited_to_embedded_recovery(self):
+        p = load('provision')
+        original = {'service':'Name='+p.NAME+'\nExec=/usr/bin/run-js-service -n '+str(p.SERVICE),
+                    'role':json.dumps({'appId':p.NAME})}
+        prior = p.plan(original, p.LEGACY_NODE_COMPOSITOR_CAPABILITIES)
+        sender = 'com.palm.lunasend'
+        self.assertNotIn(sender, json.loads(prior['client']))
+        configured = p.plan(original, p.PALM_RECOVERY_CAPABILITIES)
+        group, = json.loads(configured['client'])[sender]
+        self.assertEqual(json.loads(configured['api'])[group],
+                         [p.NAME+'/status', p.NAME+'/restore', p.NAME+'/boot', p.LEASE_NAME+'/c1AdapterStatus'])
+        for role in json.loads(configured['role'])['permissions']:
+            self.assertIn(sender, role['inbound'])
+        with patch.object(p,'LEGACY_NODE_BETA',True), patch.object(p,'secure') as read:
+            read.return_value=json.dumps({'role':{'exeName':'/usr/bin/luna-send','type':'privileged'},
+                                          'permissions':[{'service':sender}]}).encode()
+            self.assertTrue(p.palm_recovery_supported())
+            read.return_value=read.return_value.replace(b'luna-send',b'other')
+            self.assertFalse(p.palm_recovery_supported())
+
     def test_embedded_selection_uses_observed_capabilities_without_version_allowlist(self):
         from runtime import c1_keyfilter
         for model, firmware, webos in (('W17M-observed', '06.10.75', '3.9.0'),

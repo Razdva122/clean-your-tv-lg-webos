@@ -19,6 +19,75 @@ except ImportError:
 
 @unittest.skipUnless(HAS_QT, 'Desktop build dependencies are optional for CLI tests')
 class GuiTests(unittest.TestCase):
+    def test_save_report_after_continuing_verified_root_removal(self):
+        import json
+        from cytv.operations import Installer
+        from tests.cytv.clean_removal_fixture import prepare
+        from tests.cytv.test_desktop_recovery import DesktopRecoveryTests
+
+        fixture = DesktopRecoveryTests()
+        fixture.app = self.app
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        fixture.store.finish(fixture.profile)
+        prepare(fixture)
+        fixture.store.request_clean_removal(fixture.profile)
+        window = fixture.window()
+        window.start('recover', fixture.profile)
+        fixture.pump(lambda: window.pending is not None)
+        self.assertIn('Check recovery options?', window.pending.label)
+        window.submit('y')
+        fixture.pump(lambda: window.pending is not None and 'Continue removing' in window.pending.label)
+
+        continue_removal = Installer.continue_clean_removal
+        def complete(installer, pending):
+            result = continue_removal(installer, pending)
+            return dict(result, device={'product': {'stage': 'requested'}, 'raw': 'PRIVATE_DEVICE_DETAIL'})
+
+        with patch.object(Installer, 'continue_clean_removal', complete):
+            window.submit('y')
+            fixture.pump(lambda: not window.running)
+        self.assertEqual(window.title.text(), 'Clean Your TV removal is verified.')
+        self.assertEqual(fixture.device_removals, ['d' * 32])
+
+        destination = fixture.root / 'exported.json'
+        save = fixture.button(window, 'Save diagnostic report…')
+        self.assertIsNotNone(save)
+        with patch('cytv.gui.QFileDialog.getSaveFileName', return_value=(str(destination), 'JSON')):
+            save.click()
+        exported = destination.read_text(encoding='utf-8')
+        report = json.loads(exported)
+        self.assertEqual(report['removal']['state'], 'verified-clean')
+        self.assertEqual(report['recovery']['state'], 'idle')
+        self.assertNotIn('product', report['status'])
+        self.assertNotIn('PRIVATE_DEVICE_DETAIL', exported)
+
+    def test_home_chooser_prompt_advances_once_and_ignores_stale_selection(self):
+        from cytv.desktop import Channel
+        from cytv.outcomes import EXTERNAL_HOME_SELECT
+        w = Wizard()
+        self.addCleanup(w.close)
+        w.channel = Channel(w.receive)
+        def buttons():
+            return {b.text(): b for b in w.form.findChildren(QPushButton)}
+        prompt = Prompt(EXTERNAL_HOME_SELECT)
+        w.receive('prompt', prompt)
+        self.assertIn('Clean Your TV Home', w.content.toPlainText())
+        buttons()['Later'].click()
+        self.assertEqual(w.channel.answers.get_nowait(), 'later')
+        next_prompt = Prompt(EXTERNAL_HOME_SELECT)
+        w.receive('prompt', next_prompt)
+        w.receive('chooser-selected', prompt)
+        self.assertTrue(w.channel.answers.empty())
+        w.receive('chooser-paused', next_prompt)
+        buttons()['Check Home Chooser again?'].click()
+        self.assertEqual(w.channel.answers.get_nowait(), 'retry')
+        current = Prompt(EXTERNAL_HOME_SELECT)
+        w.receive('prompt', current)
+        w.receive('chooser-selected', current)
+        self.assertEqual(w.channel.answers.get_nowait(), 'selected')
+        self.assertIsNone(w.pending)
+
     def test_extended_search_discloses_network_contact_before_confirmation(self):
         w = Wizard()
         self.addCleanup(w.close)
@@ -403,6 +472,20 @@ class GuiTests(unittest.TestCase):
         buttons[debloat.SKIP_RESTORE].click()
         self.assertEqual(wizard.channel.answers.get_nowait(), 'n')
 
+    def test_skip_icons_does_not_close_wizard(self):
+        import threading
+        w = Wizard()
+        self.addCleanup(w.close)
+        event = threading.Event()
+        self.assertTrue(w.skip_icons.isHidden())
+        w.receive('icon-downloads', event)
+        self.assertFalse(w.skip_icons.isHidden())
+        w.skip_icons.click()
+        self.assertTrue(event.is_set())
+        self.assertTrue(w.skip_icons.isHidden())
+        w.receive('icon-downloads', None)
+        self.assertIsNone(w.icon_stop)
+
     def test_final_customization_prefills_existing_name_validates_and_submits(self):
         import json
         from cytv import i18n
@@ -412,7 +495,14 @@ class GuiTests(unittest.TestCase):
         i18n.set_language('en')
         w.channel=Channel(lambda *_:None)
         w.selected_profile = {'edition': 'root'}
-        w.receive('installation-settings', {'tv_name':'Existing'})
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from cytv import install_settings, package
+        point = {'id': package.ROOT_APP, 'launchPointId': package.ROOT_APP + '_default', 'title': 'Existing'}
+        remote = Mock()
+        remote.luna.side_effect = [{}, {'returnValue': True, 'launchPoints': [point]}]
+        current = install_settings.read_current(SimpleNamespace(remote=remote, profile=w.selected_profile))
+        Channel(w.receive).console.installation_settings(current)
         w.show_prompt(Prompt(PROMPT))
         entry=w.form.findChild(QLineEdit,'tvName')
         self.assertEqual(entry.placeholderText(),'Existing')
@@ -732,6 +822,30 @@ class GuiTests(unittest.TestCase):
         w.show_prompt(Prompt('Alternative edition [0]: ', [('1', BETA_TITLE, NOTICE), ('0', 'Cancel', '')]))
         self.assertIn('Try Root Beta', [button.text() for button in w.form.findChildren(QPushButton)])
 
+    def test_lightweight_confirmation_defaults_to_cancel(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from cytv.desktop import Channel
+        from cytv.prompts import HD_PROMPT
+        for action, answer in [('enter', 'n'), ('cancel', 'n'), ('accept', 'y')]:
+            w = Wizard()
+            self.addCleanup(w.close)
+            w.channel = Channel(lambda *_: None)
+            w.show()
+            self.app.processEvents()
+            w.show_prompt(Prompt(HD_PROMPT + ' [y/N]: '))
+            self.app.processEvents()
+            self.assertEqual(w.form.findChild(QLabel, 'promptTitle').text(), HD_PROMPT)
+            yes, no = w.form.findChildren(QPushButton)
+            self.assertTrue(no.isDefault())
+            self.assertTrue(no.hasFocus())
+            if action == 'enter':
+                QTest.keyClick(no, Qt.Key.Key_Return)
+            else:
+                (no if action == 'cancel' else yes).click()
+            self.assertEqual(w.channel.answers.get_nowait(), answer)
+            w.close()
+
     def test_beta_confirmation_names_the_action_and_cancel(self):
         from cytv.desktop import Channel
         for choice, action in (('y','Try Root Beta'),('n','Cancel')):
@@ -803,6 +917,194 @@ class GuiTests(unittest.TestCase):
         w.home()
         self.assertTrue(w.check_panel.isHidden())
         self.assertEqual(w.check_panel.toPlainText(), '')
+
+    def test_check_progress_uses_latest_status_and_keeps_unknown_separate(self):
+        w = Wizard()
+        self.addCleanup(w.close)
+        w.running = True
+        self.addCleanup(setattr, w, 'running', False)
+        w.receive('step', (3, 'Prepare the TV connection', True))
+        self.assertIn('Current step', w.step_numbers[2].accessibleName())
+        self.assertIn('Finished', w.step_numbers[1].accessibleName())
+        self.assertIn('Not started', w.step_numbers[3].accessibleName())
+        self.assertEqual(w.progress.accessibleName(), 'Prepare the TV connection')
+
+        def check(name, status):
+            w.receive('check', dict(id=name, label=name, status=status, detail=''))
+
+        check('SSH', 'running')
+        self.assertFalse(w.progress_message.isHidden())
+        self.assertIn('SSH', w.progress_message.text())
+        self.assertEqual(w.progress.accessibleDescription(), w.progress_message.text())
+        check('SSH', 'pass')
+        self.assertTrue(w.progress_message.isHidden())
+        check('Runtime', 'unknown')
+        check('Pairing', 'fail')
+        check('Inventory', 'pending')
+        for label in ('Passed 1', 'Could not verify 1', 'Failed 1', 'Not checked 1'):
+            self.assertIn(label, w.check_panel.toPlainText())
+            self.assertIn(label, w.check_panel.accessibleDescription())
+        self.assertNotIn('Checking…', w.check_panel.toPlainText())
+        w.receive('done', 1)
+        self.assertIn('Failed · Pairing', w.subtitle.text())
+        self.assertIn('Could not verify · Runtime', w.subtitle.text())
+        self.assertIn('Failed', w.step_numbers[2].accessibleName())
+        w.home()
+        self.assertTrue(w.progress_message.isHidden())
+        self.assertNotIn('SSH', w.progress.accessibleDescription())
+
+    def test_details_search_navigates_literal_unicode_matches_without_changing_report(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        w = Wizard()
+        self.addCleanup(w.close)
+        w.resize(900, 680)
+        w.show()
+        w.activateWindow()
+        w.preview.hide()
+        w.content.clear()
+        w.receive('text', '📺 <ssh> Москва [TV].')
+        for index in range(60):
+            w.receive('text', f'Log entry {index}')
+        w.receive('text', 'Москва TV! is not a literal match')
+        w.receive('text', '⚙ МОСКВА [tv].')
+        report = Path(self.directory.name) / 'report.json'
+        original = b'{"action":"doctor","checks":{}}'
+        report.write_bytes(original)
+        w.receive('report', report)
+        w.receive('done', 1)
+        self.app.processEvents()
+        focused = self.app.focusWidget()
+        w.details_toggle.setChecked(True)
+        self.app.processEvents()
+        self.assertIs(focused, self.app.focusWidget())
+        w.details_toggle.setChecked(False)
+        QTest.keyClick(w, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+        self.app.processEvents()
+        search = w.details_search
+        self.assertTrue(search.field.hasFocus())
+        self.assertTrue(w.details.isVisible())
+        markup = w.details.toHtml()
+
+        def match(expected, counter):
+            self.app.processEvents()
+            self.assertEqual(search.count.text(), counter)
+            selection, = w.details.extraSelections()
+            self.assertEqual(selection.cursor.selectedText(), expected)
+            position = w.details.viewport().mapTo(w.reading.viewport(), w.details.cursorRect(selection.cursor).center())
+            self.assertTrue(w.reading.viewport().rect().contains(position), position)
+
+        search.field.setText('москва [tv].')
+        match('Москва [TV].', '1 / 2')
+        QTest.keyClick(search.field, Qt.Key.Key_Return)
+        match('МОСКВА [tv].', '2 / 2')
+        search.next.click()
+        match('Москва [TV].', '1 / 2')
+        QTest.keyClick(search.field, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+        match('МОСКВА [tv].', '2 / 2')
+        search.previous.click()
+        match('Москва [TV].', '1 / 2')
+        search.field.setText('Details')
+        self.assertEqual(search.count.text(), 'No matches')
+        self.assertFalse(search.next.isEnabled())
+        self.assertFalse(search.previous.isEnabled())
+        self.assertEqual(w.details.extraSelections(), [])
+        QTest.keyClick(search.field, Qt.Key.Key_Escape)
+        self.assertEqual(search.field.text(), '')
+        self.assertEqual(search.count.text(), '')
+        search.field.setText('<SSH>')
+        match('<ssh>', '1 / 1')
+        self.assertEqual(w.details.toHtml(), markup)
+        saved = report.with_name('export.json')
+        with patch('cytv.gui.QFileDialog.getSaveFileName', return_value=(str(saved), 'JSON')):
+            w.save_report()
+        self.assertEqual(saved.read_bytes(), original)
+        self.assertEqual(report.read_bytes(), original)
+        w.details_toggle.click()
+        self.assertEqual(search.field.text(), '')
+        self.assertEqual(w.details.extraSelections(), [])
+        self.assertTrue(search.isHidden())
+
+    def test_details_search_follows_new_matches_and_never_takes_password_focus(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        w = Wizard()
+        self.addCleanup(w.close)
+        w.show()
+        w.activateWindow()
+        w.preview.hide()
+        self.app.processEvents()
+        w.receive('text', 'Earlier operation')
+        w.details_toggle.click()
+        search = w.details_search
+        search.field.setText('retry')
+        self.assertEqual(search.count.text(), 'No matches')
+        w.receive('text', 'Retry now or retry later')
+        self.app.processEvents()
+        search.next.click()
+        w.receive('text', 'Retry after restart')
+        self.app.processEvents()
+        self.assertEqual(search.count.text(), '2 / 3')
+        w.receive('done', 0)
+        self.app.processEvents()
+        self.assertTrue(search.field.hasFocus())
+        QTest.keyClick(search.field, Qt.Key.Key_Return)
+        self.assertEqual(search.count.text(), '3 / 3')
+        search.clear.click()
+        self.assertTrue(search.field.hasFocus())
+        self.assertEqual(w.details.extraSelections(), [])
+        search.field.setText('retry')
+        w.show_prompt(Prompt('Developer Mode passphrase: ', secret=True))
+        self.app.processEvents()
+        secret = w.form.findChild(QLineEdit)
+        self.assertTrue(secret.hasFocus())
+        QTest.keyClick(secret, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+        self.assertTrue(secret.hasFocus())
+        w.details_toggle.setChecked(True)
+        self.assertTrue(w.details.isVisible())
+        self.assertTrue(search.isHidden())
+        QTest.keyClicks(secret, 'secret')
+        self.assertEqual(secret.text(), 'secret')
+        self.assertEqual(search.field.text(), '')
+        self.assertNotIn('secret', w.details.toPlainText())
+
+    def test_failure_advice_and_details_controls_fit_translated_small_window(self):
+        from cytv import i18n
+        from cytv.failure_help import GUIDES
+        code = 'foreign-home-handoff-required'
+        title, detail, next_step, edit = GUIDES[code]
+        for language in set(i18n.LANGUAGES) - {'auto'}:
+            with self.subTest(language=language), patch('cytv.i18n.system_languages', return_value=[language]):
+                w = Wizard()
+                try:
+                    w.resize(900, 680)
+                    w.show()
+                    w.preview.hide()
+                    w.receive('text', detail)
+                    w.receive('failure-help', dict(code=code, title=title, detail=detail,
+                                                   next_step=next_step, can_edit_connection=edit))
+                    w.receive('done', 1)
+                    self.assertIn(code, w.badge.text())
+                    self.assertIn(i18n.translate('Next step'), w.subtitle.text())
+                    self.assertTrue(w.subtitle.property('advice'))
+                    w.details_toggle.click()
+                    search = w.details_search
+                    search.field.setText('xyz0123')
+                    self.app.processEvents()
+                    self.assertEqual(w.width(), 900)
+                    self.assertEqual(w.height(), 680)
+                    self.assertGreater(w.reading.height(), 24)
+                    self.assertEqual(search.field.accessibleName(), i18n.translate('Find in details'))
+                    self.assertEqual(search.count.text(), i18n.translate('No matches'))
+                    for button in (search.previous, search.next, search.clear):
+                        self.assertTrue(search.rect().contains(button.geometry()))
+                        self.assertTrue(button.accessibleName())
+                    w.home()
+                    self.assertFalse(w.subtitle.property('advice'))
+                    self.assertNotIn(code, w.badge.text())
+                    self.assertEqual(search.field.text(), '')
+                finally:
+                    w.close()
 
     def test_error_text_is_red_and_escaped_without_coloring_progress(self):
         w = Wizard()
@@ -1014,7 +1316,7 @@ class GuiTests(unittest.TestCase):
         buttons = {b.text(): b for b in w.form.findChildren(QPushButton) if b.isVisible()}
         self.assertEqual(set(buttons), {
             'Check TV status', 'Return to LG Home', 'Uninstall Clean Your TV',
-            'Advanced', 'Back to start'})
+            'Advanced', 'Check storage only', 'Back to start'})
         self.assertTrue(buttons['Check TV status'].hasFocus())
         for label in ('Check TV status', 'Return to LG Home', 'Uninstall Clean Your TV'):
             button = buttons[label]

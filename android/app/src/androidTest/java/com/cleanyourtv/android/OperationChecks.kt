@@ -339,6 +339,9 @@ class OperationChecks : Instrumentation() {
         val config = JSONObject().put("host", "192.0.2.1").put("edition", edition)
             .put("action", "status").toString()
         check(Operation.begin(config)) { "First operation must start" }
+        val deferred = InstallerService.Callbacks(deferCompletion = true)
+        deferred.emit("""{"kind":"finished","code":0}""")
+        check(Operation.active) { "Python must not release ownership before service cleanup" }
         check(!Operation.begin(config)) { "Second operation must not replace the first" }
         val prompts = LinkedBlockingQueue<JSONObject>()
         Operation.listener = { raw ->

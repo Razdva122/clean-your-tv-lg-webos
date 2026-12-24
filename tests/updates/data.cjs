@@ -19,6 +19,14 @@ const map = new Map(),
     setItem: (k, v) => map.set(k, v)
   };
 assert.equal(data.load(storage), null);
+assert.throws(
+  () =>
+    data.validate({
+      ...s,
+      settings: { 'tvhome.layout': '家'.repeat(1500000) }
+    }),
+  /profile-too-large/
+);
 data.save(storage, s);
 assert.deepEqual(data.load(storage), s);
 data.apply(storage, s);

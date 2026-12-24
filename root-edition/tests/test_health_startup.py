@@ -316,6 +316,69 @@ class StartupHealthTests(unittest.TestCase):
         self.assertEqual(errors,[])
         self.assertGreaterEqual(health.load('route-a')['sequence'],1)
 
+    def test_input_deadline_records_only_the_rejected_frame_for_this_attempt(self):
+        import hashlib
+        import json
+        from types import SimpleNamespace
+        import emergency_watchdog as watchdog
+
+        self.case.store._save(dict(self.case.intent, phase='trial', enabled=False))
+        journal = d.safe_json(self.case.root/'profile-trial.json')
+        d.save(dict(journal, deadline=60))
+        attempt = 'a' * 32
+        for kind, expected in [('wait', 'wait'), ('late', 'late-ping'), ('early', None),
+                               ('no-guardian', None), ('no-id', None), ('log-error', None)]:
+            with self.subTest(kind=kind), contextlib.ExitStack() as stack:
+                now = [39.25]
+                clock = SimpleNamespace(monotonic=lambda: now[0],
+                    sleep=lambda dt: now.__setitem__(0, now[0] + dt))
+                children = []
+                def start(args, **kwargs):
+                    children.append(Observer(kwargs['pass_fds'][0], b''))
+                    return children[-1]
+
+                def feed(readers, *_):
+                    now[0] += .5
+                    health.guardian_ping('route-a')
+                    if kind == 'early':
+                        frame = 'READY\nPING'
+                    elif kind == 'late':
+                        frame = 'READY' if now[0] < 40 else 'PING'
+                    else:
+                        frame = 'WAIT %d' % int(now[0] * 1000)
+                    os.write(children[0].fd, (frame + '\n').encode())
+                    return readers, [], []
+
+                for module in (emergency, health, watchdog):
+                    stack.enter_context(patch.object(module, 'time', clock))
+                stack.enter_context(patch.dict(os.environ, CYTV_ROOT_ENABLE_ATTEMPT='' if kind == 'no-id' else attempt))
+                stack.enter_context(patch.object(watchdog, 'select', SimpleNamespace(select=feed)))
+                stack.enter_context(patch.object(emergency.subprocess, 'Popen', side_effect=start))
+                ready = stack.enter_context(patch.object(emergency, 'save_ready'))
+                stack.enter_context(patch.object(emergency, 'completed', side_effect=lambda _: ready.called))
+                log = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+                stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+                if kind == 'log-error':
+                    stack.enter_context(patch.object(log, 'write', side_effect=OSError()))
+                if kind == 'no-guardian':
+                    stack.enter_context(patch.object(health, 'require_guardian', side_effect=FileNotFoundError()))
+                else:
+                    health.guardian_ping('route-a')
+                if kind == 'early':
+                    emergency.supervise('route-a')
+                    ready.assert_called_once()
+                else:
+                    label = 'Guardian' if kind == 'no-guardian' else 'Input'
+                    with self.assertRaisesRegex(RuntimeError, label + ' not ready within guarded startup deadline'):
+                        emergency.supervise('route-a')
+                    ready.assert_not_called()
+                self.assertEqual(len(children), int(kind != 'no-guardian'))
+                if expected:
+                    tag = hashlib.sha256(('input-deadline:v1:' + attempt + ':' + expected).encode()).hexdigest()
+                    self.assertEqual(json.loads(log.getvalue()), {'event': 'input-deadline', 'tag': tag})
+                else:
+                    self.assertEqual(log.getvalue(), '')
+
     def test_missing_guardian_pulse_stops_before_input_and_preserves_reserve(self):
         journal=d.safe_json(self.case.root/'profile-trial.json');journal['deadline']=60;d.save(journal)
         now=[0.0]

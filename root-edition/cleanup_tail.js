@@ -323,7 +323,7 @@ async function readDefaultApps(allowMissing) {
     throw Error('cleanup-readback-malformed');
   return settings.settings.defaultApps;
 }
-function unownedRouting(allowNative, ribbon) {
+function unownedRouting(allowNative, ribbon, qml) {
   var evidence = [
     'profile-trial.json',
     'persistent-intent.json',
@@ -354,9 +354,21 @@ function unownedRouting(allowNative, ribbon) {
     }
     if (
       !object(selection) ||
-      (ribbon
-        ? selection.schema !== 5
-        : [1, 2, 3].indexOf(selection.schema) === -1) ||
+      (qml
+        ? selection.schema !== 4 ||
+          selection.routing !== 'compositor-keyfilter-v1' ||
+          !object(selection.admission) ||
+          selection.admission.target_sha256 !== record.routes.target_sha256 ||
+          !object(selection.admission.target) ||
+          !object(record.routes.target) ||
+          ['dev', 'ino', 'size'].some(function (key) {
+            return (
+              selection.admission.target[key] !== record.routes.target[key]
+            );
+          })
+        : ribbon
+          ? selection.schema !== 5
+          : [1, 2, 3].indexOf(selection.schema) === -1) ||
       selection.backend !== 'c1-native-gate' ||
       selection.experimental !== true
     )
@@ -366,7 +378,7 @@ function unownedRouting(allowNative, ribbon) {
         ? ['c1-gate/active']
         : ['c1-keyfilter/ownership.json', 'c1-keyfilter/pending.json']
     );
-  } else if (ribbon || record.profileless_cleanup_eligible !== true)
+  } else if (qml || ribbon || record.profileless_cleanup_eligible !== true)
     return false;
   return (
     !Object.keys(backup).some(function (name) {
@@ -626,6 +638,50 @@ function stockBspOverlay(mounts, overlay, homeDevice, appDevice, homeName) {
   }
   return false;
 }
+// Schema 4 runs LG Home inside the compositor. There is no separate Home
+// executable or configd filter chain to attest. Repeat the runtime's live
+// entry-file check here, even after private Python and the guardian are gone.
+async function stockQml() {
+  function status() {
+    return childRead(
+      '/sbin/initctl',
+      ['status', 'surface-manager'],
+      5000,
+      'home-profiles'
+    );
+  }
+  var job = await status(),
+    match = /^surface-manager start\/running, process ([1-9][0-9]*)$/.exec(
+      job.trim()
+    );
+  if (!match) throw Error('route-changed');
+  var proc = '/proc/' + match[1];
+  function start() {
+    if (fs.readlinkSync(proc + '/exe') !== '/usr/bin/surface-manager-starfish')
+      throw Error('route-changed');
+    var stat = fs.readFileSync(proc + '/stat', 'utf8'),
+      ticks = stat.slice(stat.lastIndexOf(')') + 2).split(/\s+/)[19];
+    if (!/^[0-9]+$/.test(ticks)) throw Error('route-changed');
+    return ticks;
+  }
+  var before = start(),
+    raw = fs.readFileSync(proc + '/environ'),
+    overrides = raw
+      .toString()
+      .split('\0')
+      .filter(function (item) {
+        return item.indexOf('LSM_MAIN_QML=') === 0;
+      });
+  if (
+    raw.length > 65536 ||
+    overrides.length > 1 ||
+    (overrides.length &&
+      !/^LSM_MAIN_QML=(?:qrc:\/\/\/main\.qml)?$/.test(overrides[0])) ||
+    (await status()) !== job ||
+    start() !== before
+  )
+    throw Error('route-changed');
+}
 async function compositorStock(capture) {
   var conflicts = [];
   var lookupError;
@@ -658,19 +714,38 @@ async function compositorStock(capture) {
       throw Error('route-changed');
   }
   var proof = record.routes,
+    qml = !capture && proof.embedded_qml === true,
     ribbon =
       !capture &&
       proof.target_sha256 ===
         '5b1ff581d4d3ed82630b8eed784739fbc23bbc68eaf71e219fcdd4b49e0e0d07',
-    homeName = ribbon ? 'surface-manager-starfish' : 'com.webos.app.home',
+    embedded = qml || ribbon,
+    homeName = embedded ? 'surface-manager-starfish' : 'com.webos.app.home',
     home = '/usr/bin/' + homeName,
     app = '/usr/palm/applications/com.webos.app.home';
-  if (!unownedRouting(!capture, ribbon) || (!capture && !object(proof.target)))
+  if (
+    (qml && ribbon) ||
+    !unownedRouting(!capture, ribbon, qml) ||
+    (!capture && !object(proof.target))
+  )
     throw Error('route-changed');
-  if (ribbon && exists('/usr/bin/com.webos.app.home'))
+  if (embedded && exists('/usr/bin/com.webos.app.home'))
     throw Error('route-changed');
   if (capture || proof.settings_absent === true) {
-    if (!stockProfilesEligible() || (await readDefaultApps(true)) !== null)
+    if (!stockProfilesEligible()) throw Error('route-changed');
+    var defaults = await readDefaultApps(true);
+    // Selecting LG Home in Home Chooser can turn an absent setting into an
+    // explicit stock destination after removal. Keep the original proof intact.
+    if (
+      defaults !== null &&
+      (capture ||
+        ribbon ||
+        record.stage !== 'verified-clean' ||
+        record.state !== 'complete' ||
+        record.current !== true ||
+        Object.keys(defaults).length !== 1 ||
+        defaults.home !== 'com.webos.app.home')
+    )
       throw Error('route-changed');
   }
   var before = fs.lstatSync(home),
@@ -697,7 +772,7 @@ async function compositorStock(capture) {
     !identity(before, fs.lstatSync(home))
   )
     throw Error('route-changed');
-  if (!ribbon) {
+  if (!embedded) {
     var manifest = JSON.parse(read(openDir(app), 'appinfo.json').toString());
     if (
       manifest.id !== 'com.webos.app.home' ||
@@ -731,17 +806,17 @@ async function compositorStock(capture) {
     if (
       mount.target === '/' ||
       (!coversMount(mount.target, home) &&
-        (ribbon || !coversMount(mount.target, app)))
+        (embedded || !coversMount(mount.target, app)))
     )
       return;
     if (mount.target !== '/usr' || systemImage) throw Error('route-changed');
-    var appDevice = ribbon ? null : fs.lstatSync(app).dev;
+    var appDevice = embedded ? null : fs.lstatSync(app).dev;
     var stock =
       mount.filesystem === 'overlay'
         ? stockBspOverlay(mounts, mount, before.dev, appDevice, homeName)
         : /^\/dev\/mmcblk[0-9]+p[0-9]+$/.test(mount.source) &&
           mmcImageDevice(mount) === before.dev &&
-          (ribbon || appDevice === before.dev);
+          (embedded || appDevice === before.dev);
     if (!stock) throw Error('route-changed');
     systemImage = true;
   });
@@ -753,6 +828,10 @@ async function compositorStock(capture) {
     throw Error('route-changed');
   } catch (error) {
     if (error.systemprofile_missing !== true) throw error;
+  }
+  if (qml) {
+    await stockQml();
+    return proof;
   }
   var chain = (
     await rpc('key-filters', {
@@ -1229,7 +1308,7 @@ function requireIdle() {
         throw processGuard('owned-path');
     });
 }
-function retire(path, inventory, pin, removeRoot, scratch) {
+function planRetirement(path, inventory, pin, scratch) {
   if (scratch && !supportPath(path, 'root-tail'))
     throw Error('invalid-tail-stage');
   if (!exists(path)) return;
@@ -1261,6 +1340,7 @@ function retire(path, inventory, pin, removeRoot, scratch) {
           info = fs.lstatSync(full);
         if (info.isSymbolicLink()) {
           if (
+            path === bootRoot ||
             info.uid !== uid ||
             (!scratch &&
               (!inventory ||
@@ -1313,7 +1393,10 @@ function retire(path, inventory, pin, removeRoot, scratch) {
               if (!identity(info, fs.fstatSync(file)))
                 throw Error('runtime-member-changed');
             } finally {
-              fs.closeSync(file);
+              // Hold the three possible session files across retirement so
+              // an unlinked inode cannot be reused by a replacement.
+              if (path === bootRoot && !pin) opened.push(file);
+              else fs.closeSync(file);
             }
           }
           plan.push({ fd: fd, name: name, info: info, dir: false });
@@ -1325,7 +1408,45 @@ function retire(path, inventory, pin, removeRoot, scratch) {
     if (!identity(item.info, fs.lstatSync(at(item.fd, item.name))))
       throw Error('cleanup-member-changed');
   });
-  plan.forEach(function (item) {
+  if (path === bootRoot && pin) {
+    if (
+      plan.length !== pin.items.length ||
+      plan.some(function (item, index) {
+        var before = pin.items[index];
+        return item.name !== before.name || !identity(item.info, before.info);
+      })
+    )
+      throw Error('cleanup-member-changed');
+  }
+  return { root: root, dev: info.dev, ino: info.ino, items: plan };
+}
+function retirementParent(path, root) {
+  var slash = path.lastIndexOf('/'),
+    parent = openDir(path.slice(0, slash), true),
+    name = path.slice(slash + 1);
+  if (!identity(fs.fstatSync(root), fs.lstatSync(at(parent, name))))
+    throw Error('cleanup-root-changed');
+  return { fd: parent, name: name };
+}
+function preflightGate(entry) {
+  var start = opened.length;
+  try {
+    var gate = planRetirement(entry.path, null, entry, true);
+    if (gate) retirementParent(entry.path, gate.root);
+  } finally {
+    while (opened.length > start) fs.closeSync(opened.pop());
+  }
+}
+function retire(path, inventory, pin, removeRoot, scratch) {
+  var checked = planRetirement(path, inventory, pin, scratch);
+  if (!checked) {
+    if (path === bootRoot && pin) throw Error('cleanup-root-changed');
+    return;
+  }
+  // Validate the runtime parent before the first unlink as well as before
+  // rmdir. A sticky ancestor does not qualify as a private runtime parent.
+  if (path === runtime) retirementParent(path, checked.root);
+  checked.items.forEach(function (item) {
     var path = at(item.fd, item.name);
     if (!identity(item.info, fs.lstatSync(path)))
       throw Error('cleanup-member-changed');
@@ -1333,13 +1454,9 @@ function retire(path, inventory, pin, removeRoot, scratch) {
     fs.fsyncSync(item.fd);
   });
   if (removeRoot) {
-    var slash = path.lastIndexOf('/'),
-      parent = openDir(path.slice(0, slash), true),
-      name = path.slice(slash + 1);
-    if (!identity(fs.fstatSync(root), fs.lstatSync(at(parent, name))))
-      throw Error('cleanup-root-changed');
-    fs.rmdirSync(at(parent, name));
-    fs.fsyncSync(parent);
+    var parent = retirementParent(path, checked.root);
+    fs.rmdirSync(at(parent.fd, parent.name));
+    fs.fsyncSync(parent.fd);
   }
 }
 function finalizeFence() {
@@ -1455,15 +1572,27 @@ function canRecheckBoot() {
       throw Error('different-removal-intent');
     if (mode === 'inspect') {
       var runtimeCleanup = record && record.runtime_cleanup;
+      // The coordinator already completed the package checks under lock.
+      // Running it again would create a new boot marker on each reconnect.
+      // A missing marker authorizes only the ordinary locked tail readback.
+      var waiting =
+        runtimeCleanup &&
+        runtimeCleanup.wait_for_volatile_boot === true &&
+        record.stage === 'private-cleanup' &&
+        !record.final_fence;
       process.stdout.write(
         JSON.stringify({
           operation: id,
           removal: removal,
-          state: canRecheckBoot()
-            ? 'coordinator-ready'
-            : runtimeCleanup
-              ? 'tail-ready'
-              : 'not-ready'
+          state: waiting
+            ? exists(bootRoot)
+              ? 'restart-required'
+              : 'tail-ready'
+            : canRecheckBoot()
+              ? 'coordinator-ready'
+              : runtimeCleanup
+                ? 'tail-ready'
+                : 'not-ready'
         })
       );
     } else if (mode === 'stock-proof' || mode === 'capture-stock-proof') {
@@ -1666,6 +1795,17 @@ function canRecheckBoot() {
         // The parent is allowed to wait for its own child tail with the same flock.
         // Other users of this private runtime prevent retirement.
         requireIdle();
+        // Refuse known blockers before losing the coordinator or recording
+        // boot retirement. Keep the original session pinned, then recheck
+        // each tree at retirement. A new session must fail final readback.
+        var bootFiles = {
+          'session.lock': true,
+          'session.json': true,
+          'normal.json': true
+        };
+        var boot = planRetirement(bootRoot, bootFiles, null, false);
+        if (boot) retirementParent(bootRoot, boot.root);
+        gates.forEach(preflightGate);
         (record.support_stages || []).forEach(function (stage) {
           if (!supportPath(stage.path, 'product'))
             throw Error('invalid-support-stage');
@@ -1684,12 +1824,7 @@ function canRecheckBoot() {
           write(directory, 'clean-removal-' + id + '.json', record);
         }
         retire(runtime, cleanup.files, null, true);
-        retire(
-          bootRoot,
-          { 'session.lock': true, 'session.json': true, 'normal.json': true },
-          null,
-          true
-        );
+        if (boot) retire(bootRoot, bootFiles, boot, true);
         gates.forEach(function (entry) {
           retire(entry.path, null, entry, true, true);
         });

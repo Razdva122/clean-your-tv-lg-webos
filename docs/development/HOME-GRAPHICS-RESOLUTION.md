@@ -53,14 +53,49 @@ payload, substitute equal-version bytes or bypass a baseline/rollback refusal.
 
 The candidate desktop/console and Android installers embed both Home packages
 and both complete Root bundles. Before pairing/provisioning/install effects on a
-fresh installation, query only `getSystemInfo` with `keys: ["UHD"]` on
+fresh installation, query `getSystemInfo` with `keys: ["UHD"]` on
 `com.webos.service.tv.systemproperty`. LG documents this property since webOS 1.2:
 [TV Device Information](https://webostv.developer.lge.com/develop/references/tv-device-information).
 A successful reply with boolean true or exact string `true` selects 1920×1080;
-false or exact `false` selects 1280×720. Missing, denied or malformed capability
-stops the operation without guessing. Model names, current application viewport
-and HDMI/video dimensions are not detection inputs. Status and retained recovery
-remain available without a new capability query.
+false or exact `false` defaults to 1280×720. Missing, denied or malformed capability
+stops the operation without guessing. Status and retained recovery remain available
+without a new capability query.
+
+### No-root popup coverage
+
+On a verified non-UHD **Developer Mode** install, read the current graphics
+output before choosing the Home and Ribbon pair. The native popup can keep its
+source dimensions even when a regular card is scaled to fill the display.
+Fitting the browser content alone cannot enlarge that surface. See the
+[W22L investigation and acceptance gaps](../history/2026-12-15-issue1096-popup.md).
+
+The installer sends a bounded Node program through the existing SSH session.
+It connects to the local Wayland socket `/tmp/xdg/wayland-0`, enumerates at
+most four outputs and reads [wl_output v2](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_output)
+events. It creates no surfaces, requests no input and changes no settings.
+The socket deadline is one second and the SSH command deadline is four seconds.
+
+Only an unambiguous current 1920×1080 landscape output at the origin with
+normal orientation and unit scale changes the selection to the existing
+1080p pair. A portrait auxiliary output is allowed. A 720p output, missing
+access, unsupported protocol, incomplete result or ambiguous layout keeps
+the default 720p pair. Model, SDK, firmware and panel dimensions play no role.
+See `tv.popup_output` and `tv.graphics_resolution` in the installation report.
+The observation cannot confirm how WAM sized the new window.
+
+Root, No-root over Root SSH, signed update feeds and retained recovery keep
+their existing selection rules. No package is rewritten to change its size.
+
+### IR Home context
+
+The first IR launch also disappeared from the window list after about two
+seconds. If the context bridge times out, Home keeps the pending window
+transparent and requests fresh context once within 3.8 seconds total. Each
+reply still needs a current generation, session and fresh observation.
+Back, blur, a newer activation and page hiding invalidate the pending show.
+The recording does not identify which service timed out, if any.
+
+### Package integrity and updates
 
 Selection is from a fixed, hashed payload catalogue; the selected package must
 have the expected ID, version and `appinfo.json` resolution before personalization.

@@ -15,6 +15,7 @@ import intent_runtime as startup_policy
 LATE_WAIT = .75
 PREPARE_WINDOW = .5
 PREPARE = ('Request Power Off', 'Request Active Standby', 'Prepare Active Standby')
+POWER_ON_STAGES = ('Request Power On', 'Prepare Power On', 'LastInput Ready', 'Screen On')
 
 
 def query():
@@ -207,20 +208,30 @@ class PowerState:
             raise ValueError('Invalid power subscription')
         prepared = self.preparation(value)
         state=value['state']
+        direction=value.get('onOff')
+        processing=value.get('processing')
         diagnostic = None if self.primed else 'initial-state'
-        if state == 'Active':
+        if 'onOff' in value and direction not in ('on','off'):
+            self.close('unknown-state'); diagnostic='unknown-state'
+        elif ((state == 'Active' and direction != 'off' and processing)
+              or (state in ('Active Standby','Power Off','Suspend')
+                  and (direction == 'on' or processing in POWER_ON_STAGES))):
+            # C3 reports Active Standby through Prepare Power On and Screen On.
+            # Keep only the pending wake count. Until a settled Active, duplicate
+            # standby frames cannot renew shutdown proof from the previous ON.
             self.clear()
-            if value.get('onOff') == 'off':
+            self.on = False
+            self.revision += 1
+            diagnostic = 'processing'
+        elif state == 'Active':
+            self.clear()
+            if direction == 'off':
                 # Firmware sends Active/off preparation before explicit standby.
                 # Retain only this stream's prior ON: preparation alone grants
                 # neither shutdown proof nor an observed wake.
                 self.asleep = False
                 self.revision += 1
                 diagnostic = 'onoff-off'
-            elif value.get('processing') is True:
-                # Keep a proven OFF pending while power-on is processing.
-                self.revision += 1
-                diagnostic = 'processing'
             else:
                 if not self.on: diagnostic = 'active-observed'
                 if self.asleep:
@@ -231,6 +242,11 @@ class PowerState:
                 self.on = True
         elif state == 'Screen Saver':
             self.close('screen-saver'); self.on=True; diagnostic='screen-saver'
+        elif state == 'Suspend' and self.asleep:
+            # Quick Start+ can suspend between Active Standby and Active. Leave
+            # the observed edge and its original deadline alone, even on repeats.
+            self.revision += 1
+            diagnostic = 'suspended'
         elif state in ('Active Standby','Power Off'):
             self.revision += 1
             if self.primed and self.on:

@@ -83,8 +83,8 @@ before enabling updates.
 Without `--apply`, the script prints the permission plan. Use the packaged setup,
 not repository source `system-updater/setup.py`.
 
-If Home Root shows `Denied methods call status` immediately after preparation,
-close and reopen **Home Root** once. If it persists, save diagnostics and check
+If Clean Your TV Home shows `Denied methods call status` immediately after preparation,
+close and reopen **Clean Your TV Home** once. If it persists, save diagnostics and check
 status; retain supervisor and recovery state.
 
 ## Updating every component from the TV

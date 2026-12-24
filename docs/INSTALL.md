@@ -117,6 +117,53 @@ If interrupted, use **Check TV status** first. Use **Finish Root setup** only wh
 offered for a verified installation. If the state remains uncertain, save the
 diagnostic report and keep recovery files. [Recovery](RECOVERY.md).
 
+<a id="home-chooser"></a>
+
+### Optional: let Home Chooser manage the Home button (Root)
+
+[Home Chooser](https://github.com/webosbrew/home-chooser) is a separate Homebrew
+Channel app that decides which launcher the Home button opens. When it is
+installed, Root setup and Root reinstallation show a separate step, **How should
+the Home button work?**, with two choices. A reinstallation asks before
+anything is removed and preselects the choice recorded on the TV. The desktop
+wizard keeps the answer when you continue an interrupted reinstallation.
+
+- **CYTV Home Replace** (default for a new installation): Clean Your TV controls
+  the Home button itself with Change Home, as in the standard Root setup.
+- **Home Chooser Home Replace**: Home Chooser manages the Home button and Clean
+  Your TV never turns on Change Home.
+
+Without Home Chooser this step is not shown and the standard Root setup is
+unchanged. To use Home Chooser Home Replace:
+
+1. **Install Home Chooser from Homebrew Channel and open it once before you
+   install Clean Your TV.** Opening it finishes Home Chooser's own root setup.
+2. Make sure **LG Home** is selected in Home Chooser. This is the default after
+   installing Home Chooser. If another launcher is selected, installation stops
+   and asks you to select LG Home in Home Chooser first; it never changes or
+   removes Home Chooser. This check also applies to CYTV Home Replace.
+3. Install Root and choose **Home Chooser Home Replace** (console:
+   `--home-manager home-chooser`; on-TV installer: the same button on the review
+   screen). With the option, a missing Home Chooser stops installation before
+   any change; it never falls back to Change Home.
+4. After installation, open Home Chooser and select **Clean Your TV Home**.
+   The desktop installer checks the selection automatically. In the console,
+   confirm when you are ready to check again. Neither changes the selection.
+5. For the button test, open an app or input, press **Home** once on the physical
+   remote and report what opened. To finish without testing, choose **Later** on
+   the computer or answer **No** in the console. The button remains untested.
+
+In this mode, Home Chooser handles the Home button and triple-Home. Clean Your TV
+leaves its key filter and guardian off. Home settings hides **Change Home** and
+the startup choices under **Open Clean Your TV first**. To switch back, choose
+**Restore LG Home in Home Chooser**, then select **LG Home** in the panel.
+
+> [!IMPORTANT]
+> **Before removing Clean Your TV, select LG Home in Home Chooser.** Removal
+> itself does not change Home Chooser. The installer reminds you in its removal
+> confirmation; the on-TV installer reminds you while another launcher is
+> still selected.
+
 <a id="7-verify-before-daily-use"></a>
 
 ### Set up your Clean Your TV
@@ -173,7 +220,10 @@ inactive recovery evidence is retained intentionally.
 already-rooted ARM32 TV, effective root services, a verified candidate package
 and passing runtime/storage checks. For Root, choose
 **Install and activate** and confirm once. The Installer sets up Root Home,
-Root Updater and System Updater together, then activates Root Home. If it
+Root Updater and System Updater together, then activates Root Home.
+When Home Chooser is installed, the review screen asks **How should the Home
+button work?**; **Home Chooser Home Replace** installs the same components
+without activating Root Home, see [Home Chooser](#home-chooser). If it
 finds compatible settings from a previous Clean Your TV Home setup, it
 imports them automatically. If the TV needs the bundled Python runtime, the
 confirmation includes preparing it and proceeding only after the TV passes
@@ -250,7 +300,7 @@ End-to-end Termux and C5/webOS 26 compatibility remain unverified.
 ## Root GUI after supervisor setup
 
 If Software updates shows `Denied methods call status`, close and reopen
-**Home Root** once. If it persists, save diagnostics and check status; keep
+**Clean Your TV Home** once. If it persists, save diagnostics and check status; keep
 supervisor and recovery state. See [update preparation](UPDATES.md#one-time-computer-preparation).
 
 <!-- Anchors retained for links to earlier guide headings. -->

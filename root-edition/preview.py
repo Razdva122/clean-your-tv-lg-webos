@@ -35,7 +35,7 @@ def prepare(version='0.0.1', resolution=None):
         info['resolution'] = resolution
     # Root's bundled theme engine is versioned independently of No-root Home.
     info['themeEngineVersion'] = '1.23.5'
-    info.update(id=APP_ID, title='Home Root', version=version, appCategory=['home'], icon='home-root-icon.png', largeIcon='home-root-largeIcon.png')
+    info.update(id=APP_ID, title='Clean Your TV Home', version=version, appCategory=['home'], icon='home-root-icon.png', largeIcon='home-root-largeIcon.png')
     info.update(defaultWindowType='card', transparent=False,
                 noSplashOnLaunch=True, spinnerOnLaunch=False)
     # Root does not load the No-root renewal panel.
