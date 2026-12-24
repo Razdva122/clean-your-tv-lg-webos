@@ -895,6 +895,7 @@ class OperationTests(unittest.TestCase):
     def test_status_distinguishes_an_absent_home_input_from_unavailable_readback(self):
         for reply, expected in (
                 ({'returnValue': True, 'devices': [{'id': 'hdmi1'}]}, 'absent'),
+                ({'returnValue': True, 'devices': [{}, {'appId': operations.HOME}]}, 'orphaned'),
                 ({'returnValue': False, 'devices': []}, 'unknown'),
                 ({'returnValue': True, 'devices': [{'label': 'PRIVATE'}]}, 'unknown')):
             with self.subTest(expected=expected):
@@ -954,6 +955,78 @@ class OperationTests(unittest.TestCase):
         self.assertFalse((self.store.device_dir(installer.profile) / 'installation.json').exists())
         self.assertTrue(any(call[0] == 'luna' and call[2].get('id') == 'com.webos.app.home'
                             for call in remote.calls))
+
+    def test_restore_checks_for_a_surviving_input_after_initial_timeout(self):
+        remote = Remote()
+        installer = self.installer(remote)
+        original = remote.luna
+        reads = iter(('orphaned', 'timeout', 'orphaned'))
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/getAllInputStatus'):
+                if next(reads) == 'timeout':
+                    raise UserError('Unavailable', reason_code='operation-timeout')
+                return {'returnValue': True, 'devices': [{'appId': operations.HOME}]}
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        self.assertEqual(installer.status(read_only=True)['device']['home_input'], 'orphaned')
+        with self.assertRaisesRegex(UserError, 'input restoration removal is unconfirmed'):
+            installer.restore()
+        directory = self.store.device_dir(installer.profile)
+        self.assertFalse((directory / 'installation.json').exists())
+        self.assertEqual(json.loads(next(directory.glob('recovery-*.json')).read_text())['stage'], 'pending')
+        self.assertIn(('luna', 'com.webos.applicationManager/launch', {'id': 'com.webos.app.home'}), remote.calls)
+
+    def test_restore_rechecks_a_stale_negative_receipt_after_input_timeout(self):
+        remote = Remote()
+        installer = self.installer(remote)
+        state.private_write(self.store.device_dir(installer.profile) / 'installation.json', b'{"eim_registered":false}')
+        devices = [{'id': operations.HOME}, {'id': 'hdmi1'}]
+        original = remote.luna
+        first = True
+
+        def luna(uri, payload, **kwargs):
+            nonlocal first
+            if uri.endswith('/getAllInputStatus'):
+                if first:
+                    first = False
+                    raise TimeoutError()
+                return {'returnValue': True, 'devices': list(devices)}
+            if uri.endswith('/deleteDevice'):
+                devices.remove({'id': payload['appId']})
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        self.assertTrue(installer.restore()['restored'])
+        self.assertEqual(devices, [{'id': 'hdmi1'}])
+
+    def test_restore_requests_lg_home_after_invalid_or_lost_input_delete_reply(self):
+        for error, remaining in ((ValueError('Invalid TV response'), True), (TimeoutError(), True),
+                                 (TimeoutError(), False)):
+            with self.subTest(error=type(error).__name__, remaining=remaining):
+                remote = Remote()
+                installer = self.installer(remote)
+                original = remote.luna
+                reads = iter((True, remaining))
+
+                def luna(uri, payload, **kwargs):
+                    if uri.endswith('/getAllInputStatus'):
+                        return {'returnValue': True, 'devices': [{'id': operations.HOME}] if next(reads) else []}
+                    reply = original(uri, payload, **kwargs)
+                    if uri.endswith('/deleteDevice'):
+                        raise error
+                    return reply
+
+                remote.luna = luna
+                if remaining:
+                    with self.assertRaisesRegex(UserError, 'input restoration removal is unconfirmed'):
+                        installer.restore()
+                else:
+                    self.assertTrue(installer.restore()['restored'])
+                self.assertEqual(remote.calls.count(('luna', 'com.webos.service.eim/deleteDevice',
+                                                     {'appId': operations.HOME})), 1)
+                self.assertIn(('luna', 'com.webos.applicationManager/launch', {'id': 'com.webos.app.home'}), remote.calls)
 
     def test_home_removal_checks_actual_renewal_service_path(self):
         remote = Remote()

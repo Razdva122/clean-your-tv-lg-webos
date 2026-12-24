@@ -1081,18 +1081,29 @@ def _input_request(installer, method, payload):
         return {}
 
 
-def _input_absent(installer, *, fallback=True):
-    devices = _input_request(installer, 'getAllInputStatus', {}).get('devices')
-    if not isinstance(devices, list) or not all(isinstance(row, dict) and
-            (isinstance(row.get('id'), str) or isinstance(row.get('appId'), str)) for row in devices):
-        return fallback
-    return not any(row.get('appId') == APPS[1] or row.get('id') == APPS[1] for row in devices)
+def home_input_state(reply):
+    """One exact match proves presence. Only a complete list proves absence."""
+    if not isinstance(reply, dict) or reply.get('returnValue') is not True:
+        return 'unknown'
+    devices = reply.get('devices')
+    if not isinstance(devices, list):
+        return 'unknown'
+    if any(isinstance(row, dict) and APPS[1] in (row.get('appId'), row.get('id')) for row in devices):
+        return True
+    if not all(isinstance(row, dict) and any(
+            isinstance(row.get(key), str) and row[key].strip() for key in ('id', 'appId'))
+            for row in devices):
+        return 'unknown'
+    return False
 
 
-def _remove_input_shortcut(installer):
-    """A fixed owned delete can succeed even when the optional list API fails."""
-    return (_input_absent(installer, fallback=False)
-            or _input_request(installer, 'deleteDevice', {'appId': APPS[1]}).get('returnValue') is True)
+def home_input_cleared(remaining, *, observed, acknowledged=True):
+    """An acknowledged delete can stand alone only for an unobserved shortcut."""
+    return remaining is False or (acknowledged and not observed and remaining == 'unknown')
+
+
+def _delete_input_shortcut(installer):
+    return _input_request(installer, 'deleteDevice', {'appId': APPS[1]}).get('returnValue') is True
 
 
 def restore_stock_home(installer, *, allow_legacy_launch_ack=False):
@@ -1211,6 +1222,17 @@ def continue_removal(installer, expected_pending):
     store = installer.store
     evidence = getattr(installer, 'tv_info', {})['removal_evidence'] = {'cleanup': 'pending'}
     guard = profile.get('connection') != 'root-ssh'
+    input_observed = pending.get('cleanup_input_observed') is True
+
+    def read_home_input():
+        # A restart or retry must not turn a known shortcut into an optional check.
+        nonlocal input_observed
+        present = home_input_state(_input_request(installer, 'getAllInputStatus', {}))
+        if present != 'unknown' and present != input_observed:
+            input_observed = present
+            store.checkpoint(profile, cleanup_input_observed=present)
+        return present
+
     # Keep the existing durable field for compatibility with saved removals.
     retained_cleanup_reboot = (guard and pending.get('stage') == 'verified-clean'
                               and pending.get('cleanup_helper_kernel_changed') is True
@@ -1373,7 +1395,7 @@ def continue_removal(installer, expected_pending):
             allow_empty_dirs=any(pending['result'].get(key) is True for key in RETAINED_DIR_FLAGS))
         if not stopped:
             record_restart(decision='observation-blocked')
-        if not stopped or (guard and not _input_absent(installer)):
+        if not stopped or not home_input_cleared(read_home_input(), observed=input_observed):
             raise UserError('TV controls could not be verified. Recovery data was kept.', reason_code='controls-unverified')
         remove_single_tile(installer)
         return finish(pending['result'])
@@ -1692,8 +1714,8 @@ def continue_removal(installer, expected_pending):
         installer.store.checkpoint(installer.profile, cleanup_startup_unavailable=sorted(unavailable))
     if guard:
         device('inventory')
-    inputs_removed = _remove_input_shortcut(installer)
-    installer.store.checkpoint(installer.profile, cleanup_inputs_pending=not inputs_removed)
+    inputs_removed = read_home_input() is False or _delete_input_shortcut(installer)
+    store.checkpoint(profile, cleanup_inputs_pending=input_observed or not inputs_removed)
     if guard:
         device('inventory')
     try:
@@ -1867,9 +1889,13 @@ def continue_removal(installer, expected_pending):
     if guard:
         device('inventory')
         check_surviving_registrations()
-        inputs_removed = _remove_input_shortcut(installer) if not inputs_removed else _input_absent(installer)
-    if not inputs_removed:
-        store.checkpoint(profile, removal_reason='controls-unverified')
+    remaining_input = read_home_input()
+    if not inputs_removed and guard and remaining_input is not False:
+        inputs_removed = _delete_input_shortcut(installer)
+        if inputs_removed:
+            remaining_input = read_home_input()
+    if not home_input_cleared(remaining_input, observed=input_observed, acknowledged=inputs_removed):
+        store.checkpoint(profile, removal_reason='controls-unverified', cleanup_inputs_pending=True)
         raise UserError('TV controls could not be verified. Review recovery options before continuing.', reason_code='controls-unverified')
     if proof is not None and not pending.get('cleanup_boot_release_started'):
         if restarted:
@@ -1892,6 +1918,7 @@ def continue_removal(installer, expected_pending):
         installer.progress('Some temporary recovery files were kept.')
     remove_single_tile(installer)
     store.checkpoint(profile, stage='verified-clean', removal_reason='removal-verified', result=result,
+                     cleanup_inputs_pending=False,
                      cleanup_helper_kernel_changed=retained_cleanup_reboot and
                      any(result.get(key) is True for key in RETAINED_DIR_FLAGS))
     return finish(result)
