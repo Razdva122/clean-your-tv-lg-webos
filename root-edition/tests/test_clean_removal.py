@@ -3262,6 +3262,40 @@ def luna(uri, payload):
         driver.device.rpc=rpc
         return driver,identifier,root,updater,payload,calls,present
 
+    def test_unreadable_home_checks_identify_only_the_failed_call_and_keep_removal_pending(self):
+        from updater.luna import context
+        settings = 'com.webos.settingsservice/getSystemSettings'
+        profiles = 'com.webos.service.systemprofile/getProfiles'
+        for method, check in ((settings, 'home-settings'), (profiles, 'home-profiles')):
+            for reason, expected in (('timeout', 'timeout'), ('malformed-reply', 'invalid-reply'),
+                                     ('incomplete', 'invalid-reply')):
+                with self.subTest(check=check, reason=reason):
+                    driver, identifier, _, _, _, calls, present = self.profileless_fixture()
+                    original = driver.device.rpc
+                    reads = []
+
+                    def rpc(name, data):
+                        if name in (settings, profiles):
+                            reads.append(name)
+                        if name != method:
+                            return original(name, data)
+                        if reason == 'incomplete':
+                            return {'returnValue': True, 'settings': None, 'profiles': {}, 'raw': 'PRIVATE'}
+                        raise context(TimeoutError('PRIVATE'), name, reason)
+
+                    with patch.object(driver.device, 'rpc', side_effect=rpc), patch.object(driver.device, 'log'):
+                        result = driver.clean_remove(identifier)
+                    self.assertEqual(reads, [settings] if method == settings else [settings, profiles])
+                    self.assertEqual(result['stage'], 'original-writers-fenced')
+                    self.assertTrue(present)
+                    self.assertFalse(any(call.startswith('remove-') for call in calls))
+                    failure = result['last_failure']
+                    self.assertEqual(failure['cleanup_step'], 'home-readback')
+                    self.assertEqual(failure.get('cleanup_readback'), {'check': check, 'reason': expected})
+                    if reason != 'incomplete':
+                        self.assertEqual(failure['luna'], {'call': check, 'reason': reason})
+                    self.assertNotIn('PRIVATE', str(failure))
+
     def test_webos5_stock_home_can_remove_from_an_old_fenced_attempt(self):
         driver,identifier,root,updater,payload,calls,present=self.profileless_fixture()
         # Model the published remover's failed attempt, before new support exists.

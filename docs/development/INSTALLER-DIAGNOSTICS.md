@@ -165,10 +165,13 @@ different calls. Older reports may contain only the generic cleanup error.
 
 When Root removal reports `cleanup-check-failed` at `home-readback`, its Python
 coordinator can also identify `home-settings` or `home-profiles`. It records
-`invalid-reply` for an unusable reply, `destination-unverified` for a rejected
-route, or `stock-proof-ineligible` when the retained operation cannot use the
-alternate stock proof. These reasons describe the refusal and never authorize
-cleanup. The report excludes route values, raw replies and exception messages.
+`timeout` when the Luna client returns no data, `invalid-reply` for a malformed
+or incomplete reply, `destination-unverified` for a rejected route, or
+`stock-proof-ineligible` when the retained operation cannot use the
+alternate stock proof. If the settings query times out, the coordinator stops
+before querying profiles. Each reason describes one failed check and never
+authorizes cleanup. The report excludes route values, raw replies and
+exception messages.
 
 ## Root removal journal inspection (#896)
 
