@@ -157,7 +157,7 @@ V diagnostice tlačítka Home pro No-root na počítači nebo Androidu zvolte b�
 
 Pokud ověřená instalace neotevře Clean Your TV tlačítkem Home, zvolte na obrazovce výsledků v No-root **Diagnostika tlačítka Home** nebo v Root **Zkontrolovat stav televizoru**. No-root zobrazí již zaznamenaný výsledek. Zprávu můžete uložit tlačítkem **Uložit diagnostickou zprávu**.
 
-Chcete-li si zprávu ponechat, na obrazovce s výsledkem na počítači zvolte **Uložit diagnostickou zprávu…**. Pokud potřebujete pomoc, otevřete **Nahlásit problém**, prohlédněte návrh a použijte **Zkopírovat návrh** a **Otevřít formulář**. Vložte návrh a přiložte uloženou zprávu, pokud ji máte.
+Chcete-li si zprávu ponechat, na obrazovce s výsledkem na počítači zvolte **Uložit diagnostickou zprávu…**. Pokud potřebujete pomoc, otevřete **Nahlásit problém**, prohlédněte návrh a použijte **Zkopírovat návrh** a **Otevřít formulář**. Do pole **What is visible now?** vložte text návrhu. Pokud máte uložený soubor JSON, přiložte ho v poli **Saved diagnostic report**.
 
 Při žádosti o pomoc uveďte operaci, fázi a poslední úspěšnou kontrolu z obrazovky s výsledkem. Pokud jste po zastavení instalace spustili Doctor, obrazovka ukazuje výsledek diagnostiky. Předchozí chyba instalace je v návrhu hlášení uvedena samostatně.
 

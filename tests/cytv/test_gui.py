@@ -221,7 +221,7 @@ class GuiTests(unittest.TestCase):
             editor.appendPlainText('My own observation')
             buttons = {button.text(): button for button in dialog.findChildren(QPushButton)}
             buttons['Copy draft'].click()
-            self.assertIn('My own observation', QApplication.clipboard().text())
+            self.assertEqual(QApplication.clipboard().text(), editor.toPlainText())
             browser.assert_not_called()
 
             exported = report.with_name('exported.json')
@@ -241,8 +241,33 @@ class GuiTests(unittest.TestCase):
             self.assertTrue(fallback.isVisible())
             self.assertEqual(parse_qs(urlparse(fallback.text()).query), parse_qs(parsed.query))
             self.assertTrue(dialog.isVisible())
+            self.assertTrue(any('Copy draft' in label.text() and label.isVisible()
+                                for label in dialog.findChildren(QLabel)))
+            fallback.selectAll()
+            fallback.copy()
+            self.assertEqual(QApplication.clipboard().text(), fallback.text())
+            buttons['Copy draft'].click()
+            self.assertEqual(QApplication.clipboard().text(), editor.toPlainText())
+            browser.assert_called_once()
         self.assertEqual(report.read_bytes(), previous_report)
         self.assertEqual(calls, [])
+
+    def test_issue_draft_points_to_the_github_fields_in_every_language(self):
+        from cytv import i18n
+        w = Wizard()
+        self.addCleanup(w.close)
+        w.report = Path(self.directory.name) / 'diagnostic.json'
+        w.report.write_text('{"action":"install","phase":"ssh-connect"}', encoding='utf-8')
+        for language in set(i18n.LANGUAGES) - {'auto'}:
+            with self.subTest(language=language):
+                i18n.set_language(language)
+                w.show_issue_draft()
+                dialog = next(d for d in w.findChildren(QDialog) if d.isVisible())
+                hints = [label.text() for label in dialog.findChildren(QLabel) if label.isVisible()]
+                dialog.reject()
+                self.assertTrue(any('What were you trying to do?' in text and 'What is visible now?' in text
+                                    for text in hints), hints)
+                self.assertTrue(any('JSON' in text and 'Saved diagnostic report' in text for text in hints), hints)
 
     def test_issue_draft_handles_a_missing_diagnostic(self):
         from PySide6.QtWidgets import QPlainTextEdit
@@ -260,6 +285,8 @@ class GuiTests(unittest.TestCase):
             self.assertIn('Reason: unknown', dialog.findChild(QPlainTextEdit).toPlainText())
             self.assertTrue(any('Include the visible error' in label.text()
                                 for label in dialog.findChildren(QLabel)))
+            self.assertFalse(any('Saved diagnostic report' in label.text()
+                                 for label in dialog.findChildren(QLabel)))
             browser.assert_not_called()
 
     def test_successful_doctor_continues_setup_with_the_checked_connection(self):

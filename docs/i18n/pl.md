@@ -172,7 +172,7 @@ W diagnostyce przycisku Home dla No-root na komputerze lub Androidzie wybierz zw
 
 Jeśli instalator na komputerze zweryfikuje pakiety, ale przycisk Home nie otwiera Clean Your TV, na ekranie wyników wybierz **Diagnostyka przycisku Home** dla No-root lub **Sprawdź stan telewizora** dla Root. W No-root zobaczysz zapisany wynik. Wybierz **Zapisz raport diagnostyczny**, aby zachować kopię.
 
-Aby zachować kopię na komputerze, na ekranie wyników wybierz **Zapisz raport diagnostyczny…**. Jeśli potrzebujesz pomocy, wybierz **Zgłoś problem**, przejrzyj szkic, a następnie wybierz **Kopiuj szkic** i **Otwórz formularz**. Wklej szkic i dołącz zapisany raport, jeśli go masz.
+Aby zachować kopię na komputerze, na ekranie wyników wybierz **Zapisz raport diagnostyczny…**. Jeśli potrzebujesz pomocy, wybierz **Zgłoś problem**, przejrzyj szkic, a następnie wybierz **Kopiuj szkic** i **Otwórz formularz**. W polu **What is visible now?** wklej treść szkicu. Jeśli masz zapisany plik JSON, dołącz go w polu **Saved diagnostic report**.
 
 Prosząc o pomoc, podaj operację, etap i ostatnią pomyślną kontrolę z ekranu wyników. Jeśli po zatrzymaniu instalacji uruchomiono Doctor, ekran pokazuje wynik diagnostyki. Wcześniejszy błąd instalacji znajduje się w osobnym wierszu w szkicu zgłoszenia.
 
