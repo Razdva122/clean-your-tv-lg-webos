@@ -593,7 +593,7 @@ def validate_package_receipts(record):
             raise ValueError('package_absence_unverified')
 
 
-def remove_packages(device, record, save, *, present=None, evidence=None, preview_state=None):
+def remove_packages(device, record, save, *, present=None, evidence=None, preview_state=None, resume=False):
     """Retry explicit removal against current presence, keeping old outcomes separate."""
     from observed_install import remove
     errors = []
@@ -608,6 +608,10 @@ def remove_packages(device, record, save, *, present=None, evidence=None, previe
                 evidence['packages'] = 'present'
 
     observe_catalog(present)
+    # A recorded request may still be taking effect. Only an explicit retry
+    # may resubmit it or remove a package that reappeared after verification.
+    if resume and not record['packages'].keys().isdisjoint(present):
+        raise ValueError('package_removal_unconfirmed')
     checked = {}
     changed = False
     for app in APPS:

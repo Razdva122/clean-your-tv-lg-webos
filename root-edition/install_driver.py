@@ -485,7 +485,7 @@ class Coordinator:
                 operation_id(binding['lease'])
         return binding
 
-    def _homebrew_record(self, binding):
+    def _bound_removal_record(self, binding):
         record = _optional_record(self.store, 'clean-removal-'+binding['target'])
         if record is not None:
             if (not isinstance(record, dict) or type(record.get('schema')) is not int or record['schema'] != 1
@@ -517,7 +517,7 @@ class Coordinator:
                    for prefix in ('request-', 'submission-')): raise Busy()
         return expected
 
-    def _homebrew_worker_active(self):
+    def _removal_worker_active(self):
         import fcntl
         import os
         directory = self.store._directory()
@@ -545,7 +545,7 @@ class Coordinator:
         try:
             binding = self._homebrew_binding(identifier)
             if binding is None: return reply('unknown', 'unknown', 'unknown-operation')
-            record = self._homebrew_record(binding)
+            record = self._bound_removal_record(binding)
             lease = self.ownership.status()
             if record and record.get('stage') == 'verified-clean':
                 stale = reply('recovery_required', 'verified-clean', 'removal-not-current')
@@ -573,13 +573,13 @@ class Coordinator:
                     return reply('pending', 'verified-clean', 'root-worker-busy')
                 except (OSError, RuntimeError, ValueError, KeyError, TypeError):
                     return stale
-                if self.ownership.status() != lease or self._homebrew_record(binding) != record: return stale
+                if self.ownership.status() != lease or self._bound_removal_record(binding) != record: return stale
                 return reply('complete', 'verified-clean', 'removal-verified', current=True)
             self._homebrew_lease(binding, record, lease)
             stage = record.get('stage') if record else 'requested'
             if stage not in ('requested', 'original-writers-fenced', 'controls-restored', 'package-removal',
                              'private-cleanup', 'restart-required'): raise Busy()
-            if self._homebrew_worker_active():
+            if self._removal_worker_active():
                 return reply('pending', stage, 'removal-pending')
             if stage == 'restart-required' or proof and proof.get('restart_required') is True:
                 return reply('recovery_required', 'restart-required', 'restart-required',
@@ -626,7 +626,7 @@ class Coordinator:
                     record = None
                 else:
                     fresh = False
-                    record = self._homebrew_record(binding)
+                    record = self._bound_removal_record(binding)
                 lease = self.ownership.status()
                 expected = self._homebrew_lease(binding, record, lease)
                 if not (record and record.get('stage') == 'verified-clean' and lease['stage'] != 'final-fence-pending'):
@@ -657,14 +657,36 @@ class Coordinator:
             log_failure(self.device, error)
             return reply('recovery_required', 'blocked', cleanup_failure(error))
 
-    def clean_remove(self, identifier, intent=None, expected_lease=None):
+    def clean_remove(self, identifier, intent=None, expected_lease=None, *, resume=False):
         """Explicit desired absence, distinct from an old unknown installation."""
         identifier = operation_id(identifier)
         intent=operation_id(intent if intent is not None else identifier)
+        if resume:
+            # The original worker may outlive its SSH channel. Wait without
+            # taking either lock, then revalidate under the normal locks.
+            from time import monotonic, sleep
+            deadline = monotonic() + 60
+            while self._removal_worker_active():
+                if monotonic() >= deadline:
+                    raise Busy()
+                sleep(1)
         with self.store.lock(blocking=False):
-            return self._clean_remove_locked(identifier, intent, expected_lease)
+            if resume:
+                # A lost reply authorizes only the journal we already submitted.
+                # The last step can rotate its lease before the reply reaches SSH.
+                current = self.ownership.status()
+                try:
+                    record = self._bound_removal_record(dict(target=identifier, operation=intent, lease=expected_lease))
+                except Busy:
+                    raise ValueError('removal_changed') from None
+                if (not current or current['owner'] != 'clean-removal' or current['terminal']
+                        or current['journal'] != 'product-'+identifier+'.json'
+                        or not record or current['id'] not in (record['lease'], record.get('final_fence'))):
+                    raise ValueError('removal_changed')
+                expected_lease = current['id']
+            return self._clean_remove_locked(identifier, intent, expected_lease, resume=resume)
 
-    def _clean_remove_locked(self, identifier, intent, expected_lease):
+    def _clean_remove_locked(self, identifier, intent, expected_lease, *, resume=False):
         name = 'clean-removal-'+identifier
         with self.ownership.removal(identifier,expected=expected_lease) as (lease, original_lease):
             record = _optional_record(self.store, name)
@@ -680,6 +702,8 @@ class Coordinator:
                 if record.get('stage')=='verified-clean' and lease['stage']=='verified-clean' and record['final_fence']==lease['id']:return record
                 if lease['stage']!='final-fence-pending' and not (lease['id']==record['lease'] and record.get('current') is False):raise Busy()
                 return self._finish_clean(record,lease)
+            if record is None and resume:
+                raise ValueError('removal_changed')
             if record is None:
                 if lease['owner'] == 'clean-removal':
                     # Repeat target admission under both locks before writing.
@@ -783,7 +807,7 @@ class Coordinator:
             try:
                 record.pop('cleanup_error',None)
                 if record['stage']=='verified-clean':record.pop('runtime_cleanup',None)
-                record['result'] = self.device.clean_remove(record, save)
+                record['result'] = self.device.clean_remove(record, save, resume=resume)
                 if record['result'].get('restart_required'):
                     record.update(stage='restart-required',reason='restart-required',current=False)
                     self.store.write(name,record)
@@ -1210,6 +1234,7 @@ def main():
     parser.add_argument('--helper-fence',help=argparse.SUPPRESS)
     parser.add_argument('--removal-intent',help=argparse.SUPPRESS)
     parser.add_argument('--removal-lease',help=argparse.SUPPRESS)
+    parser.add_argument('--resume-removal',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--candidate',help='SHA-256 of the reviewed component bundle manifests')
     parser.add_argument('--migrate-packaged-home',action='store_true')
     parser.add_argument('--prepare-supervisor',action='store_true')
@@ -1268,7 +1293,7 @@ def main():
             device.previous_stages=args.retire_stage
             device.helper_fence=json.loads(args.helper_fence) if args.helper_fence is not None else None
             device.preflight(args.payload,dict(migrate=False,prepare_supervisor=False),product=False)
-            result=coordinator.clean_remove(args.operation,args.removal_intent,args.removal_lease)
+            result=coordinator.clean_remove(args.operation,args.removal_intent,args.removal_lease, resume=args.resume_removal)
         elif args.action=='clean-status':
             result=_optional_record(ownership.store,'clean-removal-'+args.operation)
             if result is None:result=dict(operation=args.operation,state='unknown',stage='requested')

@@ -1099,7 +1099,7 @@ class LocalDevice:
             state = 'absent'
         return checkpoint['boot'], state
 
-    def clean_remove(self, record, save):
+    def clean_remove(self, record, save, *, resume=False):
         """Full removal using current support, old snapshots and original locks."""
         from clean_removal import locks, routes, remove_packages, restore_registrations, validate_restored_root_api, boot_format, verified_restart, cleanup_step
         import deploy, provision, startup_hook
@@ -1432,7 +1432,8 @@ class LocalDevice:
                 save('package-removal')
             package_error = None
             try:
-                remove_packages(self, record, save, present=present, evidence=evidence, preview_state=preview_state)
+                remove_packages(self, record, save, present=present, evidence=evidence, preview_state=preview_state,
+                                resume=resume)
                 if 'package-removal' not in record['done']:
                     self.cleanup('app_permissions')
                 if not packages_complete:
@@ -1443,7 +1444,7 @@ class LocalDevice:
                 record['cleanup_error'] = 'removal-failed'
                 record['last_failure'] = dict(failure_summary(error), stage='package-removal')
                 record.setdefault('failure', record['last_failure'])
-                if preview_boot or (chooser_removal and APP in present
+                if resume or preview_boot or (chooser_removal and APP in present
                                     and record['packages'].get(APP, {}).get('state') != 'absent'):
                     # Retain the rollback snapshot and manager for a safe retry.
                     raise

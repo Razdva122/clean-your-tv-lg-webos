@@ -86,8 +86,9 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.assertEqual(window.title.text(), 'Cancelled')
 
         root_attempts = []
-        def finish_root_removal(installer, receipt):
+        def finish_root_removal(installer, receipt, *, resume_removal):
             self.assertEqual(installer.profile, root)
+            self.assertFalse(resume_removal)
             root_attempts.append(receipt['removal_operation'])
             if len(root_attempts) == 1:
                 installer.store.checkpoint(root, stage='restart-required', removal_reason='restart-required')
@@ -223,6 +224,59 @@ class DesktopRecoveryTests(unittest.TestCase):
                     self.assertEqual(checks, before_retry + [read])
                 self.assertIsNone(self.button(w, 'Retry storage check'))
                 w.close()
+
+    def test_confirmed_root_reinstall_survives_lost_removal_reply_and_slow_restart(self):
+        from cytv.errors import ExistingRoot, TVCommandError
+        from cytv.operations import Installer
+        from tests.cytv.clean_removal_fixture import prepare
+
+        self.store.finish(self.profile)
+        installed, attempts = [], []
+
+        def cleanup():
+            if len(self.device_removals) == 1:
+                raise TVCommandError(-1)
+            return 'complete'
+
+        prepare(self, cleanup)
+        self.store.finish(self.profile)
+
+        def connect(profile, directory, secret, trust, *, persist=True):
+            attempts.append((profile, persist))
+            if len(attempts) in (2, 3, 4):
+                raise ConnectionRefusedError('TV restarting')
+            return self.remote
+
+        def preflight(installer, install=False, **kwargs):
+            if install and not self.device_removals:
+                raise ExistingRoot('Existing Root')
+
+        def install(installer, inventory, key, migrate, reinstall=None):
+            if reinstall:
+                installer.prepare_root_reinstall()
+            installed.append(self.store.root_reinstall(self.profile))
+            return {}
+
+        self.connect = connect
+        with (patch.object(Installer, 'preflight', preflight),
+              patch.object(Installer, 'select_graphics'),
+              patch.object(Installer, 'version_summary', return_value=[]),
+              patch.object(Installer, 'root_inventory', return_value=self.inventory),
+              patch.object(Installer, 'install', install), patch('cytv.operations.sleep')):
+            w = self.window()
+            w.start('install', self.profile)
+            for title in ('Connect to check installed versions?', 'Reinstall Root using this installer', 'Reinstall Root?'):
+                self.pump(lambda: w.pending is not None or not w.running)
+                self.assertEqual(w.pending.title, title)
+                w.submit('y')
+            self.pump(lambda: w.pending is not None or not w.running)
+            self.assertEqual(len(installed), 1, w.details.toPlainText())
+            self.assertEqual(installed[0].stage, 'removed')
+            self.assertEqual(self.device_removals, [installed[0].operation] * 2)
+            self.assertEqual(attempts[1:], [(self.profile, False)] * 4)
+            self.assertEqual(w.pending.title, 'Select Debloat settings')
+            w.submit(None)
+            self.pump(lambda: not w.running)
 
     def test_root_reinstall_resumes_after_restart_ssh_refusal_and_reopening(self):
         import errno
