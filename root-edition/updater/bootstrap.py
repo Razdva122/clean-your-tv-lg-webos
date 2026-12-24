@@ -155,6 +155,7 @@ def apply(bundle,baseline):
 
 
 def _install_updater(store, bundle):
+    from deploy import LEGACY_NODE_BETA
     from installation import terminal_install
     from observed_install import install
     app = 'com.cleanyourtv.root.updater'
@@ -165,10 +166,13 @@ def _install_updater(store, bundle):
             raise ValueError('Exact updater terminal required')
         store.write('installed-terminal', proof)
 
-    install(app, str(bundle/'root-updater.ipk'), timeout=180,
-            on_ready=lambda: store.write('bootstrap', {'phase':'submitting-updater'}),
-            on_accepted=lambda event: store.write('bootstrap', {'phase':'accepted-updater','evidence':event}),
-            on_completed=completed)
+    callbacks = dict(on_ready=lambda: store.write('bootstrap', {'phase':'submitting-updater'}),
+                     on_accepted=lambda event: store.write('bootstrap', {'phase':'accepted-updater','evidence':event}))
+    if not LEGACY_NODE_BETA:
+        callbacks['on_completed'] = completed
+    terminal = install(app, str(bundle/'root-updater.ipk'), timeout=180, **callbacks)
+    if LEGACY_NODE_BETA and terminal is not None:
+        store.write('installed-terminal', terminal)
 
 
 def finish_registration(bundle):

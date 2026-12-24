@@ -1031,6 +1031,31 @@ class UpdaterBootstrapTerminalTests(unittest.TestCase):
         self.assertTrue(terminal_install(saved[0], self.app))
         self.finish.assert_called_once_with(self.bundle)
 
+    def test_beta_keeps_the_receipt_returned_after_observer_cleanup(self):
+        from installation import terminal_install
+        def observe_beta(*args, **options):
+            self.assertNotIn('on_completed', options)
+            proof = self.observe(*args, **options)
+            self.assertIsNone(Store(self.state, uid=os.getuid()).read('installed-terminal'))
+            return dict(proof, staging_retained='fixture')
+        self.install.side_effect = observe_beta
+        with patch('deploy.LEGACY_NODE_BETA', True):
+            self.bootstrap.apply(self.bundle, self.bundle)
+        saved = Store(self.state, uid=os.getuid()).read('installed-terminal')
+        self.assertTrue(terminal_install(saved, self.app))
+        self.assertEqual(saved['staging_retained'], 'fixture')
+        self.finish.assert_called_once_with(self.bundle)
+
+    def test_beta_continuation_does_not_change_observer_callbacks(self):
+        with patch('deploy.LEGACY_NODE_BETA', True):
+            with patch('observed_install.install', side_effect=InterruptedError('before submission')):
+                with self.assertRaisesRegex(InterruptedError, 'before submission'):
+                    self.bootstrap.apply(self.bundle, self.bundle)
+            self.bootstrap.resume(self.bundle)
+        self.assertNotIn('on_completed', self.install.call_args.kwargs)
+        self.install.assert_called_once()
+        self.finish.assert_called_once_with(self.bundle)
+
 
 class ComponentTerminalRecoveryTests(unittest.TestCase):
     def observe_updater(self, app, path, *, timeout, on_ready, on_accepted, on_completed):
