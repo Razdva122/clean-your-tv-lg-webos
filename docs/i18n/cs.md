@@ -179,7 +179,9 @@ Pokud instalátor nemůže ověřit požadovaný úplný restart, uložte a při
 
 Když se na počítači zobrazí **Odebrání Clean Your TV je ověřeno.**, můžete instalátor ukončit tlačítkem **Zavřít**. Tlačítko **Nastavit televizor** spustí novou instalaci na stejném televizoru se stejným připojením a edicí.
 
-**Přeinstalace Root:** S uloženým připojením zvolte **Nastavit televizor → Root** a potvrďte **Přeinstalovat Root?**. Instalátor obnoví LG Home a zcela odstraní Clean Your TV včetně aktualizátorů, Home Helper a uložených předvoleb. Po ověření odstranění nainstaluje a aktivuje balíčky a prostředí Root dodané v tomto instalátoru. Ostatní aplikace TV a stávající přístup root/SSH zůstanou zachovány. Pokud se průvodce v počítači zastaví, otevřete stejný instalátor a zvolte **Pokračovat v přeinstalaci Root**. Po ověření odstranění zvolte **Pokračovat v instalaci Root**. Samotné **Odinstalovat Clean Your TV** nikdy nespustí novou instalaci. Při přeinstalaci je předvybraná vaše dosavadní volba pro tlačítko Home.
+**Přeinstalace Root:** S uloženým připojením zvolte **Nastavit televizor → Root** a potvrďte **Přeinstalovat Root?**. Instalátor obnoví LG Home a zcela odstraní Clean Your TV včetně aktualizátorů, Home Helper a uložených předvoleb. Po ověření odstranění nainstaluje a aktivuje balíčky a prostředí Root dodané v tomto instalátoru. Ostatní aplikace TV a stávající přístup root/SSH zůstanou zachovány.
+
+Pokud se při odstraňování přeruší připojení SSH a výsledek není znám, nepokračujte. Ponechte si uložené připojení a data pro obnovu. Volbou **Prověřit možnosti obnovy** si můžete ověřit další krok před potvrzením dalšího odstraňování. Volba **Pokračovat v přeinstalaci Root** ve stejném instalátoru může ihned obnovit odstraňování. Po ověření odstranění zvolte **Pokračovat v instalaci Root**. Samotné **Odinstalovat Clean Your TV** nikdy nespustí novou instalaci. Při přeinstalaci je předvybraná vaše dosavadní volba pro tlačítko Home.
 
 Pokud vás instalační program požádá o obnovení LG Home, zvolte se stejným připojením Root možnost **Údržba → Návrat k LG Home**. Po potvrzení spusťte instalaci znovu.
 
