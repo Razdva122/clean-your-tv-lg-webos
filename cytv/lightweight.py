@@ -43,8 +43,8 @@ def fresh(installer):
     # of the fixed app, service and package paths and installer reservations.
     if listed and not clear_catalog(listed):
         return False
-    for app in _project_apps():
-        installer.verify_absent(app)
+    if not all(installer.app_paths_absent(app) for app in _project_apps()):
+        return False
     observed = _device(installer, 'inventory', guard=True, pending={})
     return (all(observed.get(k) == [] for k in ('present', 'blocked', 'root_present',
                 'footprints', 'protected_targets', 'startup_services', 'staging_ids', 'legacy_registered'))
