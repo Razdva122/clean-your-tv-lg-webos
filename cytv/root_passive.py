@@ -38,6 +38,12 @@ READERS = r'''
  function parse(raw){try{return JSON.parse(raw.bytes.toString('utf8'));}catch(_){fail('unsafe');}}
  function sha(raw){return crypto.createHash('sha256').update(raw).digest('hex');}
  function digest(s){return typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);}
+ function rootPackage(name){
+  return typeof name==='string'&&/^com\.cleanyourtv\.root\.preview_[0-9]+\.[0-9]+\.[0-9]+_all\.ipk$/.test(name);
+ }
+'''
+
+CLIENT_RECEIPT = r'''
   function matches(app,event,status){
    var d=event&&event.details;
    return d&&typeof d==='object'&&event.id===app&&event.statusValue===status&&event.returnValue!==false&&
@@ -46,9 +52,18 @@ READERS = r'''
     typeof d.ipkFile==='string'&&
     /^\/var\/lib\/clean-your-tv-installer\/cytv-root-install-[a-z0-9_]{8}\/package\.ipk$/.test(d.ipkFile);
   }
+  function clientTerminal(app,terminal,source,first){
+   // Older journals keep acceptance only in deploy.json. Newer terminals
+   // retain both fields together and must agree with the checkpoint.
+   return terminal&&terminal.completed===true&&!('submission' in terminal)&&
+    ((!('package' in terminal)&&!('acceptance' in terminal))||
+     (terminal.package===source&&JSON.stringify(terminal.acceptance)===JSON.stringify(first)))&&
+    matches(app,terminal.event,30)&&terminal.event.details.client===first.details.client&&
+    terminal.event.details.ipkFile===first.details.ipkFile;
+  }
 '''
 
-PROGRAM = READERS + r'''
+PROGRAM = READERS + CLIENT_RECEIPT + r'''
  var identifier=OPERATION,base='/var/lib/clean-your-tv-installation';
  var out={schema:1},pin='4a71641c8d5536175e404a961624e8656eba30e97b5026f6bd7dc31e4bbeaaea';
  function pythonState(state){
@@ -90,11 +105,11 @@ PROGRAM = READERS + r'''
    if(error.category==='inconsistent'||error.category==='unsafe')return error.category;
    return 'unavailable';
   }
-  function record(key,path,mask){
-   var sample={key:key,path:path,mask:mask};
+  function record(key,path,mask,limit){
+   var sample={key:key,path:path,mask:mask,limit:limit||65536};
    samples.push(sample);
    try{
-    var raw=optional(path,65536,mask);
+    var raw=optional(path,sample.limit,mask);
     sample.digest=raw&&sha(raw.bytes);
     sample.value=raw&&parse(raw);
    }catch(error){facts[key]=reason(error);}
@@ -103,21 +118,22 @@ PROGRAM = READERS + r'''
   function verify(sample){
    if(facts[sample.key])return;
    try{
-    var raw=optional(sample.path,65536,sample.mask);
+    var raw=optional(sample.path,sample.limit,sample.mask);
     if((raw&&sha(raw.bytes))!==sample.digest)fail('inconsistent');
    }catch(error){facts[sample.key]=reason(error);}
   }
   function sourceMatches(path){
    var prefix=stage+'/root/';
-   return typeof path==='string'&&path.indexOf(prefix)===0&&
-    /^com\.cleanyourtv\.root\.preview_[0-9]+\.[0-9]+\.[0-9]+_all\.ipk$/.test(path.slice(prefix.length));
+   return typeof path==='string'&&path.indexOf(prefix)===0&&rootPackage(path.slice(prefix.length));
   }
   var acceptance,completion;
   if(stage){
    acceptance=record('acceptance_read',root+'deploy.json',63);
    completion=record('terminal_read',root+'install-terminal.json',63);
   }
-  var manifest=record('manifest_read','/media/developer/apps/usr/palm/applications/'+app+'/appinfo.json',18);
+  var relative='usr/palm/applications/'+app+'/appinfo.json',pin=PRODUCT_RELEASE;
+  var manifest=record('manifest_read','/media/developer/apps/'+relative,18);
+  var release=pin!==null&&manifest.value&&record('manifest_read',root+'release.json',63,1048576);
   samples.forEach(verify);
   if(stage){
    var deploy=!facts.acceptance_read&&acceptance.value,terminal=!facts.terminal_read&&completion.value;
@@ -126,13 +142,16 @@ PROGRAM = READERS + r'''
    if(deploy&&deploy.version===1&&deploy.app===app&&deploy.stage==='install-accepted'&&
       sourceMatches(deploy.package)&&matches(app,deploy.evidence,37)){
     facts.acceptance='observed';
-    var accepted=deploy.evidence.details;
-    if(terminal&&terminal.completed===true&&matches(app,terminal.event,30)&&
-       terminal.event.details.client===accepted.client&&terminal.event.details.ipkFile===accepted.ipkFile)
-     facts.terminal='observed';
+    if(clientTerminal(app,terminal,deploy.package,deploy.evidence))facts.terminal='observed';
    }
   }
-  if(!facts.manifest_read&&manifest.value&&manifest.value.id===app)facts.current_app_manifest='present';
+  if(!facts.manifest_read&&manifest.value&&manifest.value.id===app){
+   // Older host records without a release pin can report ID visibility only.
+   if(release&&(!pin||!release.value))facts.manifest_read='unavailable';
+   else if(release&&(release.digest!==pin||!release.value.files||release.value.files[relative]!==manifest.digest))
+    facts.manifest_read='inconsistent';
+   else facts.current_app_manifest='present';
+  }
   return facts;
  }
  function nativeRequest(requestPath, requestRaw, request){
@@ -362,7 +381,31 @@ def collect_runtime_inventory(remote):
     return {'status': 'unknown'}
 
 
-BETA_PROGRAM = READERS + r'''
+PRIVATE_RECEIPT = r'''
+ function privateReceipt(app,terminal){
+  var proof=terminal&&terminal.submission,ack=proof&&proof.ack;
+  if(!proof||terminal.completed!==true||terminal.disconnected!==false||
+     proof.protocol!=='private-ipk-v1'||Object.keys(proof).length!==4||
+     !ack||ack.returnValue!==true||ack.subscribed!==true||Object.keys(ack).length!==2||
+     !Array.isArray(proof.request)||!Array.isArray(proof.monitor)||proof.monitor.length!==3||
+     JSON.stringify(proof.request)!==JSON.stringify(proof.monitor)||
+     JSON.stringify(terminal.acceptance)!==JSON.stringify(proof.monitor[1])||
+     JSON.stringify(terminal.event)!==JSON.stringify(proof.monitor[2]))return false;
+  var path=terminal.event&&terminal.event.details&&terminal.event.details.ipkFile;
+  return typeof path==='string'&&
+   /^\/var\/lib\/clean-your-tv-installer\/cytv-root-install-[0-9a-f]{64}\/package\.ipk$/.test(path)&&
+   proof.monitor.every(function(event,index){
+    var d=event&&event.details;
+    return d&&typeof d==='object'&&event.id===app&&event.statusValue===[35,37,30][index]&&
+     (!('returnValue' in event)||event.returnValue===true)&&!('errorCode' in event)&&!('errorCode' in d)&&
+     !('client' in d)&&d.ipkFile===path&&d.packageId===(index===0?'':app)&&
+     d.state===(index===2?'installed':'ipk parsing');
+   });
+ }
+'''
+
+
+BETA_PROGRAM = READERS + CLIENT_RECEIPT + PRIVATE_RECEIPT + r'''
  var root='/var/lib/clean-your-tv-root', runner=root+'/run-recovery-service';
  var original='#!/bin/sh\nset -eu\n[ "$#" -eq 0 ] || exit 2\ncd '+root+'/service\n'+
   'export NODE_PATH=/usr/palm/frameworks:/usr/lib/nodejs:/usr/lib/node_modules\n'+
@@ -384,25 +427,6 @@ BETA_PROGRAM = READERS + r'''
   var value=parse(raw);
   return value&&value.version===1&&value.mode==='recovery-only'&&value.files?
    classify(value.files[runner]):'other';
- }
- function privateReceipt(app,terminal){
-  var proof=terminal&&terminal.submission,ack=proof&&proof.ack;
-  if(!proof||proof.protocol!=='private-ipk-v1'||terminal.disconnected!==false||
-     !ack||ack.returnValue!==true||ack.subscribed!==true||Object.keys(ack).length!==2||
-     !Array.isArray(proof.request)||!Array.isArray(proof.monitor)||proof.monitor.length!==3||
-     JSON.stringify(proof.request)!==JSON.stringify(proof.monitor)||
-     JSON.stringify(terminal.acceptance)!==JSON.stringify(proof.monitor[1])||
-     JSON.stringify(terminal.event)!==JSON.stringify(proof.monitor[2]))return false;
-  var path=terminal.event&&terminal.event.details&&terminal.event.details.ipkFile;
-  return typeof path==='string'&&
-   /^\/var\/lib\/clean-your-tv-installer\/cytv-root-install-[0-9a-f]{64}\/package\.ipk$/.test(path)&&
-   proof.monitor.every(function(event,index){
-    var d=event&&event.details;
-    return d&&typeof d==='object'&&event.id===app&&event.statusValue===[35,37,30][index]&&
-     (!('returnValue' in event)||event.returnValue===true)&&!('errorCode' in event)&&!('errorCode' in d)&&
-     !('client' in d)&&d.ipkFile===path&&d.packageId===(index===0?'':app)&&
-     d.state===(index===2?'installed':'ipk parsing');
-   });
  }
  // This optional file can outlive an attempt. Never use it for request binding.
  function lastFinalizeFailure(){
@@ -431,27 +455,32 @@ BETA_PROGRAM = READERS + r'''
  function nativeEvidence(expected,stage,lease){
   var app='com.cleanyourtv.root.preview';
   var release=sample(root+'/release.json',1048576),bundle=sample(root+'/bundle.json',1048576);
+  var pinned=release&&bundle&&sha(release.bytes)===expected.release&&sha(bundle.bytes)===expected.bundle;
+  var metadata=pinned&&parse(release);
+  out.manifests=pinned?'matched':!release||!bundle?'missing':'different';
   // A separately mounted developer volume can be untrusted. Do not lose
   // the private journals or relax the path checks in that case.
   try{
-   var manifest=sample('/media/developer/apps/usr/palm/applications/'+app+'/appinfo.json',65536);
-   out.current_app_manifest=!manifest?'missing':parse(manifest).id===app?'present':'other';
+   var relative='usr/palm/applications/'+app+'/appinfo.json';
+   var manifest=sample('/media/developer/apps/'+relative,65536);
+   var pin=metadata&&metadata.files&&metadata.files[relative];
+   out.current_app_manifest=!manifest?'missing':!digest(pin)?'unavailable':
+    parse(manifest).id===app&&sha(manifest.bytes)===pin?'present':'other';
   }catch(e){out.current_app_manifest='unavailable';}
   var terminalRaw=sample(root+'/install-terminal.json',65536);
   var terminal=terminalRaw&&parse(terminalRaw), name=bundle&&parse(bundle).package;
   var accepted=stage&&stage.stage==='install-accepted'?stage:terminal;
   var first=accepted&&(accepted===stage?stage.evidence:terminal.acceptance);
-  var last=terminal&&terminal.event;
-  var pinned=release&&bundle&&sha(release.bytes)===expected.release&&sha(bundle.bytes)===expected.bundle;
-  var source=pinned&&typeof name==='string'&&/^com\.cleanyourtv\.root\.preview_[0-9]+\.[0-9]+\.[0-9]+_all\.ipk$/.test(name)&&
-   accepted&&accepted.package===expected.path+'/'+name;
-  out.manifests=pinned?'matched':!release||!bundle?'missing':'different';
-  var pair=source&&accepted===terminal&&parse(release).embedded_install_receipt==='private-ipk-v1'&&privateReceipt(app,terminal);
-  out.acceptance=!first?'missing':source&&(pair||matches(app,first,37))?'matched':'unverified';
-  out.terminal=!terminalRaw?'missing':terminal&&terminal.completed===true&&(pair||matches(app,last,30))?'observed':'unverified';
+  var source=pinned&&rootPackage(name)&&accepted&&accepted.package===expected.path+'/'+name&&
+   (accepted!==stage||stage.version===1&&stage.app===app);
+  // A declared private submission cannot fall back to a public client pair.
+  var pair=source&&accepted===terminal&&metadata.embedded_install_receipt==='private-ipk-v1'&&privateReceipt(app,terminal);
+  var client=source&&!('submission' in accepted)&&matches(app,first,37);
+  var observed=pair||client&&clientTerminal(app,terminal,accepted.package,first);
+  out.acceptance=!first?'missing':(pair||client)?'matched':'unverified';
+  out.terminal=!terminalRaw?'missing':observed?'observed':'unverified';
   out.request_binding=!terminalRaw?'missing':
    out.acceptance==='matched'&&out.terminal==='observed'&&accepted===terminal&&
-   first.details.client===last.details.client&&first.details.ipkFile===last.details.ipkFile&&
    stage&&stage.version===1&&out.deployment_stage==='installed-recovery-only'&&
    out.deploy_lease==='terminal'&&lease.stage===stage.stage&&typeof lease.id==='string'&&/^[a-f0-9]{32}$/.test(lease.id)?
    'matched':'unverified';
@@ -584,7 +613,12 @@ def program(operation, pending=None):
                 states.append(archived)
     from .root_staging import product_path
     stage = (pending or {}).get('product_payload')
+    pin = None
+    if pending and 'release_sha' in pending:
+        value = pending['release_sha']
+        pin = value if isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value) else ''
     return (PROGRAM.replace('PRODUCT_STAGE', json.dumps(stage if product_path(stage) else None)).replace('OPERATION',json.dumps(operation)).replace('STATES',json.dumps(states))
+            .replace('PRODUCT_RELEASE', json.dumps(pin))
             .replace('HOME_CONFLICT_PATHS', json.dumps(HOME_CONFLICT_PATHS))
             .replace('NATIVE_REQUEST',json.dumps(is_native_pending(pending))))
 
