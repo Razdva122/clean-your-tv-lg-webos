@@ -1692,3 +1692,77 @@ TV-SAVER responsiveness #1189). Three open cases. SYSTEM-ROLLBACK requires
 physical controls on the restored version. NR-UPDATE and TV-BOOT require
 switching editions after that check. No cases removed. Final installer
 evidence and publication are pending.
+
+### 24 December UTC — No-root signed transition and physical checks
+
+Handoff 05:38:54. Project OLED55C3RLA, firmware 43.21.71, SDK 11.2.0,
+physical remote model unknown. Owner confirmed normal controls, sound
+and LG Home after Root rollback. The replacement run 51518317181 was
+dispatched at 05:30:57 on 2df2c63c. Both scope checks passed by 05:31:56.
+One macOS runtime job was selected. PR runs are not candidate acceptance.
+
+NR-UPDATE. macOS ARM64, saved root SSH, No-root edition on a rooted TV.
+Ordinary Root removal 05:40:14–05:41:13. Software restart 05:41:18–05:42:02
+verified uptime 2780.5 to 39.75 seconds and marker loss. Clean removal
+confirmed 05:42:59. Published v1.34.0 CLI installed Home 1.25.0 and Helper
+0.11.13 by 05:44:46. Its CLI lacks the read-only status flag, so the current
+read-only probe checked both versions and no pending operation. The ordinary
+installation omitted Home Updater. Verified original signed installer IPK
+and completed transition fence, installed matching Home Updater 0.6.16
+through the packaged independent observer with terminal evidence. Published
+System setup 05:45:16–05:45:43. Baseline verified, Engine 1.2.25.
+Eight transport and profile checks passed.
+
+05:46:59 Helper running, startup and Home enabled, no stop marker. Private
+signed set from 51385029118:8 and 51505437297 using the No-root variant.
+Carrier and signed packages require comparison against the replacement.
+The installed bootstrap again timed out waiting for bus readiness during
+activation. At 05:48:27 no product transaction existed yet. From Home the
+status replied in 2.41 s and normal reconcile in 2.46 s. No repeat package
+submission. Backup observed 05:49:08, verification 05:49:48 and both Home
+and product complete 05:50:05. All three terminal installs verified, Home
+1.26.0, Helper 0.11.14, Home Updater 0.6.17 and Engine 1.2.26. Profile
+byte-identical and baseline cache intact. Same boot, Helper running, startup
+and Home enabled. Service offered rollback. Public feed download and separate
+No-root rollback were not tested.
+
+The first Back left the existing full popup over the Media Player. A further
+Back dismissed it. From unobstructed com.webos.app.mediadiscovery a single
+network Home reached com.webos.app.home at 0.29 s and the expected
+com.gathin.tvhome popup at 1.15 s, stable through 12 seconds.
+
+TV-BOOT. Owner confirmed the expected result for app launch, sound and
+physical triple Home followed by one Home. At 05:52:54 the original boot
+was unchanged. Helper stopped, blocked marker present, saved Home and
+startup flags still enabled. LG Home foreground with no CYTV popup.
+The service checks the marker before claiming startup. Standby and
+mains-off checks need separate owner observations. Later status alone
+cannot establish the power sequence.
+
+05:58 Linux desktop candidate 51518317181, Debian package SHA-256
+`97ef0251d98b2df961ec81effd17ca3abff349aa17f7902235e98c6b788bc46c`.
+Verified 642 payload files and versions. Linux Helper IPK matches the
+earlier Linux installer byte for byte. Its raw and canonical hashes differ
+from signed OTA Helper. Comparing archive members shows only pair-en.bmp
+and pair-ru.bmp differ. No substitute for the Apple Silicon release input.
+
+06:01:35 same boot, Helper still stopped with marker and LG Home shown.
+Owner confirmation of standby and wake pending. The power probe reported
+Active with no matching history. No inference from elapsed time.
+06:04 Windows desktop ZIP verified 644 files, SHA-256
+`f9f1f77ba005815a59d9b127f0aa31554b0e5bd563e8411dac0e2edddd2471a0`.
+No-root IPKs match signed packages. System bundle metadata differs from
+the Mac CLI but matches the previous Windows build. Comparing Windows
+to Windows, only the removal driver and associated manifests changed.
+06:05 Android ARM64 APK verified 642 files, build source and signer record,
+SHA-256 `aa890ff8e8bd84425a7877d574477f17a4cdc45a3c6d5dd6a1141c5ed2aa08ab`.
+Helper matched the previous Android build and has the same two image
+differences versus OTA as Linux.
+
+Interim [16-case plan](#final-artifact-checks-still-open) on 51385029118:8.
+Twelve observed passes including both updates with recovery and retained
+Root rollback, one reused P00, two observed failures (SETUP on the old
+installer, TV-SAVER timing tracked separately), TV-BOOT still open for
+physical standby, cold start and explicit Start. No deferrals. Replacement
+installer acceptance, signed equivalence and service readiness on first
+activation remain separate gaps. No publication.
