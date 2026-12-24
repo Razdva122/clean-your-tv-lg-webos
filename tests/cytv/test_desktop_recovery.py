@@ -1401,6 +1401,58 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.assertFalse(any(row.property('state') == 'complete' for row in w.step_rows))
         self.assertFalse(any(c[0] == 'upload' or c[1] == 'com.webos.appInstallService/status' for c in self.remote.calls))
 
+    def test_startup_timeout_shows_only_current_input_observation(self):
+        from cytv import diagnostics
+        from cytv.checks import CheckList
+        from cytv.errors import TVCommandError
+
+        profile = state.target('192.0.2.12', 'root')
+        self.store.save(profile)
+        self.store.begin(profile, 'activate-root', stage='enable')
+        waiting = 'At timeout, the input monitor reported it was waiting.'
+        late = 'A signal from the input monitor was processed after the startup deadline.'
+        for frame, expected in [('wait', waiting), ('late-ping', late), ('unknown', None),
+                                (None, None), ('PRIVATE', None), ('history', None)]:
+            with self.subTest(frame=frame):
+                def run(args, *, write, **kwargs):
+                    checks = CheckList(write.check)
+                    checks.update('packages', 'pass')
+                    checks.update('startup', 'running')
+                    checks.finish_running()
+                    error = TVCommandError(1)
+                    error.root_action, error.root_boundary = 'enable', 'driver'
+                    error.root_enable_failure = dict(reason='observer-not-ready', exception_type='RuntimeError')
+                    if frame is not None:
+                        error.root_enable_failure['deadline_frame'] = frame
+                    cli.explain_failure(write, self.store, profile, 'activate-root', error)
+                    path = diagnostics.create_report(self.store, 'install', profile, 'activate-root',
+                                                     error, checks=checks)
+                    if frame == 'history':
+                        report = json.loads(path.read_text())
+                        previous = report.pop('ssh_command')
+                        previous['enable_failure']['deadline_frame'] = 'wait'
+                        report['first_failure'] = {'ssh_command': previous}
+                        path.write_text(json.dumps(report))
+                    write.report(path)
+                    return 2
+
+                w = self.window()
+                w.run = run
+                w.start('install', profile)
+                self.pump(lambda: not w.running, wizard=w)
+                panel = w.check_panel.toPlainText()
+                self.assertFalse(w.check_panel.isHidden())
+                self.assertIn('Could not verify', panel)
+                self.assertEqual(w.check_results['startup']['status'], 'unknown')
+                self.assertTrue(self.button(w, 'Save diagnostic report…').isDefault())
+                self.assertIsNotNone(self.button(w, 'Review recovery options'))
+                for label in ('Try again', 'Set up my TV', 'Return to LG Home', 'Uninstall Clean Your TV'):
+                    self.assertIsNone(self.button(w, label))
+                self.assertNotIn('PRIVATE', panel)
+                for message in (waiting, late):
+                    self.assertEqual(message in panel, message == expected, panel)
+        self.assertEqual(self.connections, [])
+
     def test_install_collects_explicit_home_result_without_reinstalling(self):
         self.store.finish(self.profile)
         launched = False
