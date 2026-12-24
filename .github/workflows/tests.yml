@@ -25,7 +25,7 @@ jobs:
       any: ${{ steps.scope.outputs.any }}
       ui: ${{ steps.scope.outputs.ui }}
       macos: ${{ steps.scope.outputs.macos }}
-      runtime_os: ${{ steps.scope.outputs.runtime_os }}
+      runtime_matrix: ${{ steps.scope.outputs.runtime_matrix }}
       runtime: ${{ steps.scope.outputs.runtime }}
       tv: ${{ steps.scope.outputs.tv }}
       tv_runtime: ${{ steps.scope.outputs.tv_runtime }}
@@ -53,12 +53,14 @@ jobs:
           CI_QUICK_SUITE: ${{ inputs.source_sha != '' && !inputs.full_suite }}
         run: python scripts/ci-scope.py
   runtime:
+    name: runtime (${{ matrix.os }}, ${{ matrix.shard }})
     needs: scope
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.scope.outputs.runtime_os) }}
-        shard: [1, 2, 3, 4]
+        include: ${{ fromJSON(needs.scope.outputs.runtime_matrix) }}
+    env:
+      SHARD: ${{ matrix.os == 'macos-latest' && '1/1' || format('{0}/4', matrix.shard) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Explain selected platform checks
@@ -95,7 +97,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MATRIX_OS: ${{ matrix.os }}
-          SHARD: ${{ matrix.shard }}/4
           UI: ${{ needs.scope.outputs.ui }}
           TV: ${{ needs.scope.outputs.tv }}
           TV_RUNTIME: ${{ needs.scope.outputs.tv_runtime }}
@@ -137,7 +138,6 @@ jobs:
       - name: Test affected runtime components
         if: steps.evidence.outputs.fresh == 'true'
         env:
-          SHARD: ${{ matrix.shard }}/4
           MISSING: ${{ steps.evidence.outputs.missing }}
           CI_TEST_TIMINGS_DIR: ${{ runner.temp }}/test-timings
         shell: bash

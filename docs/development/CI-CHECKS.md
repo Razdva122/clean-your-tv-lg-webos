@@ -29,7 +29,7 @@ host suite.
 
 ## Parallel test shards
 
-The runtime matrix runs **four shards per selected OS**, with
+The runtime matrix runs **four Linux shards and one full macOS job when selected**, with
 `fail-fast: false` so a failing shard does not cancel the other evidence.
 `scripts/test.sh --shard INDEX/COUNT [components...]` partitions the three large
 unittest discoveries (`root-edition/tests`, `tests/setup`, `tests/cytv`) by test
@@ -202,12 +202,14 @@ hits and receipts rejected by keys, without logging raw API responses.
 
 ### Runner allocation and retention
 
-The scope job emits `runtime_os` as JSON for the runtime matrix. Linux remains
+The scope job emits `runtime_matrix` as JSON for the runtime matrix. Linux remains
 present, including for documentation-only changes, so the required summaries
 still receive a successful runtime dependency. macOS is allocated only when
 `tv`, `tv-runtime` or `installer` is selected. UI-only, Android-only and metadata
 changes do not allocate macOS runtime shards. Unknown/shared inputs and explicit
-full validation still select both platforms and all four shards. The two required
+full validation still select both platforms. A single macOS allocation runs
+`--shard 1/1` to avoid waiting for four hosted Macs. This trades parallelism for
+fewer queue entries. Browser and native packaging jobs stay independent. The two required
 Linux-hosted summary checks retain their existing names and failure semantics.
 
 The frozen desktop runtime workflow cancels superseded runs for the same PR.
@@ -277,9 +279,10 @@ Selecting both `tv` and `tv-runtime` executes their common body once. No-argumen
 
 `scripts/ci-test-evidence.py` replaces PR-only success markers with small Actions
 artifact receipts. Runtime work uses existing component boundaries: `tv` expands
-to `ui` plus `tv-runtime`; UI and Android run only on shard 1, preview only on
-shard 2. Setup,
-installer and device runtime retain all four shards. The workflow invokes
+to `ui` plus `tv-runtime`; on Linux UI and Android run on shard 1 and preview on
+shard 2. Setup, installer and device runtime retain all four Linux shards.
+The single Mac runs every selected unit. Its 1/1 receipt cannot reuse any
+1/4 result and includes the browser environment. The workflow invokes
 `test.sh` once with **only missing units**, and never with an empty argument list
 (which would run everything). Linux ownership verification is part of the primary
 `tv-runtime` unit. Pinned legacy Node downloads are needed only for fresh units.

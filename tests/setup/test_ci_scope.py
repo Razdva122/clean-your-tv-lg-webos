@@ -287,8 +287,11 @@ class CIScope(unittest.TestCase):
                         scope['main']()
                 result = dict(line.split('=') for line in output.read_text().splitlines())
                 self.assertEqual({name for name, value in result.items() if value == 'true'}, enabled)
-                expected_os = ['ubuntu-latest', 'macos-latest'] if 'macos' in enabled else ['ubuntu-latest']
-                self.assertEqual(json.loads(result['runtime_os']), expected_os)
+                matrix = json.loads(result['runtime_matrix'])
+                expected = [{'os': 'ubuntu-latest', 'shard': i} for i in range(1, 5)]
+                if 'macos' in enabled:
+                    expected.append({'os': 'macos-latest', 'shard': 1})
+                self.assertEqual(matrix, expected)
 
     def test_windows_fixture_pr_routing(self):
         import runpy
