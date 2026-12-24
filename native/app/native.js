@@ -2302,12 +2302,14 @@ function irProbeDue(guard, now) {
   );
 }
 function checkIrRetry(guard) {
-  var sequence = foregroundSequence;
+  // The stock card can be reported again while the popup read is in
+  // flight. Only a window change should invalidate that read (#1084).
+  var sequence = stockWindowSequence;
   guard.checking = true;
   function decide(visible) {
     guard.checking = false;
     var now = monotonic();
-    if (sequence !== foregroundSequence || !irProbeDue(guard, now)) return;
+    if (sequence !== stockWindowSequence || !irProbeDue(guard, now)) return;
     if (visible === 'other') return cancelIrHome();
     // A popup can be foreground over an unchanged LG card (#970).
     // Earlier probes only allow recovery after sustained, explicit loss.

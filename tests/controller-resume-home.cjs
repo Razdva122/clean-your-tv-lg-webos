@@ -2225,6 +2225,46 @@ test('a real primary CYTV to LG transition still recovers if extraInfo stops wor
   assert.equal(c.homeCalls().length, 3);
 });
 
+test('#1084: repeated LG Home snapshots cannot exhaust the first IR recovery window', () => {
+  for (const result of ['lost', 'visible', 'other']) {
+    let start,
+      switched = false;
+    const c = controller({
+      homePopup(done) {
+        if (!switched) c.clock.setTimeout(() => c.fg(LG), 50);
+        c.clock.setTimeout(() => {
+          const elapsed = c.clock.Date.now() - start;
+          if (elapsed < 3588) return done(false);
+          if (elapsed < 7492 || result === 'visible') return done(true);
+          if (result === 'other' && !switched) {
+            switched = true;
+            return done('other');
+          }
+          done(false);
+        }, 110);
+      }
+    });
+    c.fg('com.example.video');
+    start = c.clock.Date.now();
+    irPress(c);
+    // The later recording shows LG at +2319 ms and the first popup
+    // listed at +3588, absent at +7492. Duplicate notices are simulated.
+    c.advance(1431);
+    c.homeCalls()[1].reply();
+    c.advance(2319 - 1431);
+    c.fg(LG);
+    c.advance(10000 - 2319);
+    assert.equal(c.homeCalls().length, result === 'lost' ? 3 : 2, result);
+    if (result !== 'lost') continue;
+    const retry = c.homeCalls()[2];
+    assert.ok(retry.at - start >= 7492 + 600, 'confirm sustained loss');
+    assert.ok(retry.at - start < 10000, 'stay within the original guard');
+    retry.reply();
+    c.advance(10000);
+    assert.equal(c.homeCalls().length, 3);
+  }
+});
+
 test('#1084: sustained early popup loss recovers before the cold retry', () => {
   let visible = false;
   const c = controller({ homePopup: (done) => done(visible) });
