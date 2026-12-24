@@ -1833,3 +1833,73 @@ variant matched and all 12 individual truncations were rejected by the
 delivery fixture. No public feed, live activation or physical rollback was
 tested by these checks. ROOT-UPDATE, SYSTEM-ROLLBACK and SETUP still need
 evidence for the changed Root driver. Acceptance remains open.
+
+## 24 December UTC — final installer and signed Root transition
+
+Handoff 07:33:54. [Pinned build 51518317181:3](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51518317181/attempts/3)
+and [private signing 51535346102](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51535346102).
+Project OLED55C3RLA, firmware 43.21.71, SDK 11.2.0, physical remote model
+unknown. macOS Apple Silicon CLI 0.29.0, existing Root SSH. This is one
+rooted TV. No claim for other models, unrooted TVs or public delivery.
+
+**SETUP and ENGINE-RECOVERY.** No-root removal with System Updater present
+requested the saved Root connection. Full removal on that connection completed
+both goals after a verified restart at 07:53. Root 0.31.0 installed by 07:55.
+Same-version signed Engine 1.2.26 repair had a terminal installation receipt
+but paused during service activation. Recovery resumed the original request.
+The migration and Engine journals completed, no product transaction existed
+and the Home profile matched byte for byte. At 08:01:42 the final installer
+accepted removal without the earlier busy error. Restart confirmed by uptime
+604 to 42 seconds and disappearance of the temporary marker. At 08:03:31
+private and full cleanup verified without retained temporary files. #1190 passes.
+
+**ROOT-UPDATE.** Published v1.34.0 CLI installation completed at 08:05:31.
+Verified Root 0.30.0, Updater 0.6.16 and infrastructure 0.30.0, all three
+cached rollback packages and no pending operation. The installed verifier
+accepted the signed candidate via private transport. Activation required
+Recovery at 08:11:38. One reconcile at 08:12:05 continued the same request.
+Home resumed by 08:15:50. At 08:16:20 all three install receipts were terminal,
+installed files verified and component hashes matched the signed Root 0.31.0,
+Updater 0.6.17 and infrastructure 0.31.0. Original package hashes and captured
+profile were unchanged. Guardian active. One network Home from unobstructed
+Media Player opened the Root popup in 0.47 seconds and retained it through
+four seconds. The service reported Engine 1.2.26 and offered rollback.
+
+**Private transport limitation.** The QA worker inherited an SSH input
+stream at EOF. The firmware status command exited successfully with empty
+output. With standard input set to /dev/null as in Bootstrap.wake, the same
+request returned matching operation status in 2.92 and 3.57 seconds. The
+normal recovery worker completed activation. This explains the harness
+timeout without demonstrating a first-attempt public OTA result. No package
+was resubmitted. No changes to the signed client or its validation policy.
+
+**SYSTEM-ROLLBACK.** One request at 08:18. The first call returned no
+usable response. Readback showed rolling-back at 08:18:43. No retry.
+Verifying at 08:20:39. Product and Home both rolled back by 08:21:17.
+At 08:21:48 all three rollback receipts were terminal. Root 0.30.0,
+Updater 0.6.16 and infrastructure 0.30.0, installed file checks, active
+and retained package hashes and the pre-update Home profile matched.
+Engine remained at 1.2.26. No second rollback offered. Root Home selected,
+guardian active, no pending operation. At 08:22:17 a network Home from
+Media Player restored the Root popup in 0.47 seconds, stable through four
+seconds. Earlier physical controls and sound results cover matching app
+packages. The network remote alone does not establish those properties.
+
+### Exit reconciliation
+
+[Original cases](#selected-verification-and-acceptance) and
+[additional final cases](#final-artifact-checks-still-open), 16 selected.
+Fourteen passes including supported recovery, one reused P00 and one
+observed non-blocking failure. Zero blocked, deferred or independently
+untested cases. No acceptance inferred for paths outside the selected plan.
+
+- DIAG, UI, ROUTING, PULSE and ENGINE retain the focused results and complete
+  pinned validation. TV-HOME and TV-PULSE retain matching application and
+  guardian evidence. TV-ROLLBACK reuses P00 for the identical Helper.
+- SETUP, OLD-CLIENT, ENGINE-RECOVERY, ROOT-UPDATE and SYSTEM-ROLLBACK
+  include the final checks above. NR-UPDATE retains matching signed components
+  and Engine. TV-BOOT covers the physical emergency Stop latch and explicit
+  restart on the matching Helper. It does not certify every LG wake surface.
+- TV-SAVER remains [#1189](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1189).
+  Preview responsiveness is non-blocking by maintainer decision. Inline
+  fallback on hardware without popup support remains outside this C3 result.

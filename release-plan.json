@@ -673,10 +673,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "OLED55C3RLA 43.21.71 / SDK 11.2.0, macOS ARM64. Root and No-root on rooted hardware. Signed private updates with supported recovery, Engine repair, verified removal, retained Root rollback and profile readback. 14 passes, P00 reused, preview responsiveness #1189 non-blocking. Public OTA delivery and other firmware unverified. Hashes, case scope and limitations in docs/history/2026-12-11-candidate-1053-verification.md.",
   "build": {
     "run_id": 51518317181,
     "attempt": 3,
     "source": "2df2c63c79625200a56a1b5a6441ff26597d89a7"
-  }
+  },
+  "acceptance_build": "51518317181:3"
 }
