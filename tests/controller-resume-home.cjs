@@ -2520,3 +2520,55 @@ test('#1179: Magic Home handles atomic request before heartbeat with polling fal
     assert.equal(c.homeCalls().length, 2);
   }
 });
+
+test('#1179: duplicate stock snapshots do not starve a wake window read', () => {
+  for (const change of ['same', 'app', 'gap', 'reset', 'popup']) {
+    let finish;
+    const c = controller({
+      homePopup(done) {
+        finish = done;
+      }
+    });
+    c.power({ state: 'Standby' });
+    c.fg(LG);
+    c.power({ state: 'Active' });
+    c.advance(1600);
+    if (change === 'app') c.fg('youtube.leanback.v4');
+    if (change === 'gap') c.fg('');
+    if (change === 'reset') c.reset();
+    if (change === 'popup') c.fg(null, { appId: LG });
+    c.fg(LG);
+    finish(false);
+    assert.equal(c.homeCalls().length, change === 'same' ? 2 : 1, change);
+  }
+});
+test('#1179: repeated foreground snapshots avoid synchronous log writes but keep transitions', () => {
+  const c = controller();
+  const app = 'youtube.leanback.v4';
+  for (let i = 0; i < 100; i++) c.fg(app);
+  c.fg(LG);
+  c.fg(app);
+  assert.deepEqual(
+    c.logs.filter((x) => x.event === 'foreground').map((x) => x.id),
+    [app, LG, app]
+  );
+});
+test('#1179: physical Home from LG survives a brief empty foreground only', () => {
+  for (const next of [LG, HOME, 'youtube.leanback.v4', 'late']) {
+    const c = controller();
+    c.fg(LG);
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    c.fg('');
+    c.advance(next === 'late' ? 2600 : 100);
+    c.fg(next === 'late' ? LG : next);
+    const reply = c.ribbonControl('presentationContext');
+    assert.equal(
+      reply.generation === launch.request.params.cytvHome.generation,
+      next === LG || next === HOME,
+      next
+    );
+    assert.equal(reply.eligible, false);
+  }
+});

@@ -201,6 +201,7 @@ if (!automatic) {
     process.exit(0);
 }
 var foregroundSequence = 0,
+  stockWindowSequence = 0,
   lastForeground = null,
   lastForegroundAt = null,
   monitor = 'starting',
@@ -740,7 +741,9 @@ function launchHome(reason, done) {
         if (ir && ir === irHomeGuard) accelerateIrContext(ir, generation);
         else if (reason === 'home' && !ir) watchMagicContext(generation);
         openingHome =
-          reason === 'home' && !retained && canWatchApp(lastForeground)
+          reason === 'home' &&
+          !retained &&
+          (canWatchApp(lastForeground) || isStockHome(lastForeground))
             ? {
                 generation: generation,
                 source: lastForeground,
@@ -2416,7 +2419,7 @@ function checkResumeForeground() {
       // LG can be the card underneath the restored popup. A fresh scalar
       // read still works on older firmware without window information.
       if (screenWatch.homePopup) {
-        probe.sequence = foregroundSequence;
+        probe.sequence = stockWindowSequence;
         probe.generation = presentation.generation();
         resumeProbe = probe;
         screenWatch.homePopup(function (visible) {
@@ -2424,7 +2427,7 @@ function checkResumeForeground() {
           resumeProbe = null;
           if (
             !canResumeLaunch() ||
-            probe.sequence !== foregroundSequence ||
+            probe.sequence !== stockWindowSequence ||
             probe.generation !== presentation.generation() ||
             (resumeReconnect && !resumeReconnect.active)
           )
@@ -2458,14 +2461,14 @@ function resumeRetryDue(now) {
 }
 function checkResumeRetry() {
   var probe = {
-    sequence: foregroundSequence,
+    sequence: stockWindowSequence,
     generation: presentation.generation()
   };
   resumeProbe = probe;
   function current() {
     return (
       resumeProbe === probe &&
-      probe.sequence === foregroundSequence &&
+      probe.sequence === stockWindowSequence &&
       probe.generation === presentation.generation() &&
       resumeRetryDue(monotonic())
     );
@@ -2790,6 +2793,10 @@ var screenWatch = require('./screen-watch')(
   data,
   screenLog,
   function (id, popup) {
+    // Repeated snapshots of one stock card are not a window transition.
+    // Keep the raw sequence for scalar queries that need the newest reply.
+    var changed = id !== lastForeground;
+    if (changed || popup || !isStockHome(id)) stockWindowSequence++;
     foregroundSequence++;
     if (
       diagnosticUntil &&
@@ -2886,7 +2893,7 @@ var screenWatch = require('./screen-watch')(
       log({ event: 'ir-home-on-lg' });
       openHome(irHomeGuard.worker);
     }
-    log({ event: 'foreground', id: id });
+    if (changed || diagnosticUntil) log({ event: 'foreground', id: id });
     diagnostic('foreground');
     var exited = screenPolicy.next(id, monotonic(), function (source) {
       if (!watchCatalogPending || !canWatchApp(source)) return;
@@ -2909,6 +2916,7 @@ var screenWatch = require('./screen-watch')(
     stopScreensaver();
     invalidatePresentation(false);
     foregroundSequence++;
+    stockWindowSequence++;
     lastForeground = null;
     lastForegroundAt = null;
     monitor = 'reset';
