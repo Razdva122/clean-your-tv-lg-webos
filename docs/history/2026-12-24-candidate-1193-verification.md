@@ -288,3 +288,106 @@ For #133, #1219 addresses resuming an interrupted reinstall. The cause
 of the original disconnect and the reported Home behavior remain open.
 The original Home Chooser result in #997 stays separate from the TV-only
 installer work.
+
+## Candidate build 51622575349
+
+24 December 2026, UTC+00:00. [Full candidate, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349)
+from [59062329](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/590623290ce3ccdf6bd166e340cc7bcab9817827) ran
+16:14:34–16:39:18 (24m44s). All 23 selected jobs passed. The separate
+Windows fixtures, weather-only job and unselected Homebrew promotion
+were skipped. No second dispatch or failed-job retry was needed for
+this run. The two Mac builds, Windows, Linux, ARM32 Python, the four
+runtime groups, Android API 35, browser and HEIC checks all passed.
+The release coordinator verified the source and required jobs at 16:40:00.
+See [release timings](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1193) for individual jobs
+and the earlier #1219 hosted runner cancellation.
+
+### Installer audit
+
+This is the first audit of these selected artifacts. The earlier local
+preflight could not establish the contents of the uploaded installers.
+The Actions ZIP digest and exact filenames were verified before reading
+each artifact. The APK transfer resumed in byte ranges after a slow
+initial connection. The artifact digest matched. Times show availability,
+completed download verification and the component comparison. Hashes
+refer to the inner files before public release packaging.
+
+| Installer | Available | Download | Compared | Files | SHA-256 |
+| --- | --- | --- | --- | ---: | --- |
+| [Windows CLI](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349/artifacts/17782818995) | 16:30:38 | 16:43:30 | 16:43:35 | 644 | `98572e2a17cee5e788df7b28c97839790267a9049648882b8359e50f63c03c45` |
+| [Windows desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349/artifacts/17782699213) | 16:30:52 | 16:40:28 | 16:40:34 | 644 | `a6ae4d967f865fdad7feacae15ae8dac6537f6470a55eba81083140b9aab37c2` |
+| [Intel Mac CLI](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349/artifacts/17784566379) | 16:29:40 | 16:35:59 | 16:37:34 | 642 | `04e0b554faf911f35917717ed440d235cf45a89bbb47f70ef98267dec427ee92` |
+| [Intel Mac desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349/artifacts/17784242640) | 16:30:08 | 16:43:04 | 16:43:11 | 642 | `084d9a780e58e428a2fa63b192fe95de1fc0fbbcf49e772e11432b041babc33c` |
+| [Apple Silicon CLI](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349/artifacts/17784202906) | 16:30:12 | 16:38:21 | 16:38:50 | 642 | `8a6b386a0fb89d9ef2554439fc874272be64e204cd72137b7dcf2a0436b4c920` |
+| [Apple Silicon desktop](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349/artifacts/17784910053) | 16:30:27 | 16:42:52 | 16:43:11 | 642 | `603589e8b9229cb7de5a05623c80bbe9b98e6aec3ddb18598640045f84c9284b` |
+| [Linux CLI](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349/artifacts/17784167530) | 16:38:59 | 16:47:16 | 16:47:22 | 642 | `fa04dc1c5d38a3dc85ef8453efa8911120a069eaeaaeb0f875a60a4eecb47dbe` |
+| [Linux DEB](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349/artifacts/17784352080) | 16:39:14 | 16:45:51 | 16:46:13 | 642 | `22c324e8a076507c742e7944f6f752562c880104e6fddaeeecaf3fb158b26242` |
+| [Android APK](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349/artifacts/17783278868) | 16:21:13 | 16:25:42 | 16:26:36 | 642 | `1fd6588c89e3d93e0d57e6a46b561a7743b8b17690df73fbb65db3d7e41b2736` |
+
+All four Mac payload inventories matched the 642 local file digests.
+Windows includes two additional license files. The other Windows
+differences are in notices and bundle metadata, including line endings
+and the dependent hashes. The TV IPKs match the Mac build.
+All nine installers passed the Engine 1.2.27 archive comparison against
+the preflight against the signed baseline, with the same supervisor IPK. Checked
+the 15 language codes and Magyar catalog in both Home resolutions
+and the eight Root runtime, backend and resolution combinations.
+
+The initial Android comparison at 16:25:47 rejected the APK's Helper
+as a substitute for the compatibility pin. At 16:26:02 the archive
+comparison isolated the changes to the pixels in `pair-en.bmp` and
+`pair-ru.bmp`. The installer draws these panels on its build host.
+A local check initially matched localized app descriptors as well as
+the main descriptor. Selecting the application ID verified both
+editions at 16:26:36. Both Linux installers matched the Android
+Helper. For those three artifacts the remaining 641 manifest entries
+matched the local payload. The comparison covered all archive metadata
+and content outside the two bitmap pixel arrays. It did not extend the
+C3 result to those variants. See the [earlier platform observation](2026-12-11-candidate-1053-verification.md).
+
+The Apple Silicon CLI supplies the update packages. Its Helper IPK
+and canonical archive matched P00 exactly. The unchanged
+`verify_helper_transition` passed on this release input against published
+Home 1.26.0 and Helper 0.11.14. No device operation was repeated.
+
+The first local assembly (started at 16:47:23, failure observed by
+16:47:46) verified all installer manifests. The System bundle reader
+rejected the macOS temporary directory because its parent was a symlink.
+No staged output survived. A direct, private temporary directory fixed
+the host path. The unchanged assembly script ran 16:47:51–16:48:19
+using the same downloads and produced 26 files, including SHA256SUMS.
+No installer rebuild, source change or policy exception.
+
+The release plan pins `51622575349:1` (16:48:27–16:48:30).
+At 16:48:32 the local candidate check verified all 25 checksum entries,
+the nine installers with 5,782 payload hashes, the Android signer report
+and embedded source, both Home resolutions and exact Helper in the
+No-root ZIP. Local packages precede the final merge and public signing.
+Outer archives include the then-current documentation and will be
+assembled again for the actual publication commit.
+
+| Local preview | SHA-256 |
+| --- | --- |
+| No-root ZIP | `509351c9b50ebe125d661888100d3356780205ced23daa98e4cca7ac5b87414e` |
+| Root source and payload archive | `fd372c245bc549f6a0eafcbc8f9471045176e6b93c43be1a7f56e613e962eebc` |
+| SHA256SUMS | `e3973b3111fc3ea8c2b8ad87c1c7ecd3020601391f59c305cc795569bd4d5fb7` |
+
+### Build scope and remaining acceptance
+
+At 16:48:32 UTC the [original plan](#before-freeze-and-device-acceptance)
+and [frozen checks](#selected-artifact-checks-for-v1360) retain eight
+distinct IDs across the two stages. RC1193-PAIR passed P00 and matches
+the release input. RC1193-ENGINE and the installer and CI checks of
+RC1193-DELIVERY passed. The device and update portions of the original
+DELIVERY case remain open alongside HOME, POWER, ROOT, PROFILE and
+UPDATE. This records the build audit only. It is not a QA exit check.
+
+The C3 window was authorized for P00 only. HOME, POWER and PROFILE
+need the final pair and a new testing window. Physical controls, audio,
+standby, mains power and settings retention remain unverified. ROOT
+needs authorization for the relevant setup, backend and recovery
+paths. UPDATE and the delivery scenarios need protected candidate
+signing, retained installation state and eligible devices. Hardware
+acceptance remains empty. No deferrals, publication or notifications.
+The separate Homebrew review and HC-T1 through HC-T5 remain outside
+the distribution set.
