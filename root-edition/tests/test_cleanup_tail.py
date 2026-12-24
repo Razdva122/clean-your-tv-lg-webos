@@ -1057,6 +1057,31 @@ class CleanupTail(unittest.TestCase):
         result,reply=self.run_tail();self.assertNotEqual(result.returncode,0)
         self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
 
+    def test_chooser_null_tail_rechecks_stock_and_launcher(self):
+        self.record.update(routes={'mode': 'chooser-stock'}, profileless_cleanup_eligible=True)
+        self.write('clean-removal-'+ID+'.json', self.record)
+        (self.base/'media/developer/apps/usr/palm/applications/org.webosbrew.homechooser').mkdir(parents=True)
+        mount = self.base/'proc/self/mountinfo'
+        mount.parent.mkdir()
+        mount.write_text('2 1 179:27 / /usr ro - squashfs /dev/mmcblk0p27 ro\n')
+        stock = 'com.webos.app.home'
+        env = dict(SETTINGS_ERROR=json.dumps({'returnValue': True, 'settings': {'defaultApps': {'home': None}}}),
+                   PROFILE_HOME=stock, IDLE_HOME=stock)
+        choice = self.base/'var/lib/webosbrew/homechooser/home'
+        choice.parent.mkdir(parents=True)
+        choice.touch()
+        self.assertNotEqual(self.run_tail(**env)[0].returncode, 0)
+        choice.unlink()
+        original = mount.read_text()
+        mount.write_text(original.replace(' /usr ', ' /usr/bin/com.webos.app.home '))
+        self.assertNotEqual(self.run_tail(**env)[0].returncode, 0)
+        mount.write_text(original)
+        for change in (dict(IDLE_HOME='other'), dict(PROFILE_HOME='other'), dict(SETTINGS_ERROR='')):
+            self.assertNotEqual(self.run_tail(**dict(env, **change))[0].returncode, 0)
+        result, reply = self.run_tail(**env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reply['stage'], 'verified-clean')
+
     def test_stock_profile_tail_rechecks_unset_sam_home(self):
         self.record.update(routes={'mode': 'stock-profiles'}, profileless_cleanup_eligible=True,
             original={'lease': {'owner': 'clean-removal'}, 'request': None, 'submission': None, 'removal': None,

@@ -2327,6 +2327,37 @@ def luna(uri, payload):
         self.enterContext(patch.object(provision, '_luna_reply', side_effect=probe))
         return driver, identifier, root, calls, present, events
 
+    def test_chooser_null_override_requires_stock_profiles_and_inactive_launcher(self):
+        import clean_removal, install_device
+        driver, identifier, root, calls, present, _ = self.chooser_fixture()
+        device = driver.device
+        stock = clean_removal.STOCK_HOME
+        profiles = {'defaultApps': {'categories': {'home': stock}}, 'idleApp': {'appId': stock}}
+        original = device.rpc
+        def rpc(method, data):
+            if method.endswith('/getSystemSettings'):
+                return {'returnValue': True, 'settings': {'defaultApps': {'home': None}}}
+            if method.endswith('/getProfiles'):
+                return {'returnValue': True, 'profiles': profiles}
+            return original(method, data)
+        state = dict(installed=True, launcher_active=False, external_home=True)
+        with patch.object(device, 'rpc', side_effect=rpc), patch.object(device, 'home_chooser_state', return_value=state):
+            self.assertEqual(clean_removal.routes(device, {'profileless_cleanup_eligible': True}), {'mode': 'chooser-stock'})
+            for field in ('installed', 'launcher_active', 'external_home'):
+                with patch.dict(state, {field: None}), self.assertRaises(ValueError):
+                    clean_removal.routes(device, {'profileless_cleanup_eligible': True})
+            with patch.dict(state, launcher_active=True), self.assertRaises(ValueError):
+                clean_removal.routes(device, {'profileless_cleanup_eligible': True})
+            with patch.object(install_device, 'read_journal', return_value={'schema': 1, 'manager': 'other'}), self.assertRaises(ValueError):
+                clean_removal.routes(device, {'profileless_cleanup_eligible': True})
+            with self.assertRaises(ValueError):
+                clean_removal.routes(device, {'profileless_cleanup_eligible': False})
+            with patch.dict(profiles['idleApp'], appId='other'), self.assertRaises(ValueError):
+                clean_removal.routes(device, {'profileless_cleanup_eligible': True})
+            result = driver.clean_remove(identifier)
+            self.assertIn('controls-restored', result['done'])
+            self.assertIn('remove-'+install_device.APP, calls)
+
     def test_chooser_unknown_hub_blocks_before_package_request(self):
         import install_device
         driver, identifier, root, calls, present, _ = self.chooser_fixture()

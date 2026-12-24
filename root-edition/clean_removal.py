@@ -441,8 +441,20 @@ def routes(device, record=None, *, retire_orphan=False):
     home = default_apps.get('home')
     previous = (record or {}).get('routes')
     stock_proof = {'mode': 'stock-profiles'}
+    # Home Chooser explicitly clears the SAM override when restoring LG Home.
+    # A missing key, a malformed value or a different manager cannot use this proof.
+    chooser_proof = {'mode': 'chooser-stock'}
+    chooser = 'home' in default_apps and home is None
+    if chooser or previous == chooser_proof:
+        if (not chooser or previous not in (None, chooser_proof)
+                or (record or {}).get('profileless_cleanup_eligible') is not True
+                or not device.chooser_stock_eligible(record)):
+            raise home_readback_error('home-settings', 'destination-unverified')
     stock_profiles = previous == stock_proof or 'home' not in default_apps
-    if stock_profiles:
+    if chooser:
+        stock_proof = chooser_proof
+        stock_profiles = True
+    elif stock_profiles:
         if previous not in (None, stock_proof) or ('home' in default_apps and home != STOCK_HOME):
             raise home_readback_error('home-settings', 'destination-unverified')
         if record is None or not device.stock_profiles_eligible(record):

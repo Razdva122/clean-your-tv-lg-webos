@@ -1384,7 +1384,7 @@ class LocalDevice:
                 with cleanup_step('home-readback'):
                     checked_routes = record['routes'] = routes(self,record,retire_orphan=True)
                 record['done'].append('controls-restored');save('controls-restored')
-            elif preview_boot or record.get('routes') == {'mode': 'stock-profiles'}:
+            elif preview_boot or record.get('routes') in ({'mode': 'stock-profiles'}, {'mode': 'chooser-stock'}):
                 with cleanup_step('home-readback'):
                     checked_routes = routes(self, record)
                     if checked_routes != record['routes']:
@@ -1822,6 +1822,17 @@ class LocalDevice:
             and not any(name.split('/')[0] in ROUTING_EVIDENCE for name in backup)
             and not any(os.path.lexists(ROOT/name) for name in ROUTING_EVIDENCE)
             and not os.path.lexists('/var/webos-profile/override/clean-your-tv-root.json'))
+
+    def chooser_stock_eligible(self, record):
+        state = self.home_chooser_state()
+        if state['installed'] is not True or state['launcher_active'] is not False:
+            return False
+        if state['external_home'] is False:
+            # Final readback may run after the private tree has been retired.
+            return (record.get('routes') == {'mode': 'chooser-stock'}
+                    and 'private-cleanup' in record.get('done', ()))
+        return (state['external_home'] is True
+                and read_journal(ROOT/'external-home.json') == {'schema': 1, 'manager': 'home-chooser'})
 
     def stock_profiles_eligible(self, record):
         """Allow stock-profile proof without live Root Edition state."""

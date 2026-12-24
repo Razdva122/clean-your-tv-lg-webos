@@ -455,6 +455,29 @@ function stockProfileOwner(lease) {
     clean.result.private_cleanup_verified === true
   );
 }
+function chooserStockEligible() {
+  if (
+    !fs
+      .lstatSync(
+        '/media/developer/apps/usr/palm/applications/org.webosbrew.homechooser'
+      )
+      .isDirectory() ||
+    exists('/var/lib/webosbrew/homechooser/home')
+  )
+    return false;
+  var mounts = fs.readFileSync('/proc/self/mountinfo', 'utf8');
+  return mounts
+    .trim()
+    .split('\n')
+    .every(function (line) {
+      var fields = line.split(/\s+/);
+      return (
+        fields.length >= 10 &&
+        fields.indexOf('-') >= 6 &&
+        fields[4] !== '/usr/bin/com.webos.app.home'
+      );
+    });
+}
 function stockProfilesEligible() {
   var original = record.original;
   if (!object(original) || !stockProfileOwner(original.lease)) return false;
@@ -1006,7 +1029,9 @@ async function absent() {
     Object.keys(record.routes).length === 1 &&
     routingUntouched()
   )) {
-    var stockProfiles =
+    var chooserStock =
+        object(record.routes) && record.routes.mode === 'chooser-stock',
+      stockProfiles =
         object(record.routes) && record.routes.mode === 'stock-profiles',
       defaultApps = (await readDefaultApps(stockProfiles)) || {},
       home = defaultApps.home,
@@ -1021,7 +1046,15 @@ async function absent() {
         record.routing_never_applied === true &&
         record.routes &&
         record.routes.mode === 'never-applied';
-    if (stockProfiles) {
+    if (chooserStock) {
+      if (
+        home !== null ||
+        record.profileless_cleanup_eligible !== true ||
+        Object.keys(record.routes).length !== 1 ||
+        !chooserStockEligible()
+      )
+        throw Error('route-changed');
+    } else if (stockProfiles) {
       if (
         !object(defaultApps) ||
         Object.keys(record.routes).length !== 1 ||
@@ -1043,12 +1076,13 @@ async function absent() {
       if (!object(profiles)) throw Error('cleanup-readback-malformed');
     } catch (error) {
       if (
+        chooserStock ||
         stockProfiles ||
         (!never && !(stockOnly && error.systemprofile_missing === true))
       )
         throw error;
     }
-    if (stockProfiles) {
+    if (chooserStock || stockProfiles) {
       if (
         profiles.defaultApps.categories.home !== 'com.webos.app.home' ||
         profiles.idleApp.appId !== 'com.webos.app.home'

@@ -242,6 +242,15 @@ the record exists and another launcher is selected in Home Chooser, the installe
 screen offers **Check status** instead of **Restore LG Home**: only Home Chooser
 can bring LG Home back then.
 
+During removal, Home Chooser can clear the settings service's
+`defaultApps.home` override to explicit JSON null. The coordinator accepts
+this only with the external manager record, no local routing evidence,
+Home Chooser installed, no selected launcher or gate, and LG Home in both
+the default and idle profiles. It records `chooser-stock` before package
+removal. The final cleanup repeats the live checks against this receipt
+after private files retire. A missing settings key follows the existing
+stock-profile rules. Removal never writes a replacement Home setting.
+
 Root Home (also with `intent: null` on a never-activated legacy install, where
 the status line reads "Home opens the launcher selected in Home Chooser."):
 **Open LG Home** becomes **Restore LG Home in Home Chooser** with the hint
