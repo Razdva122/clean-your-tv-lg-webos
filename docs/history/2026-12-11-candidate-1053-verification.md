@@ -1551,3 +1551,67 @@ blocked, zero approved deferrals and zero independent untested cases.
 The panel navigation uncertainty, retained popup and network triple-Home
 observation remain recorded. This inventory does not grant acceptance.
 No publication or issue shipping notifications.
+
+## 24 December UTC, physical remote and System delivery
+
+Handoff 04:26:33. Same 51385029118:8 and project C3, Root 0.31.0,
+Root Updater 0.6.17, Screensaver 0.0.8, macOS ARM64 installer 0.29.0.
+Owner present with physical remote, exact remote model unknown.
+
+- TV-HOME. Ordinary relaunch over Media Player at 04:27:27. The running
+  app reported full presentation. From a foreground app the physical
+  Home case showed overlay at 04:29:29. Dismissal at 04:29:48 returned
+  to the underlying surface and ordinary CYTV launch at 04:29:52
+  showed full again. Owner reported normal operation except preview
+  responsiveness. No independent audio measurement.
+- TV-SAVER. Real popup appeared 04:30:26–04:30:33 and 04:30:50–04:30:51,
+  with focus on Preview after dismissal. Physical OK and Back exercised.
+  Network remote timing on the same installation gave five opens in
+  1.814–2.832 s and two missed repeats over 12 s. Both exit keys closed
+  the popup in 0.191–0.291 s. One missed repeat logged keydown and click
+  1 ms apart with an enabled, focused button. Owner explicitly selected
+  separate non-blocking follow-up [#1189](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1189).
+  Active work per issue unknown. No product fix in the frozen candidate.
+  Inline fallback still requires a device without the popup or equivalent
+  targeted evidence.
+- The previous and candidate supervisor IPKs and the signed Engine IPK
+  all have SHA-256 `38262ae19da238951737444e80fc8b592823543ea896321a05a9888b0a061e5c`.
+  Pinned bootstrap envelope SHA-256
+  `bcb40568af4bbd1471bf64d669fe3fce24a97256b98baddbf2d376f2aa8ad9e2`.
+  The installed verifier accepted the private catalog. Eight host checks
+  covered the signed offer, invalid inputs, profile and previous client.
+  One-shot QA delivery uses the isolated acceptance loader and a process-local
+  adapter for the catalog and Engine archive. Verification stays with
+  the original installed policy. No changes to pinned code, public URLs,
+  signatures, journal rules or health checks. This cannot verify public
+  online delivery.
+
+### Recovery and new exit check before fixes
+
+04:35–04:38. Real UI profile supplied privately. Same-version repair
+received a terminal installer receipt. Activation timed out waiting for
+LS2 readiness. The real UI status replied in 2.56 s, recovery-required.
+Ordinary reconcile at 04:37 resumed activation only. At 04:37:43 both
+Engine and migration journals were complete with terminal proof. Subsequent
+service status complete, baseline verified and captured profile byte-identical.
+The transient readiness failure remains an observation, not a clean first try.
+
+04:38:26–04:40:29. ROOT-UPDATE needs the published baseline because the
+desktop candidate is already at target versions. Ordinary removal to prepare
+that baseline stopped with root-worker-busy. Status at 04:40:42 retained
+the original request. The device had a terminal system-engine owner,
+complete engine and supervisor migration, and no product update transaction.
+The removal admission list does not include that terminal owner. No lease,
+receipt or fence was manually edited.
+
+[Original cases](#selected-verification-and-acceptance) and
+[additions](#final-artifact-checks-still-open), 16 retained. Nine observed
+passes (DIAG, UI, ROUTING, PULSE, ENGINE, TV-HOME, TV-PULSE, OLD-CLIENT,
+ENGINE-RECOVERY after supported resume), one reused TV-ROLLBACK, two
+observed failures (SETUP removal after repair and TV-SAVER timing #1189,
+the latter explicitly non-blocking). Four blocked. ROOT-UPDATE and
+NR-UPDATE require the prior installation, TV-BOOT requires the No-root
+installation and SYSTEM-ROLLBACK requires a completed forward transition.
+The original pending removal prevents those edition changes. Zero case
+deferrals and zero independent untested cases. Inline visual fallback remains
+unobserved on the popup-capable C3. Revisit dependencies after cleanup.
