@@ -662,7 +662,7 @@ class SSH:
         if self.run(command, data=data, timeout=90).strip() != 'CYTV_UPLOAD_OK':
             raise UserError('TV upload could not be verified. Existing destination was not confirmed.')
 
-    def upload_file(self, path, source, mode=0o600, timeout=600, *, expected_digest=None):
+    def upload_file(self, path, source, mode=0o600, timeout=600, *, expected_digest=None, ack_timeout=None):
         """Transfer a large verified asset without keeping another copy in memory."""
         if expected_digest is not None and not (
                 isinstance(expected_digest, str) and re.fullmatch('[a-f0-9]{64}', expected_digest)):
@@ -682,17 +682,38 @@ class SSH:
                 stream.seek(0)
             command = self._upload_command(path, expected_digest, mode)
             deadline = time.monotonic() + timeout
-            channel = self.channel(command, deadline)
+
+            def ack_deadline():
+                return deadline if ack_timeout is None else min(deadline, time.monotonic() + ack_timeout)
+
+            channel = None
+            boundary = 'upload-open'
             try:
+                channel = self.channel(command, ack_deadline())
+                boundary = 'upload-deadline'
+                # _send_input limits each wait for progress to 30 seconds.
+                # Partial writes never restart the absolute file deadline.
                 for chunk in iter(lambda: stream.read(256 * 1024), b''):
                     _send_input(channel, chunk, deadline)
                 _remaining(deadline)
+                boundary = 'upload-receipt'
+                receipt_deadline = ack_deadline()
                 channel.shutdown_write()
-                reply = b''.join(self.chunks(channel, _remaining(deadline))).decode('utf-8').strip()
+                reply = b''.join(self.chunks(channel, _remaining(receipt_deadline))).decode('utf-8').strip()
+                if ack_timeout is not None:
+                    _remaining(receipt_deadline)
                 if reply != 'CYTV_UPLOAD_OK':
                     raise UserError('TV upload could not be verified. Existing destination was not confirmed.')
+            except (_OperationTimeout, TimeoutError) as error:
+                if ack_timeout is None:
+                    raise
+                failure = _OperationTimeout()
+                failure.upload_boundary = ('upload-stalled' if boundary == 'upload-deadline'
+                                           and isinstance(error, TimeoutError) else boundary)
+                raise failure from error
             finally:
-                channel.close()
+                if channel is not None:
+                    channel.close()
 
     def luna(self, uri, payload, terminal=None, timeout=30, app_id=None, *, allow_missing_return=False):
         args = ['/usr/bin/luna-send' if self.root else '/usr/bin/luna-send-pub', '-i' if terminal else '-n', *([] if terminal else ['1']),

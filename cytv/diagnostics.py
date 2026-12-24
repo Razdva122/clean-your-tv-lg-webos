@@ -112,6 +112,10 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
         report['connection'] = {'protocol': 'ssap', 'close_code': error.close_code, 'reason_code': error.reason_code}
     if isinstance(error, DeveloperKeyError):
         report['connection'] = {'protocol': 'developer-key', 'reason_code': error.reason_code}
+    if (action == 'install' and phase == 'install-root' and report['edition'] == 'root'
+            and report['reason_code'] == 'operation-timeout'
+            and getattr(error, 'root_boundary', None) in context.ROOT_UPLOAD_BOUNDARIES):
+        report['ssh_command'] = {'root_action': 'install', 'root_boundary': error.root_boundary}
     if isinstance(error, TVCommandError):
         report['ssh_command'] = {}
         if error.exit_status != -1:

@@ -232,7 +232,7 @@ class Remote:
             return json.dumps({'returnValue': True, 'installed': package.ROOT_APP, 'home_changed': False})
         return ''
 
-    def upload_file(self, path, source, mode, *, expected_digest):
+    def upload_file(self, path, source, mode, *, expected_digest, timeout=600, ack_timeout=None):
         data = source.read_bytes()
         if hashlib.sha256(data).hexdigest() != expected_digest:
             raise AssertionError('Uploaded bytes differ from the verified manifest')
@@ -2038,6 +2038,47 @@ class OperationTests(unittest.TestCase):
         self.assertTrue(path.startswith(pending['support_upload']+'/'))
         self.assertNotIn('product_payload', pending)
         self.assertEqual(self.store.pending(installer.profile), pending)
+
+    def test_root_upload_timeout_records_the_boundary_without_submitting(self):
+        from unittest.mock import Mock, patch
+        from cytv import diagnostics
+        self.root_bundle()
+        for boundary in ('upload-staging', 'upload-open', 'upload-stalled', 'upload-deadline',
+                         'upload-receipt', 'PRIVATE'):
+            with self.subTest(boundary=boundary), tempfile.TemporaryDirectory() as tmp:
+                self.store = state.Store(tmp)
+                remote = self.ramfs_remote()
+                installer = self.installer(remote, 'root')
+                installer.await_product = Mock(side_effect=AssertionError('unexpected submission'))
+                error = UserError('PRIVATE', reason_code='operation-timeout')
+                if boundary != 'upload-staging':
+                    error.upload_boundary = boundary
+                remote.upload_file = Mock(side_effect=error)
+                with patch.object(operations.root_staging, 'create_parents',
+                                  side_effect=error if boundary == 'upload-staging' else None), \
+                        self.assertRaises(UserError) as caught:
+                    installer.install(self.inventory)
+                installer.await_product.assert_not_called()
+                self.assertEqual(remote.upload_file.call_count, int(boundary != 'upload-staging'))
+                pending = self.store.pending(installer.profile)
+                self.assertEqual(pending['stage'], 'coordinator-upload')
+                self.assertNotIn('product_payload', pending)
+                report = json.loads(diagnostics.create_report(
+                    self.store, 'install', installer.profile, 'install-root', caught.exception).read_text())
+                if boundary == 'PRIVATE':
+                    self.assertNotIn('ssh_command', report)
+                    self.assertNotIn('PRIVATE', json.dumps(report))
+                    continue
+                evidence = {'root_action':'install', 'root_boundary':boundary}
+                self.assertEqual(report.get('ssh_command'), evidence)
+                self.assertEqual(report['first_failure']['ssh_command'], evidence)
+                self.assertNotIn('PRIVATE', json.dumps(report))
+                self.assertNotIn(pending['support_upload'], json.dumps(report))
+                later = json.loads(diagnostics.create_report(
+                    state.Store(tmp), 'status', installer.profile, 'status').read_text())
+                self.assertEqual(later['first_failure']['ssh_command'], evidence)
+                self.assertNotIn('ssh_command', later)
+                self.assertEqual(self.store.pending(installer.profile), pending)
 
     def test_root_ramfs_unsafe_or_full_storage_refuses_before_upload_or_receipt(self):
         self.root_bundle()

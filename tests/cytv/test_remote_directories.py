@@ -54,6 +54,61 @@ def bundle(folder,files,**metadata):
 
 
 class RemoteDirectoryTests(unittest.TestCase):
+    def test_root_install_streams_slow_file_with_a_bounded_wait_for_each_receipt(self):
+        from unittest.mock import Mock
+        from cytv.transport import SSH
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = Path(temporary)
+            bundle(payload / 'root', {'large.ipk': b'x' * (12 * 1024 * 1024)})
+            bundle(payload / 'root-updater', {'worker.py': b'worker'})
+            remote = RemoteTree()
+            ssh = SSH(None)
+            remote.upload_file = Mock(wraps=ssh.upload_file)
+            ssh.chunks = Mock(return_value=[b'CYTV_UPLOAD_OK'])
+            now = 0
+            def send(data):
+                nonlocal now
+                now += 1
+                return min(16384, len(data))
+            channel = Mock()
+            channel.send.side_effect = send
+            ssh.channel = Mock(return_value=channel)
+            store = state.Store(payload / 'host')
+            profile = state.target('fixture.local', 'root')
+            store.begin(profile, 'install', stage='coordinator-upload', product_operation='a' * 32,
+                        recovery_protocol='root-final-readback-v1', requires_updater=True)
+            installer = operations.Installer(remote, store, profile, payload, {})
+            with patch('cytv.transport.time.monotonic', side_effect=lambda: now):
+                installer.upload_product(payload / 'root')
+            self.assertGreater(now, 600)
+            self.assertEqual(ssh.channel.call_count, 4)
+            self.assertEqual(channel.close.call_count, 4)
+            self.assertEqual(len(installer._product_digests[remote.stage]), 4)
+            self.assertEqual([call.kwargs['timeout'] for call in remote.upload_file.call_args_list],
+                             [948, 600, 600, 600])
+            self.assertEqual([call.args[1] for call in ssh.chunks.call_args_list], [90] * 4)
+            self.assertEqual(operations._root_upload_limits(128 * 1024 * 1024)['timeout'], 3600)
+
+    def test_other_uploads_keep_their_existing_deadline(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = Path(temporary) / 'legacy-root-beta'
+            bundle(payload / 'root', {'deploy.py': b'test'})
+            bundle(payload / 'root-updater', {'worker.py': b'worker'})
+            files = {path.relative_to(payload).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                     for path in payload.rglob('*') if path.is_file()}
+            (payload / 'payload.json').write_text(json.dumps({'runtime_variant':'node012-beta', 'files':files}))
+            manifest = {'legacy_root_beta':payload.name,
+                        'files':{f'{payload.name}/{name}': digest for name, digest in files.items()}}
+            for variant, stage in ((None, 'upload'), ('node012-beta', 'coordinator-upload')):
+                with self.subTest(variant=variant, stage=stage):
+                    remote = RemoteTree()  # Its upload_file accepts only the original arguments.
+                    store = state.Store(payload.parent / stage)
+                    profile = state.target('fixture.local', 'root', root_variant=variant)
+                    store.begin(profile, 'install', stage=stage, recovery_protocol='root-final-readback-v1')
+                    installer = operations.Installer(remote, store, profile, payload.parent if variant else payload, manifest)
+                    installer.upload_product(payload / 'root')
+                    self.assertEqual(len(remote.file_digests), 4)
+
     def test_all_three_upload_routes_use_posix_parents_on_windows_and_posix(self):
         with tempfile.TemporaryDirectory() as temporary:
             payload=Path(temporary).resolve()
