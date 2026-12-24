@@ -29,7 +29,7 @@ host suite.
 
 ## Parallel test shards
 
-The runtime matrix runs **four Linux shards and one full macOS job when selected**, with
+The runtime matrix runs **four Linux shards and a native macOS job for affected PRs**, with
 `fail-fast: false` so a failing shard does not cancel the other evidence.
 `scripts/test.sh --shard INDEX/COUNT [components...]` partitions the three large
 unittest discoveries (`root-edition/tests`, `tests/setup`, `tests/cytv`) by test
@@ -148,7 +148,7 @@ GitHub's usual branch and pull request cache scopes apply.
 
 ### Installer test timings and skips
 
-Fresh runtime installer shards and desktop build host tests retain
+Fresh Linux runtime installer shards and Linux and Windows desktop host tests retain
 `cytv-test-timings-*` JSON artifacts for 14 days, including on test failures.
 The step summary lists the slowest 20 test occurrences and 10 shared fixture
 transitions. JSON includes every executed occurrence, shared class/module setup
@@ -158,12 +158,14 @@ durations include hook overhead; nested module teardown is subtracted from modul
 setup to avoid double counting. Discovery and dependency installation are outside
 the reported execution time. Repeated imported tests are preserved.
 
-The Intel macOS desktop job runs partitions 1/2 and 2/2 concurrently on its
-build runner using separate checkouts of the committed source and copies of the
-installed npm dependencies. Each writes its own timing JSON. Both must pass
-before the job can record the single `installer-host` unit or start packaging. A matching
-authenticated receipt skips both partitions. Reproduce this step with
-`QT_QPA_PLATFORM=offscreen PYTHON=.venv-cytv/bin/python bash scripts/test-intel-installer.sh build/test-timings`.
+The Apple Silicon and Intel build jobs run the native tests before packaging.
+After installing npm and desktop build dependencies, reproduce them with
+`QT_QPA_PLATFORM=offscreen .venv-cytv/bin/python -m scripts.test_macos`.
+The suite exercises the system trust store, Qt font metrics, Apple architecture
+tools, bundle aliases and link rejection, and the staged FFmpeg executable.
+It also runs the legacy ownership check on UID 501 hosts. Missing dependencies,
+skipped selected tests and failures stop the job. Native checks run fresh and
+never produce or consume a shared suite receipt.
 
 Reproduce an individual timing report with the project Python environment:
 
@@ -182,7 +184,7 @@ no fresh timing artifact. Cancelled processes and discovery failures may have no
 JSON report; the existing test gate still fails.
 
 Conditional skips do not imply obsolete coverage. POSIX filesystem/process
-fixtures run on Linux/macOS rather than Windows; Qt/wallpaper cases need desktop
+fixtures run on Linux with selected native checks on macOS, and Qt/wallpaper cases need desktop
 build dependencies. Exact legacy Node cases run in Linux runtime jobs, and Linux
 root-only Python bootstrap cases run in the privileged optional-Python step.
 The legacy UID-501 ownership scenario requires that specific unprivileged host
@@ -204,13 +206,12 @@ hits and receipts rejected by keys, without logging raw API responses.
 
 The scope job emits `runtime_matrix` as JSON for the runtime matrix. Linux remains
 present, including for documentation-only changes, so the required summaries
-still receive a successful runtime dependency. macOS is allocated only when
-`tv`, `tv-runtime` or `installer` is selected. UI-only, Android-only and metadata
-changes do not allocate macOS runtime shards. Unknown/shared inputs and explicit
-full validation still select both platforms. A single macOS allocation runs
-`--shard 1/1` to avoid waiting for four hosted Macs. This trades parallelism for
-fewer queue entries. Browser and native packaging jobs stay independent. The two required
-Linux-hosted summary checks retain their existing names and failure semantics.
+still receive a successful runtime dependency. Installer PRs and changes to
+the reviewed feedback fixture select the native macOS job. Called workflows
+run those tests directly on their desktop builders, so a full candidate
+requires no separate Mac runtime runner. The Linux shards retain all shared
+components. Native WebKit/HEIC, desktop packaging and frozen executable probes
+stay independent. Both required Linux-hosted summaries keep their names.
 
 The frozen desktop runtime workflow cancels superseded runs for the same PR.
 Manual dispatches use independent concurrency groups. Candidate builds, signed
@@ -356,7 +357,7 @@ its second parent; full candidates must test their exact run head. Each projecte
 source is recomputed from the complete authenticated producer tree before
 comparing keys. Fork consumers and explicit reruns execute fresh tests.
 
-The four existing desktop build jobs have a separate `installer-host` unit for
+Linux and Windows desktop build jobs have a separate `installer-host` unit for
 `tests/cytv`, distinct from runtime installer/Homebrew coverage. Its fingerprint
 includes actual Git, Zig, Python/Node, installed dependencies, Qt platform and
 runner/image identities, plus installed Linux desktop libraries. Unknown required

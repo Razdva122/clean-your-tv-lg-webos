@@ -192,6 +192,7 @@ def main():
         diff = None
     full_suite = os.environ.get('CI_FULL_SUITE') == 'true'
     quick_suite = os.environ.get('CI_QUICK_SUITE') == 'true'
+    paths = set()
     weather_paths = set()
     windows_fixture_paths = set()
     if diff and not full_suite:
@@ -219,6 +220,7 @@ def main():
             and event['pull_request']['head'].get('ref') == 'release/next'
             and not full_suite):
         selected = {'setup'}  # Release policy requires full tests from the trusted build.
+        paths.clear()
         weather_paths.clear()
         windows_fixture_paths.clear()
     outputs = {name.replace('-', '_'): name in selected for name in COMPONENTS}
@@ -226,7 +228,9 @@ def main():
                    runtime=bool(selected - {'setup', 'browser-core'}), candidate=candidate, installers=installers,
                    browser_core=bool(selected & {'browser-core', 'tv', 'ui'}),
                    full=installers and full_candidate(event, kind, ref),
-                   macos=bool(selected & {'tv', 'tv-runtime', 'installer'}))
+                   # Called workflows already run native checks inside desktop builds.
+                   macos=not (quick_suite or full_suite) and kind == 'pull_request' and (
+                       'installer' in selected or 'tests/setup/test_reviewed_feedback.py' in paths))
     lines = ''.join(f'{name}={str(value).lower()}\n' for name, value in outputs.items())
     matrix = [{'os': 'ubuntu-latest', 'shard': i} for i in range(1, 5)]
     if outputs['macos']:
