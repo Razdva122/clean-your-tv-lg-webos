@@ -1281,6 +1281,8 @@ printf '%s' "$cytv_state"
         bundles, versions, tile = self.no_root_bundles(inventory, companion)
         original = bundles
         bundles, ramfs = self._no_root_packages(original)
+        # Pairing, inventory and storage review can outlive the version review.
+        self._check_ribbon_reinstall()
         expected = {}
         for data in bundles.values():
             for name, content in package.data_files(data).items():
@@ -1831,9 +1833,31 @@ else:
         return all(isinstance(app, dict) and isinstance(app.get('id'), str) and app['id']
                    and app['id'] not in APPS for app in self.installed_apps())
 
-    def version_summary(self):
+    def _check_ribbon_reinstall(self, observed=None):
+        # On this firmware replacing Home unlinks Ribbon's opkg control and
+        # file list. appinstalld then omits --force-reinstall for Ribbon,
+        # while opkg still has that version in its status database.
+        if (self.profile['edition'] != 'no-root' or 'ribbon' not in self.manifest
+                or self.tv_info.get('firmwareVersion') != '05.40.97'
+                or self.tv_info.get('sdkVersion') != '4.10.0'):
+            return
+        if observed is None:
+            observed = self._read_version_catalog()
+        if (any(app['id'] == HOME for app in observed)
+                and any(app['id'] == package.RIBBON_APP and app.get('version') == self.manifest['home_version']
+                        for app in observed)):
+            raise UserError('Reinstalling Home on this TV can prevent Ribbon from installing. No packages were sent. '
+                            'Keep your current setup or use an installer with a newer version of Home.',
+                            reason_code='no-root-ribbon-reinstall')
+
+    def _read_version_catalog(self):
         observed = self.installed_apps()
         self.tv_info['components'] = diagnostics.context.status_summary({'device': {'apps': observed}}).get('components', {})
+        return observed
+
+    def version_summary(self):
+        observed = self._read_version_catalog()
+        self._check_ribbon_reinstall(observed)
         apps = {app['id']: app for app in observed}
         if self.manifest.get('single_tile'):
             targets = [(package.TILE_APP, 'Clean Your TV', self.manifest['single_tile']['version'])]

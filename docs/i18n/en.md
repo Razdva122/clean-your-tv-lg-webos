@@ -160,6 +160,8 @@ To search the desktop installer’s operation details, press **Ctrl+F** (**⌘F*
 
 If the first Developer Mode sign-in was interrupted during No-root removal, review recovery options on the same computer for the same saved TV. If prompted, enable Key Server and enter the current TV passphrase. For `ssh-key-file`, check access to the original local key and keep the profile.
 
+If No-root setup stops with a Ribbon warning, keep your current setup or use an installer with a newer version of Home. To reinstall the same version, first complete a separate CYTV uninstall. This erases your CYTV preferences and pairing.
+
 If you see `ssh-identity-changed`, stop and verify the TV’s SSH key. [Recovery after an SSH key change](../RECOVERY.md#ssh-identity-changed)
 
 For your own No-root TV after a factory reset, choose **Reconnect after factory reset** when the installer reports a changed key. Follow the prompts on your trusted home network. The installer keeps the previous profile and removal record.

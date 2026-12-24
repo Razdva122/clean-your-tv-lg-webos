@@ -711,6 +711,37 @@ class OperationTests(unittest.TestCase):
                 self.assertIn('Home Helper: Not installed → 0.6.13 (Install)', rows)
                 self.assertTrue(all(call[0] == 'luna' and call[1].endswith('/listApps') for call in remote.calls))
 
+    def test_ribbon_reinstall_is_stopped_only_for_the_affected_version_pair(self):
+        from cytv import diagnostics, i18n
+
+        remote = Remote()
+        installer = self.installer(remote)
+        installer.manifest['ribbon'] = package.RIBBON_FILES
+        installer.tv_info.update(firmwareVersion='05.40.97', sdkVersion='4.10.0')
+        home = {'id': operations.HOME, 'version': '1.2.2'}
+        ribbon = {'id': package.RIBBON_APP, 'version': '1.2.2'}
+        remote.installed = [home, ribbon]
+        with self.assertRaisesRegex(UserError, 'Ribbon') as failure:
+            installer.version_summary()
+        self.assertEqual(len(remote.calls), 1)
+        self.assertEqual(remote.calls[0][1], 'com.webos.applicationManager/dev/listApps')
+        report = diagnostics.create_report(self.store, 'install', installer.profile, 'inspect-installation',
+                                           failure.exception, installer.tv_info)
+        self.assertEqual(json.loads(report.read_text())['reason_code'], 'no-root-ribbon-reinstall')
+        self.assertEqual(set(i18n.MESSAGES[str(failure.exception)]), set(i18n.LANGUAGES) - {'en', 'auto'})
+
+        for catalog in ([], [home], [ribbon], [home, dict(ribbon, version='1.2.1')]):
+            with self.subTest(catalog=catalog):
+                remote.installed = catalog
+                self.assertTrue(installer.version_summary())
+        remote.installed = [home, ribbon]
+        for firmware, sdk in [('05.40.98', '4.10.0'), ('05.40.97', '6.0.0'), (None, None)]:
+            installer.tv_info.update(firmwareVersion=firmware, sdkVersion=sdk)
+            self.assertTrue(installer.version_summary())
+        installer.tv_info.update(firmwareVersion='05.40.97', sdkVersion='4.10.0')
+        del installer.manifest['ribbon']
+        self.assertTrue(installer.version_summary())
+
     def test_single_tile_version_review_shows_one_product(self):
         self.addCleanup(operations.i18n.set_language, operations.i18n.language_choice())
         operations.i18n.set_language('en')

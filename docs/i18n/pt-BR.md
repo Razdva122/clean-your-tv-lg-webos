@@ -158,6 +158,8 @@ No instalador do computador, pressione **Ctrl+F** (**⌘F** no Mac) para procura
 
 Se o primeiro acesso ao Developer Mode foi interrompido durante a remoção do No-root, abra as opções de recuperação no mesmo computador e selecione a mesma TV salva. Se solicitado, ative o Key Server e digite o código exibido na TV. Se aparecer `ssh-key-file`, verifique o acesso à chave local original e mantenha o perfil.
 
+Se a instalação do No-root parar com um aviso sobre o Ribbon, mantenha a instalação atual ou use um instalador com uma versão mais recente do Home. Para reinstalar a mesma versão, primeiro conclua a desinstalação do CYTV. Isso apaga suas preferências do CYTV e o pareamento.
+
 Se aparecer `ssh-identity-changed`, pare e verifique a chave SSH da TV. [Recuperação após mudança da chave SSH](../RECOVERY.md#ssh-identity-changed)
 
 Após redefinir sua TV No-root para os padrões de fábrica, escolha **Reconectar após a redefinição de fábrica** quando a chave mudar. Siga as instruções na sua rede doméstica confiável. O perfil anterior e o registro de remoção são preservados.
