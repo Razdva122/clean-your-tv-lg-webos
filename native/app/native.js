@@ -201,6 +201,7 @@ if (!automatic) {
     process.exit(0);
 }
 var foregroundSequence = 0,
+  stockWindowSequence = 0,
   lastForeground = null,
   lastForegroundAt = null,
   monitor = 'starting',
@@ -644,6 +645,7 @@ function keepOpeningHome(id) {
   );
 }
 function invalidatePresentation(close, foregroundChange) {
+  if (magicWatch) magicWatch.close();
   // An empty transition can retire decoder facts while the same popup
   // still covers the next card. Its own handoff ends on a real change.
   if (!foregroundChange) forgetHandoff();
@@ -738,8 +740,11 @@ function launchHome(reason, done) {
             ? { cytvHome: { reason: 'home', generation: generation } }
             : { reason: reason };
         if (ir && ir === irHomeGuard) accelerateIrContext(ir, generation);
+        else if (reason === 'home' && !ir) watchMagicContext(generation);
         openingHome =
-          reason === 'home' && !retained && canWatchApp(lastForeground)
+          reason === 'home' &&
+          !retained &&
+          (canWatchApp(lastForeground) || isStockHome(lastForeground))
             ? {
                 generation: generation,
                 source: lastForeground,
@@ -1545,6 +1550,7 @@ function handleHomeRequest(channel, request, respond) {
       request.method === 'presentationContext'
     ) {
       var generation = presentation.generation();
+      if (channel.ribbonOnly && magicWatch) magicWatch.close();
       var capture = diagnosticUntil && diagnosticSession;
       var sequence = launchSequence,
         press = homeSequence,
@@ -2089,7 +2095,7 @@ function start(recovering) {
         invalidatePresentation(false);
         continue;
       }
-      if (line === 'IR_LOST') cancelIrHome();
+      if (line === 'IR_LOST' && irHomeGuard) cancelIrHome();
       if (waitingForInput && line !== 'READY') continue;
       if (line === 'BACK_DOWN') {
         if (openingHome && lastForeground === '') invalidatePresentation(false);
@@ -2178,6 +2184,53 @@ function start(recovering) {
   });
   worker.stdin.on('error', function () {});
 }
+// A Magic Home request can arrive just after the 400 ms heartbeat.
+// Wake only the checked presentation channel for this launch. Missed events
+// and unavailable watches still use the ordinary controller poll.
+var magicWatch;
+function watchMagicContext(generation) {
+  if (magicWatch) magicWatch.close();
+  var owner = { close: close };
+  function close() {
+    if (magicWatch !== owner) return;
+    magicWatch = null;
+    clearTimeout(owner.timer);
+    if (owner.watcher) {
+      try {
+        owner.watcher.close();
+      } catch (ignore) {}
+    }
+  }
+  magicWatch = owner;
+  try {
+    owner.watcher = storage.watchChannelRecord(
+      renewalChannel,
+      'ribbon-request',
+      function () {
+        if (magicWatch !== owner) return;
+        // A watch notification is optional. Leave a failed probe to the
+        // regular heartbeat and never service an unchecked request.
+        try {
+          if (
+            presentation.generation() !== generation ||
+            readStop() ||
+            !ribbonOwnerLive()
+          )
+            return close();
+        } catch (ignore) {
+          return close();
+        }
+        homeChannels.forEach(function (channel) {
+          if (channel.ribbonOnly) readHomeRequest(channel);
+        });
+      }
+    );
+    owner.watcher.on('error', close);
+    owner.timer = setTimeout(close, 3800);
+  } catch (ignore) {
+    close();
+  }
+}
 function stopIrContext(guard) {
   clearTimeout(guard.contextTimer);
   guard.contextTimer = null;
@@ -2206,6 +2259,7 @@ function accelerateIrContext(guard, generation) {
   guard.contextTimer = setTimeout(read, 40);
 }
 function cancelIrHome() {
+  if (magicWatch) magicWatch.close();
   if (irHomeGuard) stopIrContext(irHomeGuard);
   clearTimeout(irHomeTimer);
   irHomeTimer = null;
@@ -2376,7 +2430,7 @@ function checkResumeForeground() {
       // LG can be the card underneath the restored popup. A fresh scalar
       // read still works on older firmware without window information.
       if (screenWatch.homePopup) {
-        probe.sequence = foregroundSequence;
+        probe.sequence = stockWindowSequence;
         probe.generation = presentation.generation();
         resumeProbe = probe;
         screenWatch.homePopup(function (visible) {
@@ -2384,7 +2438,7 @@ function checkResumeForeground() {
           resumeProbe = null;
           if (
             !canResumeLaunch() ||
-            probe.sequence !== foregroundSequence ||
+            probe.sequence !== stockWindowSequence ||
             probe.generation !== presentation.generation() ||
             (resumeReconnect && !resumeReconnect.active)
           )
@@ -2418,14 +2472,14 @@ function resumeRetryDue(now) {
 }
 function checkResumeRetry() {
   var probe = {
-    sequence: foregroundSequence,
+    sequence: stockWindowSequence,
     generation: presentation.generation()
   };
   resumeProbe = probe;
   function current() {
     return (
       resumeProbe === probe &&
-      probe.sequence === foregroundSequence &&
+      probe.sequence === stockWindowSequence &&
       probe.generation === presentation.generation() &&
       resumeRetryDue(monotonic())
     );
@@ -2750,6 +2804,10 @@ var screenWatch = require('./screen-watch')(
   data,
   screenLog,
   function (id, popup) {
+    // Repeated snapshots of one stock card are not a window transition.
+    // Keep the raw sequence for scalar queries that need the newest reply.
+    var changed = id !== lastForeground;
+    if (changed || popup || !isStockHome(id)) stockWindowSequence++;
     foregroundSequence++;
     if (
       diagnosticUntil &&
@@ -2846,7 +2904,7 @@ var screenWatch = require('./screen-watch')(
       log({ event: 'ir-home-on-lg' });
       openHome(irHomeGuard.worker);
     }
-    log({ event: 'foreground', id: id });
+    if (changed || diagnosticUntil) log({ event: 'foreground', id: id });
     diagnostic('foreground');
     var exited = screenPolicy.next(id, monotonic(), function (source) {
       if (!watchCatalogPending || !canWatchApp(source)) return;
@@ -2869,6 +2927,7 @@ var screenWatch = require('./screen-watch')(
     stopScreensaver();
     invalidatePresentation(false);
     foregroundSequence++;
+    stockWindowSequence++;
     lastForeground = null;
     lastForegroundAt = null;
     monitor = 'reset';
