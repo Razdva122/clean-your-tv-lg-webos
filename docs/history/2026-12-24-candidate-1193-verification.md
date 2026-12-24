@@ -391,3 +391,358 @@ signing, retained installation state and eligible devices. Hardware
 acceptance remains empty. No deferrals, publication or notifications.
 The separate Homebrew review and HC-T1 through HC-T5 remain outside
 the distribution set.
+
+## C3 acceptance session on 24 December
+
+Handoff 16:56:47 UTC. The owner authorized the project C3 session,
+then confirmed presence and consent for edition changes, restarts,
+private signed update and rollback. The original cases and earlier P00
+evidence remain in [the plan](#selected-artifact-checks-for-v1360).
+Use [51622575349:1](#installer-audit), Apple Silicon CLI 0.30.0
+`8a6b386a0fb89d9ef2554439fc874272be64e204cd72137b7dcf2a0436b4c920`
+and its verified FHD packages for all final installer cases. Keep
+signing and retained-client evidence separate. All times are UTC.
+
+Project OLED55C3RLA, firmware 43.21.71, SDK 11.2.0, macOS ARM64,
+existing Root SSH connection. LG Magic Remote, exact model unknown. First
+SSAP readback at 16:57:39 matched the saved TV and LG Home.
+At 16:57:56 Home and Ribbon 1.26.0, Helper 0.11.14 and Screensaver
+0.0.8 were installed. Neither profile had a pending operation. Read-only
+candidate status confirmed Stop at 16:59:48. P00 used the prior Home.
+It cannot cover the new UI, private hooks or Helper integration.
+The release scope report selected controls, startup, UI and recovery.
+
+### Device cases before installation
+
+| ID | Input, failure and expected evidence |
+| --- | --- |
+| RC1193-DELIVERY / N1 | Upgrade the published pair using the real installer. Check receipts, retained Stop and stock Home. Hash the installed static files. |
+| RC1193-PROFILE / N2 | Changed readers could discard settings. Verify retained values and Magyar in the final UI. Reuse SDK 4.10.0 guard fixtures only for refusal logic. |
+| RC1193-HOME / N3 | After deliberate Start, verify network Home from clear Media Player using the compositor. Check physical short Home from playback and Live TV, focus, pause, Back, audio, Settings handoff and release. |
+| RC1193-HOME / N4 | Triple physical Home followed by stock Home. Check actual Helper state and input release. Network Home alone cannot trigger the hardware relay. |
+| RC1193-POWER / N5 | Updated power-policy, screen-watch and controller could latch Stop on wake. Check active standby, software restart, AC startup and persistence of explicit Stop separately. Restart cleanup differs from abrupt loss of power on this C3. |
+| RC1193-ROOT / RU-01 | Retain W17 and unsupported backend refusal evidence within its host scope. The C3 cannot establish those firmware paths. |
+| RC1193-ROOT / RU-02 | Supported stock backend setup, retained integrity, launch after closing, device and physical Home, Back, focus, repeated Preview, sound and ownership of existing hooks. |
+| RC1193-ROOT / RU-03 | Check emergency release, watchdog evidence and Off persistence without creating an uncontrolled key grab. |
+| RC1193-ROOT / RU-04 | Check routing and health across restart, standby and power loss for selected changed startup paths. Keep each starting state distinct. |
+| RC1193-ROOT / RU-05 and RC1193-UPDATE | Compare protected signed bytes, unchanged published client admission, both eligible editions, receipts, settings, supported recovery, Engine repair, rollback and usable Home. Keep interrupted and unconfirmed results distinct. |
+| RC1193-ROOT / RU-06 | After independent tests, ordinary removal, recovery or confirmed reinstall where affected. Check clean readback and stock Home. |
+
+The opt-in TV Installer remains outside promotion. Keep its ownership
+scenarios distinct from standard desktop setup. Do not select an
+experimental backend on unsupported hardware or interrupt an active
+transaction to manufacture a recovery result.
+
+### Signed candidate and No-root update
+
+At the owner's request, omit listening checks in this pass for both
+editions. This is one approved deferral for audible sound, including
+volume as an audio observation. Playback, physical key release and
+foreground routing remain selected. The owner identified a Magic Remote.
+
+[Private System signing](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51629773155)
+ran 16:58:55–17:00:07 with publication disabled, on
+`a7709f31b653108570d2f0d3346d6ade350ca663`.
+[Artifact 17786116351](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51629773155/artifacts/17786116351)
+ZIP SHA-256 `671fd97c6b91e4e1548fb97bb8fb386e3934ab35e23979e83aad3dee9534262d`.
+The original Actions download rejected the release-asset media type
+(HTTP 415). The standard Actions request completed at 17:05:00.
+The v1.35.0 policy verified the signed bootstrap and product proofs at
+17:05:44, including Engine 1.2.27 and three components for each of
+four variants. All eleven hashes, source, versions, attempt and CLI
+artifact identity matched. Only QA notes differed in the two unsigned
+descriptors. Envelope SHA-256
+`aa7c614799b41e66ceac350f235579684ad97564ca5c194c1c8b558d30f25b84`.
+The unchanged v1.35.0 ARM64 client was retained at 17:06:24,
+SHA-256 `9b3f50276f71d87934b2161188b29fbe7cde0cdd863f2d212722643a57564723`.
+No public channel was changed.
+
+- N1, 17:01:13–17:03:24. Installed from 1.26.0 with Helper 0.11.14
+  stopped to FHD Home and Ribbon 1.27.0, Helper 0.11.15 and Screensaver
+  0.0.8. Installer returned Start Helper required. No pending operation.
+  All 310 static files matched the pinned CLI payload using the P00
+  exclusions. Network Home from Media Player reached LG Home at 0.262 s
+  and stayed through 1.263 s. Explicit Stop was preserved.
+- N3, 17:03:39–17:04:14. Explicit panel Start launched the controller.
+  The blocked marker cleared. No watchdog marker. Confirmed the
+  Media Player card was clear. One network Home reached LG Home
+  with CYTV popup at 1.792 s through 3.054 s. SSAP alone reported LG.
+- N2, 17:07:04–17:10:33. The initial graphic layer showed the clock.
+  Directional input returned to cards. Navigated to Language using
+  the network remote. Automatic showed Russian. Selected Magyar, verified
+  a Hungarian screen after reload, dismissal and a later launch. Focus
+  remained on the saved language. Returned to Automatic and confirmed
+  Russian. The existing card layout remained visible. A byte-for-byte
+  pre-upgrade browser profile was unavailable. The SDK 4.10.0 Ribbon
+  preflight guard has host evidence only on this SDK 11.2.0 TV.
+- N3, 17:08:54–17:10:02. One short network Back removed the popup.
+  From the confirmed Live TV card one network Home reached CYTV over
+  LG Home at 1.042 s through 2.278 s. Advanced → TV settings dismissed
+  CYTV. The LG settings panel received two Down presses from Picture
+  to General. Back removed that overlay. QMENU displayed quick settings.
+  No LG preference was changed.
+- N3 playback, 17:11:41–17:14:51. Direct media opening failed and
+  the first browser transport did not fetch the test movie. A temporary
+  loopback source played a silent moving pattern in the LG browser.
+  Confirmed playing at 29.8 s. The owner pressed Magic Home once.
+  At 17:14:04 the full CYTV popup appeared over the browser.
+  Playback continued at 30.8 s and 32.8 s. A separate direct Pause
+  returned success with the popup present, yet the counter advanced
+  from 52.9 s to 54.9 s. After one network Back dismissed the popup,
+  the same Pause command stopped the test movie at 73.3 s. The source
+  then closed. Routing passed. Playback did not pause behind full Home.
+  This identifies a focus-dependent observation on this player. It does
+  not establish which command the Helper sent, a regression from 1.35.0
+  or audible output. Keep this finding in the failure inventory.
+
+### Live TV, physical settings input and power selection
+
+- N3. The starting card was Live TV without an overlay at 17:15:10.
+  The controller logged physical Home at 17:15:25. The CYTV popup
+  appeared at 17:15:26 over the tuner. The compositor continued to
+  show this combination through 17:16:55. Seven paired Back down/up
+  events, no unmatched Back in that interval. The owner reported
+  unexpected entry into a category and a toggle while holding the gear.
+  At 17:20:31 the graphic layer showed CYTV settings, Home button
+  category, Home enabled and keep-source on wake disabled. The controller
+  was running, without a Stop or watchdog marker. No specific preference
+  change can be inferred from this final state. One network Back closed
+  settings and returned to the Home gear. Another returned to the Live TV
+  card at 17:21:46. Keep network QMENU separate from physical input.
+- N5. Compared the [release delta](https://github.com/Razdva122/clean-your-tv-lg-webos/compare/f7938e98...59062329)
+  with the earlier [C3 startup results](2026-11-11-release-1.17.1-candidate.md#c3-software-restart-versus-ac-power-cycle).
+  Helper 0.11.15 changes automatic startup after a refused launch,
+  including waiting for the active power event, settling and bounded
+  retries. Earlier automatic launches used different startup logic.
+  A same-boot wake cannot establish a fresh automatic launch. Software
+  shutdown previously latched Stop, unlike power loss. Check the
+  selected active paths independently before the emergency Stop case.
+
+The owner clarified that the held input was the central OK wheel on
+the on-screen gear. Settings opened, focus entered the first category
+and the focused switch toggled during the same hold. Treat this as a
+separate unintended activation failure. No deliberate second activation
+or repeat with a potentially state-changing control. The final state
+above does not show how many times the control fired.
+
+At 17:22:23 a network Home while preparing the physical gear check
+from Live TV exposed LG Home and then both LG and tuner cards. No
+CYTV popup in 12 seconds despite a running Helper. Retain the failed
+observation alongside the earlier success. From a clear Media Player
+the popup was present at 0.765 s through 2.014 s at 17:22:57.
+At 17:23:22 the separate physical Settings button dismissed CYTV
+and showed an LG overlay. Physical Back removed that overlay at
+17:23:29. Holding Settings from LG Home opened the full LG panel
+at 17:23:36. Verified its graphic layer. Network Back returned to LG
+Home. No audio check. Hardware input was Magic. The IR-only path
+has fixture coverage, no dedicated IR remote in this session.
+
+### No-root power and Stop
+
+- Active standby. LG Home idle at 17:23:59, uptime 8007 s, running
+  Helper and no pending operation. The owner used power on Magic with
+  mains connected. Controller recorded Active Standby 17:24:19 and
+  Active 17:24:46, automatic resume launch at 17:24:48 and CYTV popup
+  visible at 17:24:50. First physical Home at 17:24:53, launch one
+  second later. At 17:24:58 the same boot had reached 8068 s, popup
+  visible and Helper running. No blocked or watchdog marker.
+- Active software restart at 17:25:15. Idle, helper running before
+  restart. Uptime 8082.19 to 39.97 s, temporary marker gone.
+  At 17:25:51 the Helper observed Active at startup. Worker ready and
+  CYTV popup present, no Stop or watchdog marker.
+  The previous observer disconnected on restart. From clear Media
+  Player at 17:26:37 a network Home reached the popup in 1.261 s
+  through 2.281 s. This boot never showed a suspended startup refusal.
+
+- At 17:26:55 staged the volatile marker for the AC case. At 17:27:47
+  it remained on the same boot, uptime 96 to 146 s. The owner ended
+  hands-on checks for the night before a confirmed AC cycle. No remaining
+  button sequence, AC or signed device transition may be inferred.
+  N5 AC and N4 require a human at the TV. Preserve the final No-root
+  pair for those checks. Ordinary Stop still needs independent evidence
+  of persistence across a software restart.
+- N3 exit. Verified the Media Player tile in the running UI before
+  pressing OK. First navigation stopped one row short, so no unrelated
+  tile was launched. From the selected tile the player reached a clear
+  CARD at 17:28:53. Network Back displayed the LG exit confirmation,
+  which remained for 12 seconds. Two short Back taps 460 ms apart
+  first removed the dialog and then reopened it. Confirmed Exit via
+  network OK at 17:29:38. LG Home appeared at 1.266 s, CYTV popup at
+  1.761 s, stable through 3.270 s without a further key. This verifies
+  the dialog and foreground route, not a physical Back burst.
+
+- N5. Ordinary CLI Restore from 17:30:00 to 17:30:09 returned
+  checked, disabled startup and stopped the worker. A presentation
+  close warning was followed by the terminal UI request and controller
+  exit. Stop marker present, no watchdog marker, no pending operation.
+  Software reboot at 17:30:24 reset uptime from 304.41 to 39.47 s and
+  removed both the reboot marker and the unused AC probe marker.
+  At 17:31:12 LG Home was visible with Stop preserved. One network Home
+  from Media Player reached LG Home at 0.293 s through 1.539 s.
+  This covers ordinary Stop only. Check explicit panel Start next for
+  the post-reboot permissions repair path, which an active restart
+  cannot establish.
+
+- At 17:31:41–17:31:50 Start through the ordinary panel cleared
+  Stop and returned Helper to running, with the expected private file
+  mode restored. No watchdog marker. The original C3 pair is still
+  needed for the physical tests before cleanup. At 17:32:42 the
+  packaged CLI read-only Root status returned checked with no action,
+  no resumable setup. This does not constitute a Root installation.
+
+### Packaged OK hold and retained-client checks
+
+The owner-reported OK hold could unintentionally disable Home control.
+Earlier settings navigation fixtures used distinct presses. At
+17:32:30–17:32:41 replayed the same settings transition in headless
+Chrome with the installer IPKs, real packaged handlers and synthetic
+app inventory and service responses. Started with Home enabled and
+focused the header gear by keyboard. Sent three Enter keydowns 140 ms
+apart before keyup. Compared flagged repeats, unflagged repeats and
+three separate presses. No live switch was changed in this replay.
+
+| Apple Silicon installer payload | Flagged repeats | Unflagged repeats with no release | Three separate presses |
+| --- | --- | --- | --- |
+| Home 1.27.0 `773221e643e4d4fcad380b190d4c6ef28332df47d2698ad5b4ef80c649ee30db` | Entered the first control, no write | Clicked Home and requested Off | Requested Off |
+| Home 1.26.0 `57de82d8fa0225e88507404b7e87e97ef3c632710dca2cf793c44eeb93644d76` | Same | Same | Same |
+| Root 0.32.0 `304a02be2ddf53a68b183896268ab46ca3978160fcbcdba5ac08313b0c5e6b53` | Stayed in the category | Stayed in the category | Entered and clicked a control |
+
+No-root opens the panel with no held-key guard at the category boundary.
+Root passes the opening hold into its release guard. The comparison
+reproduces a mechanism also present in the published No-root launcher.
+The actual repeat flag on the owner's remote is unknown.
+
+The signing check verified signatures and catalog identities. It did
+not exercise Engine staging and reopening, own-package inspection or
+a retained client choosing all four variants with the signed bytes.
+Use the published client offline and disposable state for those checks
+while live activation, recovery and rollback need a supervised run.
+
+At 17:33:27 downloaded the signed bootstrap, Engine and Root
+infrastructure for published v1.35.0. Verified both catalogs, both
+Engine archives, and all 39 bootstrap files from the retained installer.
+Reused the original signed QA ZIP and the earlier CLI for the IPKs.
+
+- 17:34:50–17:34:52. The retained bootstrap accepted the catalog for
+  both editions at HD and FHD. Replaced only the offered transport,
+  path to host Node and the installed-state response in the host test.
+  Both signed Engine slots staged, verified and reopened with the
+  published code. Engine 1.2.26 to 1.2.27. Both slots and the client
+  included the same verified supervisor IPK 1.2.13, SHA-256
+  `38262ae19da238951737444e80fc8b592823543ea896321a05a9888b0a061e5c`.
+- 17:35:20–17:35:31. Used the staged Engine to inspect the two real
+  signed component sets and recover a disposable journal between each
+  step. Both No-root variants passed. The first Root fixture omitted
+  its prior infrastructure cache, causing a safe abort before mutation.
+  Provided that signed cache through the normal atomic writer and ran
+  only the two remaining Root variants. All four simulations completed
+  a three-component update and reverse-order rollback with one
+  transaction and the original profile. Both FHD variants stopped in
+  recovery after an unknown package result, with one simulated submission,
+  no retry and no rollback. A synthetic Russian setting survived the
+  transition. The new reader accepted Hungarian separately.
+- At 17:35:43 an activation timeout with terminal evidence resumed the
+  original same-version supervisor repair and completed with one
+  submission. A missing terminal remained in recovery and never began
+  activation. Separately, cancelling a trial before handoff restored the
+  verified 1.2.26 slot. All installer, service, health and routing effects
+  were simulated on the host. This establishes no live LS2, feed download,
+  installation or rollback result.
+
+### Device pause and remaining coverage
+
+- At 17:36:21 the C3 reported Node.js 20.12.2, modern runtime, Home
+  Chooser installed without an active launcher and both installer
+  profiles idle. No Root or System Updater was installed. No-root Home
+  control and automatic start were enabled. The service reported
+  `running=false` even though the installer detected the Helper. This
+  discrepancy was [previously seen on this C3](2026-11-11-release-1.17.1-candidate.md).
+  The follow-up matched the saved controller process and confirmed
+  no Stop or watchdog marker. No manual preference or marker changes.
+- The owner paused hands-on QA. The initial local probe stopped on a
+  quoting error before the standby request. The paired client had no
+  power subscription and skipped its first call. Both power readbacks
+  still showed the idle LG screensaver. After reading current power
+  into the client, one network standby request reached Active Standby
+  at 17:38:40. No wake or AC result inferred. Leave the selected
+  No-root installation in place for the remaining hardware cases.
+  The [Root hardware gates](../../root-edition/TESTING.md#hardware-gates-user-present)
+  and [signed live transition](../development/SIGNED-ROOT-CANDIDATE-ACCEPTANCE.md)
+  require the owner present. Prior permission remains in scope.
+
+### Pinned controller and other fixture evidence
+
+- The development controller runs above predate the final Helper
+  compilation. Replayed suspended boot, Stop, Live TV, IR, stale
+  Pause and short Back cases against the Apple Silicon installer’s
+  actual Helper 0.11.15 and Home 1.27.0 files. The first run at
+  17:41:11 passed 28 of 30. Two preload cases could not load the
+  omitted Home service fixture. Added the matching packaged renewal
+  service to the temporary test directory. At 17:41:25 the two cases
+  and 13 Back cases passed. Total 43 distinct passes in
+  [controller tests](../../tests/controller-resume-home.cjs) and
+  [watchdog tests](../../tests/controller-watchdog.cjs). Virtual time,
+  mock transport and synthetic remote input. No claim that this C3
+  booted while suspended.
+- Reuse the [frozen validation](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349)
+  and its [test selection](../../scripts/test.sh) for unchanged inputs.
+  Root 0.32.0 contains the exact tested
+  [update dialog](../../root-edition/ui/test-updates.cjs) implementation,
+  including the unknown rollback result and status-only checks.
+  The service includes the same Preview registration, controller and
+  preferences sources as the
+  [repeat Preview fixtures](../../root-edition/service/test-screensaver-register.cjs).
+  This does not measure focus or input latency on the TV.
+- RU-01 uses [runtime refusal tests](../../tests/cytv/test_root_runtime.py)
+  for both measured installer identities before upload or reinstall
+  cleanup, the [B9 migration fixtures](../../root-edition/tests/test_beta_startup_migration.py),
+  [embedded Home checks](../../tests/embedded-home.cjs) and the earlier
+  [firmware replay](2026-12-12-root-firmware-parity.md). The host
+  results do not qualify a legacy or compositor product feed, a
+  factory ribbon device or another model. The real C3 has the modern
+  runtime. [Installer and receipt fixtures](#additional-integration-on-24-december)
+  cover interrupted replies, slow transfers, handoff and original
+  submission checks. No forced interruption on the TV.
+
+### QA reconciliation at the owner pause
+
+Use the [original scope](#before-freeze-and-device-acceptance),
+[frozen checks](#selected-artifact-checks-for-v1360) and
+[device cases](#device-cases-before-installation). Build 51622575349,
+attempt 1, same C3 and [CLI digest](#c3-acceptance-session-on-24-december)
+throughout. Retain the previous results and these dependencies at resume.
+
+| Case | Result at pause | Evidence or specific missing dependency |
+| --- | --- | --- |
+| N1 | Pass | [Upgrade and static files](#signed-candidate-and-no-root-update), stopped Helper and stock Home. |
+| N2 | Pass within selected UI scope | [Magyar persisted](#signed-candidate-and-no-root-update), Automatic restored, visible layout retained. Exact pre-upgrade browser data unavailable. Reuse the [SDK-specific guard](2026-12-24-no-root-ribbon-reinstall.md) for refusal only. |
+| N3 | Fail | [Playback](#signed-candidate-and-no-root-update), [gear and Live TV](#live-tv-physical-settings-input-and-power-selection), [held OK](#packaged-ok-hold-and-retained-client-checks) and [exit](#no-root-power-and-stop). Keep failed and successful routes distinct. |
+| N4 | Blocked | Physical triple Home and following stock Home require the Magic Remote. Network presses do not exercise emergency release. |
+| N5 | Blocked in part | [Active standby, restart, Stop and deliberate Start](#no-root-power-and-stop) passed. True mains loss requires someone at the C3. Preserve the active state until readback. |
+| RU-01 | Reused | [Offline admission and migration](#pinned-controller-and-other-fixture-evidence). No hardware claim. |
+| RU-02 | Blocked | No installed Root. Finish state-dependent No-root checks first. Owner presence required for setup, physical input, repeated Preview, window and routing checks under Root. |
+| RU-03 | Blocked | Requires RU-02 active controls, a physical emergency sequence and observed stock routing through restart. Host watchdog checks cannot show the TV released input. |
+| RU-04 | Blocked | Requires active Root, the owner-supervised startup window, remote standby and a separate AC cycle. The No-root power results cannot substitute. |
+| RU-05 | Blocked | Requires the approved supervised session with an eligible retained installation, live Home profile, update and rollback receipts. [Local signed simulation](#packaged-ok-hold-and-retained-client-checks) only. |
+| RU-06 | Blocked | No Root installation to remove or reinstall. Preserve it until its independent cases and recovery readbacks have been checked. |
+| RC1193-UPDATE | Blocked in part | Signed bytes, offline admission, rollback and recovery fixtures available. No live prior-client supervisor on this installation. Need the matching retained baseline and supported private signed transition for each edition. No live repair, rollback or public OTA result. |
+
+Twelve rows selected, two observed passes, one failed row, one covered
+by matching evidence and eight with concrete blockers. No whole case
+deferred. Audible output is the sole owner-approved subcase deferral.
+No independent untested row remains available without the listed
+dependencies. The eight parent IDs roll up to ENGINE and PROFILE
+passed within scope, PAIR reused, HOME failed, and POWER, ROOT,
+UPDATE and the device portions of DELIVERY blocked in part. This is
+an interim inventory, not release acceptance.
+
+Keep three distinct observations open for review. Held OK can issue an
+unintended Home control change. One network Home transition from Live TV
+missed the popup, while the physical path worked. Silent browser playback
+continued behind full Home despite a successful direct Pause reply.
+Do not classify the latter as audible playback or assign a cause without
+evidence. The service reporting discrepancy above remains a readback
+limitation. No product edits or fix batch during this pass. On resume,
+check the active No-root cold start before emergency Stop, then finish
+the owner-supervised cases before replacing either installation.
+No acceptance token, merge to main, public delivery or notifications.
