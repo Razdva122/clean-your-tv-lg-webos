@@ -422,6 +422,15 @@ subsequent status read under `status`. Its completion does not verify setup.
 `last_passed_check` identifies the most recent checklist pass still valid at
 export. Older reports with multiple passes have no evidence of completion order.
 
+For a failed No-root architecture check during installation or Doctor, the
+editable draft can distinguish two results of inspecting `/bin/sh`.
+`shell-abi-unconfirmed` means the probe could not identify the ABI.
+`shell-elf-not-arm32` means the shell header matched ARM64 or another ELF
+format. The draft reports the kernel architecture separately. Neither result
+establishes which other binaries the TV can run. An interrupted probe keeps
+its original reason. These draft labels do not change the saved report or
+the Home Helper requirements.
+
 For No-root Home recordings, the editable issue draft includes the selected
 scenario, recording completeness when available, the owner's answer and counts
 of recorded Home, launch request, result, timeout and unconfirmed IR events.
