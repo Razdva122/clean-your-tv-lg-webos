@@ -98,7 +98,7 @@ function controller({
     };
   }
   const cp = {
-    spawn(file, args) {
+    spawn(file, args, options) {
       assert(file.endsWith('/relay'));
       if (args[0] !== 'cleanup' && workers.length)
         synchronousMs += recoverySpawnMs;
@@ -110,6 +110,7 @@ function controller({
       c.kills = [];
       c.ack = true;
       c.args = args;
+      c.env = options.env;
       c.stdin.write = (b) => {
         c.writes.push(b);
         if (b === 'P' && c.ack) c.stdout.emit('data', Buffer.from('P\n'));
@@ -621,6 +622,34 @@ test('emergency waits for relay cleanup and LG acknowledgement before exiting', 
   c.advance(300);
   assert.equal(c.exit, 27);
   assert.equal(c.workers.length, 1);
+});
+for (const tag of ['triple-home', 'sync-dropped']) {
+  test(
+    'release detail preserves the terminal fence and cleanup for ' + tag,
+    () => {
+      const c = controller(),
+        w = c.workers[0],
+        before = c.launches.length;
+      assert.equal(w.env.CYTV_RELAY_RELEASE_V1, '1');
+      w.stdout.emit('data', Buffer.from('EXIT 27 ' + tag + '\nHOME\nREADY\n'));
+      assert.equal(c.launches.length, before);
+      c.close(27, null, w, null);
+      assert.equal(c.logs.find((x) => x.event === 'worker-exit').release, tag);
+      assert.equal(c.launches.length, before);
+      c.cleanup();
+      assert(blocked(c));
+      assert.equal(c.launches.at(-1), 'com.webos.app.home');
+      assert.equal(c.workers.length, 1);
+    }
+  );
+}
+test('a mismatched worker exit cannot inherit a release category', () => {
+  const c = controller();
+  c.close(31, null, c.workers[0], '27 sync-dropped');
+  assert.equal(
+    c.logs.find((x) => x.event === 'worker-exit').release,
+    undefined
+  );
 });
 test('terminal EXIT fences buffered Home before worker close', () => {
   const c = controller(),

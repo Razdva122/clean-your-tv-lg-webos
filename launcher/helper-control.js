@@ -116,6 +116,9 @@
       return result;
     }
     function renderDiagnostics() {
+      var home = window.NoRootHomeWindow;
+      var history = home && home.focusHistory && home.focusHistory();
+      if (history && history.length) diagnostic.home_focus = history;
       details.textContent = JSON.stringify(diagnostic, null, 2);
     }
     function showDiagnostics(show) {

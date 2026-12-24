@@ -50,6 +50,12 @@ def cleanup_probe_details(value):
                 'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
                 'stock-routing-unverified'):
             result['restore_check']=check
+            surface = value.get('surface_result')
+            if type(surface) is str and (
+                    check == 'stock-surface-unavailable' and surface == 'unreadable'
+                    or check == 'stock-surface-unverified' and surface in (
+                        'cytv-visible', 'home-unconfirmed', 'other-visible', 'unknown', 'unreadable')):
+                result['surface_result'] = surface
     return result
 
 
@@ -687,6 +693,18 @@ class Coordinator:
                             or binding.get('lease')!=lease['id'] or binding.get('operation')!=lease['journal'][8:-5]
                             or not re.fullmatch('[a-f0-9]{64}',str(binding.get('plan_sha256','')))
                             or identifier==binding['operation']):raise Busy()
+                elif lease['owner']=='system-engine':
+                    # Engine-only repair finishes without handing ownership to a product worker.
+                    from installation import JOURNALS
+                    path, field, finished = JOURNALS['system-engine']
+                    if not lease['terminal'] or lease['journal'] != path.name or lease['stage'] not in finished:
+                        raise Busy()
+                    engine = self.read(path)
+                    if (not isinstance(engine, dict) or type(engine.get('schema')) is not int
+                            or engine['schema'] != 1 or engine.get('lease') != lease['id']
+                            or engine.get(field) != lease['stage'] or not isinstance(engine.get('id'), str)
+                            or not re.fullmatch('[a-f0-9]{32}', engine['id'])):
+                        raise Busy()
                 elif lease['owner']=='system-replace':
                     if not lease['terminal'] or lease['stage']!='complete' or lease['journal']!='system-replacement.json':
                         raise Busy()
@@ -708,6 +726,8 @@ class Coordinator:
                                         'submission':_optional_record(self.store,'submission-'+original_id),
                                         'removal':_optional_record(self.store,'removal-'+lease['id']),
                                         'components':{key:self.read(path) for key,(path,_,_) in JOURNALS.items()}})
+                if lease['owner']=='system-engine' and record['original']['components']['system-engine'] != engine:
+                    raise Busy()
                 self.store.write(name, record)
             if (record.get('protocol') != 'clean-removal-v1' or record.get('operation') != identifier
                     or record.get('lease') != lease['id'] or record.get('removal')!=intent): raise Busy()

@@ -9,6 +9,7 @@ const HOME = 'com.gathin.tvhome',
   LIVE_TV = 'com.webos.app.livetv',
   COVER = 'com.webos.app.cpcover';
 function controller({
+  watchChannelRecord,
   automatic = true,
   blocked = false,
   initialControl = null,
@@ -109,13 +110,16 @@ function controller({
       if (n === './home-control')
         return require('./storage-fixture.cjs').homeControl(fakefs);
       if (n === './state-permissions')
-        return require('./storage-fixture.cjs').create(
-          fakefs,
-          (d, log, initialize) => {
-            if (initialize)
-              files.set(dir + 'control.json', initialControl || '{}');
-            return true;
-          }
+        return Object.assign(
+          require('./storage-fixture.cjs').create(
+            fakefs,
+            (d, log, initialize) => {
+              if (initialize)
+                files.set(dir + 'control.json', initialControl || '{}');
+              return true;
+            }
+          ),
+          { watchChannelRecord }
         );
       if (n === 'fs') return fakefs;
       if (n === 'crypto') return require('node:crypto');
@@ -1144,6 +1148,84 @@ test('IR Home starts immediately when LG Home arrives during the delay', () => {
   c.advance(500);
   assert.equal(c.homeCalls().length, 2, 'cancel the original delay');
 });
+test('#1182: physical Home from Live TV survives a late LG takeover before the context read', () => {
+  for (const transition of [
+    'direct',
+    'gap',
+    'cover',
+    'cover-back',
+    'gap-cover',
+    'cover-gap',
+    'gap-cover-expired',
+    'other',
+    'late',
+    'back',
+    'reset'
+  ]) {
+    const c = controller();
+    c.fg(LIVE_TV);
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    if (transition === 'gap') c.fg('');
+    if (transition.startsWith('gap-cover')) {
+      c.fg('');
+      c.advance(2300);
+      c.fg(COVER);
+      if (transition === 'gap-cover-expired') c.advance(200);
+    }
+    if (transition === 'cover-gap') {
+      c.fg(COVER);
+      c.fg('');
+    }
+    if (transition === 'cover' || transition === 'cover-back') c.fg(COVER);
+    if (transition === 'other') c.fg('youtube.leanback.v4');
+    if (transition === 'back' || transition === 'cover-back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (transition === 'reset') c.reset();
+    c.advance(transition === 'late' ? 2600 : 150);
+    c.fg(LG);
+    const reply = c.ribbonControl('presentationContext');
+    assert.equal(
+      reply.generation === launch.request.params.cytvHome.generation,
+      ['direct', 'gap', 'cover', 'gap-cover', 'cover-gap'].includes(transition),
+      transition
+    );
+    assert.equal(reply.eligible, false);
+    assert.equal(c.homeCalls().length, 2);
+  }
+});
+test('#1182: a verified settings overlay releases only the matching popup over its original card', () => {
+  for (const mode of [
+    'physical',
+    'ordinary',
+    'stale',
+    'different',
+    'initial',
+    'display'
+  ]) {
+    const c = controller();
+    const ordinary = mode === 'ordinary';
+    const reply = ordinary
+      ? c.ribbonControl('handoffSession')
+      : physicalPopup(c);
+    const generation = ordinary ? undefined : reply.generation;
+    if (mode !== 'initial') observedCard(c, LG, generation);
+    c.popupObserver()({
+      appId: mode === 'different' ? LIVE_TV : LG,
+      generation: mode === 'stale' ? generation + 1 : generation,
+      displayId: mode === 'display' ? 1 : undefined,
+      settingsOverlay: 'com.palm.app.settings',
+      observedAt: c.clock.Date.now()
+    });
+    assert.equal(
+      c.files.has(handoffPath),
+      ordinary || mode === 'physical',
+      mode
+    );
+  }
+});
+
 test('IR Home from Live TV waits for the reported late LG foreground', () => {
   const c = controller();
   c.fg(LIVE_TV);
@@ -1390,7 +1472,14 @@ test('#1136: only the private observer reports a confirmed unbound card change',
   c.command('diagnostics-start');
   const { generation } = physicalPopup(c);
   const old = c.popupObserver();
+  const overlay = { settingsOverlay: 'com.palm.app.settings' };
+  old({ ...overlay, appId: 'com.example.private' });
+  observedCard(c, player, undefined);
+  assert.equal(changes().length, 0);
   observedCard(c, 'com.example.private', undefined);
+  old({ ...overlay, appId: player });
+  assert.equal(changes().length, 0);
+  assert(!c.files.has(handoffPath));
   c.fg(player);
   observedCard(c, 'com.example.private', undefined);
   old({ appId: player, displayId: 1 });
@@ -1985,6 +2074,132 @@ test('#1079: a brief empty foreground during cold Home does not revoke the physi
     assert.equal(c.homeCalls().length, 2);
   }
 });
+test('#1179: Magic Home handles atomic request before heartbeat with polling fallback', () => {
+  for (const mode of ['notify', 'error', 'timeout', 'unsupported', 'stop']) {
+    let notify,
+      closed = 0;
+    const watch = new E();
+    watch.close = () => closed++;
+    const c = controller({
+      watchChannelRecord(dir, kind, changed) {
+        if (mode === 'unsupported') throw Error('unavailable');
+        assert.equal(kind, 'ribbon-request');
+        notify = changed;
+        return watch;
+      }
+    });
+    c.fg('youtube.leanback.v4');
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    if (mode === 'error') watch.emit('error', Error('lost'));
+    if (mode === 'timeout') c.advance(3801);
+    if (mode === 'stop') c.reset();
+    requestIrContext(c);
+    if (notify) notify();
+    const response = () => c.files.get(irChannel + 'response.json');
+    if (mode !== 'notify') {
+      assert(!response());
+      if (mode === 'stop') continue;
+      c.advance(400);
+    }
+    assert.equal(
+      JSON.parse(response()).generation,
+      launch.request.params.cytvHome.generation
+    );
+    assert.equal(closed, mode === 'unsupported' ? 0 : 1);
+    assert.equal(c.homeCalls().length, 2);
+  }
+});
+
+test('#1179: duplicate stock snapshots do not starve a wake window read', () => {
+  for (const change of ['same', 'app', 'gap', 'reset', 'popup']) {
+    let finish;
+    const c = controller({
+      homePopup(done) {
+        finish = done;
+      }
+    });
+    c.power({ state: 'Standby' });
+    c.fg(LG);
+    c.power({ state: 'Active' });
+    c.advance(1600);
+    if (change === 'app') c.fg('youtube.leanback.v4');
+    if (change === 'gap') c.fg('');
+    if (change === 'reset') c.reset();
+    if (change === 'popup') c.fg(null, { appId: LG });
+    c.fg(LG);
+    finish(false);
+    assert.equal(c.homeCalls().length, change === 'same' ? 2 : 1, change);
+  }
+});
+test('#1179: repeated foreground snapshots avoid synchronous log writes but keep transitions', () => {
+  const c = controller();
+  const app = 'youtube.leanback.v4';
+  for (let i = 0; i < 100; i++) c.fg(app);
+  c.fg(LG);
+  c.fg(app);
+  assert.deepEqual(
+    c.logs.filter((x) => x.event === 'foreground').map((x) => x.id),
+    [app, LG, app]
+  );
+});
+test('#1179: physical Home from LG survives a brief empty foreground only', () => {
+  for (const next of [LG, HOME, 'youtube.leanback.v4', 'late']) {
+    const c = controller();
+    c.fg(LG);
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    c.fg('');
+    c.advance(next === 'late' ? 2600 : 100);
+    c.fg(next === 'late' ? LG : next);
+    const reply = c.ribbonControl('presentationContext');
+    assert.equal(
+      reply.generation === launch.request.params.cytvHome.generation,
+      next === LG || next === HOME,
+      next
+    );
+    assert.equal(reply.eligible, false);
+  }
+});
+
+test('#1179: Magic watch survives passive IR loss and retires on invalidation or a failed optional probe', () => {
+  for (const mode of ['ir-loss', 'switch', 'io-error', 'stop']) {
+    let notify,
+      closed = 0;
+    const watch = new E();
+    watch.close = () => closed++;
+    const c = controller({
+      bound: true,
+      watchChannelRecord(dir, kind, changed) {
+        notify = changed;
+        return watch;
+      }
+    });
+    c.fg('youtube.leanback.v4');
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    if (mode === 'ir-loss')
+      c.worker().stdout.emit('data', Buffer.from('IR_LOST\n'));
+    if (mode === 'switch') c.fg('netflix');
+    if (mode === 'stop')
+      c.files.set(c.dir + 'control.json', JSON.stringify({ cmd: 'stop' }));
+    if (mode === 'io-error')
+      c.files.set(c.dir + 'stop-generation', 'malformed');
+    assert.equal(closed, mode === 'switch' ? 1 : 0, mode);
+    requestIrContext(c);
+    notify();
+    assert.equal(closed, 1, mode);
+    assert.equal(
+      c.files.has(irChannel + 'response.json'),
+      mode === 'ir-loss',
+      mode
+    );
+  }
+});
+
 test('warm IR window gets a validated reply within 40 ms at every sampled phase', () => {
   let total = 0;
   for (let phase = 1; phase < 400; phase += 10) {

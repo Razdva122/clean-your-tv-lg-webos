@@ -201,6 +201,7 @@ if (!automatic) {
     process.exit(0);
 }
 var foregroundSequence = 0,
+  stockWindowSequence = 0,
   lastForeground = null,
   lastForegroundAt = null,
   monitor = 'starting',
@@ -333,6 +334,7 @@ function watchHandoff(context, physical) {
           capture === diagnosticSession &&
           diagnosticUntil &&
           physical &&
+          !popup.settingsOverlay &&
           popup.generation === undefined &&
           (popup.displayId === undefined || popup.displayId === 0) &&
           popup.appId &&
@@ -360,19 +362,24 @@ function watchHandoff(context, physical) {
           id === 'com.webos.app.settings'
         )
           return;
-        // A first snapshot establishes the player already underneath Home.
-        // A system menu cannot establish a new streaming transition.
+        // Establish a CARD baseline without a system overlay. Settings
+        // changes the overlay, whereas a streaming shortcut changes the CARD.
         if (!pending.source) {
+          if (popup.settingsOverlay) return;
           pending.source = popup;
           return report('baseline');
         }
-        if (id === pending.source.appId) return report('unchanged');
         if (
           popup.displayId !== pending.source.displayId ||
           popup.generation !== pending.source.generation
         )
           return report('pair-changed');
-        if (!handoffPlayer(id)) return report('unsupported-player');
+        if (popup.settingsOverlay) {
+          if (id !== pending.source.appId) return;
+        } else {
+          if (id === pending.source.appId) return report('unchanged');
+          if (!handoffPlayer(id)) return report('unsupported-player');
+        }
         forgetHandoff();
         publishHandoff(
           pending,
@@ -624,45 +631,46 @@ function keepOpeningHome(id) {
   var opening = openingHome;
   if (!opening || opening.generation !== presentation.generation())
     return false;
-  // The same IR key also launches LG Home. Its subscription event can
-  // arrive after our fallback dispatch but before the popup asks for its
-  // context (#1084). Keep the launch, discard the old player's Pause intent.
+  if (monotonic() >= opening.gapUntil) return false;
+  var live = opening.source === 'com.webos.app.livetv';
+  function inGap(app) {
+    return app === '' || (live && app === 'com.webos.app.cpcover');
+  }
+  var fromSource = lastForeground === opening.source;
+  if (!fromSource && !inGap(lastForeground)) return false;
+  // Live TV and IR can expose LG Home after our dispatch (#1084, #1182).
+  // Keep the launch but discard the old player's Pause intent.
   if (
-    irHomeGuard &&
-    irHomeGuard.generation === opening.generation &&
-    irHomeGuard.source === opening.source &&
     isStockHome(id) &&
-    (lastForeground === opening.source || lastForeground === '') &&
-    monotonic() < opening.gapUntil
+    (live ||
+      (irHomeGuard &&
+        irHomeGuard.generation === opening.generation &&
+        irHomeGuard.source === opening.source))
   ) {
     openingHome = null;
     return true;
   }
-  if (
-    id === '' &&
-    lastForeground === opening.source &&
-    monotonic() < opening.gapUntil
-  ) {
-    setTimeout(
-      function () {
-        if (
-          openingHome === opening &&
-          lastForeground === '' &&
-          opening.generation === presentation.generation()
-        )
-          invalidatePresentation(false);
-      },
-      Math.max(0, opening.gapUntil - monotonic())
-    );
+  if (inGap(id)) {
+    // An empty snapshot and a cover can alternate during one transition.
+    // The first timer owns the original deadline, even when the gap changes.
+    if (fromSource)
+      setTimeout(
+        function () {
+          if (
+            openingHome === opening &&
+            inGap(lastForeground) &&
+            opening.generation === presentation.generation()
+          )
+            invalidatePresentation(false);
+        },
+        Math.max(0, opening.gapUntil - monotonic())
+      );
     return true;
   }
-  return (
-    lastForeground === '' &&
-    id === opening.source &&
-    monotonic() < opening.gapUntil
-  );
+  return !fromSource && id === opening.source;
 }
 function invalidatePresentation(close, foregroundChange) {
+  if (magicWatch) magicWatch.close();
   // An empty transition can retire decoder facts while the same popup
   // still covers the next card. Its own handoff ends on a real change.
   if (!foregroundChange) forgetHandoff();
@@ -757,8 +765,11 @@ function launchHome(reason, done) {
             ? { cytvHome: { reason: 'home', generation: generation } }
             : { reason: reason };
         if (ir && ir === irHomeGuard) accelerateIrContext(ir, generation);
+        else if (reason === 'home' && !ir) watchMagicContext(generation);
         openingHome =
-          reason === 'home' && !retained && canWatchApp(lastForeground)
+          reason === 'home' &&
+          !retained &&
+          (canWatchApp(lastForeground) || isStockHome(lastForeground))
             ? {
                 generation: generation,
                 source: lastForeground,
@@ -1564,6 +1575,7 @@ function handleHomeRequest(channel, request, respond) {
       request.method === 'presentationContext'
     ) {
       var generation = presentation.generation();
+      if (channel.ribbonOnly && magicWatch) magicWatch.close();
       var capture = diagnosticUntil && diagnosticSession;
       var sequence = launchSequence,
         press = homeSequence,
@@ -1865,7 +1877,12 @@ function finish(decision) {
   cancelResume();
   if (screenWatch) screenWatch.close();
   clearInterval(timer);
-  log({ event: 'worker-exit', code: code, signal: signal });
+  log({
+    event: 'worker-exit',
+    code: code,
+    signal: signal,
+    release: decision.release
+  });
   if (
     decision.action === 'terminal' &&
     (code || signal) &&
@@ -1996,6 +2013,7 @@ function workerClosed(worker, code, signal) {
   buffer = '';
   waitingForInput = false;
   if (decision.action === 'terminal') {
+    if (code === 27 && worker.reason === 27) decision.release = worker.release;
     if (decision.retryLimit) log({ event: 'worker-restart-limit' });
     finish(decision);
     return;
@@ -2042,6 +2060,8 @@ function start(recovering) {
   if (startGeneration) args.push(startGeneration);
   if (!homeControl.enabled()) args.push('--home-off');
   var worker = cp.spawn(root + '/relay', args, {
+    // Older relays ignore this. Older controllers require plain numeric EXIT.
+    env: Object.assign({}, process.env, { CYTV_RELAY_RELEASE_V1: '1' }),
     stdio: ['pipe', 'pipe', 'pipe']
   });
   // Synchronous setup and spawn can stall during a power transition.
@@ -2077,9 +2097,13 @@ function start(recovering) {
         lastAck = monotonic();
         continue;
       }
+      // Keep the terminal fence and policy on the original numeric announcement.
+      var release = /^EXIT 27 (triple-home|sync-dropped)$/.exec(line);
+      if (release) line = 'EXIT 27';
       log({ event: 'worker', message: line });
       if (/^EXIT [0-9]+$/.test(line)) {
         worker.reason = Number(line.slice(5));
+        worker.release = release ? release[1] : undefined;
         cancelIrHome();
       }
       if (worker.reason !== undefined || worker.watchdogKill || worker.exited)
@@ -2096,10 +2120,16 @@ function start(recovering) {
         invalidatePresentation(false);
         continue;
       }
-      if (line === 'IR_LOST') cancelIrHome();
+      if (line === 'IR_LOST' && irHomeGuard) cancelIrHome();
       if (waitingForInput && line !== 'READY') continue;
       if (line === 'BACK_DOWN') {
-        if (openingHome && lastForeground === '') invalidatePresentation(false);
+        if (
+          openingHome &&
+          (lastForeground === '' ||
+            (openingHome.source === 'com.webos.app.livetv' &&
+              lastForeground === 'com.webos.app.cpcover'))
+        )
+          invalidatePresentation(false);
         openingHome = null;
         cancelIrHome();
         cancelResume();
@@ -2185,6 +2215,53 @@ function start(recovering) {
   });
   worker.stdin.on('error', function () {});
 }
+// A Magic Home request can arrive just after the 400 ms heartbeat.
+// Wake only the checked presentation channel for this launch. Missed events
+// and unavailable watches still use the ordinary controller poll.
+var magicWatch;
+function watchMagicContext(generation) {
+  if (magicWatch) magicWatch.close();
+  var owner = { close: close };
+  function close() {
+    if (magicWatch !== owner) return;
+    magicWatch = null;
+    clearTimeout(owner.timer);
+    if (owner.watcher) {
+      try {
+        owner.watcher.close();
+      } catch (ignore) {}
+    }
+  }
+  magicWatch = owner;
+  try {
+    owner.watcher = storage.watchChannelRecord(
+      renewalChannel,
+      'ribbon-request',
+      function () {
+        if (magicWatch !== owner) return;
+        // A watch notification is optional. Leave a failed probe to the
+        // regular heartbeat and never service an unchecked request.
+        try {
+          if (
+            presentation.generation() !== generation ||
+            readStop() ||
+            !ribbonOwnerLive()
+          )
+            return close();
+        } catch (ignore) {
+          return close();
+        }
+        homeChannels.forEach(function (channel) {
+          if (channel.ribbonOnly) readHomeRequest(channel);
+        });
+      }
+    );
+    owner.watcher.on('error', close);
+    owner.timer = setTimeout(close, 3800);
+  } catch (ignore) {
+    close();
+  }
+}
 function stopIrContext(guard) {
   clearTimeout(guard.contextTimer);
   guard.contextTimer = null;
@@ -2213,6 +2290,7 @@ function accelerateIrContext(guard, generation) {
   guard.contextTimer = setTimeout(read, 40);
 }
 function cancelIrHome() {
+  if (magicWatch) magicWatch.close();
   if (irHomeGuard) stopIrContext(irHomeGuard);
   clearTimeout(irHomeTimer);
   irHomeTimer = null;
@@ -2383,7 +2461,7 @@ function checkResumeForeground() {
       // LG can be the card underneath the restored popup. A fresh scalar
       // read still works on older firmware without window information.
       if (screenWatch.homePopup) {
-        probe.sequence = foregroundSequence;
+        probe.sequence = stockWindowSequence;
         probe.generation = presentation.generation();
         resumeProbe = probe;
         screenWatch.homePopup(function (visible) {
@@ -2391,7 +2469,7 @@ function checkResumeForeground() {
           resumeProbe = null;
           if (
             !canResumeLaunch() ||
-            probe.sequence !== foregroundSequence ||
+            probe.sequence !== stockWindowSequence ||
             probe.generation !== presentation.generation() ||
             (resumeReconnect && !resumeReconnect.active)
           )
@@ -2425,14 +2503,14 @@ function resumeRetryDue(now) {
 }
 function checkResumeRetry() {
   var probe = {
-    sequence: foregroundSequence,
+    sequence: stockWindowSequence,
     generation: presentation.generation()
   };
   resumeProbe = probe;
   function current() {
     return (
       resumeProbe === probe &&
-      probe.sequence === foregroundSequence &&
+      probe.sequence === stockWindowSequence &&
       probe.generation === presentation.generation() &&
       resumeRetryDue(monotonic())
     );
@@ -2757,6 +2835,10 @@ var screenWatch = require('./screen-watch')(
   data,
   screenLog,
   function (id, popup) {
+    // Repeated snapshots of one stock card are not a window transition.
+    // Keep the raw sequence for scalar queries that need the newest reply.
+    var changed = id !== lastForeground;
+    if (changed || popup || !isStockHome(id)) stockWindowSequence++;
     foregroundSequence++;
     if (
       diagnosticUntil &&
@@ -2853,7 +2935,7 @@ var screenWatch = require('./screen-watch')(
       log({ event: 'ir-home-on-lg' });
       openHome(irHomeGuard.worker);
     }
-    log({ event: 'foreground', id: id });
+    if (changed || diagnosticUntil) log({ event: 'foreground', id: id });
     diagnostic('foreground');
     var exited = screenPolicy.next(id, monotonic(), function (source) {
       if (!watchCatalogPending || !canWatchApp(source)) return;
@@ -2876,6 +2958,7 @@ var screenWatch = require('./screen-watch')(
     stopScreensaver();
     invalidatePresentation(false);
     foregroundSequence++;
+    stockWindowSequence++;
     lastForeground = null;
     lastForegroundAt = null;
     monitor = 'reset';

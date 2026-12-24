@@ -11,7 +11,7 @@ import uuid
 from urllib.parse import urlencode
 
 from . import __version__, debloat, diagnostic_context as context
-from .storage import TVStorageShortfall
+from .storage import MEDIA_BLOCKERS, TVStorageShortfall, media_blocker
 from .state import private_write
 from .terminal import console
 from .errors import TVConnectionError, DeveloperKeyError, UserError, TVCommandError, TVRejected, PythonPreflightError, PythonCacheError, connection_interrupted, root_recovery_details
@@ -43,6 +43,8 @@ def create_report(store, action, profile, phase, error=None, tv_info=None, *, ch
     }
     if isinstance(error, TVStorageShortfall):
         report.update(context.storage_shortfalls(error.measurements))
+        if media_blocker(error.media_blocker):
+            report['media_blocker'] = error.media_blocker
     if checklist:
         report['last_passed_check'] = next((name for name in reversed(checklist.passed_checks)
                                             if report['checks'].get(name) == 'pass'), 'unknown')
@@ -299,6 +301,9 @@ def issue_draft(report):
                 lines.append(f'Recorded Root window close ({key}): {close}')
     if reason == 'tv-storage-full' and report.get('error_type') == 'TVStorageShortfall':
         from .storage import mib
+        blocker = media_blocker(report.get('media_blocker'))
+        if blocker:
+            lines.append(MEDIA_BLOCKERS[blocker])
         for row in context.storage_shortfalls(report.get('storage_shortfalls')).get('storage_shortfalls', []):
             lines.append(f"Storage shortfall ({row['location']}): {mib(row['shortfall_bytes'])} MiB")
     if summary['failed_checks']:
@@ -576,7 +581,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                 from .helper_startup import observe_remote
                 error.home_startup_observation = observe_remote(remote)
             except Exception:
-                pass  # Keep the original diagnostics failure if observation fails.
+                error.home_startup_observation = {'state': 'unavailable'}
         if failure_stage == 'start-upload' and isinstance(error, TVCommandError):
             error.home_diagnostic_directory = _observe_home_diagnostic_directory(remote, directory)
         raise

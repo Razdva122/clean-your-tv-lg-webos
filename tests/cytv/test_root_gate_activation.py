@@ -329,6 +329,42 @@ class NativeActivationTests(unittest.TestCase):
         self.tv.remote.luna.assert_called_once_with('com.webos.applicationManager/getForegroundAppInfo',{},timeout=5)
         self.tv.remote.run.assert_called_once_with('/var/lib/clean-your-tv-root/runtime/c1-keyfilter-guard --home '+'a'*32,timeout=5)
         self.tv.outcome.launch_accepted.assert_called_once()
+        self.tv.collect_root_diagnostics.assert_not_called()
+
+    def test_failed_keyfilter_launch_refreshes_only_matching_stop_after_recovery(self):
+        for report in (self.stock, self.active):
+            effective = report['result']['effective']
+            effective.update(routing='compositor-keyfilter-v1', mounted=False,
+                             filter_installed=effective['healthy'], routing_active=effective['healthy'])
+        self.tv.remote.luna.return_value = {'returnValue':True, 'appId':'com.webos.app.livetv'}
+        self.tv.collect_root_diagnostics.side_effect = lambda **kw: Installer.collect_root_diagnostics(self.tv, **kw)
+        fresh = dict(status='read', scope='retained', original_stop='home_failed',
+                     home_failure_reason='launch-rejected', raw='PRIVATE')
+        matched = ['a'*32, 'boot']
+        for identity, observation in ((matched, fresh), (['b'*32, 'boot'], fresh), (None, fresh),
+                                      (matched, dict(fresh, original_stop='explicit_off')), (matched, None)):
+            with self.subTest(identity=identity, observation=observation):
+                self.tv.reset_mock()
+                self.tv.root_action.side_effect = [self.stock, self.active, self.active]
+                error = TVCommandError(1)
+                self.tv.remote.run.side_effect = error
+                previous = dict(compositor={'status':'stale'}, health_log={'status':'missing'})
+                self.tv.tv_info = {'root_diagnostics':copy.deepcopy(previous)}
+                response = dict(cursor={'compositor':identity}, compositor=observation)
+                with patch('cytv.root_activation_diagnostics.collect', return_value=response) as read:
+                    if observation is None:
+                        read.side_effect = OSError('offline')
+                    with self.assertRaises(TVCommandError) as caught:
+                        root_activation.activate(self.tv)
+                self.assertIs(caught.exception, error)
+                read.assert_called_once()
+                self.tv.remote.run.assert_called_once()
+                self.tv.store.finish.assert_not_called()
+                self.tv.assert_has_calls([call.recover_failed_activation(),
+                                          call.collect_root_diagnostics(launch_token='a'*32)])
+                if identity == matched and observation is fresh:
+                    previous['compositor'] = {k:v for k,v in fresh.items() if k != 'raw'}
+                self.assertEqual(self.tv.tv_info['root_diagnostics'], previous)
 
     def test_keyfilter_stopped_at_initial_launch_retains_receipt_without_raw_launch(self):
         for report in (self.stock,self.active):

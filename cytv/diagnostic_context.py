@@ -492,6 +492,12 @@ def worker_summary(value, *, native_install=False):
                 'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
                 'stock-routing-unverified'),None)
             if check is not None:probe['restore_check']=check
+            surface = raw_probe.get('surface_result')
+            if type(surface) is str and (
+                    check == 'stock-surface-unavailable' and surface == 'unreadable'
+                    or check == 'stock-surface-unverified' and surface in (
+                        'cytv-visible', 'home-unconfirmed', 'other-visible', 'unknown', 'unreadable')):
+                probe['surface_result'] = surface
     if probe:result['cleanup_probe']=probe
     inspect_check=choice(value.get('inspect_check'), ('restart_required', 'support_stage_remains', 'live_original_worker',
                   'project_apps_remain', 'restored_routes_changed', 'startup_remains',

@@ -176,6 +176,7 @@ class Installer:
         self.storage_preflight_review = None
         self.before_no_root_staging = None
         self.confirm_lightweight = None
+        self.lightweight_blocker = None
         self.reconnect = None
         self.root_reinstall_payload = None
         self.root_reinstall_home = None  # Home button choice saved with the removal receipt (#997)
@@ -638,7 +639,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             for name in ('home-backend.json','c1-gate','c1-keyfilter','runtime/c1-home-gate','runtime/c1-keyfilter-guard','runtime/c1_gate.py','runtime/c1_keyfilter.py'))
         return self.remote.run(script+'; then printf CYTV_C1_GATE; fi').strip() == 'CYTV_C1_GATE'
 
-    def collect_root_diagnostics(self, cursor=None, *, deadline_attempt=None):
+    def collect_root_diagnostics(self, cursor=None, *, deadline_attempt=None, launch_token=None):
         try:
             from .root_activation_diagnostics import collect
             python = getattr(self, '_selected_python', None) or '/usr/bin/python3'
@@ -646,10 +647,22 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 value = collect(self.remote, python, cursor, deadline_attempt=deadline_attempt)
             else:
                 value = collect(self.remote, python, cursor)
-            self.tv_info['root_diagnostics']=diagnostics.context.root_diagnostics_summary(value)
+            summary = diagnostics.context.root_diagnostics_summary(value)
+            if launch_token is not None:
+                # Restore can itself record explicit_off. Only retain an independent
+                # stop from this launch and preserve the original enable evidence.
+                identity = value.get('cursor', {}).get('compositor')
+                observed = summary.get('compositor', {})
+                if (isinstance(identity, list) and len(identity) == 2 and identity[0] == launch_token
+                        and observed.get('original_stop') not in (None, 'explicit_off')):
+                    self.tv_info.setdefault('root_diagnostics', {})['compositor'] = observed
+                return None
+            self.tv_info['root_diagnostics'] = summary
             return value.get('cursor')
         except Exception:
             # Optional evidence must not change recovery or hide the primary error.
+            if launch_token is not None:
+                return None
             self.tv_info['root_diagnostics']={'health_log':{'status':'unavailable'},
                                               'compositor':{'status':'unavailable'}}
             return None
@@ -1147,6 +1160,31 @@ printf '%s' "$cytv_state"
         from .no_root_observer import inspect_root_ssh_storage
         inspect_root_ssh_storage(self, bundles, ramfs)
 
+    def no_root_bundles(self, inventory, companion):
+        """Assemble personalized package bytes locally for setup or preview."""
+        launcher, _ = package.personalize(
+            (self.payload / self._graphics_paths['launcher']).read_bytes(), HOME, inventory,
+            no_root_connection=self.profile.get('connection') or 'developer-mode',
+        )
+        helper = (self.payload / self.manifest['helper']).read_bytes()
+        bundles = {'helper.ipk': helper, 'launcher.ipk': launcher}
+        versions = {HOME: self.manifest['home_version'], HELPER: self.manifest['helper_version']}
+        tile = package.tile_payload(self.payload, self.manifest, 'no-root')
+        if tile or getattr(self, 'homebrew_entry', False):
+            self.require_fresh_single_tile()
+        if tile:
+            bundles[package.TILE_FILES['no-root']], versions[package.TILE_APP] = tile
+        if companion:
+            archive, version = companion
+            bundles[package.SCREENSAVER_IPK] = archive
+            versions[package.SCREENSAVER_APP] = version
+        ribbon = package.ribbon_payload(self.payload, self.manifest, self.tv_info['graphics_resolution'])
+        if ribbon:
+            archive, version = ribbon
+            bundles[package.RIBBON_IPK], _ = package.personalize(archive, package.RIBBON_APP, inventory)
+            versions[package.RIBBON_APP] = version
+        return bundles, versions, tile
+
     def _no_root_packages(self, bundles):
         """Select once, before computing receipt hashes or stopping Helper."""
         root_ssh = self.profile.get('connection') == 'root-ssh'
@@ -1157,20 +1195,33 @@ printf '%s' "$cytv_state"
                                             root=root_ssh and handoff, no_root_root_ssh=root_ssh and not handoff)
         try:
             return bundles, storage.install(self.remote, bundles, self.progress)
-        except storage.TVStorageShortfall:
+        except storage.TVStorageShortfall as full:
             from .lightweight import compact, fresh
-            if self.confirm_lightweight is None or not fresh(self):
+            if self.confirm_lightweight is None:
+                full.media_blocker = self.lightweight_blocker
+                raise
+            if not fresh(self):
+                full.media_blocker = 'installation-state'
                 raise
             self.progress('Checking space for No-root with 1080p videos and still images instead of 4K videos.')
             selected = compact(bundles)
-            storage.install(self.remote, selected, self.progress)
+
+            def check_compact(progress):
+                try:
+                    return storage.install(self.remote, selected, progress)
+                except storage.TVStorageShortfall as small:
+                    small.media_blocker = 'compact-shortfall'
+                    raise
+
+            check_compact(self.progress)
             self.progress('An interruption may require a separate uninstall. Only verified packages from this setup can be removed.')
             if self.confirm_lightweight() is not True:
                 raise EOFError
             # Recheck after the user has reviewed the offer.
             if not fresh(self):
+                full.media_blocker = 'installation-state'
                 raise
-            return selected, storage.install(self.remote, selected, lambda _: None)
+            return selected, check_compact(lambda _: None)
 
     def install(self, inventory, ssap_key=None, migrate=False, reinstall=None):
         # All local validation precedes the durable mutation receipt.
@@ -1203,27 +1254,7 @@ printf '%s' "$cytv_state"
             return self.install_root(inventory, migrate, reinstall)
         if not ssap_key:
             raise ValueError('Remote-control pairing is required for No-root.')
-        launcher, _ = package.personalize(
-            (self.payload / self._graphics_paths['launcher']).read_bytes(), HOME, inventory,
-            no_root_connection=self.profile.get('connection') or 'developer-mode',
-        )
-        helper = (self.payload / self.manifest['helper']).read_bytes()
-        bundles = {'helper.ipk': helper, 'launcher.ipk': launcher}
-        versions = {HOME: self.manifest['home_version'], HELPER: self.manifest['helper_version']}
-        tile = package.tile_payload(self.payload, self.manifest, 'no-root')
-        if tile or getattr(self, 'homebrew_entry', False):
-            self.require_fresh_single_tile()
-        if tile:
-            bundles[package.TILE_FILES['no-root']], versions[package.TILE_APP] = tile
-        if companion:
-            archive, version = companion
-            bundles[package.SCREENSAVER_IPK] = archive
-            versions[package.SCREENSAVER_APP] = version
-        ribbon = package.ribbon_payload(self.payload, self.manifest, self.tv_info['graphics_resolution'])
-        if ribbon:
-            archive, version = ribbon
-            bundles[package.RIBBON_IPK], _ = package.personalize(archive, package.RIBBON_APP, inventory)
-            versions[package.RIBBON_APP] = version
+        bundles, versions, tile = self.no_root_bundles(inventory, companion)
         original = bundles
         bundles, ramfs = self._no_root_packages(original)
         expected = {}

@@ -1279,11 +1279,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                             tv_info['icon_inventory'] = icon_counts
                                     key = tv.key
                                     if (not args.non_interactive and not args.yes
-                                            and write.frontend in ('console', 'desktop')
-                                            and getattr(tv, 'clear_media_catalogs', False) is True
-                                            and getattr(tv, 'inputs_available', False) is True):
-                                        installer.confirm_lightweight = lambda: prompts.confirm(
-                                            prompts.HD_PROMPT, ask, write, default=False)
+                                            and write.frontend in ('console', 'desktop')):
+                                        from .lightweight import inventory_blocker
+                                        installer.confirm_lightweight = None
+                                        installer.lightweight_blocker = inventory_blocker(tv)
+                                        if installer.lightweight_blocker is None:
+                                            installer.confirm_lightweight = lambda: prompts.confirm(
+                                                prompts.HD_PROMPT, ask, write, default=False)
                                     if getattr(tv, 'inputs_available', None) is False:
                                         checks.update('inventory', 'unknown', 'Warning: TV inputs could not be read. Continuing with applications only.')
                                     else:

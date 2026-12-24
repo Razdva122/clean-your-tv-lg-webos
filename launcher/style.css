@@ -1550,3 +1550,24 @@ body.ribbon-editing #editHint {
 #homeSurface.ctv-remote-navigation #hideApp {
   transition: none !important;
 }
+
+/* Avoid software-painted panel blur and grid interpolation on Chromium 38.
+   Retain focus borders, reorder feedback and wallpaper/theme selection. */
+.ctv-light-effects .renewal-card,
+.ctv-light-effects .root-settings-card,
+.ctv-light-effects .confirmation-card,
+.ctv-light-effects .weather-city-card,
+.ctv-light-effects #homeThemePanel .theme-settings-card,
+.ctv-light-effects #homeSurface .item.moving .card {
+  box-shadow: none !important;
+}
+.ctv-light-effects #homeSurface #stage,
+.ctv-light-effects #homeSurface #glass,
+.ctv-light-effects #homeSurface .item,
+.ctv-light-effects #homeSurface .card,
+.ctv-light-effects #homeSurface .name,
+.ctv-light-effects #homeSurface .pill,
+.ctv-light-effects #homeSurface #inputShelfTrack,
+.ctv-light-effects #homeSurface .input-tile {
+  transition: none !important;
+}

@@ -84,6 +84,36 @@ function popupCard(payload) {
     };
   }
 }
+// Only the popup's private observer may use a settings overlay. The shared
+// foreground stream must never turn it into an app switch or Back origin.
+function handoffWindow(payload) {
+  var list = payload.foregroundAppInfo;
+  // A resident LG HOME may accompany the single CARD and CYTV popup.
+  if (!Array.isArray(list) || list.length < 3 || list.length > 4)
+    return popupCard(payload);
+  for (var i = 0; i < list.length; i++) {
+    var item = list[i];
+    if (!item || item.windowType !== '_WEBOS_WINDOW_TYPE_OVERLAY') continue;
+    if (
+      (item.appId !== 'com.palm.app.settings' &&
+        item.appId !== 'com.webos.app.quicksettings') ||
+      item.hidden === true ||
+      item.visible === false ||
+      item.obscured === true
+    )
+      return;
+    var pair = list.slice();
+    pair.splice(i, 1);
+    var card = popupCard({
+      appId: payload.appId === item.appId ? undefined : payload.appId,
+      foregroundAppInfo: pair
+    });
+    if (!card || card.displayId !== item.displayId) return;
+    card.settingsOverlay = item.appId;
+    return card;
+  }
+  return popupCard(payload);
+}
 // Return only a routing fact. Do not retain the list or log other apps.
 function currentHomePopup(payload, generation) {
   if (
@@ -625,12 +655,13 @@ module.exports = function (
             m.type === 'response' &&
             m.payload &&
             m.payload.returnValue !== false &&
-            popupCard(m.payload);
+            handoffWindow(m.payload);
           if (
             age >= 0 &&
             age <= 400 &&
             current &&
             current.appId === read.hint.appId &&
+            current.settingsOverlay === read.hint.settingsOverlay &&
             current.displayId === read.hint.displayId &&
             current.generation === read.hint.generation
           ) {
@@ -657,7 +688,7 @@ module.exports = function (
           cardState('rejected');
           cardId = cardObserver = cardDiagnostic = null;
         } else if (m.type === 'response' && m.payload) {
-          var observed = popupCard(m.payload);
+          var observed = handoffWindow(m.payload);
           if (!observed) cardState('layout-unconfirmed');
           if (observed) {
             popupSeen = true;

@@ -1071,6 +1071,41 @@ def stock_surfaces(rows, *, allow_screensaver=False, background=None):
     return True
 
 
+def removal_surface_result(rows, background):
+    # Only summarize a refused readback. Never supply removal proof.
+    if not isinstance(rows, list) or len(rows) > 128:
+        return 'unreadable'
+    seen = set()
+    visible = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            return 'unreadable'
+        app, window = row.get('appId'), row.get('windowType')
+        if (not isinstance(app, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,254}', app)
+                or not isinstance(window, str) or not window
+                or type(row.get('displayId', 0)) is not int or type(row.get('visible', True)) is not bool):
+            return 'unreadable'
+        if (app in seen or row.get('displayId', 0) != 0 or row.get('pip', False) is not False
+                or row.get('multiview', False) is not False or row.get('viewType', 'normal') != 'normal'
+                or window not in (CARD, HOME, '_WEBOS_WINDOW_TYPE_OVERLAY', SCREENSAVER[1])
+                or (window == SCREENSAVER[1]) != (app == SCREENSAVER[0])
+                or (window == HOME and app != STOCK)
+                or (app == STOCK and window not in (CARD, HOME))):
+            return 'unknown'
+        seen.add(app)
+        if row.get('visible', True):
+            visible.add(app)
+    if background is not None and visible - {STOCK, APP, background}:
+        return 'unknown'
+    if APP in visible:
+        return 'cytv-visible' if visible <= {APP, STOCK} else 'unknown'
+    if STOCK not in visible:
+        return 'home-unconfirmed'
+    if background is None and len(visible) == 2:
+        return 'other-visible'
+    return 'unknown'
+
+
 def process_start(pid):
     # /proc stat comm may contain spaces and parentheses.
     raw=Path('/proc')/str(pid)/'stat'
@@ -1235,6 +1270,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
         explicit_restore and not for_removal and has_resume_session(root, uid)
         and reboot_resume_supported(selection(root, uid), root, uid))
     ui_failure = None
+    surface_read = False
     try:
         if verify_destination:
             native(['--restore-routing'],root,uid)
@@ -1358,6 +1394,7 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             # screensaver can also cover its stock card after idle (#615).
             check = 'stock-surface-unavailable'
             background = app if ribbon or overlay else None
+            surface_read = True
             if ribbon_launch_chain is not None:
                 surfaces = wait_for_webos5_ribbon(background)
             else:
@@ -1411,6 +1448,11 @@ def restore_locked(root,uid, *, for_removal=False, explicit_restore=False, routi
             error.close_result = ui_failure.get('close_result')
         if ui_failure is not None or not for_removal or check == 'stock-destination-readback-unverified':
             error.restore_check = check
+            if surface_read and for_removal and generic and selected['admission']['webos'].startswith('6.'):
+                if check == 'stock-surface-unavailable':
+                    error.surface_result = 'unreadable'
+                elif check == 'stock-surface-unverified':
+                    error.surface_result = removal_surface_result(rows, background)
         raise
     try:
         write_intent(root,False,after['token'],'disabled',uid)

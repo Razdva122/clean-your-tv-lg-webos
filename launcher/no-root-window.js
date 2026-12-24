@@ -4,16 +4,61 @@
   var native = window.webOSSystem || window.PalmSystem;
   var service = 'luna://com.gathin.tvhome.renewal/';
   // On webOS TV 2.x the popup plane releases focus on surface removal.
-  // TV 5.x and 6.x can also retain input focus after a popup is hidden.
+  // TV 4.x, 5.x and 6.x can also retain input focus after a popup is hidden.
   var closeOnDismiss =
     native &&
     window.navigator &&
-    /\bWeb0S\b.*\b(?:AppleWebKit\/538\.2\b|Chrome\/(?:68|79)\.).*\bWebAppManager\b/.test(
+    /\bWeb0S\b.*\b(?:AppleWebKit\/538\.2\b|Chrome\/(?:53|68|79)\.).*\bWebAppManager\b/.test(
       window.navigator.userAgent
     );
+  // webOS 4 still needs the cold readiness and superseded-grant checks.
+  var webOS4 =
+    closeOnDismiss && /\bChrome\/53\./.test(window.navigator.userAgent);
   var webOS5 =
     closeOnDismiss && /\bChrome\/68\./.test(window.navigator.userAgent);
   var focusKey = 'tvhome.popup-return-focus.v1';
+  // A visible popup need not own input. Keep only local categories for the
+  // Helper panel, never use these observations to decide whether to launch.
+  var focusEvents =
+    native &&
+    window.navigator &&
+    /\bWeb0S\b.*\bChrome\/38\..*\bWebAppManager\b/.test(
+      window.navigator.userAgent
+    )
+      ? []
+      : null;
+  var observing = false;
+  function observe(event) {
+    if (!observing) return;
+    var active, focused;
+    try {
+      active = native.isActivated;
+    } catch (_) {}
+    try {
+      focused = document.hasFocus();
+    } catch (_) {}
+    focusEvents.push(
+      [
+        event,
+        window.HomePageVisibility.isHidden() ? 'hidden' : 'visible',
+        active === true
+          ? 'active'
+          : active === false
+            ? 'inactive'
+            : 'activation-unknown',
+        focused === true
+          ? 'focused'
+          : focused === false
+            ? 'unfocused'
+            : 'focus-unknown'
+      ].join(' ')
+    );
+    if (focusEvents.length > 12) focusEvents.shift();
+  }
+  if (focusEvents)
+    window.addEventListener('focus', function () {
+      observe('focus');
+    });
   var revision = 0,
     activation = 0,
     pending,
@@ -116,6 +161,7 @@
     }
     passive = false;
     cancelPrepareCheck();
+    observing = false;
     pending = request;
     ++activation;
     ++revision;
@@ -124,6 +170,7 @@
   }
   // WAM can hide a document before profile restoration loads the renderer.
   function hide() {
+    observing = false;
     backgrounded = true;
     ++revision;
     pending = null;
@@ -131,6 +178,7 @@
     if (clearView) clearView();
   }
   window.HomePageVisibility.onChange(function () {
+    observe('visibility');
     if (window.HomePageVisibility.isHidden()) hide();
   });
   window.addEventListener('pagehide', function () {
@@ -138,6 +186,7 @@
     hide();
   });
   window.addEventListener('blur', function () {
+    observe('blur');
     if (pending || checking) hide();
   });
   var initial = params(native && native.launchParams);
@@ -402,7 +451,7 @@
       // Never reveal the previous wallpaper while a physical request is pending.
       paint('closed');
       checking = true;
-      var cold = current === coldRevision && !closeOnDismiss,
+      var cold = current === coldRevision && (!closeOnDismiss || webOS4),
         started = Date.now(),
         limit = 1900,
         deadline = started + 2 * limit,
@@ -517,7 +566,12 @@
             checking = false;
             generation = hint.generation;
             underlay = fact.content !== false;
+            if (focusEvents) {
+              observing = true;
+              observe(current === coldRevision ? 'launch' : 'relaunch');
+            }
             show(fact.eligible && ribbon() ? 'overlay' : 'full', reply);
+            if (current === revision) observe('shown');
             if (current === revision && mode !== 'closed') report(mode);
           },
           remaining
@@ -580,6 +634,9 @@
     }
     return {
       dismiss: dismiss,
+      focusHistory: function () {
+        return focusEvents && focusEvents.slice();
+      },
       acceptsInput: function (code) {
         return (
           (ready && mode !== 'closed') ||

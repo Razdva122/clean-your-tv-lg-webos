@@ -186,9 +186,50 @@ class LightweightTests(unittest.TestCase):
                                                   root=False, no_root_root_ssh=connection == 'root-ssh')
                 self.assertFalse(self.installer.remote.calls)
 
+    def test_desktop_inventory_can_pass_without_a_verified_1080p_offer(self):
+        from cytv import cli, diagnostics
+        from cytv.desktop import DesktopConsole
+
+        installer = self.installer
+        install_media(installer, 45000)
+        remote = installer.remote
+        remote.close = lambda: None
+        (installer.payload / 'fallback.png').write_bytes(b'fallback')
+        for catalogs, inputs, reason in [(False, True, 'app-catalogs'), (True, False, 'tv-inputs')]:
+            directory = installer.store.root / reason
+            events = []
+            with self.subTest(reason=reason), patch('cytv.tv.SSAP') as ssap, \
+                    patch('cytv.cli.package.verify_payload', return_value=installer.manifest), \
+                    patch('cytv.installer_update.offer', return_value=True), patch.object(observer, 'begin') as begin:
+                tv = ssap.return_value.__enter__.return_value
+                tv.inventory.return_value = self.inventory
+                tv.key = 'paired'
+                tv.inputs_available = inputs
+                tv.clear_media_catalogs = catalogs
+                result = cli.interactive_main(
+                    ['install', '--host', '192.0.2.10', '--edition', 'no-root', '--language', 'en',
+                     '--data-dir', str(directory)], payload_root=installer.payload,
+                    connect=lambda *a, **kw: remote, inspect=lambda *a: {}, ask=lambda _: 'y',
+                    write=DesktopConsole(lambda kind, value: events.append((kind, value))))
+                self.assertEqual(result, 2, events)
+                begin.assert_not_called()
+                self.assertFalse(remote.uploads)
+                path, = (directory / 'reports').glob('diagnostic-*.json')
+                report = json.loads(path.read_text())
+                self.assertEqual(report['media_blocker'], reason)
+                self.assertEqual(report['reason_code'], 'tv-storage-full')
+                self.assertTrue(report['storage_shortfalls'])
+                self.assertIsNone(report['pending'])
+                message = storage.MEDIA_BLOCKERS[reason]
+                self.assertTrue(any(k == 'error' and message in v for k, v in events))
+                self.assertIn(message, diagnostics.issue_draft(report)['body'])
+                report['media_blocker'] = ['PRIVATE']
+                self.assertNotIn('PRIVATE', diagnostics.issue_draft(report)['body'])
+
     def test_both_too_large_report_smallest_safe_budget_before_staging(self):
         with self.assertRaises(storage.TVStorageShortfall) as caught:
             self.selected(16000)
+        self.assertEqual(caught.exception.media_blocker, 'compact-shortfall')
         row, = caught.exception.measurements
         self.assertLess(row['required_bytes'], 45000 * 1024)
         self.assertGreater(row['required_bytes'], storage.RESERVE)
@@ -204,8 +245,9 @@ class LightweightTests(unittest.TestCase):
 
     def test_existing_install_never_gets_a_different_same_version_package(self):
         self.installer.remote.installed.append({'id': operations.HOME, 'version': '1.2.2'})
-        with self.assertRaises(storage.TVStorageShortfall):
+        with self.assertRaises(storage.TVStorageShortfall) as caught:
             self.selected(45000)
+        self.assertEqual(caught.exception.media_blocker, 'installation-state')
         self.assertIsNone(self.pending())
         self.assertFalse(self.installer.remote.uploads)
 

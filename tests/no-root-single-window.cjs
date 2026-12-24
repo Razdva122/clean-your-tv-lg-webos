@@ -10,7 +10,8 @@ function host(
   beforeInstall,
   clock = {},
   prefixedVisibility = false,
-  userAgent = ''
+  userAgent = '',
+  usePalm = false
 ) {
   const doc = new EventTarget();
   const win = new EventTarget();
@@ -46,7 +47,7 @@ function host(
       this.cancelled = true;
     }
   };
-  win.webOSSystem = {
+  win[usePalm ? 'PalmSystem' : 'webOSSystem'] = {
     launchParams: initial,
     activate: () => events.push('show'),
     hide: () => events.push('hide')
@@ -625,6 +626,33 @@ test('a stopped or replaced preparation owner closes only the still passive inst
   assert.deepEqual(changed.events, ['close']);
 });
 
+const webOS4UA =
+  'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/53.0.2785.34 Safari/537.36 WebAppManager';
+
+test('webOS 4 popup closes on dismiss so focus returns to the app', () => {
+  let now = 5000;
+  const h = host(
+    '{}',
+    'builtin:classic',
+    undefined,
+    { Date: { now: () => now } },
+    false,
+    webOS4UA
+  );
+  h.send('webOSLaunch', h.physical(4));
+  h.render();
+  assert.match(h.calls[0].uri, /status$/);
+  h.calls.shift().reply({ returnValue: true });
+  assert.match(h.calls[0].uri, /ribbonPresentationContext$/);
+  h.calls[0].reply({ ...h.context(4), handoffSupported: true });
+  const stream = h.handoffs[0];
+  stream.reply(lease);
+  stream.reply({ ...lease, observedAt: ++now });
+  assert.equal(h.mode(), 'closed');
+  assert.deepEqual(h.events, ['show', 'close']);
+  assert.match(h.calls.at(-1).uri, /presentationDismissed$/);
+});
+
 test('#1079: only a webOS 5 fullscreen physical Home requests playback pause', () => {
   for (const [chrome, theme, pause] of [
     [68, 'builtin:classic', true],
@@ -697,7 +725,7 @@ test('#1121: only diagnostic launches report the renderer outcome', () => {
   }
 });
 
-function coldHome() {
+function coldHome(userAgent) {
   let now = 0,
     timer;
   const h = host(
@@ -712,7 +740,9 @@ function coldHome() {
       clearTimeout(id) {
         if (id === timer) timer = null;
       }
-    }
+    },
+    false,
+    userAgent
   );
   h.render();
   h.advance = (ms) => {
@@ -796,10 +826,11 @@ test('#1084: Back, blur, pagehide and replacement revoke a pending readiness rep
   }
 });
 
-test('#1084: a newer grant before WAM relaunch cannot reveal or prematurely hide the window', () => {
+function newerColdGrant(userAgent, expired) {
   for (const relaunch of [true, false]) {
     for (const timedOut of [true, false]) {
-      const h = coldHome();
+      const h = coldHome(userAgent);
+      assert.match(h.calls[0].uri, /status$/);
       h.advance(2500);
       h.calls[0].reply(
         timedOut
@@ -816,9 +847,17 @@ test('#1084: a newer grant before WAM relaunch cannot reveal or prematurely hide
         h.calls[2].reply(h.context(8));
       }
       h.advance(1300);
-      assert.deepEqual(h.events, [relaunch ? 'show' : 'hide']);
+      assert.deepEqual(h.events, [relaunch ? 'show' : expired]);
     }
   }
+}
+
+test('#1164: webOS 4 waits for a newer cold Home and closes on expiry', () => {
+  newerColdGrant(webOS4UA, 'close');
+});
+
+test('#1084: a newer grant before WAM relaunch cannot reveal or prematurely hide the window', () => {
+  newerColdGrant('', 'hide');
 });
 
 test('#1084: failed, clock-reversed or late readiness cannot authorize presentation', () => {
@@ -836,4 +875,81 @@ test('#1084: failed, clock-reversed or late readiness cannot authorize presentat
     assert.deepEqual(h.events, ['hide']);
     assert.equal(h.calls.length, 1);
   }
+});
+
+const wam38 = 'Web0S Chrome/38.0 Safari/537.36 WebAppManager';
+function firstHome(ua = wam38) {
+  const h = host('{}', 'builtin:classic', undefined, {}, false, ua, true);
+  h.win.PalmSystem.isActivated = false;
+  h.doc.hasFocus = () => false;
+  h.send('webOSLaunch', h.physical(4));
+  h.render();
+  assert.match(h.calls[0].uri, /status$/);
+  h.calls.shift().reply({ returnValue: true });
+  h.calls.shift().reply(h.context(4));
+  assert.equal(h.mode(), 'full');
+  assert.deepEqual(h.events, ['show']);
+  return h;
+}
+test('WAM 38 separates a visible first Home from activation on second Home', () => {
+  const h = firstHome();
+  h.win.PalmSystem.activate = () => {
+    h.events.push('show');
+    h.win.PalmSystem.isActivated = true;
+    h.doc.hasFocus = () => true;
+  };
+  h.send('webOSRelaunch', h.physical(5));
+  h.calls.shift().reply(h.context(5));
+  assert.deepEqual(h.events, ['show', 'show']);
+  assert.equal(h.calls.length, 0);
+  assert.deepEqual(Array.from(h.controller.focusHistory()), [
+    'launch visible inactive unfocused',
+    'shown visible inactive unfocused',
+    'relaunch visible inactive unfocused',
+    'shown visible active focused'
+  ]);
+});
+test('late focus and app switch leave no active observer after hide', () => {
+  const h = firstHome();
+  h.win.PalmSystem.isActivated = true;
+  h.doc.hasFocus = () => true;
+  h.win.dispatchEvent(new Event('focus'));
+  h.doc.hasFocus = () => false;
+  h.win.dispatchEvent(new Event('blur'));
+  h.doc.hidden = true;
+  h.send('visibilitychange');
+  h.win.dispatchEvent(new Event('focus'));
+  assert.equal(h.mode(), 'closed');
+  assert.deepEqual(h.events, ['show']);
+  assert.equal(h.calls.length, 0);
+  assert.deepEqual(Array.from(h.controller.focusHistory()), [
+    'launch visible inactive unfocused',
+    'shown visible inactive unfocused',
+    'focus visible active focused',
+    'blur visible active unfocused',
+    'visibility hidden active unfocused'
+  ]);
+});
+test('focus history is bounded, category-only and limited to WAM 38', () => {
+  for (const ua of [wam38.replace('38.', '53.'), 'Web0S Chrome/38.0']) {
+    assert.equal(firstHome(ua).controller.focusHistory(), null);
+  }
+  const h = firstHome();
+  Object.defineProperty(h.win.PalmSystem, 'isActivated', {
+    get() {
+      throw Error('private data');
+    }
+  });
+  h.doc.hasFocus = () => 'private data';
+  for (let i = 0; i < 15; i++) h.win.dispatchEvent(new Event('focus'));
+  assert.deepEqual(
+    Array.from(h.controller.focusHistory()),
+    Array(12).fill('focus visible activation-unknown focus-unknown')
+  );
+  h.send('webOSRelaunch', { showHelper: true });
+  h.win.dispatchEvent(new Event('blur'));
+  assert.equal(
+    h.controller.focusHistory()[11],
+    'focus visible activation-unknown focus-unknown'
+  );
 });
