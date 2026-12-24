@@ -23,7 +23,7 @@ from cytv.i18n import translate as tr
 from cytv.desktop import EXPLICIT_TV_CHOICE, Channel, SSH_COMMAND_PROMPT, RETRY_STORAGE_CHECK, RETRY_STORAGE_PROMPT
 from cytv.errors import LocalRecoveryError
 from cytv.home_chooser import HEADING as HOME_MODE_QUESTION
-from cytv.outcomes import EXTERNAL_HOME_SELECT, HOME_RESULT_PROMPT
+from cytv.outcomes import EXTERNAL_HOME_SELECT, HOME_RESULT_PROMPT, HOME_TEST_HEADING, REVIEW
 from cytv.prompts import EXTENDED_ACTION, EXTENDED_SEARCH
 from cytv.state import Store
 from cytv.gui_style import STYLE, TVPreview, Select, EditionOption, BrandSignature, WrappedLabel, ThemeCard, ToggleSwitch
@@ -504,6 +504,7 @@ class Wizard(QMainWindow):
         self.progress_message.hide()
         self.progress.setAccessibleName(tr('Operation in progress'))
         self.progress.setAccessibleDescription('')
+        self.home_test_start = self.home_test_end = None
         self.check_results.clear()
         self.check_panel.setAccessibleDescription('')
         self.check_panel.clear()
@@ -1036,7 +1037,12 @@ class Wizard(QMainWindow):
             scroll = self.reading.verticalScrollBar()
             if self.running and scroll.value() == self.progress_scroll_position():
                 QTimer.singleShot(0, self, self.follow_progress)
-            self.content.append(markup)
+            install_heading = kind == 'heading' and self.command == 'install' and not self.recovery_plan
+            if install_heading and value == HOME_TEST_HEADING:
+                # Track only the prompt, leaving settings notices and later advice in place.
+                self.home_test_start = self.content.document().characterCount() - 1
+            if not (install_heading and value == REVIEW and self.content.document().lastBlock().text() == text):
+                self.content.append(markup)
             if kind.startswith('error'):
                 self.content.document().lastBlock().setUserState(1)
             self.details.append(markup)
@@ -1190,7 +1196,15 @@ class Wizard(QMainWindow):
                 confirmed = all(self.check_results.get(key, {}).get('status') == 'pass'
                                 for key in ('packages', 'startup', 'home-button'))
                 setup_review = not confirmed
-                self.title.setText(tr('Home button confirmed by you' if confirmed else 'Review TV checks'))
+                if confirmed and self.command == 'install':
+                    if self.home_test_start is not None and self.home_test_end is not None:
+                        cursor = QTextCursor(self.content.document())
+                        cursor.setPosition(self.home_test_start)
+                        cursor.setPosition(self.home_test_end, QTextCursor.MoveMode.KeepAnchor)
+                        cursor.removeSelectedText()
+                    self.title.setText(tr('Installation complete'))
+                else:
+                    self.title.setText(tr('Home button confirmed by you' if confirmed else REVIEW))
                 self.subtitle.setText(tr('Package verification, startup readback and your Home-button observation are separate results.'))
                 self.badge.setText(self.title.text())
             if resume_root_reinstall:
@@ -2090,6 +2104,7 @@ class Wizard(QMainWindow):
             self.subtitle.hide()
         elif self.pending.label == HOME_RESULT_PROMPT:
             self.subtitle.hide()
+            self.home_test_end = self.content.document().characterCount() - 1
         self.pending = None
         if self.check_results and not ssh_command:
             self.check_panel.show()

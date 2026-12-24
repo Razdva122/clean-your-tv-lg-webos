@@ -2007,7 +2007,45 @@ class GuiTests(unittest.TestCase):
 
         outcome.review_home(lambda _: '1', Console(lambda _: None))
         w.receive('done', 0)
-        self.assertEqual(w.title.text(), 'Home button confirmed by you')
+        self.assertEqual(w.title.text(), 'Installation complete')
+
+    def test_completed_home_chooser_install_replaces_instructions_with_results(self):
+        from cytv.checks import CheckList
+        from cytv.outcomes import HOME_PRESS, HOME_START, SetupOutcome
+
+        note = 'Root is installed. Home Chooser manages the Home button; Change Home stays off.'
+
+        def runner(argv, ask, secret, write):
+            outcome = SetupOutcome(CheckList(write.check), {})
+            outcome.begin()
+            outcome.packages_verified()
+            outcome.external_home(lambda: True)
+            write('Optional appearance settings could not be confirmed.')
+            outcome.review_home(ask, write)
+            write.heading('Review TV checks')
+            write(note)
+            return 0
+
+        w = Wizard(run=runner)
+        self.addCleanup(w.close)
+        w.start('install')
+        self.pump(lambda: w.pending is not None)
+        self.assertIn(HOME_PRESS, w.content.toPlainText())
+        choices = w.form.findChild(QComboBox)
+        choices.setCurrentIndex(choices.findText('Clean Your TV Home opened'))
+        next(b for b in w.form.findChildren(QPushButton) if b.text() == 'Continue').click()
+        self.pump(lambda: not w.running)
+        self.assertEqual(w.title.text(), 'Installation complete')
+        self.assertEqual(w.badge.text(), w.title.text())
+        self.assertNotIn(HOME_START, w.content.toPlainText())
+        self.assertNotIn(HOME_PRESS, w.content.toPlainText())
+        self.assertIn(HOME_PRESS, w.details.toPlainText())
+        self.assertIn('Optional appearance settings could not be confirmed.', w.content.toPlainText())
+        self.assertEqual(w.content.toPlainText().count('Review TV checks'), 1)
+        self.assertIn(note, w.content.toPlainText())
+        self.assertFalse(w.check_panel.isHidden())
+        for label in ('Installed packages', 'Startup readback', 'Home button — your observation'):
+            self.assertIn(label, w.check_panel.toPlainText())
 
     def test_setup_result_keeps_accepted_launch_separate_from_home(self):
         from cytv.checks import CheckList
