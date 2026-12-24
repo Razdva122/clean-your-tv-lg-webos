@@ -1113,6 +1113,13 @@ stdout/stderr and local variables are excluded. Invalid, oversized or unavailabl
 child diagnostics leave the existing generic failure. Import/launch failures
 before the reporting wrapper may remain generic.
 
+After webOS 5 ribbon recovery or when webOS 6 shows LG Home over content,
+removal rechecks the foreground app. If that final application manager call
+fails, `cleanup_probe.restore_check` records `stock-foreground-unavailable`.
+A successful reply with a missing or changed app ID yields
+`stock-foreground-unverified`. A later routing mismatch still yields
+`stock-routing-unverified`. All three failures keep removal pending.
+
 When runtime restoration fails with ui_release_failed, a supporting guardian
 can include cleanup_probe.close_result for the owned window close. Values are
 command-failed, invalid-reply or rejected, optionally followed in the rejection
