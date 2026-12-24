@@ -1580,6 +1580,14 @@ function handleHomeRequest(channel, request, respond) {
       request.method === 'presentationContext'
     ) {
       var generation = presentation.generation();
+      // Another Home press can win before we even read the previous
+      // fullscreen request. Leave the new launch and its watcher intact.
+      if (
+        channel.ribbonOnly &&
+        request.pauseGeneration !== undefined &&
+        request.pauseGeneration !== generation
+      )
+        return respond({ returnValue: false, superseded: true });
       if (channel.ribbonOnly && magicWatch) magicWatch.close();
       var capture = diagnosticUntil && diagnosticSession;
       var sequence = launchSequence,
