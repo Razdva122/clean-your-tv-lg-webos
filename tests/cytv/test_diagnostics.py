@@ -536,6 +536,49 @@ class DiagnosticTests(unittest.TestCase):
             for private in ('PRIVATE-', '192.0.2.55', 'SECRET'):
                 self.assertNotIn(private, path.read_text())
 
+    def test_no_root_install_draft_distinguishes_shell_formats_from_an_unknown_abi(self):
+        from cytv.errors import UserError
+
+        checks = {'ssh': {'status': 'pass'}, 'architecture': {'status': 'fail'}}
+        for abi, reason in (('arm64', 'shell-elf-not-arm32'), ('other', 'shell-elf-not-arm32'),
+                            ('unknown', 'shell-abi-unconfirmed')):
+            with self.subTest(abi=abi), tempfile.TemporaryDirectory() as tmp:
+                info = {'kernel_arch': 'aarch64', 'userland_abi': abi, 'arm32_supported': False}
+                path = diagnostics.create_report(state.Store(tmp), 'install', state.target('tv.local', 'no-root'),
+                    'inspect-installation', UserError('PRIVATE'), info, checks=checks)
+                draft = diagnostics.load_issue_draft(path, 'install')
+                self.assertIn('Reason: ' + reason, draft['body'])
+                self.assertIn('Kernel architecture: aarch64', draft['body'])
+                self.assertIn('/bin/sh ABI: ' + abi, draft['body'])
+                self.assertIn('Last verified outcome: SSH connection and sign-in verified', draft['body'])
+                self.assertNotIn('Earlier failure:', draft['body'])
+                self.assertNotIn('PRIVATE', str(draft))
+
+    def test_shell_draft_requires_current_matching_evidence_and_revalidates_saved_fields(self):
+        tv = {'kernel_arch': 'PRIVATE-KERNEL', 'userland_abi': 'arm64', 'arm32_supported': False,
+              'raw_elf': 'PRIVATE-BYTES'}
+        report = {'action': 'install', 'edition': 'no-root', 'phase': 'inspect-installation',
+                  'error_type': 'UserError', 'reason_code': 'user-error', 'tv': tv,
+                  'checks': {'ssh': 'pass', 'architecture': 'fail'}}
+        draft = diagnostics.issue_draft(report)
+        self.assertIn('Kernel architecture: unknown', draft['body'])
+        self.assertNotIn('PRIVATE', str(draft))
+        for change in (
+            {'edition': 'root'}, {'action': 'status'}, {'phase': 'install-packages'},
+            {'checks': {'ssh': 'pass', 'architecture': 'pass'}},
+            {'checks': {'ssh': 'fail', 'architecture': 'fail'}},
+            {'tv': {}, 'previous_attempt_failure': report}, {'tv': []},
+            {'tv': dict(tv, userland_abi='arm32')}, {'tv': dict(tv, userland_abi=['arm64'])},
+            {'tv': dict(tv, userland_abi='PRIVATE-ABI')}, {'tv': dict(tv, arm32_supported=0)},
+            {'tv': dict(tv, arm32_supported=True)}, {'reason_code': 'ssh-timeout'},
+            {'error_type': 'OSError', 'tv': dict(tv, userland_abi='unknown')},
+        ):
+            with self.subTest(change=change):
+                draft = diagnostics.issue_draft(dict(report, **change))
+                self.assertNotIn('shell-', str(draft))
+                self.assertNotIn('/bin/sh', draft['body'])
+                self.assertNotIn('PRIVATE', str(draft))
+
     def test_report_excludes_exception_text_addresses_keys_and_inventory(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = state.Store(tmp)
@@ -573,6 +616,9 @@ class DiagnosticTests(unittest.TestCase):
             self.assertEqual(json.loads(reports[0].read_text())['tv'], {
                 'node_version_status': 'missing',
                 'kernel_arch': 'aarch64', 'userland_abi': 'arm64', 'arm32_supported': False})
+            draft = diagnostics.load_issue_draft(reports[0], 'doctor')
+            self.assertIn('Reason: shell-elf-not-arm32', draft['body'])
+            self.assertIn('/bin/sh ABI: arm64', draft['body'])
 
     def test_root_doctor_exports_python_inventory_through_the_existing_report(self):
         from unittest.mock import Mock

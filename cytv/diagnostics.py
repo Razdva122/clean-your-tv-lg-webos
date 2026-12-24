@@ -263,12 +263,30 @@ def _helper_issue_lines(capture):
     return lines
 
 
+def _shell_issue_probe(report, summary):
+    """A failed check alone can also mean the SSH command was interrupted."""
+    checks = context.mapping(report.get('checks'))
+    tv = context.mapping(report.get('tv'))
+    abi = context.choice(tv.get('userland_abi'), ('arm64', 'other', 'unknown'), None)
+    if (summary['edition'] == 'no-root' and summary['reason'] == 'unknown'
+            and (summary['action'], summary['phase']) in (('install', 'inspect-installation'), ('doctor', 'preflight'))
+            and report.get('error_type') == 'UserError' and report.get('reason_code') == 'user-error'
+            and checks.get('ssh') == 'pass' and checks.get('architecture') == 'fail'
+            and tv.get('arm32_supported') is False and abi is not None):
+        kernel = context.choice(tv.get('kernel_arch'), KERNEL_ARCHES)
+        return kernel, abi
+
+
 def issue_draft(report):
     """Return a title and editable plain text from a local diagnostic export."""
     from .checks import LABELS
     summary = context.issue_summary(report)
     edition = {'no-root': 'No-root', 'root': 'Root'}.get(summary['edition'], 'unknown')
     action, phase, reason = (summary[key] for key in ('action', 'phase', 'reason'))
+    shell_probe = _shell_issue_probe(context.mapping(report), summary)
+    if shell_probe:
+        kernel, abi = shell_probe
+        reason = 'shell-abi-unconfirmed' if abi == 'unknown' else 'shell-elf-not-arm32'
     subject = action.replace('-', ' ') if action != 'unknown' else 'Installer'
     if edition != 'unknown':
         subject = edition + ' ' + subject
@@ -308,6 +326,8 @@ def issue_draft(report):
             lines.append(f"Storage shortfall ({row['location']}): {mib(row['shortfall_bytes'])} MiB")
     if summary['failed_checks']:
         lines.append('Failed checks: ' + ', '.join(LABELS[name] for name in summary['failed_checks']))
+    if shell_probe:
+        lines.extend(['Kernel architecture: ' + kernel, '/bin/sh ABI: ' + abi])
     if summary['detail']:
         lines.append('Failure detail: ' + summary['detail'])
     if summary['home_check_failed']:
