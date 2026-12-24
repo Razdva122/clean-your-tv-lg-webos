@@ -14,6 +14,7 @@ from .root_policy import LEGACY_VARIANT, may_check_updates, runtime_for
 from . import root_staging
 from . import package, i18n, diagnostics, graphics, storage
 from .errors import UserError, TVRejected, ExistingRoot, TVCommandError, ROOT_CLEANUP_ACCESS_REQUIRED, root_recovery_details
+from .recovery_state import ROOT_SUBMISSION_STAGES
 
 HOME = 'com.gathin.tvhome'
 HELPER = 'com.local.nativehome'
@@ -170,6 +171,16 @@ def _root_upload_limits(size):
     ack_timeout = 90
     seconds = size / (16 * 1024) + 2 * ack_timeout
     return dict(timeout=min(3600, max(600, seconds)), ack_timeout=ack_timeout)
+
+
+def _unbound_beta_submission(remote, tv_info):
+    """Read the TV journal without importing retained code or staging a coordinator."""
+    from .root_passive import collect_beta
+    observation = collect_beta(remote)
+    stage = observation.get('deployment_stage')
+    if stage in ROOT_SUBMISSION_STAGES:
+        tv_info['root_beta_state'] = observation
+        return stage
 
 
 class Installer:
@@ -769,6 +780,15 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 from .errors import root_driver_details
                 error.root_driver=root_driver_details(detail)
             if hasattr(error,'_root_driver_failure'):del error._root_driver_failure
+            if action == 'restore' and self.profile.get('root_variant') == 'node012-beta':
+                try:
+                    if self.store.pending(self.profile) is None:
+                        stage = _unbound_beta_submission(self.remote, self.tv_info)
+                        if stage:
+                            self.tv_info.setdefault('status', {}).update(
+                                deployment_stage=stage, can_resume_root_setup=False)
+                except Exception:
+                    pass  # An optional observation must not replace the restore error.
             if action == 'install':
                 # Read data only; never rerun the retained driver or installation.
                 code = """import os,stat,json
@@ -1937,16 +1957,11 @@ else:
         if self.profile.get('root_variant') == LEGACY_VARIANT or native:
             observation = collect_beta(self.remote, pending) if native else collect_beta(self.remote)
             self.tv_info['root_beta_state'] = observation
-            if native and read_only:
+            stage = observation.get('deployment_stage', 'unknown')
+            if ((native and read_only) or
+                    (pending is None and stage in (*ROOT_SUBMISSION_STAGES, 'provision-finalize-starting'))):
                 # The passive reader never imports code from an unfinished deployment.
-                stage = observation.get('deployment_stage', 'unknown')
                 result = {'device': {'deployment_stage': stage}, 'pending': pending, 'reconciled': None,
-                          'reconciliation': None, 'can_resume_root_setup': False, 'deployment_stage': stage}
-                self.tv_info['status'] = result
-                return result
-            if pending is None and observation.get('deployment_stage') == 'provision-finalize-starting':
-                stage = observation['deployment_stage']
-                result = {'device': {'deployment_stage': stage}, 'pending': None, 'reconciled': None,
                           'reconciliation': None, 'can_resume_root_setup': False, 'deployment_stage': stage}
                 self.tv_info['status'] = result
                 return result
@@ -2015,6 +2030,14 @@ else:
         pending = self.store.pending(self.profile)
         if pending and pending.get('recovery_protocol')=='clean-removal-v1':
             return self.observe_clean_removal(pending)
+        if pending is None and self.profile.get('root_variant') == 'node012-beta':
+            stage = _unbound_beta_submission(self.remote, self.tv_info)
+            if stage:
+                result = {'device': {'deployment_stage': stage}, 'pending': None,
+                          'can_resume_root_setup': False, 'deployment_stage': stage}
+                result['assessment'] = assess(self.profile, pending, result)
+                self.tv_info['status'] = result
+                return result
         initial = assess(self.profile, pending)
         result = ({'device': {}, 'pending': pending, 'can_resume_root_setup': False}
                   if initial['reason'] in ('unsupported-receipt', 'inherited-operation')

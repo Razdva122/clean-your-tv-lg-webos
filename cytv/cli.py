@@ -1593,9 +1593,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         from .recovery_state import assess
                         if no_root_package_check_plan(write, profile, pending, assess(profile, pending, result)):
                             return 0
-                    from .recovery import missing_root_deployment_plan
                     write.recovery(profile)
-                    missing_root_deployment_plan(write, profile, pending, result)
+                if profile['edition'] == 'root':
+                    from .recovery import root_deployment_plan
+                    root_deployment_plan(write, profile, pending, result)
         return 0
     except (EOFError, KeyboardInterrupt, StopIteration):
         checks.finish_running(cancelled=True)

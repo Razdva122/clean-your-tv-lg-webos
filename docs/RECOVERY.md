@@ -195,6 +195,15 @@ change.
   **Save diagnostic report…** if available. Follow the current screen if it
   offers a new check.
 
+### Check an unverified Root package request on Node.js 0.12.2
+
+If status shows `install-submitting` or `install-accepted`, the installer cannot
+verify the package result. A report with `pending: null` means the computer
+has no pending operation for this connection. The TV can still have an
+unfinished installation record. Keep the saved connection and recovery data.
+Use `cytv status --read-only` on that connection to check the record.
+Do not delete it or retry installation in either edition.
+
 ### Continue interrupted Root setup on LG C3
 
 If setup stopped after installing Home Root and before turning on Home control,
