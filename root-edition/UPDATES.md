@@ -12,6 +12,12 @@ retained state; do not force the old supervisor to accept incompatible paths.
 rollback on the original System 1.1.2. Existing System 1.1.2 stays pinned; no
 general migration is provided. Fresh physical System 1.2.0 remains untested.
 
+Signed product updates require System Profile and Node.js 8+ on the TV.
+On Node.js 0.12.2 or experimental compositor Home, open **Software updates →
+Recovery** to check the installation. Keep the saved Root connection for
+[recovery](../docs/RECOVERY.md). Neither the computer nor the TV can
+deliver a signed product update for these installations.
+
 Root updates use an independent **System Updater supervisor** for signed complete
 edition sets: Root Home, Root Updater and compatible recovery infrastructure.
 Third-party apps, TV firmware and No-root packages are outside that set.

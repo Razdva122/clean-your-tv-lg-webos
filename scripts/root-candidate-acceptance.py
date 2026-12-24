@@ -223,6 +223,8 @@ def accept(request, *, state=STATE, root_state=Path('/var/lib/clean-your-tv-root
     proof = validate_request(request)
     state = Path(state)
     with supervisor(state, uid) as modules:
+        if getattr(modules.cli, 'LEGACY_NODE_BETA', False):
+            raise ValueError('Root compatibility candidates require offline verification')
         # Store.__init__ may create directories. Preflight must not invoke it.
         store = modules.store.Store.__new__(modules.store.Store)
         store.root, store.uid = str(state), uid

@@ -181,7 +181,7 @@ def candidate_targets(bundle, original, *, metadata=None, restore_controls=False
     release = json.loads(deploy.checked_file(bundle, 'release.json'))
     if (release.get('runtime_variant') != 'node012-beta'
             or release.get('routing') != 'compositor-keyfilter-v1'):
-        raise ValueError('Root Beta compositor migration payload required')
+        raise ValueError('Root compositor migration payload required')
     helper = Path(bundle)/'runtime/c1-keyfilter-guard'
     # Only this verified bundled executable can report candidate capabilities.
     helper.chmod(0o700)
@@ -231,7 +231,7 @@ def verify_status():
     if (reply.get('root') is not True or not isinstance(runtime, dict)
             or runtime.get('returnValue') is not True or not isinstance(recovery, dict)
             or recovery.get('integrity_verified') is not True):
-        raise ValueError('Migrated Root Beta status not verified')
+        raise ValueError('Migrated Root status not verified')
 
 
 def require_quiescent(tx, value):
@@ -325,7 +325,7 @@ def unstarted_removal(owner, lease, selection):
 
 
 def restored_controls(owner, record, *, resuming=False):
-    """Prove the removal stopped before submission and fenced only Root Beta."""
+    """Prove the removal stopped before submission and fenced only Root."""
     import deploy
     from installation import JOURNALS, read_journal
     components = record.get('fenced_components', {})
@@ -362,7 +362,7 @@ def restored_registration(snapshot, *, resuming=False):
     if (snapshot.get('version') != 1 or snapshot.get('service') != p.NAME
             or 'phase' in snapshot or set(snapshot.get('files', {})) != {str(file) for file in p.FILES.values()}
             or live not in ((retired, snapshot) if resuming else (retired,))):
-        raise ValueError('Original rolled-back Root Beta registration required')
+        raise ValueError('Original rolled-back Root registration required')
     original = {key: snapshot['files'][str(file)]['original'] for key, file in p.FILES.items()}
     updated = p.plan(original, p.snapshot_capabilities(snapshot))
     for key, file in p.FILES.items():
@@ -375,7 +375,7 @@ def restored_registration(snapshot, *, resuming=False):
                 or observed not in allowed
                 or (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode))
                 != (entry['uid'], entry['gid'], entry['mode'])):
-            raise ValueError('Root Beta registration changed after cleanup')
+            raise ValueError('Root registration changed after cleanup')
     return updated
 
 
@@ -384,15 +384,15 @@ def verify_retired_runtime(release, selection):
     inventory = json.loads(p.secure(p.STATE/'bundle.json'))['files']
     if (p.secure(p.STATE/'home-backend.json') != selection
             or digest(p.secure(p.RUNTIME/'c1-keyfilter-guard')) != release.get('native_sha256')):
-        raise ValueError('Root Beta native runtime changed after cleanup')
+        raise ValueError('Root native runtime changed after cleanup')
     for candidate in p.RUNTIME.glob('*.py'):
         if digest(p.secure(candidate)) != inventory.get(str(candidate.relative_to(p.STATE))):
-            raise ValueError('Root Beta private runtime changed after cleanup')
+            raise ValueError('Root private runtime changed after cleanup')
     for name in p.PRIVATE_FILES:
         if digest(p.secure(p.PRIVATE_SERVICE/name)) != release['files'].get('usr/palm/services/'+p.NAME+'/'+name):
-            raise ValueError('Root Beta private service changed after cleanup')
+            raise ValueError('Root private service changed after cleanup')
     if p.secure(p.RUNNER) != p.runner_bytes():
-        raise ValueError('Root Beta private runner changed after cleanup')
+        raise ValueError('Root private runner changed after cleanup')
 
 
 def restore_service(deployment, snapshot):
@@ -443,10 +443,10 @@ def migrate(bundle, *, rollback=False, keep_removal=None):
                 preserved_removal = selected_removal(owner, prior['predecessor'], tuple(binding))
                 if (keep_removal is not None and keep_removal != tuple(binding)
                         or owner.store.read('beta-startup-preserved-'+binding[0]) != preserved_removal):
-                    raise ValueError('Original retained Root Beta removal changed')
+                    raise ValueError('Original retained Root removal changed')
             if preserved_removal and preserved_removal['stage'] == 'controls-restored':
                 if rollback:
-                    raise ValueError('The retained Root Beta service must stay provisioned')
+                    raise ValueError('The retained Root service must stay provisioned')
                 controls = restored_controls(owner, preserved_removal, resuming=resuming)
                 if prior is None or prior['phase'] != 'complete':
                     restored_registration(controls[1], resuming=resuming)
@@ -458,15 +458,15 @@ def migrate(bundle, *, rollback=False, keep_removal=None):
             deploy.verify_payload(json.loads(p.secure(metadata/'release.json')))
             if prior is None:
                 if not controls and json.loads(p.secure(p.STATE/'deploy.json')).get('stage') != 'installed-recovery-only':
-                    raise ValueError('Completed retained Root Beta recovery required')
+                    raise ValueError('Completed retained Root recovery required')
                 release = json.loads(p.secure(p.STATE/'release.json'))
                 if (release.get('runtime_variant'), release.get('home_backend'), release.get('routing')) != (
                         'node012-beta', 'c1-native-gate', 'compositor-keyfilter-v1'):
-                    raise ValueError('Retained Root Beta compositor required')
+                    raise ValueError('Retained Root compositor required')
                 if controls:
                     if any(os.path.lexists(p.STATE/name) for name in
                            ('recovery-provision.json', 'recovery-provision.pending.json')):
-                        raise ValueError('Root Beta readiness changed after cleanup')
+                        raise ValueError('Root readiness changed after cleanup')
                     verify_retired_runtime(release, controls[2])
                     original = p.manifest()
                 else:

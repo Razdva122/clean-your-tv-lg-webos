@@ -3,7 +3,7 @@
 In Root Edition, set the **Home screen name** on the final installer page alongside theme and weather. Leave it blank to keep the current name.
 
 > **Shared experimental compositor backend:** the installer selects this
-> backend for ordinary Root and Root Beta by verified capabilities, without an
+> backend for both Root runtimes by verified capabilities, without an
 > SDK/model allowlist. It requires fresh setup, confirmed absence of System Profile,
 > a supported stock ARM32 Home implementation, vendor Qt filters, compatible
 > emergency input and recovery. On C1, setup turns off GlassHouse Home when detected and replaces
@@ -27,15 +27,21 @@ over an existing rooted setup, or run Root routing and No-root Helper together.
 [Compare everyday controls and limits](EDITIONS.md).
 Normal profile-based Root also requires working Settings Service and System Profile
 Home interfaces (`com.webos.service.systemprofile`). The installer's
-shared [compositor backend](development/C1-NATIVE-GATE.md) supports ordinary Root
-and exact-Node-0.12.2 Root Beta only when System Profile absence and all native
+shared [compositor backend](development/C1-NATIVE-GATE.md) supports both runtimes only when System Profile absence and all native
 Home, input and recovery requirements are verified. Embedded LG Home requires
 a compositor adapter and checks specific to its factory implementation. This
 fresh-install experimental path still has no target-TV physical acceptance or
 normal OTA support.
 Root access alone does not establish compatibility.
 
-If the TV runs an older Node.js version than ordinary Root requires, or the
+Choose **Root** for either supported runtime. The installer detects the TV's
+Node.js version and selects the corresponding package. On exactly 0.12.2,
+review the warning and confirm interactively. Hardware coverage is limited.
+Signed product updates on the TV and from the computer are unavailable on
+that runtime and on experimental compositor Home. Keep the saved connection
+for recovery.
+
+If the TV runs another known older Node.js version, or the
 installer confirms an unsupported LG Home ribbon or missing native Home, it
 checks whether **No-root** can run over your existing root SSH connection.
 Choose it explicitly to continue with Home and Home Helper. This option does
@@ -78,7 +84,7 @@ See [LG's instructions](https://webostv.developer.lge.com/develop/getting-starte
 ### Prepare an already rooted TV
 
 Confirm root SSH access and keep recovery backups. Root needs Python 3.9+,
-Node.js 8+, luna-send, Homebrew services and supported ARM32 Magic Remote input.
+Node.js 8+ or exactly 0.12.2, luna-send, Homebrew services and supported ARM32 Magic Remote input.
 Investigate changed SSH host keys instead of bypassing the check.
 If suitable Python is missing, cytv can transfer a separately verified ARMv7
 runtime; [eligibility and space requirements](OPTIONAL-PYTHON.md) still apply.
@@ -109,9 +115,11 @@ included. Android physical-phone and live phone-to-TV acceptance remain unverifi
 5. Keep the TV on until installation and verification finish.
 
 No-root installs Home and Home Helper, configures pairing/startup and starts
-Helper. Root installs Home, independent recovery and Root Updater, prepares its
-rollback baseline, verifies setup and activates Home. There is no trial countdown
-or Keep confirmation. A standalone Root IPK is not a complete installation.
+Helper. Root with System Profile installs Home and Root Updater and prepares
+the rollback baseline. Experimental compositor Home uses its own recovery
+support. Root verifies setup before activating Home. If you choose Home
+Chooser, Change Home stays off. There is no trial countdown or Keep
+confirmation. A standalone Root IPK is not a complete installation.
 
 If interrupted, use **Check TV status** first. Use **Finish Root setup** only when
 offered for a verified installation. If the state remains uncertain, save the

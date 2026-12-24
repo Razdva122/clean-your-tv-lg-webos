@@ -16,7 +16,8 @@ candidate artifacts still need their own affected update/rollback acceptance.
 | --- | --- |
 | No-root on an unrooted TV | Use cytv on your computer; keep Developer Mode active |
 | Root, or No-root on a rooted TV, with compatible System Updater | Choose **Software updates → Open update center → Update all** |
-| Older Root installation with a standalone Root Updater | Use **Update Root from this computer** in cytv |
+| Root on Node.js 0.12.2 or experimental compositor Home | Use **Software updates → Recovery** for status and recovery. Signed product updates are unavailable. |
+| Older System Profile Root installation on Node.js 8+ with a standalone Root Updater | Use **Update Root from this computer** in cytv |
 | Other older installations without System Updater | Check existing state, then follow the preparation below |
 
 Read the release notes and keep a working recovery path before changing packages.
@@ -25,6 +26,7 @@ a launcher IPK or legacy Home-only update cannot install that infrastructure.
 
 ## Update an older Root installation from a computer
 
+This procedure requires System Profile and Node.js 8+ on the TV.
 In cytv, open **Maintenance → Advanced → Update Root from this computer** and
 select your saved Root connection. If System Updater is absent, first use
 **Enable updates for all TV components (root required)** in the same list.

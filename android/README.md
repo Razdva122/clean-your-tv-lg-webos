@@ -7,6 +7,13 @@ Use your phone to install either **No-root** (Developer Mode) or **Root**
 or cloud service is needed. The APK includes the offline interface and TV packages;
 optional TV Python is a separate verified download.
 
+Choose **Root** for either TV runtime. The installer selects a compatible
+package automatically. On Node.js 0.12.2, review the limitations and confirm
+before proceeding. Keep the saved connection for maintenance and recovery.
+On Node.js 0.12.2 or experimental compositor Home, **Software updates → Recovery**
+provides status and recovery only. Signed product updates are unavailable both
+on the TV and from a computer.
+
 Published v1.13.0 uses Android 0.13.0 / versionCode 28. Its exact original-signer code27→28 upgrade passed scoped emulator acceptance; physical-phone and minimum-WebView acceptance remain untested. See the [artifact-bound result and limits](../docs/history/2026-11-08-release-1.13.0-artifacts.md). Update in place and keep app data, keys and recovery receipts.
 [Download the signed APK](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest) ·
 [Full installation guide](../docs/INSTALL.md) · [Recovery](#recovery-and-private-data) ·
@@ -41,7 +48,7 @@ The [visible TV checklist](../docs/CLI.md#visible-tv-checks-unreleased) shows in
 4. For No-root, the guide walks you through installing Developer Mode, signing in with an LG Developer account, enabling **Dev Mode Status**, reopening the app after the TV restarts and enabling **Key Server**. If you have completed these steps, choose **TV is already prepared**. Enter the six-character **Passphrase** from the TV, preserving letter case; this is separate from the LG account password. The steps and code prompt include offline LG reference screenshots; use the code on your own TV. See the [full setup guide](../docs/INSTALL.md#set-up-developer-mode-no-root). Root: use the existing SSH password or select a private key with Android's file picker. Encrypted keys prompt for their passphrase.
 5. Review the SSH fingerprint before trusting the TV. Review the actual installed/package versions before confirming installation. Accept the remote-control pairing prompt on the TV if shown.
 6. Keep the TV on. The foreground service continues while the Activity is in the background; keep Android's CYTV notification available. Do not force-stop the app or change networks during installation.
-7. Check Home, arrows/OK, Back, volume and standby/wake on the TV. Root requires existing compatible root, Python 3.9+, Node.js 8+, Homebrew services
+7. Check Home, arrows/OK, Back, volume and standby/wake on the TV. Root requires existing compatible root, Python 3.9+, Node.js 8+ or exactly 0.12.2, Homebrew services
    and supported ARM32 remote input on the TV. Eligible missing Python can be supplied
    as a pinned private ARMv7 runtime downloaded on the phone and transferred via SSH;
    a compatible TV loader/libc is still required. Working system Python skips this download.

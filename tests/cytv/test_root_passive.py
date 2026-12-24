@@ -370,7 +370,7 @@ if(activity)process.on('exit',finish);else finish();
                     {'legacy_root_beta':'legacy-root-beta','files':{}},
                     {'runtime_variant':'node012-beta','files':{}}]):
                 result = cli.main(['status','--read-only','--check-root-activity','--edition','root',
-                                   '--root-variant','node012-beta','--data-dir',str(store.root)],
+                                   '--data-dir',str(store.root)],
                                   connect=lambda *args: remote,write=lines.append)
             self.assertEqual(result, 0, lines)
             self.assertEqual(json.loads(next(line for line in lines if line.startswith('{'))),

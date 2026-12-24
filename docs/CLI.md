@@ -143,12 +143,14 @@ Do not disable system-wide security settings.
 
 ## Root updates included
 
-The Root installer includes Root Updater. In the same installation it installs
+Root with System Profile includes Root Updater. During setup the installer adds
 Root Home, prepares its exact package as the rollback baseline, registers the
 independent updater and boot recovery worker, and verifies the service before
-enabling Root Home. No separate updater command is needed. Subsequent compatible
-edition release sets install from Settings → Software updates after the separate
-System Updater bootstrap described below.
+enabling Root Home. No separate updater command is needed for recovery.
+With Node.js 8+ and System Profile, compatible edition updates become available
+in Settings → Software updates after the separate System Updater setup below.
+Root on Node.js 0.12.2 and experimental compositor Home are recovery-only.
+Compositor Home uses its own recovery support and omits Root Updater.
 
 If updater setup or verification fails, activation stops with LG Home selected
 and the operation receipt retained. Run `cytv status` and inspect the retained
@@ -431,8 +433,10 @@ TV, use the manual supervisor bootstrap with `--edition no-root` and a root SSH
 alias in the linked guide; a cytv No-root profile connects as `prisoner`.
 This explicit computer-assisted action provisions the independent System Updater
 supervisor and captures the installed rollback baseline. It needs root, Homebrew
-services, TV Node.js 8+ and suitable Python 3.9+; eligible missing Python can be
-provisioned during setup. An unrooted TV continues using computer updates.
+services, TV Node.js 8+ and suitable Python 3.9+. Eligible TVs can receive
+Python during setup. Root also requires System Profile. On Node.js 0.12.2 or
+experimental compositor Home, keep the saved connection for recovery.
+An unrooted TV continues using computer updates.
 It refuses conflicting legacy transactions, unknown outcomes and existing
 supervisor state. An app-only legacy OTA does not install this infrastructure.
 See [Root system updates](../root-edition/UPDATES.md) and [No-root updates](UPDATES.md).
@@ -473,6 +477,21 @@ existing legacy Root Updater transaction/backup also blocks replacement, includi
 a completed one; keep that evidence for review, never delete it to force progress.
 See [replacement and recovery](RECOVERY.md#replace-the-root-system-updater-candidate).
 
+### Root compatibility and startup maintenance
+
+Choose `--edition root`. The installer selects the runtime. On Node.js 0.12.2
+review the limitations interactively, even when using `--yes`. Keep the saved
+connection for status, repair and removal. Older profiles and the aliases
+`--root-variant node012-beta`, `migrate-root-beta` and `--rollback-beta-startup`
+remain valid. A saved profile or a command-line option cannot grant consent.
+
+For an eligible retained Node.js 0.12.2 compositor installation, turn **Change
+Home** off and run `cytv migrate-root-startup --edition root`. Use the same
+command with `--rollback-root-startup` to restore the prior startup runtime
+when an inverse is available. This operation keeps the installed app version
+and settings. Signed product updates via `update-root` require a compatible
+supervisor and remain unavailable on this runtime.
+
 ## Interrupted operations
 
 Starting the CLI without a subcommand means `install`. When an unfinished
@@ -480,7 +499,7 @@ installation redirects it to Recovery, the interactive console also shows a
 separate removal command for the saved edition and connection, for example:
 
 ```sh
-cytv uninstall --edition root --root-variant node012-beta
+cytv uninstall --edition root
 ```
 
 To request removal, exit recovery and run the displayed command using the same

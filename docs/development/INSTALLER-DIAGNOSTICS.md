@@ -760,7 +760,7 @@ SSH-127 deployment cause. See [the passive contract](ROOT-PASSIVE-DIAGNOSTICS.md
 and [dated checks/limits](../history/2026-11-02-root-pinned-passive-inspection.md).
 
 
-For Root Beta, `status --read-only` preserves the start and completion of
+For Root on Node.js 0.12.2, `status --read-only` preserves the start and completion of
 `apply`, `refresh` and `finalize` in `tv.root_beta_state.deployment_stage`.
 A start checkpoint precedes the child process and cannot establish its outcome.
 At `provision-finalize-starting`, optional `unbound_finalize_failure` contains
@@ -768,14 +768,16 @@ only recognized categories from the last readable recovery failure. It may
 predate this operation. Missing or unsafe records leave the checkpoint visible.
 Neither field proves package state or authorizes continuation.
 
-## Inspect the current Root Beta startup task (#410)
+<a id="inspect-the-current-root-beta-startup-task-410"></a>
 
-For an interrupted embedded Root Beta install after verified removal, the
+## Inspect the current Root startup task on Node.js 0.12.2 (#410)
+
+For an interrupted embedded Root installation after verified removal, the
 maintainer can use the original installer account and its pinned SSH profile.
 This is an explicit live service query. Ordinary passive status stays unchanged.
 
 ```sh
-cytv status --read-only --edition root --root-variant node012-beta --check-root-activity
+cytv status --read-only --edition root --check-root-activity
 ```
 
 The check requires the saved operation and both original manifest hashes.

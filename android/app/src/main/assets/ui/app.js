@@ -1,11 +1,7 @@
 'use strict';
 const native = typeof window.CYTV !== 'undefined';
 function editionName() {
-  return rootVariant
-    ? 'Root Beta (Node.js 0.12.2)'
-    : edition === 'root'
-      ? 'Root'
-      : 'No-root';
+  return edition === 'root' ? 'Root' : 'No-root';
 }
 function resolveLanguage(tag) {
   const parts = String(tag).replace(/_/g, '-').toLowerCase().split('-'),

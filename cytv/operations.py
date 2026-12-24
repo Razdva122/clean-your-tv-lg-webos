@@ -10,6 +10,7 @@ import time
 from time import sleep
 import uuid
 
+from .root_policy import LEGACY_VARIANT, may_check_updates, runtime_for
 from . import root_staging
 from . import package, i18n, diagnostics, graphics, storage
 from .errors import UserError, TVRejected, ExistingRoot, TVCommandError, ROOT_CLEANUP_ACCESS_REQUIRED, root_recovery_details
@@ -197,14 +198,14 @@ class Installer:
 
     def use_runtime_variant(self):
         ordinary = self._ordinary_payload
-        if self.profile.get('root_variant') == 'node012-beta':
+        if self.profile.get('root_variant') == LEGACY_VARIANT:
             from .root_runtime import select_payload
             if ordinary is None:
                 ordinary = self.payload, self.manifest
                 self.payload, self.manifest = select_payload(*ordinary)
                 self._ordinary_payload = ordinary
-            self.tv_info['root_variant'] = 'node012-beta'
-            self.checks.root_variant = 'node012-beta'
+            self.tv_info['root_variant'] = LEGACY_VARIANT
+            self.checks.root_variant = LEGACY_VARIANT
         elif ordinary is not None:
             self.payload, self.manifest = ordinary
             self._ordinary_payload = None
@@ -379,9 +380,9 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             raise UserError('Homebrew API access repair was not confirmed. Keep recovery state and retry the same command.') from None
 
     def enable_system_updates(self, *, original_migration_upload=None):
-        if self.profile.get('root_variant') == 'node012-beta':
-            raise UserError('Root Beta automatic updates are unavailable; use the computer installer.')
         """Provision the independent supervisor without replacing the active edition."""
+        if self.profile.get('root_variant') == LEGACY_VARIANT:
+            raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
         rooted_tile = (self.profile['edition']=='no-root' and self.profile.get('connection')=='root-ssh'
                        and bool(self.manifest.get('single_tile') or getattr(self, 'homebrew_entry', False)))
         pending = self.store.pending(self.profile)
@@ -419,6 +420,8 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                     raise ValueError('Bootstrap integrity mismatch')
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise UserError('System updater bundle integrity could not be verified. Use a complete installer build.') from error
+        if self.profile['edition'] == 'root' and self.native_root_present():
+            raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
         probe = ('if test "$(id -u)" = 0 && test -x /usr/bin/luna-send && '
                  '/usr/bin/node -e \'process.exit(Number(process.versions.node.split(".")[0]) >= 8 ? 0 : 1)\'; '
                  'then printf CYTV_SYSTEM_ROOT_READY; fi')
@@ -806,14 +809,19 @@ with os.fdopen(f,'rb') as stream:
                       self._python_command(['/usr/bin/python3', '-I', '-B', '-c', SYSTEM_PROBE]),
                       '/usr/bin/node -e \'process.exit(Number(process.versions.node.split(".")[0]) >= 8 ? 0 : 1)\'')
             check_beta_backend = False
-            if self.profile.get('root_variant') == 'node012-beta':
+            # Doctor may examine a fresh TV without changing its saved profile or selecting a package.
+            observing_legacy = (diagnose and not install and not self.profile.get('root_variant')
+                                and runtime_for(self.tv_info.get('node_version')) == 'legacy')
+            if observing_legacy:
+                self.checks.root_variant = LEGACY_VARIANT
+            if self.profile.get('root_variant') == LEGACY_VARIANT or observing_legacy:
                 from .root_runtime import NODE_BETA_PROBE, VENDOR_PROBE, require_beta_request_identity
-                check_beta_backend = install and home_interfaces and self.manifest.get('runtime_variant') == 'node012-beta'
+                check_beta_backend = install and home_interfaces and self.manifest.get('runtime_variant') == LEGACY_VARIANT
                 if install and not check_beta_backend:
                     require_beta_request_identity(self.remote)
                 probes = (*probes[:-1], NODE_BETA_PROBE)
                 if self.remote.run(VENDOR_PROBE, timeout=10).strip() != 'CYTV_VENDOR_READY':
-                    raise UserError('Root Beta vendor modules could not be loaded. Installation has not started. Save the diagnostic report.', reason_code='root-requirements')
+                    raise UserError('Root vendor modules could not be loaded. Installation has not started. Save the diagnostic report.', reason_code='root-requirements')
             checks = dict.fromkeys(diagnostics.ROOT_REQUIREMENTS, 'unknown')
             self.tv_info['root_requirements'] = checks
             self.checks.update('python-runtime', 'running')
@@ -1119,6 +1127,9 @@ printf '%s' "$cytv_state"
                         raise ValueError('Graphics bundle mismatch')
                 raw = verified(directory + '/' + package.safe_name(bundle['package']))
                 release = json.loads(verified(directory + '/release.json'))
+                variant = self.profile.get('root_variant')
+                if release.get('runtime_variant') != variant or self.manifest.get('runtime_variant') != variant:
+                    raise ValueError('Root runtime mismatch')
                 app, version = package.ROOT_APP, release['version']
             else:
                 raw = verified(paths['launcher'])
@@ -1411,15 +1422,15 @@ printf '%s' "$cytv_state"
             self.verify_root_updater(baseline_sha)
             root_staging.retire(self.remote, stage, digests=self._product_digests[stage])
             self.outcome.packages_verified()
-            updates_ready = self.profile.get('root_variant') != 'node012-beta'
+            updates_ready = may_check_updates(self.profile.get('root_variant'),
+                                              self.tv_info.get('home_backend', 'system-profile'),
+                                              self.tv_info.get('home_backend_schema'))
             if self.home_manager is not None:
-                return dict(result, **self.record_home_manager(), updates_ready=updates_ready,
-                            beta=not updates_ready)
+                return dict(result, **self.record_home_manager(), updates_ready=updates_ready)
             # This receipt proves recovery infrastructure readiness, not OTA eligibility.
             self.store.checkpoint(self.profile, action='activate-root', stage='stop-helper', updates_ready=True)
             self.activate_root()
-            return dict(result, home_changed=True, launch_requested=True, updates_ready=updates_ready,
-                        beta=not updates_ready)
+            return dict(result, home_changed=True, launch_requested=True, updates_ready=updates_ready)
 
     def _root_setup_check(self, name, state):
         detail = self.tv_info.get('root_setup_recovery')
@@ -1817,9 +1828,10 @@ else:
             if self.tv_info.get('home_backend') == 'c1-native-gate':
                 variant = self.manifest['root_backends']['c1-native-gate']['graphics'][self.tv_info['graphics_resolution']]
                 root = json.loads((self.payload / package.safe_name(variant) / 'release.json').read_text())['version']
-                targets = [(package.ROOT_APP, 'Root (experimental)' if self.tv_info.get('home_backend_schema') in (3, 4, 5) else 'Root (C1 Beta)', root)]
+                targets = [(package.ROOT_APP, 'Root (experimental)', root)]
             else:
-                root = json.loads((self.payload / 'root/release.json').read_text())['version']
+                directory = getattr(self, '_graphics_paths', {}).get('root', 'root')
+                root = json.loads((self.payload / package.safe_name(directory) / 'release.json').read_text())['version']
                 files = package.data_files((self.payload / 'root-updater/root-updater.ipk').read_bytes())
                 updater = json.loads(files['usr/palm/applications/' + UPDATER_APP + '/appinfo.json'])['version']
                 targets = [(package.ROOT_APP, 'Root', root), (UPDATER_APP, 'Root Updater', updater)]
@@ -1868,7 +1880,7 @@ else:
         pending=self.store.pending(self.profile)
         from .root_passive import collect_beta, direct_native
         native = self.profile['edition'] == 'root' and direct_native(pending)
-        if self.profile.get('root_variant') == 'node012-beta' or native:
+        if self.profile.get('root_variant') == LEGACY_VARIANT or native:
             observation = collect_beta(self.remote, pending) if native else collect_beta(self.remote)
             self.tv_info['root_beta_state'] = observation
             if native and read_only:
@@ -1886,7 +1898,7 @@ else:
                 return result
         if pending and pending.get('recovery_protocol')=='clean-removal-v1':
             result = self.observe_recovery()
-            if read_only and self.profile.get('root_variant') == 'node012-beta':
+            if read_only and self.profile.get('root_variant') == LEGACY_VARIANT:
                 from .root_passive import collect_removal
                 snapshot = collect_removal(self.remote, pending)
                 if self.store.pending(self.profile) == pending:
@@ -2467,7 +2479,8 @@ else:
             record_native_installation(self)
         self.store.finish(self.profile)
         self.outcome.packages_verified()
-        return {'home_changed':False,'updates_ready':not (native or failed) and self.profile.get('root_variant') != 'node012-beta','home_control':'disabled'}
+        ready = not (native or failed) and may_check_updates(self.profile.get('root_variant'), 'system-profile')
+        return {'home_changed': False, 'updates_ready': ready, 'home_control': 'disabled'}
 
     def retained_activation_token(self, pending, observation, *, routing_restore=False):
         from .root_activation import retained_filter_token, retained_retry_receipt, retained_retry_token
@@ -2549,21 +2562,22 @@ else:
             if previous.get('action') != 'install':
                 raise UserError('Root setup could not be verified for continuation. Recovery data was kept.')
             backend = previous.get('home_backend')
-            return dict(self.record_home_manager(), updates_ready=False if backend else
-                        self.profile.get('root_variant') != 'node012-beta',
-                        **({'backend': backend, 'beta': True} if backend else {}))
+            ready = may_check_updates(self.profile.get('root_variant'), backend or 'system-profile',
+                                      previous.get('home_backend_schema'))
+            return dict(self.record_home_manager(), updates_ready=ready,
+                        **({'backend': backend} if backend else {}))
         if (previous or {}).get('home_backend') == 'c1-native-gate':
             self.store.checkpoint(self.profile, action='activate-root', stage='stop-helper', updates_ready=False)
             launched = self.activate_root()
             return {'installed':package.ROOT_APP,'home_changed':True,'launch_requested':launched,
-                    'updates_ready':False,'backend':'c1-native-gate','beta':True}
+                    'updates_ready':False,'backend':'c1-native-gate'}
         if previous and previous.get('action') == 'activate-root':
             self.activate_root(resume_from=previous)
         else:
             self.store.checkpoint(self.profile, action='activate-root', stage='stop-helper', updates_ready=True)
             self.activate_root()
         return {'installed': package.ROOT_APP, 'home_changed': True, 'launch_requested': True,
-                'updates_ready': self.profile.get('root_variant') != 'node012-beta'}
+                'updates_ready': may_check_updates(self.profile.get('root_variant'), 'system-profile')}
 
     def recover_unstarted_root_updater(self, pending, device):
         """Resolve only a proven pre-bootstrap failure; never change TV state."""
@@ -2608,11 +2622,11 @@ print('CYTV_BOOTSTRAP_IDLE')
     def prepare_root_reinstall(self):
         if self.profile['edition'] != 'root':
             raise UserError('Reinstallation requires Root access.')
-        if self.profile.get('root_variant') == 'node012-beta':
+        if self.profile.get('root_variant') == LEGACY_VARIANT:
             from .root_runtime import require_beta_request_identity
             require_beta_request_identity(self.remote, embedded=self.tv_info.get('home_backend_schema') == 4
                                           and self.tv_info.get('home_backend') == 'c1-native-gate'
-                                          and self.manifest.get('runtime_variant') == 'node012-beta')
+                                          and self.manifest.get('runtime_variant') == LEGACY_VARIANT)
         self.progress('Restoring LG Home and removing the previous Clean Your TV installation…')
         if self.root_reinstall_payload:
             pending = self.store.request_clean_removal(self.profile, root_reinstall_payload=self.root_reinstall_payload,
@@ -2911,7 +2925,7 @@ print('CYTV_PROJECT_REMOVED')
         tv_info.pop('removal_evidence', None)
         if gen2_original_lease is not None and any(k in pending for k in ('root_cleanup_lease', 'root_cleanup_node')):
             raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
-        if self.manifest.get('runtime_variant') != 'node012-beta':
+        if self.manifest.get('runtime_variant') != LEGACY_VARIANT:
             if self.profile['edition'] == 'root':
                 # The current runtime selects cleanup support even for an ordinary Root profile.
                 diagnostics.context.collect_node_version(self.remote, tv_info)

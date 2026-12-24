@@ -329,7 +329,7 @@ def result_observation(report):
     summary = context.issue_summary(report)
     check = LABELS.get(summary['last_passed_check'], 'Unknown')
     if summary['last_passed_check'] == 'node-version' and context.mapping(report).get('root_variant') == 'node012-beta':
-        check = 'TV Node.js 0.12.2 — Beta'
+        check = 'TV Node.js 0.12.2'
     reason = summary['reason']
     # Describe what the current recording observed. A saved relay exit may be older.
     recording = context.mapping(context.mapping(report).get('helper_diagnostics'))
