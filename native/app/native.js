@@ -738,6 +738,7 @@ function launchHome(reason, done) {
             ? { cytvHome: { reason: 'home', generation: generation } }
             : { reason: reason };
         if (ir && ir === irHomeGuard) accelerateIrContext(ir, generation);
+        else if (reason === 'home' && !ir) watchMagicContext(generation);
         openingHome =
           reason === 'home' && !retained && canWatchApp(lastForeground)
             ? {
@@ -1545,6 +1546,7 @@ function handleHomeRequest(channel, request, respond) {
       request.method === 'presentationContext'
     ) {
       var generation = presentation.generation();
+      if (channel.ribbonOnly && magicWatch) magicWatch.close();
       var capture = diagnosticUntil && diagnosticSession;
       var sequence = launchSequence,
         press = homeSequence,
@@ -2178,6 +2180,43 @@ function start(recovering) {
   });
   worker.stdin.on('error', function () {});
 }
+// A Magic Home request can arrive just after the 400 ms heartbeat.
+// Wake only the checked presentation channel for this launch. Missed events
+// and unavailable watches still use the ordinary controller poll.
+var magicWatch;
+function watchMagicContext(generation) {
+  if (magicWatch) magicWatch.close();
+  var owner = { close: close };
+  function close() {
+    if (magicWatch !== owner) return;
+    magicWatch = null;
+    clearTimeout(owner.timer);
+    if (owner.watcher) owner.watcher.close();
+  }
+  magicWatch = owner;
+  try {
+    owner.watcher = storage.watchChannelRecord(
+      renewalChannel,
+      'ribbon-request',
+      function () {
+        if (magicWatch !== owner) return;
+        if (
+          presentation.generation() !== generation ||
+          !ribbonOwnerLive() ||
+          readStop()
+        )
+          return close();
+        homeChannels.forEach(function (channel) {
+          if (channel.ribbonOnly) readHomeRequest(channel);
+        });
+      }
+    );
+    owner.watcher.on('error', close);
+    owner.timer = setTimeout(close, 3800);
+  } catch (ignore) {
+    close();
+  }
+}
 function stopIrContext(guard) {
   clearTimeout(guard.contextTimer);
   guard.contextTimer = null;
@@ -2206,6 +2245,7 @@ function accelerateIrContext(guard, generation) {
   guard.contextTimer = setTimeout(read, 40);
 }
 function cancelIrHome() {
+  if (magicWatch) magicWatch.close();
   if (irHomeGuard) stopIrContext(irHomeGuard);
   clearTimeout(irHomeTimer);
   irHomeTimer = null;

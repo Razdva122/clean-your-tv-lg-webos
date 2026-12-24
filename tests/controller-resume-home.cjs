@@ -9,6 +9,7 @@ const HOME = 'com.gathin.tvhome',
   LIVE_TV = 'com.webos.app.livetv',
   COVER = 'com.webos.app.cpcover';
 function controller({
+  watchChannelRecord,
   automatic = true,
   blocked = false,
   initialControl = null,
@@ -109,13 +110,16 @@ function controller({
       if (n === './home-control')
         return require('./storage-fixture.cjs').homeControl(fakefs);
       if (n === './state-permissions')
-        return require('./storage-fixture.cjs').create(
-          fakefs,
-          (d, log, initialize) => {
-            if (initialize)
-              files.set(dir + 'control.json', initialControl || '{}');
-            return true;
-          }
+        return Object.assign(
+          require('./storage-fixture.cjs').create(
+            fakefs,
+            (d, log, initialize) => {
+              if (initialize)
+                files.set(dir + 'control.json', initialControl || '{}');
+              return true;
+            }
+          ),
+          { watchChannelRecord }
         );
       if (n === 'fs') return fakefs;
       if (n === 'crypto') return require('node:crypto');
@@ -2477,4 +2481,42 @@ test('#1084: LG Home overtaking a pending foreground read cannot pause the old p
   assert.ok(reply.returnValue && reply.session);
   assert.equal(reply.eligible, false);
   assert.equal(reply.content, null);
+});
+
+test('#1179: Magic Home handles atomic request before heartbeat with polling fallback', () => {
+  for (const mode of ['notify', 'error', 'timeout', 'unsupported', 'stop']) {
+    let notify,
+      closed = 0;
+    const watch = new E();
+    watch.close = () => closed++;
+    const c = controller({
+      watchChannelRecord(dir, kind, changed) {
+        if (mode === 'unsupported') throw Error('unavailable');
+        assert.equal(kind, 'ribbon-request');
+        notify = changed;
+        return watch;
+      }
+    });
+    c.fg('youtube.leanback.v4');
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    if (mode === 'error') watch.emit('error', Error('lost'));
+    if (mode === 'timeout') c.advance(3801);
+    if (mode === 'stop') c.reset();
+    requestIrContext(c);
+    if (notify) notify();
+    const response = () => c.files.get(irChannel + 'response.json');
+    if (mode !== 'notify') {
+      assert(!response());
+      if (mode === 'stop') continue;
+      c.advance(400);
+    }
+    assert.equal(
+      JSON.parse(response()).generation,
+      launch.request.params.cytvHome.generation
+    );
+    assert.equal(closed, mode === 'unsupported' ? 0 : 1);
+    assert.equal(c.homeCalls().length, 2);
+  }
 });
