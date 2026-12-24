@@ -1074,7 +1074,11 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     await p.keyboard.press('Escape');
     assert.equal(await p.evaluate(() => document.activeElement.id), 'remove');
     await f.context.close();
-    f = await fixture({ state: 'installed', loseCleanReply: true });
+    f = await fixture({
+      state: 'installed',
+      checks: { 'homebrew-access': 'pass' },
+      loseCleanReply: true
+    });
     p = f.page;
     await p.locator('#remove').click();
     await p.locator('#confirm').click();
@@ -1102,6 +1106,35 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       'uninstall'
     );
     await p.locator('#back').click();
+    // Access can change after inspection while a removal receipt is retained.
+    await p.evaluate(() => (model.execDenied = true));
+    await p.locator('#refresh').click();
+    await removal.locator('#save-report').waitFor();
+    assert.match(await removal.textContent(), /0\.8\.0/);
+    assert.equal(
+      await removal.locator('#continue-removal,#remove-installer').count(),
+      0
+    );
+    await p.locator('#save-report').click();
+    const deniedRemoval = JSON.parse(
+      await p.locator('#diagnostic-json').textContent()
+    );
+    assert.equal(deniedRemoval.action, 'uninstall');
+    assert.equal(deniedRemoval.phase, 'homebrew-access');
+    assert.equal(deniedRemoval.reason_code, 'homebrew_exec_denied');
+    assert.equal(deniedRemoval.checks['homebrew-access'], 'fail');
+    await p.locator('#back').click();
+    await p.locator('#refresh').click();
+    assert.deepEqual(
+      (await p.evaluate(() => calls))
+        .slice(1)
+        .map((cmd) => cmd.split('bootstrap.js ')[1]),
+      [
+        'homebrew-remove --operation ' + cleanId,
+        'homebrew-remove-status --operation ' + cleanId,
+        'homebrew-remove-status --operation ' + cleanId
+      ]
+    );
     await p.reload();
     await p.waitForSelector('[data-clean-stage="requested"]');
     assert.deepEqual(await p.evaluate(() => cleanRequests), [
@@ -1202,6 +1235,20 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     });
     await p.locator('#remove-installer').click();
     await p.waitForSelector('[data-confirm-action="remove-installer"]');
+    await p.evaluate(() => (model.execDenied = true));
+    await p.locator('#confirm').click();
+    await removal.locator('#save-report').waitFor();
+    assert.match(await removal.textContent(), /0\.8\.0/);
+    assert.equal(await p.locator('#remove-installer').count(), 0);
+    await p.evaluate(() => (model.execDenied = false));
+    await p.locator('#refresh').click();
+    await p.locator('#remove-installer').waitFor();
+    assert.deepEqual((await p.evaluate(() => cleanRequests)).at(-1), {
+      action: 'homebrew-remove-status',
+      operation: cleanId,
+      saved: cleanId
+    });
+    await p.locator('#remove-installer').click();
     await p.locator('#confirm').click();
     await p.waitForFunction(
       () => cleanRequests.at(-1).action === 'homebrew-remove-tile'
@@ -1410,6 +1457,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       p = f.page;
       await p.waitForSelector('[data-screen="homebrew-access"]');
       assert((await p.locator('#content').textContent()).includes('0.8.0'));
+      assert.equal(await p.locator('#diagnostic-next').count(), 0);
       assert((await p.locator('#content').textContent()).includes('Android'));
       assert.equal(
         await p
