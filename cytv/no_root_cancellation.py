@@ -100,13 +100,19 @@ function cancel(){
 }
 function effects(closure){
  if(closure)return {};
+ var failedApp=null;
  var unresolved=plan.slots.some(function(slot,i){
   var claim=evidence(i,'claim'), terminal=evidence(i,'terminal');
+  if(claim&&claim.disposition==='request'&&terminal&&terminal.terminal==='failure'&&
+     terminal.reply&&terminal.reply.details&&terminal.reply.details.reason==='FAILED_IPKG_INSTALL')
+   failedApp=slot.app;
   return claim&&claim.disposition==='request'&&(!terminal||Object.keys(terminal.reply||{}).length===0||
     ['success','failure'].indexOf(terminal.terminal)<0);
  });
- return {package_pending:unresolved, eim_pending:configState('eim')==='unknown',
-         launch_pending:configState('launch')==='unknown'};
+ var result={package_pending:unresolved, eim_pending:configState('eim')==='unknown',
+             launch_pending:configState('launch')==='unknown'};
+ if(failedApp)result.failed_install_app=failedApp;
+ return result;
 }
 try{return cancel();}catch(e){
  // A real staged reservation can still be promoted by an old process.

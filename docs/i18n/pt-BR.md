@@ -68,6 +68,12 @@ O assistente usa inicialmente o idioma do sistema e salva sua escolha explícita
 3. No-root: digite o código do Developer Mode e aceite a solicitação na TV. Root: use suas credenciais SSH. Aceite uma nova identidade SSH apenas para sua própria TV em uma rede confiável. Se uma chave salva mudou, pare e investigue.
 4. Siga o assistente. Mantenha a TV ligada, a mesma rede e o CYTV aberto até terminar. Não force a parada do app Android.
 
+**Manutenção → Apenas verificar espaço**. Escolha uma TV pareada com No-root (Developer Mode). Apenas estimativas. Nenhum pacote será enviado.
+
+Se faltar espaço para o pacote completo na primeira instalação do No-root pelo Developer Mode, o CYTV pode mostrar duas estimativas. Confirme apenas se quiser vídeos 1080p e imagens estáticas sem os vídeos 4K incluídos. Enter cancela. Em caso de interrupção, mantenha a conexão salva e os dados de recuperação. Só é possível concluir a configuração após verificar todos os pacotes. Após uma interrupção, pode ser necessário desinstalar separadamente. Só é possível remover os pacotes verificados desta instalação.
+
+Se o download dos ícones no computador estiver lento, escolha “Pular os ícones restantes” para continuar.
+
 No instalador para computador, após verificar a conexão, escolha **Continuar configuração** para manter a mesma conexão e edição. O assistente explica o estado de uma instalação anterior; os resultados técnicos ficam em **Detalhes**. Se uma operação anterior precisar de recuperação, use primeiro a ação de recuperação oferecida. A configuração verifica as versões instaladas e pede confirmação antes de alterações. As solicitações de reinicialização salvas são verificadas novamente; o assistente só pede para reiniciar quando a limpeza atual exige isso.
 
 Se a instalação do Root oferecer a substituição da integração atual do Home, confirme apenas se quiser restaurar o LG Home e continuar. Se recusar, o Home atual continua em uso.
@@ -97,6 +103,8 @@ Se o [Home Chooser](https://github.com/webosbrew/home-chooser) estiver instalado
 
 Depois de instalar o Home Chooser, abra-o uma vez. Antes da instalação, o **LG Home** precisa estar selecionado no Home Chooser; caso contrário, a configuração para até você selecioná-lo. Depois da instalação, abra o Home Chooser e selecione **Clean Your TV Home**.
 
+O instalador no computador verifica sua escolha automaticamente. Selecione **Mais tarde** para concluir sem testar o botão Home. Nesse modo, o controle do botão Home fica oculto nas configurações.
+
 **Antes de remover o Clean Your TV, selecione o LG Home no Home Chooser.**
 
 ## 5. Confira o controle remoto
@@ -107,6 +115,10 @@ Depois de instalar o Home Chooser, abra-o uma vez. Antes da instalação, o **LG
 <a id="uso-e-recuperação"></a>
 
 ## 6. Uso e recuperação
+
+Se após a recuperação do No-root ainda for preciso configurar as atualizações e a reversão, execute `cytv enable-system-updates` no computador. Selecione a mesma conexão SSH root salva e confirme. Não reinstale o Home.
+
+Ao confirmar a remoção de um papel de parede pessoal, você também exclui o arquivo correspondente da biblioteca de papéis de parede da TV.
 
 Durante a recuperação, confira separadamente o destino do botão Home, o estado verificado dos pacotes e a etapa pendente. Se faltar uma verificação, mantenha a conexão salva e siga a próxima etapa indicada. O relatório de diagnóstico inclui os mesmos dados.
 
@@ -119,6 +131,8 @@ Execute `cytv status --read-only` com a conexão salva. Digite a senha SSH se so
 Para migrar o ambiente de inicialização da Root existente, desative **Change Home** e execute `cytv migrate-root-startup --edition root` usando a conexão Root SSH salva. O aplicativo e as preferências são preservados. A migração para se uma remoção anterior já alterou a instalação. Ao concluir, ative Change Home e escolha as fontes de inicialização nas configurações Home.
 
 Para fixar uma entrada HDMI, selecione-a em **+ / Adicionar aplicativo**. Pressione OK para mudar para a entrada. Mantenha OK pressionado para mover ou ocultar o bloco.
+
+Em **+ / Adicionar aplicativo**, pressione ← em uma linha para acessar os filtros. Use ← ou → para escolher **Todos**, **Ocultos** ou **Entradas HDMI** e ↓ para voltar à lista. Para adicionar vários blocos, pressione → em uma linha, escolha **Selecionar vários** e marque os itens com OK. A seleção é mantida ao trocar de filtro. Pressione → e confirme **Adicionar (N)** ou pressione Voltar para cancelar.
 
 Na edição Root, se a TV detectar uma fonte conectada sem imagem, a entrada mostra **Sem sinal**. Você ainda pode abrir a entrada com OK.
 
@@ -139,6 +153,10 @@ Nas TVs em que o LG Home abre como um painel, ativar ou desativar **Change Home*
 Para liberar espaço após voltar a uma versão anterior do Home, abra **Configurações → Temas**, selecione **Remover** ao lado do tema baixado indisponível e confirme.
 
 ## Precisa de ajuda?
+
+No instalador do computador, pressione **Ctrl+F** (**⌘F** no Mac) para procurar uma palavra ou um código de erro nos detalhes da operação. Enter vai para o próximo resultado, Shift+Enter para o anterior. Esc limpa a busca.
+
+Se o primeiro acesso ao Developer Mode foi interrompido durante a remoção do No-root, abra as opções de recuperação no mesmo computador e selecione a mesma TV salva. Se solicitado, ative o Key Server e digite o código exibido na TV. Se aparecer `ssh-key-file`, verifique o acesso à chave local original e mantenha o perfil.
 
 Se aparecer `ssh-identity-changed`, pare e verifique a chave SSH da TV. [Recuperação após mudança da chave SSH](../RECOVERY.md#ssh-identity-changed)
 
@@ -178,7 +196,9 @@ Se o instalador não conseguir verificar a reinicialização completa solicitada
 
 Quando o instalador no computador mostrar **A remoção de Clean Your TV foi verificada.**, escolha **Fechar** para terminar ou **Configurar minha TV** para iniciar uma nova instalação na mesma TV, com a mesma edição e conexão.
 
-**Reinstalar o Root:** Escolha **Configurar minha TV → Root** com a conexão salva e confirme **Reinstalar Root?**. O instalador restaura o LG Home e remove completamente o Clean Your TV, incluindo seus atualizadores, Home Helper e preferências salvas. Após verificar a remoção, instala e ativa os pacotes e o ambiente Root incluídos nesse instalador. Os outros apps da TV e o acesso root/SSH existente são preservados. Se o assistente no computador pausar, abra o mesmo instalador e escolha **Continuar a reinstalação do Root**. Após a verificação da remoção, escolha **Continuar a instalação do Root**. **Desinstalar Clean Your TV** sozinho nunca inicia outra instalação.
+**Reinstalar o Root:** Escolha **Configurar minha TV → Root** com a conexão salva e confirme **Reinstalar Root?**. O instalador restaura o LG Home e remove completamente o Clean Your TV, incluindo seus atualizadores, Home Helper e preferências salvas. Após verificar a remoção, instala e ativa os pacotes e o ambiente Root incluídos nesse instalador. Os outros apps da TV e o acesso root/SSH existente são preservados. Se o assistente no computador pausar, abra o mesmo instalador e escolha **Continuar a reinstalação do Root**. Após a verificação da remoção, escolha **Continuar a instalação do Root**. **Desinstalar Clean Your TV** sozinho nunca inicia outra instalação. Na reinstalação, sua opção atual para o botão Home já vem selecionada.
+
+Se o instalador pedir que você restaure o LG Home primeiro, escolha **Manutenção → Voltar ao LG Home** com a mesma conexão Root. Aguarde a confirmação e reinicie a instalação.
 
 Se o assistente pedir uma reinicialização completa durante a limpeza, tire a TV da tomada, conecte-a novamente e ligue-a. Depois que iniciar, escolha **Já reiniciei a TV — verificar e continuar**.
 
@@ -186,6 +206,7 @@ Se o assistente pedir uma reinicialização completa durante a limpeza, tire a T
 
 No instalador para computador, abra **Manutenção → Avançado → Ajustar as configurações da LG (Debloat)** com a conexão salva da TV. Selecione as configurações que quer alterar, escolha **Aplicar configurações selecionadas** e confira os resultados. Se houver uma operação pendente, escolha primeiro **Revisar opções de recuperação** com a conexão original salva.
 
+- [Retomar a configuração do Root interrompida na LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Atualização do Root interrompida](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)

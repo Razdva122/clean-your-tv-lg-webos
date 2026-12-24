@@ -25,7 +25,8 @@ module.exports = function (dir) {
       var p = file(name),
         tmp = p + '.' + crypto.randomBytes(8).toString('hex');
       var bytes = JSON.stringify(value);
-      if (bytes.length > 5 * 1024 * 1024) throw Error('state-too-large');
+      if (Buffer.byteLength(bytes, 'utf8') > 5 * 1024 * 1024)
+        throw Error('state-too-large');
       var fd = fs.openSync(tmp, 'wx', 384);
       try {
         fs.writeFileSync(fd, bytes);

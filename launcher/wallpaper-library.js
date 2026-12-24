@@ -1,6 +1,12 @@
 /* Trusted built-in media references reuse verified bundled bytes, without applying theme layout or CSS. */
 (function (root) {
   'use strict';
+  var html = root.document && root.document.documentElement;
+  var hdOnly = !!(
+    html &&
+    html.getAttribute &&
+    html.getAttribute('data-cytv-video') === '1080p'
+  );
   var catalog = [
     {
       'id': 'builtin:black-hole',
@@ -8,8 +14,9 @@
       'author': 'Xecutioner',
       'license': 'Non-commercial use',
       'themeId': 'builtin:ribbon',
-      'videoSha256':
-        '37a30030526f89a939ad09c852736a9d0b01722630e2aca01869da2a70f256fb',
+      'videoSha256': hdOnly
+        ? 'f8d669b241905e0699b57d13fff111ef4bd3e916a9b3343639347ad7f9036244'
+        : '37a30030526f89a939ad09c852736a9d0b01722630e2aca01869da2a70f256fb',
       'stream': {
         'url': 'wallpapers/black-hole-stream.mp4',
         'size': 11205167,
@@ -31,7 +38,8 @@
         id: item.id,
         title: item.title,
         author: item.author,
-        license: item.license
+        license: item.license,
+        qualities: hdOnly ? ['1080p'] : ['4k', '1080p']
       };
     });
   }
@@ -66,7 +74,7 @@
         var variant =
           prepared.manifest.wallpaperVideo &&
           prepared.manifest.wallpaperVideo.variants.filter(function (v) {
-            return v.quality === '4k';
+            return v.quality === (hdOnly ? '1080p' : '4k');
           })[0];
         if (!variant || variant.sha256 !== item.videoSha256) {
           data.dispose(
@@ -101,6 +109,7 @@
     );
   }
   function streamFor(variant) {
+    if (hdOnly) return null;
     var item = catalog.filter(function (item) {
       return (
         variant &&

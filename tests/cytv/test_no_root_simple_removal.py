@@ -2106,7 +2106,11 @@ fs.readFileSync=function(file){
             'swapped=true;fs.renameSync(container,moved);fs.symlinkSync(moved,container);}'
             'return originalOpen.apply(fs,arguments);};'
         )
-        self.remote.transform=lambda code:code.replace('function remove(p,expected)',inject+'function remove(p,expected)')
+        def inject_swap(code):
+            hook='function remove(p,expected'
+            self.assertEqual(code.count(hook),1)
+            return code.replace(hook,inject+hook)
+        self.remote.transform=inject_swap
         result=self.cleanup._device(self.installer,'sweep')
         self.assertIn({'scope':'com.local.nativehome app','reason':'unsafe-path'},result['blocked'])
         self.assertTrue(container.is_symlink())
@@ -2861,6 +2865,94 @@ fs.readFileSync=function(file){
         self.assertEqual(self.vendor_removals(), [home])
         self.assertEqual(foreign.read_text(), 'preserve')
         self.assertIsNone(self.store.pending(self.profile))
+
+    @unittest.skipIf(getattr(os, 'getuid', lambda: -1)() == 0, 'unprivileged SDK model')
+    def test_terminal_empty_package_requires_own_receipt_and_fresh_readback(self):
+        helper, home = self.cleanup.APPS[:2]
+        (self.root / 'proc').mkdir()
+        leaf = self.root / 'developer/apps/usr/palm/packages' / home
+        leaf.mkdir(parents=True)
+        leaf.parent.chmod(0o555)
+        self.addCleanup(leaf.parent.chmod, 0o755)
+        self.store.request_clean_removal(self.profile)
+        self.store.checkpoint(self.profile, stage='private-cleanup', removals={helper: 'terminal'})
+        raw = self.cleanup._device(self.installer, 'sweep', guard=True, allow_empty_dirs=True)
+        self.assertTrue(raw['blocked'])
+        self.assertNotIn('empty_package_dirs_retained', raw)
+        self.store.checkpoint(self.profile, removals={helper: 'terminal', home: 'terminal'})
+        self.remote.sam[home] = {'returnValue': True, 'appInfo': {
+            'id': home, 'folderPath': '/media/developer/apps/usr/palm/applications/' + home}}
+        with self.assertRaises(UserError):
+            self.remove()
+        self.remote.sam.clear()
+        original = self.cleanup._device
+        def late_file(installer, action, **kwargs):
+            if action == 'history':
+                (leaf / 'late').write_text('kept')
+            return original(installer, action, **kwargs)
+        with patch.object(self.cleanup, '_device', side_effect=late_file), self.assertRaises(UserError):
+            self.remove()
+        self.assertEqual((leaf / 'late').read_text(), 'kept')
+        self.assertTrue(self.store.pending(self.profile)['result']['empty_package_dirs_retained'])
+        (leaf / 'late').unlink()
+        result = self.remove()
+        self.assertTrue(result['verified_clean'] and result['empty_package_dirs_retained'])
+        self.assertFalse(self.vendor_removals())
+        self.assertIsNone(self.store.pending(self.profile))
+
+    @unittest.skipIf(getattr(os, 'getuid', lambda: -1)() == 0, 'unprivileged SDK model')
+    def test_retained_package_after_verified_restart_does_not_repeat_terminal_removals(self):
+        helper, home, _, saver, ribbon = self.cleanup.APPS
+        leaf = self.root / 'developer/apps/usr/palm/packages' / ribbon
+        leaf.mkdir(parents=True)
+        leaf.parent.chmod(0o555)
+        self.addCleanup(leaf.parent.chmod, 0o755)
+        opaque = self.root / 'proc/987654'
+        opaque.mkdir(parents=True)
+        (opaque / 'cmdline').write_bytes(b'/usr/bin/node\0-e\0opaque\0')
+        self.legacy_home()
+        self.store.request_clean_removal(self.profile)
+        self.store.checkpoint(self.profile, stage='private-cleanup',
+                              removals=dict.fromkeys((helper, home, saver, ribbon), 'terminal'))
+        self.assertTrue(self.remove()['restart_required'])
+        self.assertEqual(self.store.pending(self.profile)['cleanup_restart_triggers'], ['process-idle-unverified'])
+        self.reboot()
+        self.store.checkpoint(self.profile, stage='private-cleanup', removal_reason='cleanup-check-failed')
+        self.assertTrue(self.remove()['empty_package_dirs_retained'])
+        self.assertFalse(self.vendor_removals())
+        self.assertTrue(leaf.is_dir())
+        self.assertIsNone(self.store.pending(self.profile))
+        observed = self.store.diagnostic_removal['cleanup_restart_evidence']
+        self.assertTrue(observed['kernel_changed'] and observed['project_catalog_absent'])
+        self.assertTrue(observed['empty_package_dirs_retained'])
+
+    @unittest.skipIf(getattr(os, 'getuid', lambda: -1)() == 0, 'unprivileged SDK model')
+    def test_protected_package_details_are_bounded_and_keep_recovery(self):
+        from cytv import diagnostics
+        (self.root / 'proc').mkdir()
+        app = self.cleanup.APPS[-1]
+        leaf = self.own_file('apps/usr/palm/packages/' + app + '/packageinfo.json')
+        leaf.parent.chmod(0o555)
+        self.addCleanup(leaf.parent.chmod, 0o755)
+        self.store.request_clean_removal(self.profile)
+        self.store.checkpoint(self.profile, stage='private-cleanup', removals={app: 'terminal'})
+        with self.assertRaises(UserError) as caught:
+            self.remove()
+        report = diagnostics.create_report(self.store, 'recover', self.profile, 'recover', caught.exception)
+        raw = json.loads(report.read_text())
+        detail = raw['no_root_cleanup']
+        self.assertEqual(detail, {'action':'sweep', 'blocked_areas':['package'], 'packages':[
+            {'component':'ribbon', 'operation':'unlink', 'residue':'metadata', 'code':'EACCES'}]})
+        self.assertEqual(raw['observation_failure']['no_root_cleanup'], detail)
+        self.assertEqual(self.store.pending(self.profile)['stage'], 'private-cleanup')
+        self.assertTrue(leaf.is_file())
+        detail['packages'].extend([{'component':app}, None, {'component':'helper', 'operation':str(leaf),
+                                                            'residue':{}, 'code':'secret'}])
+        clean = diagnostics.context.failure_summary(raw)['no_root_cleanup']
+        self.assertNotIn('secret', json.dumps(clean))
+        self.assertNotIn(app, json.dumps(clean))
+        self.assertNotIn(str(leaf), json.dumps(clean))
+        self.assertFalse(self.vendor_removals())
 
     @unittest.skipIf(getattr(os, 'getuid', lambda: -1)() == 0, 'unprivileged SDK model')
     def test_terminal_packages_can_leave_empty_service_trees(self):

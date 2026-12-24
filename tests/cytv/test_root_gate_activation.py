@@ -219,6 +219,72 @@ class NativeActivationTests(unittest.TestCase):
                                                                    'filter-not-cleared', 'filter-token-changed')))
                 remote.upload.assert_not_called()
 
+    def test_failed_native_launch_can_finish_only_with_verified_stock_home(self):
+        for scenario in ('finish', 'decline', 'changed-token', 'changed-receipt', 'changed-files',
+                         'filter', 'bad-integrity', 'intent-mismatch', 'active', 'wrong-stop'):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as directory:
+                store = state.Store(directory)
+                profile = state.target('tv.local', 'root')
+                store.begin(profile, 'activate-root', stage='enable', home_backend='c1-native-gate',
+                            activation_restore='verified', activation_restore_pending=False,
+                            requires_updater=False, migrate=False, release_sha='a'*64, bundle_sha='b'*64)
+                original = store.pending(profile)
+                remote = Mock()
+                remote.run.return_value = '{"stage":"installed-recovery-only"}'
+                installer = Installer(remote, store, profile, Path(directory), {}, lambda *_: None)
+                stock = copy.deepcopy(self.stock)
+                device = stock['result']
+                device['effective'].update(routing='compositor-keyfilter-v1', stopped=True, state='stopped',
+                    reason='home_failed', filter_installed=False, routing_active=False)
+                installer.root_action = Mock(return_value=stock)
+                installer.root_files_match = Mock(return_value=True)
+                installer._collect_observed_root_diagnostics = Mock()
+                if scenario == 'filter':
+                    device['effective']['filter_installed'] = True
+                if scenario == 'bad-integrity':
+                    device['recovery']['integrity_verified'] = False
+                if scenario == 'intent-mismatch':
+                    device['intent']['token'] = 'c'*32
+                if scenario == 'active':
+                    device['intent']['enabled'] = True
+                if scenario == 'wrong-stop':
+                    device['effective']['reason'] = 'escape'
+                offered = []
+
+                def answer(prompt):
+                    self.assertIn('Finish Root setup with Home control off?', prompt)
+                    offered.append(prompt)
+                    if scenario == 'changed-token':
+                        for key in ('effective', 'intent'):
+                            device[key]['token'] = 'c'*32
+                    if scenario == 'changed-receipt':
+                        store.checkpoint(profile, release_sha='f'*64)
+                    if scenario == 'changed-files':
+                        installer.root_files_match.return_value = False
+                    return 'n' if scenario == 'decline' else 'y'
+
+                result = installer.observe_recovery()
+                ready = scenario in ('finish', 'decline') or scenario.startswith('changed-')
+                self.assertEqual('finish-home-off' in result['assessment']['actions'], ready)
+                self.assertNotIn('continue-setup', result['assessment']['actions'])
+                if scenario in ('finish', 'decline'):
+                    recover(installer, answer, Console(lambda *_: None), initial_observation=result)
+                else:
+                    with self.assertRaises(UserError):
+                        recover(installer, answer, Console(lambda *_: None), initial_observation=result)
+                self.assertEqual(len(offered), int(ready))
+                if scenario == 'finish':
+                    self.assertIsNone(store.pending(profile))
+                    archive, = store.device_dir(profile).glob('recovery-*.json')
+                    self.assertEqual(json.loads(archive.read_text())['previous'], original)
+                    self.assertEqual(installer.root_files_match.call_count, 2)
+                else:
+                    self.assertIsNotNone(store.pending(profile))
+                    self.assertFalse(list(store.device_dir(profile).glob('recovery-*.json')))
+                self.assertTrue(all(c.args == ('status',) for c in installer.root_action.call_args_list))
+                remote.upload.assert_not_called()
+                remote.luna.assert_not_called()
+
     def test_existing_cytv_foreground_makes_no_launch_request(self):
         self.tv.remote.luna.return_value = {'returnValue':True, 'appId':package.ROOT_APP}
         self.assertIs(root_activation.activate(self.tv), False)
@@ -263,6 +329,42 @@ class NativeActivationTests(unittest.TestCase):
         self.tv.remote.luna.assert_called_once_with('com.webos.applicationManager/getForegroundAppInfo',{},timeout=5)
         self.tv.remote.run.assert_called_once_with('/var/lib/clean-your-tv-root/runtime/c1-keyfilter-guard --home '+'a'*32,timeout=5)
         self.tv.outcome.launch_accepted.assert_called_once()
+        self.tv.collect_root_diagnostics.assert_not_called()
+
+    def test_failed_keyfilter_launch_refreshes_only_matching_stop_after_recovery(self):
+        for report in (self.stock, self.active):
+            effective = report['result']['effective']
+            effective.update(routing='compositor-keyfilter-v1', mounted=False,
+                             filter_installed=effective['healthy'], routing_active=effective['healthy'])
+        self.tv.remote.luna.return_value = {'returnValue':True, 'appId':'com.webos.app.livetv'}
+        self.tv.collect_root_diagnostics.side_effect = lambda **kw: Installer.collect_root_diagnostics(self.tv, **kw)
+        fresh = dict(status='read', scope='retained', original_stop='home_failed',
+                     home_failure_reason='launch-rejected', raw='PRIVATE')
+        matched = ['a'*32, 'boot']
+        for identity, observation in ((matched, fresh), (['b'*32, 'boot'], fresh), (None, fresh),
+                                      (matched, dict(fresh, original_stop='explicit_off')), (matched, None)):
+            with self.subTest(identity=identity, observation=observation):
+                self.tv.reset_mock()
+                self.tv.root_action.side_effect = [self.stock, self.active, self.active]
+                error = TVCommandError(1)
+                self.tv.remote.run.side_effect = error
+                previous = dict(compositor={'status':'stale'}, health_log={'status':'missing'})
+                self.tv.tv_info = {'root_diagnostics':copy.deepcopy(previous)}
+                response = dict(cursor={'compositor':identity}, compositor=observation)
+                with patch('cytv.root_activation_diagnostics.collect', return_value=response) as read:
+                    if observation is None:
+                        read.side_effect = OSError('offline')
+                    with self.assertRaises(TVCommandError) as caught:
+                        root_activation.activate(self.tv)
+                self.assertIs(caught.exception, error)
+                read.assert_called_once()
+                self.tv.remote.run.assert_called_once()
+                self.tv.store.finish.assert_not_called()
+                self.tv.assert_has_calls([call.recover_failed_activation(),
+                                          call.collect_root_diagnostics(launch_token='a'*32)])
+                if identity == matched and observation is fresh:
+                    previous['compositor'] = {k:v for k,v in fresh.items() if k != 'raw'}
+                self.assertEqual(self.tv.tv_info['root_diagnostics'], previous)
 
     def test_keyfilter_stopped_at_initial_launch_retains_receipt_without_raw_launch(self):
         for report in (self.stock,self.active):

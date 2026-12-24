@@ -34,15 +34,39 @@ then printf CYTV_VENDOR_READY; else printf CYTV_VENDOR_UNAVAILABLE; fi
 '''
 
 
-# W17P 06.10.50 omits details.client even in terminal install events.
+# Factory replay on both daemons omitted details.client even at completion.
+# This veto applies to the measured executable, never a TV model or SDK.
 APPINSTALLD_PATH = '/usr/sbin/appinstalld'
-W17P_APPINSTALLD_SHA256 = '72123c05e83549682c1e7b04527c7ee642eb35b88a7860bd764a8e95165c956c'
+UNATTRIBUTED_INSTALLERS = frozenset((
+    '72123c05e83549682c1e7b04527c7ee642eb35b88a7860bd764a8e95165c956c',
+    '3103987d8598b83a2ebdd664a137c7a2294a2f4256388a718e81ff0fa262e3b5',
+))
 APPINSTALLD_PROBE = f'/usr/bin/sha256sum {APPINSTALLD_PATH} 2>/dev/null || :'
 
 
-def require_beta_request_identity(remote):
+PRIVATE_READER_PROBE = r'''count=0
+for process in /proc/[0-9]*; do
+ [ "$(readlink "$process/exe" 2>/dev/null)" = /usr/sbin/appinstalld ] || continue
+ grep -Eq '^Uid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0$' "$process/status" || exit 0
+ count=$((count+1))
+done
+if [ "$count" = 1 ]; then printf CYTV_PRIVATE_READER; fi'''
+
+
+def require_beta_request_identity(remote, *, embedded=False):
+    if embedded:
+        # A fresh private IPK is readable only by the root daemon. Recheck
+        # the subscription again in the actual observer before submission.
+        if remote.run(PRIVATE_READER_PROBE, timeout=15).strip() == 'CYTV_PRIVATE_READER':
+            idle = remote.luna('com.webos.appInstallService/status', {'subscribe': True}, timeout=10)
+            if (isinstance(idle,dict) and idle.get('returnValue') is True and idle.get('subscribed') is True
+                    and 'errorCode' not in idle and isinstance(idle.get('status'),dict)
+                    and idle['status'].get('apps') == []):
+                return
+        raise UserError('Root could not confirm that the TV installer is idle and can read the package. No package was sent.',
+                        reason_code='root-requirements')
     checksum = remote.run(APPINSTALLD_PROBE, timeout=15).split()
-    if checksum == [W17P_APPINSTALLD_SHA256, APPINSTALLD_PATH]:
+    if len(checksum) == 2 and checksum[1] == APPINSTALLD_PATH and checksum[0] in UNATTRIBUTED_INSTALLERS:
         raise UserError('This TV cannot identify which Root request finished. Setup stopped before sending the package.',
                         reason_code='root-requirements')
 
@@ -89,7 +113,10 @@ def select_for_setup(installer, ask, write, *, non_interactive):
     if runtime != 'legacy':
         return False
     require_fresh_root(installer)
-    require_beta_request_identity(installer.remote)
+    # Embedded Home uses a private IPK receipt. When available, preflight
+    # must identify the backend before deciding which proof to require.
+    if not installer.manifest.get('root_backends', {}).get('c1-native-gate'):
+        require_beta_request_identity(installer.remote)
     confirm_compatibility(ask, write, non_interactive=non_interactive)
     require_fresh_root(installer)
     profile['root_variant'] = LEGACY_VARIANT

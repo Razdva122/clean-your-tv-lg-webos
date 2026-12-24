@@ -37,8 +37,9 @@ Root access alone does not establish compatibility.
 Choose **Root** for either supported runtime. The installer detects the TV's
 Node.js version and selects the corresponding package. On exactly 0.12.2,
 review the warning and confirm interactively. Hardware coverage is limited.
-Automatic updates and signed product updates from the computer are unavailable
-on that runtime. Keep the saved connection for recovery.
+Signed product updates on the TV and from the computer are unavailable on
+that runtime and on experimental compositor Home. Keep the saved connection
+for recovery.
 
 If the TV runs another known older Node.js version, or the
 installer confirms an unsupported LG Home ribbon or missing native Home, it
@@ -114,9 +115,11 @@ included. Android physical-phone and live phone-to-TV acceptance remain unverifi
 5. Keep the TV on until installation and verification finish.
 
 No-root installs Home and Home Helper, configures pairing/startup and starts
-Helper. Root installs Home, independent recovery and Root Updater, prepares its
-rollback baseline, verifies setup and activates Home. There is no trial countdown
-or Keep confirmation. A standalone Root IPK is not a complete installation.
+Helper. Root with System Profile installs Home and Root Updater and prepares
+the rollback baseline. Experimental compositor Home uses its own recovery
+support. Root verifies setup before activating Home. If you choose Home
+Chooser, Change Home stays off. There is no trial countdown or Keep
+confirmation. A standalone Root IPK is not a complete installation.
 
 If interrupted, use **Check TV status** first. Use **Finish Root setup** only when
 offered for a verified installation. If the state remains uncertain, save the
@@ -130,10 +133,11 @@ diagnostic report and keep recovery files. [Recovery](RECOVERY.md).
 Channel app that decides which launcher the Home button opens. When it is
 installed, Root setup and Root reinstallation show a separate step, **How should
 the Home button work?**, with two choices. A reinstallation asks before
-anything is removed and keeps the answer if you continue it later:
+anything is removed and preselects the choice recorded on the TV. The desktop
+wizard keeps the answer when you continue an interrupted reinstallation.
 
-- **CYTV Home Replace** (default): Clean Your TV controls the Home button itself
-  with Change Home, as in the standard Root setup.
+- **CYTV Home Replace** (default for a new installation): Clean Your TV controls
+  the Home button itself with Change Home, as in the standard Root setup.
 - **Home Chooser Home Replace**: Home Chooser manages the Home button and Clean
   Your TV never turns on Change Home.
 
@@ -150,15 +154,17 @@ unchanged. To use Home Chooser Home Replace:
    `--home-manager home-chooser`; on-TV installer: the same button on the review
    screen). With the option, a missing Home Chooser stops installation before
    any change; it never falls back to Change Home.
-4. After installation, open Home Chooser and select **Clean Your TV Home**. The
-   installer then asks you to press Home once on the physical remote and to
-   report what opened, as in the normal Root setup.
+4. After installation, open Home Chooser and select **Clean Your TV Home**.
+   The desktop installer checks the selection automatically. In the console,
+   confirm when you are ready to check again. Neither changes the selection.
+5. For the button test, open an app or input, press **Home** once on the physical
+   remote and report what opened. To finish without testing, choose **Later** on
+   the computer or answer **No** in the console. The button remains untested.
 
-In this mode Clean Your TV never turns on **Change Home**: there is no key filter
-or Home guardian, the Home button and triple-Home are handled by Home Chooser,
-and **Open LG Home** in Home settings becomes **LG Home via Home Chooser**: it
-opens Home Chooser, where you select LG Home. The startup choices under
-**Open Clean Your TV first** need Change Home, so they are not shown.
+In this mode, Home Chooser handles the Home button and triple-Home. Clean Your TV
+leaves its key filter and guardian off. Home settings hides **Change Home** and
+the startup choices under **Open Clean Your TV first**. To switch back, choose
+**Restore LG Home in Home Chooser**, then select **LG Home** in the panel.
 
 > [!IMPORTANT]
 > **Before removing Clean Your TV, select LG Home in Home Chooser.** Removal
@@ -302,7 +308,7 @@ End-to-end Termux and C5/webOS 26 compatibility remain unverified.
 ## Root GUI after supervisor setup
 
 If Software updates shows `Denied methods call status`, close and reopen
-**Home Root** once. If it persists, save diagnostics and check status; keep
+**Clean Your TV Home** once. If it persists, save diagnostics and check status; keep
 supervisor and recovery state. See [update preparation](UPDATES.md#one-time-computer-preparation).
 
 <!-- Anchors retained for links to earlier guide headings. -->

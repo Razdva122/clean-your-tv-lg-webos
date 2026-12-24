@@ -395,6 +395,7 @@
       generation = 0,
       searchGeneration = 0,
       retryAt = 0,
+      displayedDay = null,
       listeners = [],
       dead = false,
       caches = {},
@@ -501,21 +502,43 @@
         emit();
       }
     }
+    function forecastDay() {
+      if (!model.data) return null;
+      var at = now(),
+        offset = model.data.offset;
+      if (model.source === 'met-no') {
+        // Cached forecasts can cross a DST change without needing a new request.
+        offset = calendarOffset(
+          calendarFormatter(timezone(model.data.timezone) || 'UTC'),
+          at
+        );
+        model.data.offset = offset;
+      }
+      return new Date(at + (Math.abs(offset) <= 86400 ? offset : 0) * 1000)
+        .toISOString()
+        .slice(0, 10);
+    }
     function emit() {
+      displayedDay = forecastDay();
       listeners.slice().forEach(function (fn) {
         fn(state());
       });
     }
     function state() {
       expire();
-      if (model.source === 'met-no' && model.data) {
-        // Cached forecasts can cross a DST change without needing a new request.
-        model.data.offset = calendarOffset(
-          calendarFormatter(timezone(model.data.timezone) || 'UTC'),
-          now()
-        );
+      var today = forecastDay(),
+        view = JSON.parse(JSON.stringify(model));
+      if (
+        view.data &&
+        view.data.days.length &&
+        view.data.days[0].date < today
+      ) {
+        view.data.days = view.data.days.filter(function (day) {
+          return day.date >= today;
+        });
+        view.data.precip = null;
       }
-      return JSON.parse(JSON.stringify(model));
+      return view;
     }
     function cancel() {
       generation++;
@@ -535,6 +558,7 @@
     }
     function refresh(force) {
       expire();
+      if (!dead && model.data && displayedDay !== forecastDay()) emit();
       if (
         dead ||
         !model.enabled ||

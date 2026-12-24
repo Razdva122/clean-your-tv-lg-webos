@@ -15,6 +15,7 @@ class RemoteTree:
         self.parent_commands = []
         self.file_digests = {}
     def run(self,command,**kwargs):
+        if command == "LC_ALL=C stat -c '%u %f' /tmp":return '0 43ff'
         if command == "LC_ALL=C stat -f -c '%t' /tmp":return 'ef53'
         if command.startswith('LC_ALL=C df -Pk '):
             return 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/test 10000000 0 10000000 0% /shared'

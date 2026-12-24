@@ -75,9 +75,10 @@ class SetupOutcome:
 
     external = False
 
-    def external_home(self):
+    def external_home(self, selected):
         """Home Chooser mode: Change Home stays off, so there is no startup to observe."""
         self.external = True
+        self.selected = selected
         self.checks.update('startup', 'pass', EXTERNAL_HOME)
         self.checks.update('home-button', 'unknown', EXTERNAL_HOME_NEXT)
 
@@ -117,6 +118,23 @@ class SetupOutcome:
         self.values['startup'] = 'stopped-during-setup'
         self.checks.update('startup', 'unknown', START_HELPER)
 
+    def wait_for_selection(self, ask, write):
+        if self.selected():
+            return True
+        wait = getattr(write, 'wait_for_chooser', None)
+        if wait:
+            return wait(self.selected)
+        try:
+            while True:
+                write(EXTERNAL_HOME_SELECT)
+                write('Choose No to finish setup without testing Home.')
+                if not prompts.confirm('Check Home Chooser again?', ask, write, default=True):
+                    return False
+                if self.selected():
+                    return True
+        except (EOFError, KeyboardInterrupt, StopIteration):
+            return False
+
     def review_home(self, ask, write, non_interactive=False):
         if self.values['home_button'] != 'not-tested':
             return
@@ -128,17 +146,17 @@ class SetupOutcome:
             return
         if non_interactive:
             return
+        if self.external and not self.wait_for_selection(ask, write):
+            write.heading(REVIEW)
+            return
         write.heading('Check the physical Home button')
-        if self.external:
-            # Home Chooser mode (#997): the press only works after this selection.
-            write(EXTERNAL_HOME_SELECT)
         write(HOME_START)
         write(HOME_PRESS)
         destination = ask_home_result(ask, write)
         self.values.update(home_result_fields(destination))
         _, _, status, detail = HOME_RESULTS[destination]
         if self.external:
-            detail = EXTERNAL_HOME_DETAILS.get(destination, EXTERNAL_HOME_NEXT if destination is None else detail)
+            detail = EXTERNAL_HOME_DETAILS.get(destination, detail)
         self.checks.update('home-button', status, detail)
         if status == 'pass' and write.frontend == 'console':
             write(detail)

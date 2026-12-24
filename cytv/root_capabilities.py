@@ -11,6 +11,8 @@ CALLS = {
 }
 REASONS = ('readable', 'rejected', 'invalid-reply', 'unconfirmed', 'not-checked',
            'service-absent', 'setting-not-found')
+C3_SYSTEM_UI_SHA256 = 'dcd028507bfe9c81061aa70141c34a6ade08bac68fe9cc0dbb6771db7cf5e4b3'
+C3_SETTINGS = ('absent', 'lg', 'other', 'invalid-reply', 'unconfirmed', 'not-checked')
 COMPOSITOR_FAILURES = (
     'c1-probe-failed', 'system-info-request-failed', 'system-info-invalid',
     'keyfilters-request-failed', 'keyfilters-not-configured', 'keyfilters-incompatible', 'keyfilters-service-absent',
@@ -53,6 +55,12 @@ class RootCapabilityError(UserError):
                  *, experimental_failure=None):
         super().__init__(message, reason_code='root-home-interfaces')
         self.experimental_failure = experimental_failure
+
+
+class ExistingHomeFilterError(RootCapabilityError):
+    """A reinstallation hint only. The filter remains a failed admission check."""
+    def __init__(self):
+        super().__init__('Installation stopped before package submission.', experimental_failure='keyfilters-incompatible')
 
 
 class NativeHomeScriptError(RootCapabilityError):
@@ -238,7 +246,7 @@ def clear_home_observations(info):
     for name in ('root_capabilities', 'root_capability_codes', 'root_compositor_failure',
                  'root_compositor_observation', 'root_c1_probe', 'root_keyfilters_probe',
                  'root_ribbon_probe', 'root_native_home_probe', 'root_native_home_mode',
-                 'root_native_home_mount', 'home_backend', 'home_backend_schema'):
+                 'root_native_home_mount', 'root_c3_home', 'home_backend', 'home_backend_schema'):
         info.pop(name, None)
 
 
@@ -335,11 +343,14 @@ function fileState(path) {
 """
 
 
+HOME_FILTER = {'file': '/var/lib/clean-your-tv-root/runtime/c1-home-filter.js', 'handler': 'cytvC1HomeKey'}
+
+
 def keyfilter_source(path, handler):
     if path == '/var/lib/luma-home/home-filter.js' and handler == 'lumaHomeKey':
         return 'luma'
-    if handler == 'cytvC1HomeKey' and path in (
-            '/var/lib/clean-your-tv-root/runtime/c1-home-filter.js',
+    if handler == HOME_FILTER['handler'] and path in (
+            HOME_FILTER['file'],
             '/var/lib/clean-your-tv-root/runtime/c1-ribbon-filter.js'):
         return 'cytv'
     if path.startswith('/var/lib/webosbrew/homechooser/'):
@@ -402,6 +413,45 @@ def keyfilters_structure_failure(configs, key):
     return None
 
 
+def c3_setting(remote, selector):
+    try:
+        reply = remote.luna(CALLS['home-settings'][0], {'category':'general', **selector}, timeout=5)
+    except Exception:
+        return 'unconfirmed'
+    if not valid('home-settings', reply) or any(k in reply for k in ('errorCode', 'errorText', 'errorMessage')):
+        return 'invalid-reply'
+    defaults = reply['settings']['defaultApps']
+    if 'home' not in defaults:
+        return 'absent'
+    return 'lg' if defaults['home'] in ('com.webos.app.home', 'com.webos.app.fullhome') else 'other'
+
+
+def c3_recovery_observation(remote, entries):
+    """Preflight only. The TV independently verifies protected files before reserving setup."""
+    bulk = c3_setting(remote, {'keys':['defaultApps']})
+    result = {'bulk':bulk, 'single':'not-checked', 'destination':'unverified'}
+    current = bulk
+    if bulk == 'absent':
+        current = result['single'] = c3_setting(remote, {'key':'defaultApps'})
+    if current == 'lg':
+        result['destination'] = 'lg'
+    elif current == 'absent' and len(entries) == 18:
+        try:
+            raw = remote.run('head -c 65537 /etc/configd/layers/base/com.webos.surfacemanager.json', timeout=5)
+            if len(raw.encode()) > 65536 or json.loads(raw).get('keyFilters') != entries:
+                return result
+            script = next(e['file'] for e in entries if e['file'].endswith('/systemUi.js')
+                          and e['handler'] == 'handleSystemKeys')
+            if script not in ('/usr/lib/qml/KeyFilters/systemUi.js', '/usr/lib/qt5/qml/KeyFilters/systemUi.js'):
+                return result
+            observed = remote.run('sha256sum ' + shlex.quote(script), timeout=5)
+            if observed.split() == [C3_SYSTEM_UI_SHA256, script]:
+                result['destination'] = 'factory-handler'
+        except Exception:
+            pass  # Diagnostics must not export raw settings, scripts or transport errors.
+    return result
+
+
 def compositor_failure(remote, info=None, *, read_headers=None):
     """Return a diagnostic code for a failed host check, or None on success.
 
@@ -454,10 +504,22 @@ def compositor_failure(remote, info=None, *, read_headers=None):
     if predicate is not None:
         keyfilter_probe(info, 'incompatible', predicate=predicate)
         if info is not None and predicate == 'path-outside-contract':
-            info['root_keyfilters_probe']['entries'] = keyfilter_entries(remote, entries)
+            probe = info['root_keyfilters_probe']
+            probe['entries'] = keyfilter_entries(remote, entries)
+            # Only the exact prepended entry with a present file and an otherwise
+            # valid stock chain merits a restore hint. Never strip it for admission.
+            if (entries[0] == HOME_FILTER and probe['entries'] == [{'source': 'cytv', 'file_state': 'present'}]
+                    and keyfilters_structure_failure({key: entries[1:]}, key) is None
+                    and all(entry['handler'] != HOME_FILTER['handler'] for entry in entries[1:])):
+                probe['existing_home_filter'] = True
         return 'keyfilters-incompatible'
     keyfilter_probe(info, 'readable')
-    return probe_native_home(remote, info, read_headers=read_headers)
+    failure = probe_native_home(remote, info, read_headers=read_headers)
+    if (failure is None and info is not None
+            and (reply['modelName'], reply['firmwareVersion'], reply['sdkVersion']) ==
+            ('OLED55C37LA', '23.20.54', '9.2.1')):
+        info['root_c3_home'] = c3_recovery_observation(remote, entries)
+    return failure
 
 
 def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, absent_profile_only=False):
@@ -527,11 +589,22 @@ def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, a
                 schema = 5
             reasons[name] = reason
             if supported:
+                observation = info.get('root_c3_home')
+                checklist.update(name,'unknown','System Profile is absent. Experimental compositor Home prerequisites passed; physical controls are unverified.')
+                if observation:
+                    bulk = observation['bulk']
+                    reasons['home-settings'] = 'readable' if bulk in ('lg','other','absent') else bulk
+                    verified = observation['destination'] in ('lg', 'factory-handler')
+                    checklist.update('home-settings', 'pass' if verified else 'fail', '' if verified else
+                                     'The required Home interface could not be read safely. No repair or routing change was attempted by this check.')
+                    if not verified and not diagnose:
+                        requirements['home-settings'] = 'fail'
+                        raise RootCapabilityError()
+                else:
+                    checklist.update('home-settings','unknown','Profile settings are not required by compositor Home.')
                 info.pop('root_native_home_mode', None)
                 for key in CALLS:
                     requirements.pop(key, None)
-                checklist.update(name,'unknown','System Profile is absent. Experimental compositor Home prerequisites passed; physical controls are unverified.')
-                checklist.update('home-settings','unknown','Profile settings are not required by compositor Home.')
                 info['home_backend'] = 'c1-native-gate'
                 info['home_backend_schema'] = schema
                 return info['home_backend']
@@ -547,6 +620,10 @@ def verify(remote, checklist, info, allow_compositor=False, *, diagnose=False, a
                 keyfilters_rejected and info.get('root_native_home_probe') == 'unavailable')
             if failure == 'native-home-script':
                 admission_error = native_home_script_error(info)
+                detail = str(admission_error)
+            elif (not diagnose and failure == 'keyfilters-incompatible'
+                  and info.get('root_keyfilters_probe', {}).get('existing_home_filter')):
+                admission_error = ExistingHomeFilterError()
                 detail = str(admission_error)
             elif native_unavailable:
                 detail = NATIVE_HOME_UNAVAILABLE_MESSAGE

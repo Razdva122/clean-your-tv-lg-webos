@@ -69,6 +69,8 @@ class DesktopConsole(Console):
         # The window offers the failed attempt's report directly; CLI commands
         # remain useful only in the terminal adapter.
         message = {
+            'Helper did not start diagnostics. Update to a release containing diagnostics and start Helper in Home settings, then try again.':
+                'Home Helper did not confirm the start of recording. The cause is unknown.',
             'TV rejected the operation. Run cytv doctor; no automatic retry was attempted.':
                 'The TV rejected this step. No automatic retry was attempted.',
             'TV package operation failed. Run cytv status before retrying.':
@@ -125,6 +127,9 @@ class DesktopConsole(Console):
         self.emit('selected-profile', {key:profile[key] for key in
                   ('host','edition','port','connection','root_variant') if key in profile})
 
+    def icon_downloads(self, skip):
+        self.emit('icon-downloads', skip)
+
     def ssh_command_result(self, result):
         self.emit('ssh-command-result', result)
 
@@ -132,7 +137,10 @@ class DesktopConsole(Console):
         self.emit('root-reinstall', None)
 
     def installation_settings(self, value):
-        self.emit('installation-settings', {key:value[key] for key in ('renewal','block_updates') if type(value.get(key)) is bool})
+        settings = {key: value[key] for key in ('renewal', 'block_updates') if type(value.get(key)) is bool}
+        if isinstance(value.get('tv_name'), str):
+            settings['tv_name'] = value['tv_name']
+        self.emit('installation-settings', settings)
 
     def debloat_guide(self, key, status):
         self.emit('debloat-guide', (key, status))
@@ -146,6 +154,29 @@ class Channel:
         self.emit = emit
         self.console = DesktopConsole(emit)
         self.answers = queue.Queue()
+        self.console.wait_for_chooser = self.wait_for_chooser
+
+    def wait_for_chooser(self, selected):
+        # Poll on the installer worker. Let the UI resolve the same prompt for
+        # Later and auto-advance, so a late reply cannot answer the Home test.
+        from .outcomes import EXTERNAL_HOME_SELECT
+        while True:
+            prompt = Prompt(EXTERNAL_HOME_SELECT)
+            self.emit('prompt', prompt)
+            for _ in range(60):
+                try:
+                    answer = self.answers.get(timeout=2)
+                    break
+                except queue.Empty:
+                    if selected():
+                        self.emit('chooser-selected', prompt)
+                        answer = self.answers.get()
+                        break
+            else:
+                self.emit('chooser-paused', prompt)
+                answer = self.answers.get()
+            if answer != 'retry':
+                return answer == 'selected'
 
     def answer(self, value):
         self.answers.put(value)

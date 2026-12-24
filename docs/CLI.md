@@ -143,12 +143,14 @@ Do not disable system-wide security settings.
 
 ## Root updates included
 
-The Root installer includes Root Updater. In the same installation it installs
+Root with System Profile includes Root Updater. During setup the installer adds
 Root Home, prepares its exact package as the rollback baseline, registers the
 independent updater and boot recovery worker, and verifies the service before
-enabling Root Home. No separate updater command is needed. Subsequent compatible
-edition release sets install from Settings → Software updates after the separate
-System Updater bootstrap described below.
+enabling Root Home. No separate updater command is needed for recovery.
+With Node.js 8+ and System Profile, compatible edition updates become available
+in Settings → Software updates after the separate System Updater setup below.
+Root on Node.js 0.12.2 and experimental compositor Home are recovery-only.
+Compositor Home uses its own recovery support and omits Root Updater.
 
 If updater setup or verification fails, activation stops with LG Home selected
 and the operation receipt retained. Run `cytv status` and inspect the retained
@@ -339,12 +341,16 @@ profile/packaged inventory instead of reading a fresh SSAP inventory:
 Home is never turned on, and installation stops until LG Home is selected in
 Home Chooser. Install Home Chooser from Homebrew Channel and open it once first;
 without it the option is an unmet prerequisite and installation does not start.
-The option also applies to Root reinstallation and to continuing it after
-verified removal. Interactive Root installs and reinstallations show the same
-choice as a separate step only while Home Chooser is installed; a
-reinstallation asks before removal, saves the answer and keeps it when you
-continue after verified removal (a different `--home-manager` is refused). With the single-tile setup,
-choose it on the TV review screen instead.
+The option also applies to Root reinstallation. With Home Chooser installed,
+interactive setup offers the choice before removal and preselects the mode
+recorded on the TV. With `--yes`, setup keeps a valid choice, uses CYTV Home
+Replace if the record is absent and asks if the record cannot be read.
+You still need to confirm reinstallation.
+
+Only the desktop wizard saves the choice across interrupted removal. When
+continuing in that wizard, use the same choice. If you start a new CLI setup
+after verified removal, select Home Chooser again or pass
+`--home-manager home-chooser`. With single-tile setup, choose on the TV review screen.
 
 Before daily use check arrows/OK, short Home, in-app Back and exit confirmation,
 volume/pointer, standby/wake and cold boot. Both editions use three short Home presses within two seconds for emergency exit.
@@ -427,8 +433,10 @@ TV, use the manual supervisor bootstrap with `--edition no-root` and a root SSH
 alias in the linked guide; a cytv No-root profile connects as `prisoner`.
 This explicit computer-assisted action provisions the independent System Updater
 supervisor and captures the installed rollback baseline. It needs root, Homebrew
-services, TV Node.js 8+ or exactly 0.12.2 and suitable Python 3.9+; eligible missing Python can be
-provisioned during setup. An unrooted TV continues using computer updates.
+services, TV Node.js 8+ and suitable Python 3.9+. Eligible TVs can receive
+Python during setup. Root also requires System Profile. On Node.js 0.12.2 or
+experimental compositor Home, keep the saved connection for recovery.
+An unrooted TV continues using computer updates.
 It refuses conflicting legacy transactions, unknown outcomes and existing
 supervisor state. An app-only legacy OTA does not install this infrastructure.
 See [Root system updates](../root-edition/UPDATES.md) and [No-root updates](UPDATES.md).
@@ -473,8 +481,9 @@ See [replacement and recovery](RECOVERY.md#replace-the-root-system-updater-candi
 
 Choose `--edition root`. The installer selects the runtime. On Node.js 0.12.2
 review the limitations interactively, even when using `--yes`. Keep the saved
-connection for status, repair and removal. The installer still understands
-profiles and scripts from earlier installers.
+connection for status, repair and removal. Older profiles and the aliases
+`--root-variant node012-beta`, `migrate-root-beta` and `--rollback-beta-startup`
+remain valid. A saved profile or a command-line option cannot grant consent.
 
 For an eligible retained Node.js 0.12.2 compositor installation, turn **Change
 Home** off and run `cytv migrate-root-startup --edition root`. Use the same

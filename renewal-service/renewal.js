@@ -58,7 +58,8 @@ function createRenewal(io, options) {
     }
     try {
       var before = parseRemaining(await io.request('check', token));
-      if (before === null) result.status = 'unverified';
+      if ((await io.readToken()) !== token) result.status = 'session-changed';
+      else if (before === null) result.status = 'unverified';
       else if (before === 0) {
         result.status = 'expired';
         result.nextAt = now + DAY;
@@ -70,16 +71,16 @@ function createRenewal(io, options) {
           nextAt: now + DAY,
           failures: 0
         };
-      } else if ((await io.readToken()) !== token)
-        result.status = 'session-changed';
-      else {
+      } else {
         var reset = await io.request('reset', token);
         if (!reset || reset.result !== 'success') result.status = 'unverified';
         else if ((await io.readToken()) !== token)
           result.status = 'session-changed';
         else {
           var after = parseRemaining(await io.request('check', token));
-          if (after !== null && after > before + 60) {
+          if ((await io.readToken()) !== token)
+            result.status = 'session-changed';
+          else if (after !== null && after > before + 60) {
             result = {
               status: 'renewed',
               remainingSeconds: after,

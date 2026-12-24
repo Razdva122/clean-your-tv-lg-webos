@@ -43,7 +43,7 @@ class RootPolicy(unittest.TestCase):
                             case, 'CYTV_NODE_VERSION v0.12.2')
                     if cmd == root_runtime.APPINSTALLD_PROBE:
                         if case == 'w17p':
-                            return root_runtime.W17P_APPINSTALLD_SHA256 + '  ' + root_runtime.APPINSTALLD_PATH
+                            return '72123c05e83549682c1e7b04527c7ee642eb35b88a7860bd764a8e95165c956c  /usr/sbin/appinstalld'
                         return ''
                     if cmd == root_runtime.FRESH_PROBE:
                         return 'CYTV_RETAINED_ROOT' if case == 'retained' else 'CYTV_FRESH_ROOT'
@@ -72,6 +72,54 @@ class RootPolicy(unittest.TestCase):
                 self.assertNotIn('root_variant', store.saved_profile(profile))
                 self.assertNotIn('Root Beta', '\n'.join(output))
                 remote.upload.assert_not_called()
+
+    def test_fresh_selection_checks_the_proof_for_the_detected_home_backend(self):
+        from tests.cytv.test_operations import Remote
+
+        class TV(Remote):
+            def run(self, command, **kwargs):
+                if 'CYTV_NODE_VERSION' in command:
+                    return 'CYTV_NODE_VERSION v0.12.2'
+                if command == root_runtime.APPINSTALLD_PROBE:
+                    return '3103987d8598b83a2ebdd664a137c7a2294a2f4256388a718e81ff0fa262e3b5  /usr/sbin/appinstalld'
+                if command == root_runtime.PRIVATE_READER_PROBE:
+                    return 'CYTV_PRIVATE_READER'
+                if command == root_runtime.VENDOR_PROBE:
+                    return 'CYTV_VENDOR_READY'
+                if command == root_runtime.FRESH_PROBE:
+                    return 'CYTV_FRESH_ROOT'
+                return super().run(command, **kwargs)
+
+        for schema, idle in ((None, True), (3, True), (4, False), (4, True), (5, True)):
+            with self.subTest(schema=schema, idle=idle), tempfile.TemporaryDirectory() as tmp:
+                store = state.Store(tmp)
+                profile = state.target('192.0.2.10', 'root')
+                store.save(profile)
+                tv = TV()
+                tv.luna = Mock(return_value=dict(returnValue=True, subscribed=True,
+                                                 status=dict(apps=[] if idle else [{'id': 'busy'}])))
+                outer = {'legacy_root_beta': 'legacy-root-beta', 'root_backends': {'c1-native-gate': {'admission_schema': 3}}}
+                installer = Installer(tv, store, profile, tmp, outer)
+                nested = dict(outer, runtime_variant=root_policy.LEGACY_VARIANT)
+                with patch('cytv.root_runtime.select_payload', return_value=(Path(tmp), nested)):
+                    self.assertTrue(root_runtime.select_for_setup(installer, lambda _: 'y', Console(lambda _: None),
+                                                                 non_interactive=False))
+
+                def identify(remote, checks, info, **kwargs):
+                    info['home_backend'] = 'c1-native-gate' if schema else 'system-profile'
+                    if schema:
+                        info['home_backend_schema'] = schema
+
+                with patch('cytv.root_capabilities.verify', side_effect=identify):
+                    if schema == 4 and idle:
+                        installer.preflight(install=True, home_interfaces=True)
+                    else:
+                        reason = 'installer is idle' if schema == 4 else 'cannot identify which Root request'
+                        with self.assertRaisesRegex(UserError, reason):
+                            installer.preflight(install=True, home_interfaces=True)
+                self.assertEqual(tv.luna.call_count, int(schema == 4))
+                self.assertNotIn('root_variant', store.saved_profile(profile))
+                self.assertFalse(tv.uploads)
 
     def test_old_profile_is_selected_without_variant_for_maintenance(self):
         from cytv import cli

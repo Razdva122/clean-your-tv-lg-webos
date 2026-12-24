@@ -24,6 +24,43 @@ a.equal(p.next({ state: 'Active' }), false);
 console.log(
   'PASS: standby resume once; initial active, intermediate states and screen-off ignored'
 );
+// The installer already recognizes these states as blocking presentation.
+// The subscription may omit onOff and include more than one sleep stage.
+for (const state of ['Standby', 'Power Off', 'Active Standby', 'Suspend']) {
+  const policy = make();
+  for (let cycle = 0; cycle < 2; cycle++) {
+    a.equal(policy.next({ state: 'Active' }), false);
+    const sleeping = policy.observe({ state });
+    a.equal(sleeping.cancelPresentation, true, state);
+    a.equal(sleeping.diagnostics.length, 0);
+    a.equal(policy.next({ state }), false);
+    a.equal(policy.next({ state: 'Active', onOff: 'invalid' }), false);
+    a.equal(policy.next({ state: 'Active', processing: true }), false);
+    a.equal(policy.next({ state: 'Active', onOff: 'on' }), true);
+    a.equal(policy.next({ state: 'Active' }), false);
+  }
+}
+// Recorded C3 stages. The final Active is the only wake edge.
+{
+  const policy = make();
+  policy.observe({ state: 'Active' });
+  for (const [state, onOff, processing] of [
+    ['Active', 'off', 'Request Power Off'],
+    ['Active', 'off', 'Request Active Standby'],
+    ['Active', 'off', 'Prepare Active Standby'],
+    ['Active Standby', 'off'],
+    ['Active Standby', 'on', 'Prepare Power On'],
+    ['Active Standby', 'on', 'LastInput Ready'],
+    ['Active Standby', 'on', 'Screen On']
+  ]) {
+    const stage = policy.observe({ state, onOff, processing });
+    a.equal(stage.resumed, false);
+    a.equal(stage.diagnostics.length, 0, processing);
+  }
+  a.equal(policy.next({ state: 'Active' }), true);
+  a.equal(policy.next({ state: 'Screen Saver' }), false);
+  a.equal(policy.next({ state: 'Active' }), false);
+}
 // Truthy firmware processing must delay wake, including unknown types.
 for (const [processing, settled, count] of [
   ['Request Power Off', false, 0],

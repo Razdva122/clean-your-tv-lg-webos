@@ -445,6 +445,18 @@ class SimpleRemoval(unittest.TestCase):
             inventory = driver.device.shared_cleanup('inventory', {})
             self.assertTrue(all((sdk/'packages'/app).exists() for app in apps))
             self.assertTrue(inventory['present'])
+            preview = sdk/'applications'/apps[0]
+            preview.mkdir(parents=True)
+            (preview/'appinfo.json').write_text('{"id":"other.app"}')
+            recovery = dict(preview_removal=dict(state='residue'))
+            with self.assertRaisesRegex(ValueError,'private_cleanup_unsafe_path'):
+                driver.device.shared_cleanup('root-package', recovery, app=apps[0])
+            self.assertTrue((preview/'appinfo.json').exists())
+            (preview/'appinfo.json').unlink()
+            (sdk/'packages'/apps[0]/'packageinfo.json').unlink()
+            driver.device.shared_cleanup('root-package', recovery, app=apps[0])
+            self.assertFalse(preview.exists())
+            self.assertFalse((sdk/'packages'/apps[0]).exists())
             for app in apps:
                 with self.subTest(app=app):
                     result = driver.device.shared_cleanup('root-package', {}, app=app)

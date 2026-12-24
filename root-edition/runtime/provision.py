@@ -10,10 +10,10 @@ def verify():
     d.trusted_dir(d.STATE)
     root = Path(__file__).resolve().parent
     d.trusted_dir(root)
-    d.python_binding.verify_binding(d.STATE)
     proof = d.safe_json(d.STATE/'recovery-provision.json')
     if proof.get('version') != 1 or proof.get('mode') != 'recovery-only':
         raise ValueError('Recovery provisioning required')
+    d.python_binding.verify_binding(d.STATE)
     callback = Path(proof.get('boot_callback', ''))
     if not callback.is_absolute() or callback.parent == root:
         raise ValueError('Independent boot callback required')

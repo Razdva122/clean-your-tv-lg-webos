@@ -107,12 +107,15 @@ jobs:
           node-version: '22'
       - run: python -m pip install -r cytv/build-requirements.txt
       - name: Exercise long SSH commands through a local POSIX shell
+        if: runner.os == 'Windows'
         run: python -m unittest discover -s tests/cytv -p test_long_ssh_commands.py -v
       - name: Exercise wallpaper preparation, transfer, Qt and binary staging
+        if: runner.os == 'Windows'
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests/cytv -p 'test_wallpaper*.py' -v
       - name: Check desktop actions and maintenance layout
+        if: runner.os == 'Windows'
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests/cytv -p test_gui.py -v

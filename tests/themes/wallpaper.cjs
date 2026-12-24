@@ -1,6 +1,32 @@
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   vm = require('node:vm');
+{
+  const window = {
+    document: {
+      documentElement: {
+        getAttribute: (key) => (key === 'data-cytv-video' ? '1080p' : null)
+      }
+    }
+  };
+  vm.runInNewContext(fs.readFileSync('launcher/wallpaper-library.js', 'utf8'), {
+    window
+  });
+  const library = window.WallpaperLibrary;
+  const { variants } = JSON.parse(
+    fs.readFileSync('launcher/themes/ribbon/cytv-theme.json')
+  ).wallpaperVideo;
+  const hd = variants.find((v) => v.quality === '1080p');
+  assert.equal(
+    library.streamFor(variants.find((v) => v.quality === '4k')),
+    null
+  );
+  assert.equal(
+    library.creditFor({ wallpaperVideo: { variants: [hd] } }).id,
+    'builtin:black-hole'
+  );
+  assert.deepEqual(Array.from(library.list()[0].qualities), ['1080p']);
+}
 function fixture(uhd, prefixedVisibility = false, initiallyHidden = false) {
   const nodes = {},
     events = {},

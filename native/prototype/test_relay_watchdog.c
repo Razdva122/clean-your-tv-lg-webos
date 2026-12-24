@@ -15,8 +15,8 @@
 #include <assert.h>
 #include <sys/wait.h>
 static char generation_directory[1024];
-static int generation_entropy_failure;
-static int generation_real_open(const char *name,int flags,...){if(generation_entropy_failure&&!strcmp(name,"/dev/urandom")){errno=EIO;return -1;}return open(name,flags);}
+static int generation_entropy_failure, generation_opens, idle_polls;
+static int generation_real_open(const char *name,int flags,...){if(!strcmp(name,generation_directory))generation_opens++;if(generation_entropy_failure&&!strcmp(name,"/dev/urandom")){errno=EIO;return -1;}return open(name,flags);}
 #define CYTV_GENERATION_DIRECTORY generation_directory
 /* Keep generation storage real while substituting only TV evdev syscalls. */
 #define open generation_real_open
@@ -301,9 +301,27 @@ static int fake_ioctl(int fd,unsigned long request,...){
  if(request==_IOR('E',0x40,int[6])||request==_IOR('E',0x41,int[6])){memset(b,0,sizeof(int)*6);return 0;}
  memset(b,0,256);return 0;
 }
-static int fake_poll(struct pollfd*p,nfds_t n,int timeout){if(reconnect_test)return reconnect_poll(p,n,timeout);if(n==1){now+=timeout;p[0].revents=POLLIN;power_polls++;return 1;}(void)timeout;now+=(scenario==2||scenario==4||scenario>=6)?100:2101;p[0].revents=0;p[1].revents=0;if(scenario==7)new_generation();if(scenario==8)p[0].revents=POLLIN;if(scenario==1)stop=1;if(scenario==2){p[0].revents=POLLIN;p[1].revents=POLLIN;}if(scenario==3||scenario==5)p[0].revents=POLLHUP;if(scenario==4){power_polls++;if(power_polls<=(suspend_expired?162:suspend_cancel?2:1))p[1].revents=POLLIN;else {p[0].revents=POLLHUP;if(suspend_stop)p[1].revents=POLLIN;}}if(output_fault>=3&&output_fault<=5&&grabbed){break_output();if(output_fault>=4)p[1].revents=0;}return 1;}
-static ssize_t fake_read(int fd,void*b,size_t size){(void)size;if(reconnect_test)return reconnect_read(fd,b);if(fd==0){*(char*)b=waiting?'Q':scenario==5?'T':scenario==4&&power_polls>1&&suspend_stop?'Q':scenario==4&&power_polls==1&&suspend_hint?'T':scenario==4&&power_polls==2&&suspend_cancel?'R':'P';return 1;}if(fd==10&&scenario==8&&grabbed){new_generation();struct ev e={0,0,1,30,1};memcpy(b,&e,sizeof e);return sizeof e;}if(fd==10&&scenario==2&&grabbed){struct ev e={0,0,1,output_fault==4?412:773,input_event++%2==0};memcpy(b,&e,sizeof e);return sizeof e;}errno=EAGAIN;return -1;}
+static int fake_poll(struct pollfd*p,nfds_t n,int timeout){if(reconnect_test)return reconnect_poll(p,n,timeout);
+ if(scenario==9&&n==4){
+  assert(timeout==50);
+  if(idle_polls)assert(generation_opens==1);
+  generation_opens=0;
+  now+=timeout;
+  if(++idle_polls==20)new_generation();
+  return 0;
+ }
+ if(n==1){now+=timeout;p[0].revents=POLLIN;power_polls++;return 1;}(void)timeout;now+=(scenario==2||scenario==4||scenario>=6)?100:2101;p[0].revents=0;p[1].revents=0;if(scenario==7)new_generation();if(scenario==8)p[0].revents=POLLIN;if(scenario==1)stop=1;if(scenario==2){p[0].revents=POLLIN;p[1].revents=POLLIN;}if(scenario==3||scenario==5)p[0].revents=POLLHUP;if(scenario==4){power_polls++;if(power_polls<=(suspend_expired?162:suspend_cancel?2:1))p[1].revents=POLLIN;else {p[0].revents=POLLHUP;if(suspend_stop)p[1].revents=POLLIN;}}if(output_fault>=3&&output_fault<=5&&grabbed){break_output();if(output_fault>=4)p[1].revents=0;}return 1;}
+static int sync_drop, exit_reports;
+static const char *expected_exit;
+static ssize_t fake_read(int fd,void*b,size_t size){
+ if(sync_drop&&fd==10&&grabbed){struct ev e={0,0,0,3,0};memcpy(b,&e,sizeof e);return sizeof e;}
+ (void)size;if(reconnect_test)return reconnect_read(fd,b);if(fd==0){*(char*)b=waiting?'Q':scenario==5?'T':scenario==4&&power_polls>1&&suspend_stop?'Q':scenario==4&&power_polls==1&&suspend_hint?'T':scenario==4&&power_polls==2&&suspend_cancel?'R':'P';return 1;}if(fd==10&&scenario==8&&grabbed){new_generation();struct ev e={0,0,1,30,1};memcpy(b,&e,sizeof e);return sizeof e;}if(fd==10&&scenario==2&&grabbed){struct ev e={0,0,1,output_fault==4?412:773,input_event++%2==0};memcpy(b,&e,sizeof e);return sizeof e;}errno=EAGAIN;return -1;}
 static ssize_t fake_write(int fd,const void*b,size_t size){
+ if(expected_exit&&fd==1&&size>=5&&!memcmp(b,"EXIT ",5)){
+  assert(released==1&&ungrabbed==1&&closed_input==1&&closed_output==1&&blocked_marker==1);
+  assert(size==strlen(expected_exit)&&!memcmp(b,expected_exit,size));
+  exit_reports++;
+ }
  if(reconnect_test)return reconnect_write(fd,b,size);
  if(fd==4&&recorded_stop_path[0]){
   FILE *file=fopen(recorded_stop_path,"wb");assert(file);
@@ -432,15 +450,26 @@ int main(void){
   char invalid[34];assert(!cytv_generation_read(invalid));
   generation_entropy_failure=0;new_generation();
  }
- for(scenario=6;scenario<=8;scenario++){
+ for(scenario=6;scenario<=9;scenario++){
   reset();fault=output_fault=0;char baseline[34],latest[34];assert(cytv_generation_read(baseline));
   char*args[]={"relay","setup",baseline,NULL};assert(relay_main(3,args)==29);
   assert(grabbed&&released==1&&ungrabbed==1&&closed_input==1&&closed_output==1);
   assert(blocked_marker==1&&watchdog_marker==0);assert(cytv_generation_read(latest)&&strcmp(baseline,latest));
  }
+ assert(idle_polls==20);
  closed_output_cleanup(0);closed_output_cleanup(2);closed_output_cleanup(5);
  for(int mode=0;mode<=6;mode++){output_backpressure(mode,0);}
  output_backpressure(1,7);
+ for(int tagged=0;tagged<2;tagged++)for(int dropped=0;dropped<2;dropped++){
+  if(tagged)assert(setenv("CYTV_RELAY_RELEASE_V1","1",1)==0);
+  else assert(unsetenv("CYTV_RELAY_RELEASE_V1")==0);
+  reset();scenario=2;fault=0;sync_drop=dropped;exit_reports=0;
+  expected_exit=!tagged?"EXIT 27\n":dropped?"EXIT 27 sync-dropped\n":"EXIT 27 triple-home\n";
+  char*args[]={"relay",NULL};
+  assert(relay_main(1,args)==27&&exit_reports==1);
+ }
+ assert(unsetenv("CYTV_RELAY_RELEASE_V1")==0);
+ sync_drop=0;expected_exit=NULL;
  for(scenario=0;scenario<4;scenario++){
   reset();fault=0;
   char baseline[34],latest[34];assert(cytv_generation_read(baseline));

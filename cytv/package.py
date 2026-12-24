@@ -150,6 +150,13 @@ def verify_root_rollback_format(data):
         if dirs-{str(parent) for file in files for parent in PurePosixPath(file).parents}:raise ValueError('Root rollback package has foreign directories')
 
 
+MAX_INVENTORY_BYTES = 16 * 1024 * 1024
+
+
+def connection_marker(connection):
+    return ('window.CYTVNoRootConnection = ' + json.dumps(connection) + ';\n').encode()
+
+
 def inventory_script(inventory):
     if not isinstance(inventory, dict) or not isinstance(inventory.get('apps'), list) or not inventory['apps']:
         raise ValueError('No usable apps were read from the TV. Installation stopped.')
@@ -159,7 +166,7 @@ def inventory_script(inventory):
     script = ('window.TV_APPS = ' + json.dumps(data, ensure_ascii=True) + ';\n').encode()
     if inventory.get('fallbackIcon'):
         script += ('window.CYTVPackagedIconFallback = ' + json.dumps(inventory['fallbackIcon']) + ';\n').encode()
-    if len(script) > 16 * 1024 * 1024:
+    if len(script) > MAX_INVENTORY_BYTES:
         raise ValueError('TV inventory exceeds the 16 MiB package limit')
     return script
 
@@ -173,24 +180,29 @@ def normalize_tv_name(value):
     return name
 
 
-def personalize(data, app, inventory, *, no_root_connection=None):
+def repack(data, files, *, shared_directories):
     parts = read_ar(data)
-    files = data_files(data)
     # Preserve execution from the validated regular files; tgz normalizes all
     # permissions to 0755/0644, without retaining setuid or other special bits.
     with tarfile.open(fileobj=io.BytesIO(parts['data.tar.gz']), mode='r:gz') as archive:
         executable = {member.name for member in archive if member.isfile() and member.mode & 0o111}
+    parts['data.tar.gz'] = tgz(files, executable=executable, directories=True, shared_directories=shared_directories)
+    return ar(parts)
+
+
+def personalize(data, app, inventory, *, no_root_connection=None):
+    files = data_files(data)
     script = inventory_script(inventory)
     if app == 'com.gathin.tvhome':
         popup_inventory = 'usr/palm/applications/' + app + '/ribbon-companion/files/apps.js'
         if popup_inventory in files:
             files[popup_inventory] = script
     if no_root_connection is not None:
-        script += ('window.CYTVNoRootConnection = ' + json.dumps(no_root_connection) + ';\n').encode()
+        script += connection_marker(no_root_connection)
+        if len(script) > MAX_INVENTORY_BYTES:
+            raise ValueError('TV inventory exceeds the 16 MiB package limit')
     files['usr/palm/applications/' + app + '/apps.js'] = script
-    parts['data.tar.gz'] = tgz(files, executable=executable, directories=True,
-                             shared_directories=app == 'com.gathin.tvhome')
-    return ar(parts), files
+    return repack(data, files, shared_directories=app in ('com.gathin.tvhome', RIBBON_APP)), files
 
 
 def personalize_root(bundle, inventory):

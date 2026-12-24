@@ -211,6 +211,22 @@ def developer_key(host, passphrase):
     return key, result.getvalue().encode()
 
 
+def _saved_developer_key(path):
+    """Only absence permits first sign-in. A bad local key is not a network outage."""
+    import paramiko
+    try:
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return None
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+            raise ValueError('Invalid saved key file')
+        return paramiko.RSAKey.from_private_key_file(str(path))
+    except (OSError, ValueError, paramiko.SSHException):
+        raise UserError('The local SSH key or connection data could not be read.',
+                        reason_code='ssh-key-file') from None
+
+
 def load_identity(path, secret):
     import paramiko
     try:
@@ -297,28 +313,33 @@ class SSH:
         self.root = root
 
     @classmethod
-    def connect(cls, profile, directory, secret, trust, identity_prompt=None, automatic=True, persist=True, *, previous_host_key_type=None):
+    def connect(cls, profile, directory, secret, trust, identity_prompt=None, automatic=True, persist=True, *,
+                previous_host_key_type=None, require_pin=False):
         import paramiko
         root_ssh = profile['edition'] == 'root' or profile.get('connection') == 'root-ssh'
         directory = Path(directory)
         require_original_ssh_identity(directory)
         known = directory / 'known_hosts'
-        if not persist:
-            # Internal inspection requires the original cytv pin, never TOFU or
-            # importing a replacement from the user's current OpenSSH config.
+        # A first sign-in interrupted after host approval can still need its
+        # client key. Like inspection, it must never accept a replacement pin.
+        pinned = not persist or require_pin
+        if pinned and (known.is_symlink() or not known.is_file()):
+            raise UserError('SSH host key was not verified. Connection cancelled.', reason_code='ssh-identity-unverified')
+        keys = trusted_host_keys(known, profile['host'], profile['port'],
+                                 import_standard=not pinned and previous_host_key_type is None)
+        if pinned:
             name = profile['host'] if profile['port'] == 22 else f"[{profile['host']}]:{profile['port']}"
-            if not known.is_file() or not paramiko.HostKeys(str(known)).lookup(name):
+            if not keys.lookup(name):
                 raise UserError('SSH host key was not verified. Connection cancelled.', reason_code='ssh-identity-unverified')
             profile = dict(profile)
         client = paramiko.SSHClient()
-        keys = trusted_host_keys(known, profile['host'], profile['port'], import_standard=previous_host_key_type is None)
         for name, values in keys.items():
             for kind, value in values.items():
                 client.get_host_keys().add(name, kind, value)
 
         class PinnedPolicy(paramiko.MissingHostKeyPolicy):
             def missing_host_key(self, connection, hostname, key):
-                if not persist or not trust(fingerprint(key), root_ssh):
+                if pinned or not trust(fingerprint(key), root_ssh):
                     raise UserError('SSH host key was not verified. Connection cancelled.', reason_code='ssh-identity-unverified')
                 connection.get_host_keys().add(hostname, key.get_name(), key)
                 save_host_keys(connection.get_host_keys(), known)
@@ -338,32 +359,51 @@ class SSH:
                 return transport
 
             options['transport_factory'] = select_host_key_type
+        raw = None
         if not root_ssh:
             # Developer Mode SSH servers may accept only ssh-rsa and omit
             # server-sig-algs; Paramiko otherwise attempts an RSA SHA-2 signature.
             options['disabled_algorithms'] = {'pubkeys': ['rsa-sha2-512', 'rsa-sha2-256']}
             keyfile = directory / 'developer-key.pem'
-            if keyfile.exists():
-                options['pkey'] = paramiko.RSAKey.from_private_key_file(str(keyfile))
-            elif not persist:
+
+            def new_client_key():
+                nonlocal raw
+                prompt = CredentialPrompt('Developer Mode passphrase: ', 'developer')
+                key, raw = developer_key(profile['host'], secret(prompt))
+                return key
+
+            key = _saved_developer_key(keyfile)
+            if key is None and not persist:
                 client.close()
                 raise UserError('The saved Developer Mode key is required for recovery. Recovery data was kept.', reason_code='ssh-identity-unverified')
+            if require_pin:
+                # The strategy runs after the host key check. A previous attempt
+                # may already have written the client key before it lost power.
+                class PinnedDeveloperAuth:
+                    def authenticate(self, transport):
+                        credential = key if key is not None else new_client_key()
+                        remaining = transport.auth_publickey('prisoner', credential)
+                        if remaining or not transport.is_authenticated():
+                            raise paramiko.AuthenticationException('Developer Mode sign-in was not confirmed')
+
+                options['auth_strategy'] = PinnedDeveloperAuth()
             else:
-                key, raw = developer_key(profile['host'], secret(CredentialPrompt('Developer Mode passphrase: ', 'developer')))
-                options['pkey'] = key
-                # Store only after a successful SSH authentication.
+                options['pkey'] = key if key is not None else new_client_key()
         else:
             options['auth_strategy'] = root_auth(secret, profile, identity_prompt, automatic, password_fallback=not persist)
         try:
             client.connect(**options)
-            if persist:
+            if not pinned:
                 save_host_keys(client.get_host_keys(), known)
-            if persist and not root_ssh and not keyfile.exists():
+            if raw is not None:
+                if keyfile.exists() or keyfile.is_symlink():
+                    raise UserError('The local SSH key or connection data could not be read.',
+                                    reason_code='ssh-key-file')
                 private_write(keyfile, raw)
             return cls(client, root=root_ssh)
         except AgentLoginFailed:
             client.close()
-            if not persist or not automatic or identity_prompt is None:
+            if pinned or not automatic or identity_prompt is None:
                 raise
             # Signing refusal can close Paramiko's transport. The user explicitly
             # chooses a manual retry; its new connection verifies the pin again.
@@ -430,6 +470,9 @@ class SSH:
         deadline, total = time.monotonic() + timeout, 0
         stderr_tail, storage_full = b'', False
         while time.monotonic() < deadline:
+            # Snapshot termination before inspecting buffers. A final packet
+            # can arrive between either readiness probe and the exit status.
+            finished = channel.closed or (channel.eof_received and channel.exit_status_ready())
             if channel.recv_ready():
                 data = channel.recv(65536)
                 total += len(data)
@@ -444,7 +487,7 @@ class SSH:
                 stderr_tail = stderr_tail[-64:]
                 if total > 8 * 1024 * 1024:
                     raise UserError('TV response exceeded the size limit.')
-            elif channel.exit_status_ready() or channel.closed:
+            elif finished:
                 # Paramiko wakes its exit-status waiter on close, even without a status.
                 status = channel.recv_exit_status()
                 if status != 0:
@@ -554,6 +597,13 @@ class SSH:
                                 if paths:
                                     error.home_conflict_paths = paths['home_conflict_paths']
                         if isinstance(reply,dict) and reply.get('returnValue') is False:
+                            enable = reply.get('root_enable_failure')
+                            if error.exit_status == 1 and isinstance(enable, dict):
+                                from .root_action_failure import enable_failure_details
+                                attempt = enable.get('attempt')
+                                detail = enable_failure_details(enable)
+                                if detail and isinstance(attempt, str) and re.fullmatch('[a-f0-9]{32}', attempt):
+                                    error._root_enable_failure = (attempt, detail)
                             retry = reply.get('retained_retry_attempt')
                             if (set(reply) == {'returnValue', 'retained_retry_attempt'} and type(retry) is list
                                     and len(retry) == 2 and retry[0] != retry[1]

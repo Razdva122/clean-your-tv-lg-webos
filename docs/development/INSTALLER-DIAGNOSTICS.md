@@ -50,6 +50,12 @@ or Doctor command. An earlier install attempt remains in failure history when
 available. Reports saved before this field was introduced cannot recover the
 outcome of their original request.
 
+A verified non-UHD No-root Developer Mode install also records
+`tv.popup_output` as `1280x720`, `1920x1080` or `unavailable`. Compare it with
+`tv.graphics_resolution`, the selected package size. The optional output
+check runs only during package selection. No Wayland messages, output names
+or device descriptors are exported. See [popup coverage](HOME-GRAPHICS-RESOLUTION.md#no-root-popup-coverage).
+
 <a id="no-root-icon-inventory-next-candidate-311"></a>
 
 ## No-root icon inventory (v1.13.0, #311)
@@ -99,11 +105,18 @@ means the remote aggregate check was submitted but its substep result could not
 be established, such as after transport failure. The existing Updater check now
 returns only a fixed failed-boundary marker, distinguishing its integrity/bootstrap
 from the rollback baseline/cache/package checks. Its separate service transaction
-read remains mandatory. The original success marker, predicates, call order,
-timeouts and continuation decision remain unchanged. No extra probes are added.
-The `binding` category groups refusal/error of the existing locked recovery proof;
-it does not export tokens, generations, transactions, hashes, routes, paths or
-exception text, and it cannot identify a discarded historical health-context cause.
+read remains mandatory. The locked recovery proof reports the failed step as
+`binding_step` when available. It never exports identity values, paths,
+routes or exception text. Transport failures report `unavailable`.
+
+After boot or explicit Off advances disabled intent, an older restored binding
+cannot authorize activation. For a verified product receipt at `enable`, an
+unpublished staged trial with both identity fields still zero can report
+`home-off-only` and `binding_step: retired-unpublished`. This requires the
+same restored routing transaction, exact live LG baseline, all locks and
+the usual package and updater checks. Review recovery options offers only
+local completion with Home control off. Confirmation repeats the proof
+before archiving the receipt. No package or TV setting changes.
 
 These fields explain a generic `observation-unverified` refusal; they do not fill
 installation preflight checks that recovery never ran. Recovery checks can execute
@@ -171,6 +184,48 @@ the current operation and removal intent. It exports the reason code alone.
 If the command exits before returning a diagnostic, only the SSH failure is
 available. Missing journals still use the ordinary removal continuation.
 Previously saved reports cannot recover reasons that were discarded.
+
+## Root input readiness (#1089)
+
+Use **Diagnostics → Check connection and create a diagnostic report** with the
+saved Root connection, including when Home activation is pending. Leave the
+remote untouched during the check. The installer samples current key-state
+flags twice, one second apart, without reading key events or starting Home.
+`tv.root_input_readiness` reports separate `magic` and `ir` categories.
+
+- `released` means both samples were clear. `cursor-only` means only the Magic
+  Remote cursor-show notification was set in both samples. `held` means a
+  button or another flag was present at both checks.
+- `changed` means the categories differed. `missing`, `ambiguous` and
+  `unsupported` describe discovery and Home/Back capabilities. A failed
+  observation gives `state: unavailable`.
+
+These are present-time observations. They cannot establish which flags were
+set during a previous attempt. No raw bitmaps, button identities, event
+history or device paths are exported. The observations never authorize
+activation, recovery or a retry.
+
+## Root Home activation failures (#1089)
+
+For a failed `deploy.py enable`, inspect `ssh_command.enable_failure` in the
+saved diagnostic. After Recovery, check `first_failure.ssh_command.enable_failure`
+for the original attempt. A later `observation_failure` describes a separate
+operation. The SSH exit status and any independent health observations remain
+available.
+
+`reason` identifies the observed refusal. For example, `observer-exited` means
+the emergency observer exited before activation. `candidate-readback-mismatch`
+means the observed Home routing differed from the requested state. Neither
+identifies why the device reached that state. For an unclassified exception,
+use `runtime-error` or `driver-error` with `exception_type`, the optional
+project source basename and line number, and numeric `errno` when available.
+`child-no-diagnostic` means the runtime process failed without a usable reply.
+
+The installer accepts only a bounded failure reply matching the current
+driver invocation. It discards the attempt identifier, exception text,
+commands, paths and raw replies. Older installations and missing or invalid
+driver replies can leave the field absent. Never retry activation just to
+collect this field. Existing reports cannot recover discarded details.
 
 ## Root driver install failures (source preparation, #397)
 
@@ -705,6 +760,45 @@ SSH-127 deployment cause. See [the passive contract](ROOT-PASSIVE-DIAGNOSTICS.md
 and [dated checks/limits](../history/2026-11-02-root-pinned-passive-inspection.md).
 
 
+For Root on Node.js 0.12.2, `status --read-only` preserves the start and completion of
+`apply`, `refresh` and `finalize` in `tv.root_beta_state.deployment_stage`.
+A start checkpoint precedes the child process and cannot establish its outcome.
+At `provision-finalize-starting`, optional `unbound_finalize_failure` contains
+only recognized categories from the last readable recovery failure. It may
+predate this operation. Missing or unsafe records leave the checkpoint visible.
+Neither field proves package state or authorizes continuation.
+
+<a id="inspect-the-current-root-beta-startup-task-410"></a>
+
+## Inspect the current Root startup task on Node.js 0.12.2 (#410)
+
+For an interrupted embedded Root installation after verified removal, the
+maintainer can use the original installer account and its pinned SSH profile.
+This is an explicit live service query. Ordinary passive status stays unchanged.
+
+```sh
+cytv status --read-only --edition root --check-root-activity
+```
+
+The check requires the saved operation and both original manifest hashes.
+It checks the matching open product lease, request, finalize checkpoint,
+private activity definition, intent and pending proof before and after one
+Activity Manager inventory read. The stock client uses its default identity.
+Only the category leaves the TV. No restart, installation, registration,
+cancellation, file update or recovery action is requested.
+
+| `startup_activity` | Meaning at the time of the read |
+| --- | --- |
+| `matched` | One task has the expected creator, name, callback, trigger, parameters and required type flags. |
+| `absent` | A nonempty, valid inventory contains no task of that name. |
+| `mismatch` | The same name has a different owner or definition. |
+| `unavailable` | The binding, local evidence, service reply or uniqueness check was insufficient. |
+
+A match permits investigating finalization without resubmission. It cannot
+identify which request created the task, establish callback execution or
+authorize recovery. Absence cannot distinguish a failed submission from a
+later disappearance. Preserve the original operation in every case.
+
 ## Candidate: retained Root activation observations (#334)
 
 `tv.root_diagnostics` is an additive, revalidated projection. It contains only
@@ -713,8 +807,20 @@ and [dated checks/limits](../history/2026-11-02-root-pinned-passive-inspection.m
 App metadata and release metadata are observations, not verification of private
 runtime bytes. Existing recovery integrity/current-product checks remain separate.
 Product readback merges its result into the retained status rather than erasing
-runtime/readiness observations. A retained pre-enable status is explicitly marked
-`observation_phase: before-enable`; it is not a post-failure readback. Root activation receives the advisory
+runtime/readiness observations. The `status.observation_phase` field dates the
+runtime observation only. The product summary can come from an earlier read.
+
+- `before-enable` retains the last runtime observation before the enable attempt.
+  Older installers could keep this label after replacing the runtime fields
+  during recovery. Treat the timing in those reports as uncertain.
+- `after-enable-attempt` means a subsequent status reply returned observable
+  fields. During recovery these can already reflect restored LG Home. Assess
+  recovery from its separate verification result. A later inactive guardian
+  cannot establish why startup stopped.
+- `after-enable-unconfirmed` means the subsequent read failed, was refused or
+  lacked a usable observation. Preserve the original enable error for analysis.
+
+Root activation receives the advisory
 `root-activation-pending` recovery category instead of `other-edition`.
 
 For an installed recovery-only Root, status/doctor/recovery sends a bounded,
@@ -750,6 +856,25 @@ The separately confirmed Home-off completion archives the original local receipt
 and repeats existing activation eligibility checks before resolving that pending
 activation. It neither enables Home nor updates code. See the [candidate recovery
 path](../RECOVERY.md#candidate-finish-verified-root-setup-with-home-control-off).
+
+## No-root package rejection and cleanup (#1105)
+
+For a failed install, `luna.component` comes from the authenticated request
+slot. A pending removal can recover `restart_evidence.failed_install_component`
+from a surviving original IPK failure receipt, even for an older host. Missing
+evidence leaves the component unknown. A terminal removal does not identify
+the failed install slot.
+
+For access failures during the private sweep, `no_root_cleanup.packages` lists
+fixed component, filesystem operation, error code and residue categories.
+`metadata` means the only entry observed was a regular `packageinfo.json`.
+No file contents, names from directory listings or arbitrary paths are
+exported. These observations cannot authorize clearing a pending operation.
+
+No-root Ribbon personalization keeps the same SDK parent directories as the
+builder, following the [opkg reproduction](../history/2026-11-04-opkg-parent-reproduction.md).
+The extractor can report success despite missing files. This is a separate
+compatibility check from the retail installer's `FAILED_IPKG_INSTALL` reply.
 
 ## Temporary storage on ramfs (#434, #410)
 
@@ -974,6 +1099,15 @@ label the recorded close result by its source (failure or last_failure).
 An older guardian or a failure confined to the subsequent LG Home
 launch can leave this field absent. Absence does not prove a successful close.
 
+On webOS 6, a failed Root removal can also include `cleanup_probe.surface_result`
+from the existing Surface Manager check. `cytv-visible` means the foreground
+list reports the Root window. `home-unconfirmed` means no visible LG Home
+was established. `other-visible` records another visible window alongside
+LG Home. Unavailable or malformed replies yield `unreadable`. Ambiguous or
+conflicting observations yield `unknown`. These categories describe one
+readback and cannot establish whether a close or launch succeeded. The field
+contains no window details and requires no additional calls.
+
 Only the same child invocation's bounded failed reply supplies this context. It
 still exits unsuccessfully and propagates the original subprocess exception; it
 never supplies stock-routing proof or changes cleanup admission, ordering,
@@ -998,6 +1132,12 @@ readback. The installer uses this evidence for diagnosis only. A previous
 verified cleanup and a later inspection failure can both be valid observations.
 The later inspection must still verify the retained receipt and current TV state
 before a new installation is allowed.
+
+When native installation stops with `clean-handoff-refused`, check
+`status.product.failure.inspect_check`. A `route-changed` value means the
+current stock Home proof failed. It does not identify which routing check
+failed. The worker exports only recognized codes from the stock proof helper.
+Command arguments and raw output stay out of the report.
 
 ## Review support outcomes across releases
 

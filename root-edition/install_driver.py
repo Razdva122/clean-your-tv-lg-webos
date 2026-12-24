@@ -43,14 +43,25 @@ def cleanup_probe_details(value):
     if reason in ('effect_busy','ui_release_failed'):
         result['native_reason']=reason
         close=value.get('close_result')
-        if reason=='ui_release_failed' and isinstance(close,str) and re.fullmatch(r'command-failed|invalid-reply|rejected(?:--?[0-9]{1,4})?',close):
+        if reason=='ui_release_failed' and isinstance(close,str) and re.fullmatch(r'command-failed|invalid-reply|legacy-not-running-no-code|legacy-no-app-description|rejected(?:--?[0-9]{1,4})?',close):
             result['close_result']=close
         check=value.get('restore_check')
         if reason=='ui_release_failed' and check in ('native-stop-unverified','stock-foreground-unavailable',
                 'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
                 'stock-routing-unverified'):
             result['restore_check']=check
+            surface = value.get('surface_result')
+            if type(surface) is str and (
+                    check == 'stock-surface-unavailable' and surface == 'unreadable'
+                    or check == 'stock-surface-unverified' and surface in (
+                        'cytv-visible', 'home-unconfirmed', 'other-visible', 'unknown', 'unreadable')):
+                result['surface_result'] = surface
     return result
+
+
+PREVIEW_CHECKS = ('preview_state_changed', 'preview_fence_unverified', 'preview_registration_unverified',
+                  'preview_process_unverified', 'preview_restart_unverified', 'installer_not_idle',
+                  'preview_inventory_unavailable', 'preview_process_unavailable', 'preview_installer_unavailable')
 
 
 def failure_summary(error):
@@ -61,8 +72,21 @@ def failure_summary(error):
     allowed=('CalledProcessError','TimeoutExpired','ValueError','RuntimeError','OSError',
              'PermissionError','FileNotFoundError','TypeError','KeyError','TimeoutError','AttributeError')
     result={'exception_type':name if name in allowed else 'unknown'}
+    if isinstance(error,ValueError) and len(error.args)==1 and error.args[0] in PREVIEW_CHECKS:
+        result['preview_check']=error.args[0]
     if isinstance(error,subprocess.CalledProcessError) and type(error.returncode) is int and -255<=error.returncode<=255:
         result['exit_status']=error.returncode
+        # Both inspection and native installation recheck a completed removal.
+        # Only the stock-proof helper's exact diagnostic can leave the TV.
+        if (error.returncode == 1 and isinstance(error.cmd, list) and len(error.cmd) >= 3
+                and error.cmd[0] == '/usr/bin/node'
+                and isinstance(error.cmd[1], str) and error.cmd[1].endswith('/cleanup_tail.js')
+                and error.cmd[2] == 'stock-proof'):
+            for check in ('route-changed', 'original-removal-required', 'different-removal-intent',
+                          'unsafe-cleanup-directory', 'unsafe-cleanup-member', 'cleanup-guard-failed'):
+                if error.stderr == ('CYTV_CLEAN_TAIL: ' + check + '\n').encode():
+                    result['inspect_check'] = check
+                    break
     if isinstance(error,OSError) and type(error.errno) is int and 0<=error.errno<=4095:
         result['errno']=error.errno
     step=getattr(error,'cleanup_step',None)
@@ -406,6 +430,13 @@ class Coordinator:
             return self.device.remove(checkpoint)
         return self._run(identifier,'remove',perform)
 
+    @staticmethod
+    def _require_initial_removal(lease, identifier):
+        # Only a first reservation can precede creation of its removal journal.
+        if (lease['stage'] != 'reserved' or lease['terminal']
+                or lease['journal'] != 'product-'+identifier+'.json'):
+            raise Busy()
+
     def removal_target(self, identifier):
         """Read current TV ownership without changing the retained host history."""
         identifier=operation_id(identifier)
@@ -415,7 +446,9 @@ class Coordinator:
         goal=None
         if lease and lease['owner']=='clean-removal':
             record=_optional_record(self.store,'clean-removal-'+selected)
-            if record is not None:
+            if record is None:
+                self._require_initial_removal(lease, selected)
+            else:
                 if (record.get('schema')!=1 or record.get('protocol')!='clean-removal-v1'
                         or record.get('operation')!=selected):raise Busy()
                 if record.get('final_fence')==lease['id']:
@@ -641,9 +674,10 @@ class Coordinator:
                 return self._finish_clean(record,lease)
             if record is None:
                 if lease['owner'] == 'clean-removal':
-                    # Fresh reservation may have crashed before the first write;
-                    # a different removal selector must never take it over.
-                    if lease['journal'] != 'product-'+identifier+'.json':
+                    # Repeat target admission under both locks before writing.
+                    if lease['journal'] == 'product-'+identifier+'.json':
+                        self._require_initial_removal(lease, identifier)
+                    else:
                         match=re.fullmatch(r'product-([a-f0-9]{32})\.json',lease['journal'])
                         completed=_optional_record(self.store,'clean-removal-'+match.group(1)) if match else None
                         if (not completed or completed.get('final_fence')!=lease['id']
@@ -659,6 +693,18 @@ class Coordinator:
                             or binding.get('lease')!=lease['id'] or binding.get('operation')!=lease['journal'][8:-5]
                             or not re.fullmatch('[a-f0-9]{64}',str(binding.get('plan_sha256','')))
                             or identifier==binding['operation']):raise Busy()
+                elif lease['owner']=='system-engine':
+                    # Engine-only repair finishes without handing ownership to a product worker.
+                    from installation import JOURNALS
+                    path, field, finished = JOURNALS['system-engine']
+                    if not lease['terminal'] or lease['journal'] != path.name or lease['stage'] not in finished:
+                        raise Busy()
+                    engine = self.read(path)
+                    if (not isinstance(engine, dict) or type(engine.get('schema')) is not int
+                            or engine['schema'] != 1 or engine.get('lease') != lease['id']
+                            or engine.get(field) != lease['stage'] or not isinstance(engine.get('id'), str)
+                            or not re.fullmatch('[a-f0-9]{32}', engine['id'])):
+                        raise Busy()
                 elif lease['owner']=='system-replace':
                     if not lease['terminal'] or lease['stage']!='complete' or lease['journal']!='system-replacement.json':
                         raise Busy()
@@ -680,6 +726,8 @@ class Coordinator:
                                         'submission':_optional_record(self.store,'submission-'+original_id),
                                         'removal':_optional_record(self.store,'removal-'+lease['id']),
                                         'components':{key:self.read(path) for key,(path,_,_) in JOURNALS.items()}})
+                if lease['owner']=='system-engine' and record['original']['components']['system-engine'] != engine:
+                    raise Busy()
                 self.store.write(name, record)
             if (record.get('protocol') != 'clean-removal-v1' or record.get('operation') != identifier
                     or record.get('lease') != lease['id'] or record.get('removal')!=intent): raise Busy()
@@ -698,6 +746,16 @@ class Coordinator:
             import os
             stages=list(getattr(self.device,'previous_stages',()))
             if getattr(self.device,'payload',None) is not None:stages.append(self.device.payload)
+            from install_device import TEMP, support_stage_path, volatile_purge_required, volatile_restart
+            retained = [Path(p) for p in stages] + [Path(item['path']) for item in support]
+            if (any(p.parent == TEMP and support_stage_path(p, 'product') and os.path.lexists(p)
+                    for p in retained) and volatile_purge_required()):
+                # Preserve the last durable step, even across a lost SSH reply.
+                # Do not adopt an inode from an old unprotected upload.
+                # The CLI handles an active cleanup_error before restart
+                # instructions. Keep the prior failure in the journal and
+                # last_failure, without reporting it as this attempt's error.
+                return dict(record, cleanup_error=None, **volatile_restart())
             for path in stages:
                 path=Path(path)
                 if str(path) in {item['path'] for item in support} or not os.path.lexists(path):continue
@@ -1131,7 +1189,6 @@ def wait_submission_parent(parent):
 def main():
     import argparse
     import json
-    import subprocess
     from pathlib import Path
     from install_device import LocalDevice, checked_store, support_stage_path
     from installation import STATE
@@ -1274,16 +1331,6 @@ def main():
                   'private_members_remain', 'owned_activity_remains', 'owned_input_registration_remains')
             if type(error) is ValueError and len(error.args)==1 and error.args[0] in checks:
                 detail['inspect_check']=error.args[0]
-            if (isinstance(error, subprocess.CalledProcessError)
-                    and isinstance(error.cmd, list) and len(error.cmd)>=3
-                    and error.cmd[0]=='/usr/bin/node'
-                    and isinstance(error.cmd[1], str) and error.cmd[1].endswith('/cleanup_tail.js')
-                    and error.cmd[2]=='stock-proof'):
-                for check in ('route-changed', 'original-removal-required', 'different-removal-intent',
-                              'unsafe-cleanup-directory', 'unsafe-cleanup-member', 'cleanup-guard-failed'):
-                    if error.stderr==('CYTV_CLEAN_TAIL: '+check+'\n').encode():
-                        detail['inspect_check']=check
-                        break
             result['failure']=detail
         if args.action=='inspect' and isinstance(error,ValueError) and error.args in (('support_stage_remains',),('live_original_worker',)):
             result['reason']='restart-required'

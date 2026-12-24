@@ -103,7 +103,8 @@ class DomainBlockingTests(unittest.TestCase):
               patch.object(update_guard, 'control', return_value=nullcontext()),
               patch.object(runtime, 'execute', return_value='restored'),
               patch.object(runtime, 'domain_blocking') as control,
-              patch.object(boot_gate, 'observation') as observe):
+              patch.object(boot_gate, 'observation') as observe,
+              patch.object(boot_gate, 'wait', side_effect=lambda observe, timeout: observe() == (True, False))):
             self.assertEqual(runtime.main('boot'), 'restored')
             observe.assert_not_called()
             self.table.touch()

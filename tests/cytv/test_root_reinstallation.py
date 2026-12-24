@@ -12,7 +12,7 @@ from cytv import cli, state
 
 class RootReinstallationFlowTests(unittest.TestCase):
     def run_install(self, pending=False, approve=True, non_interactive=False, native=False, extra=(), manifest=None,
-                    preflight=None, yes=True, answer=None):
+                    preflight=None, yes=True, answer=None, home_record='CYTV_HOME absent'):
         with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.Installer') as cls, \
                 patch('cytv.cli.package.verify_payload', return_value=manifest or {}):
             (Path(tmp) / 'fallback.png').write_bytes(b'fallback')
@@ -25,6 +25,8 @@ class RootReinstallationFlowTests(unittest.TestCase):
             inst = cls.return_value
             inst.home_manager = None  # Installer default; a Mock attribute would read as a mode.
             inst.root_reinstall_home = None
+            from cytv.home_chooser import PROBE
+            inst.remote.run.side_effect = lambda cmd, **kw: 'CYTV_HOME_CHOOSER 0 0 0' if cmd == PROBE else home_record
             inst.manifest = manifest or {}
             if native:
                 def retained_native(**_):
@@ -42,8 +44,11 @@ class RootReinstallationFlowTests(unittest.TestCase):
             inst.install.return_value = {'home_changed': True, 'updates_ready': True}
             inst.has_root_updater.return_value = True
             questions, output = [], []
+            self.output = output
             def ask(question):
                 questions.append(str(question))
+                if 'Reinstall Root using this installer' in question:
+                    return 'y'
                 if answer is not None:
                     return answer(str(question))
                 return ('y' if approve else 'n') if 'Reinstall Root?' in question else 'n'
@@ -134,6 +139,30 @@ class RootReinstallationFlowTests(unittest.TestCase):
         self.assertEqual(inst.home_manager, home_chooser.MANAGER)
         inst.install.assert_called_once()
 
+    def test_chooser_recheck_discovers_existing_root_before_any_replacement(self):
+        from cytv.root_capabilities import RootCapabilityError
+        from cytv import home_chooser
+        attempts = []
+
+        def preflight(info, **options):
+            attempts.append(options)
+            if len(attempts) == 1:
+                info['root_compositor_failure'] = 'keyfilters-incompatible'
+                info['root_keyfilters_probe'] = {'state': 'incompatible', 'predicate': 'path-outside-contract',
+                    'entries': [{'source': 'home-chooser-directory', 'file_state': 'present'}]}
+                raise RootCapabilityError()
+            raise ExistingRoot('existing')
+
+        with patch('cytv.home_chooser.require_lg_home') as selected, \
+                patch('cytv.home_chooser.offer', return_value=home_chooser.STANDARD), \
+                patch('cytv.home_handoff.takeover') as takeover:
+            _, inst, questions, _ = self.run_install(preflight=preflight, yes=False,
+                                                      answer=lambda q: 'n' if 'Reinstall Root?' in q else 'y')
+        self.assertTrue(selected.call_args.kwargs['releasing'])
+        self.assertTrue(any('Reinstall Root?' in q for q in questions), questions)
+        inst.install.assert_not_called()
+        takeover.assert_not_called()
+
     def test_reinstall_offers_the_home_button_step_before_removal(self):
         # Home Chooser mode (#997): a reinstall asks before anything is removed
         # and saves the choice for the removal receipt.
@@ -141,7 +170,7 @@ class RootReinstallationFlowTests(unittest.TestCase):
         for choice, manager in ((home_chooser.MANAGER, home_chooser.MANAGER), (home_chooser.STANDARD, None)):
             with self.subTest(choice=choice):
                 order = []
-                def offer(installer, ask, write):
+                def offer(installer, ask, write, **_):
                     order.append('offer')
                     return choice
                 def answer(question):
@@ -157,6 +186,87 @@ class RootReinstallationFlowTests(unittest.TestCase):
                 self.assertEqual(inst.root_reinstall_home, choice)
                 self.assertEqual(selected.call_count, 1 if manager else 0)
                 self.assertEqual(inst.install.call_args.kwargs, {'reinstall': 'installed'})
+
+    def test_recorded_home_mode_is_offered_first_and_kept_with_yes(self):
+        from cytv import home_chooser
+        manager = home_chooser.MANAGER
+        for recorded, yes, expected in ((manager, False, {'current': manager, 'keep': False}),
+                                        (None, False, {'current': home_chooser.STANDARD, 'keep': False}),
+                                        (manager, True, {'current': manager, 'keep': True}),
+                                        (None, True, {'current': home_chooser.STANDARD, 'keep': True})):
+            with self.subTest(recorded=recorded, yes=yes), \
+                    patch.object(home_chooser, 'recorded', return_value=recorded), \
+                    patch.object(home_chooser, 'offer', return_value=recorded) as offer, \
+                    patch.object(home_chooser, 'require_lg_home') as selected:
+                code, inst, _, output = self.run_install(
+                    yes=yes, answer=lambda question: 'y' if 'Reinstall Root?' in question else '')
+                self.assertEqual(code, 0, str(output))
+                self.assertEqual(offer.call_args.kwargs, expected)
+                self.assertEqual(inst.home_manager, recorded)
+                self.assertEqual(inst.root_reinstall_home, recorded)
+                self.assertEqual(selected.call_count, 1 if recorded else 0)
+
+    def test_yes_keeps_verified_mode_but_still_requires_reinstall_approval(self):
+        from cytv import home_chooser
+        with patch.object(home_chooser, 'observe', return_value={'installed': True, 'launcher_active': False}):
+            code, inst, questions, _ = self.run_install(home_record='CYTV_HOME home-chooser\n', approve=False)
+        self.assertEqual(code, 0)
+        self.assertEqual(inst.home_manager, home_chooser.MANAGER)
+        self.assertTrue(any('Reinstall Root?' in q for q in questions))
+        self.assertFalse(any('Home button' in q for q in questions))
+        inst.install.assert_not_called()
+
+    def test_yes_asks_for_the_home_mode_when_the_record_is_unreadable(self):
+        from cytv import home_chooser
+        for answer, manager in (('1', None), ('2', home_chooser.MANAGER)):
+            asked = []
+            def reply(question):
+                if 'Home button' in question:
+                    asked.append(question)
+                    return answer
+                return 'y' if 'Reinstall Root?' in question else 'n'
+            with self.subTest(answer=answer), \
+                    patch.object(home_chooser, 'observe', return_value={'installed': True, 'launcher_active': False}):
+                code, inst, _, output = self.run_install(home_record='CYTV_HOME invalid', answer=reply)
+                self.assertEqual(code, 0, str(output))
+                self.assertEqual(len(asked), 1)
+                self.assertEqual(inst.home_manager, manager)
+                self.assertEqual(inst.root_reinstall_home, manager or home_chooser.STANDARD)
+                self.assertEqual(inst.install.call_args.kwargs, {'reinstall': 'installed'})
+
+    def test_home_button_choice_is_shown_before_the_confirmation(self):
+        # Home Chooser mode (#997): the owner sees the choice between the version
+        # list and the question, for an installation and a reinstallation.
+        from cytv import home_chooser
+        lines = {home_chooser.MANAGER: home_chooser.CHOOSER_DETAIL, home_chooser.STANDARD: home_chooser.CYTV_DETAIL}
+        for question, preflight in (('Install these versions?', lambda tv_info, **kw: None),
+                                    ('Reinstall Root?', None)):
+            for choice in (home_chooser.MANAGER, home_chooser.STANDARD, None):
+                with self.subTest(question=question, choice=choice):
+                    shown = []
+                    def answer(prompt):
+                        if question in prompt:
+                            shown.append(' '.join(' '.join(map(str, self.output)).split()))
+                            return 'n'
+                        return ''
+                    with patch('cytv.home_chooser.offer', return_value=choice), \
+                            patch('cytv.home_chooser.require_lg_home'):
+                        code, inst, _, output = self.run_install(preflight=preflight, yes=False, answer=answer)
+                    self.assertEqual(code, 0, str(output))
+                    inst.install.assert_not_called()
+                    self.assertEqual(len(shown), 1, str(output))
+                    text = shown[0].split('versions in this installer')[-1]
+                    for value, line in lines.items():
+                        self.assertEqual(text.count(line), 1 if value == choice else 0, text)
+
+    def test_home_chooser_option_is_shown_before_the_confirmation(self):
+        from cytv import home_chooser
+        with patch('cytv.home_chooser.require_lg_home'):
+            code, _, _, output = self.run_install(preflight=lambda tv_info, **kw: None, yes=False,
+                                                  extra=['--home-manager', 'home-chooser'],
+                                                  answer=lambda q: 'n' if 'Install these versions?' in q else '')
+        self.assertEqual(code, 0, str(output))
+        self.assertIn(home_chooser.CHOOSER_DETAIL, ' '.join(' '.join(map(str, output)).split()))
 
     def test_reinstall_without_home_chooser_records_no_choice(self):
         with patch('cytv.home_chooser.offer', return_value=None) as offered:
@@ -174,7 +284,7 @@ class RootReinstallationFlowTests(unittest.TestCase):
         self.assertEqual(code, 0, str(output))
         self.assertEqual(inst.root_reinstall_home, 'home-chooser')
 
-    def run_continuation(self, home, extra=()):
+    def run_continuation(self, home, extra=(), preflight=None):
         """Reopen the desktop installer after verified removal of a reinstall."""
         import hashlib, json
         with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.Installer') as cls, \
@@ -193,7 +303,8 @@ class RootReinstallationFlowTests(unittest.TestCase):
             inst.home_manager = None
             inst.root_reinstall_home = None
             inst.manifest = {}
-            inst.preflight.side_effect = None
+            if preflight:
+                inst.preflight.side_effect = lambda **kw: preflight(cls.call_args.kwargs['tv_info'], **kw)
             inst.status.return_value = {'deployment_stage': 'installed-recovery-only',
                                        'device': {'result': {'recovery': {'integrity_verified': True}}}}
             inst.version_summary.return_value = []
@@ -208,6 +319,26 @@ class RootReinstallationFlowTests(unittest.TestCase):
                             ask=lambda question: 'y', write=write, connect=lambda *_: MagicMock(),
                             payload_root=Path(tmp))
             return code, inst, output
+
+    def test_chooser_retry_keeps_verified_cleanup_and_saved_home_choice(self):
+        from cytv.root_capabilities import RootCapabilityError
+        attempts = []
+
+        def preflight(info, **options):
+            attempts.append(options)
+            if len(attempts) == 1:
+                info['root_compositor_failure'] = 'keyfilters-incompatible'
+                info['root_keyfilters_probe'] = {'state': 'incompatible', 'predicate': 'path-outside-contract',
+                    'entries': [{'source': 'home-chooser-directory', 'file_state': 'present'}]}
+                raise RootCapabilityError()
+
+        with patch('cytv.home_chooser.require_lg_home') as selected, \
+                patch('cytv.home_chooser.offer', side_effect=AssertionError('choice already saved')):
+            _, inst, _ = self.run_continuation('cytv', preflight=preflight)
+        self.assertTrue(selected.call_args.kwargs['releasing'])
+        self.assertEqual(attempts, [dict(install=True, home_interfaces=True, after_verified_removal=True)] * 2)
+        self.assertEqual(inst.root_reinstall_home, 'cytv')
+        inst.install.assert_called_once()
 
     def test_resumed_reinstall_keeps_the_saved_home_button_choice(self):
         from cytv import home_chooser

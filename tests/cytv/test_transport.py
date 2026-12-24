@@ -189,6 +189,19 @@ class TransportTests(unittest.TestCase):
         remote.chunks.assert_called_once_with(channel, 3)
         channel.close.assert_called_once_with()
 
+    def test_last_output_arrives_between_readiness_and_completion(self):
+        from unittest.mock import Mock
+        channel = Mock(closed=False, eof_received=False)
+        channel.recv_ready.side_effect = [False, True, False]
+        channel.recv.return_value = b'CYTV_REMAINS'
+        def deliver():
+            channel.eof_received = True
+            return False
+        channel.recv_stderr_ready.side_effect = deliver
+        channel.exit_status_ready.return_value = True
+        channel.recv_exit_status.return_value = 0
+        self.assertEqual(list(SSH(None).chunks(channel, 1)), [b'CYTV_REMAINS'])
+
     def test_command_close_racing_exit_status_poll_has_unknown_outcome(self):
         from cytv.errors import TVCommandError, connection_interrupted
         from unittest.mock import Mock
@@ -250,6 +263,34 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(len(prompts), 1)
             self.assertFalse(list(Path(tmp).iterdir()))
             client.return_value.close.assert_called_once()
+
+    def test_completing_sign_in_requires_the_original_exact_host_and_port_pin(self):
+        import paramiko
+        from cytv.errors import UserError
+        from unittest.mock import Mock
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch('cytv.transport.Path.home', return_value=Path(tmp)), \
+                patch('paramiko.SSHClient.connect') as connect, \
+                patch('cytv.transport.developer_key') as fetch:
+            profile = {'host': 'tv.local', 'port': 9922, 'edition': 'no-root'}
+            key = paramiko.ECDSAKey.generate()
+            entry = f'{key.get_name()} {key.get_base64()}\n'
+            known = Path(tmp) / 'known_hosts'
+            standard = Path(tmp) / '.ssh' / 'known_hosts'
+            standard.parent.mkdir()
+            standard.write_text('[tv.local]:9922 ' + entry)
+            prompt = Mock(return_value=True)
+            for record in (None, '', '[tv.local]:2222 ' + entry, '[other.local]:9922 ' + entry):
+                if record is not None:
+                    known.write_text(record)
+                with self.subTest(record=record is not None), self.assertRaises(UserError) as error:
+                    SSH.connect(profile, tmp, prompt, prompt, require_pin=True)
+                self.assertEqual(error.exception.reason_code, 'ssh-identity-unverified')
+                self.assertEqual(known.read_text() if known.exists() else None, record)
+            prompt.assert_not_called()
+            connect.assert_not_called()
+            fetch.assert_not_called()
 
     def test_developer_key_diagnostics_distinguish_response_from_unlock_failure(self):
         import paramiko

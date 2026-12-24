@@ -68,6 +68,12 @@ The desktop wizard selects your system language automatically; its language sele
 3. For No-root, enter the code from Developer Mode and approve the TV prompt. For Root, use your existing SSH credentials; approve a new SSH identity only for your own TV on a trusted network. If a saved key has changed, stop and investigate.
 4. Follow the wizard. Keep the TV on, stay on the same network and leave CYTV open until it finishes. Do not force-stop the Android app.
 
+**Maintenance → Check storage only**. Choose a paired No-root TV (Developer Mode). Estimates only. No packages will be sent.
+
+For a first No-root installation in Developer Mode, CYTV may show two storage estimates if the full package does not fit. Confirm only if you want 1080p videos and still images without bundled 4K videos. Enter cancels. If interrupted, keep the saved connection and recovery data. Recovery can finish setup only if every package is verified. An interruption may require a separate uninstall. Only verified packages from this setup can be removed.
+
+If icon downloads are slow on desktop, skip the remaining icons to continue setup.
+
 On desktop, after a successful connection check, choose **Continue setup** to keep the same TV connection and edition. The wizard explains any previous installation; technical results are under **Details**. If an earlier operation needs recovery, use the offered recovery action first. Setup checks installed versions and asks for confirmation before changes. The wizard rechecks saved restart requests; a restart is requested only when the current cleanup confirms it is needed.
 
 If Root setup offers to replace the current Home integration, confirm only if you want to restore LG Home and continue. Declining keeps the current Home in use.
@@ -97,6 +103,8 @@ If [Home Chooser](https://github.com/webosbrew/home-chooser) is installed from H
 
 After installing Home Chooser, open it once. **LG Home** must be selected in Home Chooser before installation; otherwise setup stops until you select it. After installation, open Home Chooser and select **Clean Your TV Home**.
 
+The desktop installer checks your selection automatically. Choose **Later** to finish without testing the Home button. In this mode, Settings hides the switch for opening Clean Your TV with Home.
+
 **Before removing Clean Your TV, select LG Home in Home Chooser.**
 
 ## 5. Check your remote
@@ -107,6 +115,10 @@ After installing Home Chooser, open it once. **LG Home** must be selected in Hom
 <a id="everyday-use-and-recovery"></a>
 
 ## 6. Everyday use and recovery
+
+If No-root recovery says updates and rollback still need setup, run `cytv enable-system-updates` on your computer. Select the same saved root SSH connection and confirm. Do not reinstall Home.
+
+Confirming removal of a personal wallpaper also removes the matching file from the TV’s wallpaper library.
 
 During recovery, read the Home destination, package evidence and unfinished step separately. If a check is missing, keep the saved connection and follow the next step shown. The diagnostic report includes the same details.
 
@@ -121,6 +133,8 @@ To migrate the existing Root startup runtime, turn **Change Home** off and run `
 To open the TV's notification center from Clean Your TV, choose **Home settings → Advanced → LG Notifications**.
 
 To pin an HDMI input, select it in **+ / Add app**. Press OK to switch to it. Hold OK to move or hide its tile.
+
+In **+ / Add app**, press ← from a row to reach the filters. Use ← or → to choose **All**, **Hidden** or **HDMI inputs**, then ↓ to return to the list. To add several tiles, press → on a row, choose **Select multiple** and mark items with OK. You can switch filters without losing your selection. Press → and confirm **Add (N)**, or press Back to cancel.
 
 In Root, a connected source without a picture can show **No signal** when the TV reports it. Press OK to switch to the input anyway.
 
@@ -141,6 +155,10 @@ On TVs where LG Home opens as a panel, turning Root **Change Home** on or off ma
 To free space after rolling back Home, open **Settings → Themes**, choose **Remove** next to the unavailable downloaded theme, and confirm.
 
 ## Need help?
+
+To search the desktop installer’s operation details, press **Ctrl+F** (**⌘F** on Mac) and type a word or error code. Enter moves to the next match, Shift+Enter to the previous one. Esc clears the search.
+
+If the first Developer Mode sign-in was interrupted during No-root removal, review recovery options on the same computer for the same saved TV. If prompted, enable Key Server and enter the current TV passphrase. For `ssh-key-file`, check access to the original local key and keep the profile.
 
 If you see `ssh-identity-changed`, stop and verify the TV’s SSH key. [Recovery after an SSH key change](../RECOVERY.md#ssh-identity-changed)
 
@@ -182,7 +200,9 @@ If the installer cannot verify the requested full restart, save and attach its d
 
 When the desktop result shows **Clean Your TV removal is verified.**, choose **Close** to finish or **Set up my TV** to start a new setup on the same TV with the same edition and connection.
 
-**Reinstall Root:** Choose **Set up my TV → Root** with the saved connection and confirm **Reinstall Root?**. The installer restores LG Home and fully removes Clean Your TV, including its updaters, Home Helper and saved preferences. After verified removal, it installs and activates the packages and Root runtime bundled with that installer. Other TV apps and existing root/SSH access are preserved. If the desktop wizard pauses, open the same installer and choose **Continue Root reinstallation**. After it verifies removal, choose **Continue Root installation**. **Uninstall Clean Your TV** alone never starts another installation.
+**Reinstall Root:** Choose **Set up my TV → Root** with the saved connection and confirm **Reinstall Root?**. The installer restores LG Home and fully removes Clean Your TV, including its updaters, Home Helper and saved preferences. After verified removal, it installs and activates the packages and Root runtime bundled with that installer. Other TV apps and existing root/SSH access are preserved. If the desktop wizard pauses, open the same installer and choose **Continue Root reinstallation**. After it verifies removal, choose **Continue Root installation**. **Uninstall Clean Your TV** alone never starts another installation. A reinstallation preselects the Home button choice you use now.
+
+If setup asks you to restore LG Home first, choose **Maintenance → Return to LG Home** with the same Root connection. Wait for confirmation and start setup again.
 
 If the wizard requests a full restart during cleanup, disconnect the TV from power, reconnect it and turn it on. Once it has started, choose **I restarted the TV — check and continue**.
 
@@ -190,6 +210,7 @@ If the wizard requests a full restart during cleanup, disconnect the TV from pow
 
 In the desktop installer, open **Maintenance → Advanced → Adjust LG settings (Debloat)** with your saved TV connection. Select the settings you want to change, choose **Apply selected settings**, then review the results. If an earlier operation is unresolved, choose **Review recovery options** with its original saved connection first.
 
+- [Continue interrupted Root setup on LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Interrupted Root update](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)

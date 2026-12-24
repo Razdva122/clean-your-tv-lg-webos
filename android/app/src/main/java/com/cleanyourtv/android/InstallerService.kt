@@ -137,11 +137,13 @@ object Operation {
 }
 
 class InstallerService : Service() {
+    private var lastStartId = 0
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val config = intent?.getStringExtra("config") ?: return START_NOT_STICKY
         if (!Operation.begin(config)) return START_NOT_STICKY
         try {
@@ -154,7 +156,7 @@ class InstallerService : Service() {
             if (Build.VERSION.SDK_INT >= 26) {
                 notifications.createNotificationChannel(NotificationChannel("installation", localized.getString(R.string.installation_channel), NotificationManager.IMPORTANCE_LOW))
             }
-            val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "installation") else Notification.Builder(this)
             startForeground(1, builder.setSmallIcon(com.cleanyourtv.android.R.drawable.ic_cytv_notification)
                 .setContentTitle("CYTV").setContentText(localized.getString(R.string.installation_progress))
@@ -171,6 +173,7 @@ class InstallerService : Service() {
     }
 
     private fun execute(config: String) {
+        var code = 2
         try {
             val python = androidPython(this)
             val manifest = assets.open("payload/payload.json").use { it.readBytes() }
@@ -178,11 +181,14 @@ class InstallerService : Service() {
             val request = JSONObject(config)
             val savedKey = getSharedPreferences("private", MODE_PRIVATE).getString("identity", "") ?: ""
             val identity = if (request.optBoolean("useImportedKey") && File(savedKey).isFile) savedKey else ""
-            python.getModule("android_bridge").callAttr("run", config,
-                File(filesDir, "profiles").absolutePath, payload.absolutePath, identity, Callbacks())
+            code = python.getModule("android_bridge").callAttr("run", config,
+                File(filesDir, "profiles").absolutePath, payload.absolutePath, identity, Callbacks(deferCompletion = true)).toInt()
         } catch (error: Exception) {
             Operation.emit(JSONObject().put("kind", "error").put("text", error.javaClass.simpleName).toString())
-        } finally { finish() }
+        } finally {
+            // Serialize service cleanup with onStartCommand before releasing ownership.
+            Handler(Looper.getMainLooper()).post { finish(code) }
+        }
     }
 
     private fun copyAsset(path: String, target: File) {
@@ -196,16 +202,20 @@ class InstallerService : Service() {
         }
     }
 
-    class Callbacks {
-        fun emit(event: String) = Operation.emit(event)
+    class Callbacks(private val deferCompletion: Boolean = false) {
+        fun emit(event: String) {
+            if (deferCompletion && JSONObject(event).optString("kind") == "finished") return
+            Operation.emit(event)
+        }
         fun request(event: String): String? = Operation.request(event)
     }
 
-    private fun finish() {
-        if (Operation.active) Operation.emit("{\"kind\":\"finished\",\"code\":2}")
+    private fun finish(code: Int = 2) {
         if (wakeLock?.isHeld == true) wakeLock?.release()
+        wakeLock = null
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelfResult(lastStartId)
+        if (Operation.active) Operation.emit(JSONObject().put("kind", "finished").put("code", code).toString())
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {

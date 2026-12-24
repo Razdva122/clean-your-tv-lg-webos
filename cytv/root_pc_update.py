@@ -190,7 +190,7 @@ def update(installer, approve):
         raise UserError('Use the saved connection for this Clean Your TV installation.')
     if installer.store.pending(profile):
         raise UserError(_ATTENTION, reason_code='pending-operation')
-    if profile.get('root_variant'):
+    if profile.get('root_variant') or installer.native_root_present():
         raise UserError('Signed Root updates are unavailable on this TV. Keep the saved connection for recovery.')
     if not _supervisor_present(installer):
         raise UserError('Prepare System Updater from this computer first.')

@@ -291,7 +291,9 @@
       : media && media.url;
     var qualities =
       asset && asset.mode === 'video'
-        ? ['4k', '1080p']
+        ? asset.file === asset.hdFile
+          ? ['1080p']
+          : ['4k', '1080p']
         : media
           ? media.qualities
           : [];

@@ -112,6 +112,27 @@ test('rotation before reset prevents renewing stale token', async () => {
   assert.equal((await f.engine.run()).status, 'session-changed');
   assert.equal(f.calls.length, 1);
 });
+test('rotation while a check is in flight cannot publish a stale result', async () => {
+  for (const rotateAt of [1, 3]) {
+    const f = fixture(
+      rotateAt === 1
+        ? [success(999)]
+        : [success(100), { result: 'success' }, success(999)],
+      { enabled: true }
+    );
+    const request = f.io.request;
+    f.io.request = async function (...args) {
+      const result = await request(...args);
+      if (f.calls.length === rotateAt) f.token('replacement');
+      return result;
+    };
+    const result = await f.engine.run();
+    assert.equal(result.status, 'session-changed');
+    assert.equal(result.remainingSeconds, undefined);
+    assert.equal(result.nextAt - result.checkedAt, 15 * 60000);
+    assert.equal(f.saved.at(-1).status, 'session-changed');
+  }
+});
 test('failed persistence stops before any network request', async () => {
   const f = fixture([], { enabled: true });
   f.io.save = async () => {

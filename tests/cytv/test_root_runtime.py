@@ -11,13 +11,31 @@ from cytv.errors import UserError
 
 
 class RuntimeChoices(unittest.TestCase):
-    def test_w17p_beta_guard_precedes_setup_and_reinstall_cleanup(self):
+    def test_embedded_beta_checks_private_reader_and_idle_subscription_before_reinstall(self):
+        from unittest.mock import Mock
+        from cytv.root_runtime import require_beta_request_identity
+        for reader, apps, allowed in (('CYTV_PRIVATE_READER', [], True), ('', [], False),
+                                      ('CYTV_PRIVATE_READER', [{'id':'other'}], False)):
+            remote = Mock()
+            remote.run.return_value = reader
+            remote.luna.return_value = dict(returnValue=True,subscribed=True,status=dict(apps=apps))
+            if allowed:
+                require_beta_request_identity(remote, embedded=True)
+            else:
+                with self.assertRaises(UserError):
+                    require_beta_request_identity(remote, embedded=True)
+            self.assertNotIn('sha256sum', remote.run.call_args.args[0])
+            remote.upload.assert_not_called()
+
+    def test_unattributed_installers_stop_before_setup_and_reinstall_cleanup(self):
         from unittest.mock import Mock
         from cytv.operations import Installer
         path = '/usr/sbin/appinstalld'
-        digest = '72123c05e83549682c1e7b04527c7ee642eb35b88a7860bd764a8e95165c956c'
-        for action in ('install', 'reinstall'):
-            with self.subTest(action=action):
+        digests = ('72123c05e83549682c1e7b04527c7ee642eb35b88a7860bd764a8e95165c956c',
+                   '3103987d8598b83a2ebdd664a137c7a2294a2f4256388a718e81ff0fa262e3b5')
+        from itertools import product
+        for action, digest in product(('install', 'reinstall'), digests):
+            with self.subTest(action=action, digest=digest):
                 remote = Mock()
                 remote.run.side_effect = lambda command, **kw: digest + '  ' + path if path in command else ''
                 installer = Installer(remote, None, state.target('192.0.2.10', 'root'), '.', {})

@@ -35,7 +35,7 @@ CHECKS = {
     'original-vendor-failure':'The TV package operation failed. No automatic retry was attempted.',
 }
 ACTIONS = {
-    'continue-setup':'Review recovery options', 'continue-no-root':'Continue the original No-root operation?',
+    'continue-setup':'Review recovery options', 'finish-home-off':'Finish setup with LG Home and Home control off', 'continue-no-root':'Continue the original No-root operation?',
     'continue-product':'Continue the original Root operation?', 'reconcile':'Finish the verified recovery record?',
 }
 

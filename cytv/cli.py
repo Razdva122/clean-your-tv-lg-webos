@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from . import __version__, package, state, i18n
 from .errors import ExistingRoot, LocalRecoveryError, TVConnectionError, TVNotReady, UserError, is_storage_full
 from .operations import Installer, require_root_reinstall_cleanup
+from .recovery_state import RETAINED_DIR_FLAGS
 from .terminal import Console, ResultConsole, supports_ansi
 from . import diagnostics, discovery, graphics, inspect_tv, prompts, install_settings, debloat, home_scenarios
 
@@ -79,6 +80,8 @@ def parser(desktop=False):
     result.add_argument('--identity', type=Path, help=i18n.translate('Existing Root SSH private key'))
     result.add_argument('--data-dir', type=Path, help=i18n.translate('Private local profile directory'))
     result.add_argument('--result-json', action='store_true', help='Print one JSON result and never prompt')
+    result.add_argument('--check-root-activity', action='store_true',
+                        help=i18n.translate('Check the saved Root startup task'))
     result.add_argument('--read-only', action='store_true', help=i18n.translate('Check status without saving changes'))
     result.add_argument('--non-interactive', action='store_true', help=i18n.translate('Never prompt; needs a saved, trusted connection'))
     result.add_argument('--use-bundled-version', action='store_true', help=i18n.translate('Non-interactive install: explicitly use this installer even if a newer version is available'))
@@ -95,7 +98,10 @@ def parser(desktop=False):
     return result
 
 
-def explain_failure(write, store, profile, phase, error, *, offer_actions=True):
+REMOVED_BEFORE_INSTALL = 'The previous No-root installation was removed. The new installation has not started.'
+
+
+def explain_failure(write, store, profile, phase, error, *, offer_actions=True, removed=False):
     from .failure_help import for_error
 
     def has_reset_source():
@@ -113,6 +119,8 @@ def explain_failure(write, store, profile, phase, error, *, offer_actions=True):
             return None
     help = for_error(error, phase, profile, pending, has_reset_source=has_reset_source)
     if help:
+        if removed and help['code'] in ('tv-pairing-rejected', 'pairing-connection-refused'):
+            help = dict(help, detail=REMOVED_BEFORE_INSTALL)
         write.failure_help(help)
         if help['code'] == 'ssh-identity' and profile and profile['edition'] == 'root' and (pending or {}).get('action') == 'uninstall':
             write.raw('https://github.com/Razdva122/clean-your-tv-lg-webos/blob/release/next/docs/RECOVERY.md#ssh-identity-changed')
@@ -221,7 +229,7 @@ def choose_profile(args, store, ask, write, search, inspect):
     if args.command in ('migrate-gen2', 'update-root'):
         root_update = args.command == 'update-root'
         kind = 'Root (SSH)' if root_update else 'No-root (Root SSH)'
-        profiles = [p for p in profiles if (not host or p['host'] == host) and (not args.port or p['port'] == args.port)]
+        profiles = [p for p in profiles if (not host or p['host'] == host) and (args.port is None or p['port'] == args.port)]
         if root_update:
             profiles = [p for p in profiles if p['edition'] == 'root']
         else:
@@ -240,6 +248,12 @@ def choose_profile(args, store, ask, write, search, inspect):
         choice = prompts.number(ask, write, prompts.EXPLICIT_TV_CHOICE, 1, len(profiles))
         return profiles[choice - 1], False
     profile = None
+    def saved_option(index, item):
+        kind = ('Root (SSH)' if item['edition'] == 'root' else
+                'No-root (Root SSH)' if item.get('connection') == 'root-ssh' else
+                'No-root (Developer Mode)')
+        write.option(index, f"{item['host']}:{item['port']}", i18n.translate(kind))
+
     if profile_errors:
         # Omitted connection is a wildcard for No-root, which can also use
         # Root SSH on the same port. Only a complete selector can skip review.
@@ -262,10 +276,7 @@ def choose_profile(args, store, ask, write, search, inspect):
                 for error in profile_errors.values():
                     write(str(error))
                 for index, saved_profile in enumerate(choices, 1):
-                    kind = ('Root (SSH)' if saved_profile['edition'] == 'root' else
-                            'No-root (Root SSH)' if saved_profile.get('connection') == 'root-ssh' else
-                            'No-root (Developer Mode)')
-                    write.option(index, f"{saved_profile['host']}:{saved_profile['port']}", i18n.translate(kind))
+                    saved_option(index, saved_profile)
                 selected = prompts.number(ask, write, prompts.EXPLICIT_TV_CHOICE, 1, len(choices))
                 profile = choices[selected - 1]
         if profile is None:
@@ -280,14 +291,14 @@ def choose_profile(args, store, ask, write, search, inspect):
         elif profiles:
             write.step(1, 'Choose a saved TV')
             for index, p in enumerate(profiles, 1):
-                write.option(index, p['host'], 'Root' if p['edition'] == 'root' else 'No-root')
+                saved_option(index, p)
             write.option(0, 'Add another TV')
             single = len(profiles) == 1
             selected = prompts.number(ask, write, 'TV number [1]: ' if single else prompts.EXPLICIT_TV_CHOICE,
                                       0, len(profiles), default=1 if single else None)
             profile = dict(profiles[selected - 1]) if selected else None
     if profile is None:
-        host = args.host or prompts.tv_address(ask, write, search=None if args.no_discovery or args.non_interactive else search)
+        host = host if args.host else prompts.tv_address(ask, write, search=None if args.no_discovery or args.non_interactive else search)
         edition = args.edition
         if edition is None:
             try:
@@ -326,7 +337,7 @@ def choose_profile(args, store, ask, write, search, inspect):
         except ValueError:
             raise UserError('Invalid TV address or port. Use an IPv4 address or hostname and a port from 1 to 65535.') from None
         # Match saved credentials, including the identity, when targeting a known TV explicitly.
-        matches = [saved for saved in profiles if saved['host'] == host and saved['edition'] == edition
+        matches = [saved for saved in profiles if saved['host'] == profile['host'] and saved['edition'] == edition
                    and (args.port is None or saved['port'] == profile['port'])
                    and (args.connection is None or saved.get('connection') == args.connection)
                    and (args.root_variant is None or saved.get('root_variant') == args.root_variant)]
@@ -371,6 +382,11 @@ def main(argv=None, ask=input, write=print, connect=None, secret=getpass.getpass
     if args.read_only and (args.command != 'status' or args.reconnect_after_reset
                            or args.prepare_python_runtime or args.report or args.check_payload):
         parser().error('--read-only requires status')
+    if args.check_root_activity:
+        if (not args.read_only or args.edition != 'root'
+                or args.host or args.port is not None or args.identity or args.connection or args.result_json):
+            parser().error('--check-root-activity requires status --read-only and a saved Root profile for Node.js 0.12.2.')
+        args.no_discovery = True
     args.non_interactive |= args.result_json
     if args.result_json:
         write = ResultConsole(write)
@@ -584,6 +600,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 desktop_install = False
                 reinstall_step = None
         write.selected_profile(profile)
+        if (profile.get('connection') == 'root-ssh' and args.command in ('install', 'status', 'doctor')
+                and store.needs_update_setup(profile) is True and not store.pending(profile)):
+            from .recovery import UPDATE_SETUP_SUMMARY, UPDATE_SETUP_STEP
+            write(UPDATE_SETUP_SUMMARY)
+            write(UPDATE_SETUP_STEP)
         if reinstall_step:
             write.root_reinstall()
             if not resume_reinstall and not prompts.confirm('Continue Root reinstallation?', ask, write):
@@ -787,6 +808,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     **({'create': False} if read_only or args.command in ('migrate-gen2', 'update-root') else {}))
                 if reinstall_step:
                     profile = state.target(**dict(profile, root_variant=reinstall_step.variant))
+            if args.check_root_activity:
+                from . import root_activity
+                original = store.pending(profile)
+                if partial or not recovering or not root_activity.eligible(profile, original):
+                    write.status_result({'startup_activity': 'unavailable'})
+                    return 0
+                pin = hashlib.sha256((store.device_path(profile) / 'known_hosts').read_bytes()).hexdigest()
             # An explicit sign-in key may change; the saved TV identity and pin
             # must still be resolved and verified before using it.
             if (recovering and not saved_review and args.identity and (reinstall_step or args.command in ('uninstall', 'recover', 'restore')
@@ -795,9 +823,18 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 profile = dict(profile, identity=str(args.identity.expanduser().resolve()))
             if args.command=='uninstall':
                 if not recovering:store.save(profile)
-                store.request_clean_removal(profile)
-            from .recovery import removal_plan
-            cleanup=not (partial or args.reconnect_after_reset) and (store.pending(profile) or {}).get('recovery_protocol')=='clean-removal-v1'
+                from .lightweight import possible_hd_install
+                # Check the interrupted media installation over the pinned
+                # connection before replacing its receipt with a removal goal.
+                if not possible_hd_install(store.pending(profile) or {}):
+                    store.request_clean_removal(profile)
+            from .recovery import removal_plan, unfinished_developer_login
+            receipt = None if partial or args.reconnect_after_reset else store.pending(profile)
+            cleanup = (receipt or {}).get('recovery_protocol') == 'clean-removal-v1'
+            # Only the built-in connector can complete a pinned first login.
+            resume_login = (connect is None and recovering and not saved_review and not args.non_interactive
+                            and args.command in ('uninstall', 'recover')
+                            and unfinished_developer_login(profile, receipt))
             observer_support = (not partial and profile.get('connection') == 'root-ssh'
                 and (store.pending(profile) or {}).get('recovery_protocol') == 'no-root-original-stream-v1'
                 and args.command in ('status', 'doctor', 'recover'))
@@ -817,7 +854,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 checks.prepare(profile['edition'], args.command)
             checks.update('ssh', 'running')
             write('Connecting to the TV…')
-            def connect_tv(pinned, directory=None, confirm=trust):
+            def connect_tv(pinned, directory=None, confirm=trust, *, finish_login=False):
                 if removal_pin is not None:
                     store.connection_profile(profile, expected_pin=removal_pin)
                 pairing = {'previous_host_key_type': old_key_type} if directory is not None else {}
@@ -829,9 +866,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if connect:
                     return _connect_via(connect, profile, directory, secret_with_help,
                                         (lambda *_: False) if pinned else confirm, persist=not pinned)
+                if finish_login:
+                    pairing['require_pin'] = True
                 return SSH.connect(profile, directory, secret_with_help, confirm,
                                    identity_prompt=None if pinned or args.non_interactive else lambda: prompts.root_credentials(ask, write),
-                                   persist=not pinned, **pairing)
+                                   persist=not pinned or finish_login, **pairing)
 
             from .errors import connection_interrupted
             for attempt in range(3 if cleanup else 1):
@@ -843,7 +882,8 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         remote = reconnect(store, profile, lambda directory, confirm: connect_tv(False, directory, confirm),
                                            trust, old_pins)
                     else:
-                        remote = connect_tv(recovering or partial or read_only or args.command in ('migrate-gen2', 'update-root'))
+                        remote = connect_tv(recovering or partial or read_only or args.command in ('migrate-gen2', 'update-root'),
+                                            finish_login=resume_login)
                     break
                 except Exception as error:
                     if not cleanup or attempt == 2 or not connection_interrupted(error):
@@ -851,6 +891,18 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write('Connecting to the TV…')
                     sleep(attempt + 1)
             checks.update('ssh', 'pass')
+            if args.check_root_activity:
+                def still_bound():
+                    return (store.connection_profile(profile, expected_pin=pin, create=False) == (profile, True)
+                            and store.pending(profile) == original)
+                category = root_activity.observe(remote, profile, original) if still_bound() else 'unavailable'
+                write.status_result({'startup_activity': category if still_bound() else 'unavailable'})
+                return 0
+            if resume_login:
+                if store.pending(profile) != receipt:
+                    raise UserError('Recovery evidence changed. Check recovery again; recovery data was kept.',
+                                    reason_code='pending-operation')
+                store.checkpoint(profile, connection_pending=False)
             if partial:
                 diagnostics.context.collect_metadata(remote, tv_info)
                 diagnostics.context.collect_node_version(remote, tv_info)
@@ -945,6 +997,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 continue_after_cleanup = bool(reinstall_step and reinstall_step.stage == 'removed')
                 if manifest.get('single_tile') and not pending and not reinstall_step:
                     if profile['edition'] == 'root':
+                        if args.migrate_home or args.tv_name is not None:
+                            raise UserError('Single-tile Root setup does not support --migrate-home or --tv-name. '
+                                            'Installation has not started.')
                         if args.home_manager:
                             # Home Chooser mode (#997): the TV review screen owns this choice.
                             raise UserError('With the single-tile setup, choose Home Chooser Home Replace on the TV '
@@ -979,23 +1034,19 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                       and manifest.get('legacy_root_beta') and not args.migrate_home):
                     phase = 'inspect-installation'
                     selected_compatibility = select_for_setup(installer, ask, write, non_interactive=args.non_interactive)
+                from . import home_chooser
                 if args.home_manager and profile['edition'] == 'root':
                     # Home Chooser mode (#997) requested by option: bound before every
                     # install path, including reinstallation and its continuation after
                     # verified cleanup. Admission checks it; a missing Home Chooser is
                     # an unmet prerequisite, never a fallback to Change Home.
-                    from . import home_chooser
                     installer.home_manager = args.home_manager
                     if not args.non_interactive:
                         installer.home_chooser_wait = home_chooser.waiter(ask, write)
-                    if replacing_activation:
-                        # No fresh admission runs before replacing the unfinished activation.
-                        home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
                 saved_home = reinstall_step.home if continue_after_cleanup and profile['edition'] == 'root' else None
                 if saved_home is not None:
                     # Home Chooser mode (#997): the Home button choice saved with the
                     # removal receipt stays binding when the reinstall continues.
-                    from . import home_chooser
                     if args.home_manager and args.home_manager != saved_home:
                         raise UserError('Continue Root reinstallation with the Home button choice made before removal. '
                                         'Omit --home-manager. Installation has not started.')
@@ -1004,6 +1055,28 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         if not args.non_interactive:
                             installer.home_chooser_wait = home_chooser.waiter(ask, write)
                     installer.root_reinstall_home = saved_home
+                from .root_capabilities import NativeHomeScriptError, RootCapabilityError
+
+                def inspect_root():
+                    options = {'after_verified_removal': True} if continue_after_cleanup else {}
+                    try:
+                        installer.preflight(install=True, home_interfaces=True, **options)
+                    except RootCapabilityError as error:
+                        if profile.get('root_variant'):
+                            raise
+                        wait = None if args.non_interactive else home_chooser.waiter(ask, write)
+                        if home_chooser.wait_for_filter_release(installer, tv_info, error, wait):
+                            # Home Chooser restores its own filters. Only a fresh admission
+                            # can authorize setup or discover an existing Root installation.
+                            installer.preflight(install=True, home_interfaces=True, **options)
+                            return None
+                        mount_conflict = tv_info.get('root_compositor_failure') in (
+                            'keyfilters-incompatible', 'native-home-incompatible')
+                        if continue_after_cleanup or not (mount_conflict or isinstance(error, NativeHomeScriptError)):
+                            raise
+                        return error
+                    return None
+
                 if continue_after_cleanup:
                     phase = 'inspect-installation'
                     write('Clean Your TV removal is verified.')
@@ -1011,7 +1084,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         return 130
                     installer.select_graphics()
                     try:
-                        installer.preflight(install=True, home_interfaces=True, after_verified_removal=True)
+                        inspect_root()
                     except ExistingRoot:
                         raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.',
                                         reason_code='root-operation-unconfirmed') from None
@@ -1019,21 +1092,14 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 elif profile['edition'] == 'root' and not resume:
                     installer.select_graphics()
                     phase = 'inspect-installation'
-                    from .root_capabilities import NativeHomeScriptError, NoRootAlternativeError, RootCapabilityError
+                    from .root_capabilities import ExistingHomeFilterError, NoRootAlternativeError
                     from .root_runtime import offer
                     try:
                         if replacing_activation:
                             reinstall = 'installed'
                         else:
                             try:
-                                installer.preflight(install=True, home_interfaces=True)
-                            except RootCapabilityError as error:
-                                mount_conflict = tv_info.get('root_compositor_failure') in (
-                                    'keyfilters-incompatible', 'native-home-incompatible',
-                                )
-                                if profile.get('root_variant') or not (mount_conflict or isinstance(error, NativeHomeScriptError)):
-                                    raise
-                                home_conflict = error
+                                home_conflict = inspect_root()
                             except UserError as error:
                                 if (error.reason_code != 'root-requirements' or profile.get('root_variant')
                                         or tv_info.get('root_requirements', {}).get('node-version') != 'fail'):
@@ -1063,18 +1129,37 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             if home_conflict is not None:
                                 raise home_conflict from error
                             raise
+                        # The previous CYTV installation owns its restore flow.
+                        # Do not offer a fresh package set or a foreign Home takeover.
+                        if isinstance(home_conflict, ExistingHomeFilterError) and not home_pending:
+                            raise home_conflict
+                if reinstall:
+                    if args.migrate_home:
+                        raise UserError('For Root reinstallation, omit --migrate-home. The installer reads a fresh TV inventory before replacing Root.')
+                    if args.non_interactive:
+                        write.command_outcome('owner-input-required', 'confirm-reinstallation')
+                        raise UserError('Root is already installed or recovery state remains. Run the installer interactively to confirm reinstallation. --yes does not approve replacing Root.')
+                    write.heading('Versions on the TV → versions in this installer')
+                    for row in installer.version_summary():
+                        write(row)
+                    if not prompts.confirm('Reinstall Root using this installer', ask, write):
+                        write('Existing Root and recovery data left unchanged.')
+                        return 130 if desktop_install else 0
+                    if replacing_activation and installer.home_manager == home_chooser.MANAGER:
+                        # Replacing an unfinished activation skips fresh admission.
+                        home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
+                home_choice = installer.home_manager
                 if (profile['edition'] == 'root' and not resume and saved_home is None
-                        and installer.home_manager is None and not args.non_interactive and not args.yes):
-                    # Home Chooser mode (#997): a separate Home button step for an
-                    # interactive Root install or reinstallation (before anything is
-                    # removed), including after verified cleanup without a saved
-                    # choice. Shown only while Home Chooser is installed; otherwise
-                    # the standard setup is unchanged.
-                    from . import home_chooser
-                    choice = home_chooser.offer(installer, ask, write)
+                        and installer.home_manager is None and not args.non_interactive):
+                    # A missing external-manager record is the standard Root mode.
+                    current_home = None
                     if reinstall:
-                        installer.root_reinstall_home = choice
-                    if choice == home_chooser.MANAGER:
+                        current_home = home_chooser.recorded(installer) or home_chooser.STANDARD
+                    if reinstall or not args.yes:
+                        home_choice = home_chooser.offer(installer, ask, write, current=current_home, keep=args.yes)
+                    if reinstall:
+                        installer.root_reinstall_home = home_choice
+                    if home_choice == home_chooser.MANAGER:
                         installer.home_manager = home_chooser.MANAGER
                         installer.home_chooser_wait = home_chooser.waiter(ask, write)
                         home_chooser.require_lg_home(installer, required=True, wait=installer.home_chooser_wait)
@@ -1086,15 +1171,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if reinstall and installer.home_manager is not None:
                     installer.root_reinstall_home = installer.home_manager
                 if reinstall:
-                    if args.migrate_home:
-                        raise UserError('For Root reinstallation, omit --migrate-home. The installer reads a fresh TV inventory before replacing Root.')
-                    if args.non_interactive:
-                        write.command_outcome('owner-input-required', 'confirm-reinstallation')
-                        raise UserError('Root is already installed or recovery state remains. Run the installer interactively to confirm reinstallation. --yes does not approve replacing Root.')
-                    write.heading('Versions on the TV → versions in this installer')
-                    for row in installer.version_summary():
-                        write(row)
-                    write.heading('Reinstall Root using this installer')
+                    home_chooser.show_choice(home_choice, write)
                     write('LG Home will be restored. Clean Your TV, its updaters, Home Helper and saved preferences will be removed.')
                     write('After removal is verified, the packages and Root runtime in this installer will be installed and activated. Your other TV apps and existing root access stay in place.')
                     write('Earlier recovery records are kept on this computer. If removal cannot finish, the new installation will not start.')
@@ -1111,8 +1188,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write.heading('Versions on the TV → versions in this installer')
                     for row in installer.version_summary():
                         write(row)
+                    home_chooser.show_choice(home_choice, write)
                     if not args.yes and not prompts.confirm('Install these versions?', ask, write, default=True):
-                        write('Cancelled. No TV changes were made.')
+                        write(REMOVED_BEFORE_INSTALL if tv_info.get('previous_no_root_removed')
+                              else 'Cancelled. No TV changes were made.')
                         return 130 if desktop_install else 0
                     if selected_compatibility and profile['edition'] == 'root':
                         require_fresh_root(installer)
@@ -1205,6 +1284,14 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                         if type(icon_counts) is dict:
                                             tv_info['icon_inventory'] = icon_counts
                                     key = tv.key
+                                    if (not args.non_interactive and not args.yes
+                                            and write.frontend in ('console', 'desktop')):
+                                        from .lightweight import inventory_blocker
+                                        installer.confirm_lightweight = None
+                                        installer.lightweight_blocker = inventory_blocker(tv)
+                                        if installer.lightweight_blocker is None:
+                                            installer.confirm_lightweight = lambda: prompts.confirm(
+                                                prompts.HD_PROMPT, ask, write, default=False)
                                     if getattr(tv, 'inputs_available', None) is False:
                                         checks.update('inventory', 'unknown', 'Warning: TV inputs could not be read. Continuing with applications only.')
                                     else:
@@ -1399,7 +1486,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             elif args.command == 'home-diagnostics':
                 phase = 'home-diagnostics'
                 report = diagnostics.collect_home_report(remote, store, profile, write, reconnect=reconnect_tv,
-                                                         ask=ask, scenario=scenario)
+                                                         ask=ask, scenario=scenario, tv_info=tv_info, checks=checks)
                 write.report(report)
             elif args.command == 'clean-wam-cache':
                 from . import wam_cleanup
@@ -1420,8 +1507,11 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write('Cache cleanup request accepted. Recheck free space before retrying installation; no reboot or setup resume was requested.')
             elif args.command == 'doctor':
                 phase = 'preflight'
-                if profile['edition']=='root' and not store.pending(profile):
+                doctor_pending = store.pending(profile) if profile['edition'] == 'root' else None
+                if profile['edition'] == 'root' and not doctor_pending:
                     installer.preflight(home_interfaces=True, diagnose=True)
+                elif doctor_pending and doctor_pending.get('action') == 'activate-root':
+                    installer.preflight(diagnose=True)
                 else:
                     installer.preflight()
                 write('Connection and basic requirements passed. This does not certify hardware compatibility.')
@@ -1452,7 +1542,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         if outcome := command_outcome(assess(profile, pending, result)):
                             write.command_outcome(*outcome)
                 elif args.command == 'uninstall':
-                    if not args.non_interactive:
+                    if not args.non_interactive and not possible_hd_install(store.pending(profile)):
                         debloat.offer_restore(remote, store, profile, ask, write)
                     result = installer.uninstall(full_project=True)
                 else:
@@ -1470,8 +1560,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     write('Clean Your TV removed. Its apps, startup and Home-button control were removed.')
                     if result.get('temporary_files_retained'):
                         write('Some temporary recovery files were kept.')
-                    elif not any(result.get(key) is True for key in
-                                 ('empty_helper_dirs_retained', 'empty_service_dirs_retained')):
+                    elif not any(result.get(key) is True for key in RETAINED_DIR_FLAGS):
                         write('Only ownership backups and minimal removal records were kept.')
                 elif result.get('restart_required') is True:
                     from .recovery import removal_plan
@@ -1539,10 +1628,12 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
         write.error((None if partial or unverified_review or read_only else
                      removal_connection_message(store, profile, phase, exc)) or str(exc))
         if phase in ('pair-tv', 'read-inventory'):
-            write('Installation has not started. No TV packages were changed by this attempt.')
+            write(REMOVED_BEFORE_INSTALL if tv_info.get('previous_no_root_removed')
+                  else 'Installation has not started. No TV packages were changed by this attempt.')
         if not partial:
             from .recovery import removal_plan
-            help = explain_failure(write, store, profile, phase, exc, offer_actions=not unverified_review)
+            help = explain_failure(write, store, profile, phase, exc, offer_actions=not unverified_review,
+                                   removed=tv_info.get('previous_no_root_removed'))
             if not unverified_review:
                 removal_plan(write, store, profile, failure=help, error=exc, phase=phase,
                              evidence=tv_info.get('removal_evidence'))
@@ -1576,13 +1667,16 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
         }
         unverified_review = saved_review and remote is None
         message = None if partial or unverified_review or read_only else removal_connection_message(store, profile, phase, exc)
+        if phase in ('pair-tv', 'read-inventory') and tv_info.get('previous_no_root_removed'):
+            write(REMOVED_BEFORE_INSTALL)
         write.error(message or ('Could not read the TV applications. Keep the TV on and accept its pairing request. Installation has not started.'
               if phase in ('pair-tv', 'read-inventory') and kind != 'ModuleNotFoundError' else hints.get(kind,
               'Removal could not be verified. Review recovery options before continuing.' if args.command=='uninstall'
               else 'Operation could not be confirmed. Save the diagnostic report and keep recovery data; do not retry blindly.')))
         if not partial:
             from .recovery import removal_plan
-            help = explain_failure(write, store, profile, phase, exc, offer_actions=not unverified_review)
+            help = explain_failure(write, store, profile, phase, exc, offer_actions=not unverified_review,
+                                   removed=tv_info.get('previous_no_root_removed'))
             if not unverified_review:
                 removal_plan(write, store, profile, failure=help, error=exc, phase=phase,
                              evidence=tv_info.get('removal_evidence'))

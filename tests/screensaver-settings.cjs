@@ -196,6 +196,26 @@ const source = fs.readFileSync(file, 'utf8');
 acorn.parse(source, { ecmaVersion: 5 });
 const browser = {};
 vm.runInNewContext(source, browser);
+const light = {
+  document: {
+    documentElement: {
+      getAttribute: (key) => (key === 'data-cytv-video' ? '1080p' : null)
+    }
+  }
+};
+vm.runInNewContext(source, light);
+for (const scene of ['alpine', 'ribbon']) {
+  const asset = light.CYTVScreensaverSettings.background(
+    'video',
+    scene + '-video'
+  );
+  assert.equal(asset.file, 'backgrounds/' + scene + '-video-1080p.mp4');
+  assert.equal(asset.hdFile, asset.file);
+  assert.equal(
+    settings.background('video', scene + '-video').file,
+    'backgrounds/' + scene + '-video.mp4'
+  );
+}
 assert.equal(
   browser.CYTVScreensaverSettings.canActivate(
     { enabled: true },

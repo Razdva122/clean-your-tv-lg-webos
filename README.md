@@ -55,7 +55,7 @@ and creating your own theme.
 ## Download and install
 
 <!-- release:downloads -->
-Current stable release: **[v1.34.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.34.0)** — [release notes](docs/RELEASE-1.34.0.md).
+Current stable release: **[v1.35.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.35.0)** — [release notes](docs/RELEASE-1.35.0.md).
 <!-- /release:downloads -->
 
 [![Download Windows x64 graphical installer — GUI ZIP](assets/brand/downloads/windows.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-windows-x64-desktop.zip)
@@ -143,12 +143,12 @@ For contributors: [build and technical references](docs/development/README.md),
 <!-- release:components -->
 | Component | Stable version |
 | --- | --- |
-| cytv installer | 0.28.0 |
-| Home | 1.25.0 |
-| Home Helper | 0.11.13 |
-| Root edition | 0.30.0 |
-| Both edition Updaters | 0.6.16 |
-| Android installer / versionCode | 0.25.0 / 64 |
+| cytv installer | 0.29.0 |
+| Home | 1.26.0 |
+| Home Helper | 0.11.14 |
+| Root edition | 0.31.0 |
+| Both edition Updaters | 0.6.17 |
+| Android installer / versionCode | 0.26.0 / 65 |
 <!-- /release:components -->
 
 v1.15.0 fresh System Updater: 1.2.8 / protocol 1. v1.14.0 used 1.2.7. Existing supervisors stay pinned; installed 1.1.2 has no general replacement path. See the [delivery limits](docs/RELEASE-1.13.0.md).
@@ -261,6 +261,7 @@ and historical [1.5.0 TV acceptance and limits](docs/RELEASE-1.5.0.md).
 | :---: | --- | --- |
 | ✅ | OLED55G36LA · No-root | SDK 9.2.2 |
 | ✅ | OLED65C27LA · Root | 9.2.1-2617 |
+| ❔ | 55UT7570PUB · No-root | 24 |
 | ❔ | OLED55C37LA · Root | 24; SDK 9.2.1 |
 
 </details>

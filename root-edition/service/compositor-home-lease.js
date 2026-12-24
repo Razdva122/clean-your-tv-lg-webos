@@ -461,7 +461,8 @@ module.exports = function (service, options) {
     } catch (_) {}
     if (
       typeof sender !== 'string' ||
-      !/^com\.webos\.lunasend-[A-Za-z0-9._-]+$/.test(sender) ||
+      (sender !== 'com.palm.lunasend' &&
+        !/^com\.webos\.lunasend-[A-Za-z0-9._-]+$/.test(sender)) ||
       message.isSubscription ||
       !keys(message.payload, '')
     ) {
@@ -470,7 +471,11 @@ module.exports = function (service, options) {
     }
     try {
       var adapter = adapterName(authority().schema);
-      if (!adapter) throw Error('Adapter not selected');
+      if (
+        !adapter ||
+        (sender === 'com.palm.lunasend' && adapter !== 'embedded-qml-v1')
+      )
+        throw Error('Adapter not selected');
       respond(message, {
         returnValue: true,
         adapter: adapter,

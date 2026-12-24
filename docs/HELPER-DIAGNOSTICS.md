@@ -66,12 +66,44 @@ counts plus elapsed capture time. These fields distinguish a disconnected
 collector from a readable log whose diagnostic session stopped producing data.
 The controller start record advertises `diagnosticsSchema: 1`.
 
+For No-root Home, `presentation-context` records show when Helper read a
+window request (`requested`) and whether it wrote a session grant (`replied`),
+rejected an obsolete read (`superseded`), had no grant (`unavailable`) or
+failed to write the response (`write-failed`). Both records carry the latest
+`launchSequence` at read time, which can be zero during preload. A sequence
+can include background checks. A written reply alone cannot establish that
+the window received it or became visible.
+
 While a capture is active, Helper also requests `extraInfo` on the existing
 paired SSAP connection. A `foreground-windows` record includes the TV timestamp
 and a bounded list of app IDs and window types. The list can show a Home
 surface over an app, but an absent surface may be missing from the TV's
 reported state. Older reports or unsupported firmware may lack these records.
 The normal foreground subscription still drives routing.
+
+For #1121, new No-root components add the following observations during
+an active recording of a physical Home launch. Match records by controller
+PID and launch sequence.
+
+- `home-window` samples the existing SSAP connection about 0.8, 2.2 and
+  4.2 seconds after dispatch, even if the foreground card never changes.
+  `popup` and `listed` identify a reported CYTV popup or another CYTV window.
+  `hidden` includes obscured windows. `not-listed` means a nonempty window
+  list omitted CYTV. `unavailable` means there was no usable list.
+- `presentation-outcome` reports the renderer's choice of `full` or
+  `overlay`, or why it dismissed a pending lookup (`timeout`, `busy`,
+  `superseded`, `late` or `invalid`). This is best effort. A closing
+  window can lose its final message. The same-package renewal service
+  overwrites one private channel record, `presentation-outcome.json`,
+  with a per-launch random identifier and the fixed outcome only. Helper
+  checks for a match for up to about 6.2 seconds. The identifier stays
+  out of the export. New presses or launches retire pending observations.
+- `presentation-dismissed` means Helper accepted a dismissal for the
+  active generation. A failed lookup can close before a generation is granted.
+
+Neither a renderer decision nor a window listing proves visible pixels.
+Keep the owner's observation separate. Earlier builds, including the
+1.34.1084 test installer, lack these three events.
 
 Foreground samples use the existing subscription cache and carry its age; they
 are not new queries. A blank app ID is a transition, while null means unknown.
@@ -174,6 +206,17 @@ through the paired local screen connection. It opens Home over LG Home or the
 startup cover. An already visible Clean Your TV Home remains in place. An app
 such as YouTube keeps the foreground while Helper starts its input handling.
 
+webOS can run the boot activity while the TV is still suspended and reject the
+Home launch with `cannot launch in suspend mode`. After a confirmed rejection,
+Helper waits while the TV is asleep (`startup-wait-power`) and tries again
+1.5 seconds after the first settled `Active` observation. Going back to sleep
+cancels the timer. If the TV is already active or the power state is unknown,
+Helper waits three seconds before retrying. Losing the screen connection
+discards the last power observation. Helper makes at most four retries
+(`startup-launch-retry`). If all fail, or a launch times out with an unknown
+outcome, Helper stops and writes `blocked`. Stop ends the wait, and an existing
+`blocked` or `watchdog` marker still prevents automatic startup.
+
 The query is separate from the foreground subscription, which can retain an old
 Home observation on some firmware. A newer app observation during the request
 also prevents a late startup launch. If the connection has not become ready,
@@ -200,9 +243,75 @@ wake window, Helper logs
 `resume-foreground-unavailable` and skips the automatic launch. The Home
 button and triple-Home emergency release are unchanged.
 
+In the development build, closing an app while the TV is going to sleep
+cannot trigger an automatic return between a confirmed power-off indication
+and settled Active. A rejected power subscription cannot start a cycle.
+The recorder also accepts the fixed state names `Standby` and `Power Off`.
+
+LG Home can remain the primary app underneath a visible Clean Your TV popup.
+After a stable LG Home observation, Helper checks the windows before opening
+Home on wake and before a delayed retry. A visible popup keeps its place.
+An app in front of LG Home cancels the retry. On firmware without window
+information, Helper uses a fresh foreground read. An inconclusive retry waits
+for another LG Home observation. A manual Home launch cancels outstanding
+automatic retries. See the [standby replay](history/2026-12-17-home-standby.md).
+
 The switch is stored as `keepSource: true` in the existing Home preference
-record (`home-control.json`) only while it is on; turning it off restores the
+record (`home-control.json`) only while it is on. Turning it off restores the
 original record. Changing it logs `keep-source`. Home settings show the switch
 only when the running Helper reports the value, so an older Helper keeps its
 previous wake behavior. Root Edition has no late wake launch and does not use
 this setting.
+
+## Streaming shortcuts while Home is visible
+
+In the development build, the No-root window subscribes to
+`presentationHandoff` on its own renewal service. Helper watches the
+foreground on its existing SSAP connection. Each popup gets a separate
+window subscription. A matching one-shot window read within 400 ms confirms
+the initial card. A later change requires another matching read on the same
+display. Physical Home also requires the popup generation in both observations.
+A primary app ID alone cannot dismiss Home. No shortcut key is intercepted.
+
+The checked Home channel carries a single replaceable
+`presentation-handoff.json` record with a session, generation and timestamp.
+It contains no app ID. The service watches the channel directory while
+subscribed and rechecks the record on changes. A different session, a stale
+event, an unchanged player or a hidden window cannot dismiss Home. A paired
+development Home and Helper are required. If the event cannot be confirmed,
+Back remains available. See the [G6 replay and limits](history/2026-12-17-c1-boot-g6-shortcuts.md).
+
+### No-root popup handoff evidence (#1136)
+
+The [G6 retest](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1136#issuecomment-7834905701)
+used 1.34.1143 on Apple Silicon (Desktop 0.28.143, original Helper 0.11.13,
+Home 1.25.0). The owner verified installed files. With only the original
+Helper active, Home opened over Stremio and stayed above YouTube until Back.
+The [factory Disney+ button](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1136#issuecomment-7835378309)
+also launched a covered app. The reports do not identify the actual SSAP
+window fields or the failing step. Disney+ is outside the current player list.
+The [LG 43.22.54 listing](https://www.lg.com/fi/tuki/product/lg-OLED55G64LW.AEU)
+includes OLED55G64LW. The archive header names O26 Qilian 3526 but does
+not establish the DEUQLJP variant or runtime replies on SDK 11.2.0.
+
+Existing foreground-windows records describe a separate subscription.
+They cannot prove that the popup observer confirmed the same card twice.
+With matching Helper and desktop diagnostics, an observer armed during a
+recording emits each popup-handoff state at most once per activation.
+Correlate handoffState with launchSequence and the existing window timeline.
+
+- subscribing means the subscription was sent. unavailable or rejected
+  indicates that observation could not start or was refused.
+- layout-unconfirmed means the subscription did not identify a usable
+  popup/card pair. retired ends observation after the popup leaves the layout.
+- read-replaced, read-timeout, read-failed, read-invalid and read-mismatch
+  describe the separate confirmation request.
+- missing-generation and wrong-generation cannot identify this opening.
+  baseline establishes the initial card. unchanged, pair-changed and
+  unsupported-player cannot trigger dismissal.
+- published confirms only a successful channel write. It does not prove
+  receipt, dismissal or visible pixels. write-failed means the write failed.
+
+Absence of an event is inconclusive. These records contain no application
+identity, raw window parameters or popup grant. The existing window records
+still contain observed application IDs. No extra foreground request is sent.

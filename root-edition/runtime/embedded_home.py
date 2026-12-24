@@ -109,7 +109,7 @@ def capabilities(root):
     return hashlib.sha256(job).hexdigest(), pid, selected
 
 
-def probe(root=None):
+def probe(root=None, *, require_stock=False):
     k = backend()
     root = k.STATE if root is None else Path(root)
     before = COMPOSITOR.stat()
@@ -127,7 +127,9 @@ def probe(root=None):
             if hashlib.sha256(k.secure(path, limit=1024 * 1024)).hexdigest() != expected:
                 raise ValueError('Embedded ribbon loader changed')
     else:
-        capabilities(root)
+        _, _, entry = capabilities(root)
+        if require_stock and entry != STOCK_QML:
+            raise ValueError('Stock compositor entry file required')
     k.require_generic_environment(embedded_target=COMPOSITOR)
     reply = k.luna('luna://com.webos.service.tv.systemproperty/getSystemInfo',
                    {'keys': ['modelName', 'firmwareVersion', 'sdkVersion']})

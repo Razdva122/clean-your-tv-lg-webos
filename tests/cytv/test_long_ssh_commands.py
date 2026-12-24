@@ -36,6 +36,7 @@ class LocalChannel:
                                 capture_output=True, timeout=10)
         self.stdout, self.stderr, self.status = result.stdout, result.stderr, result.returncode
 
+    eof_received = True
     def recv_ready(self): return bool(self.stdout)
     def recv_stderr_ready(self): return bool(self.stderr)
     def exit_status_ready(self): return True

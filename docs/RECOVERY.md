@@ -148,6 +148,18 @@ current result screen. To review an interrupted operation later, open
 On Android, open **Maintenance** to find **Review recovery options**,
 **Installation status**, **Restore LG Home** and **Uninstall Clean Your TV**.
 
+If the first No-root removal stopped after you accepted the TV's SSH key
+but before Developer Mode sign-in finished, use **Review recovery options**
+on the same computer with that saved TV. In the console, use `cytv recover`
+interactively. If prompted, open Developer Mode on the TV, enable Key Server
+and enter the current passphrase. The installer checks the saved TV identity
+before requesting the key. Review the removal separately before continuing.
+
+If you see `ssh-key-file`, keep the saved profile and recovery data. Check
+that the installer can read the original local key. Repeated network retries
+cannot repair a damaged key. For a different TV host key, follow
+[the SSH identity instructions](#ssh-identity-changed).
+
 <a id="interrupted-setup-or-removal-in-110"></a>
 <a id="interrupted-no-root-installation-in-the-unpublished-140-candidate"></a>
 <a id="root-setup-is-unfinished-and-its-deployment-record-is-missing"></a>
@@ -182,6 +194,19 @@ change.
 - **Still blocked:** Keep the saved connection and choose
   **Save diagnostic report…** if available. Follow the current screen if it
   offers a new check.
+
+### Continue interrupted Root setup on LG C3
+
+If setup stopped after installing Home Root and before turning on Home control,
+keep the TV on. On the same computer, open **Maintenance → Advanced → Review
+recovery options** and select the original saved Root connection.
+Confirm the check of the original operation. If the installer offers **Finish
+Root setup and turn on Home control?**, choose **Continue** to use the installed
+package. Follow the on-screen Home check.
+
+If the option is missing or the check stops, choose **Save diagnostic report…**
+and attach the report to your issue. Keep the saved connection. Leave Home Root
+closed and avoid a new setup or uninstall while recovery is pending.
 
 <a id="next-candidate-original-operation-recovery-and-full-removal"></a>
 <a id="original-operation-recovery-and-full-removal-published-v1110"></a>
@@ -279,7 +304,22 @@ If activation keeps failing on the retained runtime, do not repeatedly select
 followed by **Finish Root setup with Home control off?** (default No).
 It is offered only for eligible pending profile-backend setup that passes the same
 strict disabled/restored routing, binding, file, completed product and Root Updater
-checks. Confirmation repeats those checks. C1 Beta and unknown state are excluded.
+checks. Confirmation repeats those checks.
+
+If input startup stopped before the profile was applied, a later boot can
+leave the restored trial associated with a previous session. In that case
+**Review recovery options** can offer **Finish Root setup with Home control off?**
+directly. The installer must verify that the trial never published a profile
+and LG Home still exactly matches the restored baseline. It cannot use that
+old trial to turn on Home control.
+
+On the experimental compositor backend, **Review recovery options** can
+offer **Finish Root setup with Home control off?** directly after a failed
+Home launch during activation. Use the same computer and saved connection.
+The installer checks the original files, recovery service, stopped attempt
+and stock LG Home again after confirmation. If the prompt is missing or
+verification fails, keep the recovery data and save the diagnostic report.
+This option leaves the installed version in place. It does not retry the launch.
 
 This action archives the original activation receipt on the computer and resolves
 only that local pending activation. LG Home, installed packages, TV recovery
@@ -287,10 +327,10 @@ journals, rollback baseline and Home-off preference are preserved. It does not
 repair activation, update runtime files or prove Home-button operation. Keep the
 original diagnostic reports and saved connection.
 
-After this separate completion, use **Enable updates for all TV components**
+For the profile backend only, after this separate completion, use **Enable updates for all TV components**
 (`cytv enable-system-updates --edition root`) only if no compatible System Updater
 is already prepared. Existing supervisor state must use its matching recovery;
-do not repeat bootstrap over it. Open Home Root manually, then **Settings →
+do not repeat bootstrap over it. Open Clean Your TV Home manually, then **Settings →
 Software updates → Update all** for a verified signed complete set. Preparation
 and update still enforce their original compatibility, transaction, baseline and
 rollback checks; stop on refusal and retain evidence. A launcher-only IPK cannot
@@ -318,6 +358,29 @@ alone does not finish removal. The removal confirmation cannot be bypassed with
 <a id="unreleased-uncertain-no-root-package-operations-201"></a>
 
 ### Uncertain No-root package operations (#201)
+
+If you chose the smaller No-root package with 1080p videos, keep the saved
+connection and recovery files. Recovery can finish configuration once all
+original package requests have succeeded and installed versions and files
+match. Otherwise recovery stops without sending more packages. An empty
+app list cannot establish that an unsent package is absent. Save the
+diagnostic report if recovery is blocked.
+
+**Return to LG Home** keeps the installation pending. To cancel a partial
+1080p installation, use **Maintenance → Uninstall Clean Your TV** or
+`cytv uninstall --edition no-root` with the original saved connection. This
+is a separate destructive choice and removes preferences with the verified
+packages. The installer checks the original operation, successful requests,
+installed versions, files and package paths. If a package appeared independently,
+evidence is incomplete or a request is unresolved, stop and retain the report.
+After verified cleanup, a new installation requires a fresh choice.
+
+If desktop No-root setup reports a [storage estimate](DESKTOP_INSTALL.md#desktop-installation-storage-estimate),
+include the existing `Storage estimate` line in your report with its location,
+required space, available space and shortfall. Keep any unknown values as shown.
+Include the release, installer version and TV firmware if known. Do not repeat
+installation to collect these details. If an operation is pending, follow
+[interrupted setup or removal](#interrupted-setup-or-removal).
 
 If No-root setup says the TV storage check failed before any package request,
 use **Retry storage check** when offered to repeat the read-only check on the
@@ -438,7 +501,7 @@ stock Home setting is absent, it can restore the explicit LG Home value after
 verifying both stock profiles and a retained Root intent to keep Home control off.
 
 The installer keeps the original journal and makes one observed installation of
-the same cached update. Home Root opens, restores the saved profile and
+the same cached update. Clean Your TV Home opens, restores the saved profile and
 automatically confirms readiness. Wait for the installer to report the result.
 If the new version fails its checks, the Updater can restore the previous
 version with the same profile. After recovery, use **Change Home** when you
@@ -611,6 +674,25 @@ offers it. This checks the service and keeps the existing app installed with
 LG Home selected. Home activation is a separate action. If the installer cannot
 verify recovery or offers a different action, save its diagnostic report and
 keep the existing recovery records.
+
+<a id="finish-a-saved-root-beta-removal"></a>
+
+### Finish a saved Root removal on Node.js 0.12.2
+
+Keep the original computer account, TV profile and data directory. If you
+already chose to remove Clean Your TV, continue that removal with the same
+connection. In the CLI, run the following command and confirm the TV shown.
+
+```sh
+cytv uninstall --edition root --no-discovery
+```
+
+If the installer requests a full restart, follow its instructions and run
+the same uninstall command again. One restart can be needed to clear a pending
+launch and another to clear temporary session files. Leave the permissions
+of `/tmp` unchanged. Wait for the installer to confirm removal before starting
+a new installation. If cleanup stops with an error, keep the recovery records
+and save the diagnostic report.
 
 ## Private Python and low /var space
 

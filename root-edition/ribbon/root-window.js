@@ -285,6 +285,14 @@
       token: function () {
         return revision;
       },
+      beginLaunch: function () {
+        return revision;
+      },
+      // Root has no pending handoff to rearm after a rejected launch.
+      launchFailed: function () {},
+      acceptsInput: function () {
+        return mode !== 'closed';
+      },
       full: function () {
         return mode === 'full';
       },

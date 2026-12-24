@@ -322,10 +322,11 @@ class RecoveryActionTests(unittest.TestCase):
                              'Verifying removal…')
             for current in (False,True):
                 with self.subTest(current=current):
-                    installer=Mock(store=store,profile=profile)
+                    installer=Mock(store=store, profile=profile, tv_info={'status': {'removal': removal_summary(pending)}})
                     def continue_removal(expected_pending):
                         if current: store.finish_clean_removal(profile)
-                        return {'removed':current,'verified_clean':current}
+                        return {'removed':current,'verified_clean':current,'private_cleanup_verified':current,
+                                'device': {'product': {'stage': 'requested'}}, 'raw': 'PRIVATE_SENTINEL'}
                     installer.continue_clean_removal.side_effect=continue_removal
                     plans=[]; write=Console(lambda text:None); write.recovery_plan=plans.append
                     if current:
@@ -335,9 +336,15 @@ class RecoveryActionTests(unittest.TestCase):
                         self.assertEqual(plans[-1].get('removal_action'),
                                          {'action':'none','condition':'complete','requires_change':False})
                         report=json.loads(diagnostics.create_report(store,'recover',profile,'recover',
-                            status={'removed':True,'verified_clean':True}).read_text())
+                            status=installer.tv_info['status']).read_text())
                         self.assertEqual(report['recovery']['state'],'idle')
-                        self.assertEqual(report['status'],{'removed':True,'verified_clean':True})
+                        self.assertEqual(report['removal']['state'], 'verified-clean')
+                        self.assertEqual(report['removal']['reason'], 'removal-verified')
+                        self.assertTrue(report['status']['verified_clean'])
+                        self.assertNotIn('product', report['status'])
+                        self.assertNotIn('PRIVATE_SENTINEL', json.dumps([report, plans]))
+                        self.assertEqual(set(installer.tv_info['status']),
+                                         {'removed', 'verified_clean', 'private_cleanup_verified'})
                     else:
                         with self.assertRaises(UserError):
                             recover(installer,lambda prompt:'y',write,initial_observation={})

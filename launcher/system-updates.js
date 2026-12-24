@@ -530,7 +530,15 @@
               if (
                 profile.browserState &&
                 unescape(encodeURIComponent(JSON.stringify(payload))).length >
-                  4 * 1024 * 1024 - 1024
+                  4 * 1024 * 1024 -
+                    1024 +
+                    (profile.browserState.themes
+                      ? unescape(
+                          encodeURIComponent(
+                            JSON.stringify(profile.browserState.themes)
+                          )
+                        ).length - 2
+                      : 0)
               )
                 throw Error(
                   'The backup is too large. To update, remove a downloaded theme or personal wallpaper you no longer need.'

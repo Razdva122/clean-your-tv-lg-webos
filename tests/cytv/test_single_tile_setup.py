@@ -9,6 +9,7 @@ from cytv.errors import UserError
 class SingleTileSetup(unittest.TestCase):
     def setUp(self):
         self.installer = Mock()
+        self.installer.tv_info = {}
         self.source = {'com.local.nativehome': '0.11.0', 'com.gathin.tvhome': '1.22.0'}
         self.installer.single_tile_source.return_value = self.source
         self.installer.uninstall_project.return_value = {'removed': True, 'verified_clean': True}

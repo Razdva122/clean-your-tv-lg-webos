@@ -76,6 +76,38 @@ class DesktopTests(unittest.TestCase):
     def test_password_never_becomes_choice(self):
         self.assertEqual(Prompt('Password: ', [('1', 'old option', '')], secret=True).kind, 'secret')
 
+    def test_chooser_auto_advance_uses_one_prompt_and_leaves_the_press_unanswered(self):
+        events = []
+        def emit(kind, value):
+            events.append((kind, value))
+        channel = Channel(emit)
+        selected = Mock(side_effect=[False, True])
+        with patch.object(channel.answers, 'get', side_effect=[queue.Empty, queue.Empty, 'selected']):
+            self.assertTrue(channel.console.wait_for_chooser(selected))
+        self.assertEqual([kind for kind, _ in events], ['prompt', 'chooser-selected'])
+        self.assertIs(events[0][1], events[1][1])
+        self.assertEqual(selected.call_count, 2)
+
+    def test_chooser_later_or_close_wins_even_during_readback(self):
+        for value in ('later', None):
+            channel = Channel(lambda *event: None)
+            def selected():
+                channel.answer(value)
+                return True
+            get = channel.answers.get
+            with patch.object(channel.answers, 'get', side_effect=lambda **kw: get(timeout=0)):
+                self.assertFalse(channel.wait_for_chooser(selected))
+            self.assertTrue(channel.answers.empty())
+
+    def test_chooser_pauses_then_allows_a_retry_or_later(self):
+        channel = Channel(Mock())
+        selected = Mock(return_value=False)
+        with patch.object(channel.answers, 'get', side_effect=[queue.Empty] * 60 + ['retry', 'later']):
+            self.assertFalse(channel.wait_for_chooser(selected))
+        self.assertEqual([call.args[0] for call in channel.emit.call_args_list],
+                         ['prompt', 'chooser-paused', 'prompt'])
+        self.assertEqual(selected.call_count, 60)
+
     def test_cancel_unblocks_waiting_worker(self):
         events, outcome = queue.Queue(), []
         channel = Channel(lambda *event: events.put(event))

@@ -191,7 +191,7 @@ outside those sections keeps its original versions. Run:
 python3 -m unittest discover -s tests/setup -p test_readme_release.py
 ```
 
-Required Linux/macOS setup tests validate the actual README. README-only changes
+Required setup checks validate the actual README on Linux. README-only changes
 select these checks. Before starting platform builds, the full candidate workflow
 also runs the validator from the fetched `origin/main` against the frozen
 candidate's `README.md` and `release-versions.json`. The protected Release policy
@@ -344,7 +344,7 @@ Then explicitly start the full candidate:
 gh workflow run cytv.yml --ref release/next -f full_candidate=true
 ```
 
-This runs the complete Linux/macOS suite, browser matrix, ARM Python checks,
+This runs the complete shared suite on Linux, native macOS checks on both desktop builders, the browser matrix, ARM Python checks,
 Android and all four desktop builds. Browser validation runs alongside runtime
 tests. Ordinary pushes do not start installer builds or cancel this run. The
 release PR stays draft until actual acceptance is recorded. A new product input
@@ -678,8 +678,8 @@ artifact digest/size, the successful originating job, current attempt/latest
 relevant evidence and the actual tested tree through GitHub data. A completed
 failed full candidate may supply its successful jobs only when the latest
 candidate's corresponding job is also green; scope/full-release markers and
-exact workflow/ref are required. Desktop host tests retain separate platform
-units; package assembly and installed-package checks always execute. Fork PRs
+exact workflow/ref are required. Linux and Windows desktop host tests retain separate platform
+units. Native Mac tests run fresh on the build hosts. Package assembly and installed-package checks always execute. Fork PRs
 and explicit reruns execute fresh. API/artifact failures fall back to tests; no
 reused unit is re-attested. Old cache markers cannot supply new receipts, and
 changing the workflow/helper remains a guarded source change.
