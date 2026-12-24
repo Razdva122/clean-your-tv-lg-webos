@@ -25,6 +25,7 @@ class RemoteTree:
         elif command.startswith('umask 077; mkdir '):
             directory=shlex.split(command)[-1];self.stage=directory
         elif command.startswith('mkdir -p '):directory=shlex.split(command)[-1]
+        elif command.endswith('; then printf CYTV_C1_GATE; fi'):return ''  # System Profile, no compositor Home.
         elif 'CYTV_SYSTEM_ROOT_READY' in command:return 'CYTV_SYSTEM_ROOT_READY'
         elif 'CYTV_PYTHON_READY' in command:return 'CYTV_PYTHON_READY'
         elif 'setup-system-updater.py' in command:return '{"installed":true}'
