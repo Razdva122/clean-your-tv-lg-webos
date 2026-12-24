@@ -149,13 +149,26 @@ def apply(bundle,baseline):
     device=Device(store,code=code);device.integrity()
     status=device.routing_status()
     if status['active'] or not status['safe']:raise ValueError('Verify LG Home routing before one-time updater setup')
-    from observed_install import install
     store.write('bootstrap',{'phase':'installing-updater'})
-    terminal=install('com.cleanyourtv.root.updater',str(bundle/'root-updater.ipk'),timeout=180,
-            on_ready=lambda:store.write('bootstrap',{'phase':'submitting-updater'}),
-            on_accepted=lambda event:store.write('bootstrap',{'phase':'accepted-updater','evidence':event}))
-    if terminal is not None: store.write('installed-terminal',terminal)
+    _install_updater(store, bundle)
     return finish_registration(bundle)
+
+
+def _install_updater(store, bundle):
+    from installation import terminal_install
+    from observed_install import install
+    app = 'com.cleanyourtv.root.updater'
+
+    def completed(proof):
+        # Observer shutdown or staging cleanup can fail after a matched event.
+        if not terminal_install(proof, app):
+            raise ValueError('Exact updater terminal required')
+        store.write('installed-terminal', proof)
+
+    install(app, str(bundle/'root-updater.ipk'), timeout=180,
+            on_ready=lambda: store.write('bootstrap', {'phase':'submitting-updater'}),
+            on_accepted=lambda event: store.write('bootstrap', {'phase':'accepted-updater','evidence':event}),
+            on_completed=completed)
 
 
 def finish_registration(bundle):
@@ -247,9 +260,6 @@ def resume(bundle):
         if any(os.path.lexists(base/folder/name) for folder,name in (('applications','com.cleanyourtv.root.updater'),('packages','com.cleanyourtv.root.updater'),('services','com.cleanyourtv.root.updater.service'))):raise ValueError('Updater artifacts without terminal proof')
         routing=Device(store,code=STATE/'code').routing_status()
         if routing['active'] or not routing['safe']:raise ValueError('Verify LG Home before bootstrap continuation')
-        from observed_install import install
-        terminal=install('com.cleanyourtv.root.updater',str(bundle/'root-updater.ipk'),timeout=180,
-          on_ready=lambda:store.write('bootstrap',{'phase':'submitting-updater'}),on_accepted=lambda event:store.write('bootstrap',{'phase':'accepted-updater','evidence':event}))
-        store.write('installed-terminal',terminal)
-        if not terminal_install(terminal,'com.cleanyourtv.root.updater'):raise ValueError('Exact updater terminal required')
+        _install_updater(store, bundle)
+        if not terminal_install(store.read('installed-terminal'),'com.cleanyourtv.root.updater'):raise ValueError('Exact updater terminal required')
     return finish_registration(bundle)
