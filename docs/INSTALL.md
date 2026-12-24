@@ -109,12 +109,12 @@ included. Android physical-phone and live phone-to-TV acceptance remain unverifi
 5. Keep the TV on until installation and verification finish.
 
 No-root installs Home and Home Helper, configures pairing/startup and starts
-Helper. Standard Root installs Home, independent recovery and Root Updater,
-prepares its rollback baseline, verifies setup and activates Home. If the
-installer shows **Root (experimental)**, it installs Home and recovery without
-the updaters. [Check how to update your installation](UPDATES.md#choose-your-update-method).
-There is no trial countdown or Keep confirmation. A standalone Root IPK is not
-a complete installation.
+Helper. Root installs Home, independent recovery and Root Updater, prepares its
+rollback baseline, verifies setup and activates Home. There is no trial countdown
+or Keep confirmation. A standalone Root IPK is not a complete installation.
+
+If the installer shows **Root (experimental)**, it installs Home and recovery
+without either updater. [Check how to update your installation](UPDATES.md#choose-your-update-method).
 
 If interrupted, use **Check TV status** first. Use **Finish Root setup** only when
 offered for a verified installation. If the state remains uncertain, save the

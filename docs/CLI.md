@@ -143,15 +143,17 @@ Do not disable system-wide security settings.
 
 ## Root updates included
 
-If the version summary shows **Root (experimental)**, skip
-`enable-system-updates` and `update-root`. Read the [experimental Root
-instructions](UPDATES.md#experimental-root) before choosing a reinstallation.
+The Root installer includes Root Updater. In the same installation it installs
+Root Home, prepares its exact package as the rollback baseline, registers the
+independent updater and boot recovery worker, and verifies the service before
+enabling Root Home. No separate updater command is needed. Subsequent compatible
+edition release sets install from Settings → Software updates after the separate
+System Updater bootstrap described below.
 
-Standard Root setup installs Root Home and Root Updater. It saves the exact
-Home package for rollback, registers the independent updater and boot recovery
-worker, and verifies the service before enabling Root Home. No separate command
-is needed to install Root Updater. For complete updates from **Settings →
-Software updates**, first set up System Updater as described below.
+**Root (experimental)** is an exception. Setup omits both updaters. If the
+version summary shows that label, skip `enable-system-updates` and `update-root`.
+Read the [experimental Root instructions](UPDATES.md#experimental-root) before
+choosing a reinstallation.
 
 If updater setup or verification fails, activation stops with LG Home selected
 and the operation receipt retained. Run `cytv status` and inspect the retained

@@ -16,14 +16,18 @@ Opening a newer installer on your computer leaves the TV unchanged. For Root,
 check what the installer showed during setup. **Software updates** can appear
 in Home settings even when the TV cannot update Root.
 
-| What you see | What to do |
+| Installation | Method |
 | --- | --- |
 | **Root (experimental)** in the installer | Skip TV updates, System Updater setup and **Update Root from this computer**. [Replacing this installation](#experimental-root) deletes your CYTV preferences. |
-| Root with a compatible System Updater | In **Software updates → Open update center**, check for **Root Home**, **Root Updater** and **Home control runtime**. Choose **Update all** only if it is enabled and the offered versions match the update you want. |
-| Standard Root with only the older standalone Root Updater | Its **Update** button covers Home alone. It can show an older compatible Home or say you are up to date. For a complete update, use the [computer instructions](#update-an-older-root-installation-from-a-computer). |
-| No-root on a rooted TV with a compatible System Updater | Choose **Software updates → Open update center → Update all** |
-| No-root on a rooted TV without System Updater | Use the computer installer or review the [one-time preparation](#one-time-computer-preparation). |
 | No-root on an unrooted TV | Use cytv on your computer; keep Developer Mode active |
+| Root, or No-root on a rooted TV, with compatible System Updater | Choose **Software updates → Open update center → Update all** |
+| Older Root installation with a standalone Root Updater | Use **Update Root from this computer** in cytv |
+| Other older installations without System Updater | Check existing state, then follow the preparation below |
+
+For **standard Root**, check what the TV offers before confirming.
+
+- **System Updater** lists **Root Home**, **Root Updater** and **Home control runtime**. Choose **Update all** only if it is enabled and the versions match the update you want.
+- The older **standalone Root Updater** has an **Update** button for Home alone. It can show an older compatible Home or say you are up to date. For a complete update, [prepare System Updater](#one-time-computer-preparation) before choosing **Update Root from this computer**.
 
 If the installation type is unclear, an expected updater is unavailable or an
 operation is unfinished, stop before changing packages. Choose **Maintenance → Check TV status**
@@ -47,16 +51,15 @@ prompt and keep the saved connection.
 
 ## Update an older Root installation from a computer
 
-For **standard Root**, the computer asks the TV's System Updater to install
-a signed release. If only the standalone Root Updater is installed, first
-follow the [one-time preparation](#one-time-computer-preparation) using
-**Maintenance → Advanced → Enable updates for all TV components (root required)**.
-Wait for confirmation that system updates are ready.
+In cytv, open **Maintenance → Advanced → Update Root from this computer** and
+select your saved Root connection **only after System Updater is ready**.
+The computer asks that updater on the TV to install a signed release.
+If you have only the standalone Root Updater, use [one-time preparation](#one-time-computer-preparation)
+with **Enable updates for all TV components (root required)** first.
 
-Choose **Maintenance → Advanced → Update Root from this computer** with the
-saved Root connection, or run `cytv update-root --edition root`. Confirm only
-the signed release you want. If preparation fails or no verified update is
-available, stop and keep your recovery data.
+On the command line, use `cytv update-root --edition root` after preparation.
+Confirm only the signed release you want. If preparation fails or no verified
+update is available, stop and keep your recovery data.
 
 Keep the TV powered on. If the connection drops, run the same action with the
 same saved connection to check the original update. Follow the recovery status
