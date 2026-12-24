@@ -9,6 +9,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 function harness({
   recovery = false,
   unavailable = false,
+  checkError = false,
   delayed = false
 } = {}) {
   const elements = [],
@@ -120,7 +121,7 @@ function harness({
         const reply = () =>
           this.onservicecallback(
             JSON.stringify(
-              unavailable
+              unavailable || (method === 'check' && checkError)
                 ? { returnValue: false, errorText: 'Service does not exist' }
                 : { returnValue: true, result }
             )
@@ -143,6 +144,11 @@ function harness({
   const buttons = () => elements.filter((e) => e.tag === 'button' && !e.hidden);
   const button = (label) => buttons().find((b) => b.textContent === label);
   return {
+    visibleText: () =>
+      elements
+        .filter((e) => e.tag === 'p' && !e.hidden)
+        .map((e) => e.textContent)
+        .join('\n'),
     get confirmation() {
       return confirmation;
     },
@@ -272,6 +278,144 @@ function harness({
   h.key(461);
   assert.strictEqual(h.focus, 'previous');
   assert.strictEqual(h.captures, 0);
+  // #892: the launcher rendered, but the health request failed after ready.
+  const verifying = {
+    id: 'a'.repeat(32),
+    phase: 'verifying',
+    prior: { version: '0.24.2' },
+    candidate: { version: '0.26.0' },
+    installEvidence: {
+      submitted: { version: '0.26.0' },
+      terminal: { success: true }
+    },
+    rollbackAttempted: false,
+    rollbackEvidence: { submitted: null, terminal: null }
+  };
+  const retained = {
+    ...verifying,
+    phase: 'recovery-required',
+    error: 'installer outcome unknown; terminal evidence required',
+    rollbackAttempted: true,
+    rollbackEvidence: { submitted: { version: '0.24.2' }, terminal: null }
+  };
+  h = harness({ recovery: true, delayed: true });
+  h.setTx(verifying);
+  h.api.open({
+    recovery: true,
+    error:
+      'Launcher profile could not be restored. installation_operation_retained'
+  });
+  assert.doesNotMatch(h.visibleText(), /No saved update/);
+  h.resolve();
+  await tick();
+  assert.match(h.visibleText(), /Rollback version: 0\.24\.2/);
+  assert.match(h.visibleText(), /Checking the updated launcher/);
+  assert.doesNotMatch(h.visibleText(), /installer has definitely stopped/);
+  assert(!h.button('Roll back'));
+  h.button('Show diagnostics').onclick();
+  assert.match(h.visibleText(), /installation_operation_retained/);
+  h.button('Hide diagnostics').onclick();
+  h.button('Refresh status').onclick();
+  h.resolve();
+  await tick();
+  h.setTx(retained);
+  h.poll();
+  h.resolve();
+  await tick();
+  assert.match(h.visibleText(), /rollback result is unknown/i);
+  assert.match(h.visibleText(), /Do not retry/);
+  assert(!h.button('Roll back'));
+  assert.deepStrictEqual(
+    h.calls.map(([method]) => method),
+    ['status', 'status', 'status']
+  );
+  for (const rollback of [true, false]) {
+    h = harness({ recovery: true });
+    h.window.ROOT_VERSION = rollback ? '0.24.2' : '0.26.0';
+    h.setTx(
+      rollback
+        ? retained
+        : {
+            ...verifying,
+            phase: 'recovery-required',
+            installEvidence: {
+              submitted: { version: '0.26.0' },
+              terminal: null
+            }
+          }
+    );
+    h.api.open({ recovery: true, standalone: true });
+    await tick();
+    assert.match(
+      h.visibleText(),
+      rollback ? /rollback result is unknown/i : /update result is unknown/i
+    );
+    assert.doesNotMatch(
+      h.visibleText(),
+      /reinstall|use the installer|until the installer|restore the previous version/i
+    );
+    assert(!h.button('Roll back'));
+    h.button('Refresh status').onclick();
+    await tick();
+    assert.deepStrictEqual(
+      h.calls.map(([method]) => method),
+      ['status', 'status']
+    );
+  }
+  h = harness({ recovery: true, unavailable: true });
+  h.api.open({ recovery: true, standalone: true });
+  await tick();
+  assert.match(h.visibleText(), /Status is unavailable/);
+  assert.doesNotMatch(
+    h.visibleText(),
+    /No saved update|No recovery needed|reinstall/i
+  );
+  h.button('Refresh status').onclick();
+  await tick();
+  assert.deepStrictEqual(
+    h.calls.map(([method]) => method),
+    ['status', 'status']
+  );
+  h = harness({ checkError: true });
+  h.api.open();
+  await tick();
+  assert(h.button('Try again'), 'a failed offer check remains visible');
+  h = harness();
+  h.setTx({
+    ...retained,
+    homeResumePhase: 'complete',
+    homeResume: { status: 'failed' }
+  });
+  h.api.open();
+  await tick();
+  assert.match(h.visibleText(), /rollback result is unknown/i);
+  assert.doesNotMatch(h.visibleText(), /Open Home settings|up to date/);
+  assert(!h.button('Root mode settings'));
+  assert(h.button('Update').disabled);
+  assert.deepStrictEqual(
+    h.calls.map(([method]) => method),
+    ['status']
+  );
+  h = harness({ recovery: true, delayed: true });
+  h.setTx({ ...verifying, phase: 'complete' });
+  h.api.open({
+    recovery: true,
+    error: 'Launcher profile could not be restored.'
+  });
+  h.resolve();
+  await tick();
+  assert.match(h.visibleText(), /Launcher profile could not be restored/);
+  assert(h.button('Roll back'));
+  h.key(461);
+  h.setTx(retained);
+  h.api.open({ recovery: true });
+  assert(
+    !h.button('Roll back'),
+    'a reopened panel must wait for current evidence'
+  );
+  h.resolve();
+  await tick();
+  assert.match(h.visibleText(), /rollback result is unknown/i);
   h = harness({ recovery: true });
   h.setTx({
     id: 'old',

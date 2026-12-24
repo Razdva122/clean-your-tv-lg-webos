@@ -30,6 +30,7 @@
       recovery = false,
       offer = null,
       transaction = null,
+      statusKnown = false,
       errorText = '';
     var recoveryParent = false,
       settleUntil = 0,
@@ -136,8 +137,23 @@
       }
       close();
     }
+    function missingInstallerResult() {
+      if (!transaction || transaction.phase !== 'recovery-required')
+        return false;
+      var evidence = transaction.rollbackAttempted
+        ? transaction.rollbackEvidence
+        : transaction.installEvidence;
+      return !!(evidence && evidence.submitted && !evidence.terminal);
+    }
+    function verifying() {
+      return (
+        transaction &&
+        ['verifying', 'verifying-rollback'].indexOf(transaction.phase) >= 0
+      );
+    }
     function rollbackAllowed() {
       return !!(
+        statusKnown &&
         transaction &&
         transaction.prior &&
         transaction.prior.version &&
@@ -165,10 +181,14 @@
     }
     function render(preserveFocus) {
       var phase = transaction && transaction.phase;
+      var unknown = missingInstallerResult();
+      var homeResume =
+        statusKnown && !unknown && transaction && transaction.homeResume;
       title.textContent = t(
         standalone ? 'Root Updater' : recovery ? 'Recovery' : 'Software updates'
       );
-      introduction.hidden = !standalone;
+      introduction.hidden =
+        !standalone || !statusKnown || unknown || verifying();
       panel.className = standalone
         ? 'root-settings root-updates companion-app'
         : 'root-settings root-updates';
@@ -178,15 +198,18 @@
           ? '← → Choose action · Back Open Home'
           : '↑ ↓ Read notes · ← → Choose action · Back Close'
       );
-      diagnostic.textContent =
-        errorText ||
-        (transaction
+      diagnostic.textContent = [
+        errorText,
+        transaction
           ? JSON.stringify(
               { phase: transaction.phase, error: transaction.error || null },
               null,
               2
             )
-          : '');
+          : ''
+      ]
+        .filter(Boolean)
+        .join('\n');
       diagnosticButton.hidden = !diagnostic.textContent;
       if (diagnosticButton.hidden) diagnostic.hidden = true;
       panel.setAttribute('aria-label', title.textContent);
@@ -221,7 +244,19 @@
                 ? 'A new version of Home is available.'
                 : 'Your apps and settings stay saved.')
       );
-      if (standalone) {
+      if (unknown)
+        message.textContent = t(
+          transaction.rollbackAttempted
+            ? 'The rollback result is unknown. Do not retry or delete recovery data.'
+            : 'The update result is unknown. Do not retry or delete recovery data.'
+        );
+      else if (recovery && !statusKnown)
+        message.textContent = t(
+          busy ? 'Reading status…' : 'Status is unavailable.'
+        );
+      else if (recovery && verifying())
+        message.textContent = t(descriptions[phase]);
+      else if (standalone) {
         if (errorText)
           message.textContent =
             t(
@@ -244,28 +279,16 @@
           message.textContent =
             t('No recovery needed.') + '\n' + t('Open Home to continue.');
       }
-      if (
-        transaction &&
-        transaction.homeResume &&
-        transaction.homeResume.status === 'failed'
-      )
+      if (homeResume && homeResume.status === 'failed')
         message.textContent +=
           ' ' +
           t(
             'Home control could not be restored automatically. Open Home settings.'
           );
-      if (
-        transaction &&
-        transaction.homeResume &&
-        transaction.homeResume.status === 'restored'
-      )
+      if (homeResume && homeResume.status === 'restored')
         message.textContent +=
           ' ' + t('Your previous Home screen choice has been restored.');
-      if (
-        transaction &&
-        transaction.homeResume &&
-        transaction.homeResume.status === 'cancelled'
-      )
+      if (homeResume && homeResume.status === 'cancelled')
         message.textContent +=
           ' ' +
           t(
@@ -281,6 +304,7 @@
       });
       var candidate =
         !recovery &&
+        !unknown &&
         offer &&
         offer.candidate &&
         currentOrNewer(
@@ -298,7 +322,7 @@
       );
       notesHeading.hidden = !candidate || !candidate.notes;
       notes.hidden = recovery || !candidate || !candidate.notes;
-      if (!recovery && offer && !offer.canInstall && offer.reason) {
+      if (!recovery && !unknown && offer && !offer.canInstall && offer.reason) {
         var reasons = {
           current: 'This Root version is up to date.',
           'missing-rollback':
@@ -311,12 +335,18 @@
               'This release cannot be installed with the current setup.'
           );
       }
-      if (recovery) {
+      if (recovery || unknown) {
         details.textContent = '';
-        if (transaction && transaction.prior)
+        if (statusKnown && transaction && transaction.prior)
           details.textContent = t('Rollback version: {version}', {
             version: transaction.prior.version
           });
+        if (verifying() && statusKnown)
+          details.textContent +=
+            '\n' +
+            t('Keep the TV powered on. Status will refresh automatically.');
+      }
+      if (recovery && statusKnown && !unknown && !verifying()) {
         if (
           !transaction ||
           !transaction.prior ||
@@ -343,19 +373,19 @@
             t('The previous Home version and saved settings will be restored.');
       }
       buttons[3].textContent = t(recovery ? 'Refresh status' : 'Recovery');
-      show(0, !recovery && !!errorText, busy || active());
-      show(1, !recovery, busy || active() || !offer || !offer.canInstall);
+      show(0, !recovery && !unknown && !!errorText, busy || active());
+      show(
+        1,
+        !recovery,
+        busy || !statusKnown || active() || !offer || !offer.canInstall
+      );
       show(2, false);
       show(3, true, busy);
       show(4, recovery && rollbackAllowed(), busy);
       show(5, false);
       show(
         6,
-        !!(
-          transaction &&
-          transaction.homeResume &&
-          ['failed', 'skipped'].indexOf(transaction.homeResume.status) >= 0
-        ),
+        !!(homeResume && ['failed', 'skipped'].indexOf(homeResume.status) >= 0),
         busy
       );
       show(7, true, false);
@@ -381,9 +411,14 @@
         render();
       }
       return rpc('status', {})
+        .catch(function (error) {
+          statusKnown = false;
+          throw error;
+        })
         .then(function (state) {
           var wasActive = active();
           transaction = state;
+          statusKnown = state === null || !!(state && state.phase);
           if (
             wasActive &&
             transaction &&
@@ -393,17 +428,18 @@
             settleUntil = Date.now() + 15000;
           if (transaction && transaction.homeResumePhase === transaction.phase)
             settleUntil = 0;
-          if (check && !recovery)
+          // A previous completed update does not clear a new startup error.
+          if (
+            check ||
+            (wasActive &&
+              transaction &&
+              terminal.indexOf(transaction.phase) >= 0)
+          )
+            errorText = '';
+          if (check && statusKnown && !recovery && !missingInstallerResult())
             return rpc('check', {}).then(function (value) {
               offer = value;
             });
-        })
-        .then(function () {
-          if (
-            check ||
-            (transaction && terminal.indexOf(transaction.phase) >= 0)
-          )
-            errorText = '';
         })
         .catch(function (error) {
           errorText = error.message;
@@ -466,6 +502,7 @@
               busy ||
               panel.hidden ||
               recovery ||
+              !statusKnown ||
               active() ||
               !offer ||
               !offer.canInstall ||
@@ -502,6 +539,16 @@
           selected = 0;
           errorText = '';
           render();
+          return refresh(false);
+        }
+        // Reconcile wakes the worker. A status read must not resume an
+        // unconfirmed operation or retry a failed launcher health request.
+        if (
+          !statusKnown ||
+          missingInstallerResult() ||
+          (verifying() && errorText)
+        ) {
+          if (!statusKnown) errorText = '';
           return refresh(false);
         }
         return operation('reconcile', {});
@@ -665,10 +712,12 @@
       recoveryParent = false;
       settleUntil = 0;
       selected = 0;
+      transaction = offer = null;
+      statusKnown = false;
       errorText = options.error || '';
       panel.hidden = false;
-      render();
-      if (!options.error) refresh(!recovery);
+      if (busy || polling) render();
+      else refresh(!recovery);
     }
     function open(options) {
       options = options || {};
@@ -680,9 +729,7 @@
             onClose: options && options.onClose
           });
         window.alert(
-          t(
-            'Continue in Clean Your TV on your computer or Android phone.'
-          )
+          t('Continue in Clean Your TV on your computer or Android phone.')
         );
         if (options && options.onClose) options.onClose();
       }
