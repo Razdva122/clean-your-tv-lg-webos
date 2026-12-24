@@ -1766,3 +1766,22 @@ installer, TV-SAVER timing tracked separately), TV-BOOT still open for
 physical standby, cold start and explicit Start. No deferrals. Replacement
 installer acceptance, signed equivalence and service readiness on first
 activation remain separate gaps. No publication.
+
+### 24 December UTC — Replacement installer verification
+
+Run 51518317181 on 2df2c63c. At 06:12 attempt 1 finished with hosted
+runner allocation failures on macOS runtime and WebKit/HEIC. No runner
+or test step on either job. GitHub reported constrained arm64 capacity.
+Retried failed jobs only. Attempt 2 still queued for both at 06:27.
+
+Verified GitHub artifact digests and installer payloads. Both Mac desktop
+archives and the Apple Silicon CLI passed version and 642-file checks.
+The No-root packages match the earlier signed set exactly. The CLI differs
+from the focused removal payload only in three legacy Root Beta entries.
+This comparison does not certify publication or replace final signing.
+
+| Asset | SHA-256 |
+| --- | --- |
+| Apple Silicon CLI | `9b3f50276f71d87934b2161188b29fbe7cde0cdd863f2d212722643a57564723` |
+| macOS arm64 ZIP | `8132e22fcb5e8d10326cbe9ae8711f8d69217b7c1087207a64853a613ae77d58` |
+| macOS Intel ZIP | `885f185c232254729bf3daf866a660d7a07c88204e0f733b87e03682eb291be7` |
