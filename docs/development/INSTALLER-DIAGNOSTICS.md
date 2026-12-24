@@ -1122,12 +1122,14 @@ launch can leave this field absent. Absence does not prove a successful close.
 
 On webOS 6, a failed Root removal can also include `cleanup_probe.surface_result`
 from the existing Surface Manager check. `cytv-visible` means the foreground
-list reports the Root window. `home-unconfirmed` means no visible LG Home
-was established. `other-visible` records another visible window alongside
-LG Home. Unavailable or malformed replies yield `unreadable`. Ambiguous or
-conflicting observations yield `unknown`. These categories describe one
-readback and cannot establish whether a close or launch succeeded. The field
-contains no window details and requires no additional calls.
+list reports the Root window. This includes a visible Root overlay paired
+with a single card matching the application manager's foreground app.
+`home-unconfirmed` means no visible LG Home was established. `other-visible`
+records another visible window alongside LG Home. Unavailable or malformed
+replies yield `unreadable`. Ambiguous observations, such as a Root card
+competing with the foreground content card, yield `unknown`. These categories
+describe one readback and cannot establish whether a close or launch succeeded.
+The field contains no window details and requires no additional calls.
 
 Only the same child invocation's bounded failed reply supplies this context. It
 still exits unsuccessfully and propagates the original subprocess exception; it

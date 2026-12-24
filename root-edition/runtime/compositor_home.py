@@ -1076,7 +1076,7 @@ def removal_surface_result(rows, background):
     if not isinstance(rows, list) or len(rows) > 128:
         return 'unreadable'
     seen = set()
-    visible = set()
+    visible = {}
     for row in rows:
         if not isinstance(row, dict):
             return 'unreadable'
@@ -1094,11 +1094,15 @@ def removal_surface_result(rows, background):
             return 'unknown'
         seen.add(app)
         if row.get('visible', True):
-            visible.add(app)
-    if background is not None and visible - {STOCK, APP, background}:
-        return 'unknown'
+            visible[app] = window
+    if background is not None:
+        # SAM can keep reporting the content card beneath a Root overlay.
+        if len(rows) == 2 and visible == {background: CARD, APP: '_WEBOS_WINDOW_TYPE_OVERLAY'}:
+            return 'cytv-visible'
+        if visible.keys() - {STOCK, APP, background}:
+            return 'unknown'
     if APP in visible:
-        return 'cytv-visible' if visible <= {APP, STOCK} else 'unknown'
+        return 'cytv-visible' if visible.keys() <= {APP, STOCK} else 'unknown'
     if STOCK not in visible:
         return 'home-unconfirmed'
     if background is None and len(visible) == 2:

@@ -1534,7 +1534,9 @@ def luna(uri, payload):
                     self.assertTrue(present)
                     self.assertFalse(any(call.startswith('remove-') for call in calls))
                     refusal.unlink()
-            for surfaces in ([dict(stock, displayId=False)], [dict(stock, displayId=0.0)],
+            root_over_content = [dict(stock, appId=backend.APP, windowType='_WEBOS_WINDOW_TYPE_OVERLAY'),
+                                 dict(stock, appId='content.youtube')]
+            for surfaces in (root_over_content, [dict(stock, displayId=False)], [dict(stock, displayId=0.0)],
                              [dict(stock, visible=False)], [], [stock, dict(stock, appId=backend.APP)],
                              [screensaver], [dict(stock, visible=False), screensaver],
                              [stock, dict(screensaver, appId='example.foreign')],
@@ -1552,8 +1554,9 @@ def luna(uri, payload):
                         self.assertNotIn('surface_result', probe)
                     elif surfaces == []:
                         self.assertEqual(probe['surface_result'], 'home-unconfirmed')
-                    elif surfaces == [stock, dict(stock, appId=backend.APP)]:
+                    elif surfaces in (root_over_content, [stock, dict(stock, appId=backend.APP)]):
                         self.assertEqual(probe['surface_result'], 'cytv-visible')
+                        self.assertNotIn('content.youtube', str(probe))
                     self.assertTrue(present)
                     self.assertFalse(any(call.startswith('remove-') for call in calls))
                     self.assertEqual(driver.ownership.store.read('request-'+identifier), original)

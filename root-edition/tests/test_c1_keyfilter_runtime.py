@@ -1920,6 +1920,22 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(native.call_count, 3 if expected is None else 2)
 
 
+    def test_webos6_removal_distinguishes_root_overlay_from_unconfirmed_home(self):
+        content = 'private.content'
+        card = dict(appId=content, windowType=self.k.CARD, displayId=0)
+        overlay = dict(appId=self.k.APP, windowType='_WEBOS_WINDOW_TYPE_OVERLAY', visible=True)
+        for rows, expected in (
+                ([overlay, card], 'cytv-visible'),
+                ([card, overlay], 'cytv-visible'),
+                ([card], 'home-unconfirmed'),
+                ([card, dict(overlay, visible=False)], 'home-unconfirmed'),
+                ([card, dict(overlay, windowType=self.k.CARD)], 'unknown'),
+                ([dict(card, appId='other.content'), overlay], 'unknown'),
+                ([card, dict(overlay, displayId=1)], 'unknown'),
+                ([card, overlay, dict(appId=self.k.STOCK, windowType=self.k.HOME)], 'unknown')):
+            with self.subTest(rows=rows):
+                self.assertEqual(self.k.removal_surface_result(rows, content), expected)
+
     def test_webos6_removal_with_home_over_content(self):
         self.admission = dict(self.generic(), model='65NANO926PB', firmware='03.34.55', webos='6.3.2')
         work = self.root
