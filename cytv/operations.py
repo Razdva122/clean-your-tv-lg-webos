@@ -2655,14 +2655,27 @@ print('CYTV_BOOTSTRAP_IDLE')
             if not isinstance(reply, dict) or reply.get('returnValue') is not True:
                 return 'unknown'
             devices = reply.get('devices')
-            if not isinstance(devices, list) or not all(
-                    isinstance(row, dict) and any(
-                        isinstance(row.get(key), str) and row[key].strip() for key in ('id', 'appId'))
+            if not isinstance(devices, list):
+                return 'unknown'
+            # One exact match proves presence. Only a complete list proves absence.
+            if any(isinstance(row, dict) and HOME in (row.get('appId'), row.get('id')) for row in devices):
+                return True
+            if not all(isinstance(row, dict) and any(
+                    isinstance(row.get(key), str) and row[key].strip() for key in ('id', 'appId'))
                     for row in devices):
                 return 'unknown'
-            return any(row.get('appId') == HOME or row.get('id') == HOME for row in devices)
+            return False
         except (OSError, RuntimeError, ValueError):
             return 'unknown'
+
+    def _delete_home_input(self, live_eim):
+        try:
+            self.remote.luna('com.webos.service.eim/deleteDevice', {'appId': HOME})
+        except (OSError, RuntimeError, ValueError):
+            return self.read_eim(timeout=5) is False
+        # Accept the acknowledgement alone only where neither list is available.
+        remaining = self.read_eim(timeout=5)
+        return remaining is False or (live_eim == 'unknown' and remaining == 'unknown')
 
     def save_eim(self, value):
         from .state import private_write
@@ -2747,20 +2760,17 @@ print('CYTV_ROOT_FILES_OK')
         pending = self.store.pending(self.profile) or {}
         eim = pending.get('eim_registered', installation.get('eim_registered', 'unknown'))
         live_eim = self.read_eim(timeout=5)
-        eim_error = False
+        if live_eim == 'unknown' and eim is False:
+            # Recheck once before a stale receipt can suppress the owned delete.
+            live_eim = self.read_eim(timeout=5)
+        input_restored = True
         if live_eim is True or eim is not False:
-            try:
-                if live_eim is not False:
-                    self.remote.luna('com.webos.service.eim/deleteDevice', {'appId': HOME})
-            except RuntimeError:
-                eim_error = self.read_eim(timeout=5) is not False
-            else:
-                eim_error = live_eim is True and self.read_eim(timeout=5) is not False
-            if not eim_error:
+            input_restored = live_eim is False or self._delete_home_input(live_eim)
+            if input_restored:
                 self.save_eim(False)
         from .no_root_cleanup import restore_stock_home
         stock_evidence = restore_stock_home(self)
-        if eim_error:
+        if not input_restored:
             raise UserError('LG Home launch was requested, but input restoration removal is unconfirmed. Keep recovery state and run cytv doctor before uninstalling.')
         getattr(self, 'tv_info', {})['removal_evidence'] = {**stock_evidence, 'cleanup':'pending'}
         return {'restored': True, 'pending': self.store.pending(self.profile)}
