@@ -20,7 +20,7 @@ HELPER = ROOT / 'scripts/ci-test-evidence.py'
 
 
 class EvidenceTests(unittest.TestCase):
-    def test_single_mac_runtime_covers_union_without_reusing_a_quarter(self):
+    def test_single_shard_covers_union_without_reusing_a_quarter(self):
         normalize = self.m['normalize']
         units = 'tv android setup preview installer'
         combined = set().union(*(normalize('runtime', units, f'{i}/4') for i in range(1, 5)))
@@ -37,7 +37,25 @@ class EvidenceTests(unittest.TestCase):
             normalize('runtime', units, '2/1')
         workflow = (ROOT / '.github/workflows/tests.yml').read_text().split('  runtime:\n', 1)[1].split('  weather:\n', 1)[0]
         self.assertIn('include: ${{ fromJSON(needs.scope.outputs.runtime_matrix) }}', workflow)
-        self.assertEqual(workflow.count("SHARD: ${{ matrix.os == 'macos-latest' && '1/1' || format('{0}/4', matrix.shard) }}"), 1)
+        self.assertIn('SHARD: ${{ matrix.shard }}/4', workflow)
+
+    def test_native_macos_checks_cannot_claim_shared_suite_receipts(self):
+        def step(file, name):
+            text = (ROOT / '.github/workflows' / file).read_text()
+            return text.split('      - name: ' + name + '\n', 1)[1].split('      - ', 1)[0]
+
+        for file, selector in [('tests.yml', 'Select fresh runtime units from authenticated evidence'),
+                               ('cytv.yml', 'Select fresh desktop installer host tests from authenticated evidence')]:
+            self.assertIn("runner.os != 'macOS'", step(file, selector))
+            native = step(file, 'Check native macOS installer behavior')
+            self.assertIn("if: runner.os == 'macOS'", native)
+            self.assertIn('python -m scripts.test_macos', native)
+            self.assertNotIn('continue-on-error', native)
+        self.assertIn("runner.os != 'macOS'", step('cytv.yml', 'Test desktop installer host behavior'))
+        for name in ('Exercise long SSH commands through a local POSIX shell',
+                     'Exercise wallpaper preparation, transfer, Qt and binary staging',
+                     'Check desktop actions and maintenance layout'):
+            self.assertIn("runner.os == 'Windows'", step('cytv-runtime.yml', name))
 
     def setUp(self):
         self.assertTrue(HELPER.exists(), 'PR successes need authenticated cross-workflow evidence')
