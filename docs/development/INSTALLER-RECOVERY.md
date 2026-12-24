@@ -18,6 +18,16 @@ operation or unknown/incomplete deployment stage blocks even without a host
 receipt. Existing current/complete Root removal proof can reconcile its receipt;
 no new proof source or orphan adoption is introduced.
 
+During one-time Updater setup for standard Root, the independent observer saves
+the matched completion in `installed-terminal.json` before it stops the clients
+and clears staging. An interruption can leave `bootstrap.json` at
+`accepted-updater` even with this receipt. The receipt covers only that
+package. Registration still checks the original bundle, the terminal event and
+the installed files. Acceptance alone cannot authorize a second submission,
+and saving a receipt does not enable desktop recovery or reconstruct a lost
+result from an older installer. Root Beta keeps its existing write after
+the observer returns.
+
 After verified full-project removal, the installer reconciles older `install`
 and `uninstall` receipts in other saved connections at the same host address,
 including other editions and ports. It saves their original bytes as

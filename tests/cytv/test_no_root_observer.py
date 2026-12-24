@@ -110,9 +110,11 @@ class ObserverProcesses(unittest.TestCase):
             claim = h.directory / 'claim-0.json'
             published = claim.read_bytes()
             claim.write_bytes(b'')
-            with patch.object(observer.time, 'sleep', side_effect=lambda _: claim.write_bytes(published)) as retry:
+            # Subprocess polling can also sleep while the status child exits.
+            with patch.object(observer, 'time', wraps=time) as clock:
+                clock.sleep.side_effect = lambda _: claim.write_bytes(published)
                 self.assertEqual(h.wait()['terminal'], 'success')
-            retry.assert_called_once_with(0.1)
+            clock.sleep.assert_called_once_with(0.1)
             self.assertEqual((h.root / 'requests').read_text().splitlines(), [observer.APPS[0]])
 
     def test_wait_reports_a_persistently_empty_claim(self):
