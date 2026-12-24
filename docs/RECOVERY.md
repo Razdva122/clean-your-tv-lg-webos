@@ -484,9 +484,17 @@ are retained. For Root routing recovery, use the
 
 ## Interrupted standalone Root update
 
+Check which step Root Updater reports as unconfirmed. While it checks the
+launcher and saved settings, keep the TV on. If the **rollback result is
+unknown**, keep the journal, profile and packages. Do not retry the update,
+start another rollback or reinstall Home. **Refresh status** can read the
+saved result, but the displayed version alone cannot confirm a rollback.
+The [rollback readiness procedure](#standalone-root-updater-rollback-readiness)
+requires a confirmed rollback installation.
+
 Use **Maintenance → Advanced → Recover interrupted Root update** in the computer
 installer with the same trusted Root connection when an on-TV Root update
-was interrupted by a restart and Recovery reports an unknown installer outcome.
+was interrupted by a restart and the original **update result is unknown**.
 Keep the TV on LG Home and retain the saved update profile and journal.
 
 The command requires a verified restart since Home control was suspended, an
