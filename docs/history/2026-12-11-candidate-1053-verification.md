@@ -1615,3 +1615,36 @@ installation and SYSTEM-ROLLBACK requires a completed forward transition.
 The original pending removal prevents those edition changes. Zero case
 deferrals and zero independent untested cases. Inline visual fallback remains
 unobserved on the popup-capable C3. Revisit dependencies after cleanup.
+
+### 24 December UTC — Root forward transition from v1.34.0
+
+Same C3, Mac ARM64, physical remote model unknown, candidate 51385029118:8
+and private signing 51505437297. Handoff 04:26:33. At 04:42:40 both positive
+removal regressions reproduced Busy. #1190 changed only the coordinator and
+bundle manifest in the focused recovery payload. The removal suite covered
+160 tests across the local run and focused rerun. Original request resumed
+04:43:25–04:44:22. Restart verified 04:44:30–04:45:14 by uptime and marker
+loss. Clean removal verified 04:46:03. Replacement installer acceptance pending.
+
+04:46:09–04:48:30 published Root installation and System setup. The first
+private delivery harness reserved the product operation before the Engine,
+which correctly refused Busy before starting either transaction. Ordinary
+removal from 04:53:47, verified restart and verified clean 04:56:33.
+Stable installation and System setup completed 04:58:49. The corrected
+cache staging holds the mutex without reserving a product operation.
+Exclusion test and eight adapter tests passed. Profile, infrastructure and
+cached packages matched the original baseline. The installed verifier checks
+the private signed catalog and packages. Public feed downloads remain untested.
+
+05:00 forward transition from Engine 1.2.25. At 05:03 the supervisor
+activation readiness check timed out again. Home status responded in 3.41 s.
+Reconcile acknowledged in 2.77 s. Migration complete at 05:03:47, Engine
+complete and product backed up by 05:04:36. This requires recovery on first
+activation even though the original transaction can continue.
+
+05:06:07 all three install legs terminal. Verifying 05:06:41, complete with
+Home resumed 05:07:18. Root 0.31.0, Root Updater 0.6.17 and infrastructure
+0.31.0 verified, Engine 1.2.26. Infrastructure receipt and original rollback
+cache hashes unchanged. The actual launcher profile was byte-identical.
+Service status complete with retained rollback available. Physical controls,
+audio and emergency stop requested before changing this state.
