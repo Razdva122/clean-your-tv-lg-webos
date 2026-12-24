@@ -2572,3 +2572,39 @@ test('#1179: physical Home from LG survives a brief empty foreground only', () =
     assert.equal(reply.eligible, false);
   }
 });
+
+test('#1179: Magic watch survives passive IR loss and retires on invalidation or a failed optional probe', () => {
+  for (const mode of ['ir-loss', 'switch', 'io-error', 'stop']) {
+    let notify,
+      closed = 0;
+    const watch = new E();
+    watch.close = () => closed++;
+    const c = controller({
+      bound: true,
+      watchChannelRecord(dir, kind, changed) {
+        notify = changed;
+        return watch;
+      }
+    });
+    c.fg('youtube.leanback.v4');
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    if (mode === 'ir-loss')
+      c.worker().stdout.emit('data', Buffer.from('IR_LOST\n'));
+    if (mode === 'switch') c.fg('netflix');
+    if (mode === 'stop')
+      c.files.set(c.dir + 'control.json', JSON.stringify({ cmd: 'stop' }));
+    if (mode === 'io-error')
+      c.files.set(c.dir + 'stop-generation', 'malformed');
+    assert.equal(closed, mode === 'switch' ? 1 : 0, mode);
+    requestIrContext(c);
+    notify();
+    assert.equal(closed, 1, mode);
+    assert.equal(
+      c.files.has(irChannel + 'response.json'),
+      mode === 'ir-loss',
+      mode
+    );
+  }
+});

@@ -645,6 +645,7 @@ function keepOpeningHome(id) {
   );
 }
 function invalidatePresentation(close, foregroundChange) {
+  if (magicWatch) magicWatch.close();
   // An empty transition can retire decoder facts while the same popup
   // still covers the next card. Its own handoff ends on a real change.
   if (!foregroundChange) forgetHandoff();
@@ -2094,7 +2095,7 @@ function start(recovering) {
         invalidatePresentation(false);
         continue;
       }
-      if (line === 'IR_LOST') cancelIrHome();
+      if (line === 'IR_LOST' && irHomeGuard) cancelIrHome();
       if (waitingForInput && line !== 'READY') continue;
       if (line === 'BACK_DOWN') {
         if (openingHome && lastForeground === '') invalidatePresentation(false);
@@ -2194,7 +2195,11 @@ function watchMagicContext(generation) {
     if (magicWatch !== owner) return;
     magicWatch = null;
     clearTimeout(owner.timer);
-    if (owner.watcher) owner.watcher.close();
+    if (owner.watcher) {
+      try {
+        owner.watcher.close();
+      } catch (ignore) {}
+    }
   }
   magicWatch = owner;
   try {
@@ -2203,12 +2208,18 @@ function watchMagicContext(generation) {
       'ribbon-request',
       function () {
         if (magicWatch !== owner) return;
-        if (
-          presentation.generation() !== generation ||
-          !ribbonOwnerLive() ||
-          readStop()
-        )
+        // A watch notification is optional. Leave a failed probe to the
+        // regular heartbeat and never service an unchecked request.
+        try {
+          if (
+            presentation.generation() !== generation ||
+            readStop() ||
+            !ribbonOwnerLive()
+          )
+            return close();
+        } catch (ignore) {
           return close();
+        }
         homeChannels.forEach(function (channel) {
           if (channel.ribbonOnly) readHomeRequest(channel);
         });
