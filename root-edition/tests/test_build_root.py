@@ -30,6 +30,24 @@ class BuildTests(unittest.TestCase):
         self.builder = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.builder)
 
+    def test_chooser_launcher_permission_and_catalog_are_opt_in(self):
+        from cytv.package import data_files
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp).resolve()/'root'
+            with self.assertRaisesRegex(ValueError, 'single tile'):
+                self.builder.build(out, home_chooser=True)
+            self.builder.build(out, single_tile=True, home_chooser=True)
+            release = json.loads((out/'release.json').read_text())
+            self.assertTrue(release['home_chooser_required'])
+            files = data_files(next(out.glob('*.ipk')).read_bytes())
+            prefix = 'usr/palm/applications/com.cleanyourtv.root.preview/'
+            info = json.loads(files[prefix+'appinfo.json'])
+            self.assertEqual(info['appCategory'], ['home'])
+            self.assertEqual(info['requiredPermissions'], ['org.webosbrew.homechooser.applications'])
+            self.assertTrue({'application.launcher', 'application.query'} <= set(info['requiredACG']))
+            self.assertIn(b'chooser-catalog.js', files[prefix+'index.html'])
+            self.assertIn(b'org.webosbrew.homechooser.service', files[prefix+'chooser-catalog.js'])
+
     def test_weather_closure_preserves_private_inventory_and_bundles_trust(self):
         source={'service.js':b"module.exports = require('./weather');"}
         result=self.builder.bundle_weather(source)
@@ -73,6 +91,8 @@ class BuildTests(unittest.TestCase):
                 self.assertTrue(all((m.isfile() or (m.isdir() and m.mode==0o755 and len(Path(m.name).parts)>=4)) and 1577836800 <= m.mtime <= 1767225600 for m in archive))
             prefix = 'usr/palm/applications/com.cleanyourtv.root.preview/'
             self.assertTrue(all(n.startswith(prefix) or n.startswith('usr/palm/services/com.cleanyourtv.root.preview.service/') or n == 'usr/palm/packages/com.cleanyourtv.root.preview/packageinfo.json' for n in files))
+            self.assertNotIn('requiredPermissions', json.loads(files[prefix+'appinfo.json']))
+            self.assertNotIn(prefix+'chooser-catalog.js', files)
             self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['id'], 'com.cleanyourtv.root.preview')
             self.assertEqual(json.loads(files[prefix + 'appinfo.json'])['themeEngineVersion'], '1.23.5')
             self.assertEqual(json.loads(files['usr/palm/packages/com.cleanyourtv.root.preview/packageinfo.json'])['services'], ['com.cleanyourtv.root.preview.service'])

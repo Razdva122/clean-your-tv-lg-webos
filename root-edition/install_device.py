@@ -8,6 +8,7 @@ import json
 import os
 import platform
 import re
+import stat
 from pathlib import Path
 import subprocess
 import sys
@@ -546,7 +547,11 @@ class LocalDevice:
             files=root_package.data_files(safe_bytes(root/manifest['package']))
             # Host cytv provides its inventory; a generic offline Root has the
             # empty placeholder and must discover apps locally before deployment.
-            if b'window.TV_APPS = {apps:[],inputs:[]}' in files.get('usr/palm/applications/'+APP+'/apps.js',b'') or not _has_inventory(files):
+            prefix = 'usr/palm/applications/'+APP+'/'
+            # Home Chooser supplies inventory in the launcher with its own permission.
+            if (prefix+'chooser-catalog.js' not in files and
+                    (b'window.TV_APPS = {apps:[],inputs:[]}' in files.get(prefix+'apps.js',b'')
+                     or not _has_inventory(files))):
                 result=subprocess.run(['/usr/bin/node','-e',"require(process.argv[1])().then(function(a){process.stdout.write(JSON.stringify(a));},function(){process.exit(1);});",str(Path(__file__).parent/'app-inventory.js')],check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15)
                 apps=json.loads(result.stdout)
                 inventory={'apps':[{k:a[k] for k in ('id','title','icon','iconColor')} for a in apps if not a.get('hidden') and isinstance(a.get('id'),str) and isinstance(a.get('title'),str)],'inputs':[]}
@@ -724,20 +729,49 @@ class LocalDevice:
         self.require_selected_runtime(payload)
         self.validate_root_driver()
         command = [deploy.python_command(ROOT), str(ROOT/'runtime/cli.py'), 'setup-enable', identifier]
-        return lambda: deploy.command(command)
+        def dispatch():
+            # The owner may have installed Home Chooser while setup was running.
+            self.require_local_home_control()
+            return deploy.command(command)
+        return dispatch
 
     @staticmethod
     def home_chooser_state():
-        """Read-only Home Chooser observation for the Homebrew setup (#997)."""
-        installed = os.path.isdir(HOME_CHOOSER_APP)
-        launcher = os.path.lexists(HOME_CHOOSER_CHOICE)
-        try:
-            with open(PROC/'self/mountinfo', 'rb') as mounts:
-                launcher = launcher or any(line.split()[4:5] == [HOME_CHOOSER_GATE] for line in mounts)
-        except OSError:
-            launcher = None
+        """Only a missing path proves absence. Report inaccessible paths as unknown."""
+        def observe(path, directory=False):
+            try:
+                info = os.lstat(path)
+            except FileNotFoundError:
+                return False
+            except OSError:
+                return None
+            if directory and not stat.S_ISDIR(info.st_mode):
+                return None
+            return True
+
+        installed = observe(HOME_CHOOSER_APP, directory=True)
+        launcher = observe(HOME_CHOOSER_CHOICE)
+        if launcher is False:
+            try:
+                launcher = None
+                with open(PROC/'self/mountinfo', 'rb') as mounts:
+                    for line in mounts:
+                        fields = line.split()
+                        if len(fields) < 10 or b' - ' not in line:
+                            launcher = None
+                            break
+                        launcher = fields[4] == HOME_CHOOSER_GATE
+                        if launcher:
+                            break
+            except OSError:
+                launcher = None
         return dict(installed=installed, launcher_active=launcher,
-                    external_home=os.path.lexists(ROOT/'external-home.json'))
+                    external_home=observe(ROOT/'external-home.json'))
+
+    def require_local_home_control(self):
+        state = self.home_chooser_state()
+        if any(state.get(field) is not False for field in ('installed', 'launcher_active', 'external_home')):
+            raise ValueError('home_chooser_control_unavailable')
 
     def require_lg_home_selected(self):
         state = self.home_chooser_state()
@@ -790,6 +824,7 @@ class LocalDevice:
         if self.inspect()['state']!='installed':raise ValueError('current_installation_required')
         self.validate_root_driver()
         # The existing public runtime gate owns the mutex, emergency/off and input checks.
+        self.require_local_home_control()
         return deploy.runtime('enable')
 
     def restore(self):
@@ -1349,7 +1384,7 @@ class LocalDevice:
                 with cleanup_step('home-readback'):
                     checked_routes = record['routes'] = routes(self,record,retire_orphan=True)
                 record['done'].append('controls-restored');save('controls-restored')
-            elif preview_boot or record.get('routes') == {'mode': 'stock-profiles'}:
+            elif preview_boot or record.get('routes') in ({'mode': 'stock-profiles'}, {'mode': 'chooser-stock'}):
                 with cleanup_step('home-readback'):
                     checked_routes = routes(self, record)
                     if checked_routes != record['routes']:
@@ -1499,6 +1534,52 @@ class LocalDevice:
         return {'removed':True,'verified_clean':True,'applications_services_startup_removed':True,'private_cleanup_verified':True,
                 'temporary_files_retained':self.has_untracked_support(record)}
 
+    def detach_chooser_features(self, record, snapshot):
+        """Retire only receipt-backed API attachments before checking live grants."""
+        import provision
+        names = (('firmware', 'homebrew-configuration'), ('theme-receiver', 'theme-receiver'),
+                 ('wallpaper-media', 'wallpaper-media'), ('weather', 'weather'))
+        backup = self.ownership.store.read('routing-backup-'+record['operation'])
+        if not any(key+'-permissions.json' in backup for key, _ in names):
+            return
+        provision.verify_restored_files(snapshot)
+        path = BUS/'manifests.d'/(APP+'.json')
+        raw = provision.secure(path)
+        manifest = json.loads(raw)
+        version = manifest['version']
+        if not isinstance(version, str) or not re.fullmatch(r'\d{1,4}\.\d{1,4}\.\d{1,4}', version):
+            raise ValueError('Invalid SDK manifest version')
+        baseline = dict(id=APP, version=version, serviceFiles=[str(provision.FILES['service'])],
+                        apiPermissionFiles=[str(provision.FILES['api'])],
+                        roleFiles=[str(provision.FILES['role']), str(BUS/'roles.d'/(APP+'.app.json'))],
+                        clientPermissionFiles=[str(provision.FILES['client']), str(BUS/'client-permissions.d'/(APP+'.app.json'))])
+        if manifest == baseline:
+            return
+        attached = []
+        for key, filename in names:
+            api = ROOT/'permissions'/(filename+'.api.json')
+            if str(api) not in manifest['apiPermissionFiles']:
+                continue
+            receipt = key+'-permissions.json'
+            saved = provision.secure(ROOT/receipt)
+            item = json.loads(saved)
+            if (saved.decode() != backup.get(receipt) or item.get('schema') != 1
+                    or item.get('phase') not in ('enabled', 'enabling', 'disabling')
+                    or sha(provision.secure(api)) != item.get('api_sha256')
+                    or sha(item['original'].encode()) != item.get('original_sha256')
+                    or json.loads(item['original']) != dict(baseline, version=item['version'])):
+                raise ValueError('Feature permission evidence changed')
+            attached.append(str(api))
+        if not attached or manifest != dict(baseline, apiPermissionFiles=baseline['apiPermissionFiles']+attached):
+            raise ValueError('Unexpected SDK manifest')
+        meta = path.stat()
+        if provision.secure(path) != raw:
+            raise ValueError('SDK manifest changed')
+        provision.write(path, provision.encoded(baseline), stat.S_IMODE(meta.st_mode), gid=meta.st_gid)
+        if json.loads(provision.secure(path)) != baseline:
+            raise ValueError('SDK manifest readback failed')
+        provision.refresh()
+
     def chooser_restart_pending(self, record, refreshed, current_boot, *, other_restart):
         """On the affected hub, load the restored registration at boot before removal."""
         import provision
@@ -1520,6 +1601,8 @@ class LocalDevice:
             provision.verify_embedded_activation_retired(snapshot, already_refreshed=True)
             return False
 
+        if isinstance(snapshot, dict) and provision.snapshot_capabilities(snapshot) != provision.COMPOSITOR_CAPABILITIES:
+            self.detach_chooser_features(record, snapshot)
         needs_restart = (isinstance(snapshot, dict)
                          and provision.snapshot_capabilities(snapshot) == provision.COMPOSITOR_CAPABILITIES
                          and chooser_requires_restart())
@@ -1788,6 +1871,17 @@ class LocalDevice:
             and not any(name.split('/')[0] in ROUTING_EVIDENCE for name in backup)
             and not any(os.path.lexists(ROOT/name) for name in ROUTING_EVIDENCE)
             and not os.path.lexists('/var/webos-profile/override/clean-your-tv-root.json'))
+
+    def chooser_stock_eligible(self, record):
+        state = self.home_chooser_state()
+        if state['installed'] is not True or state['launcher_active'] is not False:
+            return False
+        if state['external_home'] is False:
+            # Final readback may run after the private tree has been retired.
+            return (record.get('routes') == {'mode': 'chooser-stock'}
+                    and 'private-cleanup' in record.get('done', ()))
+        return (state['external_home'] is True
+                and read_journal(ROOT/'external-home.json') == {'schema': 1, 'manager': 'home-chooser'})
 
     def stock_profiles_eligible(self, record):
         """Allow stock-profile proof without live Root Edition state."""

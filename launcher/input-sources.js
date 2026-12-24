@@ -199,6 +199,10 @@
         }
       }
       try {
+        if (snapshot && typeof window !== 'undefined' && window.CYTVChooser) {
+          window.CYTVChooser.inputs(receive);
+          return;
+        }
         options.call(
           snapshot
             ? 'luna://com.cleanyourtv.root.preview.service/listApps'

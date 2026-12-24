@@ -2384,6 +2384,84 @@ def luna(uri, payload):
         self.enterContext(patch.object(provision, '_luna_reply', side_effect=probe))
         return driver, identifier, root, calls, present, events
 
+    def test_chooser_null_override_requires_stock_profiles_and_inactive_launcher(self):
+        import clean_removal, install_device
+        driver, identifier, root, calls, present, _ = self.chooser_fixture()
+        device = driver.device
+        stock = clean_removal.STOCK_HOME
+        profiles = {'defaultApps': {'categories': {'home': stock}}, 'idleApp': {'appId': stock}}
+        original = device.rpc
+        def rpc(method, data):
+            if method.endswith('/getSystemSettings'):
+                return {'returnValue': True, 'settings': {'defaultApps': {'home': None}}}
+            if method.endswith('/getProfiles'):
+                return {'returnValue': True, 'profiles': profiles}
+            return original(method, data)
+        state = dict(installed=True, launcher_active=False, external_home=True)
+        with patch.object(device, 'rpc', side_effect=rpc), patch.object(device, 'home_chooser_state', return_value=state):
+            self.assertEqual(clean_removal.routes(device, {'profileless_cleanup_eligible': True}), {'mode': 'chooser-stock'})
+            for field in ('installed', 'launcher_active', 'external_home'):
+                with patch.dict(state, {field: None}), self.assertRaises(ValueError):
+                    clean_removal.routes(device, {'profileless_cleanup_eligible': True})
+            with patch.dict(state, launcher_active=True), self.assertRaises(ValueError):
+                clean_removal.routes(device, {'profileless_cleanup_eligible': True})
+            with patch.object(install_device, 'read_journal', return_value={'schema': 1, 'manager': 'other'}), self.assertRaises(ValueError):
+                clean_removal.routes(device, {'profileless_cleanup_eligible': True})
+            with self.assertRaises(ValueError):
+                clean_removal.routes(device, {'profileless_cleanup_eligible': False})
+            with patch.dict(profiles['idleApp'], appId='other'), self.assertRaises(ValueError):
+                clean_removal.routes(device, {'profileless_cleanup_eligible': True})
+            result = driver.clean_remove(identifier)
+            self.assertIn('controls-restored', result['done'])
+            self.assertIn('remove-'+install_device.APP, calls)
+
+    def test_chooser_resumes_with_receipt_bound_feature_manifest(self):
+        import install_device as device, json
+        driver, identifier, root, _, _, calls, present = self.fixture()
+        import provision
+        app, bus = device.APP, device.BUS
+        (root/'external-home.json').write_bytes(provision.encoded(dict(schema=1, manager='home-chooser')))
+        # Simulate the old controls-restored receipt with the optional weather
+        # grant still attached to the SDK manifest.
+        manifest = bus/'manifests.d'/(app+'.json')
+        manifest.parent.mkdir()
+        original = dict(id=app, version='0.31.0', serviceFiles=[str(provision.FILES['service'])],
+                        apiPermissionFiles=[str(provision.FILES['api'])],
+                        roleFiles=[str(provision.FILES['role']), str(bus/'roles.d'/(app+'.app.json'))],
+                        clientPermissionFiles=[str(provision.FILES['client']), str(bus/'client-permissions.d'/(app+'.app.json'))])
+        api = root/'permissions/weather.api.json'
+        api.parent.mkdir()
+        content = provision.encoded({provision.NAME+'.control': [provision.NAME+'/weatherForecast']})
+        api.write_bytes(content)
+        attached = dict(original, apiPermissionFiles=original['apiPermissionFiles']+[str(api)])
+        manifest.write_bytes(provision.encoded(attached))
+        baseline = provision.encoded(original)
+        (root/'weather-permissions.json').write_bytes(provision.encoded(dict(
+            schema=1, phase='enabled', original=baseline.decode(), version=original['version'],
+            original_sha256=device.sha(baseline), api_sha256=device.sha(content))))
+        driver.clean_remove(identifier)
+        Store(root, uid=os.getuid()).write('ls2-provision-snapshot', {'phase':'rolled-back', 'capabilities':[]})
+        def live(*args, **kwargs):
+            self.assertEqual(json.loads(manifest.read_bytes()), original)
+        with patch.object(provision, 'secure', side_effect=lambda path: path.read_bytes()), \
+                patch.object(provision, 'verify_restored_files'), patch.object(provision, 'refresh') as refresh, \
+                patch.object(provision, 'verify_chooser_removal_registration', side_effect=live) as probe:
+            api.write_bytes(b'changed')
+            driver.clean_remove(identifier)
+            self.assertIn(app, present)
+            self.assertEqual(json.loads(manifest.read_bytes()), attached)
+            api.write_bytes(content)
+            manifest.write_bytes(provision.encoded(dict(attached, foreign=True)))
+            driver.clean_remove(identifier)
+            self.assertIn(app, present)
+            probe.assert_not_called()
+            refresh.assert_not_called()
+            manifest.write_bytes(provision.encoded(attached))
+            driver.clean_remove(identifier)
+            refresh.assert_called_once_with()
+            probe.assert_called_once()
+            self.assertIn('remove-'+app, calls)
+
     def test_chooser_unknown_hub_blocks_before_package_request(self):
         import install_device
         driver, identifier, root, calls, present, _ = self.chooser_fixture()

@@ -225,6 +225,50 @@ class SubmissionTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, 'invalid_home_chooser_request'):
                 install_driver.submit('a' * 32, '/payload', home_chooser=kwargs.pop('home_chooser', True), **kwargs)
 
+    def test_chooser_home_does_not_capture_private_root_inventory(self):
+        import deploy
+        root_package = Mock()
+        _, payload, _, _ = self.fixture()
+        (payload/'root/bundle.json').write_text('{"package":"home.ipk"}')
+        (payload/'root/home.ipk').write_bytes(b'ipk')
+        entry = 'usr/palm/applications/com.cleanyourtv.root.preview/chooser-catalog.js'
+        with patch.dict(sys.modules, {'root_package': root_package}), \
+             patch.object(root_package, 'data_files', return_value={entry:b'api'}), \
+             patch.object(install_device, 'safe_bytes', side_effect=Path.read_bytes), \
+             patch('subprocess.run', side_effect=AssertionError('private inventory')), \
+             patch.object(deploy, 'install', return_value='installed'):
+            device = install_device.LocalDevice()
+            self.assertEqual(device.deploy(payload, {'migrate':False}), 'installed')
+
+    def test_chooser_package_refuses_local_routing_before_submission(self):
+        _, payload, inventories, owner = self.fixture()
+        entry = 'usr/palm/applications/com.cleanyourtv.root.preview/chooser-catalog.js'
+        with patch('install_driver._verified_payload', return_value=inventories), \
+             patch('install_driver.root_review_binding', return_value={'code': {entry: 'a'*64}}), \
+             patch.object(install_device.LocalDevice, 'preflight') as preflight:
+            with self.assertRaisesRegex(ValueError, 'home_chooser_required'):
+                install_driver.submit('b'*32, payload, ownership=owner)
+            preflight.assert_not_called()
+
+    def test_chooser_installed_after_review_prevents_activation_approval(self):
+        import deploy
+        from installation import TV_APPROVAL
+        _, payload, inventories, owner = self.fixture()
+        candidate = install_driver.reviewed_candidate(payload, inventories, 'absent')
+        with patch('install_driver._verified_payload', return_value=inventories), \
+             patch('install_driver.root_review_binding', return_value={'identity': {}, 'code': {}}), \
+             patch.object(deploy, 'homebrew_migration', return_value=(None, 'absent')), \
+             patch.object(install_device.LocalDevice, 'preflight'), \
+             patch.object(install_device.LocalDevice, 'home_chooser_state', return_value=dict(
+                 installed=True, launcher_active=False, external_home=False)), \
+             patch('subprocess.Popen') as spawn:
+            with self.assertRaisesRegex(ValueError, 'home_chooser'):
+                install_driver.submit('b' * 32, payload, candidate=candidate, ownership=owner,
+                                      homebrew_setup=True, activate_after_install=True)
+            self.assertIsNone(owner.store.read(TV_APPROVAL))
+            self.assertIsNone(owner.store.read('submission-' + 'b' * 32))
+            spawn.assert_not_called()
+
     def test_submission_checks_lg_home_and_binds_mode(self):
         _, payload, inventories, owner = self.fixture()
         candidate = install_driver.candidate_digest(payload, inventories)
@@ -274,6 +318,57 @@ class DeviceTests(unittest.TestCase):
         self.assertTrue(device.home_chooser_state()['launcher_active'])
         (self.root / 'external-home.json').write_text('{}')
         self.assertTrue(device.home_chooser_state()['external_home'])
+
+    def test_chooser_appears_before_setup_dispatch_or_manual_activation(self):
+        import deploy
+        device = install_device.LocalDevice()
+        device.inspect = lambda: {'state': 'installed'}
+        device.require_selected_runtime = Mock()
+        device.validate_root_driver = Mock()
+        with patch.object(deploy, 'python_command', return_value='/python'), \
+             patch.object(deploy, 'command') as command, patch.object(deploy, 'runtime') as runtime:
+            run = device.prepare_setup_activation('a' * 32, '/payload')
+            self.app.mkdir()
+            for activate in (run, device.activate):
+                with self.assertRaisesRegex(ValueError, 'home_chooser'):
+                    activate()
+            command.assert_not_called()
+            runtime.assert_not_called()
+            self.app.rmdir()
+            device.activate()
+            runtime.assert_called_once_with('enable')
+
+    def test_unverified_chooser_or_residual_ownership_cannot_activate(self):
+        import deploy
+        device = install_device.LocalDevice()
+        device.inspect = lambda: {'state': 'installed'}
+        device.validate_root_driver = Mock()
+        with patch.object(deploy, 'runtime') as runtime:
+            for marker in (self.choice, self.root / 'external-home.json'):
+                marker.touch()
+                with self.assertRaisesRegex(ValueError, 'home_chooser'):
+                    device.activate()
+                marker.unlink()
+            self.mountinfo.unlink()
+            with self.assertRaisesRegex(ValueError, 'home_chooser'):
+                device.activate()
+            runtime.assert_not_called()
+
+    def test_empty_or_malformed_mount_table_is_not_evidence_of_stock_home(self):
+        device = install_device.LocalDevice()
+        for contents in (b'', b'incomplete line\n'):
+            with self.subTest(contents=contents):
+                self.mountinfo.write_bytes(contents)
+                with self.assertRaisesRegex(ValueError, 'home_chooser'):
+                    device.require_local_home_control()
+
+    def test_unexpected_app_path_cannot_authorize_either_mode(self):
+        device = install_device.LocalDevice()
+        self.app.touch()
+        with self.assertRaisesRegex(ValueError, 'home_chooser'):
+            device.require_local_home_control()
+        with self.assertRaisesRegex(ValueError, 'home_chooser'):
+            device.require_lg_home_selected()
 
     def test_lg_home_requirement_fails_closed(self):
         device = install_device.LocalDevice.__new__(install_device.LocalDevice)

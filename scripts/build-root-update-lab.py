@@ -30,9 +30,10 @@ PATTERN = re.compile('|'.join(re.escape(value) for value in sorted(MAPPINGS, key
 
 
 def run(*args, cwd=ROOT):
-    # The archived source stays isolated; share only the installed build tools.
+    # Keep the archive isolated but reuse installed tools and hash-verified fonts.
     node_path = os.pathsep.join(filter(None, [str(ROOT / 'node_modules'), os.environ.get('NODE_PATH')]))
     environment = dict(os.environ, NODE_PATH=node_path)
+    environment.setdefault('CYTV_FONT_CACHE', str(ROOT / 'build/chinese-font-cache'))
     return subprocess.run(args, cwd=cwd, env=environment, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 
 

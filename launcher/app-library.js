@@ -421,6 +421,18 @@
           return a;
         });
         var authoritative = confirmedIds(installedIds, apps);
+        // A Chooser snapshot can populate an untouched grid in memory. It
+        // cannot confirm removals, persist a partial list or replace edits.
+        if (
+          typeof window !== 'undefined' &&
+          window.CYTVChooser &&
+          awaitingFirstCatalog &&
+          updates.length &&
+          storage.getItem(KEY) === null
+        ) {
+          ids = initialPositions(ids, updates);
+          awaitingFirstCatalog = false;
+        }
         var initialize = initializeFromTV && awaitingFirstCatalog;
         if (initialize) {
           // An empty observation must not become a saved, intentionally empty layout.
@@ -542,6 +554,10 @@
       } catch (_) {
         failed();
       }
+    }
+    if (root && typeof window !== 'undefined' && window.CYTVChooser) {
+      window.CYTVChooser.apps(clean, priorityIds || [], finish);
+      return;
     }
     read(false);
   }

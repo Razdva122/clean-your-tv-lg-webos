@@ -312,7 +312,8 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
   const ordinary = { intent: { phase: 'disabled' }, effective: {} };
   for (const [reply, id] of [
     [ordinary, 'com.webos.app.home'],
-    [status, 'org.webosbrew.homechooser']
+    [status, 'org.webosbrew.homechooser'],
+    [{ ...ordinary, home_chooser_detected: true }, 'org.webosbrew.homechooser']
   ]) {
     for (const next of [null, 'hang']) {
       const run = early(reply, next);
@@ -320,8 +321,8 @@ const launches = () => calls.filter((c) => c.uri.endsWith('/launch'));
       assert(run.visit().disabled, 'unknown owner');
       run.visit().onclick();
       await run.settle();
-      assert.equal(run.change().hidden, reply === status);
-      assert.equal(run.change().disabled, reply === status);
+      assert.equal(run.change().hidden, reply !== ordinary);
+      assert.equal(run.change().disabled, reply !== ordinary);
       assert.deepEqual(run.launched, [], 'no deferred launch');
       run.reopen();
       await run.settle();

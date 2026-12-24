@@ -25,6 +25,7 @@ class LocalReads:
         self.embedded_ruled_out = False
         self.system_info_queried = False
         self.tv = {}
+        self.stock_profiles = False
 
     def run(self, probe, *, timeout):
         probes = (home.NATIVE_HEADERS, home.EMBEDDED_HEADERS, home.NATIVE_HOME_MOUNT_PROBE)
@@ -51,6 +52,23 @@ class LocalReads:
             self.system_info_queried = True
         reply = self._read(['/usr/bin/luna-send', '-n', '1', 'luna://' + uri,
                             json.dumps(payload)], timeout, json_reply=True)
+        if uri == home.CALLS['home-profiles'][0]:
+            self.stock_profiles = False
+            if home.valid('home-profiles', reply):
+                profiles = reply['profiles']
+                self.stock_profiles = (profiles['defaultApps']['categories']['home'] ==
+                                       profiles['idleApp']['appId'] == 'com.webos.app.home'
+                                       and profiles['idleApp']['support'] is True)
+        if uri == home.CALLS['home-settings'][0] and self.stock_profiles and isinstance(reply, dict):
+            # Capability classification only. The coordinator independently
+            # checks the inactive launcher and the bound setup before any write.
+            settings = reply.get('settings')
+            defaults = settings.get('defaultApps') if isinstance(settings, dict) else None
+            if (isinstance(defaults, dict) and 'home' in defaults and defaults['home'] is None
+                    and os.path.isdir('/media/developer/apps/usr/palm/applications/org.webosbrew.homechooser')
+                    and not os.path.lexists('/var/lib/webosbrew/homechooser/home')):
+                reply = dict(reply, settings=dict(settings, defaultApps={
+                    key: value for key, value in defaults.items() if key != 'home'}))
         if uri == SYSTEM_INFO and isinstance(reply, dict) and reply.get('returnValue') is True:
             for key in SYSTEM_INFO_KEYS:
                 value = reply.get(key)
