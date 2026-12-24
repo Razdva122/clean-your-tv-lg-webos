@@ -566,7 +566,10 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             raise UserError('Root operation was not confirmed. Run cytv status; retain recovery state.', reason_code='root-operation-unconfirmed')
         status = self.tv_info.setdefault('status', {})
         product = diagnostics.context.product_summary(reply)
-        if action == 'native-install' and reply['state'] == 'recovery_required':
+        updater_refusal = (action in ('install', 'status') and reply.get('action') == 'install'
+                           and reply.get('stage') == 'root-updater' and reply.get('home_changed') is False
+                           and reply.get('can_resume') is not True)
+        if reply['state'] == 'recovery_required' and (action == 'native-install' or updater_refusal):
             # Keep the validated binding in memory until the report projection.
             product['operation'] = operation
         status.setdefault('device', {})['product'] = product
@@ -2120,6 +2123,8 @@ else:
             if observed.get('stage') == 'root-updater':
                 event.update(stage='root-updater', code='installation_requires_recovery', home_changed=False,
                              updater_failure=observed['updater_failure'])
+                if 'failure' in observed:
+                    event['failure'] = observed['failure']
             return dict(device={'product':event},pending=pending,reconciled=None,can_resume_root_setup=False)
         if not passive and not pending and self.profile['edition']=='root' and not self.native_root_present():
             try:

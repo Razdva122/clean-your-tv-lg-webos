@@ -759,6 +759,14 @@ bytes are not execution proof and a later status cannot identify the original
 SSH-127 deployment cause. See [the passive contract](ROOT-PASSIVE-DIAGNOSTICS.md#original-operation-bootstrap-and-path-selection)
 and [dated checks/limits](../history/2026-11-02-root-pinned-passive-inspection.md).
 
+For an ordinary Root install, the desktop installer keeps the matched request
+ID in memory until it selects the failed step for the recovery summary. The
+export omits that ID. At `root-updater`, Status can report the original request's
+exception type and a recognized check from the bound worker traceback.
+A bootstrap journal phase alone cannot identify that check. Without the local
+receipt, a matching active TV request can explain the failure while the
+`foreign-operation` restriction remains. These observations cannot prove package
+completion, authorize a retry or change Home routing.
 
 For Root on Node.js 0.12.2, `status --read-only` preserves the start and completion of
 `apply`, `refresh` and `finalize` in `tv.root_beta_state.deployment_stage`.

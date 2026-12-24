@@ -632,6 +632,10 @@ if(activity)process.on('exit',finish);else finish();
         self.assertEqual(product['stage'], 'root-updater')
         self.assertEqual(product['updater_failure'], {'journal': 'missing', 'boundary': 'preflight',
                                                       'check': 'stock-home-routing'})
+        self.assertEqual(product.get('failure'), {'exception_type': 'ValueError'})
+        self.assertIn('stock-home-routing', report['recovery_evidence']['check'])
+        self.assertIn('preflight', report['recovery_evidence']['check'])
+        self.assertNotIn('terminal result', report['recovery_evidence']['check'])
         self.assertFalse(product['can_resume'])
         self.assertFalse(result['can_resume_root_setup'])
         self.assertEqual(store.pending(profile), pending)
@@ -652,6 +656,9 @@ if(activity)process.on('exit',finish);else finish();
         report = json.loads(report_path.read_text())
         self.assertEqual(report['status']['product']['updater_failure'], product['updater_failure'])
         self.assertEqual(report['recovery']['reason'], 'foreign-operation')
+        self.assertIn('reservation', report['recovery_evidence']['check'])
+        self.assertIn('stock-home-routing', report['recovery_evidence']['check'])
+        self.assertEqual(report['recovery']['actions'], ['check', 'retain-evidence'])
         self.assertFalse(result['can_resume_root_setup'])
         self.assertIsNone(store.pending(profile))
         self.assertNotIn(self.identifier, json.dumps(report))
@@ -662,7 +669,9 @@ if(activity)process.on('exit',finish);else finish();
         worker_log.write_bytes(b'ValueError: Verify LG Home routing before one-time updater setup\n')
         self.write('/var/lib/clean-your-tv-root-updater/bootstrap.json',
                    b'{"phase":"accepted-updater","evidence":"PRIVATE"}')
-        self.assertEqual(self.collect()['updater_failure'], {'journal': 'accepted-updater'})
+        partial = self.collect()
+        self.assertEqual(partial['updater_failure'], {'journal': 'accepted-updater'})
+        self.assertEqual(partial['failure'], {'exception_type': 'ValueError'})
         self.write(self.base + '/operation.json', json.dumps({**lease, 'id': 'c' * 32}).encode())
         self.assertEqual(self.collect()['status'], 'inconsistent')
 
@@ -767,6 +776,8 @@ if(activity)process.on('exit',finish);else finish();
         safe = {'schema': 1, 'status': 'read', 'operation': 'consistent-not-admission',
                 'worker': 'unclassified', 'python': 'system-default-unverified'}
         for value in ({'schema':1,'status':'PRIVATE PASSWORD'}, {**safe, 'extra': 'PRIVATE'},
+                      {**safe, 'stage': 'root-updater', 'updater_failure': {'journal': 'missing'},
+                       'failure': {'exception_type':'ValueError', 'message':'PRIVATE'}},
                       {**safe, 'stage': 'root-updater', 'updater_failure': {'journal': 'missing', 'check': 'PRIVATE'}}):
             remote=Mock();remote.run.return_value=json.dumps(value)
             self.assertEqual(root_passive.collect(remote,self.identifier),{'schema':1,'status':'unsafe'})
