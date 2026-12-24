@@ -45,7 +45,7 @@ CLEANUP_ERRORS = (
 REASONS = ('unknown', 'user-error', 'ssh-command-failed', 'ssh-exit-status-missing',
            'ssh-unreachable', 'ssh-access-denied', 'ssh-refused', 'ssh-timeout',
            'ssh-authentication', 'ssh-identity-changed', 'ssh-trust-record', 'ssh-identity-unverified', 'ssh-key-file', 'host-runtime',
-           'helper-running', 'helper-state-unverified', 'root-requirements',
+           'helper-running', 'helper-state-unverified', 'root-requirements', 'no-root-ribbon-reinstall',
            'pending-operation', 'root-operation-unconfirmed', 'project-apps-remain', 'version-mismatch',
            'inventory-unavailable', 'graphics-unverified', 'root-home-interfaces', 'native-home-script', 'foreign-home-handoff-required',
            'root-worker-busy', 'root-access-required', 'removal-failed',

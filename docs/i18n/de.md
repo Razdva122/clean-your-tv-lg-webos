@@ -156,6 +156,8 @@ Drücken Sie im Installationsprogramm auf dem Computer **Strg+F** (Mac **⌘F**)
 
 Falls die erste Anmeldung im Developer Mode beim Entfernen von No-root unterbrochen wurde, öffnen Sie auf demselben Computer die Wiederherstellungsoptionen für den gespeicherten Fernseher. Aktivieren Sie bei Aufforderung Key Server und geben Sie den aktuell angezeigten TV-Code ein. Prüfen Sie bei `ssh-key-file` den Zugriff auf den ursprünglichen lokalen Schlüssel und behalten Sie das Profil.
 
+Wenn die No-root-Einrichtung mit einer Ribbon-Warnung stoppt, behalten Sie die aktuelle Einrichtung bei oder verwenden Sie ein Installationsprogramm mit einer neueren Home-Version. Um dieselbe Version erneut zu installieren, müssen Sie CYTV zuerst vollständig deinstallieren. Dabei gehen Ihre CYTV-Einstellungen und die Kopplung verloren.
+
 Halten Sie bei `ssh-identity-changed` an und überprüfen Sie den SSH-Schlüssel des Fernsehers. [Wiederherstellung bei geändertem SSH-Schlüssel](../RECOVERY.md#ssh-identity-changed)
 
 Wenn Sie Ihren No-root-Fernseher auf die Werkseinstellungen zurückgesetzt haben, wählen Sie bei geändertem Schlüssel **Nach dem Werksreset erneut verbinden**. Folgen Sie den Schritten in Ihrem vertrauenswürdigen Heimnetz. Das alte Profil und der Deinstallationseintrag bleiben erhalten.

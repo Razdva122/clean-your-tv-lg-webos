@@ -156,6 +156,8 @@ Dans le programme d’installation sur ordinateur, appuyez sur **Ctrl+F** (**⌘
 
 Si la première connexion à Developer Mode a été interrompue pendant la désinstallation de No-root, consultez les options de récupération sur le même ordinateur pour le même téléviseur enregistré. Si nécessaire, activez Key Server et saisissez le code affiché sur le téléviseur. En cas d’erreur `ssh-key-file`, vérifiez l’accès à la clé locale d’origine et conservez le profil.
 
+Si l’installation de No-root s’arrête avec un avertissement concernant Ribbon, gardez votre installation actuelle ou utilisez un programme d’installation avec une version plus récente de Home. Pour réinstaller la même version, désinstallez d’abord entièrement CYTV. Vous perdrez vos préférences CYTV et l’appairage.
+
 Si `ssh-identity-changed` s’affiche, arrêtez-vous et vérifiez la clé SSH du téléviseur. [Récupération après un changement de clé SSH](../RECOVERY.md#ssh-identity-changed)
 
 Après avoir réinitialisé votre téléviseur No-root aux réglages d’usine, choisissez **Reconnecter après la réinitialisation d’usine** si la clé a changé. Suivez les étapes sur votre réseau domestique de confiance. L’ancien profil et le dossier de désinstallation sont conservés.

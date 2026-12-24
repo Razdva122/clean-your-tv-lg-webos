@@ -156,6 +156,8 @@ No-root: 要重新启动 Home 控制，请打开 Home Helper，选择启动 Help
 
 如果移除 No-root 时首次通过 Developer Mode 登录的过程被中断，请在同一台电脑上为已保存的同一台电视打开恢复选项。根据提示启用 Key Server 并输入电视当前显示的代码。若出现 `ssh-key-file`，请检查是否可以读取电脑上的原密钥文件，并保留配置文件。
 
+如果 No-root 安装因 Ribbon 警告而停止，请保留当前安装，或使用包含更新版 Home 的安装程序。要重新安装相同版本，请先通过安装程序完整卸载 CYTV。卸载会清除 CYTV 偏好设置和配对信息。
+
 如果显示 `ssh-identity-changed`，请停止操作并验证电视的 SSH 密钥。 [SSH 密钥变更后的恢复](../RECOVERY.md#ssh-identity-changed)
 
 自己的 No-root 电视恢复出厂设置后，如果提示密钥已更改，请选择**恢复出厂设置后重新连接**。在可信的家庭网络中按提示操作。安装程序会保留旧配置和卸载记录。

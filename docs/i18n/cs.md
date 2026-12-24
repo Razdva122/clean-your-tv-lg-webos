@@ -141,6 +141,8 @@ V instalátoru na počítači stiskněte **Ctrl+F** (na Macu **⌘F**) a zadejte
 
 Pokud se při odstraňování No-root přerušilo první přihlášení do Developer Mode, otevřete na stejném počítači možnosti obnovení pro tentýž uložený televizor. Na výzvu zapněte Key Server a zadejte aktuální kód z televizoru. Při chybě `ssh-key-file` ověřte přístup k původnímu místnímu klíči a ponechte uložený profil.
 
+Pokud se instalace No-root zastaví s upozorněním na Ribbon, ponechte stávající instalaci nebo použijte instalační program s novější verzí Home. Chcete-li přeinstalovat stejnou verzi, nejprve úplně odinstalujte CYTV. Tím smažete nastavení CYTV i spárování.
+
 Pokud se zobrazí chyba `ssh-identity-changed`, zastavte se a ověřte klíč televizoru. [Obnova po změně klíče SSH](../RECOVERY.md#ssh-identity-changed)
 
 Po obnovení továrního nastavení vlastní TV s No-root vyberte při změně klíče **Připojit znovu po obnovení továrního nastavení**. Postupujte podle pokynů v důvěryhodné domácí síti. Původní profil a záznam o odinstalaci se zachovají.
