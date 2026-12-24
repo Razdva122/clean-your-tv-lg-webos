@@ -353,6 +353,12 @@ When the native Home launch latches `home_failed`, Doctor can add
 `home_failure_reason` beside `original_stop` in `tv.root_diagnostics.compositor`.
 Check the same path under `first_failure` for the saved activation attempt.
 
+If the initial keyfilter launch fails, the installer tries to restore LG Home
+first, then reads the stop record again. It updates only the compositor summary
+for the matching attempt. A stop recorded by Restore itself (`explicit_off`),
+a different attempt or an unavailable read leaves the earlier snapshot intact.
+The original launch error and recovery result are preserved.
+
 | Reason                  | Observation                                                                            |
 | ----------------------- | -------------------------------------------------------------------------------------- |
 | `launch-rejected`       | The launch reply contained `returnValue: false`.                                       |

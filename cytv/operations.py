@@ -639,7 +639,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             for name in ('home-backend.json','c1-gate','c1-keyfilter','runtime/c1-home-gate','runtime/c1-keyfilter-guard','runtime/c1_gate.py','runtime/c1_keyfilter.py'))
         return self.remote.run(script+'; then printf CYTV_C1_GATE; fi').strip() == 'CYTV_C1_GATE'
 
-    def collect_root_diagnostics(self, cursor=None, *, deadline_attempt=None):
+    def collect_root_diagnostics(self, cursor=None, *, deadline_attempt=None, launch_token=None):
         try:
             from .root_activation_diagnostics import collect
             python = getattr(self, '_selected_python', None) or '/usr/bin/python3'
@@ -647,10 +647,22 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 value = collect(self.remote, python, cursor, deadline_attempt=deadline_attempt)
             else:
                 value = collect(self.remote, python, cursor)
-            self.tv_info['root_diagnostics']=diagnostics.context.root_diagnostics_summary(value)
+            summary = diagnostics.context.root_diagnostics_summary(value)
+            if launch_token is not None:
+                # Restore can itself record explicit_off. Only retain an independent
+                # stop from this launch and preserve the original enable evidence.
+                identity = value.get('cursor', {}).get('compositor')
+                observed = summary.get('compositor', {})
+                if (isinstance(identity, list) and len(identity) == 2 and identity[0] == launch_token
+                        and observed.get('original_stop') not in (None, 'explicit_off')):
+                    self.tv_info.setdefault('root_diagnostics', {})['compositor'] = observed
+                return None
+            self.tv_info['root_diagnostics'] = summary
             return value.get('cursor')
         except Exception:
             # Optional evidence must not change recovery or hide the primary error.
+            if launch_token is not None:
+                return None
             self.tv_info['root_diagnostics']={'health_log':{'status':'unavailable'},
                                               'compositor':{'status':'unavailable'}}
             return None

@@ -201,6 +201,7 @@ def activate(installer, *, retry_token=None):
     installer.progress('Turning on Root Home control…')
     token = None
     home_may_be_open = False
+    pending_keyfilter_launch = None
     try:
         details = {}
         token = proof(installer, 'enable', active=True, details=details, retry_token=retry_token)
@@ -223,8 +224,12 @@ def activate(installer, *, retry_token=None):
             installer.store.checkpoint(installer.profile, stage='launch-submitting')
             installer.outcome.launch_submitted()
             home_may_be_open = True
-            launched = (launch_keyfilter(installer, token) if details.get('routing') == 'compositor-keyfilter-v1'
-                        else installer.remote.luna('com.webos.applicationManager/launch', {'id':package.ROOT_APP}))
+            if details.get('routing') == 'compositor-keyfilter-v1':
+                pending_keyfilter_launch = token
+                launched = launch_keyfilter(installer, token)
+                pending_keyfilter_launch = None
+            else:
+                launched = installer.remote.luna('com.webos.applicationManager/launch', {'id':package.ROOT_APP})
             if not isinstance(launched,dict) or launched.get('returnValue') is not True:
                 raise UserError('C1 Home launch was not confirmed. Run cytv status or cytv restore.')
             installer.outcome.launch_accepted()
@@ -253,6 +258,8 @@ def activate(installer, *, retry_token=None):
                                                         stock_only=token is None)
         except Exception:
             pass  # Retain the original activation failure even if storage is full.
+        if pending_keyfilter_launch is not None:
+            installer.collect_root_diagnostics(launch_token=pending_keyfilter_launch)
         raise
     installer.store.finish(installer.profile)
     return requested
