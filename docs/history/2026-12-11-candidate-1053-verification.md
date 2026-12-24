@@ -1785,3 +1785,25 @@ This comparison does not certify publication or replace final signing.
 | Apple Silicon CLI | `9b3f50276f71d87934b2161188b29fbe7cde0cdd863f2d212722643a57564723` |
 | macOS arm64 ZIP | `8132e22fcb5e8d10326cbe9ae8711f8d69217b7c1087207a64853a613ae77d58` |
 | macOS Intel ZIP | `885f185c232254729bf3daf866a660d7a07c88204e0f733b87e03682eb291be7` |
+
+### 24 December UTC — System inputs and offline Root validation
+
+Attempt 2 again received no Mac runners for runtime or HEIC (zero steps,
+hosted allocation errors). Failed jobs retried at 06:29. Both acquired
+runners on attempt 3. HEIC passed by 06:37.
+
+Local pre-signing comparison from the verified Apple Silicon CLI at 06:38.
+All four variants prepared. Against 51505437297 the only changed archive
+is root-infrastructure_0.31.0.tar.gz, plus catalog and manifest metadata.
+The archive is byte-identical to the focused cleanup build. Its only changed
+member from the earlier signed set is updater/install_driver.py.
+The No-root packages, Root IPKs and Engine archive are unchanged.
+
+At 06:39 a disposable filesystem fixture used the packaged Device inspector,
+transition validator and installed-file verifier against 89 members for
+each of published 0.30.0, replacement 0.31.0 and restored 0.30.0. All three
+passed. An unknown install_driver.py was rejected. Replacement archive
+SHA-256 `902fdc10811dffb13b3deae09eadb7880bd407e65f3424907fe86ca9f3f940a3`.
+This covers file admission and readback only. The previous hardware run
+cannot prove installation of changed Root infrastructure. Keep that gap
+separate from unchanged No-root assets and host checks.
