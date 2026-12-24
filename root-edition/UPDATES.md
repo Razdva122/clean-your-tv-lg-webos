@@ -22,14 +22,14 @@ Root updates use an independent **System Updater supervisor** for signed complet
 edition sets: Root Home, Root Updater and compatible recovery infrastructure.
 Third-party apps, TV firmware and No-root packages are outside that set.
 
+If setup showed **Root (experimental)**, [review the reinstallation
+choice](../docs/UPDATES.md#experimental-root) before proceeding. The TV and
+computer update actions below require standard Root.
+
 The Ribbon build pairs Root Home with a popup and specifies update protocol 3.
-With the standalone updater, find the computer-update instructions in
-**Root Home → Settings → Software updates → Release notes**. On a TV with a
-compatible self-updating
-System Updater, use **Software updates → Update all** for the complete Root
-edition. For an older standalone Root Updater, use
-[Update Root from this computer](../docs/UPDATES.md#update-an-older-root-installation-from-a-computer)
-in the installer.
+The older standalone Root Updater updates only the launcher. Its release notes
+may direct you to the computer. For a complete update, [prepare System Updater
+and choose Update Root from this computer](../docs/UPDATES.md#update-an-older-root-installation-from-a-computer).
 
 Historical [1.4.0 acceptance](../docs/RELEASE-1.4.0-ACCEPTANCE.md) includes manual physical
 whole-product rollback on the C3; it does not validate automatic signed rollback.
@@ -51,9 +51,8 @@ cytv enable-system-updates --edition root
 
 Use the saved TV connection, or supply `--host` and the existing root credentials.
 For an existing Root installation with a retained Root Updater, first inspect its
-status, transaction and matching recovery flow. Generic cytv reinstallation is
-deliberately refused while that updater remains; these fresh-setup commands do
-not provide a migration shortcut. Follow the [existing-TV checkpoint](../docs/UPDATES.md#one-time-computer-preparation)
+status, transaction and matching recovery flow. Confirming a full Root
+reinstallation removes saved preferences. Follow the [existing-TV checkpoint](../docs/UPDATES.md#one-time-computer-preparation)
 and review the infrastructure transition before replacing anything. A standalone launcher update does not install the supervisor.
 For the No-root edition on an already rooted TV, use the manual supervisor
 command below with `--edition no-root` and an existing root SSH alias. The cytv
@@ -97,8 +96,10 @@ If Root immediately shows `Denied methods call status` after supervisor bootstra
 
 ## Update on the TV
 
-Open **Home → Settings → Software updates**, review the offered release and
-confirm installation. The supervisor verifies the complete signed set, compatible
+In Home settings, open **Software updates → Open update center**. Check that
+the offer includes **Home control runtime** alongside **Root Home** and
+**Root Updater**. Review the versions and choose **Update all** if enabled.
+The supervisor verifies the complete signed set, compatible
 contracts and all cached rollback components before replacing anything. It
 preserves the profile and suspends Home routing while installation is in progress.
 Keep the TV powered on.

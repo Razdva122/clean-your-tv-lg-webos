@@ -121,6 +121,9 @@ support. Root verifies setup before activating Home. If you choose Home
 Chooser, Change Home stays off. There is no trial countdown or Keep
 confirmation. A standalone Root IPK is not a complete installation.
 
+If the installer shows **Root (experimental)**, it installs Home and recovery
+without either updater. [Check how to update your installation](UPDATES.md#choose-your-update-method).
+
 If interrupted, use **Check TV status** first. Use **Finish Root setup** only when
 offered for a verified installation. If the state remains uncertain, save the
 diagnostic report and keep recovery files. [Recovery](RECOVERY.md).

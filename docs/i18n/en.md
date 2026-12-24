@@ -200,7 +200,9 @@ If the installer cannot verify the requested full restart, save and attach its d
 
 When the desktop result shows **Clean Your TV removal is verified.**, choose **Close** to finish or **Set up my TV** to start a new setup on the same TV with the same edition and connection.
 
-**Reinstall Root:** Choose **Set up my TV → Root** with the saved connection and confirm **Reinstall Root?**. The installer restores LG Home and fully removes Clean Your TV, including its updaters, Home Helper and saved preferences. After verified removal, it installs and activates the packages and Root runtime bundled with that installer. Other TV apps and existing root/SSH access are preserved. If the desktop wizard pauses, open the same installer and choose **Continue Root reinstallation**. After it verifies removal, choose **Continue Root installation**. **Uninstall Clean Your TV** alone never starts another installation. A reinstallation preselects the Home button choice you use now.
+**Reinstall Root:** Choose **Set up my TV → Root** with the saved connection and confirm **Reinstall Root?**. The installer restores LG Home and fully removes Clean Your TV, including its updaters, Home Helper and saved preferences. After verified removal, it installs and activates the packages and Root runtime bundled with that installer. Other TV apps and existing root/SSH access are preserved.
+
+If SSH disconnects during removal and the result is unknown, stop. Keep the saved connection and recovery data. Use **Review recovery options** to check the next step before confirming any further removal. In the same installer, **Continue Root reinstallation** can resume removal immediately. After it verifies removal, choose **Continue Root installation**. **Uninstall Clean Your TV** alone never starts another installation. A reinstallation preselects the Home button choice you use now.
 
 If setup asks you to restore LG Home first, choose **Maintenance → Return to LG Home** with the same Root connection. Wait for confirmation and start setup again.
 
@@ -296,3 +298,9 @@ Choose Keep current settings to skip customization. The mode switch shows its cu
 If Root shows only **Software updates → Recovery**, open it to check the status and available recovery options. Updates from the TV are unavailable in this setup.
 
 If a self-updating System Updater has been set up, use **Software updates → Open update center → Update all** for Root or No-root on a rooted TV. Keep the TV powered on until it finishes. To repair only the updater, open Home and choose **Software updates → Open update center → Recovery → Reinstall System Updater**; Home and your settings stay unchanged. No-root without root still uses the computer installation method. For a No-root update that includes Ribbon, use this complete update or the computer installer. An older standalone Home Updater may report that the signed update is unavailable.
+
+- If the installer showed **Root (experimental)**, skip TV updates and System Updater setup. Changing versions requires a fresh installation. On your computer, confirm **Reinstall Root?** only if you accept losing your CYTV settings.
+- For standard Root, use **Update all** only when the button is enabled and the update includes **Home control runtime**.
+- The older standalone **Root Updater** updates only Home. For a full update of standard Root, [prepare System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) before choosing **Update Root from this computer**.
+
+Stop if you’re unsure which installation you have, the update is unavailable or recovery is pending. On your computer, choose **Maintenance → Check TV status** with the saved connection.
