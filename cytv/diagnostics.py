@@ -331,6 +331,14 @@ def result_observation(report):
     if summary['last_passed_check'] == 'node-version' and context.mapping(report).get('root_variant') == 'node012-beta':
         check = 'TV Node.js 0.12.2 — Beta'
     reason = summary['reason']
+    # Describe what the current recording observed. A saved relay exit may be older.
+    recording = context.mapping(context.mapping(report).get('helper_diagnostics'))
+    if (summary['action'] == summary['phase'] == 'home-diagnostics'
+            and recording.get('failure_stage') == 'start-unacknowledged' and reason == 'unknown'):
+        reason = tr('Recording start unconfirmed')
+        startup = context.mapping(recording.get('startup'))
+        if startup.get('state') in ('failed', 'stopped') and startup.get('controller_running') is False:
+            reason = tr('Recording start unconfirmed. Home Helper was not running when checked')
     if reason == 'root-requirements' and summary['detail']:
         reason += ' (' + tr(summary['detail']) + ')'
     return tr('Current operation: {action} / {phase}. Reason: {reason}. Last passed check: {check}.').format(
