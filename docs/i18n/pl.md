@@ -200,7 +200,9 @@ Gdy instalator na komputerze wyświetli **Usunięcie Clean Your TV potwierdzono.
 
 **Ponowna instalacja Root:** Wybierz **Skonfiguruj telewizor → Root** z zapisanym połączeniem i potwierdź **Zainstalować Root ponownie?**. Instalator przywraca LG Home i całkowicie usuwa Clean Your TV, jego aktualizatory, Home Helper i zapisane ustawienia. Po zweryfikowaniu usunięcia instaluje i aktywuje pakiety oraz środowisko Root dołączone do tego instalatora. Inne aplikacje TV i istniejący dostęp root/SSH zostają zachowane.
 
-Jeśli podczas usuwania połączenie SSH zostanie przerwane i wynik jest nieznany, zatrzymaj się. Zachowaj zapisane połączenie i dane odzyskiwania. Wybierz **Sprawdź opcje odzyskiwania**, aby sprawdzić następny krok przed potwierdzeniem dalszego usuwania. W tym samym instalatorze opcja **Kontynuuj ponowną instalację Root** może natychmiast wznowić usuwanie. Po zweryfikowaniu usunięcia wybierz **Kontynuuj instalację Root**. Samo **Odinstaluj Clean Your TV** nigdy nie uruchamia nowej instalacji. Przy ponownej instalacji wstępnie wybrany jest dotychczasowy sposób działania przycisku Home.
+Jeśli podczas usuwania połączenie SSH zostanie przerwane, pozostaw instalator na komputerze otwarty. Spróbuje ponownie połączyć się z tym samym telewizorem i sprawdzić, co jeszcze trzeba usunąć. Po potwierdzeniu całkowitego usunięcia poprzedniej wersji instalator automatycznie wznowi instalację.
+
+Jeśli instalator nadal nie może potwierdzić usunięcia, zatrzymaj się. Zachowaj zapisane połączenie i dane odzyskiwania. Wybierz **Sprawdź opcje odzyskiwania**, aby sprawdzić następny krok przed potwierdzeniem dalszego usuwania. W tym samym instalatorze opcja **Kontynuuj ponowną instalację Root** może natychmiast wznowić usuwanie. Po zweryfikowaniu usunięcia wybierz **Kontynuuj instalację Root**. Samo **Odinstaluj Clean Your TV** nigdy nie uruchamia nowej instalacji. Przy ponownej instalacji wstępnie wybrany jest dotychczasowy sposób działania przycisku Home.
 
 Jeśli instalator poprosi o przywrócenie LG Home, wybierz **Konserwacja → Wróć do LG Home** z tym samym połączeniem Root. Poczekaj na potwierdzenie i ponownie uruchom instalację.
 

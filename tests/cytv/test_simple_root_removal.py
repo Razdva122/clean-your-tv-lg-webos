@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from cytv.operations import Installer
-from cytv.errors import UserError
+from cytv.errors import TVCommandError, UserError
 from tests.cytv import test_operations, clean_removal_fixture
 
 
@@ -38,6 +38,139 @@ class SimpleRootWire(unittest.TestCase):
             return original(command,**kwargs)
         self.remote.run=run
         return Installer(self.remote,self.store,self.profile,self.payload,self.manifest,lambda _:None)
+
+    def interrupted_reinstall(self, error=None):
+        installer = self.prepare()
+        installer.root_reinstall_payload = 'a' * 64
+        self.error = error or TVCommandError(-1)
+        run = self.remote.run
+        self.actions = []
+        self.reconnections = 0
+        self.jobs = [[]]
+
+        def commands(command, **kwargs):
+            args = shlex.split(command)
+            if 'clean-target' in args:
+                self.actions.append('target')
+            if 'clean-remove' in args:
+                self.actions.append('resume' if '--resume-removal' in args else 'remove')
+                self.assertEqual(args[args.index('--removal-intent')+1],
+                                 self.store.pending(self.profile)['removal_operation'])
+            return run(command, **kwargs)
+
+        def reconnect():
+            self.reconnections += 1
+            self.error = None
+            self.restarted = True
+            return self.remote
+
+        def luna(uri, payload, **kwargs):
+            self.assertEqual(uri, 'com.webos.appInstallService/status')
+            self.actions.append('status')
+            return {'returnValue': True, 'status': {'apps': self.jobs.pop(0) if len(self.jobs) > 1 else self.jobs[0]}}
+
+        self.remote.run = commands
+        self.remote.luna = luna
+        installer.reconnect = reconnect
+        return installer
+
+    @patch('cytv.operations.sleep')
+    def test_reinstall_waits_for_idle_and_resumes_only_the_saved_target(self, _sleep):
+        installer = self.interrupted_reinstall()
+        self.jobs = [[{'id': 'working'}], []]
+        installer.prepare_root_reinstall()
+        self.assertEqual(self.actions, ['target', 'remove', 'status', 'status', 'resume'])
+        self.assertEqual(self.reconnections, 1)
+        self.assertIsNone(self.store.pending(self.profile))
+        self.assertEqual(self.store.root_reinstall(self.profile).stage, 'removed')
+
+    @patch('cytv.operations.sleep')
+    def test_disconnect_during_read_only_check_reconnects_without_another_submission(self, _sleep):
+        installer = self.interrupted_reinstall()
+        with patch.object(self.remote, 'luna', side_effect=[
+                TVCommandError(-1), {'returnValue': True, 'status': {'apps': []}}]):
+            installer.prepare_root_reinstall()
+        self.assertEqual(self.reconnections, 2)
+        self.assertEqual(self.actions, ['target', 'remove', 'resume'])
+
+    @patch('cytv.operations.sleep')
+    def test_missing_package_status_does_not_authorize_reinstall(self, _sleep):
+        installer = self.interrupted_reinstall()
+        self.jobs = [None]
+        with self.assertRaises(UserError) as error:
+            installer.prepare_root_reinstall()
+        self.assertEqual(error.exception.reason_code, 'pending-operation')
+        self.assertEqual(self.actions, ['target', 'remove', 'status'])
+
+    @patch('cytv.operations.sleep')
+    def test_reinstall_does_not_send_cleanup_while_installer_stays_busy(self, _sleep):
+        installer = self.interrupted_reinstall(ConnectionResetError())
+        self.jobs = [[{'id': 'working'}]]
+        with patch('cytv.operations.time') as clock, self.assertRaises(UserError):
+            clock.monotonic.side_effect = [0, 60, 120]
+            installer.prepare_root_reinstall()
+        self.assertGreater(self.actions.count('status'), 0)
+        self.assertNotIn('resume', self.actions)
+        self.assertEqual(self.actions.count('remove'), 1)
+        self.assertEqual(self.store.root_reinstall(self.profile).stage, 'removing')
+
+    @patch('cytv.operations.sleep')
+    def test_reinstall_does_not_follow_changed_pin_after_lost_reply(self, _sleep):
+        installer = self.interrupted_reinstall()
+        def change_pin(*_):
+            (self.store.device_dir(self.profile)/'known_hosts').write_bytes(b'different pin')
+        _sleep.side_effect = change_pin
+        with self.assertRaises(UserError) as error:
+            installer.prepare_root_reinstall()
+        self.assertEqual(error.exception.reason_code, 'ssh-identity-unverified')
+        self.assertEqual(self.reconnections, 0)
+        self.assertEqual(self.actions, ['target', 'remove'])
+
+    def test_regular_command_failure_and_standalone_uninstall_do_not_gain_retries(self):
+        installer = self.interrupted_reinstall(TVCommandError(1))
+        with self.assertRaises(TVCommandError):
+            installer.prepare_root_reinstall()
+        self.assertEqual(self.reconnections, 0)
+        self.assertEqual(self.actions, ['target', 'remove'])
+        self.store.finish(self.profile)
+        self.error = TVCommandError(-1)
+        with self.assertRaises(TVCommandError):
+            installer.uninstall(full_project=True)
+        self.assertEqual(self.reconnections, 0)
+
+    @patch('cytv.operations.sleep')
+    def test_reinstall_rechecks_saved_target_before_using_reconnected_ssh(self, _sleep):
+        installer = self.interrupted_reinstall()
+        def reconnect():
+            self.store.checkpoint(self.profile, removal_target_operation='c' * 32)
+            return self.remote
+        installer.reconnect = reconnect
+        with self.assertRaisesRegex(UserError, 'Removal evidence changed'):
+            installer.prepare_root_reinstall()
+        self.assertEqual(self.actions, ['target', 'remove'])
+
+    @patch('cytv.operations.sleep')
+    def test_reinstall_stops_on_authentication_failure(self, _sleep):
+        from paramiko.ssh_exception import AuthenticationException
+        installer = self.interrupted_reinstall()
+        def reconnect():
+            self.reconnections += 1
+            raise AuthenticationException()
+        installer.reconnect = reconnect
+        with self.assertRaises(AuthenticationException):
+            installer.prepare_root_reinstall()
+        self.assertEqual(self.reconnections, 1)
+        self.assertEqual(self.actions, ['target', 'remove'])
+
+    @patch('cytv.operations.sleep')
+    def test_reinstall_does_not_loop_on_lost_replies(self, _sleep):
+        installer = self.interrupted_reinstall()
+        installer.reconnect = lambda: self.remote
+        with self.assertRaises(TVCommandError):
+            installer.prepare_root_reinstall()
+        self.assertEqual(self.actions.count('remove'), 1)
+        self.assertEqual(self.actions.count('resume'), 2)
+        self.assertEqual(self.store.root_reinstall(self.profile).stage, 'removing')
 
     def prepare_legacy_cleanup(self):
         installer = self.prepare()

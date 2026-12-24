@@ -200,7 +200,9 @@ Quando o instalador no computador mostrar **A remoção de Clean Your TV foi ver
 
 **Reinstalar o Root:** Escolha **Configurar minha TV → Root** com a conexão salva e confirme **Reinstalar Root?**. O instalador restaura o LG Home e remove completamente o Clean Your TV, incluindo seus atualizadores, Home Helper e preferências salvas. Após verificar a remoção, instala e ativa os pacotes e o ambiente Root incluídos nesse instalador. Os outros apps da TV e o acesso root/SSH existente são preservados.
 
-Se a conexão SSH cair durante a remoção e o resultado for desconhecido, pare. Mantenha a conexão salva e os dados de recuperação. Use **Revisar opções de recuperação** para conferir a próxima etapa antes de confirmar a continuação da remoção. No mesmo instalador, **Continuar a reinstalação do Root** pode retomar a remoção imediatamente. Após a verificação da remoção, escolha **Continuar a instalação do Root**. **Desinstalar Clean Your TV** sozinho nunca inicia outra instalação. Na reinstalação, sua opção atual para o botão Home já vem selecionada.
+Se a conexão SSH cair durante a remoção, deixe o instalador aberto no computador. Ele tentará se reconectar à mesma TV e verificar o que ainda precisa ser removido. Assim que o instalador confirmar a remoção completa, a reinstalação continuará automaticamente.
+
+Se o instalador ainda não conseguir confirmar a remoção, pare. Mantenha a conexão salva e os dados de recuperação. Use **Revisar opções de recuperação** para conferir a próxima etapa antes de confirmar a continuação da remoção. No mesmo instalador, **Continuar a reinstalação do Root** pode retomar a remoção imediatamente. Após a verificação da remoção, escolha **Continuar a instalação do Root**. **Desinstalar Clean Your TV** sozinho nunca inicia outra instalação. Na reinstalação, sua opção atual para o botão Home já vem selecionada.
 
 Se o instalador pedir que você restaure o LG Home primeiro, escolha **Manutenção → Voltar ao LG Home** com a mesma conexão Root. Aguarde a confirmação e reinicie a instalação.
 

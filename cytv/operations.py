@@ -140,6 +140,13 @@ def require_removal_idle(remote, profile, pending, *, report_busy=False, optiona
         raise UserError('TV installer is not confirmed idle. Keep the receipt and run cytv status before removal.', reason_code='pending-operation')
 
 
+def removal_connection_lost(error, *, reinstall):
+    from .errors import connection_interrupted
+    # Only a saved Root reinstall can reconcile a missing SSH command result.
+    return connection_interrupted(error) or (
+        reinstall and isinstance(error, TVCommandError) and error.exit_status == -1)
+
+
 def require_root_reinstall_cleanup(result):
     if result.get('restart_required') is True:
         from .recovery import _RemovalRestartRequired
@@ -522,7 +529,7 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
             setattr(self,cache,None)
             root_staging.retire(self.remote,stage,digests=self._product_digests.pop(stage))
 
-    def product_action(self, action, operation=None, payload=None, migrate=False, verify_current=False, resume=False, trusted_recovery=False, retire_stages=(), helper_fence=None, removal_intent=None, removal_lease=None, for_install=False):
+    def product_action(self, action, operation=None, payload=None, migrate=False, verify_current=False, resume=False, trusted_recovery=False, retire_stages=(), helper_fence=None, removal_intent=None, removal_lease=None, for_install=False, resume_removal=False):
         if action not in ('inspect','install','native-install','status','remove','clean-remove','clean-status','clean-target'): raise ValueError('Unsupported product action')
         if action!='inspect' and (not isinstance(operation,str) or not re.fullmatch('[a-f0-9]{32}',operation)):
             raise ValueError('Invalid product operation')
@@ -559,6 +566,10 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 if action!='clean-remove' or (removal_lease!='-' and not re.fullmatch('[a-f0-9]{32}',removal_lease)):
                     raise ValueError('Invalid current removal lease')
                 args+=['--removal-lease',removal_lease]
+            if resume_removal:
+                if action != 'clean-remove' or not removal_intent or not removal_lease:
+                    raise ValueError('Original removal required')
+                args.append('--resume-removal')
             for retired in retire_stages:
                 if action!='clean-remove' or not isinstance(retired,str) or not root_staging.product_path(retired):
                     raise ValueError('Invalid cleanup support stage')
@@ -2914,8 +2925,40 @@ print('CYTV_PROJECT_REMOVED')
             pending = self.store.request_clean_removal(self.profile)
         return self.continue_clean_removal(pending)
 
+    def _reconnect_for_reinstall(self, pending, reinstall):
+        """Wait for the original TV and its package service without submitting work."""
+        def check_binding():
+            saved, _ = self.store.connection_profile(self.profile, expected_pin=reinstall.pin, create=False)
+            if (saved != self.profile or self.store.pending(self.profile) != pending
+                    or self.store.root_reinstall(self.profile) != reinstall):
+                raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
+
+        deadline = time.monotonic() + 120
+        connected = False
+        delay = 2
+        while True:
+            check_binding()
+            try:
+                if not connected:
+                    self.remote = self.reconnect()
+                    check_binding()
+                    connected = True
+                    self.progress('Checking the previous removal on the TV…')
+                require_removal_idle(self.remote, self.profile, pending, report_busy=True)
+            except Exception as error:
+                if removal_connection_lost(error, reinstall=True):
+                    connected = False
+                elif getattr(error, 'reason_code', None) != 'original-writer-active':
+                    raise
+                if time.monotonic() + delay >= deadline:
+                    raise
+                sleep(delay)
+                delay = min(10, 2 * delay)
+            else:
+                check_binding()
+                return
+
     def continue_clean_removal(self, expected_pending):
-        from .errors import connection_interrupted
         from .failure_help import CONNECTION_FAILURES, removal_failure, transient_connection_failure
         from .recovery_state import REMOVAL_FAILURE_PHASES, REMOVAL_REASONS
         # Root's verified full-project absence also completes blocked No-root
@@ -2929,13 +2972,20 @@ print('CYTV_PROJECT_REMOVED')
                         and pending.get('removal_reason') == 'root-access-required'):
                     related.append((profile, pending))
         reconnect = getattr(self, 'reconnect', None)
+        reinstall = (self.store.root_reinstall(self.profile)
+                     if self.profile['edition'] == 'root' and (expected_pending or {}).get('root_reinstall_payload') else None)
+        resume_removal = False
         lost = False
         for attempt in range(3):
             getattr(self, 'tv_info', {}).pop('removal_evidence', None)
+            reconnecting = lost and reinstall is not None
             try:
-                if lost:
+                if reconnecting:
+                    self._reconnect_for_reinstall(expected_pending, reinstall)
+                    reconnecting = False
+                elif lost:
                     self.remote = reconnect()
-                result = self._continue_clean_removal(expected_pending)
+                result = self._continue_clean_removal(expected_pending, resume_removal=resume_removal)
                 if result.get('removed') is True and result.get('verified_clean') is True and result.get('restart_required') is not True:
                     for profile, pending in related:
                         if self.store.pending(profile) == pending:
@@ -2946,10 +2996,15 @@ print('CYTV_PROJECT_REMOVED')
                     self.store.reconcile_removed_profiles(self.profile)
                 return result
             except Exception as error:
-                lost = connection_interrupted(error)
+                lost = removal_connection_lost(error, reinstall=reinstall is not None)
                 # Keep the existing reconnect behavior independent of the saved diagnosis.
                 reason = getattr(error, 'reason_code', None)
                 pending = self.store.pending(self.profile)
+                if reinstall and (not pending or self.store.root_reinstall(self.profile) != reinstall
+                                  or pending.get('product_operation') != expected_pending.get('product_operation')):
+                    raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation') from None
+                if reconnecting and pending != expected_pending:
+                    raise
                 if pending:
                     failure = removal_failure(error, 'uninstall', self.profile, pending)
                     checkpoint = {}
@@ -2965,8 +3020,8 @@ print('CYTV_PROJECT_REMOVED')
                         checkpoint['removal_failure_phase'] = phase_reason
                     if checkpoint:
                         self.store.checkpoint(self.profile, **checkpoint)
-                if not reconnect or attempt == 2 or not (lost or reason == 'root-worker-busy'):
-                    if self.profile['edition']=='root' and not lost:
+                if reconnecting or not reconnect or attempt == 2 or not (lost or reason == 'root-worker-busy'):
+                    if self.profile['edition']=='root' and not lost and not reconnecting:
                         self.collect_root_diagnostics()
                     raise
                 try:
@@ -2975,10 +3030,12 @@ print('CYTV_PROJECT_REMOVED')
                 except (OSError, ValueError, TypeError):
                     pass
                 expected_pending = self.store.pending(self.profile)
+                if lost and reinstall and 'removal_target_operation' in expected_pending:
+                    resume_removal = True
                 self.progress('Connecting to the TV…' if lost else 'Another Clean Your TV operation is still running. Wait for it to finish, then choose Try again.')
                 sleep(attempt + 1)
 
-    def _continue_clean_removal(self, expected_pending):
+    def _continue_clean_removal(self, expected_pending, *, resume_removal=False):
         """Explicit adapter dispatch; advisory summaries are never credentials."""
         pending=self.store.pending(self.profile)
         if pending!=expected_pending or not pending or pending.get('recovery_protocol')!='clean-removal-v1':
@@ -2999,9 +3056,9 @@ print('CYTV_PROJECT_REMOVED')
                     pending=self.store.pending(self.profile)
             cleanup_stamp(dict(lease=pending['root_cleanup_lease'],operation=pending.get('root_cleanup_operation'),
                                node=pending.get('root_cleanup_node')))
-        return self._continue_root_clean_removal(pending)
+        return self._continue_root_clean_removal(pending, resume_removal=resume_removal)
 
-    def _continue_root_clean_removal(self, pending, *, gen2_original_lease=None):
+    def _continue_root_clean_removal(self, pending, *, gen2_original_lease=None, resume_removal=False):
         tv_info = getattr(self, 'tv_info', {})
         tv_info.pop('removal_evidence', None)
         if gen2_original_lease is not None and any(k in pending for k in ('root_cleanup_lease', 'root_cleanup_node')):
@@ -3018,7 +3075,8 @@ print('CYTV_PROJECT_REMOVED')
                 original = self.payload, self.manifest
                 self.payload, self.manifest = select_payload(*original)
                 try:
-                    return self._continue_root_clean_removal(pending, gen2_original_lease=gen2_original_lease)
+                    return self._continue_root_clean_removal(pending, gen2_original_lease=gen2_original_lease,
+                                                             resume_removal=resume_removal)
                 finally:
                     self.payload, self.manifest = original
         operation=pending['product_operation']
@@ -3049,9 +3107,15 @@ print('CYTV_PROJECT_REMOVED')
                         retire_stages.append(retained)
                 old=old.get('previous')
             self.store.checkpoint(self.profile,product_payload=stage)
-            target=self.product_action('clean-target',operation,stage)
-            selected=target.get('target_operation');lease=target.get('target_lease')
-            goal=target.get('target_removal') or pending['removal_operation']
+            if resume_removal:
+                # Never adopt a different TV operation just because SSH came back.
+                selected = pending.get('removal_target_operation')
+                lease = pending.get('removal_target_lease')
+                goal = pending.get('removal_target_intent')
+            else:
+                target=self.product_action('clean-target',operation,stage)
+                selected=target.get('target_operation');lease=target.get('target_lease')
+                goal=target.get('target_removal') or pending['removal_operation']
             if gen2_original_lease is not None and (lease != gen2_original_lease or selected != operation or goal != operation):
                 raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
             if recheck_boot and (selected!=pending.get('removal_target_operation',pending['product_operation'])
@@ -3068,7 +3132,7 @@ print('CYTV_PROJECT_REMOVED')
                 raise UserError('Removal evidence changed. Recovery data was kept.')
             self.store.checkpoint(self.profile,removal_target_operation=selected,removal_target_lease=lease,removal_target_intent=goal)
             reply=self.product_action('clean-remove',selected,stage,retire_stages=tuple(dict.fromkeys(retire_stages)),
-                                      removal_intent=goal,removal_lease=lease or '-')
+                                      removal_intent=goal,removal_lease=lease or '-',resume_removal=resume_removal)
         evidence = reply.get('removal_evidence')
         if type(evidence) is dict:
             tv_info['removal_evidence'] = evidence

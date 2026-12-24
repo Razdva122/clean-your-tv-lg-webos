@@ -131,8 +131,13 @@ including updaters and any No-root Home/Helper, and checks complete removal befo
 installing and activating its own packages and runtime in the same setup.
 Back up preferences first; other TV apps and existing root access are preserved.
 
-If SSH closes during removal and the installer reports an unknown result,
-stop and keep the saved connection and recovery data. Working LG Home does
+If SSH disconnects during removal, leave the desktop installer open. It tries
+to reconnect to the same TV, waits for the package manager to become idle and
+checks the saved removal. It can finish the remaining cleanup and install the
+replacement without another confirmation.
+
+If the installer still cannot confirm removal, stop and keep the saved
+connection and recovery data. Working LG Home does
 not establish that removal finished. Use **Review recovery options** to
 check the next step before confirming any further removal.
 

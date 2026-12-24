@@ -14,7 +14,7 @@ from install_driver import Coordinator
 
 class Device:
     def __init__(self): self.calls = []; self.fail = None
-    def clean_remove(self, record, save):
+    def clean_remove(self, record, save, *, resume=False):
         for stage in ('original-writers-fenced', 'controls-restored', 'package-removal', 'private-cleanup'):
             if stage not in record['done']:
                 save(stage)
@@ -142,7 +142,7 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         luna = {'call':'apps-dev','reason':'permission-denied','error_code':-1}
         original['failure'].update(root_driver=dict(driver, attempt='PRIVATE'), luna=dict(luna, raw='PRIVATE'))
         self.owner.store.write('request-'+self.id, original)
-        def fail(record, save):
+        def fail(record, save, *, resume=False):
             save('original-writers-fenced')
             error = ValueError('PRIVATE')
             error.cleanup_step = 'runtime-restore'
@@ -163,11 +163,11 @@ class CoordinatorCleanRemoval(unittest.TestCase):
     def test_retry_keeps_first_and_latest_failure_separate(self):
         first=RuntimeError('PRIVATE first');first.luna={'call':'apps-dev','reason':'permission-denied','error_code':-1}
         last=TimeoutError('PRIVATE last');last.luna={'call':'home-settings','reason':'timeout'}
-        def failed(record,save):
+        def failed(record,save, *, resume=False):
             save('original-writers-fenced');raise first
         self.device.clean_remove=failed
         one=self.driver.clean_remove(self.id)
-        def retried(record,save):
+        def retried(record,save, *, resume=False):
             save('original-writers-fenced');raise last
         self.device.clean_remove=retried
         two=self.driver.clean_remove(self.id)
@@ -243,6 +243,33 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         self.assertEqual(self.device.calls.count('package-removal'), 1)
         self.driver.clean_remove(self.id)
         self.assertEqual(self.device.calls.count('package-removal'), 1)
+
+    def test_automatic_reconnect_requires_original_removal_and_can_read_rotated_fence(self):
+        first = self.original()
+        intent = 'f' * 32
+        lease = first['lease']
+        with self.assertRaises(ValueError):
+            self.driver.clean_remove(self.id, intent, lease, resume=True)
+        self.assertEqual(self.device.calls, [])
+        self.driver.clean_remove(self.id, intent, lease)
+        self.device.calls.clear()
+        for goal, original in (('c' * 32, lease), (intent, 'c' * 32)):
+            with self.assertRaises(ValueError):
+                self.driver.clean_remove(self.id, goal, original, resume=True)
+        result = self.driver.clean_remove(self.id, intent, lease, resume=True)
+        self.assertTrue(result['current'])
+        self.assertEqual(self.device.calls, ['verify'])
+
+    def test_automatic_reconnect_waits_for_the_previous_worker_to_release_its_lock(self):
+        from contextlib import ExitStack
+        first = self.driver.clean_remove(self.id)
+        self.device.calls.clear()
+        with ExitStack() as worker:
+            worker.enter_context(Store(self.owner.store.root, uid=os.getuid()).lock())
+            with patch('time.sleep', side_effect=lambda _: worker.close()):
+                reply = self.driver.clean_remove(self.id, self.id, first['lease'], resume=True)
+        self.assertTrue(reply['current'])
+        self.assertEqual(self.device.calls, ['verify'])
 
     def test_other_live_ownership_lock_blocks_before_any_effect(self):
         self.original()
@@ -587,7 +614,7 @@ class HomebrewRemoval(unittest.TestCase):
     def test_first_submission_binds_client_before_cleanup_and_retries_only_current_proof(self):
         lease = self.prior_product()
         downstream = self.device.clean_remove
-        def remove(record, save):
+        def remove(record, save, *, resume=False):
             self.assertEqual(self.store.read('homebrew-removal-'+self.client),
                 dict(schema=1, operation=self.client, target=self.target, lease=lease['id']))
             self.assertEqual(record['removal'], self.client)
@@ -694,7 +721,7 @@ class HomebrewRemoval(unittest.TestCase):
         self.device.boot_id = lambda: boot[0]
         downstream = self.device.clean_remove
         attempts = []
-        def remove(record, save):
+        def remove(record, save, *, resume=False):
             attempts.append(boot[0])
             baseline = record.setdefault('cleanup_boot_id', boot[0])
             if boot[0] == baseline:
@@ -1054,6 +1081,33 @@ def install(bundle,experimental_c1_gate=False,_experimental_admission=None):
 
 
 class PackageRemoval(unittest.TestCase):
+    def test_automatic_resume_never_reissues_an_unconfirmed_or_reappeared_package(self):
+        import clean_removal
+        from unittest.mock import Mock
+        app, other = clean_removal.APPS[:2]
+        device = Mock()
+        for outcome in ('removing', 'terminal', 'absent'):
+            record = {'packages': {other: {'state': outcome}}}
+            with patch('observed_install.remove', side_effect=AssertionError('unexpected submission')):
+                with self.assertRaisesRegex(ValueError, 'package_removal_unconfirmed'):
+                    clean_removal.remove_packages(device, record, self.fail, present={app, other}, resume=True)
+
+    def test_automatic_resume_skips_missing_package_and_removes_only_the_next_one(self):
+        import clean_removal
+        from unittest.mock import Mock
+        app, other = clean_removal.APPS[:2]
+        record = {'packages': {app: {'state': 'removing'}}}
+        device = Mock()
+        device.apps.return_value = set()
+        submitted = []
+        def remove(identity, timeout):
+            submitted.append(identity)
+            return {'completed': True, 'event': {'id': identity, 'details': {'packageId': identity, 'state': 'removed'}}}
+        with patch('observed_install.remove', side_effect=remove):
+            clean_removal.remove_packages(device, record, lambda stage: None, present={other}, resume=True)
+        self.assertEqual(submitted, [other])
+        clean_removal.validate_package_receipts(record)
+
     def test_old_unknown_is_separate_from_new_remove_terminal(self):
         import clean_removal
         from unittest.mock import Mock
@@ -2636,6 +2690,45 @@ def luna(uri, payload):
         saved=store.read(name)
         self.assertIn(':session-',saved['cleanup_boot_id'])
         self.assertNotIn('cleanup_verified_boot_id',saved)
+
+    def test_lost_package_reply_resumes_after_reboot_without_a_second_remove(self):
+        driver, identifier, _, _, _, calls, present = self.fixture()
+        intent = 'b' * 32
+        lease = driver.ownership.status()['id']
+
+        def disconnected(app, timeout):
+            calls.append('remove-' + app)
+            present.remove(app)
+            raise SystemExit('worker interrupted before receiving the terminal event')
+
+        with patch('observed_install.remove', side_effect=disconnected), self.assertRaises(SystemExit):
+            driver.clean_remove(identifier, intent, lease)
+        driver.device.current_boot = '22222222-2222-2222-2222-222222222222'
+        result = driver.clean_remove(identifier, intent, lease, resume=True)
+        self.assertEqual(result['stage'], 'verified-clean', result)
+        self.assertTrue(result['result']['private_cleanup_verified'])
+        self.assertEqual(calls.count('remove-com.cleanyourtv.root.preview'), 1)
+
+    def test_automatic_driver_resume_stops_before_removing_a_still_registered_package(self):
+        import install_device, install_driver, io, json
+        from contextlib import redirect_stdout
+        driver, identifier, root, _, payload, calls, _ = self.fixture()
+        lease = driver.ownership.status()['id']
+        with patch('observed_install.remove', side_effect=SystemExit), self.assertRaises(SystemExit):
+            driver.clean_remove(identifier, identifier, lease)
+        output = io.StringIO()
+        with (patch.object(install_device, 'LocalDevice', return_value=driver.device),
+              patch.object(install_driver, 'Coordinator', return_value=driver),
+              patch.object(install_driver, 'Ownership', return_value=driver.ownership),
+              patch.object(driver.device, 'preflight'), patch.object(driver.device, 'log'),
+              patch.object(sys, 'argv', ['driver', 'clean-remove', '--operation', identifier,
+                           '--removal-intent', identifier, '--removal-lease', lease,
+                           '--payload', str(payload), '--resume-removal']), redirect_stdout(output)):
+            install_driver.main()
+        reply = json.loads(output.getvalue())
+        self.assertEqual(reply.get('cleanup_error'), 'removal-failed', reply)
+        self.assertFalse(any(call.startswith('remove-') for call in calls))
+        self.assertTrue((root/'state/ssap.json').exists())
 
     def test_real_partial_trees_clean_without_finishing_install_or_changing_foreign_home(self):
         driver,identifier,root,updater,payload,calls,present=self.fixture()
