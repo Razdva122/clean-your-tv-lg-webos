@@ -165,6 +165,13 @@ def prepare_root_delivery(installer, budget, reinstall, *, native=False):
     return installer.store.root_reinstall_lineage(installer.profile, installer.root_reinstall_payload)
 
 
+def _root_upload_limits(size):
+    """Budget for 16 KiB/s and the two acknowledgements, with a hard file limit."""
+    ack_timeout = 90
+    seconds = size / (16 * 1024) + 2 * ack_timeout
+    return dict(timeout=min(3600, max(600, seconds)), ack_timeout=ack_timeout)
+
+
 class Installer:
     home_manager = None  # Home Chooser mode (#997); see __init__
     home_chooser_wait = None
@@ -589,7 +596,6 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
         bundles = (('root', root_bundle), ('root-updater', self.payload / 'root-updater'))
         files = {}
         candidate = {}
-        required = 0
         for component, bundle in bundles:
             manifest_path = bundle / 'bundle.json'
             raw = manifest_path.read_bytes()
@@ -601,13 +607,18 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 with path.open('rb') as stream:
                     if package.stream_sha256(stream) != digest:
                         raise UserError('Root Updater bundle is missing or invalid. Use a complete installer build.')
-                files[component + '/' + name] = (path, digest)
-                required += path.stat().st_size
-            files[component + '/bundle.json'] = (manifest_path, candidate[component])
-            required += len(raw)
+                files[component + '/' + name] = (path, digest, path.stat().st_size)
+            files[component + '/bundle.json'] = (manifest_path, candidate[component], len(raw))
+        required = sum(size for _, _, size in files.values())
         stage = root_staging.create(self.remote, 'product', required=required, clean_removal=clean_removal)
-        digests = {name: digest for name, (_, digest) in files.items()}
-        if self.store.pending(self.profile):
+        digests = {name: digest for name, (_, digest, _) in files.items()}
+        pending = self.store.pending(self.profile)
+        standard_install = (not clean_removal and self.profile['edition'] == 'root'
+                            and self.profile.get('root_variant') != LEGACY_VARIANT
+                            and pending and pending.get('action') == 'install'
+                            and pending.get('stage') == 'coordinator-upload'
+                            and pending.get('recovery_protocol') == 'root-final-readback-v1')
+        if pending:
             self.store.checkpoint(self.profile, support_upload=stage,
                                   **root_staging.retirement_receipt(stage, digests))
         if clean_removal:
@@ -618,8 +629,9 @@ if ! env -u PYTHONHOME -u PYTHONPATH PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=
                 raise ValueError('Invalid cleanup support stage')
             self.store.checkpoint(self.profile,cleanup_stages=stages+[stage])
         root_staging.create_parents(self.remote, stage, files)
-        for name, (path, digest) in files.items():
-            self.remote.upload_file(stage + '/' + name, path, mode=0o600, expected_digest=digest)
+        for name, (path, digest, size) in files.items():
+            limits = _root_upload_limits(size) if standard_install else {}
+            self.remote.upload_file(stage + '/' + name, path, mode=0o600, expected_digest=digest, **limits)
         self._product_digests[stage] = digests
         candidate_bytes = json.dumps(candidate, sort_keys=True, separators=(',', ':')).encode()
         self._product_candidates[stage] = hashlib.sha256(candidate_bytes).hexdigest()
@@ -1408,7 +1420,12 @@ printf '%s' "$cytv_state"
                              requires_updater=True,product_operation=operation,stage='coordinator-upload',
                              recovery_protocol='root-final-readback-v1', **continuation, **self.home_manager_receipt())
             self.progress('Uploading Root and recovery runtime…')
-            stage=self.upload_product(bundle)
+            try:
+                stage=self.upload_product(bundle)
+            except UserError as error:
+                if error.reason_code == 'operation-timeout' and self.profile.get('root_variant') != LEGACY_VARIANT:
+                    error.root_boundary = getattr(error, 'upload_boundary', 'upload-staging')
+                raise
             self.store.checkpoint(self.profile,stage='coordinator-submitted',product_payload=stage)
             result=self.await_product('install',operation,stage,migrate=migrate)
             if result.get('installed')!=package.ROOT_APP or result.get('home_changed') is not False:

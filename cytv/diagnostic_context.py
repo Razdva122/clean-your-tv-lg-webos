@@ -15,9 +15,10 @@ ROOT_REQUIREMENTS = ('root-user', 'python3', 'luna-send', 'apps-directory',
                      'luna-services-directory', 'python-json', 'python-fcntl', 'python-version', 'node-version')
 
 ROOT_ACTIONS = ('inspect', 'install', 'status', 'remove', 'enable', 'restore', 'uninstall', 'clean-remove', 'clean-status')
+ROOT_UPLOAD_BOUNDARIES = ('upload-staging', 'upload-open', 'upload-stalled', 'upload-deadline', 'upload-receipt')
 ROOT_COMMAND_DETAILS = (
     ('root_action', ROOT_ACTIONS),
-    ('root_boundary', ('coordinator-stage', 'python-select', 'driver')),
+    ('root_boundary', ('coordinator-stage', 'python-select', 'driver', *ROOT_UPLOAD_BOUNDARIES)),
     ('root_interpreter', ('system-python', 'private-python')),
 )
 

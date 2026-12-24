@@ -692,6 +692,31 @@ This installer-only correction does not fix or identify the original device
 failure in [#282](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/282).
 See the [investigation and verification record](../history/2026-11-04-root-activation-evidence.md).
 
+## Standard Root upload timeouts
+
+During `coordinator-upload`, the computer budgets each verified file at
+16 KiB/s plus two 90-second acknowledgements, with a 10-minute minimum and
+a one-hour maximum. The rate sets the budget. The installer does not discard
+a slow packet solely because it falls below that rate. Every SSH write can
+wait up to 30 seconds for progress. Opening the command and receiving the
+verified upload reply each have up to 90 seconds within the same file limit.
+
+An `operation-timeout` can include `ssh_command.root_boundary` in the
+original failure and its retained history. Older reports lack this detail.
+
+| Boundary | Last host operation |
+| --- | --- |
+| `upload-staging` | Preparing storage or creating directories |
+| `upload-open` | Opening the SSH command for a file |
+| `upload-stalled` | Waiting for the channel to accept more bytes |
+| `upload-deadline` | Reaching the absolute file deadline while sending |
+| `upload-receipt` | Finishing input or waiting for the verified reply and exit status |
+
+The receiver still checks the file mode and SHA-256 before replacing its
+destination. Sending the last byte cannot establish that the receiver
+finished. A timeout keeps the receipt pending and stops before submitting
+the package request. The transfer is never replayed automatically.
+
 ## New Root worker evidence
 
 Newly built Root coordinator code retains only a fixed worker exception category
