@@ -705,6 +705,19 @@ coordinator packages and installer payloads at candidate freeze. Old coordinator
 cannot retrospectively supply these fields. Even a subprocess exit code does not
 establish the child's detailed cause or authorize recovery.
 
+## Root upload and request checkpoints
+
+The ordinary desktop Root installer saves `coordinator-upload` before uploading
+the payload and `coordinator-submitted` after upload, **before** calling the TV
+coordinator. Both are local checkpoints of an interrupted install. Neither can
+establish that a package request reached the TV or advanced to final readback.
+Use a matching TV observation for the device step. A passive `missing` result
+can refer to any required record and leaves the TV step unknown.
+
+An upload timeout in `first_failure` belongs to that saved attempt. A later Status
+report with a different initiating failure cannot determine how the timed-out
+attempt ended. Keep the current check and the saved history separate.
+
 ## Primary versus later failures
 
 New host operation receipts receive a private random `diagnostic_id`. It is
