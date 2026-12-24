@@ -4,6 +4,19 @@ from cytv import failure_help, package, storage
 from cytv.errors import UserError
 
 class StorageTests(unittest.TestCase):
+    def test_exact_fit_preserves_the_reserve_without_displaying_a_deficit(self):
+        remote = Mock()
+        remote.run.return_value = '/dev/apps 32768 16256 16512 50% /media/developer'
+        messages = []
+        # 16 MiB reserve plus 128 KiB fits exactly. One more byte must fail.
+        storage.check(remote, {'/media/developer': 131072}, messages.append)
+        self.assertIn('required 16.125 MiB; available 16.125 MiB; shortfall 0.0 MiB', messages[0])
+        with self.assertRaises(storage.TVStorageShortfall) as caught:
+            storage.check(remote, {'/media/developer': 131073}, messages.append)
+        self.assertIn('shortfall 0.1 MiB', str(caught.exception))
+        self.assertEqual(caught.exception.measurements, [
+            dict(location='/media/developer', required_bytes=16908289, available_bytes=16908288)])
+
     def test_shared_partition_sums_demands_and_reports_shortfall_before_upload(self):
         remote = Mock()
         remote.run.return_value = 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/test 100000 90000 10000 90% /shared\n'

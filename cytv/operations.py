@@ -2641,12 +2641,15 @@ print('CYTV_BOOTSTRAP_IDLE')
             raise UserError('Recovery archive could not be verified. Keep recovery state and run cytv status.')
         return reply
 
-    def verify_absent(self, app):
+    def app_paths_absent(self, app):
         service = HOME + '.renewal' if app == HOME else app + '.service'
         paths = [BASE + '/applications/' + app, BASE + '/services/' + service, BASE + '/packages/' + app]
         condition = ' || '.join('[ -e ' + shlex.quote(p) + ' ] || [ -L ' + shlex.quote(p) + ' ]' for p in paths)
         reply = self.remote.run('if ' + condition + '; then printf CYTV_REMAINS; else printf CYTV_ABSENT; fi')
-        if reply.strip() != 'CYTV_ABSENT':
+        return reply.strip() == 'CYTV_ABSENT'
+
+    def verify_absent(self, app):
+        if not self.app_paths_absent(app):
             raise UserError('Application, service or package files remain on the TV. Keep recovery evidence; removal is not complete.')
 
     def read_eim(self, *, timeout=30):
