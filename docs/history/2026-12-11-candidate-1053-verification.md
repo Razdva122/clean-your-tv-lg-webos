@@ -1807,3 +1807,29 @@ SHA-256 `902fdc10811dffb13b3deae09eadb7880bd407e65f3424907fe86ca9f3f940a3`.
 This covers file admission and readback only. The previous hardware run
 cannot prove installation of changed Root infrastructure. Keep that gap
 separate from unchanged No-root assets and host checks.
+
+## 24 December UTC — replacement CI and private System signing
+
+2026-12-24 UTC. Handoff 06:48:23, PR inventory verified 06:49. Mac runtime 06:29:53–07:22:04 (52m11s). Full CI passed at 07:22:41. Pinned at 07:23 in 7c9aaf52. Private System signing 07:23:18–07:24:43. Archive and stable verifier checks completed 07:28:23.
+
+[Full candidate 51518317181 attempt 3](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51518317181/attempts/3)
+passed from 2df2c63c79625200a56a1b5a6441ff26597d89a7. The earlier attempts
+lacked Mac runner capacity. Successful installers were retained. Scope
+review counted 100 PRs and 26 linked issues. All 25 open issues had one
+status label each.
+
+[Private signing 51535346102](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51535346102)
+on 7c9aaf52 produced artifact 17746774592. Verified ZIP SHA-256
+`e0b1ef4b6047f97d9b535eea7ea23b34b92195282b86ada7509e39af2fb43691`.
+The source, attempt, versions, Apple Silicon CLI artifact digest and all 11
+file hashes agreed with the independently prepared candidate. Signed bootstrap
+SHA-256 `c80f3592edd7d4a10d5f0c6c99c596ce790463ab262aeec7058497f771cbc198`.
+
+The v1.34.0 verification policy authenticated the catalog locally. Ten
+host checks passed with local transport, including offer and repair eligibility
+for both editions, signature and Engine rejection, version and reservation
+checks. For Root and No-root at both resolutions, all three components per
+variant matched and all 12 individual truncations were rejected by the
+delivery fixture. No public feed, live activation or physical rollback was
+tested by these checks. ROOT-UPDATE, SYSTEM-ROLLBACK and SETUP still need
+evidence for the changed Root driver. Acceptance remains open.
