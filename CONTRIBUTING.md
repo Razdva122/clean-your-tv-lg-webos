@@ -61,7 +61,8 @@ Keep changes small and reproducible. During implementation run the tests for the
 changed behavior and its dependencies; `scripts/test.sh ui`, `tv`, `installer`, `setup`,
 `android` and `preview` select existing groups. The `tv-runtime` profile retains
 all device runtime checks without the UI source/build suite. CI partitions the large
-Python suites across four isolated shards per OS; `scripts/test.sh --shard 2/4 tv`
+Python suites across four isolated Linux shards. Native macOS checks run with
+`python -m scripts.test_macos` in the desktop environment. The command `scripts/test.sh --shard 2/4 tv`
 reproduces one partition, while omitting `--shard` runs the complete selected group. See
 [focused CI checks](docs/development/CI-CHECKS.md) for its narrow transport routing.
 For updates to Playwright or Linux test dependencies, follow the

@@ -214,7 +214,7 @@ class Feedback(unittest.TestCase):
         normal = (ROOT / '.github/workflows/cytv.yml').read_text()
         for step in ('npm ci --ignore-scripts --no-audit --no-fund',
                      'python -m pip install -r cytv/build-requirements.txt',
-                     'python scripts/test-shard.py -s tests/cytv -v',
+                     'python -m scripts.test_macos',
                      'python scripts/build-cytv.py --desktop'):
             self.assertIn(step, normal)
             self.assertIn(step, workflow)

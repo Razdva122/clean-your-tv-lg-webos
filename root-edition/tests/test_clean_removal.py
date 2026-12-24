@@ -309,6 +309,52 @@ class CoordinatorCleanRemoval(unittest.TestCase):
         self.assertEqual(second['stage'],'verified-clean')
         self.assertNotEqual(second['final_fence'],first['final_fence'])
 
+    def test_terminal_engine_lease_requires_matching_original_journal(self):
+        from installation import JOURNALS
+        owner = dict(schema=1, id='e'*32, owner='system-engine',
+                     journal='transaction.json', stage='complete', terminal=True)
+        tx = dict(schema=1, id='d'*32, lease=owner['id'], phase='complete', engineOnly=True)
+        for lease, journal in (
+                (dict(owner, terminal=False), tx), (dict(owner, journal='other.json'), tx),
+                (owner, None), (owner, dict(tx, lease='b'*32)), (owner, dict(tx, phase='aborted')),
+                (owner, dict(tx, id='invalid')), (owner, dict(tx, schema=2)),
+                (dict(owner, stage='migrating'), dict(tx, phase='migrating'))):
+            with self.subTest(lease=lease, journal=journal):
+                self.owner.store.write('operation', lease)
+                self.driver.read = lambda path: journal if path == JOURNALS['system-engine'][0] else None
+                with self.assertRaises(Busy):
+                    self.driver.clean_remove(self.id, expected_lease=owner['id'])
+                self.assertEqual(self.owner.status(), lease)
+                self.assertEqual(self.device.calls, [])
+                self.assertIsNone(self.owner.store.read('clean-removal-'+self.id))
+        self.owner.store.write('operation', owner)
+        self.driver.read = lambda path: tx if path == JOURNALS['system-engine'][0] else None
+        with self.assertRaises(Busy):
+            self.driver.clean_remove(self.id, expected_lease='b'*32)
+        reads = iter([tx, dict(tx, id='c'*32)])
+        self.driver.read = lambda path: next(reads) if path == JOURNALS['system-engine'][0] else None
+        with self.assertRaises(Busy):
+            self.driver.clean_remove(self.id, expected_lease=owner['id'])
+        self.assertEqual(self.owner.status(), owner)
+        self.assertEqual(self.device.calls, [])
+        self.driver.read = lambda path: tx if path == JOURNALS['system-engine'][0] else None
+        result = self.driver.clean_remove(self.id, expected_lease=owner['id'])
+        self.assertEqual(result['stage'], 'verified-clean')
+        self.assertEqual(result['original']['components']['system-engine'],
+                         {k: tx[k] for k in ('schema', 'id', 'lease', 'phase')})
+        self.assertEqual(result['original']['lease'], owner)
+
+    def test_aborted_engine_lease_can_be_cleaned_up(self):
+        from installation import JOURNALS
+        owner = dict(schema=1, id='e'*32, owner='system-engine',
+                     journal='transaction.json', stage='aborted', terminal=True)
+        tx = dict(schema=1, id='d'*32, lease=owner['id'], phase='aborted')
+        self.owner.store.write('operation', owner)
+        self.driver.read = lambda path: tx if path == JOURNALS['system-engine'][0] else None
+        result = self.driver.clean_remove(self.id, expected_lease=owner['id'])
+        self.assertEqual(result['stage'], 'verified-clean')
+        self.assertEqual(result['original']['components']['system-engine'], tx)
+
     def test_completed_system_replacement_can_be_cleaned_up(self):
         replacement='f'*32
         self.owner.store.write('operation',dict(schema=1,id=replacement,owner='system-replace',

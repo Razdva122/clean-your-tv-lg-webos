@@ -1240,3 +1240,666 @@ The inventory also catches up with the previously merged #1141–#1143,
 the affected issues. No new acceptance is attributed to these changes.
 The exact integration handoff time and per-issue active minutes are unknown.
 No owner wait, hardware operation, candidate selection or release in this pass.
+
+## 2026-12-23 Candidate preparation and C3 rollback probe
+
+Times in UTC. Handoff 15:36:03. Integration source `0ab18b84` after
+v1.34.0 at `676869aa`. The 97 merged PRs match the inventory. Version
+commit `cb9fba45` includes the revised Updater code and Android installer.
+Single-package Homebrew remains outside this candidate.
+
+- RC1053-ENGINE. The packaged Engine changed at 1.2.25. The signed
+  transition from 1.2.25 to 1.2.26 passed with candidate SHA-256
+  `84f78326a5e33fedf594dc980c89ccf0c11d4778063b102fee91dd6c2fa107e6`.
+- Both signed v1.34.0 System catalogs authenticated the FHD and HD Home
+  packages and the previous Helper. The legacy update feed targets an older
+  release and was excluded from this comparison.
+- Local macOS ARM64 cytv 0.29.0. The first dependency download required
+  network access. The initial local TV build passed. The second incorporated
+  Screensaver 0.0.8 and kept the identical Helper IPK. At 15:44 the frozen
+  console smoke check hit a sandbox semaphore denial. The same binary passed
+  outside the sandbox. Console and desktop verified 642 payload files and
+  runtime. Desktop ZIP integrity passed. Four README tests and the policy
+  from main passed. These local builds do not establish release acceptance.
+- RC1053-TV-ROLLBACK (P00). Project OLED55C3RLA, firmware 43.21.71,
+  SDK 11.2.0, saved Root SSH and paired network remote. Initially restored
+  Root 0.30.0, LG Home, no pending operation. At 15:43:33 ordinary removal
+  began. At 15:44:01 support upload failed before clean-target. Free space
+  was sufficient. The same receipt resumed at 15:44:55 with a stable payload
+  and requested a restart for process-idle verification. At 15:46:08 a
+  software reboot reset uptime from 1222.51 to 34.03 seconds and cleared
+  the temporary marker. Ordinary continuation confirmed complete removal.
+  At 15:47:38 installation began with published FHD Home 1.25.0, its
+  embedded companion resources and candidate Helper 0.11.14.
+  At 15:49:39 installation completed. Readback matched 283 static application
+  and service files, excluding the personalized inventory, mutable state and
+  package records. No pending operation. With Helper running, a paired
+  network HOME from Media Player produced a CYTV popup on two foreground
+  reads a second apart. The compositor confirmed the popup separately.
+  Focus and visual appearance were unavailable. The Back probe did not
+  issue a key because the underlay was not identified. At 15:50:24 ordinary
+  restore stopped Helper. Network HOME from Media Player reached LG Home
+  and stayed there for a second.
+  From 15:50:36 to 15:52:24 the installer restored the published Home and
+  Helper 0.11.13 pair. All 283 files matched again. The saved Stop remained
+  in place, no operation was pending and the same HOME test reached LG Home.
+  The user action to start Helper was deliberately left available.
+  At 15:52:27 verify_helper_transition passed against the actual IPKs.
+  [Archive approval](../../native/helper-rollback-compatibility.json).
+- Scope preflight passed two guardian shutdown cases and ten release input
+  tests. No Homebrew approval selected. Owner approved ordinary removal,
+  restart and QA installs before the operation. Exact approval wait and
+  per-issue active minutes unknown. No user action requested for unattended QA.
+
+### Final artifact checks still open
+
+Retain RC1053-DIAG, UI, ROUTING, PULSE and ENGINE from the original table
+and review the full run against changed inputs. P00 covers RC1053-TV-ROLLBACK
+only for the matching archive. RC1053-TV-HOME, RC1053-TV-SAVER,
+RC1053-TV-PULSE and RC1053-TV-BOOT need the final selected packages.
+Keep the physical Remote, standby, AC startup and visual portions separate
+from network checks. Add RC1053-SETUP (both installer paths and cleanup),
+RC1053-ROOT-UPDATE and RC1053-NR-UPDATE (signed updates from the prior
+release), RC1053-ENGINE-RECOVERY (own-package recovery), RC1053-OLD-CLIENT
+(unchanged supervisor and client), and RC1053-SYSTEM-ROLLBACK (restore
+the prior system). Check both launch surfaces, app opening, controls and
+audio where applicable. This is a preflight record. No final acceptance,
+approved deferral, publication or evidence for other TV models.
+
+### First candidate failure inventory, 23 December UTC
+
+[Full run 51374352665, attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51374352665)
+started at 15:53:16 on `a75ea923`. [The original cases](#selected-verification-and-acceptance)
+and [six additional cases](#final-artifact-checks-still-open) remain selected.
+The scope report covers controls, startup, UI and update/recovery.
+
+| Case IDs (RC1053 prefix) | Count | Result and reason |
+| --- | --- | --- |
+| ENGINE, TV-ROLLBACK | 2 | Observed passes. Engine transition and P00 above. Reuse requires matching Engine and Helper archives. |
+| DIAG, ROUTING, PULSE | 3 | Existing focused host evidence in the original table. Input and timing changes still need the complete CI matrix, including the missing macOS shards. |
+| UI | 1 | Failed in browser-themes (2). The reduced transition assertion saw a normal transition on simulated WAM 38. The aggregate browser and release jobs inherited the failure. |
+| TV-HOME, TV-SAVER, TV-PULSE, TV-BOOT, SETUP | 5 | Blocked for final acceptance. The unsuccessful run cannot be pinned. ARM64 installer unavailable. Earlier C3 observations cover only P00. Physical Home, visible preview focus, sound, standby and AC startup also need the owner, currently away. |
+| ROOT-UPDATE, NR-UPDATE, ENGINE-RECOVERY, OLD-CLIENT, SYSTEM-ROLLBACK | 5 | The protected System signer requires a successful pinned run. No signed candidate catalog, engine or update set exists for these cases. No substitution with the public channel. |
+
+Exit for this attempt only, 16 selected, 2 observed passes, 3 with previous
+host evidence, 1 observed failure, 10 blocked, 0 approved deferrals and 0
+remaining independent untested cases on this attempt. Acceptance remains
+open. Revisit all blocked cases on the first eligible pin.
+
+The [failing browser job](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51374352665/job/158727764203)
+ended at 15:56:11. On macOS ARM64 Playwright 1.64.1 the original test
+failed at the subsequent navigation assertion. Isolating identities alone
+did not fix it. Instrumentation observed ArrowRight while RootLauncherRendered
+was false for all three agents. HomeUIReady was insufficient. Waiting for the
+actual guard and injecting each user agent in a separate context passed
+both editions at 16:03:33, including styles, navigation and settings shadows.
+The Linux style failure needs fresh CI confirmation.
+[PR #1186](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1186)
+changes only tests/themes/motion-ui.cjs. The test file is a guarded release
+input. One replacement full run is required. No package or TV change is
+justified solely by this test edit.
+
+GitHub reported that no hosted runner acquired the ARM64 build and macOS
+runtime shards 1, 2 and 4 after multiple attempts. The Linux shards passed.
+The aggregate tests jobs saw the abandoned runtime matrix and browser failure.
+
+The run ended at 16:41:37 after 48m21s. Windows, Linux, Intel Mac and
+Android packaging passed. PR #1186 had the same hosted-runner acquisition
+failure on four Mac jobs. Its completed individual tests passed. The
+reviewed test-only diff at 0961944d keeps every assertion. No branch
+protection requires a separate PR matrix. The replacement candidate
+must pass all gates before selection.
+
+### Replacement build 51385029118, 23 December UTC
+
+[98-PR source 929e4875](https://github.com/Razdva122/clean-your-tv-lg-webos/commit/929e4875727ed8b4f13b1f5e4b1b4d2cac52c4cb).
+Only the WAM test, release plan and ledger differ from the first run.
+[Both WAM cases passed on Linux](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/job/158765018657)
+by 16:46:48. All browser checks passed. The Linux runtime matrix and
+macOS runtime shard 2 passed. All five platform package jobs passed.
+
+| Attempt | UTC interval | Outcome |
+| --- | --- | --- |
+| [1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/attempts/1) | 16:42:57–17:09:05 (26m08s) | Windows, Linux and Android built. Both Mac packages and four Mac runtime shards could not acquire hosted runners. |
+| [2](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/attempts/2) | 17:09:48–17:35:50 (26m02s) | Apple Silicon package and Mac runtime shard 2 passed. |
+| [3](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/attempts/3) | 17:36:06–18:08:41 (32m35s to observed completion) | Intel Mac package passed. |
+| [4](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/attempts/4) | 18:08:48–18:24:17 (15m29s) | No runner acquired for Mac runtime shards 1, 3 or 4. |
+| [5](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/attempts/5) | 18:24:32–18:40:00 (15m28s) | Same three jobs cancelled before execution. Both aggregate tests jobs and full-release failed. |
+
+Retries targeted failed jobs only. Times include queuing, with retries
+timed from dispatch observation. Attempt 5 ended with 21 successful jobs,
+3 skips, 3 runner cancellations and 3 dependent failures. Resume with
+`gh run rerun 51385029118 --failed` when hosted macOS capacity returns.
+Do not start a new build or repeat P00 for unchanged packages.
+
+**Artifact audit.** Each downloaded Actions ZIP matched the GitHub digest.
+The assembly validators checked component versions, graphics and file hashes
+in each extracted installer, including Android build metadata and signer
+identity. These hashes are for the inner downloads, before public signing
+or distribution.
+
+| Installer | Files verified | SHA-256 |
+| --- | ---: | --- |
+| Apple Silicon CLI | 642 | `a8e1fc403ac1bbfdb83f17a4d880bdb157e260189837c7e81449dbdfd092f9d2` |
+| cytv-macos-arm64.zip | 642 | `2a0cc20c0c5e44de91d34aeedb94421ff74b723cf807eb68e9a2e09195b7aa51` |
+| cytv-macos-x64.zip | 642 | `9a0e3d4390a477a0e1c5e91ea92b96735428e7861ab5dd2e9f5abcd24103f760` |
+| cytv-windows-x64-desktop.zip | 644 | `7cf043d3de3f1e593211b4c85dcbf34ccae0afc711ba07d4e27ad68925632e44` |
+| cytv-linux-x64.deb | 642 | `83f7ebe0ba54a77b9d3a476bb8f18f5acfa3613e14f52f7655dd0406d9f26dc4` |
+| cytv-android-arm64.apk | 642 | `d9ff38f93c73d33afb1f99b25711678b70b06cd0d5efd73ca20b9915c80775aa` |
+
+At 17:56:39 all 642 Apple Silicon CLI payload entries matched the locally
+prepared TV build. The exact Helper IPK and canonical archive matched P00.
+The real-package Helper transition passed again. Desktop ARM64 audit passed
+at 18:09:08, Android at 18:24:26, Intel and Linux at 18:28:45 and Windows
+at 18:38:56. No additional device change. The project C3 remains on No-root
+Home 1.25.0 and Helper 0.11.13 stopped, with LG Home verified.
+
+[Original plan](#selected-verification-and-acceptance) and
+[additional cases](#final-artifact-checks-still-open) retained. Of 16 cases,
+UI and ENGINE passed, DIAG, ROUTING, PULSE and TV-ROLLBACK reuse earlier
+evidence within its scope, 0 current observed case failures, 10 blocked,
+0 approved deferrals and 0 independent untested cases on this attempt.
+The three missing macOS shards separately block CI. The same ten final
+device cases listed in the [failure inventory](#first-candidate-failure-inventory-23-december-utc)
+remain blocked on a successful pin and, for the updater cases, protected
+candidate signing. Physical owner checks remain unavailable. This is not
+release acceptance. No stable publication or shipping notifications.
+
+## 24 December UTC, hosted runner recovery
+
+Handoff 02:59:15. Same [full run](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118)
+and installer hashes as above. No new package build. At 03:03:55 all 98
+inventory entries and 26 linked issues passed link validation.
+
+| UTC | Work and evidence |
+| --- | --- |
+| 02:59:56–03:15:48 | Attempt 6, failed jobs only. GitHub could not allocate hosted macOS runners to shards 1, 3 and 4. No steps ran on those jobs. |
+| 03:16:41–03:38:27 | Attempt 7 with debug logging. macOS 4 and 1 passed. [Shard 3](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/job/159152463646) was cancelled before its first step with the same allocation error. |
+| 03:38:49 | Requested just that job and its dependents. [Attempt 8, shard 3](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118/job/159163223911) started at 03:43:56. |
+
+Local macOS ARM64 diagnosis while waiting, shards 1, 3 and 4 sequentially
+03:00:05–03:28:20. The first runs had 30 distinct failing tests confined to
+two modules. Firmware access rejects a writable temporary parent and storage
+preview inherited the system locale. In an owner-controlled checkout with
+English locale all 44 tests in those modules passed at 03:11:08. Another
+54 Android checks passed. No change to product behavior or CI requirements.
+At 03:05:27 both resolutions of both packaged launchers passed browser
+navigation and launch rejection followed by a successful launch with a
+simulated service bridge. No physical input or actual app launch inferred.
+
+On the same C3 after network wake, published No-root Home 1.25.0 and Helper
+0.11.13 remained stopped with no operation pending. Media Player to LG Home
+via a single network HOME took approximately 0.30 s and held for one second.
+This is the rollback precondition only. The published v1.34.0 macOS ARM64 CLI
+was staged for recovery with verified SHA-256
+`cdba42678fe6a78f8faae27200cd6746194124ba4b31af05352ea1063669acfb`.
+Its signed bootstrap catalog passed both policy versions for all four variants.
+
+Shard 3 completed successfully at 04:00:26, both aggregate test gates
+by 04:00:37 and full-release at 04:00:55. Selected 51385029118:8,
+source `929e4875727ed8b4f13b1f5e4b1b4d2cac52c4cb`. All previous
+installer checks remain applicable. Protected System signing is now
+required for the five update cases. The final ARM64 installer is needed
+for SETUP and the four open TV cases. No prior device run covers it.
+
+### Signed candidate and previous client
+
+Pin commit `39a7049e` pushed at 04:01:39. [Private signing](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51505437297)
+04:01:41–04:03:15, publish disabled. Artifact 17735916562, ZIP SHA-256
+`61bc1dba71546c3d6112f91caaaf78d3368d80d8e1574b24382a66ba63f02603`.
+Verified the source, run and attempt, CLI artifact digest, file inventory
+hashes, pinned bootstrap signature, four manifests and exact component
+and Engine bytes against the packaged CLI. Engine 1.2.26 SHA-256
+`84f78326a5e33fedf594dc980c89ccf0c11d4778063b102fee91dd6c2fa107e6`.
+
+RC1053-OLD-CLIENT, 04:05. The unchanged v1.34.0 CLI supervisor 1.2.13
+and Engine 1.2.25 verified both signed catalogs and offered v1.35.0 for
+all four edition/resolution combinations with simulated installed summaries
+and local transport. Real temporary slots staged the Engine, inspected its
+own IPK, activated 1.2.26 and restored 1.2.25 on cancellation after reopening
+the store before handoff. At 04:09:05 the candidate Engine inspected all
+12 component entries in each release, including companion recipes. Prior
+components extracted or prepared from the published CLI matched their signed
+hashes. This does not cover live LS2, service registration or OTA rollback.
+
+### Project C3 on 51385029118:8
+
+OLED55C3RLA, 43.21.71, SDK 11.2.0. Physical remote model unknown.
+Apple Silicon CLI 0.29.0 from the installer table, network remote over SSAP.
+No-root with root SSH, 04:02:08–04:03:54. The installer verified Home
+1.26.0 and Helper 0.11.14, preserved Stop and requested explicit Start.
+Status confirmed both versions and no pending operation. Start through the
+Helper panel reached running at 04:05:04. After closing the previous popup,
+Media Player plus one network HOME reached LG Home at 0.31 s and the
+CYTV Home popup at 0.87 s, still present after 12 s. Three network HOME
+presses returned LG Home but left Helper running. The hardware relay
+requires physical input. Ordinary Restore succeeded. Software reboot
+04:07:06–04:08:14 reset uptime from 3980 to 60 seconds and removed the
+temporary marker. Helper stayed stopped. Media Player to stable LG Home
+took 0.29 s. No AC or standby inference.
+
+Post-boot navigation sequences did not verify panel focus or repeat Start.
+At 04:10:34 the explicit panel Start launch parameters over SSAP reached
+running. The active restart 04:10:42–04:11:50 reset uptime from 211 to 61
+seconds and removed the marker. Helper was running and the Home popup
+was already visible. After dismissing it, a single network HOME from
+Media Player reached LG Home at 0.41 s and CYTV popup at 1.01 s, retained
+through 12 s. No physical triple-Home, AC, standby or audio result.
+The popup ID alone cannot establish focus or visual contents. Screen
+capture unavailable. No supported unpublished System catalog endpoint
+for the installed client. See [signing scope](../development/SYSTEM-SELF-UPDATE.md#sign-a-pinned-candidate-catalog).
+No remaining independent automated case requiring this No-root installation
+identified before changing editions. Removal started at 04:12:36. The
+installer required restart at 04:13:47.
+
+04:13:52–04:14:35 reboot for removal verified by marker and uptime
+186 to 38 seconds. The original uninstall continued at 04:14:41 and
+confirmed clean removal at 04:15:29, including services, private cleanup
+and startup with no temporary files retained.
+
+Root installation 04:15:35–04:17:19, packages verified, launch accepted,
+Root state verified. No pending operation. Active guardian with fresh
+pulse files on four one-second samples. Ordinary relaunch from Media Player
+with no CYTV window produced the Root popup. Back removed that window.
+From Media Player without any CYTV popup, one network HOME opened
+`com.cleanyourtv.root.preview` over the player at 0.30 s, retained through
+12 s. Both routes use the same popup ID. This cannot distinguish full
+Home from Ribbon. No physical input inferred.
+
+Readback confirmed Root and Ribbon 0.31.0, Root Updater 0.6.17 and
+Screensaver 0.0.8. No prior System Updater or retained state. Ordinary
+enable-system-updates 04:18:30–04:19:00 installed supervisor 1.2.13 and
+Engine 1.2.26. Verified terminal evidence and cache sizes and hashes for
+the three Root baseline components and supervisor IPK. Active intent,
+guardian and integrity verification with no installer operation pending.
+Hardware validation remained false.
+
+Root software restart began at 04:19:30. Delayed disconnect on the original
+SSH session. A new read at 04:22 verified matching device identity, marker
+absence and uptime 334 to 144 seconds. Confirmed active guardian, integrity,
+active intent, CYTV Home assignment and no pending installer operation.
+After dismissing the startup popup, Media Player plus network HOME opened
+Root at 0.31 s, retained through 12 s. No second restart.
+
+Ordinary Root Restore 04:23:27–04:23:59. Readback at 04:24:06 showed
+restored, disabled intent, guardian inactive, LG Home and no pending operation.
+The initial LG Home read still had the previous Root popup above it. Back
+dismissed it. A fresh single network HOME from unobstructed Media Player
+reached LG Home at 0.32 s with no CYTV popup through 12 s. Left Root
+0.31.0 installed and control disabled, matching the original stock routing.
+
+### Exit reconciliation for 51385029118 attempt 8
+
+[Original selection](#selected-verification-and-acceptance) and
+[additional cases](#final-artifact-checks-still-open). Retain all 16 cases.
+The above C3 observations cover this device only.
+
+| RC1053 case | Disposition and evidence |
+| --- | --- |
+| DIAG, UI, ROUTING, PULSE, ENGINE | Five host passes. Full validation succeeded including the missing macOS jobs, browser fix and packaged checks. See the [build](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51385029118) and signed catalog checks above. |
+| TV-ROLLBACK | Reused P00, matching Helper archive. |
+| SETUP, TV-PULSE | Two observed passes. Both installer paths, edition cleanup, Root Restore, active guardian under deployment and after restart as recorded above. The open popup required Back. |
+| OLD-CLIENT | Observed host pass with the unchanged published client. Live handoff is tracked below. |
+| TV-HOME | Blocked for physical key path and visual distinction of Ribbon versus full Home. Same window ID. Network routes and Back observed. |
+| TV-SAVER | Blocked on observable settings focus and visual preview. Private capture unavailable and no local observer. Popup and inline OK, Back and focus return cannot be certified. Actual tile selection and audible playback also require local observation. |
+| TV-BOOT | Blocked on physical triple Home, standby and AC startup. Network presses did not trigger the hardware stop. Ordinary Stop and explicit Start software restarts passed separately. |
+| ROOT-UPDATE, NR-UPDATE | Blocked on supported delivery of the unpublished bootstrap to the prior client. Its online endpoint serves the published channel. The separate Root-only envelope does not carry the full System transition. No feed override or stable publication. |
+| ENGINE-RECOVERY, SYSTEM-ROLLBACK | Blocked on the live signed transition above. No eligible own-package repair from the older public Engine and no completed System update transaction to roll back. Local slot cancellation, cached baseline and LG Home Restore are distinct operations. |
+
+Eight observed passes, one reused, zero confirmed case failures, seven
+blocked, zero approved deferrals and zero independent untested cases.
+The panel navigation uncertainty, retained popup and network triple-Home
+observation remain recorded. This inventory does not grant acceptance.
+No publication or issue shipping notifications.
+
+## 24 December UTC, physical remote and System delivery
+
+Handoff 04:26:33. Same 51385029118:8 and project C3, Root 0.31.0,
+Root Updater 0.6.17, Screensaver 0.0.8, macOS ARM64 installer 0.29.0.
+Owner present with physical remote, exact remote model unknown.
+
+- TV-HOME. Ordinary relaunch over Media Player at 04:27:27. The running
+  app reported full presentation. From a foreground app the physical
+  Home case showed overlay at 04:29:29. Dismissal at 04:29:48 returned
+  to the underlying surface and ordinary CYTV launch at 04:29:52
+  showed full again. Owner reported normal operation except preview
+  responsiveness. No independent audio measurement.
+- TV-SAVER. Real popup appeared 04:30:26–04:30:33 and 04:30:50–04:30:51,
+  with focus on Preview after dismissal. Physical OK and Back exercised.
+  Network remote timing on the same installation gave five opens in
+  1.814–2.832 s and two missed repeats over 12 s. Both exit keys closed
+  the popup in 0.191–0.291 s. One missed repeat logged keydown and click
+  1 ms apart with an enabled, focused button. Owner explicitly selected
+  separate non-blocking follow-up [#1189](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1189).
+  Active work per issue unknown. No product fix in the frozen candidate.
+  Inline fallback still requires a device without the popup or equivalent
+  targeted evidence.
+- The previous and candidate supervisor IPKs and the signed Engine IPK
+  all have SHA-256 `38262ae19da238951737444e80fc8b592823543ea896321a05a9888b0a061e5c`.
+  Pinned bootstrap envelope SHA-256
+  `bcb40568af4bbd1471bf64d669fe3fce24a97256b98baddbf2d376f2aa8ad9e2`.
+  The installed verifier accepted the private catalog. Eight host checks
+  covered the signed offer, invalid inputs, profile and previous client.
+  One-shot QA delivery uses the isolated acceptance loader and a process-local
+  adapter for the catalog and Engine archive. Verification stays with
+  the original installed policy. No changes to pinned code, public URLs,
+  signatures, journal rules or health checks. This cannot verify public
+  online delivery.
+
+### Recovery and new exit check before fixes
+
+04:35–04:38. Real UI profile supplied privately. Same-version repair
+received a terminal installer receipt. Activation timed out waiting for
+LS2 readiness. The real UI status replied in 2.56 s, recovery-required.
+Ordinary reconcile at 04:37 resumed activation only. At 04:37:43 both
+Engine and migration journals were complete with terminal proof. Subsequent
+service status complete, baseline verified and captured profile byte-identical.
+The transient readiness failure remains an observation, not a clean first try.
+
+04:38:26–04:40:29. ROOT-UPDATE needs the published baseline because the
+desktop candidate is already at target versions. Ordinary removal to prepare
+that baseline stopped with root-worker-busy. Status at 04:40:42 retained
+the original request. The device had a terminal system-engine owner,
+complete engine and supervisor migration, and no product update transaction.
+The removal admission list does not include that terminal owner. No lease,
+receipt or fence was manually edited.
+
+[Original cases](#selected-verification-and-acceptance) and
+[additions](#final-artifact-checks-still-open), 16 retained. Nine observed
+passes (DIAG, UI, ROUTING, PULSE, ENGINE, TV-HOME, TV-PULSE, OLD-CLIENT,
+ENGINE-RECOVERY after supported resume), one reused TV-ROLLBACK, two
+observed failures (SETUP removal after repair and TV-SAVER timing #1189,
+the latter explicitly non-blocking). Four blocked. ROOT-UPDATE and
+NR-UPDATE require the prior installation, TV-BOOT requires the No-root
+installation and SYSTEM-ROLLBACK requires a completed forward transition.
+The original pending removal prevents those edition changes. Zero case
+deferrals and zero independent untested cases. Inline visual fallback remains
+unobserved on the popup-capable C3. Revisit dependencies after cleanup.
+
+### 24 December UTC — Root forward transition from v1.34.0
+
+Same C3, Mac ARM64, physical remote model unknown, candidate 51385029118:8
+and private signing 51505437297. Handoff 04:26:33. At 04:42:40 both positive
+removal regressions reproduced Busy. #1190 changed only the coordinator and
+bundle manifest in the focused recovery payload. The removal suite covered
+160 tests across the local run and focused rerun. Original request resumed
+04:43:25–04:44:22. Restart verified 04:44:30–04:45:14 by uptime and marker
+loss. Clean removal verified 04:46:03. Replacement installer acceptance pending.
+
+04:46:09–04:48:30 published Root installation and System setup. The first
+private delivery harness reserved the product operation before the Engine,
+which correctly refused Busy before starting either transaction. Ordinary
+removal from 04:53:47, verified restart and verified clean 04:56:33.
+Stable installation and System setup completed 04:58:49. The corrected
+cache staging holds the mutex without reserving a product operation.
+Exclusion test and eight adapter tests passed. Profile, infrastructure and
+cached packages matched the original baseline. The installed verifier checks
+the private signed catalog and packages. Public feed downloads remain untested.
+
+05:00 forward transition from Engine 1.2.25. At 05:03 the supervisor
+activation readiness check timed out again. Home status responded in 3.41 s.
+Reconcile acknowledged in 2.77 s. Migration complete at 05:03:47, Engine
+complete and product backed up by 05:04:36. This requires recovery on first
+activation even though the original transaction can continue.
+
+05:06:07 all three install legs terminal. Verifying 05:06:41, complete with
+Home resumed 05:07:18. Root 0.31.0, Root Updater 0.6.17 and infrastructure
+0.31.0 verified, Engine 1.2.26. Infrastructure receipt and original rollback
+cache hashes unchanged. The actual launcher profile was byte-identical.
+Service status complete with retained rollback available. Physical controls,
+audio and emergency stop requested before changing this state.
+
+### 24 December UTC — Retained Root rollback and scheduling
+
+05:21:47 resumed with owner confirmation of physical controls, sound and
+emergency escape on updated Root. At 05:21:55 LG Home selected, guardian
+inactive and intent off. Reopened CYTV for the ordinary System Updater
+service without enabling Home. Status complete with rollback available.
+One request acknowledged rolling-back at 05:22:42. By 05:24:18 all three
+rollback legs had terminal evidence. Verifying at 05:24:53, rolled-back
+including Home handling at 05:25:29. Root 0.30.0, Root Updater 0.6.16
+and infrastructure 0.30.0 matched the original baseline. Profile, original
+cache and infrastructure hashes matched. Engine remained 1.2.26. The service
+no longer offered rollback. This verifies product rollback only.
+
+05:26:08 LG Home still selected with intent off. Network Home from Media
+Player reached LG Home, but the full CYTV window launched for health
+was still visible. Network app-close was denied. Back dismissed the window.
+From com.webos.app.mediadiscovery one network Home reached the expected
+com.webos.app.home and stayed there after one second without a CYTV popup.
+Physical controls after rollback requested separately.
+
+05:24:31 #1190 merged as 6d3c2223 with explicit maintainer direction to
+continue without waiting on optional PR macOS jobs. Three runtime shards
+and HEIC were queued at the last pre-merge check. Linux passed. The full
+candidate still needs native validation. The old pin cannot cover changes
+to root-edition/install_driver.py.
+
+05:29:33 #1191 merged as 8ecad398. Local CI suite passed 70 tests and
+the isolated full versus quarter receipt check passed. PR GitHub matrix
+selected one Mac runtime and four Linux runtimes, with HEIC separate.
+Hosted execution pending. The release-inputs comparison requires a new
+candidate for the driver, tests, runtime workflow and scope/evidence tools.
+P00 and the Helper transition verification above cover identical packages.
+No Homebrew approval selected. Engine preflight against signed v1.34.0
+passed, 1.2.25 to 1.2.26, candidate archive SHA-256
+`84f78326a5e33fedf594dc980c89ccf0c11d4778063b102fee91dd6c2fa107e6`.
+
+Interim reconciliation of the original 16 cases for attempt 8. Ten observed
+passes including ROOT-UPDATE with supported recovery, one reused P00, two
+observed failures (SETUP on the old CLI with focused recovery verified,
+TV-SAVER responsiveness #1189). Three open cases. SYSTEM-ROLLBACK requires
+physical controls on the restored version. NR-UPDATE and TV-BOOT require
+switching editions after that check. No cases removed. Final installer
+evidence and publication are pending.
+
+### 24 December UTC — No-root signed transition and physical checks
+
+Handoff 05:38:54. Project OLED55C3RLA, firmware 43.21.71, SDK 11.2.0,
+physical remote model unknown. Owner confirmed normal controls, sound
+and LG Home after Root rollback. The replacement run 51518317181 was
+dispatched at 05:30:57 on 2df2c63c. Both scope checks passed by 05:31:56.
+One macOS runtime job was selected. PR runs are not candidate acceptance.
+
+NR-UPDATE. macOS ARM64, saved root SSH, No-root edition on a rooted TV.
+Ordinary Root removal 05:40:14–05:41:13. Software restart 05:41:18–05:42:02
+verified uptime 2780.5 to 39.75 seconds and marker loss. Clean removal
+confirmed 05:42:59. Published v1.34.0 CLI installed Home 1.25.0 and Helper
+0.11.13 by 05:44:46. Its CLI lacks the read-only status flag, so the current
+read-only probe checked both versions and no pending operation. The ordinary
+installation omitted Home Updater. Verified original signed installer IPK
+and completed transition fence, installed matching Home Updater 0.6.16
+through the packaged independent observer with terminal evidence. Published
+System setup 05:45:16–05:45:43. Baseline verified, Engine 1.2.25.
+Eight transport and profile checks passed.
+
+05:46:59 Helper running, startup and Home enabled, no stop marker. Private
+signed set from 51385029118:8 and 51505437297 using the No-root variant.
+Carrier and signed packages require comparison against the replacement.
+The installed bootstrap again timed out waiting for bus readiness during
+activation. At 05:48:27 no product transaction existed yet. From Home the
+status replied in 2.41 s and normal reconcile in 2.46 s. No repeat package
+submission. Backup observed 05:49:08, verification 05:49:48 and both Home
+and product complete 05:50:05. All three terminal installs verified, Home
+1.26.0, Helper 0.11.14, Home Updater 0.6.17 and Engine 1.2.26. Profile
+byte-identical and baseline cache intact. Same boot, Helper running, startup
+and Home enabled. Service offered rollback. Public feed download and separate
+No-root rollback were not tested.
+
+The first Back left the existing full popup over the Media Player. A further
+Back dismissed it. From unobstructed com.webos.app.mediadiscovery a single
+network Home reached com.webos.app.home at 0.29 s and the expected
+com.gathin.tvhome popup at 1.15 s, stable through 12 seconds.
+
+TV-BOOT. Owner confirmed the expected result for app launch, sound and
+physical triple Home followed by one Home. At 05:52:54 the original boot
+was unchanged. Helper stopped, blocked marker present, saved Home and
+startup flags still enabled. LG Home foreground with no CYTV popup.
+The service checks the marker before claiming startup. Standby and
+mains-off checks need separate owner observations. Later status alone
+cannot establish the power sequence.
+
+05:58 Linux desktop candidate 51518317181, Debian package SHA-256
+`97ef0251d98b2df961ec81effd17ca3abff349aa17f7902235e98c6b788bc46c`.
+Verified 642 payload files and versions. Linux Helper IPK matches the
+earlier Linux installer byte for byte. Its raw and canonical hashes differ
+from signed OTA Helper. Comparing archive members shows only pair-en.bmp
+and pair-ru.bmp differ. No substitute for the Apple Silicon release input.
+
+06:01:35 same boot, Helper still stopped with marker and LG Home shown.
+Owner confirmation of standby and wake pending. The power probe reported
+Active with no matching history. No inference from elapsed time.
+06:04 Windows desktop ZIP verified 644 files, SHA-256
+`f9f1f77ba005815a59d9b127f0aa31554b0e5bd563e8411dac0e2edddd2471a0`.
+No-root IPKs match signed packages. System bundle metadata differs from
+the Mac CLI but matches the previous Windows build. Comparing Windows
+to Windows, only the removal driver and associated manifests changed.
+06:05 Android ARM64 APK verified 642 files, build source and signer record,
+SHA-256 `aa890ff8e8bd84425a7877d574477f17a4cdc45a3c6d5dd6a1141c5ed2aa08ab`.
+Helper matched the previous Android build and has the same two image
+differences versus OTA as Linux.
+
+Interim [16-case plan](#final-artifact-checks-still-open) on 51385029118:8.
+Twelve observed passes including both updates with recovery and retained
+Root rollback, one reused P00, two observed failures (SETUP on the old
+installer, TV-SAVER timing tracked separately), TV-BOOT still open for
+physical standby, cold start and explicit Start. No deferrals. Replacement
+installer acceptance, signed equivalence and service readiness on first
+activation remain separate gaps. No publication.
+
+### 24 December UTC — Replacement installer verification
+
+Run 51518317181 on 2df2c63c. At 06:12 attempt 1 finished with hosted
+runner allocation failures on macOS runtime and WebKit/HEIC. No runner
+or test step on either job. GitHub reported constrained arm64 capacity.
+Retried failed jobs only. Attempt 2 still queued for both at 06:27.
+
+Verified GitHub artifact digests and installer payloads. Both Mac desktop
+archives and the Apple Silicon CLI passed version and 642-file checks.
+The No-root packages match the earlier signed set exactly. The CLI differs
+from the focused removal payload only in three legacy Root Beta entries.
+This comparison does not certify publication or replace final signing.
+
+| Asset | SHA-256 |
+| --- | --- |
+| Apple Silicon CLI | `9b3f50276f71d87934b2161188b29fbe7cde0cdd863f2d212722643a57564723` |
+| macOS arm64 ZIP | `8132e22fcb5e8d10326cbe9ae8711f8d69217b7c1087207a64853a613ae77d58` |
+| macOS Intel ZIP | `885f185c232254729bf3daf866a660d7a07c88204e0f733b87e03682eb291be7` |
+
+### 24 December UTC — System inputs and offline Root validation
+
+Attempt 2 again received no Mac runners for runtime or HEIC (zero steps,
+hosted allocation errors). Failed jobs retried at 06:29. Both acquired
+runners on attempt 3. HEIC passed by 06:37.
+
+Local pre-signing comparison from the verified Apple Silicon CLI at 06:38.
+All four variants prepared. Against 51505437297 the only changed archive
+is root-infrastructure_0.31.0.tar.gz, plus catalog and manifest metadata.
+The archive is byte-identical to the focused cleanup build. Its only changed
+member from the earlier signed set is updater/install_driver.py.
+The No-root packages, Root IPKs and Engine archive are unchanged.
+
+At 06:39 a disposable filesystem fixture used the packaged Device inspector,
+transition validator and installed-file verifier against 89 members for
+each of published 0.30.0, replacement 0.31.0 and restored 0.30.0. All three
+passed. An unknown install_driver.py was rejected. Replacement archive
+SHA-256 `902fdc10811dffb13b3deae09eadb7880bd407e65f3424907fe86ca9f3f940a3`.
+This covers file admission and readback only. The previous hardware run
+cannot prove installation of changed Root infrastructure. Keep that gap
+separate from unchanged No-root assets and host checks.
+
+## 24 December UTC — replacement CI and private System signing
+
+2026-12-24 UTC. Handoff 06:48:23, PR inventory verified 06:49. Mac runtime 06:29:53–07:22:04 (52m11s). Full CI passed at 07:22:41. Pinned at 07:23 in 7c9aaf52. Private System signing 07:23:18–07:24:43. Archive and stable verifier checks completed 07:28:23.
+
+[Full candidate 51518317181 attempt 3](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51518317181/attempts/3)
+passed from 2df2c63c79625200a56a1b5a6441ff26597d89a7. The earlier attempts
+lacked Mac runner capacity. Successful installers were retained. Scope
+review counted 100 PRs and 26 linked issues. All 25 open issues had one
+status label each.
+
+[Private signing 51535346102](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51535346102)
+on 7c9aaf52 produced artifact 17746774592. Verified ZIP SHA-256
+`e0b1ef4b6047f97d9b535eea7ea23b34b92195282b86ada7509e39af2fb43691`.
+The source, attempt, versions, Apple Silicon CLI artifact digest and all 11
+file hashes agreed with the independently prepared candidate. Signed bootstrap
+SHA-256 `c80f3592edd7d4a10d5f0c6c99c596ce790463ab262aeec7058497f771cbc198`.
+
+The v1.34.0 verification policy authenticated the catalog locally. Ten
+host checks passed with local transport, including offer and repair eligibility
+for both editions, signature and Engine rejection, version and reservation
+checks. For Root and No-root at both resolutions, all three components per
+variant matched and all 12 individual truncations were rejected by the
+delivery fixture. No public feed, live activation or physical rollback was
+tested by these checks. ROOT-UPDATE, SYSTEM-ROLLBACK and SETUP still need
+evidence for the changed Root driver. Acceptance remains open.
+
+## 24 December UTC — final installer and signed Root transition
+
+Handoff 07:33:54. [Pinned build 51518317181:3](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51518317181/attempts/3)
+and [private signing 51535346102](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51535346102).
+Project OLED55C3RLA, firmware 43.21.71, SDK 11.2.0, physical remote model
+unknown. macOS Apple Silicon CLI 0.29.0, existing Root SSH. This is one
+rooted TV. No claim for other models, unrooted TVs or public delivery.
+
+**SETUP and ENGINE-RECOVERY.** No-root removal with System Updater present
+requested the saved Root connection. Full removal on that connection completed
+both goals after a verified restart at 07:53. Root 0.31.0 installed by 07:55.
+Same-version signed Engine 1.2.26 repair had a terminal installation receipt
+but paused during service activation. Recovery resumed the original request.
+The migration and Engine journals completed, no product transaction existed
+and the Home profile matched byte for byte. At 08:01:42 the final installer
+accepted removal without the earlier busy error. Restart confirmed by uptime
+604 to 42 seconds and disappearance of the temporary marker. At 08:03:31
+private and full cleanup verified without retained temporary files. #1190 passes.
+
+**ROOT-UPDATE.** Published v1.34.0 CLI installation completed at 08:05:31.
+Verified Root 0.30.0, Updater 0.6.16 and infrastructure 0.30.0, all three
+cached rollback packages and no pending operation. The installed verifier
+accepted the signed candidate via private transport. Activation required
+Recovery at 08:11:38. One reconcile at 08:12:05 continued the same request.
+Home resumed by 08:15:50. At 08:16:20 all three install receipts were terminal,
+installed files verified and component hashes matched the signed Root 0.31.0,
+Updater 0.6.17 and infrastructure 0.31.0. Original package hashes and captured
+profile were unchanged. Guardian active. One network Home from unobstructed
+Media Player opened the Root popup in 0.47 seconds and retained it through
+four seconds. The service reported Engine 1.2.26 and offered rollback.
+
+**Private transport limitation.** The QA worker inherited an SSH input
+stream at EOF. The firmware status command exited successfully with empty
+output. With standard input set to /dev/null as in Bootstrap.wake, the same
+request returned matching operation status in 2.92 and 3.57 seconds. The
+normal recovery worker completed activation. This explains the harness
+timeout without demonstrating a first-attempt public OTA result. No package
+was resubmitted. No changes to the signed client or its validation policy.
+
+**SYSTEM-ROLLBACK.** One request at 08:18. The first call returned no
+usable response. Readback showed rolling-back at 08:18:43. No retry.
+Verifying at 08:20:39. Product and Home both rolled back by 08:21:17.
+At 08:21:48 all three rollback receipts were terminal. Root 0.30.0,
+Updater 0.6.16 and infrastructure 0.30.0, installed file checks, active
+and retained package hashes and the pre-update Home profile matched.
+Engine remained at 1.2.26. No second rollback offered. Root Home selected,
+guardian active, no pending operation. At 08:22:17 a network Home from
+Media Player restored the Root popup in 0.47 seconds, stable through four
+seconds. Earlier physical controls and sound results cover matching app
+packages. The network remote alone does not establish those properties.
+
+### Exit reconciliation
+
+[Original cases](#selected-verification-and-acceptance) and
+[additional final cases](#final-artifact-checks-still-open), 16 selected.
+Fourteen passes including supported recovery, one reused P00 and one
+observed non-blocking failure. Zero blocked, deferred or independently
+untested cases. No acceptance inferred for paths outside the selected plan.
+
+- DIAG, UI, ROUTING, PULSE and ENGINE retain the focused results and complete
+  pinned validation. TV-HOME and TV-PULSE retain matching application and
+  guardian evidence. TV-ROLLBACK reuses P00 for the identical Helper.
+- SETUP, OLD-CLIENT, ENGINE-RECOVERY, ROOT-UPDATE and SYSTEM-ROLLBACK
+  include the final checks above. NR-UPDATE retains matching signed components
+  and Engine. TV-BOOT covers the physical emergency Stop latch and explicit
+  restart on the matching Helper. It does not certify every LG wake surface.
+- TV-SAVER remains [#1189](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1189).
+  Preview responsiveness is non-blocking by maintainer decision. Inline
+  fallback on hardware without popup support remains outside this C3 result.
