@@ -477,7 +477,7 @@
       '{delay}',
       delay
     );
-    if (popupUnavailable)
+    if (popupUnavailable && !available)
       return home + ' ' + t('Other apps use the LG screensaver.');
     if (config.personal(state.mode, state.assetId))
       return home + ' ' + t('Personal backgrounds appear only on CYTV Home.');
@@ -631,7 +631,9 @@
     known = true;
     available = reply.available;
     popupUnavailable =
-      !rootEdition() && !available && reply.reason === 'popup-unavailable';
+      !rootEdition() &&
+      ((!available && reply.reason === 'popup-unavailable') ||
+        (root.CYTVTwoPackage && available));
     return true;
   }
   function retryStatus(recheck) {

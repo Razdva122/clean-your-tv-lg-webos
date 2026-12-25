@@ -110,7 +110,16 @@ module.exports = function (root, language) {
       detached.unref();
     },
     openHome: function () {
-      return launch('com.gathin.tvhome', {});
+      var stopped =
+        typeof CYTV_TWO_PACKAGE !== 'undefined' &&
+        CYTV_TWO_PACKAGE === true &&
+        require('fs').existsSync(root + '/state/blocked');
+      return launch(
+        'com.gathin.tvhome',
+        stopped
+          ? { showHelper: true, helperStopped: true, helperPaired: true }
+          : {}
+      );
     },
     finish: function () {
       log('paired');

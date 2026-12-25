@@ -162,3 +162,20 @@ After building the desktop payload, generate a stock Homebrew Channel catalog fr
 ```sh
 .venv-cytv/bin/python -m homebrew.component_catalog --desktop-payload build/cytv/payload --resolution 1920x1080 --base-url https://example.org/private-components --output build/private-components
 ```
+
+## Private two-package No-root trial
+
+Use a clean Developer Mode profile or an existing standalone test pair. These packages share application IDs with managed installs. Never install over an active Root, desktop-managed or Installer-managed setup. Do not mix the pair with the four-card catalog. This experimental feed has no managed rollback or OTA channel.
+
+From the checkout root after dependency setup, build a fresh feed and test its packaged web runtime with Chrome. Substitute the URL of the private server reachable from the TV. No server starts during the build.
+
+```sh
+.venv-cytv/bin/python -m homebrew.two_package --resolution 1920x1080 --base-url http://example.org:18792 --output build/private-pair
+.venv-cytv/bin/python -m homebrew.tests.two_package build/private-pair
+```
+
+Serve the output directory at the chosen URL. Add its `apps.json` in Homebrew Channel. Install **1. Home**, then install and open **2. Home Helper**. Choose **Pair with LG** and confirm on the TV. Pairing uses the existing native consent screen. A stopped Helper requires explicit confirmation to resume. Upgrade both cards together in Homebrew Channel.
+
+Home keeps the existing web launcher, Ribbon theme and screensaver assets. Helper owns the physical remote and TV pairing. On Home, idle and preview use the inline renderer. Outside Home, only a supported webOS idle offer can start the shared popup for built-in content. Personal media stays on Home. LG retains control if the renderer misses the visibility and focus deadline. Closing a screensaver session must never close Home by application ID.
+
+Before promotion verify both installation orders, fresh pairing, a populated app list, repeated physical Home over video, Ribbon and Back, idle on Home and in a supported external app, owner loss, emergency Stop, resume, software restart and standby. Record network Home separately from Magic Remote. Browser tests cannot establish the first visible frame on a TV.

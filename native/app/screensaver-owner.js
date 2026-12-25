@@ -8,6 +8,7 @@ module.exports = function (options) {
     options.createAdapter || require('./screensaver-controller');
   var now = options.now;
   var state = settings.normalize({ enabled: true });
+  var sharedHome = options.sharedHome === true;
   var installed = false;
   var foreground = null;
   var armed = false;
@@ -54,14 +55,17 @@ module.exports = function (options) {
   var adapter = createAdapter({
     generation: generation,
     service: options.service,
+    sharedHome: sharedHome,
     now: now,
     log: options.log,
     context: function () {
       return {
         ownerHealthy: healthy(),
         popupSupported: available(),
-        previewEligible: foreground === 'com.gathin.tvhome' && available(),
-        inAppEligible: foreground === 'com.gathin.tvhome' && available(),
+        previewEligible:
+          !sharedHome && foreground === 'com.gathin.tvhome' && available(),
+        inAppEligible:
+          !sharedHome && foreground === 'com.gathin.tvhome' && available(),
         globalEligible:
           state.enabled &&
           globalMode() &&
@@ -156,7 +160,10 @@ module.exports = function (options) {
   return {
     installed: function (ids) {
       installed =
-        Array.isArray(ids) && ids.indexOf('com.cleanyourtv.screensaver') >= 0;
+        Array.isArray(ids) &&
+        ids.indexOf(
+          sharedHome ? 'com.gathin.tvhome' : 'com.cleanyourtv.screensaver'
+        ) >= 0;
       if (!installed) stop();
       else if (globalMode()) arm();
     },
@@ -209,6 +216,7 @@ module.exports = function (options) {
         return status(true);
       }
       if (method === 'screensaverPreview' || method === 'screensaverEligible') {
+        if (sharedHome) return status(true, false);
         var personal = settings.personal(state.mode, state.assetId);
         if (personal) {
           if (startingUntil !== null && now() < startingUntil)

@@ -953,3 +953,22 @@ test('focus history is bounded, category-only and limited to WAM 38', () => {
     'focus visible activation-unknown focus-unknown'
   );
 });
+
+test('two-package Home keeps a visible grant only for its own repeated activation', () => {
+  const h = host('{}');
+  h.win.CYTVTwoPackage = true;
+  h.send('webOSLaunch', {});
+  h.render();
+  h.send('webOSRelaunch', h.physical(4));
+  h.calls.at(-1).reply(h.context(4));
+  assert.equal(h.mode(), 'overlay');
+  h.send('webOSRelaunch', h.physical(4));
+  assert.equal(h.mode(), 'overlay');
+  h.calls.at(-1).reply(h.context(4));
+  h.send('webOSRelaunch', h.physical(5));
+  assert.equal(h.mode(), 'closed');
+  h.calls.at(-1).reply(h.context(5));
+  h.send('webOSRelaunch', h.physical(5));
+  h.calls.at(-1).reply({ returnValue: false });
+  assert.equal(h.mode(), 'closed');
+});

@@ -104,6 +104,12 @@ def pack_app(appfiles, servicefiles, architecture='all', helper=False, *, ribbon
     files = {'usr/palm/applications/' + app + '/' + n: b for n, b in appfiles.items()}
     if app == 'com.gathin.tvhome':
         add_no_root_companions(files, ribbon)
+        if info.get('cytvTwoPackage') is True:
+            prefix = 'usr/palm/applications/com.gathin.tvhome/'
+            sources = json.loads(files[prefix + 'screensaver-companion/manifest.json'])['files']
+            assets = {name: '../../' + package.safe_name(path[len(prefix):])
+                      for name, path in sources.items() if path.startswith(prefix) and name.endswith(('.jpg', '.mp4'))}
+            files[prefix + 'host-assets.js'] = b'window.CYTVHostAssets = ' + json.dumps(assets, sort_keys=True).encode() + b';\n'
     files.update({'usr/palm/services/' + service + '/' + n: b for n, b in servicefiles.items()})
     files['usr/palm/packages/' + app + '/packageinfo.json'] = json.dumps({
         'id': app, 'version': version, 'app': app, 'services': [service]}).encode()
@@ -453,31 +459,35 @@ def stage_sdk_home(output, resolution):
     return companion
 
 
+def compile_no_root_helper(app, service, work, scratch):
+    import ziglang
+    zig = Path(ziglang.__file__).parent / ('zig.exe' if os.name == 'nt' else 'zig')
+    environment = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(work / 'zig-global-cache'), ZIG_LOCAL_CACHE_DIR=str(work / 'zig-cache'))
+    for name, sources in {
+        'detach': ['native/app/detach.c'],
+        'relay': ['native/prototype/relay.c', 'native/prototype/filter.c'],
+        'resume': ['native/app/resume.c'],
+    }.items():
+        output = scratch / name
+        subprocess.run([str(zig), 'cc', '-target', 'arm-linux-musleabi', '-Os', '-static', '-s',
+                        *sources, '-o', str(output)], cwd=ROOT, env=environment, check=True)
+        app[name] = output.read_bytes()
+    if 'open-pair-screen.js' in app:
+        gui = scratch / 'pair-screen'
+        subprocess.run([str(zig), 'cc', '-target', 'arm-linux-gnueabi.2.17', '-Os', '-s',
+                        'native/app/pair-screen.c', '-ldl', '-o', str(gui)], cwd=ROOT, env=environment, check=True)
+        app['pair-screen'] = gui.read_bytes()
+    return pack_app(app, service, architecture='arm', helper=True)
+
+
 def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratch):
     helper = None if single_tile else helper_baseline(versions['helper'])
     if helper is None:
-        import ziglang
-        zig = Path(ziglang.__file__).parent / ('zig.exe' if os.name == 'nt' else 'zig')
-        environment = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(work / 'zig-global-cache'), ZIG_LOCAL_CACHE_DIR=str(work / 'zig-cache'))
         app, service = helper_sources()
         if single_tile:
             info = json.loads(app['appinfo.json'])
             app['appinfo.json'] = json.dumps(dict(info, visible=False, cytvProductGeneration=2)).encode()
-        for name, sources in {
-            'detach': ['native/app/detach.c'],
-            'relay': ['native/prototype/relay.c', 'native/prototype/filter.c'],
-            'resume': ['native/app/resume.c'],
-        }.items():
-            output = scratch / name
-            subprocess.run([str(zig), 'cc', '-target', 'arm-linux-musleabi', '-Os', '-static', '-s',
-                            *sources, '-o', str(output)], cwd=ROOT, env=environment, check=True)
-            app[name] = output.read_bytes()
-        if 'open-pair-screen.js' in app:
-            gui = scratch / 'pair-screen'
-            subprocess.run([str(zig), 'cc', '-target', 'arm-linux-gnueabi.2.17', '-Os', '-s',
-                            'native/app/pair-screen.c', '-ldl', '-o', str(gui)], cwd=ROOT, env=environment, check=True)
-            app['pair-screen'] = gui.read_bytes()
-        helper = pack_app(app, service, architecture='arm', helper=True)
+        helper = compile_no_root_helper(app, service, work, scratch)
     (payload / 'helper.ipk').write_bytes(helper)
     from scripts.screensaver_package import build as screensaver_package
     (payload / 'screensaver.ipk').write_bytes(screensaver_package())

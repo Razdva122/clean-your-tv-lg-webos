@@ -8,6 +8,8 @@ function monotonic() {
 }
 var root = '/media/developer/apps/usr/palm/applications/com.local.nativehome';
 var data = root + '/state';
+var twoPackage =
+  typeof CYTV_TWO_PACKAGE !== 'undefined' && CYTV_TWO_PACKAGE === true;
 var screensaverOwner = null;
 var screensaverPowerActive = false;
 var screensaverCatalogAt = null,
@@ -546,6 +548,7 @@ function preparePreservedHome(worker) {
 function retireRibbon() {
   if (!ribbonSession) return;
   ribbonSession = null;
+  if (twoPackage) return;
   ribbonClosing = true;
   var timer = setTimeout(function () {
     finish(false);
@@ -611,7 +614,13 @@ function closeOwnedHome(terminal) {
           var reply = m && m.payload;
           if (!reply || typeof reply.returnValue !== 'boolean')
             return finish('unknown');
-          if (reply.returnValue) return finish('closed');
+          if (
+            reply.returnValue ||
+            (reply.errorCode === 40 &&
+              reply.errorText === 'com.gathin.tvhome is not running') ||
+            (reply.errorCode === 1 && reply.errorText === 'app is not running')
+          )
+            return finish('closed');
           // Developer Mode may expose a separate close route. Both attempts
           // share the deadline and only target the canonical Home popup.
           if (terminal && method === 'closeByAppId')
@@ -710,7 +719,8 @@ function launchHome(reason, done) {
   var worker = child;
   var retained =
     reason === 'home' &&
-    lastForeground === 'com.gathin.tvhome' &&
+    (lastForeground === 'com.gathin.tvhome' ||
+      (twoPackage && presentation.sameSource(lastForeground))) &&
     presentation.active();
   var generation = presentation.begin(reason, retained);
   var ir = reason === 'home' && irHomeGuard;
@@ -1323,6 +1333,7 @@ function readInputs() {
 function screensaverRequest(request, current, respond) {
   if (!screensaverOwner) {
     screensaverOwner = require('./screensaver-owner')({
+      sharedHome: twoPackage,
       service: service,
       now: monotonic,
       log: log,
@@ -1415,6 +1426,22 @@ function screensaverRequest(request, current, respond) {
       ) {
         screensaverCatalogAt = currentTime;
         screensaverCatalogIds = ids.slice();
+      }
+      // A partial upgrade must never launch a screensaver intent into a
+      // desktop Home that would interpret it as an ordinary activation.
+      if (twoPackage) {
+        try {
+          var home = JSON.parse(
+            fs.readFileSync(
+              '/media/developer/apps/usr/palm/applications/com.gathin.tvhome/appinfo.json',
+              'utf8'
+            )
+          );
+          if (home.id !== 'com.gathin.tvhome' || home.cytvTwoPackage !== true)
+            ids = [];
+        } catch (_) {
+          ids = [];
+        }
       }
       owner.installed(ids);
       if (!screenWatch || typeof screenWatch.foreground !== 'function')
@@ -2482,7 +2509,10 @@ function checkResumeForeground() {
       // LG Home can flash while firmware is still restoring the input.
       var now = monotonic();
       if (lgHomeSince === null) lgHomeSince = now;
-      if (now - lgHomeSince < 1500) return;
+      // Only delay the pair when an input can still be restored. Keep
+      // the power, reconnect, foreground and popup checks in either case.
+      if ((!twoPackage || homeControl.keepSource()) && now - lgHomeSince < 1500)
+        return;
       // LG can be the card underneath the restored popup. A fresh scalar
       // read still works on older firmware without window information.
       if (screenWatch.homePopup) {

@@ -89,6 +89,7 @@
     function checkUpdates() {
       if (
         checkingUpdates ||
+        window.CYTVTwoPackage ||
         !window.HomeUpdates ||
         !window.HomeUpdates.rpc ||
         (window.CYTVProductGeneration === 2 &&

@@ -142,6 +142,18 @@
   }
   function receive(raw, cold) {
     var request = params(raw) || {};
+    if (window.CYTVScreenHost && request.params)
+      request = params(request.params) || {};
+    if (window.CYTVScreenHost) {
+      if (request.cytvScreensaver && Object.keys(request).length === 1) {
+        // A delayed idle offer cannot replace an interactive Home.
+        if (pending || checking || (!backgrounded && revision)) return;
+        hide();
+        window.CYTVScreenHost.show(request.cytvScreensaver);
+        return;
+      }
+      window.CYTVScreenHost.retire(false);
+    }
     if (request.cytvPrepareHome === true) {
       // A late background launch must leave a newer physical request alone.
       if (!revision) {
@@ -170,6 +182,7 @@
   }
   // WAM can hide a document before profile restoration loads the renderer.
   function hide() {
+    if (window.CYTVScreenHost) window.CYTVScreenHost.retire(false);
     observing = false;
     backgrounded = true;
     ++revision;
@@ -400,6 +413,7 @@
     route = function () {
       if ((!ready && !deferredTheme) || !pending) return;
       var request = pending,
+        previousGeneration = generation,
         current = revision;
       pending = null;
       stopHandoff();
@@ -448,8 +462,17 @@
           );
         } catch (ignore) {}
       }
-      // Never reveal the previous wallpaper while a physical request is pending.
-      paint('closed');
+      // A repeated physical Home may retain its existing grant. Keep only
+      // that visible surface while validating the new request. A fresh launch
+      // must never expose an old wallpaper over video.
+      if (
+        !window.CYTVTwoPackage ||
+        backgrounded ||
+        mode === 'closed' ||
+        previousGeneration !== hint.generation ||
+        window.HomePageVisibility.isHidden()
+      )
+        paint('closed');
       checking = true;
       var cold = current === coldRevision && (!closeOnDismiss || webOS4),
         started = Date.now(),
