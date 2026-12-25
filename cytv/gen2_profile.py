@@ -55,6 +55,12 @@ _PROFILE_BOOTSTRAPS = {'110fde1ae4fc57b3f2b5741a2ea9585bc3944ea547d983c1efbc119c
                        '9e5026fee2ea227793759e5c58adad28f8d37332a5b06ff73e2a6194e00054d5'}
 _PERSONAL_WALLPAPERS = {'0a9ccd8589da952be6fd3d92ef815aec06cc7c1c27362443c650e00212cb56c2',
                         '3aec08716c64e97a9453e6f7a8303e5657dff586936261a25fa746f56efed4a1'}
+# Personal wallpapers now use ThemeData.decodedImageMatches. Pin the compiled
+# scripts together for the current reader set. The stored profile is unchanged.
+_REDUCED_POSTER_READERS = (
+    'd8038e073308ae1932cacd4bf72618cc5b26984238a5dea2bd6fe08dd434941d',
+    'd350009c727ae1f02af0ab88df7fe60ddffb4a27cd92d2bcad586c8520cd41e3',
+)
 
 _CAPTURE_ERROR = ('The installer could not verify a complete Home and screensaver backup for this migration.')
 _DATA_ERROR = 'The saved Home and screensaver profile could not be verified. Keep the original installation and recovery data.'
@@ -64,6 +70,17 @@ _RESTORE_ERROR = 'The restored Home and screensaver settings could not be verifi
 def _require(condition):
     if not condition:
         raise ValueError('Unverified Home profile')
+
+
+def _verify_poster_readers(readers, theme_data, wallpaper):
+    if (theme_data, wallpaper) == _REDUCED_POSTER_READERS:
+        _require(readers == _HUNGARIAN_READERS)
+        return
+    _require(theme_data in _THEME_DATA)
+    if readers != _COMMON:
+        _require(wallpaper == '00981de7a00f6808400b7baf6546f53005c7d396d22edf9593e6b2e73c534f4a')
+    else:
+        _require(wallpaper in _PERSONAL_WALLPAPERS)
 
 
 def _target(installer, resolution):
@@ -81,13 +98,10 @@ def _target(installer, resolution):
     readers = {name: hashlib.sha256(files[prefix + name]).hexdigest() for name in _COMMON}
     _require(readers in (_COMMON, _CURRENT, _MEDIA_READERS, _HUNGARIAN_READERS))
     _require(hashlib.sha256(files[prefix + 'theme-store.js']).hexdigest() in _THEME_STORES)
-    _require(hashlib.sha256(files[prefix + 'theme-data.js']).hexdigest() in _THEME_DATA)
     _require(hashlib.sha256(files[prefix + 'profile-bootstrap.js']).hexdigest() in _PROFILE_BOOTSTRAPS)
+    theme_data = hashlib.sha256(files[prefix + 'theme-data.js']).hexdigest()
     wallpaper = hashlib.sha256(files[prefix + 'personal-wallpaper.js']).hexdigest()
-    if readers != _COMMON:
-        _require(wallpaper == '00981de7a00f6808400b7baf6546f53005c7d396d22edf9593e6b2e73c534f4a')
-    else:
-        _require(wallpaper in _PERSONAL_WALLPAPERS)
+    _verify_poster_readers(readers, theme_data, wallpaper)
     engine = info.get('themeEngineVersion', info['version'])
     _require(_VERSION.fullmatch(info['version']) and _VERSION.fullmatch(engine))
     return info['version'], engine

@@ -24,6 +24,21 @@ def snapshot(edition):
 
 
 class BrowserOriginTests(unittest.TestCase):
+    def test_downscaled_poster_readers_must_migrate_together(self):
+        # The previous Home supports the same profile format, but its theme
+        # reader does not export the personal poster decoder's new dependency.
+        old_theme = 'b9add7d29e3c71b6370e89aabbbb8e8e27a57e520bc126c36c8187bc81247359'
+        old_personal = '00981de7a00f6808400b7baf6546f53005c7d396d22edf9593e6b2e73c534f4a'
+        theme = 'd8038e073308ae1932cacd4bf72618cc5b26984238a5dea2bd6fe08dd434941d'
+        personal = 'd350009c727ae1f02af0ab88df7fe60ddffb4a27cd92d2bcad586c8520cd41e3'
+        readers = profile._HUNGARIAN_READERS
+        profile._verify_poster_readers(readers, old_theme, old_personal)
+        profile._verify_poster_readers(readers, theme, personal)
+        for group, data, wallpaper in ((readers, old_theme, personal), (readers, theme, old_personal),
+                                       (profile._MEDIA_READERS, theme, personal)):
+            with self.subTest(data=data, wallpaper=wallpaper), self.assertRaises(ValueError):
+                profile._verify_poster_readers(group, data, wallpaper)
+
     def test_only_unique_exact_bound_home_page_is_usable(self):
         app = 'com.gathin.tvhome'
         origin = 'file:///media/developer/apps/usr/palm/applications/' + app + '/index.html'
