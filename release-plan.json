@@ -106,7 +106,7 @@
       "issues": [
         1189
       ],
-      "summary": "Recover Root screensaver Preview after dismissal and share overlapping status checks"
+      "summary": "Retire dismissed Root previews and share overlapping status checks. Preview can still fail to open over LG Home and Live TV."
     },
     {
       "pr": 1199,
@@ -155,7 +155,7 @@
       "issues": [
         116
       ],
-      "summary": "Show denied Homebrew access during TV Installer removal and preserve the original request"
+      "summary": "Improve access diagnostics during TV Installer removal and preserve the original request. The separate Homebrew Installer remains unpublished."
     },
     {
       "pr": 1206,
@@ -260,7 +260,8 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance_build": "51622575349:1",
+  "acceptance": "Maintainer approved v1.36.0 with recorded limitations on 25 Dec 2026. Project OLED55C3RLA, 43.21.71, SDK 11.2.0, Magic, macOS ARM64 CLI 0.30.0 SHA-256 8a6b386a0fb89d9ef2554439fc874272be64e204cd72137b7dcf2a0436b4c920. Eight passes, one reused row, three failures retained. N3 held OK, playback and one network Live TV miss. RU-02 Preview failed over two LG cards (#1222). RU-04 guardian unconfirmed after AC despite working Home and emergency exit. No-root removal needed explicit LG Home. Signed private upgrades and rollbacks verified on both editions despite a lost Root acknowledgement. Listening deferred. No public OTA or legacy hardware claim. [Hashes, results and disposition](https://github.com/Razdva122/clean-your-tv-lg-webos/blob/v1.36.0/docs/history/2026-12-24-candidate-1193-verification.md#qa-exit-reconciliation-for-51622575349-attempt-1).",
   "build": {
     "run_id": 51622575349,
     "attempt": 1,

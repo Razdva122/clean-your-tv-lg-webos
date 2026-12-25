@@ -1224,29 +1224,26 @@ Results apply to this C3 and the specified input paths.
 | N4 | Pass | [Physical triple Home](#no-root-cold-start-and-emergency-exit), transient overlay, Stop, release and subsequent stock Home verified. |
 | N5 | Pass | [Standby, restart, deliberate Stop and Start](#no-root-power-and-stop) and [AC startup](#no-root-cold-start-and-emergency-exit). Suspended rejection branches also have controller fixtures. |
 | RU-01 | Reused | [Runtime, W17, migration and adapter evidence](#pinned-controller-and-other-fixture-evidence). No hardware promotion outside the modern stock backend. |
-| RU-02 | Open in part | [Setup, integrity, relaunch, Magic controls and three successful network Preview repeats](#standard-root-on-c3). Repeated physical Preview is outstanding. |
+| RU-02 | Fail | [Setup, integrity, relaunch, Magic controls and three network Preview repeats](#standard-root-on-c3) passed. [Two physical Preview attempts](#ru-02-physical-preview-follow-up) produced no popup in a different foreground state. |
 | RU-03 | Pass | [Physical emergency release](#root-power-transitions), [stock Home and explicit Off through restart](#update-and-rollback-gates-on-c3). Watchdog fault coverage on host. |
 | RU-04 | Fail | [Active restart and both standby intervals](#root-power-transitions) recovered via new boots. After AC restoration, controls responded but active guardian verification failed. |
 | RU-05 | Pass within scope | [Signed Root and retained rollback](#signed-root-update-and-retained-rollback), profile, terminals and owner-confirmed controls. One lost rollback acknowledgement. Interrupted replies on fixtures. |
 | RU-06 | Pass within scope | [Clean removal and LG Home](#update-and-rollback-gates-on-c3), [retained setup](#signed-root-update-and-retained-rollback) and [second cleanup](#returning-to-the-no-root-update-baseline). No injected live disconnect. |
 | RC1193-UPDATE | Pass within scope | [Engine repair](#update-and-rollback-gates-on-c3), [Root](#signed-root-update-and-retained-rollback) and [No-root](#signed-no-root-update-and-rollback) signed transitions and rollback. [Retained client simulations](#packaged-ok-hold-and-retained-client-checks) and [interruption fixtures](#pinned-controller-and-other-fixture-evidence) supplement private transport. No public OTA test. |
 
-Twelve rows selected. Eight observed passes, two observed failures,
-one covered by existing evidence and one open in part. The open part
-of RU-02 is a single untested physical input check. No whole-case
-deferrals or additional blocked rows. The only approved deferral is
-listening for audible sound. The separate repeated Magic Preview
-check needs the owner at the C3 with the candidate Root installation
-active. Network OK cannot identify physical repeat or pointer behavior.
-Root had already been removed before this omission was identified.
-Requested an owner decision before another supervised edition change.
-There is no approval to defer it. No independent automated scenario
-remains outstanding. Keep the exit check open and hold product fixes.
+Twelve rows selected. Eight observed passes, three observed failures
+and one covered by matching evidence. No blocked rows, no whole-case
+deferrals and no remaining independent untested cases. Audible sound
+is the sole approved subcase deferral. In RU-02 the first Preview
+never appeared, so closing and reopening that popup was impossible
+in the physical sequence. Count the failure. Keep the successful
+network repetitions as separate observations. The failure inventory
+is complete. These counts do not establish an all-pass result.
 
 Across the eight original RC1193 parent IDs, PAIR reuses the
 [P00 transition](#pre-dispatch-results), ENGINE and PROFILE passed
 within scope, POWER passed the selected cases and UPDATE verified
-the private transitions. HOME and ROOT retain the N3 and RU-04
+the private transitions. HOME and ROOT retain the N3, RU-02 and RU-04
 failures. DELIVERY passed its [build and installer audit](#installer-audit)
 but retains an additional unassisted removal failure. This cross-cutting
 finding remains separate from N1's upgrade and RU-06's Root removal.
@@ -1273,6 +1270,8 @@ promotion.
 5. RU-04. After mains restoration, fresh pulses and visible Root Home
    coexisted with `waiting-input` and an inactive guardian readback.
    Emergency escape still worked. Actual protection remains unconfirmed.
+6. RU-02. Physical Preview did not open with two LG cards behind the
+   Root popup. Track this state separately in [#1222](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1222).
 
 Track the [Root rollback response](#signed-root-update-and-retained-rollback)
 separately. The request lost confirmation while the operation proceeded.
@@ -1280,8 +1279,99 @@ The recorded terminal state, matching files and Home verified recovery.
 Do not infer the on-screen dialog wording or count the reply as a
 second rollback. Preserve the earlier status readback limitations and
 transient emergency overlay. No public feed, new Homebrew promotion,
-other firmware or legacy hardware claim. No release acceptance token,
-main merge, publication or shipping notifications. The candidate stays
-in draft for review of the findings. Timing is in the
+other firmware or legacy hardware claim. Timing is in the
 [release PR](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1193).
 Active time per issue was not measured.
+
+### RU-02 physical Preview follow-up
+
+05:13:33 UTC. The owner selected the physical check now and confirmed
+presence at the C3. This resolved the earlier scope question. The three
+network attempts cannot demonstrate physical Magic OK and Back input
+on repeated previews. The published No-root service cannot exercise
+Root's Preview session lifetime. This specific missing observation
+requires the pinned standard Root installation again. Use the already
+approved temporary LG selection with exact matching backup, ordinary
+removal and the same pinned CLI. Keep the prior power and signed update
+results. Do not repeat those cases. During the transition the owner
+requested that the TV stay in its final test state. This supersedes
+the earlier return plan for this follow-up.
+
+At 05:14:08–05:14:14 confirmed the exact original selection and
+both profiles before one explicit LG selection. No other default
+changed. The ordinary No-root removal at 05:14:18–05:15:05 requested
+restart for resident installer evidence. Screen saver prevented the
+initial restart check. After Right, one software restart at 05:15:49,
+uptime 777.35 to 38.88 s, marker gone at 05:16:36. Helper stopped.
+At 05:16:51–05:17:56 the same operation completed, application,
+service, startup and private cleanup verified. No outstanding install
+on either profile. Checked the pinned CLI digest again before setup.
+
+Installation 05:17:56–05:19:44 with macOS ARM64 CLI 0.30.0 from
+51622575349:1. Verified by 05:19:54 on the same C3. Standard
+Root Home and Ribbon 0.32.0, Root Updater 0.6.18 and Screensaver
+0.0.8. Both installers idle. Active intent, routing, guardian and
+recovery integrity verified in this fresh state. This does not
+resolve the separate RU-04 cold-start failure.
+
+Dismissed the LG screen saver, opened Settings with network keys
+and focused the enabled Preview button at 05:20:14. Full mode,
+live Root 0.32.0. Kept the installed scene and settings unchanged.
+The Clock only card was not selected. This targets physical input,
+repeat activation and dismissal on the same Preview service. The
+original report used Clock only. Began passive window and focus
+observation at 05:20:21. No synthetic OK or Back during the manual
+sequence.
+
+Owner reported two attempts using Magic, neither showed Preview.
+The observer registered no Screensaver popup or LG screen saver
+transition during that interval. At 05:21:46 and 05:22:17 Settings
+remained visible with the enabled Preview button and document focused.
+No matching preview-unavailable message at the second sample. No
+instrumented keydown or click trace for these attempts. No conclusion
+about exact key timing or a transient error message.
+
+At 05:22:44 the installed read-only screensaver status showed active
+healthy ownership, enabled saver, positive lifetime and popup installed,
+but `foregroundOwn`, `foregroundForeign` and `popupOwn` were false.
+LG Home and Live TV cards reported non-normal views below the Root
+popup. The earlier successful network attempts had a single Media
+Player card. The installed foreground predicate matched the frozen
+source by SHA-256. Ended the local observer at 05:22:50. No keys,
+restart, edition change or rollback after the owner input.
+
+The differing card state confounds any attribution to Magic. Check
+the exact foreground predicate offline with these two shapes. The
+existing one-card media control alone does not cover this observation.
+
+At 05:23:14 a local replay used the [matching runtime](../../root-edition/runtime/intent_runtime.py)
+with reduced surface records. The Root popup above one normal Media
+Player or LG Home card was eligible. Two normal cards, one non-normal
+card and two non-normal cards were each ineligible. This tests the
+application's foreground rule, without claiming which state was
+reported at the moment of either press or why webOS presented those
+views. No further TV run needed to observe the failure.
+
+The maintainer selected separate follow-up [#1222](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1222)
+for this initial Preview failure. Keep [#1189](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1189)
+for latency and missed repeats after dismissal. The delivery inventory
+does not claim a fix for #1222. The C3 was left in standard Root 0.32.0
+on Settings with Preview focused, as requested.
+
+### Maintainer release decision
+
+On 25 December at 05:27 UTC the maintainer explicitly authorized
+v1.36.0 from [51622575349 attempt 1](https://github.com/Razdva122/clean-your-tv-lg-webos/actions/runs/51622575349/attempts/1)
+with the [recorded limitations](#consolidated-findings-for-release-review).
+Keep N3, RU-02 and RU-04 failed. The held OK, continuing playback,
+missed network Home, assisted removal, physical Preview failure and
+unconfirmed active protection after AC remain open findings. Root
+Home routing and emergency release worked after AC. Keep the lost
+rollback acknowledgement separate from the verified restoration.
+Listening remains deferred. No broad compatibility or hardware
+promotion follows from this decision.
+
+The [release notes](../RELEASE-1.36.0.md) describe these limitations.
+Only documentation and release metadata changed after the build pin.
+The release workflow verifies the final published descriptors, packages
+and feeds separately. No TV action was taken for publication.
