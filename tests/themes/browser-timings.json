@@ -17,6 +17,7 @@
   "node tests/themes/input-shelf-ui.cjs": 45.7,
   "node tests/themes/motion-ui.cjs": 21.6,
   "node tests/themes/render-cost-ui.cjs": 25.2,
+  "node tests/themes/classic-glow-ui.cjs": 12,
   "node tests/themes/layouts-ui.cjs": 13.1,
   "node tests/themes/channel-ui.cjs": 7.6,
   "node tests/themes/channel-navigation.cjs": 15.2,

@@ -68,7 +68,14 @@ const fixture = require('./fixtures/valid-manifest.json');
           'every Classic tile is its own layer'
         );
 
-        // Settled Classic glow: baked into the page background, no full-screen layers.
+        // Classic itself draws #ambientLive (classic-glow-ui.cjs). Show the layers it keeps
+        // ready for themes, so the checks below still cover how they fade and bake.
+        await page.addStyleTag({
+          content:
+            '#homeSurface #ambientLive{display:none!important}' +
+            '#homeSurface .ambient,#homeSurface .ambient-base{display:block!important}'
+        });
+        // Settled glow: baked into the page background, no full-screen layers.
         await page.waitForTimeout(1600);
         const glowState = () =>
           page.evaluate(() => ({
