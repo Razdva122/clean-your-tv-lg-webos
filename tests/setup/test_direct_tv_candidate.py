@@ -148,14 +148,26 @@ class DirectAdmission(unittest.TestCase):
     self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],wire)
 
  def test_older_wire3_ribbon_inventory_remains_supported(self):
-  def remove_visibility(_manifest, data, prefix):
-   recipe=prefix+'ribbon-companion/manifest.json'
-   spec=json.loads(data[recipe])
-   source=spec['files'].pop('page-visibility.js')
-   del data[source]
-   data[recipe]=json.dumps(spec).encode()
-  files,meta=self.companion_bundle(3,remove_visibility)
-  self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],3)
+  # Older packages carry Minimal's catalogue files from the maintainer fork.
+  current='theme-catalog/invrnt--tv-themes--minimal/bc0a3706e58d9592d763b5f96d0e29b004d703fd9930792a96ad326ffd5583a2/'
+  fork='theme-catalog/razdva122--tv-themes--minimal/47e4bdcdb3ab8dd3e28c6d0088125c67e2c994fe532d541970d13b1c173aacc8/'
+  def older(visibility):
+   def change(_manifest, data, prefix):
+    recipe=prefix+'ribbon-companion/manifest.json'
+    spec=json.loads(data[recipe])
+    for name in [n for n in spec['files'] if n.startswith(current)]:
+     source=spec['files'].pop(name)
+     renamed=name.replace(current,fork)
+     spec['files'][renamed]=prefix+renamed
+     data[prefix+renamed]=data.pop(source)
+    if not visibility:
+     del data[spec['files'].pop('page-visibility.js')]
+    data[recipe]=json.dumps(spec).encode()
+   return change
+  for visibility in (True,False):
+   with self.subTest(visibility=visibility):
+    files,meta=self.companion_bundle(3,older(visibility))
+    self.assertEqual(m.validate_tv_bundle(files,meta)['supervisor'],3)
 
  def test_direct_single_window_root_requires_a_closed_compatibility_popup(self):
   def single_window(active, extra=False):

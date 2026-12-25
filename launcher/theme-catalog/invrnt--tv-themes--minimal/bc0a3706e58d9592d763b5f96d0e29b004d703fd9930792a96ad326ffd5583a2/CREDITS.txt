@@ -9,3 +9,5 @@ are the preview's reference artwork, credited in the main project's
 showcase/assets/CLASSIC-CREDITS.txt
 (https://github.com/Razdva122/clean-your-tv-lg-webos). Brand names and logos
 belong to their respective owners. No other third-party assets are included.
+
+Weather styling (1.1.0): Clean Your TV contributors, MIT.
