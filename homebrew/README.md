@@ -15,7 +15,12 @@ bundled pinned ARMv7 Python 3.13 runtime. Runtime preparation requires 320 MiB f
 after Installer is installed. Allow additional space for the selected IPK and
 package-manager staging. See the acceptance record for measured package bytes.
 
-With Home Chooser installed, select LG Home in Home Chooser first. Choose
+On the TV, Home Chooser is the first option and the default when installed.
+Select Clean Your TV for direct control. Without Home Chooser, its row is
+disabled and Clean Your TV is selected. If another launcher is active, open
+Home Chooser, select LG Home and return to confirm the installation.
+
+For Home Chooser control, select LG Home in Home Chooser first. Choose
 **Check status** if prompted, then **Install** and confirm. After setup,
 select Clean Your TV Home in Home Chooser. The Installer leaves Change Home off.
 

@@ -85,7 +85,7 @@ Pro odinstalaci na televizoru otevřete v Root Home **Nastavení → Pokročilé
 
 Pokud instalátor na TV vyžaduje Home Chooser, nainstalujte jej a otevřete před instalací Home. Pokud tlačítko Home již ovládá Clean Your TV, nejprve v něm obnovte LG Home. Pak vyberte spouštěč v Home Chooser.
 
-Instalátor na televizoru automaticky použije Home Chooser, pokud je nainstalovaný. Pokud se nastavení zastaví, vyberte v Home Chooser možnost LG Home a znovu zkontrolujte stav.
+Na televizoru zvolte, kdo ovládá tlačítko Home. Pokud je Home Chooser nainstalovaný, je vybraný jako výchozí. Můžete zvolit **Clean Your TV**. Bez Home Chooser je dostupný jen **Clean Your TV**. Pokud se nastavení zastaví, vyberte v Home Chooser možnost LG Home a znovu zkontrolujte stav.
 
 **Počítač nebo Android**
 

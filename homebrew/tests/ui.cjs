@@ -79,6 +79,8 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     catalog.match(/var keys\s*=\s*(\[[\s\S]*?\]);/)[1]
   );
   keys.push(
+    'homeButtonOwner',
+    'chooserAbsent',
     'continueOriginal',
     'resumeConfirm',
     'homebrewDeniedTitle',
@@ -202,6 +204,11 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         window.PalmServiceBridge = function () {
           this.cancel = function () {};
           this.call = function (uri, raw) {
+            if (uri === 'luna://com.webos.applicationManager/launch') {
+              window.openedChooser = JSON.parse(raw).id;
+              this.onservicecallback('{"returnValue":true}');
+              return;
+            }
             const command = JSON.parse(raw).command;
             window.calls.push(command);
             if (command.includes(' inspect-progress ')) {
@@ -897,6 +904,12 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         afterPrepare
       });
       const page = prepared.page;
+      await page.waitForSelector('#install');
+      assert(await page.isDisabled('#manager-chooser'));
+      assert.equal(
+        await page.getAttribute('#manager-cytv', 'aria-checked'),
+        'true'
+      );
       await page.locator('#install').click();
       assert(
         (await page.evaluate(() => calls)).every((call) =>
@@ -928,8 +941,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       }
       await prepared.context.close();
     }
-    // Home Chooser mode (#997): without Home Chooser the standard setup is
-    // unchanged; there is no Home button step and no install-first prompt.
+    // The disabled manager stays visible, but cannot take remote focus.
     f = await fixture({
       state: 'fresh',
       pin: SHA,
@@ -941,10 +953,49 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     });
     await f.page.waitForSelector('#install');
     assert.equal(await f.page.locator('#install-home-chooser').count(), 0);
-    assert(!(await f.page.textContent('main')).includes('Home Chooser'));
+    assert(await f.page.isDisabled('#manager-chooser'));
+    assert.match(await f.page.textContent('#manager-chooser'), /not installed/);
+    assert.equal(
+      await f.page.getAttribute('#manager-cytv', 'aria-checked'),
+      'true'
+    );
     assert.equal(
       (await f.page.textContent('#install')).trim(),
       'Install and activate'
+    );
+    await f.context.close();
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      homeChooser: {
+        installed: true,
+        launcher_active: false,
+        external_home: false
+      }
+    });
+    p = f.page;
+    await p.waitForSelector('#install-home-chooser');
+    assert.equal(
+      await p.getAttribute('#manager-chooser', 'aria-checked'),
+      'true'
+    );
+    await p.keyboard.press('ArrowUp');
+    assert.equal(
+      await p.evaluate(() => document.activeElement.id),
+      'manager-cytv'
+    );
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('#install');
+    assert.equal(await p.getAttribute('#manager-cytv', 'aria-checked'), 'true');
+    await p.locator('#install').click();
+    await p.locator('#confirm').click();
+    await p.waitForFunction(() =>
+      window.calls.some((c) => c.includes(' install '))
+    );
+    assert(
+      (await p.evaluate(() => calls)).some((c) =>
+        c.endsWith('--activate-after-install --cytv-home')
+      )
     );
     await f.context.close();
     for (const homeChooser of [
@@ -1007,7 +1058,36 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       )
     );
     await f.context.close();
-    // A recheck can only offer installation under Home Chooser.
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      homeChooser: {
+        installed: true,
+        launcher_active: true,
+        external_home: false
+      }
+    });
+    p = f.page;
+    await p.waitForSelector('#manager-cytv');
+    assert(await p.isEnabled('#manager-cytv'));
+    await p.locator('#manager-cytv').click();
+    assert.equal(await p.locator('#install').count(), 0);
+    await p.locator('#open-chooser').click();
+    assert.equal(
+      await p.evaluate(() => window.openedChooser),
+      'org.webosbrew.homechooser'
+    );
+    await p.evaluate(() => {
+      window.model.homeChooser.launcher_active = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await p.waitForSelector('#install');
+    assert.equal(await p.getAttribute('#manager-cytv', 'aria-checked'), 'true');
+    assert(
+      !(await p.evaluate(() => calls)).some((c) => c.includes(' install '))
+    );
+    await f.context.close();
+    // Without an explicit selection a recheck defaults to Home Chooser.
     f = await fixture({
       state: 'fresh',
       pin: SHA,

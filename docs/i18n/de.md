@@ -98,7 +98,7 @@ Zum Entfernen am Fernseher öffnen Sie in Root Home **Einstellungen → Erweiter
 
 Falls das TV-Installationsprogramm Home Chooser benötigt, installieren und öffnen Sie ihn vor der Installation von Home. Steuert Clean Your TV bereits die Home-Taste, stellen Sie dort zuerst LG Home wieder her. Wählen Sie anschließend den Launcher in Home Chooser.
 
-Das Installationsprogramm auf dem Fernseher verwendet automatisch Home Chooser, wenn es installiert ist. Falls die Einrichtung anhält, wähle LG Home in Home Chooser und prüfe den Status erneut.
+Wähle am Fernseher, wer die Home-Taste steuert. Ist Home Chooser installiert, ist er vorausgewählt. Du kannst **Clean Your TV** wählen. Ohne Home Chooser steht nur **Clean Your TV** zur Verfügung. Falls die Einrichtung anhält, wähle LG Home in Home Chooser und prüfe den Status erneut.
 
 **Computer oder Android**
 

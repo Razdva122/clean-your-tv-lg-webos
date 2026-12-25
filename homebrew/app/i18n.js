@@ -1556,6 +1556,25 @@
   Object.keys(rows).forEach(function (code) {
     rows[code] = rows[code].concat(homeChooserCopy[code], chooserSetup[code]);
   });
+  keys.push('homeButtonOwner', 'chooserAbsent');
+  var ownerCopy = {
+    'en': ['Home button', 'Home Chooser is not installed'],
+    'ru': ['Кто управляет кнопкой Home?', 'Home Chooser отсутствует'],
+    'de': ['Home-Taste', 'Home Chooser ist nicht installiert'],
+    'es': ['Botón Home', 'Home Chooser no está instalado'],
+    'pt-BR': ['Botão Home', 'Home Chooser não está instalado'],
+    'fr': ['Bouton Home', 'Home Chooser n’est pas installé'],
+    'it': ['Tasto Home', 'Home Chooser non è installato'],
+    'ko': ['홈 버튼', 'Home Chooser가 설치되지 않았습니다'],
+    'hi': ['Home बटन', 'Home Chooser इंस्टॉल नहीं है'],
+    'pl': ['Przycisk Home', 'Home Chooser nie jest zainstalowany'],
+    'cs': ['Tlačítko Home', 'Home Chooser není nainstalován'],
+    'zh-Hans': ['主页键', '未安装 Home Chooser'],
+    'zh-Hant': ['首頁鍵', '未安裝 Home Chooser']
+  };
+  Object.keys(rows).forEach(function (code) {
+    rows[code] = rows[code].concat(ownerCopy[code]);
+  });
   var localCopy = {
     en: [
       'Read TV data locally',

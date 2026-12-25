@@ -9,6 +9,20 @@ var PAYLOAD = APP + '/payload',
 function fail() {
   throw new Error('Installer prerequisite or request is unsupported');
 }
+// Early UI hint only. The driver rechecks ownership after runtime setup.
+function chooserInstalled() {
+  try {
+    return require('fs')
+      .lstatSync(
+        '/media/developer/apps/usr/palm/applications/org.webosbrew.homechooser'
+      )
+      .isDirectory()
+      ? true
+      : null;
+  } catch (e) {
+    return e.code === 'ENOENT' ? false : null;
+  }
+}
 function debloatAction(action) {
   return ['debloat', 'debloat-status', 'debloat-restore'].indexOf(action) >= 0;
 }
@@ -25,6 +39,7 @@ function parse(args) {
       '--migrate-packaged-home': 'migrate',
       '--activate-after-install': 'activateAfterInstall',
       '--home-chooser': 'homeChooser',
+      '--cytv-home': 'cytvHome',
       '--verify-current': 'current',
       '--resume': 'resume'
     };
@@ -79,6 +94,7 @@ function parse(args) {
       'migrate',
       'activateAfterInstall',
       'homeChooser',
+      'cytvHome',
       'resume'
     ],
     status: ['operation', 'current'],
@@ -126,6 +142,7 @@ function parse(args) {
   )
     fail();
   // Home Chooser mode (#997) installs Root without ever activating Change Home.
+  if (request.cytvHome && !request.activateAfterInstall) fail();
   if (request.homeChooser && request.activateAfterInstall) fail();
   if (
     debloatAction(action) &&
@@ -513,6 +530,7 @@ function run(args, deps, writer) {
             {
               state: 'prerequisites',
               code: 'private_runtime_required',
+              home_chooser: { installed: chooserInstalled() },
               payload_sha256: PAYLOAD_SHA256,
               runtime: state
             },
@@ -562,6 +580,7 @@ function run(args, deps, writer) {
             if (request.migrate) command.push('--migrate-packaged-home');
             if (request.activateAfterInstall)
               command.push('--activate-after-install');
+            if (request.cytvHome) command.push('--cytv-home');
             if (request.homeChooser) command.push('--home-chooser');
             if (request.current) command.push('--verify-current');
             return deps
