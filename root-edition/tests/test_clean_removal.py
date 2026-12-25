@@ -1749,6 +1749,33 @@ def luna(uri, payload):
         self.assertFalse(package.exists())
         self.assertFalse((system/'engine-state').exists())
 
+    def test_dispatcher_is_passive_only_during_writer_preflight(self):
+        import install_device
+        driver,identifier,*_=self.fixture()
+        driver.device.ownership=driver.ownership
+        process=install_device.PROC/'12345';process.mkdir()
+        state=install_device.SUPERVISOR
+        code=state/'code'
+        record={'original':{'operation':identifier}}
+        import python_binding
+        managed=python_binding.MANAGED_ROOT/python_binding.ARCHIVE_SHA256/'bin/python3.13'
+        for argv in (['/usr/bin/node',code/'python_boot.js',state,code/'service-entry.py'],
+                     [managed,code/'service-entry.py'],
+                     ['/usr/bin/python3','-B',code/'service-entry.py']):
+            exe=process/'exe'
+            exe.unlink(missing_ok=True)
+            exe.symlink_to(argv[0])
+            def write(*args):
+                (process/'cmdline').write_bytes(b'\0'.join(map(os.fsencode,[*argv,*args]))+b'\0')
+            write('service')
+            driver.device.clean_quiescent(record)
+            with self.assertRaisesRegex(ValueError,'live_original_worker'):
+                driver.device.clean_quiescent(record,all_processes=True)
+            for args in [('worker',),('service','worker')]:
+                write(*args)
+                with self.assertRaisesRegex(ValueError,'live_original_worker'):
+                    driver.device.clean_quiescent(record)
+
     def test_self_update_live_entries_and_rewritten_service_cannot_be_retired(self):
         import install_device
         driver,identifier,root,updater,payload,calls,present=self.fixture()

@@ -1834,6 +1834,20 @@ class LocalDevice:
             executable=b''
             try:executable=os.readlink(process/'exe').encode().removesuffix(b' (deleted)');args.append(executable)
             except FileNotFoundError:pass
+            # The original supervisor dispatcher stays up until the locked
+            # removal phase drains it. Only exempt its exact service command
+            # from writer preflight. Worker modes and final checks stay strict.
+            if not (same_boot or all_processes or helpers_only):
+                code=SUPERVISOR/'code'
+                entry=str(code/'service-entry.py').encode()
+                if argv==[b'/usr/bin/node',str(code/'python_boot.js').encode(),str(SUPERVISOR).encode(),entry,b'service'] and executable==b'/usr/bin/node':
+                    continue
+                if argv and argv[1:] in ([entry,b'service'],[b'-B',entry,b'service']):
+                    import python_binding
+                    if (argv[0]==executable and python_binding._managed(os.fsdecode(executable)) or
+                            argv[0] in (executable,b'/usr/bin/python3') and
+                            re.fullmatch(rb'/usr/bin/python3(?:[.]\d+)?',executable)):
+                        continue
             if same_boot or all_processes:
                 if any(arg in identities for arg in argv):raise ValueError('live_original_worker')
                 try:args.append(os.readlink(process/'cwd').encode())
