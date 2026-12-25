@@ -4,15 +4,14 @@ var fs = require('fs'),
   claim = require('./boot-state').claim;
 var service = new Service('com.local.nativehome.service');
 var secureState = require('./state-permissions');
+var appState =
+  '/media/developer/apps/usr/palm/applications/com.local.nativehome/state';
 secureState(__dirname + '/state', function (x) {
   console.error(JSON.stringify(x));
 });
-secureState(
-  '/media/developer/apps/usr/palm/applications/com.local.nativehome/state',
-  function (x) {
-    console.error(JSON.stringify(x));
-  }
-);
+secureState(appState, function (x) {
+  console.error(JSON.stringify(x));
+});
 var name = 'com.local.nativehome.boot';
 function read() {
   try {
@@ -178,10 +177,7 @@ function readDebug(p) {
 function blocked() {
   return ['blocked', 'watchdog'].some(function (name) {
     try {
-      fs.statSync(
-        '/media/developer/apps/usr/palm/applications/com.local.nativehome/state/' +
-          name
-      );
+      fs.statSync(appState + '/' + name);
       return true;
     } catch (e) {
       return e.code !== 'ENOENT';
@@ -221,14 +217,10 @@ service.register('listApps', function (message) {
 function running() {
   var pid;
   try {
-    pid = fs
-      .readFileSync(
-        '/media/developer/apps/usr/palm/applications/com.local.nativehome/state/controller.pid',
-        'utf8'
-      )
-      .trim();
+    pid = fs.readFileSync(appState + '/controller.pid', 'utf8').trim();
     if (!/^[1-9][0-9]*$/.test(pid)) return false;
     var args = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0');
+    if (!args[0]) return null;
     return (
       args[0] === 'com.local.nativehome' ||
       args.indexOf(
@@ -236,8 +228,13 @@ function running() {
       ) >= 0
     );
   } catch (error) {
-    // The service can see the saved PID while its jail hides the process.
-    // An unreadable identity does not establish that the controller exited.
-    return !pid && error.code === 'ENOENT' ? false : null;
+    if (pid || error.code !== 'ENOENT') return null;
+    // A service jail can hide the entire app directory as ENOENT. Only
+    // interpret a missing controller.pid as stopped in a visible directory.
+    try {
+      return fs.lstatSync(appState).isDirectory() ? false : null;
+    } catch (ignore) {
+      return null;
+    }
   }
 }

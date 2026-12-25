@@ -5,10 +5,20 @@ const fs = require('fs'),
   assert = require('node:assert/strict');
 let cmdline = 'com.local.nativehome\0\0',
   pid = '4321',
+  stateDirectory = 'visible',
   inaccessible = null,
   startup = JSON.stringify({ enabled: true, schema: 3, boot: 'previous' });
 const methods = {};
 const fakefs = {
+  lstatSync(path) {
+    assert.equal(
+      path,
+      '/media/developer/apps/usr/palm/applications/com.local.nativehome/state'
+    );
+    if (stateDirectory === 'ENOENT' || stateDirectory === 'EACCES')
+      throw Object.assign(Error('unavailable'), { code: stateDirectory });
+    return { isDirectory: () => stateDirectory === 'visible' };
+  },
   readFileSync(p) {
     if (inaccessible && p.endsWith(inaccessible.path))
       throw Object.assign(Error('unavailable'), { code: inaccessible.code });
@@ -75,7 +85,22 @@ for (const path of ['/controller.pid', '/cmdline']) {
   }
 }
 inaccessible = { path: '/controller.pid', code: 'ENOENT' };
-assert.equal(status().running, false, 'no saved PID');
+assert.equal(status().running, false, 'visible directory with no saved PID');
+for (stateDirectory of ['ENOENT', 'EACCES', 'not a directory']) {
+  const reply = status();
+  assert.equal(
+    reply.running,
+    null,
+    'the service cannot inspect the state directory'
+  );
+  assert.equal(reply.blocked, false);
+}
+stateDirectory = 'visible';
+assert.equal(
+  status().running,
+  false,
+  'visibility can return independently of the PID'
+);
 inaccessible = { path: '/cmdline', code: 'ENOENT' };
 assert.equal(
   status().running,
@@ -84,6 +109,12 @@ assert.equal(
 );
 inaccessible = null;
 assert.equal(status().running, true, 'retry observes the live controller');
+cmdline = '';
+assert.equal(
+  status().running,
+  null,
+  'an empty process read cannot identify a different program'
+);
 cmdline = 'unrelated-process\0';
 assert.equal(status().running, false, 'stale PID is not running Helper');
 cmdline =
