@@ -117,6 +117,23 @@
       "pr": 1248,
       "issues": [],
       "summary": "Dismiss No-root Home when LG accepts the Ethernet or Wi-Fi settings shortcut"
+    },
+    {
+      "pr": 1251,
+      "issues": [],
+      "summary": "Update Minimal to 1.1.0 from its original repository"
+    },
+    {
+      "pr": 1252,
+      "issues": [
+        1249
+      ],
+      "summary": "Allow verified 4K wallpaper posters to decode at reduced size on webOS"
+    },
+    {
+      "pr": 1253,
+      "issues": [],
+      "summary": "Retire migrate-gen2 for the archived No-root test build"
     }
   ],
   "excluded": [],
