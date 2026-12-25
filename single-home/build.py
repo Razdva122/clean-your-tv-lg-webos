@@ -166,6 +166,7 @@ def desktop_setup_entry(stage, base, cards, version, resolution):
               for name in ('index.html', 'ui.js')}
     for name in ('style.css', 'icon.png'):
         assets[name] = (source / 'app' / name).read_bytes()
+    assets['style.css'] += b'\n' + (source / 'desktop-setup/style.css').read_bytes()
     assets['components.js'] = (b'window.desktopComponents = ' + encode(components) + b';\n'
                                + b'window.desktopFeed = ' + encode(base + '/components/apps.json') + b';\n')
     from scripts.tv_web_build import compile_web

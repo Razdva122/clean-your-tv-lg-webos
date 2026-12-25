@@ -13,6 +13,8 @@ const { chromium } = require('playwright');
     page.setDefaultTimeout(4500);
     const calls = [];
     let installed = false,
+      partial = false,
+      managed = false,
       unreadable = false,
       allowLaunch = true;
     const errors = [];
@@ -20,10 +22,21 @@ const { chromium } = require('playwright');
     await page.exposeFunction('rpc', (uri, raw) => {
       const args = JSON.parse(raw);
       calls.push({ uri, args });
-      if (uri.endsWith('/getAppLoadStatus'))
-        return unreadable
+      if (uri.endsWith('/getAppLoadStatus')) {
+        const owner = [
+          'com.cleanyourtv.root.preview',
+          'com.cleanyourtv.system.updater',
+          'io.github.razdva122.cytvinstaller'
+        ].includes(args.appId);
+        return unreadable && !owner
           ? { returnValue: false }
-          : { returnValue: true, exist: installed };
+          : {
+              returnValue: true,
+              exist: owner
+                ? managed && args.appId === 'com.cleanyourtv.system.updater'
+                : installed || (partial && args.appId === 'com.gathin.tvhome')
+            };
+      }
       if (uri.endsWith('/launch')) {
         return { returnValue: allowLaunch };
       }
@@ -66,13 +79,24 @@ const { chromium } = require('playwright');
         params: { launchMode: 'addRepository', url: feed }
       }
     ]);
+    assert.equal(await page.locator('[data-state=missing]').count(), 3);
+    partial = true;
+    await page.locator('#refresh').click();
+    await page.locator('#catalog:focus').waitFor();
+    assert.equal(await page.locator('#count').innerText(), '1 / 3');
+    assert.equal(await page.locator('[data-state=missing]').count(), 2);
+    assert.equal(await page.locator('#pair').isVisible(), false);
     installed = true;
     allowLaunch = true;
     await page.evaluate(() =>
       document.dispatchEvent(new Event('visibilitychange'))
     );
     await page.locator('#pair').waitFor();
+    await page.locator('#pair:focus').waitFor();
+    assert.equal(await page.locator('#count').innerText(), '3 / 3');
     await page.keyboard.press('ArrowRight');
+    await page.locator('#refresh:focus').waitFor();
+    await page.keyboard.press('ArrowLeft');
     await page.locator('#pair:focus').waitFor();
     await page.keyboard.press('ArrowLeft');
     await page.locator('#catalog:focus').waitFor();
@@ -92,6 +116,15 @@ const { chromium } = require('playwright');
     await page.locator('#pair').waitFor({ state: 'hidden' });
     await page.getByText(/could not check/i).waitFor();
     await page.locator('#catalog:focus').waitFor();
+    unreadable = false;
+    managed = true;
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('webOSRelaunch'))
+    );
+    await page.getByText('Managed by Clean Your TV').waitFor();
+    assert.equal(await page.locator('#pair').isVisible(), false);
+    assert.equal(await page.locator('#catalog').isVisible(), false);
+    assert.equal(launches().length, 2);
     assert.deepEqual(errors, []);
     console.log(
       'PASS Setup catalog handoff, remote navigation, Helper launch and unavailable query'
