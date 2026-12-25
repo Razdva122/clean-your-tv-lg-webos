@@ -88,7 +88,7 @@ diff --git a/app.js b/app.js
        if (
          !pickerOpen ||
          generation !== pickerGeneration ||
-@@ -1439,11 +1444,7 @@
+@@ -1439,13 +1444,9 @@
      appliedCatalogRequest = 0,
      appliedCatalogToken;
    function applyInstalledApps(request, apps, installedIds, token) {
@@ -100,6 +100,8 @@ diff --git a/app.js b/app.js
 +    library.refresh(apps, installedIds);
      // A cancelled or failed picker lookup must not discard the only usable
      // startup catalog. Only a newer applied result supersedes an older reply.
+     if (window.CYTVTwoPackage && apps && apps.length && window.HomeHelper)
+       window.HomeHelper.catalogReady();
      appliedCatalogRequest = request;
 @@ -1470,7 +1471,7 @@
        request = ++catalogRequest,
