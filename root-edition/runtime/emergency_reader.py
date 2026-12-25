@@ -177,9 +177,9 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
         if os.write(health, data) != len(data): raise RuntimeError('Short health write')
     transaction = os.environ.get('CYTV_INPUT_TRANSACTION', '')
 
-    def report(phase, reason, error=None):
+    def report(phase, reason, error=None, *, event='input-observer-fault'):
         # Fixed codes only: no key history, device paths or private input data.
-        record = {'event':'input-observer-fault', 'phase':phase, 'reason':reason}
+        record = {'event':event, 'phase':phase, 'reason':reason}
         if error is not None: record['errno'] = error.errno
         if 0 < len(transaction) <= 128 and all(32 < ord(c) < 127 for c in transaction):
             mode = ('profile-rescan' if recover_profile_input or boot_wait else
@@ -197,13 +197,21 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
     def stamp():
         return time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1_000_000
 
-    last_wait = None
-    def waiting():
-        nonlocal last_wait
+    last_wait = wait_started = None
+    wait_reported = False
+    def waiting(reason=None):
+        nonlocal last_wait, wait_started, wait_reported
         now = time.monotonic()
+        if last_wait is None:
+            wait_started = now
         if last_wait is None or now - last_wait >= .5:
             send(('WAIT %d' % stamp()).encode('ascii'))
             last_wait = now
+            # Report a sampled reason once per profile reader, after sending
+            # the heartbeat. A WAIT must never authorize the active route.
+            if recover_profile_input and reason and not wait_reported and now - wait_started >= 5:
+                wait_reported = True
+                report('rescan', reason, event='input-observer-wait')
 
     validation_stamp = None
     def reconnect(deadline):
@@ -252,7 +260,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
             finally:
                 if replacement is not None: close_remote(replacement)
             if persistent:
-                waiting()  # A completed scan found no usable remote.
+                waiting('input_unavailable')
                 time.sleep(.5)
             else:
                 time.sleep(min(.02, max(0, deadline - time.monotonic())))
@@ -440,7 +448,7 @@ def observe(fd, health, keys_released, *, report_device_gone=False, reconnect_on
                         try:
                             require_emergency_keys(fd)
                             if any(pressed_keys(fd)):
-                                if persistent: waiting()
+                                if persistent: waiting('keys_held')
                                 continue
                         except OSError as exc:
                             if exc.errno not in DISCONNECTED: raise
