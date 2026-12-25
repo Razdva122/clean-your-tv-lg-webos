@@ -16,6 +16,13 @@
     closeOnDismiss && /\bChrome\/53\./.test(window.navigator.userAgent);
   var webOS5 =
     closeOnDismiss && /\bChrome\/68\./.test(window.navigator.userAgent);
+  var wam =
+    native &&
+    window.navigator &&
+    /\bWeb0S\b.*\bChrome\/(\d+)\..*\bWebAppManager\b/.exec(
+      window.navigator.userAgent
+    );
+  var browserPause = wam && Number(wam[1]) >= 79;
   var focusKey = 'tvhome.popup-return-focus.v1';
   // A visible popup need not own input. Keep only local categories for the
   // Helper panel, never use these observations to decide whether to launch.
@@ -466,7 +473,7 @@
         // Ask before activating the popup, while the player can still
         // receive Pause. A trial or deferred theme does not establish intent.
         var theme =
-          webOS5 &&
+          (webOS5 || browserPause) &&
           ready &&
           !deferredTheme &&
           window.ThemeManager &&
@@ -482,7 +489,11 @@
             (fullscreen
               ? 'fullscreenHomeContext'
               : 'ribbonPresentationContext'),
-          fullscreen ? { generation: hint.generation } : {},
+          fullscreen
+            ? browserPause
+              ? { generation: hint.generation, browserOnly: true }
+              : { generation: hint.generation }
+            : {},
           function (reply) {
             if (current !== revision) return;
             var now = Date.now(),

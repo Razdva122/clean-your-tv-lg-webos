@@ -2086,6 +2086,68 @@ test('#1079: one pause for the same watched app, never after Back, Stop, a stale
   }
 });
 
+test('#1228: only the same watched LG browser receives a single early Pause', () => {
+  const browser = 'com.webos.app.browser';
+  for (const mode of [
+    'browser',
+    'other',
+    'unwatched',
+    'live',
+    'hdmi',
+    'switch',
+    'back',
+    'expired',
+    'stale',
+    'mixed',
+    'reset',
+    'stop'
+  ]) {
+    let pauses = 0;
+    const c = controller({
+      apps:
+        mode === 'unwatched'
+          ? ['other.app']
+          : [browser, 'other.app', LIVE_TV, 'com.webos.app.hdmi1'],
+      pausePlayback() {
+        pauses++;
+        return true;
+      }
+    });
+    c.fg(
+      { other: 'other.app', live: LIVE_TV, hdmi: 'com.webos.app.hdmi1' }[
+        mode
+      ] || browser
+    );
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    const generation = launch.request.params.cytvHome.generation;
+    if (mode === 'switch') c.fg('other.app');
+    if (mode === 'back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (mode === 'stop')
+      c.worker().stdout.emit('data', Buffer.from('EXIT 27\n'));
+    if (mode === 'reset') c.reset();
+    const request = {
+      browserPauseGeneration: generation,
+      pauseUntil: mode === 'expired' ? 1001 : 2400
+    };
+    if (mode === 'mixed') request.pauseGeneration = generation;
+    if (mode === 'stale') request.browserPauseGeneration++;
+    const result = c.ribbonControl('presentationContext', request);
+    if (mode === 'stale' || mode === 'mixed')
+      assert.equal(result.superseded, true, mode);
+    if (mode === 'other')
+      assert.equal(
+        result.eligible,
+        true,
+        'ordinary presentation still allowed'
+      );
+    c.ribbonControl('presentationContext', request);
+    assert.equal(pauses, mode === 'browser' ? 1 : 0, mode);
+  }
+});
+
 test('#1079: a delayed fullscreen lookup leaves one Pause for the next physical Home', () => {
   let pauses = 0;
   const c = controller({

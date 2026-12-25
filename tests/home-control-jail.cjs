@@ -427,6 +427,10 @@ async function olderHelper() {
       {},
       { generation: -1 },
       { generation: 1.5 },
+      { generation: 7, browserOnly: false },
+      { generation: 7, browserOnly: 'true' },
+      { generation: 7, browserOnly: true, extra: true },
+      { browserOnly: true },
       { generation: 1, appId: 'other' }
     ])
       assert.equal(
@@ -447,6 +451,29 @@ async function olderHelper() {
     assert(
       fullRequest.pauseUntil >= start &&
         fullRequest.pauseUntil <= Date.now() + 1500
+    );
+    const restricted = await call(
+      'com.gathin.tvhome',
+      'fullscreenHomeContext',
+      {
+        generation: 7,
+        browserOnly: true
+      }
+    );
+    assert.equal(restricted.generation, 7);
+    const browserRequest = JSON.parse(
+      fs.readFileSync(root + '/state/home-control/ribbon-request.json', 'utf8')
+    );
+    assert.equal(browserRequest.method, 'presentationContext');
+    assert.equal(browserRequest.browserPauseGeneration, 7);
+    assert.equal(
+      browserRequest.pauseGeneration,
+      undefined,
+      'old Helpers must not pause other players'
+    );
+    assert(
+      browserRequest.pauseUntil >= start &&
+        browserRequest.pauseUntil <= Date.now() + 1500
     );
     const beforeSession = writes.length;
     for (const id of [

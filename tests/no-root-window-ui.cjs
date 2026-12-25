@@ -638,7 +638,14 @@ async function appHandoff(browser, userAgent = webOS6UA) {
         .filter((c) => c.uri.endsWith('/fullscreenHomeContext'))
         .map((c) => c.payload)
     );
-    assert.deepEqual(pauses, userAgent === webOS5UA ? [{ generation: 1 }] : []);
+    assert.deepEqual(
+      pauses,
+      userAgent === webOS5UA
+        ? [{ generation: 1 }]
+        : userAgent === webOS6UA
+          ? [{ generation: 1, browserOnly: true }]
+          : []
+    );
     assert.equal(await page.locator('#tiles .focused').count(), 1);
     assert.equal(await page.locator('#tiles .focused').textContent(), focused);
     await page.locator('#btnSettings').hover();

@@ -1599,12 +1599,16 @@ function handleHomeRequest(channel, request, respond) {
       request.method === 'presentationContext'
     ) {
       var generation = presentation.generation();
+      var browserOnly = request.browserPauseGeneration !== undefined;
+      var pauseGeneration = browserOnly
+        ? request.browserPauseGeneration
+        : request.pauseGeneration;
       // Another Home press can win before we even read the previous
       // fullscreen request. Leave the new launch and its watcher intact.
       if (
         channel.ribbonOnly &&
-        request.pauseGeneration !== undefined &&
-        request.pauseGeneration !== generation
+        ((pauseGeneration !== undefined && pauseGeneration !== generation) ||
+          (browserOnly && request.pauseGeneration !== undefined))
       )
         return respond({ returnValue: false, superseded: true });
       if (channel.ribbonOnly && magicWatch) magicWatch.close();
@@ -1663,7 +1667,8 @@ function handleHomeRequest(channel, request, respond) {
             opening &&
             context.session &&
             context.eligible &&
-            request.pauseGeneration === generation &&
+            pauseGeneration === generation &&
+            (!browserOnly || foreground === 'com.webos.app.browser') &&
             opening.generation === generation &&
             channel.last === request.id &&
             typeof request.pauseUntil === 'number' &&
@@ -1681,7 +1686,7 @@ function handleHomeRequest(channel, request, respond) {
               capture ? recordPause : undefined
             );
             recordPause(sent ? 'sent' : 'send-failed');
-          } else if (request.pauseGeneration !== undefined) {
+          } else if (pauseGeneration !== undefined) {
             recordPause(
               !opening
                 ? 'no-opening'

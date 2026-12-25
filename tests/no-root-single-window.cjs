@@ -653,12 +653,15 @@ test('webOS 4 popup closes on dismiss so focus returns to the app', () => {
   assert.match(h.calls.at(-1).uri, /presentationDismissed$/);
 });
 
-test('#1079: only a webOS 5 fullscreen physical Home requests playback pause', () => {
+test('#1079 #1228: ready fullscreen Home limits newer WAM pause to the LG browser', () => {
   for (const [chrome, theme, pause] of [
     [68, 'builtin:classic', true],
     [68, 'builtin:liquid-glass', true],
     [68, 'builtin:ribbon', false],
-    [79, 'builtin:classic', false]
+    [53, 'builtin:classic', false],
+    [79, 'builtin:classic', 'browser'],
+    [120, 'builtin:liquid-glass', 'browser'],
+    [120, 'builtin:ribbon', false]
   ]) {
     const h = host(
       '{}',
@@ -677,11 +680,46 @@ test('#1079: only a webOS 5 fullscreen physical Home requests playback pause', (
       request.uri.split('/').pop(),
       pause ? 'fullscreenHomeContext' : 'ribbonPresentationContext'
     );
-    assert.deepEqual({ ...request.args }, pause ? { generation: 9 } : {});
+    assert.deepEqual(
+      { ...request.args },
+      pause === 'browser'
+        ? { generation: 9, browserOnly: true }
+        : pause
+          ? { generation: 9 }
+          : {}
+    );
     request.reply(h.context(9));
     assert.equal(h.mode(), theme === 'builtin:ribbon' ? 'overlay' : 'full');
     h.controller.settings(true);
     assert.equal(h.calls.length, 1);
+  }
+});
+
+test('#1228: a trial or hidden popup cannot request a browser pause', () => {
+  for (const reason of ['trial', 'hidden', 'unknown']) {
+    const h = host(
+      '{}',
+      'builtin:classic',
+      undefined,
+      {},
+      false,
+      'Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/120.0 WebAppManager'
+    );
+    h.send('webOSLaunch', {});
+    h.render();
+    if (reason === 'hidden') h.doc.hidden = true;
+    if (reason === 'trial')
+      h.win.ThemeManager.current = () => ({
+        id: 'builtin:classic',
+        trial: true
+      });
+    if (reason === 'unknown') h.win.ThemeManager.current = () => null;
+    h.send('webOSRelaunch', h.physical(4));
+    assert.equal(
+      h.calls.some((call) => call.uri.endsWith('/fullscreenHomeContext')),
+      false,
+      reason
+    );
   }
 });
 
