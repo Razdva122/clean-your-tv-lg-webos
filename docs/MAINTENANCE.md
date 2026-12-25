@@ -62,6 +62,11 @@ never reboots the TV automatically. Connection loss also offers Try again on the
 same approved goal. Actual permission denial asks for Root access; an actual busy
 operation asks you to wait. Success appears only after final cleanup is verified.
 Keep keys and reports; do not reinstall or clear app data just to retry removal.
+If you installed No-root on a rooted TV and enabled System Updater, removal
+may ask for Root access even when you used Root SSH. Select the saved Root
+profile for the same TV, confirm **Uninstall Clean Your TV** and follow the
+restart prompt. Check the removal result before installing again.
+
 Returning to LG Home remains a separate action.
 If you installed Root for [Home Chooser](INSTALL.md#home-chooser), select LG Home
 in Home Chooser before removal. The removal confirmation reminds you; removal
