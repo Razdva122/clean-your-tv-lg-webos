@@ -121,7 +121,7 @@ def build(output, version):
     print(f'{output.name}  {len(raw)} bytes  SHA-256 {hashlib.sha256(raw).hexdigest()}')
 
 
-def write_catalog(output, base, entries, *, setup_version=None, resolution=None):
+def write_catalog(output, base, entries, *, setup_version=None, resolution=None, pair_setup=False):
     base = base.rstrip('/')
     uri = urlsplit(base)
     if (uri.scheme not in ('http', 'https') or not uri.hostname or uri.username is not None
@@ -133,15 +133,17 @@ def write_catalog(output, base, entries, *, setup_version=None, resolution=None)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         stage = Path(temp) / 'feed'
         cards = [add_catalog_card(stage, base, *entry) for entry in entries]
+        if pair_setup and (not setup_version or [c['id'] for c in cards] != ['com.gathin.tvhome', 'com.local.nativehome']):
+            raise ValueError('Pair Setup needs exactly Home followed by Home Helper')
         if setup_version is not None:
             components = stage / 'components'
             components.mkdir()
             (components / 'apps.json').write_bytes(encode({'packages': cards}))
-            entry = desktop_setup_entry(stage, base, cards, setup_version, resolution)
+            entry = desktop_setup_entry(stage, base, cards, setup_version, resolution, pair_setup=pair_setup)
             cards = [add_catalog_card(stage, base, *entry)]
         for card in cards:
             if card['id'] in CARD_RELEASES:
-                card['requirements'] = {'webosRelease': CARD_RELEASES[card['id']]}
+                card['requirements'] = {'webosRelease': '>=9.0' if pair_setup else CARD_RELEASES[card['id']]}
         (stage / 'apps.json').write_bytes(encode({'packages': cards}))
         stage.rename(output)
 
@@ -151,7 +153,7 @@ def catalog(ipk, output, base):
     write_catalog(output, base, [(raw, *inspect(raw), 'all', 'Private Home pilot. TV pairing requires Keymanager3 (webOS TV 24 or later).')])
 
 
-def desktop_setup_entry(stage, base, cards, version, resolution):
+def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=False):
     app = SETUP_APP
     info = {'id': app, 'version': version_number(version), 'type': 'web', 'main': 'index.html',
             'title': 'Clean Your TV Setup', 'vendor': 'Clean Your TV', 'icon': 'icon.png',
@@ -161,6 +163,8 @@ def desktop_setup_entry(stage, base, cards, version, resolution):
         path = card['manifestUrl'][len(base) + 1:]
         manifest = json.loads((stage / path).read_bytes())
         components.append({'id': manifest['id'], 'title': manifest['title'], 'version': manifest['version']})
+    if pair_setup:
+        info['handlesRelaunch'] = True
     source = ROOT / 'single-home'
     assets = {name: (source / 'desktop-setup' / name).read_bytes()
               for name in ('index.html', 'ui.js')}
@@ -170,6 +174,8 @@ def desktop_setup_entry(stage, base, cards, version, resolution):
     assets['components.js'] = (b'window.desktopComponents = ' + encode(components) + b';\n'
                                + b'window.desktopFeed = ' + encode(base + '/components/apps.json') + b';\n')
     from scripts.tv_web_build import compile_web
+    if pair_setup:
+        assets['components.js'] += b'window.pairSetup = true;\n'
     assets = compile_web(assets)
     assets['appinfo.json'] = encode(info)
     files = {'usr/palm/applications/' + app + '/' + name: data for name, data in assets.items()}
@@ -177,7 +183,9 @@ def desktop_setup_entry(stage, base, cards, version, resolution):
     raw = package.ipk(app, version, files)
     if package.data_files(raw) != files:
         raise ValueError('Desktop setup package readback differs')
-    return raw, info, assets['icon.png'], sum(map(len, files.values())), 'all', 'Open the desktop component catalog in Homebrew Channel and set up Helper.'
+    description = ('Start here. Install Home and Home Helper step by step through Homebrew Channel.'
+                   if pair_setup else 'Open the desktop component catalog in Homebrew Channel and set up Helper.')
+    return raw, info, assets['icon.png'], sum(map(len, files.values())), 'all', description
 
 
 if __name__ == '__main__':

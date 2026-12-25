@@ -171,10 +171,18 @@ From the checkout root after dependency setup, build a fresh feed and test its p
 
 ```sh
 .venv-cytv/bin/python -m homebrew.two_package --resolution 1920x1080 --base-url http://example.org:18792 --output build/private-pair
+.venv-cytv/bin/python -m homebrew.tests.setup_feed build/private-pair
 .venv-cytv/bin/python -m homebrew.tests.two_package build/private-pair
 ```
 
-Serve the output directory at the chosen URL. Add its `apps.json` in Homebrew Channel. Install **1. Home**, then install and open **2. Home Helper**. Choose **Pair with LG** and confirm on the TV. Pairing uses the existing native consent screen. A stopped Helper requires explicit confirmation to resume. Upgrade both cards together in Homebrew Channel.
+Serve the output directory at the chosen URL. Add its `apps.json` in Homebrew Channel. The only initial card is **Clean Your TV Setup**. This optional web wizard requests application query and launch access. It does not own pairing, updates or startup.
+
+1. Install and open Setup. Follow the highlighted step into Homebrew and accept the component catalog if asked. The catalog at `components/apps.json` contains only **1. Home** and **2. Home Helper**.
+2. Select the indicated card and confirm installation in Homebrew. Reopen Setup after each installation. It rechecks presence on return and skips installed apps. Use **Check again** if needed.
+3. At 2/2 use **Versions in Homebrew** to compare or update both components, especially on an existing installation. The checklist reports presence and catalog versions only. It cannot certify installed versions or pairing.
+4. Open **Home Helper**. If prompted, choose **Pair with LG** and confirm on the TV. A stopped Helper requires explicit confirmation to resume. Check the physical Home button before removing only Setup.
+
+Setup refuses to guide installation if a managed runtime or either old companion is present, or a required query fails. The separate Installer tile can remain after a complete removal. Its presence alone does not establish that the managed runtime is active.
 
 Home keeps the existing web launcher, Ribbon theme and screensaver assets. Helper owns the physical remote and TV pairing. On Home, idle and preview use the inline renderer. Outside Home, only a supported webOS idle offer can start the shared popup for built-in content. Personal media stays on Home. LG retains control if the renderer misses the visibility and focus deadline. Closing a screensaver session must never close Home by application ID.
 

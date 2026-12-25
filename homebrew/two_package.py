@@ -6,7 +6,7 @@ import runpy
 import tempfile
 
 from cytv import package
-from homebrew.component_catalog import NO_ROOT_GRAPHICS, verify_no_root_control, write_catalog
+from homebrew.component_catalog import NO_ROOT_GRAPHICS, verify_no_root_control
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = 'com.gathin.tvhome'
@@ -59,10 +59,16 @@ def build(resolution):
     ]
 
 
+def write_setup(output, base, entries, resolution):
+    catalog = runpy.run_path(str(ROOT / 'single-home/build.py'))
+    catalog['write_catalog'](output, base, entries, setup_version='0.2.7',
+                             resolution=resolution, pair_setup=True)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--resolution', choices=sorted(NO_ROOT_GRAPHICS), default='1920x1080')
     parser.add_argument('--base-url', required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    write_catalog(args.output, args.base_url, build(args.resolution))
+    write_setup(args.output, args.base_url, build(args.resolution), args.resolution)

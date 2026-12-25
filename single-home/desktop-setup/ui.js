@@ -1,7 +1,34 @@
 (function () {
   'use strict';
   const en = !/^ru/i.test(navigator.language);
+  const guided = window.pairSetup === true;
   const words = {
+    step: ['Шаг', 'Step'],
+    install: ['Установить', 'Install'],
+    versions: ['Версии в Homebrew', 'Versions in Homebrew'],
+    ready: ['Home и Helper установлены', 'Home and Helper are installed'],
+    openHome: ['Открыть Home', 'Open Home'],
+    finish: ['Открыть Home Helper', 'Open Home Helper'],
+    guidedHelp: [
+      'Если Homebrew предложит добавить каталог, подтвердите. Установите выделенное приложение и вернитесь в Setup. Проверка начнётся автоматически.',
+      'If Homebrew asks to add the catalog, confirm. Install the highlighted app and reopen Setup to check automatically.'
+    ],
+    last: [
+      'Откройте Helper. Если он предложит сопряжение, подтвердите запрос LG. Когда кнопка Home откроет CYTV, плитку Setup можно удалить.',
+      'Open Helper. If pairing is offered, approve the LG prompt. Once the Home button opens CYTV, you can remove Setup.'
+    ],
+    checkVersions: [
+      'Сверьте версии с каталогом Homebrew.',
+      'Check versions against the Homebrew catalog.'
+    ],
+    conflict: [
+      'Обнаружена другая установка CYTV. Проверьте её в исходном установщике перед переходом на два приложения.',
+      'Another CYTV installation was detected. Check the original installer before switching to two apps.'
+    ],
+    failed: [
+      'Не удалось открыть приложение. Проверьте его установку в Homebrew Channel.',
+      'Could not open the app. Check its installation in Homebrew Channel.'
+    ],
     heading: ['1. Установите компоненты', '1. Install components'],
     next: ['2. Настройте Home Helper', '2. Set up Home Helper'],
     managed: [
@@ -91,6 +118,12 @@
   const message = document.getElementById('message');
   const catalog = document.getElementById('catalog');
   const pair = document.getElementById('pair');
+  const versions = document.createElement('button');
+  versions.hidden = true;
+  if (guided) {
+    versions.textContent = t('versions');
+    pair.parentNode.insertBefore(versions, pair.nextSibling);
+  }
   const components = window.desktopComponents;
   const helper = components.find((c) => c.id === 'com.local.nativehome');
   function supportsPairing(version) {
@@ -106,8 +139,55 @@
   const owners = [
     'com.cleanyourtv.root.preview',
     'com.cleanyourtv.system.updater',
-    'io.github.razdva122.cytvinstaller'
+    ...(guided
+      ? [
+          'com.gathin.tvhome.ribbon',
+          'com.cleanyourtv.screensaver',
+          'com.cleanyourtv.root.updater'
+        ]
+      : ['io.github.razdva122.cytvinstaller'])
   ];
+  // The standalone Installer tile can remain after complete removal.
+  // Active editions and legacy companion IDs still block this migration.
+  let target = null;
+  let previousMissing = null;
+  let catalogAdded = false;
+  function showStep(statuses) {
+    const index = statuses.indexOf(false);
+    const missing = components[index];
+    if (
+      previousMissing &&
+      statuses[components.indexOf(previousMissing)] === true
+    ) {
+      catalogAdded = true;
+      previousMissing = null;
+    }
+    if (missing) {
+      target = missing;
+      heading.textContent =
+        t('step') +
+        ' ' +
+        (index + 1) +
+        ' · ' +
+        missing.title.replace(/^\d+\. /, '');
+      message.textContent = t('guidedHelp');
+      list.children[index].setAttribute('data-state', 'current');
+      catalog.textContent =
+        t('install') +
+        ' ' +
+        missing.title.replace(/^\d+\. /, '') +
+        ' · Homebrew';
+      catalog.hidden = false;
+      catalog.focus();
+      return;
+    }
+    heading.textContent = t('ready');
+    message.textContent = t('checkVersions') + ' ' + t('last');
+    catalog.textContent = t('openHome');
+    pair.textContent = t('finish');
+    versions.hidden = catalog.hidden = pair.hidden = false;
+    pair.focus();
+  }
   async function presence(id) {
     try {
       const reply = await request('getAppLoadStatus', { appId: id });
@@ -145,8 +225,9 @@
   }
   async function refresh() {
     const current = ++generation;
+    target = null;
     if (document.activeElement !== retry) retry.focus();
-    pair.hidden = catalog.hidden = true;
+    versions.hidden = pair.hidden = catalog.hidden = true;
     heading.textContent = t('heading');
     message.textContent = t('checking');
     const statuses = [];
@@ -161,11 +242,16 @@
     }
     if (managed.includes(true)) {
       heading.textContent = t('managed');
-      message.textContent = t('managedHint');
+      message.textContent = t(guided ? 'conflict' : 'managedHint');
       return;
     }
     if (managed.includes(null)) {
       message.textContent = t('unavailable');
+      return;
+    }
+    if (guided) {
+      if (statuses.includes(null)) message.textContent = t('unavailable');
+      else showStep(statuses);
       return;
     }
     catalog.hidden = false;
@@ -196,23 +282,45 @@
     try {
       await request('launch', { id, params });
     } catch (_) {
-      if (current === generation) message.textContent = failure;
+      if (current === generation) {
+        message.textContent = failure;
+        previousMissing = null;
+        catalogAdded = false;
+      }
     } finally {
       opening = false;
     }
   }
   document.documentElement.lang = en ? 'en' : 'ru';
+  if (guided) {
+    document.body.className = 'guided';
+    document.querySelector('.brand h1 span').textContent = 'No-root Setup';
+    pair.className = 'primary';
+  }
   retry.textContent = t('refresh');
   retry.onclick = refresh;
   catalog.textContent = t('catalog');
   pair.textContent = t('pair');
-  catalog.onclick = () =>
+  function openCatalog() {
     launch(
       'org.webosbrew.hbchannel',
-      { launchMode: 'addRepository', url: window.desktopFeed },
+      guided && catalogAdded
+        ? {}
+        : { launchMode: 'addRepository', url: window.desktopFeed },
       t('catalogFailed') + ' ' + window.desktopFeed
     );
+  }
+  versions.onclick = () => {
+    if (!versions.hidden) openCatalog();
+  };
+  catalog.onclick = () => {
+    if (catalog.hidden || opening) return;
+    if (guided && !target) return launch(components[0].id, {}, t('failed'));
+    previousMissing = target;
+    openCatalog();
+  };
   pair.onclick = () => {
+    if (guided && !pair.hidden) return launch(helper.id, {}, t('failed'));
     if (!pair.hidden)
       launch(
         helper.id,
@@ -222,7 +330,7 @@
   };
   document.addEventListener('keydown', (e) => {
     const active = document.activeElement;
-    const buttons = [catalog, pair, retry].filter((b) => !b.hidden);
+    const buttons = [catalog, pair, versions, retry].filter((b) => !b.hidden);
     if (e.keyCode === 13 && buttons.includes(active)) {
       e.preventDefault();
       if (!e.repeat) active.click();
@@ -237,9 +345,17 @@
       ].focus();
     }
   });
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refresh();
-  });
+  function visibility() {
+    if (!document.hidden && !document.webkitHidden) refresh();
+    else ++generation;
+  }
+  document.addEventListener('visibilitychange', visibility);
+  if (guided) {
+    document.addEventListener('webkitvisibilitychange', visibility);
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) visibility();
+    });
+  }
   document.addEventListener('webOSRelaunch', refresh);
   refresh();
 })();

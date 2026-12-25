@@ -11,7 +11,8 @@ from homebrew.two_package import HOME, HELPER
 
 
 def verify(feed, output):
-    cards = json.loads((feed / 'apps.json').read_bytes())['packages']
+    index = feed / 'components/apps.json'
+    cards = json.loads((index if index.exists() else feed / 'apps.json').read_bytes())['packages']
     assert [card['id'] for card in cards] == [HOME, HELPER]
     for card in cards:
         folder = feed / card['manifestUrl'].split('/')[-2]
