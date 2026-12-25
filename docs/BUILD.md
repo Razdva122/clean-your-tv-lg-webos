@@ -23,6 +23,12 @@ Python, and Python scripts should spawn `sys.executable`, not a separate `python
 from PATH. The pinned `fonttools` dependency is a host build requirement; it is
 not installed on the TV.
 
+The source and installer builds compile Helper from the checkout. The installer
+checks the selected version against the Helper source manifest. Files under
+[`native/published/`](../native/published/README.md) are historical test inputs.
+Keep the [release checks](RELEASE-PROCESS.md) for identical package bytes,
+version changes and rollback compatibility when preparing a release.
+
 Chinese fonts are prepared automatically from verified pinned sources when a
 translation adds glyphs. Reuse `build/chinese-font-cache` for offline builds;
 see [font provenance and preparation](TV-WEB-BUILD.md#chinese-ui-fonts).
