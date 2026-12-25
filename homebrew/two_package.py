@@ -53,7 +53,7 @@ def build(resolution):
         helper = api['compile_no_root_helper'](app, service, work, Path(scratch), source_root=native_tree(Path(scratch)))
     helper = standalone(helper, HELPER, helper_version)
     launcher, renewal = api['no_root_home_sources']()
-    home_version = '1.27.8'
+    home_version = '1.27.9'
     app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
     info = json.loads(app['appinfo.json'])
     info['requiredACG'].append('application.query')
@@ -73,7 +73,7 @@ def build(resolution):
 
 def write_setup(output, base, entries, resolution):
     catalog = runpy.run_path(str(ROOT / 'single-home/build.py'))
-    catalog['write_catalog'](output, base, entries, setup_version='0.2.16',
+    catalog['write_catalog'](output, base, entries, setup_version='0.2.17',
                              resolution=resolution, pair_setup=True)
 
 

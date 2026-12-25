@@ -1,6 +1,6 @@
-# Unsubmitted review draft. See SUBMISSION.md.
-title: Clean Your TV
-iconUri: https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/main/assets/icons/installer-256.png
+# Review draft. See SUBMISSION.md before submission.
+title: CYTV Root Setup
+iconUri: https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/main/assets/icons/setup-root.png
 manifestUrl: https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/homebrew-manifest.json
 category: utility
 pool: main
@@ -10,11 +10,13 @@ shortDescription: Install and maintain Clean Your TV on a compatible rooted LG T
 description: |
   Choose **Install and activate** to set up Clean Your TV. The installer
   selects Root by default. If Root is incompatible and the No-root checks
-  pass, the installer offers No-root and asks you to allow TV remote-control
-  pairing. Once installed, the same tile opens your Home. For an older
+  pass, the installer offers an integrated No-root setup using local TV
+  services. No LG remote-control pairing is needed for this route. Once installed, the same tile opens your Home. For an older
   installation, continue on the computer when prompted. If Python is needed, the confirmation
   includes preparing it before the compatibility checks. An active emergency stop keeps Root Home disabled.
-  The maintenance screen lets you restore LG Home.
+  When Home Chooser is installed, it is the default Home manager. Choose
+  CYTV explicitly if you prefer it to handle Home. If Chooser is absent,
+  CYTV is selected. The maintenance screen lets you restore LG Home.
 
   ### Before you start
 
@@ -22,7 +24,7 @@ description: |
   Installer's status check with root privileges. On webOS 11 or later, use
   Homebrew Channel 0.8.0 or later. If the app reports access denied, update
   Homebrew and choose **Check status**. To install No-root on an unrooted TV,
-  enable LG Developer Mode and use the desktop or Android installer.
+  use CYTV No-root Setup with active Developer Mode, or the desktop or Android installer.
 
   Setup requires webOS 5.0 or later with Node.js 8 or later and a compatible Python 3.9 or later.
   The package includes an offline Python runtime for supported ARMv7 TVs.

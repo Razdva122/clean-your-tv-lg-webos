@@ -1,12 +1,39 @@
-# Prepare the webOS Homebrew catalog entry
+# Prepare the two Homebrew repositories
 
-**Draft, checked 2026-11-26.** The [v1.29.1 public assets](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/expanded_assets/v1.29.1)
-contain the published desktop and Android installers. The on-TV application
-`io.github.razdva122.cytvinstaller` and its Homebrew manifest still await publication.
+The installer repository contains **CYTV Root Setup** and **CYTV No-root Setup**. Only the No-root wizard requests the second repository with **1. CYTV Home** and **2. CYTV Helper**. Both repositories use the existing website deployment. Never replace the website with a standalone Pages deployment.
+
+- `https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/apps.json`
+- `https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/components/apps.json`
+
+## Prepare offline
+
+Use the [normal Root candidate](../DEVELOPMENT.md#reproducible-candidate-preparation) with its exact IPK and serialized manifest in `build/root-candidate`. Never use the forced C3 fallback. Build the No-root packages with the permanent base below. Use new output directories.
+
+```sh
+.venv-cytv/bin/python -m homebrew.two_package --base-url https://razdva122.github.io/clean-your-tv-lg-webos/homebrew --output build/no-root
+.venv-cytv/bin/python -m homebrew.tests.setup_feed build/no-root
+.venv-cytv/bin/python -m homebrew.tests.two_package build/no-root
+.venv-cytv/bin/python -m homebrew.pages prepare --root build/root-candidate --feed build/no-root --output build/pages/homebrew > build/pages-approval.draft.json
+```
+
+Only the generated `build/pages/homebrew` tree describes the two public repositories. Never deploy the intermediate feed, private TV data, draft evidence, or a development manifest. The draft uses the Root URL from the supplied manifest. Use an actual approved release URL at freeze and regenerate if it changes. The card badges come from `node scripts/render-homebrew-icons.cjs` after installing the website dependencies.
+
+## Promote after approval
+
+1. Complete exact-artifact TV checks and human review. For No-root, cover both installation orders on stock Developer Mode, cancellation, reopening Setup, explicit catalog retry, LG pairing, startup, physical Home, emergency stop, update and removal. Resolve remaining HDMI and network routing findings or record the maintainer's explicit disposition. For Root, follow [protected publication](../DEVELOPMENT.md#acceptance-and-existing-release-gate), including both Home managers and built-in fallback. The fallback uses local services, unlike standalone pairing.
+2. Publish the exact three accepted No-root IPKs under a separate versioned GitHub prerelease tag `homebrew-no-root-<Setup version>` without changing the project's latest release. Preserve the filenames and previous tags. Root uses its approved signed project release, not this prerelease. Check all public assets before catalog activation.
+3. Copy the draft hash record to `homebrew/catalog/pages-approval.json` only with actual public evidence references in `hardware_acceptance` and `human_review`. Do not include private evidence. With the approved `homebrew/release.json` in place, run the following command. It checks the public IPKs and Root release checksums and writes only the reviewed catalog bytes.
+
+```sh
+.venv-cytv/bin/python -m homebrew.pages verify --root build/root-candidate --feed build/no-root --output build/verified/homebrew
+```
+
+4. Review the diff and commit the verified tree as `homebrew/catalog/published/` with the approval record in the same PR. The website build stages only the ten approved files into its generated public directory. Without both inputs the initial website build omits the catalogs. Partial or changed records fail the build. After publication check both Pages URLs, all four icons and manifests, IPK downloads and the actual Homebrew UI. Restore the previous reviewed tree and matching approval together for a catalog rollback.
+5. For upstream review submit only the two installer YAML files, with real screenshots, license review and AI disclosure. Keep Home and Helper in the components repository. The Root and No-root webOS minimums must be confirmed on the selected builds.
 
 ## Listing and package identity
 
-The [catalog YAML](io.github.razdva122.cytvinstaller.yml) describes the
+The [Root catalog YAML](io.github.razdva122.cytvinstaller.yml) describes the
 development package. The manifest still requires Homebrew on an already-rooted
 TV. The installer selects Root by default and offers No-root when Root is
 positively ruled out and the on-TV No-root prerequisites pass. Verify both
@@ -14,7 +41,7 @@ flows on the selected artifact before submission. An inconclusive prerequisite
 check or an interrupted operation cannot establish incompatibility.
 [Edition-selection design](../../docs/superpowers/specs/2026-11-26-homebrew-edition-selection.md)
 
-Copy the final YAML to `packages/io.github.razdva122.cytvinstaller.yml` in
+Copy the Root YAML and [No-root YAML](io.github.razdva122.cytvdesktopsetup.yml) under their original filenames to `packages/` in
 `webosbrew/apps-repo`. Upstream derives the package ID from the filename and
 checks it against the manifest. The IPK's appinfo must identify the same app.
 The project is open source (`pool: main`), and `utility` is a catalog category.
@@ -149,5 +176,5 @@ as ES5. [Upstream web app analyzer](https://github.com/webosbrew/dev-toolbox-cli
    IPK and serialized manifest. Development version `0.0.0` is ineligible.
    A successful candidate CI job alone cannot enable promotion.
 4. After protected publication, verify the public files, complete the upstream
-   checks above, and add the representative TV images. Submit the single
-   package entry for catalog maintainer review when authorized.
+   checks above, and add the representative TV images. Submit the two installer
+   entries for catalog maintainer review when authorized.

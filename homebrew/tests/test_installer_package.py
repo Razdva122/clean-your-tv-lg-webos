@@ -27,6 +27,8 @@ class InstallerPackageTests(unittest.TestCase):
         with patch('scripts.tv_web_build.compile_web', side_effect=lambda files: files):
             files = build.tile_web_files('0.0.0', versions={})
         info = json.loads(files[build.APP_PREFIX + 'appinfo.json'])
+        self.assertEqual(info['title'], 'CYTV Root Setup')
+        self.assertEqual(files[build.APP_PREFIX+'icon.png'], (Path(__file__).resolve().parents[2]/'assets/icons/setup-root.png').read_bytes())
         self.assertNotIn('requiredACG', info)
         self.assertEqual(info['cytvTileProtocol'], 1)
         self.assertIn(build.APP_PREFIX + 'setup.html', files)

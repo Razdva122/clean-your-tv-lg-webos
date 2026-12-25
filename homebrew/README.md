@@ -1,4 +1,8 @@
-# Clean Your TV tile — unreleased
+# CYTV Root Setup and CYTV No-root Setup
+
+See the [Homebrew Channel walkthrough](../README.md#install-with-homebrew-channel) for the two repository addresses. For the Developer Mode route, see [No-root setup](#standalone-no-root-setup).
+
+## CYTV Root Setup
 
 The Clean Your TV tile is an unpublished Homebrew Channel candidate for compatible,
 already-rooted TVs. It can install Root or offer No-root when its compatibility checks
@@ -170,6 +174,8 @@ After building the desktop payload, generate a stock Homebrew Channel catalog fr
 
 ## Private two-package No-root trial
 
+<a id="standalone-no-root-setup"></a>
+
 Use a clean Developer Mode profile or an existing standalone test pair. Never install over an active Root, desktop-managed or Installer-managed setup. Do not mix the pair with the four-card catalog. This experimental feed has no managed rollback or OTA channel.
 
 From the checkout root after dependency setup, build a fresh feed and test its packaged web runtime with Chrome. Substitute the URL of the private server reachable from the TV. No server starts during the build.
@@ -180,7 +186,7 @@ From the checkout root after dependency setup, build a fresh feed and test its p
 .venv-cytv/bin/python -m homebrew.tests.two_package build/private-pair
 ```
 
-Serve the output directory at the chosen URL. Add its `apps.json` in Homebrew Channel. The only initial card is **Clean Your TV Setup**. This optional web wizard requests application query and launch access. It does not own pairing, updates or startup.
+Serve the output directory at the chosen URL. Add its `apps.json` in Homebrew Channel. The only initial card is **CYTV No-root Setup**. This optional web wizard requests application query and launch access. It does not own pairing, updates or startup.
 
 1. Install and open Setup. Follow the highlighted step into Homebrew and accept the component catalog if asked. The catalog at `components/apps.json` contains only **1. CYTV Home** and **2. CYTV Helper**.
 2. If Homebrew returns to the Setup detail card, press Back to reach the list. Select the indicated card and confirm installation in Homebrew. Reopen Setup after each installation. It rechecks presence on return and skips installed apps. Use **Check again** if needed. Homebrew does not report whether you accepted the catalog. Setup remembers the request and opens Homebrew normally on return. If the card is missing, select **Add catalog again**.

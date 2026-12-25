@@ -13,6 +13,14 @@ const pub = fileURLToPath(new URL('../public/', import.meta.url));
 // This directory belongs to this build; never remove repository or user files.
 rmSync(pub, { recursive: true, force: true });
 mkdirSync(pub + 'assets', { recursive: true });
+execFileSync(
+  process.env.PYTHON || 'python3',
+  ['-m', 'homebrew.pages', 'stage', pub],
+  {
+    cwd: root,
+    stdio: 'inherit'
+  }
+);
 cpSync(root + 'website/assets/previews', pub + 'assets/previews', {
   recursive: true
 });

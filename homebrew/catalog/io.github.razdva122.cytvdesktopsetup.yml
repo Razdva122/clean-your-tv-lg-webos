@@ -1,0 +1,28 @@
+# Review draft. See SUBMISSION.md before submission.
+title: CYTV No-root Setup
+iconUri: https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/no-root.png
+manifestUrl: https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/no-root.json
+category: utility
+pool: main
+requirements:
+  webosRelease: '>=9.0'
+shortDescription: Set up Clean Your TV with Developer Mode. No root required.
+description: |
+  Keep LG Developer Mode active. Start here if your TV has no root access.
+  Do not install alongside an active managed Clean Your TV installation.
+
+  1. Open Setup and select CYTV Home. Confirm adding the CYTV catalog
+     in Homebrew Channel. Press Back if you see the Setup card instead of the list.
+  2. Install **1. CYTV Home** in Homebrew and reopen Setup.
+  3. Install **2. CYTV Helper** in Homebrew and reopen Setup.
+  4. At 2/2 open CYTV Helper, choose LG pairing and approve the TV prompt.
+     Test the physical Home button. Setup is optional afterwards.
+
+  If a card is missing, choose **Add catalog again** in Setup.
+  You confirm each installation. The checklist detects installed apps.
+  Check component versions in Homebrew. After updating Helper, fully restart the TV.
+  To stop Home control, press Home three times within two seconds.
+  Stop Helper before removing the pair. Removing Setup alone leaves both apps installed.
+
+  [Support](https://github.com/Razdva122/clean-your-tv-lg-webos/issues)
+  · [Source and license](https://github.com/Razdva122/clean-your-tv-lg-webos)

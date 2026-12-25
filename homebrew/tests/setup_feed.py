@@ -28,6 +28,8 @@ def verify(feed):
     files = package.data_files(raw)
     prefix = 'usr/palm/applications/' + setup['id'] + '/'
     info = json.loads(files[prefix + 'appinfo.json'])
+    assert setup['title'] == meta['title'] == info['title'] == 'CYTV No-root Setup'
+    assert files[prefix + 'icon.png'] == (Path(__file__).resolve().parents[2] / 'assets/icons/setup-no-root.png').read_bytes()
     assert info['handlesRelaunch'] and set(info['requiredACG']) == {'application.query', 'application.launcher'}
     assert not any('/services/' in key for key in files)
     with tempfile.TemporaryDirectory() as name:

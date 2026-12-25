@@ -157,7 +157,7 @@ def catalog(ipk, output, base):
 def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=False):
     app = SETUP_APP
     info = {'id': app, 'version': version_number(version), 'type': 'web', 'main': 'index.html',
-            'title': 'Clean Your TV Setup', 'vendor': 'Clean Your TV', 'icon': 'icon.png',
+            'title': 'CYTV No-root Setup' if pair_setup else 'Clean Your TV Setup', 'vendor': 'Clean Your TV', 'icon': 'icon.png',
             'resolution': resolution, 'requiredACG': ['application.query', 'application.launcher']}
     components = []
     for card in cards:
@@ -176,6 +176,8 @@ def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=F
                                + b'window.desktopFeed = ' + encode(base + '/components/apps.json') + b';\n')
     from scripts.tv_web_build import compile_web
     if pair_setup:
+        assets['icon.png'] = (ROOT / 'assets/icons/setup-no-root.png').read_bytes()
+        assets['index.html'] = assets['index.html'].replace(b'<title>Clean Your TV</title>', b'<title>CYTV No-root Setup</title>')
         assets['components.js'] += b'window.pairSetup = true;\n'
     assets = compile_web(assets)
     assets['appinfo.json'] = encode(info)
@@ -184,7 +186,7 @@ def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=F
     raw = package.ipk(app, version, files)
     if package.data_files(raw) != files:
         raise ValueError('Desktop setup package readback differs')
-    description = ('Start here. Install Home and Home Helper step by step through Homebrew Channel.'
+    description = ('Install CYTV Home and CYTV Helper using Developer Mode and Homebrew Channel.'
                    if pair_setup else 'Open the desktop component catalog in Homebrew Channel and set up Helper.')
     return raw, info, assets['icon.png'], sum(map(len, files.values())), 'all', description
 
