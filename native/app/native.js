@@ -288,6 +288,16 @@ function liveRibbonSession(issue) {
 // A streaming shortcut is handled by webOS. Only the popup that requested
 // this observation can consume it. Never relay app IDs or press a key.
 var pendingHandoff = null;
+// Keep only the existing grant across Stop's invalidation. It can dismiss
+// that exact popup after relay cleanup, never authorize another launch.
+var terminalHandoff = null;
+function rememberTerminalHandoff() {
+  if (pendingHandoff && pendingHandoff.generation === presentation.generation())
+    terminalHandoff = {
+      session: pendingHandoff.session,
+      generation: pendingHandoff.generation
+    };
+}
 function forgetHandoff() {
   if (pendingHandoff && screenWatch && screenWatch.setPopupObserver)
     screenWatch.setPopupObserver(null);
@@ -398,6 +408,13 @@ function watchHandoff(context, physical) {
 function publishHandoff(pending, observedAt, sequence) {
   try {
     if (!ribbonOwnerLive() || readStop()) return;
+  } catch (ignore) {
+    return;
+  }
+  writeHandoff(pending, observedAt, sequence);
+}
+function writeHandoff(pending, observedAt, sequence) {
+  try {
     storage.atomicRecord(
       renewalChannel,
       'presentation-handoff',
@@ -415,13 +432,14 @@ function publishHandoff(pending, observedAt, sequence) {
         launchSequence: sequence,
         handoffState: 'write-failed'
       });
-    return;
+    return false;
   }
   if (sequence !== null)
     diagnostic('popup-handoff', {
       launchSequence: sequence,
       handoffState: 'published'
     });
+  return true;
 }
 function prepareOwnerCurrent() {
   try {
@@ -584,8 +602,12 @@ function retireRibbon() {
 function closeOwnedHome(terminal) {
   if (homeCloseState !== 'idle' || !service) return;
   homeCloseState = 'pending';
+  var started = monotonic(),
+    replies = { normal: 'untried', developer: 'untried' },
+    route = 'normal';
   var settled = false,
     timer = setTimeout(function () {
+      replies[route] = 'timeout';
       finish('unknown');
     }, 3000);
   function finish(state) {
@@ -594,7 +616,13 @@ function closeOwnedHome(terminal) {
     clearTimeout(timer);
     homeCloseState = state;
     if (state !== 'closed')
-      log({ event: 'presentation-close-failed', result: state });
+      log({
+        event: 'presentation-close-failed',
+        result: state,
+        normal: replies.normal,
+        developer: replies.developer,
+        elapsedMs: Math.round(monotonic() - started)
+      });
     var waiters = homeCloseWaiters;
     homeCloseWaiters = [];
     waiters.forEach(function (done) {
@@ -602,16 +630,21 @@ function closeOwnedHome(terminal) {
     });
   }
   function close(method) {
+    route = method === 'closeByAppId' ? 'normal' : 'developer';
+    var attempt = route;
     try {
       service.call(
         'luna://com.webos.applicationManager/' + method,
         { id: 'com.gathin.tvhome' },
         function (m) {
-          if (settled) return;
+          if (settled || route !== attempt) return;
           var reply = m && m.payload;
-          if (!reply || typeof reply.returnValue !== 'boolean')
+          if (!reply || typeof reply.returnValue !== 'boolean') {
+            replies[route] = 'invalid';
             return finish('unknown');
+          }
           if (reply.returnValue) return finish('closed');
+          replies[route] = 'refused';
           // Developer Mode may expose a separate close route. Both attempts
           // share the deadline and only target the canonical Home popup.
           if (terminal && method === 'closeByAppId')
@@ -620,6 +653,8 @@ function closeOwnedHome(terminal) {
         }
       );
     } catch (e) {
+      if (settled || route !== attempt) return;
+      replies[route] = 'error';
       finish('unknown');
     }
   }
@@ -1818,6 +1853,7 @@ function readStop() {
     ) {
       stopRequested = true;
       cancelIrHome();
+      rememberTerminalHandoff();
       block(false);
       cancelResume();
     }
@@ -1888,6 +1924,7 @@ function finish(decision) {
     });
   var code = decision.code,
     signal = decision.signal;
+  if (decision.terminalUI) rememberTerminalHandoff();
   stopping = true;
   retirePreparedHome();
   retireRibbon();
@@ -1981,6 +2018,12 @@ function finish(decision) {
       failed('home-launch-unknown');
       return;
     }
+    // Let a subscribed window dismiss itself in parallel with SAM. Keep
+    // the same close deadline and require a separate SAM acknowledgement.
+    var handoffRequested =
+      !!terminalHandoff &&
+      prepareOwnerCurrent() &&
+      writeHandoff(terminalHandoff, Date.now(), null);
     // A surviving popup can outrank LG Home for input focus. Wait for its
     // bounded close attempt, but never require close permission to request LG.
     closeOwnedHome(true);
@@ -1993,6 +2036,7 @@ function finish(decision) {
         }
         log({
           event: 'terminal-ui-requested',
+          handoffRequested: handoffRequested,
           homeClosed: closed,
           lgLaunchAccepted: true
         });
