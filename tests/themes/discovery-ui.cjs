@@ -7,6 +7,154 @@ const builtinCount =
     .themes.length;
 const registry =
   require('../../scripts/check-theme-submissions.cjs').loadRegistry();
+function packageFor(entry) {
+  const envelope = {
+    schemaVersion: 1,
+    descriptor: fs
+      .readFileSync(path.resolve('showcase', entry.base, 'cytv-theme.json'))
+      .toString('base64'),
+    files: {}
+  };
+  for (const f of entry.files.filter((f) => f !== 'cytv-theme.json'))
+    envelope.files[f] = fs
+      .readFileSync(path.resolve('showcase', entry.base, f))
+      .toString('base64');
+  return envelope;
+}
+
+async function checkUpdates(page) {
+  const upstream = 'github:invrnt/tv-themes:minimal',
+    fork = 'github:razdva122/tv-themes:minimal',
+    original = registry.find((e) => e.record.id === upstream),
+    previous = packageFor(original),
+    catalog = JSON.parse(fs.readFileSync('launcher/theme-catalog.json')),
+    listing = catalog.themes.find((e) => e.id === upstream),
+    base = new URL('.', listing.url).href,
+    card = page.locator(
+      '.theme-catalog-card[data-theme-id="' + upstream + '"]'
+    ),
+    choice = (id) => page.locator('.theme-choice[data-theme-id="' + id + '"]');
+  // Use a previous version without depending on Git history in a shallow checkout.
+  previous.descriptor = Buffer.from(
+    JSON.stringify({ ...original.manifest, themeVersion: '1.0.1' })
+  ).toString('base64');
+  assert(!catalog.themes.some((e) => e.id === fork));
+  catalog.themes = [listing];
+  await page.route('**/theme-catalog.json', (route) =>
+    route.fulfill({ json: catalog })
+  );
+  await page.route(base + '**', (route) => {
+    const file = route.request().url().slice(base.length);
+    return original.files.includes(file)
+      ? route.fulfill({
+          body: fs.readFileSync(path.resolve('showcase', original.base, file))
+        })
+      : route.abort();
+  });
+  await page.evaluate(
+    (pkg) => ThemeManager.installEnvelope(pkg),
+    packageFor(registry.find((e) => e.record.id === fork))
+  );
+  await page.locator('#btnSettings').click();
+  await page.locator('[data-category=themes]').click();
+  await page.locator('#themeCatalog').click();
+  await card.waitFor();
+  assert.doesNotMatch(
+    await card.innerText(),
+    /→/,
+    'a fork is a separate install'
+  );
+  await page.keyboard.press('Escape');
+  const oldDigest = await page.evaluate(async (pkg) => {
+    const item = await ThemeManager.installEnvelope(pkg);
+    await ThemeManager.selectInstalled(item);
+    return item.digest;
+  }, previous);
+  await page.locator('#themeCatalog').click();
+  await page.locator('#themeCatalogRefresh').waitFor();
+  assert.equal(
+    await card.count(),
+    1,
+    'an installed older version must not hide an update'
+  );
+  assert((await card.innerText()).includes('1.0.1 → ' + listing.version));
+  assert.match(await card.innerText(), /Original · @invrnt/);
+  await card.click();
+  assert.match(
+    await page.locator('#homeThemePanel h2').innerText(),
+    /Original · @invrnt/
+  );
+  await page.locator('#themeDownload').click();
+  await page.locator('#themeTry').waitFor();
+  assert.equal(
+    await page.evaluate(() => ThemeManager.current().digest),
+    oldDigest
+  );
+  await page.locator('#themeTry').click();
+  await page.locator('#themeKeep').click();
+  await choice(fork).waitFor();
+  assert.equal(await choice(upstream).count(), 2);
+  assert(
+    await page
+      .locator('.theme-option')
+      .filter({ has: choice(upstream) })
+      .evaluateAll((rows) =>
+        rows.every((row) => row.scrollWidth <= row.clientWidth + 1)
+      ),
+    'source and version fit inside the installed cards'
+  );
+  assert.equal(
+    await page.evaluate(() => ThemeManager.current().digest),
+    listing.digest
+  );
+  assert.match(await choice(fork).innerText(), /Fork · @razdva122/);
+  await choice(fork).click();
+  await page.waitForFunction((id) => ThemeManager.current().id === id, fork);
+  assert.match(
+    await choice(fork).getAttribute('aria-label'),
+    /Fork · @razdva122.*Selected/
+  );
+  for (const label of await choice(upstream).allInnerTexts())
+    assert.match(label, /Original · @invrnt/);
+  await page.locator('#themeCatalog').click();
+  await page.locator('#themeCatalogRefresh').waitFor();
+  assert.equal(
+    await card.count(),
+    0,
+    'an inactive current version still counts'
+  );
+  listing.digest = 'b'.repeat(64);
+  await page.locator('#themeCatalogRefresh').click();
+  await page.locator('#themeCatalogRefresh').waitFor();
+  assert.equal(
+    await card.count(),
+    0,
+    'a changed digest alone is not an update'
+  );
+  listing.version = '1.0.0';
+  await page.locator('#themeCatalogRefresh').click();
+  await page.locator('#themeCatalogRefresh').waitFor();
+  assert.equal(
+    await card.count(),
+    0,
+    'a stale catalogue cannot offer a downgrade'
+  );
+  await page.keyboard.press('Escape');
+  await page
+    .locator('.theme-option')
+    .filter({ has: choice(fork) })
+    .locator('.theme-remove')
+    .click();
+  assert.match(
+    await page.locator('#homeThemePanel').innerText(),
+    /Fork · @razdva122/
+  );
+  await page.locator('#themeRemoveConfirm').click();
+  await choice(upstream).first().waitFor();
+  assert.equal(await choice(fork).count(), 0);
+  assert.equal(await choice(upstream).count(), 2);
+}
+
 (async () => {
   const site = stage(),
     entry = registry.find(
@@ -16,17 +164,7 @@ const registry =
       0,
       entry.record.descriptorUrl.lastIndexOf('/') + 1
     ),
-    envelope = {
-      schemaVersion: 1,
-      descriptor: fs
-        .readFileSync(path.resolve('showcase', entry.base, 'cytv-theme.json'))
-        .toString('base64'),
-      files: {}
-    };
-  for (const f of entry.files.filter((f) => f !== 'cytv-theme.json'))
-    envelope.files[f] = fs
-      .readFileSync(path.resolve('showcase', entry.base, f))
-      .toString('base64');
+    envelope = packageFor(entry);
   // This lifecycle scenario intentionally contains one external choice (Alpine).
   // Keep its navigation/removal assertions independent of new reviewed listings.
   for (const edition of ['launcher', 'root-launcher']) {
@@ -314,6 +452,10 @@ const registry =
         await page.evaluate(() => ThemeManager.current().id),
         entry.record.id
       );
+      await checkUpdates(page);
+      await page.reload();
+      await page.locator('#tiles .focused').waitFor();
+      await page.evaluate(() => ThemeManager.start());
       await page.evaluate(() => {
         ThemeManager.catalog = function () {
           const layout =

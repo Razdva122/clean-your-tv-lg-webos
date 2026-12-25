@@ -1,6 +1,8 @@
 /* Shared theme settings translations. */
 HomeI18n.add({
   'ru': {
+    'Original': 'Оригинал',
+    'Fork': 'Форк',
     'Add theme': 'Добавить тему',
     'Installed themes': 'Установленные темы',
     '{size} MB': '{size} МБ',
@@ -90,6 +92,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Некорректный фрагмент полученной темы'
   },
   'de': {
+    'Original': 'Original',
+    'Fork': 'Fork',
     'Add theme': 'Design hinzufügen',
     'Installed themes': 'Installierte Designs',
     '{size} MB': '{size} MB',
@@ -181,6 +185,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Ungültiger empfangener Designabschnitt'
   },
   'es': {
+    'Original': 'Original',
+    'Fork': 'Fork',
     'Add theme': 'Añadir tema',
     'Installed themes': 'Temas instalados',
     '{size} MB': '{size} MB',
@@ -272,6 +278,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Fragmento del tema recibido no válido'
   },
   'pt-BR': {
+    'Original': 'Original',
+    'Fork': 'Fork',
     'Add theme': 'Adicionar tema',
     'Installed themes': 'Temas instalados',
     '{size} MB': '{size} MB',
@@ -361,6 +369,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Fragmento inválido do tema recebido'
   },
   'fr': {
+    'Original': 'Original',
+    'Fork': 'Fork',
     'Add theme': 'Ajouter un thème',
     'Installed themes': 'Thèmes installés',
     '{size} MB': '{size} Mo',
@@ -453,6 +463,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Fragment du thème reçu invalide'
   },
   'it': {
+    'Original': 'Originale',
+    'Fork': 'Fork',
     'Add theme': 'Aggiungi tema',
     'Installed themes': 'Temi installati',
     '{size} MB': '{size} MB',
@@ -542,6 +554,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Frammento del tema ricevuto non valido'
   },
   'ko': {
+    'Original': '원본',
+    'Fork': '포크',
     'Add theme': '테마 추가',
     'Installed themes': '설치된 테마',
     '{size} MB': '{size} MB',
@@ -630,6 +644,8 @@ HomeI18n.add({
     'Invalid received theme chunk': '받은 테마 조각이 올바르지 않습니다'
   },
   'hi': {
+    'Original': 'मूल',
+    'Fork': 'फ़ोर्क',
     'Add theme': 'थीम जोड़ें',
     'Installed themes': 'इंस्टॉल की गई थीम',
     '{size} MB': '{size} MB',
@@ -719,6 +735,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'प्राप्त थीम का अंश अमान्य है'
   },
   'pl': {
+    'Original': 'Oryginał',
+    'Fork': 'Fork',
     'Add theme': 'Dodaj motyw',
     'Installed themes': 'Zainstalowane motywy',
     '{size} MB': '{size} MB',
@@ -809,6 +827,8 @@ HomeI18n.add({
     'Invalid received theme chunk': 'Nieprawidłowy fragment odebranego motywu'
   },
   'zh-Hans': {
+    'Original': '原版',
+    'Fork': '分支版',
     'Add theme': '添加主题',
     'Installed themes': '已安装的主题',
     '{size} MB': '{size} MB',
@@ -894,6 +914,8 @@ HomeI18n.add({
     'Invalid received theme chunk': '收到的主题分块无效'
   },
   'zh-Hant': {
+    'Original': '原版',
+    'Fork': '分支版',
     'Add theme': '新增主題',
     'Installed themes': '已安裝的主題',
     '{size} MB': '{size} MB',
@@ -980,6 +1002,8 @@ HomeI18n.add({
     'Invalid received theme chunk': '收到的主題區塊無效'
   },
   'en': {
+    'Original': 'Original',
+    'Fork': 'Fork',
     'Add theme': 'Add theme',
     'Installed themes': 'Installed themes',
     '{size} MB': '{size} MB',
@@ -1072,6 +1096,8 @@ HomeI18n.add({
 /* Czech TV interface (#211). */
 HomeI18n.add({
   'cs': {
+    'Original': 'Originál',
+    'Fork': 'Fork',
     'Add theme': 'Přidat motiv',
     'Installed themes': 'Nainstalované motivy',
     '{size} MB': '{size} MB',
@@ -1166,6 +1192,8 @@ HomeI18n.add({
 /* Romanian TV interface. */
 HomeI18n.add({
   'ro': {
+    'Original': 'Original',
+    'Fork': 'Fork',
     'Add theme': 'Adaugă o temă',
     'Installed themes': 'Teme instalate',
     '{size} MB': '{size} MB',
@@ -1260,6 +1288,8 @@ HomeI18n.add({
 
 HomeI18n.add({
   'hu': {
+    'Original': 'Eredeti',
+    'Fork': 'Fork',
     'Add theme': 'Téma hozzáadása',
     'Installed themes': 'Telepített témák',
     '{size} MB': '{size} MB',

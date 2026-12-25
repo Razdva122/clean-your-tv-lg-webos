@@ -259,6 +259,8 @@ Wähle mit ↑ ↓ eine Kategorie und öffne sie mit → oder OK. ← führt zu 
 
 Im Bereich **Themen** gelangen Sie mit der rechten Pfeiltaste zu den installierten Themen. Mit OK wenden Sie ein Thema an. Über **Design hinzufügen** empfangen Sie ein Thema vom Computer oder geben seine ID ein.
 
+In der **Design-Galerie** zeigt ein Pfeil zwischen zwei Versionen ein verfügbares Update an. Prüfen Sie vor dem Löschen von Minimal die Version und die Quelle. Das **Original** stammt von @invrnt, der **Fork** von @razdva122.
+
 Wählen Sie unter **Einstellungen → Home-Taste → Uhrzeitformat** zwischen **Automatisch (TV-Region)**, **12 Stunden** und **24 Stunden**.
 
 Öffnen Sie in der No-root-Edition **Einstellungen → Home-Taste → Nach dem Aufwachen auf HDMI oder Live-TV bleiben**.

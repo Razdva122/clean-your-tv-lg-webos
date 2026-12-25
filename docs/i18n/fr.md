@@ -259,6 +259,8 @@ Utilisez ↑ ↓ pour choisir une catégorie, puis → ou OK pour y entrer. ← 
 
 Dans **Thèmes**, appuyez sur la flèche droite pour accéder aux thèmes installés. Appuyez sur OK sur une carte pour appliquer le thème. Choisissez **Ajouter un thème** pour recevoir un thème depuis un ordinateur ou saisir son identifiant.
 
+Dans la **Galerie de thèmes**, une flèche entre deux versions indique une mise à jour disponible. Avant de supprimer une copie de Minimal, vérifiez sa version et sa source. La mention **Original** désigne la version de @invrnt et **Fork** celle de @razdva122.
+
 Dans **Réglages → Touche Home → Format de l’heure**, choisissez **Automatique (région du téléviseur)**, **12 heures** ou **24 heures**.
 
 Dans l’édition No-root, ouvrez **Réglages → Touche Home → Rester sur HDMI ou la TV en direct à la sortie de veille**.

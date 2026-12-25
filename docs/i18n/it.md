@@ -261,6 +261,8 @@ Usa ↑ ↓ per scegliere una categoria e → oppure OK per aprirla. ← torna a
 
 In **Temi**, premi la freccia destra per raggiungere i temi installati. Premi OK su una scheda per applicare il tema. Con **Aggiungi tema** puoi ricevere un tema dal computer o inserirne l’ID.
 
+In **Galleria temi**, una freccia tra due versioni indica un aggiornamento disponibile. Prima di rimuovere una copia di Minimal, controlla la versione e la provenienza. **Originale** indica la copia di @invrnt e **Fork** quella di @razdva122.
+
 In **Impostazioni → Tasto Home → Formato dell’ora**, scegli **Automatico (regione del TV)**, **12 ore** o **24 ore**.
 
 Nell’edizione No-root, apri **Impostazioni → Tasto Home → Resta su HDMI o sulla TV in diretta all’uscita dallo standby**.

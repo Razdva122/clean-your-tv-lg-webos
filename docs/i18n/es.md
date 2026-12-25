@@ -259,6 +259,8 @@ Usa ↑ ↓ para elegir una categoría y → u OK para entrar. ← vuelve a las 
 
 En **Temas**, pulsa la flecha derecha para ir a los temas instalados. Pulsa OK en una tarjeta para aplicar el tema. En **Añadir tema** puedes recibir un tema del ordenador o introducir su ID.
 
+En **Galería de temas**, una flecha entre versiones indica que hay una actualización. Antes de eliminar una copia de Minimal, comprueba la versión y el origen. El **Original** es de @invrnt y el **Fork** es de @razdva122.
+
 En **Ajustes → Botón Home → Formato de hora**, elige **Automático (región del TV)**, **12 horas** o **24 horas**.
 
 En No-root, abre **Ajustes → Botón Home → Mantener HDMI o TV en directo al salir del modo de espera**.
