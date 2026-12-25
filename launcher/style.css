@@ -941,6 +941,7 @@ body.editing header {
   #viewport,
   #viewport::before,
   #viewport::after,
+  #ambientTint,
   .ambient {
     transition: none !important;
     animation: none !important;

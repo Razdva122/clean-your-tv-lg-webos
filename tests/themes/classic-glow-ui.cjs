@@ -59,17 +59,24 @@ const fixture = require('./fixtures/valid-manifest.json');
         // Fast browsing never pops: each new colour starts from the one on screen.
         const burst = await page.evaluate(async () => {
           const jumps = [];
-          let last = shown().match(/\d+/g).map(Number);
+          const shade = document.getElementById('ambientShade');
+          const gradient = getComputedStyle(shade).backgroundImage;
+          let stable = gradient.includes('radial-gradient');
           for (let i = 0; i < 12; i++) {
             const from = shown();
             press(i % 6 < 3 ? 39 : 37);
             jumps.push(from === shown());
+            stable =
+              stable &&
+              getComputedStyle(shade).backgroundImage === gradient &&
+              getComputedStyle(tint()).backgroundImage === 'none';
             await new Promise((done) => setTimeout(done, 60));
           }
           await new Promise((done) => setTimeout(done, 260));
-          return { jumps, last, settled: shown() === wanted() };
+          return { jumps, stable, settled: shown() === wanted() };
         });
         assert(burst.jumps.every(Boolean), 'no colour jump on a press');
+        assert(burst.stable, 'Classic keeps the gradient on the fixed shade');
         assert(burst.settled);
 
         // Same picture as the gradient glow it replaces.
@@ -110,6 +117,26 @@ const fixture = require('./fixtures/valid-manifest.json');
         );
         assert(diff.lit > 1000 && diff.max <= 3, JSON.stringify(diff));
 
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        const reduced = await page.evaluate(() => {
+          const before = wanted();
+          for (const code of [39, 39, 37, 37]) {
+            press(code);
+            if (wanted() !== before) break;
+          }
+          return {
+            changed: wanted() !== before,
+            immediate: shown() === wanted(),
+            duration: getComputedStyle(tint()).transitionDuration
+          };
+        });
+        assert.deepEqual(reduced, {
+          changed: true,
+          immediate: true,
+          duration: '0s'
+        });
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+
         // The shade is opaque at its edges: it must vanish wherever something lies beneath.
         const states = await page.evaluate((fixture) => {
           const surface = document.getElementById('homeSurface'),
@@ -119,6 +146,11 @@ const fixture = require('./fixtures/valid-manifest.json');
           surface.classList.add('ctv-wallpaper-active');
           result.wallpaper = visible();
           surface.classList.remove('ctv-wallpaper-active');
+          surface.classList.add('ctv-theme-suspended');
+          result.suspended = visible();
+          surface.classList.remove('ctv-theme-suspended');
+          body.setAttribute('data-home-presentation', 'closed');
+          result.closed = visible();
           body.setAttribute('data-home-presentation', 'overlay');
           result.overlay = visible();
           if (before === null) body.removeAttribute('data-home-presentation');
@@ -140,6 +172,8 @@ const fixture = require('./fixtures/valid-manifest.json');
         assert.deepEqual(states, {
           classic: true,
           wallpaper: false,
+          suspended: false,
+          closed: false,
           overlay: false,
           theme: false,
           themeLayers: true,
