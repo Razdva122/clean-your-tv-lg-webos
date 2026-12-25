@@ -243,7 +243,10 @@ sources. SHA-256 pins are SC
 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`
 and TC `864727d210d54f2537bbe23b3a839436c3992af72de9322af5270897246bd44f`.
 Verified originals and deterministic subsets live in `build/chinese-font-cache`
-(or `CYTV_FONT_CACHE`). Reuse that directory for offline builds; CI can cache it.
+(or `CYTV_FONT_CACHE`). Reuse that directory for offline builds.
+Linux runtime tests cache only the two original files under a key containing
+the Google Fonts revision and both SHA-256 pins. On a cache miss the test
+step enables up to two retries for HTTP 503, after one and two seconds.
 Corrupted cache entries fail with an integrity error rather than being trusted.
 Each UI locale prefers its own regional Chinese face, then the other packaged
 face. Shared theme names and quoted mixed-script brands use that cascade; each

@@ -1,11 +1,15 @@
 """Automatic font preparation follows runtime translations, never edits sources."""
+import hashlib
+import io
 import json
+import os
 import re
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
+from urllib.error import HTTPError
 from scripts import chinese_fonts as fonts
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -68,6 +72,54 @@ class PreparationTests(unittest.TestCase):
             self.assertTrue(required[s] <= fonts.coverage(raw))
             self.assertTrue(fonts.static_regular(raw))
             self.assertEqual((ROOT/f'launcher/fonts/NotoSans{s}.ttf').read_bytes(),before[s])
+
+    @patch.dict(os.environ, CYTV_FONT_RETRY_503='1')
+    def test_source_retry_and_offline_integrity(self):
+        raw = b'original'
+        spec = {'size': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(fonts.SOURCES, SC=spec), \
+                patch.object(fonts.urllib.request, 'urlopen') as fetch, patch.object(fonts.time, 'sleep') as sleep:
+            target = Path(tmp)/'sources'/spec['sha256']
+
+            def transient(url, timeout):
+                if fetch.call_count == 1:
+                    raise HTTPError(url, 503, 'Unavailable', {}, None)
+                reply = io.BytesIO(payload)
+                reply.geturl = lambda: url
+                return reply
+
+            payload = raw
+            fetch.side_effect = transient
+            self.assertEqual(fonts.source_font('SC', tmp), raw)
+            self.assertEqual(fetch.call_count, 2)
+            sleep.assert_called_once_with(1)
+            fetch.side_effect = AssertionError('offline')
+            self.assertEqual(fonts.source_font('SC', tmp), raw)
+            target.write_bytes(b'changed!')
+            with self.assertRaisesRegex(ValueError, 'integrity'):
+                fonts.source_font('SC', tmp)
+
+            target.unlink()
+            payload = b'changed!'
+            fetch.side_effect = transient
+            with self.assertRaisesRegex(ValueError, 'integrity'):
+                fonts.source_font('SC', tmp)
+            self.assertEqual(fetch.call_count, 3)
+            self.assertFalse(target.exists())
+
+    def test_source_retry_limits(self):
+        for enabled, status, delays in [('1', 503, [1, 2]), ('1', 404, []), ('0', 503, [])]:
+            def fail(url, timeout):
+                raise HTTPError(url, status, 'Failed', {}, None)
+            with self.subTest(enabled=enabled, status=status), tempfile.TemporaryDirectory() as tmp, \
+                    patch.dict(os.environ, CYTV_FONT_RETRY_503=enabled), patch.object(fonts.time, 'sleep') as sleep, \
+                    patch.object(fonts.urllib.request, 'urlopen', side_effect=fail) as fetch:
+                with self.assertRaises(HTTPError) as raised:
+                    fonts.source_font('TC', tmp)
+                self.assertEqual(raised.exception.code, status)
+                self.assertEqual(fetch.call_count, len(delays) + 1)
+                self.assertEqual(sleep.call_args_list, [call(delay) for delay in delays])
+                self.assertFalse(list(Path(tmp).iterdir()))
 
     def test_new_glyph_offline_determinism_and_corrupt_cache_refusal(self):
         # Seed verified source bytes through the normal content-pinned source path once.

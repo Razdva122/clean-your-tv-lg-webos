@@ -11,6 +11,8 @@ import stat
 import struct
 import subprocess
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import unicodedata
 
@@ -254,7 +256,17 @@ def source_font(script, cache):
     else:
         url = (f'https://raw.githubusercontent.com/google/fonts/{REVISION}/ofl/'
                f'notosans{script.lower()}/NotoSans{script}%5Bwght%5D.ttf')
-        with urllib.request.urlopen(url, timeout=90) as reply:
+        retries = 2 if os.environ.get('CYTV_FONT_RETRY_503') == '1' else 0
+        for attempt in range(retries + 1):
+            try:
+                reply = urllib.request.urlopen(url, timeout=90)
+                break
+            except urllib.error.HTTPError as error:
+                if error.code != 503 or attempt == retries or error.geturl() != url:
+                    raise
+                error.close()
+                time.sleep(2 ** attempt)
+        with reply:
             if reply.geturl() != url:
                 raise ValueError('Unexpected Chinese font source redirect')
             raw = reply.read(spec['size']+1)
