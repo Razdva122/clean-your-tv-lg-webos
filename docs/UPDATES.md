@@ -163,10 +163,10 @@ update/rollback acceptance. Read [compatibility](COMPATIBILITY.md) and the
 
 ## Candidate: Installer updates and product updates
 
-**Unpublished Homebrew Installer:** Homebrew upgrades only CYTV Installer itself.
+**Unpublished Homebrew Installer:** Homebrew upgrades only CYTV Root Setup itself.
 It does not upgrade installed Root Home or product updaters. Optional System
 Updater preparation is explicit; product updates retain their signed complete-set
-and recovery requirements. Deleting Installer alone leaves the product installed.
+and recovery requirements. Deleting Root Setup alone leaves the product installed.
 [Candidate setup and recovery](INSTALL.md#candidate-on-tv-root-installation).
 
 <a id="unreleased-availability-correction-108--109"></a>

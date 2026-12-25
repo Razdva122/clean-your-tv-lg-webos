@@ -443,9 +443,10 @@ TV pairing may still be required for installation; use the wizard for first setu
 ## Enable whole-edition updates (1.1.0)
 
 For standard Root with an existing trusted root SSH connection, use
-`cytv enable-system-updates --edition root`. For the No-root edition on a rooted
-TV, use the manual supervisor bootstrap with `--edition no-root` and a root SSH
-alias in the linked guide; a cytv No-root profile connects as `prisoner`.
+`cytv enable-system-updates --edition root`. For No-root on a rooted TV,
+use `cytv enable-system-updates --edition no-root --connection root-ssh`
+with an existing trusted root SSH connection. A Developer Mode connection
+as `prisoner` cannot provision the supervisor.
 This explicit computer-assisted action provisions the independent System Updater
 supervisor and captures the installed rollback baseline. It needs root, Homebrew
 services, TV Node.js 8+ and suitable Python 3.9+. Eligible TVs can receive

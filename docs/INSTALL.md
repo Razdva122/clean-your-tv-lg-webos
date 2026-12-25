@@ -155,7 +155,7 @@ unchanged. To use Home Chooser Home Replace:
    removes Home Chooser. This check also applies to CYTV Home Replace.
 3. On a computer or Android, choose **Home Chooser Home Replace**. In the
    console use `--home-manager home-chooser`. The option requires Home Chooser.
-   The TV Installer selects this mode automatically when it detects Home Chooser.
+   On the TV, CYTV Root Setup selects Home Chooser by default when installed.
    Choose **Install** and confirm.
 4. After installation, open Home Chooser and select **Clean Your TV Home**.
    The desktop installer checks the selection automatically. In the console,
@@ -227,40 +227,43 @@ inactive recovery evidence is retained intentionally.
 
 ## Candidate: on-TV Root installation
 
-**Unpublished:** the separate CYTV Installer for Homebrew Channel requires an
+**Unpublished:** CYTV Root Setup for Homebrew Channel requires an
 already-rooted ARM32 TV, effective root services, a verified candidate package
-and passing runtime/storage checks. For Root, choose
-**Install and activate** and confirm once. The Installer sets up Root Home,
-Root Updater and System Updater together, then activates Root Home.
-With [Home Chooser](#home-chooser) installed, the TV Installer offers only
-**Install** and leaves button control with Home Chooser. If another launcher
-is selected, select LG Home in Home Chooser and choose **Check status**.
-An inconclusive check also requires a recheck before activation. If the Installer
-finds compatible settings from a previous Clean Your TV Home setup, it
-imports them automatically. If the TV needs the bundled Python runtime, the
-confirmation includes preparing it and proceeding only after the TV passes
-the checks. An active emergency stop keeps Root Home disabled. The
-maintenance screen only offers **Activate Root Home** when it verifies that
-Home Chooser is absent and no external selection remains.
-Homebrew updates the Installer app. The product updaters handle Clean Your TV
-updates.
+and passing runtime and storage checks.
 
-If the Installer identifies a supported on-TV No-root alternative, confirm the
-installation and allow webOS remote-control pairing on the TV. Reopen the tile
-to continue the same request. If it directs you to a computer for Root setup,
+Choose who controls the Home button before confirming installation.
+
+- **Home Chooser** is selected by default when installed. Select LG Home in
+  [Home Chooser](#home-chooser) first. Choose **Install** and confirm. After
+  installation, select Clean Your TV Home in Home Chooser.
+- **Clean Your TV** controls Home directly. Choose **Install and activate**
+  and confirm. If Home Chooser is missing, its option is disabled and Clean
+  Your TV is selected by default.
+
+If another launcher is selected, select LG Home in Home Chooser and choose
+**Check status**. Recheck any inconclusive result before activation. Root
+Setup installs Root Home, Root Updater and System Updater together. It imports
+compatible settings from a previous installation and prepares the bundled
+Python runtime if needed. An active emergency stop keeps Root Home disabled.
+Homebrew updates Setup itself. The product updaters handle Clean Your TV updates.
+
+If Root Setup offers No-root instead, confirm once. This option uses local TV
+services without an LG pairing prompt. The separate **CYTV No-root Setup**
+uses LG pairing. Reopen Root Setup to continue an interrupted request.
+If it directs you to a computer for Root setup,
 use the desktop installer. If it cannot identify the supported Home interfaces,
 choose **Check status** before selecting an edition.
 
 For candidate testing on webOS 11 or later, use
 [Homebrew Channel 0.8.0](https://github.com/webosbrew/webos-homebrew-channel/releases/tag/v0.8.0)
-or later. If Installer reports **Homebrew access denied**, update Homebrew
+or later. If Root Setup reports **Homebrew access denied**, update Homebrew
 Channel and use **Check status**. If access remains denied, use the published
 computer or Android installer.
 
 For supervised testing, follow the [candidate acceptance and recovery contract](development/HOMEBREW-INSTALL-ACCEPTANCE.md)
 and [manual continuation requirements](MANUAL_INSTALL.md#candidate-shared-product-continuation).
 After interruption, inspect status and keep journals; never repeat an uncertain submission.
-Deleting Installer alone leaves the installed product and recovery in place.
+Deleting Root Setup alone leaves the installed product and recovery in place.
 
 ## Source installation without cytv
 
