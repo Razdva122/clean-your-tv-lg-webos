@@ -746,3 +746,542 @@ limitation. No product edits or fix batch during this pass. On resume,
 check the active No-root cold start before emergency Stop, then finish
 the owner-supervised cases before replacing either installation.
 No acceptance token, merge to main, public delivery or notifications.
+
+## C3 acceptance resumed on 25 December
+
+Handoff 03:46:21 UTC. The owner returned with the Magic Remote. Same
+project TV, device authorization, pinned build, CLI and selected cases
+as on [24 December](#device-cases-before-installation). At 03:49:11
+the saved C3 was active with the selected No-root versions, Home control
+and Helper running, no pending operation and no active Chooser launcher.
+A short uptime alone cannot establish loss of mains. N5 needs a confirmed
+AC cycle with active controls before N4 stops the Helper. N4 needs the
+physical triple Home followed by the stock route.
+
+### No-root cold start and emergency exit
+
+- N5. A volatile marker was written at 03:49:29 with 220 s uptime.
+  The owner performed the standby, unplug and restart sequence. SSAP
+  was initially unavailable. The marker was absent at 35 s uptime in
+  Active Standby, Helper running. At 03:51:34 the saved identity matched
+  again, Active, no Stop or watchdog flag, pairing file mode 0640.
+  Single network Home from clear Media Player went via LG Home to CYTV
+  popup at 3.562 s, still present at 4.562 s. Back and Media Player
+  restored a clear starting surface. N5 passed with the prior results.
+- N4. Three physical Magic Home events at 03:52:25–26. Cleanup logged
+  presentation-close-failed and accepted LG launch with homeClosed false.
+  At 03:52:28 the popup was still over LG Home. At 03:52:30 only LG Home
+  remained. Owner confirmed normal stock navigation after a further
+  press and arrows. Stop latched, watchdog absent, no pending operation.
+  At 03:53:00 one network Home from Media Player reached LG Home at
+  286 ms, retained through 1544 ms. N4 passed with the transient above.
+- N1, N2, N4, N5 passed and N3 remains failed. Audible output deferred
+  as before. No further independent step needs this installed pair.
+  No System code, infrastructure or transaction was present. A retained
+  older client and matching component set are needed for RC1193-UPDATE.
+  Both CLI and signed ZIP hashes match the [retained inputs](#signed-candidate-and-no-root-update).
+  Independent SSH and original packages available. Chooser installed
+  with no other launcher selected. Proceed to ordinary removal and a
+  fresh standard Root install for RU-02, preserving Chooser ownership.
+
+### Removal failure before Root setup
+
+03:53:19–03:54:06 UTC. The pinned CLI failed No-root removal at
+`original-writers-fenced`, before package removal. Read-only status
+03:54:33 retained the original cleanup, offering continuation.
+The installer recorded `home-settings / destination-unverified`.
+Both System Profile values were LG Home. Settings explicitly returned
+`defaultApps.home = null`. Chooser present and inactive, no external
+manager receipt, no profile override or active launcher. The retained
+No-root record matched the original cleanup, with eligibility true
+and no prior route proof. Helper remained stopped, all packages present.
+
+Offline replay on the two byte-identical packaged modules
+`clean_removal.py` and `install_device.py` reproduced this rejection
+with the same observations. The same profile values with explicit
+LG Home instead passed the route read. This is a separate failure from
+the [A1 report](2026-12-19-issue997-a1-removal.md). An inactive Chooser
+without a prior Root manager receipt does not establish a managed Root
+install. Preserve the refusal and the original operation. Do not retry
+against unchanged inputs or treat a later workaround as a clean pass.
+
+### Active Root power selection
+
+RU-04 remains selected on the supported desktop route. Compared all 89
+files in each signed-input Root infrastructure archive (0.31.0 and
+0.32.0). Eighteen differed, including `updater/startup_hook.py`.
+Desktop provisioning calls `startup_hook.install` and the Updater
+uses `install_link`. Version 4 points at a private guard that runs
+the package check in the background. Version 3 used a foreground
+wrapper. A missing target or a startup ordering failure could leave
+Root disabled when the boot services and developer storage first
+become available. A same-boot wake never reloads these hooks, a
+controlled reboot includes clean shutdown and a fixture cannot verify
+the actual mount and service order on AC restoration. Older cold-start
+evidence does not cover this startup path. Check active intent, pulses
+and effective Home after each selected transition, only when idle.
+
+### Owner-approved LG Home selection and continuation
+
+The owner separately approved saving the value, explicitly selecting
+LG Home, continuing the same removal and reverting that preference
+when safe. No write during the screen saver. Dismissed the screen saver
+using Right. At 03:59:04 saved the original selection privately. One
+Settings request set Home to LG Home, with exact independent readback
+of the other defaults and unchanged profiles. Chooser remained inactive.
+No original journal, marker or package was edited. At 03:59:08–04:00:20
+the ordinary installer continued the same removal to restart required
+(process idle unverified). This is an assisted continuation. Retain
+the failing unassisted case for release review.
+
+04:00:26–04:01:10. Verified software restart by marker loss and
+uptime from 581.72 s to 34.57 s. Home settings and both profiles
+still LG, no registered CYTV packages, inactive Chooser. At 04:02:06
+same installer and original operation verified applications, services,
+startup and private cleanup, no temporary files retained and neither
+profile pending. At 04:02:15 one network Home from clear Media Player
+reached LG at 272 ms, retained through 1274 ms. This cleared the
+dependency for RU-02. Started fresh standard desktop setup at 04:02:20.
+
+### Standard Root on C3
+
+RU-02. At 04:04:05 the pinned macOS ARM64 installer completed setup
+with package verification, accepted launch and verified startup.
+This followed the explicit LG Home workaround above. Root Home and Ribbon
+0.32.0, Root Updater 0.6.18 and Screensaver 0.0.8. No pending operation.
+At 04:04:19 standard Root was active with verified recovery integrity,
+both System Profile destinations and SAM pointing to Root. Guardian
+active, both recent pulse files present on four successive samples.
+Chooser still installed and inactive, no external manager receipt.
+No claim for the separate Homebrew installer. Ordinary launch over
+clear Media Player produced a Root popup at 0.275 s through 2.027 s.
+Back cleared the popup. One network Home from clear Media Player
+showed the Root popup at 0.291 s through 1.513 s. The first UI reader
+confirmed a rendered launcher but used an unavailable presentation
+controller. Distinguish the window proof from its actual mode.
+
+The Magic Remote sequence began from clear Media Player. At 04:05:39
+Root Home appeared in full mode. The correct readback was the document
+presentation attribute. Focus moved to Wi-Fi then Settings, panel open
+04:05:47 and closed by 04:05:55. Owner reported normal operation for
+the requested controls (arrows, pointer, OK, Back and volume indicator).
+A system overlay appeared briefly. No separate volume value was read
+and no audible assessment requested. No sticking reported.
+
+Three network OK presses on the enabled Preview button showed the real
+popup at 2.503, 1.506 and 1.619 s. Back, OK, Back respectively dismissed
+it after 0.316, 0.154 and 0.173 s. Focus returned to Preview after each.
+At 04:07:13–24 explicit app close removed the window. Ordinary launch
+from Media Player showed full rendered Home after 2.519 s, visible
+through 4.270 s. One Back left clear Media Player.
+
+### Root power transitions
+
+RU-04. With active verified controls, idle profiles and no System
+transaction, one software restart at 04:07:36. The initial paired
+read timed out. At 04:08:24 uptime fell from 423.23 to 44.80 s and
+the unique marker disappeared. Both pulse files were recent through
+four samples and the active routing proof passed. One network Home
+from Media Player opened full Root Home at 0.278 s through 1.283 s.
+Back and clear Media Player confirmed at 04:08:38.
+
+First remote power cycle. At 04:08:48 the starting card was Media
+Player, uptime 68 s. Active Standby at 04:09:11. SSH dropped at
+04:09:33. The saved TV briefly did not accept SSH and SSAP could not
+establish foreground. At 04:10:15 the first restored session showed
+a Root popup with recovery integrity, startup still in progress at
+39 s uptime. By 04:10:37 at 63 s the guardian was active, both pulse
+files were recent on four samples, active route verified. This power
+cycle involved a fresh boot. The initial foreground and first-press
+timing were not available during the connection gap.
+
+Second remote power cycle. Active Standby at 04:10:40 with the Root
+popup previously visible, SSH dropped at 04:11:02. The owner was asked
+to wait two minutes before waking. Exact button time not instrumented.
+The first restored readback at 04:13:02 showed a new boot at 32 s
+uptime with a Root popup, initially still starting. By 04:13:25 at 53 s
+the guardian, effective routing, integrity and four pulse samples all
+passed. Owner confirmed CYTV opened in both physical Home sequences.
+Both intervals reached standby and resumed via a fresh system boot.
+No same-boot Root wake, Quick Start configuration or cause for either
+restart inferred from these observations.
+
+AC startup with active controls. No pending operation. Marker created
+at 04:13:38, 69 s uptime. Active Standby at 04:14:34. Owner performed
+the mains cycle. Root popup visible at 04:15:22 with 32 s uptime.
+At 38 s uptime the marker was gone. After startup, active intent and
+recovery integrity were true, but the normal installed readback still
+reported guardian inactive. The initial local pulse reader failed. A
+read-only check of the matching transaction showed both pulse files
+advancing, input still `waiting-input`. At 04:16:51–04:17:03 network
+Home from clear Media Player presented full Root at 0.550 s through
+1.769 s, then Back and clear Media Player. Still waiting for input.
+Do not infer a healthy active guardian from the window or pulse age.
+RU-04 remains failed for this active health criterion.
+
+RU-03. After preparing Media Player the underlying card was no longer
+visible at the first monitor sample. A short Magic Home showed Root at
+04:17:43. Owner reported expected navigation and triple Home with
+working arrows and stock LG Home after the next press. No transition
+to active input was observed before the emergency. The LG Home card
+appeared at 04:18:02. At 04:18:11 disabled intent, guardian off, all
+three destinations LG. Both the emergency recovery and bound exit
+decision recorded escape for this transaction. At 04:18:43 network
+Home from Media Player reached LG at 273 ms through 1528 ms. A
+successful escape while waiting for input does not establish ordinary
+active health.
+
+### Update and rollback gates on C3
+
+Use the [signed inputs](#signed-candidate-and-no-root-update) and unchanged
+production clients. First check same-version Engine repair on the fresh
+Root candidate. This covers self-replacement with Home control disabled.
+The earlier receipt recovery was simulated. RU-05 and RC1193-UPDATE
+also require a real retained baseline per eligible edition. Keep original
+client, profile, deposit receipts and rollback caches. An unpublished
+catalog requires the separate authorized private transport. Recheck
+pinned infrastructure, signatures, packages and actual installed state
+before reservation. Only the installed worker can submit products.
+Continue a supported recovery when indicated by receipts. No forced
+interruption, public channel changes or retry of uncertain submissions.
+
+RU-03. Software restart 04:18:55–04:19:57 verified by loss of the
+volatile marker and uptime 247.06 to 46.81 s. Intent still disabled.
+All selectors LG, guardian off, recovery intact. Single network Home
+from Media Player reached LG at 0.275 s through 1.510 s.
+
+- 04:20:11–04:21:02. Standard installer enabled whole-edition updates.
+  Verified Engine 1.2.27, code inventory, installed files and three local
+  rollback caches. No Engine or product transaction.
+- 04:21:10–04:21:55. Private preflight verified the signed catalog,
+  engine archive and three target packets against the installed verifier.
+  Same-version repair available, no product update offered.
+- 04:22:23–04:24:31. Captured the actual running Root profile. Used the
+  receipt-authenticated production bootstrap and its own engine worker
+  with private signed catalog and archive transport in an isolated QA
+  process. No change to the installed code or feed for testing. The
+  worker verified the original proofs and produced the actual migration.
+  Reservation at 04:23:25, activation 04:23:35, migration with terminal
+  04:23:41, both complete by 04:23:48. Ordinary service reported
+  complete Engine-only repair, no product transaction or rollback offer.
+  Prior cache and all installed component checks matched, same profile
+  digest and Home still off. This does not test the public download path.
+- 04:25:09–04:25:55. One network OK on the visible Change Home switch
+  changed Off to On. Verified active control with guardian. One further
+  OK on the same known active switch closed the window connection.
+  Readback confirmed disabled intent, guardian off, intact recovery
+  and all three destinations LG without another activation. Verified
+  repair terminal and idle installers before restarting.
+
+04:25:52–04:26:52. New boot verified by marker and uptime 413.32 to
+44.24 s. Normal Off persisted. All three profiles still stock. Network
+Home from clear Media Player reached LG at 278 ms through 1278 ms.
+Reuse the [frozen controller checks](#pinned-controller-and-other-fixture-evidence)
+and the matching escape decision for watchdog coverage. No forced live
+observer fault. RU-02 passed within the selected controls, RU-03 passed
+with watchdog fault tests on the host. RU-04 retains the failed active
+health criterion. Engine repair passed. No remaining independent check
+requires this fresh installation. RU-06 needs ordinary removal of the
+actual candidate with its repaired supervisor. The retained upgrade in
+RU-05 requires the prior published client. Use the supported computer
+transition. Do not disconnect SSH intentionally or manufacture a pending
+reinstallation. Keep #1219's interrupted transport coverage on fixtures.
+
+RU-06. Official removal 04:27:02–04:28:05 requested restart because
+process idle could not be established. Software restart 04:28:14–04:29:02,
+uptime 134.92 to 40.10 s, marker gone. All three destinations LG.
+Chooser installed and inactive. The same operation completed at
+04:29:13–04:30:09. Application, service, startup and private cleanup
+verified, no temporary files left or pending operation on either profile.
+Network Home from Media Player reached LG at 273 ms through 1517 ms.
+No separate stock ribbon on this C3. This was ordinary removal and a
+separate retained-version install, not the interactive reinstall wizard.
+No live loss of the SSH reply was induced.
+
+### Signed Root update and retained rollback
+
+RU-05 and RC1193-UPDATE, same C3 and trusted macOS ARM64 connection.
+Published v1.35.0 CLI 0.29.0, unchanged SHA-256 from the [initial
+verification](#signed-candidate-and-no-root-update). Installation
+04:30:19–04:32:08. Root and Ribbon 0.31.0, Root Updater 0.6.17 and
+Screensaver 0.0.8. Recovery and active guard verified. One network Home
+from Media Player opened full Root after 514 ms through 1.760 s.
+Back returned control. At 04:32:38–04:33:25 the original CLI installed
+System Updater with Engine 1.2.26. Verified pinned infrastructure,
+installed files and the three original local rollback hashes below.
+No Engine or product transaction pending.
+
+| Local component | Version | SHA-256 |
+| --- | --- | --- |
+| root | 0.31.0 | `770852ad275e4ed51947e0c9a921a7110666c08119f780c3070b404c04e1fcc1` |
+| root-updater | 0.6.17 | `1f99b51e25a7ab747189c93132313b6ca29267066ed152f66116cfbd4aa48fd9` |
+| root-infrastructure | 0.31.0 | `52909173ca378eefb4182a9d7a32f2d7e9bcbc2a61ff81ecc6d8e5876c50e456` |
+
+The installed v1.35.0 client accepted the signed offer at 04:34:19.
+The private QA transport supplied only the verified offer and signed
+archive bytes. Prior and candidate packages passed original inspection,
+existing cache conflicts were not permitted. The original exclusive
+cache writer published missing signed packages under its ownership lock.
+The original bootstrap reserved the transaction with the live profile
+at 04:35:33. The worker used private transport with its standard input
+closed to TV commands. Installed policy, proof checks, journals, worker
+logic, launch health and recovery service stayed unchanged.
+
+At 04:36:03 the supervisor migration was complete. The descriptors
+were identical, so the verified unchanged branch required no supervisor
+package submission. Product backup at 04:36:47, installing 04:37:12,
+three successful terminals observed by 04:38:15. Verifying 04:38:46,
+product and Home complete by 04:39:29. Same operation throughout.
+At 04:40:07 verified signed component hashes, installed files, original
+rollback caches, same profile digest, active guard, Engine 1.2.27 and
+the service rollback offer. A host routing wrapper stopped before sending
+a key. The corrected observation at 04:40:28 showed full Root Home after
+one network Home from clear Media Player at 793 ms through 2019 ms.
+Back cleared the popup.
+
+| Signed Root component | Version | SHA-256 |
+| --- | --- | --- |
+| root | 0.32.0 | `304a02be2ddf53a68b183896268ab46ca3978160fcbcdba5ac08313b0c5e6b53` |
+| root-updater | 0.6.18 | `b46fcae0f7b501be4b10eb66cff5d55e1dc0a636d1e6c5d3e39d114f0a400398` |
+| root-infrastructure | 0.32.0 | `8249120e6ae02dcaf37fb4a4dc4e0b356ae65abdcb698254a1e6d3e976a073a6` |
+
+Owner confirmed normal Magic controls on the live signed upgrade.
+Full Home at 04:40:47, navigation to Settings at 04:40:54, panel open
+04:40:55 and closed 04:40:56. Reuse the identical candidate controls
+for escape and volume indicator from RU-02 and RU-03. No claim for
+sound. No other independent selected check needs this updated state.
+Interrupted-reply fixtures cover the forced interruption branch. Keep
+the TV on and request one ordinary retained rollback. Read its original
+journal even if the UI cannot recover the reply.
+
+04:41:27–04:41:49. The running Home service showed rollback
+available. Called its ordinary rollback once. The UI RPC reported an
+error, an unconfirmed outcome. At 04:41:59 readback showed rolling
+back. No resubmission. At 04:43:33 all three rollback terminals were
+present. Verifying at 04:43:58. Product rolled back at 04:44:23 and
+Home rolled back by 04:44:35. This exercises the service response and
+real operation, not an assertion about the wording of a visible dialog.
+
+At 04:45:14 verified the same operation, six successful terminal
+records, original active component hashes, cached files, installed
+files, profile digest and active protection. Root 0.31.0, Root Updater
+0.6.17 and infrastructure 0.31.0 returned. Engine stayed at 1.2.27,
+as expected. No further rollback offered. Screen saver dismissed.
+At 04:45:29 one network Home from clear Media Player showed full
+Root 0.31.0 at 515 ms through 1763 ms. Back cleared the popup.
+
+Owner confirmed working Magic Home and controls after rollback.
+Observed full Home at 04:45:44, navigation, Settings open 04:45:49
+and closed 04:45:50. RU-05 passed on this Root route with the lost
+rollback acknowledgement recorded. No further independent check
+requires the retained Root state. For RC1193-UPDATE, the No-root
+transition needs the earlier published Home, Helper, matching Home
+Updater and a No-root supervisor baseline. The Root operation cannot
+supply those. Use the same verified installer to retire the restored
+Root set before switching editions.
+
+### Returning to the No-root update baseline
+
+04:46:05–04:47:09 UTC. The ordinary candidate installer required a
+restart during removal of the restored Root set because idle state
+was unverified. Restart 04:49:17–04:50:08, marker gone, uptime
+1258.76 to 42.75 s, no CYTV packages, three LG selectors and Chooser
+still installed and inactive. Continued the same removal at 04:50:17.
+By 04:51:10 private cleanup and clean removal verified, no pending
+operation. Network Home from Media Player reached LG at 313 ms,
+retained through 1531 ms.
+
+RC1193-UPDATE needs the [published No-root setup](../UPDATES.md)
+on the rooted C3. Preserve the actual Home profile, installation fence
+and matching rollback caches. If ordinary install omits the matching
+Home Updater, use the verified published installer payload and its
+independent terminal observer before supervisor setup. Check usable Home
+both ways. Keep the same transport and interruption limits as for Root.
+
+- 04:51:18–04:53:14. Published macOS ARM64 CLI v1.35.0, No-root
+  over existing root SSH. Verified Home and Ribbon 1.26.0, Helper
+  0.11.14 running and Screensaver 0.0.8. No pending install. No
+  Home Updater in this installation.
+- 04:53:34–04:55:36. The QA wrapper failed to compile before
+  submission. Confirmed absent package, reproduced the indentation
+  error locally, corrected the wrapper and checked the completed
+  transition fence without a package. Dismissed the screen saver.
+  One install of the verified v1.35.0 Home Updater 0.6.17 IPK
+  (`12990230ae12f9a2cde83f954fae272b2484045ae9911dbc8513e07b490ce4e3`).
+  Verified the independent terminal and unchanged installation fence.
+- 04:55:43–04:56:28. Published System setup, Engine 1.2.26, installed
+  set and three matching original caches verified. No update journal.
+  One network Home from clear Media Player went via LG to the Home
+  popup at 784 ms, retained through 2011 ms.
+
+### Signed No-root update and rollback
+
+RC1193-UPDATE, same project C3, FHD, selected macOS ARM64 installer
+and [private signed bytes](#signed-candidate-and-no-root-update).
+At 04:56:34–04:56:59 the published verifier admitted v1.36.0 and
+checked all three packages. Captured the actual running profile.
+One verified private update at 04:57:06, preparing by 04:57:39.
+Engine migrating 04:57:46, Engine complete by 04:58:05. Supervisor
+unchanged. Three install terminals at 04:58:36. Product and Home
+complete at 04:58:48. At 04:59:06 confirmed the same transaction,
+proof, active files, intact original cache, identical profile digest
+and Engine 1.2.27. Rollback offered. Helper running, no Stop or
+watchdog marker. Network Home from clear Media Player went via LG
+to CYTV at 1009 ms, retained through 2271 ms.
+
+| Signed No-root component | Version | SHA-256 |
+| --- | --- | --- |
+| home | 1.27.0 | `773221e643e4d4fcad380b190d4c6ef28332df47d2698ad5b4ef80c649ee30db` |
+| helper | 0.11.15 | `039c3957374e960a71cdde3c883dcd97e7af4f3b0983b2d4c7b6e28f97597f19` |
+| updater | 0.6.18 | `d6aebb16e80d78877c7e3474e71b62dee6559a8b9eab19e59af4eb962e8645e4` |
+
+This checks reactivation after the signed update. Keep physical
+controls and power evidence from N3–N5 for the same FHD Home and
+Helper, including failed observations. The owner deferred listening.
+The [interruption fixtures](#packaged-ok-hold-and-retained-client-checks)
+remain limited to their inputs. No independent selected check still
+needs the updated installation. Use one ordinary rollback from Home.
+Inspect the original journal if the UI loses the reply.
+
+At 04:59:37–04:59:47 the running service offered rollback and
+returned rolling back on one request. Three rollback terminals at
+05:00:14. Both product and Home rolled back by 05:00:26. At 05:00:43
+the original installed files, rollback cache, live profile digest,
+all six terminal records and signed transaction matched. The unchanged
+supervisor required no additional submission. Home 1.26.0, Helper
+0.11.14 running and Home Updater 0.6.17 restored. Service no longer
+offered rollback. Network Home from clear Media Player went via LG
+to the CYTV popup at 761 ms, retained through 1774 ms. This route
+used network input. No new physical or sound claim.
+
+### Restore the project C3
+
+No remaining independent selected case needs this No-root installation.
+The product rollback left Engine 1.2.27 and the optional update services
+on the C3 by design. They were absent [before final acceptance](#c3-acceptance-session-on-24-december).
+The owner authorized ordinary removal, restart and return to the
+published pair. Preserve the observed results, use normal removal
+for the test Engine, reinstall only the published set, restore
+explicit Stop, check the saved Home preference and verify stock
+routing. This is cleanup of the private update environment.
+
+05:01:11–05:01:19. With System Updater present the No-root
+installation requested the saved Root connection before removal.
+The retained goal was `root-access-required`. The standard Root
+workflow recognized the same TV and related No-root goal. At
+05:01:48–05:02:31 it required a restart for resident installer
+evidence. Restart 05:02:47–05:03:38, marker gone, uptime 806.33 to
+42.66 s. Verified LG selectors and stopped Helper. Packages still
+present at that point. Continued at 05:03:43. By 05:05:00 the
+installer confirmed verified clean, including private cleanup and
+both pending operations cleared. No temporary files retained. One
+network Home from Media Player reached LG at 276 ms through 1277 ms.
+
+Reconciliation also found a separate physical Preview observation
+in the [integration notes](#remaining-evidence). Three measured
+network repeats covered the intermittent service symptom in
+[#1189](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1189).
+The Magic controls check in RU-02 covered the Home and Settings
+surface. The earlier conclusion that no additional Root input
+remained overlooked the distinction for Preview. No claim for
+repeated Magic activation on this build from the network results.
+
+At 05:06:39 there was no installed test Engine or CYTV package.
+Other default settings and both profiles matched the saved values.
+At 05:08:03–05:09:58 the published v1.35.0 CLI restored No-root
+Home and Ribbon 1.26.0, Helper 0.11.14 and Screensaver 0.0.8. The
+ordinary Restore action at 05:10:06–05:10:14 stopped Helper.
+No new Root installation was made while awaiting the Preview decision.
+
+At 05:10:25 the screen saver stopped the preference check before a
+write. Verified the retained value, inactive Chooser, both profiles
+and stopped Helper. Dismissed the screen saver and remaining popup.
+At 05:11:04–05:11:10 a single Settings request restored the original
+null Home value. Checked the other defaults and both profiles for
+exact equality. At 05:11:19–05:11:22 one network Home from clear
+Media Player reached plain LG Home at 271 ms through 1535 ms.
+At 05:11:35 no CYTV overlay, no pending operation in either profile,
+Stop marker present, no watchdog marker, LG Home in both profiles,
+Chooser installed and inactive, no optional updater in the installed
+set. The restored null setting still has the removal risk above.
+
+### QA exit reconciliation for 51622575349 attempt 1
+
+Use the [original scope](#before-freeze-and-device-acceptance),
+[frozen checks](#selected-artifact-checks-for-v1360) and all
+[12 device rows](#device-cases-before-installation). Same project
+OLED55C3RLA, firmware 43.21.71, SDK 11.2.0, Magic Remote (model
+unknown), macOS ARM64, existing Root SSH. See the [installer
+digest](#c3-acceptance-session-on-24-december), [signed inputs](#signed-candidate-and-no-root-update)
+and the [24 December checkpoint](#qa-reconciliation-at-the-owner-pause).
+Results apply to this C3 and the specified input paths.
+
+| Case | Result | Observations and limits |
+| --- | --- | --- |
+| N1 | Pass | [Upgrade and static files](#signed-candidate-and-no-root-update), retained Stop, stable stock Home. See the separate removal failure below. |
+| N2 | Pass within scope | [Magyar persisted and Automatic restored](#signed-candidate-and-no-root-update). No original browser snapshot. [Ribbon refusal](2026-12-24-no-root-ribbon-reinstall.md) is a host result. |
+| N3 | Fail | [Playback continued](#signed-candidate-and-no-root-update), [one Live TV route missed](#live-tv-physical-settings-input-and-power-selection), [held OK advanced to a switch](#packaged-ok-hold-and-retained-client-checks). Physical short Home, Back and Settings handoff worked. |
+| N4 | Pass | [Physical triple Home](#no-root-cold-start-and-emergency-exit), transient overlay, Stop, release and subsequent stock Home verified. |
+| N5 | Pass | [Standby, restart, deliberate Stop and Start](#no-root-power-and-stop) and [AC startup](#no-root-cold-start-and-emergency-exit). Suspended rejection branches also have controller fixtures. |
+| RU-01 | Reused | [Runtime, W17, migration and adapter evidence](#pinned-controller-and-other-fixture-evidence). No hardware promotion outside the modern stock backend. |
+| RU-02 | Open in part | [Setup, integrity, relaunch, Magic controls and three successful network Preview repeats](#standard-root-on-c3). Repeated physical Preview is outstanding. |
+| RU-03 | Pass | [Physical emergency release](#root-power-transitions), [stock Home and explicit Off through restart](#update-and-rollback-gates-on-c3). Watchdog fault coverage on host. |
+| RU-04 | Fail | [Active restart and both standby intervals](#root-power-transitions) recovered via new boots. After AC restoration, controls responded but active guardian verification failed. |
+| RU-05 | Pass within scope | [Signed Root and retained rollback](#signed-root-update-and-retained-rollback), profile, terminals and owner-confirmed controls. One lost rollback acknowledgement. Interrupted replies on fixtures. |
+| RU-06 | Pass within scope | [Clean removal and LG Home](#update-and-rollback-gates-on-c3), [retained setup](#signed-root-update-and-retained-rollback) and [second cleanup](#returning-to-the-no-root-update-baseline). No injected live disconnect. |
+| RC1193-UPDATE | Pass within scope | [Engine repair](#update-and-rollback-gates-on-c3), [Root](#signed-root-update-and-retained-rollback) and [No-root](#signed-no-root-update-and-rollback) signed transitions and rollback. [Retained client simulations](#packaged-ok-hold-and-retained-client-checks) and [interruption fixtures](#pinned-controller-and-other-fixture-evidence) supplement private transport. No public OTA test. |
+
+Twelve rows selected. Eight observed passes, two observed failures,
+one covered by existing evidence and one open in part. The open part
+of RU-02 is a single untested physical input check. No whole-case
+deferrals or additional blocked rows. The only approved deferral is
+listening for audible sound. The separate repeated Magic Preview
+check needs the owner at the C3 with the candidate Root installation
+active. Network OK cannot identify physical repeat or pointer behavior.
+Root had already been removed before this omission was identified.
+Requested an owner decision before another supervised edition change.
+There is no approval to defer it. No independent automated scenario
+remains outstanding. Keep the exit check open and hold product fixes.
+
+Across the eight original RC1193 parent IDs, PAIR reuses the
+[P00 transition](#pre-dispatch-results), ENGINE and PROFILE passed
+within scope, POWER passed the selected cases and UPDATE verified
+the private transitions. HOME and ROOT retain the N3 and RU-04
+failures. DELIVERY passed its [build and installer audit](#installer-audit)
+but retains an additional unassisted removal failure. This cross-cutting
+finding remains separate from N1's upgrade and RU-06's Root removal.
+The opt-in Homebrew installer and unqualified backends remain outside
+promotion.
+
+### Consolidated findings for release review
+
+1. N3. The owner observed a held Magic OK opening a category and
+   toggling a setting. Unflagged repeated keydowns reached a write in
+   both packaged No-root versions. The actual repeat flag and final
+   value of the affected setting are unknown.
+2. N3. One network Home from Live TV had no CYTV popup within 12 s.
+   An earlier network attempt and the physical press succeeded.
+3. N3. The silent LG browser movie progressed behind full Home.
+   A separate Pause reply indicated success but the movie only stopped
+   on a further command with the popup dismissed. No inference about
+   audible output or other players.
+4. RC1193-DELIVERY. [Unassisted No-root removal](#removal-failure-before-root-setup)
+   failed with null Home, two LG profiles and an inactive Chooser.
+   [Explicit LG selection](#owner-approved-lg-home-selection-and-continuation)
+   let the same removal finish. This assisted outcome leaves the
+   original refusal unresolved.
+5. RU-04. After mains restoration, fresh pulses and visible Root Home
+   coexisted with `waiting-input` and an inactive guardian readback.
+   Emergency escape still worked. Actual protection remains unconfirmed.
+
+Track the [Root rollback response](#signed-root-update-and-retained-rollback)
+separately. The request lost confirmation while the operation proceeded.
+The recorded terminal state, matching files and Home verified recovery.
+Do not infer the on-screen dialog wording or count the reply as a
+second rollback. Preserve the earlier status readback limitations and
+transient emergency overlay. No public feed, new Homebrew promotion,
+other firmware or legacy hardware claim. No release acceptance token,
+main merge, publication or shipping notifications. The candidate stays
+in draft for review of the findings. Timing is in the
+[release PR](https://github.com/Razdva122/clean-your-tv-lg-webos/pull/1193).
+Active time per issue was not measured.
