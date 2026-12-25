@@ -158,6 +158,7 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
                 : {
                     returnValue: !activityDenied,
                     available: available && !denied,
+                    previewBlocked: window.previewBlocked,
                     state: backend,
                     started: started && !denied,
                     reason: denied ? 'popup-unavailable' : undefined
@@ -433,6 +434,41 @@ const uiFile = path.join(root, 'launcher/screensaver-settings.js');
         );
       }
       if (edition === 'root') {
+        const preview = page.locator('#screensaverPreview');
+        const hint = page.locator('#screensaverPreviewHint');
+        await page.evaluate(() => {
+          window.previewBlocked = 'foreground';
+          HomeScreensaver.activate(true);
+        });
+        assert.equal(await preview.isDisabled(), true);
+        assert.equal(await toggle.isEnabled(), true);
+        assert.match(await hint.innerText(), /one app/);
+        await page.evaluate(() => {
+          delete window.previewBlocked;
+          HomeScreensaver.activate(true);
+        });
+        assert.equal(await preview.isEnabled(), true);
+        assert.match(await hint.innerText(), /Press Back/);
+        // The surface can change after the button was enabled.
+        await page.evaluate(() => {
+          window.previewBlocked = 'foreground';
+          started = false;
+        });
+        await preview.click();
+        assert.equal(await preview.isDisabled(), true);
+        assert.match(await hint.innerText(), /one app/);
+        await page.evaluate(() => {
+          available = false;
+          HomeScreensaver.activate(true);
+        });
+        assert.match(await status.innerText(), /one app/);
+        assert.equal(await hint.isHidden(), true);
+        await page.evaluate(() => {
+          available = true;
+          delete window.previewBlocked;
+          window.dispatchEvent(new Event('focus'));
+        });
+        assert.equal(await preview.isEnabled(), true);
         for (const launches of [true, false]) {
           await page.evaluate((launches) => {
             calls = [];
