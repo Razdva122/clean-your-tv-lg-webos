@@ -12,6 +12,8 @@ Klikněte na obrázek svého zařízení. Tlačítka stahují nejnovější zve�
 [![Stáhnout — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Stáhnout — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
+Pokud Homebrew Channel nabízí oba instalátory, zvolte **CYTV Root Setup** pouze na televizoru s přístupem root. V režimu Developer Mode bez přístupu root otevřete **CYTV No-root Setup**. Potvrďte přidání katalogu a nainstalujte nejprve CYTV Home a poté CYTV Helper. Po každé instalaci se vraťte do Setup. Při zobrazení 2/2 otevřete Helper a potvrďte párování LG.
+
 ## 2. Připravte televizor
 
 Zapněte TV a připojte ji ke stejné domácí síti jako počítač nebo telefon. Na vyžádání povolte aplikaci CYTV přístup k místní síti.

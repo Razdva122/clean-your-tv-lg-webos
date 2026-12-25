@@ -12,6 +12,8 @@ Clean Your TV आपके LG webOS के लिए निजी होम स�
 [![डाउनलोड — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![डाउनलोड — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
+अगर Homebrew Channel में दोनों इंस्टॉलर दिखें, तो **CYTV Root Setup** सिर्फ़ रूट किए गए टीवी पर चुनें। बिना रूट के Developer Mode में **CYTV No-root Setup** खोलें। कैटलॉग जोड़ने की पुष्टि करें और पहले CYTV Home, फिर CYTV Helper इंस्टॉल करें। हर इंस्टॉलेशन के बाद Setup पर वापस जाएँ। 2/2 दिखने पर Helper खोलें और LG पेयरिंग की अनुमति दें।
+
 <a id="ससकरण-चन"></a>
 
 <a id="सथपन-स-पहल"></a>
