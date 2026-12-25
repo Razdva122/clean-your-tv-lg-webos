@@ -17,6 +17,7 @@
     var options = {},
       offer = null,
       transaction = null,
+      unconfirmedRollback = null,
       previous,
       timer,
       generation = 0;
@@ -153,6 +154,34 @@
     function readStatus() {
       return rpc('status', tileRecovery() ? { edition: options.edition } : {});
     }
+    function restoring(state) {
+      return (
+        state &&
+        (state.phase === 'rolling-back' || state.phase === 'verifying-rollback')
+      );
+    }
+    function acceptStatus(state) {
+      if (unconfirmedRollback) {
+        // A delayed worker may still expose the pre-rollback offer. Only
+        // progress on the requested transaction can confirm this request.
+        if (
+          !state ||
+          state.id !== unconfirmedRollback ||
+          state.edition !== options.edition ||
+          !(
+            restoring(state) ||
+            state.phase === 'rolled-back' ||
+            state.phase === 'aborted' ||
+            (state.phase === 'recovery-required' &&
+              state.phase !== transaction.phase)
+          )
+        )
+          return;
+        unconfirmedRollback = null;
+      }
+      transaction = state;
+      errorText = '';
+    }
     function enabled() {
       return buttons.filter(function (button) {
         return !button.hidden && !button.disabled;
@@ -246,6 +275,10 @@
               : offer && offer.canInstall
                 ? t('A signed system update is available.')
                 : t('Your apps and settings stay saved.');
+      if (unconfirmedRollback)
+        message.textContent +=
+          '\n' +
+          t('Keep the TV powered on. Status will refresh automatically.');
       if (!recovery && phase && checkError)
         message.textContent += '\n' + t(checkError);
       if (
@@ -316,6 +349,7 @@
       buttons[1].disabled =
         busy ||
         polling ||
+        !!unconfirmedRollback ||
         !!active() ||
         otherEdition() ||
         !profileAvailable() ||
@@ -332,6 +366,8 @@
       buttons[3].disabled =
         busy ||
         polling ||
+        !!unconfirmedRollback ||
+        !!restoring(transaction) ||
         otherEdition() ||
         !transaction ||
         transaction.canRollback !== true;
@@ -409,8 +445,7 @@
       return readStatus()
         .then(function (state) {
           if (request !== generation) return;
-          transaction = state;
-          errorText = '';
+          acceptStatus(state);
           if (check) return checkOffer(request);
         })
         .catch(function (error) {
@@ -425,7 +460,12 @@
     }
     function operation(method, payload) {
       if (busy || polling || !visible() || otherEdition()) return;
-      var request = generation;
+      var request = generation,
+        rollbackId =
+          method === 'rollback' &&
+          transaction &&
+          !transaction.engineUpdate &&
+          transaction.id;
       busy = true;
       errorText = '';
       clearTimeout(timer);
@@ -435,11 +475,25 @@
       }
       rpc(method, payload)
         .then(function (state) {
-          if (request === generation && state && state.phase)
-            transaction = state;
+          if (request !== generation) return;
+          if (state && state.phase) transaction = state;
+          else if (rollbackId)
+            throw Error('Invalid updater response. Open Recovery.');
         })
         .catch(function (error) {
-          if (request === generation) errorText = error.message;
+          if (request !== generation) return;
+          errorText = error.message;
+          if (!rollbackId) return;
+          unconfirmedRollback = rollbackId;
+          render(true);
+          return readStatus().then(
+            function (state) {
+              if (request === generation) acceptStatus(state);
+            },
+            function () {
+              // Retain the original error and let the normal status poll continue.
+            }
+          );
         })
         .then(function () {
           if (request !== generation) return;
@@ -650,6 +704,7 @@
         } else {
           stickyError = '';
           if (
+            unconfirmedRollback ||
             otherEdition() ||
             (tileRecovery() && !(transaction && transaction.id))
           )
@@ -750,7 +805,7 @@
       if (panel.hidden) previous = document.activeElement;
       busy = true;
       polling = false;
-      transaction = offer = null;
+      transaction = offer = unconfirmedRollback = null;
       stickyError = options.error || '';
       errorText = checkError = '';
       recovery = options.recovery === true;
