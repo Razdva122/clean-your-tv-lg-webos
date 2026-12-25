@@ -8,37 +8,31 @@
     "sourceProfile": "https://github.com/invrnt"
   },
   "sourceRepository": "https://github.com/invrnt/tv-themes",
-  "sourceCommit": "51b65fe670dde710f8409eadc238137345075e80",
-  "descriptorUrl": "https://raw.githubusercontent.com/invrnt/tv-themes/71ab7552df27b67c48100c9faf36e7e5b30ea8d8/distributions/minimal/1.0.1/cytv-theme.json",
-  "descriptorSha256": "42ba8d15fce491e2cb4474c42333ab8489c8fba5d35fd7a80513bce73351bf22",
-  "themeVersion": "1.0.1",
+  "sourceCommit": "26f68bcbbdb7ba7d93a6bb94f718215e17e34d94",
+  "descriptorUrl": "https://raw.githubusercontent.com/invrnt/tv-themes/129b0c04011f391bad60caa5a49fcab0ce724801/distributions/minimal/1.1.0/cytv-theme.json",
+  "descriptorSha256": "bc0a3706e58d9592d763b5f96d0e29b004d703fd9930792a96ad326ffd5583a2",
+  "themeVersion": "1.1.0",
   "themeApiVersion": 1,
   "license": "MIT",
-  "creditsFile": "assets/invrnt--tv-themes--minimal/42ba8d15fce491e2cb4474c42333ab8489c8fba5d35fd7a80513bce73351bf22/documents/1-4f96effe278b5a2dff68d0c190e8131fb2277d402a0e8832513c69325d88744f.txt",
+  "creditsFile": "assets/invrnt--tv-themes--minimal/bc0a3706e58d9592d763b5f96d0e29b004d703fd9930792a96ad326ffd5583a2/documents/1-37598ee76c089ce0368c5cfb58fceb06732b6fcf41b8bf612ce22eea12b9e0bb.txt",
   "previewFiles": [
-    "assets/invrnt--tv-themes--minimal/42ba8d15fce491e2cb4474c42333ab8489c8fba5d35fd7a80513bce73351bf22/assets/preview-ac673ebcfde73a01aebea17820db511ec380ce5ca51397a6da58e9e59b390345.png",
-    "assets/invrnt--tv-themes--minimal/42ba8d15fce491e2cb4474c42333ab8489c8fba5d35fd7a80513bce73351bf22/assets/preview-inputs-46e5d5d271fbca12bf322cc6f135705af78a1a05475e8cac8e3eefaff4db952a.png"
+    "assets/invrnt--tv-themes--minimal/bc0a3706e58d9592d763b5f96d0e29b004d703fd9930792a96ad326ffd5583a2/assets/preview-e04090f1b205bf23177d882c0051d4d8d193489501ed6e55a0075636ded3ce84.png",
+    "assets/invrnt--tv-themes--minimal/bc0a3706e58d9592d763b5f96d0e29b004d703fd9930792a96ad326ffd5583a2/assets/preview-inputs-336c97976a7f8cedbbb891f89bbea04008e212a3311a95a6af14e23a15a30f3a.png"
   ],
   "tags": [
     "dark",
     "minimal"
   ],
   "addedAt": "2026-10-30",
-  "reviewedAt": "2026-10-31",
+  "reviewedAt": "2026-12-25",
   "evidence": [
     {
       "kind": "browser",
-      "summary": "Maintainer review on release/next plus PR #197, Home 1.6.1 runtime: local synthetic preview applies Minimal in No-root and Root; Home focus, Inputs navigation/back and standard Settings checked in both editions. No-root app library was checked with a hidden reference app: focused and unfocused names remain readable and adding it back works. Automated inline preview checks block external HTTPS and cover both editions, offline theme selection and preserved app order. Catalogue order keeps existing themes first and appends Minimal. This is browser acceptance only; no new physical-TV testing."
-    },
-    {
-      "kind": "browser",
-      "summary": "Toolkit preview and screenshots command (No-root, Home 1.6.0 runtime from release v1.5.2): Home with dock and grid focus, header shortcut focus and the Inputs menu; standard Settings isolation captured. Physical remote behavior is not covered by the browser check. 1.0.1: app library rows keep white names and a dark focus, checked in the preview."
+      "summary": "Author check of 1.1.0 with a runtime exported from clean release v1.36.0 (No-root, synthetic apps): Home with dock and grid focus, Inputs menu and standard Settings isolation. The weather rules are the ones from the maintainer fork; their rendering was not checked again."
     },
     {
       "kind": "device",
-      "summary": "LG 60UN7310PDA, webOS 5.6.2, firmware 04.64.00, Magic Remote, No-root, Home 1.6.0 + Helper 0.6.20. Sent with Receive from computer and applied. Home rendered as in the preview and the owner uses it daily. App library, Inputs, reorder, standby and cold boot not checked on the device. The first receiver attempt showed Theme receiver unavailable; Retry worked.",
-      "url": "https://github.com/razdva122/clean-your-tv-lg-webos/issues/196"
+      "summary": "LG 60UN7310PDA, webOS 5.6.2, No-root, Home 1.27.0 in a local build with unrelated changes. A build of 1.1.0 with the same rules but the previous preview images and a different minimum Home version was installed and previewed: dock and grid focus render as in the browser. App library, Inputs, weather, reorder, standby and cold boot were not checked on the device."
     }
-  ],
-  "availability": "removed"
+  ]
 }

@@ -34,5 +34,6 @@
       "summary": "Temporary maintainer fork authorized for weather integration. Original source: https://github.com/invrnt/tv-themes. Original author/license/asset credits retained. Fork has a distinct identity; existing upstream installations are not silently replaced."
     }
   ],
-  "upstreamRepository": "https://github.com/invrnt/tv-themes"
+  "upstreamRepository": "https://github.com/invrnt/tv-themes",
+  "availability": "removed"
 }

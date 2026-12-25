@@ -57,18 +57,18 @@
       "digest": "1b9284d2ee91d0fea152da20f081e2c23336fc3554323f8685613034ca7fd7a5"
     },
     {
-      "packageSize": 98864,
+      "packageSize": 104026,
       "has4k": false,
       "hasVideo": false,
-      "id": "github:razdva122/tv-themes:minimal",
+      "id": "github:invrnt/tv-themes:minimal",
       "title": "Minimal",
       "version": "1.1.0",
       "author": "invrnt",
       "license": "MIT",
       "description": "Pure black, four large cards with no dock band, soft shadows and a quiet header without the greeting.",
-      "preview": "theme-catalog/razdva122--tv-themes--minimal/47e4bdcdb3ab8dd3e28c6d0088125c67e2c994fe532d541970d13b1c173aacc8/preview.png",
-      "url": "https://raw.githubusercontent.com/razdva122/tv-themes/1efae76b5d4b1f4069b711a5eb6006f3bb703581/distributions/minimal/1.1.0/cytv-theme.json",
-      "digest": "47e4bdcdb3ab8dd3e28c6d0088125c67e2c994fe532d541970d13b1c173aacc8"
+      "preview": "theme-catalog/invrnt--tv-themes--minimal/bc0a3706e58d9592d763b5f96d0e29b004d703fd9930792a96ad326ffd5583a2/preview.png",
+      "url": "https://raw.githubusercontent.com/invrnt/tv-themes/129b0c04011f391bad60caa5a49fcab0ce724801/distributions/minimal/1.1.0/cytv-theme.json",
+      "digest": "bc0a3706e58d9592d763b5f96d0e29b004d703fd9930792a96ad326ffd5583a2"
     },
     {
       "packageSize": 54752,
