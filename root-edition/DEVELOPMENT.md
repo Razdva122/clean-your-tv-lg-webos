@@ -249,13 +249,15 @@ the launcher gate as well. Only a pending product request bound to Home
 Chooser can initialize this null override through the existing one-shot LG
 Home setup journal. An unrelated or inactive request cannot authorize it.
 
-During removal, Home Chooser can clear the settings service's
-`defaultApps.home` override to explicit JSON null. The coordinator accepts
-this only with the external manager record, no local routing evidence,
-Home Chooser installed, no selected launcher or gate, and LG Home in both
-the default and idle profiles. It records `chooser-stock` before package
-removal. The final cleanup repeats the live checks against this receipt
-after private files retire. A missing settings key follows the existing
+Home Chooser can clear the settings service's `defaultApps.home` override
+to explicit JSON null. Removal requires an installed Chooser with no
+selected launcher or gate, no local routing evidence and LG Home in both
+the default and idle profiles. A managed Root installation uses the
+external manager receipt (`chooser-stock`). Without that receipt, the
+installer requires the independent stock-profile checks, including a
+verified handoff for a No-root successor and an empty routing backup
+(`chooser-profiles`). Retries and final cleanup recheck the recorded
+route before reporting success. A missing key follows the existing
 stock-profile rules. Removal never writes a replacement Home setting.
 
 For the non-compositor Chooser setup, restoring the service files alone

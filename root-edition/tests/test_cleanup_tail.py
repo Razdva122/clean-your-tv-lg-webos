@@ -1059,6 +1059,17 @@ class CleanupTail(unittest.TestCase):
 
     def test_chooser_null_tail_rechecks_stock_and_launcher(self):
         self.record.update(routes={'mode': 'chooser-stock'}, profileless_cleanup_eligible=True)
+        self.check_chooser_tail()
+
+    def test_chooser_profiles_tail_requires_both_stock_and_inactive_chooser(self):
+        _, name, binding = self.no_root_successor_records()
+        self.write(name, binding)
+        self.write('routing-backup-'+ID+'.json', {})
+        self.record.update(stage='private-cleanup', routes={'mode': 'chooser-profiles'},
+                           profileless_cleanup_eligible=True)
+        self.check_chooser_tail()
+
+    def check_chooser_tail(self):
         self.write('clean-removal-'+ID+'.json', self.record)
         (self.base/'media/developer/apps/usr/palm/applications/org.webosbrew.homechooser').mkdir(parents=True)
         mount = self.base/'proc/self/mountinfo'
@@ -1076,6 +1087,10 @@ class CleanupTail(unittest.TestCase):
         mount.write_text(original.replace(' /usr ', ' /usr/bin/com.webos.app.home '))
         self.assertNotEqual(self.run_tail(**env)[0].returncode, 0)
         mount.write_text(original)
+        if self.record['routes']['mode'] == 'chooser-profiles':
+            self.write('routing-backup-'+ID+'.json', {'unexpected': 'evidence'})
+            self.assertNotEqual(self.run_tail(**env)[0].returncode, 0)
+            self.write('routing-backup-'+ID+'.json', {})
         for change in (dict(IDLE_HOME='other'), dict(PROFILE_HOME='other'), dict(SETTINGS_ERROR='')):
             self.assertNotEqual(self.run_tail(**dict(env, **change))[0].returncode, 0)
         result, reply = self.run_tail(**env)
@@ -1149,8 +1164,7 @@ class CleanupTail(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(reply['stage'], 'verified-clean')
 
-    def prepare_no_root_successor_cleanup(self):
-        self.compositor_record()
+    def no_root_successor_records(self):
         journals = dict.fromkeys(('deploy', 'root-bootstrap', 'root-update', 'system-bootstrap',
                                  'system-engine', 'system-update'))
         journals['deploy'] = {'version': 1, 'app': 'com.cleanyourtv.root.preview',
@@ -1176,12 +1190,16 @@ class CleanupTail(unittest.TestCase):
         binding = dict(schema=1, protocol='no-root-root-handoff-v1', operation=successor, lease=lease,
             plan_sha256='a'*64, source_sha256='b'*64, effects_started=True, completed=True,
             predecessor={'operation': predecessor, 'removal': removal, 'lease': fence})
+        return root, original_lease['journal'], binding
+
+    def prepare_no_root_successor_cleanup(self):
+        self.compositor_record()
+        root, name, binding = self.no_root_successor_records()
         settings_error = {'returnValue': False, 'errorText': 'There is no matched result from DB'}
         profiles_error = {'returnValue': False, 'errorCode': -1,
                           'errorText': 'Service does not exist: com.webos.service.systemprofile.'}
         env = dict(NO_SYNC='1', SYSTEM_DEVICE='1', SETTINGS_ERROR=json.dumps(settings_error),
                    MISSING_PROFILES='1', PROFILE_ERROR=json.dumps(profiles_error))
-        name = original_lease['journal']
         self.write(name, {**binding, 'completed': False})
         result, _ = self.run_tail(MODE='capture-stock-proof', **env)
         self.assertNotEqual(result.returncode, 0)
