@@ -204,6 +204,32 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
           this.call = function (uri, raw) {
             const command = JSON.parse(raw).command;
             window.calls.push(command);
+            if (command.includes(' inspect-progress ')) {
+              this.onservicecallback(
+                JSON.stringify({
+                  returnValue: true,
+                  stdoutString: JSON.stringify({
+                    state: 'checking',
+                    completed: window.model.count
+                  })
+                })
+              );
+              return;
+            }
+            if (window.model.count && command.includes(' inspect ')) {
+              window.finishCheck = () =>
+                this.onservicecallback(
+                  JSON.stringify({
+                    returnValue: true,
+                    stdoutString: JSON.stringify({
+                      state: 'no_root_ready',
+                      edition: 'no-root',
+                      candidate_sha256: SHA
+                    })
+                  })
+                );
+              return;
+            }
             let reply;
             if (
               window.model.execDenied ||
@@ -353,6 +379,33 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     return { context, page };
   }
   try {
+    const blockedSetup = await fixture(
+      {
+        state: 'no_root_unavailable',
+        edition: 'no-root',
+        code: 'existing-installation'
+      },
+      'ru'
+    );
+    await blockedSetup.page
+      .getByText(/Новая установка не началась/)
+      .waitFor({ timeout: 5000 });
+    await blockedSetup.context.close();
+    const watching = await fixture({ state: 'fresh', count: 3 });
+    await watching.page
+      .locator('[data-check=installer-payload][data-status=running]')
+      .waitFor({ timeout: 5000 });
+    assert.equal(await watching.page.locator('[data-status=pass]').count(), 3);
+    await watching.page.evaluate(() => {
+      window.model.count = 6;
+    });
+    await watching.page
+      .locator('[data-check=product-state][data-status=running]')
+      .waitFor({ timeout: 5000 });
+    assert.equal(await watching.page.locator('#install').count(), 0);
+    await watching.page.evaluate(() => window.finishCheck());
+    await watching.page.locator('#install').waitFor();
+    await watching.context.close();
     const fallback = await fixture({
       state: 'no_root_ready',
       edition: 'no-root'
@@ -378,6 +431,10 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     await fallback.page.locator('#install').click();
     await fallback.page.locator('#confirm').click();
     await fallback.page.locator('[data-screen=no-root-progress]').waitFor();
+    assert.equal(
+      await fallback.page.locator('#setup-checklist-title').innerText(),
+      'Install No-root'
+    );
     for (const [key, label] of [
       ['no-root-pairing', 'Read TV data locally'],
       ['no-root-install', 'Install No-root components'],
@@ -518,6 +575,10 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       0
     );
 
+    assert.equal(
+      await russianFallback.page.locator('#setup-checklist-title').innerText(),
+      'Установка No-root'
+    );
     for (const [key, label] of [
       ['no-root-pairing', 'Чтение данных телевизора'],
       ['no-root-install', 'Установка компонентов No-root'],
@@ -554,7 +615,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     await p.locator('#install').focus();
     assert(
       (await p.evaluate(() => calls)).every((c) =>
-        c.endsWith(' inspect --prepare-supervisor')
+        / inspect --prepare-supervisor( --progress [a-f0-9]{32})?$/.test(c)
       ),
       'opening reviews the full installation'
     );
@@ -1566,7 +1627,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       await p.locator('#refresh').click();
       assert(
         (await p.evaluate(() => calls)).every((c) =>
-          c.endsWith(' inspect --prepare-supervisor')
+          / inspect --prepare-supervisor( --progress [a-f0-9]{32})?$/.test(c)
         ),
         'retry only inspects'
       );

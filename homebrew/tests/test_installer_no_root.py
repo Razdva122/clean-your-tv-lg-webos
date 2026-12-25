@@ -381,6 +381,15 @@ class OriginalOperationTest(unittest.TestCase):
             self.assertEqual(self.backend.inspect_setup(coordinator, None, 'b' * 64), status)
 
     def test_desktop_removal_reenrollment_rechecks_reviewed_final_fence(self):
+        self.check_desktop_handoff(None)
+
+    def test_older_verified_homebrew_removal_followed_by_desktop_root_cleanup(self):
+        old = '7' * 32
+        with patch.object(self.backend, 'removal_completed',
+                          side_effect=lambda removal, *, require_current=True: removal == old and not require_current):
+            self.check_desktop_handoff(old)
+
+    def check_desktop_handoff(self, historical):
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary).resolve()
@@ -389,6 +398,8 @@ class OriginalOperationTest(unittest.TestCase):
             coordinator = self.backend.Coordinator(folder / 'operations')
             previous = coordinator.reserve('a' * 32, 'b' * 64, 'c' * 64)
             previous.update(stage='complete', result={'system_updates': True})
+            if historical:
+                previous['removal'] = historical
             coordinator.write(previous)
             handoff = dict(operation='d' * 32, removal='e' * 32, lease='f' * 32)
             owner = dict(schema=1, owner='clean-removal', stage='verified-clean', terminal=False,

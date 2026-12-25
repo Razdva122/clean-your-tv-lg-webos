@@ -1610,9 +1610,25 @@
       '安裝 No-root？Home Helper 將直接讀取電視的應用程式、輸入、使用中視窗和電源狀態，無需網路配對。'
     ]
   };
-  keys.push('localInventory', 'localInstallConfirm');
+  var previousSetup = {
+    'en': 'Could not verify the previous installation or its removal. No new installation started.',
+    'ru': 'Не удалось подтвердить состояние прежней установки или её удаление. Новая установка не началась.',
+    'de': 'Die vorherige Installation oder ihre Entfernung konnte nicht bestätigt werden. Keine neue Installation gestartet.',
+    'es': 'No se pudo verificar la instalación anterior o su eliminación. No se inició otra instalación.',
+    'pt-BR':
+      'Não foi possível verificar a instalação anterior ou sua remoção. Nenhuma nova instalação foi iniciada.',
+    'fr': 'Impossible de vérifier l’installation précédente ou sa suppression. Aucune nouvelle installation lancée.',
+    'it': 'Impossibile verificare la precedente installazione o la sua rimozione. Nessuna nuova installazione avviata.',
+    'ko': '이전 설치 또는 삭제를 확인할 수 없어 새 설치를 시작하지 않았습니다.',
+    'hi': 'पिछली स्थापना या उसके हटाए जाने की पुष्टि नहीं हो सकी। नई स्थापना शुरू नहीं हुई।',
+    'pl': 'Nie udało się potwierdzić poprzedniej instalacji lub jej usunięcia. Nie rozpoczęto nowej instalacji.',
+    'cs': 'Předchozí instalaci nebo její odebrání nelze ověřit. Nová instalace nebyla zahájena.',
+    'zh-Hans': '无法验证之前的安装或卸载状态。尚未开始新安装。',
+    'zh-Hant': '無法驗證先前的安裝或移除狀態。尚未開始新安裝。'
+  };
+  keys.push('localInventory', 'localInstallConfirm', 'previousSetupUnverified');
   Object.keys(rows).forEach(function (code) {
-    rows[code] = rows[code].concat(localCopy[code]);
+    rows[code] = rows[code].concat(localCopy[code], previousSetup[code]);
   });
   var names = {
     'en': 'English',

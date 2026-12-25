@@ -398,12 +398,65 @@ function runRemoval(deps, request) {
         });
     });
 }
-function run(args, deps) {
+// A private, exclusive, short-lived file conveys only a completed-step
+// count. No paths or contents are passed through to the UI. The final
+// inspection reply remains the only source of admission decisions.
+function progressPath(token) {
+  return '/tmp/cytv-inspect-' + token;
+}
+function progressWriter(token) {
+  var fs = require('fs'),
+    fd,
+    path = progressPath(token);
+  try {
+    fd = fs.openSync(path, 'wx', 384);
+  } catch (_) {
+    return null;
+  }
+  return {
+    mark: function (count) {
+      try {
+        fs.ftruncateSync(fd, count);
+      } catch (_) {}
+    },
+    close: function () {
+      try {
+        fs.closeSync(fd);
+      } catch (_) {}
+      try {
+        fs.unlinkSync(path);
+      } catch (_) {}
+    }
+  };
+}
+function progressCount(token) {
+  try {
+    var s = require('fs').lstatSync(progressPath(token));
+    if (
+      s.isFile() &&
+      s.uid === 0 &&
+      s.nlink === 1 &&
+      (s.mode & 511) === 384 &&
+      s.size <= 7
+    )
+      return s.size;
+  } catch (_) {}
+  return 0;
+}
+function run(args, deps, writer) {
   var deadline = Date.now() + 150000;
   var evidence,
     boundary = 'node-version';
   function checked(check, status) {
-    if (evidence) evidence.checks[check] = status;
+    if (evidence) {
+      evidence.checks[check] = status;
+      if (writer) {
+        var count = 0;
+        var keys = Object.keys(evidence.checks);
+        while (evidence.checks[keys[count]] === 'pass') count++;
+        writer.mark(count);
+      }
+    }
   }
   function unsupported(code) {
     return withEvidence({ state: 'unsupported', code: code }, evidence);
@@ -600,6 +653,28 @@ function run(args, deps) {
 function main(args) {
   // Old firmware may have neither Promise nor the runtime module's Node APIs.
   // A version from the local executable can explain this installer prerequisite.
+  var token, writer;
+  if (
+    args.length === 2 &&
+    args[0] === 'inspect-progress' &&
+    /^[a-f0-9]{32}$/.test(args[1])
+  ) {
+    process.stdout.write(
+      JSON.stringify({ state: 'checking', completed: progressCount(args[1]) }) +
+        '\n'
+    );
+    return;
+  }
+  if (
+    args.length === 4 &&
+    args[0] === 'inspect' &&
+    args[1] === '--prepare-supervisor' &&
+    args[2] === '--progress' &&
+    /^[a-f0-9]{32}$/.test(args[3])
+  ) {
+    token = args[3];
+    args = args.slice(0, 2);
+  }
   var version = process.versions.node;
   if (/^[0-7]\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
     var inspection =
@@ -634,11 +709,15 @@ function main(args) {
     }
     return;
   }
-  run(args).then(
+  if (token && process.geteuid && process.geteuid() === 0)
+    writer = progressWriter(token);
+  run(args, undefined, writer).then(
     function (result) {
+      if (writer) writer.close();
       process.stdout.write(JSON.stringify(result) + '\n');
     },
     function () {
+      if (writer) writer.close();
       process.stdout.write(
         JSON.stringify({
           state: 'unsupported',

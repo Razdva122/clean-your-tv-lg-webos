@@ -11,7 +11,8 @@
     key = 'cytv.installer.operation',
     editionKey = 'cytv.installer.operation.edition',
     cleanKey = 'cytv.installer.clean-removal';
-  var inspected = null,
+  var liveChecks = null,
+    inspected = null,
     job = null,
     operation = null,
     operationEdition = null,
@@ -116,6 +117,7 @@
     hint.textContent = t('navigation');
   }
   function observedChecks() {
+    if (liveChecks && screen === 'checking' && !job) return liveChecks;
     if (cleanOperation)
       return progress.observe(inspected, cleanResult, cleanFailure);
     return progress.observe(
@@ -149,7 +151,9 @@
       section = element('section', undefined, 'check-panel'),
       title = element(
         'h3',
-        label(installation ? 'installationTitle' : 'preflightTitle')
+        installation && job.edition === 'no-root'
+          ? t('noRootReview')
+          : label(installation ? 'installationTitle' : 'preflightTitle')
       ),
       list = element('ol', undefined, 'check-steps');
     title.id = 'setup-checklist-title';
@@ -991,7 +995,38 @@
         begin('checking', 'checking');
         drawChecks();
       }
-      read = bridge.inspect({ prepareSupervisor: true });
+      if (
+        !inspected &&
+        !job &&
+        bridge.watchInspection &&
+        root.crypto &&
+        root.crypto.getRandomValues
+      ) {
+        read = bridge
+          .watchInspection(uuid(), function (count) {
+            if (screen !== 'checking' || !refreshing) return;
+            liveChecks = {};
+            progress.preflight.forEach(function (name, index) {
+              liveChecks[name] =
+                index < count
+                  ? 'pass'
+                  : index === count
+                    ? 'running'
+                    : 'pending';
+            });
+            drawChecks();
+          })
+          .then(
+            function (result) {
+              liveChecks = null;
+              return result;
+            },
+            function (error) {
+              liveChecks = null;
+              throw error;
+            }
+          );
+      } else read = bridge.inspect({ prepareSupervisor: true });
     }
     read
       .then(function (result) {

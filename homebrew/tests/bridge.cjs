@@ -594,7 +594,13 @@ async function rejects(fn, expectedMessage) {
     ['status']
   );
   verdict = 'qa_local_c3';
-  const qa = await bootstrap.run(['inspect'], deps);
+  const counts = [];
+  const qa = await bootstrap.run(['inspect'], deps, {
+    mark(n) {
+      counts.push(n);
+    }
+  });
+  assert.deepEqual([...new Set(counts)], [1, 3, 4, 5, 6, 7]);
   assert.equal(qa.qa_local_c3, true);
   assert.equal(qa.state, 'no_root_ready');
   assert.equal(qa.checks['home-compatibility'], 'pass');

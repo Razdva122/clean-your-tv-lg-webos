@@ -40,6 +40,15 @@ without pairing, app icons and inputs, foreground and power transitions,
 restart and removal. Never publish this build. Test ordinary admission
 separately on the normal package.
 
+The inspection UI polls a per-request, temporary progress marker. Its size
+reports only the number of consecutive successful checks. The installer
+removes the empty or zero-filled marker when inspection finishes. Missing
+progress never authorizes setup. Only the final response can offer Install.
+
+When a desktop Root cleanup follows an older Homebrew No-root removal,
+verify the historical removal and recheck the current clean handoff against
+the reviewed candidate before archiving the previous operation.
+
 The private No-root setup receipt binds the accepted package selection and
 original operation. The installer verifies the provider marker through the
 normal Helper configuration flow. Before reporting completion it

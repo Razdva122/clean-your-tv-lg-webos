@@ -310,7 +310,14 @@ def removal_completed(removal, product=PRODUCT, *, require_current=True):
 
 def predecessor_clean(record, handoff):
     if 'removal' in record:
-        return removal_completed(record['removal'])
+        if not handoff:
+            return False
+        if handoff.get('removal') == record['removal']:
+            return removal_completed(record['removal'])
+        # A later desktop Root cleanup can supersede an earlier Homebrew
+        # cleanup. Require both proofs, including the live fence below.
+        if not removal_completed(record['removal'], require_current=False):
+            return False
     # Desktop cleanup has no Homebrew request binding. Fresh admission has
     # independently verified live absence and included this fence in the
     # reviewed candidate digest. Never retire partial work on this path.
@@ -651,13 +658,13 @@ def reserve_setup(coordinator, stage, pin, operation, candidate):
         removal = predecessor.get('removal')
         if (predecessor['operation'] == operation or
                 (not removal and predecessor['stage'] != 'complete') or
-                (removal and not removal_completed(removal))):
+                (removal and not removal_completed(removal, require_current=False))):
             raise UserError('The original setup still owns this TV.', reason_code='existing-installation')
         installer = make_installer(coordinator, stage, pin)
         approved = inspect_candidate(installer, pin)
         handoff = getattr(installer, '_root_handoff', None)
         if (approved.get('candidate_sha256') != candidate or not handoff
-                or (removal and handoff.get('removal') != removal) or not predecessor_clean(predecessor, handoff)):
+                or not predecessor_clean(predecessor, handoff)):
             raise UserError('Reviewed setup changed.', reason_code='root-admission-changed')
         try:
             retire_worker(coordinator.path(predecessor['operation']) / 'payload', predecessor['payload_sha256'])
