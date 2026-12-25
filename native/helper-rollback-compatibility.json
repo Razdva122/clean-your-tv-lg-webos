@@ -1,9 +1,9 @@
 {
-  "from_helper": "0.11.14",
-  "to_helper": "0.11.15",
-  "rollback_home": "1.26.0",
-  "rollback_sha256": "57de82d8fa0225e88507404b7e87e97ef3c632710dca2cf793c44eeb93644d76",
-  "prior_helper_sha256": "994315c7c4cd8c40c5c74b044f1fe7248e77f2ec6db88542a9f44a6a569ba668",
-  "candidate_archive_sha256": "783e6f2da999bec1679fcb511e0da32f65084ef0d0610701040a0dee008d9fce",
-  "acceptance": "2026-12-24 P00-A through P00-D on project OLED55C3RLA, 43.21.71 / SDK 11.2.0, macOS ARM64 cytv 0.30.0 source, No-root through saved Root SSH. Published v1.35.0 Home 1.26.0 FHD and Helper 0.11.14 checked against signed System catalogs. Home with candidate Helper 0.11.15 (IPK SHA-256 039c3957374e960a71cdde3c883dcd97e7af4f3b0983b2d4c7b6e28f97597f19) matched all 310 static application and service files. After closing the previous popup, one network HOME from Media Player opened a compositor-confirmed CYTV popup at 2.126s through 3.376s. SSAP reported LG Home underneath. Restore stopped Helper and returned network HOME to LG Home. The ordinary installer restored the published pair. All 310 static files matched again. Stop was retained, no pending operation, and one network HOME from Media Player reached stable LG Home. Physical keys, focus, HD hardware, standby, AC startup and OTA untested. See the #1193 verification ledger."
+  "from_helper": "0.11.15",
+  "to_helper": "0.11.22",
+  "rollback_home": "1.27.0",
+  "rollback_sha256": "773221e643e4d4fcad380b190d4c6ef28332df47d2698ad5b4ef80c649ee30db",
+  "prior_helper_sha256": "039c3957374e960a71cdde3c883dcd97e7af4f3b0983b2d4c7b6e28f97597f19",
+  "candidate_archive_sha256": "fb260ee8f6a73cefe6789bccbd5e6dda4830f59635ff8015254ac62c64af6fa5",
+  "acceptance": "2026-12-25 #1223 P00-A/B/C, project OLED55C3RLA, 43.21.71, SDK 11.2.0. macOS ARM64, No-root IPKs via project observed installer over saved Root SSH. Published v1.36.0 FHD Home 1.27.0 and Helper 0.11.15 checked against signed catalogs and release ZIP. Home with candidate Helper 0.11.22 (IPK SHA-256 699a129cab339d8c39376d7d05be2d0572e96785a98fe0e9c58575bcfd3828fe) matched all 286 static files. One network HOME from Media Player opened the com.gathin.tvhome popup on five compositor reads from 1.137 to 5.636 seconds. SSAP timed out waiting for a card because LG Home was underneath. After Stop, one network HOME from Media Player reached stable LG Home without the popup. No destructive reinstall, OTA, physical keys, HD, cold boot or standby tested."
 }
