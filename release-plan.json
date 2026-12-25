@@ -3,6 +3,11 @@
   "version": null,
   "changes": [
     {
+      "pr": 890,
+      "issues": [],
+      "summary": "Guide Homebrew users through No-root Home and Helper installation and let Root users choose who handles Home. Public catalog submission remains pending."
+    },
+    {
       "pr": 1220,
       "issues": [],
       "summary": "Offer an optional GitHub star link after a successful desktop, interactive CLI or Android installation"

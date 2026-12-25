@@ -560,7 +560,11 @@ class LocalDevice:
         if settings is None:
             result=deploy.install(root,migrate=options['migrate'])
         else:
-            result=deploy.install(root,migrate=options['migrate'],homebrew_settings=settings)
+            if getattr(self, 'explicit_cytv_home', False):
+                self.require_local_home_control(explicit=True)
+                result=deploy.install(root,migrate=options['migrate'],homebrew_settings=settings,cytv_home=True)
+            else:
+                result=deploy.install(root,migrate=options['migrate'],homebrew_settings=settings)
         if options['migrate']: _capture_migrated_baseline(root)
         return result
 
@@ -731,7 +735,7 @@ class LocalDevice:
         command = [deploy.python_command(ROOT), str(ROOT/'runtime/cli.py'), 'setup-enable', identifier]
         def dispatch():
             # The owner may have installed Home Chooser while setup was running.
-            self.require_local_home_control()
+            self.require_local_home_control(explicit=getattr(self, 'explicit_cytv_home', False))
             return deploy.command(command)
         return dispatch
 
@@ -765,12 +769,21 @@ class LocalDevice:
                             break
             except OSError:
                 launcher = None
-        return dict(installed=installed, launcher_active=launcher,
-                    external_home=observe(ROOT/'external-home.json'))
+        state = dict(installed=installed, launcher_active=launcher,
+                     external_home=observe(ROOT/'external-home.json'))
+        if installed and state['external_home'] is False:
+            try:
+                raw = safe_bytes(ROOT/'homebrew-setup.json', limit=128, uid=0)
+                if raw == b'{"schema":1,"manager":"cytv"}\n':
+                    state['cytv_selected'] = True
+            except (OSError, ValueError):
+                pass
+        return state
 
-    def require_local_home_control(self):
+    def require_local_home_control(self, explicit=False):
         state = self.home_chooser_state()
-        if any(state.get(field) is not False for field in ('installed', 'launcher_active', 'external_home')):
+        if (state.get('installed') is not explicit or state.get('launcher_active') is not False
+                or state.get('external_home') is not False):
             raise ValueError('home_chooser_control_unavailable')
 
     def require_lg_home_selected(self):
@@ -824,7 +837,7 @@ class LocalDevice:
         if self.inspect()['state']!='installed':raise ValueError('current_installation_required')
         self.validate_root_driver()
         # The existing public runtime gate owns the mutex, emergency/off and input checks.
-        self.require_local_home_control()
+        self.require_local_home_control(explicit=self.home_chooser_state().get('cytv_selected') is True)
         return deploy.runtime('enable')
 
     def restore(self):
@@ -1835,6 +1848,20 @@ class LocalDevice:
             executable=b''
             try:executable=os.readlink(process/'exe').encode().removesuffix(b' (deleted)');args.append(executable)
             except FileNotFoundError:pass
+            # The original supervisor dispatcher stays up until the locked
+            # removal phase drains it. Only exempt its exact service command
+            # from writer preflight. Worker modes and final checks stay strict.
+            if not (same_boot or all_processes or helpers_only):
+                code=SUPERVISOR/'code'
+                entry=str(code/'service-entry.py').encode()
+                if argv==[b'/usr/bin/node',str(code/'python_boot.js').encode(),str(SUPERVISOR).encode(),entry,b'service'] and executable==b'/usr/bin/node':
+                    continue
+                if argv and argv[1:] in ([entry,b'service'],[b'-B',entry,b'service']):
+                    import python_binding
+                    if (argv[0]==executable and python_binding._managed(os.fsdecode(executable)) or
+                            argv[0] in (executable,b'/usr/bin/python3') and
+                            re.fullmatch(rb'/usr/bin/python3(?:[.]\d+)?',executable)):
+                        continue
             if same_boot or all_processes:
                 if any(arg in identities for arg in argv):raise ValueError('live_original_worker')
                 try:args.append(os.readlink(process/'cwd').encode())

@@ -79,11 +79,15 @@ def tgz(files, executable=(), helper_state=False, directories=True, shared_direc
             entry = tarfile.TarInfo(name)
             entry.mtime = IPK_MTIME
             entry.type, entry.mode = tarfile.DIRTYPE, 0o755
-            if helper_state and name in ('usr/palm/applications/com.local.nativehome/state', 'usr/palm/services/com.local.nativehome.service/state'):
+            if helper_state and name in ('usr/palm/applications/com.local.nativehome/state', 'usr/palm/services/com.local.nativehome.service/state',
+                                          'usr/palm/applications/io.github.razdva122.cytvhelper/state',
+                                          'usr/palm/services/io.github.razdva122.cytvhelper.service/state'):
                 entry.uid, entry.gid, entry.mode = 5999, 5000, 0o770
                 entry.uname, entry.gname = 'prisoner', 'jailer'
             if name in ('usr/palm/services/com.gathin.tvhome.renewal/state',
-                        'usr/palm/services/com.gathin.tvhome.renewal/state/home-control'):
+                        'usr/palm/services/com.gathin.tvhome.renewal/state/home-control',
+                        'usr/palm/services/io.github.razdva122.cytvhome.renewal/state',
+                        'usr/palm/services/io.github.razdva122.cytvhome.renewal/state/home-control'):
                 # Native controller and jailed JS service have distinct UIDs.
                 # setgid keeps both sides' files in the shared jailer group.
                 entry.uid, entry.gid, entry.mode = 5999, 5000, 0o2770

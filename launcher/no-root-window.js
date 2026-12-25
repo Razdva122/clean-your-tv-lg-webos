@@ -72,6 +72,7 @@
     coldRevision,
     route,
     clearView,
+    visibleWake = false,
     checking = false,
     backgrounded = false,
     passive = false,
@@ -149,6 +150,18 @@
   }
   function receive(raw, cold) {
     var request = params(raw) || {};
+    if (window.CYTVScreenHost && request.params)
+      request = params(request.params) || {};
+    if (window.CYTVScreenHost) {
+      if (request.cytvScreensaver && Object.keys(request).length === 1) {
+        // A delayed idle offer cannot replace an interactive Home.
+        if (pending || checking || (!backgrounded && revision)) return;
+        hide();
+        window.CYTVScreenHost.show(request.cytvScreensaver);
+        return;
+      }
+      window.CYTVScreenHost.retire(false);
+    }
     if (request.cytvPrepareHome === true) {
       // A late background launch must leave a newer physical request alone.
       if (!revision) {
@@ -177,7 +190,9 @@
   }
   // WAM can hide a document before profile restoration loads the renderer.
   function hide() {
+    if (window.CYTVScreenHost) window.CYTVScreenHost.retire(false);
     observing = false;
+    visibleWake = false;
     backgrounded = true;
     ++revision;
     pending = null;
@@ -193,6 +208,7 @@
     hide();
   });
   window.addEventListener('blur', function () {
+    visibleWake = false;
     observe('blur');
     if (pending || checking) hide();
   });
@@ -222,6 +238,7 @@
 
   window.installNoRootWindow = function (call, readFocus, restoreFocus) {
     var mode = 'closed',
+      fromWakePending = false,
       generation = null,
       handoff,
       underlay = false,
@@ -407,8 +424,11 @@
     route = function () {
       if ((!ready && !deferredTheme) || !pending) return;
       var request = pending,
+        previousGeneration = generation,
+        fromWake = visibleWake,
         current = revision;
       pending = null;
+      visibleWake = fromWakePending = false;
       stopHandoff();
       settingsFromOverlay = false;
       checking = false;
@@ -426,6 +446,11 @@
       if (!Object.prototype.hasOwnProperty.call(request, 'cytvHome')) {
         if (resumeTheme(request)) return;
         underlay = false;
+        visibleWake =
+          window.CYTVTwoPackage === true &&
+          (request.reason === 'wake' || !request.reason) &&
+          !request.showHelper &&
+          !ribbon();
         show('full');
         return;
       }
@@ -455,8 +480,25 @@
           );
         } catch (ignore) {}
       }
-      // Never reveal the previous wallpaper while a physical request is pending.
-      paint('closed');
+      // Native input restoration can open Home without a wake reason or
+      // physical generation. Keep only the uninterrupted full view
+      // for one lookup, without granting input or assuming a free decoder.
+      fromWakePending =
+        fromWake &&
+        ready &&
+        mode === 'full' &&
+        !ribbon() &&
+        !backgrounded &&
+        !window.HomePageVisibility.isHidden();
+      if (fromWakePending) wallpaper('decoder-context', true);
+      if (
+        !window.CYTVTwoPackage ||
+        backgrounded ||
+        mode === 'closed' ||
+        (!fromWakePending && previousGeneration !== hint.generation) ||
+        window.HomePageVisibility.isHidden()
+      )
+        paint('closed');
       checking = true;
       var cold = current === coldRevision && (!closeOnDismiss || webOS4),
         started = Date.now(),
@@ -650,7 +692,7 @@
       },
       acceptsInput: function (code) {
         return (
-          (ready && mode !== 'closed') ||
+          (ready && mode !== 'closed' && !(checking && fromWakePending)) ||
           (checking && (code === 461 || code === 27))
         );
       },
@@ -688,6 +730,7 @@
         return { activation: activation, generation: generation };
       },
       beginLaunch: function () {
+        visibleWake = false;
         if (handoff) handoff.launches++;
         return this.token();
       },

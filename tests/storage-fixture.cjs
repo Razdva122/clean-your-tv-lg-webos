@@ -10,6 +10,7 @@ function create(io, prepare) {
     function () {
       return true;
     };
+  result.isLocal = require('../native/app/state-permissions').isLocal;
   result.atomicRecord = function (directory, kind, bytes, options) {
     var name =
       {

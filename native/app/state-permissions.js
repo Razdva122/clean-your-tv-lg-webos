@@ -4,6 +4,11 @@ var fs = require('fs'),
   c = fs.constants || require('constants'),
   crypto = require('crypto'),
   events = require('./contract-events');
+function isLocal(value) {
+  return (
+    !!value && value.provider === 'local-v1' && Object.keys(value).length === 1
+  );
+}
 function buffer(value) {
   return typeof Buffer.from === 'function'
     ? Buffer.from(value)
@@ -763,8 +768,7 @@ function session(directory, options, action) {
       !value ||
       typeof value !== 'object' ||
       Array.isArray(value) ||
-      typeof value.key !== 'string' ||
-      !value.key
+      (!isLocal(value) && (typeof value.key !== 'string' || !value.key))
     )
       fail('valid-record', original.stat, 65536, 'key');
     replace('ssap-key.json', original, 416, 65536);
@@ -1134,7 +1138,10 @@ function prepare(directory, log, initializeControl) {
                 if (error.code !== 'EPERM' && error.code !== 'EACCES')
                   throw error;
                 var adopted = JSON.parse(key.bytes.toString('utf8'));
-                if (!adopted || typeof adopted.key !== 'string' || !adopted.key)
+                if (
+                  !isLocal(adopted) &&
+                  (!adopted || typeof adopted.key !== 'string' || !adopted.key)
+                )
                   fail(
                     'key',
                     'valid-key',
@@ -1157,7 +1164,10 @@ function prepare(directory, log, initializeControl) {
                   'validate'
                 );
               }
-              if (!parsed || typeof parsed.key !== 'string' || !parsed.key)
+              if (
+                !isLocal(parsed) &&
+                (!parsed || typeof parsed.key !== 'string' || !parsed.key)
+              )
                 fail(
                   'key',
                   'valid-key',
@@ -1198,6 +1208,7 @@ var records = {
   'presentation-outcome': ['presentation-outcome.json', 432, 'channel', 256],
   'presentation-handoff': ['presentation-handoff.json', 432, 'channel', 256],
   control: ['control.json', 432, 'app'],
+  'startup-input': ['startup-input.state', 384, 'app', 32],
   'home-preference': ['home-control.json', 432, 'app', 65536],
   'screensaver-preference': ['screensaver-preference.json', 432, 'app', 4096],
   'startup-state': ['startup-state.json', 420, 'service', 65536],
@@ -1691,6 +1702,7 @@ prepare.publishStopGeneration = function (directory, options) {
     throw error;
   }
 };
+prepare.isLocal = isLocal;
 prepare.readConfiguration = function (directory, kind) {
   if (kind !== 'key' && kind !== 'apps')
     fail(

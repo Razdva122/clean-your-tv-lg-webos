@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync('launcher/helper-control.js', 'utf8');
-function panel(transportError = false) {
+function panel(transportError = false, twoPackage = false) {
   const elements = [],
     calls = [],
     timers = new Map(),
@@ -43,6 +43,7 @@ function panel(transportError = false) {
     }
   };
   const window = {
+    CYTVTwoPackage: twoPackage,
     PalmSystem: { launchParams: JSON.stringify({ showHelper: true }) },
     HomeI18n: {
       ready: (callback) => callback(),
@@ -713,4 +714,48 @@ if (process.argv.includes('--browser'))
   ];
   ui.window.NoRootHomeWindow = { focusHistory: () => history };
   assert.deepEqual(view(ui).home_focus, history);
+}
+
+for (const exist of [true, false]) {
+  const h = panel(false, true);
+  h.respond(0, { returnValue: false });
+  h.respond(1, { returnValue: false });
+  assert.match(h.calls[2].uri, /getAppLoadStatus$/);
+  h.respond(2, { returnValue: true, exist });
+  assert.equal(h.buttons[2].hidden, !exist);
+  if (!exist) assert.match(h.status.textContent, /Homebrew Channel/);
+  else {
+    assert.equal(h.buttons[2].textContent, 'Pair with LG');
+    h.buttons[2].click();
+    assert.equal(h.calls[3].params.id, 'com.local.nativehome');
+    assert.equal(h.calls[3].params.params.nativeHomePairingScreen, true);
+    assert.equal(h.calls[3].params.params.nativeHomeStart, undefined);
+  }
+}
+
+for (const recover of [true, false]) {
+  const ui = panel(false, true);
+  for (let i = 0; i < 4; i++) {
+    ui.respond(2 * i, { returnValue: true, running: true });
+    ui.respond(
+      2 * i + 1,
+      recover && i === 3
+        ? { returnValue: true, enabled: true }
+        : {
+            returnValue: false,
+            diagnostic: { component: 'home', operation: 'wait', code: 'BUSY' }
+          }
+    );
+    if (i < 3) {
+      assert.equal(
+        ui.timers.size,
+        1,
+        'paired Helper retries transient contention'
+      );
+      [...ui.timers.values()][0]();
+    }
+  }
+  assert.equal(ui.timers.size, 0);
+  assert.equal(ui.buttons[1].disabled, !recover);
+  assert.equal(ui.calls.length, 8);
 }

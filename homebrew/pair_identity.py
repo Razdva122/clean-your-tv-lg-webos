@@ -1,0 +1,48 @@
+"""Package the standalone Homebrew pair independently of the desktop IDs."""
+import json
+from pathlib import Path
+from cytv import package
+
+ROOT = Path(__file__).resolve().parents[1]
+HOME = 'io.github.razdva122.cytvhome'
+HELPER = 'io.github.razdva122.cytvhelper'
+OLD_HOME = 'com.gathin.tvhome'
+OLD_HELPER = 'com.local.nativehome'
+
+
+def bind(raw):
+    # Shared app sources refer to the managed pair. Keep the desktop bundle,
+    # retired companions and all previously published archives unchanged.
+    return (raw.replace(OLD_HOME.encode(), HOME.encode())
+            .replace(OLD_HELPER.encode(), HELPER.encode())
+            .replace(b'/tmp/nativehome-', b'/tmp/cytvhelper-'))
+
+
+def native_tree(scratch):
+    for name in ('app/detach.c', 'app/lock.h', 'app/resume.c', 'app/pair-screen.c',
+                 'app/stop-generation.h', 'prototype/filter.c', 'prototype/filter.h',
+                 'prototype/relay.c', 'prototype/startup.h'):
+        target = scratch / 'native' / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(bind((ROOT / 'native' / name).read_bytes()))
+    return scratch
+
+
+def standalone(raw, app, version):
+    helper = app == HELPER
+    prefix = 'usr/palm/applications/' + app + '/'
+    files = {}
+    for name, data in package.data_files(raw).items():
+        target = bind(name.encode()).decode()
+        legacy_guard = target == prefix + 'legacy-guard.js'
+        if not legacy_guard and target.endswith(('.js', '.json', '.html', '.css')):
+            data = bind(data)
+        if target in files or (not legacy_guard and OLD_HELPER.encode() in data) or OLD_HOME.encode() in data:
+            raise ValueError('Unbound pair member: ' + name)
+        files[target] = data
+    info = json.loads(files[prefix + 'appinfo.json'])
+    info.update(title='CYTV Helper' if helper else 'CYTV Home', vendor='Clean Your TV')
+    files[prefix + 'appinfo.json'] = json.dumps(info).encode()
+    executables = {prefix + n for n in ('detach','relay','resume','pair-screen')} if helper else set()
+    return package.ipk(app, version, files, executables, helper_state=helper,
+                       architecture='arm' if helper else 'all', shared_directories=True)

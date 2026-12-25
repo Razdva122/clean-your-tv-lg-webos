@@ -22,6 +22,17 @@ class LocalEditionTests(unittest.TestCase):
         with patch.object(LocalReads, '_read', side_effect=read):
             return decision(LocalReads())
 
+    def test_private_c3_routing_is_scoped_to_the_test_build_and_model(self):
+        reader = LocalReads()
+        reader.system_info_queried = True
+        reader.tv['modelName'] = 'OLED55C3RLA'
+        with patch.object(home, 'verify', return_value='system-profile'):
+            self.assertEqual(decision(reader), 'root')
+            with patch('homebrew.edition.QA_LOCAL_C3', True):
+                self.assertEqual(decision(reader), 'qa_local_c3')
+                reader.tv['modelName'] = 'OTHER'
+                self.assertEqual(decision(reader), 'unconfirmed')
+
     def test_system_profile_is_local_root(self):
         self.assertEqual(self.inspect({
             home.CALLS['home-settings'][0]: {'returnValue': True, 'settings': {'defaultApps': {}}},

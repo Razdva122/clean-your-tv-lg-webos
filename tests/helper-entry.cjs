@@ -2,13 +2,16 @@
 const assert = require('node:assert/strict'),
   fs = require('fs'),
   vm = require('vm');
-function run(params) {
+function run(params, pair = false) {
   const calls = [],
     spawns = [],
     screens = [];
   let exit;
   const context = {
+    CYTV_TWO_PACKAGE: pair,
     require(name) {
+      if (pair && name === 'fs')
+        return { existsSync: (file) => file.endsWith('/state/blocked') };
       if (name === './open-pair-screen') return (...args) => screens.push(args);
       if (name === 'child_process')
         return {
@@ -16,7 +19,7 @@ function run(params) {
             assert.equal(file, '/usr/bin/luna-send-pub');
             assert.equal(options.timeout, 5000);
             calls.push({ uri: args[2], p: JSON.parse(args[3]) });
-            cb(null);
+            cb(null, JSON.stringify({ returnValue: true }));
           },
           spawn: (...args) => {
             spawns.push(args);
@@ -44,6 +47,9 @@ function run(params) {
   );
   return { calls, spawns, screens, exit };
 }
+const paused = run({}, true);
+assert.equal(paused.calls[0].p.params.helperStopped, true);
+assert.equal(paused.spawns.length, 0);
 let r = run({});
 assert.equal(r.spawns.length, 0);
 assert.equal(r.calls[0].p.id, 'com.gathin.tvhome');

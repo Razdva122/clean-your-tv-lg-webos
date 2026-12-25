@@ -9,6 +9,20 @@ var PAYLOAD = APP + '/payload',
 function fail() {
   throw new Error('Installer prerequisite or request is unsupported');
 }
+// Early UI hint only. The driver rechecks ownership after runtime setup.
+function chooserInstalled() {
+  try {
+    return require('fs')
+      .lstatSync(
+        '/media/developer/apps/usr/palm/applications/org.webosbrew.homechooser'
+      )
+      .isDirectory()
+      ? true
+      : null;
+  } catch (e) {
+    return e.code === 'ENOENT' ? false : null;
+  }
+}
 function debloatAction(action) {
   return ['debloat', 'debloat-status', 'debloat-restore'].indexOf(action) >= 0;
 }
@@ -25,6 +39,7 @@ function parse(args) {
       '--migrate-packaged-home': 'migrate',
       '--activate-after-install': 'activateAfterInstall',
       '--home-chooser': 'homeChooser',
+      '--cytv-home': 'cytvHome',
       '--verify-current': 'current',
       '--resume': 'resume'
     };
@@ -79,6 +94,7 @@ function parse(args) {
       'migrate',
       'activateAfterInstall',
       'homeChooser',
+      'cytvHome',
       'resume'
     ],
     status: ['operation', 'current'],
@@ -126,6 +142,7 @@ function parse(args) {
   )
     fail();
   // Home Chooser mode (#997) installs Root without ever activating Change Home.
+  if (request.cytvHome && !request.activateAfterInstall) fail();
   if (request.homeChooser && request.activateAfterInstall) fail();
   if (
     debloatAction(action) &&
@@ -308,11 +325,18 @@ function inspectEdition(result, stage, state, deps, evidence) {
         evidence.checks['home-compatibility'] = 'pass';
         return result;
       }
-      if (decision === 'external_no_root' || decision === 'external_root') {
-        evidence.checks['home-compatibility'] = 'fail';
-        if (decision === 'external_no_root' && stage.noRoot) {
+      if (
+        decision === 'qa_local_c3' ||
+        decision === 'external_no_root' ||
+        decision === 'external_root'
+      ) {
+        var qa = decision === 'qa_local_c3';
+        evidence.checks['home-compatibility'] = qa ? 'pass' : 'fail';
+        if (qa && !stage.noRoot) return fallback;
+        if ((qa || decision === 'external_no_root') && stage.noRoot) {
           return withNoRootStage(deps, state, 'inspect').then(
             function (alternative) {
+              if (qa) alternative.qa_local_c3 = true;
               if (alternative.state === 'eligible')
                 alternative.state = 'no_root_ready';
               if (alternative.state === 'unavailable')
@@ -391,12 +415,65 @@ function runRemoval(deps, request) {
         });
     });
 }
-function run(args, deps) {
+// A private, exclusive, short-lived file conveys only a completed-step
+// count. No paths or contents are passed through to the UI. The final
+// inspection reply remains the only source of admission decisions.
+function progressPath(token) {
+  return '/tmp/cytv-inspect-' + token;
+}
+function progressWriter(token) {
+  var fs = require('fs'),
+    fd,
+    path = progressPath(token);
+  try {
+    fd = fs.openSync(path, 'wx', 384);
+  } catch (_) {
+    return null;
+  }
+  return {
+    mark: function (count) {
+      try {
+        fs.ftruncateSync(fd, count);
+      } catch (_) {}
+    },
+    close: function () {
+      try {
+        fs.closeSync(fd);
+      } catch (_) {}
+      try {
+        fs.unlinkSync(path);
+      } catch (_) {}
+    }
+  };
+}
+function progressCount(token) {
+  try {
+    var s = require('fs').lstatSync(progressPath(token));
+    if (
+      s.isFile() &&
+      s.uid === 0 &&
+      s.nlink === 1 &&
+      (s.mode & 511) === 384 &&
+      s.size <= 7
+    )
+      return s.size;
+  } catch (_) {}
+  return 0;
+}
+function run(args, deps, writer) {
   var deadline = Date.now() + 150000;
   var evidence,
     boundary = 'node-version';
   function checked(check, status) {
-    if (evidence) evidence.checks[check] = status;
+    if (evidence) {
+      evidence.checks[check] = status;
+      if (writer) {
+        var count = 0;
+        var keys = Object.keys(evidence.checks);
+        while (evidence.checks[keys[count]] === 'pass') count++;
+        writer.mark(count);
+      }
+    }
   }
   function unsupported(code) {
     return withEvidence({ state: 'unsupported', code: code }, evidence);
@@ -453,6 +530,7 @@ function run(args, deps) {
             {
               state: 'prerequisites',
               code: 'private_runtime_required',
+              home_chooser: { installed: chooserInstalled() },
               payload_sha256: PAYLOAD_SHA256,
               runtime: state
             },
@@ -502,6 +580,7 @@ function run(args, deps) {
             if (request.migrate) command.push('--migrate-packaged-home');
             if (request.activateAfterInstall)
               command.push('--activate-after-install');
+            if (request.cytvHome) command.push('--cytv-home');
             if (request.homeChooser) command.push('--home-chooser');
             if (request.current) command.push('--verify-current');
             return deps
@@ -593,6 +672,28 @@ function run(args, deps) {
 function main(args) {
   // Old firmware may have neither Promise nor the runtime module's Node APIs.
   // A version from the local executable can explain this installer prerequisite.
+  var token, writer;
+  if (
+    args.length === 2 &&
+    args[0] === 'inspect-progress' &&
+    /^[a-f0-9]{32}$/.test(args[1])
+  ) {
+    process.stdout.write(
+      JSON.stringify({ state: 'checking', completed: progressCount(args[1]) }) +
+        '\n'
+    );
+    return;
+  }
+  if (
+    args.length === 4 &&
+    args[0] === 'inspect' &&
+    args[1] === '--prepare-supervisor' &&
+    args[2] === '--progress' &&
+    /^[a-f0-9]{32}$/.test(args[3])
+  ) {
+    token = args[3];
+    args = args.slice(0, 2);
+  }
   var version = process.versions.node;
   if (/^[0-7]\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
     var inspection =
@@ -627,11 +728,15 @@ function main(args) {
     }
     return;
   }
-  run(args).then(
+  if (token && process.geteuid && process.geteuid() === 0)
+    writer = progressWriter(token);
+  run(args, undefined, writer).then(
     function (result) {
+      if (writer) writer.close();
       process.stdout.write(JSON.stringify(result) + '\n');
     },
     function () {
+      if (writer) writer.close();
       process.stdout.write(
         JSON.stringify({
           state: 'unsupported',

@@ -55,6 +55,7 @@
       'update_service_unavailable',
       'no-root-prerequisites',
       'no-root-payload-invalid',
+      'existing-installation',
       'root-admission-changed',
       'original-worker-interrupted',
       'original-work-unverified',

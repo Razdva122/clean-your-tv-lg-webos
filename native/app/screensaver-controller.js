@@ -82,6 +82,13 @@ module.exports = function (options) {
 
   function checkClose() {
     if (closeReady) return;
+    if (options.sharedHome) {
+      // Never SAM-close a shared window. The renderer follows the scoped
+      // session and exits on revocation, heartbeat loss or a new Home intent.
+      closeVerified = true;
+      closeReady = Promise.resolve();
+      return;
+    }
     closeReady = new Promise(function (resolve) {
       var timer = setTimeout(function () {
         reportUnverifiedClose();
@@ -126,6 +133,10 @@ module.exports = function (options) {
   }
 
   function closeActivation(attempt) {
+    if (options.sharedHome) {
+      if (activation === attempt && !attempt.launching) activation = null;
+      return;
+    }
     if (attempt.closing) {
       attempt.closeAgain = true;
       return;
@@ -183,7 +194,9 @@ module.exports = function (options) {
     try {
       options.service.call(
         applicationManager + 'launch',
-        { id: popupId, params: params },
+        options.sharedHome
+          ? { id: 'com.gathin.tvhome', params: { cytvScreensaver: params } }
+          : { id: popupId, params: params },
         function (message) {
           reported(
             !!(

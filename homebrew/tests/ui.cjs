@@ -79,6 +79,8 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     catalog.match(/var keys\s*=\s*(\[[\s\S]*?\]);/)[1]
   );
   keys.push(
+    'homeButtonOwner',
+    'chooserAbsent',
     'continueOriginal',
     'resumeConfirm',
     'homebrewDeniedTitle',
@@ -202,8 +204,39 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         window.PalmServiceBridge = function () {
           this.cancel = function () {};
           this.call = function (uri, raw) {
+            if (uri === 'luna://com.webos.applicationManager/launch') {
+              window.openedChooser = JSON.parse(raw).id;
+              this.onservicecallback('{"returnValue":true}');
+              return;
+            }
             const command = JSON.parse(raw).command;
             window.calls.push(command);
+            if (command.includes(' inspect-progress ')) {
+              this.onservicecallback(
+                JSON.stringify({
+                  returnValue: true,
+                  stdoutString: JSON.stringify({
+                    state: 'checking',
+                    completed: window.model.count
+                  })
+                })
+              );
+              return;
+            }
+            if (window.model.count && command.includes(' inspect ')) {
+              window.finishCheck = () =>
+                this.onservicecallback(
+                  JSON.stringify({
+                    returnValue: true,
+                    stdoutString: JSON.stringify({
+                      state: 'no_root_ready',
+                      edition: 'no-root',
+                      candidate_sha256: SHA
+                    })
+                  })
+                );
+              return;
+            }
             let reply;
             if (
               window.model.execDenied ||
@@ -250,7 +283,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
                 state: 'pending',
                 edition: 'no-root',
                 operation,
-                stage: 'pairing'
+                stage: 'inventory'
               };
             } else if (command.includes(' no-root-status '))
               reply = window.model.noRootStatus;
@@ -353,6 +386,33 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     return { context, page };
   }
   try {
+    const blockedSetup = await fixture(
+      {
+        state: 'no_root_unavailable',
+        edition: 'no-root',
+        code: 'existing-installation'
+      },
+      'ru'
+    );
+    await blockedSetup.page
+      .getByText(/Новая установка не началась/)
+      .waitFor({ timeout: 5000 });
+    await blockedSetup.context.close();
+    const watching = await fixture({ state: 'fresh', count: 3 });
+    await watching.page
+      .locator('[data-check=installer-payload][data-status=running]')
+      .waitFor({ timeout: 5000 });
+    assert.equal(await watching.page.locator('[data-status=pass]').count(), 3);
+    await watching.page.evaluate(() => {
+      window.model.count = 6;
+    });
+    await watching.page
+      .locator('[data-check=product-state][data-status=running]')
+      .waitFor({ timeout: 5000 });
+    assert.equal(await watching.page.locator('#install').count(), 0);
+    await watching.page.evaluate(() => window.finishCheck());
+    await watching.page.locator('#install').waitFor();
+    await watching.context.close();
     const fallback = await fixture({
       state: 'no_root_ready',
       edition: 'no-root'
@@ -362,6 +422,10 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     await fallback.page
       .locator('[data-confirm-action=no-root-install]')
       .waitFor();
+    assert.match(
+      await fallback.page.locator('#content').innerText(),
+      /No network pairing is required/
+    );
     await fallback.page.locator('#cancel').click();
     assert.equal(
       await fallback.page.evaluate(
@@ -374,8 +438,12 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     await fallback.page.locator('#install').click();
     await fallback.page.locator('#confirm').click();
     await fallback.page.locator('[data-screen=no-root-progress]').waitFor();
+    assert.equal(
+      await fallback.page.locator('#setup-checklist-title').innerText(),
+      'Install No-root'
+    );
     for (const [key, label] of [
-      ['no-root-pairing', 'Pair with webOS'],
+      ['no-root-pairing', 'Read TV data locally'],
       ['no-root-install', 'Install No-root components'],
       ['activate-home', 'Start Home Helper']
     ]) {
@@ -493,7 +561,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
           state: 'pending',
           edition: 'no-root',
           operation: ID,
-          stage: 'pairing'
+          stage: 'inventory'
         }
       },
       'ru',
@@ -514,8 +582,12 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       0
     );
 
+    assert.equal(
+      await russianFallback.page.locator('#setup-checklist-title').innerText(),
+      'Установка No-root'
+    );
     for (const [key, label] of [
-      ['no-root-pairing', 'Сопряжение с webOS'],
+      ['no-root-pairing', 'Чтение данных телевизора'],
       ['no-root-install', 'Установка компонентов No-root'],
       ['activate-home', 'Запуск Home Helper']
     ]) {
@@ -550,7 +622,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     await p.locator('#install').focus();
     assert(
       (await p.evaluate(() => calls)).every((c) =>
-        c.endsWith(' inspect --prepare-supervisor')
+        / inspect --prepare-supervisor( --progress [a-f0-9]{32})?$/.test(c)
       ),
       'opening reviews the full installation'
     );
@@ -832,6 +904,12 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         afterPrepare
       });
       const page = prepared.page;
+      await page.waitForSelector('#install');
+      assert(await page.isDisabled('#manager-chooser'));
+      assert.equal(
+        await page.getAttribute('#manager-cytv', 'aria-checked'),
+        'true'
+      );
       await page.locator('#install').click();
       assert(
         (await page.evaluate(() => calls)).every((call) =>
@@ -863,8 +941,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       }
       await prepared.context.close();
     }
-    // Home Chooser mode (#997): without Home Chooser the standard setup is
-    // unchanged; there is no Home button step and no install-first prompt.
+    // The disabled manager stays visible, but cannot take remote focus.
     f = await fixture({
       state: 'fresh',
       pin: SHA,
@@ -876,10 +953,49 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     });
     await f.page.waitForSelector('#install');
     assert.equal(await f.page.locator('#install-home-chooser').count(), 0);
-    assert(!(await f.page.textContent('main')).includes('Home Chooser'));
+    assert(await f.page.isDisabled('#manager-chooser'));
+    assert.match(await f.page.textContent('#manager-chooser'), /not installed/);
+    assert.equal(
+      await f.page.getAttribute('#manager-cytv', 'aria-checked'),
+      'true'
+    );
     assert.equal(
       (await f.page.textContent('#install')).trim(),
       'Install and activate'
+    );
+    await f.context.close();
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      homeChooser: {
+        installed: true,
+        launcher_active: false,
+        external_home: false
+      }
+    });
+    p = f.page;
+    await p.waitForSelector('#install-home-chooser');
+    assert.equal(
+      await p.getAttribute('#manager-chooser', 'aria-checked'),
+      'true'
+    );
+    await p.keyboard.press('ArrowUp');
+    assert.equal(
+      await p.evaluate(() => document.activeElement.id),
+      'manager-cytv'
+    );
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('#install');
+    assert.equal(await p.getAttribute('#manager-cytv', 'aria-checked'), 'true');
+    await p.locator('#install').click();
+    await p.locator('#confirm').click();
+    await p.waitForFunction(() =>
+      window.calls.some((c) => c.includes(' install '))
+    );
+    assert(
+      (await p.evaluate(() => calls)).some((c) =>
+        c.endsWith('--activate-after-install --cytv-home')
+      )
     );
     await f.context.close();
     for (const homeChooser of [
@@ -942,7 +1058,36 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       )
     );
     await f.context.close();
-    // A recheck can only offer installation under Home Chooser.
+    f = await fixture({
+      state: 'fresh',
+      pin: SHA,
+      homeChooser: {
+        installed: true,
+        launcher_active: true,
+        external_home: false
+      }
+    });
+    p = f.page;
+    await p.waitForSelector('#manager-cytv');
+    assert(await p.isEnabled('#manager-cytv'));
+    await p.locator('#manager-cytv').click();
+    assert.equal(await p.locator('#install').count(), 0);
+    await p.locator('#open-chooser').click();
+    assert.equal(
+      await p.evaluate(() => window.openedChooser),
+      'org.webosbrew.homechooser'
+    );
+    await p.evaluate(() => {
+      window.model.homeChooser.launcher_active = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await p.waitForSelector('#install');
+    assert.equal(await p.getAttribute('#manager-cytv', 'aria-checked'), 'true');
+    assert(
+      !(await p.evaluate(() => calls)).some((c) => c.includes(' install '))
+    );
+    await f.context.close();
+    // Without an explicit selection a recheck defaults to Home Chooser.
     f = await fixture({
       state: 'fresh',
       pin: SHA,
@@ -1562,7 +1707,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       await p.locator('#refresh').click();
       assert(
         (await p.evaluate(() => calls)).every((c) =>
-          c.endsWith(' inspect --prepare-supervisor')
+          / inspect --prepare-supervisor( --progress [a-f0-9]{32})?$/.test(c)
         ),
         'retry only inspects'
       );

@@ -170,7 +170,13 @@ The wire payload is versioned `kind:"wallpaper"`, with `source`, one hashed
 image and zero to two hashed video variants. Image limits are 2 MiB and
 3840×2160 for CYTV, 1920×1080 for phone. Phone variants are forbidden; CYTV video
 retains the 12 MiB UHD/4 MiB FHD/16 MiB combined bounds. Base64, hashes, actual
-headers and decoded dimensions are independently checked before persistence.
+headers and decoded dimensions are independently checked before applying a wallpaper.
+For both theme and personal images the file header must match the declared
+dimensions exactly. On webOS a verified poster larger than 1920×1080 can report
+a smaller intrinsic size after decoding, such as 1920×1080 for a 3840×2160 JPEG.
+Home accepts a reduction only when both dimensions are positive and the aspect
+ratio is unchanged. The original size remains in the manifest or personal record.
+Previews, other images up to Full HD and video tracks still require exact dimensions.
 See the [approved personal wallpaper design](../superpowers/specs/2026-11-03-personal-wallpapers-design.md)
 for the full field contract and separate release acceptance requirements.
 

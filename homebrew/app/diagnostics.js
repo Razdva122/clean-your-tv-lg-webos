@@ -122,8 +122,10 @@
       case 'pairing-unavailable':
       case 'no-root-prerequisites':
       case 'no-root-payload-invalid':
+        return ['noRootUnavailable', 'checkOrComputer'];
+      case 'existing-installation':
       case 'root-admission-changed':
-        return ['rootBackendUnsupported', 'noRootUnavailable'];
+        return ['previousSetupUnverified', 'checkOrComputer'];
       case 'current-state-unverified':
       case 'original-work-unverified':
       case 'original-worker-interrupted':

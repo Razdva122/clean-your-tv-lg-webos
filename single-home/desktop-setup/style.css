@@ -1,0 +1,83 @@
+.brand h1 {
+  font-size: 2.5vw;
+  margin: 0;
+  letter-spacing: -0.05vw;
+}
+.brand h1 span {
+  color: #b3dbc8;
+  font-weight: 400;
+  margin-left: 0.75vw;
+}
+.summary,
+#components li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#count {
+  color: #bdeace;
+  font-size: 1.75vw;
+}
+#components {
+  list-style: none;
+  padding: 0;
+  margin: 1.2vw 0;
+}
+#components li {
+  border-top: 1px solid #49585f;
+  padding: 0.85vw 0;
+  font-size: 1.5vw;
+}
+#components li strong {
+  width: 44%;
+  font-weight: 500;
+}
+#components li span {
+  width: 28%;
+  color: #c7d0ca;
+  font-size: 1.35vw;
+}
+#components li span:last-child {
+  text-align: right;
+}
+#components li[data-state='installed'] span:last-child {
+  color: #adefc4;
+}
+#components li[data-state='missing'] span:last-child {
+  color: #ffd49d;
+}
+#message {
+  min-height: 4.5vw;
+  overflow-wrap: break-word;
+}
+.actions {
+  margin-top: 1.3vw;
+}
+button:focus {
+  background: #d7f4df;
+  color: #163626;
+}
+.guided #components li {
+  padding: 1.4vw 1.2vw;
+  font-size: 1.8vw;
+}
+.guided #components li[data-state='current'] {
+  background: #334842;
+  box-shadow: inset 0.3vw 0 #bdeace;
+}
+.guided #components li[data-state='current'] span:last-child {
+  color: #ffe3a3;
+}
+.guided #message {
+  margin-top: 1.7vw;
+  line-height: 1.5;
+}
+.guided .actions button {
+  padding: 1vw 1.5vw;
+  font-size: 1.55vw;
+}
+.guided .actions button:not(:focus) {
+  background: #3a474e;
+  color: #f8f7ef;
+  border-color: #5a6668;
+}

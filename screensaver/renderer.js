@@ -21,6 +21,8 @@
   var finished = false;
   var startupTimer;
   var embedded = root.parent !== root && root.location.hash === '#cytv-inline';
+  var hosted = root.parent !== root && root.location.hash === '#cytv-host';
+  var hostAssets = {};
   function now() {
     return root.performance.now();
   }
@@ -105,6 +107,7 @@
       if (!embedded) terminalReport(owner);
     }
     if (embedded) root.parent.postMessage('cytv-screensaver-closed', '*');
+    else if (hosted) root.parent.postMessage('cytv-host-closed', '*');
     else root.close();
   }
 
@@ -360,6 +363,10 @@
   function activate(session) {
     if (session.activated) return;
     session.activated = true;
+    if (hosted) {
+      root.parent.postMessage('cytv-host-active', '*');
+      return;
+    }
     if (embedded) return;
     var system = root.webOSSystem || root.PalmSystem;
     try {
@@ -380,7 +387,9 @@
     var url = bundled
       ? embedded
         ? content.assets[assetPath]
-        : assetPath
+        : hosted
+          ? hostAssets[assetPath]
+          : assetPath
       : cached || content.url;
     session.clockOverlay = content.clockOverlay === true;
     session.clock = root.CYTVScreensaverSettings.clockPresentation(
@@ -737,6 +746,22 @@
     else if (owner.mediaState === 'ready' && doc.hasFocus()) heartbeat(owner);
   });
   root.addEventListener('pagehide', close);
+  if (hosted) {
+    root.addEventListener('message', function (event) {
+      if (
+        event.source !== root.parent ||
+        owner ||
+        finished ||
+        !event.data ||
+        event.data.type !== 'cytv-host-start'
+      )
+        return;
+      hostAssets = event.data.assets || {};
+      launch({ detail: event.data.params });
+    });
+    startupTimer = root.setTimeout(close, 2000);
+    return;
+  }
   doc.addEventListener('webOSLaunch', launch);
   doc.addEventListener('webOSRelaunch', launch);
   startupTimer = root.setTimeout(close, 1000);

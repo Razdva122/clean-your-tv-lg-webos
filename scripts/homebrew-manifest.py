@@ -51,6 +51,8 @@ def verify_payload(files):
 def manifest(ipk_bytes, ipk_url, icon_url, source_url):
     info=installer_metadata(ipk_bytes)
     files=installer_files(ipk_bytes)
+    if b'QA_LOCAL_C3 = True' in files.get(APP_PREFIX+'payload/edition/edition.py', b''):
+        raise ValueError('Private C3 QA installer cannot be published')
     verify_payload(files)
     filename=APP_ID+'_'+info['version']+'_all.ipk'
     if not re.fullmatch(re.escape(ASSETS)+r'v\d{1,4}\.\d{1,4}\.\d{1,4}/'+re.escape(filename),https(ipk_url)):

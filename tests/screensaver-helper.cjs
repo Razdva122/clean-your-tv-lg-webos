@@ -45,6 +45,7 @@ function fixture(overrides = {}) {
   };
   const adapter = create({
     generation: 9,
+    sharedHome: overrides.sharedHome,
     service,
     context: () => context,
     controller: {
@@ -76,7 +77,7 @@ function fixture(overrides = {}) {
   });
   function ready() {
     const launch = calls.findLast((c) => c.uri.endsWith('/launch'));
-    const p = launch.payload.params;
+    const p = launch.payload.params.cytvScreensaver || launch.payload.params;
     update({
       schema: 1,
       sessionId: p.sessionId,
@@ -529,3 +530,31 @@ f.adapter.dispose();
 console.log(
   'PASS No-root screensaver adapter: explicit ownership, own popup, LG cleanup and capability gates'
 );
+
+{
+  const pair = fixture({ sharedHome: true });
+  pair.enable();
+  pair.setContext({
+    ownerHealthy: true,
+    popupSupported: true,
+    inAppEligible: false,
+    globalEligible: true
+  });
+  pair.adapter.activity();
+  pair.setTime(70000);
+  pair.request('3000');
+  const launch = pair.calls.find((c) => c.uri === launchUri);
+  assert.equal(launch.payload.id, 'com.gathin.tvhome');
+  assert.ok(launch.payload.params.cytvScreensaver.sessionId);
+  pair.ready();
+  assert.equal(
+    pair.calls.findLast((c) => c.uri.includes('responseScreenSaverRequest'))
+      .payload.ack,
+    false
+  );
+  pair.adapter.dispose();
+  assert.equal(
+    pair.calls.some((c) => c.uri === closeUri || c.uri === devCloseUri),
+    false
+  );
+}

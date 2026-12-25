@@ -211,8 +211,7 @@
         finish(
           cancelled()
             ? Error('Cancelled')
-            : image.naturalWidth === envelope.image.width &&
-                image.naturalHeight === envelope.image.height
+            : root.ThemeData.decodedImageMatches(image, envelope.image)
               ? null
               : Error('Wallpaper dimensions mismatch')
         );

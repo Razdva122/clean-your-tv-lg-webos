@@ -1285,7 +1285,11 @@ printf '%s' "$cytv_state"
                 raise
             return selected, check_compact(lambda _: None)
 
-    def install(self, inventory, ssap_key=None, migrate=False, reinstall=None):
+    def install(self, inventory, ssap_key=None, migrate=False, reinstall=None, *, local_data=False):
+        if local_data and (not self.homebrew_entry or self.profile.get('connection') != 'root-ssh'
+                           or self.profile['edition'] != 'no-root' or ssap_key is not None
+                           or self.before_no_root_staging is None):
+            raise ValueError('Local data requires a reviewed Homebrew No-root installation.')
         # All local validation precedes the durable mutation receipt.
         pending = self.store.pending(self.profile)
         replace_activation = (reinstall == 'installed' and self.profile['edition'] == 'root'
@@ -1314,7 +1318,7 @@ printf '%s' "$cytv_state"
             self.preflight(install=True, defer_helper=True)
         if self.profile['edition'] == 'root':
             return self.install_root(inventory, migrate, reinstall)
-        if not ssap_key:
+        if not local_data and not ssap_key:
             raise ValueError('Remote-control pairing is required for No-root.')
         bundles, versions, tile = self.no_root_bundles(inventory, companion)
         original = bundles
@@ -1326,7 +1330,8 @@ printf '%s' "$cytv_state"
             for name, content in package.data_files(data).items():
                 if '/state/' not in name:
                     expected[BASE.removesuffix('/usr/palm') + '/' + name] = hashlib.sha256(content).hexdigest()
-        key_data = json.dumps({'key': ssap_key}).encode()
+        # The same atomic configuration slot and readback apply to both transports.
+        key_data = json.dumps({'provider': 'local-v1'} if local_data else {'key': ssap_key}).encode()
         ids = [app['id'] for app in inventory['apps'] if app['id'] not in (HOME, HELPER, 'com.webos.app.home', package.ROOT_APP, package.SCREENSAVER_APP, package.RIBBON_APP, package.TILE_APP)]
         apps_data = json.dumps(ids).encode()
         expected[HELPER_STATE + '/ssap-key.json'] = hashlib.sha256(key_data).hexdigest()
