@@ -353,7 +353,8 @@ def installer_metadata(raw):
     """Read final installer metadata without relaxing component package parsers."""
     files=installer_files(raw)
     info=json.loads(files.get(APP_PREFIX+'appinfo.json',b'{}'))
-    if (info.get('id'),info.get('title'),info.get('type'),info.get('main'))!=(APP_ID,'Clean Your TV','web','index.html'):raise ValueError('Invalid installer identity')
+    title = 'CYTV Root Setup' if APP_PREFIX+'setup.html' in files else 'Clean Your TV'
+    if (info.get('id'),info.get('title'),info.get('type'),info.get('main'))!=(APP_ID,title,'web','index.html'):raise ValueError('Invalid installer identity')
     if not isinstance(info.get('version'),str) or not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)',info['version']) or len(info['version'])>32:raise ValueError('Invalid installer version')
     lines = ipk_control_lines(raw)
     fields=dict(line.split(': ',1) for line in lines if ': ' in line)
@@ -431,6 +432,7 @@ def tile_web_files(version, edition=None, versions=None):
     if edition is None:
         # The full tile relies on the stock Homebrew caller policy. The host
         # tile only asks SAM to launch its bound Home application.
+        info['title'] = 'CYTV Root Setup'
         info.pop('requiredACG', None)
         app['candidate.js'] = ('window.InstallerCandidate='+json.dumps(versions,sort_keys=True)+';\n').encode()
         app['setup.html'] = app['setup.html'].replace(b'<script src="i18n.js">',b'<script src="candidate.js"></script><script src="i18n.js">')
@@ -440,7 +442,7 @@ def tile_web_files(version, edition=None, versions=None):
         info['cytvTileEdition'] = edition
         app['tile-config.js'] = ('window.CYTVTileEdition = '+json.dumps(edition)+';\n').encode()
     app['appinfo.json'] = (json.dumps(info,sort_keys=True)+'\n').encode()
-    app['icon.png'] = read_file(project/'launcher/brand-v2-icon.png')
+    app['icon.png'] = read_file(project/('assets/icons/setup-root.png' if edition is None else 'launcher/brand-v2-icon.png'))
     files = {APP_PREFIX+name:raw for name,raw in compile_web(app).items()}
     files[PACKAGE_INFO] = (json.dumps({'id':APP_ID,'version':version,'app':APP_ID,'services':[]},sort_keys=True)+'\n').encode()
     return files

@@ -410,7 +410,7 @@ jobs:
           ipk=build_installer('build/homebrew-payload','dist/homebrew-candidate',approval.get('version','0.0.0'))
           gate=runpy.run_path('scripts/homebrew-manifest.py')
           ipk_url=approval.get('ipk_url',gate['ASSETS']+tag+'/'+ipk.name)
-          icon_url=approval.get('icon_url','https://raw.githubusercontent.com/'+os.environ['GITHUB_REPOSITORY']+'/'+os.environ['GITHUB_SHA']+'/assets/icons/installer-256.png')
+          icon_url=approval.get('icon_url','https://raw.githubusercontent.com/'+os.environ['GITHUB_REPOSITORY']+'/'+os.environ['GITHUB_SHA']+'/assets/icons/setup-root.png')
           value=gate['manifest'](ipk.read_bytes(),ipk_url,icon_url,approval.get('source_url',gate['REPOSITORY']))
           manifest=ipk.parent/gate['MANIFEST_NAME']
           manifest.write_text(json.dumps(value,sort_keys=True,indent=2)+'\n')

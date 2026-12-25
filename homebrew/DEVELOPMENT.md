@@ -122,7 +122,7 @@ Generate metadata only after the final IPK exists:
 ```sh
 python3 scripts/homebrew-manifest.py --ipk /absolute/path/installer.ipk \
   --ipk-url https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/vX.Y.Z/io.github.razdva122.cytvinstaller_A.B.C_all.ipk \
-  --icon-url https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/COMMIT/assets/icons/installer-256.png \
+  --icon-url https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/COMMIT/assets/icons/setup-root.png \
   --output /absolute/path/homebrew-manifest.json
 ```
 
