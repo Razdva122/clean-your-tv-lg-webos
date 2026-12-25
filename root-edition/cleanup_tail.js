@@ -1029,8 +1029,11 @@ async function absent() {
     Object.keys(record.routes).length === 1 &&
     routingUntouched()
   )) {
-    var chooserStock =
-        object(record.routes) && record.routes.mode === 'chooser-stock',
+    var chooserProfiles =
+        object(record.routes) && record.routes.mode === 'chooser-profiles',
+      chooserStock =
+        chooserProfiles ||
+        (object(record.routes) && record.routes.mode === 'chooser-stock'),
       stockProfiles =
         object(record.routes) && record.routes.mode === 'stock-profiles',
       defaultApps = (await readDefaultApps(stockProfiles)) || {},
@@ -1051,7 +1054,8 @@ async function absent() {
         home !== null ||
         record.profileless_cleanup_eligible !== true ||
         Object.keys(record.routes).length !== 1 ||
-        !chooserStockEligible()
+        !chooserStockEligible() ||
+        (chooserProfiles && !stockProfilesEligible())
       )
         throw Error('route-changed');
     } else if (stockProfiles) {
