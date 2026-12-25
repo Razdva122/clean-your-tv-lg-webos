@@ -84,7 +84,12 @@
         },
         function (_, outcome) {
           if (request !== generation || panel.hidden) return;
-          if (outcome === 'success') return close();
+          if (outcome === 'success') {
+            close();
+            if (pair && window.NoRootHomeWindow)
+              window.NoRootHomeWindow.dismiss();
+            return;
+          }
           status.textContent = caption(
             'Check that Home Helper is installed, then retry.',
             'Проверьте установку Home Helper и повторите попытку.'

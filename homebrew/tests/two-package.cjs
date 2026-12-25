@@ -158,12 +158,13 @@ const server = http.createServer((req, res) => {
           0
         );
       } else if (mode === 'missing') {
-        await page.getByText(/Install 2. Home Helper/).waitFor();
+        await page.getByText(/Install 2. CYTV Helper/).waitFor();
         assert.equal(await page.evaluate(() => window.launches.length), 0);
       } else {
         await page.getByText('Pair with LG', { exact: true }).waitFor();
         await page.keyboard.press('Enter');
         await page.waitForFunction(() => window.launches.length === 1);
+        await page.waitForFunction(() => window.hiddenByHost);
         assert.equal(
           await page.evaluate(
             () => window.launches[0].params.nativeHomePairingScreen

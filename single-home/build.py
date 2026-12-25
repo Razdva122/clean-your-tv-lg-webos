@@ -133,7 +133,8 @@ def write_catalog(output, base, entries, *, setup_version=None, resolution=None,
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         stage = Path(temp) / 'feed'
         cards = [add_catalog_card(stage, base, *entry) for entry in entries]
-        if pair_setup and (not setup_version or [c['id'] for c in cards] != ['com.gathin.tvhome', 'com.local.nativehome']):
+        from homebrew.pair_identity import HOME, HELPER
+        if pair_setup and (not setup_version or [c['id'] for c in cards] != [HOME, HELPER]):
             raise ValueError('Pair Setup needs exactly Home followed by Home Helper')
         if setup_version is not None:
             components = stage / 'components'

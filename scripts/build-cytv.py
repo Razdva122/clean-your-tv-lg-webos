@@ -459,7 +459,7 @@ def stage_sdk_home(output, resolution):
     return companion
 
 
-def compile_no_root_helper(app, service, work, scratch):
+def compile_no_root_helper(app, service, work, scratch, *, source_root=ROOT):
     import ziglang
     zig = Path(ziglang.__file__).parent / ('zig.exe' if os.name == 'nt' else 'zig')
     environment = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(work / 'zig-global-cache'), ZIG_LOCAL_CACHE_DIR=str(work / 'zig-cache'))
@@ -470,12 +470,12 @@ def compile_no_root_helper(app, service, work, scratch):
     }.items():
         output = scratch / name
         subprocess.run([str(zig), 'cc', '-target', 'arm-linux-musleabi', '-Os', '-static', '-s',
-                        *sources, '-o', str(output)], cwd=ROOT, env=environment, check=True)
+                        *sources, '-o', str(output)], cwd=source_root, env=environment, check=True)
         app[name] = output.read_bytes()
     if 'open-pair-screen.js' in app:
         gui = scratch / 'pair-screen'
         subprocess.run([str(zig), 'cc', '-target', 'arm-linux-gnueabi.2.17', '-Os', '-s',
-                        'native/app/pair-screen.c', '-ldl', '-o', str(gui)], cwd=ROOT, env=environment, check=True)
+                        'native/app/pair-screen.c', '-ldl', '-o', str(gui)], cwd=source_root, env=environment, check=True)
         app['pair-screen'] = gui.read_bytes()
     return pack_app(app, service, architecture='arm', helper=True)
 

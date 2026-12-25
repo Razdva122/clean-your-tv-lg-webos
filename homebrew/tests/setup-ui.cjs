@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const ids = ['com.gathin.tvhome', 'com.local.nativehome'];
+const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
 (async () => {
   const browser = await chromium.launch({
     channel: process.env.BROWSER_CHANNEL || 'chrome'
@@ -22,6 +22,8 @@ const ids = ['com.gathin.tvhome', 'com.local.nativehome'];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.exposeFunction('rpc', (uri, data) => {
         const args = JSON.parse(data);
+        if (uri.endsWith('nativehome.service/status'))
+          return { returnValue: false };
         if (uri.endsWith('/getAppLoadStatus')) {
           if (unknown && args.appId === ids[0]) return { returnValue: false };
           return { returnValue: true, exist: installed.has(args.appId) };
@@ -67,7 +69,7 @@ const ids = ['com.gathin.tvhome', 'com.local.nativehome'];
         if (n < 2)
           assert.equal(
             await page.locator('li[data-state=current] strong').textContent(),
-            n ? '2. Home Helper' : '1. Home'
+            n ? '2. CYTV Helper' : '1. CYTV Home'
           );
         assert.ok(
           await page.evaluate(
@@ -125,7 +127,10 @@ const ids = ['com.gathin.tvhome', 'com.local.nativehome'];
       installed.delete(ids[0]);
       await refresh();
       await page.locator('#catalog:focus').waitFor();
-      assert.match(await page.locator('#heading').innerText(), /1 · Home$/);
+      assert.match(
+        await page.locator('#heading').innerText(),
+        /1 · CYTV Home$/
+      );
       for (const owner of [
         'com.cleanyourtv.system.updater',
         'com.cleanyourtv.root.preview',
@@ -142,6 +147,21 @@ const ids = ['com.gathin.tvhome', 'com.local.nativehome'];
         installed.delete(owner);
       }
       assert.equal(calls.length, 6);
+      unknown = false;
+      for (const id of [ids[0], 'com.gathin.tvhome', 'com.local.nativehome'])
+        installed.add(id);
+      await refresh();
+      await step(2);
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('Enter');
+      await page.locator('#catalog:focus').waitFor();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(100);
+      assert.deepEqual(calls.at(-1), {
+        id: 'com.gathin.tvhome',
+        params: { cytvExportLayout: true }
+      });
       assert.deepEqual(errors, []);
       console.log(
         'PASS',

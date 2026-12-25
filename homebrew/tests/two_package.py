@@ -14,6 +14,8 @@ def verify(feed, output):
     index = feed / 'components/apps.json'
     cards = json.loads((index if index.exists() else feed / 'apps.json').read_bytes())['packages']
     assert [card['id'] for card in cards] == [HOME, HELPER]
+    migration = json.loads((feed / 'migration/apps.json').read_bytes())['packages']
+    assert [card['id'] for card in migration] == ['com.gathin.tvhome']
     for card in cards:
         folder = feed / card['manifestUrl'].split('/')[-2]
         manifest = json.loads((folder / 'manifest.json').read_bytes())
@@ -38,6 +40,9 @@ def verify(feed, output):
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(data)
         else:
+            assert prefix + 'legacy-guard.js' in files
+            assert any(k.startswith('usr/palm/services/' + HELPER + '.service/') for k in files)
+            assert b'com.local.nativehome' not in files[prefix + 'relay']
             for name in ['relay', 'detach', 'resume', 'pair-screen']:
                 assert files[prefix + name].startswith(b'\x7fELF')
         print(app, info['version'], folder.name)

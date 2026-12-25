@@ -3,6 +3,21 @@
   const en = !/^ru/i.test(navigator.language);
   const guided = window.pairSetup === true;
   const words = {
+    migrate: ['Перенести раскладку', 'Move layout'],
+    migrateHint: [
+      'Если прежний Helper ещё работает, трижды нажмите Home за две секунды. Перед сопряжением можно перенести раскладку.',
+      'If the previous Helper is running, press Home three times in two seconds. You can move the layout before pairing.'
+    ],
+    guide: [
+      'Обновите прежний Home через CYTV Layout Transfer в Homebrew. Вернитесь сюда и выберите «Начать перенос». Для возврата выберите «Проверить снова».',
+      'Update the old Home using CYTV Layout Transfer in Homebrew. Come back here and select Start transfer. Choose Check again to go back.'
+    ],
+    updateOld: ['Обновить старый Home', 'Update old Home'],
+    startMove: ['Начать перенос', 'Start transfer'],
+    stopOld: [
+      'Остановите прежний Helper. Нажмите Home трижды за две секунды, затем снова откройте Setup. Старые приложения оставьте до проверки новых.',
+      'Stop the previous Helper. Press Home three times in two seconds and reopen Setup. Keep the old apps until the new pair is verified.'
+    ],
     step: ['Шаг', 'Step'],
     install: ['Установить', 'Install'],
     versions: ['Версии в Homebrew', 'Versions in Homebrew'],
@@ -79,7 +94,7 @@
   function t(key) {
     return words[key][en ? 1 : 0];
   }
-  function request(method, args) {
+  function request(method, args, service) {
     return new Promise(function (resolve, reject) {
       let bus,
         settled = false;
@@ -107,7 +122,7 @@
           }
         };
         bus.call(
-          'luna://com.webos.applicationManager/' + method,
+          (service || 'luna://com.webos.applicationManager/') + method,
           JSON.stringify(args)
         );
       } catch (_) {
@@ -119,17 +134,23 @@
   const catalog = document.getElementById('catalog');
   const pair = document.getElementById('pair');
   const versions = document.createElement('button');
-  versions.hidden = true;
+  const migrate = document.createElement('button');
+  migrate.hidden = versions.hidden = true;
   if (guided) {
+    migrate.textContent = t('migrate');
+    pair.parentNode.insertBefore(migrate, pair);
     versions.textContent = t('versions');
     pair.parentNode.insertBefore(versions, pair.nextSibling);
   }
   const components = window.desktopComponents;
-  const helper = components.find((c) => c.id === 'com.local.nativehome');
+  const helper = guided
+    ? components[1]
+    : components.find((c) => c.id === 'com.local.nativehome');
   function supportsPairing(version) {
     const [major, minor, patch] = version.split('.').map(Number);
     return major > 0 || minor > 11 || (minor === 11 && patch >= 4);
   }
+  let moving = false;
   let generation = 0,
     opening = false;
   const heading = document.getElementById('heading');
@@ -227,7 +248,7 @@
     const current = ++generation;
     target = null;
     if (document.activeElement !== retry) retry.focus();
-    versions.hidden = pair.hidden = catalog.hidden = true;
+    migrate.hidden = versions.hidden = pair.hidden = catalog.hidden = true;
     heading.textContent = t('heading');
     message.textContent = t('checking');
     const statuses = [];
@@ -250,8 +271,39 @@
       return;
     }
     if (guided) {
-      if (statuses.includes(null)) message.textContent = t('unavailable');
-      else showStep(statuses);
+      const legacy = await Promise.all(
+        ['com.gathin.tvhome', 'com.local.nativehome'].map(presence)
+      );
+      if (current !== generation) return;
+      if (statuses.includes(null) || legacy.includes(null)) {
+        message.textContent = t('unavailable');
+        return;
+      }
+      if (legacy[1]) {
+        let old;
+        try {
+          old = await request(
+            'status',
+            {},
+            'luna://com.local.nativehome.service/'
+          );
+        } catch (ignore) {}
+        if (current !== generation) return;
+        if (
+          old &&
+          (old.running === true || (old.state && old.state.enabled === true))
+        ) {
+          message.textContent = t('stopOld');
+          return;
+        }
+      }
+      if (!legacy[0] || !statuses.every(Boolean)) moving = false;
+      showStep(statuses);
+      if (legacy[0] && statuses.every(Boolean)) {
+        migrate.hidden = false;
+        message.textContent = t('migrateHint');
+        if (moving) transferMenu();
+      }
       return;
     }
     catalog.hidden = false;
@@ -298,7 +350,10 @@
     pair.className = 'primary';
   }
   retry.textContent = t('refresh');
-  retry.onclick = refresh;
+  retry.onclick = () => {
+    moving = false;
+    refresh();
+  };
   catalog.textContent = t('catalog');
   pair.textContent = t('pair');
   function openCatalog() {
@@ -310,16 +365,47 @@
       t('catalogFailed') + ' ' + window.desktopFeed
     );
   }
+  function transferMenu() {
+    if (migrate.hidden) return;
+    moving = true;
+    migrate.hidden = versions.hidden = true;
+    heading.textContent = t('migrate');
+    message.textContent = t('guide');
+    catalog.textContent = t('updateOld');
+    pair.textContent = t('startMove');
+    catalog.focus();
+  }
+  migrate.onclick = transferMenu;
+  function updateOld() {
+    const url = window.desktopFeed.replace(
+      '/components/apps.json',
+      '/migration/apps.json'
+    );
+    launch(
+      'org.webosbrew.hbchannel',
+      { launchMode: 'addRepository', url },
+      t('catalogFailed') + ' ' + url
+    );
+  }
   versions.onclick = () => {
     if (!versions.hidden) openCatalog();
   };
   catalog.onclick = () => {
     if (catalog.hidden || opening) return;
+    if (guided && moving && !target) return updateOld();
     if (guided && !target) return launch(components[0].id, {}, t('failed'));
     previousMissing = target;
     openCatalog();
   };
   pair.onclick = () => {
+    if (guided && moving && !pair.hidden) {
+      moving = false;
+      return launch(
+        'com.gathin.tvhome',
+        { cytvExportLayout: true },
+        t('failed')
+      );
+    }
     if (guided && !pair.hidden) return launch(helper.id, {}, t('failed'));
     if (!pair.hidden)
       launch(
@@ -330,7 +416,9 @@
   };
   document.addEventListener('keydown', (e) => {
     const active = document.activeElement;
-    const buttons = [catalog, pair, versions, retry].filter((b) => !b.hidden);
+    const buttons = [catalog, migrate, pair, versions, retry].filter(
+      (b) => !b.hidden
+    );
     if (e.keyCode === 13 && buttons.includes(active)) {
       e.preventDefault();
       if (!e.repeat) active.click();
