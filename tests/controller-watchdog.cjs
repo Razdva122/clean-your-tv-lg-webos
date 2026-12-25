@@ -243,7 +243,7 @@ function controller({
     advance(automatic && !setupGeneration ? 0 : 1000);
     workers[0].stdout.emit('data', Buffer.from('READY\n'));
   }
-  function close(
+  function emitClose(
     code = 20,
     signal = null,
     worker = workers.at(-1),
@@ -266,13 +266,20 @@ function controller({
   }
   return {
     advance,
+    stall(ms) {
+      synchronousMs += ms;
+    },
     files,
     workers,
     cleanups,
     logs,
     launches,
     methods,
-    close,
+    emitClose,
+    close(...args) {
+      emitClose(...args);
+      advance(1); // Let the controller leave the relay close callback.
+    },
     cleanup,
     command,
     homeRequest(method, params = {}) {
@@ -608,7 +615,7 @@ test('#1231: Stop can ask only its bound Home popup to dismiss after input clean
       assert.deepEqual(JSON.parse(c.files.get(record)), {
         session: grant.session,
         generation: grant.generation,
-        observedAt: 1500
+        observedAt: 1501 // 500 ms after startup plus the cleanup dispatch turn.
       });
     assert(blocked(c));
     if (reason !== 'cleanup') {
@@ -1066,6 +1073,66 @@ test('cleanup failure during emergency never restarts input and remains recorded
     )
   );
 });
+test('#1167: a queued watchdog exit leaves the close callback before cleanup', () => {
+  const c = controller({
+    automatic: false,
+    blocked: true,
+    explicitStart: true,
+    retainedGeneration: 'S' + '1'.repeat(32),
+    deferStart: true
+  });
+  c.advance(1000);
+  c.workers[0].stdout.emit('data', Buffer.from('INPUT_WAIT\n'));
+  c.emitClose(20);
+  assert.equal(c.cleanups.length, 0, 'nested spawn can abort on TV Node 8.12');
+  assert(c.files.has(dir + 'watchdog'));
+  c.advance(1);
+  assert.equal(c.cleanups.length, 1);
+  assert.equal(c.workers.length, 1);
+  c.cleanup();
+  c.advance(1500);
+  assert.equal(c.workers.length, 2);
+  c.workers[1].stdout.emit('data', Buffer.from('READY\nHOME\n'));
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  assert(!blocked(c));
+});
+
+test('#1167: a stalled loop cannot start cleanup after its deadline', () => {
+  const c = controller();
+  c.emitClose(20);
+  c.stall(2500);
+  c.advance(5000);
+  assert.equal(c.cleanups.length, 0);
+  assert.equal(c.workers.length, 1);
+  assert(blocked(c));
+  assert.equal(c.exit, 11);
+});
+
+test('#1167: deferred dispatch counts toward the cleanup time limit', () => {
+  const c = controller();
+  c.emitClose(20);
+  c.advance(2499);
+  assert.deepEqual(c.cleanups[0].kills, []);
+  c.advance(1);
+  assert.deepEqual(c.cleanups[0].kills, ['SIGKILL']);
+  assert(blocked(c));
+  c.cleanup();
+  c.advance(1500);
+  assert.equal(c.workers.length, 1, 'a late close cannot recover input');
+});
+
+test('#1167: a pending cleanup still releases input if Stop arrives before dispatch', () => {
+  const c = controller();
+  c.emitClose(20);
+  c.command('stop');
+  c.advance(1);
+  assert.equal(c.cleanups.length, 1);
+  c.cleanup();
+  c.advance(3000);
+  assert(blocked(c));
+  assert.equal(c.workers.length, 1);
+});
+
 test('watchdog timeout cleans input, waits, restarts and routes Home without clearing an emergency latch', () => {
   const c = controller(),
     old = c.workers[0];
@@ -1239,6 +1306,7 @@ test('watchdog SIGKILL is retried only after the actual child closes', () => {
   c.advance(800);
   assert.equal(c.cleanups.length, 0);
   w.emit('close', null, 'SIGKILL');
+  c.advance(1);
   c.cleanup();
   c.advance(1500);
   assert.equal(c.workers.length, 2);

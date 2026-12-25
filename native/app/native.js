@@ -1879,12 +1879,14 @@ function readStop() {
 }
 function cleanupRelay(done) {
   cleaning = true;
-  var settled = false,
+  var timeoutMs = 2500,
+    expires = monotonic() + timeoutMs,
+    settled = false,
     c;
   var deadline = setTimeout(function () {
     if (c) c.kill('SIGKILL');
     complete(false);
-  }, 2500);
+  }, timeoutMs);
   function complete(ok) {
     if (settled) return;
     settled = true;
@@ -1892,28 +1894,34 @@ function cleanupRelay(done) {
     cleaning = false;
     done(ok);
   }
-  try {
-    c = cp.spawn(root + '/relay', ['cleanup'], { stdio: 'ignore' });
-    c.on('error', function () {
+  // TV Node 8.12 can abort in uv_close when spawning from the old relay's
+  // close callback (#1167). Leave that turn within the original time limit.
+  setTimeout(function () {
+    if (settled) return;
+    if (monotonic() >= expires) return complete(false);
+    try {
+      c = cp.spawn(root + '/relay', ['cleanup'], { stdio: 'ignore' });
+      c.on('error', function () {
+        complete(false);
+      });
+      c.on('close', function (code, signal) {
+        log({ event: 'cleanup', code: code, signal: signal });
+        if (code !== 0 || signal)
+          log({
+            event: 'contract-event',
+            contract: require('./contract-events').runtimeOutcome(
+              code,
+              undefined,
+              signal,
+              true
+            )
+          });
+        complete(code === 0 && !signal);
+      });
+    } catch (e) {
       complete(false);
-    });
-    c.on('close', function (code, signal) {
-      log({ event: 'cleanup', code: code, signal: signal });
-      if (code !== 0 || signal)
-        log({
-          event: 'contract-event',
-          contract: require('./contract-events').runtimeOutcome(
-            code,
-            undefined,
-            signal,
-            true
-          )
-        });
-      complete(code === 0 && !signal);
-    });
-  } catch (e) {
-    complete(false);
-  }
+    }
+  }, 1);
 }
 function classifyExit(snapshot) {
   var decision = policy.classifyExit(snapshot);
