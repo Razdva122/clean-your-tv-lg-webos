@@ -107,6 +107,11 @@ automated physical test or permission to publish. Failed/skipped Home results
 preserve installed packages and prioritize report export. Other controls, audio,
 standby, cold boot, OTA and rollback remain separate untested scenarios.
 
+After a successful install with verified packages and startup, the interactive
+console prints an optional GitHub star invitation and the project URL. The
+Home answer is independent. No reply is required. `--non-interactive` and
+`--result-json` omit the invitation.
+
 Reports revalidate only fixed `tv.setup_outcome` fields and check statuses.
 Follow-up Status/Doctor do not inherit an earlier owner's Home observation or
 use it as recovery/installation authority. [Evidence contract](development/INSTALLER-OUTCOMES.md).

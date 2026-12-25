@@ -81,6 +81,7 @@ class MainActivity : Activity() {
     private var attached = false
     private val ui = Handler(Looper.getMainLooper())
     @Volatile private var inspecting = false
+    private val projectUrl = "https://github.com/Razdva122/clean-your-tv-lg-webos"
     private val privacyGuide = Regex("""https://github\.com/Razdva122/clean-your-tv-lg-webos/blob/release/next/docs/PRIVACY(?:\.ru)?\.md#[a-z-]+""")
     private val discovery = TvDiscovery(::discoverTvs, { ui.post(it) }, ::emit)
     private val entry = "file:///android_asset/ui/index.html"
@@ -133,7 +134,8 @@ class MainActivity : Activity() {
             }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url ?: return true
-                if (request.isForMainFrame && request.hasGesture() && privacyGuide.matches(url.toString())) {
+                if (request.isForMainFrame && request.hasGesture() &&
+                    (url.toString() == projectUrl || privacyGuide.matches(url.toString()))) {
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW, url))
                     } catch (_: android.content.ActivityNotFoundException) {

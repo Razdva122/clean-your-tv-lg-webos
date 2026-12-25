@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from . import __version__, package, state, i18n
 from .errors import ExistingRoot, LocalRecoveryError, TVConnectionError, TVNotReady, UserError, is_storage_full
 from .operations import Installer, require_root_reinstall_cleanup
+from .outcomes import GITHUB_STAR, install_checks_passed
 from .recovery_state import RETAINED_DIR_FLAGS
 from .terminal import Console, ResultConsole, supports_ansi
 from . import diagnostics, discovery, graphics, inspect_tv, prompts, install_settings, debloat, home_scenarios
@@ -1585,6 +1586,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     checks=checks, status=result if args.command in ('status', 'restore', 'uninstall') else tv_info.get('status'))
             if args.command == 'install':
                 diagnostics.context.clear_previous_attempt(store, profile)
+                if write.frontend == 'console' and not args.non_interactive and install_checks_passed(checks.results):
+                    from .installer_update import REPOSITORY
+                    write.heading(GITHUB_STAR)
+                    write.raw(REPOSITORY)
             if args.command in ('status', 'doctor', 'restore'):
                 pending = store.pending(profile)
                 if pending:

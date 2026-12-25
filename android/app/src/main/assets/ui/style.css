@@ -442,6 +442,19 @@ h3 {
   color: var(--text);
   padding: 10px 8px;
 }
+.github-star {
+  display: block;
+  margin-top: 16px;
+  padding: 12px 8px;
+  color: #e8c17d;
+  text-align: center;
+  text-decoration: none;
+  text-wrap: balance;
+}
+.github-star:hover,
+.github-star:focus-visible {
+  text-decoration: underline;
+}
 .maintenance-link {
   display: block;
   margin: 4px auto 0;
