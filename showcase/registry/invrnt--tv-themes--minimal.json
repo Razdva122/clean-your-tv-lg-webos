@@ -28,6 +28,11 @@
   "evidence": [
     {
       "kind": "browser",
+      "summary": "Maintainer review of 1.1.0 in Chromium with synthetic apps and external requests blocked. No-root and Root passed dock and grid focus, reorder, library label visibility, Inputs and Settings isolation. All four weather formats passed in English and Russian. Switching between Classic and Minimal respected reduced motion. The lower edge fade slightly dims the focused second row. No physical TV check of this package.",
+      "url": "https://github.com/razdva122/clean-your-tv-lg-webos/pull/1251"
+    },
+    {
+      "kind": "browser",
       "summary": "Author check of 1.1.0 with a runtime exported from clean release v1.36.0 (No-root, synthetic apps): Home with dock and grid focus, Inputs menu and standard Settings isolation. The weather rules are the ones from the maintainer fork; their rendering was not checked again."
     },
     {

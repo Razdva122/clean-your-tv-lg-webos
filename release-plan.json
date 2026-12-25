@@ -119,9 +119,14 @@
       "summary": "Dismiss No-root Home when LG accepts the Ethernet or Wi-Fi settings shortcut"
     },
     {
+      "pr": 1250,
+      "issues": [],
+      "summary": "Change Classic's glow with focus using a fixed gradient and respect reduced motion"
+    },
+    {
       "pr": 1251,
       "issues": [],
-      "summary": "Update Minimal to 1.1.0 from its original repository"
+      "summary": "Restore Minimal 1.1.0 from its original repository with weather and Classic motion, keeping installed fork copies intact"
     },
     {
       "pr": 1252,
@@ -134,6 +139,11 @@
       "pr": 1253,
       "issues": [],
       "summary": "Retire migrate-gen2 for the archived No-root test build"
+    },
+    {
+      "pr": 1254,
+      "issues": [],
+      "summary": "Homebrew: distinguish both Setup apps and prepare two GitHub Pages catalogs"
     }
   ],
   "excluded": [],
