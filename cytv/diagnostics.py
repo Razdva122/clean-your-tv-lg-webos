@@ -547,6 +547,10 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                         'Request Active Standby', 'Prepare Active Standby'):
                     clean['powerState'] = item['powerState']
                 clean['foregroundSource'] = 'subscription-cache'
+                if clean['trigger'] == 'foreground':
+                    for name in ('openingKept', 'watchedExit'):
+                        if type(item.get(name)) is bool:
+                            clean[name] = item[name]
                 if clean['trigger'] == 'popup-handoff':
                     clean.pop('foreground', None)
                     clean.pop('id', None)

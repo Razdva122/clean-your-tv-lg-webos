@@ -1195,6 +1195,93 @@ test('#1182: physical Home from Live TV survives a late LG takeover before the c
     assert.equal(c.homeCalls().length, 2);
   }
 });
+test('#1229: one Live TV Home survives a brief LG and tuner transition', () => {
+  for (const watched of [false, true]) {
+    for (const gap of [null, '', COVER]) {
+      let pauses = 0;
+      const c = controller({
+        apps: watched ? [LIVE_TV] : [],
+        pausePlayback() {
+          pauses++;
+        }
+      });
+      c.fg(LIVE_TV);
+      c.advance(7000);
+      c.command('diagnostics-start');
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+      const launch = c.homeCalls()[1];
+      launch.reply();
+      const generation = launch.request.params.cytvHome.generation;
+      if (gap !== null) c.fg(gap);
+      c.advance(150);
+      c.fg(LG);
+      c.fg(LG);
+      c.advance(150);
+      c.fg(LIVE_TV);
+      const reply = c.ribbonControl('presentationContext', {
+        pauseGeneration: generation,
+        pauseUntil: c.clock.Date.now() + 1400
+      });
+      assert.equal(reply.generation, generation);
+      assert.equal(pauses, 0);
+      c.advance(12000);
+      assert.equal(c.homeCalls().length, 2, 'no competing exit launch');
+      const record = c.logs.find(
+        (r) => r.trigger === 'foreground' && r.foreground === LG
+      );
+      assert.equal(record.openingKept, true);
+      assert.equal(record.watchedExit, watched && gap !== COVER);
+    }
+  }
+});
+test('#1229: LG and tuner cards cannot create or renew an opening', () => {
+  for (const reason of [
+    'no key',
+    'Back',
+    'reset',
+    'changed',
+    'expired',
+    'consumed',
+    'second bounce'
+  ]) {
+    const c = controller();
+    c.fg(LIVE_TV);
+    if (reason !== 'no key')
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    if (launch) launch.reply();
+    c.advance(1600);
+    c.fg(LG);
+    if (reason === 'Back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (reason === 'reset') c.reset();
+    if (reason === 'changed') c.fg('other.app');
+    if (reason === 'expired') c.advance(900);
+    if (reason === 'consumed') c.ribbonControl('presentationContext');
+    if (reason === 'second bounce') {
+      c.fg(LIVE_TV);
+      c.fg(LG);
+    }
+    c.fg(LIVE_TV);
+    if (launch)
+      assert.notEqual(
+        c.ribbonControl('presentationContext').generation,
+        launch.request.params.cytvHome.generation,
+        reason
+      );
+    assert.equal(c.homeCalls().length, launch ? 2 : 1, reason);
+  }
+  const c = controller({ apps: [LIVE_TV] });
+  c.fg(LIVE_TV);
+  c.advance(7000);
+  c.fg(LG);
+  assert.equal(
+    c.homeCalls()[1].request.params.reason,
+    'return',
+    'ordinary watched exit remains available'
+  );
+});
+
 test('#1182: a verified settings overlay releases only the matching popup over its original card', () => {
   for (const mode of [
     'physical',
