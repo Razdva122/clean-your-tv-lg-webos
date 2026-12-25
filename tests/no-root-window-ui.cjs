@@ -507,6 +507,69 @@ async function lifecycle(browser) {
     await page.close();
   }
 }
+async function webOS5DiagnosticHome(browser) {
+  const { page, errors } = await home(browser, webOS5UA);
+  const reports = () =>
+    page.evaluate(() =>
+      tvFixture.calls
+        .filter((c) => c.uri.endsWith('/presentationOutcome'))
+        .map((c) => c.payload)
+    );
+  try {
+    await page.waitForFunction(() => !!tvFixture.releaseStartup);
+    const expected = [];
+    for (const [generation, entry] of [
+      [7, 'launch'],
+      [8, 'relaunch']
+    ]) {
+      const trace = String(generation).repeat(32);
+      await event(
+        page,
+        entry === 'launch' ? 'webOSLaunch' : 'webOSRelaunch',
+        { cytvHome: { reason: 'home', generation, trace } },
+        {
+          returnValue: true,
+          eligible: true,
+          content: true,
+          generation,
+          observedAgeMs: 1,
+          session: 'a'.repeat(32),
+          sourceRevision: 1
+        }
+      );
+      expected.push({ trace, stage: entry });
+      if (entry === 'launch') {
+        assert.deepEqual(await reports(), expected);
+        await page.evaluate(() => tvFixture.releaseStartup());
+      }
+      await page.waitForFunction(
+        (n) =>
+          tvFixture.calls.some(
+            (c) =>
+              c.uri.endsWith('/presentationOutcome') &&
+              c.payload.trace === n &&
+              c.payload.outcome
+          ),
+        trace
+      );
+      await mode(page, 'full');
+      expected.push({ trace, stage: 'renderer' }, { trace, outcome: 'full' });
+      assert.deepEqual(await reports(), expected);
+    }
+    assert.deepEqual(
+      await page.evaluate(() =>
+        tvFixture.calls
+          .filter((c) => c.uri.endsWith('/fullscreenHomeContext'))
+          .map((c) => c.payload)
+      ),
+      [{ generation: 7 }, { generation: 8 }]
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
 async function webOS4ColdRelaunch(browser) {
   const { page, errors } = await home(browser, webOS4UA);
   try {
@@ -1039,6 +1102,7 @@ async function video(browser) {
     const scenarios = [
       (browser) => appHandoff(browser, webOS2UA),
       webOS4ColdRelaunch,
+      webOS5DiagnosticHome,
       (browser) => appHandoff(browser, webOS4UA),
       (browser) => appHandoff(browser, webOS5UA),
       appHandoff,

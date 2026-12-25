@@ -160,6 +160,11 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 {'trigger': 'presentation-outcome', 'outcome': 'timeout', 'trace': 'private-token'},
                 {'trigger': 'presentation-outcome', 'outcome': 'private-outcome'},
                 {'trigger': 'presentation-dismissed'},
+                {'trigger': 'presentation-progress', 'stage': 'launch', 'trace': 'private-trace',
+                 'homeSequence': 1, 'launchSequence': 2},
+                {'trigger': 'presentation-progress', 'stage': 'private-stage'},
+                {'trigger': 'presentation-context', 'contextState': 'requested', 'generationMatched': True},
+                {'trigger': 'presentation-context', 'contextState': 'requested', 'generationMatched': 'private-value'},
                 {'trigger': 'expired', 'time': 145000},
             ]
             return '\n'.join(json.dumps(dict(event='home-diagnostic', session=session, **event))
@@ -180,6 +185,11 @@ class HomeDiagnosticsTests(unittest.TestCase):
             self.assertEqual(records[5]['outcome'], 'timeout')
             self.assertNotIn('outcome', records[6])
             self.assertEqual(records[7]['trigger'], 'presentation-dismissed')
+            self.assertEqual((records[8]['stage'], records[8]['homeSequence'], records[8]['launchSequence']),
+                             ('launch', 1, 2))
+            self.assertNotIn('stage', records[9])
+            self.assertIs(records[10]['generationMatched'], True)
+            self.assertNotIn('generationMatched', records[11])
             self.assertNotIn('private-', path.read_text())
 
     def test_diagnostic_requires_explicit_physical_observation(self):

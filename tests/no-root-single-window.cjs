@@ -18,6 +18,7 @@ function host(
   const root = {},
     body = {},
     events = [],
+    progress = [],
     permits = [],
     handoffs = [],
     calls = [];
@@ -31,6 +32,11 @@ function host(
   win.localStorage = { getItem: () => null };
   win.PalmServiceBridge = class {
     call(uri, raw) {
+      if (uri === 'luna://com.gathin.tvhome.renewal/presentationOutcome') {
+        progress.push(JSON.parse(raw));
+        this.onservicecallback('{}');
+        return;
+      }
       if (uri === 'luna://com.gathin.tvhome.renewal/presentationHandoff') {
         this.args = JSON.parse(raw);
         this.reply = (result) => this.onservicecallback(JSON.stringify(result));
@@ -94,6 +100,7 @@ function host(
     context,
     calls,
     permits,
+    progress,
     handoffs,
     events,
     mode: () => body['data-home-presentation']
@@ -734,6 +741,51 @@ test('#1228: a trial or hidden popup cannot request a browser pause', () => {
       false,
       reason
     );
+  }
+});
+
+test('#1079: separate WAM delivery from renderer readiness for the same Home', () => {
+  const trace = 'b'.repeat(32);
+  const params = { cytvHome: { reason: 'home', generation: 4, trace } };
+  for (const stage of ['params', 'launch', 'relaunch']) {
+    const h = host(
+      stage === 'params' ? JSON.stringify(params) : '{}',
+      'builtin:classic',
+      (_, win, send) => {
+        if (stage !== 'params')
+          send(stage === 'launch' ? 'webOSLaunch' : 'webOSRelaunch', params);
+      }
+    );
+    assert.deepEqual(h.progress, [{ trace, stage }]);
+    assert.equal(h.calls.length, 0);
+    h.render();
+    assert.deepEqual(h.progress, [
+      { trace, stage },
+      { trace, stage: 'renderer' }
+    ]);
+    assert.equal(h.calls.length, 1);
+  }
+  const hidden = host('{}', 'builtin:classic', (_, win, send) => {
+    send('webOSLaunch', params);
+    win.dispatchEvent(new Event('blur'));
+  });
+  hidden.render();
+  assert.deepEqual(hidden.progress, [{ trace, stage: 'launch' }]);
+  assert.equal(hidden.calls.length, 0);
+});
+
+test('#1079: a missing progress bridge never gates Home, ordinary launches stay silent', () => {
+  for (const trace of [undefined, 'invalid', 'a'.repeat(32)]) {
+    const h = host('{}', 'builtin:classic');
+    h.render();
+    if (trace && trace.length === 32) h.win.PalmServiceBridge = undefined;
+    h.send('webOSRelaunch', {
+      cytvHome: { reason: 'home', generation: 4, trace }
+    });
+    assert.deepEqual(h.progress, []);
+    assert.match(h.calls[0].uri, /ribbonPresentationContext$/);
+    h.calls[0].reply(h.context(4));
+    assert.equal(h.mode(), 'full');
   }
 });
 

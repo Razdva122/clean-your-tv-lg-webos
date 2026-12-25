@@ -2784,6 +2784,71 @@ function recordedHomePress() {
   return { c, tv, hint, samples, records };
 }
 
+test('#1079: sample only this launch once per stage without logging its trace', () => {
+  const { c, hint } = recordedHomePress();
+  const file = outcomeFile.replace('outcome', 'progress');
+  const trace = hint.trace;
+  const records = () =>
+    c.logs.filter((r) => r.trigger === 'presentation-progress');
+  const entries = [
+    { trace: 'wrong', stage: 'params' },
+    { trace, stage: 'PRIVATE' },
+    { trace, stage: 'launch' }
+  ];
+  c.files.set(file, JSON.stringify(entries));
+  c.advance(900);
+  assert.deepEqual(
+    records().map((r) => r.stage),
+    ['launch']
+  );
+  entries.push({ trace, stage: 'renderer' });
+  c.files.set(file, JSON.stringify(entries));
+  c.advance(1400);
+  assert.deepEqual(
+    records().map((r) => r.stage),
+    ['launch', 'renderer']
+  );
+  const request = c.logs.find((r) => r.trigger === 'launch-request');
+  assert.ok(
+    records().every(
+      (r) =>
+        r.launchSequence === request.launchSequence &&
+        r.homeSequence === request.homeSequence
+    )
+  );
+  assert.ok(!JSON.stringify(records()).includes(trace));
+  entries.push({ trace, stage: 'relaunch' });
+  c.files.set(file, JSON.stringify(entries));
+  c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+  c.advance(3000);
+  assert.equal(records().length, 2);
+});
+
+test('#1079: delayed progress survives an earlier outcome but cannot cross captures', () => {
+  const { c, hint } = recordedHomePress();
+  const trace = hint.trace;
+  const file = outcomeFile.replace('outcome', 'progress');
+  c.files.set(outcomeFile, JSON.stringify({ trace, outcome: 'full' }));
+  c.advance(900);
+  c.files.set(file, JSON.stringify([{ trace, stage: 'renderer' }]));
+  c.advance(1400);
+  c.files.set(
+    dir + 'control.json',
+    JSON.stringify({ cmd: 'diagnostics-start', nonce: 'f'.repeat(32) })
+  );
+  c.advance(500);
+  c.files.set(file, JSON.stringify([{ trace, stage: 'params' }]));
+  c.advance(2500);
+  const records = c.logs.filter((r) =>
+    ['presentation-progress', 'presentation-outcome'].includes(r.trigger)
+  );
+  assert.deepEqual(
+    records.map((r) => r.stage || r.outcome),
+    ['full', 'renderer']
+  );
+  assert.ok(records.every((r) => r.session === 'b'.repeat(32)));
+});
+
 test('#1121: sample popup over a cached player without changing routing', () => {
   const { c, tv, hint, samples, records } = recordedHomePress();
   c.advance(900);

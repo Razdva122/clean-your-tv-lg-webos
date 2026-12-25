@@ -480,7 +480,7 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
     triggers = {'started', 'resumed', 'power', 'sample', 'home', 'launch-request', 'launch-result',
                 'launch-timeout', 'foreground', 'startup-foreground', 'foreground-windows',
                 'ir-home-unconfirmed', 'presentation-context', 'home-pause',
-                'home-window', 'presentation-dismissed', 'presentation-outcome', 'popup-handoff',
+                'home-window', 'presentation-dismissed', 'presentation-progress', 'presentation-outcome', 'popup-handoff',
                 'monitor', 'monitor-reset', 'expired', 'stopped'}
     monitors = {'starting', 'reset', 'screen-watch-connected', 'screen-watch-unavailable',
                 'screen-watch-error', 'screen-watch-disconnected'}
@@ -561,6 +561,9 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                             'wrong-generation', 'baseline', 'unchanged',
                             'pair-changed', 'unsupported-player', 'published', 'write-failed'):
                         clean['handoffState'] = item['handoffState']
+                if clean['trigger'] == 'presentation-progress' and item.get('stage') in (
+                        'params', 'launch', 'relaunch', 'renderer'):
+                    clean['stage'] = item['stage']
                 if clean['trigger'] == 'presentation-outcome' and item.get('outcome') in (
                         'full', 'overlay', 'timeout', 'busy', 'superseded', 'invalid', 'late'):
                     clean['outcome'] = item['outcome']
@@ -574,6 +577,8 @@ def collect_home_report(remote, store, profile, write, *, reconnect=None, ask=No
                 if clean['trigger'] == 'presentation-context' and item.get('contextState') in (
                         'requested', 'superseded', 'replied', 'unavailable', 'write-failed'):
                     clean['contextState'] = item['contextState']
+                    if type(item.get('generationMatched')) is bool:
+                        clean['generationMatched'] = item['generationMatched']
                 if clean['trigger'] == 'ir-home-unconfirmed':
                     accepted = item.get('acceptedLaunches')
                     if type(accepted) is int and 1 <= accepted <= 3:

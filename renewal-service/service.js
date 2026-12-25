@@ -227,6 +227,8 @@ function authorizedCaller(message, caller) {
 }
 // One visible canonical popup. Only changes to the checked channel record
 // matter; an idle Home never polls Helper or the foreground app.
+// A late entry notification must not replace the renderer or final outcome.
+var presentationProgress = [];
 var handoff;
 function rejectHandoff(message) {
   var refused = { returnValue: false, subscribed: false };
@@ -470,30 +472,49 @@ function displayRequest(method, message) {
     )
       return displayRequest(method, m);
     if (method === 'presentationOutcome') {
-      // One best-effort diagnostic record, independent of the control queues.
+      // Best-effort diagnostic records, independent of the control queues.
       var report = m.payload;
       var saved = false;
       if (
         report &&
         Object.keys(report).length === 2 &&
         typeof report.trace === 'string' &&
-        /^[a-f0-9]{32}$/.test(report.trace) &&
-        [
-          'full',
-          'overlay',
-          'timeout',
-          'busy',
-          'superseded',
-          'invalid',
-          'late'
-        ].indexOf(report.outcome) >= 0
+        /^[a-f0-9]{32}$/.test(report.trace)
       ) {
         try {
-          saved = require('./state-permissions').atomicRecord(
-            dir + '/home-control',
-            'presentation-outcome',
-            JSON.stringify({ trace: report.trace, outcome: report.outcome })
-          );
+          var storage = require('./state-permissions');
+          if (
+            ['params', 'launch', 'relaunch', 'renderer'].indexOf(
+              report.stage
+            ) >= 0
+          ) {
+            presentationProgress.push({
+              trace: report.trace,
+              stage: report.stage
+            });
+            if (presentationProgress.length > 6) presentationProgress.shift();
+            saved = storage.atomicRecord(
+              dir + '/home-control',
+              'presentation-progress',
+              JSON.stringify(presentationProgress)
+            );
+          } else if (
+            [
+              'full',
+              'overlay',
+              'timeout',
+              'busy',
+              'superseded',
+              'invalid',
+              'late'
+            ].indexOf(report.outcome) >= 0
+          ) {
+            saved = storage.atomicRecord(
+              dir + '/home-control',
+              'presentation-outcome',
+              JSON.stringify({ trace: report.trace, outcome: report.outcome })
+            );
+          }
         } catch (ignore) {}
       }
       m.respond({ returnValue: !!saved });
