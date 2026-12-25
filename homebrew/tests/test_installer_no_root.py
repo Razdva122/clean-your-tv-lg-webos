@@ -18,6 +18,30 @@ class OriginalOperationTest(unittest.TestCase):
         from homebrew import no_root
         self.backend = no_root
 
+    def test_local_provider_needs_homebrew_and_verified_reads(self):
+        from unittest.mock import Mock
+        remote = Mock()
+        remote.luna.side_effect = [dict(returnValue=True, **reply) for reply in
+                                   [{'apps': [{}]}, {'devices': []}, {'appId': 'one'}, {'state': 'Active'}]]
+        self.assertTrue(self.backend.local_available(remote))
+        self.assertEqual(remote.luna.call_count, 4)
+        remote.luna.side_effect = [dict(returnValue=False)]
+        self.assertFalse(self.backend.local_available(remote))
+        for connection,entry in [('developer-mode', True), ('root-ssh', False)]:
+            installer = Installer(remote, None, dict(edition='no-root', connection=connection), '.', {}, homebrew_entry=entry)
+            with self.assertRaisesRegex(ValueError, 'Local data'):
+                installer.install({}, local_data=True)
+
+    def test_initial_catalog_keeps_icons_and_inputs_and_skips_hidden_apps(self):
+        from types import SimpleNamespace
+        reply = [[dict(id='app', title='Home', icon='data:image/png;base64,QQ=='), dict(hidden=True)],
+                 dict(devices=[dict(appId='hdmi', label='HDMI')])]
+        with patch.object(self.backend.subprocess, 'run', return_value=SimpleNamespace(stdout=json.dumps(reply))):
+            result = self.backend.local_inventory(Path('/example'), b'fallback')
+        self.assertEqual(result['inputs'], reply[1]['devices'])
+        self.assertEqual([app['id'] for app in result['apps']], ['app'])
+        self.assertEqual(result['apps'][0]['icon'],reply[0][0]['icon'])
+
     def test_a_lost_worker_claim_keeps_original_confirmation(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary).resolve() / 'operations'

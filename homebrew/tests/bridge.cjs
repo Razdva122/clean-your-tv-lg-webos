@@ -593,6 +593,11 @@ async function rejects(fn, expectedMessage) {
     noRootCalls.map((args) => args[0]),
     ['status']
   );
+  verdict = 'qa_local_c3';
+  const qa = await bootstrap.run(['inspect'], deps);
+  assert.equal(qa.qa_local_c3, true);
+  assert.equal(qa.state, 'no_root_ready');
+  assert.equal(qa.checks['home-compatibility'], 'pass');
   verdict = 'external_no_root';
   var noRootReady = await bootstrap.run(['inspect'], deps);
   assert.equal(noRootReady.state, 'no_root_ready');
@@ -600,7 +605,7 @@ async function rejects(fn, expectedMessage) {
   assert.equal(noRootReady.candidate_sha256, SHA);
   assert.deepEqual(
     noRootCalls.map((args) => args[0]),
-    ['status', 'status', 'inspect']
+    ['status', 'status', 'inspect', 'status', 'inspect']
   );
   var noRootStarted = await bootstrap.run(
     ['no-root-start', '--operation', ID, '--candidate', SHA],
@@ -671,7 +676,7 @@ async function rejects(fn, expectedMessage) {
     (await bootstrap.run(['inspect'], deps)).state,
     'edition_unconfirmed'
   );
-  assert.equal(probeCount, 9);
+  assert.equal(probeCount, 10);
   for (const state of ['conflict', 'migration_required', 'recovery_required']) {
     fresh.state = state;
     const inspected = await bootstrap.run(['inspect'], deps);
@@ -682,7 +687,7 @@ async function rejects(fn, expectedMessage) {
   }
   assert.equal(
     probeCount,
-    9,
+    10,
     'metadata alone does not repeat the admission probe'
   );
   deps.execute = originalExecute;

@@ -138,6 +138,8 @@
             })
         : progress.preflight,
       label = function (key) {
+        if (key === 'no-root-pairing' && job && job.stage !== 'pairing')
+          return t('localInventory');
         if (key === 'activate-home' && job && job.edition === 'no-root')
           return t('noRootHelperActivation');
         return (
@@ -660,14 +662,14 @@
     } else if (state === 'no_root_ready') {
       begin('no-root-review', 'noRootReview');
       drawChecks();
-      paragraph('noRootReviewBody');
+      paragraph(inspected.qa_local_c3 ? 'localInventory' : 'noRootReviewBody');
       var fallback = controls();
       button(
         fallback,
         'install',
         t('noRootInstall'),
         function () {
-          ask('no-root-install', 'install', 'noRootConfirm');
+          ask('no-root-install', 'install', 'localInstallConfirm');
         },
         'primary'
       );

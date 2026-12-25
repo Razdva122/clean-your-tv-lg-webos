@@ -23,12 +23,26 @@ private snapshot. The supported local Root backend is system-profile. A
 supported desktop-only Root backend leads to a desktop handoff. A typed
 Root incompatibility invokes the No-root preflight. The pinned offline
 payload includes both Home resolutions, Home Helper and the Ambient
-companion. First pairing requires webOS approval and uses one bounded
-connection to the TV's own address on port 3001.
+companion. Fresh Homebrew fallback uses a local catalog during setup. The
+Helper configuration contains a local-v1 provider marker. Standalone No-root
+still uses SSAP with webOS approval.
+
+The single-tile supervisor checks the Helper identity and matching completed
+setup receipts before serving five fixed reads for applications, inputs,
+foreground, window layout and power. Loss of the service must not initiate
+pairing. The local adapter cannot send media pause commands.
+
+For private C3 testing, pass `--qa-local-c3` when assembling the offline
+payload. This permits testing the fallback on OLED55C3RLA with a supported
+system-profile backend. It retains installation ownership checks. Start from
+a clean product state with LG Home selected. Check the QA heading, confirmation
+without pairing, app icons and inputs, foreground and power transitions,
+restart and removal. Never publish this build. Test ordinary admission
+separately on the normal package.
 
 The private No-root setup receipt binds the accepted package selection and
-original operation. The installer keeps the credentials within the normal
-Helper configuration and observer flow. Before reporting completion it
+original operation. The installer verifies the provider marker through the
+normal Helper configuration flow. Before reporting completion it
 checks package and configuration readback and verifies the System Updater
 setup. Home routing, standby and cold boot require device evidence.
 [Edition selection](../docs/superpowers/specs/2026-11-26-homebrew-edition-selection.md)

@@ -185,7 +185,8 @@ module.exports = function (
   onForeground,
   onReset,
   onPower,
-  readMissingKey
+  readMissingKey,
+  bus
 ) {
   var closed = false,
     socket = null,
@@ -453,9 +454,13 @@ module.exports = function (
     }
     var key;
     try {
-      key = JSON.parse(
-        require('./state-permissions').readConfiguration(data, 'key')
-      ).key;
+      var storage = require('./state-permissions');
+      var config = JSON.parse(storage.readConfiguration(data, 'key'));
+      if (bus && storage.isLocal(config)) {
+        observe(require('./local-data').monitor(bus));
+        return;
+      }
+      key = config.key;
       if (typeof key !== 'string' || !key) throw Error('missing-key');
     } catch (e) {
       if (readMissingKey && e.code === 'ENOENT') {
@@ -501,6 +506,9 @@ module.exports = function (
       later();
       return;
     }
+    observe(s, key);
+  }
+  function observe(s, key) {
     socket = s;
     var deadline = setTimeout(function () {
         s.terminate();

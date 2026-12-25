@@ -1556,6 +1556,64 @@
   Object.keys(rows).forEach(function (code) {
     rows[code] = rows[code].concat(homeChooserCopy[code], chooserSetup[code]);
   });
+  var localCopy = {
+    en: [
+      'Read TV data locally',
+      'Install No-root? Home Helper will use local TV services for apps, inputs, foreground and power status. No network pairing is required.'
+    ],
+    ru: [
+      'Чтение данных телевизора',
+      'Установить No-root? Home Helper получит список приложений и входов, активное окно и состояние питания через службы телевизора. Сетевое сопряжение не требуется.'
+    ],
+    cs: [
+      'Čtení dat z TV',
+      'Nainstalovat No-root? Home Helper načte aplikace, vstupy, aktivní okno a stav napájení přímo z TV bez síťového párování.'
+    ],
+    de: [
+      'TV-Daten lokal lesen',
+      'No-root installieren? Home Helper liest Apps, Eingänge, aktives Fenster und Betriebszustand lokal ohne Netzwerkkopplung.'
+    ],
+    es: [
+      'Leer datos locales del TV',
+      '¿Instalar No-root? Home Helper leerá las apps, entradas, ventana activa y estado de energía del TV sin vinculación por red.'
+    ],
+    'pt-BR': [
+      'Ler dados locais da TV',
+      'Instalar No-root? O Home Helper usará serviços locais da TV para ler apps, entradas, janela ativa e estado de energia sem pareamento de rede.'
+    ],
+    fr: [
+      'Lire les données locales du téléviseur',
+      'Installer No-root ? Home Helper lira les applications, les entrées, la fenêtre active et l’état d’alimentation du téléviseur sans couplage réseau.'
+    ],
+    it: [
+      'Leggi i dati locali della TV',
+      'Installare No-root? Home Helper leggerà app, ingressi, finestra attiva e stato di alimentazione dalla TV senza abbinamento di rete.'
+    ],
+    pl: [
+      'Odczyt danych z telewizora',
+      'Zainstalować No-root? Home Helper pobierze aplikacje, wejścia, aktywne okno i stan zasilania z telewizora bez parowania sieciowego.'
+    ],
+    ko: [
+      'TV 데이터 직접 읽기',
+      'No-root를 설치할까요? Home Helper는 네트워크 페어링 없이 TV에서 앱, 입력, 활성 창 및 전원 상태를 읽습니다.'
+    ],
+    hi: [
+      'टीवी से स्थानीय डेटा पढ़ें',
+      'No-root इंस्टॉल करें? Home Helper नेटवर्क पेयरिंग के बिना टीवी से ऐप, इनपुट, सक्रिय विंडो और पावर की स्थिति पढ़ेगा।'
+    ],
+    'zh-Hans': [
+      '读取电视本地数据',
+      '安装 No-root？Home Helper 将直接读取电视的应用、输入、活动窗口和电源状态，无需网络配对。'
+    ],
+    'zh-Hant': [
+      '讀取電視本機資料',
+      '安裝 No-root？Home Helper 將直接讀取電視的應用程式、輸入、使用中視窗和電源狀態，無需網路配對。'
+    ]
+  };
+  keys.push('localInventory', 'localInstallConfirm');
+  Object.keys(rows).forEach(function (code) {
+    rows[code] = rows[code].concat(localCopy[code]);
+  });
   var names = {
     'en': 'English',
     'de': 'Deutsch',

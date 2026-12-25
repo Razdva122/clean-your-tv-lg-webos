@@ -67,8 +67,10 @@ back from **Recovery**.
 On a fresh supported TV, the installer selects Root by default. If the
 Root checks confirm that standard Root cannot control Home and the bundled
 No-root components pass their own checks, the installer selects No-root.
-Confirm installation once, then choose **Allow** when webOS asks to pair the
-TV remote control. Reopen the installer to check or continue the same request.
+Confirm installation once. Home Helper reads the app list, inputs, active
+window and power state through local TV services without a remote-control
+pairing prompt. Standalone No-root still needs pairing. Reopen the installer
+to check or continue the same request.
 Verified No-root setup keeps the same Clean Your TV tile.
 
 If a supported Root backend requires the desktop installer, continue on a

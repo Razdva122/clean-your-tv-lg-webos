@@ -29,7 +29,7 @@ NO_ROOT_FILES = {*NO_ROOT_PACKAGES, 'fallback.png'}
 NO_ROOT_MODULES = (
     '__init__', 'checks', 'contract_events', 'debloat', 'debloat_policy', 'diagnostic_context',
     'diagnostics', 'doctor_mrcu', 'doctor_webos6', 'errors', 'failure_help', 'firmware_access', 'graphics',
-    'helper_startup', 'helper_stop', 'i18n', 'legacy_permissions_remove', 'no_root_cancellation',
+    'helper_startup', 'helper_stop', 'i18n', 'home_chooser', 'legacy_permissions_remove', 'lightweight', 'no_root_cancellation',
     'no_root_cleanup', 'no_root_observer', 'operations', 'outcomes', 'package', 'prompts',
     'python_runtime', 'recovery', 'recovery_state', 'recovery_ui', 'rollback_recovery_sources',
     'root_action_failure', 'root_activation', 'root_activation_diagnostics', 'root_activation_recovery',
@@ -204,7 +204,7 @@ def stage_websockets(destination):
         target.write_bytes(raw)
 
 
-def build_payload(root_bundle, root_updater_bundle, supervisor_bundle, runtime_archive, output, desktop_payload=None):
+def build_payload(root_bundle, root_updater_bundle, supervisor_bundle, runtime_archive, output, desktop_payload=None, *, qa_local_c3=False):
     output=Path(output).absolute()
     if '..' in output.parts or any(p.is_symlink() for p in (output,*output.parents)): raise ValueError('Unsafe output')
     inputs=dict(zip(IDENTITIES,(root_bundle,root_updater_bundle,supervisor_bundle)))
@@ -265,7 +265,10 @@ def build_payload(root_bundle, root_updater_bundle, supervisor_bundle, runtime_a
         edition = output/'edition'
         (edition/'cytv').mkdir(parents=True)
         for name in ('edition.py', 'debloat.py', 'no_root.py', 'pairing.py'):
-            (edition/name).write_bytes(read_file(Path(__file__).with_name(name)))
+            raw = read_file(Path(__file__).with_name(name))
+            if qa_local_c3 and name == 'edition.py':
+                raw = raw.replace(b'QA_LOCAL_C3 = False', b'QA_LOCAL_C3 = True')
+            (edition/name).write_bytes(raw)
         for module in NO_ROOT_MODULES:
             name = module + '.py'
             (edition/'cytv'/name).write_bytes(read_file(project/'cytv'/name))
@@ -467,6 +470,9 @@ def build_installer(payload, output, version='0.0.0', desktop_payload=None):
         files[APP_PREFIX+'candidate.js'] += b'window.CYTVHomeChooserRequired=true;\n'
     files[APP_PREFIX+'bootstrap.js']=read_file(source/'bootstrap.js').replace(b'__CYTV_PAYLOAD_SHA256__',hashlib.sha256(read_file(Path(payload)/'manifest.json')).hexdigest().encode())
     for name in (*manifest['files'],'manifest.json'):files[APP_PREFIX+'payload/'+name]=read_file(Path(payload)/name)
+    if b'QA_LOCAL_C3 = True' in files[APP_PREFIX+'payload/edition/edition.py']:
+        files[APP_PREFIX+'setup.html']=files[APP_PREFIX+'setup.html'].replace(
+            b'<h1 id="heading">Clean Your TV</h1>', b'<h1 id="heading">Clean Your TV - C3 No-root QA</h1>')
     raw=installer_ipk(version,files)
     installer_metadata(raw)
     packaged = installer_files(raw)
@@ -486,6 +492,7 @@ def build_installer(payload, output, version='0.0.0', desktop_payload=None):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--qa-local-c3',action='store_true',help='Private C3 only: exercise local No-root after fresh Root compatibility checks')
     parser.add_argument('--desktop-payload', type=Path, help='Use the No-root product files from this desktop payload and verify their final bytes')
     parser.add_argument('--installer-payload',type=Path,help='Package an already built complete offline payload')
     parser.add_argument('--version',default='0.0.0',help='Separate installer development/candidate version')
@@ -493,7 +500,7 @@ if __name__=='__main__':
     parser.add_argument('--output',type=Path,required=True)
     args=vars(parser.parse_args());payload=args.pop('installer_payload');version=args.pop('version')
     if payload:
-        if any(args[name] is not None for name in ('root_bundle','root_updater_bundle','supervisor_bundle','runtime_archive')):parser.error('Choose payload build or installer packaging')
+        if args['qa_local_c3'] or any(args[name] is not None for name in ('root_bundle','root_updater_bundle','supervisor_bundle','runtime_archive')):parser.error('Choose payload build or installer packaging')
         print(build_installer(payload,args['output'],version,args['desktop_payload']))
     else:
         if any(value is None for name,value in args.items() if name!='desktop_payload'):parser.error('All component bundles and runtime archive are required')

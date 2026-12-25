@@ -3135,6 +3135,7 @@ var screenWatch = require('./screen-watch')(
       lgHomeSince = isStockHome(lastForeground) ? now : null;
     }
   },
-  enrollment.savedKey
+  enrollment.savedKey,
+  service
 );
 if (diagnosticUntil) syncDiagnosticWindows();

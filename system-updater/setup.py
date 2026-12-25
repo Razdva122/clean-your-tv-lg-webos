@@ -80,13 +80,17 @@ def package_files(raw):
 
 TILE = 'io.github.razdva122.cytvinstaller'
 TILE_CODE = {'system_updater/product-generation.json', 'root-provision.py'}
+LOCAL_CODE = {'local-data.js', 'local-catalog.js'}
 
 
 def bundle_code(manifest):
     schema = manifest.get('product_schema', 1)
     if type(schema) is not int or schema not in (1, 2):
         raise ValueError('Unknown supervisor product generation')
-    return CODE | TILE_CODE if schema == 2 else CODE
+    if schema == 2:
+        local = LOCAL_CODE if 'local-data.js' in manifest.get('files', {}) else set()
+        return CODE | TILE_CODE | local
+    return CODE
 
 
 def verify_bundle(bundle, *, historical_manifest=None):
@@ -311,7 +315,7 @@ def snapshot(bundle,edition,output,installed=INSTALLED,runtime=Path('/var/lib/cl
     return output
 
 
-def permission_plan(*, single_tile=False):
+def permission_plan(*, single_tile=False, local_data=False):
     group=SERVICE+'.ui';launcher=SERVICE+'.launcher'
     clients={}
     homes = ('com.gathin.tvhome','com.cleanyourtv.root.preview')
@@ -323,6 +327,11 @@ def permission_plan(*, single_tile=False):
         recovery=SERVICE+'.recovery'
         api[recovery]=[SERVICE+'/'+m for m in ('status','rollback','reconcile')]
         for pattern in (TILE,TILE+'-*'):clients[pattern]=[recovery]
+    if single_tile and local_data:
+        group = SERVICE + '.local-data'
+        api[group] = [SERVICE + '/' + name for name in ('localApps','localInputs','localForeground','localWindows','localPower')]
+        for pattern in (APPS['helper'], APPS['helper']+'-*'):
+            clients[pattern] = [group]
     return {'role.json':{'appId':SERVICE,'type':'regular','allowedNames':[SERVICE],'permissions':[{'service':SERVICE,'inbound':list(clients),'outbound':[]}]},
             'client.json':clients,'api.json':api}
 
@@ -544,7 +553,8 @@ def finish_registration(bundle,baseline,state=STATE,installed=INSTALLED,base=BAS
     if original['service'].decode().splitlines().count(expected)!=1 or json.loads(original['role']).get('appId')!=SERVICE:raise ValueError('Unexpected supervisor registration')
     runner=state/'run-service'
     atomic(runner,'#!/bin/sh\nset -eu\n[ "$#" -eq 0 ] || exit 2\nunset NODE_OPTIONS NODE_PATH\nexec /usr/bin/node '+str(code/'python_boot.js')+' '+str(state)+' '+str(code/'service-entry.py')+' service\n',0o700)
-    plan=permission_plan(single_tile=current['schema']==2);role=json.loads(original['role']);role.update(plan['role.json'])
+    local = 'local-data.js' in binding['bundle']['files'] and current['edition']=='no-root' and 'request' in binding
+    plan=permission_plan(single_tile=current['schema']==2, local_data=local);role=json.loads(original['role']);role.update(plan['role.json'])
     updated={'service':original['service'].decode().replace(expected,'Exec='+str(runner)).encode(),'role':json.dumps(role).encode(),'client':json.dumps(plan['client.json']).encode(),'api':json.dumps(plan['api.json']).encode()}
     expected={'files':{str(paths[k]):{'original':original[k].decode(),'installed':v.decode()} for k,v in updated.items()}}
     if saved is not None and saved!=expected:raise ValueError('Supervisor registration receipt mismatch')

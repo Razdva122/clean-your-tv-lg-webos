@@ -308,11 +308,18 @@ function inspectEdition(result, stage, state, deps, evidence) {
         evidence.checks['home-compatibility'] = 'pass';
         return result;
       }
-      if (decision === 'external_no_root' || decision === 'external_root') {
-        evidence.checks['home-compatibility'] = 'fail';
-        if (decision === 'external_no_root' && stage.noRoot) {
+      if (
+        decision === 'qa_local_c3' ||
+        decision === 'external_no_root' ||
+        decision === 'external_root'
+      ) {
+        var qa = decision === 'qa_local_c3';
+        evidence.checks['home-compatibility'] = qa ? 'pass' : 'fail';
+        if (qa && !stage.noRoot) return fallback;
+        if ((qa || decision === 'external_no_root') && stage.noRoot) {
           return withNoRootStage(deps, state, 'inspect').then(
             function (alternative) {
+              if (qa) alternative.qa_local_c3 = true;
               if (alternative.state === 'eligible')
                 alternative.state = 'no_root_ready';
               if (alternative.state === 'unavailable')

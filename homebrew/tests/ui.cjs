@@ -250,7 +250,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
                 state: 'pending',
                 edition: 'no-root',
                 operation,
-                stage: 'pairing'
+                stage: 'inventory'
               };
             } else if (command.includes(' no-root-status '))
               reply = window.model.noRootStatus;
@@ -362,6 +362,10 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     await fallback.page
       .locator('[data-confirm-action=no-root-install]')
       .waitFor();
+    assert.match(
+      await fallback.page.locator('#content').innerText(),
+      /No network pairing is required/
+    );
     await fallback.page.locator('#cancel').click();
     assert.equal(
       await fallback.page.evaluate(
@@ -375,7 +379,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     await fallback.page.locator('#confirm').click();
     await fallback.page.locator('[data-screen=no-root-progress]').waitFor();
     for (const [key, label] of [
-      ['no-root-pairing', 'Pair with webOS'],
+      ['no-root-pairing', 'Read TV data locally'],
       ['no-root-install', 'Install No-root components'],
       ['activate-home', 'Start Home Helper']
     ]) {
@@ -493,7 +497,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
           state: 'pending',
           edition: 'no-root',
           operation: ID,
-          stage: 'pairing'
+          stage: 'inventory'
         }
       },
       'ru',
@@ -515,7 +519,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     );
 
     for (const [key, label] of [
-      ['no-root-pairing', 'Сопряжение с webOS'],
+      ['no-root-pairing', 'Чтение данных телевизора'],
       ['no-root-install', 'Установка компонентов No-root'],
       ['activate-home', 'Запуск Home Helper']
     ]) {
