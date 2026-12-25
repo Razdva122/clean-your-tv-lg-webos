@@ -151,7 +151,7 @@ function harness(options = {}) {
           };
         if (method === 'rollback' && options.loseRollbackReply) return;
         if (method === 'rollback')
-          state = result = { id: 'tx', phase: 'rolling-back' };
+          state = result = { ...state, phase: 'rolling-back' };
         if (method === 'check' && options.deferCheck) {
           pendingCheck = () => {
             this.onservicecallback(
@@ -482,6 +482,112 @@ async function settle() {
     phase: 'complete',
     canRollback: true
   };
+  // The direct Home RPC used for acceptance has no panel or polling timer.
+  for (const change of [
+    { phase: 'rolling-back' },
+    { phase: 'rolled-back' },
+    {},
+    { phase: 'rolled-back', id: 'foreign' },
+    { phase: 'rolled-back', edition: 'no-root' },
+    { phase: 'rolling-back', engineUpdate: true }
+  ]) {
+    const direct = harness({ edition: 'root', loseRollbackReply: true });
+    direct.state = original;
+    const reply = direct.window.SystemUpdates.rpc('rollback', {});
+    await settle();
+    direct.state = { ...original, ...change };
+    [...direct.timers.values()].find((t) => t.ms === 15000).fn();
+    if (change.phase && !change.edition && !change.id && !change.engineUpdate)
+      assert.equal((await reply).phase, change.phase);
+    else await assert.rejects(reply, /timed out/);
+    assert.deepEqual(
+      direct.calls.map((c) => c.method),
+      ['status', 'rollback', 'status']
+    );
+  }
+  const scoped = { edition: 'root', transaction: original.id };
+  const directTile = harness({ edition: 'root', loseRollbackReply: true });
+  directTile.state = original;
+  const missingReceipt = directTile.window.SystemUpdates.rpc(
+    'rollback',
+    scoped
+  );
+  await settle();
+  [...directTile.timers.values()].find((t) => t.ms === 15000).fn();
+  await assert.rejects(missingReceipt, /timed out/);
+  await assert.rejects(
+    directTile.window.SystemUpdates.rpc('rollback', scoped),
+    /timed out/
+  );
+  directTile.state = { ...original, phase: 'verifying-rollback' };
+  assert.equal(
+    (await directTile.window.SystemUpdates.rpc('rollback', scoped)).phase,
+    'verifying-rollback'
+  );
+  assert.equal(
+    directTile.calls.filter((c) => c.method === 'rollback').length,
+    1
+  );
+  for (const call of directTile.calls)
+    assert.deepEqual(
+      call.payload,
+      call.method === 'rollback' ? scoped : { edition: 'root' }
+    );
+  for (const before of [
+    null,
+    { ...original, id: 'different' },
+    { ...original, edition: 'no-root' },
+    { ...original, canRollback: false },
+    { ...original, phase: 'rolling-back' }
+  ]) {
+    const invalid = harness();
+    invalid.state = before;
+    await assert.rejects(invalid.window.SystemUpdates.rpc('rollback', scoped));
+    assert.deepEqual(
+      invalid.calls.map((c) => c.method),
+      ['status']
+    );
+  }
+  const cancel = harness();
+  cancel.state = { ...original, engineUpdate: true };
+  await cancel.window.SystemUpdates.rpc('rollback', {});
+  assert.deepEqual(
+    cancel.calls.map((c) => c.method),
+    ['status', 'rollback']
+  );
+  for (const closeAt of ['before reply', 'after timeout']) {
+    const resumed = harness({ edition: 'root', loseRollbackReply: true });
+    const panel = { edition: 'root', recovery: true };
+    resumed.state = original;
+    await resumed.window.SystemUpdates.open(panel);
+    resumed.ids.systemUpdateRollback.click();
+    resumed.confirmation.accept();
+    const timer = [...resumed.timers.values()].find((t) => t.ms === 15000);
+    if (closeAt === 'before reply') resumed.key(461);
+    timer.fn();
+    await settle();
+    if (closeAt === 'after timeout') resumed.key(461);
+    assert.equal(resumed.window.SystemUpdates.isOpen(), false);
+    await resumed.window.SystemUpdates.open(panel);
+    assert.equal(resumed.ids.systemUpdateRollback.disabled, true, closeAt);
+    assert.match(
+      resumed.ids.systemUpdateStatus.textContent,
+      /refresh automatically/
+    );
+    assert.doesNotMatch(
+      resumed.ids.systemUpdateStatus.textContent,
+      /Update complete|No previous/
+    );
+    resumed.ids.systemUpdateRecovery.click();
+    await settle();
+    resumed.state = { ...original, phase: 'rolled-back', canRollback: false };
+    await resumed.poll();
+    assert.match(
+      resumed.ids.systemUpdateStatus.textContent,
+      /profile restored/
+    );
+    assert(resumed.calls.slice(2).every((c) => c.method === 'status'));
+  }
   lost.state = original;
   await lost.window.SystemUpdates.open({ edition: 'root', recovery: true });
   lost.ids.systemUpdateRollback.click();
