@@ -77,8 +77,11 @@ window request (`requested`) and whether it wrote a session grant (`replied`),
 rejected an obsolete read (`superseded`), had no grant (`unavailable`) or
 failed to write the response (`write-failed`). Both records carry the latest
 `launchSequence` at read time, which can be zero during preload. A sequence
-can include background checks. A written reply alone cannot establish that
-the window received it or became visible.
+can include background checks. For a guarded webOS 5 fullscreen request,
+`generationMatched` compares its generation with the tracked Home launch at
+read time. A mismatch can indicate a late request. An absent field leaves
+the association unknown. A written reply alone cannot establish that the
+window received it or became visible.
 
 While a capture is active, Helper also requests `extraInfo` on the existing
 paired SSAP connection. A `foreground-windows` record includes the TV timestamp
@@ -87,10 +90,18 @@ surface over an app, but an absent surface may be missing from the TV's
 reported state. Older reports or unsupported firmware may lack these records.
 The normal foreground subscription still drives routing.
 
-For #1121, new No-root components add the following observations during
-an active recording of a physical Home launch. Match records by controller
-PID and launch sequence.
+During a physical Home recording, match records by controller PID,
+Home sequence and launch sequence.
 
+- `presentation-progress` records the first observation of each stage for
+  the matching launch. The window received the Home hint in initial parameters
+  (`params`), `webOSLaunch` (`launch`) or `webOSRelaunch` (`relaunch`).
+  `renderer` means a ready renderer began handling the request. The renewal
+  service holds up to six observations in `presentation-progress.json`.
+  Helper samples them alongside the outcome and exports only the stage
+  and usual diagnostic fields. Timestamps reflect sampling, so a context
+  request can appear first. Missing observations can also mean the service
+  bridge failed or the window closed before delivery.
 - `home-window` samples the existing SSAP connection about 0.8, 2.2 and
   4.2 seconds after dispatch, even if the foreground card never changes.
   `popup` and `listed` identify a reported CYTV popup or another CYTV window.
@@ -112,7 +123,7 @@ PID and launch sequence.
 
 Neither a renderer decision nor a window listing proves visible pixels.
 Keep the owner's observation separate. Earlier builds, including the
-1.34.1084 test installer, lack these three events.
+1.34.1084 test installer, lack these observations.
 
 Foreground samples use the existing subscription cache and carry its age; they
 are not new queries. A blank app ID is a transition, while null means unknown.

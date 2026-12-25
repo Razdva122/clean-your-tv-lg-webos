@@ -386,6 +386,44 @@ async function olderHelper() {
       ),
       report
     );
+    const stage = { trace: report.trace, stage: 'renderer' };
+    assert.equal(
+      (await call('other.app', 'presentationOutcome', stage)).returnValue,
+      false
+    );
+    for (const bad of [
+      { ...stage, extra: true },
+      { ...stage, stage: 'PRIVATE' },
+      { ...stage, trace: 'bad' }
+    ]) {
+      assert.equal(
+        (await call('com.gathin.tvhome', 'presentationOutcome', bad))
+          .returnValue,
+        false
+      );
+    }
+    const progress = [];
+    for (let i = 0; i < 8; i++) {
+      const entry = { trace: i.toString(16).repeat(32), stage: 'relaunch' };
+      progress.push(entry);
+      assert.equal(
+        (await call('com.gathin.tvhome', 'presentationOutcome', entry))
+          .returnValue,
+        true
+      );
+    }
+    assert.deepEqual(
+      JSON.parse(
+        fs.readFileSync(root + '/state/home-control/presentation-progress.json')
+      ),
+      progress.slice(-6)
+    );
+    assert.deepEqual(
+      JSON.parse(
+        fs.readFileSync(root + '/state/home-control/presentation-outcome.json')
+      ),
+      report
+    );
     const beforeCatalog = writes.length;
     for (const app of [
       'other.app',

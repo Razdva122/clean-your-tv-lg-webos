@@ -148,10 +148,45 @@
       finish(null);
     }
   }
-  function receive(raw, cold) {
+  // WAM may deliver a diagnostic launch before app.js installs callLuna.
+  // Never wait for this observation or use it to drive the window.
+  function progress(request, stage) {
+    var hint = request.cytvHome;
+    if (
+      !hint ||
+      hint.reason !== 'home' ||
+      typeof hint.trace !== 'string' ||
+      !/^[a-f0-9]{32}$/.test(hint.trace)
+    )
+      return;
+    var bridge, timer;
+    function finish() {
+      clearTimeout(timer);
+      var active = bridge;
+      bridge = null;
+      if (active) {
+        try {
+          active.cancel();
+        } catch (ignore) {}
+      }
+    }
+    try {
+      bridge = new window.PalmServiceBridge();
+      bridge.onservicecallback = finish;
+      timer = setTimeout(finish, 1200);
+      bridge.call(
+        service + 'presentationOutcome',
+        JSON.stringify({ trace: hint.trace, stage: stage })
+      );
+    } catch (ignore) {
+      finish();
+    }
+  }
+  function receive(raw, cold, entry) {
     var request = params(raw) || {};
     if (window.CYTVScreenHost && request.params)
       request = params(request.params) || {};
+    progress(request, entry);
     if (window.CYTVScreenHost) {
       if (request.cytvScreensaver && Object.keys(request).length === 1) {
         // A delayed idle offer cannot replace an interactive Home.
@@ -215,7 +250,7 @@
   var initial = params(native && native.launchParams);
   if (!native || (initial && Object.keys(initial).length)) {
     coldReceived = true;
-    receive(initial, true);
+    receive(initial, true, 'params');
   }
   document.addEventListener(
     'webOSLaunch',
@@ -223,7 +258,7 @@
       if (coldReceived) return;
       // Visibility can change before WAM delivers the first launch request.
       coldReceived = true;
-      receive(event.detail || (native && native.launchParams), true);
+      receive(event.detail || (native && native.launchParams), true, 'launch');
     },
     true
   );
@@ -231,7 +266,11 @@
     'webOSRelaunch',
     function (event) {
       coldReceived = true;
-      receive(event.detail || (native && native.launchParams));
+      receive(
+        event.detail || (native && native.launchParams),
+        false,
+        'relaunch'
+      );
     },
     true
   );
@@ -465,6 +504,7 @@
         hide();
         return;
       }
+      if (ready) progress(request, 'renderer');
       function report(outcome) {
         if (
           typeof hint.trace !== 'string' ||

@@ -1284,6 +1284,38 @@ test('#1182: an old or unrelated gap cannot grant Live TV routing', () => {
   }
 });
 
+test('#1079: Helper distinguishes matching, stale and untagged contexts', () => {
+  for (const match of [true, false, undefined]) {
+    const c = controller();
+    c.fg(LIVE_TV);
+    c.command('diagnostics-start');
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    const generation = launch.request.params.cytvHome.generation;
+    c.ribbonControl(
+      'presentationContext',
+      match === undefined
+        ? {}
+        : {
+            pauseGeneration: generation + (match ? 0 : 1),
+            pauseUntil: c.clock.Date.now() + 1400
+          }
+    );
+    const request = c.logs.find((r) => r.trigger === 'launch-request');
+    const contexts = c.logs.filter((r) => r.trigger === 'presentation-context');
+    assert.equal(contexts[0].contextState, 'requested');
+    assert.ok(
+      contexts.every(
+        (r) =>
+          r.generationMatched === match &&
+          r.launchSequence === request.launchSequence &&
+          r.homeSequence === request.homeSequence
+      )
+    );
+  }
+});
+
 test('#1229: one Live TV Home survives a brief LG and tuner transition', () => {
   for (const watched of [false, true]) {
     for (const gap of [null, '', COVER]) {
