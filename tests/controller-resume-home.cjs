@@ -3085,6 +3085,12 @@ test('triple Home still requests LG Home after a confirmed rejection and success
   worker.stdout.emit('data', Buffer.from('READY\nEXIT 27 triple-home\n'));
   worker.emit('exit', 27, null);
   worker.emit('close', 27, null);
+  assert.equal(
+    c.worker(),
+    worker,
+    'cleanup must wait for the close callback to return'
+  );
+  c.advance(1);
   assert.notEqual(c.worker(), worker);
   c.worker().emit('close', 0, null);
   assert.equal(c.calls.at(-1).id, LG);
