@@ -1,7 +1,43 @@
 {
   "schema": 1,
   "version": null,
-  "changes": [],
+  "changes": [
+    {
+      "pr": 1233,
+      "issues": [
+        1225
+      ],
+      "summary": "Require a fresh OK press before changing a No-root setting"
+    },
+    {
+      "pr": 1234,
+      "issues": [
+        1226
+      ],
+      "summary": "Verify stock LG profiles when inactive Home Chooser clears Home during No-root removal"
+    },
+    {
+      "pr": 1235,
+      "issues": [
+        1230
+      ],
+      "summary": "Read the original System Updater transaction after a lost rollback reply"
+    },
+    {
+      "pr": 1236,
+      "issues": [
+        1232
+      ],
+      "summary": "Report unknown Helper status when controller identity cannot be read"
+    },
+    {
+      "pr": 1237,
+      "issues": [
+        1227
+      ],
+      "summary": "Distinguish prolonged input rescans from held input during Root startup"
+    }
+  ],
   "excluded": [],
   "acceptance": ""
 }
