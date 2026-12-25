@@ -178,8 +178,8 @@ From the checkout root after dependency setup, build a fresh feed and test its p
 Serve the output directory at the chosen URL. Add its `apps.json` in Homebrew Channel. The only initial card is **Clean Your TV Setup**. This optional web wizard requests application query and launch access. It does not own pairing, updates or startup.
 
 1. Install and open Setup. Follow the highlighted step into Homebrew and accept the component catalog if asked. The catalog at `components/apps.json` contains only **1. Home** and **2. Home Helper**.
-2. Select the indicated card and confirm installation in Homebrew. Reopen Setup after each installation. It rechecks presence on return and skips installed apps. Use **Check again** if needed.
-3. At 2/2 use **Versions in Homebrew** to compare or update both components, especially on an existing installation. The checklist reports presence and catalog versions only. It cannot certify installed versions or pairing.
+2. If Homebrew returns to the Setup detail card, press Back to reach the list. Select the indicated card and confirm installation in Homebrew. Reopen Setup after each installation. It rechecks presence on return and skips installed apps. Use **Check again** if needed.
+3. At 2/2 use **Versions in Homebrew** to compare or update both components, especially on an existing installation. The checklist reports presence and catalog versions only. It cannot certify installed versions or pairing. After updating Helper, fully restart webOS before testing. Standby can leave the old controller running.
 4. Open **Home Helper**. If prompted, choose **Pair with LG** and confirm on the TV. A stopped Helper requires explicit confirmation to resume. Check the physical Home button before removing only Setup.
 
 Setup refuses to guide installation if a managed runtime or either old companion is present, or a required query fails. The separate Installer tile can remain after a complete removal. Its presence alone does not establish that the managed runtime is active.

@@ -255,7 +255,7 @@
       function retry() {
         setTimeout(function () {
           if (request === generation && !panel.hidden)
-            refresh(true, afterRejectedStart);
+            refresh((retried || 0) + 1, afterRejectedStart);
         }, 1000);
       }
       rpc(
@@ -314,6 +314,10 @@
                 !(helperKnown && r.running)
               )
                 return configure(request);
+              // The pair shares the broker with catalog and screensaver startup.
+              // Repeat reads only, never Start or pairing.
+              if (pair && homeBusy && !homeKnown && (retried || 0) < 3)
+                return retry();
               if (!retried && !homeKnown && (pair || !stopped || startAccepted))
                 return retry();
               buttons[1].disabled = !homeKnown;

@@ -732,3 +732,30 @@ for (const exist of [true, false]) {
     assert.equal(h.calls[3].params.params.nativeHomeStart, undefined);
   }
 }
+
+for (const recover of [true, false]) {
+  const ui = panel(false, true);
+  for (let i = 0; i < 4; i++) {
+    ui.respond(2 * i, { returnValue: true, running: true });
+    ui.respond(
+      2 * i + 1,
+      recover && i === 3
+        ? { returnValue: true, enabled: true }
+        : {
+            returnValue: false,
+            diagnostic: { component: 'home', operation: 'wait', code: 'BUSY' }
+          }
+    );
+    if (i < 3) {
+      assert.equal(
+        ui.timers.size,
+        1,
+        'paired Helper retries transient contention'
+      );
+      [...ui.timers.values()][0]();
+    }
+  }
+  assert.equal(ui.timers.size, 0);
+  assert.equal(ui.buttons[1].disabled, !recover);
+  assert.equal(ui.calls.length, 8);
+}

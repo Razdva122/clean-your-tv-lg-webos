@@ -3290,7 +3290,7 @@ test('two-package wake does not wait on LG after settled Active with default sou
   c.advance(600);
   assert.equal(c.homeCalls().length, 1);
   c.power({ state: 'Active' });
-  c.advance(600);
+  c.advance(0);
   assert.equal(c.homeCalls().length, 2);
 });
 

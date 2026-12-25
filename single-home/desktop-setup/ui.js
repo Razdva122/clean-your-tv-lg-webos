@@ -10,16 +10,16 @@
     openHome: ['Открыть Home', 'Open Home'],
     finish: ['Открыть Home Helper', 'Open Home Helper'],
     guidedHelp: [
-      'Если Homebrew предложит добавить каталог, подтвердите. Установите выделенное приложение и вернитесь в Setup. Проверка начнётся автоматически.',
-      'If Homebrew asks to add the catalog, confirm. Install the highlighted app and reopen Setup to check automatically.'
+      'Подтвердите добавление каталога. Если открыта карточка Setup, нажмите «Назад» до списка. Установите указанное приложение и снова откройте Setup.',
+      'Accept the catalog if prompted. On the Setup card, press Back to reach the list. Install the indicated app and reopen Setup.'
     ],
     last: [
-      'Откройте Helper. Если он предложит сопряжение, подтвердите запрос LG. Когда кнопка Home откроет CYTV, плитку Setup можно удалить.',
-      'Open Helper. If pairing is offered, approve the LG prompt. Once the Home button opens CYTV, you can remove Setup.'
+      'После обновления Helper полностью перезагрузите ТВ. Откройте Helper и подтвердите запрос LG, если появится.',
+      'After updating Helper, fully restart the TV. Open Helper and approve the LG prompt if asked.'
     ],
     checkVersions: [
-      'Сверьте версии с каталогом Homebrew.',
-      'Check versions against the Homebrew catalog.'
+      'В Homebrew нажмите «Назад» из карточки Setup, чтобы увидеть версии.',
+      'In Homebrew, press Back from the Setup card to see versions.'
     ],
     conflict: [
       'Обнаружена другая установка CYTV. Проверьте её в исходном установщике перед переходом на два приложения.',
@@ -356,6 +356,16 @@
       if (e.persisted) visibility();
     });
   }
-  document.addEventListener('webOSRelaunch', refresh);
+  document.addEventListener('webOSRelaunch', () => {
+    const system = window.webOSSystem || window.PalmSystem;
+    if (guided && system && typeof system.activate === 'function') {
+      try {
+        system.activate();
+      } catch (_) {
+        // Still refresh on firmware without a usable activation bridge.
+      }
+    }
+    refresh();
+  });
   refresh();
 })();

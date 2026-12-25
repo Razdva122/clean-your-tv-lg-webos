@@ -3291,6 +3291,10 @@ var screenWatch = require('./screen-watch')(
       resumeGuardUntil = now + 30000;
       resumeRetries = 0;
       lgHomeSince = isStockHome(lastForeground) ? now : null;
+      // Start the same guarded foreground check on settled wake instead of
+      // waiting for the next controller tick. Keep the tick for unavailable data.
+      if (twoPackage && !homeControl.keepSource() && canResumeLaunch())
+        checkResumeForeground();
     }
   },
   enrollment.savedKey,

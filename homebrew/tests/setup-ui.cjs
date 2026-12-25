@@ -31,6 +31,12 @@ const ids = ['com.gathin.tvhome', 'com.local.nativehome'];
         return { returnValue: allow };
       });
       await page.addInitScript(() => {
+        window.activations = 0;
+        window.webOSSystem = {
+          activate() {
+            window.activations++;
+          }
+        };
         window.PalmServiceBridge = class {
           cancel() {}
           call(uri, raw) {
@@ -95,6 +101,7 @@ const ids = ['com.gathin.tvhome', 'com.local.nativehome'];
       installed.add(ids[1]);
       await refresh();
       await step(2);
+      assert.ok(await page.evaluate(() => window.activations === 1));
       assert.deepEqual(calls[2], { id: catalog.id, params: {} });
       await page.keyboard.press('Enter');
       await page.keyboard.press('ArrowLeft');
@@ -103,6 +110,7 @@ const ids = ['com.gathin.tvhome', 'com.local.nativehome'];
       await page.keyboard.press('Enter');
       await refresh();
       await step(2);
+      assert.ok(await page.evaluate(() => window.activations === 2));
       assert.deepEqual(calls[4], { id: ids[0], params: {} });
       await page.keyboard.press('ArrowRight');
       await page
@@ -112,6 +120,7 @@ const ids = ['com.gathin.tvhome', 'com.local.nativehome'];
         .click();
       await refresh();
       await step(2);
+      assert.ok(await page.evaluate(() => window.activations === 3));
       assert.deepEqual(calls[5], { id: catalog.id, params: {} });
       installed.delete(ids[0]);
       await refresh();

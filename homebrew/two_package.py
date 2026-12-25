@@ -27,7 +27,7 @@ def entry(raw, app, version, architecture, title, description):
 def build(resolution):
     api = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
     app, service = api['helper_sources']()
-    helper_version = '0.11.16'
+    helper_version = '0.11.17'
     for files, key in ((app, 'appinfo.json'), (service, 'package.json')):
         meta = json.loads(files[key])
         meta['version'] = helper_version
@@ -42,7 +42,7 @@ def build(resolution):
     with tempfile.TemporaryDirectory(dir=work) as scratch:
         helper = api['compile_no_root_helper'](app, service, work, Path(scratch))
     launcher, renewal = api['no_root_home_sources']()
-    home_version = '1.27.1'
+    home_version = '1.27.2'
     app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
     info = json.loads(app['appinfo.json'])
     info['requiredACG'].append('application.query')
@@ -55,13 +55,13 @@ def build(resolution):
     home = api['pack_app'](app, renewal)
     return [
         entry(home, HOME, home_version, 'all', '1. Home', 'Install Home, then install and open 2. Home Helper.'),
-        entry(helper, HELPER, helper_version, 'arm', '2. Home Helper', 'After Home, open Helper and confirm pairing on the TV.'),
+        entry(helper, HELPER, helper_version, 'arm', '2. Home Helper', 'First install: open Helper and approve LG pairing. Updating Helper: fully restart the TV to load the new version.'),
     ]
 
 
 def write_setup(output, base, entries, resolution):
     catalog = runpy.run_path(str(ROOT / 'single-home/build.py'))
-    catalog['write_catalog'](output, base, entries, setup_version='0.2.7',
+    catalog['write_catalog'](output, base, entries, setup_version='0.2.8',
                              resolution=resolution, pair_setup=True)
 
 
