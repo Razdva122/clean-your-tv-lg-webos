@@ -1,5 +1,6 @@
 """Host-only compositor routing and ownership tests; no TV acceptance."""
 import contextlib
+import errno
 import hashlib
 import io
 import importlib
@@ -94,6 +95,580 @@ class RuntimeTests(unittest.TestCase):
             {'category': 'general', 'key': 'defaultApps'},
         ])
 
+    def test_c3_interrupted_setup_only_completes_the_same_inactive_stock_readback(self):
+        self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
+        self.admission['target']['size'] = 54780
+        self.prepare()
+        k, root, uid = self.k, self.root, self.uid
+        token = k.read_intent(root, uid)['token']
+        directory = k.private_directory(root, uid)
+        for name in ('outcome', 'stopped'):
+            k.atomic(directory/name, (token+' explicit_off\n').encode(), uid, raw=True)
+        saved = k.write_intent(root, False, token, 'recovering', uid)
+        chain = [{'file':'/usr/lib/qml/KeyFilters/systemUi.js', 'handler':'handleSystemKeys'}]
+        native = dict(self.proof(), reason='explicit_off', token=token)
+        with patch.object(k,'probe',return_value=self.admission), patch.object(k,'native',return_value=native), \
+                patch.object(k,'read_chain',return_value=chain), patch.object(k,'check_c3_recovery') as destination, \
+                patch.object(k,'write_chain',side_effect=AssertionError('never change routing')):
+            self.assertEqual(k.check_setup_stop(root, uid), token)
+            self.assertEqual(k.read_intent(root, uid), saved)
+            for change in ({'reason':'emergency'}, {'stock_verified':False}, {'guardian_pid':71},
+                           {'token':'b'*32}, {'stopped':False}, {'mounted':True}):
+                with self.subTest(change=change), patch.dict(native,change), self.assertRaises(ValueError):
+                    k.check_setup_stop(root, uid, token)
+            with self.assertRaises(ValueError):
+                k.check_setup_stop(root, uid, 'f'*32)
+            for name in ('ownership.json','pending.json','controller.json'):
+                (directory/name).touch()
+                with self.assertRaises(ValueError):
+                    k.check_setup_stop(root, uid, token)
+                (directory/name).unlink()
+            destination.side_effect = ValueError('missing factory proof')
+            with self.assertRaises(ValueError):
+                k.check_setup_stop(root, uid, token)
+            self.assertEqual(k.read_intent(root, uid), saved)
+            destination.side_effect = None
+            self.assertEqual(k.check_setup_stop(root, uid, token), token)
+            self.assertEqual(k.read_intent(root, uid)['phase'], 'disabled')
+            self.assertEqual((directory/'stopped').read_text(), token+' explicit_off\n')
+
+    def test_c3_restore_after_activation_requires_the_same_factory_handler(self):
+        self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
+        self.admission['target']['size'] = 54780
+        self.prepare()
+        token = '1'*32
+        own = self.k.filter_entry(self.root)
+        self.k.atomic(self.root/'c1-keyfilter/ownership.json', dict(schema=1, entry=own, token=token), self.uid)
+        vendor = [{'file': '/usr/lib/qml/KeyFilters/key%d.js' % i, 'handler': 'key'} for i in range(17)]
+        vendor.append({'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'})
+        missing = {'returnValue': True, 'settings': {'defaultApps': {'MembershipApp': 'other'}}}
+        for case in ('routing-only', 'explicit', 'removal', 'removal-drift', 'boot-drift', 'changed-handler', 'changed-base', 'changed-home',
+                     'null', 'empty', 'malformed', 'denied', 'foreign', 'changed-chain'):
+            with self.subTest(case=case):
+                self.k.write_intent(self.root, True, token, 'active', self.uid)
+                chain = [own, *vendor]
+                base = vendor[::-1] if case == 'changed-base' else vendor
+                self.k.atomic(self.root/'base.json', {'keyFilters': base}, self.uid)
+                other = {'null': None, 'empty': '', 'foreign': 'other.launcher'}
+                second = {'returnValue': True, 'settings': {'defaultApps': {'home': other[case]}}} if case in other else missing
+                if case == 'malformed':
+                    second = {'returnValue': True, 'settings': {}}
+                if case == 'denied':
+                    second = {'returnValue': False, 'errorCode': -1}
+                def observe():
+                    if case == 'changed-chain':
+                        chain.reverse()
+                    return dict(self.admission, target_sha256='e'*64) if case == 'changed-home' else self.admission
+                def write(value, *, volatile):
+                    self.assertTrue(volatile)
+                    chain[:] = value
+                with patch.object(self.k, 'native', return_value=self.proof()), \
+                        patch.object(self.k, 'read_chain', side_effect=lambda: chain.copy()), \
+                        patch.object(self.k, 'write_chain', side_effect=write), \
+                        patch.object(self.k, 'probe', side_effect=observe), \
+                        patch.object(self.k, 'FACTORY_FILTERS', self.root/'base.json'), \
+                        patch.object(self.k, 'C3_SYSTEM_UI_SHA256', hashlib.sha256(b'factory').hexdigest()), \
+                        patch.object(self.k, 'vendor_script', return_value=b'drift' if case in ('changed-handler','removal-drift','boot-drift') else b'factory'), \
+                        patch.object(self.k, 'luna', side_effect=[missing, second]) as settings:
+                    accepted = case in ('routing-only', 'explicit', 'removal')
+                    if accepted:
+                        self.assertEqual(self.k.restore_locked(self.root, self.uid, routing_only=case=='routing-only',
+                                         explicit_restore=case=='explicit', for_removal=case=='removal'), 'restored')
+                        self.assertEqual([c.args[1] for c in settings.call_args_list], [
+                            {'category':'general', 'keys':['defaultApps']}, {'category':'general', 'key':'defaultApps'}])
+                    else:
+                        with self.assertRaises(ValueError):
+                            self.k.restore_locked(self.root, self.uid, routing_only=case not in ('removal-drift','boot-drift'),
+                                                  for_removal=case=='removal-drift')
+                    self.assertNotIn(own, chain)
+                    self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'],
+                                     'disabled' if accepted else 'recovering')
+                    with patch.object(self.k, 'verify_ready', return_value={'integrity_verified': True}):
+                        status = self.k.status(self.root, self.uid)
+                    self.assertIs(status['effective']['stock_verified'], accepted)
+                    self.assertEqual(status['intent']['phase'], 'disabled' if accepted else 'recovering')
+
+    def test_c3_rechecks_route_before_arming_even_without_resume_support(self):
+        self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
+        self.prepare()
+        stock = [{'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]
+        with patch.object(self.k, 'probe', return_value=self.admission), \
+                patch.object(self.k, 'verify_ready', return_value={'integrity_verified':True}), \
+                patch.object(self.k, 'native', return_value=self.proof()), \
+                patch.object(self.k, 'read_chain', return_value=stock), \
+                patch.object(self.k, 'reboot_resume_supported', return_value=False), \
+                patch.object(self.k, 'luna', return_value={'returnValue':True,
+                             'settings':{'defaultApps':{'home':'other.launcher'}}}), \
+                patch('helper_bridge.require_idle', side_effect=AssertionError('reached activation')), \
+                patch.object(self.k, 'write_config') as write:
+            with self.assertRaisesRegex(ValueError, 'LG Home destination'):
+                self.k.enable_locked(self.root, self.uid, 0)
+            write.assert_not_called()
+
+    def test_c3_no_override_is_not_permission_to_resume(self):
+        missing = {'returnValue': True, 'settings': {'defaultApps': {}}}
+        with patch.object(self.k, 'luna', return_value=missing):
+            with self.assertRaises(ValueError) as caught:
+                self.k.require_stock_home_destination()
+            self.assertEqual(caught.exception.destination_check, 'home-missing')
+
+    def c3_runtime(self, *, webos6=None):
+        import emergency_reader
+        k = self.k
+        if webos6:
+            self.admission.update(webos6)
+        else:
+            self.admission.update(model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')
+            self.admission['target']['size'] = 54780
+        # A fresh C1 uses the capability-admitted schema just like the C3.
+        self.assertEqual(k.prepare(self.root, 'a'*64, self.admission, self.uid)['schema'], 3)
+        script = self.root/'runtime/c1-home-filter.js'
+        script.parent.mkdir()
+        script.write_text('filter')
+        stock = [{'file': '/usr/lib/qml/KeyFilters/key%d.js' % i, 'handler': 'key'} for i in range(14 if webos6 else 17)]
+        stock.append({'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'})
+        k.atomic(self.root/'base.json', {'keyFilters': stock}, self.uid)
+        tv = SimpleNamespace(stock=stock, chain=stock.copy(), writes=[], defaults={}, stopped=None,
+                             session=k.boot_identity()+':session-'+'a'*32, handler=b'factory',
+                             retired=[], marker=True)
+
+        def write(value, *, volatile):
+            self.assertTrue(volatile)
+            tv.chain[:] = value
+            tv.writes.append(value)
+
+        def native(args, *_args, **_options):
+            intent = k.read_intent(self.root, self.uid)
+            result = dict(self.proof(), token=intent['token'])
+            if args[0] == '--retire-boot':
+                self.assertEqual(args[1], intent['token'])
+                self.assertFalse(intent['enabled'])
+                tv.retired.append(args[1])
+                if tv.stopped:
+                    raise ValueError('boot_retire_refused')
+                return dict(result, state='stock', stopped=False, reason='boot_retired')
+            if args[0] in ('--restore', '--restore-routing'):
+                tv.stopped = tv.stopped or 'explicit_off'
+            else:
+                self.assertEqual(args, ['--status'])
+            if intent['phase'] == 'starting' and tv.chain != stock:
+                tv.stopped = None
+            if (not tv.stopped and intent['phase'] in ('starting', 'active')
+                    and tv.chain[0] == k.filter_entry(self.root)):
+                return dict(result, state='armed', healthy=True, stopped=False, guardian_pid=123,
+                            stock_verified=False, reason='none')
+            return dict(result, reason=tv.stopped or 'explicit_off')
+
+        def settings(uri, params, **kwargs):
+            self.assertTrue(uri.endswith('/getSystemSettings'))
+            if webos6:
+                return tv.bulk if 'keys' in params else tv.single
+            return {'returnValue': True, 'settings': {'defaultApps': tv.defaults}}
+
+        def mock(obj, name, *args, **kwargs):
+            return self.enterContext(patch.object(obj, name, *args, **kwargs))
+
+        mock(k, 'FACTORY_FILTERS', self.root/'base.json')
+        mock(k, 'C3_SYSTEM_UI_SHA256', hashlib.sha256(b'factory').hexdigest())
+        mock(k, 'vendor_script', side_effect=lambda path: tv.handler)
+        mock(k, 'boot_session', side_effect=lambda: tv.session)
+        tv.input = mock(emergency_reader, 'open_remote', return_value=Mock())
+        mock(emergency_reader, 'close_remote')
+        mock(k, 'reboot_resume_supported', return_value=True)
+        mock(k, 'verify_ready', return_value={'integrity_verified': True})
+        mock(k, 'probe', return_value=self.admission)
+        mock(k, 'binary', return_value=Path('/fixture'))
+        mock(k, 'read_chain', side_effect=lambda: tv.chain.copy())
+        mock(k, 'write_chain', side_effect=write)
+        mock(k, 'luna', side_effect=settings)
+        mock(k, 'native', side_effect=native)
+        mock(k, 'startup_after_boot')
+        mock(k, 'start_controller', return_value=Mock())
+        mock(k, 'read_handshake')
+        mock(k.select, 'select', return_value=([], [], []))
+        mock(k.subprocess, 'Popen', return_value=Mock())
+        self.enterContext(patch('helper_bridge.require_idle'))
+        self.enterContext(patch('python_binding.command', return_value='/python'))
+        self.enterContext(patch('boot_gate.wait', side_effect=lambda: tv.marker))
+        self.enterContext(patch('boot_gate.observation', return_value=(True, False)))
+        return tv
+
+    def webos6_runtime(self, *, c1=False):
+        tv = self.c3_runtime(webos6=(
+            dict(model='OLED55C15LA', firmware='03.51.15', webos='6.5.0') if c1 else
+            dict(model='65NANO926PB', firmware='03.34.55', webos='6.3.2')))
+        self.enterContext(patch.object(self.k, 'W21_SYSTEM_UI_SHA256', {hashlib.sha256(b'factory').hexdigest()}))
+        # The complete missing-key reply from #830. #440 exposes only the
+        # category settings-rejected, so also exercise other negative replies.
+        tv.bulk = tv.single = dict(returnValue=False, category='general', subscribed=False,
+                                   method='getSystemSettings', errorText='There is no matched result from DB')
+        return tv
+
+    def test_c1_schema3_cold_boot_waits_for_input_before_consuming_session(self):
+        import emergency_reader
+        tv = self.webos6_runtime(c1=True)
+        active = self.c3_command('enable')
+        attempts = 0
+
+        def late_input():
+            nonlocal attempts
+            self.assertFalse(tv.retired)
+            self.assertEqual(self.k.read_intent(self.root, self.uid), active['intent'])
+            attempts += 1
+            if attempts == 1:
+                raise emergency_reader.InputUnavailable('remote not enumerated')
+            if attempts == 2:
+                raise OSError(errno.ENODEV, 'replaced during key capability query')
+            return Mock()
+
+        def probe():
+            if attempts < 3:
+                raise emergency_reader.InputUnavailable('remote still missing')
+            return self.admission
+
+        tv.input.side_effect = late_input
+        self.k.probe.side_effect = probe
+        with patch.object(self.k.time, 'sleep') as sleep:
+            resumed = self.c3_boot(tv)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertTrue(resumed['effective']['routing_active'])
+        self.assertEqual(resumed['intent']['session'], tv.session)
+        self.assertNotEqual(resumed['intent']['token'], active['intent']['token'])
+        self.assertEqual(resumed, self.c3_command('boot'))
+        self.assertEqual(tv.retired, [active['intent']['token']])
+        self.assertEqual(tv.writes, [[self.k.filter_entry(self.root), *tv.stock]])
+
+    def test_c1_schema3_cold_boot_requires_unambiguous_input_within_deadline(self):
+        import emergency_reader
+        tv = self.webos6_runtime(c1=True)
+        for digit, error in [('b', emergency_reader.InputUnavailable()), ('c', ValueError('ambiguous')),
+                             ('d', PermissionError(errno.EACCES, 'denied')), ('e', OSError(errno.EIO, 'error'))]:
+            with self.subTest(error=error):
+                self.c3_command('enable')
+                tv.input.reset_mock()
+                tv.input.side_effect = error
+                with patch.object(self.k.time, 'monotonic', side_effect=[0, 8]):
+                    self.assertEqual(self.c3_boot(tv, digit), 'restored')
+                tv.input.assert_called_once_with()
+                self.assertFalse(tv.retired)
+                self.assertFalse(tv.writes)
+
+    def test_c1_schema3_cold_boot_missing_normal_marker_does_not_wait_or_rearm(self):
+        tv = self.webos6_runtime(c1=True)
+        self.c3_command('enable')
+        tv.marker = False
+        self.assertEqual(self.c3_boot(tv), 'restored')
+        tv.input.assert_not_called()
+        self.assertFalse(tv.retired)
+        self.assertFalse(tv.writes)
+
+    def test_c1_schema3_cold_boot_rechecks_off_and_session_after_input_wait(self):
+        tv = self.webos6_runtime(c1=True)
+        for digit, event in [('b', 'off'), ('c', 'new-session')]:
+            with self.subTest(event=event):
+                self.c3_command('enable')
+                def cancel():
+                    if event == 'off':
+                        self.c3_command('restore')
+                    else:
+                        tv.session = self.k.boot_identity()+':session-'+'d'*32
+                    return Mock()
+                tv.input.side_effect = cancel
+                self.assertEqual(self.c3_boot(tv, digit), 'restored')
+                self.assertFalse(tv.retired)
+                self.assertFalse(tv.writes)
+
+    def test_webos6_missing_setting_with_factory_home_rotates_across_boot_and_respects_off(self):
+        tv = self.webos6_runtime()
+        active = self.c3_command('enable')
+        self.assertEqual(active['intent'].get('session'), tv.session)
+        for digit in ('b', 'c'):
+            previous = active['intent']['token']
+            active = self.c3_boot(tv, digit)
+            self.assertTrue(active['effective']['routing_active'])
+            self.assertEqual(tv.retired[-1], previous)
+            self.assertNotEqual(active['intent']['token'], previous)
+            self.assertEqual(active, self.c3_command('boot'))
+            self.assertEqual(tv.writes, [[self.k.filter_entry(self.root), *tv.stock]])
+        self.assertEqual(self.c3_command('restore'), 'restored')
+        self.assertEqual(tv.chain, tv.stock)
+        self.assertEqual(self.c3_boot(tv, 'd'), 'restored')
+        self.assertFalse(tv.writes)
+
+    def test_webos6_ambiguous_settings_do_not_authorize_another_session(self):
+        tv = self.webos6_runtime()
+        missing = tv.bulk
+        for reply in (dict(missing, errorCode=-1), dict(missing, errorText='Access denied'),
+                      dict(missing, category='picture'), dict(missing, method='other'),
+                      dict(missing, settings={'defaultApps': {'home': 'other.launcher'}}),
+                      dict(returnValue=False), dict(returnValue=True, settings={'defaultApps': {}}),
+                      dict(returnValue=True, settings={'defaultApps': {'home': 'other.launcher'}})):
+            for key in ('bulk', 'single'):
+                with self.subTest(reply=reply, key=key):
+                    tv.bulk = tv.single = missing
+                    setattr(tv, key, reply)
+                    result = self.c3_command('enable')
+                    self.assertTrue(result['effective']['routing_active'])
+                    self.assertNotIn('session', result['intent'])
+                    self.c3_command('restore')
+
+    def test_webos6_missing_key_requires_verified_factory_files(self):
+        tv = self.webos6_runtime()
+        for case in ('no-base', 'order', 'handler', 'changed-metadata'):
+            with self.subTest(case=case):
+                base = self.root/'base.json'
+                tv.handler = b'unknown' if case == 'handler' else b'factory'
+                entries = [dict(entry) for entry in tv.stock]
+                if case == 'order':
+                    entries.reverse()
+                if case == 'changed-metadata':
+                    entries[0]['priority'] = 1
+                self.k.atomic(base, {'keyFilters': entries}, self.uid)
+                if case == 'no-base':
+                    base.unlink()
+                active = self.c3_command('enable')
+                self.assertNotIn('session', active['intent'])
+                self.c3_command('restore')
+
+    def test_webos6_boot_rejects_lost_or_changed_enable_evidence(self):
+        tv = self.webos6_runtime()
+        missing = tv.bulk
+        receipt = self.root/'c1-keyfilter/w21-home-resume'
+        for i, case in enumerate(('missing', 'old', 'settings', 'changed-base-and-live', 'no-marker', 'emergency')):
+            with self.subTest(case=case):
+                tv.marker = True
+                tv.bulk = tv.single = missing
+                self.c3_command('enable')
+                if case == 'old':
+                    old = receipt.read_bytes()
+                    self.c3_command('restore')
+                    self.c3_command('enable')
+                    receipt.write_bytes(old)
+                if case == 'missing':
+                    receipt.unlink()
+                if case == 'settings':
+                    tv.bulk = {'returnValue': True, 'settings': {'defaultApps': {'home': self.k.STOCK}}}
+                if case == 'changed-base-and-live':
+                    tv.stock.reverse()
+                    self.k.atomic(self.root/'base.json', {'keyFilters': tv.stock}, self.uid)
+                if case == 'no-marker':
+                    tv.marker = False
+                if case == 'emergency':
+                    tv.stopped = 'emergency'
+                self.assertEqual(self.c3_boot(tv, str(i)), 'restored')
+                self.assertFalse(tv.writes)
+                self.assertNotIn('session', self.k.read_intent(self.root, self.uid))
+
+    def test_webos6_handler_drift_before_filter_write_cannot_rearm(self):
+        tv = self.webos6_runtime()
+        self.c3_command('enable')
+        rotate = self.k.rotate_boot_config
+        def changed(*args):
+            rotate(*args)
+            tv.handler = b'new'
+        with patch.object(self.k, 'rotate_boot_config', side_effect=changed), self.assertRaises(ValueError):
+            self.c3_boot(tv)
+        self.assertFalse(tv.writes)
+        self.assertEqual(tv.chain, tv.stock)
+        self.assertNotIn('session', self.k.read_intent(self.root, self.uid))
+
+    def test_webos6_another_recognized_handler_still_needs_explicit_enable(self):
+        tv = self.webos6_runtime()
+        self.c3_command('enable')
+        tv.handler = b'different factory revision'
+        self.k.W21_SYSTEM_UI_SHA256.add(hashlib.sha256(tv.handler).hexdigest())
+        self.assertEqual(self.c3_boot(tv), 'restored')
+        self.assertFalse(tv.writes)
+
+    def test_webos6_explicit_stock_does_not_depend_on_the_factory_exception(self):
+        tv = self.webos6_runtime()
+        tv.bulk = dict(returnValue=True, settings={'defaultApps': {'home': self.k.STOCK}})
+        tv.handler = b'other revision'
+        (self.root/'base.json').unlink()
+        self.c3_command('enable')
+        self.assertTrue(self.c3_boot(tv)['effective']['routing_active'])
+        tv.bulk = dict(returnValue=False, errorText='Access denied')
+        with self.assertRaises(ValueError):
+            self.c3_boot(tv, 'c')
+        self.assertFalse(tv.writes)
+        self.assertNotIn('session', self.k.read_intent(self.root, self.uid))
+
+    def test_missing_database_setting_is_not_a_generic_home_destination(self):
+        tv = self.webos6_runtime()
+        for admission in (None, dict(self.admission, webos='5.6.2'), dict(self.admission, webos='9.2.1'),
+                          dict(self.admission, model='OLED55C37LA', firmware='23.20.54', webos='9.2.1')):
+            with self.subTest(admission=admission), self.assertRaises(ValueError):
+                self.k.require_stock_home_destination(recovery_admission=admission, chain=tv.stock, uid=self.uid)
+
+    def c3_command(self, command):
+        return self.k.execute(command, root=self.root, uid=self.uid)
+
+    def c3_boot(self, tv, digit='b'):
+        tv.session = self.k.boot_identity()+':session-'+digit*32
+        tv.chain[:] = tv.stock
+        tv.writes.clear()
+        return self.c3_command('boot')
+
+    def test_c3_verified_direct_home_survives_two_cold_starts_once_each(self):
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            active = self.c3_command('enable')
+            for digit in ('b', 'c'):
+                token = active['intent']['token']
+                active = self.c3_boot(tv, digit)
+                self.assertEqual(tv.writes, [[self.k.filter_entry(self.root), *tv.stock]])
+                self.assertTrue(active['effective']['routing_active'])
+                self.assertEqual(tv.retired[-1], token)
+                self.assertNotEqual(active['intent']['token'], token)
+                self.assertEqual(active, self.c3_command('boot'))
+                self.assertEqual(len(tv.writes), 1)
+
+    def test_c3_lost_input_needs_manual_enable_then_can_resume(self):
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            for reason, digit in (('input_lost', 'b'), ('escape', 'c')):
+                self.c3_command('enable')
+                tv.stopped = reason
+                self.assertEqual(self.c3_boot(tv, digit), 'restored')
+                self.assertFalse(tv.writes)
+                self.assertTrue(self.c3_command('status')['effective']['stock_verified'])
+            self.assertTrue(self.c3_command('enable')['effective']['routing_active'])
+            self.c3_boot(tv, 'd')
+            self.assertEqual(len(tv.writes), 1)
+
+    def test_c3_manual_enable_after_stopped_clean_input_loss_without_reboot(self):
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            active = self.c3_command('enable')
+            tv.chain[:] = tv.stock
+            tv.stopped = 'input_lost'
+            status = self.c3_command('status')
+            self.assertEqual(status['intent']['phase'], 'disabled')
+            self.assertTrue(status['effective']['stock_verified'])
+            self.assertEqual(status['effective']['reason'], 'input_lost')
+            again = self.c3_command('enable')
+            self.assertTrue(again['effective']['routing_active'])
+            self.assertNotEqual(again['intent']['token'], active['intent']['token'])
+
+    def test_c3_legacy_recovery_proof_alone_still_only_arms_this_session(self):
+        tv = self.c3_runtime()
+        active = self.c3_command('enable')
+        self.assertTrue(active['effective']['routing_active'])
+        self.assertNotIn('session', active['intent'])
+        self.assertEqual(self.c3_boot(tv), 'restored')
+        self.assertFalse(tv.writes)
+
+    def c3_pins(self, tv):
+        stack = contextlib.ExitStack()
+        digest = hashlib.sha256(json.dumps(tv.stock, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        stack.enter_context(patch.object(self.k, 'C3_NATIVE_HOME_SHA256', self.admission['target_sha256']))
+        stack.enter_context(patch.object(self.k, 'C3_FILTERS_SHA256', digest))
+        return stack
+
+    def test_c3_boot_allows_a_late_remote_before_retiring_the_previous_session(self):
+        import emergency_reader
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            self.c3_command('enable')
+            def open_input():
+                if not tv.ready:
+                    self.assertFalse(tv.retired)
+                    tv.ready = True
+                    raise emergency_reader.InputUnavailable('late remote')
+                return Mock()
+            tv.ready = False
+            tv.input.side_effect = open_input
+            def probe():
+                if not tv.ready:
+                    raise emergency_reader.InputUnavailable('remote still missing')
+                return self.admission
+            self.k.probe.side_effect = probe
+            self.assertTrue(self.c3_boot(tv)['effective']['routing_active'])
+
+    def test_c3_explicit_off_during_remote_wait_wins(self):
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            self.c3_command('enable')
+            def cancel():
+                self.c3_command('restore')
+                return Mock()
+            tv.input.side_effect = cancel
+            self.assertEqual(self.c3_boot(tv), 'restored')
+            self.assertFalse(tv.retired)
+            self.assertFalse(tv.writes)
+
+    def test_c3_missing_or_ambiguous_remote_does_not_authorize_boot(self):
+        import emergency_reader
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            for digit, error in [('b', emergency_reader.InputUnavailable()), ('c', ValueError())]:
+                with self.subTest(error=type(error)):
+                    self.c3_command('enable')
+                    tv.input.side_effect = error
+                    with patch.object(self.k.time, 'monotonic', side_effect=[0, 10]):
+                        self.assertEqual(self.c3_boot(tv, digit), 'restored')
+                    self.assertFalse(tv.retired)
+                    self.assertFalse(tv.writes)
+
+    def test_c3_explicit_lg_needs_the_same_proof_on_the_next_boot(self):
+        tv = self.c3_runtime()
+        with self.c3_pins(tv):
+            tv.defaults = {'home': self.k.STOCK}
+            self.c3_command('enable')
+            self.assertTrue(self.c3_boot(tv)['effective']['routing_active'])
+            tv.defaults = {}
+            self.assertEqual(self.c3_boot(tv, 'c'), 'restored')
+            self.assertFalse(tv.writes)
+            tv.defaults = {'home': self.k.STOCK}
+            self.c3_command('enable')
+            (self.root/'c1-keyfilter/c3-home-resume').unlink()
+            self.assertEqual(self.c3_boot(tv, 'd'), 'restored')
+            self.assertFalse(tv.writes)
+
+    def test_c3_resume_rejects_missing_or_changed_factory_evidence(self):
+        tv = self.c3_runtime()
+        receipt = self.root/'c1-keyfilter/c3-home-resume'
+        with self.c3_pins(tv):
+            for idx, case in enumerate(('missing', 'old', 'explicit', 'handler', 'order', 'home', 'foreign',
+                                        'marker', 'missing_then_explicit')):
+                with self.subTest(case=case):
+                    tv.defaults, tv.marker, tv.handler = {}, True, b'factory'
+                    tv.chain[:] = tv.stock
+                    self.k.atomic(self.root/'base.json', {'keyFilters': tv.stock}, self.uid)
+                    self.c3_command('enable')
+                    old = receipt.read_bytes()
+                    if case in ('missing', 'missing_then_explicit'):
+                        receipt.unlink()
+                    if case == 'old':
+                        self.c3_command('restore')
+                        self.c3_command('enable')
+                        receipt.write_bytes(old)
+                    if case in ('explicit', 'missing_then_explicit'):
+                        tv.defaults = {'home': self.k.STOCK}
+                    if case == 'foreign':
+                        tv.defaults = {'home': 'other.launcher'}
+                    if case == 'marker':
+                        tv.marker = False
+                    if case == 'handler':
+                        tv.handler = b'changed'
+                    if case == 'order':
+                        tv.stock.reverse()
+                        self.k.atomic(self.root/'base.json', {'keyFilters': tv.stock}, self.uid)
+                    if case == 'home':
+                        self.k.probe.return_value = dict(self.admission, target_sha256='e'*64)
+                    try:
+                        if case in ('handler', 'home', 'foreign'):
+                            with self.assertRaises(ValueError):
+                                self.c3_boot(tv, str(idx))
+                        else:
+                            self.assertEqual(self.c3_boot(tv, str(idx)), 'restored')
+                        self.assertFalse(tv.writes)
+                        self.assertNotIn('session', self.k.read_intent(self.root, self.uid))
+                    finally:
+                        if case == 'order':
+                            tv.stock.reverse()
+                        self.k.probe.return_value = self.admission
+
     def test_restore_failure_preserves_native_reason_without_accepting_refusal(self):
         from types import SimpleNamespace
         failure = dict(self.proof(), returnValue=False, reason='ui_release_failed')
@@ -105,6 +680,17 @@ class RuntimeTests(unittest.TestCase):
             change.assert_not_called()
         self.assertEqual(caught.exception.native_reason, 'ui_release_failed')
         self.assertEqual(caught.exception.restore_check, 'native-restore-unverified')
+
+    def test_close_diagnostic_cannot_replace_or_extend_retirement_proof(self):
+        failure = dict(self.proof(), returnValue=False, reason='ui_release_failed')
+        with patch.object(self.k, 'binary'), patch.object(self.k.subprocess, 'run') as run:
+            for extra in ({'close_result': 'PRIVATE'}, {'close_result': None},
+                          {'close_result': 'rejected-41', 'guardian_pid': 1},
+                          {'close_result': 'command-failed', 'unexpected': True}):
+                with self.subTest(extra=extra):
+                    run.return_value = SimpleNamespace(returncode=1, stdout=json.dumps(dict(failure, **extra)).encode())
+                    with self.assertRaises(ValueError):
+                        self.k.native(['--restore'], self.root, self.uid, allow_ui_failure=True)
 
     def test_restore_failure_distinguishes_stock_home_identity(self):
         with patch.object(self.k, 'native', side_effect=[{}, dict(self.proof(), stock_verified=False)]), \
@@ -1299,6 +1885,57 @@ class RuntimeTests(unittest.TestCase):
         self.admission = dict(self.generic(), model='OLED48A19LA', firmware='03.53.45', webos='6.5.3')
         self.check_ui_failure_recovery(lambda: self.k.restore_for_removal(self.root, self.uid))
 
+    def test_webos6_removal_surface_result_only_uses_existing_calls(self):
+        self.admission = dict(self.generic(), model='55UP8100PCB', firmware='03.60.96', webos='6.6.0')
+        self.prepare()
+        chain = [{'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]
+        failure = dict(self.proof(), returnValue=False, reason='ui_release_failed', close_result='rejected-1')
+        home = dict(appId=self.k.STOCK, windowType=self.k.HOME)
+        project = dict(appId=self.k.APP, windowType=self.k.CARD, visible=True)
+        for rows, expected in (
+                ([home, project], 'cytv-visible'), ([], 'home-unconfirmed'),
+                ([dict(home, visible=False)], 'home-unconfirmed'),
+                ([home, dict(project, appId='private.example')], 'other-visible'),
+                ([project, dict(project, visible=False)], 'unknown'),
+                ([home, dict(project, displayId=1)], 'unknown'),
+                ([project, None], 'unreadable'), (None, 'unreadable'), ([home], None)):
+            with self.subTest(expected=expected), patch.object(self.k, 'native', side_effect=[
+                    failure, self.proof(), self.proof()]) as native, patch.object(
+                    self.k, 'read_chain', return_value=chain), patch.object(self.k, 'luna', side_effect=[
+                        dict(returnValue=True, appId=self.k.STOCK),
+                        dict(returnValue=True, foregroundAppInfo=rows)]) as luna:
+                if expected is None:
+                    self.assertEqual(self.k.restore_for_removal(self.root, self.uid), 'restored')
+                else:
+                    with self.assertRaises(ValueError) as caught:
+                        self.k.restore_for_removal(self.root, self.uid)
+                    error = caught.exception
+                    self.assertEqual(error.surface_result, expected)
+                    self.assertEqual(error.restore_check, 'stock-surface-unavailable' if rows is None
+                                     else 'stock-surface-unverified')
+                    self.assertEqual(error.close_result, 'rejected-1')
+                self.assertEqual([call[0][0] for call in luna.call_args_list], [
+                    'luna://com.webos.applicationManager/getForegroundAppInfo',
+                    'luna://com.webos.surfacemanager/getForegroundAppInfo'])
+                self.assertEqual(native.call_count, 3 if expected is None else 2)
+
+
+    def test_webos6_removal_distinguishes_root_overlay_from_unconfirmed_home(self):
+        content = 'private.content'
+        card = dict(appId=content, windowType=self.k.CARD, displayId=0)
+        overlay = dict(appId=self.k.APP, windowType='_WEBOS_WINDOW_TYPE_OVERLAY', visible=True)
+        for rows, expected in (
+                ([overlay, card], 'cytv-visible'),
+                ([card, overlay], 'cytv-visible'),
+                ([card], 'home-unconfirmed'),
+                ([card, dict(overlay, visible=False)], 'home-unconfirmed'),
+                ([card, dict(overlay, windowType=self.k.CARD)], 'unknown'),
+                ([dict(card, appId='other.content'), overlay], 'unknown'),
+                ([card, dict(overlay, displayId=1)], 'unknown'),
+                ([card, overlay, dict(appId=self.k.STOCK, windowType=self.k.HOME)], 'unknown')):
+            with self.subTest(rows=rows):
+                self.assertEqual(self.k.removal_surface_result(rows, content), expected)
+
     def test_webos6_removal_with_home_over_content(self):
         self.admission = dict(self.generic(), model='65NANO926PB', firmware='03.34.55', webos='6.3.2')
         work = self.root
@@ -1309,7 +1946,7 @@ class RuntimeTests(unittest.TestCase):
         for case in ('home-over-content', 'home-only', 'content-only', 'hidden-home', 'wrong-home-type',
                      'other-card', 'extra-card', 'duplicate-home', 'project-card', 'helper-card',
                      'other-display', 'malformed-visible', 'foreign-filter', 'chain-drift',
-                     'foreground-changed', 'other-attempt', 'other-sdk', 'ordinary-restore'):
+                     'foreground-changed', 'foreground-rejected', 'other-attempt', 'other-sdk', 'ordinary-restore'):
             with self.subTest(case=case):
                 self.root = work/case; self.root.mkdir(mode=0o700)
                 self.admission['webos'] = '7.3.2' if case == 'other-sdk' else '6.3.2'
@@ -1341,6 +1978,8 @@ class RuntimeTests(unittest.TestCase):
                         sam_reads.append(uri)
                         if case == 'chain-drift' and len(sam_reads)>1:
                             chain.append({'file': '/foreign/home.js', 'handler': 'otherHome'})
+                        if case == 'foreground-rejected' and len(sam_reads) == 2:
+                            return {'returnValue': False}
                         app = 'other.content' if case == 'foreground-changed' and len(sam_reads)>1 else background
                         return {'returnValue': True, 'appId': app}
                     self.assertEqual(uri, 'luna://com.webos.surfacemanager/getForegroundAppInfo')
@@ -1363,12 +2002,18 @@ class RuntimeTests(unittest.TestCase):
                         self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
                         self.assertEqual(len(sam_reads), 2)
                     else:
-                        with self.assertRaises(ValueError):
+                        with self.assertRaises(ValueError) as caught:
                             if case == 'ordinary-restore':
                                 self.k.restore_locked(self.root, self.uid, explicit_restore=True)
                             else:
                                 self.k.restore_for_removal(self.root, self.uid)
                         self.assertNotEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
+                        if case in ('foreground-rejected', 'foreground-changed', 'chain-drift', 'other-attempt'):
+                            self.assertEqual(len(sam_reads), 2)
+                            self.assertEqual(caught.exception.restore_check, {
+                                'foreground-rejected': 'stock-foreground-unavailable',
+                                'foreground-changed': 'stock-foreground-unverified',
+                            }.get(case, 'stock-routing-unverified'))
 
 
     def test_removal_with_unchanged_boot_id_and_reused_controller_pid(self):
@@ -1412,7 +2057,11 @@ class RuntimeTests(unittest.TestCase):
 
     def test_schema2_boot_restores_stock_routing_without_opening_home(self):
         self.admission.update(model='OLED55C14LB', firmware='03.53.45', webos='6.5.3')
-        self.assertEqual(self.prepare()['schema'], 2)
+        descriptor = self.prepare()
+        self.assertEqual(descriptor['schema'], 2)
+        with patch.object(self.k, 'shutdown_probe') as probe:
+            self.assertFalse(self.k.reboot_resume_supported(descriptor, self.root, self.uid))
+            probe.assert_not_called()
         token = '1'*32
         own = self.k.filter_entry(self.root)
         stock = [{'file': '/usr/lib/qt5/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}]
@@ -1585,7 +2234,8 @@ class RuntimeTests(unittest.TestCase):
         failure = dict(stopped, returnValue=False, reason='ui_release_failed')
         factory = b'factory-webos5-system-ui'
         for case in ('restored', 'foreign-home', 'foreign-handler', 'changed-guardian',
-                     'no-sam', 'no-stock-surface', 'stock-card', 'screensaver', 'chain-drift'):
+                     'no-sam', 'no-stock-surface', 'stock-card', 'screensaver', 'chain-drift',
+                     'final-sam-error', 'final-sam-empty'):
             with self.subTest(case=case):
                 self.root = work/case; self.root.mkdir(mode=0o700)
                 self.prepare()
@@ -1610,6 +2260,11 @@ class RuntimeTests(unittest.TestCase):
                         return {'returnValue': True}
                     if uri == alias:
                         self.assertIn(launch, calls)
+                        if calls.count(alias) == 2:
+                            if case == 'final-sam-error':
+                                raise RuntimeError('client-error')
+                            if case == 'final-sam-empty':
+                                return {'returnValue': True}
                         if case == 'chain-drift':
                             chain.append({'file': '/foreign/home.js', 'handler': 'otherHome'})
                         return {'returnValue': True, 'appId': self.k.STOCK}
@@ -1634,9 +2289,13 @@ class RuntimeTests(unittest.TestCase):
                         self.assertEqual(self.k.restore_for_removal(self.root, self.uid), 'restored')
                         self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'disabled')
                     else:
-                        with self.assertRaises((ValueError, RuntimeError)):
+                        with self.assertRaises((ValueError, RuntimeError)) as caught:
                             self.k.restore_for_removal(self.root, self.uid)
                         self.assertEqual(self.k.read_intent(self.root, self.uid)['phase'], 'recovering')
+                        if case in ('final-sam-error', 'final-sam-empty'):
+                            self.assertEqual(calls.count(alias), 2)
+                            self.assertEqual(caught.exception.restore_check, 'stock-foreground-unavailable'
+                                             if case == 'final-sam-error' else 'stock-foreground-unverified')
                     should_launch = case not in ('foreign-home', 'foreign-handler', 'changed-guardian')
                     self.assertEqual(calls.count(launch), int(should_launch))
 
@@ -1838,6 +2497,22 @@ class RuntimeTests(unittest.TestCase):
             self.assertFalse(self.k.can_return(value,{'returnValue':True,'state':'Active'},proof,'1'*32))
         policy.event({'event':'unknown'},3.1)
         self.assertFalse(policy.due(4))
+
+    def test_return_skips_active_snapshots_during_off_and_wake_preparation(self):
+        proof = dict(self.proof(), healthy=True, stopped=False, state='armed',
+                     guardian_pid=123, stock_verified=False)
+        surfaces = dict(returnValue=True, foregroundAppInfo=[
+            dict(appId=self.k.STOCK, windowType=self.k.CARD)])
+        foreground = dict(returnValue=True, appId=self.k.STOCK)
+        for stage, allowed in [
+                (dict(onOff='off', processing='Request Active Standby'), False),
+                (dict(onOff='off'), False), (dict(onOff='unknown'), False),
+                (dict(onOff='on', processing='LastInput Ready'), False),
+                (dict(processing=True), False), (dict(processing='unknown'), False),
+                (dict(onOff='on', processing=False), True), ({}, True)]:
+            with self.subTest(stage=stage):
+                power = dict(returnValue=True, state='Active', **stage)
+                self.assertEqual(self.k.can_return(surfaces, power, proof, '1'*32, foreground), allowed)
 
     def test_return_to_confirmed_empty_requires_both_views_and_active_intent(self):
         proof=self.proof(); proof.update(healthy=True,stopped=False,state='armed',guardian_pid=123,stock_verified=False)
@@ -2058,6 +2733,42 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue()),
                          {'event': 'controller-configd-timeout', 'token': token})
 
+    def test_schema2_wake_readbacks_cannot_consume_the_controller_lease(self):
+        self.assertEqual(self.prepare()['schema'], 2)
+        token = '1' * 32
+        self.k.write_intent(self.root, True, token, 'active', self.uid)
+        proof = dict(self.proof(), healthy=True, stopped=False, state='armed',
+                     guardian_pid=123, stock_verified=False)
+        # A successful Luna read can also spend its timeout reaping the child.
+        # Three slow replies plus --status previously consumed over two seconds.
+        for delay, expected in ((.01, True), (.29, False)):
+            with self.subTest(delay=delay):
+                elapsed = 0
+                replies = iter([{'returnValue': True, 'state': 'Active'},
+                                {'returnValue': True, 'foregroundAppInfo': []},
+                                {'returnValue': True, 'appId': ''}])
+
+                def read(uri, payload, timeout):
+                    nonlocal elapsed
+                    elapsed += 2 * min(delay, timeout)
+                    if delay > timeout:
+                        raise TimeoutError(uri)
+                    return next(replies)
+
+                def status(args, root, uid, timeout):
+                    nonlocal elapsed
+                    elapsed += min(delay, timeout)
+                    if delay > timeout:
+                        raise self.k.subprocess.TimeoutExpired('guard', timeout)
+                    return proof
+
+                with patch.object(self.k.time, 'monotonic', side_effect=lambda: elapsed), \
+                        patch.object(self.k, 'luna', side_effect=read), \
+                        patch.object(self.k, 'native', side_effect=status):
+                    ready = self.k.return_ready(self.root, self.uid, token, lambda: False)
+                self.assertLess(elapsed, 2)
+                self.assertEqual(ready, expected)
+
     def test_optional_configd_check_skips_when_shared_budget_is_exhausted(self):
         self.prepare()
         token = '1' * 32
@@ -2126,6 +2837,72 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(luna.call_count, len(luna_replies))
                 self.assertEqual(native.call_count, len(native_replies))
                 launch.assert_not_called()
+
+    def test_lifecycle_return_losing_input_keeps_only_the_same_live_guardian(self):
+        self.prepare()
+        token = '1' * 32
+        armed = dict(self.proof(), healthy=True, stopped=False, state='armed',
+                     guardian_pid=123, stock_verified=False, reason='none')
+        waiting = dict(armed, healthy=False, state='reconnecting')
+        refused = dict(waiting, returnValue=False, reason='home_refused')
+        subscription = (b'{"returnValue":true,"subscribed":true,"event":"foreground",'
+                        b'"appId":"com.webos.app.home","windowType":"_WEBOS_WINDOW_TYPE_HOME"}\n')
+
+        def check(continues=False, code=1, phase='active', following=waiting, **changes):
+            with self.subTest(code=code, phase=phase, following=following['state'], changes=changes):
+                self.k.write_intent(self.root, phase == 'active', token, phase, self.uid)
+                child = Mock()
+                child.poll.side_effect = [None, None, None, 0, 0]
+                now = 0
+                replies = iter([armed, armed, following, armed])
+                requests = []
+
+                def guard(args, **kwargs):
+                    nonlocal now
+                    requests.append(args[1:])
+                    # The stock Home hint is due on the first healthy status.
+                    now = 1.1
+                    if args[1:] == ['--home', token]:
+                        value = dict(refused, **changes)
+                        return SimpleNamespace(returncode=code, stdout=json.dumps(value).encode())
+                    return SimpleNamespace(returncode=0, stdout=json.dumps(next(replies)).encode())
+
+                pulses = []
+
+                def send(fd, data):
+                    if fd == 10:
+                        pulses.append(data)
+                    return len(data)
+
+                reads = [{'returnValue': True, 'state': 'Active'},
+                         {'returnValue': True, 'foregroundAppInfo': []},
+                         {'returnValue': True, 'appId': ''}]
+                with patch.object(self.k.subprocess, 'Popen', return_value=child), \
+                        patch.object(self.k.select, 'select', side_effect=[([child.stdout], [], [])] + [([], [], [])]*6), \
+                        patch.object(self.k.os, 'read', return_value=subscription), \
+                        patch.object(self.k.os, 'set_blocking'), patch.object(self.k.os, 'close'), \
+                        patch.object(self.k.os, 'write', side_effect=send), \
+                        patch.object(self.k.time, 'monotonic', side_effect=lambda: now), \
+                        patch.object(self.k, 'luna', side_effect=reads), \
+                        patch.object(self.k, 'binary', return_value='guard'), \
+                        patch.object(self.k.subprocess, 'run', side_effect=guard):
+                    with contextlib.nullcontext() if continues else self.assertRaises(ValueError):
+                        self.k.watch(token, 10, 11, self.root, self.uid)
+                self.assertEqual(requests.count(['--home', token]), 1)
+                self.assertEqual(pulses, [b'READY\n'] + [b'PING\n']*(4 if continues else 2) + [b'LOST\n'])
+
+        check(continues=True)
+        check(following=dict(self.proof(), reason='escape'))
+        check(phase='trial')
+        check(code=2)
+        check(token='2'*32)
+        check(guardian_pid=124)
+        check(reason='home_failed')
+        check(stopped=True)
+        check(state='blocked')
+        check(healthy=True)
+        check(returnValue=True)
+        check(extra=1)
 
     def test_return_dispatch_uses_only_fixed_native_home_barrier(self):
         proof=self.proof(); proof.update(healthy=True,stopped=False,state='armed',guardian_pid=123,stock_verified=False)

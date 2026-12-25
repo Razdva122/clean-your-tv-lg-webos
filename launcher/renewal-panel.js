@@ -910,17 +910,9 @@
       });
     };
     document.getElementById('renewalTV').onclick = function () {
+      if (!window.HomeAppControls) return;
       close();
-      try {
-        var b = new PalmServiceBridge();
-        b.onservicecallback = function () {
-          b.cancel();
-        };
-        b.call(
-          'luna://com.webos.applicationManager/launch',
-          JSON.stringify({ id: 'com.palm.app.settings', params: {} })
-        );
-      } catch (_) {}
+      HomeAppControls.launch('com.palm.app.settings', tr('TV settings'));
     };
     document.getElementById('renewalNotifications').onclick = function () {
       if (!window.HomeAppControls) return;

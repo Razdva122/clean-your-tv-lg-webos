@@ -117,14 +117,35 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(later['first_failure']['status']['product']['last_failure']['cleanup_probe'],expected)
         self.assertNotIn('PRIVATE',json.dumps([report,later]))
 
+    def test_surface_result_in_saved_removal_report_is_scoped_and_fixed(self):
+        self.profile = state.target('192.0.2.55', 'root')
+        self.store.begin(self.profile, 'install')
+        self.store.request_clean_removal(self.profile)
+        for value in ('cytv-visible', 'home-unconfirmed', 'other-visible', 'unknown', 'unreadable',
+                      'PRIVATE/window', {'id': 'PRIVATE'}, False):
+            for check in ('stock-surface-unverified', 'stock-surface-unavailable', 'stock-routing-unverified'):
+                probe = dict(exception_type='ValueError', native_reason='ui_release_failed',
+                             restore_check=check, surface_result=value, rows=['PRIVATE'])
+                failure = dict(cleanup_step='runtime-restore', cleanup_probe=probe, exception_type='ValueError')
+                report = self.report('uninstall', 'uninstall', UserError('blocked'),
+                                     status={'device': {'product': {'last_failure': failure}}})
+                detail = report['status']['product']['last_failure']['cleanup_probe']
+                self.assertEqual(detail['restore_check'], check)
+                allowed = (check == 'stock-surface-unverified' and type(value) is str and 'PRIVATE' not in value
+                           or check == 'stock-surface-unavailable' and value == 'unreadable')
+                self.assertEqual(detail.get('surface_result'), value if allowed else None)
+                self.assertNotIn('PRIVATE', json.dumps(report))
+
+
     def test_runtime_restore_diagnostic_preserves_native_and_proof_causes(self):
+        self.profile = state.target('192.0.2.55', 'root')
         self.store.begin(self.profile, 'install')
         first = self.report('install', 'install-helper', TVCommandError(127))
         self.store.request_clean_removal(self.profile)
         failure = {'exception_type': 'CalledProcessError', 'exit_status': 1,
                    'cleanup_step': 'runtime-restore', 'stage': 'original-writers-fenced',
                    'cleanup_probe': {'exception_type': 'ValueError', 'frames': [],
-                       'native_reason': 'ui_release_failed', 'restore_check': 'stock-surface-unverified',
+                       'native_reason': 'ui_release_failed', 'restore_check': 'stock-surface-unverified', 'close_result': 'rejected-41',
                        'message': 'PRIVATE'}}
         for check in ('stock-surface-unverified', 'stock-foreground-unavailable', 'stock-surface-unavailable'):
             with self.subTest(check=check):
@@ -134,12 +155,36 @@ class ContextTests(unittest.TestCase):
                 detail = report['status']['product']['last_failure']['cleanup_probe']
                 self.assertEqual(detail.get('native_reason'), 'ui_release_failed')
                 self.assertEqual(detail.get('restore_check'), check)
+                self.assertEqual(detail.get('close_result'), 'rejected-41')
+                draft = diagnostics.issue_draft(report)
+                self.assertIn('Recorded Root window close (last_failure): rejected-41', draft['body'])
+                self.assertNotIn('rejected-41', str(diagnostics.issue_draft(dict(report, edition='no-root'))))
+                self.assertNotIn('PRIVATE', str(draft))
                 self.assertEqual(report['first_failure'], first['first_failure'])
                 self.assertNotIn('PRIVATE', json.dumps(report))
         failure['cleanup_probe'].update(native_reason='PRIVATE', restore_check='PRIVATE')
         report = self.report('uninstall', 'uninstall', UserError('blocked'),
                              status={'device': {'product': {'last_failure': failure}}})
         self.assertNotIn('PRIVATE', json.dumps(report))
+
+    def test_cleanup_close_detail_is_scoped_and_revalidated(self):
+        from cytv.diagnostic_context import worker_summary
+        detail = dict(preview_check='preview_state_changed')
+        self.assertEqual(worker_summary(detail)['preview_check'], detail['preview_check'])
+        for invalid in ('PRIVATE', [], None):
+            self.assertNotIn('preview_check', worker_summary(dict(preview_check=invalid)))
+        for marker in ('legacy-not-running-no-code', 'legacy-no-app-description'):
+            probe = dict(exception_type='ValueError', native_reason='ui_release_failed', close_result=marker)
+            result = worker_summary(dict(cleanup_step='runtime-restore', cleanup_probe=probe))
+            self.assertEqual(result['cleanup_probe']['close_result'], marker)
+        for reason, step, value in (
+                ('effect_busy', 'runtime-restore', 'rejected-41'),
+                ('ui_release_failed', 'home-readback', 'command-failed'),
+                *(('ui_release_failed', 'runtime-restore', v)
+                  for v in (False, [], 'PRIVATE', 'rejected-12345', 'rejected-41\\n'))):
+            probe = dict(exception_type='ValueError', native_reason=reason, close_result=value)
+            result = worker_summary(dict(cleanup_step=step, cleanup_probe=probe))
+            self.assertNotIn('close_result', result['cleanup_probe'])
 
     def test_inspection_attribute_error_keeps_only_the_exception_type(self):
         report = self.report('install', 'inspect-installation', UserError('blocked'),
@@ -158,6 +203,17 @@ class ContextTests(unittest.TestCase):
         observed = report['status']['product']
         self.assertEqual(observed['failure'].get('inspect_check'), 'restored_routes_changed')
         self.assertNotIn('inspect_check', observed['last_failure'])
+        self.assertNotIn('PRIVATE', json.dumps(report))
+
+    def test_clean_handoff_report_preserves_stock_proof_reason_without_command_output(self):
+        product = {'state': 'recovery_required', 'stage': 'blocked', 'code': 'clean-handoff-refused',
+                   'failure': {'exception_type': 'CalledProcessError', 'exit_status': 1,
+                               'inspect_check': 'route-changed', 'stderr': 'PRIVATE'}}
+        report = self.report('install', 'install-root', UserError('blocked', reason_code='clean-handoff-refused'),
+                             status={'device': {'product': product}})
+        observed = report['status']['product']
+        self.assertEqual(observed['code'], 'clean-handoff-refused')
+        self.assertEqual(observed['failure']['inspect_check'], 'route-changed')
         self.assertNotIn('PRIVATE', json.dumps(report))
 
     def test_removal_reports_keep_fixed_failure_codes_without_private_messages(self):
@@ -391,6 +447,67 @@ class ContextTests(unittest.TestCase):
         other = state.target('192.0.2.56', 'no-root')
         path = diagnostics.create_report(self.store, 'doctor', other, 'doctor-complete')
         self.assertIsNone(json.loads(path.read_text())['first_failure'])
+
+    def test_root_upload_timeout_and_later_unverified_request_keep_separate_causes(self):
+        from cytv.operations import Installer
+        from cytv.desktop import DesktopConsole
+
+        self.profile = state.target('192.0.2.55', 'root')
+        self.store.begin(self.profile, 'install', stage='coordinator-upload', product_operation='a' * 32,
+                         requires_updater=True, recovery_protocol='root-final-readback-v1')
+        first = self.report('install', 'install-root', UserError('PRIVATE', reason_code='operation-timeout'))
+        self.assertIn('Uploading Root', first['recovery_evidence']['remaining'])
+        self.assertEqual(first['recovery']['category'], 'interrupted-install')
+        self.assertIn('timed out', first['recovery_evidence']['check'])
+        self.store = state.Store(self.tmp.name)
+        original = self.store.pending(self.profile)
+        recovery = self.report('recover', 'recover', UserError('PRIVATE', reason_code='pending-operation'),
+                               status={'pending': original, 'device': {'product': dict(
+                                   operation='a' * 32, state='unknown', stage='unknown', current=False,
+                                   can_resume=False, resume_reason='original-request-unverified')}})
+        self.assertEqual(recovery['first_failure']['reason_code'], 'operation-timeout')
+        self.assertEqual(recovery['observation_failure']['reason_code'], 'pending-operation')
+        self.assertIn('Uploading Root', recovery['recovery_evidence']['remaining'])
+        self.assertEqual(recovery['recovery_evidence']['check'], 'Root operation was not confirmed.')
+        self.assertEqual(self.store.pending(self.profile), original)
+
+        # A separate saved receipt has its own initiating failure. Its local
+        # submission checkpoint precedes the call to the TV coordinator.
+        self.store.finish(self.profile)
+        self.store.begin(self.profile, 'install', stage='coordinator-submitted', product_operation='b' * 32,
+                         requires_updater=True, recovery_protocol='root-final-readback-v1')
+        self.report('install', 'install-root', UserError('PRIVATE', reason_code='pending-operation'))
+        self.store = state.Store(self.tmp.name)
+        pending = self.store.pending(self.profile)
+        remote = MagicMock()
+        remote.run.side_effect = ['CYTV_NODE_VERSION v20.12.2', '{"schema":1,"status":"missing"}']
+        installer = Installer(remote, self.store, self.profile, self.store.root, {})
+        result = installer.status()
+        events = []
+        write = DesktopConsole(lambda kind, value: events.append((kind, value)))
+        report = self.report('status', 'status', status=result, present_recovery=write.recovery_evidence)
+        facts = report['recovery_evidence']
+        self.assertIn(('recovery-evidence', facts), events)
+        self.assertEqual(facts['remaining'], 'Unknown')
+        self.assertEqual(facts['check'], 'Root operation was not confirmed.')
+        self.assertEqual(facts['packages'], 'Package state is unknown.')
+        self.assertEqual(report['pending']['stage'], 'coordinator-submitted')
+        self.assertEqual(report['recovery']['category'], 'interrupted-install')
+        self.assertEqual(report['recovery']['actions'], ['inspect-support', 'retain-evidence'])
+        self.assertEqual(report['first_failure']['reason_code'], 'pending-operation')
+        self.assertEqual(diagnostics.context.issue_summary(report)['reason'], 'root-operation-unconfirmed')
+        self.assertFalse(result['can_resume_root_setup'])
+        self.assertEqual(self.store.pending(self.profile), pending)
+        self.assertNotIn('operation-timeout', json.dumps(report))
+        self.assertNotIn('PRIVATE', json.dumps(report))
+        self.assertNotIn('b' * 32, json.dumps(report))
+        remote.upload.assert_not_called()
+
+        # A known current error or a different request must take precedence.
+        for change, expected in ((dict(reason_code='ssh-timeout'), 'ssh-timeout'),
+                                 (dict(recovery={'reason':'foreign-operation'}), 'unknown'),
+                                 (dict(root_variant='node012-beta'), 'unknown')):
+            self.assertEqual(diagnostics.context.issue_summary(dict(report, **change))['reason'], expected)
 
     def test_legacy_receipt_never_claims_followup_as_primary(self):
         receipt = self.store.device_dir(self.profile) / 'operation.json'

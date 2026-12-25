@@ -1,0 +1,92 @@
+name: Reviewed Mac feedback
+on:
+  push:
+    branches: [release/next]
+    paths: ['.github/feedback/*.json']
+permissions:
+  contents: read
+concurrency:
+  group: reviewed-mac-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  request:
+    if: >-
+      github.repository == 'Razdva122/clean-your-tv-lg-webos' &&
+      github.ref == 'refs/heads/release/next' &&
+      github.actor_id == '30699586' && github.run_attempt == 1 &&
+      !github.event.forced && !github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      source: ${{ steps.verify.outputs.source }}
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.before }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/reviewed-feedback.py
+  validation:
+    needs: request
+    if: github.run_attempt == 1 && needs.request.outputs.source == github.event.before
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    uses: ./.github/workflows/tests.yml
+    with:
+      source_sha: ${{ needs.request.outputs.source }}
+      full_suite: false
+  desktop:
+    needs: [request, validation]
+    if: >-
+      github.run_attempt == 1 && needs.validation.result == 'success' &&
+      needs.request.outputs.source == github.event.before
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.request.outputs.source }}
+          persist-credentials: false
+      - name: Require original source and Apple Silicon
+        env:
+          SOURCE: ${{ needs.request.outputs.source }}
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(uname -m)" = arm64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r cytv/build-requirements.txt
+      - name: Check native macOS installer behavior
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m scripts.test_macos
+      - run: python scripts/build-cytv.py --desktop
+      - name: Verify the marked feedback bundle and record provenance
+        env:
+          SOURCE: ${{ needs.request.outputs.source }}
+          VERSION: ${{ needs.request.outputs.version }}
+        run: |
+          python -I scripts/feedback-macos.py
+          cd dist
+          unzip -tq cytv-macos-arm64.zip
+          echo "Feedback $VERSION from $SOURCE requested by $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          shasum -a 256 cytv-macos-arm64.zip >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feedback-macos-arm64-${{ needs.request.outputs.version }}-${{ needs.request.outputs.source }}
+          path: dist/cytv-macos-arm64.zip
+          retention-days: 14
+          if-no-files-found: error

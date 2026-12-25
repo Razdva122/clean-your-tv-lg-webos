@@ -56,6 +56,7 @@ class LanguageTests(unittest.TestCase):
                 self.assertNotEqual(lang.translate(prompt).strip(), prompt.strip())
                 self.assertNotEqual(lang.translate(title), title)
                 self.assertNotEqual(lang.translate(waiting), waiting)
+                self.assertNotEqual(lang.translate('Installation complete'), 'Installation complete')
 
     def test_desktop_typed_credentials_survive_all_localized_labels(self):
         from cytv.desktop import Channel
@@ -74,12 +75,16 @@ class LanguageTests(unittest.TestCase):
 
     def test_fixed_failure_guidance_translates_in_every_installer_locale(self):
         from cytv.failure_help import (
-            EXPERIMENTAL_HOME_DETAILS, GUIDES, HOME_NOT_SUBMITTED, LOCAL_STORAGE_SPACE, ROOT_STORAGE_ACCESS,
+            EXPERIMENTAL_HOME_DETAILS, GUIDES, HOME_NOT_SUBMITTED, LOCAL_STORAGE_SPACE, ROOT_STORAGE_ACCESS, for_error,
         )
+        from cytv.root_capabilities import ExistingHomeFilterError
         from cytv.checks import LABELS
         lang=self.language()
         messages={text for guide in GUIDES.values() for text in guide[:3]}
         messages.update(EXPERIMENTAL_HOME_DETAILS.values())
+        hint = for_error(ExistingHomeFilterError(), 'inspect-installation', {'edition': 'root'})
+        messages.update(hint['detail'].splitlines())
+        messages.add(hint['next_step'])
         messages.add(HOME_NOT_SUBMITTED)
         messages.update((ROOT_STORAGE_ACCESS, LOCAL_STORAGE_SPACE))
         messages.update(LABELS[key] for key in ('home-settings','home-profiles'))

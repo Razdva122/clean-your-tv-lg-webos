@@ -13,6 +13,18 @@ The **+ / Add app** tile stays last when shown. It lists installed apps which
 are not on Home, including apps previously hidden here. Selecting one adds
 it at the end, before + when shown. This does not install software.
 
+From a list row, press Left to reach **All**, **Hidden** and **HDMI inputs**.
+Move left or right to filter, then down to return to the list. The counter
+shows the focused row's position in this filter. A hidden input can appear
+under both **Hidden** and **HDMI inputs**.
+
+To add several tiles, press Right on a row and choose **Select multiple**.
+Mark or unmark items with OK. Your selection stays active across filters.
+Press Right and confirm **Add (N)** to save the tiles together in selection
+order. Back cancels the entire selection. If an item disappears while you
+choose, review the remaining selections before confirming. With a pointer,
+click the filters, rows and action buttons directly.
+
 To pin a launchable HDMI input, select it in **+ / Add app**. Press OK on
 its tile to switch inputs. Hold OK to move or hide it like an app. Move it
 to the first position to give it first focus on Home startup. The tile uses
@@ -68,6 +80,11 @@ bounded supplementary installed-app query; Root supplies IDs from its complete
 installed-app response before display limits and hidden-app filtering. Missing,
 denied, malformed, oversized, contradictory or legacy confirmation preserves
 saved apps. A valid empty installed catalog can clear an empty fresh catalog.
+
+When discoveries and saved apps would exceed the 200-app catalog limit,
+Home keeps visible tiles first, then hidden apps, then other discoveries
+that fit. This limit can leave new apps out of the picker. Confirmed removals
+still free their slots. A failed layout write keeps the previous Home view.
 
 No-root resolves image variants during live discovery, including apps installed
 after CYTV setup. It embeds supported images fetched only from the selected TV,

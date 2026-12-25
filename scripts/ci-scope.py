@@ -30,6 +30,8 @@ WINDOWS_FIXTURE_PR_PATHS = frozenset({
     'cytv/operations.py',
     'cytv/package.py',
     'cytv/python_runtime.py',
+    'cytv/power_off.py',
+    'cytv/transport.py',
     'cytv/root_no_root_handoff.py',
     'cytv/root_staging.py',
     'cytv/state.py',
@@ -43,6 +45,8 @@ WINDOWS_FIXTURE_PR_PATHS = frozenset({
     'tests/cytv/test_gen2_pc_device.py',
     'tests/cytv/test_helper_startup.py',
     'tests/cytv/test_python_runtime.py',
+    'tests/cytv/test_power_off.py',
+    'tests/cytv/test_transport.py',
     'tests/cytv/test_system_updates.py',
     'scripts/ci-scope.py',
     '.github/workflows/cytv-runtime.yml',
@@ -108,7 +112,7 @@ def components(paths):
                 selected.add('browser-core')
         elif path.startswith('tests/cytv/'):
             selected.add('installer')
-        elif path.startswith('tests/setup/'):
+        elif path.startswith('tests/setup/') or path == 'scripts/support_review.py':
             selected.add('setup')
         elif path.startswith(('showcase/', 'tests/showcase/')) or path == 'scripts/check-theme-submissions.cjs':
             selected.add('preview')
@@ -188,6 +192,7 @@ def main():
         diff = None
     full_suite = os.environ.get('CI_FULL_SUITE') == 'true'
     quick_suite = os.environ.get('CI_QUICK_SUITE') == 'true'
+    paths = set()
     weather_paths = set()
     windows_fixture_paths = set()
     if diff and not full_suite:
@@ -215,6 +220,7 @@ def main():
             and event['pull_request']['head'].get('ref') == 'release/next'
             and not full_suite):
         selected = {'setup'}  # Release policy requires full tests from the trusted build.
+        paths.clear()
         weather_paths.clear()
         windows_fixture_paths.clear()
     outputs = {name.replace('-', '_'): name in selected for name in COMPONENTS}
@@ -222,10 +228,14 @@ def main():
                    runtime=bool(selected - {'setup', 'browser-core'}), candidate=candidate, installers=installers,
                    browser_core=bool(selected & {'browser-core', 'tv', 'ui'}),
                    full=installers and full_candidate(event, kind, ref),
-                   macos=bool(selected & {'tv', 'tv-runtime', 'installer'}))
+                   # Called workflows already run native checks inside desktop builds.
+                   macos=not (quick_suite or full_suite) and kind == 'pull_request' and (
+                       'installer' in selected or 'tests/setup/test_reviewed_feedback.py' in paths))
     lines = ''.join(f'{name}={str(value).lower()}\n' for name, value in outputs.items())
-    runtime_os = ['ubuntu-latest', 'macos-latest'] if outputs['macos'] else ['ubuntu-latest']
-    lines += 'runtime_os=' + json.dumps(runtime_os) + '\n'
+    matrix = [{'os': 'ubuntu-latest', 'shard': i} for i in range(1, 5)]
+    if outputs['macos']:
+        matrix.append({'os': 'macos-latest', 'shard': 1})
+    lines += 'runtime_matrix=' + json.dumps(matrix) + '\n'
     print(lines, end='')
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         output.write(lines)

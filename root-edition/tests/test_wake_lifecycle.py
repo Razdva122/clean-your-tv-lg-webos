@@ -168,6 +168,36 @@ class WakeLifecycleTests(unittest.TestCase):
             self.assertTrue(bound_exit('route-a', reason='observer_exit'))
         self.assert_stays_off()
 
+    def test_suspend_after_confirmed_standby_retains_guarded_boot_choice(self):
+        power = shutdown_state.PowerState('route-a', self.session)
+        power.event(dict(returnValue=True, state='Active', subscribed=True))
+        power.event(dict(returnValue=True, state='Active Standby'))
+        power.event(dict(returnValue=True, state='Suspend'))
+        with patch.object(shutdown_state, 'query', return_value=False):
+            self.assertTrue(bound_exit('route-a', reason='supervisor_error'))
+        self.assertEqual(self.store.read()['phase'], 'stopping')
+        self.assertEqual(self.dispatch(), 'shutdown-pending')
+        self.assert_guarded_startup(cold=False)
+
+    def test_power_on_preparation_cannot_mask_a_live_input_fault(self):
+        power = shutdown_state.PowerState('route-a', self.session)
+        power.event(dict(returnValue=True, state='Active', subscribed=True))
+        power.event(dict(returnValue=True, state='Active Standby'))
+        power.event(dict(returnValue=True, state='Active Standby', onOff='on',
+                         processing='Prepare Power On'))
+        with patch.object(shutdown_state, 'query', return_value=False):
+            self.assertTrue(bound_exit('route-a', reason='supervisor_error'))
+        self.assert_stays_off()
+
+    def test_suspend_after_confirmed_standby_cannot_override_emergency_escape(self):
+        power = shutdown_state.PowerState('route-a', self.session)
+        power.event(dict(returnValue=True, state='Active', subscribed=True))
+        power.event(dict(returnValue=True, state='Active Standby'))
+        power.event(dict(returnValue=True, state='Suspend'))
+        self.assertTrue(shutdown_state.cached_stopping('route-a'))
+        self.assertTrue(bound_exit('route-a', reason='escape'))
+        self.assert_stays_off()
+
     def run_late_standby_fault(self, intervening=lambda:None):
         power = shutdown_state.PowerState('route-a', self.session)
         start = time.monotonic()

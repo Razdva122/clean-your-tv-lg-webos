@@ -97,8 +97,8 @@ class OriginalOperationTest(unittest.TestCase):
             def luna(self, uri, payload, timeout=30):
                 return {'apps': [{'id': package.TILE_APP, 'version': '0.0.0'}]}
 
-            def run(self, _):
-                return ''
+            def run(self, command):
+                return 'CYTV_ABSENT' if 'CYTV_REMAINS' in command else ''
 
         profile = {'host': 'localhost', 'edition': 'no-root', 'port': 22, 'connection': 'root-ssh'}
         with tempfile.TemporaryDirectory() as temporary:
@@ -152,7 +152,8 @@ class OriginalOperationTest(unittest.TestCase):
                 return {'apps': [{'id': app, 'version': '1.0.0'} for app in apps]}
 
             def run(self, command):
-                return 'CYTV_REMAINS' if package.SCREENSAVER_APP in command else ''
+                if 'CYTV_REMAINS' not in command: return ''
+                return 'CYTV_REMAINS' if package.SCREENSAVER_APP in command else 'CYTV_ABSENT'
 
         profile = {'host': 'localhost', 'edition': 'no-root', 'port': 22, 'connection': 'root-ssh'}
         with patch('cytv.single_tile_setup.installed_role', return_value='homebrew'):

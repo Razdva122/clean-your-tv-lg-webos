@@ -618,6 +618,41 @@ const settings = (provider = 'auto') => ({
       }
     }
   };
+  for (const [zone, iso] of [
+    ['UTC', '2026-10-24T23:55:00Z'],
+    ['Asia/Tokyo', '2026-10-24T14:55:00Z']
+  ]) {
+    const at = Date.parse(iso);
+    const location = { ...place, timezone: zone };
+    const midnight = harness({
+      ...settings('met-no'),
+      location,
+      caches: {
+        'met-no': {
+          key: '52.500,13.400',
+          updated: at,
+          data: Weather.normalizeMet(metAt(at), location, at)
+        }
+      }
+    });
+    midnight.advance(at - NOW);
+    await midnight.store.start();
+    assert.equal(midnight.store.state().data.days[0].date, '2026-10-24');
+    let updates = 0;
+    midnight.store.onChange(() => updates++);
+    midnight.advance(600000);
+    await midnight.store.refresh();
+    await midnight.store.refresh();
+    assert.equal(updates, 1);
+    assert.equal(midnight.store.state().data.days[0].date, '2026-10-25');
+    const restored = harness(midnight.saved());
+    restored.advance(at - NOW + 600000);
+    await restored.store.start();
+    assert.equal(restored.store.state().data.days[0].date, '2026-10-25');
+    assert.equal(midnight.calls.length + restored.calls.length, 0);
+    midnight.store.destroy();
+    restored.store.destroy();
+  }
   const dstRestored = harness(dstCache);
   dstRestored.advance(3600000);
   await dstRestored.store.start();

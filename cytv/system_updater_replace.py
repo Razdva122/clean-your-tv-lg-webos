@@ -84,7 +84,7 @@ def old_proof(manager,system):
     profile=None
     if tx is not None:
         if tx['edition']!='root' or tx['phase'] not in ('complete','rolled-back','aborted') or tx.get('homeResumePhase')!=tx['phase']:raise ValueError('Finish the existing System recovery before replacement')
-        manager._profile(tx);profile={'name':tx['profile'],'sha256':digest(read(system/(tx['profile']+'.json')))}
+        manager._profile(tx);profile={'name':tx['profile'],'sha256':digest(read(system/(tx['profile']+'.json'),10*1024*1024))}
     return {'code':original_code(system),'transaction':digest(encode(tx)),'profile':profile,
             'registration':digest(read(system/'registration.json')),'home':preserved_home()}
 
@@ -122,7 +122,7 @@ def archive_proof(archive,job):
     tx=json.loads(read(archive/'transaction.json')) if os.path.lexists(archive/'transaction.json') else None
     if digest(encode(tx))!=job['old']['transaction']:raise ValueError('Original System journal changed')
     profile=job['old']['profile']
-    if profile and digest(read(archive/(profile['name']+'.json')))!=profile['sha256']:raise ValueError('Original saved profile backup changed')
+    if profile and digest(read(archive/(profile['name']+'.json'),10*1024*1024))!=profile['sha256']:raise ValueError('Original saved profile backup changed')
 
 def rewritten_service(code,proc=Path('/proc'),node=Path('/usr/bin/node'),uid=0):
     matches=[];code=Path(code).resolve(strict=True)

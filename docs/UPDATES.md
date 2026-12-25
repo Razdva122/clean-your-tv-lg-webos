@@ -12,30 +12,65 @@ candidate artifacts still need their own affected update/rollback acceptance.
 
 ## Choose your update method
 
+Opening a newer installer on your computer leaves the TV unchanged. For Root,
+check what the installer showed during setup. **Software updates** can appear
+in Home settings even when the TV cannot update Root.
+
 | Installation | Method |
 | --- | --- |
+| **Root (experimental)** in the installer | Skip TV updates, System Updater setup and **Update Root from this computer**. [Replacing this installation](#experimental-root) deletes your CYTV preferences. |
 | No-root on an unrooted TV | Use cytv on your computer; keep Developer Mode active |
 | Root, or No-root on a rooted TV, with compatible System Updater | Choose **Software updates → Open update center → Update all** |
-| Older Root installation with a standalone Root Updater | Use **Update Root from this computer** in cytv |
+| Root on Node.js 0.12.2 or experimental compositor Home | Use **Software updates → Recovery** for status and recovery. Signed product updates are unavailable. |
+| Older System Profile Root installation on Node.js 8+ with a standalone Root Updater | Use **Update Root from this computer** in cytv |
 | Other older installations without System Updater | Check existing state, then follow the preparation below |
 
-Read the release notes and keep a working recovery path before changing packages.
-A signed complete edition update needs compatible installed infrastructure;
-a launcher IPK or legacy Home-only update cannot install that infrastructure.
+For **standard Root**, check what the TV offers before confirming.
+
+- **System Updater** lists **Root Home**, **Root Updater** and **Home control runtime**. Choose **Update all** only if it is enabled and the versions match the update you want.
+- The older **standalone Root Updater** has an **Update** button for Home alone. It can show an older compatible Home or say you are up to date. For a complete update, [prepare System Updater](#one-time-computer-preparation) before choosing **Update Root from this computer**.
+
+If the installation type is unclear, an expected updater is unavailable or an
+operation is unfinished, stop before changing packages. Choose **Maintenance → Check TV status**
+on your computer with the saved connection. Keep your recovery data and follow
+any [recovery instructions](RECOVERY.md). Do not reinstall or install an
+individual IPK just because an update is missing.
+
+### Experimental Root
+
+The installer sets up Home and its recovery tools without either updater.
+To keep your Clean Your TV preferences, leave this installation as it is.
+To resume Home control without reinstalling, see [Change Home in Home settings](RECOVERY.md#return-to-lg-home).
+
+To change the Root version, open the desktop installer for the release you want, choose
+**Set up my TV → Root** with the same saved connection and review the versions.
+Confirm **Reinstall Root?** only if you accept losing your CYTV preferences.
+[Reinstallation](MAINTENANCE.md#root-reinstallation-through-the-installer-unreleased-355)
+restores LG Home and removes Clean Your TV. The installer must verify removal
+before installing the bundled Root version. If it cannot, follow the recovery
+prompt and keep the saved connection.
 
 ## Update an older Root installation from a computer
 
+This procedure requires System Profile and Node.js 8+ on the TV.
 In cytv, open **Maintenance → Advanced → Update Root from this computer** and
-select your saved Root connection. If System Updater is absent, first use
-**Enable updates for all TV components (root required)** in the same list.
-Then confirm the verified Root release on the computer. On the command line,
-use `cytv update-root --edition root` after preparation.
+select your saved Root connection **only after System Updater is ready**.
+The computer asks that updater on the TV to install a signed release.
+If you have only the standalone Root Updater, use [one-time preparation](#one-time-computer-preparation)
+with **Enable updates for all TV components (root required)** first.
+
+On the command line, use `cytv update-root --edition root` after preparation.
+Confirm only the signed release you want. If preparation fails or no verified
+update is available, stop and keep your recovery data.
 
 Keep the TV powered on. If the connection drops, run the same action with the
 same saved connection to check the original update. Follow the recovery status
 before attempting another installation.
 
 ## One-time computer preparation
+
+This procedure requires a compatible installation. Skip it for
+[experimental Root](#experimental-root).
 
 1. Turn on the TV and select its saved connection in cytv.
 2. Run **Check TV status**, then diagnostics. For a saved Root connection:
@@ -46,8 +81,8 @@ before attempting another installation.
 ```
 
 3. Resolve failed requirements and active or uncertain transactions using the
-   installed Updater's matching **Recovery** flow. Existing Root Updater state
-   can deliberately block reinstallation. Keep journals; do not bypass the block
+   installed Updater's matching **Recovery** flow. An unfinished Root update
+   can block preparation. Keep journals and do not bypass the block
    with `--yes`, a standalone IPK or an old updater.
 4. Ensure the matching Home interface and edition recovery Updater are installed.
    Use a compatible complete release and review the [Root update requirements](../root-edition/UPDATES.md).
@@ -83,8 +118,8 @@ before enabling updates.
 Without `--apply`, the script prints the permission plan. Use the packaged setup,
 not repository source `system-updater/setup.py`.
 
-If Home Root shows `Denied methods call status` immediately after preparation,
-close and reopen **Home Root** once. If it persists, save diagnostics and check
+If Clean Your TV Home shows `Denied methods call status` immediately after preparation,
+close and reopen **Clean Your TV Home** once. If it persists, save diagnostics and check
 status; retain supervisor and recovery state.
 
 ## Updating every component from the TV

@@ -1,7 +1,7 @@
 diff --git a/app-library.js b/app-library.js
 --- a/app-library.js
 +++ b/app-library.js
-@@ -134,22 +134,24 @@
+@@ -168,22 +168,24 @@
        throw Error('Invalid saved layout');
      return saved;
    }
@@ -34,10 +34,10 @@ diff --git a/app-library.js b/app-library.js
      if (saved) {
        showAddApp = saved.showAddApp !== false;
        catalogConfirmed = saved.catalogConfirmed === true;
-@@ -158,6 +160,12 @@
-       );
-       hidden = unique(saved.hidden);
-       ids = unique(saved.ids);
+@@ -193,6 +195,12 @@
+       catalog = catalogConfirmed
+         ? prior
+         : mergeCatalog(catalog, prior, ids, hidden);
 +    } else if (options && Array.isArray(options.initialIds)) {
 +      ids = unique(options.initialIds);
 +      catalog.forEach(function (app) {
@@ -47,17 +47,16 @@ diff --git a/app-library.js b/app-library.js
      } else {
        var legacy;
        try {
-@@ -383,7 +391,8 @@
-         if (authoritative) {
-           catalogConfirmed = true;
-           try {
--            save(
-+            if (options && options.retainMissingIds) save(positions, hidden);
-+            else save(
-               positions.filter(function (id) {
-                 return inputId(id) || installedIds.indexOf(id) >= 0;
-               }),
-@@ -496,6 +505,7 @@
+@@ -456,7 +464,7 @@
+           return;
+         }
+         function retained(id) {
+-          return inputId(id) || authoritative[id];
++          return (options && options.retainMissingIds) || inputId(id) || authoritative[id];
+         }
+         commit(positions.filter(retained), hidden.filter(retained), {
+           showAddApp: showAddApp,
+@@ -563,6 +571,7 @@
    }
    return {
      create: create,
@@ -68,9 +67,9 @@ diff --git a/app-library.js b/app-library.js
 diff --git a/app.js b/app.js
 --- a/app.js
 +++ b/app.js
-@@ -1118,6 +1118,11 @@
-     pickerButtons.push(pickerClose);
-     focusPicker(next);
+@@ -1378,6 +1378,11 @@
+       keyDown: keyDown
+     };
    }
 +  function installedApps(callback) {
 +    window.PilotHome.installed(function (apps, ids) {
@@ -80,38 +79,38 @@ diff --git a/app.js b/app.js
    function openPicker() {
      if (window.RibbonPopup) {
        window.RibbonPopup.openHome(callLuna, { ribbonEdit: null });
-@@ -1138,7 +1143,7 @@
-     focusPicker(0);
+@@ -1394,7 +1399,7 @@
+     picker.open();
      setFocusZone('picker');
      refreshInputStatus();
 -    AppLibrary.installed(function (apps, installedIds, token) {
 +    installedApps(function (apps, installedIds, token) {
-       if (!pickerOpen || generation !== pickerGeneration) {
-         return;
-       }
-@@ -1181,11 +1186,7 @@
-   var inventoryRequests = 0,
+       if (
+         !pickerOpen ||
+         generation !== pickerGeneration ||
+@@ -1439,11 +1444,7 @@
+     appliedCatalogRequest = 0,
      appliedCatalogToken;
-   function applyInstalledApps(apps, installedIds, token) {
+   function applyInstalledApps(request, apps, installedIds, token) {
 -    library.refresh(
 -      apps,
 -      installedIds,
 -      !document.querySelector('script[src="root-settings.js"]')
 -    );
 +    library.refresh(apps, installedIds);
-     appliedCatalogToken = token;
-   }
-   function canRefreshVisibleCatalog() {
-@@ -1208,7 +1209,7 @@
-     var generation = pickerGeneration,
+     // A cancelled or failed picker lookup must not discard the only usable
+     // startup catalog. Only a newer applied result supersedes an older reply.
+     appliedCatalogRequest = request;
+@@ -1470,7 +1471,7 @@
+       request = ++catalogRequest,
        knownToken = passive ? appliedCatalogToken : undefined;
      inventoryRequests++;
 -    AppLibrary.installed(
 +    installedApps(
        function (apps, installedIds, token) {
          inventoryRequests--;
-         if (apps === null && !token && appliedCatalogToken === knownToken)
-@@ -1278,13 +1279,7 @@
+         if (request < appliedCatalogRequest) return;
+@@ -1549,13 +1550,7 @@
      return true;
    }
    function initializeApps() {
@@ -126,7 +125,7 @@ diff --git a/app.js b/app.js
      var firstInput = library.firstInput();
      if (firstInput && !library.input(firstInput))
        initialInputFocus = firstInput;
-@@ -1449,9 +1444,7 @@
+@@ -1686,9 +1681,7 @@
        true
      );
      rebuild();
@@ -137,7 +136,7 @@ diff --git a/app.js b/app.js
    }
    // Tile rendering, icon colors and grid geometry.
    function createTile(app) {
-@@ -2436,7 +2429,7 @@
+@@ -2675,7 +2668,7 @@
        if (tile.input.appId === focusedId) next = index;
      });
      shelf.hidden = !shelfTiles.length;

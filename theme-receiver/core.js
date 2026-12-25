@@ -446,8 +446,9 @@ exports.create = function (options) {
         return Promise.reject(error('invalid-request'));
       if (session || starting) return Promise.reject(error('receiver-busy'));
       starting = true;
+      var s;
       return new Promise(function (resolve, reject) {
-        var s = {
+        s = {
           id: crypto.randomBytes(24).toString('hex'),
           pin: (
             '000000' +
@@ -477,8 +478,6 @@ exports.create = function (options) {
           });
         });
         s.server.on('error', function () {
-          starting = false;
-          release(s);
           if (session === s) dispose(s);
           reject(error('receiver-unavailable'));
         });
@@ -504,6 +503,11 @@ exports.create = function (options) {
           }
           resolve(response);
         });
+      }).catch(function () {
+        // Synchronous setup failures and asynchronous listen errors both end this attempt.
+        starting = false;
+        if (s) release(s);
+        throw error('receiver-unavailable');
       });
     },
     status: function (id) {

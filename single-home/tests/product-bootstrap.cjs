@@ -140,6 +140,17 @@ assert.deepEqual(
   [],
   'storage failure must retain a migrated empty Home'
 );
+const partial = start({
+  saved: storage({ 'pilot.home.layout.v1': '["example.music"]' })
+});
+partial.env.PilotHome.library.refresh([apps[1]], [apps[1].id]);
+const restored = start({ saved: partial.saved });
+assert.deepEqual(tiles(restored), ['example.music']);
+assert.deepEqual(
+  Array.from(restored.env.PilotHome.library.hidden()),
+  ['example.video'],
+  'the new catalog must preserve a hidden app across a partial pilot response'
+);
 const ordered = start();
 ordered.env.PilotHome.library.save(['example.music', 'example.video'], []);
 const temporaryEmpty = start({ saved: ordered.saved, catalog: { apps: [] } });

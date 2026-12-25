@@ -14,6 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class NoRootWindowPackageTests(unittest.TestCase):
     def test_real_home_packages_use_one_persistent_home_origin(self):
+        from cytv import lightweight, storage
+        from scripts.screensaver_package import build as screensaver_package
+        saver = screensaver_package()
+        support = runpy.run_path(str(ROOT / 'root-edition/updater/package.py'))
         builder = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
         for resolution in ('1920x1080', '1280x720'):
             with self.subTest(resolution=resolution):
@@ -41,13 +45,18 @@ class NoRootWindowPackageTests(unittest.TestCase):
                     tag = b'src="' + script + b'"'
                     self.assertEqual(entry.count(tag), 1)
                     self.assertIn(tag, head)
-                if single_tile:
-                    with tempfile.TemporaryDirectory() as name:
-                        folder = Path(name)
-                        (folder / 'launcher.ipk').write_bytes(home)
-                        installer = SimpleNamespace(payload=folder, profile={'edition': 'no-root'},
-                            manifest={'files': {'launcher.ipk': hashlib.sha256(home).hexdigest()}})
-                        self.assertEqual(gen2_profile._target(installer, resolution)[0], installed['version'])
+                with tempfile.TemporaryDirectory() as name:
+                    folder = Path(name)
+                    filename = 'launcher.ipk' if resolution == '1920x1080' else 'launcher-720p.ipk'
+                    # The 720p feed fixture below is legacy. Only generation 2 can receive a profile.
+                    target = home
+                    if not single_tile:
+                        target, _ = builder['build_no_root_home'](
+                            *builder['no_root_home_sources'](), resolution, single_tile=True)
+                    (folder / filename).write_bytes(target)
+                    installer = SimpleNamespace(payload=folder, profile={'edition': 'no-root'},
+                        manifest={'files': {filename: hashlib.sha256(target).hexdigest()}})
+                    self.assertEqual(gen2_profile._target(installer, resolution)[0], installed['version'])
                 self.assertLess(head.index(b'src="apps.js"'), head.index(b'src="system-updates.js"'))
                 self.assertLess(head.index(b'src="system-updates.js"'), head.index(b'src="no-root-profile-request.js"'))
                 self.assertLess(head.index(b'rel="preload" href="app.js" as="script"'), head.index(b'src="no-root-profile-request.js"'))
@@ -103,6 +112,21 @@ class NoRootWindowPackageTests(unittest.TestCase):
                 recipe = json.loads(files[home_prefix + 'ribbon-companion/manifest.json'])
                 self.assertEqual(recipe['version'], installed['version'])
                 inventory = {'apps': [{'id': 'example.player', 'title': 'Player'}]}
+                dev_home, _ = package.personalize(home, 'com.gathin.tvhome', inventory,
+                                                   no_root_connection='developer-mode')
+                dev_popup, _ = package.personalize(popup, package.RIBBON_APP, inventory)
+                full = {'launcher.ipk': dev_home, package.SCREENSAVER_IPK: saver, package.RIBBON_IPK: dev_popup}
+                light = lightweight.compact(full)
+                self.assertLess(storage.install_budget(light).requirements['/media/developer'],
+                                storage.install_budget(full).requirements['/media/developer'])
+                reduced = package.data_files(light['launcher.ipk'])
+                self.assertEqual(reduced[home_prefix + 'appinfo.json'], files[home_prefix + 'appinfo.json'])
+                for app, name in ((package.SCREENSAVER_APP, package.SCREENSAVER_IPK),
+                                  (package.RIBBON_APP, package.RIBBON_IPK)):
+                    recipe = support['companion_files'](reduced, home_prefix, app)
+                    self.assertEqual(recipe[1], package.data_files(light[name]))
+                    rebuilt = support['companion_archive'](*recipe, app_id=app)
+                    self.assertEqual(package.data_files(rebuilt), package.data_files(light[name]))
                 _, selected = package.personalize(home, 'com.gathin.tvhome', inventory,
                                                   no_root_connection='root-ssh')
                 _, personalized = package.personalize(popup, 'com.gathin.tvhome.ribbon', inventory)

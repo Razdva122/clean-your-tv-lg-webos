@@ -41,7 +41,12 @@ function device(info,p){
  return info;
 }
 var fs=Object.create(real);
-fs.openSync=function(p,flags,mode){var fd=real.openSync(path(p),flags,mode);paths[fd]=path(p);return fd;};
+fs.openSync=function(p,flags,mode){
+ var fd=real.openSync(path(p),flags,mode);
+ // Fixture UID and device metadata must also match descriptor-relative opens.
+ paths[fd]=process.env.CYTV_REAL_PROC_FD==='1'?real.readlinkSync('/proc/self/fd/'+fd):path(p);
+ return fd;
+};
 fs.fstatSync=function(fd){var info=real.fstatSync(fd);if(process.env.TMP_OWNER && paths[fd]===base+'/tmp')info.uid=Number(process.env.TMP_OWNER);if(process.env.SYSTEM_DEVICE&&paths[fd].indexOf(base+'/usr/')===0)info.dev=45851;return device(info,paths[fd]);};
 ['lstatSync','readFileSync','readlinkSync','realpathSync','readdirSync','rmdirSync','unlinkSync'].forEach(function(name){fs[name]=function(p){
  if(name==='readdirSync' && process.env.SWAP_RUNTIME && process.env.CYTV_REAL_PROC_FD==='1' && /^\/proc\/self\/fd\/\d+$/.test(p)){
@@ -53,6 +58,15 @@ fs.fstatSync=function(fd){var info=real.fstatSync(fd);if(process.env.TMP_OWNER &
  if(name==='unlinkSync'||name==='rmdirSync'){
   var target=path(p),descriptor=/^\/proc\/self\/fd\/(\d+)(.*)$/.exec(target);
   calls.push([name,descriptor?real.readlinkSync('/proc/self/fd/'+descriptor[1])+descriptor[2]:target]);
+  if(base!=='/' && process.env.REPLACE_BOOT && /\/python3\.13$/.test(target)){
+   var boot=base+'/tmp/clean-your-tv-root-boot';
+   if(process.env.REPLACE_BOOT==='file')real.unlinkSync(boot+'/session.json');
+   else {
+    if(real.existsSync(boot))real.renameSync(boot,boot+'-previous');
+    if(process.env.REPLACE_BOOT!=='moved')real.mkdirSync(boot,448);
+   }
+   if(process.env.REPLACE_BOOT!=='moved')real.writeFileSync(boot+'/session.json','new session');
+  }
   if(process.env.FAIL_MEMBER && path(p).slice(-process.env.FAIL_MEMBER.length)===process.env.FAIL_MEMBER)throw Error('injected storage interruption');
  }
  var value=real[name].apply(real,[path(p)].concat(Array.prototype.slice.call(arguments,1)));
@@ -72,6 +86,8 @@ var promotion=process.env.PROMOTION_FD?Number(process.env.PROMOTION_FD):fs.openS
 var worker=process.env.WORKER_FD?Number(process.env.WORKER_FD):fs.openSync('/var/lib/clean-your-tv-installation/worker.lock','r+');
 var fake={getuid:process.getuid,pid:999999,ppid:999998,argv:['node','-',process.env.MODE||'finish','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',process.env.TAIL_STAGE||'-',String(lock),String(promotion),String(worker),process.env.GATE_SHA||'-',process.env.REMOVAL||'dddddddddddddddddddddddddddddddd'],stdout:process.stdout,stderr:process.stderr};
 function fixtureReply(command,args,options){
+ if(command==='/sbin/initctl' && args.join(' ')==='status surface-manager')
+  return {status:0,stdout:new Buffer('surface-manager start/running, process 4321\n')};
  if(command==='/proc/self/fd/3')return require('child_process').spawnSync(command,args,options);
  if(command==='/usr/bin/node'&&args[0]==='-e'){
   if(JSON.parse(args[2]).action!=='inventory')throw Error('Unexpected private cleanup effect');
@@ -396,6 +412,12 @@ class CleanupTail(unittest.TestCase):
         compiled=self.base/'legacy-tail.js'
         compiled.write_bytes(compile_root_beta({'cleanup_tail.js':SOURCE.read_bytes()})['cleanup_tail.js'])
         with patch.dict(os.environ, NODE8=os.environ['NODE012']):
+            self.boot_directory()
+            (self.base/'tmp').chmod(0o777)
+            result,reply=self.run_tail(source=compiled, TMP_OWNER='0')
+            self.assertEqual(reply['cleanup_error'],'unsafe-cleanup-directory')
+            self.assertTrue((self.runtime/'bin/python3.13').is_file())
+            (self.base/'tmp').chmod(0o755)
             result,reply=self.run_tail(source=compiled)
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(reply['stage'],'verified-clean')
@@ -439,7 +461,7 @@ class CleanupTail(unittest.TestCase):
             'operation':'../foreign', 'removal':'d'*32, 'state':'recovery_required',
             'stage':'private-cleanup', 'current':False, 'reason':'private-cleanup-incomplete','cleanup_error':'invalid-cleanup-selector'})
 
-    def first_handoff(self, managed_executor=False, executable_symlink=False, native=False, diagnostic=False, node012=False):
+    def first_handoff(self, managed_executor=False, executable_symlink=False, native=False, diagnostic=False, node012=False, unsafe_boot=False):
         import fcntl
         import install_device
         import python_binding
@@ -461,7 +483,9 @@ class CleanupTail(unittest.TestCase):
             from scripts.root_node_build import compile_root_beta
             source = compile_root_beta({'cleanup_tail.js': source})['cleanup_tail.js']
         (payload/'root-updater/cleanup_tail.js').write_bytes(source)
-        boot=self.boot_directory() if native else None
+        boot=self.boot_directory() if native or unsafe_boot else None
+        if unsafe_boot:
+            (self.base/'tmp').chmod(0o777)
         if native:
             import shutil
             shutil.rmtree(self.runtime.parent)
@@ -499,7 +523,7 @@ class CleanupTail(unittest.TestCase):
             runtime = os.environ['NODE012'] if node012 else os.environ.get('NODE8', 'node')
             result=run([runtime, *args[1:]], input=harness.encode(),
                        stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,pass_fds=kwargs['pass_fds'],timeout=15)
-            self.assertEqual(result.returncode,1 if diagnostic else 0,result.stderr.decode())
+            self.assertEqual(result.returncode,1 if diagnostic or unsafe_boot else 0,result.stderr.decode())
             return result
         directory=python_binding._directory
         with patch.object(python_binding,'MANAGED_ROOT',self.runtime.parent), \
@@ -524,6 +548,12 @@ class CleanupTail(unittest.TestCase):
                     self.assertFalse(boot.exists())
                     return
                 reply=device.finish_clean_tail(self.record)
+                if unsafe_boot:
+                    self.assertEqual(reply['cleanup_error'],'unsafe-cleanup-directory')
+                    self.assertTrue(executable.is_file())
+                    self.assertTrue((boot/'session.json').is_file())
+                    self.assertEqual(json.loads((self.base/'first-mutations.json').read_text()),[])
+                    return
                 self.assertIsNotNone(reply,'Native Python still requires the final Node absence proof')
                 self.assertEqual(reply['stage'],'verified-clean',reply)
                 self.assertTrue(reply['result']['verified_clean'])
@@ -550,6 +580,9 @@ class CleanupTail(unittest.TestCase):
                     self.assertEqual((self.state/('clean-removal-'+ID+'.json')).read_bytes(),before)
                     self.assertEqual(len(calls),1)
                     self.assertFalse(self.runtime.parent.exists());self.assertFalse(boot.exists())
+
+    def test_first_handoff_keeps_managed_python_when_boot_parent_is_unsafe(self):
+        self.first_handoff(unsafe_boot=True)
 
     def test_python_handoff_relays_safe_tail_guard_to_existing_stderr(self):
         self.first_handoff(native=True,diagnostic=True)
@@ -725,12 +758,103 @@ class CleanupTail(unittest.TestCase):
                 result,reply=self.run_tail(TMP_OWNER=owner)
                 self.assertNotEqual(result.returncode,0)
                 self.assertTrue(directory.exists())
+                self.assertTrue((self.runtime/'bin/python3.13').is_file())
+
+    def test_boot_preflight_preserves_same_boot_retry_boundary(self):
+        self.boot_directory()
+        (self.base/'tmp').chmod(0o777)
+        self.record['cleanup_without_restart']=True
+        self.record.pop('cleanup_verified_boot_id')
+        for started in (None, False, True):
+            with self.subTest(started=started):
+                if started is not None:
+                    self.record['runtime_cleanup']['boot_retirement_started']=started
+                self.write('clean-removal-'+ID+'.json',self.record)
+                _,reply=self.run_tail(TMP_OWNER='0')
+                self.assertEqual(reply['cleanup_error'],'unsafe-cleanup-directory')
+                self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
+                saved=json.loads((self.state/('clean-removal-'+ID+'.json')).read_text())
+                self.assertIs(saved['runtime_cleanup'].get('boot_retirement_started'),started)
+                self.assertEqual(saved['stage'],'private-cleanup')
+                _,retry=self.run_tail(MODE='inspect')
+                self.assertEqual(retry['state'],'tail-ready' if started else 'coordinator-ready')
+
+    def test_volatile_session_waits_for_natural_purge_and_keeps_all_guards(self):
+        boot = self.boot_directory()
+        (self.base/'tmp').chmod(0o777)
+        self.record['cleanup_without_restart'] = True
+        self.record.pop('cleanup_verified_boot_id')
+        self.record['runtime_cleanup'].update(boot_retirement_started=False, wait_for_volatile_boot=True)
+        self.write('clean-removal-'+ID+'.json', self.record)
+        _, reply = self.run_tail(MODE='inspect', TMP_OWNER='0')
+        self.assertEqual(reply['state'], 'restart-required')
+        self.assertTrue((self.runtime/'bin/python3.13').is_file())
+        self.assertTrue(boot.exists())
+        import shutil
+        shutil.rmtree(boot)
+        _, reply = self.run_tail(MODE='inspect', TMP_OWNER='0')
+        self.assertEqual(reply['state'], 'tail-ready')
+        result, reply = self.run_tail(TMP_OWNER='0')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reply['stage'], 'verified-clean')
+        self.assertFalse(self.runtime.exists())
+
+    def test_changed_reconnect_gate_cannot_cost_python_or_boot_session(self):
+        boot=self.boot_directory()
+        gate=self.base/'tmp'/('cytv-root-tail-'+'e'*32)
+        gate.mkdir(mode=0o700)
+        info=gate.stat()
+        self.record['tail_stages']=[dict(path='/tmp/'+gate.name,dev=info.st_dev,ino=info.st_ino+1)]
+        self.write('clean-removal-'+ID+'.json',self.record)
+        _,reply=self.run_tail()
+        self.assertEqual(reply['cleanup_error'],'cleanup-root-changed')
+        self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
+        self.assertTrue((self.runtime/'bin/python3.13').is_file())
+        self.assertTrue((boot/'session.json').is_file())
+
+    def test_replaced_boot_session_after_preflight_is_never_retired(self):
+        for change in ('created','replaced','file','moved'):
+            with self.subTest(change=change):
+                case=CleanupTail()
+                case.setUp()
+                self.addCleanup(case.doCleanups)
+                if change!='created':
+                    case.boot_directory()
+                result,reply=case.run_tail(REPLACE_BOOT=change)
+                self.assertNotEqual(result.returncode,0)
+                if change=='moved':
+                    self.assertEqual(reply['cleanup_error'],'cleanup-root-changed')
+                    self.assertTrue((case.base/'tmp/clean-your-tv-root-boot-previous/session.json').is_file())
+                else:
+                    self.assertEqual((case.base/'tmp/clean-your-tv-root-boot/session.json').read_text(),'new session')
+                case.assert_completion_pending_after_retirement()
+
+    def test_boot_session_link_is_not_a_runtime_inventory_link(self):
+        boot=self.boot_directory()
+        (boot/'session.json').unlink()
+        (boot/'session.json').symlink_to(self.runtime/'bin/python3.13')
+        _,reply=self.run_tail()
+        self.assertEqual(reply['cleanup_error'],'unsafe-cleanup-member')
+        self.assertTrue((boot/'session.json').is_symlink())
+        self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
+
+    def test_interrupted_boot_retirement_resumes_without_python(self):
+        boot=self.boot_directory()
+        result,_=self.run_tail(FAIL_MEMBER='session.json')
+        self.assertNotEqual(result.returncode,0)
+        self.assertFalse(self.runtime.exists())
+        self.assertTrue((boot/'session.json').is_file())
+        _,retry=self.run_tail(MODE='inspect')
+        self.assertEqual(retry['state'],'tail-ready')
+        _,reply=self.run_tail()
+        self.assertEqual(reply['stage'],'verified-clean')
+        self.assertFalse(boot.exists())
 
     def test_other_sticky_parent_does_not_gain_tmp_exception(self):
         self.runtime.parent.chmod(0o1777)
         result,reply=self.run_tail()
         self.assertNotEqual(result.returncode,0)
-        self.assertTrue(self.runtime.exists())
+        self.assertTrue((self.runtime/'bin/python3.13').is_file())
         self.assertEqual(reply.get('cleanup_error'),'unsafe-cleanup-member')
 
     def test_sticky_private_boot_leaf_does_not_gain_parent_exception(self):
@@ -742,6 +866,7 @@ class CleanupTail(unittest.TestCase):
     def test_unknown_boot_directory_member_is_preserved(self):
         directory=self.boot_directory();(directory/'foreign').write_text('preserve')
         result,reply=self.run_tail();self.assertNotEqual(result.returncode,0)
+        self.assertTrue((self.runtime/'bin/python3.13').is_file())
         self.assertEqual(sorted(p.name for p in directory.iterdir()),['foreign','normal.json','session.json','session.lock'])
 
     def test_unsafe_boot_directory_and_hardlink_are_preserved(self):
@@ -932,6 +1057,31 @@ class CleanupTail(unittest.TestCase):
         result,reply=self.run_tail();self.assertNotEqual(result.returncode,0)
         self.assertEqual(json.loads((self.base/'mutations.json').read_text()),[])
 
+    def test_chooser_null_tail_rechecks_stock_and_launcher(self):
+        self.record.update(routes={'mode': 'chooser-stock'}, profileless_cleanup_eligible=True)
+        self.write('clean-removal-'+ID+'.json', self.record)
+        (self.base/'media/developer/apps/usr/palm/applications/org.webosbrew.homechooser').mkdir(parents=True)
+        mount = self.base/'proc/self/mountinfo'
+        mount.parent.mkdir()
+        mount.write_text('2 1 179:27 / /usr ro - squashfs /dev/mmcblk0p27 ro\n')
+        stock = 'com.webos.app.home'
+        env = dict(SETTINGS_ERROR=json.dumps({'returnValue': True, 'settings': {'defaultApps': {'home': None}}}),
+                   PROFILE_HOME=stock, IDLE_HOME=stock)
+        choice = self.base/'var/lib/webosbrew/homechooser/home'
+        choice.parent.mkdir(parents=True)
+        choice.touch()
+        self.assertNotEqual(self.run_tail(**env)[0].returncode, 0)
+        choice.unlink()
+        original = mount.read_text()
+        mount.write_text(original.replace(' /usr ', ' /usr/bin/com.webos.app.home '))
+        self.assertNotEqual(self.run_tail(**env)[0].returncode, 0)
+        mount.write_text(original)
+        for change in (dict(IDLE_HOME='other'), dict(PROFILE_HOME='other'), dict(SETTINGS_ERROR='')):
+            self.assertNotEqual(self.run_tail(**dict(env, **change))[0].returncode, 0)
+        result, reply = self.run_tail(**env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reply['stage'], 'verified-clean')
+
     def test_stock_profile_tail_rechecks_unset_sam_home(self):
         self.record.update(routes={'mode': 'stock-profiles'}, profileless_cleanup_eligible=True,
             original={'lease': {'owner': 'clean-removal'}, 'request': None, 'submission': None, 'removal': None,
@@ -976,7 +1126,8 @@ class CleanupTail(unittest.TestCase):
                            MISSING_PROFILES='1', PROFILE_ERROR=json.dumps(profiles_error))
         foreign_filter = {'file': '/foreign.js', 'handler': 'foreign'}
         stock_filter = {'file': '/usr/lib/qml/KeyFilters/systemUi.js', 'handler': 'handleSystemKeys'}
-        for changes in ({'SETTINGS_ERROR': json.dumps(dict(settings_error, errorCode=-1))},
+        for changes in ({'SETTINGS_ERROR': '', 'SETTINGS_HOME': 'com.webos.app.home'},
+                        {'SETTINGS_ERROR': json.dumps(dict(settings_error, errorCode=-1))},
                         {'SETTINGS_ERROR': json.dumps(dict(settings_error, errorText='Permission denied'))},
                         {'FILTER_CHAIN': json.dumps([stock_filter, foreign_filter])},
                         {'MISSING_PROFILES': ''}):
@@ -998,7 +1149,7 @@ class CleanupTail(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(reply['stage'], 'verified-clean')
 
-    def test_stock_compositor_accepts_only_verified_no_root_successor(self):
+    def prepare_no_root_successor_cleanup(self):
         self.compositor_record()
         journals = dict.fromkeys(('deploy', 'root-bootstrap', 'root-update', 'system-bootstrap',
                                  'system-engine', 'system-update'))
@@ -1045,12 +1196,50 @@ class CleanupTail(unittest.TestCase):
         self.assertEqual(json.loads((self.base/'mutations.json').read_text()), [])
         self.record.update(stage='private-cleanup', routes=reply['routes'])
         self.write('clean-removal-'+ID+'.json', self.record)
+        return env
+
+    def test_stock_compositor_accepts_only_verified_no_root_successor(self):
+        env = self.prepare_no_root_successor_cleanup()
         result, reply = self.run_tail(**env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(reply['stage'], 'verified-clean')
         result, reply = self.run_tail(MODE='verify', **env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(reply['state'], 'verified-clean')
+
+    def test_verified_no_root_removal_allows_only_explicit_lg_home_after_missing_setting(self):
+        env = self.prepare_no_root_successor_cleanup()
+        stock = dict(env, SETTINGS_ERROR='', SETTINGS_HOME='com.webos.app.home')
+        # A change during cleanup must not help complete or capture the original proof.
+        result, reply = self.run_tail(MODE='stock-proof', **stock)
+        self.assertEqual(reply.get('cleanup_error'), 'route-changed')
+        result, reply = self.run_tail(**env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reply['stage'], 'verified-clean')
+        receipt = self.state/('clean-removal-'+ID+'.json')
+        original = receipt.read_bytes()
+        for defaults in ({}, {'home': None}, {'home': 'third.party.home'}, {'home': 'com.webos.app.home '},
+                         {'home': 'com.webos.app.home', 'other': 'another.app'}):
+            with self.subTest(defaults=defaults):
+                settings = json.dumps({'returnValue': True, 'settings': {'defaultApps': defaults}})
+                result, reply = self.run_tail(MODE='stock-proof', **dict(stock, SETTINGS_ERROR=settings))
+                self.assertEqual(reply.get('cleanup_error'), 'route-changed')
+        result, reply = self.run_tail(MODE='stock-proof', **stock)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reply['routes'], self.record['routes'])
+        self.assertEqual(receipt.read_bytes(), original)
+        self.assertEqual(json.loads((self.base/'mutations.json').read_text()), [])
+        result, reply = self.run_tail(MODE='stock-proof', FILTER_CHAIN='[]', **stock)
+        self.assertEqual(reply.get('cleanup_error'), 'route-changed')
+        result, reply = self.run_tail(MODE='stock-proof', **dict(stock, MISSING_PROFILES=''))
+        self.assertEqual(reply.get('cleanup_error'), 'route-changed')
+        choice = self.base/'var/lib/webosbrew/homechooser/home'
+        choice.parent.mkdir(parents=True)
+        choice.write_text('third.party.home')
+        result, reply = self.run_tail(MODE='stock-proof', **stock)
+        self.assertEqual(reply.get('cleanup_error'), 'route-changed')
+        self.assertEqual(choice.read_text(), 'third.party.home')
+        self.assertEqual(receipt.read_bytes(), original)
 
     def compositor_record(self):
         self.record['profileless_cleanup_eligible']=True
@@ -1097,6 +1286,37 @@ class CleanupTail(unittest.TestCase):
 
     def test_restored_schema3_tail_keeps_inverse_without_home_settings(self):
         self.check_restored_native_tail(3)
+
+    def test_restored_schema4_tail_requires_current_stock_qml_and_bound_compositor(self):
+        self.restored_native_record(schema=4)
+        path=self.base/'usr/bin'
+        home=path/'surface-manager-starfish'
+        (path/'com.webos.app.home').rename(home)
+        (self.base/'usr/palm/applications/com.webos.app.home/appinfo.json').unlink()
+        home.write_bytes(home.read_bytes()+b'LSM_MAIN_QML\0qrc:///main.qml\0')
+        proof=self.record['routes']
+        proof['embedded_qml']=True
+        proof['target']['size']=home.stat().st_size
+        proof['target_sha256']=hashlib.sha256(home.read_bytes()).hexdigest()
+        raw=json.dumps(dict(schema=4,backend='c1-native-gate',experimental=True,
+            routing='compositor-keyfilter-v1',admission=dict(target=proof['target'],target_sha256=proof['target_sha256'])))
+        self.record['native_restored_sha256']=hashlib.sha256(raw.encode()).hexdigest()
+        self.native_backup['home-backend.json']=raw
+        self.write('routing-backup-'+ID+'.json',self.native_backup)
+        self.write('clean-removal-'+ID+'.json',self.record)
+        proc=self.base/'proc/4321'
+        proc.mkdir()
+        (proc/'exe').symlink_to('/usr/bin/surface-manager-starfish')
+        (proc/'stat').write_text('4321 (surface-manager) S '+'0 '*18+'1234 0')
+        (proc/'cmdline').write_bytes(b'/usr/bin/surface-manager-starfish\0')
+        for value in (b'LSM_MAIN_QML=file:///other.qml\0',b'LSM_MAIN_QML=\0LSM_MAIN_QML=\0'):
+            (proc/'environ').write_bytes(value)
+            result,_=self.compositor_tail(MODE='stock-proof')
+            self.assertNotEqual(result.returncode,0)
+        (proc/'environ').write_bytes(b'LSM_MAIN_QML=qrc:///main.qml\0')
+        result,reply=self.compositor_tail(FILTER_CHAIN='[]')
+        self.assertEqual(result.returncode,0,(result.stderr,reply))
+        self.assertEqual(reply['stage'],'verified-clean')
 
     def test_restored_schema5_tail_uses_stock_ribbon_without_native_home(self):
         self.restored_native_record(schema=5)

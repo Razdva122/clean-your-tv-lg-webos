@@ -9,6 +9,7 @@ function setup(withPower, secure = true) {
     timers = new Map(),
     logs = [],
     events = [],
+    cards = [],
     power = [],
     resets = 0,
     reads = 0;
@@ -89,7 +90,10 @@ function setup(withPower, secure = true) {
   let watcher = sandbox.module.exports(
     '/state',
     (x) => logs.push(x),
-    (x) => events.push(x),
+    (x, popup) => {
+      events.push(x);
+      if (popup) cards.push(popup);
+    },
     () => resets++,
     withPower ? (x) => power.push(x) : undefined
   );
@@ -98,6 +102,7 @@ function setup(withPower, secure = true) {
     WS,
     logs,
     events,
+    cards,
     power,
     timers,
     resets: () => resets,
@@ -117,7 +122,8 @@ a.deepEqual(
     'READ_POWER_STATE',
     'CONTROL_POWER',
     'READ_INSTALLED_APPS',
-    'READ_INPUT_DEVICE_LIST'
+    'READ_INPUT_DEVICE_LIST',
+    'CONTROL_INPUT_MEDIA_PLAYBACK'
   ],
   'screen watcher and inventory retain the same full SSAP permission set'
 );
@@ -132,9 +138,76 @@ s.emit(
     payload: { appId: 'app' }
   })
 );
+const initialResets = t.resets();
+const pauseReplies = [];
+a.equal(
+  t.watcher.pausePlayback((state) => pauseReplies.push(state)),
+  true
+);
+const pause = s.sent.at(-1);
+a.equal(pause.uri, 'ssap://media.controls/pause');
+a.deepEqual(pause.payload, {});
+s.emit(
+  'message',
+  JSON.stringify({
+    id: pause.id,
+    type: 'error',
+    error: '401 insufficient permissions'
+  })
+);
+a.equal(
+  t.resets(),
+  initialResets,
+  'optional pause rejection cannot retire the foreground monitor'
+);
+a.deepEqual(pauseReplies, ['refused']);
+a.equal(
+  t.watcher.pausePlayback((state) => pauseReplies.push(state)),
+  true
+);
+s.emit(
+  'message',
+  JSON.stringify({
+    id: pause.id,
+    type: 'response',
+    payload: { returnValue: true }
+  })
+);
+a.deepEqual(pauseReplies, ['refused']);
+s.emit(
+  'message',
+  JSON.stringify({
+    id: s.sent.at(-1).id,
+    type: 'response',
+    payload: { returnValue: true }
+  })
+);
+a.deepEqual(pauseReplies, ['refused', 'acknowledged']);
+const overlapping = [];
+const identifiers = [0, 1].map((n) => {
+  a.equal(
+    t.watcher.pausePlayback((state) => overlapping.push([n, state])),
+    true
+  );
+  return s.sent.at(-1).id;
+});
+for (const n of [1, 0])
+  s.emit(
+    'message',
+    JSON.stringify({
+      id: identifiers[n],
+      type: 'response',
+      payload: { returnValue: !!n }
+    })
+  );
+a.deepEqual(overlapping, [
+  [1, 'acknowledged'],
+  [0, 'refused']
+]);
 a.deepEqual(t.events, ['app']);
 a.equal([...t.timers.values()].filter((x) => x.interval).length, 1);
 t.watcher.close();
+a.equal(t.watcher.pausePlayback(), false);
 s.emit(
   'message',
   JSON.stringify({ id: 'foreground', payload: { appId: 'com.webos.app.home' } })
@@ -159,8 +232,26 @@ console.log(
 
 t = setup(true);
 s = t.WS.last;
+s.emit(
+  'message',
+  JSON.stringify({
+    id: 'power',
+    type: 'response',
+    payload: { state: 'Suspend' }
+  })
+);
 s.emit('message', JSON.stringify({ type: 'registered' }));
 a.equal(s.sent[1].id, 'power');
+for (const flags of [{ subscribed: false }, { returnValue: false }])
+  s.emit(
+    'message',
+    JSON.stringify({
+      id: 'power',
+      type: 'response',
+      payload: { state: 'Suspend', ...flags }
+    })
+  );
+a.deepEqual(t.power, [], 'a rejected subscription cannot arm a wake');
 s.emit(
   'message',
   JSON.stringify({
@@ -632,6 +723,119 @@ const popup = {
   appId: 'com.gathin.tvhome',
   windowType: '_WEBOS_WINDOW_TYPE_POPUP'
 };
+// An extended subscription replaces scalar foreground on some TVs. A
+// visible card under CYTV is evidence for handoff only, never for Back.
+{
+  const c = setup();
+  const socket = c.WS.last;
+  socket.emit('message', JSON.stringify({ type: 'registered' }));
+  sendWindows(socket, 'home-layout');
+  sendWindows(socket, 'home-windows');
+  const player = windows[0];
+  const owner = { ...popup, params: { cytvHome: { generation: 42 } } };
+  for (const list of [
+    [player, { ...owner, hidden: true }],
+    [player, { ...owner, displayId: 2 }],
+    [player, { ...owner, appId: 'another.popup' }],
+    [player, owner, lg],
+    [player, owner, owner],
+    [{ ...player, pip: true }, owner],
+    [{ ...player, multiview: true }, owner],
+    [player, { ...owner, params: { cytvHome: {} } }],
+    [{ ...player, visible: false }, owner]
+  ])
+    sendWindows(socket, 'home-windows', list);
+  a.deepEqual(c.cards, []);
+  sendWindows(socket, 'home-windows', [owner, player, windows[1]]);
+  a.equal(c.events.at(-1), null);
+  a.equal(c.cards.length, 1);
+  a.equal(c.cards[0].appId, player.appId);
+  a.equal(c.cards[0].generation, 42);
+  c.watcher.close();
+}
+// G6 can initially report only the CYTV popup as the primary app. Do not
+// require a preceding fullhome HOME layout or change the routing stream.
+{
+  const c = setup();
+  const socket = c.WS.last;
+  socket.emit('message', JSON.stringify({ type: 'registered' }));
+  const changes = [];
+  const evidence = [];
+  c.watcher.setPopupObserver(
+    (card) => changes.push(card.appId),
+    (state) => evidence.push(state)
+  );
+  const first = socket.sent.at(-1);
+  a.equal(first.type, 'subscribe');
+  a.equal(first.payload.extraInfo, true);
+  const hint = (card) => {
+    sendWindows(socket, first.id, [card, popup]);
+    const read = socket.sent.at(-1);
+    a.equal(read.type, 'request');
+    a.equal(read.payload.extraInfo, true);
+    return read.id;
+  };
+  const stale = hint(windows[0]);
+  const baseline = hint(lg);
+  sendWindows(socket, stale, [windows[0], popup]);
+  a.deepEqual(changes, []);
+  sendWindows(socket, baseline, [lg, popup]);
+  sendWindows(socket, hint(windows[0]), [lg, popup]);
+  const expired = hint(windows[0]);
+  const timeout = [...c.timers.values()].find((t) => t.ms === 400);
+  a.ok(timeout);
+  timeout.f();
+  sendWindows(socket, expired, [windows[0], popup]);
+  const partial = hint(windows[0]);
+  socket.emit(
+    'message',
+    JSON.stringify({
+      id: partial,
+      type: 'response',
+      payload: { appId: windows[0].appId }
+    })
+  );
+  const interrupted = hint(windows[0]);
+  sendWindows(socket, first.id, [lg, popup, { ...popup, appId: 'settings' }]);
+  sendWindows(socket, interrupted, [windows[0], popup]);
+  a.deepEqual(changes, [lg.appId]);
+  sendWindows(socket, hint(windows[0]), [windows[0], popup]);
+  a.deepEqual(changes, [lg.appId, windows[0].appId]);
+  c.watcher.setPopupObserver(null);
+  a.deepEqual(socket.sent.at(-1), { type: 'unsubscribe', id: first.id });
+  sendWindows(socket, first.id, [lg, popup]);
+  a.equal(changes.length, 2);
+  a.deepEqual(evidence, [
+    'subscribing',
+    'read-replaced',
+    'read-mismatch',
+    'read-timeout',
+    'read-invalid',
+    'read-replaced',
+    'layout-unconfirmed'
+  ]);
+  c.watcher.setPopupObserver(
+    () => a.fail('denied observation'),
+    (state) => evidence.push(state)
+  );
+  const next = socket.sent.at(-1);
+  a.notEqual(next.id, first.id);
+  socket.emit(
+    'message',
+    JSON.stringify({ type: 'error', id: next.id, error: '403' })
+  );
+  a.equal(evidence.at(-1), 'rejected');
+  a.equal(socket.ended, undefined);
+  c.watcher.setPopupObserver(() => {});
+  const active = socket.sent.at(-1);
+  sendWindows(socket, active.id, [lg]);
+  a.equal(socket.sent.at(-1), active, 'WAM can still be opening');
+  sendWindows(socket, active.id, [lg, popup]);
+  sendWindows(socket, active.id, [lg]);
+  a.deepEqual(socket.sent.at(-1), { type: 'unsubscribe', id: active.id });
+  a.deepEqual(c.events, []);
+  c.watcher.close();
+}
 let answer;
 function probe() {
   answer = undefined;
@@ -878,4 +1082,78 @@ test('only an uninterrupted app observation can make a Back probe emit Home', ()
     a.equal(socket.sent.at(-1).type, 'subscribe');
     watch.watcher.close();
   }
+});
+
+test('#1182: only a confirmed LG settings overlay on the popup display is a handoff hint', () => {
+  const c = setup(),
+    socket = c.WS.last,
+    seen = [];
+  socket.emit('message', JSON.stringify({ type: 'registered' }));
+  c.watcher.setPopupObserver((x) => seen.push(x.settingsOverlay));
+  const subscription = socket.sent.at(-1).id;
+  for (const appId of [
+    'com.palm.app.settings',
+    'com.webos.app.quicksettings'
+  ]) {
+    const overlay = { appId, windowType: '_WEBOS_WINDOW_TYPE_OVERLAY' };
+    for (const invalid of [
+      { hidden: true },
+      { visible: false },
+      { obscured: true },
+      { displayId: 2 },
+      { appId: 'other' },
+      { windowType: '_WEBOS_WINDOW_TYPE_CARD' }
+    ]) {
+      const before = socket.sent.length;
+      sendWindows(socket, subscription, [
+        lg,
+        popup,
+        { ...overlay, ...invalid }
+      ]);
+      a.equal(socket.sent.length, before);
+    }
+    sendWindows(socket, subscription, [lg, popup, overlay]);
+    const read = socket.sent.at(-1);
+    a.equal(read.type, 'request');
+    sendWindows(socket, read.id, [lg, popup]);
+    a.ok(!seen.includes(appId));
+    sendWindows(socket, subscription, [lg, popup, overlay]);
+    sendWindows(socket, socket.sent.at(-1).id, [overlay, popup, lg]);
+    a.equal(seen.at(-1), appId);
+  }
+  a.equal(seen.length, 2);
+  a.deepEqual(c.events, []);
+  c.watcher.close();
+});
+
+test('#1182: settings over one card and resident LG Home still require a matching display and overlay', () => {
+  const c = setup(),
+    socket = c.WS.last,
+    seen = [];
+  socket.emit('message', JSON.stringify({ type: 'registered' }));
+  c.watcher.setPopupObserver((x) => seen.push(x.settingsOverlay));
+  const subscription = socket.sent.at(-1).id;
+  const overlay = {
+    appId: 'com.webos.app.quicksettings',
+    windowType: '_WEBOS_WINDOW_TYPE_OVERLAY'
+  };
+  for (const extra of [lg, popup, overlay, { ...windows[1], displayId: 2 }]) {
+    const before = socket.sent.length;
+    sendWindows(socket, subscription, [windows[0], popup, overlay, extra]);
+    a.equal(socket.sent.length, before);
+  }
+  const stack = [...windows, popup, overlay];
+  sendWindows(socket, subscription, stack);
+  a.equal(socket.sent.at(-1).type, 'request');
+  sendWindows(socket, socket.sent.at(-1).id, [
+    ...windows,
+    popup,
+    { ...overlay, appId: 'com.palm.app.settings' }
+  ]);
+  a.deepEqual(seen, []);
+  sendWindows(socket, subscription, stack);
+  sendWindows(socket, socket.sent.at(-1).id, stack.slice().reverse());
+  a.deepEqual(seen, [overlay.appId]);
+  a.deepEqual(c.events, []);
+  c.watcher.close();
 });

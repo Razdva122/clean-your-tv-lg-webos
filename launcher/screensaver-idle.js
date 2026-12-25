@@ -99,7 +99,7 @@
       // Timer suspension/clock jumps are not evidence of uninterrupted idle.
       if (
         currentTime < lastActivity ||
-        currentTime < current.due ||
+        current.due - currentTime >= 1 ||
         currentTime - current.due > driftMs
       ) {
         activity();
@@ -115,7 +115,7 @@
       try {
         options.onIdle({ epoch: epoch, idleMs: elapsed });
       } catch (ignore) {}
-    }, delay);
+    }, Math.ceil(delay));
   }
   function activity(event) {
     if (!enabled || destroyed) return;

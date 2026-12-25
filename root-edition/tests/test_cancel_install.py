@@ -48,6 +48,7 @@ class CancellationTests(unittest.TestCase):
             def upload(self,path,data,mode=0o600):uploads[path]=data
             def run(self,command,**kwargs):
                 words=shlex.split(command)
+                if command == "LC_ALL=C stat -c '%u %f' /tmp":return '0 43ff'
                 if '/usr/bin/node' in words:return '/usr/bin/python3'
                 if command.startswith(('umask ','mkdir ')):return ''
                 test.assertIn(RECOVERY_ENTRY,words);test.assertIn('-I',words)

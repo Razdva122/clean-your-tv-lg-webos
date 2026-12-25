@@ -1,7 +1,9 @@
-"""Local journal classification. Exported summaries are advice, never authority."""
+"""Recovery journal classification. Exported summaries are advice, never authority."""
 
+ROOT_SUBMISSION_STAGES = ('install-submitting', 'install-accepted')
 STATES = ('idle', 'pre-submission', 'waiting', 'setup-ready', 'product-ready', 'cancellation-ready', 'terminal-verified', 'blocked')
 REASONS = ('no-pending-operation', 'removal-not-submitted', 'terminal-evidence-missing',
+           'root-submission-unverified',
            'inherited-operation', 'unsupported-receipt', 'foreign-operation', 'operation-live',
            'packages-verified', 'observation-unverified', 'root-deployment-missing', 'removal-verified', 'activation-verified', 'final-readback-verified', 'cancellation-verified',
            'original-work-remaining', 'original-vendor-failure', 'original-terminal-unknown', 'original-readback-unverified',
@@ -15,7 +17,7 @@ REMOVAL_REASONS = ('removal-requested', 'original-writer-active', 'ownership-con
                    'connection-interrupted','connection-unverified')
 RESTART_TRIGGERS = ('controller-still-running', 'protected-package-access', 'startup-disable-unverified',
                     'resident-installer-evidence', 'updater-transaction-unresolved', 'owned-process-still-used',
-                    'prior-operation-unresolved', 'process-idle-unverified',
+                    'prior-operation-unresolved', 'process-idle-unverified', 'volatile-cleanup-pending',
                     'invalid-helper-stop-record', 'catalog-helper-stop-unverified', 'package-removal-unverified',
                     'original-configuration-unverified', 'original-package-unverified', 'homebrew-request-unverified')
 STATES += ('cleanup-in-progress', 'verified-clean')
@@ -62,6 +64,7 @@ def restart_triggers(value):
 REMOVAL_COMPONENTS = {'com.local.nativehome': 'helper', 'com.gathin.tvhome': 'home',
                       'com.cleanyourtv.updater': 'updater', 'com.cleanyourtv.screensaver': 'screensaver',
                       'com.gathin.tvhome.ribbon': 'ribbon'}
+RETAINED_DIR_FLAGS = ('empty_helper_dirs_retained', 'empty_service_dirs_retained', 'empty_package_dirs_retained')
 REMOVAL_PROCESS_MATCHES = (*REMOVAL_COMPONENTS.values(), 'helper-service',
                            'renewal-service', 'updater-service', 'project-path', 'shell-command',
                            'installer', 'homebrew')
@@ -85,9 +88,10 @@ def restart_evidence(value):
         'process_cmdline_unreadable', 'process_links_unreadable', 'opaque_interpreter', 'process_limit_exceeded',
         'terminal_cleanup', 'all_targets_terminal', 'project_catalog_absent', 'previous_present',
         'resident_history', 'cancellation_present', 'configuration_pending', 'package_pending',
-        'older_pending', 'allow_opaque', 'empty_helper_dirs_retained', 'empty_service_dirs_retained')
+        'older_pending', 'allow_opaque', *RETAINED_DIR_FLAGS)
         if type(value.get(key)) is bool}
     for key, allowed in (
+            ('failed_install_component', (*REMOVAL_COMPONENTS.values(), 'tile')),
             ('proof_kind', ('none', 'volatile-marker', 'kernel-only', 'kernel-uptime', 'unknown')),
             ('phase', ('boot-probe', 'writers', 'before-stop', 'before-packages', 'after-packages', 'final-readback', 'finish-readback')),
             ('decision', ('observing', 'restart-requested', 'awaiting-restart', 'observation-blocked',
@@ -122,7 +126,7 @@ def removal_summary(pending):
         result['failure_phase'] = phase_reason
     proof = pending.get('result')
     if stage == 'verified-clean' and type(proof) is dict:
-        for key in ('empty_helper_dirs_retained', 'empty_service_dirs_retained'):
+        for key in RETAINED_DIR_FLAGS:
             if proof.get(key) is True:
                 result[key] = True
     if stage == 'restart-required' and (triggers := restart_triggers(pending.get('cleanup_restart_triggers'))):
@@ -173,6 +177,12 @@ def assess(profile, pending, observation=None):
     if observation.get('active_operation') is not None:
         return result('blocked', 'foreign-operation', 'check', 'retain-evidence')
     if pending is None:
+        # A TV checkpoint can outlive the local receipt. It cannot establish
+        # whether a package was submitted or authorize a new operation.
+        if (profile.get('edition') == 'root' and profile.get('root_variant') == 'node012-beta'
+                and observation.get('pending') is None
+                and observation.get('deployment_stage', device.get('deployment_stage')) in ROOT_SUBMISSION_STAGES):
+            return result('blocked', 'root-submission-unverified', 'check', 'retain-evidence')
         return result('idle', 'no-pending-operation')
     if type(pending) is not dict or pending.get('action') not in (
             'install', 'uninstall', 'activate-root', 'setup-root-updater', 'enable-system-updates', 'archive-root-state'):
@@ -219,13 +229,25 @@ def assess(profile, pending, observation=None):
         if observation.get('reconciliation') in ('product-removal-verified', 'root-activation-verified'):
             reason = 'removal-verified' if pending['action'] == 'uninstall' else 'activation-verified'
             return result('terminal-verified', reason, 'reconcile', 'retain-evidence')
+        if (observation.get('can_finish_home_off') is True and pending['action']=='activate-root'
+                and pending.get('stage')=='enable' and pending.get('home_backend')!='c1-native-gate'):
+            return result('setup-ready', 'packages-verified', 'finish-home-off', 'retain-evidence')
+        if observation.get('native_home_off_verified') is True:
+            from .root_activation import failed_home_token
+            if failed_home_token(pending, observation):
+                return result('setup-ready', 'packages-verified', 'finish-home-off', 'retain-evidence')
         if observation.get('can_resume_root_setup') is True:
             if (pending['action'] == 'uninstall' or
                     (pending['action'] == 'install' and pending.get('product_operation') and
                      (product.get('operation') != pending['product_operation']
                       or product.get('state') != 'complete' or product.get('current') is not True))):
                 return result('blocked', 'observation-unverified', 'check', 'retain-evidence')
-            return result('setup-ready', 'packages-verified', *_verified_setup_actions(pending), 'retain-evidence')
+            actions = _verified_setup_actions(pending)
+            if observation.get('native_home_off_verified') is True:
+                from .root_passive import direct_native
+                if direct_native(pending):
+                    actions.append('finish-home-off')
+            return result('setup-ready', 'packages-verified', *actions, 'retain-evidence')
     if unsubmitted_removal(profile, pending):
         return result('pre-submission', 'removal-not-submitted', 'check', 'retain-evidence')
     return result('blocked', 'terminal-evidence-missing' if profile.get('edition') == 'no-root'
@@ -285,6 +307,16 @@ def unsubmitted_removal(profile, pending):
             and pending.get('removals', {}) == {})
 
 
+def root_install_checkpoint(profile, pending):
+    """Local progress only. The submitted checkpoint precedes the call to the TV."""
+    if (profile.get('edition') == 'root' and profile.get('root_variant') != 'node012-beta'
+            and isinstance(pending, dict) and pending.get('action') == 'install' and 'previous' not in pending
+            and pending.get('recovery_protocol') == 'root-final-readback-v1'
+            and pending.get('stage') in ('coordinator-upload', 'coordinator-submitted')):
+        return pending['stage']
+    return None
+
+
 def summary(profile, pending):
     category = 'unknown-journal'
     removals = pending.get('removals', {}) if isinstance(pending, dict) else {}
@@ -293,6 +325,8 @@ def summary(profile, pending):
         key in known and value in ('submitted', 'terminal', 'done') for key, value in removals.items()))
     if not pending:
         category = 'none'
+    elif root_install_checkpoint(profile, pending):
+        category = 'interrupted-install'
     elif (profile.get('edition') == 'root' and isinstance(pending, dict)
           and pending.get('action') == 'activate-root'
           and pending.get('stage') in ('stop-helper', 'enable', 'launch')):
@@ -323,3 +357,12 @@ def summary(profile, pending):
             'removals': {known[key]: value for key, value in removals.items()
                          if key in known and value in ('submitted', 'terminal', 'done')}
                         if type(removals) is dict else {}}
+
+
+def report_summary(profile, pending, observation):
+    """Combine the local journal with the current TV observation for export."""
+    details = summary(profile, pending)
+    assessment = assess(profile, pending, observation)
+    if assessment['reason'] == 'root-submission-unverified':
+        details.update(category='interrupted-install', next_action='retain-evidence')
+    return {**details, **assessment}

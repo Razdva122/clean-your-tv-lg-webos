@@ -119,6 +119,12 @@ class Remote:
     def run(self, command, data=None, timeout=30):
         self.calls.append(('run', command))
         self.run_inputs.append((command, data, timeout))
+        if 'external-home.json' in command and 'CYTV_HOME' in command:
+            return 'CYTV_HOME absent'
+        if 'CYTV_HOME_CHOOSER' in command:
+            return 'CYTV_HOME_CHOOSER 0 0 0'
+        if 'CYTV_REMAINS' in command:
+            return 'CYTV_ABSENT'
         if data and b'CYTV_SELECTED_RUNTIME_VERIFIED' in data:
             return 'CYTV_SELECTED_RUNTIME_VERIFIED'
         if 'CYTV_SYSTEM_PYTHON' in command and 'CYTV_ROOT_READY' not in command:
@@ -183,6 +189,8 @@ class Remote:
             if 'CYTV_SETUP_GENERATION' in code:return json.dumps('I'+'1'*32)
             if code==no_root_observer.STATE_CHECK:return 'CYTV_CONFIGURATION_PRIVATE'
         if 'CYTV_STOP_RETAINED' in command:return 'CYTV_START_ALLOWED'
+        if command == "LC_ALL=C stat -c '%u %f' /tmp":
+            return '0 43ff'
         if command == "LC_ALL=C stat -f -c '%t' /tmp":
             return 'ef53'
         if command.startswith('LC_ALL=C df -Pk '):
@@ -224,7 +232,7 @@ class Remote:
             return json.dumps({'returnValue': True, 'installed': package.ROOT_APP, 'home_changed': False})
         return ''
 
-    def upload_file(self, path, source, mode, *, expected_digest):
+    def upload_file(self, path, source, mode, *, expected_digest, timeout=600, ack_timeout=None):
         data = source.read_bytes()
         if hashlib.sha256(data).hexdigest() != expected_digest:
             raise AssertionError('Uploaded bytes differ from the verified manifest')
@@ -687,6 +695,8 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(removals, [operations.HELPER, operations.HOME])
 
     def test_version_review_distinguishes_update_reinstall_downgrade_and_missing(self):
+        self.addCleanup(operations.i18n.set_language, operations.i18n.language_choice())
+        operations.i18n.set_language('en')
         for current, expected in [('1.2.1', '1.2.1 → 1.2.2 (Update)'),
                                   ('1.2.2', '1.2.2 → 1.2.2 (Reinstall)'),
                                   ('1.10.0', '1.10.0 → 1.2.2 (Downgrade)'),
@@ -701,7 +711,40 @@ class OperationTests(unittest.TestCase):
                 self.assertIn('Home Helper: Not installed → 0.6.13 (Install)', rows)
                 self.assertTrue(all(call[0] == 'luna' and call[1].endswith('/listApps') for call in remote.calls))
 
+    def test_ribbon_reinstall_is_stopped_only_for_the_affected_version_pair(self):
+        from cytv import diagnostics, i18n
+
+        remote = Remote()
+        installer = self.installer(remote)
+        installer.manifest['ribbon'] = package.RIBBON_FILES
+        installer.tv_info.update(firmwareVersion='05.40.97', sdkVersion='4.10.0')
+        home = {'id': operations.HOME, 'version': '1.2.2'}
+        ribbon = {'id': package.RIBBON_APP, 'version': '1.2.2'}
+        remote.installed = [home, ribbon]
+        with self.assertRaisesRegex(UserError, 'Ribbon') as failure:
+            installer.version_summary()
+        self.assertEqual(len(remote.calls), 1)
+        self.assertEqual(remote.calls[0][1], 'com.webos.applicationManager/dev/listApps')
+        report = diagnostics.create_report(self.store, 'install', installer.profile, 'inspect-installation',
+                                           failure.exception, installer.tv_info)
+        self.assertEqual(json.loads(report.read_text())['reason_code'], 'no-root-ribbon-reinstall')
+        self.assertEqual(set(i18n.MESSAGES[str(failure.exception)]), set(i18n.LANGUAGES) - {'en', 'auto'})
+
+        for catalog in ([], [home], [ribbon], [home, dict(ribbon, version='1.2.1')]):
+            with self.subTest(catalog=catalog):
+                remote.installed = catalog
+                self.assertTrue(installer.version_summary())
+        remote.installed = [home, ribbon]
+        for firmware, sdk in [('05.40.98', '4.10.0'), ('05.40.97', '6.0.0'), (None, None)]:
+            installer.tv_info.update(firmwareVersion=firmware, sdkVersion=sdk)
+            self.assertTrue(installer.version_summary())
+        installer.tv_info.update(firmwareVersion='05.40.97', sdkVersion='4.10.0')
+        del installer.manifest['ribbon']
+        self.assertTrue(installer.version_summary())
+
     def test_single_tile_version_review_shows_one_product(self):
+        self.addCleanup(operations.i18n.set_language, operations.i18n.language_choice())
+        operations.i18n.set_language('en')
         remote = Remote()
         remote.installed = [{'id': operations.package.TILE_APP, 'version': '1.2.0'}]
         installer = self.installer(remote)
@@ -709,6 +752,8 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(installer.version_summary(), ['Clean Your TV: 1.2.0 → 1.3.0 (Update)'])
 
     def test_root_version_review_reads_versions_from_bundled_packages(self):
+        self.addCleanup(operations.i18n.set_language, operations.i18n.language_choice())
+        operations.i18n.set_language('en')
         installer = self.installer(Remote(), 'root')
         root = self.payload / 'root'
         root.mkdir(exist_ok=True)
@@ -804,7 +849,7 @@ class OperationTests(unittest.TestCase):
                 cleaned.append(True)
             if 'CYTV_REMAINS' in command and operations.HELPER in command and not cleaned:
                 return 'CYTV_REMAINS'
-            return ''
+            return 'CYTV_ABSENT' if 'CYTV_REMAINS' in command else ''
         remote.run = run
         original = remote.luna
         remote.luna = lambda uri, payload, **kwargs: ({'returnValue': True, 'status': {'apps': []}} if uri == 'com.webos.appInstallService/status' else original(uri, payload, **kwargs))
@@ -881,6 +926,7 @@ class OperationTests(unittest.TestCase):
     def test_status_distinguishes_an_absent_home_input_from_unavailable_readback(self):
         for reply, expected in (
                 ({'returnValue': True, 'devices': [{'id': 'hdmi1'}]}, 'absent'),
+                ({'returnValue': True, 'devices': [{}, {'appId': operations.HOME}]}, 'orphaned'),
                 ({'returnValue': False, 'devices': []}, 'unknown'),
                 ({'returnValue': True, 'devices': [{'label': 'PRIVATE'}]}, 'unknown')):
             with self.subTest(expected=expected):
@@ -941,6 +987,78 @@ class OperationTests(unittest.TestCase):
         self.assertTrue(any(call[0] == 'luna' and call[2].get('id') == 'com.webos.app.home'
                             for call in remote.calls))
 
+    def test_restore_checks_for_a_surviving_input_after_initial_timeout(self):
+        remote = Remote()
+        installer = self.installer(remote)
+        original = remote.luna
+        reads = iter(('orphaned', 'timeout', 'orphaned'))
+
+        def luna(uri, payload, **kwargs):
+            if uri.endswith('/getAllInputStatus'):
+                if next(reads) == 'timeout':
+                    raise UserError('Unavailable', reason_code='operation-timeout')
+                return {'returnValue': True, 'devices': [{'appId': operations.HOME}]}
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        self.assertEqual(installer.status(read_only=True)['device']['home_input'], 'orphaned')
+        with self.assertRaisesRegex(UserError, 'input restoration removal is unconfirmed'):
+            installer.restore()
+        directory = self.store.device_dir(installer.profile)
+        self.assertFalse((directory / 'installation.json').exists())
+        self.assertEqual(json.loads(next(directory.glob('recovery-*.json')).read_text())['stage'], 'pending')
+        self.assertIn(('luna', 'com.webos.applicationManager/launch', {'id': 'com.webos.app.home'}), remote.calls)
+
+    def test_restore_rechecks_a_stale_negative_receipt_after_input_timeout(self):
+        remote = Remote()
+        installer = self.installer(remote)
+        state.private_write(self.store.device_dir(installer.profile) / 'installation.json', b'{"eim_registered":false}')
+        devices = [{'id': operations.HOME}, {'id': 'hdmi1'}]
+        original = remote.luna
+        first = True
+
+        def luna(uri, payload, **kwargs):
+            nonlocal first
+            if uri.endswith('/getAllInputStatus'):
+                if first:
+                    first = False
+                    raise TimeoutError()
+                return {'returnValue': True, 'devices': list(devices)}
+            if uri.endswith('/deleteDevice'):
+                devices.remove({'id': payload['appId']})
+            return original(uri, payload, **kwargs)
+
+        remote.luna = luna
+        self.assertTrue(installer.restore()['restored'])
+        self.assertEqual(devices, [{'id': 'hdmi1'}])
+
+    def test_restore_requests_lg_home_after_invalid_or_lost_input_delete_reply(self):
+        for error, remaining in ((ValueError('Invalid TV response'), True), (TimeoutError(), True),
+                                 (TimeoutError(), False)):
+            with self.subTest(error=type(error).__name__, remaining=remaining):
+                remote = Remote()
+                installer = self.installer(remote)
+                original = remote.luna
+                reads = iter((True, remaining))
+
+                def luna(uri, payload, **kwargs):
+                    if uri.endswith('/getAllInputStatus'):
+                        return {'returnValue': True, 'devices': [{'id': operations.HOME}] if next(reads) else []}
+                    reply = original(uri, payload, **kwargs)
+                    if uri.endswith('/deleteDevice'):
+                        raise error
+                    return reply
+
+                remote.luna = luna
+                if remaining:
+                    with self.assertRaisesRegex(UserError, 'input restoration removal is unconfirmed'):
+                        installer.restore()
+                else:
+                    self.assertTrue(installer.restore()['restored'])
+                self.assertEqual(remote.calls.count(('luna', 'com.webos.service.eim/deleteDevice',
+                                                     {'appId': operations.HOME})), 1)
+                self.assertIn(('luna', 'com.webos.applicationManager/launch', {'id': 'com.webos.app.home'}), remote.calls)
+
     def test_home_removal_checks_actual_renewal_service_path(self):
         remote = Remote()
         installer = self.installer(remote)
@@ -960,9 +1078,10 @@ class OperationTests(unittest.TestCase):
 
     def test_removal_readback_rejects_leftover_service(self):
         installer = self.installer(Remote())
-        installer.remote.run = lambda *args, **kwargs: 'CYTV_REMAINS'
-        with self.assertRaisesRegex(RuntimeError, 'remain'):
-            installer.verify_absent(operations.HELPER)
+        for reply in ('CYTV_REMAINS', '', 'CYTV_ABSENT extra'):
+            installer.remote.run = lambda *args, **kwargs: reply
+            with self.assertRaisesRegex(RuntimeError, 'remain'):
+                installer.verify_absent(operations.HELPER)
 
     def test_root_completed_install_receipt_is_reconciled_from_driver_and_recovery(self):
         installer = self.installer(Remote(), 'root')
@@ -1319,6 +1438,69 @@ class OperationTests(unittest.TestCase):
         installed = next(data for path, data in remote.uploads.items() if path.endswith('/launcher.ipk'))
         files = package.data_files(installed)
         self.assertEqual(json.loads(files['usr/palm/applications/'+operations.HOME+'/appinfo.json'])['resolution'], '1280x720')
+
+    def test_popup_output_selects_once_before_personalization_without_model_metadata(self):
+        from unittest.mock import patch
+        remote = Remote()
+        original = remote.luna
+        remote.luna = lambda uri, payload, **kw: ({'returnValue': True, 'UHD': False}
+            if uri.endswith('/getSystemInfo') else original(uri, payload, **kw))
+        installer = self.installer(remote)
+        run = remote.run
+        def read_output(command, data=None, **kw):
+            if data and b'wl_output' in data:
+                self.assertFalse(remote.uploads)
+                return '1920x1080'
+            return run(command, data=data, **kw)
+        with patch.object(remote, 'run', side_effect=read_output) as execute:
+            installer.select_graphics()
+            installer.install(self.inventory, 'secret')
+        probes = [call for call in execute.call_args_list if b'wl_output' in (call.kwargs.get('data') or b'')]
+        self.assertEqual(len(probes), 1)
+        installed = next(data for path, data in remote.uploads.items() if path.endswith('/launcher.ipk'))
+        app = json.loads(package.data_files(installed)['usr/palm/applications/'+operations.HOME+'/appinfo.json'])
+        self.assertEqual(app['resolution'], '1920x1080')
+        self.assertEqual(installer.tv_info['graphics_resolution'], app['resolution'])
+        self.assertEqual(installer.tv_info['popup_output'], app['resolution'])
+        self.assertEqual(installer.tv_info['graphics_probe'], 'verified')
+        self.assertEqual(installer._graphics_paths['launcher'], 'launcher.ipk')
+
+    def test_popup_output_does_not_promote_by_identity_or_change_root_ssh(self):
+        from unittest.mock import Mock
+        info = {'modelName': '32LQ631C0ZA', 'sdkVersion': '7.6.0', 'firmwareVersion': '04.60.92'}
+        manifest_path = 'usr/palm/applications/' + operations.HOME + '/appinfo.json'
+        hd = package.ipk(operations.HOME, '1.2.2', {manifest_path: json.dumps({
+            'id': operations.HOME, 'version': '1.2.2', 'resolution': '1280x720'}).encode()})
+        (self.payload / 'launcher-720p.ipk').write_bytes(hd)
+        self.manifest['files']['launcher-720p.ipk'] = hashlib.sha256(hd).hexdigest()
+        for connection, output in [(None, '1280x720'), (None, ''), ('root-ssh', '1920x1080')]:
+            with self.subTest(connection=connection, output=output):
+                remote = Mock()
+                remote.luna.return_value = {'returnValue': True, 'UHD': 'false'}
+                remote.run.return_value = output
+                installer = self.installer(remote)
+                installer.tv_info.update(info)
+                if connection:
+                    installer.profile['connection'] = connection
+                installer.select_graphics()
+                self.assertEqual(installer.tv_info['graphics_resolution'], '1280x720')
+                self.assertEqual(installer._graphics_paths['launcher'], 'launcher-720p.ipk')
+                self.assertEqual(remote.run.call_count, 0 if connection else 1)
+
+    def test_popup_output_never_bypasses_uhd_or_package_verification(self):
+        from unittest.mock import Mock
+        remote = Mock()
+        remote.run.return_value = '1920x1080'
+        remote.luna.return_value = {'returnValue': True}
+        with self.assertRaisesRegex(UserError, 'graphics capability'):
+            self.installer(remote).select_graphics()
+        remote.run.assert_not_called()
+        remote.luna.return_value = {'returnValue': True, 'UHD': False}
+        self.manifest['files']['launcher.ipk'] = '0'*64
+        with self.assertRaisesRegex(UserError, 'graphics packages'):
+            self.installer(remote).select_graphics()
+        remote.run.assert_called_once()
+        remote.upload.assert_not_called()
 
     def test_hd_root_selection_preserves_baseline_bytes_and_hashes(self):
         import hashlib, shutil
@@ -1749,10 +1931,12 @@ class OperationTests(unittest.TestCase):
         self.assertTrue(all(path.startswith('/tmp/cytv-') for path in remote.uploads))
         self.assertTrue(any(c[0] == 'luna' and c[1] == 'com.cleanyourtv.root.updater.service/status' for c in remote.calls))
 
-    def ramfs_remote(self, *, fail=None, unsafe=False, full=False, low_ram=False):
+    def ramfs_remote(self, *, fail=None, unsafe=False, full=False, low_ram=False, nonsticky=False):
         remote = Remote(fail=fail)
         original = remote.run
         def run(command, data=None, timeout=30):
+            if command == "LC_ALL=C stat -c '%u %f' /tmp" and nonsticky:
+                return '0 41ff'
             if command == "LC_ALL=C stat -f -c '%t' /tmp":
                 return '858458f6'
             if command == 'LC_ALL=C df -Pk /tmp':
@@ -1768,6 +1952,16 @@ class OperationTests(unittest.TestCase):
             return original(command, data=data, timeout=timeout)
         remote.run = run
         return remote
+
+    def test_nonsticky_ramfs_never_executes_coordinator_from_tmp(self):
+        from cytv.root_staging import ROOT
+        self.root_bundle()
+        remote = self.ramfs_remote(nonsticky=True)
+        installer = self.installer(remote, 'root')
+        self.assertEqual(installer.root_installation()['state'], 'fresh')
+        self.assertTrue(remote.uploads)
+        self.assertTrue(all(path.startswith(ROOT+'/cytv-coordinator-') for path in remote.uploads))
+        self.assertIsNone(installer._coordinator_code)
 
     def test_root_ramfs_install_stages_product_on_disk_and_coordinator_in_tmp(self):
         from cytv.root_staging import ROOT
@@ -1844,6 +2038,47 @@ class OperationTests(unittest.TestCase):
         self.assertTrue(path.startswith(pending['support_upload']+'/'))
         self.assertNotIn('product_payload', pending)
         self.assertEqual(self.store.pending(installer.profile), pending)
+
+    def test_root_upload_timeout_records_the_boundary_without_submitting(self):
+        from unittest.mock import Mock, patch
+        from cytv import diagnostics
+        self.root_bundle()
+        for boundary in ('upload-staging', 'upload-open', 'upload-stalled', 'upload-deadline',
+                         'upload-receipt', 'PRIVATE'):
+            with self.subTest(boundary=boundary), tempfile.TemporaryDirectory() as tmp:
+                self.store = state.Store(tmp)
+                remote = self.ramfs_remote()
+                installer = self.installer(remote, 'root')
+                installer.await_product = Mock(side_effect=AssertionError('unexpected submission'))
+                error = UserError('PRIVATE', reason_code='operation-timeout')
+                if boundary != 'upload-staging':
+                    error.upload_boundary = boundary
+                remote.upload_file = Mock(side_effect=error)
+                with patch.object(operations.root_staging, 'create_parents',
+                                  side_effect=error if boundary == 'upload-staging' else None), \
+                        self.assertRaises(UserError) as caught:
+                    installer.install(self.inventory)
+                installer.await_product.assert_not_called()
+                self.assertEqual(remote.upload_file.call_count, int(boundary != 'upload-staging'))
+                pending = self.store.pending(installer.profile)
+                self.assertEqual(pending['stage'], 'coordinator-upload')
+                self.assertNotIn('product_payload', pending)
+                report = json.loads(diagnostics.create_report(
+                    self.store, 'install', installer.profile, 'install-root', caught.exception).read_text())
+                if boundary == 'PRIVATE':
+                    self.assertNotIn('ssh_command', report)
+                    self.assertNotIn('PRIVATE', json.dumps(report))
+                    continue
+                evidence = {'root_action':'install', 'root_boundary':boundary}
+                self.assertEqual(report.get('ssh_command'), evidence)
+                self.assertEqual(report['first_failure']['ssh_command'], evidence)
+                self.assertNotIn('PRIVATE', json.dumps(report))
+                self.assertNotIn(pending['support_upload'], json.dumps(report))
+                later = json.loads(diagnostics.create_report(
+                    state.Store(tmp), 'status', installer.profile, 'status').read_text())
+                self.assertEqual(later['first_failure']['ssh_command'], evidence)
+                self.assertNotIn('ssh_command', later)
+                self.assertEqual(self.store.pending(installer.profile), pending)
 
     def test_root_ramfs_unsafe_or_full_storage_refuses_before_upload_or_receipt(self):
         self.root_bundle()

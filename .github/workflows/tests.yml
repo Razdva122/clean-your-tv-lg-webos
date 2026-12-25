@@ -24,8 +24,7 @@ jobs:
       linux_image: ${{ steps.linux-image.outputs.image }}
       any: ${{ steps.scope.outputs.any }}
       ui: ${{ steps.scope.outputs.ui }}
-      macos: ${{ steps.scope.outputs.macos }}
-      runtime_os: ${{ steps.scope.outputs.runtime_os }}
+      runtime_matrix: ${{ steps.scope.outputs.runtime_matrix }}
       runtime: ${{ steps.scope.outputs.runtime }}
       tv: ${{ steps.scope.outputs.tv }}
       tv_runtime: ${{ steps.scope.outputs.tv_runtime }}
@@ -53,16 +52,18 @@ jobs:
           CI_QUICK_SUITE: ${{ inputs.source_sha != '' && !inputs.full_suite }}
         run: python scripts/ci-scope.py
   runtime:
+    name: runtime (${{ matrix.os }}, ${{ matrix.shard }})
     needs: scope
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.scope.outputs.runtime_os) }}
-        shard: [1, 2, 3, 4]
+        include: ${{ fromJSON(needs.scope.outputs.runtime_matrix) }}
+    env:
+      SHARD: ${{ matrix.shard }}/4
     runs-on: ${{ matrix.os }}
     steps:
       - name: Explain selected platform checks
-        if: needs.scope.outputs.any != 'true' || (runner.os != 'Linux' && needs.scope.outputs.macos != 'true')
+        if: needs.scope.outputs.any != 'true'
         run: echo 'No affected platform runtime checks; release metadata is validated when present.'
       - uses: actions/checkout@v4
         if: needs.scope.outputs.any == 'true'
@@ -70,7 +71,7 @@ jobs:
           ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
-        if: needs.scope.outputs.any == 'true' && (runner.os == 'Linux' || needs.scope.outputs.macos == 'true')
+        if: needs.scope.outputs.any == 'true'
         with:
           node-version: 22
           cache: npm
@@ -82,20 +83,27 @@ jobs:
           cache: pip
           cache-dependency-path: |
             scripts/build-requirements.txt
+            cytv/build-requirements.txt
             cytv/requirements.txt
       - run: npm ci --ignore-scripts --no-audit --no-fund
-        if: needs.scope.outputs.any == 'true' && (runner.os == 'Linux' || needs.scope.outputs.macos == 'true')
+        if: needs.scope.outputs.any == 'true'
       - run: python -m pip install -r scripts/build-requirements.txt
-        if: needs.scope.outputs.any == 'true' && (runner.os == 'Linux' || needs.scope.outputs.macos == 'true')
+        if: runner.os == 'Linux' && needs.scope.outputs.any == 'true'
       - run: python -m pip install -r cytv/requirements.txt
-        if: needs.scope.outputs.any == 'true' && (runner.os == 'Linux' || needs.scope.outputs.macos == 'true')
+        if: runner.os == 'Linux' && needs.scope.outputs.any == 'true'
+      - run: python -m pip install -r cytv/build-requirements.txt
+        if: runner.os == 'macOS'
+      - name: Check native macOS installer behavior
+        if: runner.os == 'macOS'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m scripts.test_macos
       - name: Select fresh runtime units from authenticated evidence
         id: evidence
-        if: (needs.scope.outputs.runtime == 'true' || needs.scope.outputs.setup == 'true') && (runner.os == 'Linux' || needs.scope.outputs.macos == 'true')
+        if: runner.os != 'macOS' && (needs.scope.outputs.runtime == 'true' || needs.scope.outputs.setup == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
           MATRIX_OS: ${{ matrix.os }}
-          SHARD: ${{ matrix.shard }}/4
           UI: ${{ needs.scope.outputs.ui }}
           TV: ${{ needs.scope.outputs.tv }}
           TV_RUNTIME: ${{ needs.scope.outputs.tv_runtime }}
@@ -115,10 +123,10 @@ jobs:
           [ "$PREVIEW" != true ] || components+=(preview)
           python scripts/ci-test-evidence.py plan --kind runtime --os "$MATRIX_OS" --shard "$SHARD" --units "${components[*]}" --directory "$RUNNER_TEMP/ci-evidence"
       - name: Prepare pinned Zig compiler for installer support
-        if: needs.scope.outputs.installer == 'true' && contains(format(' {0} ', steps.evidence.outputs.missing), ' installer ') && (runner.os == 'Linux' || needs.scope.outputs.macos == 'true')
+        if: needs.scope.outputs.installer == 'true' && contains(format(' {0} ', steps.evidence.outputs.missing), ' installer ')
         run: python -m pip install ziglang==0.14.1
       - name: Validate current release metadata independently of runtime reuse
-        if: needs.scope.outputs.any == 'true'
+        if: runner.os == 'Linux' && needs.scope.outputs.any == 'true'
         env:
           SHARD_INDEX: ${{ matrix.shard }}
           RUN_SETUP: ${{ contains(format(' {0} ', steps.evidence.outputs.missing), ' setup ') }}
@@ -137,7 +145,6 @@ jobs:
       - name: Test affected runtime components
         if: steps.evidence.outputs.fresh == 'true'
         env:
-          SHARD: ${{ matrix.shard }}/4
           MISSING: ${{ steps.evidence.outputs.missing }}
           CI_TEST_TIMINGS_DIR: ${{ runner.temp }}/test-timings
         shell: bash

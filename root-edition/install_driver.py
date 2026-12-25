@@ -42,12 +42,26 @@ def cleanup_probe_details(value):
     reason=value.get('native_reason')
     if reason in ('effect_busy','ui_release_failed'):
         result['native_reason']=reason
+        close=value.get('close_result')
+        if reason=='ui_release_failed' and isinstance(close,str) and re.fullmatch(r'command-failed|invalid-reply|legacy-not-running-no-code|legacy-no-app-description|rejected(?:--?[0-9]{1,4})?',close):
+            result['close_result']=close
         check=value.get('restore_check')
         if reason=='ui_release_failed' and check in ('native-stop-unverified','stock-foreground-unavailable',
                 'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
                 'stock-routing-unverified'):
             result['restore_check']=check
+            surface = value.get('surface_result')
+            if type(surface) is str and (
+                    check == 'stock-surface-unavailable' and surface == 'unreadable'
+                    or check == 'stock-surface-unverified' and surface in (
+                        'cytv-visible', 'home-unconfirmed', 'other-visible', 'unknown', 'unreadable')):
+                result['surface_result'] = surface
     return result
+
+
+PREVIEW_CHECKS = ('preview_state_changed', 'preview_fence_unverified', 'preview_registration_unverified',
+                  'preview_process_unverified', 'preview_restart_unverified', 'installer_not_idle',
+                  'preview_inventory_unavailable', 'preview_process_unavailable', 'preview_installer_unavailable')
 
 
 def failure_summary(error):
@@ -58,8 +72,21 @@ def failure_summary(error):
     allowed=('CalledProcessError','TimeoutExpired','ValueError','RuntimeError','OSError',
              'PermissionError','FileNotFoundError','TypeError','KeyError','TimeoutError','AttributeError')
     result={'exception_type':name if name in allowed else 'unknown'}
+    if isinstance(error,ValueError) and len(error.args)==1 and error.args[0] in PREVIEW_CHECKS:
+        result['preview_check']=error.args[0]
     if isinstance(error,subprocess.CalledProcessError) and type(error.returncode) is int and -255<=error.returncode<=255:
         result['exit_status']=error.returncode
+        # Both inspection and native installation recheck a completed removal.
+        # Only the stock-proof helper's exact diagnostic can leave the TV.
+        if (error.returncode == 1 and isinstance(error.cmd, list) and len(error.cmd) >= 3
+                and error.cmd[0] == '/usr/bin/node'
+                and isinstance(error.cmd[1], str) and error.cmd[1].endswith('/cleanup_tail.js')
+                and error.cmd[2] == 'stock-proof'):
+            for check in ('route-changed', 'original-removal-required', 'different-removal-intent',
+                          'unsafe-cleanup-directory', 'unsafe-cleanup-member', 'cleanup-guard-failed'):
+                if error.stderr == ('CYTV_CLEAN_TAIL: ' + check + '\n').encode():
+                    result['inspect_check'] = check
+                    break
     if isinstance(error,OSError) and type(error.errno) is int and 0<=error.errno<=4095:
         result['errno']=error.errno
     step=getattr(error,'cleanup_step',None)
@@ -70,7 +97,15 @@ def failure_summary(error):
         result['package_rejected']=True
     detail=summary(getattr(error,'luna',None))
     if detail:result['luna']=detail
-    result.update(cleanup_readback_details(getattr(error, 'cleanup_readback', None)))
+    readback = getattr(error, 'cleanup_readback', None)
+    if (readback is None and step == 'home-readback'
+            and detail.get('call') in ('home-settings', 'home-profiles')
+            and detail.get('reason') in ('timeout', 'malformed-reply')):
+        # A failed Luna read never reaches the route validators. Keep its
+        # transport detail and identify the same check in the recovery summary.
+        readback = {'check': detail['call'],
+                    'reason': 'timeout' if detail['reason'] == 'timeout' else 'invalid-reply'}
+    result.update(cleanup_readback_details(readback))
     result.update(home_conflict_details(getattr(error, 'home_conflict_paths', None)))
     probe=cleanup_probe_details(getattr(error,'cleanup_probe',None))
     if probe:result['cleanup_probe']=probe
@@ -279,6 +314,8 @@ class Coordinator:
                         self.device.homebrew_settings = submission['homebrew_settings']
                     if submission.get('tv_activation') == TV_INSTALLER:
                         record['tv_activation'] = True
+                    if submission.get('home_manager') == 'home-chooser':
+                        record['home_manager'] = 'home-chooser'
                 def checkpoint(stage):
                     record['stage']=stage
                     self.store.write('request-'+identifier,record)
@@ -354,7 +391,7 @@ class Coordinator:
                 checkpoint('supervisor')
                 self.device.supervisor(payload,options)
             checkpoint('readback')
-            verified = self.device.readback()
+            verified = self._external_home(identifier, payload, self.device.readback())
             if (activate_after_install and state == 'fresh' and verified.get('verified') is True
                     and self.status(identifier).get('tv_activation') is True):
                 try:
@@ -376,11 +413,37 @@ class Coordinator:
                 log_failure(self.device, error)
         return record
 
+    def _external_home(self, identifier, payload, verified, checkpoint=None):
+        """Home Chooser mode (#997): record that Change Home stays off, inside the product lease.
+
+        Runs at the readback stage, before completion and before staging is
+        retired: the staged runtime binding is still present, completion depends
+        on the durable record readback, and an interrupted recording resumes
+        through the ordinary final-readback continuation. It never enables routing.
+
+        A failed recording left the request at recovery_required, and the runtime
+        writes only for a pending readback. The continuation verified the original
+        request and lease, so it passes its checkpoint to reopen exactly that stage.
+        """
+        if (self.status(identifier).get('home_manager') != 'home-chooser'
+                or not isinstance(verified, dict) or verified.get('verified') is not True):
+            return verified
+        if checkpoint is not None:
+            checkpoint('readback')
+        return dict(verified, external_home=self.device.record_external_home(payload, identifier))
+
     def remove(self, identifier):
         def perform(checkpoint):
             self._cancel_setup_activation()
             return self.device.remove(checkpoint)
         return self._run(identifier,'remove',perform)
+
+    @staticmethod
+    def _require_initial_removal(lease, identifier):
+        # Only a first reservation can precede creation of its removal journal.
+        if (lease['stage'] != 'reserved' or lease['terminal']
+                or lease['journal'] != 'product-'+identifier+'.json'):
+            raise Busy()
 
     def removal_target(self, identifier):
         """Read current TV ownership without changing the retained host history."""
@@ -391,7 +454,9 @@ class Coordinator:
         goal=None
         if lease and lease['owner']=='clean-removal':
             record=_optional_record(self.store,'clean-removal-'+selected)
-            if record is not None:
+            if record is None:
+                self._require_initial_removal(lease, selected)
+            else:
                 if (record.get('schema')!=1 or record.get('protocol')!='clean-removal-v1'
                         or record.get('operation')!=selected):raise Busy()
                 if record.get('final_fence')==lease['id']:
@@ -420,7 +485,7 @@ class Coordinator:
                 operation_id(binding['lease'])
         return binding
 
-    def _homebrew_record(self, binding):
+    def _bound_removal_record(self, binding):
         record = _optional_record(self.store, 'clean-removal-'+binding['target'])
         if record is not None:
             if (not isinstance(record, dict) or type(record.get('schema')) is not int or record['schema'] != 1
@@ -452,7 +517,7 @@ class Coordinator:
                    for prefix in ('request-', 'submission-')): raise Busy()
         return expected
 
-    def _homebrew_worker_active(self):
+    def _removal_worker_active(self):
         import fcntl
         import os
         directory = self.store._directory()
@@ -480,7 +545,7 @@ class Coordinator:
         try:
             binding = self._homebrew_binding(identifier)
             if binding is None: return reply('unknown', 'unknown', 'unknown-operation')
-            record = self._homebrew_record(binding)
+            record = self._bound_removal_record(binding)
             lease = self.ownership.status()
             if record and record.get('stage') == 'verified-clean':
                 stale = reply('recovery_required', 'verified-clean', 'removal-not-current')
@@ -508,13 +573,13 @@ class Coordinator:
                     return reply('pending', 'verified-clean', 'root-worker-busy')
                 except (OSError, RuntimeError, ValueError, KeyError, TypeError):
                     return stale
-                if self.ownership.status() != lease or self._homebrew_record(binding) != record: return stale
+                if self.ownership.status() != lease or self._bound_removal_record(binding) != record: return stale
                 return reply('complete', 'verified-clean', 'removal-verified', current=True)
             self._homebrew_lease(binding, record, lease)
             stage = record.get('stage') if record else 'requested'
             if stage not in ('requested', 'original-writers-fenced', 'controls-restored', 'package-removal',
                              'private-cleanup', 'restart-required'): raise Busy()
-            if self._homebrew_worker_active():
+            if self._removal_worker_active():
                 return reply('pending', stage, 'removal-pending')
             if stage == 'restart-required' or proof and proof.get('restart_required') is True:
                 return reply('recovery_required', 'restart-required', 'restart-required',
@@ -561,7 +626,7 @@ class Coordinator:
                     record = None
                 else:
                     fresh = False
-                    record = self._homebrew_record(binding)
+                    record = self._bound_removal_record(binding)
                 lease = self.ownership.status()
                 expected = self._homebrew_lease(binding, record, lease)
                 if not (record and record.get('stage') == 'verified-clean' and lease['stage'] != 'final-fence-pending'):
@@ -592,14 +657,36 @@ class Coordinator:
             log_failure(self.device, error)
             return reply('recovery_required', 'blocked', cleanup_failure(error))
 
-    def clean_remove(self, identifier, intent=None, expected_lease=None):
+    def clean_remove(self, identifier, intent=None, expected_lease=None, *, resume=False):
         """Explicit desired absence, distinct from an old unknown installation."""
         identifier = operation_id(identifier)
         intent=operation_id(intent if intent is not None else identifier)
+        if resume:
+            # The original worker may outlive its SSH channel. Wait without
+            # taking either lock, then revalidate under the normal locks.
+            from time import monotonic, sleep
+            deadline = monotonic() + 60
+            while self._removal_worker_active():
+                if monotonic() >= deadline:
+                    raise Busy()
+                sleep(1)
         with self.store.lock(blocking=False):
-            return self._clean_remove_locked(identifier, intent, expected_lease)
+            if resume:
+                # A lost reply authorizes only the journal we already submitted.
+                # The last step can rotate its lease before the reply reaches SSH.
+                current = self.ownership.status()
+                try:
+                    record = self._bound_removal_record(dict(target=identifier, operation=intent, lease=expected_lease))
+                except Busy:
+                    raise ValueError('removal_changed') from None
+                if (not current or current['owner'] != 'clean-removal' or current['terminal']
+                        or current['journal'] != 'product-'+identifier+'.json'
+                        or not record or current['id'] not in (record['lease'], record.get('final_fence'))):
+                    raise ValueError('removal_changed')
+                expected_lease = current['id']
+            return self._clean_remove_locked(identifier, intent, expected_lease, resume=resume)
 
-    def _clean_remove_locked(self, identifier, intent, expected_lease):
+    def _clean_remove_locked(self, identifier, intent, expected_lease, *, resume=False):
         name = 'clean-removal-'+identifier
         with self.ownership.removal(identifier,expected=expected_lease) as (lease, original_lease):
             record = _optional_record(self.store, name)
@@ -615,11 +702,14 @@ class Coordinator:
                 if record.get('stage')=='verified-clean' and lease['stage']=='verified-clean' and record['final_fence']==lease['id']:return record
                 if lease['stage']!='final-fence-pending' and not (lease['id']==record['lease'] and record.get('current') is False):raise Busy()
                 return self._finish_clean(record,lease)
+            if record is None and resume:
+                raise ValueError('removal_changed')
             if record is None:
                 if lease['owner'] == 'clean-removal':
-                    # Fresh reservation may have crashed before the first write;
-                    # a different removal selector must never take it over.
-                    if lease['journal'] != 'product-'+identifier+'.json':
+                    # Repeat target admission under both locks before writing.
+                    if lease['journal'] == 'product-'+identifier+'.json':
+                        self._require_initial_removal(lease, identifier)
+                    else:
                         match=re.fullmatch(r'product-([a-f0-9]{32})\.json',lease['journal'])
                         completed=_optional_record(self.store,'clean-removal-'+match.group(1)) if match else None
                         if (not completed or completed.get('final_fence')!=lease['id']
@@ -635,6 +725,18 @@ class Coordinator:
                             or binding.get('lease')!=lease['id'] or binding.get('operation')!=lease['journal'][8:-5]
                             or not re.fullmatch('[a-f0-9]{64}',str(binding.get('plan_sha256','')))
                             or identifier==binding['operation']):raise Busy()
+                elif lease['owner']=='system-engine':
+                    # Engine-only repair finishes without handing ownership to a product worker.
+                    from installation import JOURNALS
+                    path, field, finished = JOURNALS['system-engine']
+                    if not lease['terminal'] or lease['journal'] != path.name or lease['stage'] not in finished:
+                        raise Busy()
+                    engine = self.read(path)
+                    if (not isinstance(engine, dict) or type(engine.get('schema')) is not int
+                            or engine['schema'] != 1 or engine.get('lease') != lease['id']
+                            or engine.get(field) != lease['stage'] or not isinstance(engine.get('id'), str)
+                            or not re.fullmatch('[a-f0-9]{32}', engine['id'])):
+                        raise Busy()
                 elif lease['owner']=='system-replace':
                     if not lease['terminal'] or lease['stage']!='complete' or lease['journal']!='system-replacement.json':
                         raise Busy()
@@ -656,6 +758,8 @@ class Coordinator:
                                         'submission':_optional_record(self.store,'submission-'+original_id),
                                         'removal':_optional_record(self.store,'removal-'+lease['id']),
                                         'components':{key:self.read(path) for key,(path,_,_) in JOURNALS.items()}})
+                if lease['owner']=='system-engine' and record['original']['components']['system-engine'] != engine:
+                    raise Busy()
                 self.store.write(name, record)
             if (record.get('protocol') != 'clean-removal-v1' or record.get('operation') != identifier
                     or record.get('lease') != lease['id'] or record.get('removal')!=intent): raise Busy()
@@ -674,6 +778,16 @@ class Coordinator:
             import os
             stages=list(getattr(self.device,'previous_stages',()))
             if getattr(self.device,'payload',None) is not None:stages.append(self.device.payload)
+            from install_device import TEMP, support_stage_path, volatile_purge_required, volatile_restart
+            retained = [Path(p) for p in stages] + [Path(item['path']) for item in support]
+            if (any(p.parent == TEMP and support_stage_path(p, 'product') and os.path.lexists(p)
+                    for p in retained) and volatile_purge_required()):
+                # Preserve the last durable step, even across a lost SSH reply.
+                # Do not adopt an inode from an old unprotected upload.
+                # The CLI handles an active cleanup_error before restart
+                # instructions. Keep the prior failure in the journal and
+                # last_failure, without reporting it as this attempt's error.
+                return dict(record, cleanup_error=None, **volatile_restart())
             for path in stages:
                 path=Path(path)
                 if str(path) in {item['path'] for item in support} or not os.path.lexists(path):continue
@@ -693,7 +807,7 @@ class Coordinator:
             try:
                 record.pop('cleanup_error',None)
                 if record['stage']=='verified-clean':record.pop('runtime_cleanup',None)
-                record['result'] = self.device.clean_remove(record, save)
+                record['result'] = self.device.clean_remove(record, save, resume=resume)
                 if record['result'].get('restart_required'):
                     record.update(stage='restart-required',reason='restart-required',current=False)
                     self.store.write(name,record)
@@ -744,6 +858,8 @@ class Coordinator:
             # A continued package request still owes an activation outcome. Recovery
             # never grants its worker permission to reissue the original enable.
             original_binding['tv_activation'] = True
+        if submission.get('home_manager') == 'home-chooser':
+            original_binding['home_manager'] = 'home-chooser'
         if previous['state']=='unknown' or (not previous.get('lease') and previous.get('stage')=='blocked'):
             current=self.ownership.status()
             journal='product-'+identifier+'.json'
@@ -809,13 +925,14 @@ class Coordinator:
                 self.store.write('request-'+identifier,record);self.ownership.stage(lease,stage)
             try:
                 if final_readback_only:
-                    result=self.device.readback()
+                    result=self._external_home(identifier,payload,self.device.readback(),checkpoint)
                 elif record['action']=='install':
                     if record.get('clean_predecessor') and record['stage']=='reserved':
                         clean=_optional_record(self.store,'clean-removal-'+operation_id(record['clean_predecessor']))
                         if not isinstance(clean,dict) or clean.get('stage')!='verified-clean':raise ValueError('clean_predecessor_required')
                         self.device.prepare_clean_install(clean)
                     result=self.device.resume_install(payload,options,record['stage'],checkpoint)
+                    result=self._external_home(identifier,payload,result)
                 else:
                     result=self.device.remove(checkpoint,resume=True)
                 record.update(stage='complete',state='complete',code='verified',result=result)
@@ -887,7 +1004,7 @@ def root_review_binding(payload, inventories):
             'code':{name:digest for name,digest in hashes.items() if not mutable(name)}}
 
 
-def submit(identifier, payload, migrate=False, prepare_supervisor=False, action='install', candidate=None, ownership=None, activate_after_install=False, homebrew_setup=False):
+def submit(identifier, payload, migrate=False, prepare_supervisor=False, action='install', candidate=None, ownership=None, activate_after_install=False, homebrew_setup=False, home_chooser=False):
     """Persist once, snapshot trusted worker material, then detach.
 
     The submission receipt precedes Popen. A lost reply or a failed spawn is
@@ -905,6 +1022,9 @@ def submit(identifier, payload, migrate=False, prepare_supervisor=False, action=
     if action not in ('install','remove'): raise ValueError('invalid_product_action')
     if type(activate_after_install) is not bool or activate_after_install and (action != 'install' or not candidate):
         raise ValueError('invalid_setup_activation_request')
+    # Home Chooser mode (#997): installs Root without ever enabling Change Home.
+    if type(home_chooser) is not bool or home_chooser and (action != 'install' or not candidate or activate_after_install):
+        raise ValueError('invalid_home_chooser_request')
     ownership=ownership if ownership is not None else Ownership();store=ownership.store
     with store.lock():
         existing=_optional_record(store,'submission-'+identifier)
@@ -918,7 +1038,7 @@ def submit(identifier, payload, migrate=False, prepare_supervisor=False, action=
         token = setup_activation_token(store) if activate_after_install else None
         settings = None
         if homebrew_setup:
-            if action != 'install' or not activate_after_install or not candidate:
+            if action != 'install' or not (activate_after_install or home_chooser) or not candidate:
                 raise ValueError('invalid_homebrew_setup')
             from deploy import homebrew_migration
             prepared, settings = homebrew_migration()
@@ -928,10 +1048,18 @@ def submit(identifier, payload, migrate=False, prepare_supervisor=False, action=
         inventories=_verified_payload(payload,prepare_supervisor)
         actual_candidate=reviewed_candidate(payload,inventories,settings)
         if candidate is not None and candidate!=actual_candidate: raise ValueError('reviewed_candidate_changed')
+        binding = root_review_binding(payload, inventories)
+        if (action == 'install' and not home_chooser and
+                'usr/palm/applications/com.cleanyourtv.root.preview/chooser-catalog.js' in binding['code']):
+            raise ValueError('home_chooser_required')
         device=LocalDevice();device.preflight(payload,dict(migrate=migrate,prepare_supervisor=prepare_supervisor),product=action=='install')
-        receipt=dict(operation=identifier,stage='preparing',state='pending',code='operation_pending',action=action,home_changed=False,candidate_sha256=actual_candidate,options=dict(migrate=migrate,prepare_supervisor=prepare_supervisor),worker_sha256=hashlib.sha256((__import__('pathlib').Path(payload)/'root-updater/bundle.json').read_bytes()).hexdigest(),root_binding=root_review_binding(payload,inventories),root_static={n:d for n,d in inventories['root']['files'].items() if n not in (inventories['root'].get('package'),'release.json','SHA256SUMS')})
+        if home_chooser:device.require_lg_home_selected()
+        elif activate_after_install:device.require_local_home_control()
+        receipt=dict(operation=identifier,stage='preparing',state='pending',code='operation_pending',action=action,home_changed=False,candidate_sha256=actual_candidate,options=dict(migrate=migrate,prepare_supervisor=prepare_supervisor),worker_sha256=hashlib.sha256((__import__('pathlib').Path(payload)/'root-updater/bundle.json').read_bytes()).hexdigest(),root_binding=binding,root_static={n:d for n,d in inventories['root']['files'].items() if n not in (inventories['root'].get('package'),'release.json','SHA256SUMS')})
         if settings is not None:
             receipt['homebrew_settings'] = settings
+        if home_chooser:
+            receipt['home_manager'] = 'home-chooser'
         if activate_after_install:
             receipt['tv_activation'] = TV_INSTALLER
             receipt['tv_activation_token'] = token
@@ -1029,12 +1157,13 @@ def request_status(identifier, store):
 
 
 def setup_public_result(record):
-    if not isinstance(record, dict) or record.get('tv_activation') not in (True, TV_INSTALLER):
+    if not isinstance(record, dict) or (record.get('tv_activation') not in (True, TV_INSTALLER)
+                                        and record.get('home_manager') != 'home-chooser'):
         return record
     # The detached submission can include a full staging inventory. Expose only
     # progress and evidence to HBC, whose stdout is bounded at 64 KiB.
     fields = ('operation', 'action', 'stage', 'state', 'code', 'candidate_sha256', 'home_changed',
-              'current', 'can_resume', 'resume_reason', 'result', 'activation', 'failure')
+              'current', 'can_resume', 'resume_reason', 'result', 'activation', 'failure', 'home_manager')
     return {field: record[field] for field in fields if field in record}
 
 
@@ -1097,7 +1226,6 @@ def wait_submission_parent(parent):
 def main():
     import argparse
     import json
-    import subprocess
     from pathlib import Path
     from install_device import LocalDevice, checked_store, support_stage_path
     from installation import STATE
@@ -1111,10 +1239,12 @@ def main():
     parser.add_argument('--helper-fence',help=argparse.SUPPRESS)
     parser.add_argument('--removal-intent',help=argparse.SUPPRESS)
     parser.add_argument('--removal-lease',help=argparse.SUPPRESS)
+    parser.add_argument('--resume-removal',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--candidate',help='SHA-256 of the reviewed component bundle manifests')
     parser.add_argument('--migrate-packaged-home',action='store_true')
     parser.add_argument('--prepare-supervisor',action='store_true')
     parser.add_argument('--activate-after-install',action='store_true')
+    parser.add_argument('--home-chooser',action='store_true',help='Install Root for Home Chooser; Change Home stays off')
     parser.add_argument('--verify-current',action='store_true',help='Read current completion proof without replay')
     parser.add_argument('--homebrew-setup',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--for-install',action='store_true',help=argparse.SUPPRESS)
@@ -1129,8 +1259,10 @@ def main():
                        if key not in ('action','operation','payload'))):
             parser.error('Homebrew removal requires --operation and only submission accepts --payload')
     if args.activate_after_install and (args.action != 'install' or args.resume):parser.error('--activate-after-install requires a fresh install')
+    if args.home_chooser and (args.action != 'install' or args.resume or args.worker or args.activate_after_install):
+        parser.error('--home-chooser requires a fresh install without activation')
     if args.homebrew_setup and (args.action not in ('install','inspect') or args.worker or args.resume
-                                or not args.payload or args.action == 'install' and not args.activate_after_install):
+                                or not args.payload or args.action == 'install' and not (args.activate_after_install or args.home_chooser)):
         parser.error('--homebrew-setup requires a first Homebrew setup inspection or submission')
     if args.for_install and args.action!='inspect':parser.error('--for-install requires inspect')
     if args.final_readback_only and (not args.resume or args.action!='install'):
@@ -1166,7 +1298,7 @@ def main():
             device.previous_stages=args.retire_stage
             device.helper_fence=json.loads(args.helper_fence) if args.helper_fence is not None else None
             device.preflight(args.payload,dict(migrate=False,prepare_supervisor=False),product=False)
-            result=coordinator.clean_remove(args.operation,args.removal_intent,args.removal_lease)
+            result=coordinator.clean_remove(args.operation,args.removal_intent,args.removal_lease, resume=args.resume_removal)
         elif args.action=='clean-status':
             result=_optional_record(ownership.store,'clean-removal-'+args.operation)
             if result is None:result=dict(operation=args.operation,state='unknown',stage='requested')
@@ -1187,7 +1319,7 @@ def main():
             if args.worker:
                 result=coordinator.install(args.operation,args.payload,migrate=args.migrate_packaged_home,prepare_supervisor=args.prepare_supervisor,activate_after_install=args.activate_after_install)
             else:
-                result=submit(args.operation,args.payload,migrate=args.migrate_packaged_home,prepare_supervisor=args.prepare_supervisor,candidate=args.candidate,activate_after_install=args.activate_after_install,homebrew_setup=args.homebrew_setup)
+                result=submit(args.operation,args.payload,migrate=args.migrate_packaged_home,prepare_supervisor=args.prepare_supervisor,candidate=args.candidate,activate_after_install=args.activate_after_install,homebrew_setup=args.homebrew_setup,home_chooser=args.home_chooser)
         elif args.action=='remove':
             if args.worker: result=coordinator.remove(args.operation)
             else:
@@ -1210,6 +1342,9 @@ def main():
                 match=re.fullmatch(r'product-([0-9a-f]{32})\.json',active['journal']) if active and active['owner']=='product' and not active['terminal'] else None
                 result['active_operation']=dict(request_status(match.group(1),ownership.store),**continuation_status(match.group(1),ownership.store)) if match else None
             except (OSError,ValueError):result['active_operation']=None
+            # #997: optional read-only observation; it never changes the inspected state.
+            try:result['home_chooser']=device.home_chooser_state()
+            except Exception:result['home_chooser']=None
             if args.payload:
                 # Maintenance reviews the removal closure. The optional supervisor
                 # bundle is an install input only; submit still verifies the digest.
@@ -1234,16 +1369,6 @@ def main():
                   'private_members_remain', 'owned_activity_remains', 'owned_input_registration_remains')
             if type(error) is ValueError and len(error.args)==1 and error.args[0] in checks:
                 detail['inspect_check']=error.args[0]
-            if (isinstance(error, subprocess.CalledProcessError)
-                    and isinstance(error.cmd, list) and len(error.cmd)>=3
-                    and error.cmd[0]=='/usr/bin/node'
-                    and isinstance(error.cmd[1], str) and error.cmd[1].endswith('/cleanup_tail.js')
-                    and error.cmd[2]=='stock-proof'):
-                for check in ('route-changed', 'original-removal-required', 'different-removal-intent',
-                              'unsafe-cleanup-directory', 'unsafe-cleanup-member', 'cleanup-guard-failed'):
-                    if error.stderr==('CYTV_CLEAN_TAIL: '+check+'\n').encode():
-                        detail['inspect_check']=check
-                        break
             result['failure']=detail
         if args.action=='inspect' and isinstance(error,ValueError) and error.args in (('support_stage_remains',),('live_original_worker',)):
             result['reason']='restart-required'

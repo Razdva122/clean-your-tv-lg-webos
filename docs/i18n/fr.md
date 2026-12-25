@@ -23,6 +23,8 @@ Allumez la TV et connectez-la au même réseau domestique que votre ordinateur o
 - **No-root** — si vous n’avez pas d’accès root. Configurez Developer Mode ci-dessous.
 - **Root** — si vous avez déjà un accès root par SSH. L’installateur ne roote pas la TV. N’activez pas Developer Mode sur cette TV ; conservez l’accès SSH et les données de récupération.
 
+Choisissez Root. Le programme sélectionne automatiquement le paquet compatible. Si les mises à jour automatiques sont indisponibles, lisez les limites indiquées avant de confirmer.
+
 Si l’installateur propose **No-root**, vous pouvez continuer avec votre connexion SSH root existante. Cette option ne nécessite pas Developer Mode.
 
 [Guide d’installation détaillé](../INSTALL.md) · [Compatibilité](../COMPATIBILITY.md)
@@ -66,6 +68,12 @@ L’assistant utilise initialement la langue du système et mémorise votre choi
 3. No-root: saisissez le code de Developer Mode et acceptez la demande sur la TV. Root: utilisez vos identifiants SSH. N’acceptez une nouvelle identité SSH que pour votre propre TV sur un réseau fiable. Si une clé enregistrée a changé, arrêtez-vous et recherchez la cause.
 4. Suivez l’assistant. Gardez la TV allumée, le même réseau et CYTV ouvert jusqu’à la fin. Ne forcez pas l’arrêt de l’application Android.
 
+**Maintenance → Vérifier l’espace uniquement**. Choisissez un téléviseur No-root associé (Developer Mode). Estimations uniquement. Aucun paquet ne sera envoyé.
+
+Si le paquet complet ne tient pas lors de la première installation de No-root via Developer Mode, CYTV peut afficher deux estimations. Confirmez uniquement si vous souhaitez les vidéos 1080p et les images fixes sans les vidéos 4K fournies. Entrée annule. En cas d’interruption, conservez la connexion enregistrée et les données de récupération. La configuration ne peut se terminer qu’après vérification de tous les paquets. Une interruption peut nécessiter une désinstallation distincte. Seuls les paquets vérifiés de cette installation peuvent être supprimés.
+
+Si le téléchargement des icônes est lent sur ordinateur, choisissez « Ignorer les icônes restantes » pour continuer.
+
 Dans l’installateur pour ordinateur, après une vérification réussie de la connexion, choisissez **Continuer la configuration** pour conserver la même connexion et la même édition. L’assistant explique l’état d’une installation précédente ; les résultats techniques sont dans **Détails**. Si une opération précédente nécessite une récupération, utilisez d’abord l’action proposée. L’assistant vérifie les versions installées et demande confirmation avant toute modification. Les demandes de redémarrage enregistrées sont revérifiées ; l’assistant ne demande un redémarrage que si le nettoyage en cours le nécessite.
 
 Si l’installateur Root propose de remplacer l’intégration Home actuelle, confirmez uniquement si vous souhaitez rétablir LG Home et poursuivre. En cas de refus, le Home actuel reste actif.
@@ -86,6 +94,25 @@ Si l’installateur signale un problème, suivez l’instruction affichée. Enre
 
 Pour désinstaller depuis le téléviseur, ouvrez **Paramètres → Avancé → Récupération de Clean Your TV** dans Root Home et confirmez la suppression complète. Si un redémarrage complet est demandé, redémarrez le téléviseur, rouvrez Clean Your TV et reprenez la suppression. Une fois celle-ci vérifiée, vous pouvez aussi retirer la vignette de l’installateur depuis l’écran de résultat.
 
+### Home Chooser (facultatif, Root)
+
+Si le programme d’installation du téléviseur exige Home Chooser, installez-le et ouvrez-le avant d’installer Home. Si Clean Your TV gère déjà la touche Home, rétablissez d’abord LG Home dans Clean Your TV. Choisissez ensuite le lanceur dans Home Chooser.
+
+Sur le téléviseur, le programme d’installation utilise automatiquement Home Chooser si celui-ci est installé. Si la configuration s’arrête, sélectionnez LG Home dans Home Chooser et vérifiez à nouveau l’état.
+
+**Ordinateur ou Android**
+
+Si [Home Chooser](https://github.com/webosbrew/home-chooser) est installé depuis Homebrew Channel, la configuration Root affiche une étape supplémentaire : **Comment le bouton Home doit-il fonctionner ?** Sans Home Chooser, cette étape n’apparaît pas.
+
+- **CYTV remplace Home** (par défaut) : Clean Your TV contrôle le bouton Home avec **Modifier Home**.
+- **Home Chooser remplace Home** : Home Chooser gère le bouton Home et **Modifier Home** reste désactivé.
+
+Après avoir installé Home Chooser, ouvrez-le une fois. Avant l’installation, **LG Home** doit être sélectionné dans Home Chooser ; sinon, la configuration s’arrête jusqu’à ce que vous le sélectionniez. Après l’installation, ouvrez Home Chooser et sélectionnez **Clean Your TV Home**.
+
+Le programme d’installation sur ordinateur vérifie automatiquement votre choix. Sélectionnez **Plus tard** pour terminer sans tester le bouton Home. Dans ce mode, le commutateur de contrôle du bouton Home est masqué dans les réglages.
+
+**Avant de supprimer Clean Your TV, sélectionnez LG Home dans Home Chooser.**
+
 ## 5. Vérifier la télécommande
 
 1. Ouvrez une autre application sur la TV et appuyez brièvement sur **Home**. Clean Your TV doit s’ouvrir. Indiquez votre observation dans l’assistant ; ignorez le test si vous ne l’avez pas effectué.
@@ -95,13 +122,23 @@ Pour désinstaller depuis le téléviseur, ouvrez **Paramètres → Avancé → 
 
 ## 6. Utilisation et récupération
 
+Si après la récupération de No-root il reste à configurer les mises à jour et le retour en arrière, exécutez `cytv enable-system-updates` sur votre ordinateur. Sélectionnez la même connexion SSH root enregistrée et confirmez. Ne réinstallez pas Home.
+
+La confirmation de la suppression d’un fond personnel efface aussi le fichier correspondant de la bibliothèque de fonds du téléviseur.
+
 Pendant la récupération, consultez séparément la destination de la touche Accueil, l’état vérifié des paquets et l’étape en attente. Si une vérification manque, conservez la connexion enregistrée et suivez l’étape indiquée. Le rapport de diagnostic reprend ces informations.
 
 Dans la grille Home, tournez la molette de la Magic Remote pour vous déplacer par ligne. Une fois le défilement arrêté, pointez une tuile visible pour commencer le prochain mouvement de molette depuis sa ligne ; pointer seul ne fait pas défiler la grille. Dans Ribbon, la molette parcourt le ruban.
 
-Pour migrer l’environnement de démarrage de Root Beta existant, désactivez **Change Home** et exécutez `cytv migrate-root-beta --edition root --root-variant node012-beta` avec la connexion Root SSH enregistrée. L’application et les préférences sont conservées. La migration s’arrête si une désinstallation précédente a déjà modifié l’installation. Ensuite, activez Change Home et choisissez les sources de démarrage dans les paramètres Home.
+Si le téléviseur ne peut pas identifier quelle demande Root a abouti, quittez le programme d’installation. Si une installation précédente est restée en suspens, ouvrez les options de récupération de la connexion enregistrée du téléviseur.
+
+Exécutez `cytv status --read-only` avec la connexion enregistrée. Saisissez le mot de passe SSH si demandé. Le profil et les données de récupération restent intacts. Si possible, terminez avec LG Home pour laisser le contrôle de Home désactivé. Sinon, conservez les données et ne relancez pas l’installation.
+
+Pour migrer l’environnement de démarrage de Root existant, désactivez **Change Home** et exécutez `cytv migrate-root-startup --edition root` avec la connexion Root SSH enregistrée. L’application et les préférences sont conservées. La migration s’arrête si une désinstallation précédente a déjà modifié l’installation. Ensuite, activez Change Home et choisissez les sources de démarrage dans les paramètres Home.
 
 Pour épingler une entrée HDMI, sélectionnez-la dans **+ / Ajouter une application**. Appuyez sur OK pour basculer vers cette entrée. Maintenez OK pour déplacer ou masquer sa tuile.
+
+Dans **+ / Ajouter une application**, appuyez sur ← depuis une ligne pour accéder aux filtres. Avec ← ou →, choisissez **Tout**, **Masqués** ou **Entrées HDMI**. Appuyez sur ↓ pour revenir à la liste. Pour ajouter plusieurs tuiles, appuyez sur → depuis une ligne, choisissez **Sélection multiple** et cochez les éléments avec OK. La sélection est conservée lorsque vous changez de filtre. Appuyez sur → puis confirmez **Ajouter (N)**, ou sur Retour pour annuler.
 
 Dans l’édition Root, si le téléviseur détecte une source connectée qui n’envoie pas d’image, l’entrée affiche **Aucun signal**. Vous pouvez toujours l’ouvrir avec OK.
 
@@ -123,6 +160,12 @@ Pour libérer de la place après le retour à une version antérieure de Home, o
 
 ## Besoin d’aide ?
 
+Dans le programme d’installation sur ordinateur, appuyez sur **Ctrl+F** (**⌘F** sur Mac) pour rechercher un mot ou un code d’erreur dans les détails de l’opération. Entrée passe au résultat suivant, Maj+Entrée au précédent. Échap efface la recherche.
+
+Si la première connexion à Developer Mode a été interrompue pendant la désinstallation de No-root, consultez les options de récupération sur le même ordinateur pour le même téléviseur enregistré. Si nécessaire, activez Key Server et saisissez le code affiché sur le téléviseur. En cas d’erreur `ssh-key-file`, vérifiez l’accès à la clé locale d’origine et conservez le profil.
+
+Si l’installation de No-root s’arrête avec un avertissement concernant Ribbon, gardez votre installation actuelle ou utilisez un programme d’installation avec une version plus récente de Home. Pour réinstaller la même version, désinstallez d’abord entièrement CYTV. Vous perdrez vos préférences CYTV et l’appairage.
+
 Si `ssh-identity-changed` s’affiche, arrêtez-vous et vérifiez la clé SSH du téléviseur. [Récupération après un changement de clé SSH](../RECOVERY.md#ssh-identity-changed)
 
 Après avoir réinitialisé votre téléviseur No-root aux réglages d’usine, choisissez **Reconnecter après la réinitialisation d’usine** si la clé a changé. Suivez les étapes sur votre réseau domestique de confiance. L’ancien profil et le dossier de désinstallation sont conservés.
@@ -137,7 +180,7 @@ Dans le diagnostic du bouton Home pour No-root sur ordinateur ou Android, choisi
 
 Si l’installateur de bureau a vérifié les paquets mais que la touche Home n’ouvre pas Clean Your TV, choisissez **Diagnostic du bouton Home** avec No-root ou **Vérifier l’état du téléviseur** avec Root sur l’écran des résultats. Avec No-root, le résultat déjà enregistré s’affiche. Utilisez **Enregistrer le rapport de diagnostic** pour en conserver une copie.
 
-Pour garder une copie sur ordinateur, choisissez **Enregistrer le rapport de diagnostic…** sur l’écran des résultats. Pour demander de l’aide, choisissez **Signaler un problème**, relisez le brouillon, puis choisissez **Copier le brouillon** et **Ouvrir le formulaire**. Collez le brouillon et joignez le rapport enregistré si vous en avez un.
+Pour garder une copie sur ordinateur, choisissez **Enregistrer le rapport de diagnostic…** sur l’écran des résultats. Pour demander de l’aide, choisissez **Signaler un problème**, relisez le brouillon, puis choisissez **Copier le brouillon** et **Ouvrir le formulaire**. Collez le texte du brouillon dans **What is visible now?**. Si vous avez enregistré le fichier JSON, joignez-le dans **Saved diagnostic report**.
 
 Pour demander de l’aide, indiquez l’opération, l’étape et la dernière vérification réussie affichées sur l’écran de résultat. Si vous avez lancé Doctor après un arrêt de l’installation, cet écran présente le résultat du diagnostic. Le brouillon mentionne séparément l’échec de l’installation.
 
@@ -161,7 +204,13 @@ Si l’installateur ne peut pas vérifier le redémarrage complet demandé, enre
 
 Quand l’installateur sur ordinateur affiche **La suppression de Clean Your TV est vérifiée.**, choisissez **Fermer** pour terminer ou **Configurer mon téléviseur** pour lancer une nouvelle installation sur le même téléviseur avec la même édition et la même connexion.
 
-**Réinstaller Root :** Choisissez **Configurer mon téléviseur → Root** avec la connexion enregistrée et confirmez **Réinstaller Root ?**. L’installateur rétablit LG Home et supprime entièrement Clean Your TV, ses outils de mise à jour, Home Helper et les préférences enregistrées. Après vérification de la suppression, il installe et active les paquets et l’environnement Root fournis avec cet installateur. Les autres apps du TV et l’accès root/SSH existant sont conservés. Si l’assistant sur ordinateur s’interrompt, ouvrez le même installateur et choisissez **Reprendre la réinstallation de Root**. Après vérification de la suppression, choisissez **Poursuivre l’installation de Root**. **Désinstaller Clean Your TV** seul ne lance jamais une nouvelle installation.
+**Réinstaller Root :** Choisissez **Configurer mon téléviseur → Root** avec la connexion enregistrée et confirmez **Réinstaller Root ?**. L’installateur rétablit LG Home et supprime entièrement Clean Your TV, ses outils de mise à jour, Home Helper et les préférences enregistrées. Après vérification de la suppression, il installe et active les paquets et l’environnement Root fournis avec cet installateur. Les autres apps du TV et l’accès root/SSH existant sont conservés.
+
+Si la connexion SSH est interrompue pendant la suppression, laissez le programme d’installation ouvert sur l’ordinateur. Il tentera de se reconnecter au même téléviseur et de vérifier ce qu’il reste à supprimer. Une fois la suppression complète confirmée, la réinstallation reprendra automatiquement.
+
+Si le programme ne parvient toujours pas à confirmer la suppression, arrêtez-vous. Conservez la connexion enregistrée et les données de récupération. Choisissez **Examiner les options de récupération** pour vérifier la prochaine étape avant de confirmer la suite de la suppression. Dans le même installateur, **Reprendre la réinstallation de Root** peut relancer la suppression immédiatement. Après vérification de la suppression, choisissez **Poursuivre l’installation de Root**. **Désinstaller Clean Your TV** seul ne lance jamais une nouvelle installation. Lors d’une réinstallation, votre choix actuel pour le bouton Home est présélectionné.
+
+Si le programme vous demande de rétablir LG Home au préalable, choisissez **Maintenance → Revenir à LG Home** avec la même connexion Root. Attendez la confirmation et relancez l’installation.
 
 Si l’assistant demande un redémarrage complet pendant le nettoyage, débranchez le téléviseur, rebranchez-le et allumez-le. Une fois le démarrage terminé, choisissez **J’ai redémarré le téléviseur — vérifier et continuer**.
 
@@ -169,6 +218,7 @@ Si l’assistant demande un redémarrage complet pendant le nettoyage, débranch
 
 Dans l’installateur de bureau, ouvrez **Maintenance → Options avancées → Ajuster les réglages LG (Debloat)** avec la connexion TV enregistrée. Sélectionnez les réglages à modifier, choisissez **Appliquer les réglages sélectionnés**, puis vérifiez les résultats. Si une opération reste en attente, choisissez d’abord **Examiner les options de récupération** avec sa connexion d’origine enregistrée.
 
+- [Reprendre la configuration de Root sur un LG C3](../RECOVERY.md#continue-interrupted-root-setup-on-lg-c3)
 - [Mise à jour Root interrompue](../RECOVERY.md#interrupted-standalone-root-update)
 - [Root Updater](../RECOVERY.md#standalone-root-updater-rollback-readiness)
 - [Root System Updater](../RECOVERY.md#root-system-rollback-readiness-candidate)
@@ -251,4 +301,12 @@ Conserver les réglages actuels permet de passer la personnalisation. L’interr
 
 ## Mises à jour sur un téléviseur avec root
 
+Si Root affiche uniquement **Mises à jour logicielles → Récupération**, ouvrez cette rubrique pour consulter l’état et les options de récupération. Dans ce cas, la mise à jour depuis le téléviseur est indisponible.
+
 Si un System Updater capable de se mettre à jour est configuré, utilisez **Mises à jour logicielles → Ouvrir le centre de mises à jour → Tout mettre à jour** pour Root ou No-root sur un téléviseur avec root. Gardez le téléviseur allumé jusqu’à la fin. Pour réparer uniquement l’outil de mise à jour, ouvrez Home puis **Mises à jour logicielles → Ouvrir le centre de mises à jour → Récupération → Réinstaller System Updater** ; Home et vos réglages sont conservés. No-root sans accès root utilise toujours l’installation depuis l’ordinateur. Pour mettre à jour No-root avec Ribbon, utilisez cette mise à jour complète ou le programme d’installation sur ordinateur. Un ancien Home Updater autonome peut indiquer que la mise à jour signée est indisponible.
+
+- Si le programme d’installation affichait **Root (expérimental)**, ignorez les mises à jour sur le téléviseur et la configuration de System Updater. Pour changer de version, il faut réinstaller Root depuis l’ordinateur. Ne confirmez **Réinstaller Root ?** que si vous acceptez de perdre vos réglages CYTV.
+- Pour une installation standard de Root, choisissez **Tout mettre à jour** uniquement si le bouton est actif et si la liste comprend **Environnement de contrôle de Home**.
+- L’ancien outil autonome **Mise à jour Root** met à jour uniquement Home. Pour mettre à jour toute l’installation standard de Root, [configurez d’abord System Updater](../UPDATES.md#update-an-older-root-installation-from-a-computer) puis choisissez **Mettre à jour Root depuis cet ordinateur**.
+
+En cas de doute sur le type d’installation, de mise à jour indisponible ou de récupération en attente, arrêtez-vous. Sur l’ordinateur, choisissez **Maintenance → Vérifier l’état du téléviseur** et utilisez la connexion enregistrée.

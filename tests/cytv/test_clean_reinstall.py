@@ -1,7 +1,7 @@
 """Regression for verified clean removal followed by normal Root installation."""
 import os
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from tests.cytv import test_operations
 from cytv.errors import ExistingRoot
 
@@ -336,6 +336,11 @@ class RootInventoryTests(unittest.TestCase):
 class RootInventoryRuntimeTests(unittest.TestCase):
     """Execute the real reader with Node subprocess loading forbidden; fake SSH I/O."""
     fixture=RootInventoryTests.fixture
+
+    def setUp(self):
+        clock = patch('cytv.transport.time')
+        self.addCleanup(clock.stop)
+        clock.start().monotonic.return_value = 256.0
 
     def runtime(self, apps, inputs, icon=None):
         import json,subprocess,shlex

@@ -274,6 +274,261 @@ def reconcile_firmware_access():
     return ready
 
 
+# Home Chooser mode (#997). Home Chooser (org.webosbrew.homechooser) can select
+# Root Home as the TV launcher. In that mode Clean Your TV never installs its own
+# Home routing: no guardian, broker lease or key filter. The record is created
+# once, after a verified installation, while Change Home is off, and is removed
+# with the Root state directory. It stays inside cli.py so retained runtime
+# inventories of earlier versions remain unchanged.
+EXTERNAL_HOME = 'external-home.json'
+EXTERNAL_HOME_MANAGERS = {'home-chooser': 'org.webosbrew.homechooser'}
+# Every mode that can start, confirm or trial Clean Your TV Home routing.
+EXTERNAL_HOME_LOCKED = ('enable', 'setup-enable', 'intent-trial', 'confirm', 'trial', 'emergency-trial')
+STOCK_HOME = 'com.webos.app.home'
+# On webOS 6-9 Home Chooser bind-mounts its own gate here while a launcher is selected.
+EXTERNAL_HOME_GATE = '/usr/bin/com.webos.app.home'
+# The bind source is Home Chooser's staged copy on the runtime directory's
+# filesystem: <runtime>/home-gate itself, or the file inside that directory
+# (seen with 0.3.0). Home Chooser matches its mounts by root name and device too.
+EXTERNAL_HOME_RUNTIME = '/tmp/homechooser-runtime'
+EXTERNAL_HOME_GATE_ROOTS = ('/homechooser-runtime/home-gate',
+                            '/homechooser-runtime/home-gate/homechooser-home-gate')
+MOUNTINFO = '/proc/self/mountinfo'
+
+
+class ExternalHomeLocked(ValueError):
+    """Change Home cannot be turned on while an external manager owns Home."""
+
+
+def external_home_read(root=None):
+    """Return the manager, or None when Clean Your TV may control Home.
+
+    A damaged or unexpected record raises ValueError; callers that enable
+    routing treat that as locked (fail closed).
+    """
+    root = Path(d.STATE if root is None else root)
+    path = root/EXTERNAL_HOME
+    if not os.path.lexists(path):
+        return None
+    d.trusted_dir(root)
+    value = d.safe_json(path)
+    if (not isinstance(value, dict) or set(value) != {'schema', 'manager'}
+            or type(value['schema']) is not int or value['schema'] != 1
+            or value['manager'] not in EXTERNAL_HOME_MANAGERS):
+        raise ValueError('Invalid external Home record')
+    return value['manager']
+
+
+CHOOSER_APP = Path('/media/developer/apps/usr/palm/applications/org.webosbrew.homechooser')
+
+
+def chooser_present():
+    # Keep the computer installer's explicit manager choice (#1067). Earlier TV
+    # installs retain their original activation token until the owner restores.
+    if not any(os.path.lexists(path) for path in (
+            d.STATE/'homebrew-setup.json', d.STATE/EXTERNAL_HOME,
+            d.STATE.parent/'clean-your-tv-installation/homebrew-activation-token.json')):
+        return False
+    # Only ENOENT proves absence. This observation can inhibit activation, never grant it.
+    for path in (CHOOSER_APP, Path('/var/lib/webosbrew/homechooser/home')):
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return True
+        return True
+    return external_home_gate_verified()
+
+
+def external_home_refuse(mode, root=None):
+    """Defense in depth: no routing mode starts while the record exists."""
+    if mode not in EXTERNAL_HOME_LOCKED:
+        return
+    try:
+        manager = external_home_read(root)
+    except (OSError, ValueError) as error:
+        raise ExternalHomeLocked('External Home record is unreadable; Change Home stays off') from error
+    if manager is not None or chooser_present():
+        raise ExternalHomeLocked('Home button is managed by Home Chooser')
+
+
+def external_home_annotate(status, root=None):
+    """Add the read-only external_home field to a status reply.
+
+    A later Home Chooser install locks routing without forging a setup record.
+    """
+    if not isinstance(status, dict):
+        return status
+    try:
+        manager = external_home_read(root)
+    except (OSError, ValueError):
+        manager = 'invalid'
+    if manager is None:
+        if not chooser_present():
+            return status
+        return dict(status, home_chooser_detected=True, persistent_enable_available=False)
+    if manager in EXTERNAL_HOME_MANAGERS:
+        status = external_home_project(status)
+    return dict(status, external_home=manager, persistent_enable_available=False)
+
+
+def external_home_gate_verified(path=None, runtime=None):
+    """Read-only: Home Chooser's own gate, and nothing else, is mounted over stock Home.
+
+    Every mount at the stock Home path must have Home Chooser's staged gate as its
+    bind root on the device of Home Chooser's root-owned runtime directory. An
+    unrelated mount at the same path is not Home Chooser ownership.
+    """
+    try:
+        info = os.lstat(EXTERNAL_HOME_RUNTIME if runtime is None else runtime)
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != d.EXPECTED_UID:
+            return False
+        device = '%d:%d' % (os.major(info.st_dev), os.minor(info.st_dev))
+        found = False
+        with open(MOUNTINFO if path is None else path) as stream:
+            for line in stream:
+                fields = line.split()
+                if len(fields) > 4 and fields[4] == EXTERNAL_HOME_GATE:
+                    if fields[2] != device or not fields[3].endswith(EXTERNAL_HOME_GATE_ROOTS):
+                        return False
+                    found = True
+        return found
+    except (OSError, ValueError):
+        return False
+
+
+def external_home_project(status):
+    """C1: the external manager's own gate over stock Home is expected ownership.
+
+    With a launcher selected in Home Chooser, the native stock identity check
+    fails and the backend derives `recovering`. That is not a Clean Your TV
+    recovery failure while none of its routing is active: no own mount, no
+    healthy filter, no guardian and no enabled intent. A leftover Clean Your TV
+    filter (`filter_installed`) also needs recovery, even after its guardian
+    exited. Any of those, or a mount that is not Home Chooser's own gate, keeps
+    the original recovery reporting.
+    """
+    intent, effective = status.get('intent'), status.get('effective')
+    if (status.get('backend') == 'c1-native-gate' and isinstance(intent, dict)
+            and intent.get('phase') == 'recovering' and intent.get('enabled') is False
+            and isinstance(effective, dict) and effective.get('mounted') is False
+            and effective.get('healthy') is False and effective.get('guardian_pid') == 0
+            and effective.get('filter_installed', False) is False
+            and effective.get('routing_active', False) is False
+            and effective.get('stock_verified') is False and external_home_gate_verified()):
+        return dict(status, intent=dict(intent, phase='disabled'), external_home_active=True)
+    return status
+
+
+def external_home_routing_off(status):
+    """Clean Your TV routes nothing, stock Home is effective and recovery is intact.
+
+    Mirrors the host's root_setup_inactive(): a never-activated installation or
+    an explicit Off. A pending bounded trial journal or a live guardian is not
+    off, even while the intent is None.
+    """
+    try:
+        if not isinstance(status, dict) or status['recovery'].get('integrity_verified') is not True:
+            return False
+        intent, effective = status.get('intent'), status['effective']
+        if status.get('backend') == 'c1-native-gate':
+            return (effective.get('backend') == 'c1-native-gate' and effective.get('profiles') is None
+                    and effective.get('stock_verified') is True and effective.get('mounted') is False
+                    and effective.get('healthy') is False and effective.get('guardian_pid') == 0
+                    and isinstance(intent, dict) and intent.get('phase') == 'disabled'
+                    and intent.get('enabled') is False)
+        never_activated = (status.get('journal_exists') is False and 'guardian_active' not in status
+                           and 'intent' in status and intent is None)
+        disabled = (status.get('guardian_active') is False and isinstance(intent, dict)
+                    and intent.get('enabled') is False and intent.get('phase', 'disabled') == 'disabled')
+        profiles = effective.get('profiles') or {}
+        return ((never_activated or disabled) and effective.get('sam_home') == STOCK_HOME
+                and profiles.get('defaultApps', {}).get('categories', {}).get('home') == STOCK_HOME
+                and profiles.get('idleApp', {}).get('appId') == STOCK_HOME)
+    except (AttributeError, KeyError, TypeError):
+        return False
+
+
+def external_home_setup_lease(root, operation, manager):
+    """Only the unfinished install that requested this mode, at its final readback.
+
+    The install driver passes its operation ID. The held product lease must be
+    that operation's journal, and the operation's request record must carry the
+    same lease and the saved Home Chooser selection. A different request at the
+    same stage, or one without an operation ID, is refused.
+    """
+    from update_guard import read
+    refused = ValueError('Product setup or removal is running; Home Chooser mode was not recorded')
+    if not isinstance(operation, str) or not re.fullmatch('[a-f0-9]{32}', operation):
+        raise refused
+    state = Path(root).parent/'clean-your-tv-installation'
+    value = read(state/'operation.json', d.EXPECTED_UID)
+    if (not isinstance(value, dict) or value.get('owner') != 'product' or value.get('terminal') is not False
+            or value.get('stage') != 'readback' or value.get('journal') != 'product-' + operation + '.json'):
+        raise refused
+    record = read(state/('request-' + operation + '.json'), d.EXPECTED_UID, limit=1 << 16)
+    if (not isinstance(record, dict) or record.get('operation') != operation or record.get('action') != 'install'
+            or record.get('state') != 'pending' or record.get('stage') != 'readback'
+            or record.get('lease') != value.get('id') or record.get('home_manager') != manager):
+        raise refused
+    return value
+
+
+def external_home_boot():
+    """Stop TV-installed profile routing when Chooser appears. On C1 preserve
+    only a proven external gate without an interrupted activation (#997).
+    Returning None continues ordinary boot recovery.
+    """
+    present = chooser_present()
+    # Standard backend: revoke our own pending resume before it can reclaim Home.
+    # Do not write a selection or change Home Chooser's files.
+    if present and gate_backend() is None:
+        # A fresh external installation has no routing to restore. Do not send
+        # a stock-Home command on every boot over the owner's selected launcher.
+        if not any(os.path.lexists(d.STATE/name) for name in
+                   ('persistent-intent.json', 'profile-trial.json', 'boot-continuation.json')):
+            return 'external-home'
+        return _restore_home(cancel_resume=True)
+    try:
+        if not present and external_home_read() not in EXTERNAL_HOME_MANAGERS:
+            return None
+        if gate_backend() is None or os.path.lexists(d.STATE/'c1-keyfilter/pending.json'):
+            return None
+        status = execute('status')
+    except Exception:
+        return None
+    return status if isinstance(status, dict) and status.get('external_home_active') is True else None
+
+
+def external_home_record(manager, status, root=None):
+    """Create the record once. The caller holds update_guard.control."""
+    if manager not in EXTERNAL_HOME_MANAGERS:
+        raise ValueError('Unknown external Home manager')
+    root = Path(d.STATE if root is None else root)
+    d.trusted_dir(root)
+    if external_home_read(root) == manager:
+        return {'external_home': manager, 'changed': False}
+    if not external_home_routing_off(status):
+        raise ValueError('Turn off Change Home before selecting Home Chooser')
+    fd, name = tempfile.mkstemp(dir=root, prefix='.external-home-')
+    try:
+        with os.fdopen(fd, 'w') as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            json.dump({'schema': 1, 'manager': manager}, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, root/EXTERNAL_HOME)
+        d.sync(root)
+    finally:
+        if os.path.lexists(name):
+            os.unlink(name)
+    info = (root/EXTERNAL_HOME).lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or external_home_read(root) != manager:
+        raise ValueError('External Home record readback failed')
+    return {'external_home': manager, 'changed': True}
+
+
 def _restore_home(cancel_resume):
     if cancel_resume:
         # An absent setup approval is the common case for existing installations.
@@ -393,9 +648,11 @@ def confirm_ribbon_retirement():
     return time.monotonic() < deadline
 
 
-def main(mode, transaction=None):
+def main(mode, transaction=None, operation=None):
     if os.geteuid() != 0:
         raise PermissionError('Root required')
+    if operation is not None and mode != 'external-home':
+        raise ValueError('Only Home Chooser recording takes an operation')
     if mode == 'ribbon-retire':
         if transaction is not None:
             raise ValueError('Ribbon retirement takes no arguments')
@@ -413,6 +670,23 @@ def main(mode, transaction=None):
             if transaction == 'on' and os.path.lexists(d.FAILSAFE):
                 raise ValueError('Failsafe is active')
             return domain_blocking(transaction, d.STATE)
+    if mode == 'external-home':
+        from update_guard import control, locked, ProductPending
+        if transaction not in EXTERNAL_HOME_MANAGERS:
+            raise ValueError('Unknown external Home manager')
+        try:
+            with control(d.STATE,d.EXPECTED_UID):
+                if operation is not None:
+                    raise ValueError('Product setup is not running; Home Chooser mode was not recorded')
+                return external_home_record(transaction, execute('status'))
+        except ProductPending:
+            # The install driver records the mode inside its own product lease,
+            # at the final readback before completion, bound to its operation (#997).
+            external_home_setup_lease(d.STATE, operation, transaction)
+            with locked(d.STATE,d.EXPECTED_UID):
+                if os.path.lexists(d.STATE/'update-block.json'):
+                    raise RuntimeError('Software update pending; use Root Updater Recovery before enabling Root')
+                return external_home_record(transaction, execute('status'))
     if mode in ('enable','setup-enable','intent-trial','confirm','trial','emergency-trial','boot'):
         from update_guard import control, ProductPending
         # Automatic recovery restores safely without cancelling the updater
@@ -421,12 +695,20 @@ def main(mode, transaction=None):
             return _restore_home(cancel_resume=False)
         try:
             with control(d.STATE,d.EXPECTED_UID):
+                # Home Chooser mode: Change Home can never be switched on.
+                external_home_refuse(mode)
                 if mode == 'setup-enable': return setup_enable(transaction)
-                result = execute(mode,transaction)
+                if mode == 'boot': startup_deadline = time.monotonic() + 35
+                owned = external_home_boot() if mode == 'boot' else None
+                result = execute(mode,transaction) if owned is None else owned
                 if mode == 'boot' and os.path.lexists(d.STATE/'domain-blocking.hosts'):
                     try:
-                        from boot_gate import observation
-                        if observation() == (True, False):
+                        import boot_gate
+                        # Compositor recovery without a prior resume session and
+                        # Home Chooser can both finish before the startup marker.
+                        # Share the startup budget with any wait in the backend.
+                        remaining = max(0, startup_deadline - time.monotonic())
+                        if boot_gate.wait(boot_gate.observation, timeout=remaining):
                             domain_blocking('boot', d.STATE)
                     except (OSError, ValueError, subprocess.SubprocessError):
                         pass  # Optional resolver changes never block Home recovery.
@@ -474,6 +756,8 @@ def execute(mode, transaction=None):
             try:firmware_access(lock_product=False,automatic=True,feature='weather')
             except Exception:pass  # Optional permission failure cannot block routing recovery.
         return result
+    if mode == 'status':
+        return external_home_annotate(_status(gate))
     if gate is not None:
         return gate.execute(mode, transaction, d.STATE, d.EXPECTED_UID)
     if mode == 'provision-firmware-access':
@@ -506,21 +790,25 @@ def execute(mode, transaction=None):
                 audio_main('boot')
             except Exception: pass
         return result
-    if mode == 'status':
-        from provision import verify
-        result = d.main('status')
-        try:
-            result['recovery'] = verify()
-        except (OSError, ValueError, TypeError) as exc:
-            result['recovery'] = {'integrity_verified':False,'error':str(exc)}
-        result['update_home_resume_available'] = True
-        result['candidate'] = d.CANDIDATE
-        result['persistent_enable_available'] = result['recovery'].get('integrity_verified',False)
-        from intent_runtime import coordinator
-        c = coordinator()
-        result['intent'] = c.store.read() if c is not None else None
-        return result
     raise ValueError('Expected status, trial, emergency-trial, restore, boot, enable, confirm, suspend-update, finish-update or abort-update')
+
+
+def _status(gate):
+    if gate is not None:
+        return gate.execute('status', None, d.STATE, d.EXPECTED_UID)
+    from provision import verify
+    result = d.main('status')
+    try:
+        result['recovery'] = verify()
+    except (OSError, ValueError, TypeError) as exc:
+        result['recovery'] = {'integrity_verified':False,'error':str(exc)}
+    result['update_home_resume_available'] = True
+    result['candidate'] = d.CANDIDATE
+    result['persistent_enable_available'] = result['recovery'].get('integrity_verified',False)
+    from intent_runtime import coordinator
+    c = coordinator()
+    result['intent'] = c.store.read() if c is not None else None
+    return result
 
 
 # Optional audio recovery uses the same pinned CLI destination as Home recovery.
@@ -531,6 +819,9 @@ UNSET = object()
 COMMANDS = ('status', 'enable', 'disable', 'restart-earc', 'restore-hdmi', 'restore-setting', 'boot', 'worker')
 
 
+OBSERVER_DIR = Path('/tmp/clean-your-tv-root-audio')
+
+
 class Store:
     def __init__(self, root=d.STATE):
         d.trusted_dir(Path(root))
@@ -538,22 +829,38 @@ class Store:
         self.root.mkdir(mode=0o700, exist_ok=True)
         d.trusted_dir(self.root)
 
+    def directory(self, name, create=False):
+        if name != 'observer': return self.root
+        # The heartbeat is a short lease, never durable intent or a recovery receipt.
+        if create: OBSERVER_DIR.mkdir(mode=0o700, exist_ok=True)
+        d.trusted_dir(OBSERVER_DIR)
+        if stat.S_IMODE(OBSERVER_DIR.lstat().st_mode) != 0o700:
+            raise ValueError('Unsafe audio observer directory')
+        return OBSERVER_DIR
+
     def read(self, name):
-        try: return d.safe_json(self.root/(name+'.json'))
+        try: return d.safe_json(self.directory(name)/(name+'.json'))
         except FileNotFoundError: return None
 
     def save(self, name, value):
-        fd, temporary = tempfile.mkstemp(dir=self.root, prefix='.audio-')
+        directory = self.directory(name, create=True)
+        fd, temporary = tempfile.mkstemp(dir=directory, prefix='.audio-')
         try:
             with os.fdopen(fd, 'w') as stream:
-                json.dump(value, stream); stream.flush(); os.fsync(stream.fileno())
-            os.replace(temporary, self.root/(name+'.json')); d.sync(self.root)
+                json.dump(value, stream)
+                if name != 'observer':
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            os.replace(temporary, directory/(name+'.json'))
+            if name != 'observer': d.sync(directory)
         finally:
             if os.path.lexists(temporary): os.unlink(temporary)
 
     def remove(self, name):
         if self.read(name) is not None:
-            (self.root/(name+'.json')).unlink(); d.sync(self.root)
+            directory = self.directory(name)
+            (directory/(name+'.json')).unlink()
+            if name != 'observer': d.sync(directory)
 
     @contextmanager
     def lock(self, name):
@@ -651,7 +958,7 @@ class Engine:
         # No guessed default, and no arbitrary selection from multiple routes.
         configured = configured[0] if isinstance(configured, list) and len(configured) == 1 else None
         persisted = settings.get('settings', {}).get('soundOutput')
-        if configured is None: configured = persisted
+        if 'settingsSoundOutputs' not in output: configured = persisted
         elif persisted is not None and persisted != configured: configured = None
         return dict(current=output.get('soundOutput'), configured=configured,
                     earc=settings.get('settings', {}).get('eArcSupport'))
@@ -705,15 +1012,22 @@ class Engine:
                     return self.result('route-restored')
                 if before != dict(current='external_arc',configured='external_arc',earc='on'):
                     return self.result('unsupported')
-                # Serialize the cancellation check and first write with policy changes.
-                # A failed disable request is never reported as a successful cancellation.
-                uncertain = False
-                with self.store.lock('policy'):
-                    if self.blocked() or self.store.policy() != policy:
-                        return self.result('canceled')
-                    self.store.save('pending', dict(schema=1, original='on'))
-                    try: self.write('off')
-                    except Exception: uncertain = True
+                # The operation lock owns the receipt. Disable can still win
+                # while it is syncing. Only serialize the final check and first
+                # effect with policy changes, never block Home emergency Stop.
+                if self.blocked() or self.store.policy() != policy:
+                    return self.result('canceled')
+                self.store.save('pending', dict(schema=1, original='on'))
+                submitted = uncertain = False
+                try:
+                    with self.store.lock('policy'):
+                        if self.blocked() or self.store.policy() != policy:
+                            return self.result('canceled')
+                        submitted = True
+                        try: self.write('off')
+                        except Exception: uncertain = True
+                finally:
+                    if not submitted: self.store.remove('pending')
                 if not uncertain:
                     if self.sound() != dict(current='external_arc',configured='external_arc',earc='off'):
                         return self.result('needs-restore')
@@ -869,7 +1183,9 @@ def audio_main(command, generation=None, boot=False):
         launch(store, boot=True); return dict(returnValue=True)
     if command == 'status': return engine.status()
     if command == 'disable':
-        store.stop(); return engine.status()
+        with store.lock('policy'):
+            store.stop()
+        return engine.status()
     # Snapshot before permission/readiness calls: newer emergency or disable wins.
     initial_policy, initial_stop = store.policy(), store.stop_token()
     from update_guard import control
@@ -1067,6 +1383,9 @@ def domain_blocking(action, root, *, required=False):
 
 
 def runtime_failure(mode, error):
+    if mode == 'enable':
+        from transport import enable_failure
+        return {'returnValue': False, 'root_enable_failure': enable_failure(error)}
     if mode == 'ribbon-retire':
         return {'returnValue': False, 'error': 'Ribbon retirement unavailable'}
     reply = {'returnValue': False, 'error': str(error)}
@@ -1096,9 +1415,11 @@ if __name__ == '__main__':
             print(json.dumps({'returnValue':False,'error':'Startup choices unavailable'}),flush=True)
             sys.exit(1)
     else:
-        mode = sys.argv[1] if len(sys.argv) in (2,3) else ''
+        recording = len(sys.argv) == 4 and sys.argv[1] == 'external-home'
+        mode = sys.argv[1] if len(sys.argv) in (2,3) or recording else ''
         try:
-            result = main(mode, sys.argv[2] if len(sys.argv) == 3 else None)
+            result = main(mode, sys.argv[2] if len(sys.argv) >= 3 else None,
+                          sys.argv[3] if recording else None)
             print(json.dumps({'returnValue':True,'result':result}), flush=True)
             if isinstance(result, str) and result in ('recovering', 'conflict'):
                 sys.exit(2)

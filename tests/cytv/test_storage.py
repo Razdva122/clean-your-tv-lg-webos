@@ -4,6 +4,19 @@ from cytv import failure_help, package, storage
 from cytv.errors import UserError
 
 class StorageTests(unittest.TestCase):
+    def test_exact_fit_preserves_the_reserve_without_displaying_a_deficit(self):
+        remote = Mock()
+        remote.run.return_value = '/dev/apps 32768 16256 16512 50% /media/developer'
+        messages = []
+        # 16 MiB reserve plus 128 KiB fits exactly. One more byte must fail.
+        storage.check(remote, {'/media/developer': 131072}, messages.append)
+        self.assertIn('required 16.125 MiB; available 16.125 MiB; shortfall 0.0 MiB', messages[0])
+        with self.assertRaises(storage.TVStorageShortfall) as caught:
+            storage.check(remote, {'/media/developer': 131073}, messages.append)
+        self.assertIn('shortfall 0.1 MiB', str(caught.exception))
+        self.assertEqual(caught.exception.measurements, [
+            dict(location='/media/developer', required_bytes=16908289, available_bytes=16908288)])
+
     def test_shared_partition_sums_demands_and_reports_shortfall_before_upload(self):
         remote = Mock()
         remote.run.return_value = 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/test 100000 90000 10000 90% /shared\n'
@@ -142,6 +155,52 @@ class StorageTests(unittest.TestCase):
         with patch.object(root_staging, 'inspect') as inspect:
             self.assertTrue(storage.install(remote, {'data': b'x'*1048576}, lambda _: None, root=True))
         inspect.assert_called_once_with(remote)
+
+    def test_root_ramfs_first_estimate_includes_disk_copy_and_shared_reserve(self):
+        remote = Mock()
+        commands = []
+        def read(command, **kwargs):
+            commands.append(command)
+            if command.endswith("stat -f -c '%t' /tmp"): return '858458f6'
+            if command.endswith(' /tmp'): return 'tmp 0 0 0 0% /tmp'
+            if command.endswith('/proc/meminfo'): return 'MemAvailable: 8192 kB'
+            return '/dev/data 100000 0 16384 0% /shared'
+        remote.run.side_effect = read
+        messages = []
+        with patch.object(storage, 'unpacked', return_value=1048576), self.assertRaises(storage.TVStorageShortfall) as caught:
+            storage.install(remote, {'app.ipk': b'x'*1048576}, messages.append, root=True)
+        self.assertEqual(caught.exception.measurements, [
+            dict(location='/var/lib', required_bytes=23*1048576, available_bytes=16*1048576),
+            dict(location='Temporary RAM', required_bytes=17*1048576, available_bytes=8*1048576)])
+        self.assertEqual(sum('(/var/lib)' in line for line in messages), 1)
+        self.assertEqual(sum('df -Pk' in cmd for cmd in commands), 3)
+        remote.upload.assert_not_called()
+
+    def test_disk_shortfall_survives_unknown_ram_and_includes_only_required_copy(self):
+        for root, expected in ((True, 19), (False, 18)):
+            with self.subTest(root=root):
+                remote = Mock()
+                remote.run.side_effect = ['tmp 0 0 0 0% /tmp', '858458f6',
+                                          'disk 50000 0 0 100% /var', 'apps 50000 0 50000 0% /apps',
+                                          'PRIVATE']
+                with self.assertRaises(storage.TVStorageShortfall) as caught:
+                    storage.install(remote, {'data': b'x'*1048576}, lambda _: None,
+                                    root=root, no_root_root_ssh=not root)
+                self.assertEqual(caught.exception.measurements, [
+                    dict(location='/var/lib', required_bytes=expected*1048576, available_bytes=0)])
+                self.assertNotIn('PRIVATE', str(caught.exception))
+                self.assertEqual(remote.run.call_count, 5 if root else 4)
+
+    def test_draft_recomputes_shortfall_and_ignores_unknown_locations(self):
+        from cytv.diagnostics import issue_draft
+        row = dict(location='/var/lib', required_bytes=2**21, available_bytes=2**20, shortfall_bytes='PRIVATE')
+        report = dict(action='install', reason_code='tv-storage-full', error_type='TVStorageShortfall',
+                      storage_shortfalls=[row, dict(row, location='PRIVATE')])
+        draft = issue_draft(report)
+        self.assertIn('Storage shortfall (/var/lib): 1.0 MiB', draft['body'])
+        self.assertNotIn('PRIVATE', str(draft))
+        self.assertNotIn('Storage shortfall', issue_draft(dict(report, reason_code='unknown'))['body'])
+        self.assertNotIn('Storage shortfall', issue_draft(dict(report, error_type='UserError'))['body'])
 
     def test_ramfs_memory_fallback_uses_only_reported_free_pages(self):
         for memory in ('MemFree: 65536 kB\n', 'MemAvailable: 65536 kB\nMemFree: 0 kB\n'):

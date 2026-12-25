@@ -41,6 +41,9 @@ function create(io, prepare) {
     }[kind];
     return io.readFileSync(directory + '/' + (name || kind + '.json'), 'utf8');
   };
+  result.channelRequestHints = function () {
+    return { home: true, input: true, catalog: true, ribbon: true };
+  };
   result.readChannelRecord = function (directory, kind) {
     return io.readFileSync(directory + '/' + kind + '.json', 'utf8');
   };
@@ -82,6 +85,7 @@ function load(file, storage) {
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
     module: module,
     exports: module.exports,
+    process: { hrtime: process.hrtime },
     setTimeout: setTimeout,
     clearTimeout: clearTimeout,
     require: function (name) {

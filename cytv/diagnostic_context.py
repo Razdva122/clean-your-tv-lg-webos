@@ -8,15 +8,17 @@ import stat
 from .state import private_write, sync_directory
 from .errors import LUNA_STATES, PACKAGE_FAILURE_REASONS, ROOT_UPDATE_RECOVERY_REASONS
 from .root_action_failure import ACTIVATION_CODES
+from .recovery_state import REMOVAL_COMPONENTS, RETAINED_DIR_FLAGS, ROOT_SUBMISSION_STAGES
 
 KERNEL_ARCHES = ('armv7l', 'armv7', 'armv8l', 'aarch64', 'arm64', 'x86_64', 'i686', 'unknown')
 ROOT_REQUIREMENTS = ('root-user', 'python3', 'luna-send', 'apps-directory',
                      'luna-services-directory', 'python-json', 'python-fcntl', 'python-version', 'node-version')
 
 ROOT_ACTIONS = ('inspect', 'install', 'status', 'remove', 'enable', 'restore', 'uninstall', 'clean-remove', 'clean-status')
+ROOT_UPLOAD_BOUNDARIES = ('upload-staging', 'upload-open', 'upload-stalled', 'upload-deadline', 'upload-receipt')
 ROOT_COMMAND_DETAILS = (
     ('root_action', ROOT_ACTIONS),
-    ('root_boundary', ('coordinator-stage', 'python-select', 'driver')),
+    ('root_boundary', ('coordinator-stage', 'python-select', 'driver', *ROOT_UPLOAD_BOUNDARIES)),
     ('root_interpreter', ('system-python', 'private-python')),
 )
 
@@ -43,20 +45,21 @@ CLEANUP_ERRORS = (
 
 REASONS = ('unknown', 'user-error', 'ssh-command-failed', 'ssh-exit-status-missing',
            'ssh-unreachable', 'ssh-access-denied', 'ssh-refused', 'ssh-timeout',
-           'ssh-authentication', 'ssh-identity-changed', 'ssh-trust-record', 'ssh-identity-unverified', 'host-runtime',
-           'helper-running', 'helper-state-unverified', 'root-requirements',
+           'ssh-authentication', 'ssh-identity-changed', 'ssh-trust-record', 'ssh-identity-unverified', 'ssh-key-file', 'host-runtime',
+           'helper-running', 'helper-state-unverified', 'root-requirements', 'no-root-ribbon-reinstall',
            'pending-operation', 'root-operation-unconfirmed', 'project-apps-remain', 'version-mismatch',
            'inventory-unavailable', 'graphics-unverified', 'root-home-interfaces', 'native-home-script', 'foreign-home-handoff-required',
            'root-worker-busy', 'root-access-required', 'removal-failed',
-           'cleanup-check-failed', 'controls-unverified', 'ownership-conflict', 'connection-interrupted',
+           'cleanup-check-failed', 'cleanup-scratch-unverified', 'controls-unverified', 'ownership-conflict', 'connection-interrupted',
            'operation-timeout', 'tv-storage-full', 'tv-storage-ramfs', 'tv-storage-unavailable', 'storage-preflight-failed',
            'computer-storage-full', 'computer-storage-unavailable')
 REASONS += ACTIVATION_CODES + ROOT_UPDATE_RECOVERY_REASONS
 REASONS += ('restart-unverified', 'installer-runtime-mismatch', 'clean-handoff-refused', 'foreign-home-restore-failed',
-            'pairing-rejected', 'pairing-connection-refused', 'tv-not-ready')
+            'pairing-rejected', 'pairing-connection-refused', 'tv-not-ready',
+            'home-chooser-launcher-active', 'home-chooser-missing', 'system-updates-incomplete')
 ACTIONS = ('recover', 'install', 'uninstall', 'restore', 'status', 'doctor', 'home-diagnostics',
            'enable-system-updates', 'enable-firmware-access', 'disable-firmware-access',
-           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'migrate-root-beta', 'migrate-gen2', 'clean-wam-cache', 'debloat')
+           'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'update-root', 'migrate-root-beta', 'migrate-root-startup', 'migrate-gen2', 'clean-wam-cache', 'debloat')
 PENDING_ACTIONS = (*ACTIONS, 'activate-root', 'setup-root-updater', 'archive-root-state')
 PHASES = ('launch-helper', 'verify-home-button', 'select-tv', 'inspect-tv', 'select-edition', 'prepare-payload', 'ssh-connect',
           'inspect-installation', 'pair-tv', 'read-inventory', 'install-packages',
@@ -89,14 +92,18 @@ RECOVERY_REASONS = ('original_final_readback_verified','recovery_evidence_requir
 
 ROOT_SETUP_CHECKS = ('receipt', 'stock-home', 'restored-journal', 'files', 'product',
                      'updater', 'rollback-baseline', 'updater-transaction', 'binding')
-ROOT_SETUP_REASONS = ('not-run', 'pending', 'verified', 'restoration-pending',
+ROOT_SETUP_REASONS = ('home-off-only', 'not-run', 'pending', 'verified', 'restoration-pending',
                       *(name+'-unverified' for name in ROOT_SETUP_CHECKS))
 
 
 def root_setup_summary(value):
     value = mapping(value)
     checks = mapping(value.get('checks'))
-    return {'reason': choice(value.get('reason'), ROOT_SETUP_REASONS),
+    from .root_activation_recovery import STEPS
+    binding = {}
+    if 'binding_step' in value:
+        binding['binding_step'] = choice(value['binding_step'], (*STEPS, 'unavailable', 'retired-unpublished'))
+    return {**binding, 'reason': choice(value.get('reason'), ROOT_SETUP_REASONS),
             'checks': {name: choice(checks.get(name),
                 ('not-run', 'pending', 'verified', 'unverified', 'not-required'))
                 for name in ROOT_SETUP_CHECKS}}
@@ -257,6 +264,15 @@ def tv_summary(value):
     if 'root_mrcu_probe' in value:
         from .doctor_mrcu import summary
         result['root_mrcu_probe'] = summary(value['root_mrcu_probe'])
+    if 'root_input_readiness' in value:
+        from .doctor_mrcu import readiness_summary
+        result['root_input_readiness'] = readiness_summary(value['root_input_readiness'])
+    if 'root_input_sysfs' in value:
+        from .doctor_mrcu import sysfs_summary
+        result['root_input_sysfs'] = sysfs_summary(value['root_input_sysfs'])
+    if 'root_webos6_home' in value:
+        from .doctor_webos6 import summary
+        result['root_webos6_home'] = summary(value['root_webos6_home'])
     if 'root_beta_state' in value:
         from .root_passive import beta_summary
         result['root_beta_state'] = beta_summary(value['root_beta_state'])
@@ -329,6 +345,7 @@ def tv_summary(value):
             for key in ('theme', 'weather', 'renewal', 'block_updates', 'tv_name', 'launchpoint_title', 'usage_sort') if key in settings}
     for key, allowed in (('helper_state', HELPER_STATES), ('kernel_arch', KERNEL_ARCHES),
                          ('userland_abi', ('arm32', 'arm64', 'other', 'unknown')),
+                         ('popup_output', ('1280x720', '1920x1080', 'unavailable')),
                          ('graphics_resolution', ('1280x720', '1920x1080'))):
         if key in value:
             result[key] = choice(value[key], allowed)
@@ -352,6 +369,17 @@ def tv_summary(value):
         observation = choice(value.get('root_compositor_observation'), COMPOSITOR_FAILURES, None)
         if observation is not None:
             result['root_compositor_observation'] = observation
+    if 'root_c3_setup' in value:
+        result['root_c3_setup'] = choice(value['root_c3_setup'],
+                                         ('support', 'operation', 'package', 'recovery', 'home', 'readback', 'verified'))
+    if 'root_c3_home' in value:
+        from .root_capabilities import C3_SETTINGS
+        route = mapping(value['root_c3_home'])
+        result['root_c3_home'] = {
+            'bulk': choice(route.get('bulk'), C3_SETTINGS),
+            'single': choice(route.get('single'), C3_SETTINGS),
+            'destination': choice(route.get('destination'), ('lg', 'factory-handler', 'unverified')),
+        }
     if 'root_keyfilters_probe' in value:
         probe = mapping(value['root_keyfilters_probe'])
         probe_state = choice(probe.get('state'), KEYFILTER_PROBE_STATES, None)
@@ -440,11 +468,13 @@ def checks_summary(value):
             if key in LABELS and key != 'python-runtime'}
 
 
-def worker_summary(value):
+WORKER_EXCEPTIONS = ('CalledProcessError', 'TimeoutExpired', 'ValueError', 'RuntimeError', 'OSError',
+                     'PermissionError', 'FileNotFoundError', 'TypeError', 'KeyError', 'TimeoutError', 'AttributeError')
+
+
+def worker_summary(value, *, native_install=False):
     value = mapping(value)
-    result = {'exception_type': choice(value.get('exception_type'),
-              ('CalledProcessError', 'TimeoutExpired', 'ValueError', 'RuntimeError', 'OSError',
-               'PermissionError', 'FileNotFoundError', 'TypeError', 'KeyError', 'TimeoutError', 'AttributeError'))}
+    result = {'exception_type': choice(value.get('exception_type'), WORKER_EXCEPTIONS)}
     for key, low, high in (('exit_status', -255, 255), ('errno', 0, 4095)):
         item = value.get(key)
         if type(item) is int and low <= item <= high:
@@ -453,16 +483,30 @@ def worker_summary(value):
     from .errors import cleanup_readback_details, home_conflict_details
     result.update(cleanup_readback_details(value.get('cleanup_readback')))
     result.update(home_conflict_details(value.get('home_conflict_paths')))
+    preview=choice(value.get('preview_check'), ('preview_state_changed','preview_fence_unverified',
+                  'preview_registration_unverified','preview_process_unverified','preview_restart_unverified',
+                  'installer_not_idle','preview_inventory_unavailable','preview_process_unavailable',
+                  'preview_installer_unavailable'), None)
+    if preview is not None:result['preview_check']=preview
     raw_probe=mapping(value.get('cleanup_probe'))
     probe=root_driver_details(raw_probe)
     if probe and value.get('cleanup_step')=='runtime-restore':
         reason=choice(raw_probe.get('native_reason'),('effect_busy','ui_release_failed'),None)
         if reason is not None:probe['native_reason']=reason
         if reason=='ui_release_failed':
+            close = raw_probe.get('close_result')
+            if isinstance(close,str) and re.fullmatch(r'command-failed|invalid-reply|legacy-not-running-no-code|legacy-no-app-description|rejected(?:--?[0-9]{1,4})?',close):
+                probe['close_result']=close
             check=choice(raw_probe.get('restore_check'),('native-stop-unverified','stock-foreground-unavailable',
                 'stock-foreground-unverified','stock-surface-unavailable','stock-surface-unverified',
                 'stock-routing-unverified'),None)
             if check is not None:probe['restore_check']=check
+            surface = raw_probe.get('surface_result')
+            if type(surface) is str and (
+                    check == 'stock-surface-unavailable' and surface == 'unreadable'
+                    or check == 'stock-surface-unverified' and surface in (
+                        'cytv-visible', 'home-unconfirmed', 'other-visible', 'unknown', 'unreadable')):
+                probe['surface_result'] = surface
     if probe:result['cleanup_probe']=probe
     inspect_check=choice(value.get('inspect_check'), ('restart_required', 'support_stage_remains', 'live_original_worker',
                   'project_apps_remain', 'restored_routes_changed', 'startup_remains',
@@ -487,7 +531,12 @@ def worker_summary(value):
         if type(code) is int and -(2**31)<=code<2**31:result['luna']['error_code']=code
     from .errors import root_driver_details
     driver=root_driver_details(value.get('root_driver'))
-    if driver:result['root_driver']=driver
+    if driver:
+        outcome = mapping(value.get('root_driver')).get('activity_create')
+        if (native_install and driver['exception_type'] == 'CalledProcessError' and driver.get('exit_status') == 1
+                and outcome in ('negative-reply', 'access-denied', 'no-reply', 'accepted')):
+            driver['activity_create'] = outcome
+        result['root_driver'] = driver
     return result
 
 
@@ -511,7 +560,10 @@ def product_summary(value):
     result = {key: choice(value[key], allowed) for key, allowed in
               (('state', STATES), ('stage', STAGES), ('code', CODES)) if key in value}
     for key in ('failure','last_failure'):
-        if key in value:result[key] = worker_summary(value[key])
+        if key in value:
+            native = (key == 'failure' and value.get('stage') == 'root-deploy'
+                      and value.get('state') == 'recovery_required' and value.get('home_changed') is False)
+            result[key] = worker_summary(value[key], native_install=native)
     if 'cleanup_error' in value:
         result['cleanup_error'] = choice(value['cleanup_error'], CLEANUP_ERRORS)
         if result['cleanup_error'] == 'owned-process-still-used':
@@ -606,6 +658,9 @@ def status_summary(value):
         if evidence := restart_evidence(removal.get('restart_evidence')):
             result['removal']['restart_evidence'] = evidence
         result['removal'].update(catalog_summary(removal))
+    if 'saved_tv_removal' in value:
+        from .root_passive import removal_snapshot
+        result['saved_tv_removal'] = removal_snapshot(value['saved_tv_removal'])
     if 'removal_binding' in value:
         result['removal_binding'] = removal_binding_summary(value['removal_binding'])
     if 'observer' in device:
@@ -641,7 +696,8 @@ def status_summary(value):
                 components[name] = app['version']
         result['components'] = components
     if 'observation_phase' in value:
-        result['observation_phase']=choice(value['observation_phase'],('before-enable',))
+        result['observation_phase'] = choice(value['observation_phase'], (
+            'before-enable', 'after-enable-attempt', 'after-enable-unconfirmed'))
     if 'helper_state' in device:
         result['helper_state'] = choice(device['helper_state'], HELPER_STATES)
     if 'home_input' in device:
@@ -649,7 +705,8 @@ def status_summary(value):
     if 'product' in device:
         result['product'] = product_summary(device['product'])
     if 'deployment_stage' in value or 'deployment_stage' in device:
-        result['deployment_stage'] = choice(value.get('deployment_stage', device.get('deployment_stage')), STAGES)
+        result['deployment_stage'] = choice(value.get('deployment_stage', device.get('deployment_stage')),
+                                            (*STAGES, *ROOT_SUBMISSION_STAGES))
     if type(value.get('can_resume_root_setup')) is bool:
         result['can_resume_root_setup'] = value['can_resume_root_setup']
     updater = mapping(device.get('system_updater'))
@@ -657,7 +714,7 @@ def status_summary(value):
         result['system_updater'] = {key: updater[key] for key in ('present', 'bootstrap_complete', 'disabled') if type(updater.get(key)) is bool}
     runtime = mapping(device.get('result', device))
     for key in ('removed','verified_clean','private_cleanup_verified','legacy_registrations_unverified',
-                'empty_helper_dirs_retained', 'empty_service_dirs_retained'):
+                *RETAINED_DIR_FLAGS):
         if type(value.get(key)) is bool:result[key]=value[key]
     for key in ('guardian_active', 'journal_exists', 'recovery_integrity_verified', 'home_enabled'):
         if type(runtime.get(key)) is bool:
@@ -722,6 +779,15 @@ def failure_summary(value):
     for key, allowed in ROOT_COMMAND_DETAILS:
         if key in command and type(command[key]) is str and command[key] in allowed:
             result.setdefault('ssh_command', {})[key] = command[key]
+    ssh = result.get('ssh_command', {})
+    if (ssh.get('root_action'), ssh.get('root_boundary'), ssh.get('exit_status')) == ('enable', 'driver', 1):
+        from .root_action_failure import DEADLINE_FRAMES, enable_failure_details
+        original = command.get('enable_failure')
+        detail = enable_failure_details(original)
+        if detail:
+            if detail['reason'] == 'observer-not-ready' and 'deadline_frame' in original:
+                detail['deadline_frame'] = choice(original['deadline_frame'], DEADLINE_FRAMES)
+            ssh['enable_failure'] = detail
     if 'tv' in value:
         result['tv'] = tv_summary(value['tv'])
     if version(value.get('cytv_version')):
@@ -736,6 +802,8 @@ def failure_summary(value):
                  'state': choice(luna.get('state'), LUNA_STATES)}
         if 'reason' in luna:
             clean['reason'] = choice(luna.get('reason'), PACKAGE_FAILURE_REASONS)
+        if clean['operation'] == 'package-install' and 'component' in luna:
+            clean['component'] = choice(luna['component'], (*REMOVAL_COMPONENTS.values(), 'tile'))
         for key in ('error_code', 'details_error_code', 'status_value'):
             item = luna.get(key)
             clean[key] = item if type(item) is int and -(2**31) <= item < 2**31 else None
@@ -916,6 +984,16 @@ def issue_summary(value):
     value = mapping(value)
     current = _issue_observation(value)
     pending = mapping(value.get('pending'))
+    # A successful Status exchange can still leave the saved request unverified.
+    # Keep the initiating failure in history, including any earlier upload timeout.
+    product = mapping(mapping(value.get('status')).get('product'))
+    if (current['action'] == 'status' and current['reason'] == 'unknown' and value.get('error_type') is None
+            and value.get('edition') == 'root' and value.get('root_variant') != 'node012-beta'
+            and pending.get('action') == 'install' and pending.get('stage') == 'coordinator-submitted'
+            and mapping(value.get('recovery')).get('reason') == 'observation-unverified'
+            and product.get('stage') == 'blocked' and product.get('can_resume') is False
+            and mapping(product.get('passive')).get('status') in ('missing', 'unsafe', 'inconsistent', 'unavailable')):
+        current['reason'] = 'root-operation-unconfirmed'
     first = mapping(value.get('first_failure'))
     previous = mapping(value.get('previous_attempt_failure'))
     goal = current['action']

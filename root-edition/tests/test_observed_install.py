@@ -14,7 +14,7 @@ class Fake:
  def communicate(self,timeout):return b'',b''
  def close(self):self.stdout.close();os.close(self.writer)
 class Tests(unittest.TestCase):
- def run_case(self,final=True,mismatch=False,active=False,callback=None,accepted_event=False,accept_error=False,ready_callback=None,check_stage=False,completed_callback=None):
+ def run_case(self,final=True,mismatch=False,active=False,callback=None,accepted_event=False,accept_error=False,ready_callback=None,check_stage=False,completed_callback=None,direct_reply=None):
   tmp=tempfile.TemporaryDirectory();root=Path(tmp.name);source=root/'private';source.mkdir(mode=0o700)
   package=source/'test.ipk';package.write_bytes(b'verified package');package.chmod(0o600)
   public=root/'public'
@@ -33,7 +33,7 @@ class Tests(unittest.TestCase):
      self.assertEqual(Path(ipk).parent.stat().st_mode & 0o777,0o755)
      self.assertEqual(source.stat().st_mode & 0o777,0o700)
      self.assertEqual(package.stat().st_mode & 0o777,0o600)
-    p.send({'statusValue':37})
+    p.send({'statusValue':37} if direct_reply is None else direct_reply)
     if accepted_event:procs[0].send({'id':'test.app','returnValue':False if accept_error else True,'statusValue':37,'details':{'packageId':'test.app','ipkFile':ipk,'client':'wrong' if mismatch else 'com.webos.lunasend-42'}})
     if final:procs[0].send({'message':'Готово','id':'test.app','statusValue':30,'details':{'packageId':'test.app','ipkFile':ipk,'client':'wrong' if mismatch else 'com.webos.lunasend-42'}})
    p.uri=args[2];return p
@@ -98,10 +98,95 @@ class Tests(unittest.TestCase):
  def test_matching_independent_completion(self):self.assertTrue(self.run_case()[0]['completed'])
  def test_missing_completion_unknown(self):
   with self.assertRaises(OutcomeUnknown):self.run_case(final=False)
+ def test_direct_install_failure_is_reported_without_claiming_an_outcome(self):
+  from deploy import install_failure, install_failure_details
+  from cytv.errors import root_driver_details
+  event={'returnValue':False,'errorCode':-102,'errorText':'PRIVATE'}
+  accepted=[];completed=[]
+  with self.assertRaises(OutcomeUnknown) as caught:
+   self.run_case(final=False,check_stage=True,callback=accepted.append,
+                 completed_callback=completed.append,direct_reply=event)
+  detail=install_failure_details(install_failure(caught.exception,attempt='a'*32),'a'*32)
+  report=root_driver_details(detail)
+  self.assertEqual(report['exception_type'],'InstallReplyRejected')
+  self.assertEqual(report['luna_error_code'],-102)
+  self.assertNotIn('PRIVATE',json.dumps(report))
+  self.assertEqual((accepted,completed),([],[]))
+ def test_only_a_negative_reply_for_this_request_is_reported(self):
+  for event in ({'returnValue':True,'subscribed':True},
+                {'returnValue':False,'id':'other','errorCode':-102}, []):
+   with self.subTest(event=event),self.assertRaisesRegex(OutcomeUnknown,'No matching backend completion'):
+    self.run_case(final=False,direct_reply=event)
+ def test_independent_completion_remains_authoritative(self):
+  result,_=self.run_case(direct_reply={'returnValue':False,'errorCode':-102})
+  self.assertTrue(result['completed'])
  def test_other_client_completion_unknown(self):
   with self.assertRaises(OutcomeUnknown):self.run_case(mismatch=True)
  def test_nonidle_refuses_start(self):
   with self.assertRaises(OutcomeUnknown):self.run_case(active=True)
+class EmbeddedSubmission(unittest.TestCase):
+ def run_pair(self, change=None, initial=None):
+  from observed_install import _install
+  app='com.cleanyourtv.root.preview'
+  path='/var/lib/clean-your-tv-installer/cytv-root-install-'+'a'*64+'/package.ipk'
+  processes=[]
+  def start(args, **kw):
+   p=Fake(100+len(processes));processes.append(p)
+   if len(processes)==1:
+    p.send(initial if initial is not None else dict(subscribed=True,returnValue=True,status=dict(apps=[])))
+   else:
+    for channel,process in enumerate(processes):
+     events=[]
+     if channel:events.append(dict(returnValue=True,subscribed=True))
+     for status in (35,36,37,11,30):
+      events.append(dict(id=app,statusValue=status,details=dict(ipkFile=path,packageId='' if status in (35,36) else app,
+         state='installed' if status==30 else 'installing' if status==11 else 'ipk parsing')))
+     if change:change(channel,events,process)
+     for event in events:process.send(event)
+   return p
+  try:
+   with patch('observed_install.subprocess.Popen',start):
+    return _install(app,path,timeout=.1,private_submission=True)
+  finally:
+   for p in processes:p.close()
+
+ def test_negative_or_ambiguous_snapshot_never_submits(self):
+  def submitted(*args):self.fail('Submission despite an invalid initial snapshot')
+  idle=dict(subscribed=True,returnValue=True,status=dict(apps=[]))
+  for initial in (dict(idle,errorCode=-1),dict(idle,subscribed=1),[],dict(idle,status=dict(apps=['other']))):
+   with self.subTest(initial=initial),self.assertRaises(OutcomeUnknown):self.run_pair(submitted,initial)
+
+ def test_original_pair_is_required_again_on_readback(self):
+  from installation import terminal_install
+  result=self.run_pair()
+  app=result['event']['id']
+  self.assertNotIn('client',result['event']['details'])
+  self.assertTrue(terminal_install(result,app))
+  self.assertFalse(terminal_install(result,'com.cleanyourtv.root.updater'))
+  self.assertFalse(terminal_install(dict(result,submission=None),app))
+  result['submission']['request'][-1]['details']['ipkFile']='/other'
+  self.assertFalse(terminal_install(result,app))
+
+ def test_same_id_broadcast_and_incomplete_pairs_never_authorize_activation(self):
+  for case in ('no-ack','no-acceptance','missing-terminal','foreign-path','other-client','empty-client',
+               'rejected','ambiguous','disconnected','wrong-state','out-of-order','other-app','unexpected-progress'):
+   def change(channel,events,process):
+    if not channel and case!='other-client':return
+    if case=='no-ack':events.pop(0)
+    if case=='no-acceptance':events.pop(-3)
+    if case=='missing-terminal':events.pop()
+    if case=='foreign-path':events[-1]['details']['ipkFile']='/other/package.ipk'
+    if case=='other-client':events[-3]['details']['client']='com.webos.lunasend-999'
+    if case=='empty-client':events[-1]['details']['client']=''
+    if case=='rejected':events[0]['returnValue']=False
+    if case=='ambiguous':events.insert(-1,events[-3])
+    if case=='disconnected':process.terminate()
+    if case=='wrong-state':events[-1]['details']['state']='failed'
+    if case=='out-of-order':events[-1],events[-3]=events[-3],events[-1]
+    if case=='other-app':events[1]['id']='other'
+    if case=='unexpected-progress':events[-2]['statusValue']=44
+   with self.subTest(case=case),self.assertRaises(OutcomeUnknown):self.run_pair(change)
+
 if __name__=='__main__':unittest.main()
 
 class RemoveTests(unittest.TestCase):

@@ -24,11 +24,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Update complete. Your apps and settings are preserved.',
       'Recovery': 'Recovery',
+      'Recovery busy': 'Recovery busy',
       'Rollback version: {version}': 'Rollback version: {version}',
       'No saved update is available to roll back.':
         'No saved update is available to roll back.',
       'The previous version has already been restored.':
         'The previous version has already been restored.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'The rollback result is unknown. Do not retry or delete recovery data.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'The update result is unknown. Do not retry or delete recovery data.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Rollback is blocked until the installer has definitely stopped. Refresh status to check.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -285,11 +290,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Update abgeschlossen. Deine Apps und Einstellungen bleiben erhalten.',
       'Recovery': 'Wiederherstellung',
+      'Recovery busy': 'Wiederherstellungsdienst ist beschäftigt',
       'Rollback version: {version}': 'Version für die Rückkehr: {version}',
       'No saved update is available to roll back.':
         'Kein gespeichertes Update für die Rückkehr verfügbar.',
       'The previous version has already been restored.':
         'Die vorherige Version wurde bereits wiederhergestellt.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Das Ergebnis des Rollbacks ist unbekannt. Wiederhole den Vorgang nicht und lösche keine Wiederherstellungsdaten.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Das Ergebnis des Updates ist unbekannt. Wiederhole den Vorgang nicht und lösche keine Wiederherstellungsdaten.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Die Rückkehr ist gesperrt, bis das Installationsprogramm sicher beendet ist. Aktualisiere den Status zur Prüfung.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -552,11 +562,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Actualización completada. Tus aplicaciones y ajustes se han conservado.',
       'Recovery': 'Recuperación',
+      'Recovery busy': 'El servicio de recuperación está ocupado',
       'Rollback version: {version}': 'Versión para restaurar: {version}',
       'No saved update is available to roll back.':
         'No hay una actualización guardada para restaurar.',
       'The previous version has already been restored.':
         'La versión anterior ya se ha restaurado.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Se desconoce el resultado de la reversión. No vuelvas a intentarlo ni borres los datos de recuperación.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Se desconoce el resultado de la actualización. No vuelvas a intentarlo ni borres los datos de recuperación.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'La restauración está bloqueada hasta confirmar que el instalador se ha detenido. Actualiza el estado para comprobarlo.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -819,11 +834,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Atualização concluída. Seus aplicativos e configurações foram preservados.',
       'Recovery': 'Recuperação',
+      'Recovery busy': 'O serviço de recuperação está ocupado',
       'Rollback version: {version}': 'Versão para restaurar: {version}',
       'No saved update is available to roll back.':
         'Não há atualização salva para reverter.',
       'The previous version has already been restored.':
         'A versão anterior já foi restaurada.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'O resultado da reversão é desconhecido. Não tente novamente nem apague os dados de recuperação.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'O resultado da atualização é desconhecido. Não tente novamente nem apague os dados de recuperação.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'A reversão fica bloqueada até confirmar que o instalador parou. Atualize o status para verificar.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -1084,11 +1104,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Mise à jour terminée. Vos applications et réglages sont conservés.',
       'Recovery': 'Récupération',
+      'Recovery busy': 'Le service de récupération est occupé',
       'Rollback version: {version}': 'Version à restaurer : {version}',
       'No saved update is available to roll back.':
         'Aucune mise à jour enregistrée ne permet un retour en arrière.',
       'The previous version has already been restored.':
         'La version précédente a déjà été restaurée.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Le résultat du retour à la version précédente est inconnu. Ne réessayez pas et ne supprimez pas les données de récupération.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Le résultat de la mise à jour est inconnu. Ne réessayez pas et ne supprimez pas les données de récupération.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Le retour en arrière est bloqué tant que l’arrêt du programme d’installation n’est pas confirmé. Actualisez l’état pour vérifier.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -1347,11 +1372,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Aggiornamento completato. App e impostazioni sono state conservate.',
       'Recovery': 'Ripristino',
+      'Recovery busy': 'Il servizio di ripristino è occupato',
       'Rollback version: {version}': 'Versione da ripristinare: {version}',
       'No saved update is available to roll back.':
         'Nessun aggiornamento salvato disponibile per il ripristino.',
       'The previous version has already been restored.':
         'La versione precedente è già stata ripristinata.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'L’esito del ripristino della versione precedente è sconosciuto. Non riprovare e non eliminare i dati di recupero.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'L’esito dell’aggiornamento è sconosciuto. Non riprovare e non eliminare i dati di recupero.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Il ripristino è bloccato finché non si conferma che il programma di installazione si è fermato. Aggiorna lo stato per verificare.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -1612,11 +1642,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         '업데이트가 완료되었습니다. 앱과 설정이 보존되었습니다.',
       'Recovery': '복구',
+      'Recovery busy': '복구 서비스가 사용 중입니다',
       'Rollback version: {version}': '복원할 버전: {version}',
       'No saved update is available to roll back.':
         '되돌릴 수 있는 저장된 업데이트가 없습니다.',
       'The previous version has already been restored.':
         '이전 버전이 이미 복원되었습니다.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        '이전 버전으로 복원한 결과를 확인할 수 없습니다. 다시 시도하거나 복구 데이터를 삭제하지 마세요.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        '업데이트 결과를 확인할 수 없습니다. 다시 시도하거나 복구 데이터를 삭제하지 마세요.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         '설치 프로그램이 완전히 중지될 때까지 복원이 차단됩니다. 상태를 새로 고쳐 확인하세요.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -1869,11 +1904,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'अपडेट पूरा हुआ। आपके ऐप और सेटिंग सुरक्षित हैं।',
       'Recovery': 'रिकवरी',
+      'Recovery busy': 'रिकवरी सेवा व्यस्त है',
       'Rollback version: {version}': 'वापस जाने का संस्करण: {version}',
       'No saved update is available to roll back.':
         'वापस जाने के लिए कोई सहेजा गया अपडेट उपलब्ध नहीं है।',
       'The previous version has already been restored.':
         'पिछला संस्करण पहले ही बहाल हो चुका है।',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'रोलबैक का नतीजा पता नहीं है। दोबारा कोशिश न करें और रिकवरी डेटा न मिटाएँ।',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'अपडेट का नतीजा पता नहीं है। दोबारा कोशिश न करें और रिकवरी डेटा न मिटाएँ।',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'इंस्टॉलर के पूरी तरह रुकने की पुष्टि होने तक वापसी अवरुद्ध है। जाँचने के लिए स्थिति ताज़ा करें।',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -2130,11 +2170,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Aktualizacja zakończona. Aplikacje i ustawienia zostały zachowane.',
       'Recovery': 'Odzyskiwanie',
+      'Recovery busy': 'Usługa odzyskiwania jest zajęta',
       'Rollback version: {version}': 'Wersja do przywrócenia: {version}',
       'No saved update is available to roll back.':
         'Brak zapisanego uaktualnienia do cofnięcia.',
       'The previous version has already been restored.':
         'Poprzednia wersja została już przywrócona.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Nie wiadomo, czy przywrócono poprzednią wersję. Nie ponawiaj próby ani nie usuwaj danych odzyskiwania.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Nie wiadomo, czy aktualizacja się powiodła. Nie ponawiaj próby ani nie usuwaj danych odzyskiwania.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Cofnięcie jest zablokowane do potwierdzonego zatrzymania instalatora. Odśwież stan, aby sprawdzić.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -2391,11 +2436,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Обновление завершено. Приложения и настройки сохранены.',
       'Recovery': 'Восстановление',
+      'Recovery busy': 'Служба восстановления занята',
       'Rollback version: {version}': 'Версия для отката: {version}',
       'No saved update is available to roll back.':
         'Нет сохранённого обновления для отката.',
       'The previous version has already been restored.':
         'Предыдущая версия уже восстановлена.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Результат отката неизвестен. Не повторяйте операцию и не удаляйте данные для восстановления.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Результат обновления неизвестен. Не повторяйте операцию и не удаляйте данные для восстановления.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Откат заблокирован до подтверждённой остановки установщика. Обновите состояние для проверки.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -2659,10 +2709,15 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         '更新完成。应用和设置已保留。',
       'Recovery': '恢复',
+      'Recovery busy': '恢复服务正忙',
       'Rollback version: {version}': '可回退版本：{version}',
       'No saved update is available to roll back.':
         '没有已保存的更新可供回退。',
       'The previous version has already been restored.': '上一版本已恢复。',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        '回退结果未知。请勿重试或删除恢复数据。',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        '更新结果未知。请勿重试或删除恢复数据。',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         '在确认安装程序已停止前，无法回退。请刷新状态以检查。',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -2906,10 +2961,15 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         '更新完成。應用程式和設定已保留。',
       'Recovery': '還原',
+      'Recovery busy': '還原服務忙碌中',
       'Rollback version: {version}': '可回復的版本：{version}',
       'No saved update is available to roll back.':
         '沒有已儲存的更新可供回復舊版。',
       'The previous version has already been restored.': '上一版本已還原。',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        '回復舊版的結果不明。請勿重試或刪除復原資料。',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        '更新結果不明。請勿重試或刪除復原資料。',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         '在確認安裝程式已停止前，無法回復舊版。請重新整理狀態以檢查。',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -3375,11 +3435,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Aktualizace dokončena. Aplikace a nastavení byly zachovány.',
       'Recovery': 'Obnovení',
+      'Recovery busy': 'Služba obnovení je zaneprázdněná',
       'Rollback version: {version}': 'Verze pro návrat: {version}',
       'No saved update is available to roll back.':
         'Není uložena žádná aktualizace, ke které se lze vrátit.',
       'The previous version has already been restored.':
         'Předchozí verze již byla obnovena.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Výsledek návratu k předchozí verzi není znám. Neopakujte akci ani nemažte data pro obnovení.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Výsledek aktualizace není znám. Neopakujte akci ani nemažte data pro obnovení.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Návrat k předchozí verzi je blokován, dokud se instalační program prokazatelně nezastaví. Ověřte to obnovením stavu.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -4072,11 +4137,16 @@ if (window.HomeI18n)
       'Update complete. Your apps and settings are preserved.':
         'Actualizare finalizată. Aplicațiile și setările tale au fost păstrate.',
       'Recovery': 'Recuperare',
+      'Recovery busy': 'Serviciul de recuperare este ocupat',
       'Rollback version: {version}': 'Versiune pentru revenire: {version}',
       'No saved update is available to roll back.':
         'Nu există nicio actualizare salvată la care să revii.',
       'The previous version has already been restored.':
         'Versiunea anterioară a fost deja restaurată.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Rezultatul revenirii la versiunea anterioară este necunoscut. Nu încerca din nou și nu șterge datele de recuperare.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Rezultatul actualizării este necunoscut. Nu încerca din nou și nu șterge datele de recuperare.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Revenirea rămâne blocată până când programul de instalare s-a oprit complet. Reîmprospătează starea pentru a verifica.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -4162,11 +4232,12 @@ if (window.HomeI18n)
         'Se restaurează LG Home înainte de instalare…',
       'Installing Root update. Keep the TV powered on.':
         'Se instalează actualizarea Root. Lasă televizorul pornit.',
-      'Opening the updated Root launcher…': 'Se deschide Home Root actualizat…',
+      'Opening the updated Root launcher…':
+        'Se deschide Clean Your TV Home actualizat…',
       'Restoring the previous Root package and saved profile…':
         'Se restaurează pachetul Root anterior și profilul salvat…',
       'Checking the restored Root launcher and saved profile…':
-        'Se verifică aplicația Home Root restaurată și profilul salvat…',
+        'Se verifică aplicația Clean Your TV Home restaurată și profilul salvat…',
       'Recovery required. LG Home remains selected. Recover status first; rollback stays blocked until the installer has definitely stopped.':
         'Este necesară recuperarea. LG Home rămâne selectat. Recuperează mai întâi starea. Revenirea rămâne blocată până când programul de instalare s-a oprit complet.',
       'Update stopped before replacement. Check status before trying again.':
@@ -4364,5 +4435,167 @@ if (window.HomeI18n)
         'Profilul pentru actualizarea sistemului nu a fost disponibil la timp',
       'Legacy updater permissions changed; computer recovery required':
         'Permisiunile programului vechi de actualizare s-au modificat. Este necesară recuperarea de pe computer.'
+    }
+  });
+// Home Chooser mode (#997).
+if (window.HomeI18n)
+  window.HomeI18n.add({
+    en: {
+      'Restore LG Home in Home Chooser': 'Restore LG Home in Home Chooser',
+      'Select LG Home in Home Chooser.': 'Select LG Home in Home Chooser.',
+      'Opening Home Chooser…': 'Opening Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Could not open Home Chooser. Try again.',
+      'Home button is managed by Home Chooser.':
+        'Home button is managed by Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Home opens the launcher selected in Home Chooser.'
+    },
+    cs: {
+      'Restore LG Home in Home Chooser': 'Obnovit LG Home v Home Chooser',
+      'Select LG Home in Home Chooser.': 'V Home Chooser vyberte LG Home.',
+      'Opening Home Chooser…': 'Otevírání Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Home Chooser se nepodařilo otevřít. Zkuste to znovu.',
+      'Home button is managed by Home Chooser.':
+        'Tlačítko Home spravuje Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Tlačítko Home otevře spouštěč vybraný v Home Chooser.'
+    },
+    de: {
+      'Restore LG Home in Home Chooser':
+        'LG Home über Home Chooser wiederherstellen',
+      'Select LG Home in Home Chooser.':
+        'Wählen Sie in Home Chooser LG Home aus.',
+      'Opening Home Chooser…': 'Home Chooser wird geöffnet…',
+      'Could not open Home Chooser. Try again.':
+        'Home Chooser konnte nicht geöffnet werden. Versuche es erneut.',
+      'Home button is managed by Home Chooser.':
+        'Die Home-Taste wird von Home Chooser verwaltet.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Die Home-Taste öffnet den in Home Chooser ausgewählten Launcher.'
+    },
+    es: {
+      'Restore LG Home in Home Chooser': 'Restaurar LG Home en Home Chooser',
+      'Select LG Home in Home Chooser.': 'Selecciona LG Home en Home Chooser.',
+      'Opening Home Chooser…': 'Abriendo Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'No se pudo abrir Home Chooser. Inténtalo de nuevo.',
+      'Home button is managed by Home Chooser.':
+        'Home Chooser gestiona el botón Home.',
+      'Home opens the launcher selected in Home Chooser.':
+        'El botón Home abre el launcher seleccionado en Home Chooser.'
+    },
+    'pt-BR': {
+      'Restore LG Home in Home Chooser': 'Restaurar o LG Home no Home Chooser',
+      'Select LG Home in Home Chooser.': 'Selecione o LG Home no Home Chooser.',
+      'Opening Home Chooser…': 'Abrindo Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Não foi possível abrir o Home Chooser. Tente novamente.',
+      'Home button is managed by Home Chooser.':
+        'O botão Home é gerenciado pelo Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'O botão Home abre o launcher selecionado no Home Chooser.'
+    },
+    fr: {
+      'Restore LG Home in Home Chooser': 'Restaurer LG Home dans Home Chooser',
+      'Select LG Home in Home Chooser.':
+        'Sélectionnez LG Home dans Home Chooser.',
+      'Opening Home Chooser…': 'Ouverture de Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Impossible d’ouvrir Home Chooser. Réessayez.',
+      'Home button is managed by Home Chooser.':
+        'Le bouton Home est géré par Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Le bouton Home ouvre le lanceur sélectionné dans Home Chooser.'
+    },
+    it: {
+      'Restore LG Home in Home Chooser': 'Ripristina LG Home in Home Chooser',
+      'Select LG Home in Home Chooser.': 'Seleziona LG Home in Home Chooser.',
+      'Opening Home Chooser…': 'Apertura di Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Impossibile aprire Home Chooser. Riprova.',
+      'Home button is managed by Home Chooser.':
+        'Il tasto Home è gestito da Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Il tasto Home apre il launcher selezionato in Home Chooser.'
+    },
+    ko: {
+      'Restore LG Home in Home Chooser': 'Home Chooser에서 LG Home 복원',
+      'Select LG Home in Home Chooser.':
+        'Home Chooser에서 LG Home을 선택하세요.',
+      'Opening Home Chooser…': 'Home Chooser를 여는 중…',
+      'Could not open Home Chooser. Try again.':
+        'Home Chooser를 열 수 없습니다. 다시 시도하세요.',
+      'Home button is managed by Home Chooser.':
+        'Home 버튼은 Home Chooser가 관리합니다.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Home 버튼을 누르면 Home Chooser에서 선택한 런처가 열립니다.'
+    },
+    hi: {
+      'Restore LG Home in Home Chooser': 'Home Chooser में LG Home बहाल करें',
+      'Select LG Home in Home Chooser.': 'Home Chooser में LG Home चुनें।',
+      'Opening Home Chooser…': 'Home Chooser खोला जा रहा है…',
+      'Could not open Home Chooser. Try again.':
+        'Home Chooser नहीं खुल सका। दोबारा कोशिश करें।',
+      'Home button is managed by Home Chooser.':
+        'Home बटन को Home Chooser संभालता है।',
+      'Home opens the launcher selected in Home Chooser.':
+        'Home बटन Home Chooser में चुना गया लॉन्चर खोलता है।'
+    },
+    pl: {
+      'Restore LG Home in Home Chooser': 'Przywróć LG Home w Home Chooser',
+      'Select LG Home in Home Chooser.': 'Wybierz LG Home w Home Chooser.',
+      'Opening Home Chooser…': 'Otwieranie Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Nie można otworzyć Home Chooser. Spróbuj ponownie.',
+      'Home button is managed by Home Chooser.':
+        'Przyciskiem Home zarządza Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Przycisk Home otwiera launcher wybrany w Home Chooser.'
+    },
+    ro: {
+      'Restore LG Home in Home Chooser': 'Restabilește LG Home în Home Chooser',
+      'Select LG Home in Home Chooser.': 'Selectează LG Home în Home Chooser.',
+      'Opening Home Chooser…': 'Se deschide Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Home Chooser nu a putut fi deschis. Încearcă din nou.',
+      'Home button is managed by Home Chooser.':
+        'Butonul Home este gestionat de Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Butonul Home deschide launcherul selectat în Home Chooser.'
+    },
+    ru: {
+      'Restore LG Home in Home Chooser': 'Восстановить LG Home в Home Chooser',
+      'Select LG Home in Home Chooser.': 'Выберите LG Home в Home Chooser.',
+      'Opening Home Chooser…': 'Открытие Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        'Не удалось открыть Home Chooser. Попробуйте ещё раз.',
+      'Home button is managed by Home Chooser.':
+        'Кнопкой Home управляет Home Chooser.',
+      'Home opens the launcher selected in Home Chooser.':
+        'Кнопка Home открывает лаунчер, выбранный в Home Chooser.'
+    },
+    'zh-Hans': {
+      'Restore LG Home in Home Chooser': '在 Home Chooser 中恢复 LG Home',
+      'Select LG Home in Home Chooser.': '请在 Home Chooser 中选择 LG Home。',
+      'Opening Home Chooser…': '正在打开 Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        '无法打开 Home Chooser。请重试。',
+      'Home button is managed by Home Chooser.':
+        'Home 键由 Home Chooser 管理。',
+      'Home opens the launcher selected in Home Chooser.':
+        'Home 键会打开在 Home Chooser 中选择的启动器。'
+    },
+    'zh-Hant': {
+      'Restore LG Home in Home Chooser': '在 Home Chooser 中還原 LG Home',
+      'Select LG Home in Home Chooser.': '請在 Home Chooser 中選擇 LG Home。',
+      'Opening Home Chooser…': '正在開啟 Home Chooser…',
+      'Could not open Home Chooser. Try again.':
+        '無法開啟 Home Chooser。請重試。',
+      'Home button is managed by Home Chooser.':
+        'Home 鍵由 Home Chooser 管理。',
+      'Home opens the launcher selected in Home Chooser.':
+        'Home 鍵會開啟在 Home Chooser 中選擇的啟動器。'
     }
   });

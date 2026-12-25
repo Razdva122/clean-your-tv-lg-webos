@@ -57,14 +57,14 @@ def normalize(kind, units, shard):
         valid = (shard == '1/4' and units == {'browser-core'}
                  or re.fullmatch('[1-3]/3', shard) and units == {'browser-themes'})
     elif kind == 'runtime':
-        valid = re.fullmatch('[1-4]/4', shard)
+        valid = shard == '1/1' or re.fullmatch('[1-4]/4', shard)
     else:
         valid = shard == '1/4'
     if not valid:
         raise ValueError('Invalid test selection')
-    if kind == 'runtime' and shard != '1/4':
+    if kind == 'runtime' and shard not in ('1/1', '1/4'):
         units -= {'ui', 'android'}
-    if kind == 'runtime' and shard != '2/4':
+    if kind == 'runtime' and shard not in ('1/1', '2/4'):
         units.discard('preview')
     return sorted(units)
 
@@ -411,7 +411,7 @@ def environment(kind, shard='1/4'):
         result['identity_ready'] = (all(result[name] for name in required)
                                     and result.get('desktop_libraries', True) is not None
                                     and (result['compiler_path'] is None or bool(result['compiler'])))
-    if kind == 'browser' or (kind == 'runtime' and shard in ('1/4', '2/4')):
+    if kind == 'browser' or (kind == 'runtime' and shard in ('1/1', '1/4', '2/4')):
         # Keep UI (1) bound conservatively; Homebrew and preview (2) use Chrome,
         # independently of the Chromium browser job. Unknown versions never grant reuse.
         result['browser'] = None

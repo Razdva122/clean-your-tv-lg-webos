@@ -131,7 +131,7 @@ def restore_check(name):
         raise
 
 
-def runtime_restore(payload, uid=0, *, activation_token=None, routing_only=False):
+def runtime_restore(payload, uid=0, *, activation_token=None, routing_only=False, missing_preview=None):
     """Called in an isolated interpreter with only the current verified bundle.
 
     Native restore reads its original inverse/inode journal; the executable is
@@ -196,12 +196,17 @@ def runtime_restore(payload, uid=0, *, activation_token=None, routing_only=False
                     chain = backend.read_chain()
                     if chain.count(entry) != 1:
                         raise ValueError('native_recovery_filter_unverified')
-                    backend.stock_chain(backend.reconcile(chain, backend.STATE, False))
+                    stock = backend.stock_chain(backend.reconcile(chain, backend.STATE, False))
                 with restore_check('stock-destination-unverified'):
-                    backend.require_stock_home_destination()
+                    admission = selected.get('admission') if selected.get('schema') == 3 else None
+                    backend.require_stock_home_destination(recovery_admission=admission, chain=stock, uid=uid)
                 restored = backend.restore_locked(backend.STATE, uid, routing_only=True)
             else:
                 restored = backend.restore_locked(backend.STATE, uid, explicit_restore=True)
+    elif missing_preview is not None:
+        if not compositor or selected.get('schema') != 4:
+            raise ValueError('unexpected_preview_backend')
+        restored = backend.restore_for_removal(backend.STATE, uid, missing_preview=missing_preview)
     else:
         restored = backend.restore_for_removal(backend.STATE, uid) if compositor else cli.main('restore')
     domain_state = Path('/var/lib/clean-your-tv-root')
@@ -225,7 +230,7 @@ def restored_native_schema(record, backup):
     try:selection=json.loads(raw)
     except ValueError:return None
     if (not isinstance(selection,dict) or type(selection.get('schema')) is not int
-            or selection['schema'] not in (1,2,3,5) or selection.get('backend')!='c1-native-gate'
+            or selection['schema'] not in (1,2,3,4,5) or selection.get('backend')!='c1-native-gate'
             or selection.get('experimental') is not True):return None
     allowed={'home-backend.json'}|({'c1-gate/active'} if selection['schema']==1 else
         {'c1-keyfilter/ownership.json','c1-keyfilter/pending.json'})
@@ -253,8 +258,9 @@ def compositor_stock_report(payload, *, retire_orphan=False):
     return _cleanup_child_report(compositor_stock, payload, **({'retire_orphan': True} if retire_orphan else {}))
 
 
-def runtime_restore_report(payload, uid=0):
-    report = _cleanup_child_report(runtime_restore, payload, uid)
+def runtime_restore_report(payload, uid=0, *, missing_preview=None):
+    options = {} if missing_preview is None else {'missing_preview': missing_preview}
+    report = _cleanup_child_report(runtime_restore, payload, uid, **options)
     return report['result'] if report['returnValue'] else report
 
 
@@ -293,7 +299,9 @@ def _cleanup_child_report(action, *args, **kwargs):
         from install_driver import failure_summary, cleanup_probe_details
         detail=failure_summary(error)
         detail['native_reason']=getattr(error,'native_reason',None)
+        detail['close_result']=getattr(error,'close_result',None)
         detail['restore_check']=getattr(error,'restore_check',None)
+        detail['surface_result']=getattr(error,'surface_result',None)
         detail['frames']=[{'file':Path(frame.filename).name,'line':frame.lineno}
             for frame in traceback.extract_tb(error.__traceback__)][-8:]
         return {'returnValue':False,'cleanup_probe':cleanup_probe_details(detail)}
@@ -407,7 +415,16 @@ def routes(device, record=None, *, retire_orphan=False):
                 and record.get('profileless_cleanup_eligible') is True
                 and record.get('native_restored_sha256') is None):
             return device.compositor_stock(record, retire_orphan=True)
-        return device.compositor_stock(record)
+        proof = device.compositor_stock(record)
+        if record.get('native_restored_sha256'):
+            backup = device.ownership.store.read('routing-backup-'+record['operation'])
+            if restored_native_schema(record, backup) == 4:
+                admission = json.loads(backup['home-backend.json'])['admission']
+                if (proof.get('target_sha256') != admission['target_sha256'] or
+                        proof.get('target') != {k:admission['target'][k] for k in ('dev','ino','size')}):
+                    raise ValueError('routing_evidence_changed')
+                proof = dict(proof, embedded_qml=True)
+        return proof
     missing_settings = False
     try:
         settings = device.rpc('com.webos.settingsservice/getSystemSettings',
@@ -418,14 +435,27 @@ def routes(device, record=None, *, retire_orphan=False):
         missing_settings = True
         default_apps = {}
     else:
-        default_apps = settings.get('settings', {}).get('defaultApps')
+        values = settings.get('settings')
+        default_apps = values.get('defaultApps') if isinstance(values, dict) else None
         if settings.get('returnValue') is not True or not isinstance(default_apps, dict):
             raise home_readback_error('home-settings', 'invalid-reply')
     home = default_apps.get('home')
     previous = (record or {}).get('routes')
     stock_proof = {'mode': 'stock-profiles'}
+    # Home Chooser explicitly clears the SAM override when restoring LG Home.
+    # A missing key, a malformed value or a different manager cannot use this proof.
+    chooser_proof = {'mode': 'chooser-stock'}
+    chooser = 'home' in default_apps and home is None
+    if chooser or previous == chooser_proof:
+        if (not chooser or previous not in (None, chooser_proof)
+                or (record or {}).get('profileless_cleanup_eligible') is not True
+                or not device.chooser_stock_eligible(record)):
+            raise home_readback_error('home-settings', 'destination-unverified')
     stock_profiles = previous == stock_proof or 'home' not in default_apps
-    if stock_profiles:
+    if chooser:
+        stock_proof = chooser_proof
+        stock_profiles = True
+    elif stock_profiles:
         if previous not in (None, stock_proof) or ('home' in default_apps and home != STOCK_HOME):
             raise home_readback_error('home-settings', 'destination-unverified')
         if record is None or not device.stock_profiles_eligible(record):
@@ -450,8 +480,11 @@ def routes(device, record=None, *, retire_orphan=False):
     if reply.get('returnValue') is not True:
         if never:return {'mode':'never-applied','home':home}
         raise home_readback_error('home-profiles', 'invalid-reply')
-    profiles=reply['profiles']
-    result=[home,profiles['defaultApps']['categories']['home'],profiles['idleApp']['appId']]
+    try:
+        profiles = reply['profiles']
+        result = [home, profiles['defaultApps']['categories']['home'], profiles['idleApp']['appId']]
+    except (KeyError, TypeError):
+        raise home_readback_error('home-profiles', 'invalid-reply') from None
     if stock_profiles:
         if result[1:] != [STOCK_HOME, STOCK_HOME]:
             raise home_readback_error('home-profiles', 'destination-unverified')
@@ -572,7 +605,7 @@ def validate_package_receipts(record):
             raise ValueError('package_absence_unverified')
 
 
-def remove_packages(device, record, save, *, present=None, evidence=None):
+def remove_packages(device, record, save, *, present=None, evidence=None, preview_state=None, resume=False):
     """Retry explicit removal against current presence, keeping old outcomes separate."""
     from observed_install import remove
     errors = []
@@ -587,10 +620,23 @@ def remove_packages(device, record, save, *, present=None, evidence=None):
                 evidence['packages'] = 'present'
 
     observe_catalog(present)
+    # A recorded request may still be taking effect. Only an explicit retry
+    # may resubmit it or remove a package that reappeared after verification.
+    if resume and not record['packages'].keys().isdisjoint(present):
+        raise ValueError('package_removal_unconfirmed')
     checked = {}
     changed = False
     for app in APPS:
         receipt = {'state': 'absent', 'readback': {'app': app, 'absent': True}}
+        preview = app == APPS[0] and preview_state is not None
+        # The absent-preview recovery can only observe this app. Never send
+        # dev/remove or sweep files if it reappears after the last catalogue.
+        if app == APPS[0] and ('preview_absence_boot' in record or preview_state == 'absent'):
+            if app in present:
+                raise ValueError('preview_absence_changed')
+            device.absent(app)
+            checked[app] = receipt
+            continue
         try:
             if app not in present and record['packages'].get(app) == receipt:
                 try:
@@ -600,22 +646,38 @@ def remove_packages(device, record, save, *, present=None, evidence=None):
                         raise
                 else:
                     continue
-            if app in present:
+            if app in present or preview:
                 if 'package-removal' in record.get('done', []):
                     record['done'].remove('package-removal')
-                record['packages'][app] = {'state': 'removing'}
+                if not preview or record['packages'].get(app, {}).get('state') != 'terminal':
+                    record['packages'][app] = {'state': 'removing'}
                 save('package-removal')
+                if preview:
+                    device.require_idle_preview(record, preview_state)
+            if app in present:
                 changed = True
                 if evidence is not None:
                     evidence.pop('packages', None)
                 terminal = remove(app, timeout=150)
                 if not terminal_removal(terminal, app):
                     raise ValueError('package_removal_unconfirmed')
+                if preview:
+                    # Preserve a bound terminal before touching residual slots.
+                    # Never resubmit or sweep if the app is registered again.
+                    record['packages'][app] = {'state':'terminal', 'terminal':terminal}
+                    save('package-removal')
+                    _, after = device.preview_checkpoint(record)
+                    device.require_idle_preview(record, after)
+                    if after == 'absent':
+                        checked[app] = receipt
+                        continue
             if getattr(type(device), 'sweep_package', None) is not None:
                 device.sweep_package(app, record)
             device.absent(app)
             checked[app] = receipt
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            if preview:
+                raise
             errors.append(error)
 
     # A single fresh catalogue confirms all requests submitted in this pass.
@@ -653,7 +715,7 @@ def compact_audit(record, store):
         'uninstalled-state-retained','remove-submitting','remove-observed','clean-removal-requested','recovery-required',
         'backed-up','installing','awaiting-launch','verifying','rolling-back','rolled-back','aborted','disabled'}
     from deploy import install_failure_details
-    from install_driver import cleanup_probe_details
+    from install_driver import cleanup_probe_details, PREVIEW_CHECKS
     from updater.luna import CALLS, REASONS, summary
 
     def safe_failure(value):
@@ -663,6 +725,8 @@ def compact_audit(record, store):
             or (k in ('exit_status','errno') and type(v) is int and -255<=v<=4095)}
         if type(value.get('stage')) is str and value['stage'] in phases:
             result['stage']=value['stage']
+        if value.get('preview_check') in PREVIEW_CHECKS:
+            result['preview_check']=value['preview_check']
         if value.get('package_rejected') is True:
             result['package_rejected']=True
         from installation import cleanup_readback_details, home_conflict_details
@@ -682,7 +746,9 @@ def compact_audit(record, store):
             if detail:
                 if key=='cleanup_probe' and step!='runtime-restore':
                     detail.pop('native_reason', None)
+                    detail.pop('close_result', None)
                     detail.pop('restore_check', None)
+                    detail.pop('surface_result', None)
                 result[key]=detail
         luna=value.get('luna')
         if (type(luna) is dict and luna.get('call') in (*CALLS.values(),'other')

@@ -114,7 +114,16 @@ function createDispatch(execute) {
         !/^([a-f0-9]{32})$/.test(payload.transaction))
     )
       throw Error('invalid-transaction');
-    if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 4 * 1024 * 1024)
+    var themes =
+      (method === 'install' || method === 'repair') &&
+      payload.profile &&
+      payload.profile.browserState &&
+      payload.profile.browserState.themes;
+    var requestMiB = Array.isArray(themes) && themes.length ? 10 : 4;
+    if (
+      Buffer.byteLength(JSON.stringify(payload), 'utf8') >
+      requestMiB * 1024 * 1024
+    )
       throw Error('request-too-large');
     return execute(method, payload);
   };
@@ -133,7 +142,7 @@ var service = new Service(SERVICE),
           '/var/lib/clean-your-tv-system-updater/code/run-system-updater.py',
           method
         ],
-        { timeout: 100000, maxBuffer: 8 * 1024 * 1024 },
+        { timeout: 100000, maxBuffer: 12 * 1024 * 1024 },
         function (error, stdout) {
           try {
             var value = JSON.parse(stdout);

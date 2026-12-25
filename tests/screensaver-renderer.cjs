@@ -105,7 +105,10 @@ const root = path.resolve(__dirname, '../screensaver');
   const sessionId = 'a'.repeat(48);
   let browser;
   const errors = [];
-  async function pageFor(params = { sessionId, generation: 1, endpoint }) {
+  async function pageFor(
+    params = { sessionId, generation: 1, endpoint },
+    stall
+  ) {
     const page = await browser.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript((launch) => {
@@ -152,6 +155,14 @@ const root = path.resolve(__dirname, '../screensaver');
         window.closeCount += 1;
       };
     }, params);
+    if (stall)
+      await page.addInitScript((all) => {
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          if (all || !this.src.includes('1080p')) return new Promise(() => {});
+          return play.call(this);
+        };
+      }, stall === 'all');
     await page.goto(origin);
     return page;
   }
@@ -356,6 +367,23 @@ const root = path.resolve(__dirname, '../screensaver');
 
     close = false;
     content = { mode: 'video', assetId: 'ribbon-video', clockOverlay: true };
+    const stalled = await Promise.all([
+      pageFor(undefined, 'uhd'),
+      pageFor(undefined, 'all')
+    ]);
+    await Promise.all([
+      stalled[0].waitForFunction(
+        () =>
+          document.querySelector('video').videoWidth === 1920 &&
+          startupEvents.includes('ready'),
+        null,
+        { timeout: 7500 }
+      ),
+      stalled[1]
+        .locator('#ambient')
+        .waitFor({ state: 'visible', timeout: 9500 })
+    ]);
+    await Promise.all(stalled.map((p) => p.close()));
     page = await pageFor();
     await page.waitForFunction(() => {
       var video = document.querySelector('video');

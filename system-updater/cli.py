@@ -18,6 +18,8 @@ FIELDS={'check':{'edition'},'status':set(),'install':{'edition','release','profi
 
 
 def validate_request(method,payload):
+    if LEGACY_NODE_BETA and method in ('check','install'):
+        raise ValueError('Root automatic updates are unavailable. Keep the saved connection for recovery.')
     if (method not in FIELDS or not isinstance(payload, dict) or
             (set(payload) not in (FIELDS[method], RECOVERY_FIELDS.get(method)) and
              not (method == 'restoreProfile' and profile_read_request(payload)))):
@@ -36,8 +38,6 @@ def spawn_worker():
 
 
 def handle(method,payload,store,device,wake=spawn_worker):
-    if LEGACY_NODE_BETA and method in ('check','install'):
-        raise ValueError('Root Beta automatic updates are unavailable; use the computer installer.')
     p=validate_request(method,payload);manager=Manager(store,device)
     if method in RECOVERY_FIELDS and 'edition' in p:
         # Mutating handlers run inside the shared device_operation lock.
@@ -189,8 +189,9 @@ def main():
     if len(sys.argv)!=2:raise ValueError('Expected one supervisor operation')
     store=Store(STATE);device=Device(store);method=sys.argv[1]
     if method=='worker':return worker(store,device)
-    raw=sys.stdin.buffer.read(4*1024*1024+1)
-    if len(raw)>4*1024*1024:raise ValueError('Request too large')
+    limit = (10 if method in ('install', 'engine-profile') else 4) * 1024 * 1024
+    raw=sys.stdin.buffer.read(limit+1)
+    if len(raw)>limit:raise ValueError('Request too large')
     payload=json.loads(raw or b'{}')
     if method in ('engine-health','engine-reserve','engine-state','engine-profile'):
         return engine_request(method,payload,store,device)
@@ -211,6 +212,7 @@ def main():
 
 
 def entry():
-    try:print(json.dumps({'returnValue':True,'result':main()},allow_nan=False),flush=True)
+    from .support.store import encode
+    try:sys.stdout.buffer.write(encode({'returnValue':True,'result':main()}) + b'\n')
     except Exception as error:
         print(json.dumps({'returnValue':False,'errorText':str(error)[:512]}),flush=True);sys.exit(1)

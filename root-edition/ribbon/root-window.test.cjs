@@ -82,6 +82,26 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   };
 }
 {
+  const f = fixture();
+  assert.equal(f.home.acceptsInput(), false);
+  f.doc.emit('webOSLaunch', { detail: {} });
+  f.doc.emit('ribbon-rendered');
+  assert.equal(f.home.acceptsInput(), true);
+  const launch = f.home.beginLaunch();
+  assert.equal(launch, f.home.token());
+  assert.equal(f.home.launchFailed(launch), true);
+  assert.equal(f.mode(), 'full');
+  assert.equal(f.hides(), 0);
+
+  const stale = f.home.beginLaunch();
+  f.doc.emit('webOSRelaunch', { detail: {} });
+  assert.equal(f.home.launchFailed(stale), false);
+  assert.equal(f.home.dismiss(stale), false);
+  assert.equal(f.home.dismiss(f.home.beginLaunch()), true);
+  assert.equal(f.hides(), 1);
+  assert.equal(f.home.acceptsInput(), false);
+}
+{
   const f = fixture(key);
   assert.equal(f.mode(), 'closed');
   f.doc.emit('webOSLaunch', { detail: key });
@@ -90,6 +110,7 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   assert.equal(f.mode(), 'closed');
   f.doc.emit('ribbon-rendered');
   assert.equal(f.mode(), 'overlay');
+  assert.equal(f.home.acceptsInput(), true);
   assert.equal(f.activations(), 1);
   f.doc.emit('webOSRelaunch', { detail: key });
   assert.equal(f.home.retainFocus({ detail: key }), true);

@@ -3,6 +3,8 @@ import io
 import re
 import shlex
 import tarfile
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
+from typing import NamedTuple, Optional
 
 from . import package
 from .errors import TV_STORAGE_RAMFS, UserError
@@ -13,17 +15,51 @@ SUMMARY = 'Storage estimate ({location}): required {required} MiB; available {av
 UNKNOWN = 'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.'
 
 
+MEDIA_BLOCKERS = {
+    'app-catalogs': '1080p unavailable. The TV app lists could not confirm a fresh installation.',
+    'tv-inputs': '1080p unavailable. The TV input list could not be verified.',
+    'installation-state': '1080p unavailable. Developer Mode checks could not confirm a fresh installation.',
+    'compact-shortfall': 'The 1080p package also needs more space. The shortfall shown is for 1080p.',
+}
+
+
+def media_blocker(value):
+    return value if type(value) is str and value in MEDIA_BLOCKERS else None
+
+
 class TVStorageShortfall(UserError):
     """Measured shortfalls formatted from installer-owned locations and budgets."""
 
     def __init__(self, estimates, measurements):
+        self.media_blocker = None
         self.measurements = measurements
         super().__init__('\n'.join(estimates), reason_code='tv-storage-full')
 
+    def __str__(self):
+        message = super().__str__()
+        reason = media_blocker(self.media_blocker)
+        return MEDIA_BLOCKERS[reason] + '\n' + message if reason else message
+
+
+def _rounded_mib(value, up, places):
+    return (Decimal(value) / 1048576).quantize(
+        Decimal(1).scaleb(-places), rounding=ROUND_CEILING if up else ROUND_FLOOR)
+
 
 def mib(value, up=True):
-    units = (value * 10 + (1048575 if up else 0)) // 1048576
-    return f'{units / 10:.1f}'
+    return str(_rounded_mib(value, up, 1))
+
+
+def _disk_summary(location, needed, available):
+    # Keep both bounds conservative without displaying a deficit for a fit.
+    # df -Pk reports whole KiB, exactly representable in ten MiB decimals.
+    for places in range(1, 11):
+        required = _rounded_mib(needed, True, places)
+        free = _rounded_mib(available, False, places)
+        if needed > available or required <= free:
+            break
+    return SUMMARY.format(location=location, required=required, available=free,
+                          shortfall=mib(max(0, needed - available)))
 
 
 def unpacked(data):
@@ -44,10 +80,11 @@ def _tmp_is_ramfs(remote, *, strict=False):
     return isinstance(filesystem, str) and filesystem.strip().lower() == RAMFS_MAGIC
 
 
-def check(remote, requirements, progress, *, allow_tmp_ramfs=False):
+def check(remote, requirements, progress, *, allow_tmp_ramfs=False, root_staging=None):
     """Add requirements sharing a filesystem, rather than testing each in isolation."""
     groups = {}
     ramfs_tmp = False
+    internal = None
     for location, required in requirements.items():
         try:
             reply = remote.run('LC_ALL=C df -Pk ' + shlex.quote(location))
@@ -70,17 +107,38 @@ def check(remote, requirements, progress, *, allow_tmp_ramfs=False):
         key = (fields[0], fields[5])
         group = groups.setdefault(key, {'location': location, 'required': RESERVE, 'available': int(fields[3]) * 1024})
         group['required'] += required
+        if location == '/var/lib':
+            internal = group
         group['available'] = min(group['available'], int(fields[3]) * 1024)
+    # Charge the disk copy before emitting any estimates, even if the
+    # internal volume is shared with the app directory or already too full.
+    if ramfs_tmp and root_staging is not None:
+        staged, scratch = root_staging
+        if internal is None:
+            raise ValueError('Root staging requires an internal disk budget')
+        internal['required'] += staged
     failed = []
     measurements = []
     for group in groups.values():
         needed, available = group['required'], group['available']
-        message = SUMMARY.format(location=group['location'], required=mib(needed),
-                                 available=mib(available, False), shortfall=mib(max(0, needed - available)))
+        message = _disk_summary(group['location'], needed, available)
         progress(message)
         if needed > available:
             failed.append(message)
             measurements.append(dict(location=group['location'], required_bytes=needed, available_bytes=available))
+    if ramfs_tmp and root_staging is not None:
+        if not failed:
+            from .root_staging import inspect
+            inspect(remote)
+        try:
+            ramfs_budget(remote, scratch, progress)
+        except TVStorageShortfall as error:
+            failed.append(str(error))
+            measurements.extend(error.measurements)
+        except UserError:
+            # Unknown RAM must not hide a measured disk deficit.
+            if not failed:
+                raise
     if failed:
         raise TVStorageShortfall(failed, measurements)
     if ramfs_tmp and not allow_tmp_ramfs:
@@ -114,7 +172,21 @@ def ramfs_budget(remote, required, progress, *, clean_removal=False):
         raise TVStorageShortfall([message], [dict(location='Temporary RAM', required_bytes=needed, available_bytes=available)])
 
 
-def install(remote, bundles, progress, root=False, *, no_root_root_ssh=False):
+class InstallBudget(NamedTuple):
+    requirements: dict
+    root_staging: Optional[tuple]
+
+    def verify(self, remote, progress):
+        return check(remote, self.requirements, progress, allow_tmp_ramfs=True, root_staging=self.root_staging)
+
+    def select_staging(self, remote, progress):
+        ramfs = self.verify(remote, progress)
+        if self.root_staging is not None:
+            remote.__dict__['_cytv_root_ramfs'] = ramfs
+        return ramfs
+
+
+def install_budget(bundles, root=False, *, no_root_root_ssh=False):
     """Budget new bytes alongside existing installs, including staging and rollback copies.
 
     This is a conservative estimate, not a promise about appinstalld's private
@@ -134,19 +206,13 @@ def install(remote, bundles, progress, root=False, *, no_root_root_ssh=False):
                         '/tmp': max(sizes, default=0)}
     # Full Root can stage on internal disk when /tmp is confirmed ramfs. Charge
     # the extra retained support copy there, and bound vendor scratch by RAM.
-    ramfs = check(remote, requirements, progress, allow_tmp_ramfs=True)
-    if root_edition and ramfs:
-        # The first pass already established all measured partitions. Add the
-        # disk staging copy only for the layout which actually uses it.
-        disk = {key: value for key,value in requirements.items() if key != '/tmp'}
-        disk['/var/lib'] += staged
-        check(remote, disk, progress)
-        from .root_staging import inspect
-        inspect(remote)
-        ramfs_budget(remote, max(sizes, default=0), progress)
-    if root_edition:
-        remote.__dict__['_cytv_root_ramfs'] = ramfs
-    return ramfs
+    staging = (staged, max(sizes, default=0)) if root_edition else None
+    return InstallBudget(requirements, staging)
+
+
+def install(remote, bundles, progress, root=False, *, no_root_root_ssh=False):
+    budget = install_budget(bundles, root, no_root_root_ssh=no_root_root_ssh)
+    return budget.select_staging(remote, progress)
 
 
 def local(required, progress):

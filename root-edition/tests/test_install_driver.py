@@ -471,7 +471,9 @@ Coordinator(Device(),Ownership(Store(sys.argv[2],uid=os.getuid())),read=lambda p
         from installation import TV_APPROVAL, TV_INSTALLER, cancel_setup_activation
         _, payload, inventories, owner = self.submission_fixture()
         candidate = install_driver.candidate_digest(payload, inventories)
-        with patch('install_driver._verified_payload', return_value=inventories), \
+        with patch.object(install_device.LocalDevice, 'home_chooser_state', return_value=dict(
+                installed=False, launcher_active=False, external_home=False)), \
+             patch('install_driver._verified_payload', return_value=inventories), \
              patch('install_driver.root_review_binding', return_value={'identity':{},'code':{}}), \
              patch.object(install_device.LocalDevice, 'preflight') as preflight, patch('subprocess.Popen') as spawn:
             plain = 'a' * 32
@@ -503,7 +505,9 @@ Coordinator(Device(),Ownership(Store(sys.argv[2],uid=os.getuid())),read=lambda p
         _, payload, inventories, owner = self.submission_fixture()
         binding = 'a' * 64
         candidate = install_driver.reviewed_candidate(payload, inventories, binding)
-        with patch('install_driver._verified_payload', return_value=inventories) as verified, \
+        with patch.object(install_device.LocalDevice, 'home_chooser_state', return_value=dict(
+                installed=False, launcher_active=False, external_home=False)), \
+             patch('install_driver._verified_payload', return_value=inventories) as verified, \
              patch('install_driver.root_review_binding', return_value={'identity':{},'code':{}}), \
              patch.object(deploy,'homebrew_migration',return_value=(({}, 'validated'),binding)) as source, \
              patch.object(install_device.LocalDevice, 'preflight') as preflight, patch('subprocess.Popen') as spawn:
@@ -697,6 +701,7 @@ class ExplicitRecoveryTests(unittest.TestCase):
                     return {'returnValue':True,'result':None}
                 def run(self,command,**kwargs):
                     calls.append(command);words=shlex.split(command)
+                    if command == "LC_ALL=C stat -c '%u %f' /tmp":return '0 43ff'
                     if command == "LC_ALL=C stat -f -c '%t' /tmp":return '1021994'
                     if '/usr/bin/node' in words:return '/usr/bin/python3'
                     if command.startswith(('umask ','mkdir ')):return ''
@@ -907,7 +912,162 @@ class ExplicitRecoveryTests(unittest.TestCase):
             self.assertEqual(args[-2],'luna://com.cleanyourtv.updater.service/status')
         finally:client.close()
 
+class UpdaterBootstrapTerminalTests(unittest.TestCase):
+    """Run the one-time setup against a private store and a simulated TV installer."""
+    app = 'com.cleanyourtv.root.updater'
+
+    def setUp(self):
+        from contextlib import ExitStack
+        from updater import bootstrap
+        self.bootstrap = bootstrap
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.bundle = Path(stack.enter_context(tempfile.TemporaryDirectory())).resolve()
+        self.state = self.bundle / 'state'
+        (self.bundle / 'root-updater.ipk').write_bytes(b'updater')
+        manifest = {'files': {'root-updater.ipk': bootstrap.digest(b'updater')}}
+        prepared = (manifest, {}, {'sha256': bootstrap.digest(b'root')}, b'proof', b'root')
+        stack.enter_context(patch.multiple(bootstrap, STATE=self.state, HOOK=self.bundle / 'hook',
+                                           INSTALLED=self.bundle / 'installed'))
+        stack.enter_context(patch.object(bootstrap, 'preflight', return_value=prepared))
+        stack.enter_context(patch.object(bootstrap, 'verify_bundle', return_value=manifest))
+        stack.enter_context(patch.object(bootstrap, 'atomic'))
+        stack.enter_context(patch('python_binding.verify_binding'))
+        stack.enter_context(patch('python_binding.install_launcher'))
+        device = stack.enter_context(patch('updater.device.Device'))
+        device.return_value.routing_status.return_value = {'active': False, 'safe': True}
+        self.finish = stack.enter_context(patch.object(bootstrap, 'finish_registration'))
+        stack.enter_context(patch('updater.store.Store', side_effect=lambda path: Store(path, uid=os.getuid())))
+        self.install = stack.enter_context(patch('observed_install.install', side_effect=self.observe))
+
+    completion_client = 'com.webos.lunasend-42'
+
+    def observe(self, app, path, *, timeout, on_ready, on_accepted, on_completed=None):
+        from test_observed_install import Fake
+        from observed_install import _install
+        self.assertEqual((app, Path(path)), (self.app, self.bundle / 'root-updater.ipk'))
+        monitor, client = Fake(41), Fake(42)
+        self.addCleanup(monitor.close)
+        self.addCleanup(client.close)
+        ipk = '/var/lib/clean-your-tv-installer/cytv-root-install-fixture/package.ipk'
+        details = dict(packageId=app, client='com.webos.lunasend-42', ipkFile=ipk)
+        monitor.send(dict(returnValue=True, subscribed=True, status={'apps': []}))
+        monitor.send(dict(id=app, statusValue=37, details=details))
+        if self.completion_client:
+            monitor.send(dict(id=app, statusValue=30, details=dict(details, client=self.completion_client)))
+        with patch('observed_install.subprocess.Popen', side_effect=[monitor, client]):
+            return _install(app, ipk, timeout=.25, on_ready=on_ready, on_accepted=on_accepted,
+                            on_completed=on_completed)
+
+    def test_interruption_after_terminal_allows_registration_without_another_submission(self):
+        from installation import terminal_install
+        with patch('observed_install.stop', side_effect=InterruptedError('observer stopped')):
+            with self.assertRaisesRegex(InterruptedError, 'observer stopped'):
+                self.bootstrap.apply(self.bundle, self.bundle)
+        store = Store(self.state, uid=os.getuid())
+        self.assertEqual(store.read('bootstrap')['phase'], 'accepted-updater')
+        self.assertTrue(terminal_install(store.read('installed-terminal'), self.app))
+        self.finish.assert_not_called()
+        self.bootstrap.resume(self.bundle)
+        self.install.assert_called_once()
+        self.finish.assert_called_once_with(self.bundle)
+
+    def test_resume_from_before_submission_saves_terminal_before_observer_shutdown(self):
+        from installation import terminal_install
+        with patch('observed_install.install', side_effect=InterruptedError('before submission')):
+            with self.assertRaisesRegex(InterruptedError, 'before submission'):
+                self.bootstrap.apply(self.bundle, self.bundle)
+        store = Store(self.state, uid=os.getuid())
+        self.assertEqual(store.read('bootstrap')['phase'], 'installing-updater')
+        with patch('observed_install.stop', side_effect=InterruptedError('observer stopped')):
+            with self.assertRaisesRegex(InterruptedError, 'observer stopped'):
+                self.bootstrap.resume(self.bundle)
+        self.assertTrue(terminal_install(store.read('installed-terminal'), self.app))
+        self.install.assert_called_once()
+        self.finish.assert_not_called()
+
+    def assert_unconfirmed(self):
+        self.assertIsNone(Store(self.state, uid=os.getuid()).read('installed-terminal'))
+        with self.assertRaisesRegex(ValueError, 'submission outcome unknown'):
+            self.bootstrap.resume(self.bundle)
+        self.install.assert_called_once()
+        self.finish.assert_not_called()
+
+    def test_acceptance_alone_cannot_complete_setup(self):
+        from observed_install import OutcomeUnknown
+        self.completion_client = None
+        with self.assertRaises(OutcomeUnknown):
+            self.bootstrap.apply(self.bundle, self.bundle)
+        self.assert_unconfirmed()
+
+    def test_another_clients_terminal_cannot_complete_setup(self):
+        from observed_install import OutcomeUnknown
+        self.completion_client = 'com.webos.lunasend-43'
+        with self.assertRaises(OutcomeUnknown):
+            self.bootstrap.apply(self.bundle, self.bundle)
+        self.assert_unconfirmed()
+
+    def test_incomplete_callback_proof_is_rejected_before_it_is_saved(self):
+        def malformed(app, path, **options):
+            options['on_ready']()
+            options['on_completed']({'completed': True, 'event': {'id': app, 'statusValue': 30}})
+        self.install.side_effect = malformed
+        with self.assertRaisesRegex(ValueError, 'Exact updater terminal required'):
+            self.bootstrap.apply(self.bundle, self.bundle)
+        self.assert_unconfirmed()
+
+    def test_terminal_write_failure_blocks_registration_and_replay(self):
+        write = Store.write
+        def fail_terminal(store, name, value):
+            if name == 'installed-terminal':
+                raise OSError('terminal write failed')
+            return write(store, name, value)
+        with patch.object(Store, 'write', fail_terminal), self.assertRaisesRegex(OSError, 'terminal write failed'):
+            self.bootstrap.apply(self.bundle, self.bundle)
+        self.assert_unconfirmed()
+
+    def test_success_writes_one_terminal_before_registration(self):
+        from installation import terminal_install
+        with patch.object(Store, 'write', autospec=True, side_effect=Store.write) as write:
+            self.bootstrap.apply(self.bundle, self.bundle)
+        saved = [call.args[2] for call in write.call_args_list if call.args[1] == 'installed-terminal']
+        self.assertEqual(len(saved), 1)
+        self.assertTrue(terminal_install(saved[0], self.app))
+        self.finish.assert_called_once_with(self.bundle)
+
+    def test_beta_keeps_the_receipt_returned_after_observer_cleanup(self):
+        from installation import terminal_install
+        def observe_beta(*args, **options):
+            self.assertNotIn('on_completed', options)
+            proof = self.observe(*args, **options)
+            self.assertIsNone(Store(self.state, uid=os.getuid()).read('installed-terminal'))
+            return dict(proof, staging_retained='fixture')
+        self.install.side_effect = observe_beta
+        with patch('deploy.LEGACY_NODE_BETA', True):
+            self.bootstrap.apply(self.bundle, self.bundle)
+        saved = Store(self.state, uid=os.getuid()).read('installed-terminal')
+        self.assertTrue(terminal_install(saved, self.app))
+        self.assertEqual(saved['staging_retained'], 'fixture')
+        self.finish.assert_called_once_with(self.bundle)
+
+    def test_beta_continuation_does_not_change_observer_callbacks(self):
+        with patch('deploy.LEGACY_NODE_BETA', True):
+            with patch('observed_install.install', side_effect=InterruptedError('before submission')):
+                with self.assertRaisesRegex(InterruptedError, 'before submission'):
+                    self.bootstrap.apply(self.bundle, self.bundle)
+            self.bootstrap.resume(self.bundle)
+        self.assertNotIn('on_completed', self.install.call_args.kwargs)
+        self.install.assert_called_once()
+        self.finish.assert_called_once_with(self.bundle)
+
+
 class ComponentTerminalRecoveryTests(unittest.TestCase):
+    def observe_updater(self, app, path, *, timeout, on_ready, on_accepted, on_completed):
+        on_ready()
+        proof = self.terminal(app)
+        on_completed(proof)
+        return proof
+
     def test_bootstrap_keeps_cleanup_helpers_in_authenticated_stage_only(self):
         import hashlib,json,shutil
         from install_fixture import CurrentInstallation
@@ -926,7 +1086,7 @@ class ComponentTerminalRecoveryTests(unittest.TestCase):
                 def __init__(self,root,uid=0):super().__init__(root,uid=os.getuid())
             def atomic(path,raw,mode=0o600):
                 path.write_bytes(raw.encode() if isinstance(raw,str) else raw);path.chmod(mode)
-            with patch.object(bootstrap,'STATE',fixture.updater),patch.object(bootstrap,'safe_bytes',fixture.device_module.safe_bytes),patch.object(bootstrap,'atomic',atomic),patch.object(bootstrap,'preflight',return_value=(manifest,root_manifest,descriptor,proof,raw)),patch.object(updater_store,'Store',FixtureStore),patch.object(updater_device.Device,'integrity'),patch.object(updater_device.Device,'routing_status',return_value={'active':False,'safe':True}),patch('observed_install.install',return_value=self.terminal('com.cleanyourtv.root.updater')),patch.object(bootstrap,'finish_registration',return_value={'installed':True}):
+            with patch.object(bootstrap,'STATE',fixture.updater),patch.object(bootstrap,'safe_bytes',fixture.device_module.safe_bytes),patch.object(bootstrap,'atomic',atomic),patch.object(bootstrap,'preflight',return_value=(manifest,root_manifest,descriptor,proof,raw)),patch.object(updater_store,'Store',FixtureStore),patch.object(updater_device.Device,'integrity'),patch.object(updater_device.Device,'routing_status',return_value={'active':False,'safe':True}),patch('observed_install.install',side_effect=self.observe_updater),patch.object(bootstrap,'finish_registration',return_value={'installed':True}):
                 self.assertTrue(bootstrap.apply(bundle,fixture.payload/'root')['installed'])
             saved=FixtureStore(fixture.updater)
             code=saved.read('infrastructure')['code']
@@ -977,7 +1137,7 @@ class ComponentTerminalRecoveryTests(unittest.TestCase):
                 def __init__(self,store,code=None,**kwargs):super().__init__(store,code,root_state=fixture.root,installed=fixture.installed)
             alternatives=[altered_bootstrap_bundle(original,fixture.base/('alternate-'+str(code)),'root-updater.ipk',code=code) for code in (False,True)]
             before=fixture.up_store.read('bootstrap')
-            with patch.object(bootstrap,'STATE',fixture.updater),patch.object(bootstrap,'INSTALLED',fixture.installed),patch.object(bootstrap,'HOOK',fixture.base/'absent-hook'),patch.object(bootstrap,'safe_bytes',fixture.device_module.safe_bytes),patch.object(updater_store,'Store',FixtureStore),patch.object(updater_device,'Device',FixtureDevice),patch.object(FixtureDevice,'routing_status',return_value={'active':False,'safe':True}),patch('observed_install.install',return_value=self.terminal('com.cleanyourtv.root.updater')) as install,patch.object(bootstrap,'finish_registration',return_value={'installed':True}) as finish:
+            with patch.object(bootstrap,'STATE',fixture.updater),patch.object(bootstrap,'INSTALLED',fixture.installed),patch.object(bootstrap,'HOOK',fixture.base/'absent-hook'),patch.object(bootstrap,'safe_bytes',fixture.device_module.safe_bytes),patch.object(updater_store,'Store',FixtureStore),patch.object(updater_device,'Device',FixtureDevice),patch.object(FixtureDevice,'routing_status',return_value={'active':False,'safe':True}),patch('observed_install.install',side_effect=self.observe_updater) as install,patch.object(bootstrap,'finish_registration',return_value={'installed':True}) as finish:
                 for alternate in alternatives:
                     bootstrap.verify_bundle(alternate) # Actual valid manifest, not a mocked rejection.
                     with self.assertRaisesRegex(ValueError,'original bootstrap bundle'):bootstrap.resume(alternate)

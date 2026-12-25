@@ -97,7 +97,7 @@ def _catalogs(root):
         from scripts.home_assets import LAUNCHER_FILES, ROOT_UI_FILES
         snapshot = {
             'launcher': LAUNCHER_FILES,
-            'root-edition/ui': ROOT_UI_FILES,
+            'root-edition/ui': (*ROOT_UI_FILES, 'chooser-catalog.js'),
             'homebrew/app': ('appinfo.json', 'index.html', 'tile-config.js', 'tile.js', 'tile-launch.js',
                              'recovery.html', 'tile-recovery.js', 'setup.html', 'app.js', 'bridge.js',
                              'style.css', 'i18n.js', 'diagnostics.js', 'diagnostic-locales.js',

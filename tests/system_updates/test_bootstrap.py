@@ -36,6 +36,36 @@ class BootstrapFixture(unittest.TestCase):
 
 
 class BootstrapProfileTests(BootstrapFixture):
+    def test_retirement_requires_exact_superseded_terminal_profile(self):
+        old = self.runtime.save(self.runtime.transaction(), 'complete')
+        store = self.runtime.store
+        current = dict(old, id='b'*32, profile='profile-'+'b'*32, phase='preparing')
+        store.write(current['profile'], profile())
+        self.assertFalse(store.retire_profile(old, current))
+        store.write('transaction', current)
+        self.assertFalse(store.retire_profile(dict(old,phase='preparing'), current))
+        self.assertFalse(store.retire_profile(dict(old,profileDigest='0'*64), current))
+        self.assertTrue(store.retire_profile(old, current))
+        self.assertIsNone(store.read(old['profile']))
+        self.assertEqual(store.read(current['profile']),profile())
+
+    def test_interrupted_reservation_only_releases_unchanged_terminal_history(self):
+        tx = self.runtime.save(self.runtime.transaction(), 'aborted')
+        self.owner.stage(self.owner.status(), 'aborted', terminal=True)
+        stage = self.runtime.reservation_stage(tx, None)
+        with self.owner.operation('system-engine', 'transaction.json', initial_stage=stage):
+            pass  # Lost power before writing the new journal.
+        self.runtime.store.write('transaction', dict(tx, release='changed'))
+        with self.assertRaisesRegex(ValueError, 'Changed journals'):
+            self.runtime.reconcile_terminal()
+        self.assertFalse(self.owner.status()['terminal'])
+        self.runtime.store.write('transaction', tx)
+        self.assertTrue(self.runtime.reconcile_terminal())
+        self.assertTrue(self.owner.status()['terminal'])
+        self.assertEqual(self.runtime.transaction(), tx)
+        self.assertFalse(self.runtime.reconcile_terminal())
+
+
     def test_combined_startup_read_uses_only_the_idle_bundled_engine(self):
         from system_updater.device import Device
 

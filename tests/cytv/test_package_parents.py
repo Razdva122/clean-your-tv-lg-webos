@@ -10,7 +10,7 @@ from cytv import package
 
 
 class PackageParentTests(unittest.TestCase):
-    def assert_parent_entries(self, raw):
+    def assert_parent_entries(self, raw, *, service=True):
         with tarfile.open(fileobj=io.BytesIO(package.read_ar(raw)['data.tar.gz'])) as archive:
             seen = set()
             for entry in archive:
@@ -18,7 +18,10 @@ class PackageParentTests(unittest.TestCase):
                     if str(parent) != '.':
                         self.assertIn(str(parent), seen, entry.name)
                 seen.add(entry.name)
-            for name in ('usr', 'usr/palm', 'usr/palm/applications', 'usr/palm/services', 'usr/palm/packages'):
+            parents = ['usr', 'usr/palm', 'usr/palm/applications', 'usr/palm/packages']
+            if service:
+                parents.append('usr/palm/services')
+            for name in parents:
                 entry = archive.getmember(name)
                 self.assertTrue(entry.isdir())
                 self.assertEqual((entry.uid, entry.gid, entry.mode), (0, 0, 0o755))
@@ -35,6 +38,18 @@ class PackageParentTests(unittest.TestCase):
         self.assert_parent_entries(raw)
         self.assertEqual(package.data_files(raw)['usr/palm/services/com.local.nativehome.service/service.js'],
                          builder['compile_helper'](service)['service.js'])
+
+    def test_no_root_ribbon_personalization_preserves_the_builders_sdk_parents(self):
+        builder = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'scripts/build-cytv.py'))
+        original = builder['no_root_companion_ipk']({'appinfo.json': b'{"version":"1.25.0"}',
+                                                    'index.html': b'popup', 'apps.js': b'placeholder'})
+        self.assert_parent_entries(original, service=False)
+        inventory = {'apps': [{'id': 'fixture.app'}]}
+        result, files = package.personalize(original, package.RIBBON_APP, inventory)
+        self.assert_parent_entries(result, service=False)
+        self.assertEqual(package.read_ar(result)['control.tar.gz'], package.read_ar(original)['control.tar.gz'])
+        self.assertEqual(files, package.data_files(result))
+        self.assertEqual(result, package.personalize(original, package.RIBBON_APP, inventory)[0])
 
     def test_home_personalization_keeps_parents_and_state_permissions(self):
         app = 'com.gathin.tvhome'

@@ -23,6 +23,7 @@ let pack = structuredClone(original),
   revoked = 0,
   blob;
 const ctx = {
+  CYTV_THEME_AUTHOR_PREVIEW: true,
   Promise,
   Uint8Array,
   ArrayBuffer,
@@ -104,6 +105,19 @@ vm.runInNewContext(fs.readFileSync('launcher/theme-manager.js', 'utf8'), ctx);
     /missing/
   );
   assert.equal(made, 1);
+  let checks = 0;
+  ctx.ThemeStore.list = async () => [{ key: original.digest, pack: original }];
+  ctx.ThemeData.verify = (...args) => {
+    checks++;
+    return data.verify(...args);
+  };
+  const items = await ctx.ThemeManager.list(true);
+  const item = items.find((row) => row.id === entry.record.id);
+  // Store.get still returns null. A row reuses its own verified snapshot once.
+  const snapshot = await ctx.ThemeManager.preview(item);
+  assert.equal(checks, 1);
+  snapshot.dispose();
+  await assert.rejects(ctx.ThemeManager.preview(item), /missing/);
   console.log(
     'Installed preview leases: actual verified bytes, hash/missing/identity rejection and idempotent disposal passed'
   );

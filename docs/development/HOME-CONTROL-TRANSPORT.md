@@ -82,7 +82,9 @@ persistent safety behavior.
 
 The service still checks the caller application before I/O. The protocol retains
 its fixed three commands, boolean validation, random request ID, five-second
-expiry, request serialization and correlated response. This channel uses local files and the same-package service. A stopped
+expiry, request serialization and correlated response. The sender also uses
+a five-second monotonic deadline so a backward clock change cannot keep a
+channel busy. It rejects replies after either deadline. This channel uses local files and the same-package service. A stopped
 controller remains stopped; unavailable status stays unknown. The native
 controller still reads the old channel for older Home packages, with independent
 request-ID tracking. New Home submits once to the new channel; it does not replay
@@ -119,3 +121,32 @@ a signed whole-edition update/rollback, and service/controller access in their
 actual execution contexts. Keep #146 open until delivery and requested device
 acceptance on the project test device; a C1 retest is not a release gate.
 Results on the project device do not establish C1 or other-model compatibility.
+
+## Idle request polling
+
+On each ordinary controller tick the Helper checks the four fixed request names
+inside one checked channel directory session. Absence skips a read for that tick
+only. After a successful checked read, the Helper skips up to five consecutive
+ordinary polls for an unchanged file. Atomic replacement invalidates the saved
+inode. The periodic full read bounds delays on filesystems with coarse timestamps
+and inode reuse. New and changed requests still use the bounded, no-follow
+record reader with owner and inode checks. A failed probe falls back to independent reads. The legacy app
+channel, accelerated Ribbon checks, Stop checks and relay heartbeat retain their
+existing timing.
+
+For [#1092](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/1092),
+an offline webOS 1.4 ARM experiment with an empty 2770 channel found 228 lstat
+calls per quiet tick before optimization. A shared empty-directory probe reduced
+guest process CPU from about 31% of one core to 17–20%, returning to 29% after
+reverting the experiment. Synthetic WSS and relay traffic, simulated application
+replies and a different kernel limit that comparison. The actual M14 CPU result
+remains unverified. Run `node tests/home-control-bridge.cjs` for the one-session
+budget, the populated-channel regression (eight full reads across 15 quiet
+ticks with four retained requests) and wall-clock jumps. Run
+`node tests/controller-home.cjs` for routing and probe fallback.
+
+The No-root relay retains the recipient of each Magic Remote Home press through
+repeats and release, even if the routing preference changes. It measures queued
+presses using recent kernel event timestamps and uses receipt time for legacy
+zero stamps. The host fixture `native/prototype/test_relay_ir.c` exercises both
+Magic Remote and IR batches, including six Home edges in one read.

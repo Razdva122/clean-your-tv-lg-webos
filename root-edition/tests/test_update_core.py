@@ -198,7 +198,9 @@ class UpdateTests(unittest.TestCase):
         self.io.candidate = {'version': '1.2.0', 'sha256': 'c' * 64}
         self.io.outcomes = [True, True]
         snapshot = profile(); snapshot['config']['columns'] = 6
+        previous = tx['profile']
         tx = self.m.install('1.2.0', snapshot)
+        self.assertIsNone(self.store.read(previous))
         self.assertIn('finish:complete',self.io.calls)
         self.advance('verifying')
         self.m.ready(tx['id'], '1.2.0'); self.m.confirm(tx['id'], '1.2.0')

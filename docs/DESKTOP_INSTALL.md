@@ -167,11 +167,13 @@ See the [localized installation, use and recovery guides](LANGUAGES.md).
   to continue setup with the same saved connection.
   If a first No-root setup warns that it could not read HDMI inputs, you can
   continue with the applications it found.
-- Root checks Python 3.9+, TV Node.js 8+, root/Homebrew services and input support.
+- Root checks Python 3.9+, TV Node.js 8+ or exactly 0.12.2, root/Homebrew services and input support.
   Eligible ARMv7 TVs without suitable Python can receive a separate pinned runtime
-  over SSH; this does not certify older-TV compatibility. Root activates Home
-  control and opens Clean Your TV Home immediately. There is
-  no trial countdown or Keep confirmation.
+  over SSH. On Node.js 0.12.2, read the warning and choose **Continue Root
+  installation** only if you accept the limitations. This runtime and experimental
+  compositor Home offer recovery without signed TV or computer product updates.
+  Root normally activates Home control and opens Clean Your TV Home immediately.
+  If you select Home Chooser, Change Home stays off.
 
 For a TV you have already set up, open **Maintenance**. Choose **Check TV status**
 to see what is installed, **Return to LG Home** to restore the stock Home screen,
@@ -189,6 +191,14 @@ A saved restart request is historical until the current cleanup requests a
 restart again. Before connection, during review or after cancellation, the
 wizard asks to check the TV state instead of repeating an old power-cycle
 instruction. Recovery receipts and device-side cleanup guards remain intact.
+
+During a check, the wizard names the running step and groups the totals by
+status. Read the results for packages, startup and the Home button separately.
+If an error includes a code, you can select it and read the suggested next step.
+When **Details** is available, press **Ctrl+F** (**⌘F** on Mac) and type a
+word or code. Search ignores case. Enter and Shift+Enter cycle through matches,
+and Esc clears the search. Collapsing **Details** clears it too. Searching
+does not filter the saved report. Search is unavailable during secret entry.
 
 If Root setup offers **Replace the current Home integration?**, confirm to
 restore LG Home and continue. The installer rechecks LG Home before installing.
@@ -217,6 +227,17 @@ The completion screen shows package verification, startup readback and your
 physical Home-button result separately. For the Home check, start with an app
 or TV input on screen. Briefly press Home once on the physical remote and
 select what appeared. If you used a phone or network remote, choose **Skip**.
+
+When setup succeeds and all three results are confirmed, the installer
+shows **Installation complete**. Open **Details** to review your Home
+answer. If you skipped the check or Home opened somewhere else, follow
+the guidance beside that result.
+
+If Root setup shows **Could not verify** for **Startup readback**, the
+installer may say that the input monitor was still waiting or that it
+processed a signal after the deadline. Either way, startup remains
+unconfirmed. Choose **Save diagnostic report** for this attempt and
+keep the saved TV connection for recovery.
 
 If Clean Your TV Home appears, you can continue using it. If LG Home appears,
 check whether Home control is active. If the screen stays the same, keep the
@@ -258,9 +279,12 @@ and recovery data if the TV's state remains uncertain.
 To keep the result locally, choose **Save diagnostic report…** when offered. If
 you want help, choose **Open an issue** on the results screen to review the
 editable draft. Choose **Copy draft**, then **Open issue form** when ready.
-Paste the draft and attach the saved diagnostic report. If the report could
-not be created, include the visible error. If the browser cannot open, copy
-the link from the draft window. You submit the issue yourself.
+If the browser cannot open, open the displayed link manually and choose
+**Copy draft** again. Copying the link replaces the draft on the clipboard.
+On GitHub, describe your goal in **What were you trying to do?** and paste
+the draft text into **What is visible now?** Attach the saved JSON file
+under **Saved diagnostic report**. If you have no report, include the visible
+error and leave the attachment field blank. You submit the issue yourself.
 
 ## Remove the project from a rooted TV
 
@@ -334,16 +358,57 @@ Developer commands and offline screenshots: [desktop build reference](developmen
 <!-- Anchors retained for links to earlier guide headings. -->
 <a id="offline-interface-previews"></a>
 
+## Desktop installation storage estimate
+
+The No-root desktop installer in v1.34.0 checks TV storage before submitting
+packages. Each `Storage estimate` line names a location such as `/media/developer`
+and shows **required**, **available** and **shortfall** in MiB for that filesystem.
+A positive shortfall stops installation before package submission. Free space
+on another filesystem cannot cover the gap.
+
+CYTV adds requirements that share a filesystem. The estimate includes unpacked
+IPK entries rounded to 4 KiB blocks, staging and recovery copies, and a 16 MiB
+reserve per filesystem. It assumes existing files stay in place. The TV installer
+may need extra temporary space or larger backups.
+
+If CYTV says available space and shortfall could not be determined, the check
+stopped because it could not read the capacity. This does not establish a
+shortfall. If an operation is pending, keep the saved connection and follow
+[interrupted setup or removal](RECOVERY.md#interrupted-setup-or-removal).
+
 ## Storage estimates in candidate builds
 
-CYTV desktop installation reports **required / available / shortfall** in MiB before
-submitting packages, separately for each target filesystem. Requirements sharing
-a filesystem are added together. The conservative budget uses unpacked IPK file
-sizes rounded to 4 KiB, staging/recovery copies and a 16 MiB reserve per filesystem.
-It retains existing files rather than subtracting space that might later be freed.
-This is an estimate: firmware installer scratch usage and existing device-specific
-backups can still require more. If capacity cannot be read, package submission
-stops with the required estimate and explicitly unknown available/shortfall values.
+For a saved No-root Developer Mode connection, open **Maintenance → Check storage only**.
+Select the paired TV and choose **Check storage only** again.
+**Cancel** leaves the selection screen without connecting. If the TV is missing,
+the saved keys no longer work or an operation is pending, stop here. The preview
+requires existing credentials and cannot pair again or resume an operation.
+
+The preview reads the TV inventory and free space. It calculates personalized
+package sizes in memory on the computer. It leaves TV settings unchanged
+and sends no packages. Even when everything fits, the result screen offers
+only **Back to start**. Available space, downloaded icons and installer
+overhead can change the result during actual setup.
+
+For a fresh No-root installation through Developer Mode, CYTV checks the
+full package first. After a measured shortfall, interactive setup can show
+a second estimate for 1080p videos and still images without bundled 4K videos.
+Screen resolution and the recovery reserve stay the same. The smaller package
+requires explicit confirmation. Enter cancels the offer. With `--yes` or in
+non-interactive mode, setup stops at the original shortfall. Existing installs,
+Root and root SSH keep their usual packages.
+
+A successful inventory can still leave the 1080p option unavailable. The TV
+app lists, input list and Developer Mode checks have separate requirements.
+If a check cannot confirm eligibility, the estimate is for the full package.
+This does not prove an earlier installation exists. If the smaller package
+also exceeds available space, the error identifies the 1080p estimate.
+
+An interruption can prevent completion. Keep the saved connection and follow
+[recovery](RECOVERY.md#interrupted-setup-or-removal). For the smaller package,
+recovery can finish configuration only after verifying every original package.
+If delivery stopped earlier, a separate cancellation may be needed. See
+[the limits on removal](RECOVERY.md#interrupted-setup-or-removal) before deciding.
 
 Personal wallpapers show separate estimates for computer temporary storage, TV
 video cache and TV app storage. CYTV keeps these figures visible after transfer;
@@ -366,15 +431,15 @@ These changes require rebuilt candidate Home/services and desktop CYTV packages.
 They do not change published downloads. Host/browser tests are not physical-TV
 acceptance; model/firmware-specific storage and installer behavior remain untested.
 
-Run `cytv migrate-root-beta --edition root --root-variant node012-beta` with the
+For an eligible existing Node.js 0.12.2 compositor installation, run `cytv migrate-root-startup --edition root` with the
 saved Root SSH connection and **Change Home** off. Confirm the migration once.
 If an earlier removal stopped before package removal, the installer checks the
-TV's saved records and restores the Root Beta service as needed. It verifies
+TV's saved records and restores the Root service as needed. It verifies
 that the service responds and keeps the existing app and preferences.
 
 If the connection drops during migration, run the same command with the same
 installer build. The installer uses the saved progress. For a migration that
-started with a working recovery service, `--rollback-beta-startup` restores
+started with a working recovery service, `--rollback-root-startup` restores
 the prior private runtime with **Change Home** off. Recovery records remain
 on the TV.
 

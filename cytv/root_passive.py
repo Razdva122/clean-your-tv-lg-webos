@@ -38,9 +38,32 @@ READERS = r'''
  function parse(raw){try{return JSON.parse(raw.bytes.toString('utf8'));}catch(_){fail('unsafe');}}
  function sha(raw){return crypto.createHash('sha256').update(raw).digest('hex');}
  function digest(s){return typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);}
+ function rootPackage(name){
+  return typeof name==='string'&&/^com\.cleanyourtv\.root\.preview_[0-9]+\.[0-9]+\.[0-9]+_all\.ipk$/.test(name);
+ }
 '''
 
-PROGRAM = READERS + r'''
+CLIENT_RECEIPT = r'''
+  function matches(app,event,status){
+   var d=event&&event.details;
+   return d&&typeof d==='object'&&event.id===app&&event.statusValue===status&&event.returnValue!==false&&
+    !('errorCode' in event)&&!('errorCode' in d)&&d.packageId===app&&
+    typeof d.client==='string'&&/^com\.webos\.lunasend-[0-9]+$/.test(d.client)&&
+    typeof d.ipkFile==='string'&&
+    /^\/var\/lib\/clean-your-tv-installer\/cytv-root-install-[a-z0-9_]{8}\/package\.ipk$/.test(d.ipkFile);
+  }
+  function clientTerminal(app,terminal,source,first){
+   // Older journals keep acceptance only in deploy.json. Newer terminals
+   // retain both fields together and must agree with the checkpoint.
+   return terminal&&terminal.completed===true&&!('submission' in terminal)&&
+    ((!('package' in terminal)&&!('acceptance' in terminal))||
+     (terminal.package===source&&JSON.stringify(terminal.acceptance)===JSON.stringify(first)))&&
+    matches(app,terminal.event,30)&&terminal.event.details.client===first.details.client&&
+    terminal.event.details.ipkFile===first.details.ipkFile;
+  }
+'''
+
+PROGRAM = READERS + CLIENT_RECEIPT + r'''
  var identifier=OPERATION,base='/var/lib/clean-your-tv-installation';
  var out={schema:1},pin='4a71641c8d5536175e404a961624e8656eba30e97b5026f6bd7dc31e4bbeaaea';
  function pythonState(state){
@@ -68,53 +91,82 @@ PROGRAM = READERS + r'''
   return 'system-default-unverified';
  }
  var leasePath=base+'/operation.json';
- function originalLease(request){
+ function originalLease(request,terminal){
   var leaseRaw=read(leasePath,65536),lease=parse(leaseRaw);
   if(request.operation!==identifier||request.action!=='install'||(typeof request.lease!=='string'||!/^[a-f0-9]{32}$/.test(request.lease))||
      lease.schema!==1||lease.id!==request.lease||lease.owner!=='product'||
-     lease.journal!=='product-'+identifier+'.json'||lease.stage!==request.stage||lease.terminal!==false)fail('inconsistent');
+     lease.journal!=='product-'+identifier+'.json'||lease.stage!==request.stage||lease.terminal!==(terminal===true))fail('inconsistent');
   return leaseRaw;
  }
  function packageEvidence(){
   var app='com.cleanyourtv.root.preview',stage=PRODUCT_STAGE,root='/var/lib/clean-your-tv-root/';
   var facts={},samples=[];
-  function record(path,mask){
-   var raw=optional(path,65536,mask);
-   samples.push([path,mask,raw&&sha(raw.bytes)]);
-   return raw&&parse(raw);
+  function reason(error){
+   if(error.category==='inconsistent'||error.category==='unsafe')return error.category;
+   return 'unavailable';
+  }
+  function record(key,path,mask,limit){
+   var sample={key:key,path:path,mask:mask,limit:limit||65536};
+   samples.push(sample);
+   try{
+    var raw=optional(path,sample.limit,mask);
+    sample.digest=raw&&sha(raw.bytes);
+    sample.value=raw&&parse(raw);
+   }catch(error){facts[key]=reason(error);}
+   return sample;
+  }
+  function verify(sample){
+   if(facts[sample.key])return;
+   try{
+    var raw=optional(sample.path,sample.limit,sample.mask);
+    if((raw&&sha(raw.bytes))!==sample.digest)fail('inconsistent');
+   }catch(error){facts[sample.key]=reason(error);}
   }
   function sourceMatches(path){
    var prefix=stage+'/root/';
-   return typeof path==='string'&&path.indexOf(prefix)===0&&
-    /^com\.cleanyourtv\.root\.preview_[0-9]+\.[0-9]+\.[0-9]+_all\.ipk$/.test(path.slice(prefix.length));
+   return typeof path==='string'&&path.indexOf(prefix)===0&&rootPackage(path.slice(prefix.length));
   }
-  function matches(event,status){
-   var d=event&&event.details;
-   return d&&typeof d==='object'&&event.id===app&&event.statusValue===status&&event.returnValue!==false&&
-    !('errorCode' in event)&&!('errorCode' in d)&&d.packageId===app&&
-    typeof d.client==='string'&&/^com\.webos\.lunasend-[0-9]+$/.test(d.client)&&
-    typeof d.ipkFile==='string'&&
-    /^\/var\/lib\/clean-your-tv-installer\/cytv-root-install-[a-z0-9_]{8}\/package\.ipk$/.test(d.ipkFile);
-  }
+  var acceptance,completion;
   if(stage){
-   var deploy=record(root+'deploy.json',63),terminal=record(root+'install-terminal.json',63);
+   acceptance=record('acceptance_read',root+'deploy.json',63);
+   completion=record('terminal_read',root+'install-terminal.json',63);
+  }
+  var relative='usr/palm/applications/'+app+'/appinfo.json',pin=PRODUCT_RELEASE;
+  var manifest=record('manifest_read','/media/developer/apps/'+relative,18);
+  var release=pin!==null&&manifest.value&&record('manifest_read',root+'release.json',63,1048576);
+  samples.forEach(verify);
+  if(stage){
+   var deploy=!facts.acceptance_read&&acceptance.value,terminal=!facts.terminal_read&&completion.value;
    // The acceptance checkpoint binds the original upload to the per-submission
    // copy and client. A global terminal alone has no original operation ID.
    if(deploy&&deploy.version===1&&deploy.app===app&&deploy.stage==='install-accepted'&&
-      sourceMatches(deploy.package)&&matches(deploy.evidence,37)){
+      sourceMatches(deploy.package)&&matches(app,deploy.evidence,37)){
     facts.acceptance='observed';
-    var accepted=deploy.evidence.details;
-    if(terminal&&terminal.completed===true&&matches(terminal.event,30)&&
-       terminal.event.details.client===accepted.client&&terminal.event.details.ipkFile===accepted.ipkFile)
-     facts.terminal='observed';
+    if(clientTerminal(app,terminal,deploy.package,deploy.evidence))facts.terminal='observed';
    }
   }
-  var manifest=record('/media/developer/apps/usr/palm/applications/'+app+'/appinfo.json',18);
-  if(manifest&&manifest.id===app)facts.current_app_manifest='present';
-  samples.forEach(function(s){var raw=optional(s[0],65536,s[1]);if((raw&&sha(raw.bytes))!==s[2])fail('inconsistent');});
+  if(!facts.manifest_read&&manifest.value&&manifest.value.id===app){
+   // Older host records without a release pin can report ID visibility only.
+   if(release&&(!pin||!release.value))facts.manifest_read='unavailable';
+   else if(release&&(release.digest!==pin||!release.value.files||release.value.files[relative]!==manifest.digest))
+    facts.manifest_read='inconsistent';
+   else facts.current_app_manifest='present';
+  }
   return facts;
  }
  function nativeRequest(requestPath, requestRaw, request){
+  // A native submission after clean removal is synchronous. Its terminal
+  // record can outlive the host's setup step. This only selects inspection.
+  if(request.state==='complete'){
+   var done=originalLease(request,true),r=request.result;
+   if(request.stage!=='complete'||request.code!=='verified'||request.home_changed!==false||
+      typeof request.clean_predecessor!=='string'||!/^[a-f0-9]{32}$/.test(request.clean_predecessor)||
+      request.clean_predecessor===identifier||!r||r.returnValue!==true||r.home_changed!==false||
+      r.installed!=='com.cleanyourtv.root.preview'||Object.keys(r).length!==3||
+      !read(requestPath,65536).bytes.equals(requestRaw.bytes)||!read(leasePath,65536).bytes.equals(done.bytes))
+     fail('inconsistent');
+   return {schema:1,status:'native-complete'};
+  }
   var leaseRaw=originalLease(request);
   if(request.state!=='recovery_required'||request.stage!=='root-deploy'||request.home_changed!==false)fail('unavailable');
   var failure=request.failure||{},detail={};
@@ -125,7 +177,7 @@ PROGRAM = READERS + r'''
   if(integer(failure.exit_status,-255,255))detail.exit_status=failure.exit_status;
   if(integer(failure.errno,0,4095))detail.errno=failure.errno;
   var child=failure.root_driver;
-  if(child&&kinds.concat(['FileExistsError','unknown']).indexOf(child.exception_type)!==-1&&
+  if(child&&kinds.concat(['FileExistsError','InstallReplyRejected','unknown']).indexOf(child.exception_type)!==-1&&
      Array.isArray(child.frames)&&child.frames.length<=8){
    var files=['deploy.py','installation.py','c1_gate.py','c1_keyfilter.py','package_data.py','python_binding.py',
               'observed_install.py','provision.py','store.py','transport.py','emergency_reader.py'];
@@ -137,6 +189,11 @@ PROGRAM = READERS + r'''
     detail.root_driver.home_conflict_paths=known.filter(function(p){return paths.indexOf(p)!==-1;});
    if(integer(child.errno,0,4095))detail.root_driver.errno=child.errno;
    if(integer(child.exit_status,-255,255))detail.root_driver.exit_status=child.exit_status;
+   if(child.exception_type==='CalledProcessError'&&child.exit_status===1&&
+      ['negative-reply','access-denied','no-reply','accepted'].indexOf(child.activity_create)!==-1)
+    detail.root_driver.activity_create=child.activity_create;
+   if(child.exception_type==='InstallReplyRejected'&&integer(child.luna_error_code,-2147483648,2147483647))
+    detail.root_driver.luna_error_code=child.luna_error_code;
   }
   var result={schema:1,status:'read',operation:'consistent-not-admission',worker:'not-applicable',stage:'root-deploy',failure:detail};
   // Failure of an optional read must not erase the verified request failure.
@@ -216,7 +273,12 @@ PROGRAM = READERS + r'''
   lines.forEach(function(line){
    if(/^(?:(?:subprocess|builtins)[.])?(ValueError|RuntimeError|CalledProcessError|OSError|PermissionError|FileNotFoundError|TypeError|KeyError):/.test(line))out.worker='exception-recorded';
   });
-  if(failedUpdater){out.stage='root-updater';out.updater_failure=updaterFailure(worker,lines);}
+  if(failedUpdater){
+   out.stage='root-updater';out.updater_failure=updaterFailure(worker,lines);
+   // The request retains the original exception even if the log tail has no complete traceback.
+   if(request.failure&&WORKER_EXCEPTIONS.indexOf(request.failure.exception_type)!==-1)
+    out.failure={exception_type:request.failure.exception_type};
+  }
   out.python=python();
   // Detect record replacement during the other reads; this is still no lock or
   // proof of quiescence, code execution, full inventory or cancellation safety.
@@ -324,7 +386,31 @@ def collect_runtime_inventory(remote):
     return {'status': 'unknown'}
 
 
-BETA_PROGRAM = READERS + r'''
+PRIVATE_RECEIPT = r'''
+ function privateReceipt(app,terminal){
+  var proof=terminal&&terminal.submission,ack=proof&&proof.ack;
+  if(!proof||terminal.completed!==true||terminal.disconnected!==false||
+     proof.protocol!=='private-ipk-v1'||Object.keys(proof).length!==4||
+     !ack||ack.returnValue!==true||ack.subscribed!==true||Object.keys(ack).length!==2||
+     !Array.isArray(proof.request)||!Array.isArray(proof.monitor)||proof.monitor.length!==3||
+     JSON.stringify(proof.request)!==JSON.stringify(proof.monitor)||
+     JSON.stringify(terminal.acceptance)!==JSON.stringify(proof.monitor[1])||
+     JSON.stringify(terminal.event)!==JSON.stringify(proof.monitor[2]))return false;
+  var path=terminal.event&&terminal.event.details&&terminal.event.details.ipkFile;
+  return typeof path==='string'&&
+   /^\/var\/lib\/clean-your-tv-installer\/cytv-root-install-[0-9a-f]{64}\/package\.ipk$/.test(path)&&
+   proof.monitor.every(function(event,index){
+    var d=event&&event.details;
+    return d&&typeof d==='object'&&event.id===app&&event.statusValue===[35,37,30][index]&&
+     (!('returnValue' in event)||event.returnValue===true)&&!('errorCode' in event)&&!('errorCode' in d)&&
+     !('client' in d)&&d.ipkFile===path&&d.packageId===(index===0?'':app)&&
+     d.state===(index===2?'installed':'ipk parsing');
+   });
+ }
+'''
+
+
+BETA_PROGRAM = READERS + CLIENT_RECEIPT + PRIVATE_RECEIPT + r'''
  var root='/var/lib/clean-your-tv-root', runner=root+'/run-recovery-service';
  var original='#!/bin/sh\nset -eu\n[ "$#" -eq 0 ] || exit 2\ncd '+root+'/service\n'+
   'export NODE_PATH=/usr/palm/frameworks:/usr/lib/nodejs:/usr/lib/node_modules\n'+
@@ -346,6 +432,63 @@ BETA_PROGRAM = READERS + r'''
   var value=parse(raw);
   return value&&value.version===1&&value.mode==='recovery-only'&&value.files?
    classify(value.files[runner]):'other';
+ }
+ // This optional file can outlive an attempt. Never use it for request binding.
+ function lastFinalizeFailure(){
+  var path=root+'/recovery-failure.json', detail={};
+  var fields={
+   phase:['manifest','stock-home','status','register','startup-hook','publish'],
+   reason:['failed','negative-reply','invalid-reply','oversized-reply','oversized-client-output',
+           'client-exited','client-start-failed','timeout'],
+   luna_reason:['permission-denied','service-missing','method-missing'],
+   startup_state:['starting','exited','stale','unavailable'],
+   startup_milestone:['status-registered','status-requested','status-response-returned']
+  };
+  try{
+   var raw=optional(path,4096);
+   if(!raw)return;
+   var value=parse(raw);
+   if(!value||value.schema!==1)return;
+   Object.keys(fields).forEach(function(k){
+    if(fields[k].indexOf(value[k])!==-1)detail[k]=value[k];
+   });
+   if(!detail.phase||!detail.reason)return;
+   var again=optional(path,4096);
+   if(again&&sha(again.bytes)===sha(raw.bytes))out.unbound_finalize_failure=detail;
+  }catch(e){} // An unreadable optional record must not hide the deployment checkpoint.
+ }
+ function nativeEvidence(expected,stage,lease){
+  var app='com.cleanyourtv.root.preview';
+  var release=sample(root+'/release.json',1048576),bundle=sample(root+'/bundle.json',1048576);
+  var pinned=release&&bundle&&sha(release.bytes)===expected.release&&sha(bundle.bytes)===expected.bundle;
+  var metadata=pinned&&parse(release);
+  out.manifests=pinned?'matched':!release||!bundle?'missing':'different';
+  // A separately mounted developer volume can be untrusted. Do not lose
+  // the private journals or relax the path checks in that case.
+  try{
+   var relative='usr/palm/applications/'+app+'/appinfo.json';
+   var manifest=sample('/media/developer/apps/'+relative,65536);
+   var pin=metadata&&metadata.files&&metadata.files[relative];
+   out.current_app_manifest=!manifest?'missing':!digest(pin)?'unavailable':
+    parse(manifest).id===app&&sha(manifest.bytes)===pin?'present':'other';
+  }catch(e){out.current_app_manifest='unavailable';}
+  var terminalRaw=sample(root+'/install-terminal.json',65536);
+  var terminal=terminalRaw&&parse(terminalRaw), name=bundle&&parse(bundle).package;
+  var accepted=stage&&stage.stage==='install-accepted'?stage:terminal;
+  var first=accepted&&(accepted===stage?stage.evidence:terminal.acceptance);
+  var source=pinned&&rootPackage(name)&&accepted&&accepted.package===expected.path+'/'+name&&
+   (accepted!==stage||stage.version===1&&stage.app===app);
+  // A declared private submission cannot fall back to a public client pair.
+  var pair=source&&accepted===terminal&&metadata.embedded_install_receipt==='private-ipk-v1'&&privateReceipt(app,terminal);
+  var client=source&&!('submission' in accepted)&&matches(app,first,37);
+  var observed=pair||client&&clientTerminal(app,terminal,accepted.package,first);
+  out.acceptance=!first?'missing':(pair||client)?'matched':'unverified';
+  out.terminal=!terminalRaw?'missing':observed?'observed':'unverified';
+  out.request_binding=!terminalRaw?'missing':
+   out.acceptance==='matched'&&out.terminal==='observed'&&accepted===terminal&&
+   stage&&stage.version===1&&out.deployment_stage==='installed-recovery-only'&&
+   out.deploy_lease==='terminal'&&lease.stage===stage.stage&&typeof lease.id==='string'&&/^[a-f0-9]{32}$/.test(lease.id)?
+   'matched':'unverified';
  }
  function receipt(name){return sample(root+'/'+name,65536)?'present':'missing';}
  var out={status:'unavailable'};
@@ -375,6 +518,9 @@ BETA_PROGRAM = READERS + r'''
     (lease.terminal?'terminal':'open'):'other',
    last_startup:!startupRaw?'missing':startup&&startup.schema===1?startup.phase:'unknown'
   };
+  if(stage&&stage.version===1&&out.deployment_stage==='provision-finalize-starting')lastFinalizeFailure();
+  var expected=NATIVE_EXPECTED;
+  if(expected)nativeEvidence(expected,stage,lease);
   if(startup&&startup.phase==='exited')out.last_exit_status=startup.exit_status;
   Object.keys(sampled).forEach(function(path){
    var sample=sampled[path], current=optional(path,sample.limit,18);
@@ -396,23 +542,59 @@ def beta_summary(value):
     file_states = ('original', 'patched', 'other', 'missing')
     for key, allowed in (
             ('startup_migration', ('prepared', 'writing', 'published', 'complete', 'rolled-back', 'missing', 'unknown')),
-            ('deployment_stage', ('provision-finalize-starting', 'installed-recovery-only', 'unknown')),
+            ('deployment_stage', ('install-submitting', 'install-accepted', 'install-observed', 'payload-verified',
+                                  'provision-apply-starting', 'provision-apply-complete',
+                                  'provision-refresh-starting', 'provision-refresh-complete',
+                                  'provision-finalize-starting', 'provision-finalize-complete',
+                                  'installed-recovery-only', 'unknown')),
+            ('manifests', ('matched', 'missing', 'different')),
+            ('current_app_manifest', ('present', 'missing', 'other', 'unavailable')),
+            ('acceptance', ('missing', 'matched', 'unverified')),
+            ('terminal', ('missing', 'observed', 'unverified')),
+            ('request_binding', ('missing', 'matched', 'unverified')),
             ('runner', file_states), ('pending_proof', file_states), ('ready_proof', file_states),
             ('activity_receipt', ('present', 'missing')), ('startup_hook_receipt', ('present', 'missing')),
             ('deploy_lease', ('terminal', 'open', 'missing', 'other')),
             ('last_startup', ('starting', 'exited', 'missing', 'unknown'))):
         if value.get(key) in allowed:
             result[key] = value[key]
+    if result.get('deployment_stage') == 'provision-finalize-starting':
+        from .errors import root_recovery_details
+        detail = root_recovery_details(value.get('unbound_finalize_failure'))
+        if detail:
+            fields = ('phase', 'reason', 'luna_reason', 'startup_state', 'startup_milestone')
+            result['unbound_finalize_failure'] = {k: detail[k] for k in fields if k in detail}
     code = value.get('last_exit_status')
     if result.get('last_startup') == 'exited' and type(code) is int and 0 <= code <= 255:
         result['last_exit_status'] = code
     return result
 
 
-def collect_beta(remote):
+def direct_native(pending):
+    from .root_staging import ROOT
+    return (type(pending) is dict and pending.get('action') == 'install'
+            and pending.get('home_backend') == 'c1-native-gate'
+            and pending.get('stage') in ('setup', 'verify')
+            and pending.get('requires_updater') is False and pending.get('migrate') is False
+            and not any(k in pending for k in ('product_operation', 'previous', 'recovery_protocol',
+                                               'activation_restore_pending'))
+            and isinstance(pending.get('native_payload'), str)
+            and re.fullmatch(r'(?:/tmp|' + re.escape(ROOT) + r')/cytv-c1-root-[a-f0-9]{32}', pending['native_payload']) is not None
+            and all(isinstance(pending.get(k), str) and re.fullmatch('[a-f0-9]{64}', pending[k])
+                    for k in ('release_sha', 'bundle_sha')))
+
+
+def beta_program(pending=None):
+    expected = None
+    if direct_native(pending):
+        expected = dict(path=pending['native_payload'], release=pending['release_sha'], bundle=pending['bundle_sha'])
+    return BETA_PROGRAM.replace('NATIVE_EXPECTED', json.dumps(expected))
+
+
+def collect_beta(remote, pending=None):
     try:
         raw = remote.run('env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node',
-                         data=BETA_PROGRAM.encode(), timeout=15)
+                         data=beta_program(pending).encode(), timeout=15)
         if len(raw) <= 4096:
             return beta_summary(json.loads(raw))
     except (OSError, RuntimeError, ValueError, TypeError):
@@ -421,6 +603,7 @@ def collect_beta(remote):
 
 
 def program(operation, pending=None):
+    from .diagnostic_context import WORKER_EXCEPTIONS
     from .errors import HOME_CONFLICT_PATHS
     if not isinstance(operation,str) or not re.fullmatch('[a-f0-9]{32}',operation):
         raise ValueError('original_operation_required')
@@ -436,8 +619,14 @@ def program(operation, pending=None):
                 states.append(archived)
     from .root_staging import product_path
     stage = (pending or {}).get('product_payload')
+    pin = None
+    if pending and 'release_sha' in pending:
+        value = pending['release_sha']
+        pin = value if isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value) else ''
     return (PROGRAM.replace('PRODUCT_STAGE', json.dumps(stage if product_path(stage) else None)).replace('OPERATION',json.dumps(operation)).replace('STATES',json.dumps(states))
+            .replace('PRODUCT_RELEASE', json.dumps(pin))
             .replace('HOME_CONFLICT_PATHS', json.dumps(HOME_CONFLICT_PATHS))
+            .replace('WORKER_EXCEPTIONS', json.dumps(WORKER_EXCEPTIONS))
             .replace('NATIVE_REQUEST',json.dumps(is_native_pending(pending))))
 
 
@@ -451,9 +640,15 @@ def is_native_pending(pending):
 def package_evidence(value):
     if not isinstance(value, dict):
         return {}
-    return {key: expected for key, expected in (
-        ('acceptance', 'observed'), ('terminal', 'observed'), ('current_app_manifest', 'present'))
-        if value.get(key) == expected}
+    facts = {key: value[key] for key in ('acceptance_read', 'terminal_read', 'manifest_read')
+             if value.get(key) in ('unsafe', 'unavailable', 'inconsistent')}
+    if 'manifest_read' not in facts and value.get('current_app_manifest') == 'present':
+        facts['current_app_manifest'] = 'present'
+    if 'acceptance_read' not in facts and value.get('acceptance') == 'observed':
+        facts['acceptance'] = 'observed'
+        if 'terminal_read' not in facts and value.get('terminal') == 'observed':
+            facts['terminal'] = 'observed'
+    return facts
 
 
 def collect(remote, operation, pending=None):
@@ -464,6 +659,8 @@ def collect(remote, operation, pending=None):
         value=json.loads(raw)
         if value in [dict(schema=1,status=s) for s in ('missing','unsafe','inconsistent','unavailable')]:return value
         if is_native_pending(pending):
+            if value == {'schema':1, 'status':'native-complete'}:
+                return value
             if (isinstance(value,dict) and value.get('schema')==1 and value.get('status')=='read'
                     and value.get('operation')=='consistent-not-admission' and value.get('worker')=='not-applicable'
                     and value.get('stage')=='root-deploy'):
@@ -472,7 +669,7 @@ def collect(remote, operation, pending=None):
                             worker='not-applicable',stage='root-deploy')
                 if facts := package_evidence(value.get('package_evidence')):
                     result['package_evidence'] = facts
-                if value.get('failure'):result['failure']=worker_summary(value['failure'])
+                if value.get('failure'):result['failure']=worker_summary(value['failure'], native_install=True)
                 return result
             return dict(schema=1,status='unsafe')
         fields = {'schema','status','operation','worker','python'}
@@ -482,9 +679,16 @@ def collect(remote, operation, pending=None):
                 and value['python'] in ('system-default-unverified','private-bytes-match-unexecuted')):
             if set(value) == fields:
                 return value
-            if set(value) == fields | {'stage', 'updater_failure'} and value['stage'] == 'root-updater':
-                from .diagnostic_context import updater_failure_summary
-                if value['updater_failure'] == updater_failure_summary(value['updater_failure']):
+            if value.get('stage') == 'root-updater':
+                from .diagnostic_context import WORKER_EXCEPTIONS, updater_failure_summary
+                if 'failure' in value:
+                    failure = value['failure']
+                    if (not isinstance(failure, dict) or set(failure) != {'exception_type'}
+                            or failure['exception_type'] not in WORKER_EXCEPTIONS):
+                        return dict(schema=1,status='unsafe')
+                    fields.add('failure')
+                if (set(value) == fields | {'stage', 'updater_failure'} and
+                        value['updater_failure'] == updater_failure_summary(value['updater_failure'])):
                     return value
     except (TypeError,ValueError):pass
     return dict(schema=1,status='unsafe')
@@ -523,3 +727,105 @@ def inspect_saved(store, profile, operation, secret, after_observe=None):
             return result
         finally:
             remote.close()
+
+
+# This is a snapshot of saved progress, never permission to resume or remove.
+# In particular, "removing" is written BEFORE the package request.
+REMOVAL_PROGRAM = READERS + r'''
+ var base='/var/lib/clean-your-tv-installation/',expected=EXPECTED_BINDING;
+ function check(condition){if(!condition)fail('inconsistent');}
+ function record(path,limit){
+  var raw=read(path,limit),value=parse(raw);
+  // Only accept the compact Store encoding. Ambiguous JSON is not evidence.
+  if(!value||typeof value!=='object'||Array.isArray(value)||
+     !new Buffer(JSON.stringify(value),'utf8').equals(raw.bytes))fail('unsafe');
+  return {bytes:raw.bytes,value:value};
+ }
+ // Inspect metadata only. Never open, acquire or create the worker locks.
+ function locks(){
+  try{
+   var paths=['worker.lock','ownership.lock'];
+   for(var i=0;i<paths.length;i++){
+    var s=fs.lstatSync(base+paths[i]);
+    if(!s.isFile()||s.uid!==0||s.nlink!==1||(s.mode&18)||s.size>4194304)return 'unsafe';
+   }
+   return 'regular';
+  }catch(e){return e.code==='ENOENT'?'missing':'unknown';}
+ }
+ function snapshot(){
+  if(process.getuid()!==0||typeof c.O_NOFOLLOW!=='number'||typeof c.O_NONBLOCK!=='number')fail('unsafe');
+  var ownerPath=base+'operation.json',path=base+'clean-removal-'+expected.operation+'.json';
+  var owner=record(ownerPath,4096),lease=owner.value;
+  check(lease.schema===1&&lease.owner==='clean-removal'&&lease.terminal===false&&
+        lease.id===expected.lease&&lease.journal==='product-'+expected.operation+'.json');
+  var saved=record(path,4194304),r=saved.value;
+  check(r.schema===1&&r.protocol==='clean-removal-v1'&&r.operation===expected.operation&&
+        r.lease===expected.lease&&r.removal===expected.intent&&r.state==='recovery_required'&&
+        r.stage===lease.stage&&r.final_fence===undefined&&Array.isArray(r.done));
+  check(EXPECTED_STAGES.indexOf(r.stage)>=0&&r.packages&&typeof r.packages==='object'&&!Array.isArray(r.packages));
+  var preview=r.packages['com.cleanyourtv.root.preview'];
+  check(preview===undefined||preview&&['removing','terminal','absent'].indexOf(preview.state)>=0);
+  var support='unknown';
+  if(expected.upload&&Array.isArray(r.support_stages)){
+   var matches=0;
+   r.support_stages.forEach(function(entry){
+    check(entry&&typeof entry.path==='string');
+    if(entry.path===expected.upload)matches++;
+   });
+   check(matches<=1);
+   support=matches?'recorded':'not-recorded';
+  }
+  var files=locks();
+  check(read(path,4194304).bytes.equals(saved.bytes)&&read(ownerPath,4096).bytes.equals(owner.bytes));
+  return {status:'matched',stage:r.stage,preview_record:preview?preview.state:'none',support_record:support,lock_files:files};
+ }
+ try{console.log(JSON.stringify(snapshot()));}
+ catch(e){console.log(JSON.stringify({status:e.code==='ENOENT'?'missing':e.category||'unavailable'}));}
+}());
+'''
+
+REMOVAL_PROGRESS = ('original-writers-fenced', 'controls-restored', 'package-removal',
+                    'private-cleanup', 'restart-required')
+
+
+def removal_program(pending):
+    from .root_staging import product_path
+    if (not isinstance(pending, dict) or pending.get('action') != 'uninstall'
+            or pending.get('recovery_protocol') != 'clean-removal-v1'):
+        return None
+    binding = {key: pending.get('removal_target_' + key) for key in ('operation', 'intent', 'lease')}
+    if not all(isinstance(v, str) and re.fullmatch('[a-f0-9]{32}', v) for v in binding.values()):
+        return None
+    upload = pending.get('product_payload')
+    stages = pending.get('cleanup_stages')
+    if (product_path(upload) and upload == pending.get('support_upload')
+            and isinstance(stages, list) and stages and stages[-1] == upload):
+        binding['upload'] = upload
+    return (REMOVAL_PROGRAM.replace('EXPECTED_BINDING', json.dumps(binding))
+            .replace('EXPECTED_STAGES', json.dumps(REMOVAL_PROGRESS)))
+
+
+def removal_snapshot(value):
+    """Keep saved observations separate from live package and Home evidence."""
+    if isinstance(value, dict):
+        if value.get('status') in ('unsafe', 'missing', 'inconsistent'):
+            return {'status': value['status']}
+        if (value.get('status') == 'matched' and value.get('stage') in REMOVAL_PROGRESS
+                and value.get('preview_record') in ('none', 'removing', 'terminal', 'absent')
+                and value.get('support_record') in ('unknown', 'recorded', 'not-recorded')
+                and value.get('lock_files') in ('unknown', 'missing', 'unsafe', 'regular')):
+            return {key: value[key] for key in ('status', 'stage', 'preview_record', 'support_record', 'lock_files')}
+    return {'status': 'unavailable'}
+
+
+def collect_removal(remote, pending):
+    source = removal_program(pending)
+    if source is not None:
+        try:
+            raw = remote.run('env -u NODE_OPTIONS -u NODE_PATH /usr/bin/node',
+                             data=source.encode(), timeout=15)
+            if isinstance(raw, (bytes, str)) and len(raw) <= 512:
+                return removal_snapshot(json.loads(raw))
+        except (OSError, RuntimeError, TypeError, ValueError, RecursionError):
+            pass
+    return {'status': 'unavailable'}

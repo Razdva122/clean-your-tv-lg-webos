@@ -52,6 +52,16 @@ async function test() {
       { ecmaVersion: 5 }
     );
   const r = core.create({ port: 0 });
+  const os = require('node:os');
+  const interfaces = os.networkInterfaces;
+  try {
+    os.networkInterfaces = () => {
+      throw Error('temporary interface failure');
+    };
+    await assert.rejects(r.start(), /receiver-unavailable/);
+  } finally {
+    os.networkInterfaces = interfaces;
+  }
   let s = await r.start();
   await assert.rejects(r.start(), /receiver-busy/);
   assert.match(s.pin, /^\d{6}$/);

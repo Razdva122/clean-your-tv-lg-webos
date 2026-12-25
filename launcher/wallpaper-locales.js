@@ -20,8 +20,8 @@ window.HomeWallpaperLocales = {
     'My photo': 'Моё фото',
     'My video': 'Моё видео',
     'Video': 'Видео',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      'Удалить сохранённые обои? Для повторного использования их потребуется загрузить заново.',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      'Удалить файл из обоев и заставок? Для повторного использования его придётся загрузить заново.',
     'Wallpapers': 'Обои',
     'Current theme wallpaper': 'Обои текущей темы',
     'TV capability': 'Возможности ТВ',
@@ -109,8 +109,8 @@ window.HomeWallpaperLocales = {
     'Send a photo or video up to 4K from your computer.':
       'Z počítače odešlete fotku nebo video v rozlišení až 4K.',
     '4K support unknown': 'Podpora 4K není známa',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      'Odstranit uloženou tapetu? Pro další použití ji bude nutné znovu nahrát.',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      'Odstranit soubor z tapet a spořičů obrazovky? Bude nutné jej znovu nahrát.',
     'Wallpapers': 'Tapety',
     'Current theme wallpaper': 'Tapeta aktuálního motivu',
     'TV capability': 'Možnosti TV',
@@ -194,8 +194,8 @@ window.HomeWallpaperLocales = {
     'Send a photo or video up to 4K from your computer.':
       'Sende ein Foto oder Video mit bis zu 4K von deinem Computer.',
     '4K support unknown': '4K-Unterstützung unbekannt',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      'Gespeicherten Hintergrund entfernen? Zur erneuten Verwendung muss er wieder hochgeladen werden.',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      'Datei aus Hintergrundbildern und Bildschirmschonern löschen? Sie müssen sie erneut hochladen.',
     'Wallpapers': 'Hintergrundbilder',
     'Current theme wallpaper': 'Hintergrundbild des aktuellen Designs',
     'TV capability': 'TV-Fähigkeiten',
@@ -281,8 +281,8 @@ window.HomeWallpaperLocales = {
     'Send a photo or video up to 4K from your computer.':
       'Envía una foto o un vídeo de hasta 4K desde el ordenador.',
     '4K support unknown': 'Se desconoce si el televisor admite 4K',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      '¿Eliminar el fondo guardado? Tendrás que volver a subirlo para usarlo de nuevo.',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      '¿Eliminar el archivo de los fondos de pantalla y salvapantallas? Deberás volver a subirlo.',
     'Wallpapers': 'Fondos de pantalla',
     'Current theme wallpaper': 'Fondo del tema actual',
     'TV capability': 'Capacidad del TV',
@@ -369,8 +369,8 @@ window.HomeWallpaperLocales = {
     'Send a photo or video up to 4K from your computer.':
       'Envie uma foto ou um vídeo de até 4K pelo computador.',
     '4K support unknown': 'O suporte a 4K é desconhecido',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      'Remover o papel de parede salvo? Será necessário enviá-lo novamente para reutilizá-lo.',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      'Excluir o arquivo dos papéis de parede e protetores de tela? Você precisará enviá-lo novamente.',
     'Wallpapers': 'Papéis de parede',
     'Current theme wallpaper': 'Papel de parede do tema atual',
     'TV capability': 'Capacidade da TV',
@@ -456,8 +456,8 @@ window.HomeWallpaperLocales = {
     'Send a photo or video up to 4K from your computer.':
       'Envoyez une photo ou une vidéo jusqu’en 4K depuis votre ordinateur.',
     '4K support unknown': 'Prise en charge de la 4K inconnue',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      'Supprimer le fond enregistré ? Vous devrez le transférer à nouveau pour le réutiliser.',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      'Supprimer ce fichier des fonds et économiseurs d’écran ? Vous devrez le transférer à nouveau.',
     'Wallpapers': 'Fonds d’écran',
     'Current theme wallpaper': 'Fond du thème actuel',
     'TV capability': 'Capacités du téléviseur',
@@ -543,8 +543,8 @@ window.HomeWallpaperLocales = {
     'Send a photo or video up to 4K from your computer.':
       'Invia dal computer una foto o un video fino a 4K.',
     '4K support unknown': 'Supporto 4K sconosciuto',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      'Rimuovere lo sfondo salvato? Per riutilizzarlo dovrai caricarlo di nuovo.',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      'Eliminare il file dagli sfondi e dai salvaschermo? Dovrai caricarlo di nuovo.',
     'Wallpapers': 'Sfondi',
     'Current theme wallpaper': 'Sfondo del tema attuale',
     'TV capability': 'Capacità della TV',
@@ -630,8 +630,8 @@ window.HomeWallpaperLocales = {
     'Send a photo or video up to 4K from your computer.':
       '컴퓨터에서 최대 4K 사진이나 동영상을 전송하세요.',
     '4K support unknown': '4K 지원 여부를 알 수 없음',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      '저장된 배경화면을 삭제할까요? 다시 사용하려면 다시 업로드해야 합니다.',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      '배경화면과 화면 보호기에서 이 파일을 삭제할까요? 다시 사용하려면 재업로드해야 합니다.',
     'Wallpapers': '배경화면',
     'Current theme wallpaper': '현재 테마 배경화면',
     'TV capability': 'TV 기능',
@@ -715,8 +715,8 @@ window.HomeWallpaperLocales = {
     'Send a photo or video up to 4K from your computer.':
       'अपने कंप्यूटर से 4K तक की फ़ोटो या वीडियो भेजें।',
     '4K support unknown': '4K सपोर्ट की जानकारी उपलब्ध नहीं है',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      'सहेजा गया वॉलपेपर हटाएँ? दोबारा उपयोग करने के लिए इसे फिर अपलोड करना होगा.',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      'वॉलपेपर और स्क्रीनसेवर से यह फ़ाइल हटाएँ? इसे फिर से अपलोड करना होगा।',
     'Wallpapers': 'वॉलपेपर',
     'Current theme wallpaper': 'वर्तमान थीम का वॉलपेपर',
     'TV capability': 'टीवी की क्षमता',
@@ -800,8 +800,8 @@ window.HomeWallpaperLocales = {
     'Send a photo or video up to 4K from your computer.':
       'Prześlij z komputera zdjęcie lub film w rozdzielczości do 4K.',
     '4K support unknown': 'Nie wiadomo, czy telewizor obsługuje 4K',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      'Usunąć zapisaną tapetę? Aby użyć jej ponownie, trzeba będzie przesłać ją jeszcze raz.',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      'Usunąć ten plik z tapet i wygaszaczy ekranu? Trzeba będzie przesłać go ponownie.',
     'Wallpapers': 'Tapety',
     'Current theme wallpaper': 'Tapeta bieżącego motywu',
     'TV capability': 'Możliwości TV',
@@ -885,8 +885,8 @@ window.HomeWallpaperLocales = {
     'Send a photo or video up to 4K from your computer.':
       '从电脑发送最高 4K 的照片或视频。',
     '4K support unknown': '尚不清楚电视是否支持 4K',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      '删除已保存的壁纸？再次使用时需要重新上传。',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      '从壁纸和屏保中删除此文件？如需再次使用，须重新上传。',
     'Wallpapers': '壁纸',
     'Current theme wallpaper': '当前主题壁纸',
     'TV capability': '电视能力',
@@ -962,8 +962,8 @@ window.HomeWallpaperLocales = {
     'Send a photo or video up to 4K from your computer.':
       '從電腦傳送最高 4K 的相片或影片。',
     '4K support unknown': '尚不清楚電視是否支援 4K',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      '刪除已儲存的桌布？再次使用時需要重新上傳。',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      '從桌布和螢幕保護程式中刪除此檔案？如需再次使用，須重新上傳。',
     'Wallpapers': '桌布',
     'Current theme wallpaper': '目前主題桌布',
     'TV capability': '電視能力',
@@ -1052,8 +1052,8 @@ window.HomeWallpaperLocales = {
     'My photo': 'Fotografia mea',
     'My video': 'Videoclipul meu',
     'Video': 'Videoclip',
-    'Remove the saved wallpaper? Upload it again to use it later.':
-      'Elimini fundalul salvat? Încarcă-l din nou pentru a-l folosi mai târziu.',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      'Ștergi fișierul din fundaluri și economizoare de ecran? Va trebui să îl încarci din nou.',
     'Wallpapers': 'Fundaluri',
     'Current theme wallpaper': 'Fundalul temei curente',
     'TV capability': 'Capacitatea televizorului',
@@ -1134,5 +1134,109 @@ window.HomeWallpaperLocales = {
     'During HDMI previews, the 4K video wallpaper temporarily switches to a static 1080p image. Disable input previews to keep the wallpaper in 4K.':
       'În timpul previzualizărilor HDMI, fundalul video 4K trece temporar la o imagine statică 1080p. Dezactivează previzualizările intrărilor pentru a păstra fundalul în 4K.',
     'Disable HDMI previews': 'Dezactivează previzualizările HDMI'
+  },
+  'hu': {
+    'Upload personal wallpaper': 'Saját háttérkép feltöltése',
+    'Send a photo up to 1080p using the QR code.':
+      'Küldj legfeljebb 1080p felbontású fotót a QR-kód segítségével.',
+    'Send a photo or video up to 4K from your computer.':
+      'Küldj legfeljebb 4K felbontású fotót vagy videót a számítógépedről.',
+    '4K support unknown': '4K támogatás ismeretlen',
+    'Built-in': 'Beépített',
+    'My files': 'Saját fájlok',
+    'Background source': 'Háttér forrása',
+    'Add a file': 'Fájl hozzáadása',
+    'No saved files': 'Nincsenek mentett fájlok',
+    'Full screen': 'Teljes képernyő',
+    'Wallpaper preview': 'Háttérkép előnézete',
+    'Close preview': 'Előnézet bezárása',
+    'Still frame': 'Állókép',
+    'Photo': 'Fotó',
+    'My photo': 'Saját fotó',
+    'My video': 'Saját videó',
+    'Video': 'Videó',
+    'Wallpapers': 'Háttérképek',
+    'Current theme wallpaper': 'Aktuális téma háttérképe',
+    'TV capability': 'TV képesség',
+    '4K supported': '4K támogatott',
+    '4K not detected': '4K nem észlelhető',
+    'Unknown': 'Ismeretlen',
+    'Current mode': 'Aktuális mód',
+    'No wallpaper': 'Nincs háttérkép',
+    'This theme has no wallpaper.': 'Ehhez a témához nincs háttérkép.',
+    'This wallpaper has no video version.':
+      'Ehhez a háttérképhez nincs videóverzió.',
+    'Auto uses detected TV support. Playback may fall back to an image.':
+      'Az Automatikus mód a TV észlelt képességeit használja. A lejátszás szükség esetén képre válthat vissza.',
+    'Auto': 'Automatikus',
+    'Image': 'Kép',
+    'Dimming': 'Sötétítés',
+    'Less dimming': 'Kevésbé sötét',
+    'More dimming': 'Sötétebb',
+    'Reset to theme defaults': 'Téma alapértékeinek visszaállítása',
+    'Wallpaper quality': 'Háttérkép minősége',
+    'Could not change wallpaper settings.':
+      'Nem sikerült módosítani a háttérkép beállításait.',
+    '4K is unavailable. Using a compatible wallpaper.':
+      'A 4K nem érhető el. Kompatibilis háttérkép használata.',
+    '4K playback failed. Using the image.':
+      'A 4K lejátszás sikertelen. Kép használata.',
+    '4K playback failed. Using 1080p.':
+      'A 4K lejátszás sikertelen. 1080p használata.',
+    'Video playback failed. Using the image.':
+      'A videólejátszás sikertelen. Kép használata.',
+    'Wallpaper preferences could not be saved.':
+      'Nem sikerült menteni a háttérkép beállításait.',
+    'Paused while settings are open':
+      'Szüneteltetve, amíg a beállítások nyitva vannak',
+    'Video dimensions do not match the theme.':
+      'A videó mérete nem egyezik a témáéval.',
+    'My wallpaper': 'Saját háttérkép',
+    'Saved media': 'Mentett média',
+    'Use saved photo': 'Mentett fotó használata',
+    'Use saved video': 'Mentett videó használata',
+    'Remove personal wallpaper': 'Saját háttérkép eltávolítása',
+    'Receive from CYTV': 'Fogadás a CYTV-ből',
+    'Upload from phone': 'Feltöltés telefonról',
+    'Waiting for upload…': 'Várakozás feltöltésre…',
+    'Wallpaper receiver stopped. Try again.':
+      'A háttérkép-fogadó leállt. Próbáld újra.',
+    'Theme': 'Téma',
+    'Apply': 'Alkalmazás',
+    'Cancel': 'Mégse',
+    'Uploaded from phone': 'Telefonról feltöltve',
+    'Uploaded from CYTV': 'CYTV-ből feltöltve',
+    'Built-in wallpapers': 'Beépített háttérképek',
+    'Video by': 'Videó készítője:',
+    'Non-commercial use': 'Nem kereskedelmi felhasználás',
+    'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
+      'Tárhelybecslés ({location}): szükséges {required} MiB; elérhető {available} MiB; hiány {shortfall} MiB.',
+    'Could not save the theme.': 'Nem sikerült menteni a témát.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Becsült helyigény: {required} MiB. Az elérhető alkalmazás-tárhely nem állapítható meg.',
+    'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
+      'Tárhelybecslés ({location}): szükséges {required} MiB; az elérhető hely és a hiány nem állapítható meg.',
+    'Not enough space on the TV': 'Nincs elég szabad hely a TV-n',
+    'Not enough space on this computer':
+      'Nincs elég szabad hely ezen a számítógépen',
+    'The TV reported insufficient storage space. Free space on the affected TV partition; deleting apps may free a different partition.':
+      'A TV kevés szabad tárhelyet jelzett. Szabadíts fel helyet az érintett partíción; alkalmazások törlése esetleg másik partíción szabadít fel helyet.',
+    'Not enough space on this computer. Free space on the system or temporary drive.':
+      'Nincs elég hely ezen a számítógépen. Szabadíts fel helyet a rendszer- vagy az ideiglenes meghajtón.',
+    'Available TV storage could not be determined.':
+      'A TV elérhető tárhelye nem állapítható meg.',
+    'Installation stopped before package submission.':
+      'A telepítés a csomag elküldése előtt leállt.',
+    'TV app storage': 'TV alkalmazás-tárhely',
+    'Theme cache': 'Téma gyorsítótár',
+    'Video cache': 'Videó gyorsítótár',
+    'Computer temporary storage': 'Számítógép ideiglenes tárhelye',
+    'Remove a downloaded theme before adding another (8 themes maximum).':
+      'Új téma hozzáadása előtt távolíts el egy letöltöttet (maximum 8 téma).',
+    'During HDMI previews, the 4K video wallpaper temporarily switches to a static 1080p image. Disable input previews to keep the wallpaper in 4K.':
+      'HDMI előnézet közben a 4K videó háttérkép átmenetileg 1080p állóképre vált. A 4K háttérkép megtartásához kapcsold ki a bemeneti előnézeteket.',
+    'Disable HDMI previews': 'HDMI előnézetek kikapcsolása',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      'Törlöd ezt a fájlt a háttérképek és a képernyővédők közül? Újra fel kell majd töltened.'
   }
 };

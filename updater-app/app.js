@@ -136,7 +136,11 @@
           saved &&
           ['complete', 'rolled-back', 'aborted'].indexOf(saved.status) < 0
         )
-          timer = setTimeout(refresh, 2000);
+          timer = setTimeout(function () {
+            var dialog = document.getElementById('homeConfirmation');
+            if (dialog && !dialog.hidden) schedule();
+            else refresh();
+          }, 2000);
       }
       function refresh() {
         if (busy || polling) return;
@@ -157,7 +161,8 @@
       buttons[1].onclick = refresh;
       buttons[2].onclick = function () {
         if (busy || polling || buttons[2].disabled || buttons[2].hidden) return;
-        var request = generation;
+        var request = generation,
+          transaction = saved.id;
         window.HomeI18n.confirm(
           {
             title: 'Restore previous Home?',
@@ -178,11 +183,15 @@
             clearTimeout(timer);
             buttons[2].disabled = true;
             text('Restoring… Keep the TV on.');
-            call('rollback', {}, function (s, failed) {
-              busy = false;
-              render(s, failed);
-              schedule();
-            });
+            call(
+              'rollback',
+              { transaction: transaction },
+              function (s, failed) {
+                busy = false;
+                render(s, failed);
+                schedule();
+              }
+            );
           }
         );
       };

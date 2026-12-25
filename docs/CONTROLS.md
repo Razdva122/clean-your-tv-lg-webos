@@ -62,6 +62,13 @@ confirmed missing signal keep static tiles.
 Firmware can still play audio or switch HDR despite element mute; silence is not
 guaranteed. Home does not change global TV mute/HDR settings automatically.
 
+## Open LG TV settings
+
+On No-root, choose **Home settings → Advanced → TV settings**. When webOS
+accepts the request, Home steps aside. If the panel stays hidden,
+check which app is on screen and use the remote’s Settings button there.
+The TV handles that button.
+
 ## Return to LG Home
 
 **Press Home three times within two seconds.** Home interception stops and LG
@@ -82,7 +89,7 @@ remove stop files to force activation.
 
 ## Back, app exits and startup
 
-With **Ribbon** selected and confirmed in **Settings → Themes**, press Home from a compatible full-screen app or HDMI input on a supported TV to show the strip over the current picture. Press Back to dismiss the strip and return control to the same app or input. Opening Home normally shows your saved wallpaper and cards. Legacy Root backends use full-screen Home. See [Ribbon over applications](THEMES.md#ribbon-over-applications) and the [v1.32.0 release notes](RELEASE-1.32.0.md).
+With **Ribbon** selected and confirmed in **Settings → Themes**, press Home from a compatible full-screen app or HDMI input on a supported TV to show the strip over the current picture. Press Back to dismiss the strip and return control to the same app or input. Opening Home normally shows your saved wallpaper and cards. Root with compositor routing opens Home full-screen. See [Ribbon over applications](THEMES.md#ribbon-over-applications) and the [v1.32.0 release notes](RELEASE-1.32.0.md).
 
 **Single Home in 1.8.2:** Ribbon is an ordinary theme of the same
 full-screen Home in both editions, with its own background. Home opens or
@@ -95,6 +102,10 @@ The Back button follows the current app and LG firmware. To visit LG Home once,
 choose **Open LG Home once** in Home settings. In No-root, Clean Your TV releases its
 popup after LG Home accepts the request. The next Home visit restores your saved
 card focus. Use triple Home to stop Home control.
+In [Home Chooser mode](INSTALL.md#home-chooser), select **Clean Your TV Home**
+in Home Chooser. Settings hides **Change Home** and its startup choices. To switch
+back, choose **Restore LG Home in Home Chooser** and select **LG Home**.
+
 On the [experimental C1 native gate](development/C1-NATIVE-GATE.md),
 **Restore LG Home** leaves CYTV routing off until you enable **Change Home** again.
 
@@ -123,7 +134,7 @@ works as usual. See [wake from standby](HELPER-DIAGNOSTICS.md#wake-from-standby)
 In Root 1.7.0, **Home settings → Open Clean Your TV first**
 chooses two native startup sources: LG Channels / Live TV defaults on and
 YouTube defaults off. There is no HDMI startup switch; a source switched off
-leaves startup to firmware. See the [global startup-setting dependency](../root-edition/README.md#candidate-native-startup-choices). With **Change Home** off these choices remain visible, muted
+leaves startup to firmware. See the [global startup-setting dependency](../root-edition/README.md#candidate-native-startup-choices). In standard Root mode with **Change Home** off, these choices remain visible, muted
 and disabled with an explanation; saved values remain. Late boot/wake launches
 are removed. See [1.7.0 acceptance and limits](RELEASE-1.7.0.md) for the
 recorded first-screen and control scope; no universal compatibility is implied.

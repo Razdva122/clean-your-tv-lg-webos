@@ -1,11 +1,23 @@
 # Root standby investigation (#171)
 
-This tracks the unresolved [Root standby report #171](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/171).
+This records the original [Root standby report #171](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/171).
 Published v1.6.0 includes wake and shutdown-decision diagnostics, not a verified
 fix of the original failure. Published v1.7.0 removed all late
 boot/wake launch requests and added configurable native startup choices; see
 [the current native contract](ROOT-NATIVE-INPUT.md). Historical device outcomes
 below are retained with their original scope.
+
+## Interpreting standby in the development build
+
+After an observed ON followed by Active Standby or Power Off, `Suspend`
+preserves the existing shutdown evidence until its original five-second
+expiry. It cannot create or refresh evidence on its own. The volatile
+snapshot records `suspended`. A wake stage such as `Prepare Power On`,
+`LastInput Ready` or `Screen On` revokes the prior shutdown evidence even
+when the state still reads Active Standby. An Active frame with processing
+underway cannot complete the wake. Only settled Active counts the transition.
+The counter grants no launch or input authority. See the
+[development checks and limitations](../history/2026-12-17-home-standby.md).
 
 ## Confirmed Home and temporary input loss (#702)
 
@@ -51,7 +63,8 @@ No new durable file or permissions are introduced.
 
 Host checks inject ENODEV and replay the observed transition. The firmware
 ordering around input teardown and recovery latency on a Root-enabled TV
-remain unverified. Keep the original G3 report open pending device evidence.
+were unverified at that stage. The [G3 follow-up](https://github.com/Razdva122/clean-your-tv-lg-webos/issues/702)
+later confirmed Home after inactivity standby on v1.32.0.
 
 ## Captured firmware preparation stages (2026-11-03)
 

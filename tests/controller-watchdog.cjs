@@ -98,7 +98,7 @@ function controller({
     };
   }
   const cp = {
-    spawn(file, args) {
+    spawn(file, args, options) {
       assert(file.endsWith('/relay'));
       if (args[0] !== 'cleanup' && workers.length)
         synchronousMs += recoverySpawnMs;
@@ -110,6 +110,7 @@ function controller({
       c.kills = [];
       c.ack = true;
       c.args = args;
+      c.env = options.env;
       c.stdin.write = (b) => {
         c.writes.push(b);
         if (b === 'P' && c.ack) c.stdout.emit('data', Buffer.from('P\n'));
@@ -274,6 +275,15 @@ function controller({
     close,
     cleanup,
     command,
+    homeRequest(method, params = {}) {
+      let result;
+      context.handleHomeRequest(
+        { directory: 'service' },
+        { method, expires: now + 5000, ...params },
+        (reply) => (result = reply)
+      );
+      return result;
+    },
     ribbonContext() {
       let result;
       context.handleHomeRequest(
@@ -513,40 +523,55 @@ test('setup retry exhaustion publishes a permanent Stop instead of reusing its g
   assert.notEqual(c.files.get(dir + 'stop-generation'), token);
   assert(blocked(c));
 });
-test('single CARD emergency returns to LG after cleanup without requiring cross-app close', () => {
-  let closes = 0;
+test('triple Home closes the canonical popup after relay cleanup before launching LG', () => {
+  let reply;
   const c = controller({
-    luna: (uri, p, cb) => {
-      if (uri.endsWith('/closeByAppId')) {
-        closes++;
-        cb({ payload: { returnValue: false } });
-        return true;
-      }
+    luna(uri, p, cb) {
+      if (!uri.endsWith('/closeByAppId')) return;
+      assert.equal(p.id, 'com.gathin.tvhome');
+      reply = cb;
+      return true;
     }
   });
+  c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+  c.foreground('test.window.music');
   c.close(27);
-  assert(
-    !c.launches.includes('com.webos.app.home'),
-    'relay cleanup must precede LG'
-  );
+  assert.equal(reply, undefined);
   c.cleanup();
-  assert.equal(
-    c.launches.at(-1),
-    'com.webos.app.home',
-    'cross-app close permission is not required to background a CARD'
-  );
-  assert.equal(closes, 0);
   assert(blocked(c));
+  assert(!c.launches.includes('com.webos.app.home'));
+  reply({ payload: { returnValue: true } });
+  assert.equal(c.launches.at(-1), 'com.webos.app.home');
   c.advance(300);
   assert.equal(c.exit, 27);
   assert(
     c.logs.some(
       (x) =>
         x.event === 'terminal-ui-requested' &&
-        x.homeClosed === false &&
+        x.homeClosed === true &&
         x.lgLaunchAccepted === true
     )
   );
+});
+test('Stop can release a Developer Mode popup after ordinary close is refused', () => {
+  const calls = [];
+  const c = controller({
+    luna(uri, p, cb) {
+      if (!uri.endsWith('/closeByAppId')) return;
+      calls.push([uri, p.id]);
+      cb({ payload: { returnValue: uri.endsWith('/dev/closeByAppId') } });
+      return true;
+    }
+  });
+  c.close(27);
+  c.cleanup();
+  const base = 'luna://com.webos.applicationManager/';
+  assert.deepEqual(calls, [
+    [base + 'closeByAppId', 'com.gathin.tvhome'],
+    [base + 'dev/closeByAppId', 'com.gathin.tvhome']
+  ]);
+  assert.equal(c.launches.at(-1), 'com.webos.app.home');
+  assert(blocked(c));
 });
 test('ordinary CARD Home does not wait for overlay foreground context', () => {
   let queries = 0;
@@ -561,7 +586,7 @@ test('ordinary CARD Home does not wait for overlay foreground context', () => {
   assert.equal(c.launches.length, before + 1);
   assert.equal(c.launches.at(-1), 'com.gathin.tvhome');
 });
-test('ordinary CARD context changes and emergency background it without cross-app close', () => {
+test('standby leaves Home resident until emergency Stop', () => {
   let closes = 0;
   const c = controller({
     luna: (uri) => {
@@ -579,11 +604,7 @@ test('ordinary CARD context changes and emergency background it without cross-ap
   );
   c.close(27);
   c.cleanup();
-  assert.equal(
-    closes,
-    0,
-    'emergency normally activates LG without killing the CARD'
-  );
+  assert.equal(closes, 1, 'Stop releases the canonical popup');
   c.advance(300);
   assert.equal(c.exit, 27);
 });
@@ -610,6 +631,34 @@ test('emergency waits for relay cleanup and LG acknowledgement before exiting', 
   c.advance(300);
   assert.equal(c.exit, 27);
   assert.equal(c.workers.length, 1);
+});
+for (const tag of ['triple-home', 'sync-dropped']) {
+  test(
+    'release detail preserves the terminal fence and cleanup for ' + tag,
+    () => {
+      const c = controller(),
+        w = c.workers[0],
+        before = c.launches.length;
+      assert.equal(w.env.CYTV_RELAY_RELEASE_V1, '1');
+      w.stdout.emit('data', Buffer.from('EXIT 27 ' + tag + '\nHOME\nREADY\n'));
+      assert.equal(c.launches.length, before);
+      c.close(27, null, w, null);
+      assert.equal(c.logs.find((x) => x.event === 'worker-exit').release, tag);
+      assert.equal(c.launches.length, before);
+      c.cleanup();
+      assert(blocked(c));
+      assert.equal(c.launches.at(-1), 'com.webos.app.home');
+      assert.equal(c.workers.length, 1);
+    }
+  );
+}
+test('a mismatched worker exit cannot inherit a release category', () => {
+  const c = controller();
+  c.close(31, null, c.workers[0], '27 sync-dropped');
+  assert.equal(
+    c.logs.find((x) => x.event === 'worker-exit').release,
+    undefined
+  );
 });
 test('terminal EXIT fences buffered Home before worker close', () => {
   const c = controller(),
@@ -695,7 +744,7 @@ test('emergency drains an in-flight Home launch before normally activating LG', 
   held({ payload: { returnValue: true } });
   c.advance(50);
   assert.equal(calls.at(-1), 'com.webos.app.home');
-  assert(!calls.includes('close'));
+  assert.deepEqual(calls.slice(-2), ['close', 'com.webos.app.home']);
   c.advance(300);
   assert.equal(c.exit, 27);
 });
@@ -721,39 +770,42 @@ test('Stop drains an initial Home launch before any relay exists', () => {
   assert.deepEqual(order, [], 'close/LG must not race initial launch');
   held({ payload: { returnValue: true } });
   c.advance(50);
-  assert.deepEqual(order, ['LG']);
+  assert.deepEqual(order, ['close', 'LG']);
   c.advance(300);
   assert.equal(c.exit, 0);
   assert.equal(c.workers.length, 0);
   assert(blocked(c));
 });
 for (const reply of [false, null, 'timeout'])
-  test('CARD emergency never depends on cross-app close ' + reply, () => {
-    let closes = 0;
-    const c = controller({
-      luna: (uri, p, cb) => {
-        if (uri.endsWith('/closeByAppId')) {
-          closes++;
-          if (reply !== 'timeout')
-            cb({ payload: reply === null ? {} : { returnValue: reply } });
-          return true;
+  test(
+    'emergency still launches LG after unconfirmed popup close ' + reply,
+    () => {
+      let closes = 0;
+      const c = controller({
+        luna: (uri, p, cb) => {
+          if (uri.endsWith('/closeByAppId')) {
+            closes++;
+            if (reply !== 'timeout')
+              cb({ payload: reply === null ? {} : { returnValue: reply } });
+            return true;
+          }
         }
-      }
-    });
-    c.close(27);
-    c.cleanup();
-    c.advance(10000);
-    assert.equal(c.exit, 27);
-    assert(blocked(c));
-    assert.equal(closes, 0);
-    assert(!c.logs.some((x) => x.event === 'terminal-ui-failed'));
-    assert(c.launches.includes('com.webos.app.home'));
-    assert(
-      c.logs.some(
-        (x) => x.event === 'terminal-ui-requested' && x.homeClosed === false
-      )
-    );
-  });
+      });
+      c.close(27);
+      c.cleanup();
+      c.advance(10000);
+      assert.equal(c.exit, 27);
+      assert(blocked(c));
+      assert.equal(closes, reply === false ? 2 : 1);
+      assert(!c.logs.some((x) => x.event === 'terminal-ui-failed'));
+      assert(c.launches.includes('com.webos.app.home'));
+      assert(
+        c.logs.some(
+          (x) => x.event === 'terminal-ui-requested' && x.homeClosed === false
+        )
+      );
+    }
+  );
 test('timed-out Home launch cannot race a final LG launch or replay after a late reply', () => {
   let late,
     hold = false;
@@ -841,7 +893,7 @@ test('explicit Stop launches the observed Full Home and keeps the latch', () => 
   assert(blocked(c));
   assert.equal(c.launches.at(-1), 'com.webos.app.fullhome');
 });
-test('relay Stop code 22 cleans input then backgrounds CARD via normal LG activation', () => {
+test('relay Stop code 22 cleans input and closes Home before LG activation', () => {
   let closes = 0;
   const c = controller({
     luna: (uri) => {
@@ -854,7 +906,7 @@ test('relay Stop code 22 cleans input then backgrounds CARD via normal LG activa
   c.advance(300);
   assert.equal(c.exit, 0);
   assert(blocked(c));
-  assert.equal(closes, 0);
+  assert.equal(closes, 1);
   assert.equal(c.launches.at(-1), 'com.webos.app.home');
 });
 for (const reply of [false, null, 'timeout'])
@@ -1137,7 +1189,7 @@ for (const outcome of ['refusal', 'timeout']) {
 }
 for (const reason of ['stop', 'watchdog']) {
   test(
-    reason + ' retires the issued Ribbon session and closes only the popup',
+    reason + ' retires the issued Ribbon session and closes the owned popups',
     () => {
       const closes = [];
       const c = controller({
@@ -1154,7 +1206,12 @@ for (const reason of ['stop', 'watchdog']) {
         c.workers[0].ack = false;
         c.advance(2800);
       }
-      assert.deepEqual(closes, ['com.gathin.tvhome.ribbon']);
+      assert.deepEqual(
+        closes,
+        reason === 'stop'
+          ? ['com.gathin.tvhome.ribbon', 'com.gathin.tvhome']
+          : ['com.gathin.tvhome.ribbon']
+      );
       assert.ok(!c.ribbonContext()?.session);
     }
   );
@@ -1870,7 +1927,9 @@ function modeledTV() {
       send(raw) {
         sent.push(JSON.parse(raw));
       }
-      ping() {}
+      ping() {
+        this.emit('pong');
+      }
     },
     sent,
     reply(id, payload) {
@@ -1891,6 +1950,296 @@ const homeWindow = (id) => ({
   windowType: '_WEBOS_WINDOW_TYPE_HOME'
 });
 const card = { appId: app, windowType: '_WEBOS_WINDOW_TYPE_CARD' };
+const youtube = 'youtube.leanback.v4',
+  cytv = 'com.gathin.tvhome',
+  stockCard = { ...card, appId: stock },
+  videoCard = { ...card, appId: youtube };
+
+// Model the popup dismissal sent when a CYTV tile launch succeeds.
+function youtubeExit(dwell = 8000) {
+  const tv = modeledTV();
+  let generation;
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    appsConfig: JSON.stringify([youtube, 'another.player']),
+    luna(uri, params) {
+      if (params.params?.cytvHome)
+        generation = params.params.cytvHome.generation;
+    }
+  });
+  const input = (line) =>
+    c.workers[0].stdout.emit('data', Buffer.from(line + '\n'));
+  const fg = (appId) => tv.reply('foreground', { appId });
+  const reads = () =>
+    tv.sent.filter((m) => m.type === 'request' && m.payload.extraInfo);
+  const back = (ms = 80) => {
+    input('BACK_DOWN');
+    c.advance(ms);
+    input('BACK_UP');
+  };
+  tv.register();
+  fg(stock);
+  tv.reply(reads().at(-1).id, { foregroundAppInfo: [stockCard] });
+  input('HOME');
+  fg(cytv);
+  assert.equal(
+    c.homeRequest('presentationDismissed', { generation }).dismissed,
+    true
+  );
+  fg(youtube);
+  c.advance(dwell);
+  assert.deepEqual(c.launches, [cytv]);
+  return { c, tv, fg, input, back, reads };
+}
+
+test('#1034: a new watched app can exit by short Back during popup dismissal protection', () => {
+  const { c, fg, back } = youtubeExit(1200);
+  back();
+  fg('');
+  c.advance(200);
+  fg(stock);
+  fg(full);
+  fg(cytv);
+  c.advance(32000);
+  assert.deepEqual(c.launches, [cytv, cytv]);
+});
+
+for (const dwell of [1200, 6920, 8000]) {
+  test(
+    '#1034: LG before Back release at ' + dwell + ' ms waits for a tap',
+    () => {
+      for (const change of [
+        'tap',
+        'hold',
+        'different',
+        'switch',
+        'stop',
+        'missing'
+      ]) {
+        const { c, fg, input } = youtubeExit(dwell);
+        input('BACK_DOWN');
+        c.advance(50);
+        fg(stock);
+        assert.deepEqual(c.launches, [cytv]);
+        if (change === 'different') fg('another.player');
+        if (change === 'switch') fg(full);
+        if (change === 'stop') input('EXIT 27 triple-home');
+        c.advance(change === 'hold' ? 800 : 50);
+        if (change !== 'missing') input('BACK_UP');
+        c.advance(32000);
+        assert.deepEqual(
+          c.launches,
+          change === 'tap' || change === 'switch' ? [cytv, cytv] : [cytv],
+          change
+        );
+      }
+    }
+  );
+}
+
+for (const window of [stockCard, homeWindow(full)]) {
+  test(
+    '#1034: a later short Back can confirm a missing exit to ' + window.appId,
+    () => {
+      const { c, tv, fg, back, reads } = youtubeExit();
+      back();
+      c.advance(400);
+      const first = reads().at(-1);
+      tv.reply(first.id, { foregroundAppInfo: [videoCard] });
+      assert.deepEqual(c.launches, [cytv], 'in-app navigation');
+      back();
+      c.advance(400);
+      const last = reads().at(-1);
+      tv.reply(first.id, { foregroundAppInfo: [window] });
+      assert.deepEqual(c.launches, [cytv], 'late reply to an earlier tap');
+      tv.reply(last.id, { foregroundAppInfo: [window] });
+      assert.deepEqual(c.launches, [cytv, cytv]);
+      fg(window.appId);
+      fg(stock);
+      fg(cytv);
+      c.advance(32000);
+      assert.deepEqual(
+        c.launches,
+        [cytv, cytv],
+        'late scalar and duplicate Home'
+      );
+    }
+  );
+}
+
+test('#1034: no exit from an ambiguous, unrelated or non-primary window', () => {
+  for (const payload of [
+    { returnValue: false },
+    { appId: stock },
+    { appId: youtube, foregroundAppInfo: [stockCard] },
+    { foregroundAppInfo: [videoCard, homeWindow(full)] },
+    {
+      foregroundAppInfo: [
+        stockCard,
+        { appId: cytv, windowType: '_WEBOS_WINDOW_TYPE_POPUP' }
+      ]
+    },
+    ...[
+      { hidden: true },
+      { visible: false },
+      { obscured: true },
+      { displayId: 1 },
+      { pip: true },
+      { multiview: true },
+      { viewType: 'mvpip' }
+    ].map((flags) => ({ foregroundAppInfo: [{ ...stockCard, ...flags }] }))
+  ]) {
+    const { c, tv, back, reads } = youtubeExit();
+    back();
+    c.advance(400);
+    assert.equal(reads().length, 2);
+    tv.reply(reads().at(-1).id, payload);
+    assert.deepEqual(c.launches, [cytv], JSON.stringify(payload));
+  }
+});
+
+test('#1034: Back bursts settle once and silence never proves an exit', () => {
+  const { c, back, reads } = youtubeExit();
+  const before = reads().length;
+  for (let i = 0; i < 6; i++) back();
+  c.advance(32000);
+  assert.equal(reads().length, before + 1);
+  assert.deepEqual(c.launches, [cytv]);
+});
+
+test('#1034: a tile dismissal stays protected without a fresh tap in that app', () => {
+  for (const action of ['silent', 'held', 'expired', 'visit']) {
+    const { c, fg, back } = youtubeExit(1200);
+    if (action === 'held') back(800);
+    if (action === 'expired') {
+      back();
+      c.advance(2501);
+    }
+    if (action === 'visit') {
+      c.homeRequest('openLGHome');
+      fg(youtube);
+      back();
+    }
+    fg(stock);
+    c.advance(32000);
+    assert.deepEqual(
+      c.launches,
+      action === 'visit' ? [cytv, stock] : [cytv],
+      action
+    );
+  }
+});
+
+test('#1034: a delayed LG event cannot return after emergency release', () => {
+  const { c, fg, input, back } = youtubeExit();
+  back();
+  input('EXIT 27 triple-home');
+  fg(stock);
+  c.advance(32000);
+  assert.deepEqual(c.launches, [cytv]);
+});
+
+test('#1034: a Back begun in YouTube cannot exit the next app', () => {
+  const { c, tv, fg, input, reads } = youtubeExit();
+  input('BACK_DOWN');
+  fg('another.player');
+  input('BACK_UP');
+  c.advance(400);
+  tv.reply(reads().at(-1).id, { foregroundAppInfo: [homeWindow(full)] });
+  assert.deepEqual(c.launches, [cytv]);
+});
+
+test('#1034: new input or foreground revokes a pending Back observation', () => {
+  for (const change of [
+    'hold',
+    'app',
+    'same',
+    'empty',
+    'off',
+    'visit',
+    'power',
+    'stop',
+    'expired'
+  ]) {
+    const { c, tv, fg, input, back, reads } = youtubeExit();
+    back();
+    c.advance(400);
+    const probe = reads().at(-1);
+    if (change === 'hold') input('BACK_DOWN');
+    if (change === 'app') fg('another.player');
+    if (change === 'same') fg(youtube);
+    if (change === 'empty') fg('');
+    if (change === 'off') c.homeRequest('setHomeControl', { enabled: false });
+    if (change === 'visit') c.homeRequest('openLGHome');
+    if (change === 'power') tv.reply('power', { state: 'Suspend' });
+    if (change === 'stop') input('EXIT 27 triple-home');
+    if (change === 'expired') c.advance(1100);
+    tv.reply(probe.id, { foregroundAppInfo: [homeWindow(full)] });
+    if (change === 'hold') {
+      c.advance(900);
+      input('BACK_UP');
+      fg(full);
+    }
+    c.advance(32000);
+    assert.deepEqual(
+      c.launches,
+      change === 'visit' ? [cytv, stock] : [cytv],
+      change
+    );
+  }
+});
+
+test('a visible app in front of resident fullhome vetoes a stale LG wake retry', () => {
+  const tv = modeledTV();
+  const c = controller({ ssap: tv, automatic: false, explicitStart: true });
+  tv.register();
+  tv.reply('power', { state: 'Suspend' });
+  tv.reply('foreground', { appId: 'com.webos.app.livetv' });
+  tv.reply('power', { state: 'Active' });
+  c.advance(400);
+  tv.reply(tv.sent.at(-1).id, { appId: 'com.webos.app.livetv' });
+  tv.reply('foreground', { appId: full });
+  c.advance(5200);
+  const probe = tv.sent.at(-1);
+  assert.equal(probe.payload.extraInfo, true);
+  tv.reply(probe.id, {
+    appId: full,
+    foregroundAppInfo: [homeWindow(full), card]
+  });
+  c.advance(30000);
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  assert.equal(tv.sent.at(-1), probe);
+});
+test('wake retry preserves the popup over an LG card and recovers a later takeover', () => {
+  const tv = modeledTV();
+  const c = controller({ ssap: tv, automatic: false, explicitStart: true });
+  const home = 'com.gathin.tvhome';
+  const lgCard = { ...card, appId: stock };
+  const popup = { appId: home, windowType: '_WEBOS_WINDOW_TYPE_POPUP' };
+  tv.register();
+  tv.reply('power', { state: 'Active Standby' });
+  tv.reply('foreground', { appId: 'com.webos.app.livetv' });
+  tv.reply('power', { state: 'Active' });
+  c.advance(400);
+  tv.reply(tv.sent.at(-1).id, { appId: 'com.webos.app.livetv' });
+  assert.deepEqual(c.launches, [home]);
+  tv.reply('foreground', { appId: stock });
+  c.advance(5200);
+  const probe = tv.sent.at(-1);
+  assert.equal(probe.payload.extraInfo, true);
+  tv.reply(probe.id, { appId: stock, foregroundAppInfo: [lgCard, popup] });
+  c.advance(6000);
+  assert.deepEqual(c.launches, [home], 'the wake launch succeeded');
+  assert.equal(tv.sent.at(-1), probe, 'no polling after seeing the popup');
+  tv.reply('foreground', { appId: home });
+  tv.reply('foreground', { appId: stock });
+  c.advance(1800);
+  assert.notEqual(tv.sent.at(-1), probe);
+  tv.reply(tv.sent.at(-1).id, { appId: stock, foregroundAppInfo: [lgCard] });
+  assert.deepEqual(c.launches, [home, home]);
+});
 for (const id of [stock, full]) {
   test('scalar watched exit to ' + id, () => {
     const tv = modeledTV();
@@ -2021,6 +2370,40 @@ test('routing inventory does not fetch icons or discard saved input hints', asyn
   assert.deepEqual(c.launches, ['com.gathin.tvhome']);
   assert.ok(queries.length);
   assert.ok(queries.every((details) => details !== true));
+});
+
+test('#1034: fullhome before a new app is confirmed still waits for Back release', async () => {
+  for (const change of ['tap', 'hold', 'pending', 'switch']) {
+    const tv = modeledTV();
+    let confirm;
+    const c = controller({
+      ssap: tv,
+      automatic: false,
+      explicitStart: true,
+      appsConfig: '["fixture.old"]',
+      inputQuery: () => new Promise((resolve) => (confirm = resolve))
+    });
+    const key = (name) =>
+      c.workers[0].stdout.emit('data', Buffer.from(name + '\n'));
+    tv.register();
+    tv.reply('foreground', { appId: app });
+    await new Promise((r) => setImmediate(r));
+    key('BACK_DOWN');
+    tv.reply('foreground', { appId: full });
+    if (change !== 'pending') confirm([{ id: app }]);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(c.launches, [], 'Back still down');
+    if (change === 'switch') tv.reply('foreground', { appId: youtube });
+    c.advance(change === 'hold' ? 800 : 50);
+    key('BACK_UP');
+    if (change === 'pending') confirm([{ id: app }]);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(
+      c.launches,
+      ['tap', 'pending'].includes(change) ? [cytv] : [],
+      change
+    );
+  }
 });
 
 test('a fast Back can wait for positive catalog confirmation of a new app', async () => {
@@ -2185,4 +2568,126 @@ test('a controller crash turns off the power-on start before exiting', () => {
   r.answer();
   c.advance(10);
   assert.equal(c.exit, 2);
+});
+
+const outcomeFile =
+  '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control/presentation-outcome.json';
+function recordedHomePress() {
+  const tv = modeledTV();
+  let hint;
+  const c = controller({
+    ssap: tv,
+    automatic: false,
+    explicitStart: true,
+    luna(uri, params) {
+      if (uri.endsWith('/launch')) hint = params.params.cytvHome;
+    }
+  });
+  const samples = () =>
+    tv.sent.filter(
+      (m) => m.type === 'request' && m.id.startsWith('cytv-foreground-windows-')
+    );
+  const records = () => c.logs.filter((m) => m.trigger === 'home-window');
+  tv.register();
+  tv.reply('foreground', { appId: app });
+  c.advance(1000);
+  assert.equal(samples().length, 0);
+  c.files.set(
+    dir + 'control.json',
+    JSON.stringify({ cmd: 'diagnostics-start', nonce: 'b'.repeat(32) })
+  );
+  c.advance(500);
+  c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+  return { c, tv, hint, samples, records };
+}
+
+test('#1121: sample popup over a cached player without changing routing', () => {
+  const { c, tv, hint, samples, records } = recordedHomePress();
+  c.advance(900);
+  assert.equal(samples().length, 1);
+  const popup = {
+    appId: 'com.gathin.tvhome',
+    windowType: '_WEBOS_WINDOW_TYPE_POPUP',
+    params: 'PRIVATE'
+  };
+  tv.reply(samples()[0].id, { appId: app, foregroundAppInfo: [card, popup] });
+  assert.match(hint.trace, /^[a-f0-9]{32}$/);
+  c.files.set(
+    outcomeFile,
+    JSON.stringify({ trace: hint.trace, outcome: 'timeout' })
+  );
+  c.advance(1400);
+  tv.reply(samples()[1].id, { foregroundAppInfo: [card] });
+  c.advance(2450);
+  tv.reply(samples()[2].id, { foregroundAppInfo: [popup] });
+  assert.deepEqual(
+    records().map((r) => r.windowState),
+    ['popup', 'not-listed', 'unavailable']
+  );
+  const outcomes = c.logs.filter((m) => m.trigger === 'presentation-outcome');
+  assert.equal(outcomes.length, 1);
+  assert.equal(outcomes[0].outcome, 'timeout');
+  assert.equal(outcomes[0].launchSequence, records()[0].launchSequence);
+  assert.ok(!JSON.stringify([...records(), ...outcomes]).includes(hint.trace));
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+  c.advance(900);
+  c.command('diagnostics-stop');
+  c.advance(5000);
+  assert.equal(samples().length, 4);
+  assert.equal(
+    c.logs.filter((m) => m.trigger === 'presentation-outcome').length,
+    1
+  );
+});
+
+test('#1121: record a late renderer decision even when no sample listed Home', () => {
+  for (const scenario of [
+    'full',
+    'timeout',
+    'absent',
+    'wrong trace',
+    'stop',
+    'new press',
+    'expired'
+  ]) {
+    const { c, tv, hint, samples, records } = recordedHomePress();
+    for (const delay of [900, 1400, 2000]) {
+      c.advance(delay);
+      tv.reply(samples().at(-1).id, { foregroundAppInfo: [card] });
+    }
+    assert.deepEqual(
+      records().map((r) => r.windowState),
+      Array(3).fill('not-listed')
+    );
+    const launch = c.logs.find((r) => r.trigger === 'launch-result');
+    assert.equal(launch.returnValue, true);
+    c.advance(2950); // Renderer finishes at +7250 ms, after the three window samples.
+    if (scenario === 'stop') c.command('diagnostics-stop');
+    if (scenario === 'new press')
+      c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+    if (scenario === 'expired') c.advance(3000);
+    if (scenario !== 'absent')
+      c.files.set(
+        outcomeFile,
+        JSON.stringify({
+          trace: scenario === 'wrong trace' ? 'another-launch' : hint.trace,
+          outcome: scenario === 'timeout' ? 'timeout' : 'full'
+        })
+      );
+    c.advance(11000);
+    const outcomes = c.logs.filter((r) => r.trigger === 'presentation-outcome');
+    assert.deepEqual(
+      outcomes.map((r) => [r.launchSequence, r.outcome]),
+      ['full', 'timeout'].includes(scenario)
+        ? [[launch.launchSequence, scenario]]
+        : [],
+      scenario
+    );
+    assert.ok(!JSON.stringify(outcomes).includes(hint.trace));
+    if (scenario !== 'new press') {
+      assert.equal(samples().length, 3);
+      assert.equal(c.launches.length, 1);
+    }
+  }
 });

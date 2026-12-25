@@ -22,6 +22,10 @@ Start with a task. You do not need the developer reports to install or use Clean
 
 ## Choose your language
 
+See [Home language settings](LANGUAGES.md) for additional TV languages,
+including [Magyar](LANGUAGES.md#hungarian-in-home). The installation guides
+are available in the following languages.
+
 [English](i18n/en.md) · [Deutsch](i18n/de.md) · [Español](i18n/es.md) ·
 [Português (Brasil)](i18n/pt-BR.md) · [Français](i18n/fr.md) · [Italiano](i18n/it.md) ·
 [한국어](i18n/ko.md) · [हिन्दी](i18n/hi.md) · [Polski](i18n/pl.md) ·

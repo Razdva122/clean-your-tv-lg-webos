@@ -10,6 +10,8 @@ import tempfile
 import time
 import signal
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 from cytv import no_root_observer as observer
 PROCESS_TMP='/private/tmp' if Path('/private/tmp').exists() else tempfile.gettempdir()
 
@@ -66,10 +68,17 @@ sys.stdin.read()
     @property
     def directory(self):return self.root/'private/operations'/self.plan['operation']
 
+    def run_observer(self, command, **kwargs):
+        program, encoded = shlex.split(command)[-2:]
+        request = dict(json.loads(encoded), **self.config)
+        return subprocess.check_output([self.runtime, '-e', program, json.dumps(request)],
+                                       text=True, timeout=kwargs['timeout'])
+
     def wait(self,index=0,reason=None):
         deadline=time.monotonic()+5
+        installer = SimpleNamespace(remote=SimpleNamespace(run=self.run_observer))
         while time.monotonic()<deadline:
-            result=self.call('status')
+            result = observer.snapshot(installer, {'plan': self.plan})
             slot=result['slots'][index]
             if (slot['terminal']!='none' or slot['reason']) and (reason is None or slot['reason']==reason):return slot
             time.sleep(.03)
@@ -92,6 +101,37 @@ sys.stdin.read()
 
 @unittest.skipIf(os.name=='nt','The TV observer uses POSIX process and filesystem primitives')
 class ObserverProcesses(unittest.TestCase):
+    def test_wait_retries_an_incomplete_claim_until_published(self):
+        with tempfile.TemporaryDirectory(dir=PROCESS_TMP) as root:
+            h = Harness(root)
+            h.prepare()
+            h.call('start', 0)
+            self.assertEqual(h.wait()['terminal'], 'success')
+            claim = h.directory / 'claim-0.json'
+            published = claim.read_bytes()
+            claim.write_bytes(b'')
+            # Subprocess polling can also sleep while the status child exits.
+            with patch.object(observer, 'time', wraps=time) as clock:
+                clock.sleep.side_effect = lambda _: claim.write_bytes(published)
+                self.assertEqual(h.wait()['terminal'], 'success')
+            clock.sleep.assert_called_once_with(0.1)
+            self.assertEqual((h.root / 'requests').read_text().splitlines(), [observer.APPS[0]])
+
+    def test_wait_reports_a_persistently_empty_claim(self):
+        with tempfile.TemporaryDirectory(dir=PROCESS_TMP) as root:
+            h = Harness(root)
+            h.prepare()
+            claim = h.directory / 'claim-0.json'
+            claim.touch(mode=0o600)
+            with patch.object(h, 'run_observer', wraps=h.run_observer) as reads:
+                with self.assertRaises(observer.UserError) as error:
+                    h.wait()
+            self.assertEqual(reads.call_count, 3)
+            self.assertEqual(error.exception.no_root_observer['failure'], 'observer-error')
+            self.assertEqual(error.exception.no_root_observer['exception_name'], 'SyntaxError')
+            self.assertEqual(claim.read_bytes(), b'')
+            self.assertFalse((h.root / 'requests').exists())
+
     def test_popup_slot_requires_predecessors_and_submits_original_bytes_once(self):
         with tempfile.TemporaryDirectory(dir=PROCESS_TMP) as directory:
             h = Harness(directory)
@@ -144,12 +184,7 @@ class ObserverProcesses(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=PROCESS_TMP) as root:
             h = Harness(root)
 
-            def run(command, **kwargs):
-                args = shlex.split(command)
-                request = dict(json.loads(args[-1]), **h.config)
-                return subprocess.check_output([h.runtime, '-e', args[-2], json.dumps(request)], text=True)
-
-            remote = SimpleNamespace(run=run)
+            remote = SimpleNamespace(run=h.run_observer)
             self.assertEqual(observer.invoke(remote, h.plan, 'storage-check',
                                              fresh_install=True, read_only_storage=True),
                              {'operation': h.plan['operation']})

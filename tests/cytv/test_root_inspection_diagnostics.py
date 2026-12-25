@@ -87,6 +87,55 @@ class RootInspectionDiagnosticsTests(unittest.TestCase):
                 self.assertIs(report['native_root']['healthy'], enabled)
                 self.assertNotIn(token, json.dumps(inst.tv_info))
 
+    def home_chooser_device(self, **effective):
+        """C1 with Home Chooser's gate selected: no stock proof and no own routing (#997)."""
+        value = {'returnValue': True, 'backend': 'c1-native-gate', 'routing': 'compositor-keyfilter-v1',
+                 'profiles': None, 'state': 'stopped', 'mounted': False, 'healthy': False, 'stopped': True,
+                 'stock_verified': False, 'filter_installed': False, 'routing_active': False,
+                 'guardian_pid': 0, 'token': 'a' * 32}
+        value.update(effective)
+        return {'backend': 'c1-native-gate', 'effective': value,
+                'intent': {'enabled': False, 'phase': 'disabled', 'token': 'a' * 32},
+                'recovery': {'integrity_verified': True}, 'external_home': 'home-chooser',
+                'external_home_active': True, 'persistent_enable_available': False}
+
+    def run_doctor(self, device):
+        with tempfile.TemporaryDirectory() as tmp:
+            remote = Remote()
+            original = remote.run
+            def run(command, **kwargs):
+                if command.endswith('/deploy.py status'):
+                    return json.dumps({'returnValue': True, 'result': device})
+                return original(command, **kwargs)
+            remote.run = run
+            inst = operations.Installer(remote, state.Store(tmp), state.target('192.0.2.10', 'root'), Path(tmp), {})
+            inst.native_root_present = Mock(return_value=True)
+            inst.preflight(home_interfaces=True, diagnose=True)
+            return inst
+
+    def test_doctor_accepts_verified_home_chooser_ownership(self):
+        device = self.home_chooser_device()
+        self.assertFalse(operations.Installer.root_setup_inactive(device))
+        self.assertTrue(operations.Installer.root_external_home_owned(device))
+        inst = self.run_doctor(device)
+        self.assertEqual(inst.tv_info['home_backend'], 'c1-native-gate')
+
+    def test_doctor_keeps_refusing_without_verified_external_ownership(self):
+        base = self.home_chooser_device()
+        for name, device in (
+                ('no record', {k: v for k, v in base.items() if k not in ('external_home', 'external_home_active')}),
+                ('gate not verified', dict(base, external_home_active=False)),
+                ('leftover filter', self.home_chooser_device(filter_installed=True)),
+                ('live guardian', self.home_chooser_device(guardian_pid=9)),
+                ('enabled intent', dict(base, intent={'enabled': True, 'phase': 'disabled', 'token': 'a' * 32})),
+                ('recovery damaged', dict(base, recovery={'integrity_verified': False})),
+                ('no native proof', dict(base, effective=dict(base['effective'], returnValue=False)))):
+            with self.subTest(name=name):
+                self.assertFalse(operations.Installer.root_external_home_owned(device))
+                with self.assertRaises(UserError) as caught:
+                    self.run_doctor(device)
+                self.assertEqual(caught.exception.reason_code, 'root-operation-unconfirmed')
+
     def test_new_status_replaces_old_observation_and_failure_clears_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             remote = Remote()

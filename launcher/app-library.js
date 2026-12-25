@@ -5,6 +5,7 @@
 })(this, function () {
   'use strict';
   var KEY = 'tvhome.layout';
+  var CATALOG_LIMIT = 200;
   var internal = [
     'com.gathin.tvhome',
     'com.gathin.tvhome.ribbon',
@@ -17,13 +18,26 @@
     'com.sdk.ares.hostedapp',
     'com.cleanyourtv.root.updater'
   ];
+  function idSet(ids) {
+    var set = Object.create(null);
+    ids.forEach(function (id) {
+      set[id] = true;
+    });
+    return set;
+  }
+  function indexApps(apps) {
+    var byId = Object.create(null);
+    apps.forEach(function (app) {
+      if (!byId[app.id]) byId[app.id] = app;
+    });
+    return byId;
+  }
   function unique(ids) {
-    return ids.filter(function (id, i) {
-      return (
-        typeof id === 'string' &&
-        ids.indexOf(id) === i &&
-        internal.indexOf(id) < 0
-      );
+    var seen = idSet(internal);
+    return ids.filter(function (id) {
+      if (typeof id !== 'string' || seen[id]) return false;
+      seen[id] = true;
+      return true;
     });
   }
   function clean(apps) {
@@ -46,7 +60,7 @@
         seen[a.id] = true;
         return true;
       })
-      .slice(0, 200)
+      .slice(0, CATALOG_LIMIT)
       .map(function (a) {
         return {
           id: a.id,
@@ -56,22 +70,42 @@
         };
       });
   }
-  function confirmed(ids, apps) {
-    return (
-      Array.isArray(ids) &&
-      ids.length <= 300 &&
-      ids.every(function (id, i) {
-        return (
-          typeof id === 'string' &&
-          id.length > 0 &&
-          id.length <= 256 &&
-          ids.indexOf(id) === i
-        );
-      }) &&
-      apps.every(function (a) {
-        return a && ids.indexOf(a.id) >= 0;
+  function confirmedIds(ids, apps) {
+    if (!Array.isArray(ids) || ids.length > 300) return null;
+    var seen = Object.create(null);
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      if (typeof id !== 'string' || !id || id.length > 256 || seen[id])
+        return null;
+      seen[id] = true;
+    }
+    return apps.every(function (app) {
+      return app && typeof app.id === 'string' && seen[app.id];
+    })
+      ? seen
+      : null;
+  }
+  // A full page of discoveries is not proof that older tiles were removed.
+  // Keep the latest metadata, reserving room for saved choices before truncation.
+  function mergeCatalog(fresh, prior, positions, hidden, installed) {
+    var updated = indexApps(fresh);
+    var merged = fresh.concat(
+      prior.filter(function (app) {
+        return !updated[app.id] && (!installed || installed[app.id]);
       })
     );
+    if (merged.length <= CATALOG_LIMIT) return merged;
+    var pinned = idSet(positions),
+      concealed = idSet(hidden);
+    var visible = [],
+      restorable = [],
+      other = [];
+    merged.forEach(function (app) {
+      if (concealed[app.id]) restorable.push(app);
+      else if (pinned[app.id]) visible.push(app);
+      else other.push(app);
+    });
+    return visible.concat(restorable, other).slice(0, CATALOG_LIMIT);
   }
   function inputId(id) {
     return /^input:[A-Za-z0-9_.-]{1,250}$/.test(id);
@@ -153,11 +187,12 @@
     if (saved) {
       showAddApp = saved.showAddApp !== false;
       catalogConfirmed = saved.catalogConfirmed === true;
-      catalog = clean(
-        catalogConfirmed ? saved.catalog : catalog.concat(saved.catalog)
-      );
       hidden = unique(saved.hidden);
       ids = unique(saved.ids);
+      var prior = clean(saved.catalog);
+      catalog = catalogConfirmed
+        ? prior
+        : mergeCatalog(catalog, prior, ids, hidden);
     } else {
       var legacy;
       try {
@@ -211,15 +246,39 @@
         if (items[i].id === id) return items[i];
       }
     }
+    function visibleIds(byId) {
+      var concealed = idSet(hidden);
+      return ids.filter(function (id) {
+        return byId[id] && !concealed[id];
+      });
+    }
     function visible() {
-      var items = catalog.concat(inputTiles());
-      return ids
-        .map(function (id) {
-          return find(items, id);
+      var byId = indexApps(catalog.concat(inputTiles()));
+      return visibleIds(byId).map(function (id) {
+        return byId[id];
+      });
+    }
+    function addMany(selection) {
+      var byId = indexApps(catalog.concat(inputTiles()));
+      if (
+        !Array.isArray(selection) ||
+        !selection.length ||
+        selection.some(function (id) {
+          return (
+            typeof id !== 'string' ||
+            !byId[id] ||
+            pickerExcluded.indexOf(id) >= 0
+          );
         })
-        .filter(function (a) {
-          return a && hidden.indexOf(a.id) < 0;
-        });
+      )
+        throw Error('app-unavailable');
+      var added = idSet(selection);
+      save(
+        visibleIds(byId).concat(selection),
+        hidden.filter(function (id) {
+          return !added[id];
+        })
+      );
     }
     function ordered(dockSize) {
       var apps = visible();
@@ -241,7 +300,7 @@
       });
       return apps;
     }
-    function save(nextIds, nextHidden, nextShowAddApp) {
+    function commit(nextIds, nextHidden, options) {
       nextIds = unique(nextIds);
       nextHidden = unique(nextHidden);
       // An EIM snapshot can be unavailable during a layout edit. Retain any
@@ -255,28 +314,41 @@
           nextIds.splice(index, 0, id);
       });
       if (
-        (nextIds.length > 200 && nextIds.some(inputId)) ||
-        (nextHidden.length > 200 && nextHidden.some(inputId))
+        (nextIds.length > CATALOG_LIMIT && nextIds.some(inputId)) ||
+        (nextHidden.length > CATALOG_LIMIT && nextHidden.some(inputId))
       )
         throw Error('invalid-layout-size');
       var state = {
         version: 1,
         ids: nextIds,
         hidden: nextHidden,
-        catalog: catalog,
-        showAddApp: nextShowAddApp === undefined ? showAddApp : nextShowAddApp
+        catalog: options.catalog,
+        showAddApp: options.showAddApp
       };
-      if (catalogConfirmed) state.catalogConfirmed = true;
+      if (options.confirmed) state.catalogConfirmed = true;
       // Keep damaged data available for recovery, including if it changed after startup.
       var raw = storage.getItem(KEY);
       if (raw !== null) parseLayout(raw);
       var serialized = JSON.stringify(state);
-      if (serialized !== raw) storage.setItem(KEY, serialized);
+      if (serialized !== raw) {
+        storage.setItem(KEY, serialized);
+        if (storage.getItem(KEY) !== serialized)
+          throw Error('Layout not saved');
+      }
       // Commit memory only after the layout is confirmed in storage.
       awaitingFirstCatalog = false;
       ids = state.ids;
       hidden = state.hidden;
       showAddApp = state.showAddApp;
+      catalog = state.catalog;
+      catalogConfirmed = options.confirmed;
+    }
+    function save(nextIds, nextHidden, nextShowAddApp) {
+      commit(nextIds, nextHidden, {
+        showAddApp: nextShowAddApp === undefined ? showAddApp : nextShowAddApp,
+        catalog: catalog,
+        confirmed: catalogConfirmed
+      });
     }
     return {
       visible: visible,
@@ -315,45 +387,30 @@
         return hidden.slice();
       },
       available: function () {
-        var shown = visible().map(function (a) {
-          return a.id;
-        });
-        return catalog
-          .concat(inputTiles())
+        var items = catalog.concat(inputTiles());
+        var shown = idSet(visibleIds(indexApps(items)));
+        return items
           .filter(function (a) {
-            return shown.indexOf(a.id) < 0 && pickerExcluded.indexOf(a.id) < 0;
+            return !shown[a.id] && pickerExcluded.indexOf(a.id) < 0;
           })
           .sort(function (a, b) {
             return a.title.localeCompare(b.title);
           });
       },
       save: save,
+      addMany: addMany,
       add: function (id) {
-        if (!find(catalog.concat(inputTiles()), id))
-          throw Error('app-unavailable');
-        save(
-          visible()
-            .map(function (a) {
-              return a.id;
-            })
-            .concat(id),
-          hidden.filter(function (h) {
-            return h !== id;
-          })
-        );
+        addMany([id]);
       },
       refresh: function (apps, installedIds, initializeFromTV) {
         // TV queries can return only part of the installed inventory. Absence
         // from a response must not erase saved tiles or apps hidden from Home.
         // Preserve packaged/embedded icons, but refresh expiring remote URLs.
-        var previous = catalog,
-          previousConfirmed = catalogConfirmed;
+        var previous = indexApps(catalog);
         var embedded =
           /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
         var updates = clean(apps).map(function (a) {
-          var old = previous.filter(function (b) {
-            return b.id === a.id;
-          })[0];
+          var old = previous[a.id];
           if (
             old &&
             old.icon &&
@@ -363,7 +420,19 @@
             a.icon = old.icon;
           return a;
         });
-        var authoritative = confirmed(installedIds, apps);
+        var authoritative = confirmedIds(installedIds, apps);
+        // A Chooser snapshot can populate an untouched grid in memory. It
+        // cannot confirm removals, persist a partial list or replace edits.
+        if (
+          typeof window !== 'undefined' &&
+          window.CYTVChooser &&
+          awaitingFirstCatalog &&
+          updates.length &&
+          storage.getItem(KEY) === null
+        ) {
+          ids = initialPositions(ids, updates);
+          awaitingFirstCatalog = false;
+        }
         var initialize = initializeFromTV && awaitingFirstCatalog;
         if (initialize) {
           // An empty observation must not become a saved, intentionally empty layout.
@@ -375,29 +444,62 @@
             return;
         }
         var positions = initialize ? initialPositions(ids, updates) : ids;
-        catalog = clean(
-          updates.concat(previous).filter(function (a) {
-            return !authoritative || installedIds.indexOf(a.id) >= 0;
-          })
+        var next = mergeCatalog(
+          updates,
+          catalog,
+          positions,
+          hidden,
+          authoritative
         );
-        if (authoritative) {
-          catalogConfirmed = true;
-          try {
-            save(
-              positions.filter(function (id) {
-                return inputId(id) || installedIds.indexOf(id) >= 0;
-              }),
-              hidden.filter(function (id) {
-                return inputId(id) || installedIds.indexOf(id) >= 0;
-              })
-            );
-          } catch (error) {
-            catalog = previous;
-            catalogConfirmed = previousConfirmed;
-            throw error;
-          }
+        if (!authoritative) {
+          catalog = next;
+          return;
         }
+        function retained(id) {
+          return inputId(id) || authoritative[id];
+        }
+        commit(positions.filter(retained), hidden.filter(retained), {
+          showAddApp: showAddApp,
+          catalog: next,
+          confirmed: true
+        });
       }
+    };
+  }
+  // Interpret service data independently of bridge lifetime, deadlines and retries.
+  function inventoryReply(raw, root, catalogToken) {
+    var result;
+    try {
+      result = JSON.parse(raw);
+    } catch (_) {
+      return null;
+    }
+    if (!result) return null;
+    if (
+      result.returnValue === false &&
+      result.errorText === 'Home Helper did not respond' &&
+      result.diagnostic &&
+      result.diagnostic.component === 'home' &&
+      ['ENOENT', 'TIMEOUT'].indexOf(result.diagnostic.code) >= 0
+    )
+      return { helperUnavailable: true };
+    if (result.returnValue !== true) return null;
+    var token =
+      root &&
+      typeof result.catalogToken === 'string' &&
+      /^[a-f0-9]{64}$/.test(result.catalogToken)
+        ? result.catalogToken
+        : undefined;
+    if (token && token === catalogToken && result.unchanged === true)
+      return { apps: null, token: token };
+    if (!Array.isArray(result.apps)) return null;
+    // Confirm against the raw page before filtering utilities and hidden apps.
+    return {
+      apps: clean(result.apps),
+      installedIds: confirmedIds(result.installedIds, result.apps)
+        ? result.installedIds
+        : undefined,
+      token: token
     };
   }
   function installed(callback, priorityIds, catalogToken) {
@@ -432,50 +534,11 @@
         bridge = new PalmServiceBridge();
         bridge.onservicecallback = function (raw) {
           if (done || request !== generation) return;
-          var apps = null;
-          try {
-            var result = JSON.parse(raw);
-            if (
-              root &&
-              catalogToken &&
-              result &&
-              result.returnValue === true &&
-              result.unchanged === true &&
-              result.catalogToken === catalogToken
-            ) {
-              finish(null, undefined, catalogToken);
-              return;
-            }
-            if (
-              result &&
-              result.returnValue === true &&
-              Array.isArray(result.apps)
-            )
-              apps = clean(result.apps);
-          } catch (_) {}
-          if (apps !== null)
-            finish(
-              apps,
-              confirmed(result.installedIds, result.apps)
-                ? result.installedIds
-                : undefined,
-              root &&
-                typeof result.catalogToken === 'string' &&
-                /^[a-f0-9]{64}$/.test(result.catalogToken)
-                ? result.catalogToken
-                : undefined
-            );
-          else if (
-            fallback &&
-            !retried &&
-            result &&
-            result.returnValue === false &&
-            result.errorText === 'Home Helper did not respond' &&
-            result.diagnostic &&
-            result.diagnostic.component === 'home' &&
-            ['ENOENT', 'TIMEOUT'].indexOf(result.diagnostic.code) !== -1
-          )
-            read(true, true);
+          var reply = inventoryReply(raw, root, catalogToken);
+          if (!reply) failed();
+          else if (!reply.helperUnavailable)
+            finish(reply.apps, reply.installedIds, reply.token);
+          else if (fallback && !retried) read(true, true);
           else failed();
         };
         // A cross-package LS2 refusal need not block the existing native reader.
@@ -491,6 +554,10 @@
       } catch (_) {
         failed();
       }
+    }
+    if (root && typeof window !== 'undefined' && window.CYTVChooser) {
+      window.CYTVChooser.apps(clean, priorityIds || [], finish);
+      return;
     }
     read(false);
   }

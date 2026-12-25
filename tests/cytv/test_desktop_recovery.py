@@ -86,8 +86,9 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.assertEqual(window.title.text(), 'Cancelled')
 
         root_attempts = []
-        def finish_root_removal(installer, receipt):
+        def finish_root_removal(installer, receipt, *, resume_removal):
             self.assertEqual(installer.profile, root)
+            self.assertFalse(resume_removal)
             root_attempts.append(receipt['removal_operation'])
             if len(root_attempts) == 1:
                 installer.store.checkpoint(root, stage='restart-required', removal_reason='restart-required')
@@ -224,6 +225,59 @@ class DesktopRecoveryTests(unittest.TestCase):
                 self.assertIsNone(self.button(w, 'Retry storage check'))
                 w.close()
 
+    def test_confirmed_root_reinstall_survives_lost_removal_reply_and_slow_restart(self):
+        from cytv.errors import ExistingRoot, TVCommandError
+        from cytv.operations import Installer
+        from tests.cytv.clean_removal_fixture import prepare
+
+        self.store.finish(self.profile)
+        installed, attempts = [], []
+
+        def cleanup():
+            if len(self.device_removals) == 1:
+                raise TVCommandError(-1)
+            return 'complete'
+
+        prepare(self, cleanup)
+        self.store.finish(self.profile)
+
+        def connect(profile, directory, secret, trust, *, persist=True):
+            attempts.append((profile, persist))
+            if len(attempts) in (2, 3, 4):
+                raise ConnectionRefusedError('TV restarting')
+            return self.remote
+
+        def preflight(installer, install=False, **kwargs):
+            if install and not self.device_removals:
+                raise ExistingRoot('Existing Root')
+
+        def install(installer, inventory, key, migrate, reinstall=None):
+            if reinstall:
+                installer.prepare_root_reinstall()
+            installed.append(self.store.root_reinstall(self.profile))
+            return {}
+
+        self.connect = connect
+        with (patch.object(Installer, 'preflight', preflight),
+              patch.object(Installer, 'select_graphics'),
+              patch.object(Installer, 'version_summary', return_value=[]),
+              patch.object(Installer, 'root_inventory', return_value=self.inventory),
+              patch.object(Installer, 'install', install), patch('cytv.operations.sleep')):
+            w = self.window()
+            w.start('install', self.profile)
+            for title in ('Connect to check installed versions?', 'Reinstall Root using this installer', 'Reinstall Root?'):
+                self.pump(lambda: w.pending is not None or not w.running)
+                self.assertEqual(w.pending.title, title)
+                w.submit('y')
+            self.pump(lambda: w.pending is not None or not w.running)
+            self.assertEqual(len(installed), 1, w.details.toPlainText())
+            self.assertEqual(installed[0].stage, 'removed')
+            self.assertEqual(self.device_removals, [installed[0].operation] * 2)
+            self.assertEqual(attempts[1:], [(self.profile, False)] * 4)
+            self.assertEqual(w.pending.title, 'Select Debloat settings')
+            w.submit(None)
+            self.pump(lambda: not w.running)
+
     def test_root_reinstall_resumes_after_restart_ssh_refusal_and_reopening(self):
         import errno
         from paramiko.ssh_exception import NoValidConnectionsError
@@ -289,6 +343,9 @@ class DesktopRecoveryTests(unittest.TestCase):
             w.submit('y')
             self.pump(lambda: w.pending is not None or not w.running)
             self.assertIsNotNone(w.pending, w.details.toPlainText())
+            self.assertEqual(w.pending.title, 'Reinstall Root using this installer')
+            w.submit('y')
+            self.pump(lambda: w.pending is not None)
             self.assertEqual(w.pending.title, 'Reinstall Root?')
             w.submit('y')
             self.pump(lambda: not w.running)
@@ -627,13 +684,37 @@ class DesktopRecoveryTests(unittest.TestCase):
                 w.close()
 
     def test_doctor_continues_to_root_reinstall_review_and_cancel_keeps_root(self):
+        self.check_reinstall_choice('absent', '0 0 0')
+
+    def test_ambiguous_home_mode_requires_an_explicit_combo_selection(self):
+        self.check_reinstall_choice('home-chooser', '0 1 0', default=None, select='1')
+
+    def test_recorded_chooser_is_selected_and_can_be_changed(self):
+        self.check_reinstall_choice('home-chooser', '1 0 0', default='2', select='1')
+
+    def test_standard_home_is_selected_and_can_be_changed(self):
+        self.check_reinstall_choice('absent', '1 0 0', default='1', select='2')
+
+    def test_existing_root_can_be_kept_before_home_mode_review(self):
+        self.check_reinstall_choice('invalid', '0 1 0', leave=True)
+
+    def check_reinstall_choice(self, record, probe, *, default=None, select=None, leave=False):
+        from cytv import home_chooser
         self.store.finish(self.profile)
         self.profile = state.target('192.0.2.10', 'root', 2222)
         self.store.save(self.profile)
         (self.store.device_dir(self.profile) / 'known_hosts').write_bytes(b'original pin')
         original = self.remote.run
 
+        mode_reads = []
+
         def run(command, **kwargs):
+            if 'external-home.json' in command and 'CYTV_HOME' in command:
+                mode_reads.append('record')
+                return 'CYTV_HOME ' + record
+            if command in (home_chooser.PROBE, home_chooser.RELEASE_PROBE):
+                mode_reads.append('probe')
+                return 'CYTV_HOME_CHOOSER ' + probe
             if 'deploy.json' in command:
                 return '{"stage":"installed-recovery-only"}'
             if 'CYTV_EXISTING_ROOT' in command:
@@ -651,8 +732,27 @@ class DesktopRecoveryTests(unittest.TestCase):
             self.button(w, 'Continue').click()
             self.pump(lambda: w.pending is not None or not w.running)
             self.assertIsNotNone(w.pending, w.content.toPlainText())
-            self.assertEqual(w.pending.title, 'Reinstall Root?')
-            self.button(w, 'No, go back / cancel this operation').click()
+            self.assertEqual(w.pending.title, 'Reinstall Root using this installer')
+            self.assertEqual(w.pending.default, 'n')
+            self.assertEqual(mode_reads, [])
+            if leave:
+                self.button(w, 'No, go back / cancel this operation').click()
+            else:
+                self.button(w, 'Continue').click()
+                self.pump(lambda: w.pending is not None or not w.running)
+                if select:
+                    self.assertEqual(w.pending.kind, 'choice')
+                    combo = w.form.findChild(QComboBox)
+                    proceed = self.button(w, 'Continue')
+                    self.assertEqual(combo.currentData(), default)
+                    self.assertEqual(proceed.isEnabled(), default is not None)
+                    combo.setCurrentIndex(combo.findData(select))
+                    self.assertTrue(proceed.isEnabled())
+                    proceed.click()
+                    self.pump(lambda: w.pending is not None or not w.running)
+                self.assertEqual(w.pending.title, 'Reinstall Root?')
+                self.assertEqual(w.pending.default, 'n')
+                self.button(w, 'No, go back / cancel this operation').click()
             self.pump(lambda: not w.running)
         self.assertEqual(w.title.text(), 'Cancelled')
         self.assertNotEqual(w.step_rows[-1].property('state'), 'complete')
@@ -769,7 +869,7 @@ class DesktopRecoveryTests(unittest.TestCase):
             w.submit('y')
         self.pump(lambda: not w.running)
 
-    def prepare_root_recovery(self, action='activate-root'):
+    def prepare_root_recovery(self, action='activate-root', binding='CYTV_ACTIVATION_RECOVERABLE'):
         self.profile = state.target('192.0.2.10', 'root')
         self.store.save(self.profile)
         (self.store.device_dir(self.profile)/'known_hosts').write_bytes(b'original pin')
@@ -795,7 +895,7 @@ class DesktopRecoveryTests(unittest.TestCase):
             elif 'CYTV_ROOT_FILES_OK' in command:
                 reply = 'CYTV_ROOT_FILES_OK'
             elif 'CYTV_ACTIVATION_RECOVERABLE' in command:
-                reply = 'CYTV_ACTIVATION_RECOVERABLE'
+                reply = binding
             else:
                 return original_run(command, **kwargs)
             self.remote.calls.append(('run', command))
@@ -1064,6 +1164,47 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.assertEqual(list(receipt.parent.glob('recovery-*.json')), [])
         self.assert_no_root_mutation()
 
+    def test_retired_trial_only_offers_home_off(self):
+        receipt = self.prepare_root_recovery(binding='CYTV_ACTIVATION_HOME_OFF_ONLY')
+        original = json.loads(receipt.read_bytes())
+        w = self.open_root_review()
+        self.assertIn('Home control off?', w.pending.label)
+        self.assertEqual(w.pending.default, 'n')
+        self.assertTrue(self.button(w, 'No, go back / cancel this operation').isDefault())
+        self.button(w, 'Continue').click()
+        self.pump(lambda: not w.running)
+        saved = [json.loads(path.read_bytes()) for path in receipt.parent.glob('recovery-*.json')]
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]['previous'], original)
+        self.assertFalse(receipt.exists())
+        self.assertEqual(w.title.text(), 'Root setup finished with LG Home and Home control off.')
+        self.assert_no_root_mutation()
+
+    def test_native_home_failed_offers_only_explicit_completion_with_lg_home(self):
+        receipt = self.prepare_root_recovery()
+        self.store.finish(self.profile)
+        self.store.begin(self.profile, 'activate-root', stage='enable', home_backend='c1-native-gate',
+                         activation_restore='verified', activation_restore_pending=False,
+                         requires_updater=False, migrate=False, release_sha='b'*64, bundle_sha='c'*64)
+        original = json.loads(receipt.read_bytes())
+        self.remote.active = dict(backend='c1-native-gate', recovery=dict(integrity_verified=True),
+            intent=dict(enabled=False, phase='disabled', token='a'*32),
+            effective=dict(returnValue=True, backend='c1-native-gate', routing='compositor-keyfilter-v1',
+                profiles=None, mounted=False, stock_verified=True, healthy=False, stopped=True,
+                token='a'*32, guardian_pid=0, state='stopped', reason='home_failed',
+                filter_installed=False, routing_active=False))
+        w = self.open_root_review()
+        self.assertIn('Home control off?', w.pending.label)
+        self.assertEqual(w.pending.default, 'n')
+        self.assertTrue(receipt.exists())
+        self.button(w, 'Continue').click()
+        self.pump(lambda: not w.running)
+        saved, = receipt.parent.glob('recovery-*.json')
+        self.assertEqual(json.loads(saved.read_bytes())['previous'], original)
+        self.assertFalse(receipt.exists())
+        self.assertEqual(w.title.text(), 'Root setup finished with LG Home and Home control off.')
+        self.assert_no_root_mutation()
+
     def test_root_home_off_confirmation_archives_original_and_completes(self):
         receipt = self.prepare_root_recovery()
         original = json.loads(receipt.read_bytes())
@@ -1313,6 +1454,58 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.assertEqual(w.badge.text(), 'Review recovery options')
         self.assertFalse(any(row.property('state') == 'complete' for row in w.step_rows))
         self.assertFalse(any(c[0] == 'upload' or c[1] == 'com.webos.appInstallService/status' for c in self.remote.calls))
+
+    def test_startup_timeout_shows_only_current_input_observation(self):
+        from cytv import diagnostics
+        from cytv.checks import CheckList
+        from cytv.errors import TVCommandError
+
+        profile = state.target('192.0.2.12', 'root')
+        self.store.save(profile)
+        self.store.begin(profile, 'activate-root', stage='enable')
+        waiting = 'At timeout, the input monitor reported it was waiting.'
+        late = 'A signal from the input monitor was processed after the startup deadline.'
+        for frame, expected in [('wait', waiting), ('late-ping', late), ('unknown', None),
+                                (None, None), ('PRIVATE', None), ('history', None)]:
+            with self.subTest(frame=frame):
+                def run(args, *, write, **kwargs):
+                    checks = CheckList(write.check)
+                    checks.update('packages', 'pass')
+                    checks.update('startup', 'running')
+                    checks.finish_running()
+                    error = TVCommandError(1)
+                    error.root_action, error.root_boundary = 'enable', 'driver'
+                    error.root_enable_failure = dict(reason='observer-not-ready', exception_type='RuntimeError')
+                    if frame is not None:
+                        error.root_enable_failure['deadline_frame'] = frame
+                    cli.explain_failure(write, self.store, profile, 'activate-root', error)
+                    path = diagnostics.create_report(self.store, 'install', profile, 'activate-root',
+                                                     error, checks=checks)
+                    if frame == 'history':
+                        report = json.loads(path.read_text())
+                        previous = report.pop('ssh_command')
+                        previous['enable_failure']['deadline_frame'] = 'wait'
+                        report['first_failure'] = {'ssh_command': previous}
+                        path.write_text(json.dumps(report))
+                    write.report(path)
+                    return 2
+
+                w = self.window()
+                w.run = run
+                w.start('install', profile)
+                self.pump(lambda: not w.running, wizard=w)
+                panel = w.check_panel.toPlainText()
+                self.assertFalse(w.check_panel.isHidden())
+                self.assertIn('Could not verify', panel)
+                self.assertEqual(w.check_results['startup']['status'], 'unknown')
+                self.assertTrue(self.button(w, 'Save diagnostic report…').isDefault())
+                self.assertIsNotNone(self.button(w, 'Review recovery options'))
+                for label in ('Try again', 'Set up my TV', 'Return to LG Home', 'Uninstall Clean Your TV'):
+                    self.assertIsNone(self.button(w, label))
+                self.assertNotIn('PRIVATE', panel)
+                for message in (waiting, late):
+                    self.assertEqual(message in panel, message == expected, panel)
+        self.assertEqual(self.connections, [])
 
     def test_install_collects_explicit_home_result_without_reinstalling(self):
         self.store.finish(self.profile)

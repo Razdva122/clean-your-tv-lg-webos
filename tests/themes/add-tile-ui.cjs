@@ -350,6 +350,9 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
         await page.locator('[data-category=appearance]').click();
         await page.locator('#homeShowAddApp').click();
         assert.equal(await page.locator('.add-app').count(), 1);
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await checkPicker(page, edition);
         assert.deepEqual(errors, []);
         console.log(
           'PASS Add app settings, editing, empty recovery and picker: ' +
@@ -459,3 +462,177 @@ const { assert, chromium, stage, open } = require('./browser.cjs');
   console.error(e);
   process.exitCode = 1;
 });
+
+// The preceding recovery restored one tile. Other apps are hidden or newly
+// available and the preview reports four HDMI ports via EIM.
+async function checkPicker(page, edition) {
+  const key = (name) => page.keyboard.press(name);
+  const add = page.locator('.add-app');
+  const dialog = page.locator('#appPicker');
+  const rows = dialog.locator('.app-choice');
+  const filters = page.locator('#appPickerFilters button');
+  const action = page.locator('#appPickerAction');
+  const status = page.locator('#appPickerStatus');
+  const choices = () =>
+    rows.evaluateAll((items) => items.map((el) => el.dataset.appId));
+  const layout = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('tvhome.layout')));
+  const before = await layout();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await add.click();
+  await rows.first().waitFor();
+  assert.equal(await page.locator('#toast').isVisible(), false);
+  const all = await choices();
+  assert(all.length > 8 && !all.includes(before.ids[0]));
+  assert.equal(
+    await rows.first().evaluate((el) => el === document.activeElement),
+    true
+  );
+  await key('ArrowLeft');
+  await key('ArrowRight');
+  assert.equal(await filters.nth(1).getAttribute('aria-pressed'), 'true');
+  assert.deepEqual((await choices()).sort(), before.hidden.slice().sort());
+  assert.equal(
+    await rows.first().locator('.app-choice-detail').textContent(),
+    'Hidden from Home'
+  );
+  await key('ArrowDown');
+  for (let i = 0; i < 5; i++) await key('ArrowDown');
+  const hidden = (await choices())[5];
+  await key('ArrowRight');
+  assert.equal(await action.textContent(), 'Select multiple');
+  await key('Enter');
+  assert.equal(await action.isDisabled(), true);
+  await key('Enter');
+  assert.equal(
+    await dialog.locator('.app-choice:focus').getAttribute('data-app-id'),
+    hidden
+  );
+  assert.equal(await action.textContent(), 'Add (1)');
+  await key('ArrowLeft');
+  await key('ArrowRight');
+  const inputs = await choices();
+  assert.deepEqual(
+    inputs,
+    [1, 2, 3, 4].map((number) => 'input:preview.hdmi' + number)
+  );
+  await key('ArrowDown');
+  await key('Space');
+  await key('ArrowLeft');
+  await key('ArrowRight');
+  await key('ArrowLeft');
+  assert.deepEqual(await choices(), inputs);
+  assert.equal(await rows.first().getAttribute('aria-pressed'), 'true');
+  await key('ArrowLeft');
+  await key('ArrowDown');
+  assert.equal(
+    await dialog.locator('.app-choice:focus').getAttribute('data-app-id'),
+    hidden,
+    'return to the same hidden item'
+  );
+  await key('Enter');
+  assert.equal(await action.textContent(), 'Add (1)');
+  await key('Enter');
+  await filters.first().click();
+  assert.deepEqual(await choices(), all);
+  await rows.nth(7).focus();
+  assert.equal(
+    await page.locator('#appPickerPosition').textContent(),
+    '8 / ' + all.length
+  );
+  assert.equal(
+    await dialog.evaluate((el) => {
+      const list = el.querySelector('#appPickerList').getBoundingClientRect();
+      const row = el.querySelector('.app-choice:focus').getBoundingClientRect();
+      const card = el.querySelector('.app-picker-card').getBoundingClientRect();
+      return (
+        row.top >= list.top &&
+        row.bottom <= list.bottom &&
+        card.top >= 0 &&
+        card.bottom <= innerHeight &&
+        card.left >= 0 &&
+        card.right <= innerWidth
+      );
+    }),
+    true,
+    'focused row and entire panel stay in view at 720p'
+  );
+  await page.screenshot({ path: 'build/tests/app-picker-' + edition + '.png' });
+  await key('ArrowRight');
+  await key('Tab');
+  assert.equal(
+    await filters.first().evaluate((el) => el === document.activeElement),
+    true
+  );
+  await key('Shift+Tab');
+  assert.equal(
+    await action.evaluate((el) => el === document.activeElement),
+    true
+  );
+  await page.evaluate(() =>
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })
+    )
+  );
+  assert.equal(await dialog.isVisible(), false);
+  assert.deepEqual(await layout(), before, 'Back cancels the entire selection');
+
+  await add.click();
+  await rows.first().waitFor();
+  assert.equal(
+    await action.textContent(),
+    'Select multiple',
+    'no marks on reopen'
+  );
+  await action.click();
+  await filters.nth(1).click();
+  await rows.nth(5).hover();
+  assert.equal(
+    await dialog.locator('.app-choice:focus').getAttribute('data-app-id'),
+    hidden
+  );
+  await rows.nth(5).click();
+  await filters.nth(2).click();
+  await rows.first().click();
+  assert.equal(await action.textContent(), 'Add (2)');
+  await page.evaluate(() => {
+    window.writes = 0;
+    window.failWrite = true;
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (k === 'tvhome.layout') {
+        if (failWrite) throw Error('quota');
+        writes++;
+      }
+      return set.call(this, k, v);
+    };
+  });
+  await action.click();
+  assert.match(await status.textContent(), /Couldn't save/);
+  assert.deepEqual(await layout(), before);
+  assert.equal(await action.textContent(), 'Add (2)');
+  await page.evaluate(() => (window.failWrite = false));
+  await key('Enter');
+  assert.equal(await dialog.isVisible(), false);
+  assert.equal(
+    await page.evaluate(() => writes),
+    1,
+    'one write for the whole selection'
+  );
+  assert.deepEqual((await layout()).ids, before.ids.concat(hidden, inputs[0]));
+  assert.equal(
+    await page.locator('#tiles .focused').getAttribute('data-app-id'),
+    hidden
+  );
+  await add.click();
+  await rows.first().waitFor();
+  assert.deepEqual(
+    await choices(),
+    all.filter((id) => id !== hidden && id !== inputs[0])
+  );
+  await key('Escape');
+  console.log(
+    'PASS picker filters, cross-filter selection, cancellation and atomic retry: ' +
+      edition
+  );
+}

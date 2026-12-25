@@ -336,7 +336,29 @@
       throw error;
     }
   }
-  function list() {
+  // Carry only the verified preview bytes from this listing until its row consumes them.
+  var previews = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function previewBlob(pack, manifest) {
+    var asset = manifest.assets.filter(function (a) {
+      return a.id === manifest.previewAssetId;
+    })[0];
+    if (!asset) throw Error('Installed preview asset is missing');
+    return new root.Blob([pack.files[asset.path]], { type: asset.mediaType });
+  }
+  function previewLease(blob) {
+    var url = root.URL.createObjectURL(blob),
+      disposed = false;
+    return {
+      url: url,
+      dispose: function () {
+        if (!disposed) {
+          disposed = true;
+          root.URL.revokeObjectURL(url);
+        }
+      }
+    };
+  }
+  function list(includePreviews) {
     return start()
       .then(environment)
       .then(function () {
@@ -378,6 +400,18 @@
               has4k: parsed.has4k === true,
               hasVideo: false
             });
+            if (includePreviews === true && previews) {
+              var item = items[items.length - 1];
+              try {
+                previews.set(item, {
+                  id: item.id,
+                  digest: item.digest,
+                  blob: previewBlob(pack, parsed.manifest)
+                });
+              } catch (_) {
+                // A failed thumbnail must not hide an installed theme.
+              }
+            }
           } catch (_) {
             var reference =
               typeof record.key === 'string' &&
@@ -411,6 +445,14 @@
       !/^[a-f0-9]{64}$/.test(item.digest)
     )
       return Promise.reject(Error('Invalid installed preview'));
+    var cached = previews && previews.get(item);
+    if (cached) {
+      previews.delete(item);
+      if (cached.id === item.id && cached.digest === item.digest)
+        return Promise.resolve().then(function () {
+          return previewLease(cached.blob);
+        });
+    }
     return environment()
       .then(function () {
         return root.ThemeStore.get(item.digest);
@@ -423,23 +465,7 @@
           m = parsed.manifest;
         if (m.id !== item.id)
           throw Error('Installed preview identity mismatch');
-        var asset = m.assets.filter(function (a) {
-          return a.id === m.previewAssetId;
-        })[0];
-        if (!asset) throw Error('Installed preview asset is missing');
-        var url = root.URL.createObjectURL(
-            new root.Blob([pack.files[asset.path]], { type: asset.mediaType })
-          ),
-          disposed = false;
-        return {
-          url: url,
-          dispose: function () {
-            if (!disposed) {
-              disposed = true;
-              root.URL.revokeObjectURL(url);
-            }
-          }
-        };
+        return previewLease(previewBlob(pack, m));
       });
   }
 

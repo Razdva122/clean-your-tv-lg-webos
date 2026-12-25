@@ -10,6 +10,7 @@ class RootComputerUpdateTests(unittest.TestCase):
         self.installer = Mock()
         self.installer.profile = {'edition': 'root'}
         self.installer.store.pending.return_value = None
+        self.installer.native_root_present.return_value = False
         self.offer = {'edition': 'root', 'release': 'v1.32.0', 'canInstall': True,
                       'components': [{'name': 'root', 'installed': '0.27.0', 'version': '0.28.0'}]}
         self.profile = {'schema': 1, 'inventory': {}, 'config': {}, 'settings': {'tvhome.language': 'ru'}}
@@ -61,6 +62,14 @@ class RootComputerUpdateTests(unittest.TestCase):
         with self.assertRaises(UserError):
             self.run_update([], installed=False)
         self.installer.enable_system_updates.assert_not_called()
+
+    def test_compositor_cannot_request_a_standard_offer_or_prepare_a_supervisor(self):
+        self.installer.native_root_present.return_value = True
+        with patch.object(root_pc_update, '_supervisor_present') as supervisor, \
+                self.assertRaisesRegex(UserError, 'unavailable'):
+            root_pc_update.update(self.installer, self.fail)
+        supervisor.assert_not_called()
+        self.installer.store.begin.assert_not_called()
 
     def test_standalone_uses_the_existing_separate_preparation_action(self):
         with self.assertRaisesRegex(UserError, 'Prepare System Updater'):

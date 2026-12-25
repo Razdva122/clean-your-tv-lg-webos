@@ -30,6 +30,21 @@ class LocalEditionTests(unittest.TestCase):
                 'idleApp': {'support': False, 'appId': 'com.webos.app.home'}}}
         }), 'root')
 
+    def test_chooser_null_requires_stock_and_no_selected_launcher(self):
+        stock = 'com.webos.app.home'
+        idle = {'support': True, 'appId': stock}
+        replies = {
+            home.CALLS['home-settings'][0]: {'returnValue': True, 'settings': {'defaultApps': {'home': None}}},
+            home.CALLS['home-profiles'][0]: {'returnValue': True, 'profiles': {
+                'defaultApps': {'categories': {'home': stock}}, 'idleApp': idle}}}
+        with patch('os.path.isdir', return_value=True), patch('os.path.lexists', return_value=False) as choice:
+            self.assertEqual(self.inspect(replies), 'root')
+            choice.return_value = True
+            self.assertEqual(self.inspect(replies), 'unconfirmed')
+            choice.return_value = False
+            idle['appId'] = 'other'
+            self.assertEqual(self.inspect(replies), 'unconfirmed')
+
     def test_rejection_does_not_establish_incompatibility(self):
         self.assertEqual(self.inspect({
             home.CALLS['home-profiles'][0]: {'returnValue': False, 'errorText': 'access denied'},
