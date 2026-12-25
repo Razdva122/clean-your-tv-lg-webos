@@ -1,7 +1,8 @@
+import json
 import unittest
 from unittest.mock import Mock, patch
 
-from cytv import root_pc_update
+from cytv import root_pc_update, root_profile_inspector
 from cytv.errors import UserError
 
 
@@ -88,11 +89,78 @@ class RootComputerUpdateTests(unittest.TestCase):
             self.run_update([None, self.offer, self.tx, failed])
         self.installer.store.finish.assert_not_called()
 
+    def test_only_unique_exact_bound_home_page_is_usable(self):
+        app = root_pc_update.package.ROOT_APP
+        origin = 'file:///media/developer/apps/usr/palm/applications/' + app + '/index.html'
+        row = {'type': 'page', 'url': origin, 'webSocketDebuggerUrl': 'ws://localhost:9998/devtools/page/01'}
+        self.assertEqual(root_profile_inspector._page([row], app), (origin, '/devtools/page/01'))
+        for entries in ([row, row], [dict(row, url=origin + '?copy')], [dict(row, type='iframe')],
+                        [dict(row, url=origin.replace(app, 'com.gathin.tvhome'))],
+                        [dict(row, url='https://example.com/' + app + '/index.html')],
+                        [dict(row, webSocketDebuggerUrl='ws://localhost:9998/devtools/browser/a')]):
+            with self.subTest(entries=entries), self.assertRaises(ValueError):
+                root_profile_inspector._page(entries, app)
+
+    def test_existing_ssh_channels_carry_only_the_fixed_inspector_operation(self):
+        from http.client import parse_headers
+        import socket
+        from concurrent.futures import ThreadPoolExecutor
+        from websockets.server import ServerProtocol
+        from websockets.sync.server import ServerConnection
+
+        app = root_pc_update.package.ROOT_APP
+        origin = 'file:///media/developer/apps/usr/palm/applications/' + app + '/index.html'
+
+        def catalog(sock):
+            with sock, sock.makefile('rb') as request:
+                # The C3 inspector closes an HTTP/1.0 request without a response.
+                if request.readline(256) != b'GET /json/list HTTP/1.1\r\n':
+                    return
+                headers = parse_headers(request)
+                self.assertEqual(headers['Host'], 'localhost:9998')
+                self.assertEqual(headers['Connection'], 'close')
+                data = json.dumps([{'type':'page','url':origin,
+                                    'webSocketDebuggerUrl':'ws://untrusted.invalid:9998/devtools/page/01'}]).encode()
+                sock.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: '+str(len(data)).encode()+b'\r\n\r\n'+data)
+
+        def page(sock):
+            with sock:
+                connection = ServerConnection(sock, ServerProtocol(), ping_interval=None, close_timeout=1)
+                connection.handshake(timeout=2)
+                self.assertEqual(connection.request.path,'/devtools/page/01')
+                with connection:
+                    get_window = json.loads(connection.recv(timeout=2))
+                    self.assertEqual(get_window['params'], {'expression':'window'})
+                    connection.send(json.dumps({'id':1,'result':{'result':{'className':'Window','objectId':'test'}}}))
+                    operation = json.loads(connection.recv(timeout=2))
+                    self.assertEqual(operation['method'],'Runtime.callFunctionOn')
+                    self.assertEqual(operation['params']['functionDeclaration'],root_pc_update._ROOT_PROFILE)
+                    self.assertEqual(operation['params']['arguments'],
+                                     [{'value': {'version': '0.27.0', 'origin': origin}}])
+                    connection.send(json.dumps({'id':2,'result':{'result':{'value':self.profile}}}))
+
+        jobs = []
+        servers = iter((catalog,page))
+        installer = self.installer
+        installer.remote.luna.return_value = {'returnValue': True}
+        transport = installer.remote.client.get_transport.return_value
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            def channel(kind, address, sender, *, timeout):
+                self.assertEqual((kind,address,sender), ('direct-tcpip',('127.0.0.1',9998),('127.0.0.1',0)))
+                local, peer = socket.socketpair()
+                jobs.append(pool.submit(next(servers),peer))
+                return local
+            transport.open_channel.side_effect=channel
+            with patch.object(root_pc_update, '_installed_root', return_value='0.27.0'):
+                self.assertEqual(root_pc_update._capture(installer, '0.27.0'), self.profile)
+            for job in jobs:
+                job.result(timeout=3)
+
     def test_capture_launches_verified_root_before_waiting_for_the_inspector(self):
         from paramiko import ChannelException
         self.installer.remote.luna.return_value = {'returnValue': True}
         with patch.object(root_pc_update, '_installed_root', return_value='0.27.0'), \
-             patch.object(root_pc_update.gen2_profile, '_call_home_function',
+             patch.object(root_profile_inspector, '_call_home_function',
                           side_effect=[ConnectionRefusedError(), ChannelException(1, 'closed'), self.profile]) as inspector, \
              patch.object(root_pc_update.time, 'sleep'):
             self.assertEqual(root_pc_update._capture(self.installer, '0.27.0'), self.profile)

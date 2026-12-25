@@ -42,7 +42,6 @@ ADVANCED_MAINTENANCE_ACTIONS = (
     ('Home button diagnostics', 'home-diagnostics'),
     ('Enable updates for all TV components (root required)', 'enable-system-updates'),
     ('Update Root from this computer', 'update-root'),
-    ('Migrate test gen2 to Home with Ribbon', 'migrate-gen2'),
     ('Clear WAM caches (root required)', 'clean-wam-cache'),
     ('Adjust LG settings (Debloat)', 'debloat'),
     ('Recover interrupted Root update', 'recover-root-update'),

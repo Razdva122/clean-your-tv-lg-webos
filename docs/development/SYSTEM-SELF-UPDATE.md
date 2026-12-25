@@ -53,9 +53,10 @@ either edition. For devices provisioned with that candidate bootstrap, use
 the desktop installer to review
 recovery and removal before a fresh setup. Removal can reset Home preferences.
 
-The [legacy Ribbon migration investigation](LEGACY-RIBBON-MIGRATION.md)
-tracks on-TV discovery, profile preservation and interrupted-update recovery.
-The completed gen2 migration is one-way.
+The retired desktop migration for that test build cannot be resumed by
+the current installer. Keep the original installer and saved data for any
+interrupted migration. The [legacy Ribbon investigation](LEGACY-RIBBON-MIGRATION.md)
+records the original acceptance results.
 
 Older Root installations with System Updater 1.2.10 can first use the complete
 v1.31.0 installer to provision generation 1, then choose **Update all** on the

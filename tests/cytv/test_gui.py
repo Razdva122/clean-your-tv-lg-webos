@@ -1401,7 +1401,7 @@ class GuiTests(unittest.TestCase):
         QTest.keyClick(buttons['Advanced'], Qt.Key.Key_Space)
         advanced = w.form.findChild(QComboBox)
         self.assertTrue(advanced.isVisible())
-        for command in ('status', 'restore', 'uninstall'):
+        for command in ('status', 'restore', 'uninstall', 'migrate-gen2'):
             self.assertEqual(advanced.findData(command), -1)
         advanced.setCurrentIndex(advanced.findData('recover-system-rollback'))
         self.app.processEvents()
@@ -1459,8 +1459,7 @@ class GuiTests(unittest.TestCase):
                 ('enable-system-updates', 'Enable updates for all TV components (root required)'),
                 ('update-root', 'Update Root from this computer'),
                 ('recover-root-update', 'Recover interrupted Root update'),
-                ('clean-wam-cache', 'Clear WAM caches (root required)'),
-                ('migrate-gen2', 'Migrate test gen2 to Home with Ribbon')]:
+                ('clean-wam-cache', 'Clear WAM caches (root required)')]:
             with self.subTest(command=command):
                 calls = []
                 def runner(argv, **kwargs):

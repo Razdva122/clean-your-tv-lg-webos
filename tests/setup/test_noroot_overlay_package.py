@@ -5,8 +5,7 @@ import unittest
 import hashlib
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
-from cytv import gen2_profile, package
+from cytv import package
 from scripts.legacy_home_feed import legacy_home_fields, projected_ribbon, verify_package
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,18 +44,6 @@ class NoRootWindowPackageTests(unittest.TestCase):
                     tag = b'src="' + script + b'"'
                     self.assertEqual(entry.count(tag), 1)
                     self.assertIn(tag, head)
-                with tempfile.TemporaryDirectory() as name:
-                    folder = Path(name)
-                    filename = 'launcher.ipk' if resolution == '1920x1080' else 'launcher-720p.ipk'
-                    # The 720p feed fixture below is legacy. Only generation 2 can receive a profile.
-                    target = home
-                    if not single_tile:
-                        target, _ = builder['build_no_root_home'](
-                            *builder['no_root_home_sources'](), resolution, single_tile=True)
-                    (folder / filename).write_bytes(target)
-                    installer = SimpleNamespace(payload=folder, profile={'edition': 'no-root'},
-                        manifest={'files': {filename: hashlib.sha256(target).hexdigest()}})
-                    self.assertEqual(gen2_profile._target(installer, resolution)[0], installed['version'])
                 self.assertLess(head.index(b'src="apps.js"'), head.index(b'src="system-updates.js"'))
                 self.assertLess(head.index(b'src="system-updates.js"'), head.index(b'src="no-root-profile-request.js"'))
                 self.assertLess(head.index(b'rel="preload" href="app.js" as="script"'), head.index(b'src="no-root-profile-request.js"'))

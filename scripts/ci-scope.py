@@ -20,10 +20,6 @@ WEATHER_PR_PATHS = frozenset({
 })
 WINDOWS_FIXTURE_PR_PATHS = frozenset({
     'cytv/cli.py',
-    'cytv/gen2_pc_device.py',
-    'cytv/gen2_pc_migration.py',
-    'cytv/gen2_pc_reboot.py',
-    'cytv/gen2_pc_tile.py',
     'cytv/gui.py',
     'cytv/helper_startup.py',
     'cytv/no_root_observer.py',
@@ -42,7 +38,6 @@ WINDOWS_FIXTURE_PR_PATHS = frozenset({
     'cytv/build-requirements.txt',
     'scripts/build-requirements.txt',
     'tests/cytv/test_desktop_recovery.py',
-    'tests/cytv/test_gen2_pc_device.py',
     'tests/cytv/test_helper_startup.py',
     'tests/cytv/test_python_runtime.py',
     'tests/cytv/test_power_off.py',
