@@ -638,6 +638,13 @@ function keepOpeningHome(id) {
     return false;
   if (monotonic() >= opening.gapUntil) return false;
   var live = opening.source === 'com.webos.app.livetv';
+  // An embedded LG Home can briefly take the foreground and then report
+  // the same tuner. Consume that return once, within the original deadline.
+  if (live && opening.stock && lastForeground === opening.stock) {
+    if (id === opening.stock) return true;
+    openingHome = null;
+    return id === opening.source;
+  }
   function inGap(app) {
     return app === '' || (live && app === 'com.webos.app.cpcover');
   }
@@ -652,7 +659,10 @@ function keepOpeningHome(id) {
         irHomeGuard.generation === opening.generation &&
         irHomeGuard.source === opening.source))
   ) {
-    openingHome = null;
+    if (live) {
+      opening.stock = id;
+      opening.pauseUntil = -1;
+    } else openingHome = null;
     return true;
   }
   if (inGap(id)) {
@@ -2995,8 +3005,9 @@ var screenWatch = require('./screen-watch')(
       )
         cancelResume();
     }
+    var openingKept = keepOpeningHome(id);
     if (
-      !keepOpeningHome(id) &&
+      !openingKept &&
       !(
         popup &&
         (popup.generation === presentation.generation() ||
@@ -3052,10 +3063,22 @@ var screenWatch = require('./screen-watch')(
       openHome(irHomeGuard.worker);
     }
     if (changed || diagnosticUntil) log({ event: 'foreground', id: id });
-    diagnostic('foreground');
     var tap = watchedTap();
-    var exited = screenPolicy.next(id, monotonic(), waitForCatalogExit);
-    if (exited) returnAfterExit(tap);
+    // Account for the transition in Back/exit tracking, but don't replace
+    // the same live HOME with a second return launch (including late catalog).
+    var liveOpening = openingKept && openingHome && openingHome.stock === id;
+    var exited = screenPolicy.next(
+      id,
+      monotonic(),
+      liveOpening ? null : waitForCatalogExit
+    );
+    if (diagnosticUntil)
+      diagnostic('foreground', {
+        launchSequence: launchSequence,
+        openingKept: openingKept,
+        watchedExit: exited
+      });
+    if (exited && !liveOpening) returnAfterExit(tap);
   },
   function () {
     startupPower(null);
