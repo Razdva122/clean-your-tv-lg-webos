@@ -219,8 +219,9 @@ service.register('listApps', function (message) {
 
 // Check the controller identity as well as its PID; stale state is not running.
 function running() {
+  var pid;
   try {
-    var pid = fs
+    pid = fs
       .readFileSync(
         '/media/developer/apps/usr/palm/applications/com.local.nativehome/state/controller.pid',
         'utf8'
@@ -234,7 +235,9 @@ function running() {
         '/media/developer/apps/usr/palm/applications/com.local.nativehome/native.js'
       ) >= 0
     );
-  } catch (_) {
-    return false;
+  } catch (error) {
+    // The service can see the saved PID while its jail hides the process.
+    // An unreadable identity does not establish that the controller exited.
+    return !pid && error.code === 'ENOENT' ? false : null;
   }
 }
