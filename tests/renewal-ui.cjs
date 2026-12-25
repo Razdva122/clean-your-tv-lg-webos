@@ -241,6 +241,55 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:8876';
       await page.reload();
       await page.locator('#tiles .item').first().waitFor();
     }
+    // Magic can send several Enter downs before one release, even without repeat.
+    const homeWrites = () =>
+      page.evaluate(() =>
+        calls
+          .filter((c) => c.uri.endsWith('/setHomeControl'))
+          .map((c) => c.p.enabled)
+      );
+    const extraDown = (repeat) =>
+      page.evaluate((repeat) => {
+        document.activeElement.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            keyCode: 13,
+            repeat,
+            bubbles: true,
+            cancelable: true
+          })
+        );
+      }, repeat);
+    for (const repeat of [false, true]) {
+      await page.evaluate(() => (homeChoice = true));
+      const before = await homeWrites();
+      await page.locator('#btnSettings').hover();
+      await page.keyboard.down('Enter');
+      await page.locator('#homeRoutingToggle[aria-checked=true]').waitFor();
+      await extraDown(repeat);
+      await extraDown(repeat);
+      await page.keyboard.up('Enter');
+      assert.deepEqual(
+        await homeWrites(),
+        before,
+        'holding OK must not change Home'
+      );
+      assert(await page.locator('#settings-tab-home:focus').count());
+      await page.keyboard.down('Enter');
+      await extraDown(repeat);
+      await page.keyboard.up('Enter');
+      assert(await page.locator('#homeRoutingToggle:focus').count());
+      assert.deepEqual(
+        await homeWrites(),
+        before,
+        'entering a category cannot toggle Home'
+      );
+      await page.keyboard.press('Enter');
+      await page.locator('#homeRoutingToggle[aria-checked=false]').waitFor();
+      assert.deepEqual(await homeWrites(), [...before, false]);
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await page.locator('#renewalPanel').waitFor({ state: 'hidden' });
+    }
     // A concurrent screensaver query can briefly own the Home broker.
     await page.evaluate(() => {
       homeChoice = true;
