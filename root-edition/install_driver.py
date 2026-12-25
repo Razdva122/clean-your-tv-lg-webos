@@ -97,7 +97,15 @@ def failure_summary(error):
         result['package_rejected']=True
     detail=summary(getattr(error,'luna',None))
     if detail:result['luna']=detail
-    result.update(cleanup_readback_details(getattr(error, 'cleanup_readback', None)))
+    readback = getattr(error, 'cleanup_readback', None)
+    if (readback is None and step == 'home-readback'
+            and detail.get('call') in ('home-settings', 'home-profiles')
+            and detail.get('reason') in ('timeout', 'malformed-reply')):
+        # A failed Luna read never reaches the route validators. Keep its
+        # transport detail and identify the same check in the recovery summary.
+        readback = {'check': detail['call'],
+                    'reason': 'timeout' if detail['reason'] == 'timeout' else 'invalid-reply'}
+    result.update(cleanup_readback_details(readback))
     result.update(home_conflict_details(getattr(error, 'home_conflict_paths', None)))
     probe=cleanup_probe_details(getattr(error,'cleanup_probe',None))
     if probe:result['cleanup_probe']=probe
@@ -477,7 +485,7 @@ class Coordinator:
                 operation_id(binding['lease'])
         return binding
 
-    def _homebrew_record(self, binding):
+    def _bound_removal_record(self, binding):
         record = _optional_record(self.store, 'clean-removal-'+binding['target'])
         if record is not None:
             if (not isinstance(record, dict) or type(record.get('schema')) is not int or record['schema'] != 1
@@ -509,7 +517,7 @@ class Coordinator:
                    for prefix in ('request-', 'submission-')): raise Busy()
         return expected
 
-    def _homebrew_worker_active(self):
+    def _removal_worker_active(self):
         import fcntl
         import os
         directory = self.store._directory()
@@ -537,7 +545,7 @@ class Coordinator:
         try:
             binding = self._homebrew_binding(identifier)
             if binding is None: return reply('unknown', 'unknown', 'unknown-operation')
-            record = self._homebrew_record(binding)
+            record = self._bound_removal_record(binding)
             lease = self.ownership.status()
             if record and record.get('stage') == 'verified-clean':
                 stale = reply('recovery_required', 'verified-clean', 'removal-not-current')
@@ -565,13 +573,13 @@ class Coordinator:
                     return reply('pending', 'verified-clean', 'root-worker-busy')
                 except (OSError, RuntimeError, ValueError, KeyError, TypeError):
                     return stale
-                if self.ownership.status() != lease or self._homebrew_record(binding) != record: return stale
+                if self.ownership.status() != lease or self._bound_removal_record(binding) != record: return stale
                 return reply('complete', 'verified-clean', 'removal-verified', current=True)
             self._homebrew_lease(binding, record, lease)
             stage = record.get('stage') if record else 'requested'
             if stage not in ('requested', 'original-writers-fenced', 'controls-restored', 'package-removal',
                              'private-cleanup', 'restart-required'): raise Busy()
-            if self._homebrew_worker_active():
+            if self._removal_worker_active():
                 return reply('pending', stage, 'removal-pending')
             if stage == 'restart-required' or proof and proof.get('restart_required') is True:
                 return reply('recovery_required', 'restart-required', 'restart-required',
@@ -618,7 +626,7 @@ class Coordinator:
                     record = None
                 else:
                     fresh = False
-                    record = self._homebrew_record(binding)
+                    record = self._bound_removal_record(binding)
                 lease = self.ownership.status()
                 expected = self._homebrew_lease(binding, record, lease)
                 if not (record and record.get('stage') == 'verified-clean' and lease['stage'] != 'final-fence-pending'):
@@ -649,14 +657,36 @@ class Coordinator:
             log_failure(self.device, error)
             return reply('recovery_required', 'blocked', cleanup_failure(error))
 
-    def clean_remove(self, identifier, intent=None, expected_lease=None):
+    def clean_remove(self, identifier, intent=None, expected_lease=None, *, resume=False):
         """Explicit desired absence, distinct from an old unknown installation."""
         identifier = operation_id(identifier)
         intent=operation_id(intent if intent is not None else identifier)
+        if resume:
+            # The original worker may outlive its SSH channel. Wait without
+            # taking either lock, then revalidate under the normal locks.
+            from time import monotonic, sleep
+            deadline = monotonic() + 60
+            while self._removal_worker_active():
+                if monotonic() >= deadline:
+                    raise Busy()
+                sleep(1)
         with self.store.lock(blocking=False):
-            return self._clean_remove_locked(identifier, intent, expected_lease)
+            if resume:
+                # A lost reply authorizes only the journal we already submitted.
+                # The last step can rotate its lease before the reply reaches SSH.
+                current = self.ownership.status()
+                try:
+                    record = self._bound_removal_record(dict(target=identifier, operation=intent, lease=expected_lease))
+                except Busy:
+                    raise ValueError('removal_changed') from None
+                if (not current or current['owner'] != 'clean-removal' or current['terminal']
+                        or current['journal'] != 'product-'+identifier+'.json'
+                        or not record or current['id'] not in (record['lease'], record.get('final_fence'))):
+                    raise ValueError('removal_changed')
+                expected_lease = current['id']
+            return self._clean_remove_locked(identifier, intent, expected_lease, resume=resume)
 
-    def _clean_remove_locked(self, identifier, intent, expected_lease):
+    def _clean_remove_locked(self, identifier, intent, expected_lease, *, resume=False):
         name = 'clean-removal-'+identifier
         with self.ownership.removal(identifier,expected=expected_lease) as (lease, original_lease):
             record = _optional_record(self.store, name)
@@ -672,6 +702,8 @@ class Coordinator:
                 if record.get('stage')=='verified-clean' and lease['stage']=='verified-clean' and record['final_fence']==lease['id']:return record
                 if lease['stage']!='final-fence-pending' and not (lease['id']==record['lease'] and record.get('current') is False):raise Busy()
                 return self._finish_clean(record,lease)
+            if record is None and resume:
+                raise ValueError('removal_changed')
             if record is None:
                 if lease['owner'] == 'clean-removal':
                     # Repeat target admission under both locks before writing.
@@ -775,7 +807,7 @@ class Coordinator:
             try:
                 record.pop('cleanup_error',None)
                 if record['stage']=='verified-clean':record.pop('runtime_cleanup',None)
-                record['result'] = self.device.clean_remove(record, save)
+                record['result'] = self.device.clean_remove(record, save, resume=resume)
                 if record['result'].get('restart_required'):
                     record.update(stage='restart-required',reason='restart-required',current=False)
                     self.store.write(name,record)
@@ -1016,9 +1048,14 @@ def submit(identifier, payload, migrate=False, prepare_supervisor=False, action=
         inventories=_verified_payload(payload,prepare_supervisor)
         actual_candidate=reviewed_candidate(payload,inventories,settings)
         if candidate is not None and candidate!=actual_candidate: raise ValueError('reviewed_candidate_changed')
+        binding = root_review_binding(payload, inventories)
+        if (action == 'install' and not home_chooser and
+                'usr/palm/applications/com.cleanyourtv.root.preview/chooser-catalog.js' in binding['code']):
+            raise ValueError('home_chooser_required')
         device=LocalDevice();device.preflight(payload,dict(migrate=migrate,prepare_supervisor=prepare_supervisor),product=action=='install')
         if home_chooser:device.require_lg_home_selected()
-        receipt=dict(operation=identifier,stage='preparing',state='pending',code='operation_pending',action=action,home_changed=False,candidate_sha256=actual_candidate,options=dict(migrate=migrate,prepare_supervisor=prepare_supervisor),worker_sha256=hashlib.sha256((__import__('pathlib').Path(payload)/'root-updater/bundle.json').read_bytes()).hexdigest(),root_binding=root_review_binding(payload,inventories),root_static={n:d for n,d in inventories['root']['files'].items() if n not in (inventories['root'].get('package'),'release.json','SHA256SUMS')})
+        elif activate_after_install:device.require_local_home_control()
+        receipt=dict(operation=identifier,stage='preparing',state='pending',code='operation_pending',action=action,home_changed=False,candidate_sha256=actual_candidate,options=dict(migrate=migrate,prepare_supervisor=prepare_supervisor),worker_sha256=hashlib.sha256((__import__('pathlib').Path(payload)/'root-updater/bundle.json').read_bytes()).hexdigest(),root_binding=binding,root_static={n:d for n,d in inventories['root']['files'].items() if n not in (inventories['root'].get('package'),'release.json','SHA256SUMS')})
         if settings is not None:
             receipt['homebrew_settings'] = settings
         if home_chooser:
@@ -1202,6 +1239,7 @@ def main():
     parser.add_argument('--helper-fence',help=argparse.SUPPRESS)
     parser.add_argument('--removal-intent',help=argparse.SUPPRESS)
     parser.add_argument('--removal-lease',help=argparse.SUPPRESS)
+    parser.add_argument('--resume-removal',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--candidate',help='SHA-256 of the reviewed component bundle manifests')
     parser.add_argument('--migrate-packaged-home',action='store_true')
     parser.add_argument('--prepare-supervisor',action='store_true')
@@ -1260,7 +1298,7 @@ def main():
             device.previous_stages=args.retire_stage
             device.helper_fence=json.loads(args.helper_fence) if args.helper_fence is not None else None
             device.preflight(args.payload,dict(migrate=False,prepare_supervisor=False),product=False)
-            result=coordinator.clean_remove(args.operation,args.removal_intent,args.removal_lease)
+            result=coordinator.clean_remove(args.operation,args.removal_intent,args.removal_lease, resume=args.resume_removal)
         elif args.action=='clean-status':
             result=_optional_record(ownership.store,'clean-removal-'+args.operation)
             if result is None:result=dict(operation=args.operation,state='unknown',stage='requested')

@@ -330,14 +330,14 @@
       }
     );
   }
-  function showToast(message) {
+  function showToast(message, duration) {
     var toast = getElement('toast');
     toast.textContent = message;
     toast.classList.add('shown');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
       toast.classList.remove('shown');
-    }, 2200);
+    }, duration || 2200);
   }
   function launchFirst(candidates, index, label) {
     var candidate = candidates[index];
@@ -1474,6 +1474,13 @@
       function (apps, installedIds, token) {
         inventoryRequests--;
         if (request < appliedCatalogRequest) return;
+        if (
+          apps === null &&
+          window.CYTVChooser &&
+          !passive &&
+          !library.visible().length
+        )
+          showToast(window.CYTVChooser.recovery(), 8000);
         if (apps === null && !token && appliedCatalogToken === knownToken)
           appliedCatalogToken = undefined;
         if (

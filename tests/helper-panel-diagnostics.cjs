@@ -516,8 +516,8 @@ for (const label of [
 ])
   assert.equal(
     catalogs.filter((locale) => Object.hasOwn(locale, label)).length,
-    14,
-    'reuse all fourteen locale strings'
+    15,
+    'reuse all fifteen locale strings'
   );
 
 // A delayed status reply must not steal focus from read-only diagnostics.
@@ -682,7 +682,7 @@ if (process.argv.includes('--browser'))
             width +
             'x' +
             height +
-            ', all fourteen locales'
+            ', all fifteen locales'
         );
       }
     } finally {

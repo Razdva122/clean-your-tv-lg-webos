@@ -28,13 +28,13 @@ NO_ROOT_PACKAGES = {*NO_ROOT_HOMES, 'helper.ipk', package.SCREENSAVER_IPK}
 NO_ROOT_FILES = {*NO_ROOT_PACKAGES, 'fallback.png'}
 NO_ROOT_MODULES = (
     '__init__', 'checks', 'contract_events', 'debloat', 'debloat_policy', 'diagnostic_context',
-    'diagnostics', 'doctor_mrcu', 'errors', 'failure_help', 'firmware_access', 'graphics',
+    'diagnostics', 'doctor_mrcu', 'doctor_webos6', 'errors', 'failure_help', 'firmware_access', 'graphics',
     'helper_startup', 'helper_stop', 'i18n', 'legacy_permissions_remove', 'no_root_cancellation',
     'no_root_cleanup', 'no_root_observer', 'operations', 'outcomes', 'package', 'prompts',
     'python_runtime', 'recovery', 'recovery_state', 'recovery_ui', 'rollback_recovery_sources',
     'root_action_failure', 'root_activation', 'root_activation_diagnostics', 'root_activation_recovery',
     'root_archive', 'root_capabilities', 'root_catalog', 'root_clean_tail', 'root_gate',
-    'root_install_recovery', 'root_no_root_handoff', 'root_passive', 'root_restore_footprint',
+    'root_install_recovery', 'root_no_root_handoff', 'root_passive', 'root_policy', 'root_restore_footprint',
     'root_rollback_recovery', 'root_runtime', 'root_runtime_contract', 'root_staging',
     'single_tile_maintenance', 'single_tile_setup', 'ssh_identity_review', 'startup_remove',
     'state', 'storage', 'system_bootstrap', 'system_rollback_recovery', 'system_updater_remove',
@@ -376,7 +376,16 @@ def verify_offline(payload):
     if root_name not in manifest['components']['root'] or not root_name.endswith('.ipk'):
         raise ValueError('Missing Root product package')
     root_files = package.data_files(read_file(payload/'root'/root_name))
-    require_tile_home(json.loads(root_files['usr/palm/applications/'+IDENTITIES['root']+'/appinfo.json']))
+    prefix = 'usr/palm/applications/'+IDENTITIES['root']+'/'
+    home = json.loads(root_files[prefix+'appinfo.json'])
+    require_tile_home(home)
+    required = json.loads(read_file(payload/'root/release.json')).get('home_chooser_required', False)
+    permission = 'org.webosbrew.homechooser.applications' in home.get('requiredPermissions', [])
+    if (required is not permission or required is not (prefix+'chooser-catalog.js' in root_files)
+            or required and (home.get('appCategory') != ['home']
+                             or not {'application.launcher','application.query'} <= set(home.get('requiredACG', []))
+                             or b'chooser-catalog.js' not in root_files[prefix+'index.html'])):
+        raise ValueError('Inconsistent Home Chooser package')
     supervisor_info = json.loads(read_file(payload/'supervisor/bundle.json'))
     baseline = json.loads(read_file(payload/'baseline/baseline.json'))
     if (supervisor_info.get('product_schema') != 2 or baseline.get('schema') != 2
@@ -454,6 +463,8 @@ def build_installer(payload, output, version='0.0.0', desktop_payload=None):
     manifest=verify_offline(payload)
     source=Path(__file__).parent
     files=tile_web_files(version, versions=manifest['versions'])
+    if json.loads(read_file(Path(payload)/'root/release.json')).get('home_chooser_required'):
+        files[APP_PREFIX+'candidate.js'] += b'window.CYTVHomeChooserRequired=true;\n'
     files[APP_PREFIX+'bootstrap.js']=read_file(source/'bootstrap.js').replace(b'__CYTV_PAYLOAD_SHA256__',hashlib.sha256(read_file(Path(payload)/'manifest.json')).hexdigest().encode())
     for name in (*manifest['files'],'manifest.json'):files[APP_PREFIX+'payload/'+name]=read_file(Path(payload)/name)
     raw=installer_ipk(version,files)

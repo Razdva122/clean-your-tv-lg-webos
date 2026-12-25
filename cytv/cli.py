@@ -56,14 +56,16 @@ def parser(desktop=False):
     result._positionals.title = i18n.translate('positional arguments')
     result._optionals.title = i18n.translate('options')
     result.add_argument('-h', '--help', action='help', help=i18n.translate('Show this help message and exit'))
-    commands = ('install', 'status', 'doctor', 'home-diagnostics', 'migrate-root-beta', 'migrate-gen2', 'recover', 'trust-root-ssh', 'restore', 'uninstall', 'enable-system-updates', 'update-root', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'clean-wam-cache', 'debloat')
+    commands = ('install', 'status', 'doctor', 'home-diagnostics', 'migrate-root-startup', 'migrate-gen2', 'recover', 'trust-root-ssh', 'restore', 'uninstall', 'enable-system-updates', 'update-root', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'clean-wam-cache', 'debloat')
     if desktop:
         commands += ('ssh-command',)
         result.add_argument('--resume-root-reinstall', action='store_true', help=argparse.SUPPRESS)
         result.add_argument('--removal-operation', help=argparse.SUPPRESS)
         result.add_argument('--removal-pin', help=argparse.SUPPRESS)
-    result.add_argument('--rollback-beta-startup', action='store_true', help=i18n.translate('Roll back a private Root Beta startup migration'))
-    result.add_argument('command', nargs='?', default='install', choices=commands)
+    result.add_argument('--rollback-beta-startup', dest='rollback_beta_startup', action='store_true', help=argparse.SUPPRESS)
+    result.add_argument('--rollback-root-startup', dest='rollback_beta_startup', action='store_true', help=i18n.translate('Roll back a private Root startup migration'))
+    result.add_argument('command', nargs='?', default='install', choices=commands,
+                        type=lambda name: 'migrate-root-startup' if name == 'migrate-root-beta' else name)
     result.add_argument('--language', choices=tuple(i18n.LANGUAGES), help=i18n.translate('Interface language (auto uses the computer language)'))
     result.add_argument('--version', action='store_true', help=i18n.translate('Print installer version'))
     result.add_argument('--host', help=i18n.translate('TV IPv4 address or hostname'))
@@ -73,13 +75,13 @@ def parser(desktop=False):
                         help=i18n.translate('Select a Home diagnostic scenario'))
     result.add_argument('--tv-name', type=home_screen_name_arg, help=i18n.translate('Home screen name (Root Edition only)'))
     result.add_argument('--connection', choices=('root-ssh',), help=i18n.translate('No-root: use existing root SSH without Developer Mode'))
-    result.add_argument('--root-variant', choices=('node012-beta',), help=i18n.translate('Root: select the experimental Node.js 0.12.2 payload'))
+    result.add_argument('--root-variant', choices=('node012-beta',), help=argparse.SUPPRESS)
     result.add_argument('--port', type=int, help=i18n.translate('SSH port (No-root: 9922; Root: 22)'))
     result.add_argument('--identity', type=Path, help=i18n.translate('Existing Root SSH private key'))
     result.add_argument('--data-dir', type=Path, help=i18n.translate('Private local profile directory'))
     result.add_argument('--result-json', action='store_true', help='Print one JSON result and never prompt')
     result.add_argument('--check-root-activity', action='store_true',
-                        help=i18n.translate('Check the saved Root Beta startup task'))
+                        help=i18n.translate('Check the saved Root startup task'))
     result.add_argument('--read-only', action='store_true', help=i18n.translate('Check status without saving changes'))
     result.add_argument('--non-interactive', action='store_true', help=i18n.translate('Never prompt; needs a saved, trusted connection'))
     result.add_argument('--use-bundled-version', action='store_true', help=i18n.translate('Non-interactive install: explicitly use this installer even if a newer version is available'))
@@ -229,7 +231,7 @@ def choose_profile(args, store, ask, write, search, inspect):
         kind = 'Root (SSH)' if root_update else 'No-root (Root SSH)'
         profiles = [p for p in profiles if (not host or p['host'] == host) and (args.port is None or p['port'] == args.port)]
         if root_update:
-            profiles = [p for p in profiles if p['edition'] == 'root' and not p.get('root_variant')]
+            profiles = [p for p in profiles if p['edition'] == 'root']
         else:
             profiles = [p for p in profiles if p['edition'] == 'no-root' and p.get('connection') == 'root-ssh']
         if not profiles:
@@ -381,9 +383,9 @@ def main(argv=None, ask=input, write=print, connect=None, secret=getpass.getpass
                            or args.prepare_python_runtime or args.report or args.check_payload):
         parser().error('--read-only requires status')
     if args.check_root_activity:
-        if (not args.read_only or args.edition != 'root' or args.root_variant != 'node012-beta'
+        if (not args.read_only or args.edition != 'root'
                 or args.host or args.port is not None or args.identity or args.connection or args.result_json):
-            parser().error('--check-root-activity requires status --read-only and a saved Root Beta profile.')
+            parser().error('--check-root-activity requires status --read-only and a saved Root profile for Node.js 0.12.2.')
         args.no_discovery = True
     args.non_interactive |= args.result_json
     if args.result_json:
@@ -477,10 +479,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             raise UserError('--home-manager applies only to Root installation.')
         if args.report and args.command != 'doctor':
             raise UserError('--report is available with cytv doctor.')
-        if args.rollback_beta_startup and args.command != 'migrate-root-beta':
-            raise UserError('--rollback-beta-startup requires migrate-root-beta.')
-        if args.command == 'migrate-root-beta' and args.non_interactive:
-            raise UserError('Root Beta migration requires interactive confirmation. --yes does not authorize it.')
+        if args.rollback_beta_startup and args.command != 'migrate-root-startup':
+            raise UserError('--rollback-root-startup requires migrate-root-startup.')
+        if args.command == 'migrate-root-startup' and args.non_interactive:
+            raise UserError('Root migration requires interactive confirmation. --yes does not authorize it.')
         if args.command == 'clean-wam-cache' and args.non_interactive:
             write.command_outcome('owner-input-required', 'run-interactively')
             raise UserError('WAM cleanup requires interactive confirmation; --yes does not authorize it.')
@@ -653,8 +655,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 write('Keep Developer Mode active: open it before the timer runs out and press EXTEND while the TV is online. If it expires, LG can remove these apps.')
             write.step(4, 'Review and install', clear=profile['edition'] == 'root')
             write('TV: ' + profile['host'])
-            write('Edition: ' + ('Root Beta (Node.js 0.12.2)' if profile.get('root_variant') else
-                                'Root' if profile['edition'] == 'root' else 'No-root'))
+            write('Edition: ' + ('Root' if profile['edition'] == 'root' else 'No-root'))
             write('SSH port: ' + str(profile['port']))
             if profile['edition'] == 'root':
                 write('Automatic SSH sign-in first; credentials only if needed.')
@@ -781,7 +782,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     raise UserError('An earlier operation is unresolved. Choose Review recovery options or run cytv recover with the original TV connection.',
                                     reason_code='pending-operation') from None
             recovering = False
-            if args.command in ('migrate-gen2', 'update-root') and store.saved_profile(profile) != profile:
+            if args.command in ('migrate-root-startup', 'migrate-gen2', 'update-root') and store.saved_profile(profile) != profile:
                 raise UserError('Use the saved connection for this Clean Your TV installation.')
             if args.command == 'install' and profile['edition'] == 'no-root' and not store.pending(profile):
                 # Check again before staging as pairing can take time.
@@ -930,7 +931,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     graphics.probe(remote, tv_info)
                 except Exception:
                     pass  # An optional diagnostic must not gate status or Doctor.
-            if not recovering and not read_only and args.command not in ('migrate-gen2', 'update-root'):
+            if not recovering and not read_only and args.command not in ('migrate-root-startup', 'migrate-gen2', 'update-root'):
                 store.save(profile)
                 pending=store.pending(profile)
                 if pending and pending.get('recovery_protocol')=='clean-removal-v1' and pending.get('connection_pending') is True:
@@ -952,8 +953,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     and (store.pending(profile) or {}).get('action') == 'install'):
                 write('An unfinished installation is being reviewed in Recovery. To request removal instead, exit recovery and run:')
                 command = 'cytv uninstall --edition ' + profile['edition']
-                if profile.get('root_variant') == 'node012-beta':
-                    command += ' --root-variant node012-beta'
                 if profile.get('connection') == 'root-ssh':
                     command += ' --connection root-ssh'
                 write.raw(command)
@@ -967,9 +966,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 remote = connect_tv(True)
                 return remote
             installer.reconnect = reconnect_tv
-            if args.command == 'migrate-root-beta':
+            if args.command == 'migrate-root-startup':
                 from .beta_startup_migration import run as migrate_beta_startup
-                phase = 'migrate-root-beta'
+                phase = 'migrate-root-startup'
                 migrated = migrate_beta_startup(installer, ask, write, rollback=args.rollback_beta_startup)
                 if migrated is not None:
                     diagnostics.save_result(write, store, args.command, profile, phase, tv_info, checks=checks)
@@ -1026,12 +1025,15 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     diagnostics.save_result(write, store, 'recover', profile, phase, tv_info,
                                             checks=checks, status=tv_info.get('status'))
                     return 0
-                from .root_runtime import require_idle, BETA, NOTICE
+                from .root_runtime import require_idle, require_fresh_root, confirm_compatibility, select_for_setup, NOTICE
                 require_idle(store, profile, replacing=pending if replacing_activation else None)
-                if profile.get('root_variant') == BETA and not continue_after_cleanup:
-                    write(NOTICE)
-                    if args.non_interactive or not prompts.confirm('Install experimental Root Beta?', ask, write):
-                        raise EOFError
+                selected_compatibility = False
+                if profile.get('root_variant') and not continue_after_cleanup:
+                    confirm_compatibility(ask, write, non_interactive=args.non_interactive)
+                elif (profile['edition'] == 'root' and not replacing_activation and not reinstall_step
+                      and manifest.get('legacy_root_beta') and not args.migrate_home):
+                    phase = 'inspect-installation'
+                    selected_compatibility = select_for_setup(installer, ask, write, non_interactive=args.non_interactive)
                 from . import home_chooser
                 if args.home_manager and profile['edition'] == 'root':
                     # Home Chooser mode (#997) requested by option: bound before every
@@ -1105,9 +1107,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                                 if args.migrate_home:
                                     raise UserError('Choose an alternative edition without --migrate-home. Installation has not started.')
                                 offer(installer, args, ask, write)
-                                if profile['edition'] == 'root':
-                                    installer.select_graphics()
-                                    installer.preflight(install=True, home_interfaces=True)
                     except RootCapabilityError as error:
                         if not isinstance(error, NoRootAlternativeError):
                             raise
@@ -1115,6 +1114,9 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                             raise UserError('Choose an alternative edition without --migrate-home. Installation has not started.')
                         offer(installer, args, ask, write, home_error=error)
                     except ExistingRoot:
+                        if selected_compatibility:
+                            raise UserError('Recovery evidence changed. Check recovery again; recovery data was kept.',
+                                            reason_code='pending-operation') from None
                         reinstall = 'installed'
                     if args.tv_name is not None and profile['edition'] == 'no-root':
                         write('--tv-name was skipped because the selected edition is No-root.')
@@ -1191,6 +1193,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         write(REMOVED_BEFORE_INSTALL if tv_info.get('previous_no_root_removed')
                               else 'Cancelled. No TV changes were made.')
                         return 130 if desktop_install else 0
+                    if selected_compatibility and profile['edition'] == 'root':
+                        require_fresh_root(installer)
+                        store.save(profile)
+                        write.selected_profile(profile)
                 if home_conflict is not None or home_pending:
                     from .home_handoff import takeover
 
@@ -1587,9 +1593,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         from .recovery_state import assess
                         if no_root_package_check_plan(write, profile, pending, assess(profile, pending, result)):
                             return 0
-                    from .recovery import missing_root_deployment_plan
                     write.recovery(profile)
-                    missing_root_deployment_plan(write, profile, pending, result)
+                if profile['edition'] == 'root':
+                    from .recovery import root_deployment_plan
+                    root_deployment_plan(write, profile, pending, result)
         return 0
     except (EOFError, KeyboardInterrupt, StopIteration):
         checks.finish_running(cancelled=True)

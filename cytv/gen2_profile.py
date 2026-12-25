@@ -38,6 +38,11 @@ _MEDIA_READERS = dict(_CURRENT, **{
     'screensaver-config.js': '54186a6c92d66fe199e7dd90a5f7435147287b7fb97669d6056e2f79a220b401',
     'wallpaper-library.js': '20a5866a8422e30ef2931f1685796c6ecfcdb9fe06457f3e2a4ec63ad4a3358d',
 })
+# Hungarian adds one language to the preference list. Keep the rest of the
+# reviewed media reader set intact, including for previously shipped packages.
+_HUNGARIAN_READERS = dict(_MEDIA_READERS, **{
+    'user-data.js': '02052870c2e4679e8a530c83295b6d19fe6c6952b41b071f32cc57991da1febd',
+})
 # The later build changes quota error reporting for installing a theme.
 # Both use the same IndexedDB schema, readProfileRecords and replaceProfileRecords.
 _THEME_STORES = {'8eac2cf2d38eb2beae515aa4309d93cde10559e0148edd1be02dd2fd1dc5e2a2',
@@ -74,7 +79,7 @@ def _target(installer, resolution):
     _require(info['id'] == HOME and info['main'] == 'index.html' and info['type'] == 'web'
              and info['cytvProductGeneration'] == 2 and info['resolution'] == resolution)
     readers = {name: hashlib.sha256(files[prefix + name]).hexdigest() for name in _COMMON}
-    _require(readers in (_COMMON, _CURRENT, _MEDIA_READERS))
+    _require(readers in (_COMMON, _CURRENT, _MEDIA_READERS, _HUNGARIAN_READERS))
     _require(hashlib.sha256(files[prefix + 'theme-store.js']).hexdigest() in _THEME_STORES)
     _require(hashlib.sha256(files[prefix + 'theme-data.js']).hexdigest() in _THEME_DATA)
     _require(hashlib.sha256(files[prefix + 'profile-bootstrap.js']).hexdigest() in _PROFILE_BOOTSTRAPS)

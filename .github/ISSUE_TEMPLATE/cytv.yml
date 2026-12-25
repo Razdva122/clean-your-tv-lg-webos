@@ -6,6 +6,8 @@ body:
     attributes:
       value: |
         Use what you already observed. Do not repeat installation or run another check to fill in this form.
+
+        The link only opens this form. If you copied the link, choose **Copy draft** again in the desktop installer.
   - type: textarea
     id: reproduction
     attributes:
@@ -17,14 +19,14 @@ body:
     id: expected
     attributes:
       label: What is visible now?
-      description: Describe what the installer or TV shows. If you could not connect to the TV or save a report, say where you got stuck and describe any visible error without private details.
+      description: Paste the installer draft here if you have one. Describe what the installer or TV shows. If you could not connect or save a report, say where you got stuck and include any visible error without private details.
     validations:
       required: true
   - type: textarea
     id: diagnostic
     attributes:
       label: Saved diagnostic report
-      description: Attach the existing JSON report. If Save diagnostic report is still available for this attempt, use it to save and attach the report.
+      description: Attach the saved JSON file here. If Save diagnostic report is still available for this attempt, use it to save the file. Leave this field blank if you have no report.
   - type: input
     id: details
     attributes:

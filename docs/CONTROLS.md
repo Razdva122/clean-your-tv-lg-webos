@@ -62,6 +62,13 @@ confirmed missing signal keep static tiles.
 Firmware can still play audio or switch HDR despite element mute; silence is not
 guaranteed. Home does not change global TV mute/HDR settings automatically.
 
+## Open LG TV settings
+
+On No-root, choose **Home settings → Advanced → TV settings**. When webOS
+accepts the request, Home steps aside. If the panel stays hidden,
+check which app is on screen and use the remote’s Settings button there.
+The TV handles that button.
+
 ## Return to LG Home
 
 **Press Home three times within two seconds.** Home interception stops and LG
@@ -82,7 +89,7 @@ remove stop files to force activation.
 
 ## Back, app exits and startup
 
-With **Ribbon** selected and confirmed in **Settings → Themes**, press Home from a compatible full-screen app or HDMI input on a supported TV to show the strip over the current picture. Press Back to dismiss the strip and return control to the same app or input. Opening Home normally shows your saved wallpaper and cards. Legacy Root backends use full-screen Home. See [Ribbon over applications](THEMES.md#ribbon-over-applications) and the [v1.32.0 release notes](RELEASE-1.32.0.md).
+With **Ribbon** selected and confirmed in **Settings → Themes**, press Home from a compatible full-screen app or HDMI input on a supported TV to show the strip over the current picture. Press Back to dismiss the strip and return control to the same app or input. Opening Home normally shows your saved wallpaper and cards. Root with compositor routing opens Home full-screen. See [Ribbon over applications](THEMES.md#ribbon-over-applications) and the [v1.32.0 release notes](RELEASE-1.32.0.md).
 
 **Single Home in 1.8.2:** Ribbon is an ordinary theme of the same
 full-screen Home in both editions, with its own background. Home opens or

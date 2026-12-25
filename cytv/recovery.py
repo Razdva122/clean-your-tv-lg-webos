@@ -7,7 +7,7 @@ from . import prompts
 from .errors import TVRejected, UserError
 from .operations import require_removal_idle
 from .outcomes import START_HELPER
-from .recovery_state import assess, observation_diagnostics, setup_actions, unsubmitted_removal
+from .recovery_state import ROOT_SUBMISSION_STAGES, assess, observation_diagnostics, setup_actions, unsubmitted_removal
 from .recovery_ui import observed_stock_surface, removal_action
 
 REVIEW = 'Review recovery options'
@@ -262,9 +262,19 @@ def verified_removal_plan(write, profile, result, *, evidence=None, next_step=SE
     return True
 
 
-def missing_root_deployment_plan(write, profile, pending, observation):
+def _unverified_root_submission_plan(write, assessment):
+    from .recovery_evidence import UNVERIFIED_ROOT_SUBMISSION
+    if assessment['reason'] != 'root-submission-unverified':
+        return False
+    write.recovery_plan(dict(assessment, summary=UNVERIFIED_ROOT_SUBMISSION, next_step=KEPT))
+    return True
+
+
+def root_deployment_plan(write, profile, pending, observation):
     """Explain missing evidence without repeating reads or granting recovery."""
     assessment = assess(profile, pending, observation)
+    if pending is None:
+        return _unverified_root_submission_plan(write, assessment)
     if assessment['reason'] != 'root-deployment-missing':
         return False
     write.recovery_plan(dict(assessment,
@@ -471,11 +481,13 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             installer.outcome.review_home(ask, write)
             plan(write, 'complete', 'Review TV checks', 'Save diagnostic report…')
             return
+        if pending is None and _unverified_root_submission_plan(write, assessment):
+            return
         if (installer.profile['edition'] == 'root' and pending and pending.get('action') == 'install'
                 and pending.get('home_backend') == 'c1-native-gate' and not pending.get('product_operation')
-                and result.get('deployment_stage') in ('install-submitting', 'install-accepted')):
-            plan(write, 'blocked', 'Recovery cannot verify the earlier package operation on this TV.',
-                 KEPT, actions=['check', 'retain-evidence'])
+                and result.get('deployment_stage') in ROOT_SUBMISSION_STAGES):
+            from .recovery_evidence import UNVERIFIED_ROOT_SUBMISSION
+            plan(write, 'blocked', UNVERIFIED_ROOT_SUBMISSION, KEPT, actions=['check', 'retain-evidence'])
             return
         if retained_retry_receipt(pending):
             if 'finish-home-off' in assessment['actions']:
@@ -510,11 +522,11 @@ def recover(installer, ask, write, non_interactive=False, initial_observation=No
             from .root_runtime import require_idle
 
             require_idle(installer.store, installer.profile)
-            write('Repair the existing Root Beta recovery service and check its status. The app stays installed and LG Home stays selected.')
-            if prompts.confirm('Repair the existing Root Beta recovery service?', ask, write):
+            write('Repair the existing Root recovery service and check its status. The app stays installed and LG Home stays selected.')
+            if prompts.confirm('Repair the existing Root recovery service?', ask, write):
                 repair_beta_recovery(installer)
                 installer.tv_info['status'] = {'deployment_stage': 'installed-recovery-only'}
-                write('Root Beta recovery service answered and its integrity was verified.')
+                write('Root recovery service answered and its integrity was verified.')
             return
         if assessment['reason'] == 'root-deployment-missing':
             write('This removes Root, Root Updater, their services and startup hooks, plus any installed No-root Home, Helper and Updater.')

@@ -165,6 +165,7 @@
         });
     }
     function checkUpdates() {
+      if (window.CYTVRootRecoveryOnly) return;
       if (checkingUpdates || !window.RootUpdates || !window.RootUpdates.rpc)
         return;
       checkingUpdates = true;
@@ -334,6 +335,10 @@
     }
     function setRoutingStatus(status) {
       rootStatus = status;
+      if (status)
+        externalHome =
+          status.external_home ||
+          (status.home_chooser_detected === true ? 'home-chooser' : null);
       buttons[1].disabled = !homeManagerChecked;
       var managed = homeChooserManaged();
       var restore = !managed && visitRestoresHome();
@@ -873,7 +878,7 @@
           'Open LG Home',
           'Back to Home',
           'Change Home',
-          'Open update center',
+          window.CYTVRootRecoveryOnly ? 'Recovery' : 'Open update center',
           'Language',
           'Block LG firmware updates',
           'HDMI sound',

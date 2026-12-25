@@ -89,12 +89,13 @@ function fixture(initial = {}, theme = 'builtin:ribbon') {
   assert.equal(f.home.acceptsInput(), true);
   const launch = f.home.beginLaunch();
   assert.equal(launch, f.home.token());
-  f.home.launchFailed(launch);
+  assert.equal(f.home.launchFailed(launch), true);
   assert.equal(f.mode(), 'full');
   assert.equal(f.hides(), 0);
 
   const stale = f.home.beginLaunch();
   f.doc.emit('webOSRelaunch', { detail: {} });
+  assert.equal(f.home.launchFailed(stale), false);
   assert.equal(f.home.dismiss(stale), false);
   assert.equal(f.home.dismiss(f.home.beginLaunch()), true);
   assert.equal(f.hides(), 1);

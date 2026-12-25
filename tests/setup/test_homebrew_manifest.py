@@ -27,6 +27,8 @@ def fixture(version='1.2.3'):
             info.update(cytvProductGeneration=2,visible=False)
         content={name: package.ipk(app,version_value,{'usr/palm/applications/'+app+'/appinfo.json':encoded(info)}),
                  'must-not-run.py': b'raise RuntimeError("artifact code executed")'}
+        if key == 'root':
+            content['release.json'] = encoded({'version': version_value})
         if key in ('root', 'root-updater'):
             content['personalize.py'] = b'# Shared Home settings reader fixture.\n'
         bundle = {'files': {n: digest(v) for n, v in content.items()}}

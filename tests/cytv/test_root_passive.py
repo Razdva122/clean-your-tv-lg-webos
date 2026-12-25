@@ -10,6 +10,18 @@ import unittest
 from cytv import root_passive
 
 
+def private_receipt(package):
+    app = 'com.cleanyourtv.root.preview'
+    private = '/var/lib/clean-your-tv-installer/cytv-root-install-'+'a'*64+'/package.ipk'
+    events = [dict(id=app, statusValue=code, details=dict(ipkFile=private,
+              packageId='' if code==35 else app, state='installed' if code==30 else 'ipk parsing'))
+              for code in (35, 37, 30)]
+    proof = dict(protocol='private-ipk-v1', ack=dict(returnValue=True, subscribed=True),
+                 request=events, monitor=events)
+    return dict(package=package, completed=True, event=events[2], acceptance=events[1],
+                submission=proof, disconnected=False)
+
+
 @unittest.skipIf(os.name == 'nt', 'TV file modes are POSIX')
 class PassiveBootstrapTests(unittest.TestCase):
     def setUp(self):
@@ -59,9 +71,9 @@ function spawn(file,args){
   process.nextTick(function(){
    var mode=activity.mode;
    if(mode==='timeout')clock();
-   if(mode==='lease-change'){
-    var read=ro.readSync;
-    ro.readSync=function(fd,b){var n=read.apply(null,arguments);if(b.toString().indexOf('"owner": "product"')>=0)b[0]=32;return n;};
+   if(mode==='lease-change'||mode==='terminal-change'){
+    var read=ro.readSync,marker=mode==='lease-change'?'"owner": "product"':'"completed": true';
+    ro.readSync=function(fd,b){var n=read.apply(null,arguments);if(b.toString().indexOf(marker)>=0)b[0]=32;return n;};
    }
    var raw=JSON.stringify({returnValue:mode!=='denied',activities:activity.items});
    child.stdout.emit('data',mode==='oversized'?new Buffer(2097153):new Buffer(mode==='invalid'?'PRIVATE':raw));
@@ -187,27 +199,56 @@ if(activity)process.on('exit',finish);else finish();
         path.symlink_to(path.with_suffix('.saved'))
         check()
 
-    def test_direct_native_request_proof_requires_both_events_and_original_upload(self):
+    def direct_install(self):
         app = 'com.cleanyourtv.root.preview'
-        stage = '/var/lib/clean-your-tv-root-staging/cytv-c1-root-' + self.identifier
         root = '/var/lib/clean-your-tv-root/'
-        package = app + '_0.30.0_all.ipk'
+        relative = 'usr/palm/applications/'+app+'/appinfo.json'
+        manifest = json.dumps(dict(id=app, version='0.30.0')).encode()
+        package = app+'_0.30.0_all.ipk'
+        stage = '/var/lib/clean-your-tv-root-staging/cytv-c1-root-'+self.identifier
         pending = dict(action='install', stage='setup', home_backend='c1-native-gate',
                        native_payload=stage, requires_updater=False, migrate=False)
-        for name, value in [('release', {'version': '0.30.0'}), ('bundle', {'package': package})]:
+        release = dict(version='0.30.0', files={relative:hashlib.sha256(manifest).hexdigest()})
+        for name, value in [('release',release), ('bundle',dict(package=package))]:
             data = json.dumps(value).encode()
-            self.write(root + name + '.json', data)
-            pending[name + '_sha'] = hashlib.sha256(data).hexdigest()
+            self.write(root+name+'.json', data)
+            pending[name+'_sha'] = hashlib.sha256(data).hexdigest()
+        deploy = dict(version=1, app=app, stage='install-submitting', package=stage+'/'+package)
+        self.write(root+'deploy.json', json.dumps(deploy).encode())
+        self.write(self.base+'/operation.json', json.dumps(dict(schema=1, owner='deploy', journal='deploy.json',
+                   id='b'*32, terminal=False, stage='reserved')).encode())
+        return pending, deploy, release, self.write('/media/developer/apps/'+relative, manifest)
+
+    def test_direct_manifest_is_checked_against_the_saved_release_independently_of_completion(self):
+        pending, deploy, _, path = self.direct_install()
+        def check(expected):
+            facts = root_passive.beta_summary(self.collect(source=root_passive.beta_program(pending)))
+            self.assertEqual(facts['deployment_stage'], 'install-submitting')
+            self.assertEqual(facts['deploy_lease'], 'open')
+            self.assertEqual(facts['manifests'], 'matched')
+            self.assertEqual(facts['current_app_manifest'], expected)
+            for key in ('acceptance','terminal','request_binding'):
+                self.assertEqual(facts[key], 'missing')
+        path.chmod(0o666)
+        check('unavailable')
+        path.chmod(0o644)
+        check('present')
+        path.write_bytes(json.dumps(dict(id=deploy['app'], version='0.29.0')).encode())
+        check('other')
+        path.write_bytes(b'{')
+        check('unavailable')
+        path.unlink()
+        check('missing')
+
+    def test_direct_native_request_proof_requires_both_events_and_original_upload(self):
+        pending, deploy, release, _ = self.direct_install()
+        app = deploy['app']
+        root = '/var/lib/clean-your-tv-root/'
         def save(path, value):
             self.write(path, json.dumps(value).encode())
         def check():
             raw = self.collect(source=root_passive.beta_program(pending))
             return root_passive.beta_summary(raw)
-        save('/media/developer/apps/usr/palm/applications/' + app + '/appinfo.json', {'id': app})
-        deploy = dict(version=1, app=app, stage='install-submitting', package=stage+'/'+package)
-        save(root+'deploy.json', deploy)
-        self.assertEqual(check()['request_binding'], 'missing')
-        self.assertEqual(check()['current_app_manifest'], 'present')
         details = dict(client='com.webos.lunasend-123', packageId=app,
                        ipkFile='/var/lib/clean-your-tv-installer/cytv-root-install-1234abcd/package.ipk')
         event = dict(id=app, statusValue=37, details=details)
@@ -228,24 +269,30 @@ if(activity)process.on('exit',finish);else finish();
                        dict(packageId='foreign'), dict(errorCode=0)):
             save(path, dict(terminal, event=dict(terminal['event'], details=dict(details, **change))))
             self.assertEqual(check()['request_binding'], 'unverified')
-        save(path, dict(terminal, package='/tmp/foreign'))
-        self.assertEqual(check()['request_binding'], 'unverified')
+        for extra in (dict(package='/tmp/foreign'), dict(submission={}), dict(submission=None)):
+            with self.subTest(extra=extra):
+                save(path, dict(terminal, **extra))
+                facts = check()
+                self.assertEqual(facts['request_binding'], 'unverified')
+                self.assertEqual(facts['terminal'], 'unverified')
+        save(path, terminal)
+        for change in (dict(app='foreign'), dict(version=2)):
+            with self.subTest(change=change):
+                save(root+'deploy.json', dict(deploy, stage='install-accepted', evidence=event, **change))
+                self.assertEqual(check()['acceptance'], 'unverified')
+        save(root+'deploy.json', dict(version=1, app=app, stage='installed-recovery-only'))
         # A new private receipt must survive loss of the host reply. A pair
         # copied from the old public upload still cannot become a receipt.
-        private = '/var/lib/clean-your-tv-installer/cytv-root-install-'+'a'*64+'/package.ipk'
-        events = [dict(id=app,statusValue=code,details=dict(ipkFile=private,
-                  packageId='' if code==35 else app,state='installed' if code==30 else 'ipk parsing'))
-                  for code in (35,37,30)]
-        proof = dict(protocol='private-ipk-v1',ack=dict(returnValue=True,subscribed=True),
-                     request=events,monitor=events)
-        pair = dict(terminal,event=events[2],acceptance=events[1],submission=proof,disconnected=False)
+        pair = private_receipt(deploy['package'])
+        proof = pair['submission']
+        events = proof['request']
         save(path, pair)
         self.assertEqual(check()['request_binding'], 'unverified')
-        raw=json.dumps(dict(version='0.30.0',embedded_install_receipt='private-ipk-v1')).encode()
+        raw=json.dumps(dict(release,embedded_install_receipt='private-ipk-v1')).encode()
         self.write(root+'release.json',raw)
         pending['release_sha']=hashlib.sha256(raw).hexdigest()
         self.assertEqual(check()['request_binding'], 'matched')
-        for change in (dict(ack={}), dict(monitor=events[:-1]), dict(request=events[::-1])):
+        for change in (dict(ack={}), dict(monitor=events[:-1]), dict(request=events[::-1]), dict(extra=True)):
             save(path,dict(pair,submission=dict(proof,**change)))
             self.assertEqual(check()['request_binding'], 'unverified')
         save(path, terminal)
@@ -285,6 +332,37 @@ if(activity)process.on('exit',finish);else finish();
                 result = self.collect(pending=pending)
                 self.assertEqual(result.get('status') == 'native-complete', not (request or owner))
                 self.assertNotIn('can_resume', result)
+
+    def test_product_manifest_uses_the_original_release_when_the_host_saved_its_digest(self):
+        app = 'com.cleanyourtv.root.preview'
+        relative = 'usr/palm/applications/'+app+'/appinfo.json'
+        manifest = json.dumps(dict(id=app, version='0.30.0')).encode()
+        release = json.dumps(dict(files={relative:hashlib.sha256(manifest).hexdigest()})).encode()
+        pending = dict(action='install', stage='setup', home_backend='c1-native-gate',
+                       product_operation=self.identifier, product_payload='/tmp/cytv-product-'+'d'*32,
+                       release_sha=hashlib.sha256(release).hexdigest())
+        lease = dict(schema=1, id='b'*32, owner='product', journal='product-'+self.identifier+'.json',
+                     stage='root-deploy', terminal=False)
+        self.request.update(lease=lease['id'], home_changed=False)
+        self.records()
+        self.write(self.base+'/operation.json', json.dumps(lease).encode())
+        saved = self.write('/var/lib/clean-your-tv-root/release.json', release)
+        current = self.write('/media/developer/apps/'+relative, manifest)
+        def check(**expected):
+            result = self.collect(pending=pending)
+            self.assertEqual(result['status'], 'read')
+            self.assertEqual(result['package_evidence'], expected)
+        check(current_app_manifest='present')
+        current.chmod(0o666)
+        check(manifest_read='unsafe')
+        current.chmod(0o644)
+        current.write_bytes(json.dumps(dict(id=app, version='0.29.0')).encode())
+        check(manifest_read='inconsistent')
+        current.write_bytes(manifest)
+        saved.write_bytes(b'{}')
+        check(manifest_read='inconsistent')
+        saved.unlink()
+        check(manifest_read='unavailable')
 
     def test_native_pending_reads_checked_request_without_detached_worker(self):
         import shutil
@@ -336,7 +414,11 @@ if(activity)process.on('exit',finish);else finish();
             return hashlib.sha256(raw).hexdigest()
         release = record('release', dict(runtime_variant='node012-beta', embedded_install_receipt='private-ipk-v1',
                          files={'usr/palm/services/'+app+'.service/activity.json':digest}))
-        bundle = record('bundle', {'files':{'release.json':release}})
+        package = app+'_0.30.0_all.ipk'
+        bundle = record('bundle', {'package':package, 'files':{'release.json':release}})
+        upload = '/tmp/cytv-product-'+'d'*32
+        terminal = private_receipt(upload+'/root/'+package)
+        record('install-terminal', terminal)
         record('deploy', dict(version=1, app=app, stage='provision-finalize-starting'))
         record('recovery-provision.pending', dict(version=1, mode='recovery-only', files={path:digest}))
         receipt = dict(creator='com.palm.lunasend', activity=spec)
@@ -353,7 +435,7 @@ if(activity)process.on('exit',finish);else finish();
         known = store.device_dir(profile)/'known_hosts'
         known.write_bytes(b'fixture pin')
         store.begin(profile, 'install', stage='setup', home_backend='c1-native-gate', requires_updater=False,
-                    migrate=False, product_operation=self.identifier, product_payload='/tmp/cytv-product-'+'d'*32,
+                    migrate=False, product_operation=self.identifier, product_payload=upload,
                     release_sha=release, bundle_sha=bundle)
         pending = store.pending(profile)
         row = dict(spec, creator={'serviceId':receipt['creator']}, activityId=4)
@@ -370,7 +452,7 @@ if(activity)process.on('exit',finish);else finish();
                     {'legacy_root_beta':'legacy-root-beta','files':{}},
                     {'runtime_variant':'node012-beta','files':{}}]):
                 result = cli.main(['status','--read-only','--check-root-activity','--edition','root',
-                                   '--root-variant','node012-beta','--data-dir',str(store.root)],
+                                   '--data-dir',str(store.root)],
                                   connect=lambda *args: remote,write=lines.append)
             self.assertEqual(result, 0, lines)
             self.assertEqual(json.loads(next(line for line in lines if line.startswith('{'))),
@@ -379,6 +461,11 @@ if(activity)process.on('exit',finish);else finish();
             self.assertEqual(known.read_bytes(), b'fixture pin')
         check([other,palm], 'matched')
         check([row], 'matched')
+        for phase in ('waiting', 'running'):
+            check([dict(palm, state=phase)], 'matched')
+        for phase in ('complete', 'cancelling', 'stopping'):
+            with self.subTest(phase=phase):
+                check([dict(palm, state=phase)], 'unavailable')
         check([other], 'absent')
         check([dict(row, creator={'serviceId':'PRIVATE'})], 'mismatch')
         check([dict(row, callback=dict(spec['callback'],params={}))], 'mismatch')
@@ -387,8 +474,16 @@ if(activity)process.on('exit',finish);else finish();
         for items in ([],[row,row],[row,None],[dict(row,activityId=True)],[{'name':'other'}],
                       [row,dict(row,activityId=15)]):
             check(items, 'unavailable')
-        for mode in ('denied','timeout','oversized','failed','invalid','lease-change'):
+        for mode in ('denied','timeout','oversized','failed','invalid','lease-change','terminal-change'):
             check([row], 'unavailable',mode)
+        for change in (dict(package='/tmp/cytv-product-'+'e'*32+'/root/'+package),
+                       dict(completed=False), dict(submission={})):
+            with self.subTest(change=change):
+                record('install-terminal', dict(terminal, **change))
+                check([row], 'unavailable', calls=0)
+        (self.root/(root+'install-terminal.json').lstrip('/')).unlink()
+        check([other], 'unavailable', calls=0)
+        record('install-terminal', terminal)
         self.request['lease']='e'*32
         self.records()
         check([row], 'unavailable', calls=0)
@@ -513,6 +608,16 @@ if(activity)process.on('exit',finish);else finish();
         check(facts)
         write_record(root+'install-terminal.json', dict(completed=True, event=dict(event, statusValue=30)))
         check(dict(facts, terminal='observed'))
+        for change in (dict(package='/tmp/foreign', acceptance=event),
+                       dict(acceptance=dict(event, id='other'), package=package),
+                       dict(submission={}), dict(package=package), dict(acceptance=event)):
+            with self.subTest(change=change):
+                write_record(root+'install-terminal.json', dict(completed=True, event=dict(event, statusValue=30),
+                                                               **change))
+                check(facts)
+        write_record(root+'install-terminal.json', dict(completed=True, event=dict(event, statusValue=30),
+                                                       acceptance=event, package=package))
+        check(dict(facts, terminal='observed'))
         manifest_path = self.root / 'media/developer/apps/usr/palm/applications' / app / 'appinfo.json'
         deploy_path = self.root / (root+'deploy.json').lstrip('/')
         with self.subTest(source='manifest'):
@@ -632,6 +737,10 @@ if(activity)process.on('exit',finish);else finish();
         self.assertEqual(product['stage'], 'root-updater')
         self.assertEqual(product['updater_failure'], {'journal': 'missing', 'boundary': 'preflight',
                                                       'check': 'stock-home-routing'})
+        self.assertEqual(product.get('failure'), {'exception_type': 'ValueError'})
+        self.assertIn('stock-home-routing', report['recovery_evidence']['check'])
+        self.assertIn('preflight', report['recovery_evidence']['check'])
+        self.assertNotIn('terminal result', report['recovery_evidence']['check'])
         self.assertFalse(product['can_resume'])
         self.assertFalse(result['can_resume_root_setup'])
         self.assertEqual(store.pending(profile), pending)
@@ -652,6 +761,9 @@ if(activity)process.on('exit',finish);else finish();
         report = json.loads(report_path.read_text())
         self.assertEqual(report['status']['product']['updater_failure'], product['updater_failure'])
         self.assertEqual(report['recovery']['reason'], 'foreign-operation')
+        self.assertIn('reservation', report['recovery_evidence']['check'])
+        self.assertIn('stock-home-routing', report['recovery_evidence']['check'])
+        self.assertEqual(report['recovery']['actions'], ['check', 'retain-evidence'])
         self.assertFalse(result['can_resume_root_setup'])
         self.assertIsNone(store.pending(profile))
         self.assertNotIn(self.identifier, json.dumps(report))
@@ -662,7 +774,9 @@ if(activity)process.on('exit',finish);else finish();
         worker_log.write_bytes(b'ValueError: Verify LG Home routing before one-time updater setup\n')
         self.write('/var/lib/clean-your-tv-root-updater/bootstrap.json',
                    b'{"phase":"accepted-updater","evidence":"PRIVATE"}')
-        self.assertEqual(self.collect()['updater_failure'], {'journal': 'accepted-updater'})
+        partial = self.collect()
+        self.assertEqual(partial['updater_failure'], {'journal': 'accepted-updater'})
+        self.assertEqual(partial['failure'], {'exception_type': 'ValueError'})
         self.write(self.base + '/operation.json', json.dumps({**lease, 'id': 'c' * 32}).encode())
         self.assertEqual(self.collect()['status'], 'inconsistent')
 
@@ -767,6 +881,8 @@ if(activity)process.on('exit',finish);else finish();
         safe = {'schema': 1, 'status': 'read', 'operation': 'consistent-not-admission',
                 'worker': 'unclassified', 'python': 'system-default-unverified'}
         for value in ({'schema':1,'status':'PRIVATE PASSWORD'}, {**safe, 'extra': 'PRIVATE'},
+                      {**safe, 'stage': 'root-updater', 'updater_failure': {'journal': 'missing'},
+                       'failure': {'exception_type':'ValueError', 'message':'PRIVATE'}},
                       {**safe, 'stage': 'root-updater', 'updater_failure': {'journal': 'missing', 'check': 'PRIVATE'}}):
             remote=Mock();remote.run.return_value=json.dumps(value)
             self.assertEqual(root_passive.collect(remote,self.identifier),{'schema':1,'status':'unsafe'})

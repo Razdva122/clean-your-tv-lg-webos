@@ -251,6 +251,36 @@ class LightweightTests(unittest.TestCase):
         self.assertIsNone(self.pending())
         self.assertFalse(self.installer.remote.uploads)
 
+    def test_unlisted_files_keep_the_full_shortfall_before_and_after_consent(self):
+        install_media(self.installer, 45000)
+        original = self.installer.remote.run
+
+        def run(command, **kwargs):
+            if remains and 'CYTV_REMAINS' in command:
+                return 'CYTV_REMAINS'
+            return original(command, **kwargs)
+
+        def confirm():
+            nonlocal remains
+            self.assertFalse(remains)
+            remains = True
+            return True
+
+        self.installer.remote.run = run
+        self.installer.confirm_lightweight = confirm
+        for initially_present in (True, False):
+            remains = initially_present
+            with self.subTest(initially_present=initially_present):
+                with self.assertRaises(storage.TVStorageShortfall) as caught:
+                    self.installer.install(self.inventory, 'paired')
+                self.assertTrue(remains)
+                self.assertEqual(caught.exception.media_blocker, 'installation-state')
+                row, = caught.exception.measurements
+                self.assertEqual(row['available_bytes'], 45000 * 1024)
+                self.assertGreater(row['required_bytes'], row['available_bytes'])
+                self.assertIsNone(self.pending())
+                self.assertFalse(self.installer.remote.uploads)
+
     def test_interrupted_full_install_cannot_trigger_selection_again(self):
         self.installer.store.begin(self.installer.profile, 'install')
         original = self.pending()

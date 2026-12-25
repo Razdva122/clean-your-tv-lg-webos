@@ -233,7 +233,8 @@ class RetainedDiagnosticTests(unittest.TestCase):
             self.assertIs(caught.exception, read_error)
             self.assertEqual(inst.tv_info['root_diagnostics']['compositor'], expected)
             removal = store.request_clean_removal(profile)
-            def terminal_cleanup(pending):
+            def terminal_cleanup(pending, *, resume_removal):
+                self.assertFalse(resume_removal)
                 inst.tv_info['status'] = {'device':{'product':{'last_failure':{
                     'exception_type':'ValueError','stage':'original-writers-fenced','cleanup_step':'runtime-restore',
                     'cleanup_probe':{'exception_type':'ValueError','native_reason':'effect_busy'}}}}}

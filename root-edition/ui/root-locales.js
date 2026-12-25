@@ -30,6 +30,10 @@ if (window.HomeI18n)
         'No saved update is available to roll back.',
       'The previous version has already been restored.':
         'The previous version has already been restored.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'The rollback result is unknown. Do not retry or delete recovery data.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'The update result is unknown. Do not retry or delete recovery data.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Rollback is blocked until the installer has definitely stopped. Refresh status to check.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -292,6 +296,10 @@ if (window.HomeI18n)
         'Kein gespeichertes Update für die Rückkehr verfügbar.',
       'The previous version has already been restored.':
         'Die vorherige Version wurde bereits wiederhergestellt.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Das Ergebnis des Rollbacks ist unbekannt. Wiederhole den Vorgang nicht und lösche keine Wiederherstellungsdaten.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Das Ergebnis des Updates ist unbekannt. Wiederhole den Vorgang nicht und lösche keine Wiederherstellungsdaten.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Die Rückkehr ist gesperrt, bis das Installationsprogramm sicher beendet ist. Aktualisiere den Status zur Prüfung.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -560,6 +568,10 @@ if (window.HomeI18n)
         'No hay una actualización guardada para restaurar.',
       'The previous version has already been restored.':
         'La versión anterior ya se ha restaurado.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Se desconoce el resultado de la reversión. No vuelvas a intentarlo ni borres los datos de recuperación.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Se desconoce el resultado de la actualización. No vuelvas a intentarlo ni borres los datos de recuperación.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'La restauración está bloqueada hasta confirmar que el instalador se ha detenido. Actualiza el estado para comprobarlo.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -828,6 +840,10 @@ if (window.HomeI18n)
         'Não há atualização salva para reverter.',
       'The previous version has already been restored.':
         'A versão anterior já foi restaurada.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'O resultado da reversão é desconhecido. Não tente novamente nem apague os dados de recuperação.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'O resultado da atualização é desconhecido. Não tente novamente nem apague os dados de recuperação.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'A reversão fica bloqueada até confirmar que o instalador parou. Atualize o status para verificar.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -1094,6 +1110,10 @@ if (window.HomeI18n)
         'Aucune mise à jour enregistrée ne permet un retour en arrière.',
       'The previous version has already been restored.':
         'La version précédente a déjà été restaurée.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Le résultat du retour à la version précédente est inconnu. Ne réessayez pas et ne supprimez pas les données de récupération.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Le résultat de la mise à jour est inconnu. Ne réessayez pas et ne supprimez pas les données de récupération.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Le retour en arrière est bloqué tant que l’arrêt du programme d’installation n’est pas confirmé. Actualisez l’état pour vérifier.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -1358,6 +1378,10 @@ if (window.HomeI18n)
         'Nessun aggiornamento salvato disponibile per il ripristino.',
       'The previous version has already been restored.':
         'La versione precedente è già stata ripristinata.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'L’esito del ripristino della versione precedente è sconosciuto. Non riprovare e non eliminare i dati di recupero.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'L’esito dell’aggiornamento è sconosciuto. Non riprovare e non eliminare i dati di recupero.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Il ripristino è bloccato finché non si conferma che il programma di installazione si è fermato. Aggiorna lo stato per verificare.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -1624,6 +1648,10 @@ if (window.HomeI18n)
         '되돌릴 수 있는 저장된 업데이트가 없습니다.',
       'The previous version has already been restored.':
         '이전 버전이 이미 복원되었습니다.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        '이전 버전으로 복원한 결과를 확인할 수 없습니다. 다시 시도하거나 복구 데이터를 삭제하지 마세요.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        '업데이트 결과를 확인할 수 없습니다. 다시 시도하거나 복구 데이터를 삭제하지 마세요.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         '설치 프로그램이 완전히 중지될 때까지 복원이 차단됩니다. 상태를 새로 고쳐 확인하세요.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -1882,6 +1910,10 @@ if (window.HomeI18n)
         'वापस जाने के लिए कोई सहेजा गया अपडेट उपलब्ध नहीं है।',
       'The previous version has already been restored.':
         'पिछला संस्करण पहले ही बहाल हो चुका है।',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'रोलबैक का नतीजा पता नहीं है। दोबारा कोशिश न करें और रिकवरी डेटा न मिटाएँ।',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'अपडेट का नतीजा पता नहीं है। दोबारा कोशिश न करें और रिकवरी डेटा न मिटाएँ।',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'इंस्टॉलर के पूरी तरह रुकने की पुष्टि होने तक वापसी अवरुद्ध है। जाँचने के लिए स्थिति ताज़ा करें।',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -2144,6 +2176,10 @@ if (window.HomeI18n)
         'Brak zapisanego uaktualnienia do cofnięcia.',
       'The previous version has already been restored.':
         'Poprzednia wersja została już przywrócona.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Nie wiadomo, czy przywrócono poprzednią wersję. Nie ponawiaj próby ani nie usuwaj danych odzyskiwania.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Nie wiadomo, czy aktualizacja się powiodła. Nie ponawiaj próby ani nie usuwaj danych odzyskiwania.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Cofnięcie jest zablokowane do potwierdzonego zatrzymania instalatora. Odśwież stan, aby sprawdzić.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -2406,6 +2442,10 @@ if (window.HomeI18n)
         'Нет сохранённого обновления для отката.',
       'The previous version has already been restored.':
         'Предыдущая версия уже восстановлена.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Результат отката неизвестен. Не повторяйте операцию и не удаляйте данные для восстановления.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Результат обновления неизвестен. Не повторяйте операцию и не удаляйте данные для восстановления.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Откат заблокирован до подтверждённой остановки установщика. Обновите состояние для проверки.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -2674,6 +2714,10 @@ if (window.HomeI18n)
       'No saved update is available to roll back.':
         '没有已保存的更新可供回退。',
       'The previous version has already been restored.': '上一版本已恢复。',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        '回退结果未知。请勿重试或删除恢复数据。',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        '更新结果未知。请勿重试或删除恢复数据。',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         '在确认安装程序已停止前，无法回退。请刷新状态以检查。',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -2922,6 +2966,10 @@ if (window.HomeI18n)
       'No saved update is available to roll back.':
         '沒有已儲存的更新可供回復舊版。',
       'The previous version has already been restored.': '上一版本已還原。',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        '回復舊版的結果不明。請勿重試或刪除復原資料。',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        '更新結果不明。請勿重試或刪除復原資料。',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         '在確認安裝程式已停止前，無法回復舊版。請重新整理狀態以檢查。',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -3393,6 +3441,10 @@ if (window.HomeI18n)
         'Není uložena žádná aktualizace, ke které se lze vrátit.',
       'The previous version has already been restored.':
         'Předchozí verze již byla obnovena.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Výsledek návratu k předchozí verzi není znám. Neopakujte akci ani nemažte data pro obnovení.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Výsledek aktualizace není znám. Neopakujte akci ani nemažte data pro obnovení.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Návrat k předchozí verzi je blokován, dokud se instalační program prokazatelně nezastaví. Ověřte to obnovením stavu.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':
@@ -4091,6 +4143,10 @@ if (window.HomeI18n)
         'Nu există nicio actualizare salvată la care să revii.',
       'The previous version has already been restored.':
         'Versiunea anterioară a fost deja restaurată.',
+      'The rollback result is unknown. Do not retry or delete recovery data.':
+        'Rezultatul revenirii la versiunea anterioară este necunoscut. Nu încerca din nou și nu șterge datele de recuperare.',
+      'The update result is unknown. Do not retry or delete recovery data.':
+        'Rezultatul actualizării este necunoscut. Nu încerca din nou și nu șterge datele de recuperare.',
       'Rollback is blocked until the installer has definitely stopped. Refresh status to check.':
         'Revenirea rămâne blocată până când programul de instalare s-a oprit complet. Reîmprospătează starea pentru a verifica.',
       'Restore the previous Home version and pre-update settings. Settings changed after the update will be lost. Keep the TV powered on.':

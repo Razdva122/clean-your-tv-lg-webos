@@ -3,7 +3,7 @@
 In Root Edition, set the **Home screen name** on the final installer page alongside theme and weather. Leave it blank to keep the current name.
 
 > **Shared experimental compositor backend:** the installer selects this
-> backend for ordinary Root and Root Beta by verified capabilities, without an
+> backend for both Root runtimes by verified capabilities, without an
 > SDK/model allowlist. It requires fresh setup, confirmed absence of System Profile,
 > a supported stock ARM32 Home implementation, vendor Qt filters, compatible
 > emergency input and recovery. On C1, setup turns off GlassHouse Home when detected and replaces
@@ -27,15 +27,21 @@ over an existing rooted setup, or run Root routing and No-root Helper together.
 [Compare everyday controls and limits](EDITIONS.md).
 Normal profile-based Root also requires working Settings Service and System Profile
 Home interfaces (`com.webos.service.systemprofile`). The installer's
-shared [compositor backend](development/C1-NATIVE-GATE.md) supports ordinary Root
-and exact-Node-0.12.2 Root Beta only when System Profile absence and all native
+shared [compositor backend](development/C1-NATIVE-GATE.md) supports both runtimes only when System Profile absence and all native
 Home, input and recovery requirements are verified. Embedded LG Home requires
 a compositor adapter and checks specific to its factory implementation. This
 fresh-install experimental path still has no target-TV physical acceptance or
 normal OTA support.
 Root access alone does not establish compatibility.
 
-If the TV runs an older Node.js version than ordinary Root requires, or the
+Choose **Root** for either supported runtime. The installer detects the TV's
+Node.js version and selects the corresponding package. On exactly 0.12.2,
+review the warning and confirm interactively. Hardware coverage is limited.
+Signed product updates on the TV and from the computer are unavailable on
+that runtime and on experimental compositor Home. Keep the saved connection
+for recovery.
+
+If the TV runs another known older Node.js version, or the
 installer confirms an unsupported LG Home ribbon or missing native Home, it
 checks whether **No-root** can run over your existing root SSH connection.
 Choose it explicitly to continue with Home and Home Helper. This option does
@@ -78,7 +84,7 @@ See [LG's instructions](https://webostv.developer.lge.com/develop/getting-starte
 ### Prepare an already rooted TV
 
 Confirm root SSH access and keep recovery backups. Root needs Python 3.9+,
-Node.js 8+, luna-send, Homebrew services and supported ARM32 Magic Remote input.
+Node.js 8+ or exactly 0.12.2, luna-send, Homebrew services and supported ARM32 Magic Remote input.
 Investigate changed SSH host keys instead of bypassing the check.
 If suitable Python is missing, cytv can transfer a separately verified ARMv7
 runtime; [eligibility and space requirements](OPTIONAL-PYTHON.md) still apply.
@@ -109,9 +115,14 @@ included. Android physical-phone and live phone-to-TV acceptance remain unverifi
 5. Keep the TV on until installation and verification finish.
 
 No-root installs Home and Home Helper, configures pairing/startup and starts
-Helper. Root installs Home, independent recovery and Root Updater, prepares its
-rollback baseline, verifies setup and activates Home. There is no trial countdown
-or Keep confirmation. A standalone Root IPK is not a complete installation.
+Helper. Root with System Profile installs Home and Root Updater and prepares
+the rollback baseline. Experimental compositor Home uses its own recovery
+support. Root verifies setup before activating Home. If you choose Home
+Chooser, Change Home stays off. There is no trial countdown or Keep
+confirmation. A standalone Root IPK is not a complete installation.
+
+If the installer shows **Root (experimental)**, it installs Home and recovery
+without either updater. [Check how to update your installation](UPDATES.md#choose-your-update-method).
 
 If interrupted, use **Check TV status** first. Use **Finish Root setup** only when
 offered for a verified installation. If the state remains uncertain, save the
@@ -123,7 +134,7 @@ diagnostic report and keep recovery files. [Recovery](RECOVERY.md).
 
 [Home Chooser](https://github.com/webosbrew/home-chooser) is a separate Homebrew
 Channel app that decides which launcher the Home button opens. When it is
-installed, Root setup and Root reinstallation show a separate step, **How should
+installed, computer and Android Root installers show a separate step, **How should
 the Home button work?**, with two choices. A reinstallation asks before
 anything is removed and preselects the choice recorded on the TV. The desktop
 wizard keeps the answer when you continue an interrupted reinstallation.
@@ -142,10 +153,10 @@ unchanged. To use Home Chooser Home Replace:
    installing Home Chooser. If another launcher is selected, installation stops
    and asks you to select LG Home in Home Chooser first; it never changes or
    removes Home Chooser. This check also applies to CYTV Home Replace.
-3. Install Root and choose **Home Chooser Home Replace** (console:
-   `--home-manager home-chooser`; on-TV installer: the same button on the review
-   screen). With the option, a missing Home Chooser stops installation before
-   any change; it never falls back to Change Home.
+3. On a computer or Android, choose **Home Chooser Home Replace**. In the
+   console use `--home-manager home-chooser`. The option requires Home Chooser.
+   The TV Installer selects this mode automatically when it detects Home Chooser.
+   Choose **Install** and confirm.
 4. After installation, open Home Chooser and select **Clean Your TV Home**.
    The desktop installer checks the selection automatically. In the console,
    confirm when you are ready to check again. Neither changes the selection.
@@ -221,14 +232,16 @@ already-rooted ARM32 TV, effective root services, a verified candidate package
 and passing runtime/storage checks. For Root, choose
 **Install and activate** and confirm once. The Installer sets up Root Home,
 Root Updater and System Updater together, then activates Root Home.
-When Home Chooser is installed, the review screen asks **How should the Home
-button work?**; **Home Chooser Home Replace** installs the same components
-without activating Root Home, see [Home Chooser](#home-chooser). If it
+With [Home Chooser](#home-chooser) installed, the TV Installer offers only
+**Install** and leaves button control with Home Chooser. If another launcher
+is selected, select LG Home in Home Chooser and choose **Check status**.
+An inconclusive check also requires a recheck before activation. If the Installer
 finds compatible settings from a previous Clean Your TV Home setup, it
 imports them automatically. If the TV needs the bundled Python runtime, the
 confirmation includes preparing it and proceeding only after the TV passes
 the checks. An active emergency stop keeps Root Home disabled. The
-maintenance screen still offers **Activate Root Home** and **Restore LG Home**.
+maintenance screen only offers **Activate Root Home** when it verifies that
+Home Chooser is absent and no external selection remains.
 Homebrew updates the Installer app. The product updaters handle Clean Your TV
 updates.
 

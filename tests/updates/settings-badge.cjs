@@ -7,7 +7,8 @@ function harness(
   system = false,
   blurHidden = true,
   generation,
-  connection
+  connection,
+  recoveryOnly = false
 ) {
   const ids = {},
     buttons = [],
@@ -123,6 +124,7 @@ function harness(
   };
   const window = root ? { RootUpdates: updates } : { HomeUpdates: updates };
   window.CYTVProductGeneration = generation;
+  window.CYTVRootRecoveryOnly = recoveryOnly;
   window.CYTVNoRootConnection = connection;
   window.addEventListener = () => {};
   window.HomeLayoutState = {
@@ -218,7 +220,11 @@ function harness(
     replyHome: (value) => homePending.shift()(value),
     button: () =>
       root
-        ? buttons.find((b) => b.textContent === 'Open update center')
+        ? buttons.find(
+            (b) =>
+              b.textContent ===
+              (recoveryOnly ? 'Recovery' : 'Open update center')
+          )
         : ids.renewalUpdates,
     close: () =>
       root
@@ -238,6 +244,15 @@ function harness(
   };
 }
 (async () => {
+  for (const system of [true, false]) {
+    const h = harness(true, system, true, undefined, undefined, true);
+    h.panel.open();
+    await tick();
+    assert.equal(h.button().textContent, 'Recovery');
+    assert.deepEqual(h.systemCalls, []);
+    assert.deepEqual(h.calls, []);
+  }
+
   // Columns can be the old navigation index while a theme's inline Apply owns
   // actual focus. Fixed-column layouts hide Columns during Apply.
   for (const root of [false, true]) {

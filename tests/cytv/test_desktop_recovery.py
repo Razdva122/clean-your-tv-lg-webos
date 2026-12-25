@@ -86,8 +86,9 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.assertEqual(window.title.text(), 'Cancelled')
 
         root_attempts = []
-        def finish_root_removal(installer, receipt):
+        def finish_root_removal(installer, receipt, *, resume_removal):
             self.assertEqual(installer.profile, root)
+            self.assertFalse(resume_removal)
             root_attempts.append(receipt['removal_operation'])
             if len(root_attempts) == 1:
                 installer.store.checkpoint(root, stage='restart-required', removal_reason='restart-required')
@@ -223,6 +224,59 @@ class DesktopRecoveryTests(unittest.TestCase):
                     self.assertEqual(checks, before_retry + [read])
                 self.assertIsNone(self.button(w, 'Retry storage check'))
                 w.close()
+
+    def test_confirmed_root_reinstall_survives_lost_removal_reply_and_slow_restart(self):
+        from cytv.errors import ExistingRoot, TVCommandError
+        from cytv.operations import Installer
+        from tests.cytv.clean_removal_fixture import prepare
+
+        self.store.finish(self.profile)
+        installed, attempts = [], []
+
+        def cleanup():
+            if len(self.device_removals) == 1:
+                raise TVCommandError(-1)
+            return 'complete'
+
+        prepare(self, cleanup)
+        self.store.finish(self.profile)
+
+        def connect(profile, directory, secret, trust, *, persist=True):
+            attempts.append((profile, persist))
+            if len(attempts) in (2, 3, 4):
+                raise ConnectionRefusedError('TV restarting')
+            return self.remote
+
+        def preflight(installer, install=False, **kwargs):
+            if install and not self.device_removals:
+                raise ExistingRoot('Existing Root')
+
+        def install(installer, inventory, key, migrate, reinstall=None):
+            if reinstall:
+                installer.prepare_root_reinstall()
+            installed.append(self.store.root_reinstall(self.profile))
+            return {}
+
+        self.connect = connect
+        with (patch.object(Installer, 'preflight', preflight),
+              patch.object(Installer, 'select_graphics'),
+              patch.object(Installer, 'version_summary', return_value=[]),
+              patch.object(Installer, 'root_inventory', return_value=self.inventory),
+              patch.object(Installer, 'install', install), patch('cytv.operations.sleep')):
+            w = self.window()
+            w.start('install', self.profile)
+            for title in ('Connect to check installed versions?', 'Reinstall Root using this installer', 'Reinstall Root?'):
+                self.pump(lambda: w.pending is not None or not w.running)
+                self.assertEqual(w.pending.title, title)
+                w.submit('y')
+            self.pump(lambda: w.pending is not None or not w.running)
+            self.assertEqual(len(installed), 1, w.details.toPlainText())
+            self.assertEqual(installed[0].stage, 'removed')
+            self.assertEqual(self.device_removals, [installed[0].operation] * 2)
+            self.assertEqual(attempts[1:], [(self.profile, False)] * 4)
+            self.assertEqual(w.pending.title, 'Select Debloat settings')
+            w.submit(None)
+            self.pump(lambda: not w.running)
 
     def test_root_reinstall_resumes_after_restart_ssh_refusal_and_reopening(self):
         import errno
@@ -1400,6 +1454,58 @@ class DesktopRecoveryTests(unittest.TestCase):
         self.assertEqual(w.badge.text(), 'Review recovery options')
         self.assertFalse(any(row.property('state') == 'complete' for row in w.step_rows))
         self.assertFalse(any(c[0] == 'upload' or c[1] == 'com.webos.appInstallService/status' for c in self.remote.calls))
+
+    def test_startup_timeout_shows_only_current_input_observation(self):
+        from cytv import diagnostics
+        from cytv.checks import CheckList
+        from cytv.errors import TVCommandError
+
+        profile = state.target('192.0.2.12', 'root')
+        self.store.save(profile)
+        self.store.begin(profile, 'activate-root', stage='enable')
+        waiting = 'At timeout, the input monitor reported it was waiting.'
+        late = 'A signal from the input monitor was processed after the startup deadline.'
+        for frame, expected in [('wait', waiting), ('late-ping', late), ('unknown', None),
+                                (None, None), ('PRIVATE', None), ('history', None)]:
+            with self.subTest(frame=frame):
+                def run(args, *, write, **kwargs):
+                    checks = CheckList(write.check)
+                    checks.update('packages', 'pass')
+                    checks.update('startup', 'running')
+                    checks.finish_running()
+                    error = TVCommandError(1)
+                    error.root_action, error.root_boundary = 'enable', 'driver'
+                    error.root_enable_failure = dict(reason='observer-not-ready', exception_type='RuntimeError')
+                    if frame is not None:
+                        error.root_enable_failure['deadline_frame'] = frame
+                    cli.explain_failure(write, self.store, profile, 'activate-root', error)
+                    path = diagnostics.create_report(self.store, 'install', profile, 'activate-root',
+                                                     error, checks=checks)
+                    if frame == 'history':
+                        report = json.loads(path.read_text())
+                        previous = report.pop('ssh_command')
+                        previous['enable_failure']['deadline_frame'] = 'wait'
+                        report['first_failure'] = {'ssh_command': previous}
+                        path.write_text(json.dumps(report))
+                    write.report(path)
+                    return 2
+
+                w = self.window()
+                w.run = run
+                w.start('install', profile)
+                self.pump(lambda: not w.running, wizard=w)
+                panel = w.check_panel.toPlainText()
+                self.assertFalse(w.check_panel.isHidden())
+                self.assertIn('Could not verify', panel)
+                self.assertEqual(w.check_results['startup']['status'], 'unknown')
+                self.assertTrue(self.button(w, 'Save diagnostic report…').isDefault())
+                self.assertIsNotNone(self.button(w, 'Review recovery options'))
+                for label in ('Try again', 'Set up my TV', 'Return to LG Home', 'Uninstall Clean Your TV'):
+                    self.assertIsNone(self.button(w, label))
+                self.assertNotIn('PRIVATE', panel)
+                for message in (waiting, late):
+                    self.assertEqual(message in panel, message == expected, panel)
+        self.assertEqual(self.connections, [])
 
     def test_install_collects_explicit_home_result_without_reinstalling(self):
         self.store.finish(self.profile)

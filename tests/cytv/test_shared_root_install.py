@@ -20,6 +20,38 @@ class SharedRootInstallTests(unittest.TestCase):
         installer._selected_python='/usr/bin/python3';installer._coordinator_code='/tmp/trusted-current-code'
         return installer,remote,store,profile
 
+    def test_updater_refusal_keeps_the_matched_install_step_until_report_export(self):
+        from unittest.mock import patch
+        from cytv.diagnostics import create_report
+        from cytv.errors import UserError
+
+        operation = 'a' * 32
+        failure = dict(operation=operation, action='install', state='recovery_required', stage='root-updater',
+                       code='installation_requires_recovery', home_changed=False,
+                       failure={'exception_type':'ValueError', 'message':'PRIVATE'})
+        for poll in (False, True):
+            with self.subTest(poll=poll):
+                installer, remote, store, profile = self.fixture(failure)
+                store.begin(profile, 'install', stage='coordinator-submitted', product_operation=operation,
+                            requires_updater=True, recovery_protocol='root-final-readback-v1')
+                pending = store.pending(profile)
+                if poll:
+                    remote.run.side_effect = [
+                        json.dumps(dict(operation=operation, action='install', state='pending', stage='submitted')),
+                        json.dumps(dict(failure, can_resume=False, resume_reason='package-terminal-unverified'))]
+                with patch('cytv.operations.time.sleep'), self.assertRaises(UserError) as caught:
+                    installer.await_product('install', operation, '/tmp/fixture')
+                report = json.loads(create_report(store, 'install', profile, 'install-root', caught.exception,
+                                                  status=installer.tv_info['status']).read_text())
+                self.assertEqual(report['recovery_evidence']['remaining'], 'Root Updater setup')
+                self.assertIn('ValueError', report['recovery_evidence']['check'])
+                self.assertEqual(report['recovery']['state'], 'blocked')
+                self.assertEqual(report['recovery']['actions'], ['check', 'retain-evidence'])
+                self.assertEqual(store.pending(profile), pending)
+                self.assertNotIn(operation, json.dumps(report))
+                self.assertNotIn('PRIVATE', json.dumps(report))
+                self.assertEqual(remote.run.call_count, 2 if poll else 1)
+
     def test_status_command_keeps_selected_private_python_and_posix_driver_arguments(self):
         import shlex
         installer,remote,store,profile=self.fixture({'operation':'a'*32,'state':'recovery_required'})

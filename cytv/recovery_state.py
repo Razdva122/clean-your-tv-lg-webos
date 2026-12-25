@@ -1,7 +1,9 @@
-"""Local journal classification. Exported summaries are advice, never authority."""
+"""Recovery journal classification. Exported summaries are advice, never authority."""
 
+ROOT_SUBMISSION_STAGES = ('install-submitting', 'install-accepted')
 STATES = ('idle', 'pre-submission', 'waiting', 'setup-ready', 'product-ready', 'cancellation-ready', 'terminal-verified', 'blocked')
 REASONS = ('no-pending-operation', 'removal-not-submitted', 'terminal-evidence-missing',
+           'root-submission-unverified',
            'inherited-operation', 'unsupported-receipt', 'foreign-operation', 'operation-live',
            'packages-verified', 'observation-unverified', 'root-deployment-missing', 'removal-verified', 'activation-verified', 'final-readback-verified', 'cancellation-verified',
            'original-work-remaining', 'original-vendor-failure', 'original-terminal-unknown', 'original-readback-unverified',
@@ -175,6 +177,12 @@ def assess(profile, pending, observation=None):
     if observation.get('active_operation') is not None:
         return result('blocked', 'foreign-operation', 'check', 'retain-evidence')
     if pending is None:
+        # A TV checkpoint can outlive the local receipt. It cannot establish
+        # whether a package was submitted or authorize a new operation.
+        if (profile.get('edition') == 'root' and profile.get('root_variant') == 'node012-beta'
+                and observation.get('pending') is None
+                and observation.get('deployment_stage', device.get('deployment_stage')) in ROOT_SUBMISSION_STAGES):
+            return result('blocked', 'root-submission-unverified', 'check', 'retain-evidence')
         return result('idle', 'no-pending-operation')
     if type(pending) is not dict or pending.get('action') not in (
             'install', 'uninstall', 'activate-root', 'setup-root-updater', 'enable-system-updates', 'archive-root-state'):
@@ -299,6 +307,16 @@ def unsubmitted_removal(profile, pending):
             and pending.get('removals', {}) == {})
 
 
+def root_install_checkpoint(profile, pending):
+    """Local progress only. The submitted checkpoint precedes the call to the TV."""
+    if (profile.get('edition') == 'root' and profile.get('root_variant') != 'node012-beta'
+            and isinstance(pending, dict) and pending.get('action') == 'install' and 'previous' not in pending
+            and pending.get('recovery_protocol') == 'root-final-readback-v1'
+            and pending.get('stage') in ('coordinator-upload', 'coordinator-submitted')):
+        return pending['stage']
+    return None
+
+
 def summary(profile, pending):
     category = 'unknown-journal'
     removals = pending.get('removals', {}) if isinstance(pending, dict) else {}
@@ -307,6 +325,8 @@ def summary(profile, pending):
         key in known and value in ('submitted', 'terminal', 'done') for key, value in removals.items()))
     if not pending:
         category = 'none'
+    elif root_install_checkpoint(profile, pending):
+        category = 'interrupted-install'
     elif (profile.get('edition') == 'root' and isinstance(pending, dict)
           and pending.get('action') == 'activate-root'
           and pending.get('stage') in ('stop-helper', 'enable', 'launch')):
@@ -337,3 +357,12 @@ def summary(profile, pending):
             'removals': {known[key]: value for key, value in removals.items()
                          if key in known and value in ('submitted', 'terminal', 'done')}
                         if type(removals) is dict else {}}
+
+
+def report_summary(profile, pending, observation):
+    """Combine the local journal with the current TV observation for export."""
+    details = summary(profile, pending)
+    assessment = assess(profile, pending, observation)
+    if assessment['reason'] == 'root-submission-unverified':
+        details.update(category='interrupted-install', next_action='retain-evidence')
+    return {**details, **assessment}

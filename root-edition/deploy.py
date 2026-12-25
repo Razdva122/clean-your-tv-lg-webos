@@ -43,7 +43,7 @@ def require_node():
             return
     except (OSError, subprocess.TimeoutExpired):
         pass
-    raise RuntimeError('Root Beta requires TV Node.js 0.12.2' if LEGACY_NODE_BETA else 'Root requires TV Node.js 8+')
+    raise RuntimeError('Root requires TV Node.js 0.12.2' if LEGACY_NODE_BETA else 'Root requires TV Node.js 8+')
 
 
 def checked_file(root, name):
@@ -365,6 +365,9 @@ def install(bundle, run=command, observe=observed_install, migrate=False, experi
         prepared = migration_source(data_only=has_ribbon) if migrate else None
     STATE.mkdir(mode=0o700, parents=False)
     write_stage('prepared', package=manifest['package'])
+    if homebrew_settings is not None:
+        # Keep the TV installer's policy after approval tokens are revoked by Restore.
+        write_binding(STATE/'homebrew-setup.json', b'{"schema":1}\n')
     if single_tile:
         from package_identity import SINGLE_TILE_ORIGINAL
         if hashlib.sha256(raw).hexdigest() != manifest['files'][manifest['package']]:

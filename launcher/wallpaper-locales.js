@@ -1134,5 +1134,109 @@ window.HomeWallpaperLocales = {
     'During HDMI previews, the 4K video wallpaper temporarily switches to a static 1080p image. Disable input previews to keep the wallpaper in 4K.':
       'În timpul previzualizărilor HDMI, fundalul video 4K trece temporar la o imagine statică 1080p. Dezactivează previzualizările intrărilor pentru a păstra fundalul în 4K.',
     'Disable HDMI previews': 'Dezactivează previzualizările HDMI'
+  },
+  'hu': {
+    'Upload personal wallpaper': 'Saját háttérkép feltöltése',
+    'Send a photo up to 1080p using the QR code.':
+      'Küldj legfeljebb 1080p felbontású fotót a QR-kód segítségével.',
+    'Send a photo or video up to 4K from your computer.':
+      'Küldj legfeljebb 4K felbontású fotót vagy videót a számítógépedről.',
+    '4K support unknown': '4K támogatás ismeretlen',
+    'Built-in': 'Beépített',
+    'My files': 'Saját fájlok',
+    'Background source': 'Háttér forrása',
+    'Add a file': 'Fájl hozzáadása',
+    'No saved files': 'Nincsenek mentett fájlok',
+    'Full screen': 'Teljes képernyő',
+    'Wallpaper preview': 'Háttérkép előnézete',
+    'Close preview': 'Előnézet bezárása',
+    'Still frame': 'Állókép',
+    'Photo': 'Fotó',
+    'My photo': 'Saját fotó',
+    'My video': 'Saját videó',
+    'Video': 'Videó',
+    'Wallpapers': 'Háttérképek',
+    'Current theme wallpaper': 'Aktuális téma háttérképe',
+    'TV capability': 'TV képesség',
+    '4K supported': '4K támogatott',
+    '4K not detected': '4K nem észlelhető',
+    'Unknown': 'Ismeretlen',
+    'Current mode': 'Aktuális mód',
+    'No wallpaper': 'Nincs háttérkép',
+    'This theme has no wallpaper.': 'Ehhez a témához nincs háttérkép.',
+    'This wallpaper has no video version.':
+      'Ehhez a háttérképhez nincs videóverzió.',
+    'Auto uses detected TV support. Playback may fall back to an image.':
+      'Az Automatikus mód a TV észlelt képességeit használja. A lejátszás szükség esetén képre válthat vissza.',
+    'Auto': 'Automatikus',
+    'Image': 'Kép',
+    'Dimming': 'Sötétítés',
+    'Less dimming': 'Kevésbé sötét',
+    'More dimming': 'Sötétebb',
+    'Reset to theme defaults': 'Téma alapértékeinek visszaállítása',
+    'Wallpaper quality': 'Háttérkép minősége',
+    'Could not change wallpaper settings.':
+      'Nem sikerült módosítani a háttérkép beállításait.',
+    '4K is unavailable. Using a compatible wallpaper.':
+      'A 4K nem érhető el. Kompatibilis háttérkép használata.',
+    '4K playback failed. Using the image.':
+      'A 4K lejátszás sikertelen. Kép használata.',
+    '4K playback failed. Using 1080p.':
+      'A 4K lejátszás sikertelen. 1080p használata.',
+    'Video playback failed. Using the image.':
+      'A videólejátszás sikertelen. Kép használata.',
+    'Wallpaper preferences could not be saved.':
+      'Nem sikerült menteni a háttérkép beállításait.',
+    'Paused while settings are open':
+      'Szüneteltetve, amíg a beállítások nyitva vannak',
+    'Video dimensions do not match the theme.':
+      'A videó mérete nem egyezik a témáéval.',
+    'My wallpaper': 'Saját háttérkép',
+    'Saved media': 'Mentett média',
+    'Use saved photo': 'Mentett fotó használata',
+    'Use saved video': 'Mentett videó használata',
+    'Remove personal wallpaper': 'Saját háttérkép eltávolítása',
+    'Receive from CYTV': 'Fogadás a CYTV-ből',
+    'Upload from phone': 'Feltöltés telefonról',
+    'Waiting for upload…': 'Várakozás feltöltésre…',
+    'Wallpaper receiver stopped. Try again.':
+      'A háttérkép-fogadó leállt. Próbáld újra.',
+    'Theme': 'Téma',
+    'Apply': 'Alkalmazás',
+    'Cancel': 'Mégse',
+    'Uploaded from phone': 'Telefonról feltöltve',
+    'Uploaded from CYTV': 'CYTV-ből feltöltve',
+    'Built-in wallpapers': 'Beépített háttérképek',
+    'Video by': 'Videó készítője:',
+    'Non-commercial use': 'Nem kereskedelmi felhasználás',
+    'Storage estimate ({location}): required {required} MiB; available {available} MiB; shortfall {shortfall} MiB.':
+      'Tárhelybecslés ({location}): szükséges {required} MiB; elérhető {available} MiB; hiány {shortfall} MiB.',
+    'Could not save the theme.': 'Nem sikerült menteni a témát.',
+    'Estimated space needed: {required} MiB. The available app storage quota could not be determined.':
+      'Becsült helyigény: {required} MiB. Az elérhető alkalmazás-tárhely nem állapítható meg.',
+    'Storage estimate ({location}): required {required} MiB; available and shortfall could not be determined.':
+      'Tárhelybecslés ({location}): szükséges {required} MiB; az elérhető hely és a hiány nem állapítható meg.',
+    'Not enough space on the TV': 'Nincs elég szabad hely a TV-n',
+    'Not enough space on this computer':
+      'Nincs elég szabad hely ezen a számítógépen',
+    'The TV reported insufficient storage space. Free space on the affected TV partition; deleting apps may free a different partition.':
+      'A TV kevés szabad tárhelyet jelzett. Szabadíts fel helyet az érintett partíción; alkalmazások törlése esetleg másik partíción szabadít fel helyet.',
+    'Not enough space on this computer. Free space on the system or temporary drive.':
+      'Nincs elég hely ezen a számítógépen. Szabadíts fel helyet a rendszer- vagy az ideiglenes meghajtón.',
+    'Available TV storage could not be determined.':
+      'A TV elérhető tárhelye nem állapítható meg.',
+    'Installation stopped before package submission.':
+      'A telepítés a csomag elküldése előtt leállt.',
+    'TV app storage': 'TV alkalmazás-tárhely',
+    'Theme cache': 'Téma gyorsítótár',
+    'Video cache': 'Videó gyorsítótár',
+    'Computer temporary storage': 'Számítógép ideiglenes tárhelye',
+    'Remove a downloaded theme before adding another (8 themes maximum).':
+      'Új téma hozzáadása előtt távolíts el egy letöltöttet (maximum 8 téma).',
+    'During HDMI previews, the 4K video wallpaper temporarily switches to a static 1080p image. Disable input previews to keep the wallpaper in 4K.':
+      'HDMI előnézet közben a 4K videó háttérkép átmenetileg 1080p állóképre vált. A 4K háttérkép megtartásához kapcsold ki a bemeneti előnézeteket.',
+    'Disable HDMI previews': 'HDMI előnézetek kikapcsolása',
+    'Delete this file from wallpapers and screensavers? You will need to upload it again.':
+      'Törlöd ezt a fájlt a háttérképek és a képernyővédők közül? Újra fel kell majd töltened.'
   }
 };

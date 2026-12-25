@@ -161,6 +161,15 @@ class TVRejected(UserError):
             and reply.get('returnValue') is False
             and reply.get('errorCode', False) is None
             and reply.get('errorText') == 'There is no matched result from DB')
+        # Doctor needs the exact W21 shape before the transport drops the reply.
+        # Keep the existing System Profile admission classification independent.
+        self.webos6_db_miss = (
+            uri == 'com.webos.settingsservice/getSystemSettings'
+            and reply.get('returnValue') is False and reply.get('errorCode') is None
+            and reply.get('errorText') == 'There is no matched result from DB'
+            and reply.keys() <= {'returnValue', 'errorText', 'errorCode', 'category', 'method', 'subscribed'}
+            and reply.get('method', 'getSystemSettings') == 'getSystemSettings'
+            and reply.get('category', 'general') == 'general' and reply.get('subscribed', False) is False)
         self.config_service_missing = (
             uri == 'com.webos.service.config/getConfigs'
             and reply.get('returnValue') is False

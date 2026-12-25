@@ -19,7 +19,10 @@ After setup, no computer, USB drive or router script is needed for normal use.
 ## Install and activate
 
 1. Keep working root SSH access and recovery backups. Root needs Homebrew
-   services, TV Node.js 8+, Python 3.9+ and supported ARM32 Magic Remote input.
+   services, Python 3.9+ and supported ARM32 Magic Remote input. The installer
+   in this branch selects a package for TV Node.js 8+ or exactly 0.12.2.
+   Review the [limits for older TVs](../docs/COMPATIBILITY.md#root-on-older-tvs)
+   before confirming setup.
    Eligible TVs can use the installer's [private Python runtime](../docs/OPTIONAL-PYTHON.md).
    Installation does not obtain root, flash firmware or configure Developer Mode.
 2. Use the [desktop installer](../docs/INSTALL.md) or [Android installer](../android/README.md).

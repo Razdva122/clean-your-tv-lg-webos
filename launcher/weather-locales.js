@@ -1002,6 +1002,89 @@ window.WeatherLocales = {
     'Terms of service': 'Termeni și condiții',
     'Daily ranges summarize forecast points.':
       'Intervalele zilnice rezumă punctele prognozei.'
+  },
+  'hu': {
+    'Weather': 'Időjárás',
+    'Weather on Home': 'Időjárás a kezdőlapon',
+    'On': 'Be',
+    'Off': 'Ki',
+    'Compact': 'Kompakt',
+    'Large': 'Nagy',
+    'With details': 'Részletekkel',
+    'Forecast': 'Előrejelzés',
+    'Yekaterinburg': 'Jekatyerinburg',
+    'Overcast': 'Borult',
+    'Feels like {value}': 'Hőérzet: {value}',
+    'Wind': 'Szél',
+    'Precipitation': 'Csapadék',
+    'Humidity': 'Páratartalom',
+    'm/s': 'm/s',
+    'Today': 'Ma',
+    'Tomorrow': 'Holnap',
+    'Snow': 'Havazás',
+    'Partly cloudy': 'Részben felhős',
+    'Clear': 'Derült',
+    'Choose a format. Its appearance follows your theme.':
+      'Válassz formátumot. A megjelenése igazodik a témádhoz.',
+    'This theme supports only the compact format.':
+      'Ez a téma csak a kompakt formátumot támogatja.',
+    'Weather is unavailable in Ribbon. Choose another composition.':
+      'A Ribbon témában az időjárás nem érhető el. Válassz másik elrendezést.',
+    'Weather: {city}': 'Időjárás: {city}',
+    'Units': 'Mértékegységek',
+    'mph': 'mph',
+    'Location': 'Hely',
+    'Automatic': 'Automatikus',
+    'Manual': 'Kézi',
+    'Approximate city by IP. VPN can change the result.':
+      'Közelítő város IP-cím alapján. VPN használata módosíthatja az eredményt.',
+    'Search for a city, then select its region and country.':
+      'Keress rá egy városra, majd válaszd ki a régiót és az országot.',
+    'City name': 'Város neve',
+    'Search': 'Keresés',
+    'Searching…': 'Keresés…',
+    'Enter at least 2 characters.': 'Adj meg legalább 2 karaktert.',
+    'No cities found.': 'Nem található város.',
+    'Search unavailable. Try again.': 'A keresés nem érhető el. Próbáld újra.',
+    'Choose a city to see the weather.':
+      'Válassz várost az időjárás megjelenítéséhez.',
+    'Finding city…': 'Város keresése…',
+    'Loading weather…': 'Időjárás betöltése…',
+    'Could not find your city. Try manual search.':
+      'Nem sikerült megtalálni a városodat. Próbáld a kézi keresést.',
+    'Weather unavailable. Try again.':
+      'Az időjárás nem érhető el. Próbáld újra.',
+    'Saved data from {time}': 'Mentett adatok innen: {time}',
+    'Updated {time}': 'Frissítve: {time}',
+    'Refresh': 'Frissítés',
+    'City and coordinates are sent to weather services.':
+      'A város és a koordináták elküldésre kerülnek az időjárás-szolgáltatásoknak.',
+    'No forecast': 'Nincs előrejelzés',
+    'Fog': 'Köd',
+    'Drizzle': 'Szitálás',
+    'Rain': 'Eső',
+    'Showers': 'Zápor',
+    'Thunderstorm': 'Zivatar',
+    'Unavailable': 'Nem érhető el',
+    'Example': 'Példa',
+    'Format': 'Formátum',
+    'Now': 'Most',
+    'In detail': 'Részletesen',
+    '4 days': '4 nap',
+    'Choose city': 'Város választása',
+    'Not determined': 'Nem meghatározható',
+    'Back': 'Vissza',
+    'Data sources': 'Adatforrások',
+    'Icons': 'Ikonok',
+    'Values are rounded and converted to your selected units.':
+      'Az értékek kerekítve, a kiválasztott mértékegységekben jelennek meg.',
+    'Weather source': 'Időjárási adatok forrása',
+    'Auto': 'Automatikus',
+    'Source: {source}': 'Forrás: {source}',
+    'No source data yet': 'Még nincs adat a forrásról.',
+    'Terms of service': 'Felhasználási feltételek',
+    'Daily ranges summarize forecast points.':
+      'A napi tartományok az előrejelzési időpontok értékeit összesítik.'
   }
 };
 

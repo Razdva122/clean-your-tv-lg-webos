@@ -95,7 +95,9 @@ def tgz(files, executables=()):
     return package_tgz(files, executable=executables)
 
 
-def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False, ribbon_inventory=None):
+def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None, experimental_c1_gate=None, experimental_c1_keyfilter=None, legacy_node_beta=False, c1_mount_recovery=None, *, single_tile=False, ribbon_inventory=None, home_chooser=False):
+    if home_chooser and not single_tile:
+        raise ValueError('Home Chooser build requires the single tile')
     output = Path(output).absolute()
     if '..' in output.parts or any(path.is_symlink() for path in (output, *output.parents)):
         raise ValueError('Output must not traverse symlinks or parent segments')
@@ -125,8 +127,10 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     if ribbon_inventory is not None:
         from cytv.package import inventory_script
         files['apps.js'] = inventory_script(ribbon_inventory)
-    ribbon_enabled = native_gate is None and not legacy_node_prototype and not legacy_node_beta
-    if ribbon_enabled:
+    # Both shipping runtimes use the same web apps. Window support depends on
+    # the Home backend. Keep the host-only prototype out of delivery.
+    companions_enabled = native_gate is None and not legacy_node_prototype
+    if companions_enabled:
         from ribbon.package_home import configure_root_window, limit_root_screensaver, popup_files
         limit_root_screensaver(files)
         popup = compile_web(popup_files(files, version, compatibility=True))
@@ -136,19 +140,28 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
             raise ValueError('Unexpected Ribbon compatibility entry')
         popup['index.html'] = popup['index.html'].replace(polyfills, b'')
         configure_root_window(files)
+    if home_chooser:
+        files['chooser-catalog.js'] = (preview.UI/'chooser-catalog.js').read_bytes()
+        files['index.html'] = files['index.html'].replace(
+            b'<head>', b'<head><script src="chooser-catalog.js"></script>', 1)
     files = compile_web(files)
     info = json.loads(files['appinfo.json'])
     app_id = info['id']
-    quick_start = keyfilter and not legacy_node_beta
-    if quick_start:
+    if keyfilter:
         info['supportQuickStart'] = True
     if single_tile:
         info.update(visible=False, cytvProductGeneration=2)
+    if single_tile or legacy_node_beta or native_gate is not None:
         if files['index.html'].count(b'<head>') != 1:
-            raise ValueError('Single-tile Home requires a known document entry')
+            raise ValueError('Root Home requires a known document entry')
+        # Controls only the UI. Device update policy is enforced independently.
+        flag = b'CYTVProductGeneration=2' if single_tile else b'CYTVRootRecoveryOnly=true'
         files['index.html'] = files['index.html'].replace(
-            b'<head>', b'<head><script>window.CYTVProductGeneration=2;</script>', 1)
-    if quick_start or single_tile:
+            b'<head>', b'<head><script>window.' + flag + b';</script>', 1)
+    if home_chooser:
+        info['requiredPermissions'] = ['org.webosbrew.homechooser.applications']
+        info['requiredACG'] = sorted(set(info['requiredACG']) | {'application.query', 'application.launcher'})
+    if keyfilter or single_tile:
         files['appinfo.json'] = (json.dumps(info, indent=2) + '\n').encode()
     version = info['version']
     if app_id != 'com.cleanyourtv.root.preview':
@@ -166,21 +179,24 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
     private_service = bundle_presentation_context({name[len(service_prefix):]: data for name, data in payload.items() if name.startswith(service_prefix)})
     private_service = bundle_compositor_lease(private_service)
     private_service = bundle_weather(private_service)
+    # The build can target a different version from the source checkout.
+    # Bind the service to its app before compiling and hashing either runtime.
+    metadata = json.loads(private_service['package.json'])
+    metadata['version'] = version
     has_screensaver = b"require('./screensaver-register')" in private_service['service.js']
-    screensaver_enabled = has_screensaver and native_gate is None and not legacy_node_prototype and not legacy_node_beta
+    screensaver_enabled = has_screensaver and companions_enabled
     if has_screensaver:
         from scripts.screensaver_package import root_bundle
         private_service['service.js'] = root_bundle(private_service['service.js'])
-        metadata = json.loads(private_service['package.json'])
         if screensaver_enabled:
             metadata['screensaverProtocol'] = 1
-        private_service['package.json'] = (json.dumps(metadata, indent=2) + '\n').encode()
+    private_service['package.json'] = (json.dumps(metadata, indent=2) + '\n').encode()
     private_service = inject(private_service, standalone=True)
     payload.pop(service_prefix+'compositor-home-lease.js')
     if screensaver_enabled:
         from scripts.screensaver_package import add_root_resources
         add_root_resources(payload, 'usr/palm/applications/' + app_id + '/')
-    if ribbon_enabled:
+    if companions_enabled:
         from scripts.screensaver_package import add_companion_resources
         add_companion_resources(payload, 'usr/palm/applications/' + app_id + '/',
                                 'ribbon-companion', json.loads(popup['appinfo.json']), popup)
@@ -222,6 +238,8 @@ def build(output, version='0.0.1', legacy_node_prototype=False, resolution=None,
             release['embedded_install_receipt'] = 'private-ipk-v1'
     if single_tile:
         release['product_generation'] = 2
+    if home_chooser:
+        release['home_chooser_required'] = True
     if screensaver_enabled:
         release['capabilities'].append('screensaver-v1')
     if native_gate is not None:
@@ -280,6 +298,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True, help='New directory; parent must exist')
     parser.add_argument('--version', default='0.0.1', help='Root release version, X.Y.Z')
+    parser.add_argument('--home-chooser', action='store_true', help='Require Home Chooser launcher API level 2 or later')
     parser.add_argument('--single-tile', action='store_true', help='Build the Home opened by the independent Clean Your TV tile')
     parser.add_argument('--legacy-node-prototype', action='store_true', help='Host-only Node 0.12 prototype; admission remains Node 8+')
     parser.add_argument('--legacy-node-beta', action='store_true', help='Explicit Node 0.12.2 Beta payload with ordinary OTA disabled')
@@ -293,7 +312,7 @@ def main():
     args = parser.parse_args()
     try:
         package = build(args.output, version=args.version, legacy_node_prototype=args.legacy_node_prototype, legacy_node_beta=args.legacy_node_beta,
-                        resolution=args.resolution, experimental_c1_gate=args.experimental_c1_gate, experimental_c1_keyfilter=args.experimental_c1_keyfilter, c1_mount_recovery=args.c1_mount_recovery, single_tile=args.single_tile)
+                        resolution=args.resolution, experimental_c1_gate=args.experimental_c1_gate, experimental_c1_keyfilter=args.experimental_c1_keyfilter, c1_mount_recovery=args.c1_mount_recovery, single_tile=args.single_tile, home_chooser=args.home_chooser)
     except (ValueError, OSError) as exc:
         parser.exit(1, 'Candidate build failed: ' + str(exc) + '\n')
     print('Built ' + str(package) + '. Offline only; hardware validation pending.')

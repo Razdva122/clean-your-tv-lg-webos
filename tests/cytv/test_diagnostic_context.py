@@ -448,6 +448,67 @@ class ContextTests(unittest.TestCase):
         path = diagnostics.create_report(self.store, 'doctor', other, 'doctor-complete')
         self.assertIsNone(json.loads(path.read_text())['first_failure'])
 
+    def test_root_upload_timeout_and_later_unverified_request_keep_separate_causes(self):
+        from cytv.operations import Installer
+        from cytv.desktop import DesktopConsole
+
+        self.profile = state.target('192.0.2.55', 'root')
+        self.store.begin(self.profile, 'install', stage='coordinator-upload', product_operation='a' * 32,
+                         requires_updater=True, recovery_protocol='root-final-readback-v1')
+        first = self.report('install', 'install-root', UserError('PRIVATE', reason_code='operation-timeout'))
+        self.assertIn('Uploading Root', first['recovery_evidence']['remaining'])
+        self.assertEqual(first['recovery']['category'], 'interrupted-install')
+        self.assertIn('timed out', first['recovery_evidence']['check'])
+        self.store = state.Store(self.tmp.name)
+        original = self.store.pending(self.profile)
+        recovery = self.report('recover', 'recover', UserError('PRIVATE', reason_code='pending-operation'),
+                               status={'pending': original, 'device': {'product': dict(
+                                   operation='a' * 32, state='unknown', stage='unknown', current=False,
+                                   can_resume=False, resume_reason='original-request-unverified')}})
+        self.assertEqual(recovery['first_failure']['reason_code'], 'operation-timeout')
+        self.assertEqual(recovery['observation_failure']['reason_code'], 'pending-operation')
+        self.assertIn('Uploading Root', recovery['recovery_evidence']['remaining'])
+        self.assertEqual(recovery['recovery_evidence']['check'], 'Root operation was not confirmed.')
+        self.assertEqual(self.store.pending(self.profile), original)
+
+        # A separate saved receipt has its own initiating failure. Its local
+        # submission checkpoint precedes the call to the TV coordinator.
+        self.store.finish(self.profile)
+        self.store.begin(self.profile, 'install', stage='coordinator-submitted', product_operation='b' * 32,
+                         requires_updater=True, recovery_protocol='root-final-readback-v1')
+        self.report('install', 'install-root', UserError('PRIVATE', reason_code='pending-operation'))
+        self.store = state.Store(self.tmp.name)
+        pending = self.store.pending(self.profile)
+        remote = MagicMock()
+        remote.run.side_effect = ['CYTV_NODE_VERSION v20.12.2', '{"schema":1,"status":"missing"}']
+        installer = Installer(remote, self.store, self.profile, self.store.root, {})
+        result = installer.status()
+        events = []
+        write = DesktopConsole(lambda kind, value: events.append((kind, value)))
+        report = self.report('status', 'status', status=result, present_recovery=write.recovery_evidence)
+        facts = report['recovery_evidence']
+        self.assertIn(('recovery-evidence', facts), events)
+        self.assertEqual(facts['remaining'], 'Unknown')
+        self.assertEqual(facts['check'], 'Root operation was not confirmed.')
+        self.assertEqual(facts['packages'], 'Package state is unknown.')
+        self.assertEqual(report['pending']['stage'], 'coordinator-submitted')
+        self.assertEqual(report['recovery']['category'], 'interrupted-install')
+        self.assertEqual(report['recovery']['actions'], ['inspect-support', 'retain-evidence'])
+        self.assertEqual(report['first_failure']['reason_code'], 'pending-operation')
+        self.assertEqual(diagnostics.context.issue_summary(report)['reason'], 'root-operation-unconfirmed')
+        self.assertFalse(result['can_resume_root_setup'])
+        self.assertEqual(self.store.pending(self.profile), pending)
+        self.assertNotIn('operation-timeout', json.dumps(report))
+        self.assertNotIn('PRIVATE', json.dumps(report))
+        self.assertNotIn('b' * 32, json.dumps(report))
+        remote.upload.assert_not_called()
+
+        # A known current error or a different request must take precedence.
+        for change, expected in ((dict(reason_code='ssh-timeout'), 'ssh-timeout'),
+                                 (dict(recovery={'reason':'foreign-operation'}), 'unknown'),
+                                 (dict(root_variant='node012-beta'), 'unknown')):
+            self.assertEqual(diagnostics.context.issue_summary(dict(report, **change))['reason'], expected)
+
     def test_legacy_receipt_never_claims_followup_as_primary(self):
         receipt = self.store.device_dir(self.profile) / 'operation.json'
         receipt.write_text('{"action":"install","stage":"pending"}')

@@ -287,6 +287,9 @@ static int forward_input(int in,int out,int ir){
   irRetry=p[2].fd<0?now+1000:0;
  }
  int r=poll(p,4,50);if(r<0){if(errno==EINTR)continue;reason=23;break;}
+ /* An idle timeout has no input to guard. The loop head immediately checks
+  * Stop before the watchdog or another poll. Keep both fences for events. */
+ if(!r)continue;
  if(!generation_current()){reason=29;generation_cancelled=1;break;}
  if(p[1].revents&(POLLHUP|POLLERR)){reason=24;break;}
  if(p[1].revents&POLLIN){char b[64];ssize_t n=read(0,b,sizeof b);if(n<=0){reason=24;break;}last=ms();for(int i=0;i<n;i++){if(b[i]=='D'&&!f.disabled){f.disabled=irf.disabled=1;f.home=irf.home=0;f.count=irf.count=0;irDown=0;}if(b[i]=='E'&&f.disabled){f.disabled=irf.disabled=0;f.home=irf.home=0;f.count=irf.count=0;irDown=0;}home_disabled=f.disabled;if(b[i]=='Q')stop=1;if(b[i]=='S')raise(SIGSTOP);}if(report("P\n")<0)break;}

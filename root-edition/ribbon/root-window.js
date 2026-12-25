@@ -93,7 +93,7 @@
     true
   );
 
-  window.installRootWindow = function (call) {
+  window.installRootWindow = function (call, cancelHold) {
     var mode = 'closed',
       revision = 0,
       checking = false,
@@ -113,6 +113,8 @@
     }
     cancel = function () {
       ++revision;
+      // The launch reply can hide Home before blur or visibilitychange.
+      if (cancelHold) cancelHold();
       checking = settings = false;
       source = outcome = null;
       clearTimeout(monitor);
@@ -288,8 +290,10 @@
       beginLaunch: function () {
         return revision;
       },
-      // Root has no pending handoff to rearm after a rejected launch.
-      launchFailed: function () {},
+      // Only the window that requested the launch may show its error.
+      launchFailed: function (expected) {
+        return expected === revision && mode !== 'closed';
+      },
       acceptsInput: function () {
         return mode !== 'closed';
       },

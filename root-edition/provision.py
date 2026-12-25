@@ -401,6 +401,31 @@ def refresh():
     return {'returnValue':True,'operation':'scan-services','effective_registration_verified':False}
 
 
+def chooser_lg_selected():
+    app = Path('/media/developer/apps/usr/palm/applications/org.webosbrew.homechooser')
+    if not app.is_dir() or app.is_symlink():
+        return False
+    try:
+        os.lstat('/var/lib/webosbrew/homechooser/home')
+    except FileNotFoundError:
+        lines = Path('/proc/self/mountinfo').read_bytes().splitlines()
+        return bool(lines) and all(len(line.split()) >= 10 and b' - ' in line
+                                   and line.split()[4] != b'/usr/bin/com.webos.app.home' for line in lines)
+    return False
+
+
+def chooser_install_pending():
+    base = STATE.parent/'clean-your-tv-installation'
+    lease = json.loads(secure(base/'operation.json'))
+    match = re.fullmatch(r'product-([a-f0-9]{32})\.json', lease.get('journal', ''))
+    if not match or lease.get('owner') != 'product' or lease.get('terminal') is not False:
+        return False
+    request = json.loads(secure(base/('request-'+match[1]+'.json')))
+    return (request.get('operation') == match[1] and request.get('lease') == lease['id']
+            and request.get('state') == 'pending' and request.get('action') == 'install'
+            and request.get('home_manager') == 'home-chooser')
+
+
 def require_home_interfaces():
     """Read-only capability gate, usable before any package or Root state exists.
 
@@ -415,7 +440,13 @@ def require_home_interfaces():
         profiles = reply['profiles']
         routes = [profiles['defaultApps']['categories']['home'], profiles['idleApp']['appId']]
         if not isinstance(defaults,dict): raise ValueError('invalid-defaults')
-        if 'home' in defaults: routes.append(defaults['home'])
+        if 'home' in defaults:
+            if defaults['home'] is None:
+                if (routes != ['com.webos.app.home'] * 2 or profiles['idleApp']['support'] is not True
+                        or not chooser_lg_selected()):
+                    raise ValueError('invalid-chooser-route')
+            else:
+                routes.append(defaults['home'])
         if (settings.get('returnValue') is not True or reply.get('returnValue') is not True
                 or type(profiles['idleApp']['support']) is not bool
                 or any(not isinstance(value,str) or not value or value.strip()!=value for value in routes)):
@@ -449,6 +480,11 @@ def prepare_stock_home():
         reply = rpc('home-read')
         try: value = reply['settings']['defaultApps']
         except (KeyError, TypeError) as error: raise ValueError('Incomplete Home settings readback') from error
+        # Chooser clears this override explicitly. Only a bound fresh
+        # Chooser install may use the existing journaled LG initialization.
+        if (isinstance(value, dict) and 'home' in value and value['home'] is None
+                and reply.get('returnValue') is True and chooser_lg_selected() and chooser_install_pending()):
+            return {key: item for key, item in value.items() if key != 'home'}
         if (not isinstance(value,dict) or ('home' in value and
                 (not isinstance(value['home'],str) or not value['home'] or value['home'].strip()!=value['home']))):
             raise ValueError('Invalid Home settings readback')

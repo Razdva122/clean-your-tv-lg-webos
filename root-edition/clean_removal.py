@@ -435,14 +435,27 @@ def routes(device, record=None, *, retire_orphan=False):
         missing_settings = True
         default_apps = {}
     else:
-        default_apps = settings.get('settings', {}).get('defaultApps')
+        values = settings.get('settings')
+        default_apps = values.get('defaultApps') if isinstance(values, dict) else None
         if settings.get('returnValue') is not True or not isinstance(default_apps, dict):
             raise home_readback_error('home-settings', 'invalid-reply')
     home = default_apps.get('home')
     previous = (record or {}).get('routes')
     stock_proof = {'mode': 'stock-profiles'}
+    # Home Chooser explicitly clears the SAM override when restoring LG Home.
+    # A missing key, a malformed value or a different manager cannot use this proof.
+    chooser_proof = {'mode': 'chooser-stock'}
+    chooser = 'home' in default_apps and home is None
+    if chooser or previous == chooser_proof:
+        if (not chooser or previous not in (None, chooser_proof)
+                or (record or {}).get('profileless_cleanup_eligible') is not True
+                or not device.chooser_stock_eligible(record)):
+            raise home_readback_error('home-settings', 'destination-unverified')
     stock_profiles = previous == stock_proof or 'home' not in default_apps
-    if stock_profiles:
+    if chooser:
+        stock_proof = chooser_proof
+        stock_profiles = True
+    elif stock_profiles:
         if previous not in (None, stock_proof) or ('home' in default_apps and home != STOCK_HOME):
             raise home_readback_error('home-settings', 'destination-unverified')
         if record is None or not device.stock_profiles_eligible(record):
@@ -467,8 +480,11 @@ def routes(device, record=None, *, retire_orphan=False):
     if reply.get('returnValue') is not True:
         if never:return {'mode':'never-applied','home':home}
         raise home_readback_error('home-profiles', 'invalid-reply')
-    profiles=reply['profiles']
-    result=[home,profiles['defaultApps']['categories']['home'],profiles['idleApp']['appId']]
+    try:
+        profiles = reply['profiles']
+        result = [home, profiles['defaultApps']['categories']['home'], profiles['idleApp']['appId']]
+    except (KeyError, TypeError):
+        raise home_readback_error('home-profiles', 'invalid-reply') from None
     if stock_profiles:
         if result[1:] != [STOCK_HOME, STOCK_HOME]:
             raise home_readback_error('home-profiles', 'destination-unverified')
@@ -589,7 +605,7 @@ def validate_package_receipts(record):
             raise ValueError('package_absence_unverified')
 
 
-def remove_packages(device, record, save, *, present=None, evidence=None, preview_state=None):
+def remove_packages(device, record, save, *, present=None, evidence=None, preview_state=None, resume=False):
     """Retry explicit removal against current presence, keeping old outcomes separate."""
     from observed_install import remove
     errors = []
@@ -604,6 +620,10 @@ def remove_packages(device, record, save, *, present=None, evidence=None, previe
                 evidence['packages'] = 'present'
 
     observe_catalog(present)
+    # A recorded request may still be taking effect. Only an explicit retry
+    # may resubmit it or remove a package that reappeared after verification.
+    if resume and not record['packages'].keys().isdisjoint(present):
+        raise ValueError('package_removal_unconfirmed')
     checked = {}
     changed = False
     for app in APPS:

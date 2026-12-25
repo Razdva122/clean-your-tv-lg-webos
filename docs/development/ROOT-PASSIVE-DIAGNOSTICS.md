@@ -165,9 +165,11 @@ The trusted host Node program reads only the exact UUID's request, submission,
 root/updater manifests, pinned worker driver bytes and bounded worker-log tail.
 It compares UUID/action, candidate and worker-manifest hashes; this is internal
 consistency, not authentication of every original package or an admission proof.
-It never scans other operations or `/tmp`. A blocked/non-root-deploy request
-cannot be converted into an eligible worker by this reader. Unknown additional
-supervisor candidate layouts refuse rather than relaxing the comparison.
+It never scans other operations or `/tmp`. For a failed `root-updater` step
+it also checks the product lease and unchanged Home flag. The saved exception
+type and a recognized check in the worker traceback are separate observations.
+The global bootstrap phase may belong to another attempt. A blocked request
+or an unknown candidate layout cannot supply a worker diagnosis.
 
 Python path selection reads binding/launcher/inventory/executable as data in the
 normal Root, Root Updater and System Updater order. Only exact archive paths
@@ -196,9 +198,10 @@ passive read and returns recovery-required with resume disabled. It does not
 stage another coordinator, execute retained binding helpers, finish the host
 pending record or repeat a worker after SSH exit 127. Successful normal installs
 continue through their original foreground path; this is no recovery shortcut.
-Other maintenance states keep existing guards. The report retains only the
-allowlisted `product.passive` categories. Do not ask owners to rerun status just
-to collect them.
+Other maintenance states keep existing guards. Alongside `product.passive`,
+the report can include `product.failure.exception_type` and
+`product.updater_failure` for the [failed Root Updater step](INSTALLER-DIAGNOSTICS.md#passive-root-submission-status-next-cycle).
+Do not ask owners to rerun status just to collect them.
 
 Any refusal stops. Do not chmod, patch journals, replace runtime, guess another
 path, replay status through an older installer or infer no Home effects. Neither

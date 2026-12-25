@@ -48,7 +48,18 @@ def configure_root_window(files):
     if files['app.js'].count(entry) != 1:
         raise ValueError('Root Home entry marker changed')
     files['app.js'] = files['app.js'].replace(b'window.NoRootHomeWindow', b'window.RootHomeWindow').replace(
-        entry, entry + b'\n  window.RootHomeWindow = window.installRootWindow(callLuna);')
+        entry, entry + b'\n  window.RootHomeWindow = window.installRootWindow(callLuna, cancelHold);')
+    # A queued click or hold timer can run after the resident window closes.
+    for action in (b'function activateTile(item) {', b'function beginMoving(item) {'):
+        if files['app.js'].count(action) != 1:
+            raise ValueError('Root Home tile action marker changed')
+        files['app.js'] = files['app.js'].replace(
+            action, action + b'\n    if (!window.RootHomeWindow.acceptsInput()) return;')
+    refused = b'else if (homeWindow) homeWindow.launchFailed(launchToken);'
+    if files['app.js'].count(refused) != 1:
+        raise ValueError('Root Home launch failure marker changed')
+    files['app.js'] = files['app.js'].replace(
+        refused, b'else if (homeWindow && !homeWindow.launchFailed(launchToken)) return;')
     relaunch = (b"document.addEventListener('webOSRelaunch', function () {\n"
                 b"    cancelGridWheel();\n"
                 b"    restoreFocus();\n  });")

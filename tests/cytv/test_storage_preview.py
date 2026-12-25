@@ -23,10 +23,10 @@ class StoragePreviewTests(unittest.TestCase):
     def setUp(self):
         from cytv import i18n
         self.addCleanup(i18n.set_language, i18n.language_choice())
-        i18n.set_language('en')
         self.app = QApplication.instance() or QApplication([])
         stack = ExitStack()
         self.addCleanup(stack.close)
+        stack.enter_context(patch.object(i18n, 'system_languages', return_value=['en']))
         fixture = test_operations.OperationTests()
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
@@ -129,6 +129,16 @@ class StoragePreviewTests(unittest.TestCase):
     def test_existing_package(self):
         self.remote.installed.append({'id': operations.HOME, 'version': '1.2.2'})
         self.assertIn(storage.MEDIA_BLOCKERS['installation-state'], self.check())
+        self.device.assert_not_called()
+
+    def test_unlisted_files_block_the_offer_after_the_full_estimate(self):
+        run = self.remote.run
+        self.remote.run = lambda command, **kw: (
+            'CYTV_REMAINS' if 'CYTV_REMAINS' in command else run(command, **kw))
+        text = self.check()
+        self.assertIn('Storage estimate (/media/developer)', text)
+        self.assertIn(storage.MEDIA_BLOCKERS['installation-state'], text)
+        self.assertNotIn('1080p package', text)
         self.device.assert_not_called()
 
     def test_incomplete_inventory(self):

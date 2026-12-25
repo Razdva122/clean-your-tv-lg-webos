@@ -69,6 +69,8 @@ class DesktopConsole(Console):
         # The window offers the failed attempt's report directly; CLI commands
         # remain useful only in the terminal adapter.
         message = {
+            'Helper did not start diagnostics. Update to a release containing diagnostics and start Helper in Home settings, then try again.':
+                'Home Helper did not confirm the start of recording. The cause is unknown.',
             'TV rejected the operation. Run cytv doctor; no automatic retry was attempted.':
                 'The TV rejected this step. No automatic retry was attempted.',
             'TV package operation failed. Run cytv status before retrying.':

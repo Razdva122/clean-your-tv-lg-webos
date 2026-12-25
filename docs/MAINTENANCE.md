@@ -113,6 +113,11 @@ repeating power cycles or clear the unfinished operation manually.
 
 ### Root reinstallation through the installer
 
+For an update that keeps your preferences, first [check which Root update
+method applies](UPDATES.md#choose-your-update-method). If setup showed
+**Root (experimental)**, changing the Root version requires a fresh installation
+after verified removal. Cancel the reinstallation if you want to keep your settings.
+
 If setup asks you to restore LG Home first, choose **Maintenance → Return to
 LG Home** with the same Root connection or run `cytv restore --edition root`.
 Wait for confirmation before starting setup again. Returning to LG Home
@@ -126,13 +131,27 @@ including updaters and any No-root Home/Helper, and checks complete removal befo
 installing and activating its own packages and runtime in the same setup.
 Back up preferences first; other TV apps and existing root access are preserved.
 
-Incomplete cleanup or a required restart stops replacement. Continue the saved
-removal in the installer, then choose setup again. Standalone removal never
-starts installation. Earlier recovery records remain on the computer. A retained
+If SSH disconnects during removal, leave the desktop installer open. It tries
+to reconnect to the same TV, waits for the package manager to become idle and
+checks the saved removal. It can finish the remaining cleanup and install the
+replacement without another confirmation.
+
+If the installer still cannot confirm removal, stop and keep the saved
+connection and recovery data. Working LG Home does
+not establish that removal finished. Use **Review recovery options** to
+check the next step before confirming any further removal.
+
+In the same desktop installer, **Continue Root reinstallation** can resume
+removal immediately. Choose it only when you intend to continue the saved
+operation. Incomplete cleanup or a required restart stops replacement.
+Once the installer verifies removal, it offers **Continue Root installation**
+as a separate choice. Standalone removal never starts installation.
+
+Earlier recovery records remain on the computer. A retained
 runtime cannot be silently activated as the newly selected runtime: both the
 worker and pre-activation checks compare actual code against the installer bundle.
 Fresh, recognized activation refusals have specific explanations; historical logs
-are not attributed to a new attempt. Native C1 remains fresh-install-only.
+are not attributed to a new attempt.
 
 The following manual steps are for the source installations described above.
 

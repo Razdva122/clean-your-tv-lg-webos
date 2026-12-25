@@ -11,7 +11,8 @@ from cytv.failure_help import GUIDES
 from cytv.home_scenarios import SCENARIOS
 
 REASONS = set((*context.REASONS, *context.HOMEBREW_REPORT_REASONS,
-               *context.PACKAGE_FAILURE_REASONS, *GUIDES, 'home-button-check-failed')) - {'unknown', 'user-error'}
+               *context.PACKAGE_FAILURE_REASONS, *GUIDES, 'home-button-check-failed',
+               'shell-abi-unconfirmed', 'shell-elf-not-arm32')) - {'unknown', 'user-error'}
 FIELDS = {'Edition', 'Installer version', 'Reason', 'Observed phase', 'Observed operation',
           'Previous attempt phase', 'Later observation', 'Helper scenario'}
 TOPICS = (

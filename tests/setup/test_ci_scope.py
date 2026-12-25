@@ -254,6 +254,8 @@ class CIScope(unittest.TestCase):
                 ('native/service/app-inventory.js', 'false',
                  {'any', 'runtime', 'macos', 'tv_runtime', 'installer', 'setup'}),
                 ('release-plan.json', 'false', {'any', 'setup'}),
+                ('tests/setup/test_reviewed_feedback.py', 'false', {'any', 'setup', 'macos'}),
+                ('tests/updates/sample.cjs', 'false', {'any', 'runtime', 'tv', 'setup', 'browser_core'}),
                 ('launcher/style.css', 'false', {'any', 'runtime', 'ui', 'preview', 'browser_core'}),
                 ('android/app/build.gradle', 'false', {'any', 'runtime', 'android'}),
                 ('android/app/src/main/java/com/cleanyourtv/android/MainActivity.kt', 'false',
@@ -276,7 +278,7 @@ class CIScope(unittest.TestCase):
                 ('shared.json', 'false', {'any', 'runtime', 'macos', 'ui', 'tv',
                                         'tv_runtime', 'installer', 'android', 'setup', 'preview', 'browser_core'}),
                 ('native/service/app-inventory.js', 'true',
-                 {'any', 'runtime', 'macos', 'ui', 'tv', 'tv_runtime',
+                 {'any', 'runtime', 'ui', 'tv', 'tv_runtime',
                   'installer', 'android', 'setup', 'preview', 'browser_core'}),
             ):
                 output.write_text('')

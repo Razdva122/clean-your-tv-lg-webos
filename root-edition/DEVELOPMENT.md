@@ -76,7 +76,24 @@ and [Homebrew private DATA authority](../docs/development/HOMEBREW-INSTALL-ACCEP
 Optional Root mode in which the separate Homebrew app Home Chooser
 (`org.webosbrew.homechooser`) owns the Home button. Root installs as usual, but
 Change Home is never enabled: no Home guardian, broker lease or CYTV key filter.
-Root Home already declares `appCategory: ["home"]`, so Home Chooser can list it.
+Root Home declares `appCategory: ["home"]` for discovery.
+
+For the private Homebrew integration build, add `--home-chooser` to
+`root-edition/build.py --single-tile` in the offline candidate procedure.
+Open Home Chooser once before installing Home. The build adds the
+`org.webosbrew.homechooser.applications` permission to the nested Home app,
+keeps both application ACGs and checks the package against the release flag.
+The ordinary build omits this permission because some TVs reject installation
+until Home Chooser has registered it. A chooser-only payload cannot submit a
+local activation, including after preparing Python.
+
+The adapter checks root, permission and API level 2 or later before reading
+`listApps`, `listInputs` and ordered batches of up to 64 `getIcons` items.
+It can display the grid before the owner selects Home. A snapshot seeds an
+untouched grid in memory. It never authorizes pruning a saved layout.
+The tile skips privileged inventory capture for this variant. The launcher
+uses no private catalog fallback and never requests Home selection itself.
+See the [offline evidence and remaining TV cases](../docs/development/HOMEBREW-INSTALL-ACCEPTANCE.md#home-chooser-integration).
 
 Paths:
 
@@ -104,12 +121,15 @@ Paths:
   Home. The fresh single-tile handoff rejects the option: the TV review screen
   owns the choice. Legacy and C1 native-gate installs skip `activate_root` and
   record the mode instead (`cytv/home_chooser.py`).
-- Homebrew tile: the review screen shows the same step only when the inspection
-  reports Home Chooser installed. Before runtime preparation the state is
-  unknown; after preparation the tile stops at the step if Home Chooser is
-  found. **Home Chooser Home Replace** submits
-  `install_driver.py install --home-chooser` (never with
-  `--activate-after-install`).
+- The Homebrew tile checks Home Chooser after runtime preparation. When it
+  is installed, only `install_driver.py install --home-chooser` is offered,
+  and only after LG Home is selected. Unknown ownership requires a recheck.
+  Local activation requires verified absence of Home Chooser, its
+  selection and gate, and the external manager record. The local driver
+  checks again before saving activation approval, at setup dispatch and
+  before manual activation. For a running installation, select LG Home in
+  Home Chooser and use Restore in Clean Your TV before selecting a launcher.
+  The tile cannot retrofit the new runtime or permission into an older Home.
 - Recording (tile worker): inside the product lease at the `readback` stage,
   before completion and before `retire_staging()` removes the staged payload.
   `record_external_home()` checks the staged runtime binding, runs
@@ -164,6 +184,9 @@ Paths:
 
 New persistent state:
 
+- TV setup writes `homebrew-setup.json` in the private Root state to retain the
+  installer policy after Restore revokes temporary approval. The existing
+  activation token also identifies older TV setups while it is present.
 - TV: `/var/lib/clean-your-tv-root/external-home.json` (`0600`, root,
   `{"schema":1,"manager":"home-chooser"}`), written by
   `runtime/cli.py external-home home-chooser` only under the conditions above.
@@ -178,8 +201,12 @@ Runtime enforcement (defense in depth): while the record exists, `enable`,
 `setup-enable`, `intent-trial`, `confirm`, `trial` and `emergency-trial` are
 refused before any routing change; `boot`, `restore` and `status` still work.
 An unreadable or unsafe record fails closed. `status` reports `external_home`
-and `persistent_enable_available: false` only while the record exists; without
-it the status reply is unchanged.
+and disables persistent activation while the record exists. If Home Chooser
+appears later on a TV-managed installation, status instead reports
+`home_chooser_detected` and blocks new activations without forging the record.
+On standard profile boot, recovery revokes pending resume when routing state
+exists. It never writes Home Chooser's selection. Desktop setups without either
+TV policy or the external record retain their existing explicit choice.
 
 C1 status: on webOS 6-9 Home Chooser bind-mounts its own gate over
 `/usr/bin/com.webos.app.home` while a launcher is selected. The native stock
@@ -214,6 +241,29 @@ daily launch only when the current inspection confirms the installation. While
 the record exists and another launcher is selected in Home Chooser, the installed
 screen offers **Check status** instead of **Restore LG Home**: only Home Chooser
 can bring LG Home back then.
+
+For reinstallation after LG Home is reselected, the Homebrew edition
+reader recognizes an explicit null override with stock profiles, supported
+idle Home and an installed Chooser with no selection. The coordinator verifies
+the launcher gate as well. Only a pending product request bound to Home
+Chooser can initialize this null override through the existing one-shot LG
+Home setup journal. An unrelated or inactive request cannot authorize it.
+
+During removal, Home Chooser can clear the settings service's
+`defaultApps.home` override to explicit JSON null. The coordinator accepts
+this only with the external manager record, no local routing evidence,
+Home Chooser installed, no selected launcher or gate, and LG Home in both
+the default and idle profiles. It records `chooser-stock` before package
+removal. The final cleanup repeats the live checks against this receipt
+after private files retire. A missing settings key follows the existing
+stock-profile rules. Removal never writes a replacement Home setting.
+
+For the non-compositor Chooser setup, restoring the service files alone
+can leave optional feature APIs attached to the SDK manifest. Before checking
+live control grants, removal validates the manifest against its original
+layout, the saved permission receipts and the current API files. It detaches
+only those entries, refreshes registration and still requires live rollback
+verification. An interrupted attempt can resume from the baseline manifest.
 
 Root Home (also with `intent: null` on a never-activated legacy install, where
 the status line reads "Home opens the launcher selected in Home Chooser."):

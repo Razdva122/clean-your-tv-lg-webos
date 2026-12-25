@@ -60,6 +60,34 @@ class StockHomeTests(unittest.TestCase):
         p.prepare_stock_home()
         self.assertEqual(self.calls.count('home-stock'),1)
 
+    def test_chooser_null_requires_bound_request_and_stock_profiles(self):
+        self.apps['home'] = None
+        state = self.root/'clean-your-tv-installation'
+        state.mkdir()
+        identifier = 'a'*32
+        (state/'operation.json').write_text(json.dumps(dict(owner='product', terminal=False,
+            journal='product-'+identifier+'.json', id='b'*32)))
+        request = state/('request-'+identifier+'.json')
+        data = dict(operation=identifier, state='pending', action='install', lease='b'*32)
+        request.write_text(json.dumps(data))
+        with patch.object(p, 'STATE', self.root/'root'), patch.object(p, 'chooser_lg_selected', return_value=True):
+            self.root = p.STATE
+            p.STATE.mkdir()
+            with self.assertRaises(ValueError):
+                p.prepare_stock_home()
+            request.write_text(json.dumps(dict(data, home_manager='home-chooser')))
+            with patch.dict(self.profiles['idleApp'], appId='other'):
+                with self.assertRaises(ValueError):
+                    p.prepare_stock_home()
+                with self.assertRaises(RuntimeError):
+                    p.require_home_interfaces()
+            self.assertNotIn('home-stock', self.calls)
+            p.require_home_interfaces()
+            p.prepare_stock_home()
+            p.prepare_stock_home()
+            self.assertEqual(self.calls.count('home-stock'), 1)
+            self.assertEqual(self.apps['home'], STOCK)
+
     def test_existing_valid_setting_is_never_rewritten(self):
         for home in (STOCK,'other.home'):
             self.apps['home'] = home; self.calls.clear()

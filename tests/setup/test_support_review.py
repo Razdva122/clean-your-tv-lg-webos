@@ -27,6 +27,12 @@ class SupportReviewTests(unittest.TestCase):
         self.assertIn('No-root | helper/back-exit', report)
         self.assertNotIn('ssh-timeout', report)
 
+    def test_shell_probe_draft_reasons_remain_distinct(self):
+        for reason in ('shell-abi-unconfirmed', 'shell-elf-not-arm32'):
+            with self.subTest(reason=reason):
+                row = issue(1, body='Edition: No-root\nObserved phase: inspect-installation\nReason: ' + reason)
+                self.assertIn('reason | No-root | ' + reason, review([row]))
+
     def test_legacy_observation_does_not_inherit_older_version(self):
         body = ('Edition: Root\nInstaller version: 0.25.0\nPrevious attempt phase: ssh-connect\n'
                 'Reason: ssh-authentication\nLater observation: doctor at doctor (root-requirements)')
