@@ -85,6 +85,13 @@
         1167
       ],
       "summary": "Defer No-root Helper relay cleanup to avoid a Node 8.12 abort"
+    },
+    {
+      "pr": 1245,
+      "issues": [
+        1182
+      ],
+      "summary": "Yield No-root Home to LG Settings and Input and keep Home through Live TV transitions"
     }
   ],
   "excluded": [],
