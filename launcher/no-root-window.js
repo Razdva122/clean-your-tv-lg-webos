@@ -72,6 +72,7 @@
     coldRevision,
     route,
     clearView,
+    visibleWake = false,
     checking = false,
     backgrounded = false,
     passive = false,
@@ -191,6 +192,7 @@
   function hide() {
     if (window.CYTVScreenHost) window.CYTVScreenHost.retire(false);
     observing = false;
+    visibleWake = false;
     backgrounded = true;
     ++revision;
     pending = null;
@@ -206,6 +208,7 @@
     hide();
   });
   window.addEventListener('blur', function () {
+    visibleWake = false;
     observe('blur');
     if (pending || checking) hide();
   });
@@ -235,6 +238,7 @@
 
   window.installNoRootWindow = function (call, readFocus, restoreFocus) {
     var mode = 'closed',
+      fromWakePending = false,
       generation = null,
       handoff,
       underlay = false,
@@ -421,8 +425,10 @@
       if ((!ready && !deferredTheme) || !pending) return;
       var request = pending,
         previousGeneration = generation,
+        fromWake = visibleWake,
         current = revision;
       pending = null;
+      visibleWake = fromWakePending = false;
       stopHandoff();
       settingsFromOverlay = false;
       checking = false;
@@ -440,6 +446,11 @@
       if (!Object.prototype.hasOwnProperty.call(request, 'cytvHome')) {
         if (resumeTheme(request)) return;
         underlay = false;
+        visibleWake =
+          window.CYTVTwoPackage === true &&
+          request.reason === 'wake' &&
+          Object.keys(request).length === 1 &&
+          !ribbon();
         show('full');
         return;
       }
@@ -469,14 +480,21 @@
           );
         } catch (ignore) {}
       }
-      // A repeated physical Home may retain its existing grant. Keep only
-      // that visible surface while validating the new request. A fresh launch
-      // must never expose an old wallpaper over video.
+      // Wake has no physical generation. Keep its uninterrupted full view
+      // for one lookup, without granting input or assuming a free decoder.
+      fromWakePending =
+        fromWake &&
+        ready &&
+        mode === 'full' &&
+        !ribbon() &&
+        !backgrounded &&
+        !window.HomePageVisibility.isHidden();
+      if (fromWakePending) wallpaper('decoder-context', true);
       if (
         !window.CYTVTwoPackage ||
         backgrounded ||
         mode === 'closed' ||
-        previousGeneration !== hint.generation ||
+        (!fromWakePending && previousGeneration !== hint.generation) ||
         window.HomePageVisibility.isHidden()
       )
         paint('closed');
@@ -673,7 +691,7 @@
       },
       acceptsInput: function (code) {
         return (
-          (ready && mode !== 'closed') ||
+          (ready && mode !== 'closed' && !(checking && fromWakePending)) ||
           (checking && (code === 461 || code === 27))
         );
       },
@@ -711,6 +729,7 @@
         return { activation: activation, generation: generation };
       },
       beginLaunch: function () {
+        visibleWake = false;
         if (handoff) handoff.launches++;
         return this.token();
       },
