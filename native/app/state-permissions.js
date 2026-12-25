@@ -1208,6 +1208,7 @@ var records = {
   'presentation-outcome': ['presentation-outcome.json', 432, 'channel', 256],
   'presentation-handoff': ['presentation-handoff.json', 432, 'channel', 256],
   control: ['control.json', 432, 'app'],
+  'startup-input': ['startup-input.state', 384, 'app', 32],
   'home-preference': ['home-control.json', 432, 'app', 65536],
   'screensaver-preference': ['screensaver-preference.json', 432, 'app', 4096],
   'startup-state': ['startup-state.json', 420, 'service', 65536],

@@ -189,6 +189,14 @@ Serve the output directory at the chosen URL. Add its `apps.json` in Homebrew Ch
 
 Setup refuses to guide installation if a managed runtime or either old companion is present, or a required query fails. The separate Installer tile can remain after a complete removal. Its presence alone does not establish that the managed runtime is active.
 
+### Power-on and removal for the private pair
+
+With Home control enabled and **Stay on input at power-on** off, a ready Helper asks webOS to register Home as an input using the public interface. The firmware chooses what to restore. The pair does not force the last input, change the LG power setting or request additional privileges. On refusal the existing wake logic remains available. Network Home and Magic Remote have distinct routing.
+
+Before uninstalling, stop the running Helper with three short Home presses within two seconds. Wait for LG Home and confirm the CYTV input disappears before removing Helper and Home. Removing only Setup does not stop the pair. Disabling Home control or choosing **Stay on input at power-on** also requests withdrawal. If the input remains, keep the pair installed and check the Helper log before removing anything. Direct deletion of the running Helper cannot guarantee cleanup.
+
+Helper records an entry only after a successful add and matching readback. A pre-existing entry stays with its original installer. Interrupted requests keep their pending state and must be checked before recovery. The private pair is still awaiting acceptance on a TV without root installed.
+
 Home keeps the existing web launcher, Ribbon theme and screensaver assets. Helper owns the physical remote and TV pairing. On Home, idle and preview use the inline renderer. Outside Home, only a supported webOS idle offer can start the shared popup for built-in content. Personal media stays on Home. LG retains control if the renderer misses the visibility and focus deadline. Closing a screensaver session must never close Home by application ID.
 
 Before promotion verify both installation orders, fresh pairing, a populated app list, repeated physical Home over video, Ribbon and Back, idle on Home and in a supported external app, owner loss, emergency Stop, resume, software restart and standby. Record network Home separately from Magic Remote. Browser tests cannot establish the first visible frame on a TV.

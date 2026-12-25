@@ -56,6 +56,10 @@ function generationCurrent() {
   return false;
 }
 if (!generationCurrent()) process.exit(0);
+function syncStartupInput() {
+  if (startupInput && ready && !stopping && !stopRequested)
+    startupInput.set(homeControl.enabled() && !homeControl.keepSource());
+}
 function block(close) {
   stopScreensaver();
   retirePreparedHome();
@@ -68,6 +72,7 @@ function block(close) {
   } catch (ignore) {}
   invalidatePresentation(close !== false);
   disableBoot();
+  if (startupInput) startupInput.set(false);
 }
 // Some TVs deny the service a stat of this state directory (ENOENT), so its boot
 // tick cannot see the Stop latch and would launch a stopped Helper at power-on.
@@ -106,8 +111,12 @@ function disableBoot() {
   }
 }
 function afterBootOff(f) {
-  if (!bootOff || bootOff.done) f();
-  else bootOff.waiters.push(f);
+  function drained() {
+    if (startupInput && bootOff) startupInput.drain(f);
+    else f();
+  }
+  if (!bootOff || bootOff.done) drained();
+  else bootOff.waiters.push(drained);
 }
 if (
   (automatic &&
@@ -1331,6 +1340,19 @@ function visitLG(done) {
   }
   open();
 }
+var startupInput = twoPackage
+  ? require('./startup-input').open(storage, data, log, function () {
+      return (
+        ready &&
+        !stopping &&
+        !stopRequested &&
+        generationCurrent() &&
+        !fs.existsSync(data + '/blocked') &&
+        homeControl.enabled() &&
+        !homeControl.keepSource()
+      );
+    })
+  : null;
 var homeControl = require('./home-control')(
   fs,
   data,
@@ -1841,9 +1863,11 @@ function handleHomeRequest(channel, request, respond) {
       });
     else if (request.method === 'setHomeControl') {
       homeControl.set(request.enabled);
+      syncStartupInput();
       respond({ returnValue: true, enabled: homeControl.enabled() });
     } else if (request.method === 'setKeepSource') {
       homeControl.setKeepSource(request.enabled);
+      syncStartupInput();
       log({ event: 'keep-source', enabled: homeControl.keepSource() });
       respond({
         returnValue: true,
@@ -2342,6 +2366,7 @@ function start(recovering) {
         }
         worker.stdin.write(homeControl.enabled() ? 'E' : 'D');
         log({ event: 'worker-ready', homeEnabled: homeControl.enabled() });
+        syncStartupInput();
         preparePreservedHome(worker);
       }
       if (line === 'HOME') {

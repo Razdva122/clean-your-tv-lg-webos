@@ -108,6 +108,14 @@ function controller({
     Buffer,
     Date: { now: () => now },
     require(n) {
+      if (n === './startup-input')
+        return {
+          open: () => ({
+            set: (enabled) =>
+              logs.push({ event: 'startup-input-intent', enabled }),
+            drain: (done) => done()
+          })
+        };
       if (n === './home-control')
         return require('./storage-fixture.cjs').homeControl(fakefs);
       if (n === './state-permissions')
@@ -3303,4 +3311,25 @@ test('two-package repeated Home keeps the generation over the same card only', (
   c.advance(3000);
   const changed = physicalPopup(c, 'youtube.leanback.v4');
   assert.notEqual(changed.generation, next.generation);
+});
+
+test('only the two-package Helper owns startup input while routing and source preferences allow it', () => {
+  for (const twoPackage of [true, false]) {
+    const c = controller({ twoPackage });
+    c.rpc('setKeepSource', true);
+    c.rpc('setKeepSource', false);
+    c.rpc('setHomeControl', false);
+    c.rpc('setHomeControl', true);
+    const worker = c.worker();
+    worker.stdout.emit('data', Buffer.from('EXIT 27 triple-home\n'));
+    worker.emit('exit', 27, null);
+    worker.emit('close', 27, null);
+    c.advance(1);
+    assert.deepEqual(
+      c.logs
+        .filter((e) => e.event === 'startup-input-intent')
+        .map((e) => e.enabled),
+      twoPackage ? [true, false, true, false, true, false] : []
+    );
+  }
 });
