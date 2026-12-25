@@ -149,6 +149,7 @@ function harness(options = {}) {
             phase: 'downloading',
             components: []
           };
+        if (method === 'rollback' && options.loseRollbackReply) return;
         if (method === 'rollback')
           state = result = { id: 'tx', phase: 'rolling-back' };
         if (method === 'check' && options.deferCheck) {
@@ -473,6 +474,58 @@ async function settle() {
   standalone.confirmation.accept();
   await settle();
   assert(standalone.calls.some((c) => c.method === 'rollback'));
+  // The original worker can be running even when Home never gets a reply.
+  const lost = harness({ edition: 'root', loseRollbackReply: true });
+  const original = {
+    edition: 'root',
+    id: 'retained',
+    phase: 'complete',
+    canRollback: true
+  };
+  lost.state = original;
+  await lost.window.SystemUpdates.open({ edition: 'root', recovery: true });
+  lost.ids.systemUpdateRollback.click();
+  lost.confirmation.accept();
+  const timeout = [...lost.timers.values()].find((timer) => timer.ms === 15000);
+  lost.statusFailure = 'Status unavailable';
+  timeout.fn();
+  await settle();
+  assert.deepEqual(
+    lost.calls.map((call) => call.method),
+    ['status', 'rollback', 'status']
+  );
+  assert(lost.ids.systemUpdateRollback.disabled);
+  lost.statusFailure = null;
+  lost.ids.systemUpdateRecovery.click();
+  await settle();
+  assert(
+    lost.ids.systemUpdateRollback.disabled,
+    'the old offer is not an acknowledgement'
+  );
+  assert.match(
+    lost.ids.systemUpdateStatus.textContent,
+    /refresh automatically/
+  );
+  for (const foreign of [{ id: 'other' }, { edition: 'no-root' }]) {
+    lost.state = { ...original, ...foreign, phase: 'rolled-back' };
+    await lost.poll();
+    assert.doesNotMatch(
+      lost.ids.systemUpdateStatus.textContent,
+      /profile restored/
+    );
+  }
+  lost.state = { ...original, phase: 'rolling-back' };
+  await lost.poll();
+  assert.match(lost.ids.systemUpdateStatus.textContent, /Restoring previous/);
+  assert(
+    lost.ids.systemUpdateRollback.disabled,
+    'an early rolling-back receipt may still advertise rollback'
+  );
+  lost.ids.systemUpdateRollback.click();
+  lost.state = { ...original, phase: 'rolled-back', canRollback: false };
+  await lost.poll();
+  assert.match(lost.ids.systemUpdateStatus.textContent, /profile restored/);
+  assert(lost.calls.slice(2).every((call) => call.method === 'status'));
   const foreign = harness({ standalone: true });
   foreign.state = {
     edition: 'root',
