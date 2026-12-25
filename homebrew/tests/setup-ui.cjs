@@ -66,6 +66,14 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
           .waitFor();
         assert.equal(await page.locator('#count').innerText(), n + ' / 2');
         assert.equal(await page.locator('li').count(), 2);
+        if (n === 2) {
+          assert.match(await page.locator('#pair').innerText(), /CYTV Helper$/);
+          assert.match(
+            await page.locator('#catalog').innerText(),
+            /CYTV Home$/
+          );
+          assert.match(await page.locator('body').innerText(), /LG/);
+        }
         if (n < 2)
           assert.equal(
             await page.locator('li[data-state=current] strong').textContent(),
@@ -116,9 +124,11 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
       assert.deepEqual(calls[4], { id: ids[0], params: {} });
       await page.keyboard.press('ArrowRight');
       await page
-        .getByText(
-          locale === 'ru-RU' ? 'Версии в Homebrew' : 'Versions in Homebrew'
-        )
+        .getByRole('button', {
+          name:
+            locale === 'ru-RU' ? 'Версии в Homebrew' : 'Versions in Homebrew',
+          exact: true
+        })
         .click();
       await refresh();
       await step(2);

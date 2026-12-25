@@ -10,20 +10,23 @@
     step: ['Шаг', 'Step'],
     install: ['Установить', 'Install'],
     versions: ['Версии в Homebrew', 'Versions in Homebrew'],
-    ready: ['Home и Helper установлены', 'Home and Helper are installed'],
-    openHome: ['Открыть Home', 'Open Home'],
-    finish: ['Открыть Home Helper', 'Open Home Helper'],
+    ready: [
+      'CYTV Home и CYTV Helper установлены',
+      'CYTV Home and CYTV Helper are installed'
+    ],
+    openHome: ['Открыть CYTV Home', 'Open CYTV Home'],
+    finish: ['Открыть CYTV Helper', 'Open CYTV Helper'],
     guidedHelp: [
       'Подтвердите добавление каталога. Если открыта карточка Setup, нажмите «Назад» до списка. Установите указанное приложение и снова откройте Setup.',
       'Accept the catalog if prompted. On the Setup card, press Back to reach the list. Install the indicated app and reopen Setup.'
     ],
     last: [
-      'После обновления Helper полностью перезагрузите ТВ. Откройте Helper и подтвердите запрос LG, если появится.',
-      'After updating Helper, fully restart the TV. Open Helper and approve the LG prompt if asked.'
+      'Первая установка — откройте CYTV Helper и подтвердите сопряжение LG. Если обновили Helper, полностью перезагрузите телевизор.',
+      'First install — open CYTV Helper and approve LG pairing. If you updated Helper, fully restart the TV.'
     ],
     checkVersions: [
-      'В Homebrew нажмите «Назад» из карточки Setup, чтобы увидеть версии.',
-      'In Homebrew, press Back from the Setup card to see versions.'
+      'Для проверки версий в Homebrew нажмите «Назад» из карточки Setup.',
+      'To check versions in Homebrew, press Back on the Setup card.'
     ],
     conflict: [
       'Обнаружена другая установка CYTV. Проверьте её в исходном установщике перед переходом на два приложения.',
@@ -188,7 +191,7 @@
       return;
     }
     heading.textContent = t('ready');
-    message.textContent = t('checkVersions') + ' ' + t('last');
+    message.textContent = t('last') + ' ' + t('checkVersions');
     catalog.textContent = t('openHome');
     pair.textContent = t('finish');
     versions.hidden = catalog.hidden = pair.hidden = false;
