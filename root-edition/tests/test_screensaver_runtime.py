@@ -12,6 +12,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
 import intent_runtime as s
 
 class ScreensaverRuntimeTests(unittest.TestCase):
+    def test_preview_rejects_lg_and_tuner_behind_the_same_popup(self):
+        home = {'appId': 'com.cleanyourtv.root.preview', 'windowType': '_WEBOS_WINDOW_TYPE_POPUP'}
+        cards = [{'appId': app_id, 'windowType': '_WEBOS_WINDOW_TYPE_CARD'}
+                 for app_id in ('com.webos.app.home', 'com.webos.app.livetv')]
+        for background in (cards, [dict(card, viewType='split') for card in cards]):
+            state = {'returnValue': True, 'foregroundAppInfo': [home] + background}
+            self.assertFalse(s.screensaver_foreground_own(state))
+            self.assertFalse(s.screensaver_foreground_own(state, foreign=True))
+            self.assertFalse(s.screensaver_foreground_own(state, popup=True))
+
     def test_single_window_home_is_recognized_with_at_most_one_underlying_card(self):
         home = {'appId': 'com.cleanyourtv.root.preview', 'windowType': '_WEBOS_WINDOW_TYPE_POPUP'}
         youtube = {'appId': 'youtube.leanback.v4', 'windowType': '_WEBOS_WINDOW_TYPE_CARD'}
