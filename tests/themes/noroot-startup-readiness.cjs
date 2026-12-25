@@ -22,7 +22,7 @@ function pack(includeVideo = false) {
     );
   return { descriptor, digest: data.hash(descriptor), files };
 }
-function fixture() {
+function fixture(decode = (info) => info) {
   let serial = 0;
   const urls = new Map(),
     revoked = [];
@@ -35,7 +35,7 @@ function fixture() {
   class Image {
     set src(url) {
       const b = urls.get(url),
-        info = data.imageInfo(b.bytes, b.type, true);
+        info = decode(data.imageInfo(b.bytes, b.type, true));
       this.naturalWidth = info.width;
       this.naturalHeight = info.height;
       Promise.resolve().then(() => this.onload && this.onload());
@@ -80,6 +80,52 @@ function fixture() {
     () => data.verify(partial, '99.0.0'),
     /Unexpected|missing/,
     'strict default cannot accept partial media'
+  );
+  // #1249: webOS can expose a verified UHD wallpaper at half resolution.
+  const reduced = fixture((info) =>
+    info.width === 3840 ? { width: 1920, height: 1080 } : info
+  );
+  const appearance = await reduced.data.prepare(partial, '99.0.0', null, true);
+  const poster = appearance.manifest.assets.find(
+    (a) => a.id === appearance.manifest.defaults.wallpaperAssetId
+  );
+  assert.deepEqual([poster.width, poster.height], [3840, 2160]);
+  assert.equal(reduced.videoURLs(), 0);
+  reduced.data.dispose(appearance.assetHandles, {}, appearance.videoLease);
+  for (const [originalWidth, width, height] of [
+    [3840, 0, 0],
+    [3840, 1920, 1081],
+    [3840, 7680, 4320],
+    [960, 480, 270] // Previews still require an exact match.
+  ]) {
+    const invalid = fixture((info) =>
+      info.width === originalWidth ? { width, height } : info
+    );
+    await assert.rejects(
+      invalid.data.prepare(partial, '99.0.0', null, true),
+      /dimensions mismatch/
+    );
+    assert.equal(invalid.revoked.length, invalid.urls.size);
+  }
+  // Even when the reported decode would match, the header must match first.
+  const wrong = JSON.parse(data.decode(descriptor));
+  Object.assign(
+    wrong.assets.find((a) => a.id === poster.id),
+    {
+      width: 1920,
+      height: 1080
+    }
+  );
+  const forged = data.encode(JSON.stringify(wrong));
+  assert.throws(
+    () =>
+      reduced.data.prepare(
+        { ...partial, descriptor: forged, digest: data.hash(forged) },
+        '99.0.0',
+        null,
+        true
+      ),
+    /dimensions do not match descriptor/
   );
   let f = fixture(),
     input = await f.data.prepare(partial, '99.0.0', () => false, true);

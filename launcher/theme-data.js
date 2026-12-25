@@ -542,6 +542,21 @@
       fail('Image dimensions exceed limits');
     return { width: w, height: h };
   }
+  // Call only after imageInfo has checked the original dimensions. Only posters
+  // can exceed Full HD. webOS may expose a proportionally smaller image (#1249).
+  function decodedImageMatches(image, asset) {
+    var width = image.naturalWidth,
+      height = image.naturalHeight;
+    if (width === asset.width && height === asset.height) return true;
+    return (
+      (asset.width > 1920 || asset.height > 1080) &&
+      width > 0 &&
+      height > 0 &&
+      width < asset.width &&
+      height < asset.height &&
+      width * asset.height === height * asset.width
+    );
+  }
   // Parse only bounded ISO BMFF metadata. Never instantiate a native media decoder at install.
   function videoInfo(input) {
     var a = new Uint8Array(input),
@@ -1166,7 +1181,7 @@
           im.onload = function () {
             if (cancelled && cancelled()) return finish(Error('Cancelled'));
             finish(
-              im.naturalWidth === f.width && im.naturalHeight === f.height
+              decodedImageMatches(im, f)
                 ? null
                 : Error('Theme image dimensions mismatch')
             );
@@ -1242,6 +1257,7 @@
     prepare: prepare,
     dispose: dispose,
     imageInfo: imageInfo,
+    decodedImageMatches: decodedImageMatches,
     videoInfo: videoInfo,
     versionAtLeast: versionAtLeast
   };
