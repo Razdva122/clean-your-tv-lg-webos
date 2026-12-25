@@ -73,7 +73,7 @@ def build(resolution):
 
 def write_setup(output, base, entries, resolution):
     catalog = runpy.run_path(str(ROOT / 'single-home/build.py'))
-    catalog['write_catalog'](output, base, entries, setup_version='0.2.15',
+    catalog['write_catalog'](output, base, entries, setup_version='0.2.16',
                              resolution=resolution, pair_setup=True)
 
 

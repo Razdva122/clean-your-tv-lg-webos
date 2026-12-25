@@ -60,7 +60,7 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
           event
         );
       }
-      async function step(n) {
+      async function step(n, imageName = n) {
         await page
           .locator(n === 2 ? '#pair:focus' : '#catalog:focus')
           .waitFor();
@@ -88,7 +88,7 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
         );
         if (locale === 'ru-RU' && process.argv[4])
           await page.screenshot({
-            path: path.join(process.argv[4], 'step-' + n + '.png')
+            path: path.join(process.argv[4], 'step-' + imageName + '.png')
           });
       }
       await page.goto('https://setup.test/index.html');
@@ -103,6 +103,24 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
       assert.deepEqual(calls, [catalog]);
       allow = true;
       await page.keyboard.press('Enter');
+      // Homebrew may have accepted the URL or the owner may have cancelled.
+      await refresh('visibilitychange');
+      await step(0, 'return');
+      assert.match(
+        await page.locator('#catalog').innerText(),
+        /^(Открыть|Open) Homebrew$/
+      );
+      await page.keyboard.press('Enter');
+      await page.reload();
+      await step(0, 'return');
+      assert.match(
+        await page.locator('#catalog').innerText(),
+        /^(Открыть|Open) Homebrew$/
+      );
+      assert.deepEqual(calls.pop(), { id: catalog.id, params: {} });
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+      assert.deepEqual(calls.pop(), catalog);
       installed.add(ids[0]);
       await refresh('visibilitychange');
       await step(1);

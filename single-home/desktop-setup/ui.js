@@ -9,6 +9,12 @@
     ],
     step: ['Шаг', 'Step'],
     install: ['Установить', 'Install'],
+    browse: ['Открыть Homebrew', 'Open Homebrew'],
+    addAgain: ['Добавить каталог снова', 'Add catalog again'],
+    resumeCatalog: [
+      'Откройте Homebrew и установите приложение, выделенное выше. Если карточки нет, выберите «Добавить каталог снова». После установки вернитесь в Setup.',
+      'Open Homebrew and install the highlighted app. If its card is missing, choose Add catalog again. Return to Setup after installation.'
+    ],
     versions: ['Версии в Homebrew', 'Versions in Homebrew'],
     ready: [
       'CYTV Home и CYTV Helper установлены',
@@ -159,18 +165,26 @@
   // The standalone Installer tile can remain after complete removal.
   // Active editions and legacy companion IDs still block installation.
   let target = null;
-  let previousMissing = null;
-  let catalogAdded = false;
+  // Homebrew offers no result for its confirmation dialog. Remember only
+  // that this URL was requested. Progress always comes from app presence.
+  const requestKey = 'cytv.requestedCatalog';
+  let catalogRequested = false;
+  if (guided) {
+    try {
+      catalogRequested =
+        localStorage.getItem(requestKey) === window.desktopFeed;
+    } catch (ignore) {}
+  }
+  function rememberRequest(value) {
+    catalogRequested = value;
+    try {
+      if (value) localStorage.setItem(requestKey, window.desktopFeed);
+      else localStorage.removeItem(requestKey);
+    } catch (ignore) {}
+  }
   function showStep(statuses) {
     const index = statuses.indexOf(false);
     const missing = components[index];
-    if (
-      previousMissing &&
-      statuses[components.indexOf(previousMissing)] === true
-    ) {
-      catalogAdded = true;
-      previousMissing = null;
-    }
     if (missing) {
       target = missing;
       heading.textContent =
@@ -186,10 +200,17 @@
         ' ' +
         missing.title.replace(/^\d+\. /, '') +
         ' · Homebrew';
+      if (catalogRequested) {
+        message.textContent = t('resumeCatalog');
+        catalog.textContent = t('browse');
+        versions.textContent = t('addAgain');
+        versions.hidden = false;
+      }
       catalog.hidden = false;
       catalog.focus();
       return;
     }
+    versions.textContent = t('versions');
     heading.textContent = t('ready');
     message.textContent = t('last') + ' ' + t('checkVersions');
     catalog.textContent = t('openHome');
@@ -318,8 +339,8 @@
     } catch (_) {
       if (current === generation) {
         message.textContent = failure;
-        previousMissing = null;
-        catalogAdded = false;
+        if (guided && params.launchMode === 'addRepository')
+          rememberRequest(false);
       }
     } finally {
       opening = false;
@@ -337,22 +358,22 @@
   };
   catalog.textContent = t('catalog');
   pair.textContent = t('pair');
-  function openCatalog() {
+  function openCatalog(retryAdd) {
+    if (opening) return;
+    const add = !guided || !catalogRequested || retryAdd;
+    if (guided && add) rememberRequest(true);
     launch(
       'org.webosbrew.hbchannel',
-      guided && catalogAdded
-        ? {}
-        : { launchMode: 'addRepository', url: window.desktopFeed },
+      add ? { launchMode: 'addRepository', url: window.desktopFeed } : {},
       t('catalogFailed') + ' ' + window.desktopFeed
     );
   }
   versions.onclick = () => {
-    if (!versions.hidden) openCatalog();
+    if (!versions.hidden) openCatalog(!!target);
   };
   catalog.onclick = () => {
     if (catalog.hidden || opening) return;
     if (guided && !target) return launch(components[0].id, {}, t('failed'));
-    previousMissing = target;
     openCatalog();
   };
   pair.onclick = () => {

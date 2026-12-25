@@ -170,7 +170,7 @@ After building the desktop payload, generate a stock Homebrew Channel catalog fr
 
 ## Private two-package No-root trial
 
-Use a clean Developer Mode profile or an existing standalone test pair. These packages share application IDs with managed installs. Never install over an active Root, desktop-managed or Installer-managed setup. Do not mix the pair with the four-card catalog. This experimental feed has no managed rollback or OTA channel.
+Use a clean Developer Mode profile or an existing standalone test pair. Never install over an active Root, desktop-managed or Installer-managed setup. Do not mix the pair with the four-card catalog. This experimental feed has no managed rollback or OTA channel.
 
 From the checkout root after dependency setup, build a fresh feed and test its packaged web runtime with Chrome. Substitute the URL of the private server reachable from the TV. No server starts during the build.
 
@@ -183,7 +183,7 @@ From the checkout root after dependency setup, build a fresh feed and test its p
 Serve the output directory at the chosen URL. Add its `apps.json` in Homebrew Channel. The only initial card is **Clean Your TV Setup**. This optional web wizard requests application query and launch access. It does not own pairing, updates or startup.
 
 1. Install and open Setup. Follow the highlighted step into Homebrew and accept the component catalog if asked. The catalog at `components/apps.json` contains only **1. CYTV Home** and **2. CYTV Helper**.
-2. If Homebrew returns to the Setup detail card, press Back to reach the list. Select the indicated card and confirm installation in Homebrew. Reopen Setup after each installation. It rechecks presence on return and skips installed apps. Use **Check again** if needed.
+2. If Homebrew returns to the Setup detail card, press Back to reach the list. Select the indicated card and confirm installation in Homebrew. Reopen Setup after each installation. It rechecks presence on return and skips installed apps. Use **Check again** if needed. Homebrew does not report whether you accepted the catalog. Setup remembers the request and opens Homebrew normally on return. If the card is missing, select **Add catalog again**.
 3. At 2/2 use **Versions in Homebrew** to compare or update both components, especially on an existing installation. The checklist reports presence and catalog versions only. It cannot certify installed versions or pairing. After updating Helper, fully restart webOS before testing. Standby can leave the old controller running.
 4. Open **CYTV Helper**. If prompted, choose **Pair with LG** and confirm on the TV. A stopped Helper requires explicit confirmation to resume. Check the physical Home button before removing only Setup.
 
