@@ -295,6 +295,45 @@ class ReconnectTests(unittest.TestCase):
         self.assertEqual(messages[-2:], [b'PING\n', b'ESCAPE\n'])
         self.assertNotIn(b'READY\n', messages)
 
+    def test_profile_boot_reports_a_prolonged_rescan_once_then_recovers(self):
+        import emergency_reader as reader
+        import io, json
+        for attempts in (2, 20):
+            with self.subTest(attempts=attempts):
+                log = io.StringIO()
+                now = [100.]
+                def sleep(seconds):
+                    now[0] += seconds
+                messages, _, _, _ = self.replay(
+                    [BlockingIOError(), BlockingIOError(), self.taps(3)],
+                    candidates=[reader.InputUnavailable('private detail')] * attempts + [43],
+                    profile=True, initial=None, clock=lambda: now[0], sleep=sleep, log=log)
+                self.assertTrue(all(frame.startswith(b'WAIT ') for frame in messages[:-3]))
+                self.assertTrue(messages[-3].startswith(b'CHECK '))
+                self.assertEqual(messages[-2:], [b'PING\n', b'ESCAPE\n'])
+                records = [json.loads(line) for line in log.getvalue().splitlines()]
+                self.assertEqual(records, [] if attempts == 2 else [
+                    {'event': 'input-observer-wait', 'phase': 'rescan', 'reason': 'input_unavailable'}])
+
+    def test_held_state_at_boot_reports_no_keys_and_still_allows_escape(self):
+        import io, json
+        log = io.StringIO()
+        now = [100.]
+        def held(fd, nr, size):
+            bits = bytearray(size)
+            if nr != 0x21:
+                now[0] += .5
+            for code in ((773, 412) if nr == 0x21 else (116,)):
+                bits[code // 8] |= 1 << (code % 8)
+            return bits
+        messages, _, _, _ = self.replay(
+            [BlockingIOError()] * 18 + [self.taps(3)], candidates=[43], initial=None,
+            profile=True, clock=lambda: now[0], query=held, log=log)
+        self.assertEqual(messages[-1], b'ESCAPE\n')
+        self.assertTrue(all(frame.startswith(b'WAIT ') for frame in messages[:-1]))
+        self.assertEqual([json.loads(line) for line in log.getvalue().splitlines()], [
+            {'event': 'input-observer-wait', 'phase': 'rescan', 'reason': 'keys_held'}])
+
     def test_resumed_compositor_boot_waits_for_native_ack_before_heartbeat(self):
         from unittest.mock import patch
         import emergency_reader as reader
