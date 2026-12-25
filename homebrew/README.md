@@ -189,11 +189,7 @@ Serve the output directory at the chosen URL. Add its `apps.json` in Homebrew Ch
 
 Setup refuses to guide installation if a managed runtime or either old companion is present, or a required query fails. The separate Installer tile can remain after a complete removal. Its presence alone does not establish that the managed runtime is active.
 
-### Moving an earlier private pair
-
-The standalone IDs are `io.github.razdva122.cytvhome` and `io.github.razdva122.cytvhelper`. Desktop and managed installations keep their existing IDs. Only use this migration with the earlier standalone pair.
-
-Stop the old Helper before enabling the new one. Keep both old apps installed. At 2/2 choose layout transfer in Setup, update the old Home from the separate `migration/apps.json` catalog, then return to Setup to start the transfer. Confirm sending on the old Home and accepting on the empty new Home. This copies layout preferences only. Pair with LG again. Keep the old pair stopped for rollback. To roll back, stop the new Helper first and explicitly restart the old one.
+The standalone pair uses `io.github.razdva122.cytvhome` and `io.github.razdva122.cytvhelper`. Stop any previous Helper before enabling the new one. Desktop and managed IDs are unchanged.
 
 ### Power-on and removal for the private pair
 

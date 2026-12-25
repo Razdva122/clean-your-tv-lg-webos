@@ -6,10 +6,11 @@ import runpy
 import tempfile
 
 from cytv import package
-from homebrew.component_catalog import NO_ROOT_GRAPHICS, verify_no_root_control, write_catalog
+from homebrew.component_catalog import NO_ROOT_GRAPHICS, verify_no_root_control
+
+from homebrew.pair_identity import HOME, HELPER, native_tree, standalone
 
 ROOT = Path(__file__).resolve().parents[1]
-from homebrew.pair_identity import HOME, HELPER, OLD_HOME, native_tree, standalone
 
 
 def entry(raw, app, version, architecture, title, description):
@@ -52,7 +53,7 @@ def build(resolution):
         helper = api['compile_no_root_helper'](app, service, work, Path(scratch), source_root=native_tree(Path(scratch)))
     helper = standalone(helper, HELPER, helper_version)
     launcher, renewal = api['no_root_home_sources']()
-    home_version = '1.27.7'
+    home_version = '1.27.8'
     app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
     info = json.loads(app['appinfo.json'])
     info['requiredACG'].append('application.query')
@@ -62,16 +63,9 @@ def build(resolution):
         b'<script src="host-assets.js"></script><script src="screensaver-host.js"></script>'
         b'<script src="no-root-window.js"></script>')
     renewal['package.json'] = json.dumps(dict(json.loads(renewal['package.json']), version=home_version)).encode()
-    app['layout-transfer.js'] = (ROOT / 'homebrew/layout-transfer.js').read_bytes()
-    app['index.html'] = api['replace_home_source'](app['index.html'], b'<body data-home-presentation="closed">',
-        b'<body data-home-presentation="closed"><script src="layout-transfer.js"></script>')
-    exporter = dict(app)
-    exporter['layout-transfer.js'] = b'window.CYTVLegacyExport = true;\n' + app['layout-transfer.js']
-    legacy = api['pack_app'](exporter, renewal)
     app['helper-control.js'] = app['helper-control.js'].replace(b'2. Home Helper', b'2. CYTV Helper')
     home = standalone(api['pack_app'](app, renewal), HOME, home_version)
-    return entry(legacy, OLD_HOME, home_version, 'all', 'CYTV Layout Transfer',
-                 'Update the previous standalone Home only. Launch it once to copy your layout.'), [
+    return [
         entry(home, HOME, home_version, 'all', '1. CYTV Home', 'Install Home, then install and open 2. CYTV Helper.'),
         entry(helper, HELPER, helper_version, 'arm', '2. CYTV Helper', 'First install: open Helper and approve LG pairing. Updating Helper: fully restart the TV to load the new version.'),
     ]
@@ -79,7 +73,7 @@ def build(resolution):
 
 def write_setup(output, base, entries, resolution):
     catalog = runpy.run_path(str(ROOT / 'single-home/build.py'))
-    catalog['write_catalog'](output, base, entries, setup_version='0.2.13',
+    catalog['write_catalog'](output, base, entries, setup_version='0.2.14',
                              resolution=resolution, pair_setup=True)
 
 
@@ -89,6 +83,5 @@ if __name__ == '__main__':
     parser.add_argument('--base-url', required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    legacy, entries = build(args.resolution)
+    entries = build(args.resolution)
     write_setup(args.output, args.base_url, entries, args.resolution)
-    write_catalog(args.output / 'migration', args.base_url.rstrip('/') + '/migration', [legacy])

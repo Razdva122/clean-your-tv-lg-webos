@@ -14,8 +14,7 @@ def verify(feed, output):
     index = feed / 'components/apps.json'
     cards = json.loads((index if index.exists() else feed / 'apps.json').read_bytes())['packages']
     assert [card['id'] for card in cards] == [HOME, HELPER]
-    migration = json.loads((feed / 'migration/apps.json').read_bytes())['packages']
-    assert [card['id'] for card in migration] == ['com.gathin.tvhome']
+    assert not (feed / 'migration').exists()
     for card in cards:
         folder = feed / card['manifestUrl'].split('/')[-2]
         manifest = json.loads((folder / 'manifest.json').read_bytes())
@@ -29,6 +28,7 @@ def verify(feed, output):
         info = json.loads(files[prefix + 'appinfo.json'])
         assert info['cytvTwoPackage'] and info['version'] == manifest['version']
         if app == HOME:
+            assert prefix + 'layout-transfer.js' not in files
             assert prefix + 'ribbon-companion/manifest.json' not in files
             assets = json.loads(files[prefix + 'host-assets.js'].decode().split(' = ', 1)[1].rstrip(';\n'))
             assert len(assets) == 6

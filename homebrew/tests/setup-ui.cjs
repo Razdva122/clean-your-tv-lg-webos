@@ -152,16 +152,10 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
         installed.add(id);
       await refresh();
       await step(2);
-      await page.keyboard.press('ArrowLeft');
-      await page.keyboard.press('Enter');
-      await page.locator('#catalog:focus').waitFor();
-      await page.keyboard.press('ArrowRight');
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(100);
-      assert.deepEqual(calls.at(-1), {
-        id: 'com.gathin.tvhome',
-        params: { cytvExportLayout: true }
-      });
+      assert.doesNotMatch(
+        await page.locator('body').innerText(),
+        /перенести|move layout/i
+      );
       assert.deepEqual(errors, []);
       console.log(
         'PASS',
