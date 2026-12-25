@@ -302,6 +302,18 @@ assert.equal(
   5,
   'diagnostics stay read-only during manual start'
 );
+for (const enabled of [false, true]) {
+  const unavailable = panel();
+  unavailable.respond(0, { returnValue: true, blocked: false, running: null });
+  unavailable.respond(1, { returnValue: true, enabled });
+  assert.equal(unavailable.snapshot().helper_status.running, null);
+  assert.equal(unavailable.snapshot().home_status.enabled, enabled);
+  assert.equal(
+    unavailable.buttons[2].hidden,
+    true,
+    'a verified Home broker needs no Start'
+  );
+}
 for (const running of [true, false, null]) {
   const started = panel();
   started.respond(0, { returnValue: true, blocked: true, running: false });

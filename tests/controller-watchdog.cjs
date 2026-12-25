@@ -243,7 +243,7 @@ function controller({
     advance(automatic && !setupGeneration ? 0 : 1000);
     workers[0].stdout.emit('data', Buffer.from('READY\n'));
   }
-  function close(
+  function emitClose(
     code = 20,
     signal = null,
     worker = workers.at(-1),
@@ -266,13 +266,20 @@ function controller({
   }
   return {
     advance,
+    stall(ms) {
+      synchronousMs += ms;
+    },
     files,
     workers,
     cleanups,
     logs,
     launches,
     methods,
-    close,
+    emitClose,
+    close(...args) {
+      emitClose(...args);
+      advance(1); // Let the controller leave the relay close callback.
+    },
     cleanup,
     command,
     homeRequest(method, params = {}) {
@@ -284,12 +291,12 @@ function controller({
       );
       return result;
     },
-    ribbonContext() {
+    ribbonContext(method = 'presentationContext') {
       let result;
       context.handleHomeRequest(
         { ribbonOnly: true, directory: 'service' },
         {
-          method: 'presentationContext',
+          method,
           expires: Date.now() + 5000
         },
         (reply) => (result = reply)
@@ -553,6 +560,112 @@ test('triple Home closes the canonical popup after relay cleanup before launchin
     )
   );
 });
+test('#1231: Stop can ask only its bound Home popup to dismiss after input cleanup', () => {
+  const record =
+    '/media/developer/apps/usr/palm/services/com.gathin.tvhome.renewal/state/home-control/presentation-handoff.json';
+  for (const reason of [
+    'emergency',
+    'stop',
+    'ordinary',
+    'stale',
+    'reset',
+    'replacement',
+    'cleanup',
+    'unknown',
+    'no grant',
+    'write error'
+  ]) {
+    const c = controller({
+      luna(uri, p, reply) {
+        if (!uri.endsWith('/closeByAppId')) return;
+        reply({ payload: { returnValue: false, errorText: 'private denial' } });
+        return true;
+      }
+    });
+    c.workers[0].stdout.emit('data', Buffer.from('HOME\n'));
+    const grant =
+      reason === 'no grant'
+        ? null
+        : c.ribbonContext(
+            reason === 'ordinary' ? 'handoffSession' : 'presentationContext'
+          );
+    if (grant) assert.equal(grant.handoffSupported, true);
+    c.advance(500);
+    if (reason === 'stale') {
+      c.foreground('first.app');
+      c.foreground('other.app');
+    }
+    if (reason === 'reset') c.reset();
+    if (reason === 'stop') c.command('stop');
+    c.close(reason === 'stop' ? 22 : 27);
+    assert(!c.files.has(record), 'no UI writes before input cleanup');
+    if (reason === 'replacement') c.files.set(dir + 'controller.pid', '42');
+    if (reason === 'unknown') c.files.delete(dir + 'controller.pid');
+    if (reason === 'write error') {
+      const store = c.files.set.bind(c.files);
+      c.files.set = (path, value) => {
+        if (path === record) throw Error('private denial');
+        return store(path, value);
+      };
+    }
+    c.cleanup(reason === 'cleanup' ? 1 : 0);
+    const sent = ['emergency', 'stop', 'ordinary'].includes(reason);
+    assert.equal(c.files.has(record), sent, reason);
+    if (sent)
+      assert.deepEqual(JSON.parse(c.files.get(record)), {
+        session: grant.session,
+        generation: grant.generation,
+        observedAt: 1501 // 500 ms after startup plus the cleanup dispatch turn.
+      });
+    assert(blocked(c));
+    if (reason !== 'cleanup') {
+      assert.equal(c.launches.at(-1), 'com.webos.app.home');
+      const observed = c.logs.find((r) => r.event === 'terminal-ui-requested');
+      assert.equal(observed.handoffRequested, sent);
+      assert.equal(
+        observed.homeClosed,
+        false,
+        'publishing a handoff cannot prove popup closure'
+      );
+    }
+    assert(!JSON.stringify(c.logs).includes('private denial'));
+    if (grant) assert(!JSON.stringify(c.logs).includes(grant.session));
+    c.advance(300);
+    assert.equal(c.exit, reason === 'stop' ? 0 : 27);
+  }
+});
+
+test('#1231: late normal close replies cannot settle the Developer Mode request', () => {
+  const callbacks = [];
+  const c = controller({
+    luna(uri, payload, callback) {
+      if (!uri.endsWith('/closeByAppId')) return;
+      callbacks.push(callback);
+      return true;
+    }
+  });
+  c.close(27);
+  c.cleanup();
+  c.advance(500);
+  callbacks[0]({ payload: { returnValue: false } });
+  callbacks[0]({ payload: { returnValue: true } });
+  c.advance(2499);
+  assert.equal(c.launches.includes('com.webos.app.home'), false);
+  c.advance(1);
+  callbacks[1]({ payload: { returnValue: true } });
+  assert.equal(
+    c.launches.filter((id) => id === 'com.webos.app.home').length,
+    1
+  );
+  const failure = c.logs.find((r) => r.event === 'presentation-close-failed');
+  assert.equal(failure.normal, 'refused');
+  assert.equal(failure.developer, 'timeout');
+  assert.equal(failure.elapsedMs, 3000);
+  assert.equal(
+    c.logs.find((r) => r.event === 'terminal-ui-requested').homeClosed,
+    false
+  );
+});
 test('Stop can release a Developer Mode popup after ordinary close is refused', () => {
   const calls = [];
   const c = controller({
@@ -797,6 +910,15 @@ for (const reply of [false, null, 'timeout'])
       assert.equal(c.exit, 27);
       assert(blocked(c));
       assert.equal(closes, reply === false ? 2 : 1);
+      const failure = c.logs.find(
+        (x) => x.event === 'presentation-close-failed'
+      );
+      assert.equal(
+        failure.normal,
+        reply === false ? 'refused' : reply === null ? 'invalid' : 'timeout'
+      );
+      assert.equal(failure.developer, reply === false ? 'refused' : 'untried');
+      assert.equal(failure.elapsedMs, reply === 'timeout' ? 3000 : 0);
       assert(!c.logs.some((x) => x.event === 'terminal-ui-failed'));
       assert(c.launches.includes('com.webos.app.home'));
       assert(
@@ -951,6 +1073,66 @@ test('cleanup failure during emergency never restarts input and remains recorded
     )
   );
 });
+test('#1167: a queued watchdog exit leaves the close callback before cleanup', () => {
+  const c = controller({
+    automatic: false,
+    blocked: true,
+    explicitStart: true,
+    retainedGeneration: 'S' + '1'.repeat(32),
+    deferStart: true
+  });
+  c.advance(1000);
+  c.workers[0].stdout.emit('data', Buffer.from('INPUT_WAIT\n'));
+  c.emitClose(20);
+  assert.equal(c.cleanups.length, 0, 'nested spawn can abort on TV Node 8.12');
+  assert(c.files.has(dir + 'watchdog'));
+  c.advance(1);
+  assert.equal(c.cleanups.length, 1);
+  assert.equal(c.workers.length, 1);
+  c.cleanup();
+  c.advance(1500);
+  assert.equal(c.workers.length, 2);
+  c.workers[1].stdout.emit('data', Buffer.from('READY\nHOME\n'));
+  assert.deepEqual(c.launches, ['com.gathin.tvhome']);
+  assert(!blocked(c));
+});
+
+test('#1167: a stalled loop cannot start cleanup after its deadline', () => {
+  const c = controller();
+  c.emitClose(20);
+  c.stall(2500);
+  c.advance(5000);
+  assert.equal(c.cleanups.length, 0);
+  assert.equal(c.workers.length, 1);
+  assert(blocked(c));
+  assert.equal(c.exit, 11);
+});
+
+test('#1167: deferred dispatch counts toward the cleanup time limit', () => {
+  const c = controller();
+  c.emitClose(20);
+  c.advance(2499);
+  assert.deepEqual(c.cleanups[0].kills, []);
+  c.advance(1);
+  assert.deepEqual(c.cleanups[0].kills, ['SIGKILL']);
+  assert(blocked(c));
+  c.cleanup();
+  c.advance(1500);
+  assert.equal(c.workers.length, 1, 'a late close cannot recover input');
+});
+
+test('#1167: a pending cleanup still releases input if Stop arrives before dispatch', () => {
+  const c = controller();
+  c.emitClose(20);
+  c.command('stop');
+  c.advance(1);
+  assert.equal(c.cleanups.length, 1);
+  c.cleanup();
+  c.advance(3000);
+  assert(blocked(c));
+  assert.equal(c.workers.length, 1);
+});
+
 test('watchdog timeout cleans input, waits, restarts and routes Home without clearing an emergency latch', () => {
   const c = controller(),
     old = c.workers[0];
@@ -1124,6 +1306,7 @@ test('watchdog SIGKILL is retried only after the actual child closes', () => {
   c.advance(800);
   assert.equal(c.cleanups.length, 0);
   w.emit('close', null, 'SIGKILL');
+  c.advance(1);
   c.cleanup();
   c.advance(1500);
   assert.equal(c.workers.length, 2);

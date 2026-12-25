@@ -130,6 +130,20 @@ function popup(physical = true, theme = 'builtin:classic') {
     stream.reply({ ...lease, observedAt: ++now, ...extra });
   return h;
 }
+test('#1182: Home reactivates Liquid Glass and only the new panel handoff can hide it', () => {
+  const h = popup(true, 'builtin:liquid-glass');
+  h.send('webOSRelaunch', h.physical(5));
+  h.calls.at(-1).reply({ ...h.context(5), handoffSupported: true });
+  assert.equal(h.mode(), 'full');
+  assert.deepEqual(h.events, ['show', 'show']);
+  h.transition();
+  assert.equal(h.mode(), 'full');
+  const current = { ...lease, generation: 5 };
+  h.handoffs[1].reply(current);
+  h.handoffs[1].reply({ ...current, observedAt: 5001 });
+  assert.deepEqual(h.events, ['show', 'show', 'hide']);
+  assert.equal(h.calls.at(-1).args.generation, 5);
+});
 test('#1136: a confirmed external streaming launch uncovers the new app without Back', () => {
   for (const [physical, theme] of [
     [true, 'builtin:classic'],
@@ -653,12 +667,15 @@ test('webOS 4 popup closes on dismiss so focus returns to the app', () => {
   assert.match(h.calls.at(-1).uri, /presentationDismissed$/);
 });
 
-test('#1079: only a webOS 5 fullscreen physical Home requests playback pause', () => {
+test('#1079 #1228: ready fullscreen Home limits newer WAM pause to the LG browser', () => {
   for (const [chrome, theme, pause] of [
     [68, 'builtin:classic', true],
     [68, 'builtin:liquid-glass', true],
     [68, 'builtin:ribbon', false],
-    [79, 'builtin:classic', false]
+    [53, 'builtin:classic', false],
+    [79, 'builtin:classic', 'browser'],
+    [120, 'builtin:liquid-glass', 'browser'],
+    [120, 'builtin:ribbon', false]
   ]) {
     const h = host(
       '{}',
@@ -677,11 +694,46 @@ test('#1079: only a webOS 5 fullscreen physical Home requests playback pause', (
       request.uri.split('/').pop(),
       pause ? 'fullscreenHomeContext' : 'ribbonPresentationContext'
     );
-    assert.deepEqual({ ...request.args }, pause ? { generation: 9 } : {});
+    assert.deepEqual(
+      { ...request.args },
+      pause === 'browser'
+        ? { generation: 9, browserOnly: true }
+        : pause
+          ? { generation: 9 }
+          : {}
+    );
     request.reply(h.context(9));
     assert.equal(h.mode(), theme === 'builtin:ribbon' ? 'overlay' : 'full');
     h.controller.settings(true);
     assert.equal(h.calls.length, 1);
+  }
+});
+
+test('#1228: a trial or hidden popup cannot request a browser pause', () => {
+  for (const reason of ['trial', 'hidden', 'unknown']) {
+    const h = host(
+      '{}',
+      'builtin:classic',
+      undefined,
+      {},
+      false,
+      'Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/120.0 WebAppManager'
+    );
+    h.send('webOSLaunch', {});
+    h.render();
+    if (reason === 'hidden') h.doc.hidden = true;
+    if (reason === 'trial')
+      h.win.ThemeManager.current = () => ({
+        id: 'builtin:classic',
+        trial: true
+      });
+    if (reason === 'unknown') h.win.ThemeManager.current = () => null;
+    h.send('webOSRelaunch', h.physical(4));
+    assert.equal(
+      h.calls.some((call) => call.uri.endsWith('/fullscreenHomeContext')),
+      false,
+      reason
+    );
   }
 });
 

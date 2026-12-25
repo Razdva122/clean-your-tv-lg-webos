@@ -146,6 +146,13 @@ After validating the replacement remote and reading its key state, the reader
 sends `CHECK`. Its next input-loop `PING` restores active health. Neither
 transition launches an app.
 
+After five seconds of continuous waiting, the profile reader can record
+one `input-observer-wait` sample per process in the private emergency log.
+`input_unavailable` means the scan found no usable replacement.
+`keys_held` means the validated input still reported a pressed key.
+The sample contains no key identities or event history. It describes that
+scan only. Use the current lease to determine whether protection is active.
+
 On a normal boot, this rescan evidence can protect a retained, verified profile.
 If boot recovery has already restored stock routing, the selected Home stays
 pending against the verified stock baseline in the existing `stopping` phase.

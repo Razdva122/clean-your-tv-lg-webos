@@ -292,6 +292,28 @@ only when the running Helper reports the value, so an older Helper keeps its
 previous wake behavior. Root Edition has no late wake launch and does not use
 this setting.
 
+## LG panels while Home is visible
+
+The development No-root Helper forwards Magic Remote Settings and Input
+events unchanged. After a successful key-down write, the relay can send
+the current controller a panel timestamp. The controller accepts an event
+only after the current popup requested a handoff and for at most 1.5 seconds.
+It uses the same session and generation checks as the streaming handoff.
+LG still handles short and long presses. Helper sends no synthetic key.
+
+A separate window observation can confirm Quick Input Picker, Quick Settings
+or Settings above the original card. That path still requires a matching
+window read and, for physical Home, a matching popup generation. A missing
+generation alone never authorizes dismissal. During an opt-in recording,
+`published` means Helper wrote the handoff request. Only the TV can show
+whether the LG panel opened and accepted input.
+
+For Live TV, correlate `home`, `launch-request`, foreground changes and
+the presentation outcome. A brief transition cover can precede the relay
+event or follow LG Home. The controller preserves one pending launch within
+the original 2.5 seconds. A cover alone cannot generate a Home press.
+See the [G6 comparison and remaining checks](history/2026-12-25-issue1182-g6-remote.md).
+
 ## Streaming shortcuts while Home is visible
 
 In the development build, the No-root window subscribes to

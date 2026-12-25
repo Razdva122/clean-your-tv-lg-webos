@@ -17,6 +17,7 @@
     var options = {},
       offer = null,
       transaction = null,
+      unconfirmedRollback = null,
       previous,
       timer,
       generation = 0;
@@ -153,6 +154,102 @@
     function readStatus() {
       return rpc('status', tileRecovery() ? { edition: options.edition } : {});
     }
+    function restoring(state) {
+      return (
+        state &&
+        (state.phase === 'rolling-back' || state.phase === 'verifying-rollback')
+      );
+    }
+    function rollbackProgress(state, expected) {
+      return (
+        state &&
+        expected &&
+        !state.engineUpdate &&
+        state.id === expected.id &&
+        state.edition === expected.edition &&
+        (restoring(state) ||
+          state.phase === 'rolled-back' ||
+          state.phase === 'aborted' ||
+          (state.phase === 'recovery-required' &&
+            state.phase !== expected.phase))
+      );
+    }
+    // The transport can disappear during replacement. On an ambiguous
+    // result make one status read, never a second mutating request.
+    function submitRollback(payload, expected) {
+      unconfirmedRollback = expected;
+      return rpc('rollback', payload)
+        .then(function (reply) {
+          if (!rollbackProgress(reply, expected))
+            throw Error('Invalid updater response. Open Recovery.');
+          return reply;
+        })
+        .catch(function (error) {
+          var scope =
+            payload && payload.edition ? { edition: payload.edition } : {};
+          return rpc('status', scope).then(
+            function (state) {
+              if (!rollbackProgress(state, expected)) throw error;
+              return state;
+            },
+            function () {
+              throw error;
+            }
+          );
+        });
+    }
+    // A direct Home RPC has no panel transaction or status poll. Bind it
+    // to the current product offer before sending the one rollback.
+    function publicRpc(method, payload) {
+      if (method !== 'rollback') return rpc(method, payload);
+      var scope =
+        payload && payload.edition ? { edition: payload.edition } : {};
+      return rpc('status', scope).then(function (before) {
+        if (
+          !before ||
+          (payload &&
+            payload.transaction &&
+            payload.transaction !== before.id) ||
+          (scope.edition && scope.edition !== before.edition)
+        )
+          throw Error('System updater operation failed. Open Recovery.');
+        if (unconfirmedRollback) {
+          if (rollbackProgress(before, unconfirmedRollback)) {
+            unconfirmedRollback = null;
+            return before;
+          }
+          throw Error(
+            'Updater response timed out. Open Recovery to check status.'
+          );
+        }
+        if (before.engineUpdate) return rpc(method, payload);
+        if (
+          !before.id ||
+          !before.edition ||
+          before.canRollback !== true ||
+          restoring(before)
+        )
+          throw Error('System updater operation failed. Open Recovery.');
+        return submitRollback(payload, before).then(function (state) {
+          if (unconfirmedRollback === before) unconfirmedRollback = null;
+          return state;
+        });
+      });
+    }
+    function acceptStatus(state) {
+      if (unconfirmedRollback) {
+        // A delayed worker may still expose the pre-rollback offer. Only
+        // progress on the requested transaction can confirm this request.
+        if (
+          options.edition !== unconfirmedRollback.edition ||
+          !rollbackProgress(state, unconfirmedRollback)
+        )
+          return;
+        unconfirmedRollback = null;
+      }
+      transaction = state;
+      errorText = '';
+    }
     function enabled() {
       return buttons.filter(function (button) {
         return !button.hidden && !button.disabled;
@@ -246,6 +343,10 @@
               : offer && offer.canInstall
                 ? t('A signed system update is available.')
                 : t('Your apps and settings stay saved.');
+      if (unconfirmedRollback)
+        message.textContent =
+          (displayError ? t(displayError) + '\n' : '') +
+          t('Keep the TV powered on. Status will refresh automatically.');
       if (!recovery && phase && checkError)
         message.textContent += '\n' + t(checkError);
       if (
@@ -316,6 +417,7 @@
       buttons[1].disabled =
         busy ||
         polling ||
+        !!unconfirmedRollback ||
         !!active() ||
         otherEdition() ||
         !profileAvailable() ||
@@ -332,6 +434,8 @@
       buttons[3].disabled =
         busy ||
         polling ||
+        !!unconfirmedRollback ||
+        !!restoring(transaction) ||
         otherEdition() ||
         !transaction ||
         transaction.canRollback !== true;
@@ -409,9 +513,8 @@
       return readStatus()
         .then(function (state) {
           if (request !== generation) return;
-          transaction = state;
-          errorText = '';
-          if (check) return checkOffer(request);
+          acceptStatus(state);
+          if (check && !unconfirmedRollback) return checkOffer(request);
         })
         .catch(function (error) {
           if (request === generation) errorText = error.message;
@@ -424,22 +527,44 @@
         });
     }
     function operation(method, payload) {
-      if (busy || polling || !visible() || otherEdition()) return;
-      var request = generation;
-      busy = true;
-      errorText = '';
-      clearTimeout(timer);
-      render(true);
+      if (
+        busy ||
+        polling ||
+        unconfirmedRollback ||
+        !visible() ||
+        otherEdition()
+      )
+        return;
+      var request = generation,
+        rollbackId =
+          method === 'rollback' &&
+          transaction &&
+          !transaction.engineUpdate &&
+          transaction.id;
+      // Back can close the panel before the transport settles. Keep the
+      // receipt guard in the renderer until the same operation progresses.
       if (tileRecovery()) {
         payload = { edition: options.edition, transaction: transaction.id };
       }
-      rpc(method, payload)
+      busy = true;
+      errorText = '';
+      clearTimeout(timer);
+      var result = rollbackId
+        ? submitRollback(payload, {
+            id: rollbackId,
+            edition: options.edition,
+            phase: transaction.phase
+          })
+        : rpc(method, payload);
+      render(true);
+      result
         .then(function (state) {
-          if (request === generation && state && state.phase)
-            transaction = state;
+          if (request !== generation) return;
+          if (state && state.phase) acceptStatus(state);
         })
         .catch(function (error) {
-          if (request === generation) errorText = error.message;
+          if (request !== generation) return;
+          errorText = error.message;
         })
         .then(function () {
           if (request !== generation) return;
@@ -650,6 +775,7 @@
         } else {
           stickyError = '';
           if (
+            unconfirmedRollback ||
             otherEdition() ||
             (tileRecovery() && !(transaction && transaction.id))
           )
@@ -774,14 +900,19 @@
         .then(function (state) {
           if (request !== generation) return;
           supervisorSeen = true;
-          transaction = state;
+          acceptStatus(state);
           panel.hidden = false;
           render();
-          if (!recovery) return checkOffer(request);
+          if (!recovery && !unconfirmedRollback) return checkOffer(request);
         })
         .catch(function (error) {
           if (request !== generation) return;
-          if (!supervisorSeen && error.unavailable && options.fallback) {
+          if (
+            !supervisorSeen &&
+            !unconfirmedRollback &&
+            error.unavailable &&
+            options.fallback
+          ) {
             panel.hidden = true;
             if (window.ThemeRuntime)
               window.ThemeRuntime.resume('system-updates');
@@ -807,7 +938,7 @@
           external: true
         });
       },
-      rpc: rpc,
+      rpc: publicRpc,
       restoreStartupProfile: restoreStartupProfile,
       check: check,
       isOpen: visible
