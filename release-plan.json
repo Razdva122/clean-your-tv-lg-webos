@@ -36,6 +36,48 @@
         1227
       ],
       "summary": "Distinguish prolonged input rescans from held input during Root startup"
+    },
+    {
+      "pr": 1238,
+      "issues": [
+        1222
+      ],
+      "summary": "Explain when Root cannot safely open a screensaver preview"
+    },
+    {
+      "pr": 1239,
+      "issues": [
+        1229
+      ],
+      "summary": "Keep one pending Live TV Home across a brief LG and tuner transition"
+    },
+    {
+      "pr": 1240,
+      "issues": [
+        1228
+      ],
+      "summary": "Request Pause for the LG browser before showing full No-root Home on newer WAM"
+    },
+    {
+      "pr": 1241,
+      "issues": [
+        1231
+      ],
+      "summary": "Ask the matching No-root popup to dismiss when Helper stops"
+    },
+    {
+      "pr": 1242,
+      "issues": [
+        1230
+      ],
+      "summary": "Recover a lost direct rollback reply and keep the guard across Back"
+    },
+    {
+      "pr": 1243,
+      "issues": [
+        1232
+      ],
+      "summary": "Distinguish a hidden Helper state directory from a missing controller PID"
     }
   ],
   "excluded": [],
