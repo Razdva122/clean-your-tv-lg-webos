@@ -285,7 +285,7 @@ function liveRibbonSession(issue) {
     ribbonSession = require('crypto').randomBytes(16).toString('hex');
   return ribbonSession;
 }
-// A streaming shortcut is handled by webOS. Only the popup that requested
+// System panels and streaming shortcuts belong to webOS. Only the popup that requested
 // this observation can consume it. Never relay app IDs or press a key.
 var pendingHandoff = null;
 // Keep only the existing grant across Stop's invalidation. It can dismiss
@@ -320,6 +320,23 @@ function watchHandoff(context, physical) {
   // Never export the grant, window parameters or player identity here.
   var capture = diagnosticUntil && diagnosticSession;
   var sequence = launchSequence;
+  var since = monotonic();
+  // A fresh panel key was forwarded to LG by this relay. Unlike a window
+  // notification it has its own timestamp, even if SSAP omits popup params.
+  pending.panel = function (stamp) {
+    var age = Math.floor(monotonic()) - stamp;
+    if (stamp <= since || age < 0 || age > 1500) return;
+    handoff(Date.now() - age);
+  };
+  function handoff(observedAt) {
+    if (pending !== pendingHandoff) return;
+    forgetHandoff();
+    publishHandoff(
+      pending,
+      observedAt,
+      capture && capture === diagnosticSession ? sequence : null
+    );
+  }
   var seen = Object.create(null);
   // Diagnostic only. A change of class proves different cards without
   // retaining either ID or granting an unbound observation to pending.source.
@@ -349,7 +366,7 @@ function watchHandoff(context, physical) {
           capture === diagnosticSession &&
           diagnosticUntil &&
           physical &&
-          !popup.settingsOverlay &&
+          !popup.panelOverlay &&
           popup.generation === undefined &&
           (popup.displayId === undefined || popup.displayId === 0) &&
           popup.appId &&
@@ -377,10 +394,10 @@ function watchHandoff(context, physical) {
           id === 'com.webos.app.settings'
         )
           return;
-        // Establish a CARD baseline without a system overlay. Settings
+        // Establish a CARD baseline without a system overlay. An LG panel
         // changes the overlay, whereas a streaming shortcut changes the CARD.
         if (!pending.source) {
-          if (popup.settingsOverlay) return;
+          if (popup.panelOverlay) return;
           pending.source = popup;
           return report('baseline');
         }
@@ -389,18 +406,13 @@ function watchHandoff(context, physical) {
           popup.generation !== pending.source.generation
         )
           return report('pair-changed');
-        if (popup.settingsOverlay) {
+        if (popup.panelOverlay) {
           if (id !== pending.source.appId) return;
         } else {
           if (id === pending.source.appId) return report('unchanged');
           if (!handoffPlayer(id)) return report('unsupported-player');
         }
-        forgetHandoff();
-        publishHandoff(
-          pending,
-          popup.observedAt,
-          capture && capture === diagnosticSession ? sequence : null
-        );
+        handoff(popup.observedAt);
       },
       capture ? report : null
     );
@@ -666,7 +678,31 @@ function afterHomeClose(done) {
 }
 // A cold popup may see the same empty foreground gap as screen-policy.
 // Preserve only the in-flight physical launch, never a decoder observation.
-var openingHome = null;
+var openingHome = null,
+  liveGapUntil = 0;
+function inTunerGap(id) {
+  return id === '' || id === 'com.webos.app.cpcover';
+}
+function inOpeningGap(opening, id) {
+  return (
+    id === '' || (opening.source === 'com.webos.app.livetv' && inTunerGap(id))
+  );
+}
+function expireOpeningGap(opening) {
+  if (opening.gapTimer) return;
+  opening.gapTimer = true;
+  setTimeout(
+    function () {
+      if (
+        openingHome === opening &&
+        inOpeningGap(opening, lastForeground) &&
+        opening.generation === presentation.generation()
+      )
+        invalidatePresentation(false);
+    },
+    Math.max(0, opening.gapUntil - monotonic())
+  );
+}
 function keepOpeningHome(id) {
   var opening = openingHome;
   if (!opening || opening.generation !== presentation.generation())
@@ -675,16 +711,21 @@ function keepOpeningHome(id) {
   var live = opening.source === 'com.webos.app.livetv';
   // An embedded LG Home can briefly take the foreground and then report
   // the same tuner. Consume that return once, within the original deadline.
-  if (live && opening.stock && lastForeground === opening.stock) {
+  if (
+    live &&
+    opening.stock &&
+    (lastForeground === opening.stock || inTunerGap(lastForeground))
+  ) {
     if (id === opening.stock) return true;
+    if (inTunerGap(id)) {
+      if (lastForeground === opening.stock) expireOpeningGap(opening);
+      return true;
+    }
     openingHome = null;
     return id === opening.source;
   }
-  function inGap(app) {
-    return app === '' || (live && app === 'com.webos.app.cpcover');
-  }
   var fromSource = lastForeground === opening.source;
-  if (!fromSource && !inGap(lastForeground)) return false;
+  if (!fromSource && !inOpeningGap(opening, lastForeground)) return false;
   // Live TV and IR can expose LG Home after our dispatch (#1084, #1182).
   // Keep the launch but discard the old player's Pause intent.
   if (
@@ -700,21 +741,10 @@ function keepOpeningHome(id) {
     } else openingHome = null;
     return true;
   }
-  if (inGap(id)) {
+  if (inOpeningGap(opening, id)) {
     // An empty snapshot and a cover can alternate during one transition.
     // The first timer owns the original deadline, even when the gap changes.
-    if (fromSource)
-      setTimeout(
-        function () {
-          if (
-            openingHome === opening &&
-            inGap(lastForeground) &&
-            opening.generation === presentation.generation()
-          )
-            invalidatePresentation(false);
-        },
-        Math.max(0, opening.gapUntil - monotonic())
-      );
+    if (fromSource) expireOpeningGap(opening);
     return true;
   }
   return !fromSource && id === opening.source;
@@ -723,7 +753,10 @@ function invalidatePresentation(close, foregroundChange) {
   if (magicWatch) magicWatch.close();
   // An empty transition can retire decoder facts while the same popup
   // still covers the next card. Its own handoff ends on a real change.
-  if (!foregroundChange) forgetHandoff();
+  if (!foregroundChange) {
+    liveGapUntil = 0;
+    forgetHandoff();
+  }
   openingHome = null;
   if (presentation) presentation.invalidate();
   if (close) closeOwnedHome();
@@ -816,17 +849,27 @@ function launchHome(reason, done) {
             : { reason: reason };
         if (ir && ir === irHomeGuard) accelerateIrContext(ir, generation);
         else if (reason === 'home' && !ir) watchMagicContext(generation);
+        // The tuner can go through a cover before the relay reports HOME.
+        // Keep only the original gap budget. A gap alone never launches Home.
+        var tunerGap =
+          reason === 'home' &&
+          !ir &&
+          inTunerGap(lastForeground) &&
+          monotonic() < liveGapUntil;
         openingHome =
           reason === 'home' &&
           !retained &&
-          (canWatchApp(lastForeground) || isStockHome(lastForeground))
+          (tunerGap ||
+            canWatchApp(lastForeground) ||
+            isStockHome(lastForeground))
             ? {
                 generation: generation,
-                source: lastForeground,
-                gapUntil: monotonic() + 2500,
-                pauseUntil: monotonic() + 15000
+                source: tunerGap ? 'com.webos.app.livetv' : lastForeground,
+                gapUntil: tunerGap ? liveGapUntil : monotonic() + 2500,
+                pauseUntil: tunerGap ? -1 : monotonic() + 15000
               }
             : null;
+        if (tunerGap) expireOpeningGap(openingHome);
         homeLaunchPending = true;
         launch(
           'com.gathin.tvhome',
@@ -2190,7 +2233,8 @@ function start(recovering) {
       // Keep the terminal fence and policy on the original numeric announcement.
       var release = /^EXIT 27 (triple-home|sync-dropped)$/.exec(line);
       if (release) line = 'EXIT 27';
-      log({ event: 'worker', message: line });
+      var panel = line.indexOf('PANEL ') === 0;
+      if (!panel) log({ event: 'worker', message: line });
       if (/^EXIT [0-9]+$/.test(line)) {
         worker.reason = Number(line.slice(5));
         worker.release = release ? release[1] : undefined;
@@ -2212,13 +2256,14 @@ function start(recovering) {
       }
       if (line === 'IR_LOST' && irHomeGuard) cancelIrHome();
       if (waitingForInput && line !== 'READY') continue;
+      if (panel) {
+        if (pendingHandoff && /^PANEL [0-9]{1,15}$/.test(line))
+          pendingHandoff.panel(Number(line.slice(6)));
+        continue;
+      }
       if (line === 'BACK_DOWN') {
-        if (
-          openingHome &&
-          (lastForeground === '' ||
-            (openingHome.source === 'com.webos.app.livetv' &&
-              lastForeground === 'com.webos.app.cpcover'))
-        )
+        liveGapUntil = 0;
+        if (openingHome && inOpeningGap(openingHome, lastForeground))
           invalidatePresentation(false);
         openingHome = null;
         cancelIrHome();
@@ -3062,6 +3107,9 @@ var screenWatch = require('./screen-watch')(
       )
         cancelResume();
     }
+    if (!inTunerGap(id)) liveGapUntil = 0;
+    else if (lastForeground === 'com.webos.app.livetv')
+      liveGapUntil = monotonic() + 2500;
     var openingKept = keepOpeningHome(id);
     if (
       !openingKept &&
