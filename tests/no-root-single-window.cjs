@@ -1088,3 +1088,29 @@ test('wake retention excludes blur, dismissal, Ribbon, ordinary startup and desk
     assert.equal(h.mode(), 'closed', scenario);
   }
 });
+
+test('native input restoration keeps an uninterrupted full Home through the first physical lookup', () => {
+  for (const interrupted of [false, true]) {
+    const h = host(
+      '{}',
+      'builtin:classic',
+      undefined,
+      {},
+      false,
+      'Web0S Chrome/108.0 WebAppManager'
+    );
+    h.win.CYTVTwoPackage = true;
+    h.send('webOSLaunch', {});
+    h.render();
+    h.controller.dismiss();
+    h.send('webOSRelaunch', {});
+    assert.equal(h.mode(), 'full');
+    if (interrupted) h.win.dispatchEvent(new Event('blur'));
+    h.send('webOSRelaunch', h.physical(7));
+    assert.equal(h.mode(), interrupted ? 'closed' : 'full');
+    assert.equal(h.controller.acceptsInput(13), false);
+    h.calls.at(-1).reply(h.context(7));
+    assert.equal(h.mode(), 'full');
+    assert.equal(h.controller.acceptsInput(13), true);
+  }
+});

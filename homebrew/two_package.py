@@ -48,7 +48,7 @@ def build(resolution, *, eim_qa=False):
     with tempfile.TemporaryDirectory(dir=work) as scratch:
         helper = api['compile_no_root_helper'](app, service, work, Path(scratch))
     launcher, renewal = api['no_root_home_sources']()
-    home_version = '1.27.3' if eim_qa else '1.27.2'
+    home_version = '1.27.4' if eim_qa else '1.27.2'
     app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
     info = json.loads(app['appinfo.json'])
     info['requiredACG'].append('application.query')
@@ -67,7 +67,7 @@ def build(resolution, *, eim_qa=False):
 
 def write_setup(output, base, entries, resolution):
     catalog = runpy.run_path(str(ROOT / 'single-home/build.py'))
-    catalog['write_catalog'](output, base, entries, setup_version='0.2.9' if entries[0][1]['version'] == '1.27.3' else '0.2.8',
+    catalog['write_catalog'](output, base, entries, setup_version='0.2.10' if entries[0][1]['version'] == '1.27.4' else '0.2.8',
                              resolution=resolution, pair_setup=True)
 
 

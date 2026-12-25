@@ -448,8 +448,8 @@
         underlay = false;
         visibleWake =
           window.CYTVTwoPackage === true &&
-          request.reason === 'wake' &&
-          Object.keys(request).length === 1 &&
+          (request.reason === 'wake' || !request.reason) &&
+          !request.showHelper &&
           !ribbon();
         show('full');
         return;
@@ -480,7 +480,8 @@
           );
         } catch (ignore) {}
       }
-      // Wake has no physical generation. Keep its uninterrupted full view
+      // Native input restoration can open Home without a wake reason or
+      // physical generation. Keep only the uninterrupted full view
       // for one lookup, without granting input or assuming a free decoder.
       fromWakePending =
         fromWake &&
