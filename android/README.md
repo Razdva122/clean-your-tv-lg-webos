@@ -54,6 +54,10 @@ The [visible TV checklist](../docs/CLI.md#visible-tv-checks-unreleased) shows in
    a compatible TV loader/libc is still required. Working system Python skips this download.
    See [runtime limits](../docs/OPTIONAL-PYTHON.md). CYTV does not root or flash the TV.
 
+After a successful installation with verified packages and startup, tap the
+optional star link on the results screen to open the project on GitHub.
+You can skip the Home check and still use the link.
+
 After a Root installation, choose **Set up your Clean Your TV** to enter a
 **Home screen name**. Tap **Continue** with the field empty to keep the current
 name. Enter up to 48 characters for a custom name, or enter `Home` to reset it.

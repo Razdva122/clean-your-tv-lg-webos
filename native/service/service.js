@@ -35,6 +35,25 @@ function boot() {
     fs.readFileSync('/proc/stat', 'utf8')
   );
 }
+// A TV without a network can start every boot at the same fixed date with the
+// same restored boot_id. Its saved claim then names the new boot too. tmpfs does
+// not survive a power cut, so a claim without its marker belongs to an old boot.
+var claimMarker = '/tmp/nativehome-boot-claim';
+function markClaim() {
+  try {
+    fs.writeFileSync(claimMarker, '1');
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function claimedState() {
+  var state = read();
+  // Without a durable marker, keep the saved claim: never start twice per boot.
+  if (state.boot && !fs.existsSync(claimMarker) && markClaim())
+    delete state.boot;
+  return state;
+}
 function call(uri, args, cb) {
   service.call(uri, args, function (m) {
     cb(m.payload);
@@ -95,6 +114,7 @@ service.register('disable', function (m) {
 service.register('enable', function (m) {
   try {
     save({ enabled: true, boot: boot(), schema: 3 });
+    markClaim();
     m.respond({ returnValue: true });
   } catch (e) {
     m.respond({ returnValue: false, errorText: String(e) });
@@ -106,7 +126,7 @@ service.register('tick', function (m) {
       complete(m, { blocked: true });
       return;
     }
-    var state = read(),
+    var state = claimedState(),
       next = claim(state, boot(), blocked()),
       activity = m.payload && m.payload.$activity,
       verifiedInterval =

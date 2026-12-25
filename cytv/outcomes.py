@@ -10,6 +10,7 @@ FIELDS = {
 }
 UNTESTED = 'The physical Home button has not been checked. A launch acknowledgement does not verify it.'
 REVIEW = 'Review TV checks'
+GITHUB_STAR = 'All set? Give the project a star on GitHub'
 HOME_TEST_HEADING = 'Check the physical Home button'
 HOME_RESULT_PROMPT = 'Home button result [4]: '
 START_HELPER = 'Packages verified. Open Home Helper on the TV and choose Start Helper when ready.'
@@ -34,6 +35,11 @@ HOME_RESULTS = {
                             'The screen did not change. Keep the current setup and save the diagnostic report.'),
     None: ('Skip / no physical press or another result', 'not-tested', 'unknown', UNTESTED),
 }
+
+
+def install_checks_passed(results):
+    # Home is an optional observation, separate from installation success.
+    return all(results.get(key, {}).get('status') == 'pass' for key in ('packages', 'startup'))
 
 
 def ask_home_result(ask, write):

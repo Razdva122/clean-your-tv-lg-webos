@@ -1754,6 +1754,35 @@ class CLITests(unittest.TestCase):
             self.assertEqual(report['phase'], 'pair-tv')
             self.assertEqual(report['connection'], {'protocol': 'ssap', 'close_code': 1008, 'reason_code': 'tv-not-ready'})
 
+    def test_github_suggestion_is_only_in_interactive_install_output(self):
+        from unittest.mock import Mock
+        from cytv.installer_update import REPOSITORY
+        from cytv.outcomes import GITHUB_STAR, SetupOutcome
+
+        def installer(*args, checks, tv_info, **kwargs):
+            outcome = SetupOutcome(checks, tv_info)
+
+            def install(*args):
+                outcome.begin()
+                outcome.packages_verified()
+                outcome.startup_observed('process-observed')
+                return {}
+
+            return Mock(outcome=outcome, install=install, version_summary=lambda: [])
+
+        for flags in ([], ['--non-interactive'], ['--result-json']):
+            with self.subTest(flags=flags), tempfile.TemporaryDirectory() as tmp, \
+                    patch('cytv.cli.package.verify_payload', return_value={}), \
+                    patch('cytv.cli.payload_dir', return_value=Path(tmp)), \
+                    patch('cytv.tv.SSAP') as ssap, patch('cytv.cli.Installer', installer):
+                (Path(tmp) / 'fallback.png').write_bytes(b'icon')
+                ssap.return_value.__enter__.return_value.inventory.return_value = {'apps': [], 'inputs': []}
+                code, output, _ = self.run_cli(['install', '--host', '192.0.2.10', '--edition', 'no-root',
+                                                '--data-dir', tmp, '--yes', *flags], ['4'], remote=Mock())
+                self.assertEqual(code, 0, output)
+                self.assertEqual(output.count(GITHUB_STAR), 0 if flags else 1)
+                self.assertEqual(output.count(REPOSITORY), 0 if flags else 1)
+
     def test_waking_tv_retries_only_reading_before_single_install(self):
         from cytv.errors import TVNotReady
         class Remote:

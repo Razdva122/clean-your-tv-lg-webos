@@ -68,6 +68,8 @@ L’assistant utilise initialement la langue du système et mémorise votre choi
 3. No-root: saisissez le code de Developer Mode et acceptez la demande sur la TV. Root: utilisez vos identifiants SSH. N’acceptez une nouvelle identité SSH que pour votre propre TV sur un réseau fiable. Si une clé enregistrée a changé, arrêtez-vous et recherchez la cause.
 4. Suivez l’assistant. Gardez la TV allumée, le même réseau et CYTV ouvert jusqu’à la fin. Ne forcez pas l’arrêt de l’application Android.
 
+Le lien avec une étoile sur l’écran des résultats ouvre le projet sur GitHub. Vous pouvez fermer l’assistant sans ouvrir ce lien.
+
 **Maintenance → Vérifier l’espace uniquement**. Choisissez un téléviseur No-root associé (Developer Mode). Estimations uniquement. Aucun paquet ne sera envoyé.
 
 Si le paquet complet ne tient pas lors de la première installation de No-root via Developer Mode, CYTV peut afficher deux estimations. Confirmez uniquement si vous souhaitez les vidéos 1080p et les images fixes sans les vidéos 4K fournies. Entrée annule. En cas d’interruption, conservez la connexion enregistrée et les données de récupération. La configuration ne peut se terminer qu’après vérification de tous les paquets. Une interruption peut nécessiter une désinstallation distincte. Seuls les paquets vérifiés de cette installation peuvent être supprimés.

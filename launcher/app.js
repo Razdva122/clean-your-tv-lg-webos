@@ -339,52 +339,46 @@
       toast.classList.remove('shown');
     }, duration || 2200);
   }
-  function launchFirst(candidates, index, label) {
-    var candidate = candidates[index];
-    if (!candidate) {
-      showToast(
-        tr("Can't open {app}", {
-          app: label
-        })
-      );
-      return;
-    }
-    callLuna(
-      'luna://com.webos.applicationManager/launch',
-      {
-        id: candidate.id,
-        params: candidate.params || {}
-      },
-      function (r) {
-        if (false === r.returnValue) {
-          launchFirst(candidates, index + 1, label);
-        }
-      }
-    );
-  }
   function openNetworkSettings() {
-    launchFirst(
-      [
-        {
-          id: 'com.webos.app.firstuse-overlay',
-          params: {
-            target: 'network'
+    var candidates = [
+      { id: 'com.webos.app.firstuse-overlay', params: { target: 'network' } },
+      { id: 'com.palm.app.settings', params: { target: 'network' } },
+      { id: 'com.palm.app.settings', params: {} }
+    ];
+    // Keep every fallback bound to the No-root popup that received OK.
+    var homeWindow = !window.ROOT_VERSION && window.NoRootHomeWindow;
+    if (homeWindow && !homeWindow.acceptsInput()) return;
+    var launch = homeWindow && homeWindow.beginLaunch();
+    function attempt(index) {
+      callLuna(
+        'luna://com.webos.applicationManager/launch',
+        candidates[index],
+        function (reply) {
+          if (reply && reply.returnValue === true) {
+            if (homeWindow) homeWindow.dismissAfterLaunch(launch);
+            return;
           }
+          if (
+            homeWindow &&
+            (!homeWindow.acceptsInput() ||
+              homeWindow.token().activation !== launch.activation)
+          )
+            return;
+          // A timeout may mean LG has already opened the requested panel.
+          if (
+            reply &&
+            reply.returnValue === false &&
+            !reply.bridgeTimeout &&
+            index + 1 < candidates.length
+          )
+            return attempt(index + 1);
+          if (homeWindow) homeWindow.launchFailed(launch);
+          showToast(tr("Can't open {app}", { app: tr('Network settings') }));
         },
-        {
-          id: 'com.palm.app.settings',
-          params: {
-            target: 'network'
-          }
-        },
-        {
-          id: 'com.palm.app.settings',
-          params: {}
-        }
-      ],
-      0,
-      tr('Network settings')
-    );
+        homeWindow ? 5000 : 0
+      );
+    }
+    attempt(0);
   }
   // App editing uses the existing grid positions and focus highlight.
   var library, hideButton, editHint, picker;

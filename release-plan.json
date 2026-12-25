@@ -3,6 +3,11 @@
   "version": null,
   "changes": [
     {
+      "pr": 1220,
+      "issues": [],
+      "summary": "Offer an optional GitHub star link after a successful desktop, interactive CLI or Android installation"
+    },
+    {
       "pr": 1233,
       "issues": [
         1225
@@ -92,6 +97,21 @@
         1182
       ],
       "summary": "Yield No-root Home to LG Settings and Input and keep Home through Live TV transitions"
+    },
+    {
+      "pr": 1246,
+      "issues": [],
+      "summary": "Cache verified Chinese font sources in Linux CI and retry HTTP 503 downloads up to twice"
+    },
+    {
+      "pr": 1247,
+      "issues": [],
+      "summary": "Start Helper on a new offline boot even when the previous boot identity repeats"
+    },
+    {
+      "pr": 1248,
+      "issues": [],
+      "summary": "Dismiss No-root Home when LG accepts the Ethernet or Wi-Fi settings shortcut"
     }
   ],
   "excluded": [],
