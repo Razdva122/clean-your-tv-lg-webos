@@ -85,7 +85,7 @@ function popupCard(payload) {
     };
   }
 }
-// Only the popup's private observer may use a settings overlay. The shared
+// Only the popup's private observer may use an LG panel overlay. The shared
 // foreground stream must never turn it into an app switch or Back origin.
 function handoffWindow(payload) {
   var list = payload.foregroundAppInfo;
@@ -97,7 +97,8 @@ function handoffWindow(payload) {
     if (!item || item.windowType !== '_WEBOS_WINDOW_TYPE_OVERLAY') continue;
     if (
       (item.appId !== 'com.palm.app.settings' &&
-        item.appId !== 'com.webos.app.quicksettings') ||
+        item.appId !== 'com.webos.app.quicksettings' &&
+        item.appId !== 'com.webos.app.quickinputpicker') ||
       item.hidden === true ||
       item.visible === false ||
       item.obscured === true
@@ -110,7 +111,7 @@ function handoffWindow(payload) {
       foregroundAppInfo: pair
     });
     if (!card || card.displayId !== item.displayId) return;
-    card.settingsOverlay = item.appId;
+    card.panelOverlay = item.appId;
     return card;
   }
   return popupCard(payload);
@@ -669,7 +670,7 @@ module.exports = function (
             age <= 400 &&
             current &&
             current.appId === read.hint.appId &&
-            current.settingsOverlay === read.hint.settingsOverlay &&
+            current.panelOverlay === read.hint.panelOverlay &&
             current.displayId === read.hint.displayId &&
             current.generation === read.hint.generation
           ) {

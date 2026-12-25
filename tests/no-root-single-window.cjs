@@ -130,6 +130,20 @@ function popup(physical = true, theme = 'builtin:classic') {
     stream.reply({ ...lease, observedAt: ++now, ...extra });
   return h;
 }
+test('#1182: Home reactivates Liquid Glass and only the new panel handoff can hide it', () => {
+  const h = popup(true, 'builtin:liquid-glass');
+  h.send('webOSRelaunch', h.physical(5));
+  h.calls.at(-1).reply({ ...h.context(5), handoffSupported: true });
+  assert.equal(h.mode(), 'full');
+  assert.deepEqual(h.events, ['show', 'show']);
+  h.transition();
+  assert.equal(h.mode(), 'full');
+  const current = { ...lease, generation: 5 };
+  h.handoffs[1].reply(current);
+  h.handoffs[1].reply({ ...current, observedAt: 5001 });
+  assert.deepEqual(h.events, ['show', 'show', 'hide']);
+  assert.equal(h.calls.at(-1).args.generation, 5);
+});
 test('#1136: a confirmed external streaming launch uncovers the new app without Back', () => {
   for (const [physical, theme] of [
     [true, 'builtin:classic'],

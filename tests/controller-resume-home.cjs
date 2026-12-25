@@ -1195,6 +1195,85 @@ test('#1182: physical Home from Live TV survives a late LG takeover before the c
     assert.equal(c.homeCalls().length, 2);
   }
 });
+test('#1182: a Magic Home received during a tuner transition still owns the first popup', () => {
+  for (const gap of ['', COVER]) {
+    for (const before of [true, false]) {
+      const c = controller({ apps: [LIVE_TV] });
+      c.fg(LIVE_TV);
+      c.advance(7000);
+      if (before) c.fg(gap);
+      c.advance(150);
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+      const launch = c.homeCalls()[1];
+      launch.reply();
+      c.advance(150);
+      c.fg(LG);
+      if (!before) c.fg(gap);
+      c.advance(150);
+      c.fg(LIVE_TV);
+      const reply = c.ribbonControl('presentationContext');
+      assert.equal(
+        reply.generation,
+        launch.request.params.cytvHome.generation,
+        (before ? 'before press ' : 'after LG ') + gap
+      );
+      assert.equal(
+        reply.eligible,
+        true,
+        'the watched tuner still supplies content'
+      );
+      assert.equal(c.homeCalls().length, 2);
+    }
+  }
+});
+
+test('#1182: an old or unrelated gap cannot grant Live TV routing', () => {
+  for (const reason of [
+    'expired',
+    'original timeout',
+    'other',
+    'reset',
+    'Back',
+    'after LG expired',
+    'after LG Back'
+  ]) {
+    const c = controller();
+    c.fg(reason === 'other' ? 'com.example.video' : LIVE_TV);
+    if (!reason.startsWith('after LG')) c.fg(COVER);
+    if (reason === 'expired') {
+      c.advance(2000);
+      c.fg('');
+      c.advance(500);
+    }
+    if (reason === 'reset') {
+      c.reset();
+      c.fg(COVER);
+    }
+    if (reason === 'original timeout') c.advance(2300);
+    if (reason === 'Back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    if (reason === 'original timeout') c.advance(200);
+    c.fg(LG);
+    if (reason.startsWith('after LG')) {
+      c.advance(2300);
+      c.fg(COVER);
+      if (reason === 'after LG Back')
+        c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+      else c.advance(200);
+      c.fg(LIVE_TV);
+    }
+    assert.notEqual(
+      c.ribbonControl('presentationContext').generation,
+      launch.request.params.cytvHome.generation,
+      reason
+    );
+    assert.equal(c.homeCalls().length, 2);
+  }
+});
+
 test('#1229: one Live TV Home survives a brief LG and tuner transition', () => {
   for (const watched of [false, true]) {
     for (const gap of [null, '', COVER]) {
@@ -1282,6 +1361,79 @@ test('#1229: LG and tuner cards cannot create or renew an opening', () => {
   );
 });
 
+test('#1182: a forwarded Magic panel key releases only the subscribed popup even without SSAP params', () => {
+  for (const ordinary of [false, true]) {
+    const c = controller();
+    c.command('diagnostics-start');
+    const grant = ordinary
+      ? c.ribbonControl('handoffSession')
+      : physicalPopup(c);
+    observedCard(c, LG, undefined);
+    assert(!c.files.has(handoffPath));
+    c.advance(500);
+    const down = c.clock.Date.now();
+    c.advance(75);
+    c.worker().stdout.emit('data', Buffer.from('PANEL ' + down + '\n'));
+    const expected = {
+      session: grant.session,
+      generation: grant.generation,
+      observedAt: down
+    };
+    assert.deepEqual(JSON.parse(c.files.get(handoffPath)), expected);
+    assert.equal(c.popupObserver(), null);
+    assert.equal(c.logs.at(-1).handoffState, 'published');
+    c.worker().stdout.emit('data', Buffer.from('PANEL ' + (down + 1) + '\n'));
+    assert.deepEqual(JSON.parse(c.files.get(handoffPath)), expected);
+    assert.equal(c.calls.length, ordinary ? 1 : 2);
+    assert(!JSON.stringify(c.logs).includes('PANEL '));
+  }
+});
+
+test('#1182: stale or unowned panel keys cannot dismiss Home', () => {
+  for (const mode of [
+    'none',
+    'expired',
+    'future',
+    'reopen',
+    'dismiss',
+    'reset',
+    'blocked',
+    'exit',
+    'wait',
+    'off'
+  ]) {
+    const c = controller();
+    const grant = mode === 'none' ? null : physicalPopup(c);
+    c.advance(500);
+    const down = c.clock.Date.now();
+    if (mode === 'reopen') physicalPopup(c);
+    if (mode === 'dismiss') {
+      c.files.set(
+        handoffPath.replace('presentation-handoff', 'home-request'),
+        JSON.stringify({
+          id: 'f'.repeat(32),
+          method: 'presentationDismissed',
+          generation: grant.generation,
+          expires: down + 5000
+        })
+      );
+      c.advance(400);
+      assert.equal(c.popupObserver(), null);
+    }
+    if (mode === 'reset') c.reset();
+    if (mode === 'blocked') c.files.set(c.dir + 'blocked', 'stop');
+    if (mode === 'exit')
+      c.worker().stdout.emit('data', Buffer.from('EXIT 27\n'));
+    if (mode === 'wait')
+      c.worker().stdout.emit('data', Buffer.from('INPUT_WAIT\n'));
+    if (mode === 'off') c.rpc('setHomeControl', false);
+    c.advance(mode === 'expired' ? 1501 : 100);
+    const at = mode === 'future' ? down + 101 : down;
+    c.worker().stdout.emit('data', Buffer.from('PANEL ' + at + '\n'));
+    assert(!c.files.has(handoffPath), mode);
+  }
+});
+
 test('#1182: a verified settings overlay releases only the matching popup over its original card', () => {
   for (const mode of [
     'physical',
@@ -1302,7 +1454,7 @@ test('#1182: a verified settings overlay releases only the matching popup over i
       appId: mode === 'different' ? LIVE_TV : LG,
       generation: mode === 'stale' ? generation + 1 : generation,
       displayId: mode === 'display' ? 1 : undefined,
-      settingsOverlay: 'com.palm.app.settings',
+      panelOverlay: 'com.palm.app.settings',
       observedAt: c.clock.Date.now()
     });
     assert.equal(
@@ -1559,7 +1711,7 @@ test('#1136: only the private observer reports a confirmed unbound card change',
   c.command('diagnostics-start');
   const { generation } = physicalPopup(c);
   const old = c.popupObserver();
-  const overlay = { settingsOverlay: 'com.palm.app.settings' };
+  const overlay = { panelOverlay: 'com.palm.app.settings' };
   old({ ...overlay, appId: 'com.example.private' });
   observedCard(c, player, undefined);
   assert.equal(changes().length, 0);
