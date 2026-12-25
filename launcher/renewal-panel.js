@@ -944,6 +944,21 @@
         if (pointerMoved) focus(i);
       });
     });
+    // Magic can send several unflagged OK downs across a focus change.
+    // A subview can consume the release during document capture.
+    var okDown = false;
+    function allowOk(event) {
+      if (okDown || event.repeat) return false;
+      okDown = true;
+      return true;
+    }
+    window.addEventListener(
+      'keyup',
+      function (event) {
+        if (event.keyCode === 13) okDown = false;
+      },
+      true
+    );
     document.addEventListener(
       'keydown',
       function (e) {
@@ -956,6 +971,7 @@
         if ([9, 37, 38, 39, 40, 13, 461, 27].indexOf(k) < 0) return;
         e.preventDefault();
         e.stopImmediatePropagation();
+        if (k === 13 && !allowOk(e)) return;
         if (document.activeElement === details && (k === 38 || k === 40)) {
           var reading = details.parentNode;
           var before = reading.scrollTop;
@@ -971,7 +987,7 @@
           if (developerOpen) showDeveloper(false);
           else close();
         } else if (k === 13) {
-          if (!e.repeat) buttons[index].click();
+          buttons[index].click();
         } else
           focus(
             index + (k === 37 || k === 38 || (k === 9 && e.shiftKey) ? -1 : 1)
@@ -1028,12 +1044,13 @@
           label: 'Developer Mode',
           elements: [developerEntry.parentNode]
         });
-      categories = SettingsCategories.attach(panel, main, groups);
+      categories = SettingsCategories.attach(panel, main, groups, allowOk);
     }
     window.RenewalPanel = {
       isOpen: openNow,
-      open: function () {
+      open: function (okHeld) {
         if (openNow()) return;
+        okDown = okHeld === true;
         if (window.HomeAppControls) HomeAppControls.refresh();
         if (window.HomeInputShelf) HomeInputShelf.refresh();
         if (window.HomeLayoutPanel) HomeLayoutPanel.refreshAvailability();
