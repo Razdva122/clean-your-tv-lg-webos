@@ -1005,3 +1005,112 @@ test('focus history is bounded, category-only and limited to WAM 38', () => {
     'focus visible activation-unknown focus-unknown'
   );
 });
+
+test('two-package Home keeps a visible grant only for its own repeated activation', () => {
+  const h = host('{}');
+  h.win.CYTVTwoPackage = true;
+  h.send('webOSLaunch', {});
+  h.render();
+  h.send('webOSRelaunch', h.physical(4));
+  h.calls.at(-1).reply(h.context(4));
+  assert.equal(h.mode(), 'overlay');
+  h.send('webOSRelaunch', h.physical(4));
+  assert.equal(h.mode(), 'overlay');
+  h.calls.at(-1).reply(h.context(4));
+  h.send('webOSRelaunch', h.physical(5));
+  assert.equal(h.mode(), 'closed');
+  h.calls.at(-1).reply(h.context(5));
+  h.send('webOSRelaunch', h.physical(5));
+  h.calls.at(-1).reply({ returnValue: false });
+  assert.equal(h.mode(), 'closed');
+});
+
+function wakingHome(theme = 'builtin:classic', reason = 'wake') {
+  const h = host(
+    '{}',
+    theme,
+    undefined,
+    {},
+    false,
+    'Web0S Chrome/108.0 WebAppManager'
+  );
+  h.win.CYTVTwoPackage = true;
+  h.send('webOSLaunch', { reason });
+  h.render();
+  assert.equal(h.mode(), 'full');
+  return h;
+}
+
+test('first physical Home after visible wake keeps Classic while validating the request', () => {
+  const h = wakingHome();
+  h.send('webOSRelaunch', h.physical(4));
+  assert.match(h.calls[0].uri, /fullscreenHomeContext$/);
+  assert.equal(h.mode(), 'full');
+  assert.equal(h.controller.token().generation, null);
+  assert.equal(h.controller.acceptsInput(13), false);
+  assert.equal(h.controller.acceptsInput(461), true);
+  h.calls[0].reply({ ...h.context(4), eligible: false, content: null });
+  assert.equal(h.mode(), 'full');
+  assert.equal(h.controller.token().generation, 4);
+  h.send('webOSRelaunch', h.physical(5));
+  assert.equal(h.mode(), 'closed');
+});
+
+test('visible wake does not grant Home on a stale reply or after Back', () => {
+  for (const back of [false, true]) {
+    const h = wakingHome();
+    h.send('webOSRelaunch', h.physical(4));
+    assert.equal(h.mode(), 'full');
+    if (back) h.controller.dismiss();
+    h.calls[0].reply(h.context(back ? 4 : 3));
+    assert.equal(h.mode(), 'closed');
+  }
+});
+
+test('wake retention excludes blur, dismissal, Ribbon, ordinary startup and desktop', () => {
+  for (const scenario of [
+    'blur',
+    'launch',
+    'dismiss',
+    'ribbon',
+    'startup',
+    'desktop'
+  ]) {
+    const h = wakingHome(
+      scenario === 'ribbon' ? 'builtin:ribbon' : 'builtin:classic',
+      scenario === 'startup' ? 'startup' : 'wake'
+    );
+    if (scenario === 'launch') h.controller.beginLaunch();
+    if (scenario === 'desktop') h.win.CYTVTwoPackage = false;
+    if (scenario === 'blur') h.win.dispatchEvent(new Event('blur'));
+    if (scenario === 'dismiss') h.controller.dismiss();
+    h.send('webOSRelaunch', h.physical(4));
+    assert.equal(h.mode(), 'closed', scenario);
+  }
+});
+
+test('native input restoration keeps an uninterrupted full Home through the first physical lookup', () => {
+  for (const interrupted of [false, true]) {
+    const h = host(
+      '{}',
+      'builtin:classic',
+      undefined,
+      {},
+      false,
+      'Web0S Chrome/108.0 WebAppManager'
+    );
+    h.win.CYTVTwoPackage = true;
+    h.send('webOSLaunch', {});
+    h.render();
+    h.controller.dismiss();
+    h.send('webOSRelaunch', {});
+    assert.equal(h.mode(), 'full');
+    if (interrupted) h.win.dispatchEvent(new Event('blur'));
+    h.send('webOSRelaunch', h.physical(7));
+    assert.equal(h.mode(), interrupted ? 'closed' : 'full');
+    assert.equal(h.controller.acceptsInput(13), false);
+    h.calls.at(-1).reply(h.context(7));
+    assert.equal(h.mode(), 'full');
+    assert.equal(h.controller.acceptsInput(13), true);
+  }
+});

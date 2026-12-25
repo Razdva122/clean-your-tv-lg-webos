@@ -10,6 +10,7 @@ const HOME = 'com.gathin.tvhome',
   COVER = 'com.webos.app.cpcover';
 function controller({
   watchChannelRecord,
+  twoPackage = false,
   automatic = true,
   blocked = false,
   initialControl = null,
@@ -107,6 +108,14 @@ function controller({
     Buffer,
     Date: { now: () => now },
     require(n) {
+      if (n === './startup-input')
+        return {
+          open: () => ({
+            set: (enabled) =>
+              logs.push({ event: 'startup-input-intent', enabled }),
+            drain: (done) => done()
+          })
+        };
       if (n === './home-control')
         return require('./storage-fixture.cjs').homeControl(fakefs);
       if (n === './state-permissions')
@@ -190,6 +199,7 @@ function controller({
     clearInterval: (id) => timers.delete(id)
   };
   try {
+    context.CYTV_TWO_PACKAGE = twoPackage;
     vm.runInNewContext(
       fs.readFileSync('native/app/native.js', 'utf8'),
       context
@@ -3278,4 +3288,48 @@ test('startup checks the foreground again after wake and preserves a restored ap
   c.advance(1500);
   assert.equal(c.homeCalls().length, 1);
   assert(c.worker());
+});
+
+test('two-package wake does not wait on LG after settled Active with default source policy', () => {
+  const c = controller({ twoPackage: true });
+  c.power({ state: 'Standby' });
+  c.fg(LG);
+  c.power({ state: 'Active', processing: true });
+  c.advance(600);
+  assert.equal(c.homeCalls().length, 1);
+  c.power({ state: 'Active' });
+  c.advance(0);
+  assert.equal(c.homeCalls().length, 2);
+});
+
+test('two-package repeated Home keeps the generation over the same card only', () => {
+  const c = controller({ twoPackage: true });
+  const first = physicalPopup(c, 'com.example.video');
+  c.advance(3000);
+  const next = physicalPopup(c, 'com.example.video');
+  assert.equal(first.generation, next.generation);
+  c.advance(3000);
+  const changed = physicalPopup(c, 'youtube.leanback.v4');
+  assert.notEqual(changed.generation, next.generation);
+});
+
+test('only the two-package Helper owns startup input while routing and source preferences allow it', () => {
+  for (const twoPackage of [true, false]) {
+    const c = controller({ twoPackage });
+    c.rpc('setKeepSource', true);
+    c.rpc('setKeepSource', false);
+    c.rpc('setHomeControl', false);
+    c.rpc('setHomeControl', true);
+    const worker = c.worker();
+    worker.stdout.emit('data', Buffer.from('EXIT 27 triple-home\n'));
+    worker.emit('exit', 27, null);
+    worker.emit('close', 27, null);
+    c.advance(1);
+    assert.deepEqual(
+      c.logs
+        .filter((e) => e.event === 'startup-input-intent')
+        .map((e) => e.enabled),
+      twoPackage ? [true, false, true, false, true, false] : []
+    );
+  }
 });

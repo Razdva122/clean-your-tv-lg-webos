@@ -100,7 +100,7 @@ Per disinstallare dal televisore, in Root Home apri **Impostazioni → Avanzate 
 
 Se il programma di installazione sulla TV richiede Home Chooser, installalo e aprilo prima di installare Home. Se Clean Your TV gestisce già il tasto Home, ripristina prima LG Home in Clean Your TV. Poi scegli il launcher in Home Chooser.
 
-Il programma di installazione sul TV usa automaticamente Home Chooser se installato. Se la configurazione si ferma, seleziona LG Home in Home Chooser e controlla di nuovo lo stato.
+Sul televisore scegli chi gestisce il tasto Home. Se installato, Home Chooser è preselezionato. Puoi scegliere **Clean Your TV**. Senza Home Chooser è disponibile solo **Clean Your TV**. Se la configurazione si ferma, seleziona LG Home in Home Chooser e controlla di nuovo lo stato.
 
 **Computer o Android**
 

@@ -31,7 +31,7 @@ PRODUCT = Path('/var/lib/clean-your-tv-installation')
 PROFILE = target('localhost', 'no-root', connection='root-ssh')
 ID = re.compile(r'[a-f0-9]{32}')
 PIN = re.compile(r'[a-f0-9]{64}')
-STAGES = {'reserved', 'pairing', 'packages', 'updates', 'complete'}
+STAGES = {'reserved', 'pairing', 'inventory', 'packages', 'updates', 'complete'}
 PAIRING_CODES = {'pairing-unavailable', 'pairing-rejected', 'pairing-timeout', 'inventory-unavailable'}
 ERROR_CODES = PAIRING_CODES | {
     'original-work-unverified', 'no-root-prerequisites', 'root-admission-changed',
@@ -249,7 +249,7 @@ class Coordinator:
         if 'removal' in record:
             return False
         stage = record['stage']
-        if stage in ('reserved', 'pairing'):
+        if stage in ('reserved', 'pairing', 'inventory'):
             try:
                 root = self.path(record['operation']) / 'payload'
                 _, files = manifest_at(root, record['payload_sha256'])
@@ -310,7 +310,14 @@ def removal_completed(removal, product=PRODUCT, *, require_current=True):
 
 def predecessor_clean(record, handoff):
     if 'removal' in record:
-        return removal_completed(record['removal'])
+        if not handoff:
+            return False
+        if handoff.get('removal') == record['removal']:
+            return removal_completed(record['removal'])
+        # A later desktop Root cleanup can supersede an earlier Homebrew
+        # cleanup. Require both proofs, including the live fence below.
+        if not removal_completed(record['removal'], require_current=False):
+            return False
     # Desktop cleanup has no Homebrew request binding. Fresh admission has
     # independently verified live absence and included this fence in the
     # reviewed candidate digest. Never retire partial work on this path.
@@ -540,12 +547,53 @@ def edition_reader():
     return edition
 
 
-def pairing_reader():
-    if __package__:
-        from . import pairing
-    else:
-        import pairing
-    return pairing
+def local_available(remote):
+    # Admission only reads state. No credential, pairing prompt or network probe.
+    try:
+        for method, field, kind in (
+            ('com.webos.applicationManager/listApps', 'apps', list),
+            ('com.webos.service.eim/getAllInputStatus', 'devices', list),
+            ('com.webos.applicationManager/getForegroundAppInfo', 'appId', str),
+            ('com.webos.service.tvpower/power/getPowerState', 'state', str),
+        ):
+            value = remote.luna(method, {}, timeout=5)
+            if value.get('returnValue') is not True or not isinstance(value.get(field), kind):
+                return False
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return True
+
+
+def local_inventory(root, fallback):
+    # Same bounded application/icon reader as the runtime. No remote URLs.
+    import base64
+    program = '''const read=require(process.argv[1]);
+Promise.all([read(),read.inputs()]).then(result=>process.stdout.write(JSON.stringify(result)),
+  ()=>process.exit(1));'''
+    try:
+        raw = subprocess.run(['/usr/bin/node', '-e', program, str(root/'supervisor/local-catalog.js')],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             env=ENV, check=True, timeout=20).stdout
+        apps, inputs = json.loads(raw)
+        if not apps or len(apps) > 200 or not isinstance(inputs.get('devices'), list):
+            raise ValueError('Missing catalog')
+        icon = 'data:image/png;base64,' + base64.b64encode(fallback).decode('ascii')
+        inventory = {'apps': [], 'inputs': []}
+        for app in apps:
+            if app.get('hidden'):
+                continue
+            inventory['apps'].append(dict(id=app['id'], title=app['title'], icon=app['icon'] or icon,
+                                          iconColor=app.get('iconColor', '')))
+        for device in inputs['devices']:
+            if device.get('appId'):
+                inventory['inputs'].append(dict(appId=device['appId'], label=device.get('label')
+                                                or device.get('id') or device['appId']))
+        if not inventory['apps']:
+            raise ValueError('Empty catalog')
+        package.inventory_script(inventory)
+        return inventory
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError, AttributeError) as error:
+        raise UserError('Local TV inventory unavailable.', reason_code='no-root-prerequisites') from error
 
 
 def make_installer(coordinator, stage=None, pin=None, operation=None):
@@ -571,13 +619,14 @@ def make_installer(coordinator, stage=None, pin=None, operation=None):
 
 def inspect_candidate(installer, pin):
     reader = edition_reader()
-    if reader.decision(reader.LocalReads()) != 'external_no_root':
+    if reader.decision(reader.LocalReads()) not in ('external_no_root', 'qa_local_c3'):
         return answer('unavailable', 'root-admission-changed')
+    from cytv.home_chooser import require_lg_home
+    require_lg_home(installer)
     installer.require_fresh_single_tile()
     installer.check_no_root_alternative(allow_clean_root_handoff=True)
-    # Actual local pairing facility is a prerequisite to presenting setup.
-    if not pairing_reader().available():
-        return answer('unavailable', 'pairing-unavailable')
+    if not local_available(installer.remote):
+        return answer('unavailable', 'no-root-prerequisites')
     manifest = installer.manifest
     graphics = installer.tv_info['graphics_resolution']
     versions = {'home': manifest['home_version'], 'helper': manifest['helper_version']}
@@ -589,10 +638,11 @@ def inspect_candidate(installer, pin):
     if storage.f_bavail * storage.f_frsize < sum(files[name]['size'] for name in members):
         return answer('unavailable', 'tv-storage-full')
     supervisor = json.loads(read_member(installer.payload.parent, files, 'supervisor/bundle.json'))
-    if supervisor.get('product_schema') != 2:
+    if (supervisor.get('product_schema') != 2
+            or not {'local-catalog.js', 'local-data.js'} <= set(supervisor.get('files', {}))):
         return answer('unavailable', 'no-root-payload-invalid')
     reviewed = {'schema': 1, 'payload_sha256': pin, 'edition': 'no-root',
-                'graphics': graphics, 'versions': versions, 'system_updates': True}
+                'graphics': graphics, 'versions': versions, 'system_updates': True, 'provider': 'local-v1'}
     predecessor = getattr(installer, '_root_handoff', None)
     if predecessor is not None:
         reviewed['clean_root_predecessor'] = predecessor
@@ -608,13 +658,13 @@ def reserve_setup(coordinator, stage, pin, operation, candidate):
         removal = predecessor.get('removal')
         if (predecessor['operation'] == operation or
                 (not removal and predecessor['stage'] != 'complete') or
-                (removal and not removal_completed(removal))):
+                (removal and not removal_completed(removal, require_current=False))):
             raise UserError('The original setup still owns this TV.', reason_code='existing-installation')
         installer = make_installer(coordinator, stage, pin)
         approved = inspect_candidate(installer, pin)
         handoff = getattr(installer, '_root_handoff', None)
         if (approved.get('candidate_sha256') != candidate or not handoff
-                or (removal and handoff.get('removal') != removal) or not predecessor_clean(predecessor, handoff)):
+                or not predecessor_clean(predecessor, handoff)):
             raise UserError('Reviewed setup changed.', reason_code='root-admission-changed')
         try:
             retire_worker(coordinator.path(predecessor['operation']) / 'payload', predecessor['payload_sha256'])
@@ -741,29 +791,31 @@ def perform(coordinator, root, record, *, resume):
 
     pending = store.pending(PROFILE)
     result = None
-    needs_fresh_pairing = (record['stage'] in ('reserved', 'pairing') or record['stage'] == 'packages'
+    needs_fresh_inventory = (record['stage'] in ('reserved', 'pairing', 'inventory') or record['stage'] == 'packages'
                            and pending is None and package_completion(store) is None)
-    if not resume or needs_fresh_pairing:
+    if not resume or needs_fresh_inventory:
         if pending is not None:
             raise ValueError('Original package operation remains unresolved')
         recheck_admission()
-        checkpoint('pairing')
+        checkpoint('inventory')
         _, files = manifest_at(root, pin)
-        inventory, key = pairing_reader().collect(read_member(root, files, 'no-root/fallback.png'),
-                                                  allow_missing_inputs=installer.may_omit_no_root_inputs)
-        # Pairing and inventory transfer can yield to another client. Repeat all
+        read_member(root, files, 'supervisor/local-catalog.js')
+        inventory = local_inventory(root, read_member(root, files, 'no-root/fallback.png'))
+        # Inventory transfer can yield to another client. Repeat all
         # admission checks with fresh graphics and current firmware evidence.
         installer.__dict__.pop('_graphics_paths', None)
         recheck_admission()
         def before_staging():
             reader = edition_reader()
-            if reader.decision(reader.LocalReads()) != 'external_no_root':
+            if reader.decision(reader.LocalReads()) not in ('external_no_root', 'qa_local_c3'):
                 raise UserError('Root admission changed.', reason_code='root-admission-changed')
+            from cytv.home_chooser import require_lg_home
+            require_lg_home(installer)
             installer.prepare_install_helper(False)
 
         installer.before_no_root_staging = before_staging
         checkpoint('packages')
-        result = installer.install(inventory, ssap_key=key)
+        result = installer.install(inventory, local_data=True)
     elif record['stage'] == 'packages' and pending:
         if pending.get('action') != 'install' or pending.get('recovery_protocol') != no_root_observer.PROTOCOL:
             raise ValueError('Original stream cannot resume')
@@ -802,7 +854,7 @@ def perform(coordinator, root, record, *, resume):
         raise ValueError('Original supervisor completion cannot be verified')
     helper = helper_observation(installer)
     checkpoint('complete', result={
-        'installed': 'no-root', 'packages_verified': True, 'configuration_verified': True,
+        'installed': 'no-root', 'provider': 'local-v1', 'packages_verified': True, 'configuration_verified': True,
         'launch_requested': record['launch_requested'], 'activation_cancelled': record['activation_cancelled'],
         'helper_running': helper == 'running', 'helper_observation': helper,
         'system_updates': True, 'hardware_verified': False,

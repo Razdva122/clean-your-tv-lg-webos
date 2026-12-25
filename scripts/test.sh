@@ -90,9 +90,14 @@ node tests/renewal-storage.cjs
 node tests/renewal-diagnostics.cjs
 node tests/settings-diagnostics.cjs
 node tests/helper-entry.cjs
+node --test single-home/tests/{pairing,service,storage,product-bootstrap}.cjs
+"$PYTHON" single-home/tests/product_package.py
+"$PYTHON" single-home/tests/desktop_setup_package.py
 node tests/helper-service-status.cjs
 node tests/helper-published-ui.cjs
 node --test tests/screensaver-{policy,controller,lg,helper,transport,idle,media,settings,native,native-wiring}.cjs root-edition/service/test-screensaver{,-register}.cjs
+node homebrew/tests/startup-input.cjs
+node homebrew/tests/legacy-guard.cjs
 node tests/home-control.cjs
 node tests/home-control-bridge.cjs
 node tests/home-control-jail.cjs
@@ -164,6 +169,7 @@ if has installer; then
   "$PYTHON" -m unittest discover -s homebrew/tests -p test_payload.py
   node homebrew/tests/runtime.cjs
   node homebrew/tests/bridge.cjs
+  node homebrew/tests/local-data.cjs
   node homebrew/tests/diagnostics.cjs
   node homebrew/tests/setup-progress.cjs
   node homebrew/tests/ui.cjs

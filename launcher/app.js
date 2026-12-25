@@ -1440,6 +1440,8 @@
     );
     // A cancelled or failed picker lookup must not discard the only usable
     // startup catalog. Only a newer applied result supersedes an older reply.
+    if (window.CYTVTwoPackage && apps && apps.length && window.HomeHelper)
+      window.HomeHelper.catalogReady();
     appliedCatalogRequest = request;
     appliedCatalogToken = token;
   }
@@ -3577,6 +3579,13 @@
     cancelGridWheel();
     restoreFocus();
   });
+  if (window.CYTVTwoPackage)
+    document.addEventListener('webOSRelaunch', function () {
+      // Pairing can return to an existing document after its first inventory
+      // request failed. Refresh even if WAM never sent a visibility transition.
+      if (window.HomeHelper && window.HomeHelper.needsCatalog())
+        refreshInstalledApps();
+    });
   HomePageVisibility.onChange(function () {
     if (HomePageVisibility.isHidden()) {
       homeWasHidden = true;

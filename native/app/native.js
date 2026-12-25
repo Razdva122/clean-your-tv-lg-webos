@@ -8,6 +8,8 @@ function monotonic() {
 }
 var root = '/media/developer/apps/usr/palm/applications/com.local.nativehome';
 var data = root + '/state';
+var twoPackage =
+  typeof CYTV_TWO_PACKAGE !== 'undefined' && CYTV_TWO_PACKAGE === true;
 var screensaverOwner = null;
 var screensaverPowerActive = false;
 var screensaverCatalogAt = null,
@@ -54,6 +56,10 @@ function generationCurrent() {
   return false;
 }
 if (!generationCurrent()) process.exit(0);
+function syncStartupInput() {
+  if (startupInput && ready && !stopping && !stopRequested)
+    startupInput.set(homeControl.enabled() && !homeControl.keepSource());
+}
 function block(close) {
   stopScreensaver();
   retirePreparedHome();
@@ -66,6 +72,7 @@ function block(close) {
   } catch (ignore) {}
   invalidatePresentation(close !== false);
   disableBoot();
+  if (startupInput) startupInput.set(false);
 }
 // Some TVs deny the service a stat of this state directory (ENOENT), so its boot
 // tick cannot see the Stop latch and would launch a stopped Helper at power-on.
@@ -104,8 +111,12 @@ function disableBoot() {
   }
 }
 function afterBootOff(f) {
-  if (!bootOff || bootOff.done) f();
-  else bootOff.waiters.push(f);
+  function drained() {
+    if (startupInput && bootOff) startupInput.drain(f);
+    else f();
+  }
+  if (!bootOff || bootOff.done) drained();
+  else bootOff.waiters.push(drained);
 }
 if (
   (automatic &&
@@ -576,6 +587,7 @@ function preparePreservedHome(worker) {
 function retireRibbon() {
   if (!ribbonSession) return;
   ribbonSession = null;
+  if (twoPackage) return;
   ribbonClosing = true;
   var timer = setTimeout(function () {
     finish(false);
@@ -655,7 +667,13 @@ function closeOwnedHome(terminal) {
             replies[route] = 'invalid';
             return finish('unknown');
           }
-          if (reply.returnValue) return finish('closed');
+          if (
+            reply.returnValue ||
+            (reply.errorCode === 40 &&
+              reply.errorText === 'com.gathin.tvhome is not running') ||
+            (reply.errorCode === 1 && reply.errorText === 'app is not running')
+          )
+            return finish('closed');
           replies[route] = 'refused';
           // Developer Mode may expose a separate close route. Both attempts
           // share the deadline and only target the canonical Home popup.
@@ -788,7 +806,8 @@ function launchHome(reason, done) {
   var worker = child;
   var retained =
     reason === 'home' &&
-    lastForeground === 'com.gathin.tvhome' &&
+    (lastForeground === 'com.gathin.tvhome' ||
+      (twoPackage && presentation.sameSource(lastForeground))) &&
     presentation.active();
   var generation = presentation.begin(reason, retained);
   var ir = reason === 'home' && irHomeGuard;
@@ -1321,6 +1340,19 @@ function visitLG(done) {
   }
   open();
 }
+var startupInput = twoPackage
+  ? require('./startup-input').open(storage, data, log, function () {
+      return (
+        ready &&
+        !stopping &&
+        !stopRequested &&
+        generationCurrent() &&
+        !fs.existsSync(data + '/blocked') &&
+        homeControl.enabled() &&
+        !homeControl.keepSource()
+      );
+    })
+  : null;
 var homeControl = require('./home-control')(
   fs,
   data,
@@ -1411,6 +1443,7 @@ function readInputs() {
 function screensaverRequest(request, current, respond) {
   if (!screensaverOwner) {
     screensaverOwner = require('./screensaver-owner')({
+      sharedHome: twoPackage,
       service: service,
       now: monotonic,
       log: log,
@@ -1503,6 +1536,22 @@ function screensaverRequest(request, current, respond) {
       ) {
         screensaverCatalogAt = currentTime;
         screensaverCatalogIds = ids.slice();
+      }
+      // A partial upgrade must never launch a screensaver intent into a
+      // desktop Home that would interpret it as an ordinary activation.
+      if (twoPackage) {
+        try {
+          var home = JSON.parse(
+            fs.readFileSync(
+              '/media/developer/apps/usr/palm/applications/com.gathin.tvhome/appinfo.json',
+              'utf8'
+            )
+          );
+          if (home.id !== 'com.gathin.tvhome' || home.cytvTwoPackage !== true)
+            ids = [];
+        } catch (_) {
+          ids = [];
+        }
       }
       owner.installed(ids);
       if (!screenWatch || typeof screenWatch.foreground !== 'function')
@@ -1814,9 +1863,11 @@ function handleHomeRequest(channel, request, respond) {
       });
     else if (request.method === 'setHomeControl') {
       homeControl.set(request.enabled);
+      syncStartupInput();
       respond({ returnValue: true, enabled: homeControl.enabled() });
     } else if (request.method === 'setKeepSource') {
       homeControl.setKeepSource(request.enabled);
+      syncStartupInput();
       log({ event: 'keep-source', enabled: homeControl.keepSource() });
       respond({
         returnValue: true,
@@ -2315,6 +2366,7 @@ function start(recovering) {
         }
         worker.stdin.write(homeControl.enabled() ? 'E' : 'D');
         log({ event: 'worker-ready', homeEnabled: homeControl.enabled() });
+        syncStartupInput();
         preparePreservedHome(worker);
       }
       if (line === 'HOME') {
@@ -2594,7 +2646,10 @@ function checkResumeForeground() {
       // LG Home can flash while firmware is still restoring the input.
       var now = monotonic();
       if (lgHomeSince === null) lgHomeSince = now;
-      if (now - lgHomeSince < 1500) return;
+      // Only delay the pair when an input can still be restored. Keep
+      // the power, reconnect, foreground and popup checks in either case.
+      if ((!twoPackage || homeControl.keepSource()) && now - lgHomeSince < 1500)
+        return;
       // LG can be the card underneath the restored popup. A fresh scalar
       // read still works on older firmware without window information.
       if (screenWatch.homePopup) {
@@ -3261,8 +3316,13 @@ var screenWatch = require('./screen-watch')(
       resumeGuardUntil = now + 30000;
       resumeRetries = 0;
       lgHomeSince = isStockHome(lastForeground) ? now : null;
+      // Start the same guarded foreground check on settled wake instead of
+      // waiting for the next controller tick. Keep the tick for unavailable data.
+      if (twoPackage && !homeControl.keepSource() && canResumeLaunch())
+        checkResumeForeground();
     }
   },
-  enrollment.savedKey
+  enrollment.savedKey,
+  service
 );
 if (diagnosticUntil) syncDiagnosticWindows();

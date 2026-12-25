@@ -43,6 +43,9 @@ module.exports = function (options) {
     active: function () {
       return active;
     },
+    sameSource: function (id) {
+      return !!id && active && reason === 'home' && id === source;
+    },
     sourceRevision: function () {
       return sourceRevision;
     },

@@ -307,3 +307,20 @@ test('No-root global mode keeps the owner armed outside Home without accepting H
   f.owner.foreground(null);
   assert.equal(f.context().globalEligible, false);
 });
+
+test('two-package global eligibility requires Home, an active owner and an external app', async () => {
+  const f = fixture({ sharedHome: true });
+  f.owner.installed(['com.gathin.tvhome', 'com.local.nativehome']);
+  f.owner.foreground('com.example.video');
+  const reply = f.owner.handle('screensaverConfigure', {
+    ...config,
+    scope: 'global'
+  });
+  assert.equal(reply.available, true);
+  assert.equal(f.context().globalEligible, true);
+  f.owner.foreground('com.gathin.tvhome');
+  assert.equal(f.context().globalEligible, false);
+  assert.equal((await f.owner.handle('screensaverPreview', {})).started, false);
+  f.owner.installed(['com.local.nativehome']);
+  assert.equal(f.context().popupSupported, false);
+});

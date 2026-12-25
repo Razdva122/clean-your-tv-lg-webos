@@ -301,7 +301,10 @@ class InstallerPackageTests(unittest.TestCase):
             build.stage_sources(staged / 'tv')
             build.stage_websockets(staged.parent)
             completed = subprocess.run([sys.executable, '-I', '-B', '-S', '-c',
-                'import sys; sys.path.insert(0, sys.argv[1]); from cytv.operations import Installer',
+                'import sys; sys.path.insert(0, sys.argv[1]); from cytv.operations import Installer; '
+                'from cytv.tv import SSAP; from types import SimpleNamespace; '
+                'client=SimpleNamespace(host="localhost",call=lambda _:dict(launchPoints=[dict(id="app",title="App")],devices=[],apps=[])); '
+                'assert SSAP.inventory(client,b"fallback")["apps"][0]["id"]=="app"',
                 directory], capture_output=True, text=True)
             self.assertEqual(completed.returncode, 0, completed.stderr)
 
