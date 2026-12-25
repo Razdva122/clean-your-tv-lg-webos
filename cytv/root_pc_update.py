@@ -5,7 +5,7 @@ import re
 import shlex
 import time
 
-from . import gen2_profile, package, system_updater_remove
+from . import package, root_profile_inspector, system_updater_remove
 from .errors import UserError
 from .operations import BASE, SYSTEM_UPDATER_STATE
 
@@ -133,10 +133,10 @@ def _capture(installer, expected):
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             try:
-                profile = gen2_profile._call_home_function(installer, app, _ROOT_PROFILE, [{'version': expected}])
+                profile = root_profile_inspector._call_home_function(installer, app, _ROOT_PROFILE, [{'version': expected}])
                 if isinstance(profile, dict) and set(profile) == {'schema', 'inventory', 'config', 'settings'}:
                     return profile
-            except (gen2_profile._PageChanging, gen2_profile._PageMissing, OSError, SSHException):
+            except (root_profile_inspector._PageChanging, root_profile_inspector._PageMissing, OSError, SSHException):
                 pass
             except (RuntimeError, EOFError, ValueError, KeyError, TypeError):
                 break

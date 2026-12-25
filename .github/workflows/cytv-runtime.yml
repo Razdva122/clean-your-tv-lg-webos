@@ -70,7 +70,6 @@ jobs:
       - name: Test Windows installer fixtures
         env:
           QT_QPA_PLATFORM: offscreen
-          # Match discovery's bare sibling imports in the Gen2 fixtures.
           PYTHONPATH: tests/cytv
         run: >-
           python -m unittest -v
@@ -80,7 +79,6 @@ jobs:
           test_desktop_recovery
           test_helper_startup
           test_system_updates
-          test_gen2_pc_device
   runtime:
     if: ${{ !inputs.windows_fixtures }}
     strategy:
