@@ -78,6 +78,13 @@
         1232
       ],
       "summary": "Distinguish a hidden Helper state directory from a missing controller PID"
+    },
+    {
+      "pr": 1244,
+      "issues": [
+        1167
+      ],
+      "summary": "Defer No-root Helper relay cleanup to avoid a Node 8.12 abort"
     }
   ],
   "excluded": [],
