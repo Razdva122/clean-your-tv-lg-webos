@@ -183,9 +183,12 @@ async function home(browser, userAgent) {
           }
           if (uri.endsWith('/getSystemInfo'))
             reply = { returnValue: true, UHD: false };
+          if (uri === 'luna://com.palm.connectionmanager/getStatus')
+            reply = { returnValue: true, wired: { state: 'connected' } };
           if (
             uri === 'luna://com.webos.applicationManager/launch' &&
             (payload.id.startsWith('test.window.') ||
+              payload.id === 'com.webos.app.firstuse-overlay' ||
               payload.id === 'com.palm.app.settings')
           ) {
             native.replyToLaunch = (returnValue) => {
@@ -581,6 +584,108 @@ async function lgSettingsHandoff(browser) {
   }
 }
 
+async function networkSettingsHandoff(browser) {
+  const { page, errors } = await home(browser);
+  const button = page.locator('#btnWifi');
+  const calls = (uri) =>
+    page.evaluate(
+      (uri) =>
+        tvFixture.calls.filter((c) => c.uri === uri).map((c) => c.payload),
+      uri
+    );
+  const launches = () => calls('luna://com.webos.applicationManager/launch');
+  const reply = (ok) => page.evaluate((ok) => tvFixture.replyToLaunch(ok), ok);
+  const overlay = {
+    id: 'com.webos.app.firstuse-overlay',
+    params: { target: 'network' }
+  };
+  const network = {
+    id: 'com.palm.app.settings',
+    params: { target: 'network' }
+  };
+  const settings = { id: 'com.palm.app.settings', params: {} };
+  try {
+    await start(page, {});
+    await physical(page, 11, false, { handoffSupported: true });
+    await mode(page, 'full');
+    await page.locator('#btnSettings').hover();
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(
+      await page.locator('#btnWifi.is-focused').innerText(),
+      'Ethernet'
+    );
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await launches(), [overlay]);
+    await mode(page, 'full');
+    await reply(true);
+    assert.equal(
+      (await paint(page)).max,
+      0,
+      'Ethernet must uncover LG network settings'
+    );
+    assert.deepEqual(await calls(dismissURI), [{ generation: 11 }]);
+
+    // A reply from the previous Home cannot hide the new one or start a fallback.
+    await event(page, 'webOSRelaunch', {});
+    for (const ok of [true, false]) {
+      await button.click();
+      const before = await launches();
+      await event(page, 'webOSRelaunch', {});
+      await reply(ok);
+      await mode(page, 'full');
+      assert.deepEqual(await launches(), before);
+    }
+
+    for (const [attempts, accepted] of [
+      [2, true],
+      [3, true],
+      [3, false]
+    ]) {
+      const before = (await launches()).length;
+      await button.click();
+      for (let i = 1; i < attempts; i++) {
+        await reply(false);
+        await mode(page, 'full');
+      }
+      await reply(accepted);
+      assert.deepEqual(
+        (await launches()).slice(before),
+        [overlay, network, settings].slice(0, attempts)
+      );
+      if (accepted) {
+        await mode(page, 'closed');
+        await event(page, 'webOSRelaunch', {});
+      } else {
+        await mode(page, 'full');
+        assert.match(
+          await page.locator('#toast.shown').innerText(),
+          /Network settings/
+        );
+      }
+    }
+    // A missing reply must neither launch another panel nor block a later
+    // remote shortcut. Ignore the original launch if it eventually succeeds.
+    await page.clock.install();
+    const hides = await page.evaluate(() => tvFixture.hides);
+    assert.equal(hides, 3);
+    await button.click();
+    const pending = await launches();
+    await page.clock.fastForward(6000);
+    await reply(true);
+    assert.deepEqual(await launches(), pending);
+    assert.equal(await page.evaluate(() => tvFixture.hides), hides);
+    await page.clock.fastForward(100);
+    await page.evaluate(() => tvFixture.external());
+    await mode(page, 'closed');
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS Ethernet handoff, fallbacks, stale replies, refusal and timeout'
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function appHandoff(browser, userAgent = webOS6UA) {
   const { page, errors } = await home(browser, userAgent);
   const counters = () =>
@@ -938,6 +1043,7 @@ async function video(browser) {
       (browser) => appHandoff(browser, webOS5UA),
       appHandoff,
       lgSettingsHandoff,
+      networkSettingsHandoff,
       externalHandoff,
       stockHomeHandoff,
       (browser) => stockHomeHandoff(browser, true),
