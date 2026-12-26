@@ -297,6 +297,18 @@ function inspectEdition(result, stage, state, deps, evidence) {
     fallback = fresh
       ? { state: 'edition_unconfirmed', code: 'home_interfaces_unconfirmed' }
       : result;
+  // An active Chooser launcher can mask the TV's stock Home interfaces.
+  // Keep the action read-only until a new inspection can classify the TV.
+  if (
+    eligible &&
+    installation.migrate_available === false &&
+    result.home_chooser &&
+    result.home_chooser.installed === true &&
+    result.home_chooser.launcher_active === true
+  ) {
+    eligible = false;
+    fallback = { state: 'chooser_setup', home_chooser: result.home_chooser };
+  }
   if (typeof stage.editionInspector !== 'string')
     return Promise.resolve(fallback);
   if (eligible) evidence.checks['home-compatibility'] = 'unknown';
@@ -628,9 +640,12 @@ function run(args, deps, writer) {
                         )
                           return review;
                         if (
-                          ['fresh', 'installed', 'external_setup'].indexOf(
-                            review.state
-                          ) < 0
+                          [
+                            'fresh',
+                            'installed',
+                            'external_setup',
+                            'chooser_setup'
+                          ].indexOf(review.state) < 0
                         )
                           return alternative;
                         review.superseded_no_root_operation =

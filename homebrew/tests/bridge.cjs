@@ -551,6 +551,19 @@ async function rejects(fn, expectedMessage) {
     }
     return Promise.resolve(JSON.stringify(fresh));
   };
+  // Home Chooser can clear defaultApps.home while a launcher is active.
+  // Ask the owner to select LG Home before probing either edition.
+  fresh.installation.migrate_available = false;
+  fresh.home_chooser = { installed: true, launcher_active: true };
+  verdict = 'unconfirmed';
+  var handoff = await bootstrap.run(['inspect'], deps);
+  assert.equal(handoff.state, 'chooser_setup');
+  assert.equal(handoff.candidate_sha256, undefined);
+  assert.equal(probeCount, 0);
+  fresh.active_operation = { state: 'pending' };
+  assert((await bootstrap.run(['inspect'], deps)).active_operation);
+  fresh.active_operation = null;
+  fresh.home_chooser.launcher_active = false;
   for (var scenario of [
     ['root', 'fresh', undefined, 'pass'],
     ['external_root', 'external_setup', 'root_setup_on_computer', 'fail'],

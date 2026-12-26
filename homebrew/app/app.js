@@ -817,12 +817,16 @@
       button(existing, 'refresh', t('refresh'), refresh);
       button(existing, 'close', t('close'), close);
       addDiagnostics(inspected, 'existing_installation');
-    } else if (canInstall(inspected) || canPrepareForSetup()) {
+    } else if (
+      state === 'chooser_setup' ||
+      canInstall(inspected) ||
+      canPrepareForSetup()
+    ) {
       var preparing = state === 'prerequisites';
       begin(preparing ? 'prerequisites' : 'review', 'review');
       drawChecks();
       var actions;
-      if (preparing || canControlHome(inspected)) {
+      if (preparing || (canInstall(inspected) && canControlHome(inspected))) {
         paragraph('reviewBody');
         if (preparing) paragraph('runtimeBody');
         actions = controls();
@@ -839,7 +843,7 @@
           },
           'primary'
         );
-      } else if (homeChooserReady(inspected)) {
+      } else if (canInstall(inspected) && homeChooserReady(inspected)) {
         paragraph('homeChooserReviewBody');
         actions = controls();
         button(
@@ -1162,7 +1166,8 @@
         function () {
           busy = refreshing = false;
           if (!operation && !job && !inspected.active_operation) {
-            if (canInstall(inspected)) dailyHome(null);
+            if (canInstall(inspected) || inspected.state === 'chooser_setup')
+              dailyHome(null);
             var installedEdition = managedHome(inspected)
               ? 'root'
               : inspected.state === 'no_root_installed'

@@ -1095,14 +1095,19 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     await f.context.close();
     // Returning from Chooser offers installation only after LG Home is selected.
     f = await fixture({
-      state: 'fresh',
+      state: 'chooser_setup',
       pin: SHA,
       homeChooser: { installed: true, launcher_active: true }
     });
     p = f.page;
     await p.waitForSelector('[data-screen="review"]');
+    assert.equal(
+      await p.locator('#install,#install-home-chooser,#refresh').count(),
+      0
+    );
     assert((await p.textContent('main')).includes('select LG Home'));
     await p.evaluate(() => {
+      window.model.state = 'fresh';
       window.model.homeChooser = {
         installed: true,
         launcher_active: false,
