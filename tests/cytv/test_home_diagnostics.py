@@ -65,8 +65,9 @@ class HomeDiagnosticsTests(unittest.TestCase):
                     {'event':'launch','secret':'PAIRINGKEY'},
                     {'event':'home-diagnostic','session':'old','trigger':'home'},
                     {'event':'home-diagnostic','session':session,'trigger':'started','time':1},
-                    {'event':'home-diagnostic','session':session,'trigger':'foreground','foreground':'com.webos.app.home','foregroundAgeMs':0,'secret':'PAIRINGKEY'},
-                    {'event':'home-diagnostic','session':session,'trigger':'startup-foreground','id':'youtube.leanback.v4'},
+                    {'event':'home-diagnostic','session':session,'trigger':'foreground','foreground':'com.webos.app.home','foregroundAgeMs':0,'secret':'PAIRINGKEY',
+                     'openingKept':True,'watchedExit':False},
+                    {'event':'home-diagnostic','session':session,'trigger':'startup-foreground','id':'youtube.leanback.v4','openingKept':True},
                     {'event':'home-diagnostic','session':session,'trigger':'ir-home-unconfirmed',
                      'acceptedLaunches':2,'presentationContextRequested':True,'surface':'lg-home',
                      'secret':'PAIRINGKEY'},
@@ -114,6 +115,9 @@ class HomeDiagnosticsTests(unittest.TestCase):
             records = value['helper_diagnostics']['records']
             self.assertEqual(len(records), 16)
             self.assertEqual(records[14]['handoffState'], 'missing-generation-card-changed')
+            self.assertIs(records[1]['openingKept'], True)
+            self.assertIs(records[1]['watchedExit'], False)
+            self.assertNotIn('openingKept', records[2])
             self.assertFalse({'appId', 'foreground', 'id', 'displayId', 'generation'} & records[14].keys())
             self.assertEqual(records[12]['handoffState'], 'missing-generation')
             self.assertNotIn('handoffState', records[13])

@@ -33,6 +33,8 @@ static ssize_t fake_read(int,void*,size_t),fake_write(int,const void*,size_t);
 static uint64_t now;static int grabbed,ir_grabbed,step,irhome,lost,hangup,polls;static char pending;
 static int waiting_ir,returned_ir,magic_batch;
 static int home_held,forwarded[8],forward_count;
+static int panel_reports;
+static size_t passed;
 static const struct ev *batch;
 static size_t batch_size;
 /* One step per 100 ms poll. Code -1 = idle, 'D'/'E' = controller command on stdin.
@@ -96,8 +98,19 @@ static ssize_t fake_read(int fd,void*b,size_t size){(void)size;if(fd==0){*(char*
  }
  if(fd==(magic_batch?10:12)&&grabbed&&step<steps){struct ev e={0,0,script[step][0]<0?0:1,(uint16_t)(script[step][0]==-2?3:script[step][0]==-3?0:script[step][0]),script[step][1]};step++;memcpy(b,&e,sizeof e);return sizeof e;}errno=EAGAIN;return -1;}
 static ssize_t fake_write(int fd,const void*b,size_t size){
+ if(fd==1&&size>=6&&!memcmp(b,"PANEL ",6)){
+  assert(magic_batch&&batch);
+  assert(size==11&&!memcmp(b,"PANEL 5100\n",11));
+  assert(passed==1 || passed==4 || passed==6);
+  panel_reports++;
+ }
  if(fd==1){if(size==7&&!memcmp(b,"IRHOME\n",7))irhome++;if(size==8&&!memcmp(b,"IR_LOST\n",8))lost++;}
  if(fd==11){
+  if(magic_batch&&batch&&batch[0].code==139){
+   assert(passed<batch_size/sizeof *batch&&size==sizeof *batch);
+   assert(!memcmp(b,&batch[passed],size));
+   passed++;
+  }
   const struct ev*e=b;
   for(size_t i=0;i<size/sizeof*e;i++)if(e[i].code==773){
    assert(magic_batch&&forward_count<LENGTH(forwarded));
@@ -137,6 +150,23 @@ static void queued_cases(void){
  queued(taps,sizeof taps,0,27);
  queued(hold,sizeof hold,0,0);
  assert(forward_count==0);
+ /* WebOS 26 panel buttons. Forward every event, including autorepeat and
+  * key-up. Only a fresh Magic down can notify the active popup. */
+ const struct ev panels[]={
+   {5,100000,1,139,1},{5,200000,1,139,2},{5,300000,1,139,0},
+   {1700000005,100000,1,793,1},{1700000005,200000,1,793,0},
+   {5,100000,1,241,1},{5,200000,1,241,0},
+   {5,100000,1,115,1},{5,200000,1,115,0},
+   {1,100000,1,139,1},{1,200000,1,139,0},
+   {0,0,1,241,1},{0,0,1,241,0},
+   {5,100000,3,139,1},{5,200000,0,0,0}
+ };
+ queued(panels,sizeof panels,0,0);
+ assert(passed==LENGTH(panels)&&panel_reports==3);
+ magic_batch=0;
+ queued(panels,sizeof panels,0,0);
+ assert(panel_reports==3);
+ magic_batch=1;
  /* Switch both directions while Home is held. Stop while the third
   * forwarded press is still down, so cleanup must send the last up. */
  static const int modes[][2]={{'D',0},{773,1},{'E',0},{773,2},{773,0},

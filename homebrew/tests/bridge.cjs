@@ -132,6 +132,13 @@ async function rejects(fn, expectedMessage) {
     { operation: ID, candidate: SHA, prepareSupervisor: 'true' },
     { operation: ID, candidate: SHA, activateAfterInstall: 'true' },
     { operation: ID, candidate: SHA, homeChooser: 'true' },
+    { operation: ID, candidate: SHA, cytvHome: true },
+    {
+      operation: ID,
+      candidate: SHA,
+      cytvHome: 'true',
+      activateAfterInstall: true
+    },
     {
       operation: ID,
       candidate: SHA,
@@ -488,6 +495,25 @@ async function rejects(fn, expectedMessage) {
   assert(chooserArgs.includes('--home-chooser'));
   assert(chooserArgs.includes('--homebrew-setup'));
   assert(!chooserArgs.includes('--activate-after-install'));
+  await bootstrap.run(
+    [
+      'install',
+      '--operation',
+      ID,
+      '--candidate',
+      SHA,
+      '--activate-after-install',
+      '--cytv-home'
+    ],
+    deps
+  );
+  var localArgs = executed[executed.length - 1].args;
+  assert(
+    localArgs.includes('--cytv-home') &&
+      localArgs.includes('--activate-after-install') &&
+      localArgs.includes('--homebrew-setup')
+  );
+  assert(!localArgs.includes('--home-chooser'));
   var recoverySelections = [];
   deps.runtime.inspect = function (root, recovery) {
     recoverySelections.push(recovery);
@@ -593,6 +619,17 @@ async function rejects(fn, expectedMessage) {
     noRootCalls.map((args) => args[0]),
     ['status']
   );
+  verdict = 'qa_local_c3';
+  const counts = [];
+  const qa = await bootstrap.run(['inspect'], deps, {
+    mark(n) {
+      counts.push(n);
+    }
+  });
+  assert.deepEqual([...new Set(counts)], [1, 3, 4, 5, 6, 7]);
+  assert.equal(qa.qa_local_c3, true);
+  assert.equal(qa.state, 'no_root_ready');
+  assert.equal(qa.checks['home-compatibility'], 'pass');
   verdict = 'external_no_root';
   var noRootReady = await bootstrap.run(['inspect'], deps);
   assert.equal(noRootReady.state, 'no_root_ready');
@@ -600,7 +637,7 @@ async function rejects(fn, expectedMessage) {
   assert.equal(noRootReady.candidate_sha256, SHA);
   assert.deepEqual(
     noRootCalls.map((args) => args[0]),
-    ['status', 'status', 'inspect']
+    ['status', 'status', 'inspect', 'status', 'inspect']
   );
   var noRootStarted = await bootstrap.run(
     ['no-root-start', '--operation', ID, '--candidate', SHA],
@@ -671,7 +708,7 @@ async function rejects(fn, expectedMessage) {
     (await bootstrap.run(['inspect'], deps)).state,
     'edition_unconfirmed'
   );
-  assert.equal(probeCount, 9);
+  assert.equal(probeCount, 10);
   for (const state of ['conflict', 'migration_required', 'recovery_required']) {
     fresh.state = state;
     const inspected = await bootstrap.run(['inspect'], deps);
@@ -682,7 +719,7 @@ async function rejects(fn, expectedMessage) {
   }
   assert.equal(
     probeCount,
-    9,
+    10,
     'metadata alone does not repeat the admission probe'
   );
   deps.execute = originalExecute;
@@ -695,6 +732,7 @@ async function rejects(fn, expectedMessage) {
   };
   var prerequisites = await bootstrap.run(['inspect'], deps);
   assert.equal(prerequisites.state, 'prerequisites');
+  assert.equal(prerequisites.home_chooser.installed, false);
   assert.equal(prerequisites.checks['installer-payload'], 'pass');
   assert.equal(prerequisites.checks['python-runtime'], 'pending');
   assert.equal(prerequisites.checks['installer-staging'], 'pending');

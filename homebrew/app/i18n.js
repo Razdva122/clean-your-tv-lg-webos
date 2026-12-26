@@ -1556,6 +1556,99 @@
   Object.keys(rows).forEach(function (code) {
     rows[code] = rows[code].concat(homeChooserCopy[code], chooserSetup[code]);
   });
+  keys.push('homeButtonOwner', 'chooserAbsent');
+  var ownerCopy = {
+    'en': ['Home button', 'Home Chooser is not installed'],
+    'ru': ['Кто управляет кнопкой Home?', 'Home Chooser отсутствует'],
+    'de': ['Home-Taste', 'Home Chooser ist nicht installiert'],
+    'es': ['Botón Home', 'Home Chooser no está instalado'],
+    'pt-BR': ['Botão Home', 'Home Chooser não está instalado'],
+    'fr': ['Bouton Home', 'Home Chooser n’est pas installé'],
+    'it': ['Tasto Home', 'Home Chooser non è installato'],
+    'ko': ['홈 버튼', 'Home Chooser가 설치되지 않았습니다'],
+    'hi': ['Home बटन', 'Home Chooser इंस्टॉल नहीं है'],
+    'pl': ['Przycisk Home', 'Home Chooser nie jest zainstalowany'],
+    'cs': ['Tlačítko Home', 'Home Chooser není nainstalován'],
+    'zh-Hans': ['主页键', '未安装 Home Chooser'],
+    'zh-Hant': ['首頁鍵', '未安裝 Home Chooser']
+  };
+  Object.keys(rows).forEach(function (code) {
+    rows[code] = rows[code].concat(ownerCopy[code]);
+  });
+  var localCopy = {
+    en: [
+      'Read TV data locally',
+      'Install No-root? Home Helper will use local TV services for apps, inputs, foreground and power status. No network pairing is required.'
+    ],
+    ru: [
+      'Чтение данных телевизора',
+      'Установить No-root? Home Helper получит список приложений и входов, активное окно и состояние питания через службы телевизора. Сетевое сопряжение не требуется.'
+    ],
+    cs: [
+      'Čtení dat z TV',
+      'Nainstalovat No-root? Home Helper načte aplikace, vstupy, aktivní okno a stav napájení přímo z TV bez síťového párování.'
+    ],
+    de: [
+      'TV-Daten lokal lesen',
+      'No-root installieren? Home Helper liest Apps, Eingänge, aktives Fenster und Betriebszustand lokal ohne Netzwerkkopplung.'
+    ],
+    es: [
+      'Leer datos locales del TV',
+      '¿Instalar No-root? Home Helper leerá las apps, entradas, ventana activa y estado de energía del TV sin vinculación por red.'
+    ],
+    'pt-BR': [
+      'Ler dados locais da TV',
+      'Instalar No-root? O Home Helper usará serviços locais da TV para ler apps, entradas, janela ativa e estado de energia sem pareamento de rede.'
+    ],
+    fr: [
+      'Lire les données locales du téléviseur',
+      'Installer No-root ? Home Helper lira les applications, les entrées, la fenêtre active et l’état d’alimentation du téléviseur sans couplage réseau.'
+    ],
+    it: [
+      'Leggi i dati locali della TV',
+      'Installare No-root? Home Helper leggerà app, ingressi, finestra attiva e stato di alimentazione dalla TV senza abbinamento di rete.'
+    ],
+    pl: [
+      'Odczyt danych z telewizora',
+      'Zainstalować No-root? Home Helper pobierze aplikacje, wejścia, aktywne okno i stan zasilania z telewizora bez parowania sieciowego.'
+    ],
+    ko: [
+      'TV 데이터 직접 읽기',
+      'No-root를 설치할까요? Home Helper는 네트워크 페어링 없이 TV에서 앱, 입력, 활성 창 및 전원 상태를 읽습니다.'
+    ],
+    hi: [
+      'टीवी से स्थानीय डेटा पढ़ें',
+      'No-root इंस्टॉल करें? Home Helper नेटवर्क पेयरिंग के बिना टीवी से ऐप, इनपुट, सक्रिय विंडो और पावर की स्थिति पढ़ेगा।'
+    ],
+    'zh-Hans': [
+      '读取电视本地数据',
+      '安装 No-root？Home Helper 将直接读取电视的应用、输入、活动窗口和电源状态，无需网络配对。'
+    ],
+    'zh-Hant': [
+      '讀取電視本機資料',
+      '安裝 No-root？Home Helper 將直接讀取電視的應用程式、輸入、使用中視窗和電源狀態，無需網路配對。'
+    ]
+  };
+  var previousSetup = {
+    'en': 'Could not verify the previous installation or its removal. No new installation started.',
+    'ru': 'Не удалось подтвердить состояние прежней установки или её удаление. Новая установка не началась.',
+    'de': 'Die vorherige Installation oder ihre Entfernung konnte nicht bestätigt werden. Keine neue Installation gestartet.',
+    'es': 'No se pudo verificar la instalación anterior o su eliminación. No se inició otra instalación.',
+    'pt-BR':
+      'Não foi possível verificar a instalação anterior ou sua remoção. Nenhuma nova instalação foi iniciada.',
+    'fr': 'Impossible de vérifier l’installation précédente ou sa suppression. Aucune nouvelle installation lancée.',
+    'it': 'Impossibile verificare la precedente installazione o la sua rimozione. Nessuna nuova installazione avviata.',
+    'ko': '이전 설치 또는 삭제를 확인할 수 없어 새 설치를 시작하지 않았습니다.',
+    'hi': 'पिछली स्थापना या उसके हटाए जाने की पुष्टि नहीं हो सकी। नई स्थापना शुरू नहीं हुई।',
+    'pl': 'Nie udało się potwierdzić poprzedniej instalacji lub jej usunięcia. Nie rozpoczęto nowej instalacji.',
+    'cs': 'Předchozí instalaci nebo její odebrání nelze ověřit. Nová instalace nebyla zahájena.',
+    'zh-Hans': '无法验证之前的安装或卸载状态。尚未开始新安装。',
+    'zh-Hant': '無法驗證先前的安裝或移除狀態。尚未開始新安裝。'
+  };
+  keys.push('localInventory', 'localInstallConfirm', 'previousSetupUnverified');
+  Object.keys(rows).forEach(function (code) {
+    rows[code] = rows[code].concat(localCopy[code], previousSetup[code]);
+  });
   var names = {
     'en': 'English',
     'de': 'Deutsch',

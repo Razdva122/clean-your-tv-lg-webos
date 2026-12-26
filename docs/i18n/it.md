@@ -12,6 +12,8 @@ Premi l’immagine del tuo dispositivo. I pulsanti scaricano l’ultima versione
 [![Scarica — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Scarica — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
+Se Homebrew Channel mostra entrambi i programmi di installazione, scegli **CYTV Root Setup** solo su una TV con accesso root. Con Developer Mode senza root, apri **CYTV No-root Setup**. Conferma l’aggiunta del catalogo e installa prima CYTV Home e poi CYTV Helper. Torna a Setup dopo ogni installazione. Quando vedi 2/2, apri Helper e conferma l’abbinamento LG.
+
 <a id="scegliere-ledizione"></a>
 
 <a id="prerequisiti"></a>
@@ -68,6 +70,8 @@ L’assistente usa inizialmente la lingua del sistema e salva una scelta esplici
 3. No-root: inserisci il codice di Developer Mode e accetta la richiesta sulla TV. Root: usa le credenziali SSH esistenti. Accetta una nuova identità SSH solo per la tua TV su una rete fidata. Se una chiave salvata cambia, fermati e verifica il motivo.
 4. Segui la procedura guidata. Tieni la TV accesa, non cambiare rete e lascia CYTV aperto fino al termine. Non forzare l’arresto dell’app Android.
 
+Il link con la stella nella schermata dei risultati apre il progetto su GitHub. Puoi chiudere il programma di installazione senza aprire il link.
+
 **Manutenzione → Controlla solo lo spazio**. Scegli una TV No-root associata (Developer Mode). Solo stime. Nessun pacchetto verrà inviato.
 
 Se manca spazio per il pacchetto completo alla prima installazione di No-root tramite Developer Mode, CYTV può mostrare due stime. Conferma solo se desideri video a 1080p e immagini statiche senza i video 4K inclusi. Invio annulla. Se l’installazione si interrompe, conserva la connessione salvata e i dati di ripristino. Per completare la configurazione è necessario verificare tutti i pacchetti. Dopo un’interruzione può servire una disinstallazione separata. È possibile rimuovere solo i pacchetti verificati di questa installazione.
@@ -98,7 +102,7 @@ Per disinstallare dal televisore, in Root Home apri **Impostazioni → Avanzate 
 
 Se il programma di installazione sulla TV richiede Home Chooser, installalo e aprilo prima di installare Home. Se Clean Your TV gestisce già il tasto Home, ripristina prima LG Home in Clean Your TV. Poi scegli il launcher in Home Chooser.
 
-Il programma di installazione sul TV usa automaticamente Home Chooser se installato. Se la configurazione si ferma, seleziona LG Home in Home Chooser e controlla di nuovo lo stato.
+Sul televisore scegli chi gestisce il tasto Home. Se installato, Home Chooser è preselezionato. Puoi scegliere **Clean Your TV**. Senza Home Chooser è disponibile solo **Clean Your TV**. Se la configurazione si ferma, seleziona LG Home in Home Chooser e controlla di nuovo lo stato.
 
 **Computer o Android**
 

@@ -4,15 +4,14 @@ var fs = require('fs'),
   claim = require('./boot-state').claim;
 var service = new Service('com.local.nativehome.service');
 var secureState = require('./state-permissions');
+var appState =
+  '/media/developer/apps/usr/palm/applications/com.local.nativehome/state';
 secureState(__dirname + '/state', function (x) {
   console.error(JSON.stringify(x));
 });
-secureState(
-  '/media/developer/apps/usr/palm/applications/com.local.nativehome/state',
-  function (x) {
-    console.error(JSON.stringify(x));
-  }
-);
+secureState(appState, function (x) {
+  console.error(JSON.stringify(x));
+});
 var name = 'com.local.nativehome.boot';
 function read() {
   try {
@@ -35,6 +34,25 @@ function boot() {
     fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(),
     fs.readFileSync('/proc/stat', 'utf8')
   );
+}
+// A TV without a network can start every boot at the same fixed date with the
+// same restored boot_id. Its saved claim then names the new boot too. tmpfs does
+// not survive a power cut, so a claim without its marker belongs to an old boot.
+var claimMarker = '/tmp/nativehome-boot-claim';
+function markClaim() {
+  try {
+    fs.writeFileSync(claimMarker, '1');
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function claimedState() {
+  var state = read();
+  // Without a durable marker, keep the saved claim: never start twice per boot.
+  if (state.boot && !fs.existsSync(claimMarker) && markClaim())
+    delete state.boot;
+  return state;
 }
 function call(uri, args, cb) {
   service.call(uri, args, function (m) {
@@ -96,6 +114,7 @@ service.register('disable', function (m) {
 service.register('enable', function (m) {
   try {
     save({ enabled: true, boot: boot(), schema: 3 });
+    markClaim();
     m.respond({ returnValue: true });
   } catch (e) {
     m.respond({ returnValue: false, errorText: String(e) });
@@ -107,7 +126,7 @@ service.register('tick', function (m) {
       complete(m, { blocked: true });
       return;
     }
-    var state = read(),
+    var state = claimedState(),
       next = claim(state, boot(), blocked()),
       activity = m.payload && m.payload.$activity,
       verifiedInterval =
@@ -178,10 +197,7 @@ function readDebug(p) {
 function blocked() {
   return ['blocked', 'watchdog'].some(function (name) {
     try {
-      fs.statSync(
-        '/media/developer/apps/usr/palm/applications/com.local.nativehome/state/' +
-          name
-      );
+      fs.statSync(appState + '/' + name);
       return true;
     } catch (e) {
       return e.code !== 'ENOENT';
@@ -219,22 +235,26 @@ service.register('listApps', function (message) {
 
 // Check the controller identity as well as its PID; stale state is not running.
 function running() {
+  var pid;
   try {
-    var pid = fs
-      .readFileSync(
-        '/media/developer/apps/usr/palm/applications/com.local.nativehome/state/controller.pid',
-        'utf8'
-      )
-      .trim();
+    pid = fs.readFileSync(appState + '/controller.pid', 'utf8').trim();
     if (!/^[1-9][0-9]*$/.test(pid)) return false;
     var args = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0');
+    if (!args[0]) return null;
     return (
       args[0] === 'com.local.nativehome' ||
       args.indexOf(
         '/media/developer/apps/usr/palm/applications/com.local.nativehome/native.js'
       ) >= 0
     );
-  } catch (_) {
-    return false;
+  } catch (error) {
+    if (pid || error.code !== 'ENOENT') return null;
+    // A service jail can hide the entire app directory as ENOENT. Only
+    // interpret a missing controller.pid as stopped in a visible directory.
+    try {
+      return fs.lstatSync(appState).isDirectory() ? false : null;
+    } catch (ignore) {
+      return null;
+    }
   }
 }

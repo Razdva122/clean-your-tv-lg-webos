@@ -206,6 +206,53 @@ function popupFixture(t, failFirstListen = false) {
   return f;
 }
 
+test('Root reports a blocked Preview separately from global availability', async (t) => {
+  for (const scope of ['global', 'cytv']) {
+    const f = popupFixture(t);
+    const normal = {
+      ...f.getSnapshot(),
+      state: settings.normalize(
+        scope === 'global'
+          ? { enabled: true, mode: 'clock' }
+          : { enabled: true, mode: 'photo', assetId: 'personal-photo' }
+      ),
+      foregroundForeign: false
+    };
+    const blocked = { ...normal, foregroundOwn: false };
+    f.setSnapshot(blocked);
+    const status = await f.request('screensaverStatus');
+    assert.equal(status.available, scope === 'global');
+    assert.equal(status.previewBlocked, 'foreground');
+    const denied = await f.request('screensaverPreview');
+    assert.equal(denied.started, false);
+    assert.equal(denied.previewBlocked, 'foreground');
+    assert.equal((await f.request('screensaverEligible')).started, false);
+    assert.equal(f.launches().length, 0);
+    for (const change of [
+      { owner: null },
+      { popupOwn: true },
+      { validForMs: 0 },
+      { popupInstalled: false }
+    ]) {
+      f.setSnapshot({ ...blocked, ...change });
+      assert.equal(
+        (await f.request('screensaverStatus')).previewBlocked,
+        undefined
+      );
+    }
+    f.setSnapshot(normal);
+    assert.equal(
+      (await f.request('screensaverStatus')).previewBlocked,
+      undefined
+    );
+    const payload = scope === 'global' ? {} : { mediaUrl: personalPhoto };
+    assert.equal(
+      (await f.request('screensaverPreview', payload)).started,
+      true
+    );
+  }
+});
+
 test('Root accepts a repeat Preview after the visible popup exits without a final report', async (t) => {
   const f = popupFixture(t);
   assert.equal((await f.request('screensaverPreview')).started, true);

@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from . import __version__, package, state, i18n
 from .errors import ExistingRoot, LocalRecoveryError, TVConnectionError, TVNotReady, UserError, is_storage_full
 from .operations import Installer, require_root_reinstall_cleanup
+from .outcomes import GITHUB_STAR, install_checks_passed
 from .recovery_state import RETAINED_DIR_FLAGS
 from .terminal import Console, ResultConsole, supports_ansi
 from . import diagnostics, discovery, graphics, inspect_tv, prompts, install_settings, debloat, home_scenarios
@@ -56,7 +57,7 @@ def parser(desktop=False):
     result._positionals.title = i18n.translate('positional arguments')
     result._optionals.title = i18n.translate('options')
     result.add_argument('-h', '--help', action='help', help=i18n.translate('Show this help message and exit'))
-    commands = ('install', 'status', 'doctor', 'home-diagnostics', 'migrate-root-startup', 'migrate-gen2', 'recover', 'trust-root-ssh', 'restore', 'uninstall', 'enable-system-updates', 'update-root', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'clean-wam-cache', 'debloat')
+    commands = ('install', 'status', 'doctor', 'home-diagnostics', 'migrate-root-startup', 'recover', 'trust-root-ssh', 'restore', 'uninstall', 'enable-system-updates', 'update-root', 'enable-firmware-access', 'disable-firmware-access', 'recover-system-rollback', 'recover-root-rollback', 'recover-root-update', 'repair-root-recovery', 'replace-system-updater', 'clean-wam-cache', 'debloat')
     if desktop:
         commands += ('ssh-command',)
         result.add_argument('--resume-root-reinstall', action='store_true', help=argparse.SUPPRESS)
@@ -226,25 +227,18 @@ def choose_profile(args, store, ask, write, search, inspect):
     saved = store.profiles(on_profile_error=record_profile_error if observing else None,
                            already_read=(exact_directory, exact_profile) if selector and exact_profile else None)
     profiles = [p for p in saved if not args.edition or p['edition'] == args.edition]
-    if args.command in ('migrate-gen2', 'update-root'):
-        root_update = args.command == 'update-root'
-        kind = 'Root (SSH)' if root_update else 'No-root (Root SSH)'
-        profiles = [p for p in profiles if (not host or p['host'] == host) and (args.port is None or p['port'] == args.port)]
-        if root_update:
-            profiles = [p for p in profiles if p['edition'] == 'root']
-        else:
-            profiles = [p for p in profiles if p['edition'] == 'no-root' and p.get('connection') == 'root-ssh']
+    if args.command == 'update-root':
+        profiles = [p for p in profiles if p['edition'] == 'root' and (not host or p['host'] == host)
+                    and (args.port is None or p['port'] == args.port)]
         if not profiles:
-            if root_update:
-                raise UserError('Use the saved connection for this Clean Your TV installation.')
-            raise UserError('Use the saved No-root connection with root SSH for this migration.')
+            raise UserError('Use the saved connection for this Clean Your TV installation.')
         if len(profiles) == 1:
             return profiles[0], False
-        if root_update and args.non_interactive:
+        if args.non_interactive:
             raise UserError('Non-interactive mode needs --host and --edition or one saved profile; pairing and SSH trust must already be completed.')
         write.step(1, 'Choose a saved TV')
         for index, item in enumerate(profiles, 1):
-            write.option(index, f"{item['host']}:{item['port']}", kind)
+            write.option(index, f"{item['host']}:{item['port']}", 'Root (SSH)')
         choice = prompts.number(ask, write, prompts.EXPLICIT_TV_CHOICE, 1, len(profiles))
         return profiles[choice - 1], False
     profile = None
@@ -610,9 +604,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             if not resume_reinstall and not prompts.confirm('Continue Root reinstallation?', ask, write):
                 return 130
         setup = {}
-        if args.command == 'migrate-gen2' and (
-                profile['edition'] != 'no-root' or profile.get('connection') != 'root-ssh'):
-            raise UserError('Use the saved No-root connection with root SSH for this migration.')
         if args.command == 'update-root' and args.non_interactive and not args.yes:
             raise UserError('A non-interactive Root update requires --yes.')
         if args.command == 'replace-system-updater':
@@ -698,7 +689,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
         check_removal_payload = (args.command == 'uninstall' and (payload / 'payload.json').is_file())
         if not partial and (check_doctor_payload or check_removal_payload or (profile.get('root_variant') and args.command not in ('ssh-command', 'debloat')) or args.command in (
                 'install', 'enable-system-updates', 'enable-firmware-access',
-                'disable-firmware-access', 'repair-root-recovery', 'replace-system-updater', 'migrate-gen2', 'update-root')):
+                'disable-firmware-access', 'repair-root-recovery', 'replace-system-updater', 'update-root')):
             if root_doctor:
                 phase = 'prepare-payload'
             try:
@@ -782,7 +773,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     raise UserError('An earlier operation is unresolved. Choose Review recovery options or run cytv recover with the original TV connection.',
                                     reason_code='pending-operation') from None
             recovering = False
-            if args.command in ('migrate-root-startup', 'migrate-gen2', 'update-root') and store.saved_profile(profile) != profile:
+            if args.command in ('migrate-root-startup', 'update-root') and store.saved_profile(profile) != profile:
                 raise UserError('Use the saved connection for this Clean Your TV installation.')
             if args.command == 'install' and profile['edition'] == 'no-root' and not store.pending(profile):
                 # Check again before staging as pairing can take time.
@@ -805,7 +796,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
             else:
                 profile, recovering = store.connection_profile(
                     profile, expected_pin=reinstall_step.pin if reinstall_step else removal_pin,
-                    **({'create': False} if read_only or args.command in ('migrate-gen2', 'update-root') else {}))
+                    **({'create': False} if read_only or args.command == 'update-root' else {}))
                 if reinstall_step:
                     profile = state.target(**dict(profile, root_variant=reinstall_step.variant))
             if args.check_root_activity:
@@ -882,7 +873,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                         remote = reconnect(store, profile, lambda directory, confirm: connect_tv(False, directory, confirm),
                                            trust, old_pins)
                     else:
-                        remote = connect_tv(recovering or partial or read_only or args.command in ('migrate-gen2', 'update-root'),
+                        remote = connect_tv(recovering or partial or read_only or args.command == 'update-root',
                                             finish_login=resume_login)
                     break
                 except Exception as error:
@@ -931,7 +922,7 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     graphics.probe(remote, tv_info)
                 except Exception:
                     pass  # An optional diagnostic must not gate status or Doctor.
-            if not recovering and not read_only and args.command not in ('migrate-root-startup', 'migrate-gen2', 'update-root'):
+            if not recovering and not read_only and args.command not in ('migrate-root-startup', 'update-root'):
                 store.save(profile)
                 pending=store.pending(profile)
                 if pending and pending.get('recovery_protocol')=='clean-removal-v1' and pending.get('connection_pending') is True:
@@ -1408,28 +1399,6 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 from .root_gate import repair_retained_root
                 phase = args.command
                 repair_retained_root(installer, ask, write)
-            elif args.command == 'migrate-gen2':
-                from .gen2_pc_migration import run as migrate_gen2
-                phase = args.command
-
-                def confirm_migration():
-                    write('Your settings are backed up. The installer will remove the old installation, restart the TV and restore your settings in Home with Ribbon.')
-                    return args.yes or prompts.confirm('Start the one-way gen2 migration?', ask, write)
-
-                result = migrate_gen2(installer, confirm=confirm_migration, reconnect=reconnect_tv)
-                if isinstance(write, ResultConsole):
-                    write.status_result(result)
-                if result['phase'] == 'declined':
-                    return 130
-                if result['phase'] == 'restart-required':
-                    write('After the TV restarts, run the same migration again from this computer.')
-                    return 2
-                if result['phase'] != 'complete':
-                    raise UserError('The Clean Your TV installation changed.')
-                if result.get('previously_verified'):
-                    write('This migration already completed. Home and Ribbon are installed.')
-                else:
-                    write('Home, Ribbon and saved settings verified.')
             elif args.command == 'replace-system-updater':
                 phase = args.command
                 installer.replace_system_updater()
@@ -1585,6 +1554,10 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     checks=checks, status=result if args.command in ('status', 'restore', 'uninstall') else tv_info.get('status'))
             if args.command == 'install':
                 diagnostics.context.clear_previous_attempt(store, profile)
+                if write.frontend == 'console' and not args.non_interactive and install_checks_passed(checks.results):
+                    from .installer_update import REPOSITORY
+                    write.heading(GITHUB_STAR)
+                    write.raw(REPOSITORY)
             if args.command in ('status', 'doctor', 'restore'):
                 pending = store.pending(profile)
                 if pending:

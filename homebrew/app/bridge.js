@@ -30,7 +30,8 @@
     return snapshot;
   }
   var grammar = {
-    inspect: /^(--prepare-supervisor)?$/,
+    inspect: /^(--prepare-supervisor( --progress [a-f0-9]{32})?)?$/,
+    'inspect-progress': /^[a-f0-9]{32}$/,
     'prepare-runtime': /^$/,
     'no-root-start': /^--operation [a-f0-9]{32} --candidate [a-f0-9]{64}$/,
     'no-root-status': /^--operation [a-f0-9]{32}$/,
@@ -42,7 +43,7 @@
     'homebrew-remove-status': /^--operation [a-f0-9]{32}$/,
     'homebrew-remove-tile': /^--operation [a-f0-9]{32}$/,
     install:
-      /^--operation [a-f0-9]{32} (--resume|--candidate [a-f0-9]{64}( --prepare-supervisor)?( --migrate-packaged-home)?( --activate-after-install| --home-chooser)?)$/,
+      /^--operation [a-f0-9]{32} (--resume|--candidate [a-f0-9]{64}( --prepare-supervisor)?( --migrate-packaged-home)?( --activate-after-install( --cytv-home)?| --home-chooser)?)$/,
     remove: /^--operation [a-f0-9]{32} (--resume|--candidate [a-f0-9]{64})$/
   };
   function call(action, tokens) {
@@ -149,7 +150,8 @@
               'prepareSupervisor',
               'migrate',
               'activateAfterInstall',
-              'homeChooser'
+              'homeChooser',
+              'cytvHome'
             ]
           : ['operation', 'candidate']
       );
@@ -164,14 +166,17 @@
         'prepareSupervisor',
         'migrate',
         'activateAfterInstall',
-        'homeChooser'
+        'homeChooser',
+        'cytvHome'
       ].forEach(function (k) {
         if (value[k] !== undefined && typeof value[k] !== 'boolean') fail();
       });
       if (value.prepareSupervisor) args.push('--prepare-supervisor');
       if (value.migrate) args.push('--migrate-packaged-home');
       if (value.activateAfterInstall && value.homeChooser) fail();
+      if (value.cytvHome && !value.activateAfterInstall) fail();
       if (value.activateAfterInstall) args.push('--activate-after-install');
+      if (value.cytvHome) args.push('--cytv-home');
       // Home Chooser mode (#997): never combined with activation.
       if (value.homeChooser) args.push('--home-chooser');
       return call(action, args);
@@ -183,6 +188,45 @@
     });
   }
   var api = {
+    watchInspection: function (token, update) {
+      token = id(token);
+      var timer,
+        stopped = false;
+      function stop() {
+        stopped = true;
+        clearTimeout(timer);
+      }
+      function poll() {
+        call('inspect-progress', [token]).then(function (value) {
+          if (stopped) return;
+          var n = value.completed;
+          if (
+            value.state === 'checking' &&
+            typeof n === 'number' &&
+            n > 0 &&
+            n <= 7 &&
+            n === Math.floor(n)
+          )
+            update(n);
+          if (!stopped) timer = setTimeout(poll, 700);
+        }, stop);
+      }
+      timer = setTimeout(poll, 500);
+      return call('inspect', [
+        '--prepare-supervisor',
+        '--progress',
+        token
+      ]).then(
+        function (value) {
+          stop();
+          return value;
+        },
+        function (error) {
+          stop();
+          throw error;
+        }
+      );
+    },
     inspect: function (value) {
       return Promise.resolve().then(function () {
         value = options(value || {}, ['prepareSupervisor']);

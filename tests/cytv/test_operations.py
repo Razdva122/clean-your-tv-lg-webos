@@ -498,6 +498,19 @@ class OperationTests(unittest.TestCase):
                 self.assertNotIn('PRIVATE', str(events))
                 self.assertNotIn('cytv doctor', str(events))
 
+    def test_ordinary_removal_cannot_take_over_a_retired_installer_receipt(self):
+        remote = Remote()
+        installer = self.installer(remote)
+        self.store.begin(installer.profile, 'uninstall', recovery_protocol='clean-removal-v1',
+                         gen2_original_lease='a'*32, full_project=True, stage='requested')
+        receipt = self.store.pending(installer.profile)
+        with self.assertRaises(UserError) as refused:
+            installer._continue_clean_removal(receipt)
+        self.assertEqual(refused.exception.reason_code, 'pending-operation')
+        self.assertNotIn('gen2', str(refused.exception))
+        self.assertEqual(self.store.pending(installer.profile), receipt)
+        self.assertEqual(remote.calls, [])
+
     def test_unstarted_no_root_removal_does_not_require_denied_monitor(self):
         from cytv.errors import TVRejected
         from cytv.recovery import recover

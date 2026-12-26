@@ -273,6 +273,17 @@ static int magic_event(struct magic_input *m, struct filter *f, const struct ev 
   if (e->type == 1 && e->code != 773 && (e->code == 1198 || !e->value)) return PASS;
   return observe_filter(f, e, t);
 }
+/* W26O profile_keymap: Menu, Quick Menu and TV/Video. The TV owns the
+ * entire press, including holds. Notify only after forwarding the down,
+ * without sending a key code or allowing queued input to look fresh. */
+static int panel_down(const struct ev *e) {
+  if (e->type != 1 || e->value != 1 ||
+      (e->code != 139 && e->code != 793 && e->code != 241)) return 0;
+  uint64_t stamp;
+  enum ir_clock clock = event_time(e, ms(), &stamp, 1);
+  if (clock != IR_MONOTONIC && clock != IR_REALTIME) return 0;
+  return report("PANEL %llu\n", (unsigned long long)stamp);
+}
 /* The source is grabbed. Every exit goes through key-up, ungrab and close. */
 static int forward_input(int in,int out,int ir){
  struct filter f={0},irf={0};uint64_t last=ms(),irDown=0,irRetry=ir<0?last+1000:0;int reason=0,device_removed=0,irSyncLost=0;struct pollfd p[4]={{in,POLLIN,0},{0,POLLIN,0},{ir,POLLIN,0},{out,0,0}};
@@ -342,7 +353,9 @@ static int forward_input(int in,int out,int ir){
 if(e[i].type==1&&e[i].code==412){if(e[i].value==1)report("BACK_DOWN\n");if(e[i].value==0)report("BACK_UP\n");if(output_failed)break;}
 int a=magic_event(&magic,&f,e+i);if(a==RELEASE){reason=27;stop=1;break;}if(!generation_current()){reason=29;generation_cancelled=1;break;}if(a==OPEN_HOME){if(report("HOME\n")<0)break;continue;}if(a==DROP)continue;ssize_t written=write(out,e+i,sizeof e[i]);if(written!=sizeof e[i]){device_removed=written<0&&removed(errno);reason=device_removed?25:28;
  if(device_removed)reason=loss_reason(in,&f,e+i+1,n/sizeof e[0]-i-1);
- break;}}}
+ break;}
+ if(!f.disabled && panel_down(e+i)<0)break;
+ }}
  if(reason)break;
  }
  if(output_failed)reason=30;

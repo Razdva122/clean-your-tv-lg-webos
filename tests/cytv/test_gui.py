@@ -1401,7 +1401,7 @@ class GuiTests(unittest.TestCase):
         QTest.keyClick(buttons['Advanced'], Qt.Key.Key_Space)
         advanced = w.form.findChild(QComboBox)
         self.assertTrue(advanced.isVisible())
-        for command in ('status', 'restore', 'uninstall'):
+        for command in ('status', 'restore', 'uninstall', 'migrate-gen2'):
             self.assertEqual(advanced.findData(command), -1)
         advanced.setCurrentIndex(advanced.findData('recover-system-rollback'))
         self.app.processEvents()
@@ -1459,8 +1459,7 @@ class GuiTests(unittest.TestCase):
                 ('enable-system-updates', 'Enable updates for all TV components (root required)'),
                 ('update-root', 'Update Root from this computer'),
                 ('recover-root-update', 'Recover interrupted Root update'),
-                ('clean-wam-cache', 'Clear WAM caches (root required)'),
-                ('migrate-gen2', 'Migrate test gen2 to Home with Ribbon')]:
+                ('clean-wam-cache', 'Clear WAM caches (root required)')]:
             with self.subTest(command=command):
                 calls = []
                 def runner(argv, **kwargs):
@@ -2036,6 +2035,49 @@ class GuiTests(unittest.TestCase):
         w.receive('done', 0)
         self.assertEqual(w.title.text(), 'Installation complete')
 
+    def test_github_link_only_after_install_and_startup_even_when_home_is_skipped(self):
+        from PySide6.QtCore import Qt, QUrl
+        from PySide6.QtTest import QTest
+        from cytv.checks import CheckList
+        from cytv.installer_update import REPOSITORY
+        from cytv.outcomes import SetupOutcome
+        from cytv.terminal import Console
+
+        w = Wizard()
+        self.addCleanup(w.close)
+        w.resize(900, 680)
+        w.show()
+        w.preview.hide()
+        outcome = SetupOutcome(CheckList(lambda event: w.receive('check', event)), {})
+        outcome.begin()
+        outcome.packages_verified()
+        outcome.launch_accepted()
+
+        def result(code=0):
+            w.receive('done', code)
+            self.app.processEvents()
+            return w.form.findChild(QLabel, 'githubStar')
+
+        with patch('cytv.gui.QDesktopServices.openUrl', return_value=False) as open_url:
+            self.assertIsNone(result())
+            outcome.startup_observed('process-observed')
+            outcome.review_home(lambda _: '4', Console(lambda _: None))
+            self.assertIsNone(result(1))
+            self.assertIsNone(result(130))
+            w.command = 'recover'
+            self.assertIsNone(result())
+            w.command = 'install'
+            link = result()
+            self.assertIn('GitHub', link.accessibleName())
+            self.assertEqual(w.title.text(), 'Review TV checks')
+            self.assertTrue(next(b for b in w.form.findChildren(QPushButton) if b.text() == 'Back to start').isDefault())
+            open_url.assert_not_called()
+            QTest.mouseClick(link, Qt.MouseButton.LeftButton, pos=link.rect().center())
+            open_url.assert_called_once_with(QUrl(REPOSITORY))
+            self.assertIn(REPOSITORY, link.text())
+            w.home()
+            self.assertIsNone(w.form.findChild(QLabel, 'githubStar'))
+
     def test_completed_home_chooser_install_replaces_instructions_with_results(self):
         from cytv.checks import CheckList
         from cytv.outcomes import HOME_PRESS, HOME_START, SetupOutcome
@@ -2064,6 +2106,7 @@ class GuiTests(unittest.TestCase):
         self.pump(lambda: not w.running)
         self.assertEqual(w.title.text(), 'Installation complete')
         self.assertEqual(w.badge.text(), w.title.text())
+        self.assertIsNotNone(w.form.findChild(QLabel, 'githubStar'))
         self.assertNotIn(HOME_START, w.content.toPlainText())
         self.assertNotIn(HOME_PRESS, w.content.toPlainText())
         self.assertIn(HOME_PRESS, w.details.toPlainText())

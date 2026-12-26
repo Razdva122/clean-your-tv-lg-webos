@@ -15,7 +15,7 @@ from cytv import package
 SERVICE='com.cleanyourtv.system.updater.service'
 APP='com.cleanyourtv.system.updater'
 VERSION='1.2.13'
-ENGINE_VERSION='1.2.27'
+ENGINE_VERSION='1.2.29'
 SINGLE_TILE_ENGINE_VERSION='2.0.2'
 APPS={'home':'com.gathin.tvhome','helper':'com.local.nativehome','updater':'com.cleanyourtv.updater','root':'com.cleanyourtv.root.preview','root-updater':'com.cleanyourtv.root.updater'}
 
@@ -55,6 +55,10 @@ def build(output, legacy_node_prototype=False, legacy_node_beta=False, *, single
         code['root-provision.py'] = source(ROOT/'root-edition/provision.py')
     code['infrastructure-paths.json']=(json.dumps(sorted(infra))+'\n').encode()
     code['service.js']=source(ROOT/'system-updater/service.js')
+    if single_tile:
+        code['local-data.js']=source(ROOT/'system-updater/local-data.js')
+        code['local-catalog.js']=source(ROOT/'root-edition/service/app-inventory.js')
+        code['service.js'] += b"\nrequire('./local-data')(service);\n"
     code['run-system-updater.py']=b'import sys\nsys.dont_write_bytecode = True\nfrom system_updater.bootstrap import entry\nentry()\n'
     code['engine-entry.py']=b'import sys\nsys.dont_write_bytecode = True\nfrom system_updater.cli import entry\nentry()\n'
     code['service-entry.py']=b'import sys\nsys.dont_write_bytecode = True\nfrom system_updater.bootstrap import service_entry\nservice_entry()\n'
@@ -70,7 +74,7 @@ def build(output, legacy_node_prototype=False, legacy_node_beta=False, *, single
            'usr/palm/packages/'+APP+'/packageinfo.json':json.dumps({'id':APP,'version':VERSION,'app':APP,'services':[SERVICE]}).encode()}
     sys.path.insert(0,str(ROOT/'root-edition'))
     from startup_hook import packaged_content
-    permissions=runpy.run_path(str(ROOT/'system-updater/setup.py'))['permission_plan'](single_tile=single_tile)
+    permissions=runpy.run_path(str(ROOT/'system-updater/setup.py'))['permission_plan'](single_tile=single_tile, local_data=single_tile)
     code['permissions.json']=(json.dumps(permissions,sort_keys=True)+'\n').encode()
     files[ap+'startup.sh']=packaged_content(APP)
     code['system-updater.ipk']=package.ipk(APP,VERSION,files,executable={ap+'startup.sh'})

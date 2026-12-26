@@ -332,11 +332,20 @@ def chooser_present():
     # Only ENOENT proves absence. This observation can inhibit activation, never grant it.
     for path in (CHOOSER_APP, Path('/var/lib/webosbrew/homechooser/home')):
         try:
-            path.lstat()
+            info = path.lstat()
         except FileNotFoundError:
             continue
         except OSError:
             return True
+        if path == CHOOSER_APP and stat.S_ISDIR(info.st_mode):
+            # Explicit TV choice waives only app presence, never a selection or gate.
+            try:
+                d.trusted_dir(d.STATE)
+                choice = d.safe_json(d.STATE/'homebrew-setup.json')
+                if choice == {'schema': 1, 'manager': 'cytv'} and type(choice['schema']) is int:
+                    continue
+            except (OSError, ValueError):
+                pass
         return True
     return external_home_gate_verified()
 
@@ -648,6 +657,38 @@ def confirm_ribbon_retirement():
     return time.monotonic() < deadline
 
 
+def _boot_during_update():
+    """A repeated boot notification must not race the updater's Home snapshot."""
+    from update_guard import read, identity, reservation
+    from persistent_health import authorized
+    import boot_gate
+    try:
+        root, uid = d.STATE, d.EXPECTED_UID
+        operation = read(root.parent/'clean-your-tv-installation'/'operation.json', uid)
+        identity(operation['id'])
+        if (type(operation['schema']) is int and operation['schema'] == 1
+                and operation['owner'] in ('system-engine','system-update') and operation['terminal'] is False
+                and operation['journal'] == 'transaction.json'
+                and (operation['stage'] in ('reserved','preparing','staging','activating','ready','migrating',
+                                            'handoff','downloading','backed-up','suspending','rolling-back')
+                     or re.fullmatch('reserving-[a-f0-9]{64}', operation['stage']))
+                and gate_backend() is None and external_home_read() is None
+                and boot_gate.load() is None):
+            # The product lease ID and the update transaction ID are distinct.
+            if os.path.lexists(root/'update-block.json'):
+                tx = read(root.parent/'clean-your-tv-system-updater'/'transaction.json', uid, 4194304)
+                if tx['edition'] != 'root' or tx['phase'] not in ('suspending','rolling-back'):
+                    raise ValueError('Not suspending Root')
+                reservation(tx['id'], root, uid)
+            journal = d.safe_json(root/'profile-trial.json')
+            if (authorized(journal['transaction'])
+                    and d.active_guardian(journal, allow_wait=True)):
+                return 'guarded-intent-trial'
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError):
+        pass  # Missing or ambiguous evidence must still recover stock routing.
+    return _restore_home(cancel_resume=False)
+
+
 def main(mode, transaction=None, operation=None):
     if os.geteuid() != 0:
         raise PermissionError('Root required')
@@ -692,7 +733,7 @@ def main(mode, transaction=None, operation=None):
         # Automatic recovery restores safely without cancelling the updater
         # ticket; only explicit Off or emergency escape revokes Home resume.
         if mode == 'boot' and os.path.lexists(d.STATE/'update-block.json'):
-            return _restore_home(cancel_resume=False)
+            return _boot_during_update()
         try:
             with control(d.STATE,d.EXPECTED_UID):
                 # Home Chooser mode: Change Home can never be switched on.
@@ -714,7 +755,7 @@ def main(mode, transaction=None, operation=None):
                         pass  # Optional resolver changes never block Home recovery.
                 return result
         except ProductPending:
-            if mode == 'boot': return _restore_home(cancel_resume=False)
+            if mode == 'boot': return _boot_during_update()
             raise
     return execute(mode,transaction)
 

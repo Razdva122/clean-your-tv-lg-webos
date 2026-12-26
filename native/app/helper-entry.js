@@ -40,6 +40,11 @@ if (
   });
   child.unref();
 } else {
+  // Only a UI hint. The native start still requires explicit confirmation
+  // and enforces the current stop generation.
+  var panel = { showHelper: true };
+  if (typeof CYTV_TWO_PACKAGE !== 'undefined' && CYTV_TWO_PACKAGE === true)
+    panel.helperStopped = require('fs').existsSync(root + '/state/blocked');
   // Anonymous public-bus caller: the controller already owns the app LS2 name.
   require('child_process').execFile(
     '/usr/bin/luna-send-pub',
@@ -47,10 +52,38 @@ if (
       '-n',
       '1',
       'luna://com.webos.applicationManager/launch',
-      JSON.stringify({ id: 'com.gathin.tvhome', params: { showHelper: true } })
+      JSON.stringify({ id: 'com.gathin.tvhome', params: panel })
     ],
     { timeout: 5000 },
-    function (error) {
+    function (error, stdout) {
+      if (
+        typeof CYTV_TWO_PACKAGE !== 'undefined' &&
+        CYTV_TWO_PACKAGE === true
+      ) {
+        var launched = false;
+        try {
+          launched = !error && JSON.parse(stdout).returnValue === true;
+        } catch (_) {}
+        if (!launched) {
+          var text = /^ru/i.test(process.env.LANG || process.env.LANGUAGE || '')
+            ? 'Установите 1. Home в Homebrew Channel и откройте его.'
+            : 'Install 1. Home in Homebrew Channel and open it.';
+          require('child_process').execFile(
+            '/usr/bin/luna-send-pub',
+            [
+              '-n',
+              '1',
+              'luna://com.webos.notification/createToast',
+              JSON.stringify({ message: text })
+            ],
+            { timeout: 3000 },
+            function () {
+              process.exit(1);
+            }
+          );
+          return;
+        }
+      }
       process.exit(error ? 1 : 0);
     }
   );

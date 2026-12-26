@@ -339,52 +339,46 @@
       toast.classList.remove('shown');
     }, duration || 2200);
   }
-  function launchFirst(candidates, index, label) {
-    var candidate = candidates[index];
-    if (!candidate) {
-      showToast(
-        tr("Can't open {app}", {
-          app: label
-        })
-      );
-      return;
-    }
-    callLuna(
-      'luna://com.webos.applicationManager/launch',
-      {
-        id: candidate.id,
-        params: candidate.params || {}
-      },
-      function (r) {
-        if (false === r.returnValue) {
-          launchFirst(candidates, index + 1, label);
-        }
-      }
-    );
-  }
   function openNetworkSettings() {
-    launchFirst(
-      [
-        {
-          id: 'com.webos.app.firstuse-overlay',
-          params: {
-            target: 'network'
+    var candidates = [
+      { id: 'com.webos.app.firstuse-overlay', params: { target: 'network' } },
+      { id: 'com.palm.app.settings', params: { target: 'network' } },
+      { id: 'com.palm.app.settings', params: {} }
+    ];
+    // Keep every fallback bound to the No-root popup that received OK.
+    var homeWindow = !window.ROOT_VERSION && window.NoRootHomeWindow;
+    if (homeWindow && !homeWindow.acceptsInput()) return;
+    var launch = homeWindow && homeWindow.beginLaunch();
+    function attempt(index) {
+      callLuna(
+        'luna://com.webos.applicationManager/launch',
+        candidates[index],
+        function (reply) {
+          if (reply && reply.returnValue === true) {
+            if (homeWindow) homeWindow.dismissAfterLaunch(launch);
+            return;
           }
+          if (
+            homeWindow &&
+            (!homeWindow.acceptsInput() ||
+              homeWindow.token().activation !== launch.activation)
+          )
+            return;
+          // A timeout may mean LG has already opened the requested panel.
+          if (
+            reply &&
+            reply.returnValue === false &&
+            !reply.bridgeTimeout &&
+            index + 1 < candidates.length
+          )
+            return attempt(index + 1);
+          if (homeWindow) homeWindow.launchFailed(launch);
+          showToast(tr("Can't open {app}", { app: tr('Network settings') }));
         },
-        {
-          id: 'com.palm.app.settings',
-          params: {
-            target: 'network'
-          }
-        },
-        {
-          id: 'com.palm.app.settings',
-          params: {}
-        }
-      ],
-      0,
-      tr('Network settings')
-    );
+        homeWindow ? 5000 : 0
+      );
+    }
+    attempt(0);
   }
   // App editing uses the existing grid positions and focus highlight.
   var library, hideButton, editHint, picker;
@@ -1446,6 +1440,8 @@
     );
     // A cancelled or failed picker lookup must not discard the only usable
     // startup catalog. Only a newer applied result supersedes an older reply.
+    if (window.CYTVTwoPackage && apps && apps.length && window.HomeHelper)
+      window.HomeHelper.catalogReady();
     appliedCatalogRequest = request;
     appliedCatalogToken = token;
   }
@@ -2274,8 +2270,31 @@
       positionRibbonEditor();
     }
   }
-  // The glow follows once the focus rests, so its full-screen crossfade never competes
-  // with focus motion for a 4K TV's GPU. Home then bakes the settled glow into a plain
+  // Classic without a theme changes colour with the focus, as on Android TV. The colour is
+  // a flat layer beneath a fixed black shade whose alpha is the inverse of the glow's, so a
+  // press never rasterizes a full-screen gradient, and a new colour starts from the one on
+  // screen. style.css shows this pair or the layers below, never both.
+  function paintClassicGlow(rgb) {
+    var tint = getElement('ambientTint');
+    if (!tint) {
+      var live = document.createElement('div'),
+        shade = document.createElement('div');
+      live.id = 'ambientLive';
+      live.setAttribute('aria-hidden', 'true');
+      tint = document.createElement('div');
+      tint.id = 'ambientTint';
+      shade.id = 'ambientShade';
+      live.appendChild(tint);
+      live.appendChild(shade);
+      ambientLayers[0].parentNode.insertBefore(
+        live,
+        getElement('ambientBase') || ambientLayers[0]
+      );
+    }
+    tint.style.backgroundColor = 'rgb(' + rgb.join(',') + ')';
+  }
+  // With a theme, the glow follows once the focus rests, so its full-screen crossfade never
+  // competes with focus motion for a 4K TV's GPU. Home then bakes the settled glow into a plain
   // (uncomposited) #ambientBase beneath the layers and hides both layers (style.css keeps
   // the layers for themes without Classic motion). The base is also .ctv-ambient, so a
   // theme's ambient rule (which outranks the trusted #ambientBase rule) styles it like the
@@ -2283,6 +2302,7 @@
   function updateAmbient(rgb, settled) {
     clearTimeout(ambientTimer);
     if (!rgb) return;
+    if (!settled) paintClassicGlow(rgb);
     if (!settled) {
       ambientTimer = setTimeout(function () {
         updateAmbient(rgb, true);
@@ -3583,6 +3603,13 @@
     cancelGridWheel();
     restoreFocus();
   });
+  if (window.CYTVTwoPackage)
+    document.addEventListener('webOSRelaunch', function () {
+      // Pairing can return to an existing document after its first inventory
+      // request failed. Refresh even if WAM never sent a visibility transition.
+      if (window.HomeHelper && window.HomeHelper.needsCatalog())
+        refreshInstalledApps();
+    });
   HomePageVisibility.onChange(function () {
     if (HomePageVisibility.isHidden()) {
       homeWasHidden = true;

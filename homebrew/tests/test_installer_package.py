@@ -27,6 +27,8 @@ class InstallerPackageTests(unittest.TestCase):
         with patch('scripts.tv_web_build.compile_web', side_effect=lambda files: files):
             files = build.tile_web_files('0.0.0', versions={})
         info = json.loads(files[build.APP_PREFIX + 'appinfo.json'])
+        self.assertEqual(info['title'], 'CYTV Root Setup')
+        self.assertEqual(files[build.APP_PREFIX+'icon.png'], (Path(__file__).resolve().parents[2]/'assets/icons/setup-root.png').read_bytes())
         self.assertNotIn('requiredACG', info)
         self.assertEqual(info['cytvTileProtocol'], 1)
         self.assertIn(build.APP_PREFIX + 'setup.html', files)
@@ -301,7 +303,10 @@ class InstallerPackageTests(unittest.TestCase):
             build.stage_sources(staged / 'tv')
             build.stage_websockets(staged.parent)
             completed = subprocess.run([sys.executable, '-I', '-B', '-S', '-c',
-                'import sys; sys.path.insert(0, sys.argv[1]); from cytv.operations import Installer',
+                'import sys; sys.path.insert(0, sys.argv[1]); from cytv.operations import Installer; '
+                'from cytv.tv import SSAP; from types import SimpleNamespace; '
+                'client=SimpleNamespace(host="localhost",call=lambda _:dict(launchPoints=[dict(id="app",title="App")],devices=[],apps=[])); '
+                'assert SSAP.inventory(client,b"fallback")["apps"][0]["id"]=="app"',
                 directory], capture_output=True, text=True)
             self.assertEqual(completed.returncode, 0, completed.stderr)
 

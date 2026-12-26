@@ -433,6 +433,7 @@ function displayRequest(method, message) {
   'presentationContext',
   'ribbonPresentationContext',
   'fullscreenHomeContext',
+  'browserPresentation',
   'ribbonSession',
   'waitRibbonDisplay',
   'ribbonDisplayPermit',
@@ -469,6 +470,24 @@ function displayRequest(method, message) {
       method === 'ribbonDisplayResult'
     )
       return displayRequest(method, m);
+    if (method === 'browserPresentation') {
+      var choice = m.payload,
+        stored = false;
+      if (
+        choice &&
+        Object.keys(choice).length === 1 &&
+        typeof choice.fullscreen === 'boolean'
+      ) {
+        try {
+          stored = require('./state-permissions').atomicRecord(
+            dir + '/home-control',
+            'browser-presentation',
+            JSON.stringify({ fullscreen: choice.fullscreen, at: Date.now() })
+          );
+        } catch (ignore) {}
+      }
+      return m.respond({ returnValue: !!stored });
+    }
     if (method === 'presentationOutcome') {
       // One best-effort diagnostic record, independent of the control queues.
       var report = m.payload;

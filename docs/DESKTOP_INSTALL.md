@@ -233,6 +233,10 @@ shows **Installation complete**. Open **Details** to review your Home
 answer. If you skipped the check or Home opened somewhere else, follow
 the guidance beside that result.
 
+After package and startup checks pass, the optional star link opens the
+project on GitHub. You can skip the Home check and still use the link.
+To give the project a star, select **Star** on GitHub.
+
 If Root setup shows **Could not verify** for **Startup readback**, the
 installer may say that the input monitor was still waiting or that it
 processed a signal after the deadline. Either way, startup remains

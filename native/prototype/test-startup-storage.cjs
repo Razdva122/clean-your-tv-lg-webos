@@ -13,6 +13,7 @@ fs.mkdirSync(state);
 let latch = '',
   launches = 0,
   deferLaunch = false,
+  readOnlyTmp = false,
   pendingLaunch;
 const methods = {};
 const io = Object.assign({}, fs, {
@@ -25,7 +26,14 @@ const io = Object.assign({}, fs, {
     if (latch && name.endsWith('/' + latch)) return {};
     return fs.statSync(name);
   },
+  existsSync(name) {
+    if (name.startsWith('/tmp/nativehome-boot-'))
+      name = path.join(root, path.basename(name));
+    return fs.existsSync(name);
+  },
   writeFileSync(name, ...args) {
+    if (readOnlyTmp && name === '/tmp/nativehome-boot-claim')
+      throw Object.assign(Error('read-only'), { code: 'EROFS' });
     // Callback debug is irrelevant to saved startup data; keep it in this fixture.
     if (name.startsWith('/tmp/nativehome-boot-'))
       name = path.join(root, path.basename(name));
@@ -160,6 +168,29 @@ try {
       'off/invalid data cannot enable automatic startup'
     );
   }
+  // Offline TVs can repeat both boot_id and btime. Only tmpfs tells boots apart.
+  const claimed = JSON.stringify({
+    enabled: true,
+    schema: 3,
+    boot: 'current-boot:1'
+  });
+  storage.atomicRecord(state, 'startup-state', claimed);
+  const marker = path.join(root, 'nativehome-boot-claim');
+  for (let boot = 1; boot <= 3; boot++) {
+    fs.rmSync(marker, { force: true });
+    assert.equal(invoke('tick').result.returnValue, true);
+    assert.equal(launches, 2 + boot, 'a repeated identity is still a new boot');
+    assert.equal(invoke('tick').result.skipped, true);
+    assert.equal(launches, 2 + boot, 'and starts Helper only once');
+  }
+  fs.rmSync(marker, { force: true });
+  latch = 'blocked';
+  assert.equal(invoke('tick').result.blocked, true);
+  assert.equal(launches, 5, 'Stop still holds across a repeated identity');
+  latch = '';
+  readOnlyTmp = true;
+  assert.equal(invoke('tick').result.skipped, true);
+  assert.equal(launches, 5, 'without a marker the saved claim is kept');
   console.log(
     'PASS real 0777 startup storage, one launch per boot, Stop/watchdog and invalid/off settings'
   );

@@ -98,6 +98,11 @@ module.exports = function (fs, dir, options) {
     var object =
       payload && typeof payload === 'object' && !Array.isArray(payload);
     var fullscreen = ribbon && method === 'fullscreenHomeContext';
+    var browserOnly =
+      fullscreen &&
+      object &&
+      payload.browserOnly === true &&
+      Object.prototype.hasOwnProperty.call(payload, 'browserOnly');
     var generation =
       (fullscreen || method === 'presentationDismissed') && object
         ? payload.generation
@@ -131,8 +136,8 @@ module.exports = function (fs, dir, options) {
         (!object || Object.keys(payload).length !== 0)) ||
       ((fullscreen || method === 'presentationDismissed') &&
         (!object ||
-          Object.keys(payload).length !== 1 ||
-          Object.keys(payload)[0] !== 'generation' ||
+          Object.keys(payload).length !== (browserOnly ? 2 : 1) ||
+          !Object.prototype.hasOwnProperty.call(payload, 'generation') ||
           typeof generation !== 'number' ||
           !isFinite(generation) ||
           Math.floor(generation) !== generation ||
@@ -184,7 +189,10 @@ module.exports = function (fs, dir, options) {
           request.mediaUrl = payload.mediaUrl;
         if (method === 'presentationDismissed') request.generation = generation;
         if (fullscreen) {
-          request.pauseGeneration = generation;
+          // A retained Helper knows only pauseGeneration. It must still
+          // return context without sending a broad player key.
+          if (browserOnly) request.browserPauseGeneration = generation;
+          else request.pauseGeneration = generation;
           request.pauseUntil = now() + 1500;
         }
         require('./state-permissions').atomicRecord(

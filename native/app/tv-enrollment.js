@@ -5,7 +5,9 @@ module.exports = function (bus, root) {
   var vault = require('./pair-store')(bus, true);
   function legacy() {
     try {
-      var existing = JSON.parse(storage.readConfiguration(data, 'key')).key;
+      var config = JSON.parse(storage.readConfiguration(data, 'key'));
+      if (storage.isLocal(config)) return config;
+      var existing = config.key;
       if (typeof existing !== 'string' || !existing) throw Error('invalid-key');
       return existing;
     } catch (e) {
@@ -58,7 +60,10 @@ module.exports = function (bus, root) {
     },
     savedKey: savedKey,
     inventory: async function (options) {
-      if (legacy()) return require('./app-inventory')(options);
+      var config = legacy();
+      if (storage.isLocal(config))
+        return require('./local-data').inventory(bus, options || {});
+      if (config) return require('./app-inventory')(options);
       var ownKey = await savedKey();
       if (!ownKey) throw Error('missing-pairing');
       return require('./app-inventory')(

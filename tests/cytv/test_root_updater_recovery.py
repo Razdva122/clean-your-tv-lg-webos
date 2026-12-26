@@ -2,8 +2,27 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import MagicMock
-from cytv import operations,state
+from unittest.mock import MagicMock, patch
+from uuid import UUID
+from cytv import operations, root_update_recovery, state
+
+
+class HostClockSessionTests(unittest.TestCase):
+    def test_windows_uses_the_current_boot_guid(self):
+        identifier = UUID('d0e7e5aa-1d2c-4c26-aa80-651acddeb47d')
+
+        def boot_information(info_class, buffer, size, _returned):
+            self.assertEqual((90, 32), (info_class, size))
+            buffer[:16] = identifier.bytes_le
+            return 0
+
+        with patch('sys.platform', 'win32'), patch('ctypes.WinDLL', create=True) as dll:
+            query = dll.return_value.NtQuerySystemInformation
+            query.side_effect = boot_information
+            self.assertEqual(str(identifier), root_update_recovery._clock_session())
+            query.side_effect = None
+            query.return_value = -1
+            self.assertIsNone(root_update_recovery._clock_session())
 
 
 class UpdaterRecoveryTests(unittest.TestCase):

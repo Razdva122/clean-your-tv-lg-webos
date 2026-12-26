@@ -12,6 +12,8 @@ Click the picture for your device. The buttons download the latest published rel
 [![Download — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Download — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
+If Homebrew Channel lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm adding the catalog, install CYTV Home and then CYTV Helper, and reopen Setup after each installation. At 2/2 open Helper and approve LG pairing.
+
 <a id="choose-an-edition"></a>
 
 <a id="before-installation"></a>
@@ -68,6 +70,8 @@ The desktop wizard selects your system language automatically; its language sele
 3. For No-root, enter the code from Developer Mode and approve the TV prompt. For Root, use your existing SSH credentials; approve a new SSH identity only for your own TV on a trusted network. If a saved key has changed, stop and investigate.
 4. Follow the wizard. Keep the TV on, stay on the same network and leave CYTV open until it finishes. Do not force-stop the Android app.
 
+The star link on the results screen opens the project on GitHub. You can close the installer without following it.
+
 **Maintenance → Check storage only**. Choose a paired No-root TV (Developer Mode). Estimates only. No packages will be sent.
 
 For a first No-root installation in Developer Mode, CYTV may show two storage estimates if the full package does not fit. Confirm only if you want 1080p videos and still images without bundled 4K videos. Enter cancels. If interrupted, keep the saved connection and recovery data. Recovery can finish setup only if every package is verified. An interruption may require a separate uninstall. Only verified packages from this setup can be removed.
@@ -98,7 +102,7 @@ To uninstall from the TV, open **Settings → Advanced → Clean Your TV recover
 
 If the TV installer requires Home Chooser, install it and open it once before installing Home. If Clean Your TV already controls the Home button, restore LG Home in Clean Your TV first. Then select your launcher in Home Chooser.
 
-On the TV, the installer uses Home Chooser automatically when installed. If setup pauses, select LG Home in Home Chooser and check the status again.
+Choose who controls the Home button on the TV. Home Chooser is selected by default when installed. You can select **Clean Your TV** instead. Without Home Chooser, only **Clean Your TV** is available. If setup pauses, select LG Home in Home Chooser and check the status again.
 
 **Computer or Android**
 

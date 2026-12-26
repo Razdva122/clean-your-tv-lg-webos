@@ -77,14 +77,16 @@ module.exports = function (service, options) {
     // The adapter requires fresh authority to launch or defer stock LG.
     return Object.assign({}, observation.owner, { stale: true });
   }
-  function available() {
-    var value = owner();
+  function healthy(value) {
     return !!(
       value &&
       value.active === true &&
       value.healthy === true &&
       value.legacyHelperActive === false
     );
+  }
+  function available() {
+    return healthy(owner());
   }
   function canStart() {
     return (
@@ -330,6 +332,20 @@ module.exports = function (service, options) {
       state: settings.normalize(state)
     };
     if (started !== undefined) result.started = started;
+    // Global idle can remain available while manual Preview has no safe
+    // local foreground. Only diagnose that case from a fresh observation.
+    if (
+      ok &&
+      !disposed &&
+      !refreshFailed &&
+      now() < expires &&
+      observation &&
+      healthy(observation.owner) &&
+      observation.popupInstalled === true &&
+      observation.foregroundOwn === false &&
+      observation.popupOwn === false
+    )
+      result.previewBlocked = 'foreground';
     if (!result.available) result.reason = 'local-clock-owner-unavailable';
     return result;
   }

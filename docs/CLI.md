@@ -107,6 +107,11 @@ automated physical test or permission to publish. Failed/skipped Home results
 preserve installed packages and prioritize report export. Other controls, audio,
 standby, cold boot, OTA and rollback remain separate untested scenarios.
 
+After a successful install with verified packages and startup, the interactive
+console prints an optional GitHub star invitation and the project URL. The
+Home answer is independent. No reply is required. `--non-interactive` and
+`--result-json` omit the invitation.
+
 Reports revalidate only fixed `tv.setup_outcome` fields and check statuses.
 Follow-up Status/Doctor do not inherit an earlier owner's Home observation or
 use it as recovery/installation authority. [Evidence contract](development/INSTALLER-OUTCOMES.md).
@@ -438,9 +443,10 @@ TV pairing may still be required for installation; use the wizard for first setu
 ## Enable whole-edition updates (1.1.0)
 
 For standard Root with an existing trusted root SSH connection, use
-`cytv enable-system-updates --edition root`. For the No-root edition on a rooted
-TV, use the manual supervisor bootstrap with `--edition no-root` and a root SSH
-alias in the linked guide; a cytv No-root profile connects as `prisoner`.
+`cytv enable-system-updates --edition root`. For No-root on a rooted TV,
+use `cytv enable-system-updates --edition no-root --connection root-ssh`
+with an existing trusted root SSH connection. A Developer Mode connection
+as `prisoner` cannot provision the supervisor.
 This explicit computer-assisted action provisions the independent System Updater
 supervisor and captures the installed rollback baseline. It needs root, Homebrew
 services, TV Node.js 8+ and suitable Python 3.9+. Eligible TVs can receive

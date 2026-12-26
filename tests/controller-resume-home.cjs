@@ -10,6 +10,7 @@ const HOME = 'com.gathin.tvhome',
   COVER = 'com.webos.app.cpcover';
 function controller({
   watchChannelRecord,
+  twoPackage = false,
   automatic = true,
   blocked = false,
   initialControl = null,
@@ -107,6 +108,14 @@ function controller({
     Buffer,
     Date: { now: () => now },
     require(n) {
+      if (n === './startup-input')
+        return {
+          open: () => ({
+            set: (enabled) =>
+              logs.push({ event: 'startup-input-intent', enabled }),
+            drain: (done) => done()
+          })
+        };
       if (n === './home-control')
         return require('./storage-fixture.cjs').homeControl(fakefs);
       if (n === './state-permissions')
@@ -190,6 +199,7 @@ function controller({
     clearInterval: (id) => timers.delete(id)
   };
   try {
+    context.CYTV_TWO_PACKAGE = twoPackage;
     vm.runInNewContext(
       fs.readFileSync('native/app/native.js', 'utf8'),
       context
@@ -1195,6 +1205,245 @@ test('#1182: physical Home from Live TV survives a late LG takeover before the c
     assert.equal(c.homeCalls().length, 2);
   }
 });
+test('#1182: a Magic Home received during a tuner transition still owns the first popup', () => {
+  for (const gap of ['', COVER]) {
+    for (const before of [true, false]) {
+      const c = controller({ apps: [LIVE_TV] });
+      c.fg(LIVE_TV);
+      c.advance(7000);
+      if (before) c.fg(gap);
+      c.advance(150);
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+      const launch = c.homeCalls()[1];
+      launch.reply();
+      c.advance(150);
+      c.fg(LG);
+      if (!before) c.fg(gap);
+      c.advance(150);
+      c.fg(LIVE_TV);
+      const reply = c.ribbonControl('presentationContext');
+      assert.equal(
+        reply.generation,
+        launch.request.params.cytvHome.generation,
+        (before ? 'before press ' : 'after LG ') + gap
+      );
+      assert.equal(
+        reply.eligible,
+        true,
+        'the watched tuner still supplies content'
+      );
+      assert.equal(c.homeCalls().length, 2);
+    }
+  }
+});
+
+test('#1182: an old or unrelated gap cannot grant Live TV routing', () => {
+  for (const reason of [
+    'expired',
+    'original timeout',
+    'other',
+    'reset',
+    'Back',
+    'after LG expired',
+    'after LG Back'
+  ]) {
+    const c = controller();
+    c.fg(reason === 'other' ? 'com.example.video' : LIVE_TV);
+    if (!reason.startsWith('after LG')) c.fg(COVER);
+    if (reason === 'expired') {
+      c.advance(2000);
+      c.fg('');
+      c.advance(500);
+    }
+    if (reason === 'reset') {
+      c.reset();
+      c.fg(COVER);
+    }
+    if (reason === 'original timeout') c.advance(2300);
+    if (reason === 'Back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    if (reason === 'original timeout') c.advance(200);
+    c.fg(LG);
+    if (reason.startsWith('after LG')) {
+      c.advance(2300);
+      c.fg(COVER);
+      if (reason === 'after LG Back')
+        c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+      else c.advance(200);
+      c.fg(LIVE_TV);
+    }
+    assert.notEqual(
+      c.ribbonControl('presentationContext').generation,
+      launch.request.params.cytvHome.generation,
+      reason
+    );
+    assert.equal(c.homeCalls().length, 2);
+  }
+});
+
+test('#1229: one Live TV Home survives a brief LG and tuner transition', () => {
+  for (const watched of [false, true]) {
+    for (const gap of [null, '', COVER]) {
+      let pauses = 0;
+      const c = controller({
+        apps: watched ? [LIVE_TV] : [],
+        pausePlayback() {
+          pauses++;
+        }
+      });
+      c.fg(LIVE_TV);
+      c.advance(7000);
+      c.command('diagnostics-start');
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+      const launch = c.homeCalls()[1];
+      launch.reply();
+      const generation = launch.request.params.cytvHome.generation;
+      if (gap !== null) c.fg(gap);
+      c.advance(150);
+      c.fg(LG);
+      c.fg(LG);
+      c.advance(150);
+      c.fg(LIVE_TV);
+      const reply = c.ribbonControl('presentationContext', {
+        pauseGeneration: generation,
+        pauseUntil: c.clock.Date.now() + 1400
+      });
+      assert.equal(reply.generation, generation);
+      assert.equal(pauses, 0);
+      c.advance(12000);
+      assert.equal(c.homeCalls().length, 2, 'no competing exit launch');
+      const record = c.logs.find(
+        (r) => r.trigger === 'foreground' && r.foreground === LG
+      );
+      assert.equal(record.openingKept, true);
+      assert.equal(record.watchedExit, watched && gap !== COVER);
+    }
+  }
+});
+test('#1229: LG and tuner cards cannot create or renew an opening', () => {
+  for (const reason of [
+    'no key',
+    'Back',
+    'reset',
+    'changed',
+    'expired',
+    'consumed',
+    'second bounce'
+  ]) {
+    const c = controller();
+    c.fg(LIVE_TV);
+    if (reason !== 'no key')
+      c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    if (launch) launch.reply();
+    c.advance(1600);
+    c.fg(LG);
+    if (reason === 'Back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (reason === 'reset') c.reset();
+    if (reason === 'changed') c.fg('other.app');
+    if (reason === 'expired') c.advance(900);
+    if (reason === 'consumed') c.ribbonControl('presentationContext');
+    if (reason === 'second bounce') {
+      c.fg(LIVE_TV);
+      c.fg(LG);
+    }
+    c.fg(LIVE_TV);
+    if (launch)
+      assert.notEqual(
+        c.ribbonControl('presentationContext').generation,
+        launch.request.params.cytvHome.generation,
+        reason
+      );
+    assert.equal(c.homeCalls().length, launch ? 2 : 1, reason);
+  }
+  const c = controller({ apps: [LIVE_TV] });
+  c.fg(LIVE_TV);
+  c.advance(7000);
+  c.fg(LG);
+  assert.equal(
+    c.homeCalls()[1].request.params.reason,
+    'return',
+    'ordinary watched exit remains available'
+  );
+});
+
+test('#1182: a forwarded Magic panel key releases only the subscribed popup even without SSAP params', () => {
+  for (const ordinary of [false, true]) {
+    const c = controller();
+    c.command('diagnostics-start');
+    const grant = ordinary
+      ? c.ribbonControl('handoffSession')
+      : physicalPopup(c);
+    observedCard(c, LG, undefined);
+    assert(!c.files.has(handoffPath));
+    c.advance(500);
+    const down = c.clock.Date.now();
+    c.advance(75);
+    c.worker().stdout.emit('data', Buffer.from('PANEL ' + down + '\n'));
+    const expected = {
+      session: grant.session,
+      generation: grant.generation,
+      observedAt: down
+    };
+    assert.deepEqual(JSON.parse(c.files.get(handoffPath)), expected);
+    assert.equal(c.popupObserver(), null);
+    assert.equal(c.logs.at(-1).handoffState, 'published');
+    c.worker().stdout.emit('data', Buffer.from('PANEL ' + (down + 1) + '\n'));
+    assert.deepEqual(JSON.parse(c.files.get(handoffPath)), expected);
+    assert.equal(c.calls.length, ordinary ? 1 : 2);
+    assert(!JSON.stringify(c.logs).includes('PANEL '));
+  }
+});
+
+test('#1182: stale or unowned panel keys cannot dismiss Home', () => {
+  for (const mode of [
+    'none',
+    'expired',
+    'future',
+    'reopen',
+    'dismiss',
+    'reset',
+    'blocked',
+    'exit',
+    'wait',
+    'off'
+  ]) {
+    const c = controller();
+    const grant = mode === 'none' ? null : physicalPopup(c);
+    c.advance(500);
+    const down = c.clock.Date.now();
+    if (mode === 'reopen') physicalPopup(c);
+    if (mode === 'dismiss') {
+      c.files.set(
+        handoffPath.replace('presentation-handoff', 'home-request'),
+        JSON.stringify({
+          id: 'f'.repeat(32),
+          method: 'presentationDismissed',
+          generation: grant.generation,
+          expires: down + 5000
+        })
+      );
+      c.advance(400);
+      assert.equal(c.popupObserver(), null);
+    }
+    if (mode === 'reset') c.reset();
+    if (mode === 'blocked') c.files.set(c.dir + 'blocked', 'stop');
+    if (mode === 'exit')
+      c.worker().stdout.emit('data', Buffer.from('EXIT 27\n'));
+    if (mode === 'wait')
+      c.worker().stdout.emit('data', Buffer.from('INPUT_WAIT\n'));
+    if (mode === 'off') c.rpc('setHomeControl', false);
+    c.advance(mode === 'expired' ? 1501 : 100);
+    const at = mode === 'future' ? down + 101 : down;
+    c.worker().stdout.emit('data', Buffer.from('PANEL ' + at + '\n'));
+    assert(!c.files.has(handoffPath), mode);
+  }
+});
+
 test('#1182: a verified settings overlay releases only the matching popup over its original card', () => {
   for (const mode of [
     'physical',
@@ -1215,7 +1464,7 @@ test('#1182: a verified settings overlay releases only the matching popup over i
       appId: mode === 'different' ? LIVE_TV : LG,
       generation: mode === 'stale' ? generation + 1 : generation,
       displayId: mode === 'display' ? 1 : undefined,
-      settingsOverlay: 'com.palm.app.settings',
+      panelOverlay: 'com.palm.app.settings',
       observedAt: c.clock.Date.now()
     });
     assert.equal(
@@ -1472,7 +1721,7 @@ test('#1136: only the private observer reports a confirmed unbound card change',
   c.command('diagnostics-start');
   const { generation } = physicalPopup(c);
   const old = c.popupObserver();
-  const overlay = { settingsOverlay: 'com.palm.app.settings' };
+  const overlay = { panelOverlay: 'com.palm.app.settings' };
   old({ ...overlay, appId: 'com.example.private' });
   observedCard(c, player, undefined);
   assert.equal(changes().length, 0);
@@ -1996,6 +2245,68 @@ test('#1079: one pause for the same watched app, never after Back, Stop, a stale
     if (outcome === 'app' || outcome === 'refused')
       assert.equal(first.eligible, true);
     assert.equal(pauses, ['app', 'refused'].includes(outcome) ? 1 : 0, outcome);
+  }
+});
+
+test('#1228: only the same watched LG browser receives a single early Pause', () => {
+  const browser = 'com.webos.app.browser';
+  for (const mode of [
+    'browser',
+    'other',
+    'unwatched',
+    'live',
+    'hdmi',
+    'switch',
+    'back',
+    'expired',
+    'stale',
+    'mixed',
+    'reset',
+    'stop'
+  ]) {
+    let pauses = 0;
+    const c = controller({
+      apps:
+        mode === 'unwatched'
+          ? ['other.app']
+          : [browser, 'other.app', LIVE_TV, 'com.webos.app.hdmi1'],
+      pausePlayback() {
+        pauses++;
+        return true;
+      }
+    });
+    c.fg(
+      { other: 'other.app', live: LIVE_TV, hdmi: 'com.webos.app.hdmi1' }[
+        mode
+      ] || browser
+    );
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    const launch = c.homeCalls()[1];
+    launch.reply();
+    const generation = launch.request.params.cytvHome.generation;
+    if (mode === 'switch') c.fg('other.app');
+    if (mode === 'back')
+      c.worker().stdout.emit('data', Buffer.from('BACK_DOWN\n'));
+    if (mode === 'stop')
+      c.worker().stdout.emit('data', Buffer.from('EXIT 27\n'));
+    if (mode === 'reset') c.reset();
+    const request = {
+      browserPauseGeneration: generation,
+      pauseUntil: mode === 'expired' ? 1001 : 2400
+    };
+    if (mode === 'mixed') request.pauseGeneration = generation;
+    if (mode === 'stale') request.browserPauseGeneration++;
+    const result = c.ribbonControl('presentationContext', request);
+    if (mode === 'stale' || mode === 'mixed')
+      assert.equal(result.superseded, true, mode);
+    if (mode === 'other')
+      assert.equal(
+        result.eligible,
+        true,
+        'ordinary presentation still allowed'
+      );
+    c.ribbonControl('presentationContext', request);
+    assert.equal(pauses, mode === 'browser' ? 1 : 0, mode);
   }
 });
 
@@ -2936,6 +3247,12 @@ test('triple Home still requests LG Home after a confirmed rejection and success
   worker.stdout.emit('data', Buffer.from('READY\nEXIT 27 triple-home\n'));
   worker.emit('exit', 27, null);
   worker.emit('close', 27, null);
+  assert.equal(
+    c.worker(),
+    worker,
+    'cleanup must wait for the close callback to return'
+  );
+  c.advance(1);
   assert.notEqual(c.worker(), worker);
   c.worker().emit('close', 0, null);
   assert.equal(c.calls.at(-1).id, LG);
@@ -2971,4 +3288,119 @@ test('startup checks the foreground again after wake and preserves a restored ap
   c.advance(1500);
   assert.equal(c.homeCalls().length, 1);
   assert(c.worker());
+});
+
+test('two-package wake does not wait on LG after settled Active with default source policy', () => {
+  const c = controller({ twoPackage: true });
+  c.power({ state: 'Standby' });
+  c.fg(LG);
+  c.power({ state: 'Active', processing: true });
+  c.advance(600);
+  assert.equal(c.homeCalls().length, 1);
+  c.power({ state: 'Active' });
+  c.advance(0);
+  assert.equal(c.homeCalls().length, 2);
+});
+
+for (const twoPackage of [true, false]) {
+  test(
+    (twoPackage ? 'Homebrew: ' : 'desktop: ') +
+      'repeated Home retains the frame over the same card only',
+    () => {
+      const c = controller({ twoPackage });
+      const first = physicalPopup(c, 'com.example.video');
+      c.advance(3000);
+      const next = physicalPopup(c, 'com.example.video');
+      assert.equal(first.generation === next.generation, twoPackage);
+      assert.equal(
+        c.homeCalls().at(-1).request.params.cytvHome.previousFrame,
+        twoPackage ? undefined : first.generation
+      );
+      c.advance(3000);
+      const changed = physicalPopup(c, 'youtube.leanback.v4');
+      assert.notEqual(changed.generation, next.generation);
+      assert.equal(
+        c.homeCalls().at(-1).request.params.cytvHome.previousFrame,
+        undefined
+      );
+    }
+  );
+}
+
+test('only the two-package Helper owns startup input while routing and source preferences allow it', () => {
+  for (const twoPackage of [true, false]) {
+    const c = controller({ twoPackage });
+    c.rpc('setKeepSource', true);
+    c.rpc('setKeepSource', false);
+    c.rpc('setHomeControl', false);
+    c.rpc('setHomeControl', true);
+    const worker = c.worker();
+    worker.stdout.emit('data', Buffer.from('EXIT 27 triple-home\n'));
+    worker.emit('exit', 27, null);
+    worker.emit('close', 27, null);
+    c.advance(1);
+    assert.deepEqual(
+      c.logs
+        .filter((e) => e.event === 'startup-input-intent')
+        .map((e) => e.enabled),
+      twoPackage ? [true, false, true, false, true, false] : []
+    );
+  }
+});
+test('browser Pause precedes SAM only on a fresh fullscreen choice and same live card', () => {
+  const browser = 'com.webos.app.browser';
+  for (const mode of [
+    'full',
+    'ribbon',
+    'stale',
+    'unknown',
+    'other',
+    'timeout',
+    'back',
+    'stop'
+  ]) {
+    let reply,
+      count = 0;
+    const c = controller({
+      apps: [browser],
+      foregroundRead(fn) {
+        reply = fn;
+      },
+      pausePlayback() {
+        count++;
+        assert.equal(c.homeCalls().length, 1);
+        return true;
+      }
+    });
+    c.fg(browser);
+    if (mode !== 'unknown')
+      c.files.set(
+        handoffPath.replace('presentation-handoff', 'browser-presentation'),
+        JSON.stringify({
+          fullscreen: mode !== 'ribbon',
+          at: c.clock.Date.now() - (mode === 'stale' ? 7200001 : 0)
+        })
+      );
+    const send = (line) =>
+      c.worker().stdout.emit('data', Buffer.from(line + '\n'));
+    send('HOME');
+    if (mode === 'timeout') c.advance(125);
+    if (mode === 'back') send('BACK_DOWN');
+    if (mode === 'stop') send('EXIT 27');
+    if (reply) reply(mode === 'other' ? LG : browser);
+    assert.equal(count, mode === 'full' ? 1 : 0, mode);
+    if (mode === 'stop' || mode === 'back') continue;
+    const launch = c.homeCalls()[1];
+    assert(launch, mode);
+    launch.reply();
+    if (mode === 'full') {
+      const id = launch.request.params.cytvHome.generation;
+      c.ribbonControl('presentationContext', {
+        browserPauseGeneration: id,
+        pauseUntil: c.clock.Date.now() + 1400
+      });
+      reply(browser);
+      assert.equal(count, 1);
+    }
+  }
 });

@@ -40,7 +40,8 @@ def package_files(raw, descriptor):
 def permissions(value):
     clients=('com.gathin.tvhome','com.cleanyourtv.root.preview','com.cleanyourtv.updater','com.cleanyourtv.root.updater')
     tile='io.github.razdva122.cytvinstaller'
-    clients += (tile,)
+    helper = 'com.local.nativehome'
+    clients += (tile, helper)
     allowed=set(clients)|{name+'-*' for name in clients}
     if not isinstance(value,dict) or set(value)!={'role.json','client.json','api.json'}:raise ValueError('Invalid supervisor permissions')
     role=value['role.json'];client=value['client.json'];api=value['api.json']
@@ -58,6 +59,13 @@ def permissions(value):
     for name in (tile, tile+'-*'):
         for group in client.get(name, []):
             if not set(api[group]) <= recovery:raise ValueError('Excessive tile recovery permissions')
+    local = {SERVICE+'/'+m for m in ('localApps','localInputs','localForeground','localWindows','localPower')}
+    for name, groups in client.items():
+        for group in groups:
+            methods = set(api[group])
+            if name in (helper, helper+'-*'):
+                if not methods <= local:raise ValueError('Excessive Helper permissions')
+            elif methods & local:raise ValueError('Foreign local data client')
     return value
 
 

@@ -85,7 +85,7 @@ function popupCard(payload) {
     };
   }
 }
-// Only the popup's private observer may use a settings overlay. The shared
+// Only the popup's private observer may use an LG panel overlay. The shared
 // foreground stream must never turn it into an app switch or Back origin.
 function handoffWindow(payload) {
   var list = payload.foregroundAppInfo;
@@ -97,7 +97,8 @@ function handoffWindow(payload) {
     if (!item || item.windowType !== '_WEBOS_WINDOW_TYPE_OVERLAY') continue;
     if (
       (item.appId !== 'com.palm.app.settings' &&
-        item.appId !== 'com.webos.app.quicksettings') ||
+        item.appId !== 'com.webos.app.quicksettings' &&
+        item.appId !== 'com.webos.app.quickinputpicker') ||
       item.hidden === true ||
       item.visible === false ||
       item.obscured === true
@@ -110,7 +111,7 @@ function handoffWindow(payload) {
       foregroundAppInfo: pair
     });
     if (!card || card.displayId !== item.displayId) return;
-    card.settingsOverlay = item.appId;
+    card.panelOverlay = item.appId;
     return card;
   }
   return popupCard(payload);
@@ -185,7 +186,8 @@ module.exports = function (
   onForeground,
   onReset,
   onPower,
-  readMissingKey
+  readMissingKey,
+  bus
 ) {
   var closed = false,
     socket = null,
@@ -453,9 +455,13 @@ module.exports = function (
     }
     var key;
     try {
-      key = JSON.parse(
-        require('./state-permissions').readConfiguration(data, 'key')
-      ).key;
+      var storage = require('./state-permissions');
+      var config = JSON.parse(storage.readConfiguration(data, 'key'));
+      if (bus && storage.isLocal(config)) {
+        observe(require('./local-data').monitor(bus));
+        return;
+      }
+      key = config.key;
       if (typeof key !== 'string' || !key) throw Error('missing-key');
     } catch (e) {
       if (readMissingKey && e.code === 'ENOENT') {
@@ -501,6 +507,9 @@ module.exports = function (
       later();
       return;
     }
+    observe(s, key);
+  }
+  function observe(s, key) {
     socket = s;
     var deadline = setTimeout(function () {
         s.terminate();
@@ -669,7 +678,7 @@ module.exports = function (
             age <= 400 &&
             current &&
             current.appId === read.hint.appId &&
-            current.settingsOverlay === read.hint.settingsOverlay &&
+            current.panelOverlay === read.hint.panelOverlay &&
             current.displayId === read.hint.displayId &&
             current.generation === read.hint.generation
           ) {

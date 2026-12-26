@@ -1084,16 +1084,17 @@ test('only an uninterrupted app observation can make a Back probe emit Home', ()
   }
 });
 
-test('#1182: only a confirmed LG settings overlay on the popup display is a handoff hint', () => {
+test('#1182: only a confirmed LG Settings or Input overlay on the popup display is a handoff hint', () => {
   const c = setup(),
     socket = c.WS.last,
     seen = [];
   socket.emit('message', JSON.stringify({ type: 'registered' }));
-  c.watcher.setPopupObserver((x) => seen.push(x.settingsOverlay));
+  c.watcher.setPopupObserver((x) => seen.push(x.panelOverlay));
   const subscription = socket.sent.at(-1).id;
   for (const appId of [
     'com.palm.app.settings',
-    'com.webos.app.quicksettings'
+    'com.webos.app.quicksettings',
+    'com.webos.app.quickinputpicker'
   ]) {
     const overlay = { appId, windowType: '_WEBOS_WINDOW_TYPE_OVERLAY' };
     for (const invalid of [
@@ -1121,7 +1122,7 @@ test('#1182: only a confirmed LG settings overlay on the popup display is a hand
     sendWindows(socket, socket.sent.at(-1).id, [overlay, popup, lg]);
     a.equal(seen.at(-1), appId);
   }
-  a.equal(seen.length, 2);
+  a.equal(seen.length, 3);
   a.deepEqual(c.events, []);
   c.watcher.close();
 });
@@ -1131,7 +1132,7 @@ test('#1182: settings over one card and resident LG Home still require a matchin
     socket = c.WS.last,
     seen = [];
   socket.emit('message', JSON.stringify({ type: 'registered' }));
-  c.watcher.setPopupObserver((x) => seen.push(x.settingsOverlay));
+  c.watcher.setPopupObserver((x) => seen.push(x.panelOverlay));
   const subscription = socket.sent.at(-1).id;
   const overlay = {
     appId: 'com.webos.app.quicksettings',

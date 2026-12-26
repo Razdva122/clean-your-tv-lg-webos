@@ -1,0 +1,73 @@
+"""Public Pages data must stay separate from the local test feed."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from homebrew import pages
+
+
+class HomebrewPages(unittest.TestCase):
+    def test_setup_route_and_public_instructions(self):
+        readme = (pages.ROOT / 'README.md').read_text()
+        self.assertEqual(list(pages.ROUTES), ['installers', 'components'])
+        self.assertEqual([app for row in pages.ROUTES.values() for app, *_ in row],
+                         [pages.APP_ID, pages.SETUP, pages.HOME, pages.HELPER])
+        for route, row in pages.ROUTES.items():
+            self.assertIn(pages.BASE + '/' + route + '/apps.json', readme)
+            for app, slug, title in row:
+                if route == 'installers':
+                    entry = (pages.CATALOG / (app + '.yml')).read_text()
+                    self.assertIn('title: ' + title + '\n', entry)
+                    if app == pages.SETUP:
+                        self.assertIn(pages.BASE + '/installers/no-root.json', entry)
+        self.assertTrue(all(len(item) <= 80 for item in pages.SUMMARIES.values()))
+
+    def test_staging_is_opt_in_atomic_and_limited_to_public_files(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            site = folder / 'site'
+            pages.stage(site, folder)
+            self.assertFalse(site.exists())
+            files = {}
+            for route, apps in pages.ROUTES.items():
+                files[route + '/apps.json'] = b'{}'
+                for _, slug, _ in apps:
+                    files[f'{route}/{slug}.json'] = b'{}'
+                    files[f'{route}/{slug}.png'] = b'icon'
+            source = folder / 'published'
+            pages.write(source, files)
+            (source / 'note.txt').write_text('must stay out of site')
+            record = folder / 'pages-approval.json'
+            approval = {'sha256': pages.hashes(files), 'human_review': 'test'}
+            record.write_text(json.dumps(approval))
+            with self.assertRaisesRegex(ValueError, 'hardware_acceptance'):
+                pages.stage(site, folder)
+            approval['hardware_acceptance'] = 'test'
+            record.write_text(json.dumps(approval))
+            path = source / 'components/home.json'
+            path.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'Unreviewed'):
+                pages.stage(site, folder)
+            self.assertFalse(site.exists())
+            path.write_bytes(b'{}')
+            pages.stage(site, folder)
+            actual = {p.relative_to(site / 'homebrew').as_posix(): p.read_bytes()
+                      for p in site.rglob('*') if p.is_file()}
+            self.assertEqual(actual, files)
+
+    def test_rejects_local_feed_and_modified_download(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            (folder / 'components').mkdir()
+            (folder / 'apps.json').write_bytes(pages.encode({'packages': [
+                {'id': pages.SETUP, 'manifestUrl': 'http://127.0.0.1/local/manifest.json'}]}))
+            (folder / 'components/apps.json').write_bytes(pages.encode({'packages': [
+                {'id': pages.HOME}, {'id': pages.HELPER}]}))
+            with self.assertRaisesRegex(ValueError, 'Wrong Pages base'):
+                pages.read_pair(folder)
+        with patch.object(pages, 'fetch', return_value=b'xxx'):
+            with self.assertRaisesRegex(ValueError, 'mismatch'):
+                pages.verify_download({'ipkUrl': pages.RELEASES + 'test', 'ipkSize': 3,
+                                       'ipkHash': {'sha256': pages.digest(b'abc')}, 'id': pages.HOME})

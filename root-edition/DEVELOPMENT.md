@@ -121,15 +121,16 @@ Paths:
   Home. The fresh single-tile handoff rejects the option: the TV review screen
   owns the choice. Legacy and C1 native-gate installs skip `activate_root` and
   record the mode instead (`cytv/home_chooser.py`).
-- The Homebrew tile checks Home Chooser after runtime preparation. When it
-  is installed, only `install_driver.py install --home-chooser` is offered,
-  and only after LG Home is selected. Unknown ownership requires a recheck.
-  Local activation requires verified absence of Home Chooser, its
-  selection and gate, and the external manager record. The local driver
-  checks again before saving activation approval, at setup dispatch and
-  before manual activation. For a running installation, select LG Home in
-  Home Chooser and use Restore in Clean Your TV before selecting a launcher.
-  The tile cannot retrofit the new runtime or permission into an older Home.
+- The Homebrew review defaults to Home Chooser when installed. An explicit
+  CYTV choice with an idle Chooser sends `--cytv-home` with activation and
+  stores `explicit_cytv_home` in the submission. Only this combination adds
+  `"manager":"cytv"` to the private Homebrew setup marker. The marker permits
+  an installed, idle Chooser across boots. A live choice, gate or external
+  manager record still blocks local takeover. Old approvals cannot authorize
+  a newly installed Chooser. The fixed Chooser launch uses the existing
+  launcher permission. Returning to the review never submits an installation.
+  Chooser-only payloads still require Chooser. Restore CYTV routing before
+  switching to a different launcher.
 - Recording (tile worker): inside the product lease at the `readback` stage,
   before completion and before `retire_staging()` removes the staged payload.
   `record_external_home()` checks the staged runtime binding, runs
@@ -249,13 +250,15 @@ the launcher gate as well. Only a pending product request bound to Home
 Chooser can initialize this null override through the existing one-shot LG
 Home setup journal. An unrelated or inactive request cannot authorize it.
 
-During removal, Home Chooser can clear the settings service's
-`defaultApps.home` override to explicit JSON null. The coordinator accepts
-this only with the external manager record, no local routing evidence,
-Home Chooser installed, no selected launcher or gate, and LG Home in both
-the default and idle profiles. It records `chooser-stock` before package
-removal. The final cleanup repeats the live checks against this receipt
-after private files retire. A missing settings key follows the existing
+Home Chooser can clear the settings service's `defaultApps.home` override
+to explicit JSON null. Removal requires an installed Chooser with no
+selected launcher or gate, no local routing evidence and LG Home in both
+the default and idle profiles. A managed Root installation uses the
+external manager receipt (`chooser-stock`). Without that receipt, the
+installer requires the independent stock-profile checks, including a
+verified handoff for a No-root successor and an empty routing backup
+(`chooser-profiles`). Retries and final cleanup recheck the recorded
+route before reporting success. A missing key follows the existing
 stock-profile rules. Removal never writes a replacement Home setting.
 
 For the non-compositor Chooser setup, restoring the service files alone

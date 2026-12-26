@@ -226,6 +226,7 @@ const words = {
     'recoveryReviewDesc':
       'Než se rozhodnete, co dál, zkontrolujte přerušené nastavení. Změny vyžadují samostatné potvrzení.',
     'tvChecksReview': 'Prohlédnout kontroly televizoru',
+    'githubStar': 'Vše funguje? Dejte projektu hvězdičku na GitHubu',
     'homeObserved': 'Funkci tlačítka Home jste potvrdili',
     'tvChecksDesc':
       'Ověření balíčků, zpětná kontrola spuštění a vaše pozorování tlačítka Home jsou samostatné výsledky.'
@@ -437,6 +438,7 @@ const words = {
     'recoveryReviewDesc':
       'Проверьте прерванную установку. Для изменений потребуется отдельное подтверждение.',
     'tvChecksReview': 'Проверьте результаты на ТВ',
+    'githubStar': 'Всё получилось? Поставьте проекту звезду на GitHub',
     'homeObserved': 'Вы подтвердили работу Home',
     'tvChecksDesc':
       'Проверка пакетов, состояние запуска и ваше наблюдение за Home — разные результаты.'
@@ -647,6 +649,7 @@ const words = {
     'recoveryReviewDesc':
       'Check an interrupted setup before deciding what to do. Changes require separate confirmation.',
     'tvChecksReview': 'Review TV checks',
+    'githubStar': 'All set? Give the project a star on GitHub',
     'homeObserved': 'Home button confirmed by you',
     'tvChecksDesc':
       'Package verification, startup readback and your Home-button observation are separate results.'
@@ -866,6 +869,7 @@ const words = {
     'recoveryReviewDesc':
       'Prüfen Sie eine unterbrochene Einrichtung. Änderungen erfordern eine gesonderte Bestätigung.',
     'tvChecksReview': 'TV-Prüfungen ansehen',
+    'githubStar': 'Alles geklappt? Gib dem Projekt einen Stern auf GitHub',
     'homeObserved': 'Home-Taste von Ihnen bestätigt',
     'tvChecksDesc':
       'Paketprüfung, Startprüfung und Ihre Home-Beobachtung sind getrennte Ergebnisse.'
@@ -1085,6 +1089,7 @@ const words = {
     'recoveryReviewDesc':
       'Vérifiez une installation interrompue. Les modifications nécessitent une confirmation distincte.',
     'tvChecksReview': 'Examiner les vérifications du TV',
+    'githubStar': 'Tout fonctionne ? Donnez une étoile au projet sur GitHub',
     'homeObserved': 'Bouton Home confirmé par vous',
     'tvChecksDesc':
       'Vérification des paquets, démarrage et votre observation de Home sont des résultats distincts.'
@@ -1301,6 +1306,7 @@ const words = {
     'recoveryReviewDesc':
       'Verifica una configurazione interrotta. Le modifiche richiedono una conferma separata.',
     'tvChecksReview': 'Esamina le verifiche della TV',
+    'githubStar': 'Tutto a posto? Lascia una stella al progetto su GitHub',
     'homeObserved': 'Tasto Home confermato da te',
     'tvChecksDesc':
       'Verifica pacchetti, avvio e tua osservazione di Home sono risultati separati.'
@@ -1517,6 +1523,7 @@ const words = {
     'recoveryReviewDesc':
       'Comprueba una instalación interrumpida. Los cambios requieren otra confirmación.',
     'tvChecksReview': 'Revisar comprobaciones del TV',
+    'githubStar': '¿Todo salió bien? Dale una estrella al proyecto en GitHub',
     'homeObserved': 'Botón Home confirmado por ti',
     'tvChecksDesc':
       'La verificación de paquetes, el inicio y tu observación de Home son resultados separados.'
@@ -1733,6 +1740,7 @@ const words = {
     'recoveryReviewDesc':
       'Verifique uma instalação interrompida. Alterações exigem confirmação separada.',
     'tvChecksReview': 'Revisar verificações da TV',
+    'githubStar': 'Tudo certo? Dê uma estrela ao projeto no GitHub',
     'homeObserved': 'Botão Home confirmado por você',
     'tvChecksDesc':
       'Verificação de pacotes, inicialização e sua observação de Home são resultados separados.'
@@ -1947,6 +1955,7 @@ const words = {
     'recoveryReviewDesc':
       'Sprawdź przerwaną konfigurację. Zmiany wymagają osobnego potwierdzenia.',
     'tvChecksReview': 'Przejrzyj kontrole TV',
+    'githubStar': 'Wszystko działa? Daj projektowi gwiazdkę na GitHubie',
     'homeObserved': 'Przycisk Home potwierdzony przez Ciebie',
     'tvChecksDesc':
       'Weryfikacja pakietów, odczyt startu i Twoja obserwacja Home to osobne wyniki.'
@@ -2150,6 +2159,7 @@ const words = {
     'recoveryReviewDesc':
       '중단된 설정을 확인합니다. 변경하려면 별도로 확인해야 합니다.',
     'tvChecksReview': 'TV 확인 결과 검토',
+    'githubStar': '설치가 잘 됐나요? GitHub에서 프로젝트에 별을 눌러 주세요',
     'homeObserved': '사용자가 Home 버튼 확인',
     'tvChecksDesc':
       '패키지 검증, 시작 확인, Home 버튼 관찰은 별도의 결과입니다.'
@@ -2350,6 +2360,7 @@ const words = {
     'recoveryReviewDesc':
       'रुके हुए सेटअप की जाँच करें। बदलाव के लिए अलग पुष्टि आवश्यक है।',
     'tvChecksReview': 'टीवी की जाँच देखें',
+    'githubStar': 'सब ठीक रहा? GitHub पर प्रोजेक्ट को एक स्टार दें',
     'homeObserved': 'आपने Home बटन की पुष्टि की',
     'tvChecksDesc':
       'पैकेज सत्यापन, प्रारंभ जाँच और आपका Home अवलोकन अलग परिणाम हैं।'
@@ -2534,6 +2545,7 @@ const words = {
     'recoveryReview': '检查恢复选项',
     'recoveryReviewDesc': '检查中断的安装。更改需要单独确认。',
     'tvChecksReview': '查看电视检查结果',
+    'githubStar': '安装成功了吗？在 GitHub 上为项目点个 Star',
     'homeObserved': '您已确认 Home 按钮',
     'tvChecksDesc': '软件包验证、启动状态回读和您的 Home 按钮观察是不同结果。'
   },
@@ -2717,6 +2729,7 @@ const words = {
     'recoveryReview': '檢查復原選項',
     'recoveryReviewDesc': '檢查中斷的安裝。變更需要另行確認。',
     'tvChecksReview': '查看電視檢查結果',
+    'githubStar': '安裝成功了嗎？在 GitHub 上為專案點個 Star',
     'homeObserved': '您已確認 Home 按鈕',
     'tvChecksDesc': '套件驗證、啟動狀態讀回和您的 Home 按鈕觀察是不同結果。'
   }

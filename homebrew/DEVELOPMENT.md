@@ -23,12 +23,35 @@ private snapshot. The supported local Root backend is system-profile. A
 supported desktop-only Root backend leads to a desktop handoff. A typed
 Root incompatibility invokes the No-root preflight. The pinned offline
 payload includes both Home resolutions, Home Helper and the Ambient
-companion. First pairing requires webOS approval and uses one bounded
-connection to the TV's own address on port 3001.
+companion. Fresh Homebrew fallback uses a local catalog during setup. The
+Helper configuration contains a local-v1 provider marker. Standalone No-root
+still uses SSAP with webOS approval.
+
+The single-tile supervisor checks the Helper identity and matching completed
+setup receipts before serving five fixed reads for applications, inputs,
+foreground, window layout and power. Loss of the service must not initiate
+pairing. The local adapter cannot send media pause commands.
+
+For private C3 testing, pass `--qa-local-c3` when assembling the offline
+payload. This permits testing the fallback on OLED55C3RLA with a supported
+system-profile backend. It retains installation ownership checks. Start from
+a clean product state with LG Home selected. Check the QA heading, confirmation
+without pairing, app icons and inputs, foreground and power transitions,
+restart and removal. Never publish this build. Test ordinary admission
+separately on the normal package.
+
+The inspection UI polls a per-request, temporary progress marker. Its size
+reports only the number of consecutive successful checks. The installer
+removes the empty or zero-filled marker when inspection finishes. Missing
+progress never authorizes setup. Only the final response can offer Install.
+
+When a desktop Root cleanup follows an older Homebrew No-root removal,
+verify the historical removal and recheck the current clean handoff against
+the reviewed candidate before archiving the previous operation.
 
 The private No-root setup receipt binds the accepted package selection and
-original operation. The installer keeps the credentials within the normal
-Helper configuration and observer flow. Before reporting completion it
+original operation. The installer verifies the provider marker through the
+normal Helper configuration flow. Before reporting completion it
 checks package and configuration readback and verifies the System Updater
 setup. Home routing, standby and cold boot require device evidence.
 [Edition selection](../docs/superpowers/specs/2026-11-26-homebrew-edition-selection.md)
@@ -99,7 +122,7 @@ Generate metadata only after the final IPK exists:
 ```sh
 python3 scripts/homebrew-manifest.py --ipk /absolute/path/installer.ipk \
   --ipk-url https://github.com/Razdva122/clean-your-tv-lg-webos/releases/download/vX.Y.Z/io.github.razdva122.cytvinstaller_A.B.C_all.ipk \
-  --icon-url https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/COMMIT/assets/icons/installer-256.png \
+  --icon-url https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/COMMIT/assets/icons/setup-root.png \
   --output /absolute/path/homebrew-manifest.json
 ```
 

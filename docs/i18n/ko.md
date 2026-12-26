@@ -12,6 +12,8 @@ Clean Your TV는 LG webOS TV를 위한 나만의 홈 화면입니다. 이 메뉴
 [![다운로드 — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![다운로드 — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
+Homebrew Channel에 두 설치 앱이 표시되면 루팅된 TV에서만 **CYTV Root Setup**을 선택하세요. 루팅 없이 Developer Mode를 사용하는 경우 **CYTV No-root Setup**을 여세요. 저장소 추가를 승인하고 CYTV Home과 CYTV Helper를 차례로 설치하세요. 앱을 하나 설치할 때마다 Setup으로 돌아가세요. 2/2가 표시되면 Helper를 열고 LG 페어링을 승인하세요.
+
 <a id="에디션-선택"></a>
 
 <a id="설치-전-준비"></a>
@@ -68,6 +70,8 @@ No-root를 처음 설치할 때 HDMI 입력 목록을 읽지 못했다는 경고
 3. No-root는 Developer Mode 화면의 코드를 입력하고 TV의 요청을 승인하세요. Root는 기존 SSH 인증 정보를 사용하세요. 신뢰하는 네트워크에서 본인 TV의 새 SSH 신원만 승인하세요. 저장된 키가 바뀌면 중지하고 원인을 확인하세요.
 4. 마법사의 안내를 따르세요. 끝날 때까지 TV를 켜 두고 네트워크를 바꾸거나 CYTV를 닫지 마세요. Android 앱을 강제 종료하지 마세요.
 
+결과 화면에서 별표가 있는 링크를 누르면 GitHub 프로젝트 페이지가 열립니다. 링크를 열지 않고 설치 프로그램을 닫아도 됩니다.
+
 **유지 관리 → 저장 공간만 확인**. 페어링된 No-root TV를 선택하세요(Developer Mode). 예상치입니다. 패키지를 전송하지 않습니다.
 
 Developer Mode로 No-root를 처음 설치할 때 전체 패키지 공간이 부족하면 CYTV가 예상 용량 두 가지를 표시할 수 있습니다. 기본 4K 동영상 없이 1080p 동영상과 정지 이미지만 원할 때 확인하세요. Enter를 누르면 취소됩니다. 설치가 중단되면 저장된 연결과 복구 데이터를 유지하세요. 모든 패키지가 확인되어야 설정을 마칠 수 있습니다. 설치가 중단되면 별도로 제거해야 할 수 있습니다. 이번 설치에서 확인된 패키지만 제거할 수 있습니다.
@@ -98,7 +102,7 @@ TV에서 제거하려면 Root Home의 **설정 → 고급 → Clean Your TV 복�
 
 TV 설치 프로그램에서 Home Chooser를 요구하면 Home을 설치하기 전에 Home Chooser를 설치하고 한 번 여세요. Clean Your TV가 이미 홈 버튼을 제어하고 있다면 먼저 Clean Your TV에서 LG Home을 복원하세요. 그런 다음 Home Chooser에서 런처를 선택하세요.
 
-TV 설치 프로그램은 Home Chooser가 설치되어 있으면 자동으로 사용합니다. 설정이 중단되면 Home Chooser에서 LG Home을 선택한 후 상태를 다시 확인하세요.
+TV에서 홈 버튼을 제어할 앱을 선택하세요. Home Chooser가 설치되어 있으면 기본으로 선택됩니다. **Clean Your TV**로 변경할 수 있습니다. Home Chooser가 없으면 **Clean Your TV**만 선택할 수 있습니다. 설정이 중단되면 Home Chooser에서 LG Home을 선택한 후 상태를 다시 확인하세요.
 
 **컴퓨터 또는 Android**
 

@@ -1,270 +1,171 @@
 {
   "schema": 1,
-  "version": "1.36.0",
+  "version": "1.37.0",
   "changes": [
     {
-      "pr": 1076,
+      "pr": 890,
       "issues": [],
-      "summary": "Select the Root package automatically and check versions. Keep signed product updates disabled on Node.js 0.12.2 and compositor Home."
+      "summary": "Guide Homebrew users through No-root Home and Helper installation and let Root users choose who handles Home. Public catalog submission remains pending."
     },
     {
-      "pr": 1077,
+      "pr": 1220,
+      "issues": [],
+      "summary": "Offer an optional GitHub star link after a successful desktop, interactive CLI or Android installation"
+    },
+    {
+      "pr": 1233,
       "issues": [
-        997
+        1225
       ],
-      "summary": "Keep Home Chooser in control during TV-managed Root setup and verify ownership of private startup hooks"
+      "summary": "Require a fresh OK press before changing a No-root setting"
     },
     {
-      "pr": 1163,
+      "pr": 1234,
       "issues": [
-        1161
+        1226
       ],
-      "summary": "Refresh same-attempt Root launch diagnostics after LG Home recovery. The original launch failure remains open."
+      "summary": "Verify stock LG profiles when inactive Home Chooser clears Home during No-root removal"
     },
     {
-      "pr": 1166,
+      "pr": 1235,
       "issues": [
-        1136
+        1230
       ],
-      "summary": "Record a confirmed card change when a popup has no generation ID during opt-in Home diagnostics. Keep dismissal rules unchanged."
+      "summary": "Read the original System Updater transaction after a lost rollback reply"
     },
     {
-      "pr": 1177,
+      "pr": 1236,
       "issues": [
-        1089
+        1232
       ],
-      "summary": "Explain input waits and late responses in desktop Startup readback without treating startup as verified."
+      "summary": "Report unknown Helper status when controller identity cannot be read"
     },
     {
-      "pr": 1178,
+      "pr": 1237,
+      "issues": [
+        1227
+      ],
+      "summary": "Distinguish prolonged input rescans from held input during Root startup"
+    },
+    {
+      "pr": 1238,
+      "issues": [
+        1222
+      ],
+      "summary": "Explain when Root cannot safely open a screensaver preview"
+    },
+    {
+      "pr": 1239,
+      "issues": [
+        1229
+      ],
+      "summary": "Keep one pending Live TV Home across a brief LG and tuner transition"
+    },
+    {
+      "pr": 1240,
+      "issues": [
+        1228
+      ],
+      "summary": "Request Pause for the LG browser before showing full No-root Home on newer WAM"
+    },
+    {
+      "pr": 1241,
+      "issues": [
+        1231
+      ],
+      "summary": "Ask the matching No-root popup to dismiss when Helper stops"
+    },
+    {
+      "pr": 1242,
+      "issues": [
+        1230
+      ],
+      "summary": "Recover a lost direct rollback reply and keep the guard across Back"
+    },
+    {
+      "pr": 1243,
+      "issues": [
+        1232
+      ],
+      "summary": "Distinguish a hidden Helper state directory from a missing controller PID"
+    },
+    {
+      "pr": 1244,
       "issues": [
         1167
       ],
-      "summary": "Explain an unconfirmed Home recording without prescribing a Helper restart. The underlying routing issue remains open."
+      "summary": "Defer No-root Helper relay cleanup to avoid a Node 8.12 abort"
     },
     {
-      "pr": 1181,
-      "issues": [],
-      "summary": "Wait for active power or retry a refused automatic Home launch without clearing a safety stop."
-    },
-    {
-      "pr": 1183,
-      "issues": [
-        1180
-      ],
-      "summary": "Add Hungarian to shared Home menus, themes, wallpaper and weather. Accept the new profile readers at both resolutions."
-    },
-    {
-      "pr": 1187,
-      "issues": [
-        1179
-      ],
-      "summary": "Reduce No-root Magic Home polling delay and preserve valid wake and opening transitions. Overall TV performance remains unverified."
-    },
-    {
-      "pr": 1188,
+      "pr": 1245,
       "issues": [
         1182
       ],
-      "summary": "Hand off No-root Home to LG Settings and preserve a Home press from Live TV. Physical remote behavior still needs confirmation."
+      "summary": "Yield No-root Home to LG Settings and Input and keep Home through Live TV transitions"
     },
     {
-      "pr": 1192,
+      "pr": 1246,
       "issues": [],
-      "summary": "Run shared CI on Linux and keep native macOS checks on relevant PRs and desktop builders."
+      "summary": "Cache verified Chinese font sources in Linux CI and retry HTTP 503 downloads up to twice"
     },
     {
-      "pr": 1194,
-      "issues": [
-        1084
-      ],
-      "summary": "Preserve an in-flight IR Home check across repeated reports of the same LG Home foreground"
+      "pr": 1247,
+      "issues": [],
+      "summary": "Start Helper on a new offline boot even when the previous boot identity repeats"
     },
     {
-      "pr": 1195,
-      "issues": [
-        946
-      ],
-      "summary": "Keep the matched Root Updater failure visible during setup and subsequent status checks"
+      "pr": 1248,
+      "issues": [],
+      "summary": "Dismiss No-root Home when LG accepts the Ethernet or Wi-Fi settings shortcut"
     },
     {
-      "pr": 1196,
-      "issues": [
-        875
-      ],
-      "summary": "Identify a visible Root overlay above matching content during webOS 6 removal diagnostics"
+      "pr": 1250,
+      "issues": [],
+      "summary": "Change Classic's glow with focus using a fixed gradient and respect reduced motion"
     },
     {
-      "pr": 1197,
-      "issues": [
-        892
-      ],
-      "summary": "Show unconfirmed standalone Root rollback steps and refresh status without retrying the operation"
+      "pr": 1251,
+      "issues": [],
+      "summary": "Restore Minimal 1.1.0 from its original repository with weather and Classic motion, keeping installed fork copies intact"
     },
     {
-      "pr": 1198,
+      "pr": 1252,
       "issues": [
-        1189
+        1249
       ],
-      "summary": "Retire dismissed Root previews and share overlapping status checks. Preview can still fail to open over LG Home and Live TV."
+      "summary": "Allow verified 4K wallpaper posters to decode at reduced size on webOS"
     },
     {
-      "pr": 1199,
-      "issues": [
-        949
-      ],
-      "summary": "Verify No-root input removal after incomplete replies and keep recovery open if the input remains"
+      "pr": 1253,
+      "issues": [],
+      "summary": "Retire migrate-gen2 for the archived No-root test build"
     },
     {
-      "pr": 1200,
-      "issues": [
-        1154
-      ],
-      "summary": "Keep storage estimates consistent near a capacity limit and explain compact setup eligibility when old files remain"
+      "pr": 1254,
+      "issues": [],
+      "summary": "Homebrew: distinguish both Setup apps and prepare two GitHub Pages catalogs"
     },
     {
-      "pr": 1201,
+      "pr": 1263,
       "issues": [
-        1031
+        1228
       ],
-      "summary": "Identify the missing or invalid Home readback in the Root removal summary"
+      "summary": "No-root: keep Home visible across transitions and pause LG browser before launch"
     },
     {
-      "pr": 1202,
+      "pr": 1266,
       "issues": [
-        1185
+        1265
       ],
-      "summary": "Keep an unverified Root submission visible on Node.js 0.12.2 even without a local pending operation"
-    },
-    {
-      "pr": 1203,
-      "issues": [
-        1072
-      ],
-      "summary": "Distinguish local standard Root installation checkpoints from verified TV progress"
-    },
-    {
-      "pr": 1204,
-      "issues": [
-        1079
-      ],
-      "summary": "Preserve the next No-root Home press\u2019s Pause opportunity after a stale fullscreen lookup"
-    },
-    {
-      "pr": 1205,
-      "issues": [
-        116
-      ],
-      "summary": "Improve access diagnostics during TV Installer removal and preserve the original request. The separate Homebrew Installer remains unpublished."
-    },
-    {
-      "pr": 1206,
-      "issues": [
-        133
-      ],
-      "summary": "Explain when Root supports in-place updates and when a fresh installation would erase preferences"
-    },
-    {
-      "pr": 1207,
-      "issues": [
-        1175
-      ],
-      "summary": "Ignore tile actions on a closed Root Home window and stale launch failures after reopening"
-    },
-    {
-      "pr": 1208,
-      "issues": [
-        1121
-      ],
-      "summary": "Check once more for a late renderer decision during opt-in No-root Home diagnostics"
-    },
-    {
-      "pr": 1209,
-      "issues": [
-        143
-      ],
-      "summary": "Report the final foreground read failure separately from an unverified Home route during Root removal"
-    },
-    {
-      "pr": 1210,
-      "issues": [
-        1184
-      ],
-      "summary": "Identify the issue form fields for pasting the desktop draft and attaching the saved diagnostic report"
-    },
-    {
-      "pr": 1211,
-      "issues": [
-        410,
-        1069
-      ],
-      "summary": "Check package receipts and startup observations for interrupted Root Beta installations"
-    },
-    {
-      "pr": 1212,
-      "issues": [
-        1016
-      ],
-      "summary": "Distinguish missing shell ABI evidence from an unsupported shell in No-root issue drafts"
-    },
-    {
-      "pr": 1213,
-      "issues": [
-        1034
-      ],
-      "summary": "Confirm No-root app exits after repeated short Back taps while preserving hold behavior"
-    },
-    {
-      "pr": 1214,
-      "issues": [
-        315,
-        440
-      ],
-      "summary": "Report webOS 6 Root startup, settings and remote input observations in Doctor"
-    },
-    {
-      "pr": 1215,
-      "issues": [
-        863,
-        1105
-      ],
-      "summary": "Block a same-version No-root reinstall that could break Ribbon on firmware 05.40.97 with SDK 4.10.0"
-    },
-    {
-      "pr": 1216,
-      "issues": [
-        997
-      ],
-      "summary": "Show Installation complete after successful desktop setup when package, startup and Home checks all pass"
-    },
-    {
-      "pr": 1217,
-      "issues": [
-        946
-      ],
-      "summary": "Record confirmed standard Root Updater installation before observer shutdown can interrupt the receipt"
-    },
-    {
-      "pr": 1218,
-      "issues": [
-        1072
-      ],
-      "summary": "Allow slow standard Root file uploads while bounding stalls, file duration and acknowledgement waits"
-    },
-    {
-      "pr": 1219,
-      "issues": [
-        133
-      ],
-      "summary": "Reconnect after an interrupted Root reinstall and continue only after verifying the original removal and its outcome"
+      "summary": "Root: preserve Home across repeated startup notifications during updates"
     }
   ],
   "excluded": [],
-  "acceptance_build": "51622575349:1",
-  "acceptance": "Maintainer approved v1.36.0 with recorded limitations on 25 Dec 2026. Project OLED55C3RLA, 43.21.71, SDK 11.2.0, Magic, macOS ARM64 CLI 0.30.0 SHA-256 8a6b386a0fb89d9ef2554439fc874272be64e204cd72137b7dcf2a0436b4c920. Eight passes, one reused row, three failures retained. N3 held OK, playback and one network Live TV miss. RU-02 Preview failed over two LG cards (#1222). RU-04 guardian unconfirmed after AC despite working Home and emergency exit. No-root removal needed explicit LG Home. Signed private upgrades and rollbacks verified on both editions despite a lost Root acknowledgement. Listening deferred. No public OTA or legacy hardware claim. [Hashes, results and disposition](https://github.com/Razdva122/clean-your-tv-lg-webos/blob/v1.36.0/docs/history/2026-12-24-candidate-1193-verification.md#qa-exit-reconciliation-for-51622575349-attempt-1).",
+  "acceptance": "OLED55C3RLA 43.21.71 SDK 11.2.0, Magic Remote, macOS ARM64. Signed Root 0.32.0 → 0.33.0 and rollback restored active Home. Engine 1.2.29. All nine installer payloads verified. Prior matched Root and No-root IPK tests retained. No-root DTV wake limitation #1264 accepted. Ethernet, Android end-to-end link and repeat offline AC deferred. Older Root startup callback risk during first upgrade. No Homebrew catalog approval. See docs/history/2026-12-25-candidate-1223-verification.md for SHA-256, observations and reuse.",
   "build": {
-    "run_id": 51622575349,
+    "run_id": 51908330484,
     "attempt": 1,
-    "source": "590623290ce3ccdf6bd166e340cc7bcab9817827"
-  }
+    "source": "7e485eb80ef55fb59fcecce2bffffd46a48ad0a9"
+  },
+  "acceptance_build": "51908330484:1"
 }

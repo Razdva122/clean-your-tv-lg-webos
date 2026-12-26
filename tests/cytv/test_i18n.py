@@ -45,7 +45,7 @@ class LanguageTests(unittest.TestCase):
 
     def test_home_observation_prompt_and_desktop_title_translate_in_all_locales(self):
         from cytv.desktop import Prompt
-        from cytv.outcomes import HOME_RESULT_PROMPT
+        from cytv.outcomes import GITHUB_STAR, HOME_RESULT_PROMPT
         lang = self.language()
         prompt = HOME_RESULT_PROMPT
         title = Prompt(prompt).title
@@ -57,6 +57,8 @@ class LanguageTests(unittest.TestCase):
                 self.assertNotEqual(lang.translate(title), title)
                 self.assertNotEqual(lang.translate(waiting), waiting)
                 self.assertNotEqual(lang.translate('Installation complete'), 'Installation complete')
+                self.assertNotEqual(lang.translate(GITHUB_STAR), GITHUB_STAR)
+                self.assertIn('GitHub', lang.translate(GITHUB_STAR))
 
     def test_desktop_typed_credentials_survive_all_localized_labels(self):
         from cytv.desktop import Channel

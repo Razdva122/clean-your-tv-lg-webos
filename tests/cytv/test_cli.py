@@ -94,37 +94,14 @@ class CLITests(unittest.TestCase):
             self.assertEqual((code, len(calls), update.call_count), (0, 1, 1), output)
             self.assertIn('Root update and saved profile verified.', output)
 
-    def test_gen2_migration_requires_original_no_root_ssh_connection(self):
-        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.package.verify_payload', return_value={}):
-            for extra in (['--edition', 'root'], ['--edition', 'no-root'],
-                          ['--edition', 'no-root', '--connection', 'root-ssh']):
-                with self.subTest(extra=extra):
-                    code, _, calls = self.run_cli(['migrate-gen2', '--host', '192.0.2.10',
-                                                   '--data-dir', tmp, '--yes', *extra])
-                    self.assertEqual(code, 2)
-                    self.assertFalse(calls)
-
-    def test_gen2_migration_confirms_once_after_preparation_and_reports_waiting(self):
-        from unittest.mock import Mock
-        with tempfile.TemporaryDirectory() as tmp, patch('cytv.cli.package.verify_payload', return_value={}), \
-                patch('cytv.gen2_pc_migration.run') as migration:
-            profile = state.target('192.0.2.10', 'no-root', connection='root-ssh')
-            store = state.Store(tmp)
-            store.save(profile)
-            (store.device_dir(profile) / 'known_hosts').write_bytes(b'original pin')
-
-            def migrate(installer, *, confirm, reconnect):
-                self.assertEqual(installer.profile, profile)
-                self.assertIs(reconnect, installer.reconnect)
-                self.assertTrue(confirm())
-                return {'phase': 'restart-required'}
-
-            migration.side_effect = migrate
-            code, output, calls = self.run_cli(['migrate-gen2', '--language', 'en', '--data-dir', tmp],
-                                               ['y'], remote=Mock())
-            self.assertEqual((code, len(calls), migration.call_count), (2, 1, 1), output)
-            self.assertIn('After the TV restarts', output)
-            self.assertNotIn('Home, Ribbon and saved settings verified', output)
+    def test_retired_migration_is_not_an_installer_command(self):
+        for desktop in (False, True):
+            with self.subTest(desktop=desktop), patch('sys.stderr', new=io.StringIO()):
+                parser = cli.parser(desktop=desktop)
+                with self.assertRaises(SystemExit) as rejected:
+                    parser.parse_args(['migrate-gen2', '--yes'])
+                self.assertEqual(rejected.exception.code, 2)
+                self.assertNotIn('migrate-gen2', parser.format_help())
 
     def test_pending_install_cli_shows_separate_uninstall_command(self):
         from unittest.mock import MagicMock
@@ -513,7 +490,7 @@ class CLITests(unittest.TestCase):
 
         installer = Mock(profile={'edition': 'root'})
         installer.store.pending.return_value = None
-        self.enterContext(patch('cytv.gen2_pc_reboot._clock_session', return_value=None))
+        self.enterContext(patch('cytv.root_update_recovery._clock_session', return_value=None))
         installer.remote.run.return_value = '{"returnValue":false,"reason":"restart-unverified"}'
         with self.assertRaisesRegex(UserError, 'TV restart could not be verified') as error:
             Installer.recover_root_update(installer)
@@ -536,7 +513,7 @@ class CLITests(unittest.TestCase):
 
         installer = Mock(profile={'edition': 'root'})
         installer.store.pending.return_value = None
-        self.enterContext(patch('cytv.gen2_pc_reboot._clock_session', return_value=None))
+        self.enterContext(patch('cytv.root_update_recovery._clock_session', return_value=None))
         for reason in ('root-update-rollback-outcome-unknown', 'ssh-exit-status-missing', 'user-error'):
             with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmp:
                 installer.remote.run.side_effect = TVCommandError(-1) if reason == 'ssh-exit-status-missing' else None
@@ -561,7 +538,7 @@ class CLITests(unittest.TestCase):
             remote = Mock(root=True)
             installer = Installer(remote, state.Store(tmp), profile, tmp, {})
             remote.run.return_value = json.dumps({'returnValue': False, 'reason': 'restart-required', 'token': token})
-            with patch('cytv.gen2_pc_reboot._clock_session', return_value=session), \
+            with patch('cytv.root_update_recovery._clock_session', return_value=session), \
                     patch('time.monotonic_ns', side_effect=[10**9, 3 * 10**9]), \
                     patch.object(installer, '_python', return_value='/usr/bin/python3'), \
                     self.assertRaises(UserError) as error:
@@ -573,7 +550,7 @@ class CLITests(unittest.TestCase):
             for current, value in (('22222222-2222-2222-2222-222222222222', 'None'),
                                    (session, repr((token, 40_000)))):
                 with self.subTest(session=current), \
-                        patch('cytv.gen2_pc_reboot._clock_session', return_value=current), \
+                        patch('cytv.root_update_recovery._clock_session', return_value=current), \
                         patch('time.monotonic_ns', return_value=403 * 10**9), \
                         patch.object(installer, '_python', return_value='/usr/bin/python3'), \
                         self.assertRaises(UserError):
@@ -584,7 +561,7 @@ class CLITests(unittest.TestCase):
             if os.name != 'nt':
                 clock = installer.store.device_path(profile) / 'root-update-restart-clock.json'
                 clock.chmod(0o666)
-                with patch('cytv.gen2_pc_reboot._clock_session', return_value=session), \
+                with patch('cytv.root_update_recovery._clock_session', return_value=session), \
                         patch('time.monotonic_ns', return_value=403 * 10**9), \
                         patch.object(installer, '_python', return_value='/usr/bin/python3'), \
                         self.assertRaises(UserError):
@@ -1753,6 +1730,35 @@ class CLITests(unittest.TestCase):
             report=json.loads(next(Path(tmp).glob('reports/*.json')).read_text())
             self.assertEqual(report['phase'], 'pair-tv')
             self.assertEqual(report['connection'], {'protocol': 'ssap', 'close_code': 1008, 'reason_code': 'tv-not-ready'})
+
+    def test_github_suggestion_is_only_in_interactive_install_output(self):
+        from unittest.mock import Mock
+        from cytv.installer_update import REPOSITORY
+        from cytv.outcomes import GITHUB_STAR, SetupOutcome
+
+        def installer(*args, checks, tv_info, **kwargs):
+            outcome = SetupOutcome(checks, tv_info)
+
+            def install(*args):
+                outcome.begin()
+                outcome.packages_verified()
+                outcome.startup_observed('process-observed')
+                return {}
+
+            return Mock(outcome=outcome, install=install, version_summary=lambda: [])
+
+        for flags in ([], ['--non-interactive'], ['--result-json']):
+            with self.subTest(flags=flags), tempfile.TemporaryDirectory() as tmp, \
+                    patch('cytv.cli.package.verify_payload', return_value={}), \
+                    patch('cytv.cli.payload_dir', return_value=Path(tmp)), \
+                    patch('cytv.tv.SSAP') as ssap, patch('cytv.cli.Installer', installer):
+                (Path(tmp) / 'fallback.png').write_bytes(b'icon')
+                ssap.return_value.__enter__.return_value.inventory.return_value = {'apps': [], 'inputs': []}
+                code, output, _ = self.run_cli(['install', '--host', '192.0.2.10', '--edition', 'no-root',
+                                                '--data-dir', tmp, '--yes', *flags], ['4'], remote=Mock())
+                self.assertEqual(code, 0, output)
+                self.assertEqual(output.count(GITHUB_STAR), 0 if flags else 1)
+                self.assertEqual(output.count(REPOSITORY), 0 if flags else 1)
 
     def test_waking_tv_retries_only_reading_before_single_install(self):
         from cytv.errors import TVNotReady

@@ -8,6 +8,7 @@
   var known = false;
   var available = false;
   var popupUnavailable = false;
+  var previewBlocked = false;
   var inlineFrame = null;
   var inlinePower = null;
   var inlineKeys = {};
@@ -132,7 +133,9 @@
         'Could not save screensaver settings.':
           'Не удалось сохранить настройки заставки.',
         'Screensaver preview is unavailable right now.':
-          'Предпросмотр заставки сейчас недоступен.'
+          'Предпросмотр заставки сейчас недоступен.',
+        'For a preview, open one app full screen, then reopen Home.':
+          'Для предпросмотра откройте одно приложение на весь экран и снова вызовите Home.'
       },
       cs: { 'Preview screensaver': 'Náhled spořiče obrazovky' },
       de: { 'Preview screensaver': 'Bildschirmschoner-Vorschau' },
@@ -477,7 +480,7 @@
       '{delay}',
       delay
     );
-    if (popupUnavailable)
+    if (popupUnavailable && !available)
       return home + ' ' + t('Other apps use the LG screensaver.');
     if (config.personal(state.mode, state.assetId))
       return home + ' ' + t('Personal backgrounds appear only on CYTV Home.');
@@ -583,8 +586,14 @@
     }
     renderQuality();
     var preview = host.querySelector('#screensaverPreview');
-    preview.disabled = busy || !running();
-    host.querySelector('#screensaverPreviewHint').hidden = !running();
+    preview.disabled = busy || !running() || previewBlocked;
+    var hint = host.querySelector('#screensaverPreviewHint');
+    hint.hidden = !running();
+    hint.textContent = t(
+      previewBlocked
+        ? 'For a preview, open one app full screen, then reopen Home.'
+        : 'Press Back to return here.'
+    );
     host.setAttribute('aria-busy', String(busy));
     status(
       !known
@@ -602,7 +611,9 @@
                   ? 'Could not check screensaver availability.'
                   : popupUnavailable
                     ? automaticStartStatus()
-                    : 'Screensaver is unavailable on this TV.'
+                    : previewBlocked && state.enabled
+                      ? hint.textContent
+                      : 'Screensaver is unavailable on this TV.'
           : automaticStartStatus()
     );
     if (
@@ -611,7 +622,12 @@
       (focused.disabled || focused.hidden)
     ) {
       if (clearGalleryFocus) clearGalleryFocus();
-      if (!enabled.disabled) enabled.focus();
+      if (focused === preview && previewBlocked)
+        (hint.hidden
+          ? host.querySelector('.screensaver-status')
+          : hint
+        ).focus();
+      else if (!enabled.disabled) enabled.focus();
       else if (!startHelper.hidden && !startHelper.disabled)
         startHelper.focus();
       else if (!retry.hidden) retry.focus();
@@ -630,8 +646,11 @@
     state = config.normalize(reply.state);
     known = true;
     available = reply.available;
+    previewBlocked = !!rootEdition() && reply.previewBlocked === 'foreground';
     popupUnavailable =
-      !rootEdition() && !available && reply.reason === 'popup-unavailable';
+      !rootEdition() &&
+      ((!available && reply.reason === 'popup-unavailable') ||
+        (root.CYTVTwoPackage && available));
     return true;
   }
   function retryStatus(recheck) {
@@ -668,6 +687,7 @@
       statusUnconfirmed = !confirmed;
       if (statusUnconfirmed) {
         known = true;
+        previewBlocked = false;
         available = popupUnavailable = false;
       }
       if (available) {
@@ -1045,6 +1065,7 @@
         idleEpoch: !preview && idle ? idle.status().epoch : null
       },
       selected = state.mode;
+    var previewEpoch = requestEpoch;
     handoff = attempt;
     actionPending = attempt;
     function current() {
@@ -1144,6 +1165,21 @@
             actionPending = null;
             if (!reply || reply.started !== true) {
               failed();
+              if (
+                preview &&
+                rootEdition() &&
+                reply &&
+                reply.previewBlocked === 'foreground' &&
+                previewEpoch === requestEpoch &&
+                !busy
+              ) {
+                // Discard any older status still in flight. A fresh focus or
+                // Settings entry reads the surface again without replaying OK.
+                requestEpoch++;
+                previewBlocked = true;
+                render();
+                return;
+              }
               if (
                 !rootEdition() &&
                 reply &&
@@ -1768,8 +1804,8 @@
     previewActions.appendChild(formats);
     var previewHint = doc.createElement('p');
     previewHint.id = 'screensaverPreviewHint';
+    previewHint.tabIndex = -1;
     previewHint.className = 'screensaver-preview-hint';
-    previewHint.textContent = t('Press Back to return here.');
     previewAction.setAttribute('aria-describedby', previewHint.id);
     layout.left.insertBefore(previewHint, qualityControls);
     layout.left.appendChild(options);

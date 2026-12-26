@@ -320,10 +320,7 @@ class CIScope(unittest.TestCase):
                          'cytv/transport.py', 'cytv/power_off.py',
                          'tests/cytv/test_transport.py', 'tests/cytv/test_power_off.py',
                          'cytv/system_updater_remove.py', 'tests/cytv/test_system_updates.py',
-                         'cytv/gen2_pc_device.py', 'cytv/gen2_pc_migration.py',
-                         'cytv/gen2_pc_reboot.py', 'cytv/gen2_pc_tile.py',
                          'cytv/no_root_observer.py', 'cytv/root_no_root_handoff.py',
-                         'tests/cytv/test_gen2_pc_device.py',
                          '.github/workflows/cytv-runtime.yml'):
                 with self.subTest(path=path):
                     result = route(path)

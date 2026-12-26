@@ -686,12 +686,32 @@ class Device:
             p=PurePosixPath(name)
             if p.is_absolute() or '..' in p.parts or str(p)!=name or digest(safe_bytes(self.root_updater/'code'/name,limit=4*1024*1024,uid=self.uid))!=expected:raise ValueError('Root updater integrity failed')
 
+    def observe_root_home(self,identifier):
+        # The installed callback can still be from an older release. Remember
+        # only whether Home was active, never credentials or authority to enable.
+        prior=self.store.read('root-home-observation')
+        if prior and prior['id']==identifier:return
+        try:intent=json.loads(safe_bytes(self.root_state/'persistent-intent.json',limit=16384,uid=self.uid))
+        except FileNotFoundError:intent={}
+        active=intent.get('phase')=='active' and intent.get('enabled') is True
+        self.store.write('root-home-observation',dict(id=identifier,active=active))
+
+    def verify_root_choice(self,tx):
+        if tx['phase']!='suspending':return
+        if self.store.read('root-home-observation')!=dict(id=tx['id'],active=True):return
+        ticket=json.loads(safe_bytes(self.root_state/'update-home-resume.json',limit=16384,uid=self.uid))
+        if ticket.get('transaction')!=tx['id'] or ticket.get('desired') is not True:
+            # Off and emergency recovery always win. Do not invent a resume
+            # ticket or replace components after an ambiguous loss of intent.
+            raise ValueError('Home control changed during update. Check Root Home settings before retrying.')
+
     def suspend(self,tx):
         self.require_normal_root()
         self.check_legacy();self.snapshot_mutable()
         if tx['edition']=='root':
             self._root_integrity();self._guard().reserve(tx['id'],self.root_state,uid=self.uid)
             if self.runtime('suspend-update',tx['id']) not in ('restored','absent'):raise ValueError('Root suspension unconfirmed')
+            self.verify_root_choice(tx)
         else:
             self._pause_renewal(tx);self._suspend_helper(tx)
         self.rpc('luna://com.webos.applicationManager/launch',{'id':'com.webos.app.home'})

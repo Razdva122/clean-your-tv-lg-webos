@@ -1,5 +1,7 @@
 # Release history and device evidence
 
+- [G6 Magic Remote and Live TV, 2026-12-25](2026-12-25-issue1182-g6-remote.md) compares the published No-root Helper with the development controller on the W26O runtime.
+- [No-root Helper cleanup on 03.53.46, 2026-12-25](2026-12-25-issue1167-helper-cleanup.md) compares relay cleanup timing on the factory ARM Node runtime.
 - [Candidate #1193 verification, 2026-12-24](2026-12-24-candidate-1193-verification.md) records integration checks, open device cases and limits on reuse.
 - [No-root Ribbon reinstall on 05.40.97, 2026-12-24](2026-12-24-no-root-ribbon-reinstall.md) compares the reported package rejections with an offline firmware replay.
 

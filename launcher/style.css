@@ -120,6 +120,46 @@ body[data-home-presentation='closed'] #toast {
   border-style: none !important;
   box-shadow: none !important;
 }
+/* Classic without a theme: a flat colour under a fixed shade (app.js). The shade is opaque
+   at its edges, so it only exists where nothing but black lies beneath the glow. */
+#ambientLive {
+  display: none;
+  pointer-events: none;
+}
+#homeSurface:not(.ctv-theme-active):not(.ctv-theme-suspended):not(
+    .ctv-wallpaper-active
+  )
+  #ambientLive {
+  display: block;
+}
+body[data-home-presentation='overlay'] #homeSurface #ambientLive,
+body[data-home-presentation='closed'] #homeSurface #ambientLive {
+  display: none !important;
+}
+#homeSurface:not(.ctv-theme-active) .ambient,
+#homeSurface:not(.ctv-theme-active) .ambient-base {
+  display: none;
+}
+#ambientTint,
+#ambientShade {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  will-change: transform;
+}
+#ambientTint {
+  transition: background-color 160ms ease-out;
+}
+#ambientShade {
+  background-image: radial-gradient(
+    circle 1190px at 32% 42%,
+    rgba(0, 0, 0, 0.64) 0%,
+    rgba(0, 0, 0, 0.85) 50%,
+    #000 100%
+  );
+}
 /* ---- top shelf ------------------------------------------------------------------------------- */
 #hero {
   position: absolute;
@@ -901,6 +941,7 @@ body.editing header {
   #viewport,
   #viewport::before,
   #viewport::after,
+  #ambientTint,
   .ambient {
     transition: none !important;
     animation: none !important;

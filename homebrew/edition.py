@@ -12,6 +12,7 @@ from cytv.checks import CheckList
 from cytv.errors import TVCommandError
 
 
+QA_LOCAL_C3 = False
 SYSTEM_INFO = 'com.webos.service.tv.systemproperty/getSystemInfo'
 SYSTEM_INFO_KEYS = ('modelName', 'firmwareVersion', 'sdkVersion')
 MODEL = re.compile(r'(?=.*[0-9])(?=.*[A-Z])[A-Z0-9][A-Z0-9._-]{1,47}')
@@ -118,6 +119,10 @@ def decision(reader):
     except (home.RootCapabilityError, OSError, ValueError, subprocess.SubprocessError):
         return 'unconfirmed'
     if backend == 'system-profile':
+        if QA_LOCAL_C3:
+            if not reader.system_info_queried:
+                reader.luna(SYSTEM_INFO, {'keys': list(SYSTEM_INFO_KEYS)}, timeout=2)
+            return 'qa_local_c3' if reader.tv.get('modelName') == 'OLED55C3RLA' else 'unconfirmed'
         return 'root'
     return 'external_root' if backend == 'c1-native-gate' else 'unconfirmed'
 

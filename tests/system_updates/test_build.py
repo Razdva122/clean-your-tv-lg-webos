@@ -35,6 +35,16 @@ class BuildTests(unittest.TestCase):
             self.assertFalse(any(n.startswith('updater/') for n in json.loads((bundle/'infrastructure-paths.json').read_text())))
             plan = json.loads((bundle/'permissions.json').read_text())
             self.assertEqual(permissions(plan),plan)
+            helper = setup.APPS['helper']
+            self.assertNotIn(helper, setup.permission_plan(single_tile=True)['client.json'])
+            self.assertEqual(plan['client.json'][helper], [setup.SERVICE+'.local-data'])
+            self.assertEqual(set(plan['api.json'][setup.SERVICE+'.local-data']),
+                             {setup.SERVICE+'/'+name for name in ('localApps','localInputs','localForeground','localWindows','localPower')})
+            for client, group in ((helper, 'launcher'), (setup.APPS['home'], 'local-data')):
+                invalid = json.loads((bundle/'permissions.json').read_text())
+                invalid['client.json'][client] = [setup.SERVICE+'.'+group]
+                with self.assertRaises(ValueError):
+                    permissions(invalid)
             self.assertEqual(plan['client.json'][setup.TILE],[setup.SERVICE+'.recovery'])
             self.assertNotIn(setup.APPS['root-updater'],plan['client.json'])
             plan['client.json'][setup.TILE]=[setup.SERVICE+'.launcher']

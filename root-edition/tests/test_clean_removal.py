@@ -1749,6 +1749,33 @@ def luna(uri, payload):
         self.assertFalse(package.exists())
         self.assertFalse((system/'engine-state').exists())
 
+    def test_dispatcher_is_passive_only_during_writer_preflight(self):
+        import install_device
+        driver,identifier,*_=self.fixture()
+        driver.device.ownership=driver.ownership
+        process=install_device.PROC/'12345';process.mkdir()
+        state=install_device.SUPERVISOR
+        code=state/'code'
+        record={'original':{'operation':identifier}}
+        import python_binding
+        managed=python_binding.MANAGED_ROOT/python_binding.ARCHIVE_SHA256/'bin/python3.13'
+        for argv in (['/usr/bin/node',code/'python_boot.js',state,code/'service-entry.py'],
+                     [managed,code/'service-entry.py'],
+                     ['/usr/bin/python3','-B',code/'service-entry.py']):
+            exe=process/'exe'
+            exe.unlink(missing_ok=True)
+            exe.symlink_to(argv[0])
+            def write(*args):
+                (process/'cmdline').write_bytes(b'\0'.join(map(os.fsencode,[*argv,*args]))+b'\0')
+            write('service')
+            driver.device.clean_quiescent(record)
+            with self.assertRaisesRegex(ValueError,'live_original_worker'):
+                driver.device.clean_quiescent(record,all_processes=True)
+            for args in [('worker',),('service','worker')]:
+                write(*args)
+                with self.assertRaisesRegex(ValueError,'live_original_worker'):
+                    driver.device.clean_quiescent(record)
+
     def test_self_update_live_entries_and_rewritten_service_cannot_be_retired(self):
         import install_device
         driver,identifier,root,updater,payload,calls,present=self.fixture()
@@ -3291,9 +3318,7 @@ def luna(uri, payload):
         self.assertEqual(calls.count('remove-com.gathin.tvhome'), 1)
         self.assertFalse(present)
 
-    def test_no_root_successor_resumes_old_removal_without_home_settings(self):
-        from updater.luna import context
-
+    def no_root_successor_fixture(self):
         driver, identifier, root, updater, payload, calls, present = self.fixture()
         for path in (root, updater):
             shutil.rmtree(path)
@@ -3317,6 +3342,66 @@ def luna(uri, payload):
         present.clear()
         app = 'com.gathin.tvhome'
         present.add(app)
+        return driver, identifier, root, calls, present, binding
+
+    def test_no_root_successor_with_inactive_chooser_and_explicit_null(self):
+        import clean_removal
+        driver, identifier, root, calls, present, binding = self.no_root_successor_fixture()
+        successor, lease, app = binding['operation'], binding['lease'], 'com.gathin.tvhome'
+        device = driver.device
+        original_rpc = device.rpc
+        stock = clean_removal.STOCK_HOME
+        profiles = {'defaultApps': {'categories': {'home': stock}}, 'idleApp': {'appId': stock}}
+        state = dict(installed=True, launcher_active=False, external_home=False)
+
+        def reply(method, data):
+            if method.endswith('/getSystemSettings'):
+                return {'returnValue': True, 'settings': {'defaultApps': {'home': None}}}
+            if method.endswith('/getProfiles'):
+                return {'returnValue': True, 'profiles': profiles}
+            if method == app+'.renewal/disable':
+                return {'returnValue': True, 'state': {'enabled': False}}
+            return original_rpc(method, data)
+
+        device.rpc = reply
+        with patch.object(device, 'log'), patch.object(device, 'home_chooser_state', return_value=state):
+            with patch.dict(state, launcher_active=True):
+                failed = driver.clean_remove(identifier, expected_lease=lease)
+            self.assertEqual(failed['stage'], 'original-writers-fenced')
+            def resume():
+                return driver.clean_remove(identifier, failed['removal'], lease)
+            for change in (dict(installed=False), dict(launcher_active=None), dict(external_home=None)):
+                with patch.dict(state, change):
+                    self.assertEqual(resume()['stage'], 'original-writers-fenced')
+            with patch.dict(profiles['idleApp'], appId='other'):
+                self.assertEqual(resume()['stage'], 'original-writers-fenced')
+            driver.store.write('no-root-'+successor, {**binding, 'completed': False})
+            self.assertEqual(resume()['stage'], 'original-writers-fenced')
+            driver.store.write('no-root-'+successor, binding)
+            unexpected = root/'foreign-state'
+            unexpected.touch()
+            self.assertEqual(resume()['stage'], 'original-writers-fenced')
+            unexpected.unlink()
+            self.assertIn(app, present)
+            self.assertFalse(any(call.startswith('remove-') for call in calls))
+            result = resume()
+            if result['stage'] == 'restart-required':
+                with patch.dict(state, launcher_active=True):
+                    self.assertNotEqual(resume()['stage'], 'verified-clean')
+                device.current_boot = '22222222-2222-2222-2222-222222222222'
+                result = resume()
+        self.assertEqual(result['stage'], 'verified-clean', result.get('last_failure'))
+        self.assertEqual(result['routes'], {'mode': 'chooser-profiles'})
+        self.assertEqual(result['removal'], failed['removal'])
+        self.assertEqual(calls.count('remove-'+app), 1)
+
+    def test_no_root_successor_resumes_old_removal_without_home_settings(self):
+        from updater.luna import context
+
+        driver, identifier, root, calls, present, binding = self.no_root_successor_fixture()
+        successor, lease, app = binding['operation'], binding['lease'], 'com.gathin.tvhome'
+        payload = driver.device.payload
+        store = driver.store
         device = driver.device
         original_rpc = device.rpc
         old_support = True
