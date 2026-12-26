@@ -260,6 +260,8 @@ Wybierz kategorię przyciskami ↑ ↓ i wejdź do niej przez → lub OK. ← wr
 
 W sekcji **Motywy** naciśnij strzałkę w prawo, aby przejść do zainstalowanych motywów. Naciśnij OK na karcie, aby zastosować motyw. Wybierz **Dodaj motyw**, aby odebrać motyw z komputera lub wpisać jego identyfikator.
 
+W sekcji **Galeria motywów** strzałka między wersjami oznacza dostępną aktualizację. Przed usunięciem kopii motywu Minimal sprawdź wersję i źródło. **Oryginał** pochodzi od @invrnt, a **Fork** od @razdva122.
+
 W **Ustawienia → Przycisk Home → Format godziny** wybierz **Automatycznie (region telewizora)**, **12-godzinny** lub **24-godzinny**.
 
 W No-root otwórz **Ustawienia → Przycisk Home → Po wybudzeniu pozostań na HDMI lub w telewizji na żywo**.

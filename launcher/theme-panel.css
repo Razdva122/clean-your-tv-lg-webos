@@ -397,6 +397,7 @@
 #homeThemePanel.theme-inline .theme-option small,
 #homeThemePanel.theme-inline .theme-meta {
   display: block;
+  width: auto;
   font-size: 19px;
   line-height: 1.3;
   color: #b9c4d2;

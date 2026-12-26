@@ -235,6 +235,8 @@ Pomocí ↑ ↓ vyberte kategorii a pomocí → nebo OK do ní vstupte. ← se v
 
 V části **Motivy** přejděte šipkou doprava na nainstalované motivy. Vybraný motiv použijete tlačítkem OK. Přes **Přidat motiv** můžete přijmout motiv z počítače nebo zadat jeho ID.
 
+V nabídce **Přehlídka motivů** označuje šipka mezi verzemi dostupnou aktualizaci. Před odstraněním motivu Minimal zkontrolujte verzi a zdroj. **Originál** je od @invrnt, **Fork** od @razdva122.
+
 V **Nastavení → Tlačítko Home → Formát času** vyberte **Automaticky (podle nastavení TV)**, **12hodinový** nebo **24hodinový** formát.
 
 V edici No-root otevřete **Nastavení → Tlačítko Home → Po probuzení zůstat na HDMI nebo živém vysílání**.

@@ -263,6 +263,8 @@ Use ↑ ↓ to choose a category and → or OK to enter it. ← returns to categ
 
 In **Themes**, press Right to enter the installed theme cards. Press OK on a card to apply it. Choose **Add theme** to receive a theme from your computer or enter its ID.
 
+In **Theme showcase**, an arrow between versions marks an update. Before removing a copy of Minimal, check its version and source. **Original** is from @invrnt and **Fork** is from @razdva122.
+
 In **Settings → Home button → Clock format**, choose **Automatic (TV locale)**, **12-hour**, or **24-hour**.
 
 In No-root, open **Settings → Home button → Stay on HDMI or Live TV when the TV wakes**.

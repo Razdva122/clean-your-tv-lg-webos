@@ -140,5 +140,13 @@
       "url": "https://raw.githubusercontent.com/axistem-dev/vice-theme/ce4184a83a6f46206f9c94ca4a6e146531f6aa6e/releases/vice/1.0.0/cytv-theme.json",
       "digest": "6ed1571f08455d03e5b93076436bafbf18c52cc9cb9ebd63ca167ff0e65ed510"
     }
-  ]
+  ],
+  "sourceRoles": {
+    "github:razdva122/tv-themes:minimal": "fork",
+    "github:invrnt/tv-themes:minimal": "original",
+    "github:razdva122/clean-your-tv-lg-retro-theme:retro": "fork",
+    "github:xandymelo/clean-your-tv-lg-retro-theme:retro": "original",
+    "github:razdva122/atmosphere-theme:atmosphere": "fork",
+    "github:luigy-lemon/atmosphere-theme:atmosphere": "original"
+  }
 }
