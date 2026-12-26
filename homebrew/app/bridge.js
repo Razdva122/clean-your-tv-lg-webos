@@ -123,6 +123,27 @@
               fail();
             var value = JSON.parse(reply.stdoutString);
             if (!value || typeof value.state !== 'string') fail();
+            // Only a reply for the original request can complete or resume it.
+            // No-root may report a missing or unreadable record without an ID.
+            var noRoot = action.indexOf('no-root-') === 0;
+            if (
+              noRoot ||
+              action === 'status' ||
+              action === 'install' ||
+              action === 'remove'
+            ) {
+              var unboundError =
+                noRoot &&
+                value.operation === undefined &&
+                (value.state === 'unavailable' ||
+                  (value.state === 'unknown' &&
+                    value.code === 'no-root-operation-unknown'));
+              if (
+                (value.operation !== tokens[1] && !unboundError) ||
+                (value.edition === 'no-root') !== noRoot
+              )
+                fail();
+            }
             finish(false, value);
           } catch (_) {
             finish('homebrew_invalid_reply');

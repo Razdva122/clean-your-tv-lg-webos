@@ -94,6 +94,37 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
       await page.goto('https://setup.test/index.html');
       await step(0);
       assert.deepEqual(calls, []);
+      // A silent launch can time out before a late success reaches Setup.
+      await page.evaluate(() => {
+        const original = window.PalmServiceBridge.prototype.call;
+        const timer = window.setTimeout;
+        window.setTimeout = function (fn, delay, ...args) {
+          if (delay === 8000) {
+            window.setTimeout = timer;
+            window.timeoutLaunch = fn;
+            return 0;
+          }
+          return timer(fn, delay, ...args);
+        };
+        window.PalmServiceBridge.prototype.call = function (uri) {
+          if (!uri.endsWith('/launch')) throw Error('Expected catalog launch');
+          window.PalmServiceBridge.prototype.call = original;
+          window.lateReply = () =>
+            this.onservicecallback('{"returnValue":true}');
+        };
+      });
+      await page.keyboard.press('Enter');
+      await page.evaluate(() => window.timeoutLaunch());
+      await page.getByText(process.argv[3], { exact: false }).waitFor();
+      await page.evaluate(() => window.lateReply());
+      await page.reload();
+      await step(0);
+      assert.equal(
+        await page.evaluate(() =>
+          localStorage.getItem('cytv.requestedCatalog')
+        ),
+        null
+      );
       await page.keyboard.press('Enter');
       await page.getByText(process.argv[3], { exact: false }).waitFor();
       const catalog = {
@@ -123,6 +154,8 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
       assert.deepEqual(calls.pop(), catalog);
       installed.add(ids[0]);
       await refresh('visibilitychange');
+      await step(1);
+      await page.reload();
       await step(1);
       assert.deepEqual(calls, [catalog, catalog]);
       await page.keyboard.press('Enter');

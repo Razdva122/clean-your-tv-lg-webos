@@ -1686,6 +1686,25 @@
   Object.keys(rows).forEach(function (code) {
     rows[code] = rows[code].concat(localCopy[code], previousSetup[code]);
   });
+  var setupNotSaved = {
+    en: 'Setup could not save the request. Installation did not start.',
+    ru: 'Не удалось сохранить запрос. Установка не началась.',
+    cs: 'Požadavek se nepodařilo uložit. Instalace nezačala.',
+    de: 'Die Anfrage konnte nicht gespeichert werden. Die Installation wurde nicht gestartet.',
+    es: 'No se pudo guardar la solicitud. La instalación no se inició.',
+    fr: 'Impossible d’enregistrer la demande. L’installation n’a pas démarré.',
+    hi: 'अनुरोध सहेजा नहीं जा सका। इंस्टॉलेशन शुरू नहीं हुआ।',
+    it: 'Impossibile salvare la richiesta. L’installazione non è iniziata.',
+    ko: '요청을 저장하지 못했습니다. 설치가 시작되지 않았습니다.',
+    pl: 'Nie udało się zapisać żądania. Instalacja nie została rozpoczęta.',
+    'pt-BR': 'Não foi possível salvar a solicitação. A instalação não começou.',
+    'zh-Hans': '无法保存请求。安装未开始。',
+    'zh-Hant': '無法儲存要求。安裝尚未開始。'
+  };
+  keys.push('setupNotSaved');
+  Object.keys(rows).forEach(function (code) {
+    rows[code].push(setupNotSaved[code]);
+  });
   var names = {
     'en': 'English',
     'de': 'Deutsch',

@@ -16,6 +16,8 @@ Pokud [Homebrew Channel](../../README.md#install-with-homebrew-channel) nabízí
 
 Pokud Setup nemůže ověřit stav předchozího Helperu, ujistěte se, že je zastavený, a vyberte **Check again**.
 
+Pokud se instalace v **CYTV Root Setup** přeruší, otevřete znovu instalační aplikaci a vyberte **Zkontrolovat stav**. Pokud se zobrazí možnost **Pokračovat v původní operaci**, vyberte ji místo nové instalace.
+
 ## 2. Připravte televizor
 
 Zapněte TV a připojte ji ke stejné domácí síti jako počítač nebo telefon. Na vyžádání povolte aplikaci CYTV přístup k místní síti.

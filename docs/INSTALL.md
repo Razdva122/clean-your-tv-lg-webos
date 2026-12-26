@@ -248,7 +248,13 @@ Homebrew updates Setup itself. The product updaters handle Clean Your TV updates
 
 If Root Setup offers No-root instead, confirm once. This option uses local TV
 services without an LG pairing prompt. The separate **CYTV No-root Setup**
-uses LG pairing. Reopen Root Setup to continue an interrupted request.
+uses LG pairing.
+
+If installation stops in Root Setup, reopen it and choose **Check status**.
+This also applies if you chose No-root inside Root Setup. Choose **Continue
+original operation** if offered. Do not start a second installation while
+the outcome is unknown.
+
 If it directs you to a computer for Root setup,
 use the desktop installer. If it cannot identify the supported Home interfaces,
 choose **Check status** before selecting an edition.

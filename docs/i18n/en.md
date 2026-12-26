@@ -16,6 +16,8 @@ If [Homebrew Channel](../../README.md#install-with-homebrew-channel) lists both 
 
 If Setup cannot check the previous Helper, make sure it is stopped and select **Check again**.
 
+If installation stops in **CYTV Root Setup**, reopen it and select **Check status**. If **Continue original operation** appears, select it instead of starting over.
+
 <a id="choose-an-edition"></a>
 
 <a id="before-installation"></a>

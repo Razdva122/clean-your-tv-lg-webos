@@ -16,6 +16,8 @@ Se [Homebrew Channel](../../README.md#install-with-homebrew-channel) mostra entr
 
 Se Setup non riesce a verificare lo stato del precedente Helper, assicurati che sia fermo e scegli **Check again**.
 
+Se l’installazione in **CYTV Root Setup** si interrompe, riapri l’app e seleziona **Controlla stato**. Se compare **Continua operazione originale**, seleziona questa opzione invece di ricominciare.
+
 <a id="scegliere-ledizione"></a>
 
 <a id="prerequisiti"></a>
