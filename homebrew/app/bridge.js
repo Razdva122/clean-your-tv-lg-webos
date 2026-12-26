@@ -43,7 +43,7 @@
     'homebrew-remove-status': /^--operation [a-f0-9]{32}$/,
     'homebrew-remove-tile': /^--operation [a-f0-9]{32}$/,
     install:
-      /^--operation [a-f0-9]{32} (--resume|--candidate [a-f0-9]{64}( --prepare-supervisor)?( --migrate-packaged-home)?( --activate-after-install( --cytv-home)?| --home-chooser)?)$/,
+      /^--operation [a-f0-9]{32} (--resume|--candidate [a-f0-9]{64}( --prepare-supervisor)?( --migrate-packaged-home)?( --activate-after-install| --home-chooser)?)$/,
     remove: /^--operation [a-f0-9]{32} (--resume|--candidate [a-f0-9]{64})$/
   };
   function call(action, tokens) {
@@ -150,8 +150,7 @@
               'prepareSupervisor',
               'migrate',
               'activateAfterInstall',
-              'homeChooser',
-              'cytvHome'
+              'homeChooser'
             ]
           : ['operation', 'candidate']
       );
@@ -166,17 +165,14 @@
         'prepareSupervisor',
         'migrate',
         'activateAfterInstall',
-        'homeChooser',
-        'cytvHome'
+        'homeChooser'
       ].forEach(function (k) {
         if (value[k] !== undefined && typeof value[k] !== 'boolean') fail();
       });
       if (value.prepareSupervisor) args.push('--prepare-supervisor');
       if (value.migrate) args.push('--migrate-packaged-home');
       if (value.activateAfterInstall && value.homeChooser) fail();
-      if (value.cytvHome && !value.activateAfterInstall) fail();
       if (value.activateAfterInstall) args.push('--activate-after-install');
-      if (value.cytvHome) args.push('--cytv-home');
       // Home Chooser mode (#997): never combined with activation.
       if (value.homeChooser) args.push('--home-chooser');
       return call(action, args);

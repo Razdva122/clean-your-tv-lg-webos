@@ -12,7 +12,9 @@ Kliknij obrazek swojego urządzenia. Przyciski pobierają najnowsze opublikowane
 [![Pobierz — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Pobierz — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-Jeśli Homebrew Channel pokazuje oba instalatory, wybierz **CYTV Root Setup** tylko na telewizorze z dostępem root. W trybie Developer Mode bez roota otwórz **CYTV No-root Setup**. Potwierdź dodanie katalogu i zainstaluj kolejno CYTV Home oraz CYTV Helper. Po każdej instalacji wróć do Setup. Gdy zobaczysz 2/2, otwórz Helper i potwierdź parowanie LG.
+Jeśli [Homebrew Channel](../../README.md#install-with-homebrew-channel) pokazuje oba instalatory, wybierz **CYTV Root Setup** tylko na telewizorze z dostępem root. W trybie Developer Mode bez roota otwórz **CYTV No-root Setup**. Potwierdź dodanie katalogu i zainstaluj kolejno CYTV Home oraz CYTV Helper. Po każdej instalacji wróć do Setup. Gdy zobaczysz 2/2, otwórz Helper i potwierdź parowanie LG.
+
+Jeśli Setup nie może sprawdzić stanu poprzedniego Helpera, upewnij się, że jest zatrzymany, i wybierz **Check again**.
 
 <a id="wybierz-edycję"></a>
 
@@ -102,7 +104,7 @@ Aby odinstalować na telewizorze, w Root Home otwórz **Ustawienia → Zaawansow
 
 Jeśli instalator na telewizorze wymaga Home Chooser, zainstaluj go i otwórz przed instalacją Home. Jeśli Clean Your TV już steruje przyciskiem Home, najpierw przywróć w nim LG Home. Następnie wybierz launcher w Home Chooser.
 
-Na telewizorze wybierz aplikację sterującą przyciskiem Home. Jeśli zainstalowano Home Chooser, jest on wybrany domyślnie. Możesz wybrać **Clean Your TV**. Bez Home Chooser dostępny jest tylko **Clean Your TV**. Jeśli konfiguracja się zatrzyma, wybierz LG Home w Home Chooser i ponownie sprawdź stan.
+Jeśli aplikacja Home Chooser jest zainstalowana, **CYTV Root Setup** pozostawia jej obsługę przycisku Home. Przed instalacją wybierz LG Home w Home Chooser i wróć do instalatora. Po instalacji wybierz Clean Your TV Home w Home Chooser. W przeciwnym razie przycisk obsługuje **Clean Your TV**.
 
 **Komputer lub Android**
 

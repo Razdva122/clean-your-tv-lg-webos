@@ -12,7 +12,9 @@ Klikněte na obrázek svého zařízení. Tlačítka stahují nejnovější zve�
 [![Stáhnout — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Stáhnout — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-Pokud Homebrew Channel nabízí oba instalátory, zvolte **CYTV Root Setup** pouze na televizoru s přístupem root. V režimu Developer Mode bez přístupu root otevřete **CYTV No-root Setup**. Potvrďte přidání katalogu a nainstalujte nejprve CYTV Home a poté CYTV Helper. Po každé instalaci se vraťte do Setup. Při zobrazení 2/2 otevřete Helper a potvrďte párování LG.
+Pokud [Homebrew Channel](../../README.md#install-with-homebrew-channel) nabízí oba instalátory, zvolte **CYTV Root Setup** pouze na televizoru s přístupem root. V režimu Developer Mode bez přístupu root otevřete **CYTV No-root Setup**. Potvrďte přidání katalogu a nainstalujte nejprve CYTV Home a poté CYTV Helper. Po každé instalaci se vraťte do Setup. Při zobrazení 2/2 otevřete Helper a potvrďte párování LG.
+
+Pokud Setup nemůže ověřit stav předchozího Helperu, ujistěte se, že je zastavený, a vyberte **Check again**.
 
 ## 2. Připravte televizor
 
@@ -89,7 +91,7 @@ Pro odinstalaci na televizoru otevřete v Root Home **Nastavení → Pokročilé
 
 Pokud instalátor na TV vyžaduje Home Chooser, nainstalujte jej a otevřete před instalací Home. Pokud tlačítko Home již ovládá Clean Your TV, nejprve v něm obnovte LG Home. Pak vyberte spouštěč v Home Chooser.
 
-Na televizoru zvolte, kdo ovládá tlačítko Home. Pokud je Home Chooser nainstalovaný, je vybraný jako výchozí. Můžete zvolit **Clean Your TV**. Bez Home Chooser je dostupný jen **Clean Your TV**. Pokud se nastavení zastaví, vyberte v Home Chooser možnost LG Home a znovu zkontrolujte stav.
+Pokud je Home Chooser nainstalovaný, **CYTV Root Setup** mu ponechá ovládání tlačítka Home. Před instalací vyberte v Home Chooser možnost LG Home a vraťte se do instalátoru. Po instalaci v něm vyberte Clean Your TV Home. Jinak tlačítko ovládá **Clean Your TV**.
 
 **Počítač nebo Android**
 

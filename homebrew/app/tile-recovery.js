@@ -1,10 +1,16 @@
 (function (root) {
   'use strict';
   if (root.CYTVTileLaunch.openDebloat()) return;
-  document.addEventListener('webOSRelaunch', root.CYTVTileLaunch.openDebloat);
+  var controls = root.location.hash === '#controls';
+  var reopen;
   document.addEventListener('webOSRelaunch', function (event) {
-    if (root.CYTVTileEdition === null)
-      root.CYTVTileLaunch.openMaintenance(event);
+    if (root.CYTVTileLaunch.openDebloat(event)) return;
+    if (
+      (root.CYTVTileEdition === null || controls) &&
+      root.CYTVTileLaunch.openMaintenance(event)
+    )
+      return;
+    if (reopen) reopen(event);
   });
   root.HomeI18n.ready(function () {
     var bound = window.CYTVTileEdition;
@@ -29,7 +35,7 @@
     var diagnostics = window.InstallerDiagnostics;
     var reason = !known
       ? 'tile_edition_unconfirmed'
-      : statusRequested
+      : statusRequested || controls
         ? null
         : 'tile_home_unavailable';
     function t(key) {
@@ -115,6 +121,13 @@
       return [open, recover, setup, save, openSaved].filter(function (button) {
         return !button.hidden && !button.disabled;
       });
+    }
+    if (controls) {
+      reopen = function (event) {
+        if (panel.hidden || !report.hidden) return;
+        if (root.CYTVTileLaunch.recoveryRequested(event)) recover.click();
+        else open.click();
+      };
     }
     showIssue();
     var available = buttons();

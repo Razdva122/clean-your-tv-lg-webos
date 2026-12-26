@@ -80,20 +80,20 @@ or [Android requirements](android/README.md) for platform details.
 
 1. Open **Homebrew Channel → Settings → Add repository** on your LG TV. Enter the installer catalog URL and confirm. If you already see the Setup cards, skip this step.
 
-   `https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/apps.json`
+   `https://tinyurl.com/getcytv` · [Direct URL](https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/apps.json)
 
 2. Install **one** Setup app and open it.
 
    | Your TV | Choose | Next steps |
    | --- | --- | --- |
-   | Active LG Developer Mode, no root | **CYTV No-root Setup** (DEV) | Confirm adding the component catalog. Install **1. CYTV Home**, reopen Setup, install **2. CYTV Helper**, then reopen Setup. At **2/2**, open CYTV Helper, choose LG pairing and approve the TV prompt. Keep Developer Mode active. |
-   | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Choose who handles Home and confirm installation. Home Chooser is selected when installed, otherwise CYTV is selected. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
+   | Active LG Developer Mode, no root | **CYTV No-root Setup** (NO ROOT) | Confirm adding the component catalog. Install **1. CYTV Home**, reopen Setup, install **2. CYTV Helper**, then reopen Setup. At **2/2**, open CYTV Helper, choose LG pairing and approve the TV prompt. Keep Developer Mode active. |
+   | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Confirm installation. If Home Chooser is installed, choose **Open Home Chooser** after installation and select **Clean Your TV Home**. Otherwise CYTV handles Home directly. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
 
 3. Open an app and press **Home** on the remote. Check that CYTV opens and **Back** returns to the app.
 
 **Missing Home or Helper?** Press Back from the Setup card to see the list. If the cards are missing, select **Add catalog again** in No-root Setup or add the following URL in Homebrew Channel. This second catalog contains only Home and Helper.
 
-`https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/components/apps.json`
+`https://tinyurl.com/cytvapps` · [Direct URL](https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/components/apps.json)
 
 [Requirements, updates and removal](homebrew/README.md)
 

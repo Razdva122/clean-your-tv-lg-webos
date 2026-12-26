@@ -155,7 +155,7 @@ unchanged. To use Home Chooser Home Replace:
    removes Home Chooser. This check also applies to CYTV Home Replace.
 3. On a computer or Android, choose **Home Chooser Home Replace**. In the
    console use `--home-manager home-chooser`. The option requires Home Chooser.
-   On the TV, CYTV Root Setup selects Home Chooser by default when installed.
+   On the TV, CYTV Root Setup uses Home Chooser whenever it is installed.
    Choose **Install** and confirm.
 4. After installation, open Home Chooser and select **Clean Your TV Home**.
    The desktop installer checks the selection automatically. In the console,
@@ -231,17 +231,16 @@ inactive recovery evidence is retained intentionally.
 already-rooted ARM32 TV, effective root services, a verified candidate package
 and passing runtime and storage checks.
 
-Choose who controls the Home button before confirming installation.
+Root Setup checks for Home Chooser automatically.
 
-- **Home Chooser** is selected by default when installed. Select LG Home in
-  [Home Chooser](#home-chooser) first. Choose **Install** and confirm. After
-  installation, select Clean Your TV Home in Home Chooser.
-- **Clean Your TV** controls Home directly. Choose **Install and activate**
-  and confirm. If Home Chooser is missing, its option is disabled and Clean
-  Your TV is selected by default.
+- **With Home Chooser**, if another launcher is active, choose **Open Home
+  Chooser**, select LG Home and return. Setup checks automatically. Choose
+  **Install** and confirm. After installation, choose **Open Home Chooser**
+  and select **Clean Your TV Home**. Return to see the current selection.
+- **Without Home Chooser**, choose **Install and activate** and confirm.
+  Clean Your TV handles Home directly.
 
-If another launcher is selected, select LG Home in Home Chooser and choose
-**Check status**. Recheck any inconclusive result before activation. Root
+Recheck any inconclusive result before activation. Root
 Setup installs Root Home, Root Updater and System Updater together. It imports
 compatible settings from a previous installation and prepares the bundled
 Python runtime if needed. An active emergency stop keeps Root Home disabled.

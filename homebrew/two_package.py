@@ -1,4 +1,4 @@
-"""Private Homebrew No-root feed. The desktop and managed installers keep their own contracts."""
+"""Build standalone Homebrew packages and their intermediate feed."""
 import argparse
 import json
 from pathlib import Path
@@ -6,6 +6,7 @@ import runpy
 import tempfile
 
 from cytv import package
+from homebrew import versions
 from homebrew.component_catalog import NO_ROOT_GRAPHICS, verify_no_root_control
 
 from homebrew.pair_identity import HOME, HELPER, native_tree, standalone
@@ -27,7 +28,7 @@ def entry(raw, app, version, architecture, title, description):
 def build(resolution):
     api = runpy.run_path(str(ROOT / 'scripts/build-cytv.py'))
     app, service = api['helper_sources']()
-    helper_version = '0.11.21'
+    helper_version = versions.HELPER
     app['startup-input.js'] = (ROOT / 'homebrew/startup-input.js').read_bytes()
     for files, key in ((app, 'appinfo.json'), (service, 'package.json')):
         meta = json.loads(files[key])
@@ -53,7 +54,7 @@ def build(resolution):
         helper = api['compile_no_root_helper'](app, service, work, Path(scratch), source_root=native_tree(Path(scratch)))
     helper = standalone(helper, HELPER, helper_version)
     launcher, renewal = api['no_root_home_sources']()
-    home_version = '1.27.9'
+    home_version = versions.HOME
     app, _ = api['no_root_web_apps'](launcher, resolution, version=home_version)
     info = json.loads(app['appinfo.json'])
     info['requiredACG'].append('application.query')
@@ -73,7 +74,7 @@ def build(resolution):
 
 def write_setup(output, base, entries, resolution):
     catalog = runpy.run_path(str(ROOT / 'single-home/build.py'))
-    catalog['write_catalog'](output, base, entries, setup_version='0.2.17',
+    catalog['write_catalog'](output, base, entries, setup_version=versions.NO_ROOT_SETUP,
                              resolution=resolution, pair_setup=True)
 
 

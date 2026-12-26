@@ -12,7 +12,9 @@ Clean Your TV — ваш домашний экран на LG webOS: прилож
 [![Скачать — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Скачать — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-Если в Homebrew Channel видны оба установщика, выбирайте **CYTV Root Setup** только на телевизоре с root-доступом. Для Developer Mode без root откройте **CYTV No-root Setup**. Подтвердите добавление каталога, установите CYTV Home, затем CYTV Helper. После каждой установки возвращайтесь в Setup. На шаге 2/2 откройте Helper и подтвердите сопряжение LG.
+Если в [Homebrew Channel](../../README.md#install-with-homebrew-channel) видны оба установщика, выбирайте **CYTV Root Setup** только на телевизоре с root-доступом. Для Developer Mode без root откройте **CYTV No-root Setup**. Подтвердите добавление каталога, установите CYTV Home, затем CYTV Helper. После каждой установки возвращайтесь в Setup. На шаге 2/2 откройте Helper и подтвердите сопряжение LG.
+
+Если Setup не может проверить прежний Helper, убедитесь, что он остановлен, и выберите **Проверить снова**.
 
 <a id="выбор-редакции"></a>
 
@@ -102,7 +104,7 @@ Developer Mode позволяет CYTV установить приложения
 
 Если установщик на ТВ требует Home Chooser, установите и откройте его до установки Home. Если кнопкой Home уже управляет Clean Your TV, сначала восстановите LG Home в Clean Your TV. Затем выберите лаунчер в Home Chooser.
 
-На телевизоре выберите, кто управляет кнопкой Home. Если Home Chooser установлен, он выбран по умолчанию. Можно выбрать **Clean Your TV**. Без Home Chooser доступен только **Clean Your TV**. Если установка приостановилась, выберите LG Home в Home Chooser и нажмите «Проверить статус».
+При установке через **CYTV Root Setup** кнопкой Home управляет Home Chooser, если он установлен. Если до установки выбран другой лаунчер, нажмите **Открыть Home Chooser**, выберите LG Home и вернитесь в установщик. После установки нажмите **Открыть Home Chooser** и выберите **Clean Your TV Home**. Если Home Chooser не установлен, кнопкой управляет **Clean Your TV**.
 
 **Компьютер или Android**
 
