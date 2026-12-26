@@ -54,6 +54,7 @@ class BootstrapFlowTests(test_bootstrap.BootstrapFixture):
                 value['edition']='root'
                 for component,(name,app) in zip(value['components'],(('root','com.cleanyourtv.root.preview'),('root-updater','com.cleanyourtv.root.updater'),('root-infrastructure',None))):
                     component.update(name=name,application=app,kind='infrastructure' if app is None else 'ipk')
+        product_io.observe_root_home=lambda identifier:None
         original_offer=product_io.offer
         product_io.offer=lambda edition:dict(original_offer(edition),release=product_io.candidate['release'])
         product_io.integrity=lambda **kw:None;product_io._baseline=lambda edition:product_io.current
