@@ -6,6 +6,13 @@ been retired. The current installer cannot start or resume that migration.
 An interrupted test migration needs its original installer and data directory.
 Keep its backup and recovery records together.
 
+The separate offline two-stage experiment is also retired. Its original
+reader, preparation and validation tools were specific to an archived test
+installer. The [current product tests](../../tests/system_updates/test_gen2_public_reservation.py)
+exercise ordinary signed Ribbon updates, profile restoration and offline
+rollback on both editions and both graphics variants. They use the current
+reader and do not require an archived installer.
+
 The standalone Root update is independent. It preserves the existing Root
 profile and supports recovery after interruption. When product Recovery
 offers a saved update, rollback restores that update's Home components and
@@ -146,71 +153,35 @@ blocked. No device or release acceptance is recorded here.
   wrong operation ID were rejected. After completed product handoff, the old
   client provides no general engine downgrade. Product rollback alone cannot
   substantiate full migration rollback.
-* Use [the host preflight](../../scripts/check-gen2-migration.py) for two
-  candidate release directories. Supply each signed directory, its intended
-  release tag, an independently recorded bootstrap-envelope SHA-256 and the
-  matching installer bundle. The preflight reads the actual signed
-  manifests and package bytes. It has no TV or publication operations.
-
-```sh
-python3 scripts/check-gen2-migration.py --from-engine 2.0.0 \
-  --bridge "$BRIDGE_DIR" "$BRIDGE_TAG" "$BRIDGE_CATALOG_SHA256" "$BRIDGE_BUNDLE" \
-  --target "$TARGET_DIR" "$TARGET_TAG" "$TARGET_CATALOG_SHA256" "$TARGET_BUNDLE"
-```
 
 ## Prepared second stage for gen2
 
-The offline build uses the archived gen2 installer as the source for A and a
-single-tile Ribbon installer payload for B. The same engine 2.0.1 is in both
-sets. These are development inputs. The two example tag numbers are reserved
-for the local rehearsal and no Git tags or releases were created.
+The offline experiment used the archived gen2 installer for A and a
+single-tile Ribbon installer for B. Both used engine 2.0.1. The tags below
+were local examples. Neither stage was published.
 
 | Stage | Root Home | No-root Home | Helper | Home companion protocol |
 | --- | --- | --- | --- | --- |
 | A, v9000.0.1 | 0.25.0 | 1.22.0 | 0.11.0 | 2 |
 | B, v9000.0.2 | 0.27.0 | 1.23.1 | 0.11.8 | 3, supervisor 1.2.12 or later |
 
-Build both graphics variants with [the preparation script](../../scripts/prepare-gen2-migration.py).
-It checks the predecessor archive digest, its component inventory, the supplied engine
-bundle and the actual companion recipes. The generated `PROVENANCE.json`
-records the source and file digests. For these inputs its SHA-256 is
+The experiment checked the predecessor archive, component inventory,
+engine bundle and companion recipes. The provenance record had SHA-256
 `c5a9578f53bba053c4299ffdff4d49dd134a3348196560882ad1c283ccf3e5e2`.
-
-```sh
-python3 scripts/prepare-gen2-migration.py --predecessor-zip "$GEN2_PREDECESSOR_ZIP" \
-  --target-payload "$SINGLE_TILE_RIBBON_PAYLOAD" --output "$NEW_OUTPUT_DIR" \
-  --bridge-tag v9000.0.1 --target-tag v9000.0.2
-```
-
-The latest release needs the original **signed A envelope** at
-`system-bootstrap-v2.json` for TVs that skip releases. Its four
-`system-update-v2-*.json` files are the independently signed **B product
-feeds**. All URLs inside the envelopes retain the corresponding immutable
-release tag. The preparation script writes unsigned inputs with explicit
-suffixes. The host fixture used disposable keys for both signing roles.
-Release admission would require pinned build inputs, the project's bootstrap
-and product signatures, and verification of the complete release sets and
-their five-file latest layout. The current private System QA workflow signs
-the bootstrap catalog; it does not publish the latest layout or provide the
-four independent B product signatures.
+The proposed feed kept the original signed A catalog alongside four signed
+B product feeds. The host tests used disposable keys for both signing roles.
 
 The local Stage B archive contains nine original inputs and a digest manifest.
 Its size is 132654835 bytes, SHA-256
 `576de71e2713d6c1eb67631c9f5fa5e68b4ec406bd2f6b533d3cbac89b2943b8`.
-Its URLs are bound to the rehearsal tag. A real release needs inputs rebuilt
-for the selected tag before signing.
+Its URLs were bound to the rehearsal tag.
 
-The [product rehearsal](../../scripts/rehearse-gen2-product.py) uses
-the signed fixture feeds and actual bytes from both stages. For each of the
-four variants, compare installed package and companion data after update
-and after product rollback. The disk-backed product manager validates the
-saved profile. For No-root the test also exercises the Helper screensaver
-preference and Stop state through package replacement. The host simulates
-firmware installer events, foreground routing and Home health. In this
-run all four product rollbacks restored the original product data and the
-confirmed engine remained at 2.0.1. The independent browser regression
-covers restoring actual browser storage. C3 still needs visual confirmation
-of the selected wallpaper, layout and screensaver settings.
+The host rehearsal compared the signed product and companion files for all
+four variants after update and offline rollback. The product manager checked
+the saved profile, including No-root Helper screensaver preferences and Stop
+state. It simulated firmware installer events, foreground routing and Home
+health. All four rollbacks restored the original product data and retained
+engine 2.0.1. The rehearsal did not establish visual acceptance on a TV.
 
 ### Historical evidence for withdrawing gen2 M4
 
@@ -238,8 +209,7 @@ returned `Signed update offer changed` before reserving a transaction. The
 original slot and lease remained intact. Signing the same five files with
 release keys would still leave this offer-selection problem.
 
-A [positive control](../../tests/system_updates/test_gen2_public_reservation.py)
-ran the ordinary check and install request on a separately provisioned
+A positive control ran the ordinary check and install request on a separately provisioned
 protocol-3-capable bootstrap with B at its catalog endpoint. It reserved B
 with the selected signed proof, captured profile digest and matching operation
 lease. A changed offer or a competing owner prevented reservation. Transport,
