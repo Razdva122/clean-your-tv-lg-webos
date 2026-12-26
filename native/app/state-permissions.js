@@ -1205,6 +1205,7 @@ function prepare(directory, log, initializeControl) {
 // Fixed file classes only. Existing protocol payload bounds are retained; outputs
 // with no historical bound are not given a new speculative cap.
 var records = {
+  'browser-presentation': ['browser-presentation.json', 432, 'channel', 128],
   'presentation-outcome': ['presentation-outcome.json', 432, 'channel', 256],
   'presentation-handoff': ['presentation-handoff.json', 432, 'channel', 256],
   control: ['control.json', 432, 'app'],

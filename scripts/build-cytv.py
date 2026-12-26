@@ -346,6 +346,8 @@ def configure_no_root_window(app):
   });""")
     app['app.js'] = replace_home_source(app['app.js'], b'ThemeManager.start(presentHome)',
         b'window.NoRootHomeWindow.startTheme(ThemeManager, presentHome)')
+    app['app.js'] = replace_home_source(app['app.js'], b'var launchToken = homeWindow && homeWindow.beginLaunch();',
+        b'var launchToken = homeWindow && homeWindow.beginLaunch(fromTile);')
     app['app.js'] = replace_home_source(app['app.js'], b'homeWindow.dismiss(launchToken);',
         b'homeWindow.dismissAfterLaunch(launchToken);')
     app['app.js'] = replace_home_source(app['app.js'],

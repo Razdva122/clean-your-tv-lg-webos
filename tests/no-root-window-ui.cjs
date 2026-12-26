@@ -353,10 +353,22 @@ async function lifecycle(browser) {
       return tvFixture.hides;
     });
     await physical(page, 1, true);
-    await mode(page, 'closed');
+    await mode(page, 'full');
+    assert.equal(
+      (await paint(page)).min,
+      255,
+      'visible wake stays opaque during lookup'
+    );
+    assert.equal(
+      await page.evaluate(() => window.NoRootHomeWindow.acceptsInput(13)),
+      false
+    );
     await page.evaluate(() => {
       tvFixture.holdContext = false;
     });
+    await page.waitForFunction(
+      () => window.NoRootHomeWindow.token().generation === 1
+    );
     await mode(page, 'full');
     assert.equal(await page.evaluate(() => tvFixture.hides), before);
     const scene = await page.locator('#homeSurface').boundingBox();

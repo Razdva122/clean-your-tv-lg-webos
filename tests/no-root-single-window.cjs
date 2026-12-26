@@ -1006,26 +1006,54 @@ test('focus history is bounded, category-only and limited to WAM 38', () => {
   );
 });
 
-test('two-package Home keeps a visible grant only for its own repeated activation', () => {
+for (const twoPackage of [true, false]) {
+  test(
+    (twoPackage ? 'Homebrew: ' : 'desktop: ') +
+      'Home keeps a visible grant only for its own repeated activation',
+    () => {
+      const h = host('{}');
+      h.win.CYTVTwoPackage = twoPackage;
+      h.send('webOSLaunch', {});
+      h.render();
+      h.send('webOSRelaunch', h.physical(4));
+      h.calls.at(-1).reply(h.context(4));
+      assert.equal(h.mode(), 'overlay');
+      h.send('webOSRelaunch', h.physical(4));
+      assert.equal(h.controller.acceptsInput(13), false);
+      assert.equal(h.controller.acceptsInput(461), true);
+      assert.equal(h.mode(), 'overlay');
+      h.calls.at(-1).reply(h.context(4));
+      h.send('webOSRelaunch', h.physical(5));
+      assert.equal(h.mode(), 'closed');
+      h.calls.at(-1).reply(h.context(5));
+      h.send('webOSRelaunch', h.physical(5));
+      h.calls.at(-1).reply({ returnValue: false });
+      assert.equal(h.mode(), 'closed');
+    }
+  );
+}
+
+test('desktop keeps pixels only across matching frame hints and rejects stale replies', () => {
   const h = host('{}');
-  h.win.CYTVTwoPackage = true;
   h.send('webOSLaunch', {});
   h.render();
   h.send('webOSRelaunch', h.physical(4));
   h.calls.at(-1).reply(h.context(4));
   assert.equal(h.mode(), 'overlay');
-  h.send('webOSRelaunch', h.physical(4));
+  const next = h.physical(5);
+  next.cytvHome.previousFrame = 4;
+  h.send('webOSRelaunch', next);
   assert.equal(h.mode(), 'overlay');
+  assert.equal(h.controller.acceptsInput(13), false);
   h.calls.at(-1).reply(h.context(4));
-  h.send('webOSRelaunch', h.physical(5));
-  assert.equal(h.mode(), 'closed');
-  h.calls.at(-1).reply(h.context(5));
-  h.send('webOSRelaunch', h.physical(5));
-  h.calls.at(-1).reply({ returnValue: false });
   assert.equal(h.mode(), 'closed');
 });
 
-function wakingHome(theme = 'builtin:classic', reason = 'wake') {
+function wakingHome(
+  theme = 'builtin:classic',
+  reason = 'wake',
+  twoPackage = true
+) {
   const h = host(
     '{}',
     theme,
@@ -1034,27 +1062,33 @@ function wakingHome(theme = 'builtin:classic', reason = 'wake') {
     false,
     'Web0S Chrome/108.0 WebAppManager'
   );
-  h.win.CYTVTwoPackage = true;
+  h.win.CYTVTwoPackage = twoPackage;
   h.send('webOSLaunch', { reason });
   h.render();
   assert.equal(h.mode(), 'full');
   return h;
 }
 
-test('first physical Home after visible wake keeps Classic while validating the request', () => {
-  const h = wakingHome();
-  h.send('webOSRelaunch', h.physical(4));
-  assert.match(h.calls[0].uri, /fullscreenHomeContext$/);
-  assert.equal(h.mode(), 'full');
-  assert.equal(h.controller.token().generation, null);
-  assert.equal(h.controller.acceptsInput(13), false);
-  assert.equal(h.controller.acceptsInput(461), true);
-  h.calls[0].reply({ ...h.context(4), eligible: false, content: null });
-  assert.equal(h.mode(), 'full');
-  assert.equal(h.controller.token().generation, 4);
-  h.send('webOSRelaunch', h.physical(5));
-  assert.equal(h.mode(), 'closed');
-});
+for (const twoPackage of [true, false]) {
+  test(
+    (twoPackage ? 'Homebrew: ' : 'desktop: ') +
+      'first physical Home after visible wake keeps Classic while validating the request',
+    () => {
+      const h = wakingHome(undefined, undefined, twoPackage);
+      h.send('webOSRelaunch', h.physical(4));
+      assert.match(h.calls[0].uri, /fullscreenHomeContext$/);
+      assert.equal(h.mode(), 'full');
+      assert.equal(h.controller.token().generation, null);
+      assert.equal(h.controller.acceptsInput(13), false);
+      assert.equal(h.controller.acceptsInput(461), true);
+      h.calls[0].reply({ ...h.context(4), eligible: false, content: null });
+      assert.equal(h.mode(), 'full');
+      assert.equal(h.controller.token().generation, 4);
+      h.send('webOSRelaunch', h.physical(5));
+      assert.equal(h.mode(), 'closed');
+    }
+  );
+}
 
 test('visible wake does not grant Home on a stale reply or after Back', () => {
   for (const back of [false, true]) {
@@ -1067,21 +1101,13 @@ test('visible wake does not grant Home on a stale reply or after Back', () => {
   }
 });
 
-test('wake retention excludes blur, dismissal, Ribbon, ordinary startup and desktop', () => {
-  for (const scenario of [
-    'blur',
-    'launch',
-    'dismiss',
-    'ribbon',
-    'startup',
-    'desktop'
-  ]) {
+test('wake retention excludes blur, dismissal, Ribbon and ordinary startup', () => {
+  for (const scenario of ['blur', 'launch', 'dismiss', 'ribbon', 'startup']) {
     const h = wakingHome(
       scenario === 'ribbon' ? 'builtin:ribbon' : 'builtin:classic',
       scenario === 'startup' ? 'startup' : 'wake'
     );
     if (scenario === 'launch') h.controller.beginLaunch();
-    if (scenario === 'desktop') h.win.CYTVTwoPackage = false;
     if (scenario === 'blur') h.win.dispatchEvent(new Event('blur'));
     if (scenario === 'dismiss') h.controller.dismiss();
     h.send('webOSRelaunch', h.physical(4));
@@ -1089,28 +1115,86 @@ test('wake retention excludes blur, dismissal, Ribbon, ordinary startup and desk
   }
 });
 
-test('native input restoration keeps an uninterrupted full Home through the first physical lookup', () => {
-  for (const interrupted of [false, true]) {
-    const h = host(
-      '{}',
-      'builtin:classic',
-      undefined,
-      {},
-      false,
-      'Web0S Chrome/108.0 WebAppManager'
-    );
-    h.win.CYTVTwoPackage = true;
+for (const twoPackage of [true, false]) {
+  test(
+    (twoPackage ? 'Homebrew: ' : 'desktop: ') +
+      'native input restoration keeps an uninterrupted full Home through the first physical lookup',
+    () => {
+      for (const interrupted of [false, true]) {
+        const h = host(
+          '{}',
+          'builtin:classic',
+          undefined,
+          {},
+          false,
+          'Web0S Chrome/108.0 WebAppManager'
+        );
+        h.win.CYTVTwoPackage = twoPackage;
+        h.send('webOSLaunch', {});
+        h.render();
+        h.controller.dismiss();
+        h.send('webOSRelaunch', {});
+        assert.equal(h.mode(), 'full');
+        if (interrupted) h.win.dispatchEvent(new Event('blur'));
+        h.send('webOSRelaunch', h.physical(7));
+        assert.equal(h.mode(), interrupted ? 'closed' : 'full');
+        assert.equal(h.controller.acceptsInput(13), false);
+        h.calls.at(-1).reply(h.context(7));
+        assert.equal(h.mode(), 'full');
+        assert.equal(h.controller.acceptsInput(13), true);
+      }
+    }
+  );
+}
+test('full tile keeps its launch frame until handoff or deadline, without hiding a newer activation', () => {
+  for (const action of ['timeout', 'new', 'hidden', 'back', 'failure']) {
+    const timers = [];
+    const h = host('{}', 'builtin:classic', undefined, {
+      setTimeout(fn, ms) {
+        timers.push({ fn, ms });
+      }
+    });
     h.send('webOSLaunch', {});
     h.render();
-    h.controller.dismiss();
-    h.send('webOSRelaunch', {});
+    const t = h.controller.beginLaunch(true);
+    if (action === 'failure') {
+      h.controller.launchFailed(t);
+      assert.equal(h.mode(), 'full');
+      assert.equal(h.controller.acceptsInput(13), true);
+      continue;
+    }
+    assert.equal(h.controller.dismissAfterLaunch(t), true);
     assert.equal(h.mode(), 'full');
-    if (interrupted) h.win.dispatchEvent(new Event('blur'));
-    h.send('webOSRelaunch', h.physical(7));
-    assert.equal(h.mode(), interrupted ? 'closed' : 'full');
     assert.equal(h.controller.acceptsInput(13), false);
-    h.calls.at(-1).reply(h.context(7));
-    assert.equal(h.mode(), 'full');
-    assert.equal(h.controller.acceptsInput(13), true);
+    assert.equal(h.controller.acceptsInput(461), true);
+    if (action === 'back') h.controller.dismiss();
+    if (action === 'hidden') h.win.dispatchEvent(new Event('pagehide'));
+    if (action === 'new') h.send('webOSRelaunch', {});
+    timers.find((t) => t.ms === 350).fn();
+    assert.equal(h.mode(), action === 'new' ? 'full' : 'closed', action);
+    assert.equal(
+      h.events.filter((x) => x === 'hide').length,
+      ['timeout', 'back'].includes(action) ? 1 : 0
+    );
+  }
+});
+test('modern WAM communicates fullscreen, trial and Ribbon changes to its own service', () => {
+  const h = host(
+    '{}',
+    'builtin:classic',
+    undefined,
+    {},
+    false,
+    'Web0S Chrome/132.0 WebAppManager'
+  );
+  for (const [id, trial, expected] of [
+    ['builtin:classic', false, true],
+    ['builtin:classic', true, false],
+    ['builtin:ribbon', false, false]
+  ]) {
+    h.win.ThemeManager.current = () => ({ id, trial });
+    h.send('home-theme-change');
+    assert.match(h.calls.at(-1).uri, /browserPresentation$/);
+    assert.equal(h.calls.at(-1).args.fullscreen, expected);
   }
 });

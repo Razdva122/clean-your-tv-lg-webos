@@ -3302,16 +3302,30 @@ test('two-package wake does not wait on LG after settled Active with default sou
   assert.equal(c.homeCalls().length, 2);
 });
 
-test('two-package repeated Home keeps the generation over the same card only', () => {
-  const c = controller({ twoPackage: true });
-  const first = physicalPopup(c, 'com.example.video');
-  c.advance(3000);
-  const next = physicalPopup(c, 'com.example.video');
-  assert.equal(first.generation, next.generation);
-  c.advance(3000);
-  const changed = physicalPopup(c, 'youtube.leanback.v4');
-  assert.notEqual(changed.generation, next.generation);
-});
+for (const twoPackage of [true, false]) {
+  test(
+    (twoPackage ? 'Homebrew: ' : 'desktop: ') +
+      'repeated Home retains the frame over the same card only',
+    () => {
+      const c = controller({ twoPackage });
+      const first = physicalPopup(c, 'com.example.video');
+      c.advance(3000);
+      const next = physicalPopup(c, 'com.example.video');
+      assert.equal(first.generation === next.generation, twoPackage);
+      assert.equal(
+        c.homeCalls().at(-1).request.params.cytvHome.previousFrame,
+        twoPackage ? undefined : first.generation
+      );
+      c.advance(3000);
+      const changed = physicalPopup(c, 'youtube.leanback.v4');
+      assert.notEqual(changed.generation, next.generation);
+      assert.equal(
+        c.homeCalls().at(-1).request.params.cytvHome.previousFrame,
+        undefined
+      );
+    }
+  );
+}
 
 test('only the two-package Helper owns startup input while routing and source preferences allow it', () => {
   for (const twoPackage of [true, false]) {
@@ -3331,5 +3345,62 @@ test('only the two-package Helper owns startup input while routing and source pr
         .map((e) => e.enabled),
       twoPackage ? [true, false, true, false, true, false] : []
     );
+  }
+});
+test('browser Pause precedes SAM only on a fresh fullscreen choice and same live card', () => {
+  const browser = 'com.webos.app.browser';
+  for (const mode of [
+    'full',
+    'ribbon',
+    'stale',
+    'unknown',
+    'other',
+    'timeout',
+    'back',
+    'stop'
+  ]) {
+    let reply,
+      count = 0;
+    const c = controller({
+      apps: [browser],
+      foregroundRead(fn) {
+        reply = fn;
+      },
+      pausePlayback() {
+        count++;
+        assert.equal(c.homeCalls().length, 1);
+        return true;
+      }
+    });
+    c.fg(browser);
+    if (mode !== 'unknown')
+      c.files.set(
+        handoffPath.replace('presentation-handoff', 'browser-presentation'),
+        JSON.stringify({
+          fullscreen: mode !== 'ribbon',
+          at: c.clock.Date.now() - (mode === 'stale' ? 7200001 : 0)
+        })
+      );
+    const send = (line) =>
+      c.worker().stdout.emit('data', Buffer.from(line + '\n'));
+    send('HOME');
+    if (mode === 'timeout') c.advance(125);
+    if (mode === 'back') send('BACK_DOWN');
+    if (mode === 'stop') send('EXIT 27');
+    if (reply) reply(mode === 'other' ? LG : browser);
+    assert.equal(count, mode === 'full' ? 1 : 0, mode);
+    if (mode === 'stop' || mode === 'back') continue;
+    const launch = c.homeCalls()[1];
+    assert(launch, mode);
+    launch.reply();
+    if (mode === 'full') {
+      const id = launch.request.params.cytvHome.generation;
+      c.ribbonControl('presentationContext', {
+        browserPauseGeneration: id,
+        pauseUntil: c.clock.Date.now() + 1400
+      });
+      reply(browser);
+      assert.equal(count, 1);
+    }
   }
 });

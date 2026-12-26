@@ -696,7 +696,8 @@ function afterHomeClose(done) {
 }
 // A cold popup may see the same empty foreground gap as screen-policy.
 // Preserve only the in-flight physical launch, never a decoder observation.
-var openingHome = null,
+var browserLookup = null,
+  openingHome = null,
   liveGapUntil = 0;
 function inTunerGap(id) {
   return id === '' || id === 'com.webos.app.cpcover';
@@ -796,6 +797,22 @@ function refreshPresentation(generation, done) {
   }
   screenWatch.foreground(finish);
 }
+function browserFullscreen() {
+  try {
+    var choice = JSON.parse(
+      storage.readChannelRecord(renewalChannel, 'browser-presentation')
+    );
+    var age = Date.now() - choice.at;
+    return (
+      choice.fullscreen === true &&
+      typeof choice.at === 'number' &&
+      age >= 0 &&
+      age < 2 * 60 * 60 * 1000
+    );
+  } catch (ignore) {
+    return false;
+  }
+}
 function launchHome(reason, done) {
   forgetHandoff();
   if (reason !== 'startup') {
@@ -809,6 +826,13 @@ function launchHome(reason, done) {
     (lastForeground === 'com.gathin.tvhome' ||
       (twoPackage && presentation.sameSource(lastForeground))) &&
     presentation.active();
+  // Desktop observers and Pause replies need a fresh generation. The old
+  // number is only a paint hint, never a presentation grant.
+  var previousSource = lastForeground;
+  var previousFrame =
+    !twoPackage && reason === 'home' && presentation.sameSource(lastForeground)
+      ? presentation.generation()
+      : null;
   var generation = presentation.begin(reason, retained);
   var ir = reason === 'home' && irHomeGuard;
   function open(current) {
@@ -848,6 +872,7 @@ function launchHome(reason, done) {
         if (done) done(false);
         return;
       }
+      var earlyPause = false;
       function dispatch() {
         if (
           stopping ||
@@ -866,6 +891,8 @@ function launchHome(reason, done) {
           reason === 'home'
             ? { cytvHome: { reason: 'home', generation: generation } }
             : { reason: reason };
+        if (previousFrame !== null && lastForeground === previousSource)
+          params.cytvHome.previousFrame = previousFrame;
         if (ir && ir === irHomeGuard) accelerateIrContext(ir, generation);
         else if (reason === 'home' && !ir) watchMagicContext(generation);
         // The tuner can go through a cover before the relay reports HOME.
@@ -885,7 +912,7 @@ function launchHome(reason, done) {
                 generation: generation,
                 source: tunerGap ? 'com.webos.app.livetv' : lastForeground,
                 gapUntil: tunerGap ? liveGapUntil : monotonic() + 2500,
-                pauseUntil: tunerGap ? -1 : monotonic() + 15000
+                pauseUntil: tunerGap || earlyPause ? -1 : monotonic() + 15000
               }
             : null;
         if (tunerGap) expireOpeningGap(openingHome);
@@ -908,6 +935,61 @@ function launchHome(reason, done) {
           params,
           reason === 'home' ? 15000 : 3000
         );
+      }
+      // A successful SSAP reply after WAM takes focus does not mean that
+      // the browser player saw the key. Confirm the live card before launch.
+      var browser = 'com.webos.app.browser';
+      if (
+        reason === 'home' &&
+        !ir &&
+        !retained &&
+        previousFrame === null &&
+        lastForeground === browser &&
+        (watchedApps || []).indexOf(browser) !== -1 &&
+        screenWatch &&
+        screenWatch.foreground &&
+        screenWatch.pausePlayback &&
+        browserFullscreen()
+      ) {
+        var sourceSequence = foregroundSequence,
+          press = homeSequence;
+        var settled = false;
+        var deadlineTimer = setTimeout(function () {
+          finishBrowser(null);
+        }, 120);
+        var finishBrowser = (browserLookup = function (id) {
+          if (settled) return;
+          settled = true;
+          browserLookup = null;
+          clearTimeout(deadlineTimer);
+          if (id === false) {
+            if (done) done(true);
+            return;
+          }
+          if (
+            id === browser &&
+            lastForeground === browser &&
+            foregroundSequence === sourceSequence &&
+            press === homeSequence &&
+            generation === presentation.generation() &&
+            child === worker &&
+            generationCurrent() &&
+            !visitingLG &&
+            !readStop() &&
+            liveRibbonSession(true) &&
+            browserFullscreen()
+          ) {
+            earlyPause = screenWatch.pausePlayback();
+            diagnostic('home-pause', {
+              pauseState: earlyPause ? 'sent' : 'send-failed',
+              launchSequence: launchSequence + 1,
+              homeSequence: press
+            });
+          }
+          dispatch();
+        });
+        screenWatch.foreground(finishBrowser);
+        return;
       }
       if (reason !== 'startup' || !automatic) {
         dispatch();
@@ -2313,6 +2395,7 @@ function start(recovering) {
         continue;
       }
       if (line === 'BACK_DOWN') {
+        if (browserLookup) browserLookup(false);
         liveGapUntil = 0;
         if (openingHome && inOpeningGap(openingHome, lastForeground))
           invalidatePresentation(false);
