@@ -256,6 +256,7 @@ var homeCloseState = 'idle',
   homeCloseWaiters = [],
   terminalUI = false,
   homeLaunchPending = false,
+  pendingHomePress = null,
   homeLaunchUnknown = false;
 var presentation = require('./presentation-context')({
   now: monotonic,
@@ -698,12 +699,13 @@ function afterHomeClose(done) {
 // Preserve only the in-flight physical launch, never a decoder observation.
 var openingHome = null,
   liveGapUntil = 0;
-function inTunerGap(id) {
+function inTransitionGap(id) {
   return id === '' || id === 'com.webos.app.cpcover';
 }
 function inOpeningGap(opening, id) {
   return (
-    id === '' || (opening.source === 'com.webos.app.livetv' && inTunerGap(id))
+    id === '' ||
+    (opening.source === 'com.webos.app.livetv' && inTransitionGap(id))
   );
 }
 function expireOpeningGap(opening) {
@@ -732,10 +734,10 @@ function keepOpeningHome(id) {
   if (
     live &&
     opening.stock &&
-    (lastForeground === opening.stock || inTunerGap(lastForeground))
+    (lastForeground === opening.stock || inTransitionGap(lastForeground))
   ) {
     if (id === opening.stock) return true;
-    if (inTunerGap(id)) {
+    if (inTransitionGap(id)) {
       if (lastForeground === opening.stock) expireOpeningGap(opening);
       return true;
     }
@@ -768,6 +770,7 @@ function keepOpeningHome(id) {
   return !fromSource && id === opening.source;
 }
 function invalidatePresentation(close, foregroundChange) {
+  pendingHomePress = null;
   if (magicWatch) magicWatch.close();
   // An empty transition can retire decoder facts while the same popup
   // still covers the next card. Its own handoff ends on a real change.
@@ -873,7 +876,7 @@ function launchHome(reason, done) {
         var tunerGap =
           reason === 'home' &&
           !ir &&
-          inTunerGap(lastForeground) &&
+          inTransitionGap(lastForeground) &&
           monotonic() < liveGapUntil;
         openingHome =
           reason === 'home' &&
@@ -904,6 +907,18 @@ function launchHome(reason, done) {
               invalidatePresentation(!terminalUI);
             }
             if (done) done(ok, known);
+            // A different card may have retired this launch before the next
+            // press. Never overlap SAM calls or replay an uncertain outcome.
+            var press = pendingHomePress;
+            pendingHomePress = null;
+            if (
+              press &&
+              known &&
+              (ok ? generation !== press.generation : reason !== 'home') &&
+              press.generation === presentation.generation() &&
+              monotonic() < press.until
+            )
+              openHome(press.worker);
           },
           params,
           reason === 'home' ? 15000 : 3000
@@ -940,14 +955,21 @@ function launchHome(reason, done) {
             if (done) done(true);
             return;
           }
-          // A newer subscription observation wins over an in-flight reply.
-          if (
-            foregroundSequence !== sequence &&
-            lastForeground &&
-            !isStockHome(lastForeground) &&
-            lastForeground !== 'com.webos.app.cpcover'
-          )
-            id = lastForeground;
+          // A newer app wins. A gap can veto a launch but must never
+          // discard a player that the fresh read would preserve.
+          if (foregroundSequence !== sequence) {
+            if (
+              lastForeground &&
+              !isStockHome(lastForeground) &&
+              lastForeground !== 'com.webos.app.cpcover'
+            )
+              id = lastForeground;
+            else if (
+              lastForeground === '' &&
+              (isStockHome(id) || id === 'com.webos.app.cpcover')
+            )
+              id = null;
+          }
           if (id || monotonic() >= deadline) startupQueryGeneration = null;
           diagnostic('startup-foreground', { id: id });
           if (!id) {
@@ -988,7 +1010,7 @@ function launchHome(reason, done) {
 }
 var resumeGuardUntil = 0,
   resumeRetries = 0,
-  appReturnHomeSeen = null,
+  earlyReturn = null,
   lgHomeSince = null,
   lastLaunchSettledAt = 0;
 // Opt-in, bounded observation only; never changes routing or starts another watcher.
@@ -1254,7 +1276,7 @@ function cancelResume() {
   resumePendingUntil = 0;
   resumeProbe = null;
   resumeGuardUntil = 0;
-  appReturnHomeSeen = null;
+  earlyReturn = null;
   lgHomeSince = null;
 }
 log({
@@ -2370,7 +2392,8 @@ function start(recovering) {
         preparePreservedHome(worker);
       }
       if (line === 'HOME') {
-        cancelIrHome();
+        // A coalesced Magic press still needs the original context watch.
+        if (!launching || irHomeGuard) cancelIrHome();
         openHome(worker);
       }
       // Repeated IR Home presses restart the delay, so they open Home once.
@@ -2477,6 +2500,7 @@ function accelerateIrContext(guard, generation) {
   guard.contextTimer = setTimeout(read, 40);
 }
 function cancelIrHome() {
+  pendingHomePress = null;
   if (magicWatch) magicWatch.close();
   if (irHomeGuard) stopIrContext(irHomeGuard);
   clearTimeout(irHomeTimer);
@@ -2560,10 +2584,23 @@ function openHome(worker) {
     worker.reason !== undefined ||
     !homeControl.enabled() ||
     visitingLG ||
-    stopRequested ||
-    launching
+    stopRequested
   )
     return;
+  if (launching) {
+    if (
+      homeLaunchPending &&
+      lastForeground &&
+      lastForeground !== 'com.webos.app.cpcover' &&
+      lastForeground !== 'com.gathin.tvhome'
+    )
+      pendingHomePress = {
+        worker: worker,
+        generation: presentation.generation(),
+        until: monotonic() + 2500
+      };
+    return;
+  }
   dismissedUntil = suppressReturnUntil = 0;
   if (resumeGuardUntil) cancelResume();
   if (irHomeGuard) {
@@ -2590,6 +2627,7 @@ function launchAfterResume(foreground) {
     log({ event: 'resume-already-foreground' });
   } else if (monotonic() <= due) {
     launching = true;
+    earlyReturn = { seen: false, dwell: 1500 };
     log({ event: 'resume-launch' });
     launchHome('wake', function (ok) {
       launching = false;
@@ -2677,6 +2715,7 @@ function checkResumeForeground() {
   });
 }
 function resumeRetryDue(now) {
+  var dwell = earlyReturn && earlyReturn.seen ? earlyReturn.dwell : 0;
   return (
     now < resumeGuardUntil &&
     !resumePendingUntil &&
@@ -2689,8 +2728,8 @@ function resumeRetryDue(now) {
     homeControl.enabled() &&
     isStockHome(lastForeground) &&
     lgHomeSince !== null &&
-    now - lgHomeSince >= (appReturnHomeSeen ? 600 : 1500) &&
-    now - lastLaunchSettledAt >= (appReturnHomeSeen ? 600 : 5000)
+    now - lgHomeSince >= (dwell || 1500) &&
+    now - lastLaunchSettledAt >= (dwell || 5000)
   );
 }
 function checkResumeRetry() {
@@ -2719,9 +2758,9 @@ function checkResumeRetry() {
       lgHomeSince = null;
       return;
     }
-    // One fast retry for an observed app return that LG Home took back.
+    // One fast retry for an observed return or wake that LG Home took back.
     // Once used, give an unconfirmed retry the usual cold-start window.
-    appReturnHomeSeen = null;
+    earlyReturn = null;
     resumeRetries++;
     launching = true;
     log({ event: 'resume-retry', attempt: resumeRetries });
@@ -3106,7 +3145,7 @@ function returnAfterExit(tap) {
   resumeProbe = null;
   resumeGuardUntil = monotonic() + 30000;
   resumeRetries = 0;
-  appReturnHomeSeen = false;
+  earlyReturn = { seen: false, dwell: 600 };
   launching = true;
   log({ event: 'return-after-exit' });
   launchHome('return', function (ok) {
@@ -3121,6 +3160,7 @@ var screenWatch = require('./screen-watch')(
     // Repeated snapshots of one stock card are not a window transition.
     // Keep the raw sequence for scalar queries that need the newest reply.
     var changed = id !== lastForeground;
+    if (changed || popup) pendingHomePress = null;
     if (changed || popup || !isStockHome(id)) stockWindowSequence++;
     foregroundSequence++;
     if (
@@ -3162,7 +3202,7 @@ var screenWatch = require('./screen-watch')(
       )
         cancelResume();
     }
-    if (!inTunerGap(id)) liveGapUntil = 0;
+    if (!inTransitionGap(id)) liveGapUntil = 0;
     else if (lastForeground === 'com.webos.app.livetv')
       liveGapUntil = monotonic() + 2500;
     var openingKept = keepOpeningHome(id);
@@ -3181,8 +3221,8 @@ var screenWatch = require('./screen-watch')(
       // The boot cover can clear while the automatic foreground read is
       // in flight. Its reply must still independently permit startup (#1084).
       !(
-        lastForeground === 'com.webos.app.cpcover' &&
-        isStockHome(id) &&
+        inTransitionGap(lastForeground) &&
+        (id === '' || isStockHome(id)) &&
         startupQueryGeneration === presentation.generation()
       )
     )
@@ -3214,7 +3254,7 @@ var screenWatch = require('./screen-watch')(
         // A subsequent primary CYTV -> LG transition has its own evidence.
         irHomeGuard.popup = false;
       }
-      if (appReturnHomeSeen === false) appReturnHomeSeen = true;
+      if (earlyReturn) earlyReturn.seen = true;
     }
     if (irHomeTimer && isStockHome(id) && !launching) {
       clearTimeout(irHomeTimer);
@@ -3259,7 +3299,7 @@ var screenWatch = require('./screen-watch')(
       resumePendingUntil = resumeGuardUntil;
     }
     cancelIrHome();
-    appReturnHomeSeen = null;
+    earlyReturn = null;
     lgHomeSince = null;
     screenPolicy.reset();
     refreshWatchCatalog();

@@ -2418,6 +2418,194 @@ test('#1079: a brief empty foreground during cold Home does not revoke the physi
     assert.equal(c.homeCalls().length, 2);
   }
 });
+test('#1179: a fresh physical press survives the reply to a superseded launch', () => {
+  for (const key of ['HOME', 'IRHOME']) {
+    const c = controller();
+    c.fg('com.example.video');
+    const press = () => c.worker().stdout.emit('data', Buffer.from(key + '\n'));
+    press();
+    c.advance(750);
+    const previous = c.homeCalls()[1];
+    c.fg('com.example.other');
+    press();
+    c.advance(750);
+    assert.equal(c.homeCalls().length, 2, 'serialize SAM requests');
+    previous.reply();
+    assert.equal(c.homeCalls().length, 3, key);
+    const next = c.homeCalls()[2];
+    assert.notEqual(
+      next.request.params.cytvHome.generation,
+      previous.request.params.cytvHome.generation
+    );
+    next.reply();
+    c.advance(3000);
+    assert.equal(c.homeCalls().length, 3);
+  }
+});
+
+test('#1179: delayed Home belongs only to the same live relay and foreground', () => {
+  for (const action of [
+    'back',
+    'sleep',
+    'input',
+    'emergency',
+    'reset',
+    'app',
+    'visible',
+    'off',
+    'expired',
+    'timeout',
+    'same'
+  ]) {
+    const c = controller();
+    const send = (line) =>
+      c.worker().stdout.emit('data', Buffer.from(line + '\n'));
+    c.fg('com.example.video');
+    send('HOME');
+    if (action !== 'same') c.fg('com.example.other');
+    send('HOME');
+    if (action === 'back') send('BACK_DOWN');
+    if (action === 'sleep') c.power({ state: 'Suspend' });
+    if (action === 'input') send('INPUT_WAIT');
+    if (action === 'emergency') send('EXIT 27 triple-home');
+    if (action === 'reset') c.reset();
+    if (action === 'app') c.fg('com.example.third');
+    if (action === 'visible') c.fg(HOME);
+    if (action === 'off') {
+      c.rpc('setHomeControl', false);
+      c.rpc('setHomeControl', true);
+    }
+    if (action === 'expired') c.advance(2501);
+    if (action === 'timeout') c.advance(15100);
+    c.homeCalls()[1].reply();
+    c.advance(800);
+    assert.equal(c.homeCalls().length, 2, action);
+  }
+});
+
+test('#1179: a repeated press cannot disconnect the live Magic context watch', () => {
+  let notify;
+  const c = controller({
+    watchChannelRecord(dir, kind, changed) {
+      notify = changed;
+      const watch = new E();
+      watch.close = () => {};
+      return watch;
+    }
+  });
+  c.fg(LG);
+  c.worker().stdout.emit('data', Buffer.from('HOME\nHOME\n'));
+  requestIrContext(c);
+  notify();
+  assert(c.files.has(irChannel + 'response.json'));
+  c.homeCalls()[1].reply();
+  assert.equal(c.homeCalls().length, 2);
+});
+
+test('#1179: a press on the same screen supersedes only an explicitly rejected wake', () => {
+  for (const outcome of ['rejected', 'accepted', 'timeout', 'stop', 'popup']) {
+    const c = controller();
+    c.power({ state: 'Standby' });
+    c.fg(LG);
+    c.power({ state: 'Active' });
+    c.advance(1600);
+    assert.equal(c.homeCalls()[1].request.params.reason, 'wake');
+    c.advance(2000);
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    if (outcome === 'stop')
+      c.files.set(c.dir + 'control.json', '{"cmd":"stop"}');
+    if (outcome === 'popup') c.fg(LG, { appId: LG });
+    if (outcome === 'timeout') c.advance(1100);
+    c.homeCalls()[1].reply(outcome === 'accepted');
+    if (outcome !== 'rejected') {
+      assert.equal(c.homeCalls().length, 2, outcome);
+      continue;
+    }
+    assert.equal(c.homeCalls().length, 3);
+    assert.equal(c.homeCalls()[2].request.params.cytvHome.reason, 'home');
+    c.homeCalls()[2].reply();
+    c.advance(30000);
+    assert.equal(c.homeCalls().length, 3);
+  }
+});
+
+test('#1179: confirmed wake takeover retries once without the five-second cold wait', () => {
+  for (const visible of [false, null, true, 'other']) {
+    const c = controller({ homePopup: (done) => done(visible) });
+    c.resume();
+    c.homeCalls()[1].reply();
+    c.fg(HOME);
+    c.advance(100);
+    c.fg(LG);
+    c.advance(1499);
+    assert.equal(c.homeCalls().length, 2);
+    c.advance(401);
+    if (visible === true || visible === 'other') {
+      c.advance(30000);
+      assert.equal(c.homeCalls().length, 2);
+      continue;
+    }
+    assert.equal(c.homeCalls().length, 3, 'confirmed LG takeover');
+    c.homeCalls()[2].reply();
+    c.advance(4800);
+    assert.equal(c.homeCalls().length, 3, 'subsequent cold retry still waits');
+  }
+});
+
+test('#1179: a brief empty boot snapshot between cover and LG Home needs a fresh startup decision', () => {
+  for (const target of [LG, 'com.example.video', 'sleep', 'reset']) {
+    let reply;
+    const c = controller({
+      deferStartup: true,
+      startupForeground: (done) => {
+        reply = done;
+      }
+    });
+    c.fg(COVER);
+    c.fg('');
+    if (target === 'sleep') c.power({ state: 'Standby' });
+    if (target === 'reset') c.reset();
+    c.fg(LG);
+    reply(target === 'com.example.video' ? target : LG);
+    assert.equal(c.homeCalls().length, target === LG ? 1 : 0, target);
+  }
+});
+
+test('#1179: an empty boot snapshot cannot authorize an older launch reply', () => {
+  let reply;
+  const c = controller({
+    deferStartup: true,
+    startupForeground: (done) => {
+      reply = done;
+    },
+    foregroundRead: (done) => done('com.example.video')
+  });
+  c.fg(COVER);
+  c.fg('');
+  reply(LG);
+  assert.equal(c.homeCalls().length, 0);
+  c.advance(200);
+  assert(c.worker(), 'fresh app stays in front while the relay starts');
+  assert.equal(c.homeCalls().length, 0);
+});
+
+test('#1179: a blank subscription cannot discard a fresh player at boot', () => {
+  let reply;
+  const c = controller({
+    deferStartup: true,
+    startupForeground: (done) => {
+      reply = done;
+    }
+  });
+  c.fg(COVER);
+  c.fg('');
+  reply('com.example.video');
+  assert(c.worker(), 'do not delay Home input while a player is known');
+  c.fg(LG);
+  c.advance(400);
+  assert.equal(c.homeCalls().length, 0);
+});
+
 test('#1179: Magic Home handles atomic request before heartbeat with polling fallback', () => {
   for (const mode of ['notify', 'error', 'timeout', 'unsupported', 'stop']) {
     let notify,
