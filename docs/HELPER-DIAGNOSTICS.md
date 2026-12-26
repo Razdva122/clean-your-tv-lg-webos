@@ -237,6 +237,19 @@ An explicit manual start keeps its requested Home opening.
 
 A diagnostic capture records `startup-foreground` with the query result in
 `id`. The usual `foreground` field still describes the subscription cache.
+An empty foreground between the boot cover and LG Home can leave the
+startup check pending. A fresh player reply still preserves that player.
+If the latest observation is empty, Helper rechecks before launching.
+
+## Physical Home while a launch is pending
+
+The development Helper keeps one pending press for up to 2.5 seconds
+while the application manager replies. A new press can proceed if the
+old activation was superseded before the press or an automatic launch
+was explicitly rejected. A repeat on the same live activation keeps
+the current request and its file watch. Back, a window change, loss of
+input, Stop and an unknown launch outcome discard the pending press.
+See the [webOS 5.6.2 replay](history/2026-12-26-issue1179-home.md).
 
 ## Returning after an app exits
 
@@ -284,6 +297,9 @@ An app in front of LG Home cancels the retry. On firmware without window
 information, Helper uses a fresh foreground read. An inconclusive retry waits
 for another LG Home observation. A manual Home launch cancels outstanding
 automatic retries. See the [standby replay](history/2026-12-17-home-standby.md).
+When CYTV came to the foreground after a wake launch and LG Home took
+over again, the first retry can use the 1.5-second stability check.
+An unconfirmed launch still gets five seconds to start.
 
 The switch is stored as `keepSource: true` in the existing Home preference
 record (`home-control.json`) only while it is on. Turning it off restores the
