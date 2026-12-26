@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from cytv import package
 from homebrew.build import NO_ROOT_GRAPHICS, ipk_control_lines
-from homebrew.component_catalog import add_catalog_card, desktop_entries, encode
+from homebrew.component_catalog import add_catalog_card, desktop_entries, encode, setup_script
 
 APP = 'io.github.razdva122.cytvhomepilot'
 SERVICE = APP + '.service'
@@ -172,13 +172,11 @@ def desktop_setup_entry(stage, base, cards, version, resolution, *, pair_setup=F
     for name in ('style.css', 'icon.png'):
         assets[name] = (source / 'app' / name).read_bytes()
     assets['style.css'] += b'\n' + (source / 'desktop-setup/style.css').read_bytes()
-    assets['components.js'] = (b'window.desktopComponents = ' + encode(components) + b';\n'
-                               + b'window.desktopFeed = ' + encode(base + '/components/apps.json') + b';\n')
+    assets['components.js'] = setup_script(base, components, pair_setup=pair_setup)
     from scripts.tv_web_build import compile_web
     if pair_setup:
         assets['icon.png'] = (ROOT / 'assets/icons/setup-no-root.png').read_bytes()
         assets['index.html'] = assets['index.html'].replace(b'<title>Clean Your TV</title>', b'<title>CYTV No-root Setup</title>')
-        assets['components.js'] += b'window.pairSetup = true;\n'
     assets = compile_web(assets)
     assets['appinfo.json'] = encode(info)
     files = {'usr/palm/applications/' + app + '/' + name: data for name, data in assets.items()}

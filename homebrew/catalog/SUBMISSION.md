@@ -18,9 +18,58 @@ Use the [normal Root candidate](../DEVELOPMENT.md#reproducible-candidate-prepara
 
 Only the generated `build/pages/homebrew` tree describes the two public repositories. Never deploy the intermediate feed, private TV data, draft evidence, or a development manifest. The draft uses the Root URL from the supplied manifest. Use an actual approved release URL at freeze and regenerate if it changes. The card badges come from `node scripts/render-homebrew-icons.cjs` after installing the website dependencies.
 
+Setup embeds the component repository URL and both card names, IDs and versions.
+Preparation checks that list against the actual Home and Helper manifests.
+Build the three IPKs together when updating a component and choose a new Setup
+version for each published set. Replacing a file under an existing tag would
+also change what older catalogs download.
+
+### Standalone No-root permissions
+
+The packaged Setup test checks for a web app with application query and launch
+access and no service. Setup requests the component catalog by launching
+Homebrew Channel. Homebrew handles the user's install confirmations.
+The [pair test](../tests/two_package.py) checks the declared groups and service
+IDs for Home, Helper and their two services. Review any changes to those lists.
+
+The standalone Helper uses its own app ID and state directory. On a clean
+installation [enrollment](../../native/app/tv-enrollment.js) requires LG
+pairing for the app inventory. The shared Helper sources also contain the
+managed installer’s local provider, selected by a stored `local-v1` marker.
+Do not inject that marker or supply a pairing key to test standalone setup.
+Metadata checks cannot establish runtime permissions or service access.
+
+## Plan the first catalog checks
+
+Record results in the selected release's verification ledger. Include the
+exact packages, TV, firmware, Homebrew Channel, remote and initial product
+state. Reuse matching observations. Keep the existing
+[Root matrix and Home Chooser cases](../../docs/development/HOMEBREW-INSTALL-ACCEPTANCE.md#task-8-physical-matrix)
+and record these additional scenarios separately.
+
+| Case | Expected observation |
+| --- | --- |
+| HB-CAT-01 | Stock Homebrew displays both Setup cards with ROOT and NO ROOT badges. The second catalog displays only Home and Helper. Cancel adding it, reopen Setup and retry explicitly. |
+| HB-CAT-02 | The normal Root installer offers the expected Home manager. Test the local No-root fallback separately if natural incompatibility is unavailable. Record any forced C3 build as a simulation and keep it out of the catalogs. |
+| HB-CAT-03 | Start standalone setup with no managed CYTV installation. Confirm each installation in Homebrew. Check both orders, reopening after each step, the previous Helper stop check and the two installed cards. Compare versions in Homebrew. |
+| HB-CAT-04 | Decline then approve fresh LG pairing. Confirm a populated app list, inputs, repeated physical Home over video, Ribbon and Back. Record network Home from Media Player separately. |
+| HB-CAT-05 | Check idle on Home and in a supported external app, including loss of the active owner. Verify that dismissing the screensaver preserves Home. |
+| HB-CAT-06 | From DTV and HDMI record the first visible surface, eventual foreground and first physical Home. Separate software restart, standby and cold boot. |
+| HB-CAT-07 | Update through Homebrew, restart webOS after Helper replacement and check pairing, preferences and stopped state. Removing Setup alone must leave the pair usable. |
+| HB-CAT-08 | Verify triple Home, explicit resume and a final stop. Confirm LG Home and withdrawal of the owned input before removing Helper and Home. |
+
+On the rooted C3 leave Developer Mode off. Use the ordinary Homebrew UI for
+the standalone installation and use SSH only for observation during that flow.
+Record stock Developer Mode installation, service permissions on an unrooted
+TV and session expiry or renewal as separate gaps. A rooted C3 run cannot
+establish these results. For a first Pages launch based on C3 coverage,
+record the maintainer's explicit disposition of those gaps with the hardware
+evidence. Retain the gaps for follow-up from voluntary device reports. Keep
+the scope of upstream testing claims limited to observed results.
+
 ## Promote after approval
 
-1. Complete exact-artifact TV checks and human review. For No-root, cover both installation orders on stock Developer Mode, cancellation, reopening Setup, explicit catalog retry, LG pairing, startup, physical Home, emergency stop, update and removal. Resolve remaining HDMI and network routing findings or record the maintainer's explicit disposition. For Root, follow [protected publication](../DEVELOPMENT.md#acceptance-and-existing-release-gate), including both Home managers and built-in fallback. The fallback uses local services, unlike standalone pairing.
+1. Complete exact-artifact TV checks and human review. Follow the [catalog checks](#plan-the-first-catalog-checks) and record stock Developer Mode coverage separately. Resolve remaining HDMI and network routing findings or record the maintainer's explicit disposition. For Root, follow [protected publication](../DEVELOPMENT.md#acceptance-and-existing-release-gate), including both Home managers and built-in fallback. The fallback uses local services, unlike standalone pairing.
 2. Publish the exact three accepted No-root IPKs under a separate versioned GitHub prerelease tag `homebrew-no-root-<Setup version>` without changing the project's latest release. Preserve the filenames and previous tags. Root uses its approved signed project release, not this prerelease. Check all public assets before catalog activation.
 3. Copy the draft hash record to `homebrew/catalog/pages-approval.json` only with actual public evidence references in `hardware_acceptance` and `human_review`. Do not include private evidence. With the approved `homebrew/release.json` in place, run the following command. It checks the public IPKs and Root release checksums and writes only the reviewed catalog bytes.
 

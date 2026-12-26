@@ -14,6 +14,8 @@ Klikněte na obrázek svého zařízení. Tlačítka stahují nejnovější zve�
 
 Pokud Homebrew Channel nabízí oba instalátory, zvolte **CYTV Root Setup** pouze na televizoru s přístupem root. V režimu Developer Mode bez přístupu root otevřete **CYTV No-root Setup**. Potvrďte přidání katalogu a nainstalujte nejprve CYTV Home a poté CYTV Helper. Po každé instalaci se vraťte do Setup. Při zobrazení 2/2 otevřete Helper a potvrďte párování LG.
 
+Pokud Setup nemůže ověřit stav předchozího Helperu, ujistěte se, že je zastavený, a vyberte **Check again**.
+
 ## 2. Připravte televizor
 
 Zapněte TV a připojte ji ke stejné domácí síti jako počítač nebo telefon. Na vyžádání povolte aplikaci CYTV přístup k místní síti.

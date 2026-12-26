@@ -14,6 +14,8 @@ Pulsa la imagen de tu dispositivo. Los botones descargan la última versión pub
 
 Si Homebrew Channel muestra ambos instaladores, elige **CYTV Root Setup** solo si el televisor tiene acceso root. Con Developer Mode sin root, abre **CYTV No-root Setup**. Acepta añadir el catálogo e instala CYTV Home y después CYTV Helper. Vuelve a Setup tras cada instalación. Cuando veas 2/2, abre Helper y acepta el emparejamiento de LG.
 
+Si Setup no puede comprobar el estado del Helper anterior, asegúrate de que esté detenido y selecciona **Check again**.
+
 <a id="elegir-edición"></a>
 
 <a id="requisitos"></a>

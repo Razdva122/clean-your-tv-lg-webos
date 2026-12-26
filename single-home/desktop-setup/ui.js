@@ -7,6 +7,10 @@
       'Остановите прежний Helper. Нажмите Home трижды за две секунды, затем снова откройте Setup. Старые приложения оставьте до проверки новых.',
       'Stop the previous Helper. Press Home three times in two seconds and reopen Setup. Keep the old apps until the new pair is verified.'
     ],
+    oldUnavailable: [
+      'Проверить прежний Helper не удалось. Убедитесь, что он остановлен, и выберите «Проверить снова».',
+      'Could not check the previous Helper. Make sure it is stopped and select Check again.'
+    ],
     step: ['Шаг', 'Step'],
     install: ['Установить', 'Install'],
     browse: ['Открыть Homebrew', 'Open Homebrew'],
@@ -302,6 +306,16 @@
           (old.running === true || (old.state && old.state.enabled === true))
         ) {
           message.textContent = t('stopOld');
+          return;
+        }
+        // Match the standalone Helper's legacy-guard.js before offering installation.
+        if (
+          !old ||
+          (old.running !== false && old.running !== null) ||
+          !old.state ||
+          old.state.enabled !== false
+        ) {
+          message.textContent = t('oldUnavailable');
           return;
         }
       }

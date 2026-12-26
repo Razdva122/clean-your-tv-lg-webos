@@ -10,7 +10,7 @@ from urllib.request import urlopen
 
 from cytv import package
 from homebrew.build import APP_ID, APP_PREFIX, installer_files, verify_no_root_control
-from homebrew.component_catalog import SOURCE, encode
+from homebrew.component_catalog import SOURCE, encode, setup_script
 from homebrew.pair_identity import HOME, HELPER
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +44,7 @@ def read_pair(feed):
     cards = json.loads((feed / 'components/apps.json').read_bytes())['packages']
     require([setup['id'], *[c['id'] for c in cards]] == [SETUP, HOME, HELPER], 'Unexpected feed layout')
     result = {}
+    components = []
     for card in [setup, *cards]:
         app = card['id']
         key = card['manifestUrl'].split('/')[-2]
@@ -67,11 +68,14 @@ def read_pair(feed):
                 and meta['type'] == info['type'] and meta['installedSize'] == sum(map(len, files.values()))
                 and meta['sourceUrl'] == SOURCE, 'Unexpected appinfo')
         if app == SETUP:
-            require((BASE + '/components/apps.json').encode() in files[prefix + 'components.js'],
-                    'Setup does not request the public component repository')
+            script = files[prefix + 'components.js']
             tag = 'homebrew-no-root-' + version
+        else:
+            require(info.get('cytvTwoPackage') is True, 'Expected standalone component')
+            components.append({key: meta[key] for key in ('id', 'title', 'version')})
         meta['ipkUrl'] = RELEASES + tag + '/' + name
         result[app] = (meta, files[prefix + info['icon']])
+    require(script == setup_script(BASE, components, pair_setup=True), 'Setup component catalog mismatch')
     return result
 
 

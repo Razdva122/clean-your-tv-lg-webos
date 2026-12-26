@@ -14,6 +14,8 @@ Clean Your TV 為 LG webOS 提供個人主畫面：依自己的順序排列應�
 
 如果 Homebrew Channel 顯示兩個安裝程式，只有已取得 root 權限的電視才應選擇 **CYTV Root Setup**。使用 Developer Mode 且沒有 root 權限時，請開啟 **CYTV No-root Setup**。確認新增軟體來源，依序安裝 CYTV Home 和 CYTV Helper，每次安裝後都返回 Setup。看到 2/2 後，開啟 Helper 並確認 LG 配對要求。
 
+如果 Setup 無法檢查舊版 Helper 的狀態，請確認它已停止執行，然後選擇 **Check again**。
+
 <a id="選擇版本"></a>
 
 <a id="安裝之前"></a>

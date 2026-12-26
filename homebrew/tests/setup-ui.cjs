@@ -17,13 +17,13 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
       const errors = [],
         calls = [];
       const installed = new Set(['io.github.razdva122.cytvinstaller']);
+      let legacyStatus = { returnValue: false };
       let unknown = false,
         allow = false;
       page.on('pageerror', (e) => errors.push(e.message));
       await page.exposeFunction('rpc', (uri, data) => {
         const args = JSON.parse(data);
-        if (uri.endsWith('nativehome.service/status'))
-          return { returnValue: false };
+        if (uri.endsWith('nativehome.service/status')) return legacyStatus;
         if (uri.endsWith('/getAppLoadStatus')) {
           if (unknown && args.appId === ids[0]) return { returnValue: false };
           return { returnValue: true, exist: installed.has(args.appId) };
@@ -178,6 +178,35 @@ const ids = ['io.github.razdva122.cytvhome', 'io.github.razdva122.cytvhelper'];
       unknown = false;
       for (const id of [ids[0], 'com.gathin.tvhome', 'com.local.nativehome'])
         installed.add(id);
+      const stopped = {
+        returnValue: true,
+        running: false,
+        state: { enabled: false }
+      };
+      for (const status of [
+        { returnValue: false },
+        { returnValue: true, running: false },
+        { ...stopped, running: true },
+        { ...stopped, state: { enabled: true } }
+      ]) {
+        legacyStatus = status;
+        await refresh();
+        const active = status.running || status.state?.enabled;
+        await page
+          .getByText(
+            active
+              ? /Остановите прежний|Stop the previous/
+              : /Проверить прежний Helper не удалось|Could not check the previous Helper/
+          )
+          .waitFor();
+        assert.equal(await page.locator('button:visible').count(), 1);
+        assert.equal(await page.locator('#refresh:focus').count(), 1);
+      }
+      assert.equal(calls.length, 6);
+      legacyStatus = { ...stopped, running: null };
+      await page.keyboard.press('Enter');
+      await step(2);
+      legacyStatus = stopped;
       await refresh();
       await step(2);
       assert.doesNotMatch(

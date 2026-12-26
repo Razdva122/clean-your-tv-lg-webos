@@ -1,14 +1,45 @@
 """Public Pages data must stay separate from the local test feed."""
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from homebrew import pages
+from cytv import package
+from homebrew import pages, two_package
 
 
 class HomebrewPages(unittest.TestCase):
+    def test_setup_must_describe_the_published_pair(self):
+        def component(app, version):
+            helper = app == pages.HELPER
+            info = {'id': app, 'version': version, 'title': 'CYTV Helper' if helper else 'CYTV Home',
+                    'type': 'native' if helper else 'web', 'icon': 'icon.png', 'cytvTwoPackage': True}
+            prefix = 'usr/palm/applications/' + app + '/'
+            arch = 'arm' if helper else 'all'
+            raw = package.ipk(app, version, {prefix + 'appinfo.json': pages.encode(info),
+                                            prefix + 'icon.png': b'icon'}, architecture=arch)
+            title = '2. CYTV Helper' if helper else '1. CYTV Home'
+            return two_package.entry(raw, app, version, arch, title, 'test')
+
+        with tempfile.TemporaryDirectory() as work, patch('scripts.tv_web_build.compile_web', side_effect=lambda f: f):
+            feeds = []
+            for version in ('1.0.0', '1.0.1'):
+                feed = Path(work) / version
+                entries = [component(pages.HOME, '1.0.0'), component(pages.HELPER, version)]
+                two_package.write_setup(feed, pages.BASE, entries, '1920x1080')
+                pair = pages.read_pair(feed)
+                self.assertEqual(pair[pages.HELPER][0]['version'], version)
+                feeds.append(feed)
+            old, new = feeds
+            # Each package still has a valid hash, but Setup lists the previous Helper.
+            shutil.copyfile(old / 'apps.json', new / 'apps.json')
+            key = json.loads((old / 'apps.json').read_bytes())['packages'][0]['manifestUrl'].split('/')[-2]
+            shutil.copytree(old / key, new / key)
+            with self.assertRaisesRegex(ValueError, 'Setup component catalog mismatch'):
+                pages.read_pair(new)
+
     def test_setup_route_and_public_instructions(self):
         readme = (pages.ROOT / 'README.md').read_text()
         self.assertEqual(list(pages.ROUTES), ['installers', 'components'])

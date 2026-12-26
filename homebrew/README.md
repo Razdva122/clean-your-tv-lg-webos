@@ -195,6 +195,8 @@ Serve the output directory at the chosen URL. Add its `apps.json` in Homebrew Ch
 
 Setup refuses to guide installation if a managed runtime or either old companion is present, or a required query fails. The separate Installer tile can remain after a complete removal. Its presence alone does not establish that the managed runtime is active.
 
+If Setup finds a previous Helper, stop that Helper by pressing Home three times within two seconds. Select **Check again** in Setup. If Setup still cannot confirm the previous Helper has stopped, check its status in the original installer before proceeding.
+
 The standalone pair uses `io.github.razdva122.cytvhome` and `io.github.razdva122.cytvhelper`. Stop any previous Helper before enabling the new one. Desktop and managed IDs are unchanged.
 
 ### Power-on and removal for the private pair
