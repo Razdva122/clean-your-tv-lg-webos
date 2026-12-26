@@ -132,7 +132,12 @@ async function rejects(fn, expectedMessage) {
     { operation: ID, candidate: SHA, prepareSupervisor: 'true' },
     { operation: ID, candidate: SHA, activateAfterInstall: 'true' },
     { operation: ID, candidate: SHA, homeChooser: 'true' },
-    { operation: ID, candidate: SHA, cytvHome: true },
+    {
+      operation: ID,
+      candidate: SHA,
+      cytvHome: true,
+      activateAfterInstall: true
+    },
     {
       operation: ID,
       candidate: SHA,
@@ -495,25 +500,21 @@ async function rejects(fn, expectedMessage) {
   assert(chooserArgs.includes('--home-chooser'));
   assert(chooserArgs.includes('--homebrew-setup'));
   assert(!chooserArgs.includes('--activate-after-install'));
-  await bootstrap.run(
-    [
-      'install',
-      '--operation',
-      ID,
-      '--candidate',
-      SHA,
-      '--activate-after-install',
-      '--cytv-home'
-    ],
-    deps
+  await rejects(() =>
+    bootstrap.run(
+      [
+        'install',
+        '--operation',
+        ID,
+        '--candidate',
+        SHA,
+        '--activate-after-install',
+        '--cytv-home'
+      ],
+      deps
+    )
   );
-  var localArgs = executed[executed.length - 1].args;
-  assert(
-    localArgs.includes('--cytv-home') &&
-      localArgs.includes('--activate-after-install') &&
-      localArgs.includes('--homebrew-setup')
-  );
-  assert(!localArgs.includes('--home-chooser'));
+  assert.equal(executed[executed.length - 1].args, chooserArgs);
   var recoverySelections = [];
   deps.runtime.inspect = function (root, recovery) {
     recoverySelections.push(recovery);

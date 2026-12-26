@@ -257,10 +257,7 @@
     var value = homeChooser(result);
     return value.installed === true && value.launcher_active === false;
   }
-  // Keep the preference across the Chooser round trip for this payload only.
-  // A new review and confirmation are still required before submission.
-  var localReview = null,
-    chooserBridge = null;
+  var chooserBridge = null;
   function openChooser() {
     if (chooserBridge) return;
     var request, timer;
@@ -290,63 +287,6 @@
     } catch (e) {
       finish(false);
     }
-  }
-  function localChoice(result) {
-    return (
-      root.CYTVHomeChooserRequired !== true &&
-      homeChooser(result).installed === true &&
-      typeof homeChooser(result).launcher_active === 'boolean' &&
-      homeChooser(result).external_home === false
-    );
-  }
-  function explicitLocal(result) {
-    return (
-      localChoice(result) &&
-      (localReview === result ||
-        (localReview &&
-          result.payload_sha256 &&
-          localReview.payload_sha256 === result.payload_sha256))
-    );
-  }
-  function localReady(result) {
-    return homeChooserReady(result) && explicitLocal(result);
-  }
-  function drawHomeManagers(result) {
-    var installed = homeChooser(result).installed;
-    if (installed !== true && installed !== false) return;
-    var group = element('div', undefined, 'home-managers');
-    group.setAttribute('role', 'radiogroup');
-    group.setAttribute('aria-label', t('homeButtonOwner'));
-    group.appendChild(element('strong', t('homeButtonOwner')));
-    content.appendChild(group);
-    function option(id, label, selected, enabled, local) {
-      var row = button(group, id, label, function () {
-        if (!enabled || inspected !== result) return;
-        localReview = local ? result : null;
-        render();
-        focus(id);
-      });
-      row.disabled = !enabled;
-      row.setAttribute('role', 'radio');
-      row.setAttribute('aria-checked', String(selected));
-    }
-    option(
-      'manager-chooser',
-      installed ? 'Home Chooser' : t('chooserAbsent'),
-      installed && !explicitLocal(result),
-      installed,
-      false
-    );
-    var localDefault =
-      canControlHome(result) ||
-      (result.state === 'prerequisites' && canPrepareForSetup());
-    option(
-      'manager-cytv',
-      'Clean Your TV',
-      localDefault || !!explicitLocal(result),
-      localDefault || localChoice(result),
-      true
-    );
   }
   function homeChooserJob(value) {
     return !!value && value.home_manager === 'home-chooser';
@@ -805,22 +745,14 @@
       var external = homeChooser(inspected).external_home === true;
       paragraph(message || 'readyHome');
       if (external) paragraph('homeChooserManaged');
-      else if (
-        homeChooser(inspected).installed === true &&
-        homeChooser(inspected).cytv_selected !== true
-      )
+      else if (homeChooser(inspected).installed === true)
         paragraph(
           homeChooserReady(inspected)
             ? 'homeChooserHandoff'
             : 'homeChooserSelectLgHome'
         );
       var maintenance = controls();
-      if (
-        canControlHome(inspected) ||
-        (localChoice(inspected) &&
-          homeChooserReady(inspected) &&
-          homeChooser(inspected).cytv_selected === true)
-      )
+      if (canControlHome(inspected))
         button(
           maintenance,
           'activate',
@@ -871,8 +803,7 @@
       begin(preparing ? 'prerequisites' : 'review', 'review');
       drawChecks();
       var actions;
-      drawHomeManagers(inspected);
-      if (preparing || canControlHome(inspected) || localReady(inspected)) {
+      if (preparing || canControlHome(inspected)) {
         paragraph('reviewBody');
         if (preparing) paragraph('runtimeBody');
         actions = controls();
@@ -1302,7 +1233,7 @@
       !noRoot &&
       !(forHomeChooser
         ? homeChooserReady(inspected)
-        : canControlHome(inspected) || localReady(inspected))
+        : canControlHome(inspected))
     )
       throw new Error('home_chooser_not_ready');
     remember(uuid(), noRoot ? 'no-root' : 'root');
@@ -1325,10 +1256,7 @@
     options.migrate = false;
     // Home Chooser mode (#997): install without activating Change Home.
     if (forHomeChooser) options.homeChooser = true;
-    else {
-      options.activateAfterInstall = true;
-      if (explicitLocal(inspected)) options.cytvHome = true;
-    }
+    else options.activateAfterInstall = true;
     return bridge.start(options);
   }
 

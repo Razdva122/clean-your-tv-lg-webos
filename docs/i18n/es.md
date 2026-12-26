@@ -104,7 +104,7 @@ Para desinstalar desde el televisor, abre **Ajustes → Avanzado → Recuperaci�
 
 Si el instalador del televisor requiere Home Chooser, instálalo y ábrelo antes de instalar Home. Si Clean Your TV ya controla el botón Home, restaura primero LG Home en Clean Your TV. Después elige el lanzador en Home Chooser.
 
-Elige qué aplicación controla el botón Home del televisor. Si Home Chooser está instalado, se selecciona por defecto. Puedes elegir **Clean Your TV**. Sin Home Chooser solo está disponible **Clean Your TV**. Si la configuración se detiene, selecciona LG Home en Home Chooser y vuelve a comprobar el estado.
+Si Home Chooser está instalado, **CYTV Root Setup** le deja el control del botón Home. En caso contrario, lo controla **Clean Your TV**. Si la configuración se detiene, selecciona LG Home en Home Chooser y vuelve a comprobar el estado.
 
 **Ordenador o Android**
 

@@ -39,7 +39,6 @@ function parse(args) {
       '--migrate-packaged-home': 'migrate',
       '--activate-after-install': 'activateAfterInstall',
       '--home-chooser': 'homeChooser',
-      '--cytv-home': 'cytvHome',
       '--verify-current': 'current',
       '--resume': 'resume'
     };
@@ -94,7 +93,6 @@ function parse(args) {
       'migrate',
       'activateAfterInstall',
       'homeChooser',
-      'cytvHome',
       'resume'
     ],
     status: ['operation', 'current'],
@@ -142,7 +140,6 @@ function parse(args) {
   )
     fail();
   // Home Chooser mode (#997) installs Root without ever activating Change Home.
-  if (request.cytvHome && !request.activateAfterInstall) fail();
   if (request.homeChooser && request.activateAfterInstall) fail();
   if (
     debloatAction(action) &&
@@ -580,7 +577,6 @@ function run(args, deps, writer) {
             if (request.migrate) command.push('--migrate-packaged-home');
             if (request.activateAfterInstall)
               command.push('--activate-after-install');
-            if (request.cytvHome) command.push('--cytv-home');
             if (request.homeChooser) command.push('--home-chooser');
             if (request.current) command.push('--verify-current');
             return deps

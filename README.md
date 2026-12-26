@@ -87,7 +87,7 @@ or [Android requirements](android/README.md) for platform details.
    | Your TV | Choose | Next steps |
    | --- | --- | --- |
    | Active LG Developer Mode, no root | **CYTV No-root Setup** (NO ROOT) | Confirm adding the component catalog. Install **1. CYTV Home**, reopen Setup, install **2. CYTV Helper**, then reopen Setup. At **2/2**, open CYTV Helper, choose LG pairing and approve the TV prompt. Keep Developer Mode active. |
-   | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Choose who handles Home and confirm installation. Home Chooser is selected when installed, otherwise CYTV is selected. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
+   | Already rooted | **CYTV Root Setup** (ROOT) | Let Setup check the TV. Confirm installation. Home Chooser handles Home if installed. Otherwise CYTV handles it directly. If Setup offers its built-in No-root option, continue in the same installer. No separate components or LG pairing are needed for that option. |
 
 3. Open an app and press **Home** on the remote. Check that CYTV opens and **Back** returns to the app.
 

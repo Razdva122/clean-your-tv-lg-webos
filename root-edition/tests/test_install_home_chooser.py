@@ -268,10 +268,11 @@ class SubmissionTests(unittest.TestCase):
             self.assertIsNone(owner.store.read(TV_APPROVAL))
             self.assertIsNone(owner.store.read('submission-' + 'b' * 32))
             spawn.assert_not_called()
-            install_driver.submit('c' * 32, payload, candidate=candidate, ownership=owner,
-                                  homebrew_setup=True, activate_after_install=True, cytv_home=True)
-            self.assertIs(owner.store.read('submission-' + 'c' * 32)['explicit_cytv_home'], True)
-            spawn.assert_called_once()
+            with self.assertRaisesRegex(TypeError, 'cytv_home'):
+                install_driver.submit('c' * 32, payload, candidate=candidate, ownership=owner,
+                                      homebrew_setup=True, activate_after_install=True, cytv_home=True)
+            self.assertIsNone(owner.store.read('submission-' + 'c' * 32))
+            spawn.assert_not_called()
 
     def test_submission_checks_lg_home_and_binds_mode(self):
         _, payload, inventories, owner = self.fixture()
@@ -323,17 +324,18 @@ class DeviceTests(unittest.TestCase):
         (self.root / 'external-home.json').write_text('{}')
         self.assertTrue(device.home_chooser_state()['external_home'])
 
-    def test_explicit_cytv_requires_idle_installed_chooser(self):
+    def test_old_local_choice_never_overrides_an_installed_chooser(self):
         device = install_device.LocalDevice()
         self.app.mkdir()
-        device.require_local_home_control(explicit=True)
-        self.choice.write_text('other.launcher')
-        with self.assertRaises(ValueError):
-            device.require_local_home_control(explicit=True)
-        self.choice.unlink()
-        (self.root/'external-home.json').write_text('{}')
-        with self.assertRaises(ValueError):
-            device.require_local_home_control(explicit=True)
+        (self.root/'homebrew-setup.json').write_text('{"schema":1,"manager":"cytv"}\n')
+        with self.assertRaisesRegex(ValueError, 'home_chooser'):
+            device.require_local_home_control()
+        device.inspect = lambda: {'state': 'installed'}
+        device.validate_root_driver = Mock()
+        with patch('deploy.runtime') as runtime:
+            with self.assertRaisesRegex(ValueError, 'home_chooser'):
+                device.activate()
+            runtime.assert_not_called()
 
     def test_chooser_appears_before_setup_dispatch_or_manual_activation(self):
         import deploy

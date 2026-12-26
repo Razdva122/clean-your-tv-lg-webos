@@ -8,15 +8,18 @@ requirements:
   webosRelease: '>=5.0'
 shortDescription: Install and maintain Clean Your TV on a compatible rooted LG TV.
 description: |
-  Choose **Install and activate** to set up Clean Your TV. The installer
-  selects Root by default. If Root is incompatible and the No-root checks
-  pass, the installer offers an integrated No-root setup using local TV
-  services. No LG remote-control pairing is needed for this route. Once installed, the same tile opens your Home. For an older
-  installation, continue on the computer when prompted. If Python is needed, the confirmation
-  includes preparing it before the compatibility checks. An active emergency stop keeps Root Home disabled.
-  When Home Chooser is installed, it is the default Home manager. Choose
-  CYTV explicitly if you prefer it to handle Home. If Chooser is absent,
-  CYTV is selected. The maintenance screen lets you restore LG Home.
+  Root Setup uses Home Chooser whenever it is installed. Select LG Home
+  in Home Chooser first, confirm installation in Setup, then select Clean
+  Your TV Home in Home Chooser. Without Home Chooser, choose **Install
+  and activate** to let Clean Your TV handle Home directly.
+
+  If Root is incompatible and the No-root checks pass, Setup offers an
+  integrated No-root installation using local TV services. No LG pairing
+  is needed for this route. Once installed, the same tile opens your Home.
+  For an older installation, continue on the computer when prompted.
+  If Python is needed, confirm its preparation before the compatibility
+  checks. An active emergency stop keeps Root Home disabled. The maintenance
+  screen lets you restore LG Home.
 
   ### Before you start
 

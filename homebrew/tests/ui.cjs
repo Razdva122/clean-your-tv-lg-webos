@@ -79,8 +79,6 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     catalog.match(/var keys\s*=\s*(\[[\s\S]*?\]);/)[1]
   );
   keys.push(
-    'homeButtonOwner',
-    'chooserAbsent',
     'continueOriginal',
     'resumeConfirm',
     'homebrewDeniedTitle',
@@ -905,11 +903,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       });
       const page = prepared.page;
       await page.waitForSelector('#install');
-      assert(await page.isDisabled('#manager-chooser'));
-      assert.equal(
-        await page.getAttribute('#manager-cytv', 'aria-checked'),
-        'true'
-      );
+      assert.equal(await page.locator('[role=radio]').count(), 0);
       await page.locator('#install').click();
       assert(
         (await page.evaluate(() => calls)).every((call) =>
@@ -941,7 +935,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       }
       await prepared.context.close();
     }
-    // The disabled manager stays visible, but cannot take remote focus.
+    // Without Chooser, only direct activation is available.
     f = await fixture({
       state: 'fresh',
       pin: SHA,
@@ -953,12 +947,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     });
     await f.page.waitForSelector('#install');
     assert.equal(await f.page.locator('#install-home-chooser').count(), 0);
-    assert(await f.page.isDisabled('#manager-chooser'));
-    assert.match(await f.page.textContent('#manager-chooser'), /not installed/);
-    assert.equal(
-      await f.page.getAttribute('#manager-cytv', 'aria-checked'),
-      'true'
-    );
+    assert.equal(await f.page.locator('[role=radio]').count(), 0);
     assert.equal(
       (await f.page.textContent('#install')).trim(),
       'Install and activate'
@@ -975,27 +964,34 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     });
     p = f.page;
     await p.waitForSelector('#install-home-chooser');
-    assert.equal(
-      await p.getAttribute('#manager-chooser', 'aria-checked'),
-      'true'
-    );
-    await p.keyboard.press('ArrowUp');
-    assert.equal(
-      await p.evaluate(() => document.activeElement.id),
-      'manager-cytv'
-    );
-    await p.keyboard.press('Enter');
-    await p.waitForSelector('#install');
-    assert.equal(await p.getAttribute('#manager-cytv', 'aria-checked'), 'true');
-    await p.locator('#install').click();
+    assert.equal(await p.locator('[role=radio],#install').count(), 0);
+    await p.locator('#install-home-chooser').click();
     await p.locator('#confirm').click();
     await p.waitForFunction(() =>
       window.calls.some((c) => c.includes(' install '))
     );
-    assert(
-      (await p.evaluate(() => calls)).some((c) =>
-        c.endsWith('--activate-after-install --cytv-home')
-      )
+    const submitted = (await p.evaluate(() => calls)).filter((c) =>
+      c.includes(' install ')
+    );
+    assert.equal(submitted.length, 1);
+    assert(submitted[0].endsWith('--home-chooser'));
+    assert(!submitted[0].includes('--activate-after-install'));
+    await f.context.close();
+    f = await fixture({
+      state: 'installed',
+      versions: { root: '1.2.3' },
+      homeChooser: {
+        installed: true,
+        launcher_active: false,
+        external_home: false,
+        cytv_selected: true
+      }
+    });
+    await f.page.waitForSelector('[data-screen="installed"]');
+    assert.equal(
+      await f.page.locator('#activate').count(),
+      0,
+      'an old manual selection cannot reclaim Home'
     );
     await f.context.close();
     for (const homeChooser of [
@@ -1068,9 +1064,8 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       }
     });
     p = f.page;
-    await p.waitForSelector('#manager-cytv');
-    assert(await p.isEnabled('#manager-cytv'));
-    await p.locator('#manager-cytv').click();
+    await p.waitForSelector('#open-chooser');
+    assert.equal(await p.locator('[role=radio]').count(), 0);
     assert.equal(await p.locator('#install').count(), 0);
     await p.locator('#open-chooser').click();
     assert.equal(
@@ -1081,13 +1076,13 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       window.model.homeChooser.launcher_active = false;
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    await p.waitForSelector('#install');
-    assert.equal(await p.getAttribute('#manager-cytv', 'aria-checked'), 'true');
+    await p.waitForSelector('#install-home-chooser');
+    assert.equal(await p.locator('#install').count(), 0);
     assert(
       !(await p.evaluate(() => calls)).some((c) => c.includes(' install '))
     );
     await f.context.close();
-    // Without an explicit selection a recheck defaults to Home Chooser.
+    // A recheck offers only Home Chooser once LG Home is selected.
     f = await fixture({
       state: 'fresh',
       pin: SHA,

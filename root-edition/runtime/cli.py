@@ -332,20 +332,11 @@ def chooser_present():
     # Only ENOENT proves absence. This observation can inhibit activation, never grant it.
     for path in (CHOOSER_APP, Path('/var/lib/webosbrew/homechooser/home')):
         try:
-            info = path.lstat()
+            path.lstat()
         except FileNotFoundError:
             continue
         except OSError:
             return True
-        if path == CHOOSER_APP and stat.S_ISDIR(info.st_mode):
-            # Explicit TV choice waives only app presence, never a selection or gate.
-            try:
-                d.trusted_dir(d.STATE)
-                choice = d.safe_json(d.STATE/'homebrew-setup.json')
-                if choice == {'schema': 1, 'manager': 'cytv'} and type(choice['schema']) is int:
-                    continue
-            except (OSError, ValueError):
-                pass
         return True
     return external_home_gate_verified()
 
