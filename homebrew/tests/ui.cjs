@@ -95,6 +95,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     'removeInstaller',
     'removeInstallerConfirm',
     'cleanRequestNotSaved',
+    'setupNotSaved',
     'cleanTileUnverified',
     'cleanContinueAfterRestart'
   );
@@ -183,6 +184,16 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         window.calls = [];
         window.cleanRequests = [];
         window.model = state;
+        if (state.holdPoll) {
+          const schedule = window.setTimeout;
+          window.setTimeout = function (fn, ms, ...args) {
+            if (ms === 4000 || ms === 8000) {
+              window.pollNow = () => fn(...args);
+              return 0;
+            }
+            return schedule(fn, ms, ...args);
+          };
+        }
         if (state.chooserRequired) window.CYTVHomeChooserRequired = true;
         if (state.candidate) window.InstallerCandidate = state.candidate;
         window.saved = ID;
@@ -277,6 +288,12 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
                 restart_required: false,
                 can_resume: false
               };
+            } else if (command.includes(' no-root-resume ')) {
+              if (window.model.loseReply) {
+                this.onservicecallback(JSON.stringify({ returnValue: false }));
+                return;
+              }
+              reply = window.model.noRootStatus;
             } else if (command.includes(' no-root-start ')) {
               const operation = command.match(/--operation ([a-f0-9]+)/)[1];
               reply = {
@@ -291,7 +308,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
               reply = window.model.status || {
                 state: 'pending',
                 stage: 'root-deploy',
-                operation: ID,
+                operation: command.match(/--operation ([a-f0-9]+)/)[1],
                 action: 'install',
                 lease: LEASE
               };
@@ -386,6 +403,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     return { context, page };
   }
   try {
+    await require('./interrupted.cjs')(fixture, ID);
     const blockedSetup = await fixture(
       {
         state: 'no_root_unavailable',
@@ -782,6 +800,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         status: {
           state: 'complete',
           action: 'install',
+          operation: ID,
           current,
           activation: { state }
         }
@@ -1767,7 +1786,10 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         'retry only inspects'
       );
       await p.evaluate(() => {
-        model = { state: 'fresh', status: { state: 'unknown' } };
+        model = {
+          state: 'fresh',
+          status: { state: 'unknown', operation: window.saved }
+        };
       });
       await p.locator('#refresh').click();
       await p.waitForSelector(
@@ -1820,7 +1842,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     assert.equal(await p.locator('#restore,#resume').count(), 0);
     await p.evaluate(() => {
       model.denyStatus = false;
-      model.status = { state: 'unknown' };
+      model.status = { state: 'unknown', operation: window.saved };
     });
     await p.locator('#refresh').click();
     await p.waitForSelector('[data-screen="recovery"]');
@@ -1854,7 +1876,12 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     f = await fixture({
       state: 'installed',
       versions: { root: '1.2.3', 'root-updater': '2.3.4' },
-      status: { state: 'complete', current: false, action: 'install' }
+      status: {
+        state: 'complete',
+        current: false,
+        action: 'install',
+        operation: ID
+      }
     });
     p = f.page;
     await p.waitForSelector('#activate');

@@ -36,11 +36,26 @@
     var text = root.InstallerDiagnosticI18n(k);
     return text === k ? i18n.t(k) : text;
   }
-  function remember(id, edition) {
+  function remember(id, edition, beforeStart) {
     if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('invalid_request');
-    operationEdition = edition === 'no-root' ? 'no-root' : 'root';
-    root.localStorage.setItem(editionKey, operationEdition);
-    root.localStorage.setItem(key, id);
+    var next = edition === 'no-root' ? 'no-root' : 'root';
+    if (id === operation && next === operationEdition && !beforeStart) return;
+    try {
+      root.localStorage.setItem(editionKey, next);
+      if (root.localStorage.getItem(editionKey) !== next)
+        throw new Error('request_not_saved');
+      root.localStorage.setItem(key, id);
+      if (root.localStorage.getItem(key) !== id)
+        throw new Error('request_not_saved');
+    } catch (_) {
+      // Existing work can still be inspected in memory. Never start new work
+      // unless reopening the tile will recover both its ID and its edition.
+      if (beforeStart) {
+        message = 'setupNotSaved';
+        throw new Error('request_not_saved');
+      }
+    }
+    operationEdition = next;
     operation = id;
   }
   function dailyHome(edition) {
@@ -570,6 +585,15 @@
       focus('refresh');
       return;
     }
+    if (message === 'setupNotSaved') {
+      begin('recovery', 'recovery');
+      paragraph(message);
+      var retry = controls();
+      button(retry, 'refresh', t('refresh'), refresh, 'primary');
+      button(retry, 'close', t('close'), close);
+      focus('refresh');
+      return;
+    }
     if (!inspected) {
       begin('checking', 'checking');
       drawChecks();
@@ -582,7 +606,8 @@
         running ? 'progress' : 'recovery'
       );
       drawChecks();
-      if (running)
+      if (message === 'lost') paragraph('lost');
+      else if (running)
         paragraph(
           job.stage === 'pairing'
             ? 'noRootPairing'
@@ -983,8 +1008,17 @@
       return;
     }
     if (result.state === 'unknown' || result.state === 'unavailable') {
+      if (operation) {
+        job = {
+          state: 'unknown',
+          edition: 'no-root',
+          operation: operation,
+          code: result.code
+        };
+        message = 'lost';
+        return;
+      }
       job = null;
-      forgetOperation();
       if (result.state === 'unavailable') {
         inspected = Object.assign({}, inspected, result, {
           state: 'no_root_unavailable'
@@ -1055,8 +1089,27 @@
             },
             status
           );
-        noRootStatus(status);
-        return bridge.inspect({ prepareSupervisor: true });
+        // Unknown does not prove a clean TV. Only a fresh inspection may
+        // offer another install. Keep the saved ID if the inspection fails.
+        return bridge
+          .inspect({ prepareSupervisor: true })
+          .then(function (current) {
+            if (
+              current.state === 'no_root_ready' ||
+              canInstall(current) ||
+              managedHome(current) ||
+              (current.edition === 'no-root' &&
+                /^[a-f0-9]{32}$/.test(current.operation || '') &&
+                ['pending', 'recovery_required', 'complete'].indexOf(
+                  current.state
+                ) >= 0)
+            ) {
+              forgetOperation();
+              job = null;
+              return current;
+            }
+            return status;
+          });
       });
     } else {
       if (!inspected) {
@@ -1100,7 +1153,12 @@
       .then(function (result) {
         accessDenied = false;
         transportFailure = null;
-        if (message === 'lost' || message === 'failed') message = null;
+        if (
+          message === 'lost' ||
+          message === 'failed' ||
+          message === 'setupNotSaved'
+        )
+          message = null;
         inspected = result;
         runtimePreparation = null;
         if (
@@ -1191,6 +1249,7 @@
           transportFailure = failureCode(error, 'inspect');
           if (operation) {
             job = job || { state: 'unknown' };
+            job.can_resume = false;
             message = 'lost';
           } else {
             inspected = { state: 'unsupported' };
@@ -1229,7 +1288,10 @@
           focus(previous);
           return;
         }
-        if (result.state === 'complete' && result.current === true) {
+        if (
+          homeChooserInstalled(result) ||
+          (result.state === 'complete' && result.current === true)
+        ) {
           job = null;
           refresh();
           return;
@@ -1266,7 +1328,7 @@
         : canControlHome(inspected))
     )
       throw new Error('home_chooser_not_ready');
-    remember(uuid(), noRoot ? 'no-root' : 'root');
+    remember(uuid(), noRoot ? 'no-root' : 'root', true);
     job = {
       operation: operation,
       action: 'install',
@@ -1373,19 +1435,20 @@
       } else if (action === 'no-root-resume') {
         if (!job || job.edition !== 'no-root' || job.can_resume !== true)
           throw new Error('not_recoverable');
+        job.can_resume = false;
         promise = bridge.resumeNoRoot(operation);
       } else if (action === 'prepare-runtime') promise = prepareRuntime();
       else if (action === 'activate') promise = bridge.activate();
       else if (action === 'resume') {
         if (!job || job.can_resume !== true) throw new Error('not_recoverable');
-        promise = bridge.resume(operation, job.action);
         job.can_resume = false;
+        promise = bridge.resume(operation, job.action);
       } else promise = bridge.restore();
     } catch (error) {
       busy = false;
       transportFailure = failureCode(error, action);
       if (runtimePreparation === 'running') runtimePreparation = 'unknown';
-      message = 'failed';
+      if (message !== 'setupNotSaved') message = 'failed';
       render();
       return;
     }
@@ -1418,6 +1481,7 @@
                 { action: action === 'resume' ? job.action : 'install' },
                 result
               );
+          if (homeChooserInstalled(job)) return refresh();
           if (homeChooserJob(requested) && !job.home_manager)
             job.home_manager = 'home-chooser';
           message = null;
@@ -1445,7 +1509,8 @@
         if (runtimePreparation === 'running')
           runtimePreparation =
             transportFailure === 'runtime_unconfirmed' ? 'fail' : 'unknown';
-        message = operation ? 'lost' : 'failed';
+        if (message !== 'setupNotSaved')
+          message = operation ? 'lost' : 'failed';
         if (operation) job = job || { state: 'unknown' };
         render();
       }

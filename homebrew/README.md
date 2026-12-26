@@ -110,6 +110,11 @@ The list of checks shows what passed, the current installation stage and any
 failure the Installer could confirm. Choose **Check status** to inspect the
 existing operation. The error screen describes the cause and the next step.
 
+After an interruption, reopen Root Setup, including for its local No-root
+option. Choose **Check status** and use **Continue original operation** only
+when offered. A missing reply does not establish that installation failed.
+If Setup cannot save the request before starting, it submits nothing.
+
 Choose **Save diagnostic report** and scan the QR with your phone. The
 project's support page offers a JSON file in the same diagnostic format as
 the computer installer. **Open draft on GitHub** includes that report in the

@@ -16,6 +16,8 @@ Wenn [Homebrew Channel](../../README.md#install-with-homebrew-channel) beide Ins
 
 Falls Setup den Status des bisherigen Helpers nicht prüfen kann, vergewissern Sie sich, dass er gestoppt ist, und wählen Sie **Check again**.
 
+Wenn die Installation in **CYTV Root Setup** abbricht, öffnen Sie die App erneut und wählen Sie **Status überprüfen**. Wählen Sie **Ursprünglichen Vorgang fortsetzen**, falls diese Option erscheint, statt die Installation neu zu starten.
+
 <a id="edition-wählen"></a>
 
 <a id="voraussetzungen"></a>
