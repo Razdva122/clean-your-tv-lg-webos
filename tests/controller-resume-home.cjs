@@ -3333,3 +3333,58 @@ test('only the two-package Helper owns startup input while routing and source pr
     );
   }
 });
+test('#1084: retain a late renderer outcome before a retry replaces it', () => {
+  for (const scenario of [
+    'timeout',
+    'wrong trace',
+    'stop',
+    'restart',
+    'already read'
+  ]) {
+    let visible = true;
+    const c = controller({ homePopup: (done) => done(visible) });
+    c.fg('com.example.video');
+    c.command('diagnostics-start');
+    irPress(c);
+    c.advance(700);
+    const first = c.homeCalls()[1];
+    first.reply();
+    c.fg(LG);
+    const path = handoffPath.replace(
+      'presentation-handoff',
+      'presentation-outcome'
+    );
+    const trace = first.request.params.cytvHome.trace;
+    const write = (trace, outcome) =>
+      c.files.set(path, JSON.stringify({ trace, outcome }));
+    if (scenario === 'already read') write(trace, 'timeout');
+    c.advance(6500);
+    assert.equal(c.homeCalls().length, 2);
+    if (scenario === 'stop' || scenario === 'restart')
+      c.command('diagnostics-stop');
+    if (scenario === 'restart') c.command('diagnostics-start');
+    write(scenario === 'wrong trace' ? 'unrelated' : trace, 'timeout');
+    visible = false;
+    c.advance(2400);
+    assert.equal(c.homeCalls().length, 3, scenario);
+    const retry = c.homeCalls()[2];
+    retry.reply();
+    write(retry.request.params.cytvHome.trace, 'full');
+    c.advance(4500);
+    const results = c.logs.filter(
+      (row) => row.trigger === 'presentation-outcome'
+    );
+    const launches = c.logs.filter((row) => row.trigger === 'launch-request');
+    const expected = [];
+    if (scenario === 'timeout' || scenario === 'already read')
+      expected.push([launches[0].launchSequence, 'timeout']);
+    if (scenario !== 'stop')
+      expected.push([launches[1].launchSequence, 'full']);
+    assert.deepEqual(
+      results.map((row) => [row.launchSequence, row.outcome]),
+      expected,
+      scenario
+    );
+    assert.ok(!JSON.stringify(results).includes(trace));
+  }
+});
