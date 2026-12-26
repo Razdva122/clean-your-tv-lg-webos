@@ -298,7 +298,7 @@ class DeviceTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        base = Path(self.tmp.name)
+        base = Path(self.tmp.name).resolve()
         self.app, self.choice, self.root = base / 'app', base / 'choice', base / 'root'
         (base / 'proc/self').mkdir(parents=True)
         self.mountinfo = base / 'proc/self/mountinfo'
@@ -323,6 +323,23 @@ class DeviceTests(unittest.TestCase):
         self.assertTrue(device.home_chooser_state()['launcher_active'])
         (self.root / 'external-home.json').write_text('{}')
         self.assertTrue(device.home_chooser_state()['external_home'])
+
+    def test_choice_reports_only_whether_root_is_selected(self):
+        observe = install_device.LocalDevice.home_chooser_state
+        self.app.mkdir()
+        for value, expected in ((install_device.APP + '\n', True), ('other.launcher', False),
+                                ('', None), ('a' * 4097, None), ('invalid id', None)):
+            self.choice.write_text(value)
+            state = observe()
+            self.assertTrue(state['launcher_active'])
+            self.assertIs(state.get('root_selected'), expected)
+            self.assertNotIn('other.launcher', str(state))
+        self.choice.unlink()
+        self.choice.symlink_to(self.mountinfo)
+        self.assertIsNone(observe().get('cytv_selected'))
+        self.choice.unlink()
+        self.mountinfo.write_bytes(b'40 22 0:5 /x /usr/bin/com.webos.app.home rw - tmpfs t rw\n')
+        self.assertIsNone(observe().get('cytv_selected'))
 
     def test_old_local_choice_never_overrides_an_installed_chooser(self):
         device = install_device.LocalDevice()

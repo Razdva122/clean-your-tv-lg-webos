@@ -22,9 +22,10 @@ package-manager staging. See the acceptance record for measured package bytes.
 Root Setup automatically uses Home Chooser when it is installed. Otherwise
 Clean Your TV handles Home directly.
 
-For Home Chooser control, select LG Home in Home Chooser first. Choose
-**Check status** if prompted, then **Install** and confirm. After setup,
-select Clean Your TV Home in Home Chooser. The Installer leaves Change Home off.
+If another launcher is active before installation, choose **Open Home Chooser**,
+select LG Home and return. Setup checks automatically. Choose **Install** and
+confirm. After setup, choose **Open Home Chooser** and select **Clean Your TV
+Home**. Setup shows whether it is selected when you return. Change Home stays off.
 
 For a fresh Root setup without Home Chooser, choose **Install and activate** and confirm once.
 This includes preparing the bundled Python runtime when needed. The Installer checks the payload and

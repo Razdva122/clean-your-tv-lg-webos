@@ -8,9 +8,10 @@ requirements:
   webosRelease: '>=5.0'
 shortDescription: Install and maintain Clean Your TV on a compatible rooted LG TV.
 description: |
-  Root Setup uses Home Chooser whenever it is installed. Select LG Home
-  in Home Chooser first, confirm installation in Setup, then select Clean
-  Your TV Home in Home Chooser. Without Home Chooser, choose **Install
+  Root Setup uses Home Chooser whenever it is installed. If another launcher
+  is active, choose **Open Home Chooser**, select LG Home and return to Setup.
+  Confirm installation, then choose **Open Home Chooser** and select Clean
+  Your TV Home. Without Home Chooser, choose **Install
   and activate** to let Clean Your TV handle Home directly.
 
   If Root is incompatible and the No-root checks pass, Setup offers an

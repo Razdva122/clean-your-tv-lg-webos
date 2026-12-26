@@ -104,7 +104,7 @@ Zum Entfernen am Fernseher öffnen Sie in Root Home **Einstellungen → Erweiter
 
 Falls das TV-Installationsprogramm Home Chooser benötigt, installieren und öffnen Sie ihn vor der Installation von Home. Steuert Clean Your TV bereits die Home-Taste, stellen Sie dort zuerst LG Home wieder her. Wählen Sie anschließend den Launcher in Home Chooser.
 
-Ist Home Chooser installiert, überlässt **CYTV Root Setup** ihm die Steuerung der Home-Taste. Andernfalls übernimmt **Clean Your TV** diese Aufgabe. Falls die Einrichtung anhält, wähle LG Home in Home Chooser und prüfe den Status erneut.
+Ist Home Chooser installiert, überlässt **CYTV Root Setup** ihm die Steuerung der Home-Taste. Wähle vor der Installation LG Home in Home Chooser und kehre zum Setup zurück. Wähle nach der Installation Clean Your TV Home in Home Chooser. Andernfalls übernimmt **Clean Your TV** diese Aufgabe.
 
 **Computer oder Android**
 

@@ -204,7 +204,9 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
           this.call = function (uri, raw) {
             if (uri === 'luna://com.webos.applicationManager/launch') {
               window.openedChooser = JSON.parse(raw).id;
-              this.onservicecallback('{"returnValue":true}');
+              this.onservicecallback(
+                JSON.stringify({ returnValue: !window.model.chooserDenied })
+              );
               return;
             }
             const command = JSON.parse(raw).command;
@@ -998,7 +1000,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       null,
       {},
       { installed: false, launcher_active: null },
-      { installed: true, launcher_active: true }
+      { installed: true, launcher_active: null }
     ]) {
       f = await fixture({ state: 'fresh', pin: SHA, homeChooser });
       p = f.page;
@@ -1065,6 +1067,15 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     });
     p = f.page;
     await p.waitForSelector('#open-chooser');
+    assert.equal(await p.locator('#refresh').count(), 0);
+    assert.equal(
+      await p.evaluate(() => document.activeElement.id),
+      'open-chooser'
+    );
+    assert.equal(
+      await p.locator('#open-chooser').innerText(),
+      'Open Home Chooser'
+    );
     assert.equal(await p.locator('[role=radio]').count(), 0);
     assert.equal(await p.locator('#install').count(), 0);
     await p.locator('#open-chooser').click();
@@ -1082,7 +1093,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       !(await p.evaluate(() => calls)).some((c) => c.includes(' install '))
     );
     await f.context.close();
-    // A recheck offers only Home Chooser once LG Home is selected.
+    // Returning from Chooser offers installation only after LG Home is selected.
     f = await fixture({
       state: 'fresh',
       pin: SHA,
@@ -1098,7 +1109,9 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         external_home: false
       };
     });
-    await p.locator('#refresh').click();
+    await p.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange'))
+    );
     await p.waitForSelector('#install-home-chooser');
     assert.equal(await p.locator('#install').count(), 0);
     assert.equal(
@@ -1149,6 +1162,8 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       await p.evaluate(() => localStorage.getItem('cytv.tile.home')),
       'root'
     );
+    assert.equal(await p.locator('#open-chooser').count(), 1);
+    assert.equal(await p.locator('#refresh').count(), 0);
     // Reopening with the same local storage stays on the installed Root tile.
     await p.reload();
     await p.waitForSelector('[data-screen="installed"]');
@@ -1196,7 +1211,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
     }
     await f.context.close();
     // Root can also be removed from a computer after the tile has already
-    // remembered it. Check status must clear that launch target without a receipt.
+    // remembered it. Returning from Chooser must clear that launch target without a receipt.
     f = await fixture({
       state: 'installed',
       versions: { root: '1.2.3' },
@@ -1207,7 +1222,7 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       }
     });
     p = f.page;
-    await p.waitForSelector('#refresh');
+    await p.waitForSelector('#open-chooser');
     assert.equal(
       await p.evaluate(() => localStorage.getItem('cytv.tile.home')),
       'root'
@@ -1219,7 +1234,9 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
         homeChooser: { installed: true, launcher_active: false }
       };
     }, SHA);
-    await p.locator('#refresh').click();
+    await p.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange'))
+    );
     await p.waitForSelector('#install-home-chooser');
     assert.equal(
       await p.evaluate(() => localStorage.getItem('cytv.tile.home')),
@@ -1236,6 +1253,14 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       }
     });
     await f.page.waitForSelector('[data-screen="installed"]');
+    await f.page.evaluate(() => {
+      window.model.chooserDenied = true;
+    });
+    await f.page.locator('#open-chooser').click();
+    assert.equal(
+      await f.page.locator('#hint').textContent(),
+      'Open Home Chooser manually.'
+    );
     assert.equal(await f.page.locator('#activate').count(), 0);
     assert(
       (await f.page.textContent('main')).includes(
@@ -1253,16 +1278,46 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
       }
     });
     await f.page.waitForSelector('[data-screen="installed"]');
-    // Only Home Chooser can bring LG Home back while its launcher is selected.
-    assert.equal(await f.page.locator('#restore').count(), 0);
-    await f.page.evaluate(() => {
-      window.model.homeChooser.launcher_active = false;
+    p = f.page;
+    assert.equal(await p.locator('#refresh,#restore,#activate').count(), 0);
+    assert(!(await p.textContent('main')).includes('Another launcher'));
+    await p.evaluate(() => {
+      window.model.homeChooser.root_selected = false;
+      document.dispatchEvent(new Event('visibilitychange'));
     });
-    await f.page.locator('#refresh').click();
-    await f.page.waitForSelector('#restore');
-    assert.equal(await f.page.locator('#refresh').count(), 0);
-    await f.page.reload();
-    await f.page.waitForSelector('#refresh');
+    await p.waitForFunction(() =>
+      document.body.innerText.includes('Another launcher')
+    );
+    assert((await p.textContent('main')).includes('Clean Your TV Home'));
+    assert.equal(
+      await p.evaluate(() => document.activeElement.id),
+      'open-chooser'
+    );
+    await p.keyboard.press('Enter');
+    assert.equal(
+      await p.evaluate(() => window.openedChooser),
+      'org.webosbrew.homechooser'
+    );
+    await p.evaluate(() => {
+      window.model.homeChooser.root_selected = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await p.waitForFunction(() =>
+      document.body.innerText.includes('Clean Your TV Home is selected')
+    );
+    assert.equal(await p.locator('#activate,#restore,#refresh').count(), 0);
+    assert(!(await p.textContent('main')).includes('Another launcher'));
+    assert(
+      (await p.evaluate(() => calls)).every((c) => c.includes(' inspect'))
+    );
+    await p.evaluate(() => {
+      window.model.homeChooser.launcher_active = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await p.waitForSelector('#restore');
+    assert.equal(await p.locator('#refresh').count(), 0);
+    await p.reload();
+    await p.waitForSelector('#open-chooser');
     await f.page.locator('#remove').click();
     await f.page.waitForSelector('[data-screen="confirm"]');
     assert(
@@ -1867,6 +1922,36 @@ const SOURCE_APP = path.resolve(__dirname, '../app'),
           );
           await p.screenshot({ path: dest });
           console.log('SCREENSHOT', dest, JSON.stringify(metrics));
+        }
+        await p.evaluate(() => {
+          model.homeChooser = {
+            installed: true,
+            external_home: true,
+            launcher_active: true,
+            root_selected: false
+          };
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await p.waitForSelector('#open-chooser');
+        assert.equal(await p.locator('#refresh,#activate,#restore').count(), 0);
+        const box = await p.locator('#open-chooser').boundingBox();
+        assert(
+          box.x >= 0 &&
+            box.x + box.width <= size.width &&
+            box.y >= 0 &&
+            box.y + box.height <= size.height,
+          locale + ' Home Chooser action visible'
+        );
+        if (locale === 'ru') {
+          assert.equal(
+            await p.locator('#open-chooser').innerText(),
+            'Открыть Home Chooser'
+          );
+          assert(
+            (await p.textContent('main')).includes(
+              'Сейчас выбран другой лаунчер.'
+            )
+          );
         }
         await p.evaluate(() => {
           model.execDenied = true;

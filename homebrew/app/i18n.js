@@ -1386,107 +1386,159 @@
   var homeChooserCopy = {
     en: [
       'Home Chooser will manage the Home button. After setup, select Clean Your TV Home in Home Chooser.',
-      'Home Chooser is using another launcher. Open Home Chooser, select LG Home, then return to Setup and check the status.',
+      'Before installing, select LG Home in Home Chooser, then return to Setup.',
       'Install Clean Your TV for Home Chooser? Change Home stays off. Afterwards open Home Chooser and select Clean Your TV Home.',
-      'Home Chooser manages the Home button. Select Clean Your TV Home in Home Chooser. Before removing Clean Your TV, select LG Home in Home Chooser.',
-      'Home Chooser is using another launcher. Select LG Home in Home Chooser before removing Clean Your TV.',
-      'Could not verify who controls the Home button. Check the status again.'
+      'Home Chooser manages the Home button. Select Clean Your TV Home in Home Chooser.',
+      'Select LG Home in Home Chooser before removing Clean Your TV.',
+      'Could not verify who controls the Home button. Check the status again.',
+      'Open Home Chooser',
+      'Another launcher is selected. Choose Clean Your TV Home in Home Chooser.',
+      'Clean Your TV Home is selected in Home Chooser.',
+      'Open Home Chooser manually.'
     ],
     de: [
       'Home Chooser verwaltet die Home-Taste. Wähle nach der Installation Clean Your TV Home in Home Chooser.',
-      'Home Chooser verwendet einen anderen Launcher. Öffnen Sie Home Chooser, wählen Sie LG Home, kehren Sie zum Setup zurück und prüfen Sie den Status.',
+      'Wähle vor der Installation LG Home in Home Chooser und kehre zum Setup zurück.',
       'Clean Your TV für Home Chooser installieren? „Home ändern“ bleibt aus. Öffnen Sie danach Home Chooser und wählen Sie Clean Your TV Home.',
-      'Home Chooser verwaltet die Home-Taste. Wählen Sie Clean Your TV Home in Home Chooser. Wählen Sie vor dem Entfernen von Clean Your TV in Home Chooser LG Home.',
-      'Home Chooser verwendet einen anderen Launcher. Wählen Sie vor dem Entfernen von Clean Your TV in Home Chooser LG Home aus.',
-      'Die Steuerung der Home-Taste konnte nicht überprüft werden. Prüfe den Status erneut.'
+      'Home Chooser verwaltet die Home-Taste. Wählen Sie Clean Your TV Home in Home Chooser.',
+      'Wählen Sie vor dem Entfernen von Clean Your TV in Home Chooser LG Home aus.',
+      'Die Steuerung der Home-Taste konnte nicht überprüft werden. Prüfe den Status erneut.',
+      'Home Chooser öffnen',
+      'Ein anderer Launcher ist ausgewählt. Wähle Clean Your TV Home in Home Chooser.',
+      'Clean Your TV Home ist in Home Chooser ausgewählt.',
+      'Öffne Home Chooser manuell.'
     ],
     es: [
       'Home Chooser controlará el botón Home. Tras la instalación, selecciona Clean Your TV Home en Home Chooser.',
-      'Home Chooser está usando otro launcher. Abre Home Chooser, selecciona LG Home, vuelve a Setup y comprueba el estado.',
+      'Antes de instalar, elige LG Home en Home Chooser y vuelve a Setup.',
       '¿Instalar Clean Your TV para Home Chooser? «Cambiar Home» permanece desactivado. Después abre Home Chooser y selecciona Clean Your TV Home.',
-      'Home Chooser gestiona el botón Home. Selecciona Clean Your TV Home en Home Chooser. Antes de quitar Clean Your TV, selecciona LG Home en Home Chooser.',
-      'Home Chooser está usando otro launcher. Selecciona LG Home en Home Chooser antes de quitar Clean Your TV.',
-      'No se pudo verificar qué aplicación controla el botón Home. Vuelve a comprobar el estado.'
+      'Home Chooser gestiona el botón Home. Selecciona Clean Your TV Home en Home Chooser.',
+      'Selecciona LG Home en Home Chooser antes de quitar Clean Your TV.',
+      'No se pudo verificar qué aplicación controla el botón Home. Vuelve a comprobar el estado.',
+      'Abrir Home Chooser',
+      'Hay otro lanzador seleccionado. Elige Clean Your TV Home en Home Chooser.',
+      'Clean Your TV Home está seleccionado en Home Chooser.',
+      'Abre Home Chooser manualmente.'
     ],
     'pt-BR': [
       'O Home Chooser controlará o botão Home. Após a instalação, selecione Clean Your TV Home no Home Chooser.',
-      'O Home Chooser está usando outro launcher. Abra o Home Chooser, selecione o LG Home, volte ao Setup e verifique o status.',
+      'Antes de instalar, selecione LG Home no Home Chooser e volte ao Setup.',
       'Instalar o Clean Your TV para o Home Chooser? “Alterar Home” permanece desativado. Depois abra o Home Chooser e selecione o Clean Your TV Home.',
-      'O Home Chooser gerencia o botão Home. Selecione o Clean Your TV Home no Home Chooser. Antes de remover o Clean Your TV, selecione o LG Home no Home Chooser.',
-      'O Home Chooser está usando outro launcher. Selecione o LG Home no Home Chooser antes de remover o Clean Your TV.',
-      'Não foi possível verificar quem controla o botão Home. Verifique o status novamente.'
+      'O Home Chooser gerencia o botão Home. Selecione o Clean Your TV Home no Home Chooser.',
+      'Selecione o LG Home no Home Chooser antes de remover o Clean Your TV.',
+      'Não foi possível verificar quem controla o botão Home. Verifique o status novamente.',
+      'Abrir Home Chooser',
+      'Outro inicializador está selecionado. Selecione Clean Your TV Home no Home Chooser.',
+      'Clean Your TV Home está selecionado no Home Chooser.',
+      'Abra o Home Chooser manualmente.'
     ],
     fr: [
       'Home Chooser gérera le bouton Home. Après l’installation, sélectionnez Clean Your TV Home dans Home Chooser.',
-      'Home Chooser utilise un autre lanceur. Ouvrez Home Chooser, sélectionnez LG Home, puis revenez dans Setup et vérifiez l’état.',
+      'Avant l’installation, choisissez LG Home dans Home Chooser et revenez dans Setup.',
       'Installer Clean Your TV pour Home Chooser ? « Modifier Home » reste désactivé. Ouvrez ensuite Home Chooser et sélectionnez Clean Your TV Home.',
-      'Home Chooser gère le bouton Home. Sélectionnez Clean Your TV Home dans Home Chooser. Avant de supprimer Clean Your TV, sélectionnez LG Home dans Home Chooser.',
-      'Home Chooser utilise un autre lanceur. Sélectionnez LG Home dans Home Chooser avant de supprimer Clean Your TV.',
-      'Impossible de vérifier quelle application gère le bouton Home. Vérifiez à nouveau l’état.'
+      'Home Chooser gère le bouton Home. Sélectionnez Clean Your TV Home dans Home Chooser.',
+      'Sélectionnez LG Home dans Home Chooser avant de supprimer Clean Your TV.',
+      'Impossible de vérifier quelle application gère le bouton Home. Vérifiez à nouveau l’état.',
+      'Ouvrir Home Chooser',
+      'Un autre lanceur est sélectionné. Choisissez Clean Your TV Home dans Home Chooser.',
+      'Clean Your TV Home est sélectionné dans Home Chooser.',
+      'Ouvrez Home Chooser manuellement.'
     ],
     it: [
       'Home Chooser gestirà il tasto Home. Dopo l’installazione, seleziona Clean Your TV Home in Home Chooser.',
-      'Home Chooser sta usando un altro launcher. Apri Home Chooser, seleziona LG Home, torna a Setup e controlla lo stato.',
+      'Prima di installare, scegli LG Home in Home Chooser e torna a Setup.',
       'Installare Clean Your TV per Home Chooser? «Cambia Home» resta disattivato. Poi apri Home Chooser e seleziona Clean Your TV Home.',
-      'Home Chooser gestisce il tasto Home. Seleziona Clean Your TV Home in Home Chooser. Prima di rimuovere Clean Your TV, seleziona LG Home in Home Chooser.',
-      'Home Chooser sta usando un altro launcher. Seleziona LG Home in Home Chooser prima di rimuovere Clean Your TV.',
-      'Impossibile verificare quale app gestisce il tasto Home. Controlla di nuovo lo stato.'
+      'Home Chooser gestisce il tasto Home. Seleziona Clean Your TV Home in Home Chooser.',
+      'Seleziona LG Home in Home Chooser prima di rimuovere Clean Your TV.',
+      'Impossibile verificare quale app gestisce il tasto Home. Controlla di nuovo lo stato.',
+      'Apri Home Chooser',
+      'È selezionato un altro launcher. Scegli Clean Your TV Home in Home Chooser.',
+      'Clean Your TV Home è selezionato in Home Chooser.',
+      'Apri Home Chooser manualmente.'
     ],
     ko: [
       'Home Chooser가 홈 버튼을 관리합니다. 설치 후 Home Chooser에서 Clean Your TV Home을 선택하세요.',
-      'Home Chooser가 다른 런처를 사용 중입니다. Home Chooser를 열고 LG Home을 선택한 다음 Setup으로 돌아가 상태를 확인하세요.',
+      '설치하기 전에 Home Chooser에서 LG Home을 선택하고 Setup으로 돌아오세요.',
       'Home Chooser용으로 Clean Your TV를 설치할까요? 홈 변경은 꺼진 상태로 유지됩니다. 설치 후 Home Chooser를 열고 Clean Your TV Home를 선택하세요.',
-      'Home Chooser가 홈 버튼을 관리합니다. Home Chooser에서 Clean Your TV Home를 선택하세요. Clean Your TV를 제거하기 전에 Home Chooser에서 LG Home을 선택하세요.',
-      'Home Chooser가 다른 런처를 사용 중입니다. Clean Your TV를 제거하기 전에 Home Chooser에서 LG Home을 선택하세요.',
-      '홈 버튼을 관리하는 앱을 확인할 수 없습니다. 상태를 다시 확인하세요.'
+      'Home Chooser가 홈 버튼을 관리합니다. Home Chooser에서 Clean Your TV Home를 선택하세요.',
+      'Clean Your TV를 제거하기 전에 Home Chooser에서 LG Home을 선택하세요.',
+      '홈 버튼을 관리하는 앱을 확인할 수 없습니다. 상태를 다시 확인하세요.',
+      'Home Chooser 열기',
+      '다른 런처가 선택되어 있습니다. Home Chooser에서 Clean Your TV Home을 선택하세요.',
+      'Home Chooser에서 Clean Your TV Home이 선택되어 있습니다.',
+      'Home Chooser를 직접 여세요.'
     ],
     hi: [
       'Home बटन का नियंत्रण Home Chooser के पास रहेगा। सेटअप के बाद Home Chooser में Clean Your TV Home चुनें।',
-      'Home Chooser किसी दूसरे लॉन्चर का इस्तेमाल कर रहा है। Home Chooser खोलें, LG Home चुनें, फिर Setup में वापस जाकर स्थिति जाँचें।',
+      'इंस्टॉल करने से पहले Home Chooser में LG Home चुनें और Setup में वापस आएँ।',
       'Home Chooser के लिए Clean Your TV इंस्टॉल करें? “Home बदलें” बंद रहेगा। इसके बाद Home Chooser खोलें और Clean Your TV Home चुनें।',
-      'Home बटन को Home Chooser संभालता है। Home Chooser में Clean Your TV Home चुनें। Clean Your TV हटाने से पहले Home Chooser में LG Home चुनें।',
-      'Home Chooser किसी दूसरे लॉन्चर का इस्तेमाल कर रहा है। Clean Your TV हटाने से पहले Home Chooser में LG Home चुनें।',
-      'Home बटन को कौन नियंत्रित करता है, इसकी पुष्टि नहीं हो सकी। स्थिति फिर से जाँचें।'
+      'Home बटन को Home Chooser संभालता है। Home Chooser में Clean Your TV Home चुनें।',
+      'Clean Your TV हटाने से पहले Home Chooser में LG Home चुनें।',
+      'Home बटन को कौन नियंत्रित करता है, इसकी पुष्टि नहीं हो सकी। स्थिति फिर से जाँचें।',
+      'Home Chooser खोलें',
+      'अभी दूसरा लॉन्चर चुना हुआ है। Home Chooser में Clean Your TV Home चुनें।',
+      'Home Chooser में Clean Your TV Home चुना हुआ है।',
+      'Home Chooser को मैन्युअल रूप से खोलें।'
     ],
     pl: [
       'Home Chooser będzie sterować przyciskiem Home. Po instalacji wybierz Clean Your TV Home w Home Chooser.',
-      'Home Chooser używa innego launchera. Otwórz Home Chooser, wybierz LG Home, wróć do Setup i sprawdź stan.',
+      'Przed instalacją wybierz LG Home w Home Chooser i wróć do instalatora.',
       'Zainstalować Clean Your TV dla Home Chooser? Opcja „Zmień Home” pozostanie wyłączona. Następnie otwórz Home Chooser i wybierz Clean Your TV Home.',
-      'Przyciskiem Home zarządza Home Chooser. Wybierz Clean Your TV Home w Home Chooser. Przed usunięciem Clean Your TV wybierz LG Home w Home Chooser.',
-      'Home Chooser używa innego launchera. Przed usunięciem Clean Your TV wybierz LG Home w Home Chooser.',
-      'Nie udało się sprawdzić, co steruje przyciskiem Home. Sprawdź stan ponownie.'
+      'Przyciskiem Home zarządza Home Chooser. Wybierz Clean Your TV Home w Home Chooser.',
+      'Przed usunięciem Clean Your TV wybierz LG Home w Home Chooser.',
+      'Nie udało się sprawdzić, co steruje przyciskiem Home. Sprawdź stan ponownie.',
+      'Otwórz Home Chooser',
+      'Wybrano inny launcher. Wybierz Clean Your TV Home w Home Chooser.',
+      'W Home Chooser wybrano Clean Your TV Home.',
+      'Otwórz Home Chooser ręcznie.'
     ],
     ru: [
       'Кнопкой Home будет управлять Home Chooser. После установки выберите в нём Clean Your TV Home.',
-      'Home Chooser использует другой лаунчер. Откройте Home Chooser, выберите LG Home, вернитесь в установщик и проверьте статус.',
+      'Перед установкой выберите LG Home в Home Chooser и вернитесь в установщик.',
       'Установить Clean Your TV для Home Chooser? «Изменить Home» останется выключенной. Затем откройте Home Chooser и выберите Clean Your TV Home.',
-      'Кнопкой Home управляет Home Chooser. Выберите Clean Your TV Home в Home Chooser. Перед удалением Clean Your TV выберите LG Home в Home Chooser.',
-      'Home Chooser использует другой лаунчер. Перед удалением Clean Your TV выберите LG Home в Home Chooser.',
-      'Не удалось определить, кто управляет кнопкой Home. Проверьте состояние ещё раз.'
+      'Кнопкой Home управляет Home Chooser. Выберите Clean Your TV Home в Home Chooser.',
+      'Перед удалением Clean Your TV выберите LG Home в Home Chooser.',
+      'Не удалось определить, кто управляет кнопкой Home. Проверьте состояние ещё раз.',
+      'Открыть Home Chooser',
+      'Сейчас выбран другой лаунчер. Выберите Clean Your TV Home в Home Chooser.',
+      'В Home Chooser выбран Clean Your TV Home.',
+      'Откройте Home Chooser вручную.'
     ],
     cs: [
       'Tlačítko Home bude spravovat Home Chooser. Po instalaci v něm vyberte Clean Your TV Home.',
-      'Home Chooser používá jiný spouštěč. Otevřete Home Chooser, vyberte LG Home, vraťte se do Setup a zkontrolujte stav.',
+      'Před instalací vyberte v Home Chooser možnost LG Home a vraťte se do instalátoru.',
       'Nainstalovat Clean Your TV pro Home Chooser? „Změnit Home“ zůstane vypnuté. Potom otevřete Home Chooser a vyberte Clean Your TV Home.',
-      'Tlačítko Home spravuje Home Chooser. Vyberte Clean Your TV Home v Home Chooser. Před odebráním Clean Your TV vyberte v Home Chooser LG Home.',
-      'Home Chooser používá jiný spouštěč. Před odebráním Clean Your TV vyberte v Home Chooser LG Home.',
-      'Nepodařilo se ověřit, kdo ovládá tlačítko Home. Zkontrolujte stav znovu.'
+      'Tlačítko Home spravuje Home Chooser. Vyberte Clean Your TV Home v Home Chooser.',
+      'Před odebráním Clean Your TV vyberte v Home Chooser LG Home.',
+      'Nepodařilo se ověřit, kdo ovládá tlačítko Home. Zkontrolujte stav znovu.',
+      'Otevřít Home Chooser',
+      'Je vybrán jiný spouštěč. V Home Chooser vyberte Clean Your TV Home.',
+      'V Home Chooser je vybrán Clean Your TV Home.',
+      'Otevřete Home Chooser ručně.'
     ],
     'zh-Hans': [
       'Home 键将由 Home Chooser 管理。安装后，请在 Home Chooser 中选择 Clean Your TV Home。',
-      'Home Chooser 正在使用其他启动器。请打开 Home Chooser，选择 LG Home，然后返回安装程序检查状态。',
+      '安装前，请在 Home Chooser 中选择 LG Home，然后返回安装程序。',
       '为 Home Chooser 安装 Clean Your TV？“更改 Home”将保持关闭。安装后请打开 Home Chooser 并选择 Clean Your TV Home。',
-      '由 Home Chooser 管理 Home 键。请在 Home Chooser 中选择 Clean Your TV Home。移除 Clean Your TV 前，请先在 Home Chooser 中选择 LG Home。',
-      'Home Chooser 正在使用其他启动器。移除 Clean Your TV 前，请在 Home Chooser 中选择 LG Home。',
-      '无法确认由哪个应用管理 Home 键。请重新检查状态。'
+      '由 Home Chooser 管理 Home 键。请在 Home Chooser 中选择 Clean Your TV Home。',
+      '移除 Clean Your TV 前，请在 Home Chooser 中选择 LG Home。',
+      '无法确认由哪个应用管理 Home 键。请重新检查状态。',
+      '打开 Home Chooser',
+      '当前选择了其他启动器。请在 Home Chooser 中选择 Clean Your TV Home。',
+      '已在 Home Chooser 中选择 Clean Your TV Home。',
+      '请手动打开 Home Chooser。'
     ],
     'zh-Hant': [
       'Home 鍵將由 Home Chooser 管理。安裝後，請在 Home Chooser 中選擇 Clean Your TV Home。',
-      'Home Chooser 正在使用其他啟動器。請開啟 Home Chooser，選擇 LG Home，然後返回安裝程式檢查狀態。',
+      '安裝前，請在 Home Chooser 中選取 LG Home，然後返回安裝程式。',
       '為 Home Chooser 安裝 Clean Your TV？「變更 Home」將保持關閉。安裝後請開啟 Home Chooser 並選擇 Clean Your TV Home。',
-      '由 Home Chooser 管理 Home 鍵。請在 Home Chooser 中選擇 Clean Your TV Home。移除 Clean Your TV 前，請先在 Home Chooser 中選擇 LG Home。',
-      'Home Chooser 正在使用其他啟動器。移除 Clean Your TV 前，請在 Home Chooser 中選擇 LG Home。',
-      '無法確認由哪個應用程式管理 Home 鍵。請重新檢查狀態。'
+      '由 Home Chooser 管理 Home 鍵。請在 Home Chooser 中選擇 Clean Your TV Home。',
+      '移除 Clean Your TV 前，請在 Home Chooser 中選擇 LG Home。',
+      '無法確認由哪個應用程式管理 Home 鍵。請重新檢查狀態。',
+      '開啟 Home Chooser',
+      '目前選取了其他啟動器。請在 Home Chooser 中選取 Clean Your TV Home。',
+      '已在 Home Chooser 中選取 Clean Your TV Home。',
+      '請手動開啟 Home Chooser。'
     ]
   };
   keys.push(
@@ -1496,6 +1548,10 @@
     'homeChooserManaged',
     'homeChooserRemoveFirst',
     'homeChooserUnknown',
+    'openChooser',
+    'chooserOther',
+    'chooserSelected',
+    'chooserOpenFailed',
     'homeChooserRequired',
     'homeChooserHandoff'
   );

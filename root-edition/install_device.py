@@ -767,6 +767,14 @@ class LocalDevice:
                 launcher = None
         state = dict(installed=installed, launcher_active=launcher,
                      external_home=observe(ROOT/'external-home.json'))
+        # A mount alone does not identify a launcher. Never expose another app ID.
+        if installed is True and launcher is True:
+            try:
+                choice = safe_bytes(HOME_CHOOSER_CHOICE, limit=4096, require_complete=True).strip(b' \t\r\n')
+                if re.fullmatch(rb'[A-Za-z0-9][A-Za-z0-9._-]*', choice):
+                    state['root_selected'] = choice == APP.encode('ascii')
+            except (OSError, ValueError):
+                pass
         return state
 
     def require_local_home_control(self):

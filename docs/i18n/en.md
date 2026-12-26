@@ -104,7 +104,7 @@ To uninstall from the TV, open **Settings → Advanced → Clean Your TV recover
 
 If the TV installer requires Home Chooser, install it and open it once before installing Home. If Clean Your TV already controls the Home button, restore LG Home in Clean Your TV first. Then select your launcher in Home Chooser.
 
-When Home Chooser is installed, **CYTV Root Setup** uses it to manage the Home button. Otherwise **Clean Your TV** handles Home directly. If setup pauses, select LG Home in Home Chooser and check the status again.
+When Home Chooser is installed, **CYTV Root Setup** uses it to manage the Home button. If another launcher is active before installation, choose **Open Home Chooser**, select LG Home and return to Setup. After installation, choose **Open Home Chooser** and select **Clean Your TV Home**. Without Home Chooser, **Clean Your TV** handles Home directly.
 
 **Computer or Android**
 

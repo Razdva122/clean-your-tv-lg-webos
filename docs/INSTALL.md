@@ -233,14 +233,14 @@ and passing runtime and storage checks.
 
 Root Setup checks for Home Chooser automatically.
 
-- **With Home Chooser**, select LG Home in [Home Chooser](#home-chooser)
-  first. Choose **Install** and confirm. After installation, select Clean
-  Your TV Home in Home Chooser.
+- **With Home Chooser**, if another launcher is active, choose **Open Home
+  Chooser**, select LG Home and return. Setup checks automatically. Choose
+  **Install** and confirm. After installation, choose **Open Home Chooser**
+  and select **Clean Your TV Home**. Return to see the current selection.
 - **Without Home Chooser**, choose **Install and activate** and confirm.
   Clean Your TV handles Home directly.
 
-If another launcher is selected, select LG Home in Home Chooser and choose
-**Check status**. Recheck any inconclusive result before activation. Root
+Recheck any inconclusive result before activation. Root
 Setup installs Root Home, Root Updater and System Updater together. It imports
 compatible settings from a previous installation and prepares the bundled
 Python runtime if needed. An active emergency stop keeps Root Home disabled.

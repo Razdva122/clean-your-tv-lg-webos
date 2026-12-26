@@ -104,7 +104,7 @@ No-root या Root Home के मानक संस्करण में Rib
 
 यदि टीवी इंस्टॉलर को Home Chooser चाहिए, तो Home इंस्टॉल करने से पहले Home Chooser इंस्टॉल करके खोलें। यदि Clean Your TV पहले से Home बटन नियंत्रित करता है, तो पहले Clean Your TV में LG Home बहाल करें। फिर Home Chooser में लॉन्चर चुनें।
 
-अगर Home Chooser इंस्टॉल है, तो **CYTV Root Setup** में Home बटन का नियंत्रण उसी के पास रहता है। अन्यथा **Clean Your TV** इसे संभालता है। सेटअप रुकने पर Home Chooser में LG Home चुनें और स्थिति फिर से जाँचें।
+अगर Home Chooser इंस्टॉल है, तो **CYTV Root Setup** में Home बटन का नियंत्रण उसी के पास रहता है। इंस्टॉल करने से पहले Home Chooser में LG Home चुनें और Setup में वापस आएँ। सेटअप के बाद Home Chooser में Clean Your TV Home चुनें। अन्यथा **Clean Your TV** इसे संभालता है।
 
 **कंप्यूटर या Android**
 

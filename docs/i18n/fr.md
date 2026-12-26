@@ -104,7 +104,7 @@ Pour désinstaller depuis le téléviseur, ouvrez **Paramètres → Avancé → 
 
 Si le programme d’installation du téléviseur exige Home Chooser, installez-le et ouvrez-le avant d’installer Home. Si Clean Your TV gère déjà la touche Home, rétablissez d’abord LG Home dans Clean Your TV. Choisissez ensuite le lanceur dans Home Chooser.
 
-Si Home Chooser est installé, **CYTV Root Setup** lui laisse la gestion du bouton Home. Sinon, **Clean Your TV** gère ce bouton. Si la configuration s’arrête, sélectionnez LG Home dans Home Chooser et vérifiez à nouveau l’état.
+Si Home Chooser est installé, **CYTV Root Setup** lui laisse la gestion du bouton Home. Avant l’installation, choisissez LG Home dans Home Chooser et revenez dans Setup. Après l’installation, sélectionnez Clean Your TV Home dans Home Chooser. Sinon, **Clean Your TV** gère ce bouton.
 
 **Ordinateur ou Android**
 

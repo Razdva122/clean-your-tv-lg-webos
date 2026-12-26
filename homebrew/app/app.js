@@ -265,8 +265,8 @@
       if (chooserBridge !== request) return;
       clearTimeout(timer);
       chooserBridge = null;
-      if (!ok && screen === 'review')
-        hint.textContent = t('homeChooserSelectLgHome');
+      if (!ok && doc.getElementById('open-chooser'))
+        hint.textContent = t('chooserOpenFailed');
     }
     try {
       chooserBridge = request = new root.PalmServiceBridge();
@@ -742,16 +742,35 @@
     } else if (managedHome(inspected)) {
       begin('installed', 'installed');
       versions();
-      var external = homeChooser(inspected).external_home === true;
-      paragraph(message || 'readyHome');
-      if (external) paragraph('homeChooserManaged');
-      else if (homeChooser(inspected).installed === true)
-        paragraph(
-          homeChooserReady(inspected)
-            ? 'homeChooserHandoff'
-            : 'homeChooserSelectLgHome'
-        );
+      var chooser = homeChooser(inspected);
+      var external = chooser.external_home === true;
+      var active = chooser.launcher_active === true;
+      var offerChooser = chooser.installed === true && (external || active);
+      if (offerChooser) {
+        if (active && chooser.root_selected === true)
+          paragraph('chooserSelected');
+        else if (active && chooser.root_selected === false)
+          paragraph('chooserOther');
+        else paragraph('homeChooserManaged');
+      } else {
+        paragraph(message || 'readyHome');
+        if (external) paragraph('homeChooserRequired');
+        else if (chooser.installed === true)
+          paragraph(
+            homeChooserReady(inspected)
+              ? 'homeChooserHandoff'
+              : 'homeChooserUnknown'
+          );
+      }
       var maintenance = controls();
+      if (offerChooser)
+        button(
+          maintenance,
+          'open-chooser',
+          t('openChooser'),
+          openChooser,
+          'primary'
+        );
       if (canControlHome(inspected))
         button(
           maintenance,
@@ -762,14 +781,14 @@
           },
           'primary'
         );
-      // Clean Your TV cannot restore LG Home while Home Chooser's launcher is
-      // selected: the owner selects LG Home there and checks again.
+      // Only Home Chooser can restore LG Home while a launcher is active.
       if (
-        (external || homeChooser(inspected).installed === true) &&
-        homeChooser(inspected).launcher_active !== false
-      )
-        button(maintenance, 'refresh', t('refresh'), refresh, 'primary');
-      else
+        (external || chooser.installed === true) &&
+        chooser.launcher_active !== false
+      ) {
+        if (!offerChooser)
+          button(maintenance, 'refresh', t('refresh'), refresh, 'primary');
+      } else
         button(maintenance, 'restore', t('restore'), function () {
           ask('restore', 'restore', 'restoreConfirm');
         });
@@ -847,12 +866,18 @@
               : 'homeChooserUnknown'
         );
         actions = controls();
-        button(actions, 'refresh', t('refresh'), refresh, 'primary');
         if (
           homeChooser(inspected).installed === true &&
           homeChooser(inspected).launcher_active === true
         )
-          button(actions, 'open-chooser', 'Home Chooser', openChooser);
+          button(
+            actions,
+            'open-chooser',
+            t('openChooser'),
+            openChooser,
+            'primary'
+          );
+        else button(actions, 'refresh', t('refresh'), refresh, 'primary');
       }
       button(actions, 'close', t('close'), close);
       addDiagnostics(transportFailure ? inspected : null, transportFailure);

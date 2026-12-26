@@ -104,7 +104,7 @@ Aby odinstalować na telewizorze, w Root Home otwórz **Ustawienia → Zaawansow
 
 Jeśli instalator na telewizorze wymaga Home Chooser, zainstaluj go i otwórz przed instalacją Home. Jeśli Clean Your TV już steruje przyciskiem Home, najpierw przywróć w nim LG Home. Następnie wybierz launcher w Home Chooser.
 
-Jeśli aplikacja Home Chooser jest zainstalowana, **CYTV Root Setup** pozostawia jej obsługę przycisku Home. W przeciwnym razie przycisk obsługuje **Clean Your TV**. Jeśli konfiguracja się zatrzyma, wybierz LG Home w Home Chooser i ponownie sprawdź stan.
+Jeśli aplikacja Home Chooser jest zainstalowana, **CYTV Root Setup** pozostawia jej obsługę przycisku Home. Przed instalacją wybierz LG Home w Home Chooser i wróć do instalatora. Po instalacji wybierz Clean Your TV Home w Home Chooser. W przeciwnym razie przycisk obsługuje **Clean Your TV**.
 
 **Komputer lub Android**
 
