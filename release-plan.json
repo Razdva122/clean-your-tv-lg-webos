@@ -161,10 +161,11 @@
     }
   ],
   "excluded": [],
-  "acceptance": "",
+  "acceptance": "OLED55C3RLA 43.21.71 SDK 11.2.0, Magic Remote, macOS ARM64. Signed Root 0.32.0 → 0.33.0 and rollback restored active Home. Engine 1.2.29. All nine installer payloads verified. Prior matched Root and No-root IPK tests retained. No-root DTV wake limitation #1264 accepted. Ethernet, Android end-to-end link and repeat offline AC deferred. Older Root startup callback risk during first upgrade. No Homebrew catalog approval. See docs/history/2026-12-25-candidate-1223-verification.md for SHA-256, observations and reuse.",
   "build": {
     "run_id": 51908330484,
     "attempt": 1,
     "source": "7e485eb80ef55fb59fcecce2bffffd46a48ad0a9"
-  }
+  },
+  "acceptance_build": "51908330484:1"
 }
