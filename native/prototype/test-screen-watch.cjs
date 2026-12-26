@@ -1094,7 +1094,8 @@ test('#1182: only a confirmed LG Settings or Input overlay on the popup display 
   for (const appId of [
     'com.palm.app.settings',
     'com.webos.app.quicksettings',
-    'com.webos.app.quickinputpicker'
+    'com.webos.app.quickinputpicker',
+    'com.webos.app.homeconnect-overlay'
   ]) {
     const overlay = { appId, windowType: '_WEBOS_WINDOW_TYPE_OVERLAY' };
     for (const invalid of [
@@ -1122,7 +1123,7 @@ test('#1182: only a confirmed LG Settings or Input overlay on the popup display 
     sendWindows(socket, socket.sent.at(-1).id, [overlay, popup, lg]);
     a.equal(seen.at(-1), appId);
   }
-  a.equal(seen.length, 3);
+  a.equal(seen.length, 4);
   a.deepEqual(c.events, []);
   c.watcher.close();
 });

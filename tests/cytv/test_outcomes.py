@@ -87,5 +87,9 @@ class OutcomeTests(unittest.TestCase):
         self.outcome.review_home(lambda _:self.fail('must not ask to test a stopped Helper'),self.write)
         self.assertEqual(self.info['setup_outcome']['launch_request'],'not-requested')
         self.assertEqual(self.info['setup_outcome']['startup'],'stopped-during-setup')
+        self.assertEqual(self.checks.results['home-button']['status'], 'unknown')
+        from cytv.outcomes import summary
+        self.assertEqual(summary(self.outcome.values)['activation_guard'], 'start-not-authorized')
+        self.assertNotIn('activation_guard', summary(dict(self.outcome.values, activation_guard='PRIVATE')))
         self.assertEqual(self.checks.results['startup']['status'],'unknown')
         self.assertEqual(self.info['setup_outcome']['home_button'],'not-tested')

@@ -1672,7 +1672,12 @@ def continue_operation(installer, expected_pending, *, initial=False):
                 installer.outcome.startup_observed('unverified')
                 raise UserError('Startup could not be verified. Save the diagnostic report; do not reinstall blindly.', reason_code='helper-state-unverified')
         if cancelled:
-            installer.outcome.cancelled_by_stop()
+            # Report only the gate we observed. A preserved Stop and an
+            # unavailable setup baseline can both prevent a launch request.
+            guard = ('expanded-storage' if 'configuration_directory' in plan else
+                     'start-not-authorized' if setup_receipt.get('setup_cancelled') else
+                     'generation-changed')
+            installer.outcome.cancelled_by_stop(guard)
             installer.progress(START_HELPER)
             return {'installed':'no-root','launch_requested':installer.outcome.values['launch_request']=='accepted',
                     'activation_cancelled':True,'hardware_verified':False}
