@@ -144,6 +144,13 @@
       "pr": 1254,
       "issues": [],
       "summary": "Homebrew: distinguish both Setup apps and prepare two GitHub Pages catalogs"
+    },
+    {
+      "pr": 1263,
+      "issues": [
+        1228
+      ],
+      "summary": "No-root: keep Home visible across transitions and pause LG browser before launch"
     }
   ],
   "excluded": [],
