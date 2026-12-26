@@ -8,7 +8,9 @@
 
 ## Availability
 
-Homebrew catalog promotion requires separate review and hardware acceptance. On the C3 test build, startup from HDMI could briefly show LG Home. Cold boot could stay on HDMI until Home was pressed. These observations do not establish behavior on other models.
+Homebrew catalog promotion requires separate review and hardware acceptance. On our LG C3 with No-root and digital TV (DTV) saved as the last input, LG Home appeared first. CYTV opened automatically a few seconds later. An early Home press may have no visible effect while Helper starts. Once CYTV appeared, Home worked normally.
+
+On the C3 Homebrew test build, startup from HDMI could briefly show LG Home. Cold boot could stay on HDMI until Home was pressed. These observations do not establish behavior on other models.
 
 | Component | v1.36.0 | v1.37.0 |
 | --- | --- | --- |
