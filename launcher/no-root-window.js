@@ -447,7 +447,6 @@
         if (resumeTheme(request)) return;
         underlay = false;
         visibleWake =
-          window.CYTVTwoPackage === true &&
           (request.reason === 'wake' || !request.reason) &&
           !request.showHelper &&
           !ribbon();
@@ -492,10 +491,15 @@
         !window.HomePageVisibility.isHidden();
       if (fromWakePending) wallpaper('decoder-context', true);
       if (
-        !window.CYTVTwoPackage ||
         backgrounded ||
         mode === 'closed' ||
-        (!fromWakePending && previousGeneration !== hint.generation) ||
+        (!fromWakePending &&
+          previousGeneration !== hint.generation &&
+          !(
+            Number.isSafeInteger(previousGeneration) &&
+            previousGeneration === hint.previousFrame &&
+            previousGeneration < hint.generation
+          )) ||
         window.HomePageVisibility.isHidden()
       )
         paint('closed');
@@ -692,7 +696,7 @@
       },
       acceptsInput: function (code) {
         return (
-          (ready && mode !== 'closed' && !(checking && fromWakePending)) ||
+          (ready && mode !== 'closed' && !checking) ||
           (checking && (code === 461 || code === 27))
         );
       },

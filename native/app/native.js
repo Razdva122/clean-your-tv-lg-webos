@@ -809,6 +809,13 @@ function launchHome(reason, done) {
     (lastForeground === 'com.gathin.tvhome' ||
       (twoPackage && presentation.sameSource(lastForeground))) &&
     presentation.active();
+  // Desktop observers and Pause replies need a fresh generation. The old
+  // number is only a paint hint, never a presentation grant.
+  var previousSource = lastForeground;
+  var previousFrame =
+    !twoPackage && reason === 'home' && presentation.sameSource(lastForeground)
+      ? presentation.generation()
+      : null;
   var generation = presentation.begin(reason, retained);
   var ir = reason === 'home' && irHomeGuard;
   function open(current) {
@@ -866,6 +873,8 @@ function launchHome(reason, done) {
           reason === 'home'
             ? { cytvHome: { reason: 'home', generation: generation } }
             : { reason: reason };
+        if (previousFrame !== null && lastForeground === previousSource)
+          params.cytvHome.previousFrame = previousFrame;
         if (ir && ir === irHomeGuard) accelerateIrContext(ir, generation);
         else if (reason === 'home' && !ir) watchMagicContext(generation);
         // The tuner can go through a cover before the relay reports HOME.

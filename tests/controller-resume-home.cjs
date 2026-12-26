@@ -3302,16 +3302,30 @@ test('two-package wake does not wait on LG after settled Active with default sou
   assert.equal(c.homeCalls().length, 2);
 });
 
-test('two-package repeated Home keeps the generation over the same card only', () => {
-  const c = controller({ twoPackage: true });
-  const first = physicalPopup(c, 'com.example.video');
-  c.advance(3000);
-  const next = physicalPopup(c, 'com.example.video');
-  assert.equal(first.generation, next.generation);
-  c.advance(3000);
-  const changed = physicalPopup(c, 'youtube.leanback.v4');
-  assert.notEqual(changed.generation, next.generation);
-});
+for (const twoPackage of [true, false]) {
+  test(
+    (twoPackage ? 'Homebrew: ' : 'desktop: ') +
+      'repeated Home retains the frame over the same card only',
+    () => {
+      const c = controller({ twoPackage });
+      const first = physicalPopup(c, 'com.example.video');
+      c.advance(3000);
+      const next = physicalPopup(c, 'com.example.video');
+      assert.equal(first.generation === next.generation, twoPackage);
+      assert.equal(
+        c.homeCalls().at(-1).request.params.cytvHome.previousFrame,
+        twoPackage ? undefined : first.generation
+      );
+      c.advance(3000);
+      const changed = physicalPopup(c, 'youtube.leanback.v4');
+      assert.notEqual(changed.generation, next.generation);
+      assert.equal(
+        c.homeCalls().at(-1).request.params.cytvHome.previousFrame,
+        undefined
+      );
+    }
+  );
+}
 
 test('only the two-package Helper owns startup input while routing and source preferences allow it', () => {
   for (const twoPackage of [true, false]) {
