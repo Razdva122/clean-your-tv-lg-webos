@@ -983,6 +983,10 @@ def issue_summary(value):
     from .checks import LABELS
     value = mapping(value)
     current = _issue_observation(value)
+    if (value.get('frontend') == 'desktop' and current['phase'] == 'select-tv'
+            and current['reason'] == 'unknown' and value.get('error_type') == 'LocalRecoveryError'
+            and mapping(value.get('local_recovery')).get('reason') == 'profile-access'):
+        current['reason'] = 'profile-access'
     pending = mapping(value.get('pending'))
     # A successful Status exchange can still leave the saved request unverified.
     # Keep the initiating failure in history, including any earlier upload timeout.
