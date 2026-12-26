@@ -151,6 +151,13 @@
         1228
       ],
       "summary": "No-root: keep Home visible across transitions and pause LG browser before launch"
+    },
+    {
+      "pr": 1266,
+      "issues": [
+        1265
+      ],
+      "summary": "Root: preserve Home across repeated startup notifications during updates"
     }
   ],
   "excluded": [],
