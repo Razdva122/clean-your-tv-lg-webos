@@ -23,7 +23,10 @@ def check_permissions(files, app, info):
         service_groups = {'activity.operation', 'application.launcher'}
     assert set(info['requiredACG']) == groups, app
     package_info = json.loads(files[f'usr/palm/packages/{app}/packageinfo.json'])
+    assert package_info['id'] == package_info['app'] == app and package_info['version'] == info['version']
     assert package_info['services'] == [service]
+    service_info = json.loads(files[f'usr/palm/services/{service}/package.json'])
+    assert service_info['name'] == service and service_info['version'] == info['version']
     assert {k.split('/')[3] for k in files if k.startswith('usr/palm/services/')} == {service}
     definitions = json.loads(files[f'usr/palm/services/{service}/services.json'])
     assert definitions['id'] == service and definitions['services'] == [{'name': service}]

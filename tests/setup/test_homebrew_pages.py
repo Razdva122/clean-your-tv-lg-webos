@@ -7,10 +7,20 @@ import unittest
 from unittest.mock import patch
 
 from cytv import package
-from homebrew import pages, two_package
+from homebrew import pages, two_package, versions
 
 
 class HomebrewPages(unittest.TestCase):
+    def test_candidate_versions_are_checked_independently(self):
+        selected = {pages.APP_ID: versions.ROOT_SETUP, pages.SETUP: versions.NO_ROOT_SETUP,
+                    pages.HOME: versions.HOME, pages.HELPER: versions.HELPER}
+        pages.check_versions(selected)
+        for app in selected:
+            with self.subTest(app=app), self.assertRaisesRegex(ValueError, 'version'):
+                pages.check_versions({**selected, app: '0.0.0'})
+        with self.assertRaisesRegex(ValueError, 'version'):
+            pages.check_versions({app: v for app, v in selected.items() if app != pages.HELPER})
+
     def test_setup_must_describe_the_published_pair(self):
         def component(app, version):
             helper = app == pages.HELPER

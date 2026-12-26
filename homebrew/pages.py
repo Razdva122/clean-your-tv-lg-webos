@@ -9,6 +9,7 @@ import tempfile
 from urllib.request import urlopen
 
 from cytv import package
+from homebrew import versions
 from homebrew.build import APP_ID, APP_PREFIX, installer_files, verify_no_root_control
 from homebrew.component_catalog import SOURCE, encode, setup_script
 from homebrew.pair_identity import HOME, HELPER
@@ -37,6 +38,13 @@ def require(ok, message):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def check_versions(actual):
+    expected = {APP_ID: versions.ROOT_SETUP, SETUP: versions.NO_ROOT_SETUP,
+                HOME: versions.HOME, HELPER: versions.HELPER}
+    require(actual == expected and '0.0.0' not in actual.values(),
+            f'Homebrew candidate version mismatch: expected {expected}, got {actual}')
 
 
 def read_pair(feed):
@@ -97,6 +105,7 @@ def generate(root, feed, accepted=False):
     require(meta['ipkUrl'].endswith('/' + ipk.name), 'Wrong Root filename')
     items = read_pair(feed)
     items[APP_ID] = (meta, installer_files(raw)[APP_PREFIX + 'icon.png'])
+    check_versions({app: data['version'] for app, (data, _) in items.items()})
     output = {}
     for route, apps in ROUTES.items():
         cards = []

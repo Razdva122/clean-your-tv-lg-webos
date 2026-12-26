@@ -7,6 +7,21 @@ The installer repository contains **CYTV Root Setup** and **CYTV No-root Setup**
 
 ## Prepare offline
 
+Keep the four independent versions in [versions.py](../versions.py). These
+pins select local artifacts only. A matching version does not approve any
+package. Preserve the existing release workflow and the unversioned development
+default. After preparing the normal offline payload, package Root Setup with
+
+```sh
+.venv-cytv/bin/python homebrew/build.py --installer-payload build/homebrew-payload --candidate --output build/root-candidate
+```
+
+This rejects a forced C3 payload. When the originating project tag is selected,
+generate the [Root manifest](../DEVELOPMENT.md#reproducible-candidate-preparation)
+beside the IPK using the immutable download and icon URLs. Both Pages preparation
+and verification compare all four package versions with the pins. Staging the
+previously approved website remains independent of the next candidate.
+
 Use the [normal Root candidate](../DEVELOPMENT.md#reproducible-candidate-preparation) with its exact IPK and serialized manifest in `build/root-candidate`. Never use the forced C3 fallback. Build the No-root packages with the permanent base below. Use new output directories.
 
 ```sh
