@@ -12,7 +12,7 @@ Click the picture for your device. The buttons download the latest published rel
 [![Download — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Download — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-If Homebrew Channel lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm adding the catalog, install CYTV Home and then CYTV Helper, and reopen Setup after each installation. At 2/2 open Helper and approve LG pairing.
+If [Homebrew Channel](../../README.md#install-with-homebrew-channel) lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm adding the catalog, install CYTV Home and then CYTV Helper, and reopen Setup after each installation. At 2/2 open Helper and approve LG pairing.
 
 If Setup cannot check the previous Helper, make sure it is stopped and select **Check again**.
 

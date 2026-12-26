@@ -12,7 +12,7 @@ Clean Your TV 为 LG webOS 提供个人主屏幕：按自己的顺序排列应�
 [![下载 — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![下载 — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-如果 Homebrew Channel 中显示两个安装程序，只有已取得 root 权限的电视才应选择 **CYTV Root Setup**。使用 Developer Mode 且没有 root 权限时，请打开 **CYTV No-root Setup**。确认添加软件源，依次安装 CYTV Home 和 CYTV Helper，每次安装后都返回 Setup。看到 2/2 后，打开 Helper 并确认 LG 配对请求。
+如果 [Homebrew Channel](../../README.md#install-with-homebrew-channel) 中显示两个安装程序，只有已取得 root 权限的电视才应选择 **CYTV Root Setup**。使用 Developer Mode 且没有 root 权限时，请打开 **CYTV No-root Setup**。确认添加软件源，依次安装 CYTV Home 和 CYTV Helper，每次安装后都返回 Setup。看到 2/2 后，打开 Helper 并确认 LG 配对请求。
 
 如果 Setup 无法检查旧版 Helper 的状态，请确认它已停止运行，然后选择 **Check again**。
 

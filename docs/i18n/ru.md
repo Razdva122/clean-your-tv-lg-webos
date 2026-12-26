@@ -12,7 +12,7 @@ Clean Your TV — ваш домашний экран на LG webOS: прилож
 [![Скачать — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Скачать — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-Если в Homebrew Channel видны оба установщика, выбирайте **CYTV Root Setup** только на телевизоре с root-доступом. Для Developer Mode без root откройте **CYTV No-root Setup**. Подтвердите добавление каталога, установите CYTV Home, затем CYTV Helper. После каждой установки возвращайтесь в Setup. На шаге 2/2 откройте Helper и подтвердите сопряжение LG.
+Если в [Homebrew Channel](../../README.md#install-with-homebrew-channel) видны оба установщика, выбирайте **CYTV Root Setup** только на телевизоре с root-доступом. Для Developer Mode без root откройте **CYTV No-root Setup**. Подтвердите добавление каталога, установите CYTV Home, затем CYTV Helper. После каждой установки возвращайтесь в Setup. На шаге 2/2 откройте Helper и подтвердите сопряжение LG.
 
 Если Setup не может проверить прежний Helper, убедитесь, что он остановлен, и выберите **Проверить снова**.
 

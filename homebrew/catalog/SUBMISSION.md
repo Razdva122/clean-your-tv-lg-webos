@@ -2,8 +2,10 @@
 
 The installer repository contains **CYTV Root Setup** and **CYTV No-root Setup**. Only the No-root wizard requests the second repository with **1. CYTV Home** and **2. CYTV Helper**. Both repositories use the existing website deployment. Never replace the website with a standalone Pages deployment.
 
-- `https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/apps.json`
-- `https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/components/apps.json`
+- `https://tinyurl.com/getcytv` → `https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/installers/apps.json`
+- `https://tinyurl.com/cytvapps` → `https://razdva122.github.io/clean-your-tv-lg-webos/homebrew/components/apps.json`
+
+Use the direct GitHub Pages URLs in Setup and all generated metadata. The short links are for remote-control entry. After deployment, check that each short link redirects directly to its listed URL and that Homebrew Channel loads the matching cards. Keep both direct URLs available if a redirect fails.
 
 ## Prepare offline
 
