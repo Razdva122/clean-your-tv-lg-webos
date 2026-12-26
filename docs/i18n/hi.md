@@ -12,7 +12,11 @@ Clean Your TV आपके LG webOS के लिए निजी होम स�
 [![डाउनलोड — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![डाउनलोड — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-अगर Homebrew Channel में दोनों इंस्टॉलर दिखें, तो **CYTV Root Setup** सिर्फ़ रूट किए गए टीवी पर चुनें। बिना रूट के Developer Mode में **CYTV No-root Setup** खोलें। कैटलॉग जोड़ने की पुष्टि करें और पहले CYTV Home, फिर CYTV Helper इंस्टॉल करें। हर इंस्टॉलेशन के बाद Setup पर वापस जाएँ। 2/2 दिखने पर Helper खोलें और LG पेयरिंग की अनुमति दें।
+अगर [Homebrew Channel](../../README.md#install-with-homebrew-channel) में दोनों इंस्टॉलर दिखें, तो **CYTV Root Setup** सिर्फ़ रूट किए गए टीवी पर चुनें। बिना रूट के Developer Mode में **CYTV No-root Setup** खोलें। कैटलॉग जोड़ने की पुष्टि करें और पहले CYTV Home, फिर CYTV Helper इंस्टॉल करें। हर इंस्टॉलेशन के बाद Setup पर वापस जाएँ। 2/2 दिखने पर Helper खोलें और LG पेयरिंग की अनुमति दें।
+
+अगर Setup पुराने Helper की स्थिति नहीं जाँच पा रहा है, तो सुनिश्चित करें कि वह बंद है और **Check again** चुनें।
+
+अगर **CYTV Root Setup** में इंस्टॉलेशन रुक जाए, तो ऐप दोबारा खोलें और **स्थिति जाँचें** चुनें। अगर **मूल कार्य जारी रखें** दिखे, तो इंस्टॉलेशन फिर से शुरू करने के बजाय यह विकल्प चुनें।
 
 <a id="ससकरण-चन"></a>
 
@@ -102,7 +106,7 @@ No-root या Root Home के मानक संस्करण में Rib
 
 यदि टीवी इंस्टॉलर को Home Chooser चाहिए, तो Home इंस्टॉल करने से पहले Home Chooser इंस्टॉल करके खोलें। यदि Clean Your TV पहले से Home बटन नियंत्रित करता है, तो पहले Clean Your TV में LG Home बहाल करें। फिर Home Chooser में लॉन्चर चुनें।
 
-टीवी पर चुनें कि Home बटन कौन नियंत्रित करे। Home Chooser इंस्टॉल होने पर वह पहले से चुना होता है। आप **Clean Your TV** चुन सकते हैं। Home Chooser के बिना केवल **Clean Your TV** उपलब्ध है। सेटअप रुकने पर Home Chooser में LG Home चुनें और स्थिति फिर से जाँचें।
+अगर Home Chooser इंस्टॉल है, तो **CYTV Root Setup** में Home बटन का नियंत्रण उसी के पास रहता है। इंस्टॉल करने से पहले Home Chooser में LG Home चुनें और Setup में वापस आएँ। सेटअप के बाद Home Chooser में Clean Your TV Home चुनें। अन्यथा **Clean Your TV** इसे संभालता है।
 
 **कंप्यूटर या Android**
 

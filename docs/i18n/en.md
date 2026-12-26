@@ -12,7 +12,11 @@ Click the picture for your device. The buttons download the latest published rel
 [![Download — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Download — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-If Homebrew Channel lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm adding the catalog, install CYTV Home and then CYTV Helper, and reopen Setup after each installation. At 2/2 open Helper and approve LG pairing.
+If [Homebrew Channel](../../README.md#install-with-homebrew-channel) lists both installers, choose **CYTV Root Setup** only on a rooted TV. With Developer Mode and no root, open **CYTV No-root Setup**. Confirm adding the catalog, install CYTV Home and then CYTV Helper, and reopen Setup after each installation. At 2/2 open Helper and approve LG pairing.
+
+If Setup cannot check the previous Helper, make sure it is stopped and select **Check again**.
+
+If installation stops in **CYTV Root Setup**, reopen it and select **Check status**. If **Continue original operation** appears, select it instead of starting over.
 
 <a id="choose-an-edition"></a>
 
@@ -102,7 +106,7 @@ To uninstall from the TV, open **Settings → Advanced → Clean Your TV recover
 
 If the TV installer requires Home Chooser, install it and open it once before installing Home. If Clean Your TV already controls the Home button, restore LG Home in Clean Your TV first. Then select your launcher in Home Chooser.
 
-Choose who controls the Home button on the TV. Home Chooser is selected by default when installed. You can select **Clean Your TV** instead. Without Home Chooser, only **Clean Your TV** is available. If setup pauses, select LG Home in Home Chooser and check the status again.
+When Home Chooser is installed, **CYTV Root Setup** uses it to manage the Home button. If another launcher is active before installation, choose **Open Home Chooser**, select LG Home and return to Setup. After installation, choose **Open Home Chooser** and select **Clean Your TV Home**. Without Home Chooser, **Clean Your TV** handles Home directly.
 
 **Computer or Android**
 

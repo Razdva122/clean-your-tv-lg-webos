@@ -1818,6 +1818,31 @@ class GuiTests(unittest.TestCase):
                     w.channel.answer(None)
                     self.pump(lambda: not w.running)
 
+    def test_install_shows_profile_access_in_result_and_issue_preview(self):
+        from unittest.mock import Mock
+        from PySide6.QtWidgets import QPlainTextEdit
+        from cytv import cli, state
+        from cytv.errors import LocalRecoveryError
+
+        io = Mock(side_effect=AssertionError('unexpected device I/O'))
+
+        def run(args, **kwargs):
+            return cli.main(args + ['--data-dir', self.directory.name],
+                            connect=io, inspect=io, search=io, **kwargs)
+
+        w = Wizard(run=run)
+        self.addCleanup(w.close)
+        error = LocalRecoveryError('profile-access', 'profile')
+        with patch.object(state.Store, 'profiles', side_effect=error):
+            w.start('install')
+            self.pump(lambda: not w.running)
+        io.assert_not_called()
+        self.assertIn('install / select-tv', w.subtitle.text())
+        self.assertIn('Reason: profile-access', w.subtitle.text())
+        next(b for b in w.form.findChildren(QPushButton) if b.text() == 'Open an issue').click()
+        dialog = next(d for d in w.findChildren(QDialog) if d.isVisible())
+        self.assertIn('Reason: profile-access', dialog.findChild(QPlainTextEdit).toPlainText())
+
     def test_desktop_exports_local_access_failure_without_claiming_recovery_idle(self):
         import json
         from unittest.mock import Mock

@@ -560,11 +560,7 @@ class LocalDevice:
         if settings is None:
             result=deploy.install(root,migrate=options['migrate'])
         else:
-            if getattr(self, 'explicit_cytv_home', False):
-                self.require_local_home_control(explicit=True)
-                result=deploy.install(root,migrate=options['migrate'],homebrew_settings=settings,cytv_home=True)
-            else:
-                result=deploy.install(root,migrate=options['migrate'],homebrew_settings=settings)
+            result=deploy.install(root,migrate=options['migrate'],homebrew_settings=settings)
         if options['migrate']: _capture_migrated_baseline(root)
         return result
 
@@ -735,7 +731,7 @@ class LocalDevice:
         command = [deploy.python_command(ROOT), str(ROOT/'runtime/cli.py'), 'setup-enable', identifier]
         def dispatch():
             # The owner may have installed Home Chooser while setup was running.
-            self.require_local_home_control(explicit=getattr(self, 'explicit_cytv_home', False))
+            self.require_local_home_control()
             return deploy.command(command)
         return dispatch
 
@@ -771,18 +767,19 @@ class LocalDevice:
                 launcher = None
         state = dict(installed=installed, launcher_active=launcher,
                      external_home=observe(ROOT/'external-home.json'))
-        if installed and state['external_home'] is False:
+        # A mount alone does not identify a launcher. Never expose another app ID.
+        if installed is True and launcher is True:
             try:
-                raw = safe_bytes(ROOT/'homebrew-setup.json', limit=128, uid=0)
-                if raw == b'{"schema":1,"manager":"cytv"}\n':
-                    state['cytv_selected'] = True
+                choice = safe_bytes(HOME_CHOOSER_CHOICE, limit=4096, require_complete=True).strip(b' \t\r\n')
+                if re.fullmatch(rb'[A-Za-z0-9][A-Za-z0-9._-]*', choice):
+                    state['root_selected'] = choice == APP.encode('ascii')
             except (OSError, ValueError):
                 pass
         return state
 
-    def require_local_home_control(self, explicit=False):
+    def require_local_home_control(self):
         state = self.home_chooser_state()
-        if (state.get('installed') is not explicit or state.get('launcher_active') is not False
+        if (state.get('installed') is not False or state.get('launcher_active') is not False
                 or state.get('external_home') is not False):
             raise ValueError('home_chooser_control_unavailable')
 
@@ -837,7 +834,7 @@ class LocalDevice:
         if self.inspect()['state']!='installed':raise ValueError('current_installation_required')
         self.validate_root_driver()
         # The existing public runtime gate owns the mutex, emergency/off and input checks.
-        self.require_local_home_control(explicit=self.home_chooser_state().get('cytv_selected') is True)
+        self.require_local_home_control()
         return deploy.runtime('enable')
 
     def restore(self):

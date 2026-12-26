@@ -121,8 +121,8 @@ async function rejects(fn, expectedMessage) {
   var bridge = loadBridge({
     returnValue: true,
     stdoutString: JSON.stringify({
-      state: 'fresh',
-      installation: { can_install: true }
+      state: 'pending',
+      operation: ID
     })
   });
   for (var bad of [
@@ -132,7 +132,12 @@ async function rejects(fn, expectedMessage) {
     { operation: ID, candidate: SHA, prepareSupervisor: 'true' },
     { operation: ID, candidate: SHA, activateAfterInstall: 'true' },
     { operation: ID, candidate: SHA, homeChooser: 'true' },
-    { operation: ID, candidate: SHA, cytvHome: true },
+    {
+      operation: ID,
+      candidate: SHA,
+      cytvHome: true,
+      activateAfterInstall: true
+    },
     {
       operation: ID,
       candidate: SHA,
@@ -192,7 +197,15 @@ async function rejects(fn, expectedMessage) {
   assert(
     calls[2].body.command.endsWith('remove --operation ' + ID + ' --resume')
   );
-  await bridge.startNoRoot({ operation: ID, candidate: SHA });
+  const noRootBridge = loadBridge({
+    returnValue: true,
+    stdoutString: JSON.stringify({
+      state: 'pending',
+      operation: ID,
+      edition: 'no-root'
+    })
+  });
+  await noRootBridge.startNoRoot({ operation: ID, candidate: SHA });
   assert(
     calls
       .at(-1)
@@ -200,11 +213,11 @@ async function rejects(fn, expectedMessage) {
         'no-root-start --operation ' + ID + ' --candidate ' + SHA
       )
   );
-  await bridge.noRootStatus(ID);
+  await noRootBridge.noRootStatus(ID);
   assert(
     calls.at(-1).body.command.endsWith('no-root-status --operation ' + ID)
   );
-  await bridge.resumeNoRoot(ID);
+  await noRootBridge.resumeNoRoot(ID);
   assert(
     calls.at(-1).body.command.endsWith('no-root-resume --operation ' + ID)
   );
@@ -215,6 +228,33 @@ async function rejects(fn, expectedMessage) {
   await rejects(() => bridge.startNoRoot({ operation: ID, candidate: 'bad' }));
   await rejects(() => bridge.noRootStatus('$(id)'));
   assert.equal(calls.length, afterNoRoot);
+  for (const operation of [undefined, 'd'.repeat(32)]) {
+    const wrong = loadBridge({
+      returnValue: true,
+      stdoutString: JSON.stringify({
+        state: 'complete',
+        current: true,
+        operation
+      })
+    });
+    await rejects(() => wrong.start({ operation: ID, candidate: SHA }));
+    await rejects(() => wrong.status(ID));
+    await rejects(() => wrong.resume(ID, 'install'));
+    const other = loadBridge({
+      returnValue: true,
+      stdoutString: JSON.stringify({
+        state: 'complete',
+        current: true,
+        operation,
+        edition: 'no-root'
+      })
+    });
+    await rejects(() => other.startNoRoot({ operation: ID, candidate: SHA }));
+    await rejects(() => other.noRootStatus(ID));
+    await rejects(() => other.resumeNoRoot(ID));
+  }
+  await rejects(() => noRootBridge.status(ID));
+  await rejects(() => bridge.noRootStatus(ID));
   var candidateReads = 0,
     operationReads = 0,
     supervisorReads = 0,
@@ -495,25 +535,21 @@ async function rejects(fn, expectedMessage) {
   assert(chooserArgs.includes('--home-chooser'));
   assert(chooserArgs.includes('--homebrew-setup'));
   assert(!chooserArgs.includes('--activate-after-install'));
-  await bootstrap.run(
-    [
-      'install',
-      '--operation',
-      ID,
-      '--candidate',
-      SHA,
-      '--activate-after-install',
-      '--cytv-home'
-    ],
-    deps
+  await rejects(() =>
+    bootstrap.run(
+      [
+        'install',
+        '--operation',
+        ID,
+        '--candidate',
+        SHA,
+        '--activate-after-install',
+        '--cytv-home'
+      ],
+      deps
+    )
   );
-  var localArgs = executed[executed.length - 1].args;
-  assert(
-    localArgs.includes('--cytv-home') &&
-      localArgs.includes('--activate-after-install') &&
-      localArgs.includes('--homebrew-setup')
-  );
-  assert(!localArgs.includes('--home-chooser'));
+  assert.equal(executed[executed.length - 1].args, chooserArgs);
   var recoverySelections = [];
   deps.runtime.inspect = function (root, recovery) {
     recoverySelections.push(recovery);
@@ -550,6 +586,19 @@ async function rejects(fn, expectedMessage) {
     }
     return Promise.resolve(JSON.stringify(fresh));
   };
+  // Home Chooser can clear defaultApps.home while a launcher is active.
+  // Ask the owner to select LG Home before probing either edition.
+  fresh.installation.migrate_available = false;
+  fresh.home_chooser = { installed: true, launcher_active: true };
+  verdict = 'unconfirmed';
+  var handoff = await bootstrap.run(['inspect'], deps);
+  assert.equal(handoff.state, 'chooser_setup');
+  assert.equal(handoff.candidate_sha256, undefined);
+  assert.equal(probeCount, 0);
+  fresh.active_operation = { state: 'pending' };
+  assert((await bootstrap.run(['inspect'], deps)).active_operation);
+  fresh.active_operation = null;
+  fresh.home_chooser.launcher_active = false;
   for (var scenario of [
     ['root', 'fresh', undefined, 'pass'],
     ['external_root', 'external_setup', 'root_setup_on_computer', 'fail'],

@@ -19,14 +19,13 @@ bundled pinned ARMv7 Python 3.13 runtime. Runtime preparation requires 320 MiB f
 after Installer is installed. Allow additional space for the selected IPK and
 package-manager staging. See the acceptance record for measured package bytes.
 
-On the TV, Home Chooser is the first option and the default when installed.
-Select Clean Your TV for direct control. Without Home Chooser, its row is
-disabled and Clean Your TV is selected. If another launcher is active, open
-Home Chooser, select LG Home and return to confirm the installation.
+Root Setup automatically uses Home Chooser when it is installed. Otherwise
+Clean Your TV handles Home directly.
 
-For Home Chooser control, select LG Home in Home Chooser first. Choose
-**Check status** if prompted, then **Install** and confirm. After setup,
-select Clean Your TV Home in Home Chooser. The Installer leaves Change Home off.
+If another launcher is active before installation, choose **Open Home Chooser**,
+select LG Home and return. Setup checks automatically. Choose **Install** and
+confirm. After setup, choose **Open Home Chooser** and select **Clean Your TV
+Home**. Setup shows whether it is selected when you return. Change Home stays off.
 
 For a fresh Root setup without Home Chooser, choose **Install and activate** and confirm once.
 This includes preparing the bundled Python runtime when needed. The Installer checks the payload and
@@ -111,6 +110,11 @@ The list of checks shows what passed, the current installation stage and any
 failure the Installer could confirm. Choose **Check status** to inspect the
 existing operation. The error screen describes the cause and the next step.
 
+After an interruption, reopen Root Setup, including for its local No-root
+option. Choose **Check status** and use **Continue original operation** only
+when offered. A missing reply does not establish that installation failed.
+If Setup cannot save the request before starting, it submits nothing.
+
 Choose **Save diagnostic report** and scan the QR with your phone. The
 project's support page offers a JSON file in the same diagnostic format as
 the computer installer. **Open draft on GitHub** includes that report in the
@@ -194,6 +198,8 @@ Serve the output directory at the chosen URL. Add its `apps.json` in Homebrew Ch
 4. Open **CYTV Helper**. If prompted, choose **Pair with LG** and confirm on the TV. A stopped Helper requires explicit confirmation to resume. Check the physical Home button before removing only Setup.
 
 Setup refuses to guide installation if a managed runtime or either old companion is present, or a required query fails. The separate Installer tile can remain after a complete removal. Its presence alone does not establish that the managed runtime is active.
+
+If Setup finds a previous Helper, stop that Helper by pressing Home three times within two seconds. Select **Check again** in Setup. If Setup still cannot confirm the previous Helper has stopped, check its status in the original installer before proceeding.
 
 The standalone pair uses `io.github.razdva122.cytvhome` and `io.github.razdva122.cytvhelper`. Stop any previous Helper before enabling the new one. Desktop and managed IDs are unchanged.
 

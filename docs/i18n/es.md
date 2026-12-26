@@ -12,7 +12,11 @@ Pulsa la imagen de tu dispositivo. Los botones descargan la última versión pub
 [![Descargar — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![Descargar — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-Si Homebrew Channel muestra ambos instaladores, elige **CYTV Root Setup** solo si el televisor tiene acceso root. Con Developer Mode sin root, abre **CYTV No-root Setup**. Acepta añadir el catálogo e instala CYTV Home y después CYTV Helper. Vuelve a Setup tras cada instalación. Cuando veas 2/2, abre Helper y acepta el emparejamiento de LG.
+Si [Homebrew Channel](../../README.md#install-with-homebrew-channel) muestra ambos instaladores, elige **CYTV Root Setup** solo si el televisor tiene acceso root. Con Developer Mode sin root, abre **CYTV No-root Setup**. Acepta añadir el catálogo e instala CYTV Home y después CYTV Helper. Vuelve a Setup tras cada instalación. Cuando veas 2/2, abre Helper y acepta el emparejamiento de LG.
+
+Si Setup no puede comprobar el estado del Helper anterior, asegúrate de que esté detenido y selecciona **Check again**.
+
+Si se interrumpe la instalación en **CYTV Root Setup**, vuelve a abrir la aplicación y selecciona **Consultar estado**. Si aparece **Continuar operación original**, selecciona esa opción en lugar de empezar de nuevo.
 
 <a id="elegir-edición"></a>
 
@@ -102,7 +106,7 @@ Para desinstalar desde el televisor, abre **Ajustes → Avanzado → Recuperaci�
 
 Si el instalador del televisor requiere Home Chooser, instálalo y ábrelo antes de instalar Home. Si Clean Your TV ya controla el botón Home, restaura primero LG Home en Clean Your TV. Después elige el lanzador en Home Chooser.
 
-Elige qué aplicación controla el botón Home del televisor. Si Home Chooser está instalado, se selecciona por defecto. Puedes elegir **Clean Your TV**. Sin Home Chooser solo está disponible **Clean Your TV**. Si la configuración se detiene, selecciona LG Home en Home Chooser y vuelve a comprobar el estado.
+Si Home Chooser está instalado, **CYTV Root Setup** le deja el control del botón Home. Antes de instalar, elige LG Home en Home Chooser y vuelve a Setup. Tras la instalación, selecciona Clean Your TV Home en Home Chooser. En caso contrario, lo controla **Clean Your TV**.
 
 **Ordenador o Android**
 

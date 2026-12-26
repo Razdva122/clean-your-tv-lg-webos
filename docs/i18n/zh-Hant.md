@@ -12,7 +12,11 @@ Clean Your TV 為 LG webOS 提供個人主畫面：依自己的順序排列應�
 [![下載 — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![下載 — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-如果 Homebrew Channel 顯示兩個安裝程式，只有已取得 root 權限的電視才應選擇 **CYTV Root Setup**。使用 Developer Mode 且沒有 root 權限時，請開啟 **CYTV No-root Setup**。確認新增軟體來源，依序安裝 CYTV Home 和 CYTV Helper，每次安裝後都返回 Setup。看到 2/2 後，開啟 Helper 並確認 LG 配對要求。
+如果 [Homebrew Channel](../../README.md#install-with-homebrew-channel) 顯示兩個安裝程式，只有已取得 root 權限的電視才應選擇 **CYTV Root Setup**。使用 Developer Mode 且沒有 root 權限時，請開啟 **CYTV No-root Setup**。確認新增軟體來源，依序安裝 CYTV Home 和 CYTV Helper，每次安裝後都返回 Setup。看到 2/2 後，開啟 Helper 並確認 LG 配對要求。
+
+如果 Setup 無法檢查舊版 Helper 的狀態，請確認它已停止執行，然後選擇 **Check again**。
+
+如果 **CYTV Root Setup** 中的安裝中斷，請重新開啟該應用程式並選擇 **檢查狀態**。如果出現 **繼續原操作**，請選擇該選項，不要重新安裝。
 
 <a id="選擇版本"></a>
 
@@ -102,7 +106,7 @@ Root 安裝程式會在需要時自動使用經過驗證的內部暫存空間，
 
 若電視安裝程式需要 Home Chooser，請在安裝 Home 前先安裝並開啟 Home Chooser。若 Clean Your TV 已控制首頁鍵，請先在 Clean Your TV 中還原 LG Home，再到 Home Chooser 選擇啟動器。
 
-在電視上選擇由誰控制首頁鍵。已安裝 Home Chooser 時預設選取它，也可以選擇 **Clean Your TV**。未安裝 Home Chooser 時只能使用 **Clean Your TV**。如果設定暫停，請在 Home Chooser 中選擇 LG Home，然後重新檢查狀態。
+如果已安裝 Home Chooser，**CYTV Root Setup** 會將首頁鍵交由它管理。安裝前，請在 Home Chooser 中選取 LG Home，然後返回安裝程式。安裝後，請在 Home Chooser 中選擇 Clean Your TV Home。否則由 **Clean Your TV** 直接管理。
 
 **電腦或 Android 裝置**
 

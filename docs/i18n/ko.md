@@ -12,7 +12,11 @@ Clean Your TV는 LG webOS TV를 위한 나만의 홈 화면입니다. 이 메뉴
 [![다운로드 — Linux x64](../../assets/brand/downloads/linux.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-linux-x64.deb)
 [![다운로드 — Android ARM64](../../assets/brand/downloads/android.svg)](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/latest/download/cytv-android-arm64.apk)
 
-Homebrew Channel에 두 설치 앱이 표시되면 루팅된 TV에서만 **CYTV Root Setup**을 선택하세요. 루팅 없이 Developer Mode를 사용하는 경우 **CYTV No-root Setup**을 여세요. 저장소 추가를 승인하고 CYTV Home과 CYTV Helper를 차례로 설치하세요. 앱을 하나 설치할 때마다 Setup으로 돌아가세요. 2/2가 표시되면 Helper를 열고 LG 페어링을 승인하세요.
+[Homebrew Channel](../../README.md#install-with-homebrew-channel)에 두 설치 앱이 표시되면 루팅된 TV에서만 **CYTV Root Setup**을 선택하세요. 루팅 없이 Developer Mode를 사용하는 경우 **CYTV No-root Setup**을 여세요. 저장소 추가를 승인하고 CYTV Home과 CYTV Helper를 차례로 설치하세요. 앱을 하나 설치할 때마다 Setup으로 돌아가세요. 2/2가 표시되면 Helper를 열고 LG 페어링을 승인하세요.
+
+Setup에서 이전 Helper의 상태를 확인할 수 없으면 이전 Helper가 중지되었는지 확인한 후 **Check again**을 선택하세요.
+
+**CYTV Root Setup**에서 설치가 중단되면 앱을 다시 열고 **상태 확인**을 선택하세요. **원래 작업 계속**이 표시되면 설치를 처음부터 다시 시작하지 말고 이 항목을 선택하세요.
 
 <a id="에디션-선택"></a>
 
@@ -102,7 +106,7 @@ TV에서 제거하려면 Root Home의 **설정 → 고급 → Clean Your TV 복�
 
 TV 설치 프로그램에서 Home Chooser를 요구하면 Home을 설치하기 전에 Home Chooser를 설치하고 한 번 여세요. Clean Your TV가 이미 홈 버튼을 제어하고 있다면 먼저 Clean Your TV에서 LG Home을 복원하세요. 그런 다음 Home Chooser에서 런처를 선택하세요.
 
-TV에서 홈 버튼을 제어할 앱을 선택하세요. Home Chooser가 설치되어 있으면 기본으로 선택됩니다. **Clean Your TV**로 변경할 수 있습니다. Home Chooser가 없으면 **Clean Your TV**만 선택할 수 있습니다. 설정이 중단되면 Home Chooser에서 LG Home을 선택한 후 상태를 다시 확인하세요.
+Home Chooser가 설치되어 있으면 **CYTV Root Setup**은 홈 버튼 관리를 Home Chooser에 맡깁니다. 설치하기 전에 Home Chooser에서 LG Home을 선택하고 Setup으로 돌아오세요. 설치 후 Home Chooser에서 Clean Your TV Home을 선택하세요. 없으면 **Clean Your TV**가 직접 관리합니다.
 
 **컴퓨터 또는 Android**
 

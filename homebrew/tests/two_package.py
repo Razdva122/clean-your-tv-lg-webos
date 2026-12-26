@@ -10,6 +10,29 @@ from cytv import package
 from homebrew.two_package import HOME, HELPER
 
 
+def check_permissions(files, app, info):
+    """Keep the standalone apps and their services within the reviewed ACGs."""
+    if app == HOME:
+        groups = {'application.launcher', 'activity.operation', 'network.query', 'application.query'}
+        service = HOME + '.renewal'
+        service_groups = {'activity.operation'}
+    else:
+        groups = {'application.launcher', 'activity.operation', 'activity.query',
+                  'database.operation', 'securitykey.operation'}
+        service = HELPER + '.service'
+        service_groups = {'activity.operation', 'application.launcher'}
+    assert set(info['requiredACG']) == groups, app
+    package_info = json.loads(files[f'usr/palm/packages/{app}/packageinfo.json'])
+    assert package_info['id'] == package_info['app'] == app and package_info['version'] == info['version']
+    assert package_info['services'] == [service]
+    service_info = json.loads(files[f'usr/palm/services/{service}/package.json'])
+    assert service_info['name'] == service and service_info['version'] == info['version']
+    assert {k.split('/')[3] for k in files if k.startswith('usr/palm/services/')} == {service}
+    definitions = json.loads(files[f'usr/palm/services/{service}/services.json'])
+    assert definitions['id'] == service and definitions['services'] == [{'name': service}]
+    assert set(definitions['requiredACG']) == service_groups, service
+
+
 def verify(feed, output):
     index = feed / 'components/apps.json'
     cards = json.loads((index if index.exists() else feed / 'apps.json').read_bytes())['packages']
@@ -27,6 +50,7 @@ def verify(feed, output):
         assert {k.split('/')[3] for k in files if k.startswith('usr/palm/applications/')} == {app}
         info = json.loads(files[prefix + 'appinfo.json'])
         assert info['cytvTwoPackage'] and info['version'] == manifest['version']
+        check_permissions(files, app, info)
         if app == HOME:
             assert prefix + 'layout-transfer.js' not in files
             assert prefix + 'ribbon-companion/manifest.json' not in files
