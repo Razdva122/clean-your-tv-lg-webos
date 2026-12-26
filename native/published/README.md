@@ -1,21 +1,20 @@
 # Published Helper baseline
 
-These files preserve exact published Helper packages. Both the source and installer
-builders reuse the pinned bytes while the corresponding version is selected.
-New Helper versions build from source and require their own release approval.
+These exact release packages are historical references and test fixtures.
+Both the source and installer builds compile Helper from tracked sources.
+Use the original release assets to reproduce an older installation. Repacking
+the same files can change archive bytes and invalidate a signed rollback pin.
+The [release checks](../../docs/RELEASE-PROCESS.md) still require byte-identical
+packages for an unchanged version and reviewed rollback compatibility for a
+new Helper.
 
-## Current 0.6.19 baseline
+## Historical 0.6.19 baseline
 
 `com.local.nativehome_0.6.19_arm.ipk` is the exact public Helper from
 [v1.2.0](https://github.com/Razdva122/clean-your-tv-lg-webos/releases/tag/v1.2.0),
 downloaded as a standalone release asset and verified against its `SHA256SUMS`.
 
 SHA-256: `52510c9115a518a05849f6618516b41886aea54b7f74ea4763ffeeaf63c03e7b`.
-
-The archive retains the published gzip headers. Repacking identical contents with
-a different Python gzip implementation changes its bytes and is rejected by the
-same-version signed-feed guard. Reusing this package preserves the published
-update and rollback baseline without weakening that guard.
 
 ## Historical 0.6.17 baseline
 
@@ -24,10 +23,9 @@ update and rollback baseline without weakening that guard.
 extracted from `clean-your-tv-no-root-1.3.6.zip` after verifying the release's
 `SHA256SUMS`. Its SHA-256 is
 `165d933c17f1ed24f0ab65986293c7488b0b5d875db5f7b1215e46f24d422f92`.
-Both source and installer builders reuse these bytes while version 0.6.17 is
-selected. Later Helper entrypoint changes in main are not silently shipped under
-that published version; a future native release needs its own version and
-reviewed rollback compatibility. v1.0.1 changes the web UI, not the native Helper.
+
+The [published UI regression](../../tests/helper-published-ui.cjs) exercises
+this version's Home controls.
 
 ## Historical 0.6.16 baseline
 
@@ -37,8 +35,5 @@ extracted from its digest-verified `clean-your-tv-no-root-1.3.4.zip`.
 
 SHA-256: `ccabf56c814d2aaf35853d95be2aac67614a67b79e223151b93260d58b82f5f1`.
 
-The builder pins this hash and reuses these bytes while the Helper version is
-0.6.16. This preserves the signed update/rollback baseline. The published 0.6.17 includes the ownership
-repair and icon refresh. The release compatibility record pins the 0.6.16
-package and the exact Home 1.3.5 rollback; release preparation verifies that
-input executables and the other runtime/protocol files remain unchanged.
+The [release feed tests](../../tests/setup/test_release_feeds.py) use this
+package to check the original permission repair and rollback contract.

@@ -305,29 +305,16 @@ class BuildAssetsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'version'):
                 build['verify_release_versions'](root, dict(versions, root='0.0.0'))
 
-    def test_published_helper_baseline_is_pinned_and_future_versions_build_from_source(self):
-        import tempfile
+    def test_installer_refuses_a_helper_version_different_from_the_source(self):
         from unittest.mock import patch
+        import tempfile
         root = Path(__file__).resolve().parents[2]
         build = runpy.run_path(str(root / 'scripts/build-cytv.py'))
-        self.assertIn('helper_baseline', build, 'Published Helper bytes are not preserved')
-        baseline = build['helper_baseline']
-        published = root / 'native/published/com.local.nativehome_0.6.16_arm.ipk'
-        self.assertEqual(baseline('0.6.16'), published.read_bytes())
-        self.assertEqual(baseline('0.6.17'), (root / 'native/published/com.local.nativehome_0.6.17_arm.ipk').read_bytes())
-        current = baseline('0.6.19')
-        self.assertIsNotNone(current, 'Keep the exact published 0.6.19 package')
-        self.assertEqual(hashlib.sha256(current).hexdigest(), '52510c9115a518a05849f6618516b41886aea54b7f74ea4763ffeeaf63c03e7b')
-        self.assertIsNone(baseline('0.6.20'))
-        with tempfile.TemporaryDirectory() as directory:
-            fixture = Path(directory) / 'native/published' / published.name
-            fixture.parent.mkdir(parents=True)
-            fixture.write_bytes(published.read_bytes() + b'corruption')
-            with patch.dict(baseline.__globals__, ROOT=Path(directory)):
-                with self.assertRaisesRegex(ValueError, 'hash'):
-                    baseline('0.6.16')
-            current_fixture = fixture.with_name('com.local.nativehome_0.6.19_arm.ipk')
-            current_fixture.write_bytes(current + b'corruption')
-            with patch.dict(baseline.__globals__, ROOT=Path(directory)):
-                with self.assertRaisesRegex(ValueError, 'hash'):
-                    baseline('0.6.19')
+        with tempfile.TemporaryDirectory() as tmp, patch(
+                'scripts.screensaver_package.build', side_effect=AssertionError('Reached the next package')):
+            work = Path(tmp)
+            for version in ('0.6.16', '0.6.17', '0.6.19'):
+                with self.subTest(version=version):
+                    with self.assertRaisesRegex(ValueError, 'Helper source version'):
+                        build['stage_no_root_packages'](work, work, {'helper': version}, scratch=work)
+                    self.assertFalse((work / 'helper.ipk').exists())

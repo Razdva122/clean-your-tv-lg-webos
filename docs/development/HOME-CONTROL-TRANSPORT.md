@@ -102,10 +102,9 @@ copied into a baseline.
 Keep versions unchanged during preparation. At candidate freeze, select new Home
 and Helper versions, synchronize manifests, rebuild Home/renewal and Helper,
 embedded desktop/console/Android payloads, and verify a compatible signed Helper
-transition and rollback pin. The builders deliberately reuse the immutable
-published Helper 0.6.19 archive while that version remains selected: source edits
-alone do not deliver this correction. A Home-only update with the old Helper
-cannot complete the new channel; never advertise that combination as repaired.
+transition and rollback pin. The builders compile Helper from source. A Home-only
+update leaves the installed Helper in place, so verify the channel with the
+matching Helper before announcing a fix.
 
 The changed installed-baseline capture is computer-side setup code; existing
 fixed supervisors are not automatically replaced. Verify both a newly captured

@@ -238,23 +238,6 @@ def stage_theme_previews(payload):
         shutil.copy2(ROOT / source, target / name)
 
 
-# Preserve exact published Helper packages while their versions remain selected.
-HELPER_0_6_16_SHA256 = 'ccabf56c814d2aaf35853d95be2aac67614a67b79e223151b93260d58b82f5f1'
-HELPER_0_6_17_SHA256 = '165d933c17f1ed24f0ab65986293c7488b0b5d875db5f7b1215e46f24d422f92'
-
-HELPER_0_6_19_SHA256 = '52510c9115a518a05849f6618516b41886aea54b7f74ea4763ffeeaf63c03e7b'
-
-def helper_baseline(version):
-    expected = {'0.6.16': HELPER_0_6_16_SHA256, '0.6.17': HELPER_0_6_17_SHA256,
-                '0.6.19': HELPER_0_6_19_SHA256}.get(version)
-    if expected is None:
-        return None
-    data = (ROOT / ('native/published/com.local.nativehome_' + version + '_arm.ipk')).read_bytes()
-    if hashlib.sha256(data).hexdigest() != expected:
-        raise ValueError('Published Helper baseline hash mismatch')
-    return data
-
-
 def stage_updater(payload):
     app, service = updater_sources(ROOT)
     versions = json.loads((ROOT / 'release-versions.json').read_text())
@@ -483,13 +466,13 @@ def compile_no_root_helper(app, service, work, scratch, *, source_root=ROOT):
 
 
 def stage_no_root_packages(payload, work, versions, *, single_tile=False, scratch):
-    helper = None if single_tile else helper_baseline(versions['helper'])
-    if helper is None:
-        app, service = helper_sources()
-        if single_tile:
-            info = json.loads(app['appinfo.json'])
-            app['appinfo.json'] = json.dumps(dict(info, visible=False, cytvProductGeneration=2)).encode()
-        helper = compile_no_root_helper(app, service, work, scratch)
+    app, service = helper_sources()
+    info = json.loads(app['appinfo.json'])
+    if info['version'] != versions['helper']:
+        raise ValueError('Helper source version differs from the selected release')
+    if single_tile:
+        app['appinfo.json'] = json.dumps(dict(info, visible=False, cytvProductGeneration=2)).encode()
+    helper = compile_no_root_helper(app, service, work, scratch)
     (payload / 'helper.ipk').write_bytes(helper)
     from scripts.screensaver_package import build as screensaver_package
     (payload / 'screensaver.ipk').write_bytes(screensaver_package())
