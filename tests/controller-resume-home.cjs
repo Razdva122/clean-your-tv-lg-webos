@@ -952,6 +952,48 @@ test('installer TTL is converted to a TV-clock deadline once before acknowledgem
   );
 });
 
+test('#1182 late Home keeps the delayed window sample and only extends the capture once', () => {
+  const c = controller();
+  c.command('diagnostics-start', { durationMs: 180000 });
+  c.advance(56093);
+  c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+  c.homeCalls().at(-1).reply();
+  c.advance(6500);
+  assert.equal(c.logs.filter((x) => x.trigger === 'home-window').length, 3);
+  c.fg(LIVE_TV);
+  assert(
+    c.logs.some((x) => x.trigger === 'foreground' && x.sinceHomeMs === 6500)
+  );
+  c.advance(7500);
+  assert(!c.logs.some((x) => x.trigger === 'expired'));
+  c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+  c.advance(2500);
+  assert.equal(c.logs.filter((x) => x.trigger === 'expired').length, 1);
+  assert.deepEqual(JSON.parse(c.files.get(c.dir + 'control.json')), {});
+});
+
+test('#1182 late Home respects legacy and restored recording deadlines', () => {
+  for (const restored of [false, true]) {
+    const c = controller(
+      restored
+        ? {
+            initialControl: JSON.stringify({
+              cmd: 'diagnostics-start',
+              nonce: 'a'.repeat(32),
+              expires: 61000
+            })
+          }
+        : {}
+    );
+    if (!restored) c.command('diagnostics-start');
+    c.advance(56093);
+    c.worker().stdout.emit('data', Buffer.from('HOME\n'));
+    c.advance(5500);
+    assert(c.logs.some((x) => x.trigger === 'home'));
+    assert.equal(c.logs.filter((x) => x.trigger === 'expired').length, 1);
+  }
+});
+
 test('monitor loss retains wake capture when the power subscription disconnects first', () => {
   const c = controller();
   c.command('diagnostics-start', { durationMs: 180000 });

@@ -9,7 +9,7 @@ Choose the TV and No-root connection using the existing connection flow.
 
 1. Open an app on the TV and continue when ready to record.
 2. When prompted, press physical Home once, then leave the remote untouched.
-   Keep the installer open for one minute.
+   Keep the installer open until it asks what appeared, usually about a minute.
 3. Select **Save report** (desktop: **Save diagnostic report…**) and attach the
    resulting single JSON file to the issue. Say which app stayed visible.
 
@@ -48,7 +48,7 @@ before sending the reply and link that RC in the comment.
 
 ## Implementation and report meaning
 
-The ordinary Helper has an opt-in 60-second observation window. It adds no
+The ordinary Helper starts with an opt-in 60-second observation window. It adds no
 launches, retries, input grabs or extra SSAP connection. The existing control
 channel handles `diagnostics-start` and `diagnostics-stop`; the installer handles
 these automatically. A random session ID separates each capture from old logs.
@@ -57,8 +57,12 @@ expiry using the TV clock and persists it before acknowledging recording.
 This avoids depending on the computer and TV clocks matching.
 Helper preserves only a valid, unexpired diagnostic request during control
 initialization and resumes it before startup launch requests. The same-process
-standby path retains recording until wake, followed by up to one minute of
-observation within the original three-minute limit. Requests without an expiry
+standby path retains recording until wake, followed by a fresh observation
+window within the original three-minute limit. If the first Home arrives
+near the end of an active window, Helper keeps recording for up to 15 seconds
+after the press to capture late window samples and renderer replies. The
+original expiry still applies. Later presses do not extend the window.
+Requests without an expiry
 retain the legacy one-minute behavior. Expired requests and unrelated commands
 are cleared during startup as before. Completing a capture removes its saved
 request so a later Helper restart does not resume it.
@@ -144,7 +148,7 @@ in this reply, then:
    **Maintenance → Home button diagnostics**), connect to your TV, and follow the
    prompts to start recording.
 2. When prompted, press **Home once**, then leave the remote untouched and keep
-   the installer open for one minute. Note what stays on screen.
+   the installer open until the result prompt. Note what stays on screen.
 3. Tap **Save report** and attach that single JSON file here. Tell us whether you
    saw Clean Your TV, LG Home, the original app, or a black screen.
 

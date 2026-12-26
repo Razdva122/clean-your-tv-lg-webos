@@ -1143,6 +1143,14 @@ function diagnostic(trigger, details) {
     syncDiagnosticWindows();
     return;
   }
+  // A first press near the one-minute cutoff can lose the last window
+  // sample and the delayed renderer reply. Keep the original installer TTL.
+  if (trigger === 'home' && homeSequence === 1 && diagnosticExpires) {
+    diagnosticUntil = Math.max(
+      diagnosticUntil,
+      now + Math.min(15000, diagnosticExpires - Date.now())
+    );
+  }
   log(
     Object.assign(
       {
