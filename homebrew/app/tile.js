@@ -8,8 +8,12 @@
   var doc = root.document;
   var busy = false;
   var opened = false;
+  var rootLaunch = false;
+  var accepted = false;
+  var popup = '';
   var handoff;
   var returned;
+  var relaunch;
   var currentBridge;
   var generation = 0;
   function saved(key) {
@@ -47,8 +51,15 @@
       stopHandoff();
       return;
     }
-    if (busy || doc.hidden) return;
+    if (doc.hidden) {
+      relaunch = event;
+      return;
+    }
+    if (busy) return;
+    relaunch = null;
     opened = true;
+    rootLaunch = accepted = false;
+    popup = '';
     var request = ++generation;
     var bound = root.CYTVTileEdition;
     var edition = valid(bound) ? bound : saved(storageKey);
@@ -72,6 +83,7 @@
       root.location.replace('recovery.html#status');
       return;
     }
+    rootLaunch = edition === 'root';
     busy = true;
     var bridge;
     function finish(ok) {
@@ -86,6 +98,7 @@
       }
       busy = false;
       if (!ok) {
+        rootLaunch = false;
         recovery();
         return;
       }
@@ -93,11 +106,17 @@
       try {
         root.localStorage.setItem(storageKey, edition);
       } catch (_) {}
+      accepted = true;
+      if (popup) {
+        if (popup === 'returned') onReturn();
+        return;
+      }
       if (!doc.hidden) {
         busy = true;
         handoff = setTimeout(function () {
           busy = false;
-          if (!doc.hidden) recovery();
+          // An accepted popup can leave the tile visible without a focus event.
+          if (!doc.hidden) showControls();
         }, 5000);
       }
     }
@@ -133,20 +152,42 @@
     ++generation;
     busy = false;
   }
-  // A failed/crashed foreground application can return us to view without a
-  // relaunch. Show recovery instead of starting the same Home in a loop.
+  function showControls() {
+    root.location.replace(
+      rootLaunch ? 'recovery.html#controls' : 'recovery.html'
+    );
+  }
+  function onReturn() {
+    // A deliberate tile launch can follow visibility/focus in the same turn.
+    clearTimeout(returned);
+    returned = setTimeout(function () {
+      if (busy || doc.hidden) return;
+      if (!opened || relaunch) open(relaunch);
+      else if (rootLaunch && accepted) root.close();
+      else showControls();
+    }, 300);
+  }
+  // Root Home can take focus as a POPUP over the still-visible tile CARD.
+  // Never dismiss the card under the popup or infer success from blur alone.
+  root.addEventListener('blur', function () {
+    if (!rootLaunch || doc.hidden) return;
+    clearTimeout(returned);
+    popup = 'away';
+    if (accepted) {
+      clearTimeout(handoff);
+      busy = false;
+    }
+  });
+  root.addEventListener('focus', function () {
+    if (popup !== 'away' || doc.hidden) return;
+    popup = 'returned';
+    if (accepted) onReturn();
+  });
   doc.addEventListener('visibilitychange', function () {
     if (doc.hidden) {
       stopHandoff();
-    } else if (!busy) {
-      // webOS can deliver visibilitychange just before webOSRelaunch. Give
-      // deliberate relaunch its own turn instead of opening two destinations.
-      returned = setTimeout(function () {
-        if (busy || doc.hidden) return;
-        if (!opened) open();
-        else root.location.replace('recovery.html');
-      }, 300);
-    }
+      popup = '';
+    } else if (!busy) onReturn();
   });
   doc.addEventListener('webOSRelaunch', open);
   open();
