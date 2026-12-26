@@ -762,8 +762,21 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                     raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
             if desktop_install and store.root_reinstall(profile, include_completed_removal=resume_reinstall) != reinstall_step:
                 raise UserError('The saved Root reinstallation changed. Return to the start screen and check again.')
+            replacement_receipt = None
             if reinstall_step and reinstall_step.payload != reinstall_payload:
-                raise UserError('Continue Root reinstallation using the same installer build.')
+                pending = store.pending(profile)
+                if (not resume_reinstall or reinstall_step.variant != 'node012-beta'
+                        or reinstall_step.stage != 'removing' or not pending
+                        or pending.get('stage') != 'controls-restored'
+                        or manifest.get('single_tile') or manifest.get('legacy_root_beta') != 'legacy-root-beta'
+                        or args.home_manager and args.home_manager != reinstall_step.home):
+                    raise UserError('Continue Root reinstallation using the same installer build.')
+                write('This installer differs from the one that started Root Beta reinstallation.')
+                write('LG Home will be restored. Clean Your TV, its updaters, Home Helper and saved preferences will be removed.')
+                write('After removal is verified, the packages and Root runtime in this installer will be installed and activated. Your other TV apps and existing root access stay in place.')
+                if not prompts.confirm('Reinstall Root using this installer', ask, write):
+                    return 130
+                replacement_receipt = pending
             if args.command == 'debloat':
                 from .root_runtime import require_idle
                 phase = 'debloat'
@@ -973,6 +986,13 @@ def _run(args, ask, write, connect, secret, search, inspect, payload_root, check
                 if manifest.get('single_tile') and (reinstall_step or profile.get('root_variant')):
                     raise UserError('Use the installer for the installed Clean Your TV version.',
                                     reason_code='pending-operation')
+                if replacement_receipt is not None:
+                    # Only bind the new build after pinned login and Beta payload verification.
+                    if pending != replacement_receipt or store.root_reinstall(profile) != reinstall_step:
+                        raise UserError('Removal evidence changed. Recovery data was kept.', reason_code='pending-operation')
+                    store.checkpoint(profile, root_reinstall_payload=reinstall_payload)
+                    reinstall_step = reinstall_step._replace(payload=reinstall_payload)
+                    pending = store.pending(profile)
                 if reinstall_step and reinstall_step.stage in ('removing', 'verified'):
                     phase = 'remove-existing-root'
                     if reinstall_step.stage == 'verified':
