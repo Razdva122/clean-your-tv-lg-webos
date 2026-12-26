@@ -3347,3 +3347,60 @@ test('only the two-package Helper owns startup input while routing and source pr
     );
   }
 });
+test('browser Pause precedes SAM only on a fresh fullscreen choice and same live card', () => {
+  const browser = 'com.webos.app.browser';
+  for (const mode of [
+    'full',
+    'ribbon',
+    'stale',
+    'unknown',
+    'other',
+    'timeout',
+    'back',
+    'stop'
+  ]) {
+    let reply,
+      count = 0;
+    const c = controller({
+      apps: [browser],
+      foregroundRead(fn) {
+        reply = fn;
+      },
+      pausePlayback() {
+        count++;
+        assert.equal(c.homeCalls().length, 1);
+        return true;
+      }
+    });
+    c.fg(browser);
+    if (mode !== 'unknown')
+      c.files.set(
+        handoffPath.replace('presentation-handoff', 'browser-presentation'),
+        JSON.stringify({
+          fullscreen: mode !== 'ribbon',
+          at: c.clock.Date.now() - (mode === 'stale' ? 7200001 : 0)
+        })
+      );
+    const send = (line) =>
+      c.worker().stdout.emit('data', Buffer.from(line + '\n'));
+    send('HOME');
+    if (mode === 'timeout') c.advance(125);
+    if (mode === 'back') send('BACK_DOWN');
+    if (mode === 'stop') send('EXIT 27');
+    if (reply) reply(mode === 'other' ? LG : browser);
+    assert.equal(count, mode === 'full' ? 1 : 0, mode);
+    if (mode === 'stop' || mode === 'back') continue;
+    const launch = c.homeCalls()[1];
+    assert(launch, mode);
+    launch.reply();
+    if (mode === 'full') {
+      const id = launch.request.params.cytvHome.generation;
+      c.ribbonControl('presentationContext', {
+        browserPauseGeneration: id,
+        pauseUntil: c.clock.Date.now() + 1400
+      });
+      reply(browser);
+      assert.equal(count, 1);
+    }
+  }
+});

@@ -72,6 +72,7 @@
     coldRevision,
     route,
     clearView,
+    tileExit,
     visibleWake = false,
     checking = false,
     backgrounded = false,
@@ -182,6 +183,7 @@
     passive = false;
     cancelPrepareCheck();
     observing = false;
+    tileExit = null;
     pending = request;
     ++activation;
     ++revision;
@@ -191,6 +193,7 @@
   // WAM can hide a document before profile restoration loads the renderer.
   function hide() {
     if (window.CYTVScreenHost) window.CYTVScreenHost.retire(false);
+    tileExit = null;
     observing = false;
     visibleWake = false;
     backgrounded = true;
@@ -364,7 +367,8 @@
           if (!Number.isSafeInteger(reply.observedAt)) return;
           var age = Date.now() - reply.observedAt;
           if (
-            !owner.launches &&
+            (!owner.launches ||
+              (tileExit && reply.observedAt > tileExit.started)) &&
             !window.HomePageVisibility.isHidden() &&
             reply.observedAt > owner.since &&
             age >= 0 &&
@@ -679,6 +683,24 @@
     });
     document.addEventListener('home-theme-change', function () {
       if (mode === 'overlay' && !ribbon()) paint('full');
+      // A foreground browser only accepts Pause before SAM shows our popup.
+      // Share the committed presentation choice, never the app inventory.
+      if (browserPause) {
+        var theme = window.ThemeManager && window.ThemeManager.current();
+        call(
+          service + 'browserPresentation',
+          {
+            fullscreen: !!(
+              theme &&
+              theme.id &&
+              !theme.trial &&
+              theme.id !== 'builtin:ribbon'
+            )
+          },
+          function () {},
+          1200
+        );
+      }
     });
     route();
     function presentationReady(present) {
@@ -696,8 +718,8 @@
       },
       acceptsInput: function (code) {
         return (
-          (ready && mode !== 'closed' && !checking) ||
-          (checking && (code === 461 || code === 27))
+          (ready && mode !== 'closed' && !checking && !tileExit) ||
+          ((checking || tileExit) && (code === 461 || code === 27))
         );
       },
       armBootMarker: function (write, marker) {
@@ -733,10 +755,19 @@
       token: function () {
         return { activation: activation, generation: generation };
       },
-      beginLaunch: function () {
+      beginLaunch: function (fromTile) {
         visibleWake = false;
+        tileExit = null;
         if (handoff) handoff.launches++;
-        return this.token();
+        var token = this.token();
+        if (
+          fromTile === true &&
+          !closeOnDismiss &&
+          mode === 'full' &&
+          !ribbon()
+        )
+          token.started = Date.now();
+        return token;
       },
       launchFailed: function (launch) {
         if (handoff && launch.activation === activation && handoff.launches) {
@@ -755,6 +786,23 @@
           (!closeOnDismiss && !closePopup && mode === 'closed' && !checking)
         )
           return false;
+        // SAM acknowledges a tile before the new card is painted. Keep the
+        // opaque frame until handoff or visibility loss. Offline launches may
+        // have neither signal, so never hold the remote indefinitely.
+        if (
+          launch.started !== undefined &&
+          !closePopup &&
+          mode === 'full' &&
+          !backgrounded &&
+          !window.HomePageVisibility.isHidden()
+        ) {
+          tileExit = launch;
+          setTimeout(function () {
+            if (tileExit === launch && launch.activation === activation)
+              releaseWindow(launch.generation);
+          }, 350);
+          return true;
+        }
         return releaseWindow(launch.generation, closePopup);
       },
       settings: function (open) {

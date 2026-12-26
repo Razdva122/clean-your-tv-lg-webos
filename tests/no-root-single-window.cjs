@@ -1146,3 +1146,55 @@ for (const twoPackage of [true, false]) {
     }
   );
 }
+test('full tile keeps its launch frame until handoff or deadline, without hiding a newer activation', () => {
+  for (const action of ['timeout', 'new', 'hidden', 'back', 'failure']) {
+    const timers = [];
+    const h = host('{}', 'builtin:classic', undefined, {
+      setTimeout(fn, ms) {
+        timers.push({ fn, ms });
+      }
+    });
+    h.send('webOSLaunch', {});
+    h.render();
+    const t = h.controller.beginLaunch(true);
+    if (action === 'failure') {
+      h.controller.launchFailed(t);
+      assert.equal(h.mode(), 'full');
+      assert.equal(h.controller.acceptsInput(13), true);
+      continue;
+    }
+    assert.equal(h.controller.dismissAfterLaunch(t), true);
+    assert.equal(h.mode(), 'full');
+    assert.equal(h.controller.acceptsInput(13), false);
+    assert.equal(h.controller.acceptsInput(461), true);
+    if (action === 'back') h.controller.dismiss();
+    if (action === 'hidden') h.win.dispatchEvent(new Event('pagehide'));
+    if (action === 'new') h.send('webOSRelaunch', {});
+    timers.find((t) => t.ms === 350).fn();
+    assert.equal(h.mode(), action === 'new' ? 'full' : 'closed', action);
+    assert.equal(
+      h.events.filter((x) => x === 'hide').length,
+      ['timeout', 'back'].includes(action) ? 1 : 0
+    );
+  }
+});
+test('modern WAM communicates fullscreen, trial and Ribbon changes to its own service', () => {
+  const h = host(
+    '{}',
+    'builtin:classic',
+    undefined,
+    {},
+    false,
+    'Web0S Chrome/132.0 WebAppManager'
+  );
+  for (const [id, trial, expected] of [
+    ['builtin:classic', false, true],
+    ['builtin:classic', true, false],
+    ['builtin:ribbon', false, false]
+  ]) {
+    h.win.ThemeManager.current = () => ({ id, trial });
+    h.send('home-theme-change');
+    assert.match(h.calls.at(-1).uri, /browserPresentation$/);
+    assert.equal(h.calls.at(-1).args.fullscreen, expected);
+  }
+});

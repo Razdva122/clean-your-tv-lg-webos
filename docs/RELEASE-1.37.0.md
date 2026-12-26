@@ -1,7 +1,7 @@
 # v1.37.0
 
 - Classic moves its glow with focus. Minimal updates to 1.1.0. Home can display large wallpaper posters at reduced decoding resolution.
-- No-root yields to LG Settings and Input, keeps Home requests during Live TV transitions and dismisses its popup when Helper stops. The Helper handles offline startup and avoids a shutdown crash on older Node runtimes.
+- No-root yields to LG Settings and Input, keeps Home requests during Live TV transitions and dismisses its popup when Helper stops. On repeat Home, CYTV keeps the current screen visible while checking the request. With a recently confirmed fullscreen theme, Helper can pause video in the LG browser before opening Home. The Helper handles offline startup and avoids a shutdown crash on older Node runtimes.
 - Root distinguishes input rescans from held keys and explains when screensaver preview is unavailable. System Updater checks the original rollback transaction after a lost reply.
 - Desktop, CLI and Android installers offer an optional project link after installation.
 - Homebrew has separate Root and No-root Setup entries. Root can hand Home control to Home Chooser. No-root guides the user through Home and Helper. See the [installation instructions](../README.md).
