@@ -157,6 +157,8 @@ def engine_request(method, payload, store, device):
     if (set(payload) != {'operation'} or not tx or tx['id'] != payload['operation']
             or not owner or owner['owner'] != 'system-engine' or owner['terminal']):
         raise ValueError('Original engine transition required')
+    if tx['edition']=='root' and not tx.get('engineOnly'):
+        device.observe_root_home(tx['id'])
     device.integrity()
     device.require_components()
     prior = device._baseline(tx['edition'])

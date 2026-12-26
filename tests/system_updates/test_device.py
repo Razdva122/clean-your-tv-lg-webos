@@ -47,6 +47,27 @@ class DeviceBase(unittest.TestCase):
         self.store.write('baseline',value)
 
 class Tests(DeviceBase):
+    def test_old_root_callback_cannot_silently_drop_home_before_install(self):
+        root=self.root/'root'
+        root.mkdir(mode=0o700)
+        tx=dict(id='a'*32,phase='suspending')
+        intent=root/'persistent-intent.json'
+        intent.write_text(json.dumps(dict(phase='active',enabled=True)))
+        self.device.observe_root_home(tx['id'])
+        intent.write_text(json.dumps(dict(phase='disabled',enabled=False)))
+        self.device.observe_root_home(tx['id'])
+        ticket=root/'update-home-resume.json'
+        ticket.write_text(json.dumps(dict(transaction=tx['id'],desired=False)))
+        with self.assertRaisesRegex(ValueError,'Home control changed'):
+            self.device.verify_root_choice(tx)
+        self.device.verify_root_choice(dict(tx,phase='rolling-back'))
+        ticket.write_text(json.dumps(dict(transaction=tx['id'],desired=True)))
+        self.device.verify_root_choice(tx)
+        self.device.observe_root_home('b'*32)
+        self.device.verify_root_choice(dict(tx,id='b'*32))
+        self.assertFalse(json.loads(intent.read_text())['enabled'])
+
+
     def test_no_root_ribbon_update_and_rollback_use_the_authenticated_home_recipes(self):
         from unittest.mock import patch
         from cytv import package
